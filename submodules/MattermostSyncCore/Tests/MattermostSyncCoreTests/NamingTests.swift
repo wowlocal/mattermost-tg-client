@@ -35,6 +35,15 @@ final class UserDisplayNameTests: XCTestCase {
         XCTAssertEqual(UserDisplayName.displayName(username: "bob", firstName: "Bob", lastName: "Brennan", nickname: "Bobby", format: "username"), "bob")
     }
 
+    func testBotDisplayNameUsesProfileNameRegardlessOfFormat() {
+        for format in ["username", "full_name", "nickname_full_name"] {
+            XCTAssertEqual(UserDisplayName.displayName(username: "agt-doggy-mkt-ee16688f", firstName: "Doggy Longer: Маркетинг", lastName: "", nickname: "Doggy", format: format, isBot: true), "Doggy Longer: Маркетинг")
+        }
+        let unnamed = UserDisplayName.peerNames(username: "agent-sanych", firstName: " ", lastName: "", nickname: "", format: "full_name", isBot: true)
+        XCTAssertEqual(unnamed.first, "agent-sanych")
+        XCTAssertNil(unnamed.last)
+    }
+
     func testGroupTitle() {
         XCTAssertEqual(UserDisplayName.groupUsernames(displayName: "alice, bob, carol"), ["alice", "bob", "carol"])
         XCTAssertEqual(UserDisplayName.groupUsernames(displayName: ""), [])

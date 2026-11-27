@@ -1,8 +1,7 @@
 import Foundation
 
-/// How Relay names users (4H): Mattermost's "Teammate Name Display" (`display_settings` / `name_format`, else the
-/// server's `TeammateNameDisplay`), applied to the names a user's Telegram peer carries, so every screen that shows
-/// a peer's name (chat titles, chat list rows, message authors, the mention list, member lists, profiles) follows it.
+/// How Relay names users: bot profiles carry the bot display name, and people follow Mattermost's
+/// "Teammate Name Display" (`display_settings` / `name_format`, else the server's `TeammateNameDisplay`).
 public enum UserDisplayName {
     public static let usernameFormat = "username"
     public static let nicknameFullNameFormat = "nickname_full_name"
@@ -11,9 +10,12 @@ public enum UserDisplayName {
     /// The first and last name of a user's peer in `format`, with Mattermost's fallbacks (`User.GetDisplayName`):
     /// `full_name` → first and last name (Telegram's own name order and initials), else the username;
     /// `nickname_full_name` → the nickname, else the full name, else the username; `username` (and anything
-    /// unknown) → the username.
-    public static func peerNames(username: String, firstName: String, lastName: String, nickname: String, format: String) -> (first: String, last: String?) {
+    /// unknown) → the username. Mattermost stores a bot's display name in its profile's first name.
+    public static func peerNames(username: String, firstName: String, lastName: String, nickname: String, format: String, isBot: Bool = false) -> (first: String, last: String?) {
         let first = firstName.trimmingCharacters(in: .whitespaces)
+        if isBot {
+            return (first.isEmpty ? username : first, nil)
+        }
         let last = lastName.trimmingCharacters(in: .whitespaces)
         let nickname = nickname.trimmingCharacters(in: .whitespaces)
         func fullName() -> (first: String, last: String?) {
@@ -36,8 +38,8 @@ public enum UserDisplayName {
     }
 
     /// The display name as one string (`peerNames` joined by a space).
-    public static func displayName(username: String, firstName: String, lastName: String, nickname: String, format: String) -> String {
-        let names = self.peerNames(username: username, firstName: firstName, lastName: lastName, nickname: nickname, format: format)
+    public static func displayName(username: String, firstName: String, lastName: String, nickname: String, format: String, isBot: Bool = false) -> String {
+        let names = self.peerNames(username: username, firstName: firstName, lastName: lastName, nickname: nickname, format: format, isBot: isBot)
         return [names.first, names.last ?? ""].filter { !$0.isEmpty }.joined(separator: " ")
     }
 

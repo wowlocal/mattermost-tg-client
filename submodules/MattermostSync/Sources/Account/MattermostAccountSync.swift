@@ -570,7 +570,7 @@ public final class MattermostAccountSync: @unchecked Sendable {
             var changed: (ids: Set<String>, usernames: Set<String>) = ([], [])
             for user in users {
                 // What a group message's or channel's title and picture show of a member (ChannelPictures.swift).
-                if let previous = state.users[user.id], previous.username == user.username, previous.firstName == user.firstName, previous.lastName == user.lastName, previous.nickname == user.nickname, previous.lastPictureUpdate == user.lastPictureUpdate {
+                if let previous = state.users[user.id], previous.username == user.username, previous.firstName == user.firstName, previous.lastName == user.lastName, previous.nickname == user.nickname, previous.isBot == user.isBot, previous.lastPictureUpdate == user.lastPictureUpdate {
                 } else {
                     changed.ids.insert(user.id)
                     changed.usernames.insert(user.username.lowercased())

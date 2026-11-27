@@ -9,7 +9,7 @@ enum PeerConverter {
     /// `names`: the peer's first and last name (4H: the user's display setting, `DisplayNames.swift`); without
     /// them the full name, else the username.
     static func user(_ user: User, peerId: PeerId, names: (first: String, last: String?)? = nil) -> TelegramUser {
-        let names = names ?? UserDisplayName.peerNames(username: user.username, firstName: user.firstName, lastName: user.lastName, nickname: "", format: UserDisplayName.fullNameFormat)
+        let names = names ?? UserDisplayName.peerNames(username: user.username, firstName: user.firstName, lastName: user.lastName, nickname: "", format: UserDisplayName.fullNameFormat, isBot: user.isBot)
         let firstName = names.first
         let lastName = names.last ?? ""
         var photo: [TelegramMediaImageRepresentation] = []

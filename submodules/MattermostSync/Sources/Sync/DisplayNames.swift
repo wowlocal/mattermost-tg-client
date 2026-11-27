@@ -8,6 +8,7 @@ import MattermostPush
 /// 4H: users are named as the user's display setting has them (Mattermost's "Teammate Name Display": the
 /// `display_settings` / `name_format` preference, else the server's `TeammateNameDisplay`, the server's setting when
 /// `LockTeammateNameDisplay` is on; the same format the notification extension uses, 4F).
+/// Bots use the display name Mattermost stores in their first name.
 ///
 /// The names go into the users' peers (`UserDisplayName.peerNames`), so every Telegram screen that shows a peer's name
 /// follows: chat titles, chat list rows, message authors, the mention list, member lists, profiles, search. Group
@@ -19,9 +20,8 @@ import MattermostPush
 /// `user_names_format` cursor, so a build or a change while the app wasn't running is caught up at the next bootstrap.
 extension MattermostAccountSync {
     static let userNamesFormatCursor = "user_names_format"
-    /// Bumped when every stored user must be written again whatever the format (2: users get a non-zero access hash,
-    /// `PeerConverter.userAccessHash`).
-    static let userPeersVersion = 2
+    /// Bumped when every stored user must be written again whatever the format (3: bot display names).
+    static let userPeersVersion = 3
 
     /// The cursor value of users written in `format` by this version.
     static func userNamesCursorValue(_ format: String) -> String {
@@ -45,12 +45,12 @@ extension MattermostAccountSync {
             // The own user: the real names (Settings and Edit Profile show and edit them).
             return UserDisplayName.peerNames(username: user.username, firstName: user.firstName, lastName: user.lastName, nickname: "", format: UserDisplayName.fullNameFormat)
         }
-        return UserDisplayName.peerNames(username: user.username, firstName: user.firstName, lastName: user.lastName, nickname: user.nickname, format: self.nameFormat)
+        return UserDisplayName.peerNames(username: user.username, firstName: user.firstName, lastName: user.lastName, nickname: user.nickname, format: self.nameFormat, isBot: user.isBot)
     }
 
     /// A user's display name in the current format (interactive menus, dialogs, link preview titles).
     func displayName(of user: User) -> String {
-        return UserDisplayName.displayName(username: user.username, firstName: user.firstName, lastName: user.lastName, nickname: user.nickname, format: self.nameFormat)
+        return UserDisplayName.displayName(username: user.username, firstName: user.firstName, lastName: user.lastName, nickname: user.nickname, format: self.nameFormat, isBot: user.isBot)
     }
 
     /// A group message's title: the other members' display names (members the sync doesn't know yet by username,
@@ -64,7 +64,7 @@ extension MattermostAccountSync {
         let names = self.state.with { state -> [String] in
             return usernames.filter { $0.lowercased() != ownUsername }.map { username in
                 if let userId = state.userIdByUsername[username.lowercased()], let user = state.users[userId] {
-                    return UserDisplayName.displayName(username: user.username, firstName: user.firstName, lastName: user.lastName, nickname: user.nickname, format: state.nameFormat)
+                    return UserDisplayName.displayName(username: user.username, firstName: user.firstName, lastName: user.lastName, nickname: user.nickname, format: state.nameFormat, isBot: user.isBot)
                 }
                 return username
             }
