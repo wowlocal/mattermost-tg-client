@@ -44,7 +44,7 @@ private final class PromptInputFieldNode: ASDisplayNode, ASEditableTextNodeDeleg
         }
     }
     
-    init(theme: PresentationTheme, placeholder: String, characterLimit: Int, displayCharacterLimit: Bool, isPassword: Bool = false) {
+    init(theme: PresentationTheme, placeholder: String, characterLimit: Int, displayCharacterLimit: Bool, isPassword: Bool = false, isCredential: Bool = false) {
         self.theme = theme
         self.characterLimit = characterLimit
         
@@ -68,6 +68,13 @@ private final class PromptInputFieldNode: ASDisplayNode, ASEditableTextNodeDeleg
         self.textInputNode.autocorrectionType = .default
         self.textInputNode.tintColor = theme.actionSheet.controlAccentColor
         self.textInputNode.isSecureTextEntry = isPassword
+        if isPassword || isCredential {
+            // A user name or password is typed as is: "admin" must not become "Admin" (Relay, 2026-12-01: an HTTP
+            // sign-in failed because the dialog capitalized the user name).
+            self.textInputNode.autocapitalizationType = .none
+            self.textInputNode.autocorrectionType = .no
+            self.textInputNode.spellCheckingType = .no
+        }
         
         self.placeholderNode = ASTextNode()
         self.placeholderNode.isUserInteractionEnabled = false
@@ -329,7 +336,7 @@ private final class AuthAlertContentNode: AlertContentNode {
         self.textNode = ASTextNode()
         self.textNode.maximumNumberOfLines = 2
         
-        self.inputFieldNode = PromptInputFieldNode(theme: ptheme, placeholder: "User Name", characterLimit: 1024, displayCharacterLimit: false)
+        self.inputFieldNode = PromptInputFieldNode(theme: ptheme, placeholder: "User Name", characterLimit: 1024, displayCharacterLimit: false, isCredential: true)
         self.passwordFieldNode = PromptInputFieldNode(theme: ptheme, placeholder: "Password", characterLimit: 1024, displayCharacterLimit: false, isPassword: true)
         
         self.actionNodesSeparator = ASDisplayNode()

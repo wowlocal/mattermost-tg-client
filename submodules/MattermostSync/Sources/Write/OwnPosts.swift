@@ -183,6 +183,13 @@ extension MattermostAccountSync {
                 fileIds = []
                 props = [:]
             }
+            // Browsing context: a post the person writes to a bot in their DM carries what they were looking at in
+            // Relay (docs/relay-agent-browser.md, "Browsing context"), when it changed since the last one there.
+            if channelState.kind == .direct, (transaction.getPeer(messageId.peerId) as? TelegramUser)?.botInfo != nil,
+               let data = MattermostSync.relayContextProvider?(self.account.id, channelId),
+               let value = try? JSONDecoder().decode(JSONValue.self, from: data), case .object = value {
+                props[MattermostSync.relayContextPropsKey] = value
+            }
             var rootId = ""
             if let reply = message.attributes.first(where: { $0 is ReplyMessageAttribute }) as? ReplyMessageAttribute, reply.messageId.peerId == messageId.peerId {
                 rootId = self.threadRootPostId(replyTarget: reply.messageId, transaction: transaction) ?? ""

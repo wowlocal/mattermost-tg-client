@@ -252,7 +252,8 @@ final class AddressBarContentComponent: Component {
                 
         public func textFieldShouldReturn(_ textField: UITextField) -> Bool {
             if let component = self.component {
-                let finalUrl = explicitUrl(textField.text ?? "")
+                // RELAY: words that are not an address search the web (relayBrowserAddress).
+                let finalUrl = relayBrowserAddress(textField.text ?? "", explicit: explicitUrl)
                 component.performAction.invoke(.navigateTo(finalUrl, true))
             }
             textField.endEditing(true)
@@ -471,7 +472,13 @@ final class AddressBarContentComponent: Component {
                 textField.addTarget(self, action: #selector(self.textFieldChanged(_:)), for: .editingChanged)
             }
             
-            let address = getDisplayUrl(self.component?.url ?? "", trim: false)
+            // RELAY: the empty start page (the Apps tab's Browser tile) shows an empty field, not "about:blank".
+            let rawAddress = self.component?.url ?? ""
+            let address = rawAddress == "about:blank" ? "" : getDisplayUrl(rawAddress, trim: false)
+            if address.isEmpty, (textField.text ?? "").isEmpty {
+                self.clearIconView.isHidden = true
+                self.clearIconButton.isHidden = true
+            }
             if textField.text != address {
                 textField.text = address
                 self.clearIconView.isHidden = address.isEmpty

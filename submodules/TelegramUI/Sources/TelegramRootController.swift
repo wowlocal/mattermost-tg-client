@@ -10,6 +10,7 @@ import ContactListUI
 import CallListUI
 import ChatListUI
 import MattermostUI
+import RelayApps
 import SettingsUI
 import AppBundle
 import DatePickerNode
@@ -297,8 +298,8 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         rootTabController.setControllers(controllers, selectedIndex: nil)
     }
     
-    // MATTERMOST: the Threads tab (collapsed reply threads; it opens on the team of the chat list's selected folder)
-    // and the Mentions tab (Recent Mentions). Made once per account context and kept for the session, like the chat
+    // MATTERMOST: the Threads tab (collapsed reply threads; it opens on the team of the chat list's selected folder),
+    // the Mentions tab (Recent Mentions) and the Apps tab (bot apps). Made once per account context and kept for the session, like the chat
     // list.
     private func makeRelayTabControllers(chatListController: ChatListController) -> [ViewController] {
         guard MattermostBackend.isEnabled else {
@@ -308,7 +309,9 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
             return chatListController?.selectedFolderId
         })
         let mentionsController = MattermostPostListController(context: self.context, kind: .mentions, isTab: true)
-        return [threadsController, mentionsController]
+        // Bot apps (RelayApps, docs/relay-agent-browser.md "Bot apps"): the web apps bots made for this person.
+        let appsController = RelayAppsTabController(context: self.context)
+        return [threadsController, mentionsController, appsController]
     }
     
     public func openChatsController(activateSearch: Bool, filter: ChatListSearchFilter = .chats, query: String? = nil) {

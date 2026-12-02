@@ -1,0 +1,186 @@
+import Foundation
+
+/// One command of the Relay Agent Browser plugin (`infra/relay-browser`): `custom_org.relaychat.browser_command`.
+public struct AgentBrowserCommand: Equatable {
+    public let id: String
+    public let action: String
+    public let args: [String: AgentBrowserValue]
+    public let botUserId: String
+    public let botUsername: String
+    public let botDisplayName: String
+    public let channelId: String
+    /// When the bot stops waiting: the server's deadline as sent, then (contract v2) the device's own clock plus
+    /// the remaining time the claim returned, so the two clocks are never compared.
+    public var deadline: Date
+    /// The plugin's contract version (1 before plugin 0.4.0): v2 commands are claimed and answered on `/v2`.
+    public let contractVersion: Int
+    /// `eval` only: the server's `EvalAllowedSites` host patterns (`AgentEvalSites`); empty for other actions.
+    public let evalAllowedSites: [String]
+
+    public init(id: String, action: String, args: [String: AgentBrowserValue], botUserId: String, botUsername: String, botDisplayName: String, channelId: String, deadline: Date, contractVersion: Int, evalAllowedSites: [String]) {
+        self.id = id
+        self.action = action
+        self.args = args
+        self.botUserId = botUserId
+        self.botUsername = botUsername
+        self.botDisplayName = botDisplayName
+        self.channelId = channelId
+        self.deadline = deadline
+        self.contractVersion = contractVersion
+        self.evalAllowedSites = evalAllowedSites
+    }
+
+    public static let eventPrefix = "custom_org.relaychat.browser_"
+    public static let commandEvent = eventPrefix + "command"
+    public static let resolvedEvent = eventPrefix + "resolved"
+    /// Contract v2: the bot cancelled a command this person's device claimed.
+    public static let cancelEvent = eventPrefix + "cancel"
+
+    public static func isAgentBrowserEvent(_ name: String) -> Bool {
+        return name.hasPrefix(eventPrefix)
+    }
+
+    /// `data` is the event's `data` object as JSON. `args` arrives as a JSON string.
+    public static func decode(data: Data) -> AgentBrowserCommand? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let id = object["id"] as? String, let action = object["action"] as? String,
+              let botUserId = object["bot_user_id"] as? String, let channelId = object["channel_id"] as? String else {
+            return nil
+        }
+        var args: [String: AgentBrowserValue] = [:]
+        var rawArgs: Any? = object["args"]
+        if let string = rawArgs as? String, let argsData = string.data(using: .utf8) {
+            rawArgs = try? JSONSerialization.jsonObject(with: argsData)
+        }
+        if let dict = rawArgs as? [String: Any] {
+            for (key, value) in dict {
+                args[key] = AgentBrowserValue(value)
+            }
+        }
+        let deadlineMs = (object["deadline"] as? NSNumber)?.doubleValue ?? (Date().timeIntervalSince1970 * 1000.0 + 30_000.0)
+        return AgentBrowserCommand(
+            id: id,
+            action: action,
+            args: args,
+            botUserId: botUserId,
+            botUsername: object["bot_username"] as? String ?? "",
+            botDisplayName: object["bot_display_name"] as? String ?? (object["bot_username"] as? String ?? "Agent"),
+            channelId: channelId,
+            deadline: Date(timeIntervalSince1970: deadlineMs / 1000.0),
+            contractVersion: (object["contract_version"] as? NSNumber)?.intValue ?? 1,
+            evalAllowedSites: object["eval_allowed_sites"] as? [String] ?? []
+        )
+    }
+
+    /// `custom_org.relaychat.browser_resolved` (the command another device answered, or the bot stopped waiting
+    /// for) and `…_cancel`: the command's id.
+    public static func decodeResolvedId(data: Data) -> String? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        return object["id"] as? String
+    }
+
+    public func string(_ key: String) -> String? {
+        if case let .string(value)? = self.args[key] {
+            return value
+        }
+        return nil
+    }
+
+    public func int(_ key: String) -> Int? {
+        switch self.args[key] {
+        case let .number(value)?:
+            return Int(value)
+        case let .string(value)?:
+            return Int(value.trimmingCharacters(in: CharacterSet(charactersIn: "[]@e ")))
+        default:
+            return nil
+        }
+    }
+
+    public func bool(_ key: String) -> Bool? {
+        switch self.args[key] {
+        case let .bool(value)?:
+            return value
+        case let .number(value)?:
+            return value != 0
+        case let .string(value)?:
+            return ["true", "1", "yes"].contains(value.lowercased())
+        default:
+            return nil
+        }
+    }
+
+    public func double(_ key: String) -> Double? {
+        if case let .number(value)? = self.args[key] {
+            return value
+        }
+        return nil
+    }
+}
+
+public enum AgentBrowserValue: Equatable {
+    case string(String)
+    case number(Double)
+    case bool(Bool)
+    case other
+
+    init(_ value: Any) {
+        if let number = value as? NSNumber {
+            if CFGetTypeID(number) == CFBooleanGetTypeID() {
+                self = .bool(number.boolValue)
+            } else {
+                self = .number(number.doubleValue)
+            }
+        } else if let string = value as? String {
+            self = .string(string)
+        } else {
+            self = .other
+        }
+    }
+}
+
+/// What the client answers (`POST /v1/commands/{id}/result`). The bot's tool reads it as is.
+public struct AgentBrowserResult {
+    public var ok: Bool
+    public var outcome: String
+    public var error: String?
+    public var url: String?
+    public var title: String?
+    /// The page as the agent reads it (`PageSnapshot.modelDescription`).
+    public var observation: String?
+    public var blockers: [String] = []
+    public var imageJPEG: Data?
+    public var note: String?
+    /// Fields of one action's own (`eval`: value, type, console, origin, approval, …), merged into the JSON.
+    public var extra: [String: Any] = [:]
+
+    public init(ok: Bool, outcome: String, error: String? = nil) {
+        self.ok = ok
+        self.outcome = outcome
+        self.error = error
+    }
+
+    public static func failure(_ code: String, _ detail: String) -> AgentBrowserResult {
+        return AgentBrowserResult(ok: false, outcome: detail, error: code)
+    }
+
+    public func json() -> Data {
+        var object: [String: Any] = ["ok": self.ok, "outcome": self.outcome]
+        if let error = self.error { object["error"] = error }
+        if let url = self.url { object["url"] = url }
+        if let title = self.title { object["title"] = title }
+        if let observation = self.observation { object["observation"] = observation }
+        if !self.blockers.isEmpty { object["blockers"] = self.blockers }
+        if let image = self.imageJPEG {
+            object["image_base64"] = image.base64EncodedString()
+            object["image_mime"] = "image/jpeg"
+        }
+        if let note = self.note { object["note"] = note }
+        for (key, value) in self.extra where object[key] == nil {
+            object[key] = value
+        }
+        return (try? JSONSerialization.data(withJSONObject: object)) ?? Data("{\"ok\":false,\"error\":\"encode\"}".utf8)
+    }
+}

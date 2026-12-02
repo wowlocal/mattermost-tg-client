@@ -1,0 +1,241 @@
+package main
+
+// Hand-overs and the chat's browser session (docs/relay-agent-browser.md, "Hand-over (non-blocking)").
+//
+// A hand-over is the person holding the page for the bot: the bot's hand_over command (kind hand_over), or a Take
+// over during which the device refused one of the bot's commands with person_in_control (kind take_over). Its
+// record (ho:<id>) is created from the device's result, before the bot can read that result, and lives a day:
+//
+//	active ──▶ done | stopped | browser_closed | app_lost
+//
+// The device ends it (Done, Give back, Stop, a closed browser, or its next launch); the plugin then posts a note as
+// the bot ("Carol gave the page back") and wakes the bot's watcher (GET /v2/handovers/{id}?wait=), which tells the
+// agent to carry on. A Take over during which no command was refused has no record, so its Give back says nothing.
+
+import (
+	"encoding/json"
+	"net/http"
+	"time"
+
+	"github.com/mattermost/mattermost/server/public/model"
+)
+
+const (
+	handOverTTL = 24 * time.Hour
+	// bindingTTL: a chat's browser session stays with its person this long after the bot's last command.
+	bindingTTL = 30 * time.Minute
+
+	handOverActive = "active"
+	kindHandOver   = "hand_over"
+	kindTakeOver   = "take_over"
+)
+
+var handOverEnds = map[string]string{
+	"done":           "%s gave the page back",
+	"stopped":        "%s stopped the agent",
+	"browser_closed": "%s closed the browser",
+	"app_lost":       "%s's Relay app closed before they gave the page back",
+}
+
+type handOverRecord struct {
+	ID      string `json:"id"`
+	State   string `json:"state"`
+	Kind    string `json:"kind"`
+	Bot     string `json:"bot"`
+	User    string `json:"user"`
+	Channel string `json:"channel"`
+	Started int64  `json:"started"`
+	Ended   int64  `json:"ended,omitempty"`
+}
+
+func handOverKey(id string) string { return "ho:" + id }
+
+func (p *Plugin) readHandOver(id string) (*handOverRecord, []byte, error) {
+	raw, err := p.kvGet(handOverKey(id))
+	if err != nil || raw == nil {
+		return nil, nil, err
+	}
+	var h handOverRecord
+	if err := json.Unmarshal(raw, &h); err != nil {
+		return nil, nil, err
+	}
+	return &h, raw, nil
+}
+
+// startHandOverFromResult creates the hand-over a result names: an accepted hand_over (its id is the command's), a
+// command refused with person_in_control while the person had the page (handover_id names that time), or a command
+// the person took the page over during (taken_over, kind take_over): the bot ends its turn on that result and may
+// send nothing that could be refused, so Give back must still find a record to end and tell it.
+func (p *Plugin) startHandOverFromResult(rec *commandRecord, result map[string]any) {
+	id, _ := result["handover_id"].(string)
+	if !validID(id) {
+		return
+	}
+	ok, _ := result["ok"].(bool)
+	code, _ := result["error"].(string)
+	kind, _ := result["handover_kind"].(string)
+	switch {
+	case rec.Action == "hand_over" && ok && id == rec.ID:
+		kind = kindHandOver
+	case code == "person_in_control":
+		if kind != kindHandOver {
+			kind = kindTakeOver
+		}
+	case result["taken_over"] == true && kind == kindTakeOver:
+	default:
+		return
+	}
+	h := handOverRecord{ID: id, State: handOverActive, Kind: kind, Bot: rec.Bot, User: rec.User, Channel: rec.Channel,
+		Started: p.clock().UnixMilli()}
+	value, _ := json.Marshal(h)
+	if _, err := p.kvSet(handOverKey(id), nil, value, handOverTTL); err != nil {
+		p.API.LogWarn("relay browser: hand-over not stored", "id", id, "error", err.Error())
+	}
+}
+
+// GET /v2/handovers/{id}?wait= (the bot): the hand-over's state, waiting up to ?wait= (at most 20 s) for it to end.
+func (p *Plugin) handleGetHandOver(w http.ResponseWriter, r *http.Request, actor, id string) {
+	end := time.Now().Add(p.waitParam(r, 0))
+	for {
+		woken := p.waker(handOverKey(id))
+		h, _, err := p.readHandOver(id)
+		if err != nil {
+			fail(w, http.StatusServiceUnavailable, "store_failed", "the hand-over store could not be read")
+			return
+		}
+		if h == nil || h.Bot != actor {
+			fail(w, http.StatusNotFound, "not_found", "hand-over unknown or expired")
+			return
+		}
+		left := time.Until(end)
+		if h.State != handOverActive || left <= 0 {
+			status := http.StatusOK
+			if h.State == handOverActive {
+				status = http.StatusAccepted
+			}
+			writeJSON(w, status, h)
+			return
+		}
+		timer := time.NewTimer(min(left, p.pollEvery()))
+		select {
+		case <-woken:
+		case <-timer.C:
+		case <-r.Context().Done():
+			timer.Stop()
+			return
+		}
+		timer.Stop()
+	}
+}
+
+// POST /v2/handovers/{id}/end {state, kind, bot_user_id, channel_id} (the person's device): ends the hand-over and
+// posts the note. A hand-over the plugin has not seen yet (its result is still on the way) is recorded as ended.
+func (p *Plugin) handleEndHandOver(w http.ResponseWriter, r *http.Request, actor, id string) {
+	var in struct {
+		State     string `json:"state"`
+		Kind      string `json:"kind"`
+		BotUserID string `json:"bot_user_id"`
+		ChannelID string `json:"channel_id"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil || !validID(id) {
+		fail(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
+		return
+	}
+	if _, known := handOverEnds[in.State]; !known {
+		fail(w, http.StatusBadRequest, "bad_request", "state is one of done, stopped, browser_closed, app_lost")
+		return
+	}
+	now := p.clock().UnixMilli()
+	for range 20 {
+		h, raw, err := p.readHandOver(id)
+		if err != nil {
+			fail(w, http.StatusServiceUnavailable, "store_failed", "the hand-over store could not be read")
+			return
+		}
+		if h == nil {
+			if !model.IsValidId(in.BotUserID) || !model.IsValidId(in.ChannelID) {
+				fail(w, http.StatusNotFound, "not_found", "hand-over unknown; bot_user_id and channel_id are needed to record it")
+				return
+			}
+			if !p.membersOf(in.ChannelID, in.BotUserID, actor) {
+				fail(w, http.StatusForbidden, "forbidden", "the person and the bot must both be members of channel_id")
+				return
+			}
+			kind := in.Kind
+			if kind != kindHandOver {
+				kind = kindTakeOver
+			}
+			h = &handOverRecord{ID: id, Kind: kind, Bot: in.BotUserID, User: actor, Channel: in.ChannelID, Started: now}
+		} else if h.User != actor {
+			fail(w, http.StatusNotFound, "not_found", "hand-over unknown or expired")
+			return
+		} else if h.State != handOverActive {
+			writeJSON(w, http.StatusOK, h)
+			return
+		}
+		h.State, h.Ended = in.State, now
+		value, _ := json.Marshal(h)
+		ok, err := p.kvSet(handOverKey(id), raw, value, handOverTTL)
+		if err != nil {
+			fail(w, http.StatusServiceUnavailable, "store_failed", "the hand-over could not be stored")
+			return
+		}
+		if !ok {
+			continue
+		}
+		note := p.personName(actor)
+		if _, err := p.API.CreatePost(&model.Post{UserId: h.Bot, ChannelId: h.Channel, Message: sprintf(handOverEnds[h.State], note)}); err != nil {
+			p.API.LogWarn("relay browser: hand-over note not posted", "error", err.Error())
+		}
+		p.wake(handOverKey(id))
+		writeJSON(w, http.StatusOK, h)
+		return
+	}
+	fail(w, http.StatusServiceUnavailable, "store_failed", "the hand-over kept changing")
+}
+
+func (p *Plugin) membersOf(channelID string, users ...string) bool {
+	for _, uid := range users {
+		if m, err := p.API.GetChannelMember(channelID, uid); err != nil || m == nil {
+			return false
+		}
+	}
+	return true
+}
+
+// The chat's browser session: a bot drives one person's browser per channel at a time.
+
+type binding struct {
+	User  string `json:"user"`
+	Since int64  `json:"since"`
+}
+
+func bindKey(bot, channel string) string { return "bind:" + bot + ":" + channel }
+
+// boundPerson is the person whose browser the bot drives from this channel, or "" when none.
+func (p *Plugin) boundPerson(bot, channel string) string {
+	raw, err := p.kvGet(bindKey(bot, channel))
+	if err != nil || raw == nil {
+		return ""
+	}
+	var b binding
+	if json.Unmarshal(raw, &b) != nil {
+		return ""
+	}
+	return b.User
+}
+
+// bind (re)starts the session's binding for bindingTTL.
+func (p *Plugin) bind(bot, channel, user string) {
+	value, _ := json.Marshal(binding{User: user, Since: p.clock().UnixMilli()})
+	if _, appErr := p.API.KVSetWithOptions(bindKey(bot, channel), value, model.PluginKVSetOptions{ExpireInSeconds: int64(bindingTTL / time.Second)}); appErr != nil {
+		p.API.LogWarn("relay browser: binding not stored", "error", appErr.Error())
+	}
+}
+
+// unbind ends the session (its browser closed), when it is still that person's.
+func (p *Plugin) unbind(bot, channel, user string) {
+	if p.boundPerson(bot, channel) == user {
+		_ = p.API.KVDelete(bindKey(bot, channel))
+	}
+}

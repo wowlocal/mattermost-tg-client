@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relay Agent Test Shop</title>
+<style>body{font:16px -apple-system,sans-serif;margin:20px;max-width:520px}input,select,button{font:inherit;padding:8px;margin:4px 0;width:100%;box-sizing:border-box}
+.item{border:1px solid #ddd;border-radius:10px;padding:10px;margin:8px 0}#cart{font-weight:600}
+.editor{border:1px solid #ccc;border-radius:8px;padding:8px;min-height:44px;margin:4px 0}.mirror{color:#555;font-size:14px;margin:2px 0 10px}
+.hovermenu{position:relative;display:inline-block}.hovermenu ul{display:none;list-style:none;margin:0;padding:6px 0;border:1px solid #ccc;border-radius:8px;background:#fff}
+.hovermenu.open ul{display:block}.hovermenu li a{display:block;padding:8px 14px}
+#carousel{display:flex;gap:10px;overflow-x:auto;padding:4px 0 8px}.card{flex:0 0 150px;border:1px solid #ddd;border-radius:10px;padding:10px}
+.card button{width:auto}</style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css"></head>
+<body>
+<h1>Test Shop</h1>
+<p id="cart">Cart: empty</p>
+<label>Search <input id="q" type="search" placeholder="Search products"></label>
+<button id="go">Search</button>
+<div id="results"></div>
+<h2>Sign in</h2>
+<form id="login" onsubmit="event.preventDefault();document.getElementById('status').textContent='Signed in as '+document.getElementById('email').value;">
+<input id="email" type="email" placeholder="Email">
+<input id="pw" type="password" placeholder="Password">
+<select id="size"><option>Small</option><option>Medium</option><option>Large</option></select>
+<label><input id="news" type="checkbox" style="width:auto"> Send me news</label>
+<button type="submit">Sign in</button>
+</form>
+<p id="status"></p>
+<h2>Write a review</h2>
+<div id="quill"></div>
+<p class="mirror" id="review-text">Review: (empty)</p>
+<div id="notes" class="editor" contenteditable="true" aria-label="Notes"></div>
+<p class="mirror" id="notes-text">Notes: (empty)</p>
+<div id="strict" class="editor" contenteditable="true" aria-label="Strict editor"></div>
+<p class="mirror" id="strict-text">Strict: (empty)</p>
+<h2>Shop by category</h2>
+<div class="hovermenu" id="categories"><button type="button" aria-haspopup="true">Categories ▾</button>
+<ul><li><a href="#picked-mugs">Mugs</a></li><li><a href="#picked-teapots">Teapots</a></li><li><a href="#picked-backpacks">Backpacks</a></li></ul></div>
+<p id="menu-picked">Picked: nothing</p>
+<h2>Featured</h2>
+<div id="carousel" aria-label="Featured products"></div>
+<p id="viewed">Viewed: nothing</p>
+<script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js"></script>
+<script>
+const items=["Blue mug","Red mug","Green teapot","Blue backpack","Black backpack"];
+// The site's own state, for the eval smoke: readable from the page world only, not the isolated one.
+window.relayTestShop={name:"Relay Agent Test Shop",items:items,currency:"USD",build:"2026.11.30"};
+// ?redirect=<url>&after=<ms>: the page moves by itself (the eval origin re-check after approval).
+const relayParams=new URLSearchParams(location.search);
+if(relayParams.get('redirect')) setTimeout(()=>{location.href=relayParams.get('redirect');},+(relayParams.get('after')||3000));
+document.getElementById('go').onclick=()=>{const q=document.getElementById('q').value.toLowerCase();
+ const r=document.getElementById('results');r.innerHTML='';
+ items.filter(i=>i.toLowerCase().includes(q)).forEach((i,n)=>{const d=document.createElement('div');d.className='item';
+ d.innerHTML='<b>'+i+'</b> — $'+(12+n*7)+' <button>Add to cart</button>';
+ d.querySelector('button').onclick=()=>{document.getElementById('cart').textContent='Cart: '+i};r.appendChild(d);});
+ if(!r.children.length) r.textContent='No results';};
+// Rich text editors: Quill from the CDN (when the device has network), a plain contenteditable, and a strict editor
+// that ignores synthetic input events (as editors that keep their own model do), so typing has to fall back to the
+// browser's editing commands. Each shows its text in the line under it.
+const mirror=(id,label,text)=>{document.getElementById(id).textContent=label+': '+(text.trim()||'(empty)');};
+if(window.Quill){const quill=new Quill('#quill',{theme:'snow',placeholder:'Write your review…',modules:{toolbar:[['bold','italic']]}});
+ window.relayQuill=quill;quill.on('text-change',()=>mirror('review-text','Review',quill.getText()));}
+else document.getElementById('review-text').textContent='Review: (Quill did not load)';
+const notes=document.getElementById('notes');notes.addEventListener('input',()=>mirror('notes-text','Notes',notes.innerText));
+const strict=document.getElementById('strict');
+strict.addEventListener('beforeinput',e=>{if(!e.isTrusted)e.preventDefault();});
+strict.addEventListener('input',e=>{if(e.isTrusted)mirror('strict-text','Strict',strict.innerText);});
+// A menu that opens only on hover: mouseenter, or pointerenter of a mouse (no CSS :hover), and closes on mouseleave.
+const menu=document.getElementById('categories');
+menu.addEventListener('mouseenter',()=>menu.classList.add('open'));
+menu.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')menu.classList.add('open');});
+menu.addEventListener('mouseleave',()=>menu.classList.remove('open'));
+menu.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>{document.getElementById('menu-picked').textContent='Picked: '+a.textContent;}));
+// A carousel wider than the screen (overflow-x: auto).
+["Blue mug","Red mug","Green teapot","Blue backpack","Black backpack","Copper kettle","Glass jar","Wool scarf"].forEach((name,n)=>{
+ const c=document.createElement('div');c.className='card';c.innerHTML='<b>Card '+(n+1)+': '+name+'</b><br><button type="button">View '+name+'</button>';
+ c.querySelector('button').onclick=()=>{document.getElementById('viewed').textContent='Viewed: '+name;};
+ document.getElementById('carousel').appendChild(c);});
+document.getElementById('q').addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('go').click();});
+</script>
+</body></html>

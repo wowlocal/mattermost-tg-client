@@ -1,0 +1,360 @@
+import Foundation
+import WebKit
+#if canImport(UIKit)
+import UIKit
+#endif
+
+/// Gepetto's page observation (`Vendor/PageScript.swift`, with `PageScriptExtras`) on any `WKWebView`, here the in-app browser's own. The
+/// script lives in a private content world: the page shares the DOM with it but cannot read or rewrite it, and what
+/// the agent is told (URL, elements, blockers) comes from this code, not from the page.
+@MainActor
+public final class AgentPage {
+    public let webView: WKWebView
+    static let contentWorld = WKContentWorld.world(name: "relay-agent")
+
+    /// Ends a wait for a load early (a sign-in dialog the person must answer stands in front of it).
+    public var stopWaiting: (() -> Bool)?
+
+    public init(webView: WKWebView) {
+        self.webView = webView
+    }
+
+    // MARK: Script
+
+    /// How long the page may take to answer one call, counting only time the app is active. A page whose
+    /// JavaScript is stuck (a busy loop) never answers: after this the page counts as frozen and every later call
+    /// fails at once.
+    static let answerTimeout: TimeInterval = 10.0
+
+    /// Whether the app is in the foreground and active (the host sets it; the module has no UIApplication). While it
+    /// is not, the system suspends the page and the main queue, so the watchdogs do not count that time.
+    public static var isAppActive: () -> Bool = { true }
+
+    /// The page stopped answering; the executor closes the browser (`page_frozen`).
+    public internal(set) var isFrozen = false
+
+    private func evaluate(_ script: String) async throws -> Any? {
+        if self.isFrozen {
+            throw AgentPageError.frozen
+        }
+        let answer: Result<Any, Error>? = await withCheckedContinuation { continuation in
+            let once = Once()
+            let watchdog = ForegroundWatchdog(seconds: AgentPage.answerTimeout) {
+                once { continuation.resume(returning: nil) }
+            }
+            self.webView.evaluateJavaScript(script, in: nil, in: AgentPage.contentWorld) { result in
+                watchdog.cancel()
+                once { continuation.resume(returning: result) }
+            }
+        }
+        guard let answer else {
+            self.isFrozen = true
+            throw AgentPageError.frozen
+        }
+        let value = try answer.get()
+        return value is NSNull ? nil : value
+    }
+
+    /// Installs Gepetto's script and the extras (`PageScriptExtras`) when the document lacks them (every new
+    /// document does: they are not user scripts here, the browser's configuration belongs to BrowserUI). Gepetto's
+    /// script skips itself where it is already installed.
+    private func ensureScript() async {
+        let present = (try? await self.evaluate("typeof window.\(PageScript.namespace) === 'object' && window.\(PageScript.namespace).extras === true")) as? Bool ?? false
+        if !present {
+            _ = try? await self.evaluate(PageScript.source + "\n" + PageScriptExtras.source + "\ntrue;")
+        }
+    }
+
+    func call(_ function: String, _ args: [Any] = []) async -> Any? {
+        await self.ensureScript()
+        let encoded = args.map { arg -> String in
+            guard let data = try? JSONSerialization.data(withJSONObject: [arg], options: [.fragmentsAllowed]), let s = String(data: data, encoding: .utf8) else {
+                return "null"
+            }
+            return String(s.dropFirst().dropLast())
+        }
+        let invocation = "window.\(PageScript.namespace).\(function)(\(encoded.joined(separator: ",")))"
+        return try? await self.evaluate("(function () { var r = \(invocation); return r === undefined ? null : r; })()")
+    }
+
+    // MARK: Observation
+
+    /// `forAgent`: this observation goes to the agent, so its element numbers become the ones actions resolve
+    /// (`PageScriptExtras`); the executor's own looks at the page leave them alone.
+    public func observe(full: Bool = false, forAgent: Bool = false) async -> PageSnapshot {
+        let options: [String: Any] = [
+            "viewportOnly": !full,
+            "maxElements": full ? 150 : 80,
+            "textMax": full ? 8000 : 2000,
+            "includeText": true,
+            "forAgent": forAgent
+        ]
+        if let snapshot = PageSnapshot.from(json: await self.call("snapshot", [options])) {
+            return snapshot
+        }
+        return PageSnapshot(url: self.webView.url?.absoluteString ?? "", title: self.webView.title ?? "", elements: [])
+    }
+
+    public func blockers() async -> [String] {
+        return (await self.call("blockers")) as? [String] ?? []
+    }
+
+    /// Until the document has loaded and the DOM has been quiet for `quietMs`, or `timeout` passes.
+    @discardableResult
+    public func waitForSettle(quietMs: Int = 350, timeout: TimeInterval = 8.0) async -> Bool {
+        let start = Date()
+        try? await Task.sleep(nanoseconds: 80_000_000)
+        while Date().timeIntervalSince(start) < timeout, !self.isFrozen {
+            if !self.webView.isLoading, (await self.call("isSettled", [quietMs])) as? Bool == true {
+                return true
+            }
+            if self.stopWaiting?() == true {
+                return false
+            }
+            try? await Task.sleep(nanoseconds: 120_000_000)
+        }
+        return false
+    }
+
+    /// Loads `url` and waits for the page (`timeout` for the load, then the settle).
+    public func load(_ url: URL, timeout: TimeInterval = 25.0) async {
+        self.webView.load(URLRequest(url: url))
+        await self.waitForLoad(timeout: timeout)
+    }
+
+    func waitForLoad(timeout: TimeInterval) async {
+        let start = Date()
+        // A load that just started may not have flipped isLoading yet.
+        while !self.webView.isLoading, Date().timeIntervalSince(start) < 1.0 {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        while self.webView.isLoading, Date().timeIntervalSince(start) < timeout {
+            if self.stopWaiting?() == true {
+                return
+            }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        await self.waitForSettle(timeout: 5.0)
+    }
+
+    // MARK: Actions by index
+
+    public struct ActionResult {
+        public let ok: Bool
+        public let detail: String
+        public let error: String?
+    }
+
+    private func result(_ raw: Any?, _ keys: [String]) -> ActionResult {
+        guard let r = raw as? [String: Any] else {
+            return ActionResult(ok: false, detail: "", error: "no result from the page")
+        }
+        let ok = r["ok"] as? Bool ?? false
+        let detail = keys.compactMap { r[$0] as? String }.joined(separator: " ")
+        var error = r["error"] as? String
+        if !ok, let options = r["options"] as? [String] {
+            error = (error ?? "") + " options: " + options.joined(separator: " | ")
+        }
+        return ActionResult(ok: ok, detail: detail, error: ok ? nil : (error ?? "failed"))
+    }
+
+    public func click(_ index: Int) async -> ActionResult { self.result(await self.call("click", [index]), ["text"]) }
+    public func hover(_ index: Int) async -> ActionResult { self.result(await self.call("hover", [index]), ["text"]) }
+    public func select(_ index: Int, value: String) async -> ActionResult { self.result(await self.call("select", [index, value]), ["selected"]) }
+    public func setChecked(_ index: Int, checked: Bool) async -> ActionResult { self.result(await self.call("setChecked", [index, checked]), ["state"]) }
+    public func press(_ key: String) async -> ActionResult { self.result(await self.call("pressKey", [key]), ["target"]) }
+    public func scrollIntoView(_ index: Int) async { _ = await self.call("scrollIntoView", [index]) }
+    /// Into view only when it is not wholly on screen (taps, typing and hover do this themselves; the ring drawn
+    /// before them needs the final position).
+    public func reveal(_ index: Int) async { _ = await self.call("reveal", [index]) }
+
+    /// Types into field `index`. Inputs and textareas take it at once (Gepetto). A rich text editor
+    /// (contenteditable) gets input events first, then a moment to take them into its own model, then the
+    /// browser's editing commands if the text is not there, and a last look a moment later, since an editor may put
+    /// its own text back; `detail` then says it was a rich text editor.
+    public func type(_ index: Int, text: String, submit: Bool) async -> ActionResult {
+        let raw = await self.call("type", [index, text, submit])
+        guard let started = raw as? [String: Any], started["rich"] as? Bool == true, started["ok"] as? Bool == true else {
+            let r = self.result(raw, ["label"])
+            return ActionResult(ok: r.ok, detail: "", error: r.error)
+        }
+        try? await Task.sleep(nanoseconds: 150_000_000)
+        guard let finished = await self.call("typeRichFinish", [index, text, submit]) as? [String: Any], finished["ok"] as? Bool == true else {
+            return ActionResult(ok: false, detail: "", error: "the editor went away while typing")
+        }
+        let viaCommands = finished["method"] as? String == "execCommand"
+        var shown = finished["shown"] as? String ?? ""
+        var landed = finished["landed"] as? Bool ?? false
+        if landed, !submit {
+            // Enter may rightly clear a field that sends (a chat composer), so only text that stays is checked.
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            let check = await self.call("richShows", [index, text]) as? [String: Any]
+            landed = check?["matches"] as? Bool ?? false
+            shown = check?["shown"] as? String ?? shown
+        }
+        guard landed else {
+            return ActionResult(ok: false, detail: "", error: "the rich text editor did not keep the text" + (shown.isEmpty ? "" : "; it shows \"\(shown)\""))
+        }
+        return ActionResult(ok: true, detail: viaCommands ? "(a rich text editor; it ignored input events, so the text went in with the browser's editing commands)" : "(a rich text editor)", error: nil)
+    }
+
+    public func scroll(by dy: Int) async -> (atTop: Bool, atBottom: Bool) {
+        let r = (await self.call("scrollBy", [dy])) as? [String: Any] ?? [:]
+        return (r["atTop"] as? Bool ?? false, r["atBottom"] as? Bool ?? false)
+    }
+
+    /// What one sideways or element scroll did.
+    public struct ScrollResult {
+        public let ok: Bool
+        /// "page" or "container".
+        public let scrolled: String
+        /// The container's name (`“Featured products”`, `<div>`).
+        public let container: String
+        public let moved: Int
+        public let atStart: Bool
+        public let atEnd: Bool
+        public let error: String?
+    }
+
+    private func scrollResult(_ raw: Any?) -> ScrollResult {
+        let r = raw as? [String: Any] ?? [:]
+        return ScrollResult(
+            ok: r["ok"] as? Bool ?? false,
+            scrolled: r["where"] as? String ?? "page",
+            container: r["label"] as? String ?? "",
+            moved: (r["moved"] as? NSNumber)?.intValue ?? 0,
+            atStart: r["atStart"] as? Bool ?? false,
+            atEnd: r["atEnd"] as? Bool ?? false,
+            error: r["error"] as? String ?? (raw == nil ? "no result from the page" : nil)
+        )
+    }
+
+    /// Right (`direction` 1) or left (-1): the sideways scroller at the centre of the screen, else the page, else
+    /// the sideways scroller nearest to the centre.
+    public func scrollSideways(_ direction: Int) async -> ScrollResult {
+        return self.scrollResult(await self.call("scrollX", [direction]))
+    }
+
+    /// The nearest container of element `index` that can scroll in `direction` (up, down, left, right, top,
+    /// bottom), else the page.
+    public func scrollContainer(of index: Int, direction: String) async -> ScrollResult {
+        return self.scrollResult(await self.call("scrollElement", [index, direction]))
+    }
+
+    /// A line for the observation about sideways scrollers on screen with something hidden to a side (a carousel,
+    /// a wide table), or nil when there are none. `count` is the number of elements of the last observation.
+    public func sidewaysNote(elementCount count: Int) async -> String? {
+        guard let list = await self.call("sideways", [count]) as? [[String: Any]], !list.isEmpty else {
+            return nil
+        }
+        let parts = list.map { item -> String in
+            let left = (item["left"] as? NSNumber)?.intValue ?? 0
+            let right = (item["right"] as? NSNumber)?.intValue ?? 0
+            let sides = [right >= 8 ? "right" : nil, left >= 8 ? "left" : nil].compactMap { $0 }
+            let more = "more to the " + sides.joined(separator: " and ")
+            if item["page"] as? Bool == true {
+                return "the page itself is wider than the screen (\(more))"
+            }
+            let indexes = item["indexes"] as? [Int] ?? []
+            let name = item["label"] as? String ?? "a row"
+            let range = indexes.isEmpty ? "" : (indexes.count == 1 ? " [\(indexes[0])]" : " [\(indexes[0])]–[\(indexes[indexes.count - 1])]")
+            let how = indexes.isEmpty ? "scroll {direction: \(sides[0])}" : "scroll {direction: \(sides[0]), index: \(indexes[0])}"
+            return "\(name)\(range) has \(more): \(how)"
+        }
+        return "SIDEWAYS: " + parts.joined(separator: "; ")
+    }
+
+    // MARK: Overlays (what the person sees the agent do)
+
+    public func highlight(_ index: Int) async { _ = await self.call("highlight", [index, "#2AABEE", ""]) }
+    public func clearHighlight() async { _ = await self.call("clearHighlight") }
+    public func showMarks() async { _ = await self.call("showMarks", ["#2AABEE"]) }
+    public func hideMarks() async { _ = await self.call("hideMarks") }
+
+    // MARK: Screenshot
+
+    /// The visible page as JPEG, at most `maxWidth` points wide.
+    public func screenshotJPEG(maxWidth: CGFloat = 900.0, quality: CGFloat = 0.7) async -> Data? {
+        #if canImport(UIKit)
+        let configuration = WKSnapshotConfiguration()
+        configuration.afterScreenUpdates = true
+        if self.webView.bounds.width > maxWidth {
+            configuration.snapshotWidth = NSNumber(value: Double(maxWidth))
+        }
+        let image: UIImage? = await withCheckedContinuation { continuation in
+            self.webView.takeSnapshot(with: configuration) { image, _ in
+                continuation.resume(returning: image)
+            }
+        }
+        return image?.jpegData(compressionQuality: quality)
+        #else
+        return nil
+        #endif
+    }
+}
+
+enum AgentPageError: Error {
+    /// The page did not answer within `AgentPage.answerTimeout`.
+    case frozen
+}
+
+/// Calls `fire` once the app has been active for `seconds` since it started (on the main queue). Time in the
+/// background or inactive does not count: there WebKit suspends the page and the main queue stops, and on the way
+/// back a timer of wall-clock time would fire before the page had a chance to answer, so a page that was merely
+/// suspended (the person switched to an authenticator mid-command) would count as frozen and its browser be
+/// closed. A gap between two ticks (the app was suspended) counts as one tick at most.
+@MainActor
+final class ForegroundWatchdog {
+    private static let tick: TimeInterval = 0.25
+    private let seconds: TimeInterval
+    private var fire: (() -> Void)?
+    private var counted: TimeInterval = 0.0
+    private var last = ProcessInfo.processInfo.systemUptime
+
+    init(seconds: TimeInterval, fire: @escaping () -> Void) {
+        self.seconds = seconds
+        self.fire = fire
+        self.schedule()
+    }
+
+    func cancel() {
+        self.fire = nil
+    }
+
+    private func schedule() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + ForegroundWatchdog.tick) { [self] in
+            MainActor.assumeIsolated {
+                self.step()
+            }
+        }
+    }
+
+    private func step() {
+        guard let fire = self.fire else {
+            return
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        let gap = now - self.last
+        self.last = now
+        if AgentPage.isAppActive() {
+            self.counted += min(gap, 2.0 * ForegroundWatchdog.tick)
+        }
+        if self.counted >= self.seconds {
+            self.fire = nil
+            fire()
+        } else {
+            self.schedule()
+        }
+    }
+}
+
+/// Runs its body once: the first of a callback and a watchdog wins.
+final class Once {
+    private var done = false
+
+    func callAsFunction(_ body: () -> Void) {
+        guard !self.done else { return }
+        self.done = true
+        body()
+    }
+}

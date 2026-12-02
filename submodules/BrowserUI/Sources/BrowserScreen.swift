@@ -556,6 +556,11 @@ public class BrowserScreen: ViewController, MinimizableController {
         private var presentationState: BrowserPresentationState
         
         private let performAction = ActionSlot<BrowserScreen.Action>()
+
+        /// Relay: focuses the address field (`BrowserScreen.relayFocusAddressOnAppear`).
+        func relayOpenAddressBar() {
+            self.performAction.invoke(.openAddressBar)
+        }
         
         fileprivate let componentHost = ComponentView<ViewControllerComponentContainer.Environment>()
         
@@ -618,7 +623,12 @@ public class BrowserScreen: ViewController, MinimizableController {
             super.init()
             
             self.pushContent(controller.subject, transition: .immediate)
-            if let content = self.content.last, !self.isMarkdownDocument {
+            // RELAY: the empty start page (about:blank) is not a visit.
+            var isBlankStart = false
+            if case let .webPage(url) = controller.subject, url == "about:blank" {
+                isBlankStart = true
+            }
+            if let content = self.content.last, !self.isMarkdownDocument, !isBlankStart {
                 content.addToRecentlyVisited()
             }
             
@@ -1040,6 +1050,7 @@ public class BrowserScreen: ViewController, MinimizableController {
                     return
                 }
                 if controller.isMinimized {
+                    BrowserScreen.relayEventHandler?(controller, .closing)
                     if let navigationController = controller.navigationController as? NavigationController, let minimizedContainer = navigationController.minimizedContainer {
                         minimizedContainer.removeController(controller)
                     }
@@ -1159,6 +1170,10 @@ public class BrowserScreen: ViewController, MinimizableController {
                 let state = state.withUpdatedCanGoBack(canGoBack).withUpdatedBackList(backList)
                 self.controller?.title = state.title
                 self.contentState = state
+                // Relay: the browsing context follows the page (docs/relay-agent-browser.md, "Browsing context").
+                if previousState?.url != state.url || previousState?.title != state.title, let controller = self.controller {
+                    BrowserScreen.relayEventHandler?(controller, .updated)
+                }
                 
                 if !self.isUpdating {
                     let transition: ComponentTransition
@@ -1372,6 +1387,18 @@ public class BrowserScreen: ViewController, MinimizableController {
                             action(.default)
                         })))
                     }
+                }
+                // Relay: forget what bots could learn about this browsing (docs/relay-agent-browser.md).
+                if BrowserScreen.relayClearHistory != nil {
+                    items.append(.separator)
+                    items.append(.action(ContextMenuActionItem(text: "Clear Browsing History", textColor: .destructive, icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Delete"), color: theme.contextMenu.destructiveColor) }, action: { [weak self] (_, action) in
+                        action(.default)
+                        guard let self, let controller = self.controller else {
+                            return
+                        }
+                        BrowserScreen.relayClearHistory?(controller)
+                        controller.present(UndoOverlayController(presentationData: self.presentationData, content: .info(title: nil, text: "Browsing history cleared. Bots no longer see the pages you visited.", timeout: nil, customUndoText: nil), elevatedLayout: false, action: { _ in return false }), in: .current)
+                    })))
                 }
                 return ContextController.Items(content: .list(items))
             }
@@ -1717,9 +1744,95 @@ public class BrowserScreen: ViewController, MinimizableController {
     required public init(coder: NSCoder) {
         preconditionFailure()
     }
-    
+
     var node: Node {
         return self.displayNode as! Node
+    }
+
+    /// Relay Agent Browser (`docs/relay-agent-browser.md`): the web view of the page on top, nil before the screen
+    /// has loaded or while an instant page or a document is on top.
+    public var relayAgentWebView: WKWebView? {
+        guard self.isNodeLoaded else {
+            return nil
+        }
+        return (self.node.content.last as? BrowserWebContent)?.webView
+    }
+
+    /// Relay: the host whose HTTP sign-in dialog (Basic / Digest authentication) is waiting for the person over the
+    /// page, if any. A load behind it does not finish until they answer.
+    public var relayPendingHTTPAuthHost: String? {
+        guard self.isNodeLoaded else {
+            return nil
+        }
+        return (self.node.content.last as? BrowserWebContent)?.relayPendingHTTPAuthHost
+    }
+
+    /// Relay: open with the address field focused and the keyboard up (the Apps tab's Browser tile, on an empty
+    /// page), once, when the screen first appears.
+    public var relayFocusAddressOnAppear = false
+
+    /// Relay browsing context (`docs/relay-agent-browser.md`, "Browsing context"): what a browser tells the app.
+    public enum RelayEvent {
+        /// The page's address or title changed.
+        case updated
+        /// The person minimized the browser (it stays alive in the minimized container).
+        case minimized
+        /// A minimized browser came back.
+        case maximized
+        /// The screen is going off screen (closed, minimized, or covered by another screen).
+        case disappearing
+        /// The browser is about to close.
+        case closing
+    }
+
+    /// Every browser's events, for the app (one handler; it tells accounts apart by `relayAccountId`).
+    public static var relayEventHandler: ((BrowserScreen, RelayEvent) -> Void)?
+    /// Set by the app: "Clear Browsing History" in the browser's menu calls it.
+    public static var relayClearHistory: ((BrowserScreen) -> Void)?
+
+    public var relayAccountId: AccountRecordId {
+        return self.context.account.id
+    }
+
+    /// The page shown: its address, title and kind (`web`, `instant`, `document`); nil before it has one.
+    public var relayPage: (url: String, title: String, kind: String)? {
+        guard self.isNodeLoaded, let state = self.node.contentState, !state.url.isEmpty else {
+            return nil
+        }
+        let kind: String
+        switch state.contentType {
+        case .webPage:
+            kind = "web"
+        case .instantPage:
+            kind = "instant"
+        case .document:
+            kind = "document"
+        }
+        return (state.url, state.title, kind)
+    }
+
+    /// Relay: brings a minimized browser back on top (the agent's `open` reuses it rather than pushing another).
+    public func relayMaximize() {
+        guard self.isMinimized, let navigationController = self.navigationController as? NavigationController else {
+            return
+        }
+        navigationController.maximizeViewController(self, animated: true)
+    }
+
+    /// Relay: minimizes the browser as the person's gesture does (the debug remote).
+    public func relayMinimize() {
+        guard !self.isMinimized, self.isNodeLoaded else {
+            return
+        }
+        self.node.minimize()
+    }
+
+    override public func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if self.relayFocusAddressOnAppear, self.isNodeLoaded {
+            self.relayFocusAddressOnAppear = false
+            self.node.relayOpenAddressBar()
+        }
     }
     
     override public func loadDisplayNode() {
@@ -1755,6 +1868,7 @@ public class BrowserScreen: ViewController, MinimizableController {
     }
     
     public override func dismiss(completion: (() -> Void)? = nil) {
+        BrowserScreen.relayEventHandler?(self, .closing)
         if let layout = self.validLayout, layout.metrics.isTablet {
             self.node.layer.animatePosition(from: .zero, to: CGPoint(x: 0.0, y: layout.size.height), duration: 0.4, timingFunction: kCAMediaTimingFunctionSpring, removeOnCompletion: false, additive: true, completion: { _ in
                 super.dismiss(completion: completion)
@@ -1766,6 +1880,7 @@ public class BrowserScreen: ViewController, MinimizableController {
     
     public override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        BrowserScreen.relayEventHandler?(self, .disappearing)
         
         if self.openPreviousOnClose, let navigationController = self.navigationController as? NavigationController, let minimizedContainer = navigationController.minimizedContainer, let controller = minimizedContainer.controllers.last {
             navigationController.maximizeViewController(controller, animated: true)
@@ -1774,6 +1889,9 @@ public class BrowserScreen: ViewController, MinimizableController {
     
     public var isMinimized = false {
         didSet {
+            if oldValue != self.isMinimized {
+                BrowserScreen.relayEventHandler?(self, self.isMinimized ? .minimized : .maximized)
+            }
             if let webContent = self.node.content.last as? BrowserWebContent {
                 if !self.isMinimized {
                     webContent.webView.setNeedsLayout()

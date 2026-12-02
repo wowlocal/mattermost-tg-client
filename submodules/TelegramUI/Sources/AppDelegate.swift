@@ -1388,6 +1388,12 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                     #endif
                     // MATTERMOST: failed writes that the chat UI can't show itself (a delete the server refused,
                     // a message that could not be sent, …) as toasts.
+                    if MattermostBackend.isEnabled {
+                        // Relay Agent Browser (docs/relay-agent-browser.md): bots driving the in-app browser.
+                        MainActor.assumeIsolated {
+                            RelayAgentBrowserCoordinator.install(context: context)
+                        }
+                    }
                     if firstTime {
                         let accountContext = context.context
                         let _ = (MattermostSync.notices(accountId: accountContext.account.id)

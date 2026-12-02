@@ -287,6 +287,8 @@ swift_library(
         "//submodules/PeerInfoUI/CreateExternalMediaStreamScreen:CreateExternalMediaStreamScreen",
         "//submodules/TranslateUI:TranslateUI",
         "//submodules/BrowserUI:BrowserUI",
+        "//submodules/RelayAgentBrowser:RelayAgentBrowser",
+        "//submodules/RelayApps:RelayApps",
         "//submodules/PremiumUI:PremiumUI",
         "//submodules/Components/HierarchyTrackingLayer:HierarchyTrackingLayer",
         "//submodules/Utils/RangeSet:RangeSet",

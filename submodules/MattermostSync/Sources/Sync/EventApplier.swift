@@ -15,6 +15,15 @@ extension MattermostAccountSync {
             await self.handleRelayCallsEvent(event)
             return
         }
+        // Agent browser commands (`RelayAgentBrowser.swift`): answered whether or not the sync has bootstrapped.
+        if MattermostAccountSync.isAgentBrowserEvent(event.event) {
+            self.handleAgentBrowserEvent(event)
+            return
+        }
+        if event.event == "hello" {
+            // Bot apps pull their list on every (re)connect: an `app_changed` sent while offline is never replayed.
+            self.handleAgentBrowserEvent(event)
+        }
         guard self.state.with({ $0.isBootstrapped }) else {
             return
         }

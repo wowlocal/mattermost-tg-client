@@ -1,0 +1,300 @@
+import Foundation
+
+/// One version of an app as the plugin lists it (`GET /v1/apps`).
+public struct RelayAppVersionInfo: Codable, Equatable {
+    public var id: String
+    public var createdAt: Int64
+    public var size: Int
+    public var files: Int
+    public var message: String?
+    /// The version a rollback copied.
+    public var from: String?
+}
+
+/// An app as the plugin lists it: what the Apps tab shows and the head the device keeps cached.
+public struct RelayAppSummary: Codable, Equatable {
+    public var id: String
+    public var name: String
+    public var icon: String?
+    public var color: String?
+    public var botUserId: String
+    public var botUsername: String?
+    public var botDisplayName: String?
+    public var channelId: String
+    /// Empty before the bot's first push.
+    public var head: String?
+    public var versions: [RelayAppVersionInfo]?
+    public var createdAt: Int64
+    public var updatedAt: Int64
+    public var dataEtag: String?
+    public var dataUpdatedAt: Int64?
+
+    public var botName: String {
+        if let name = self.botDisplayName, !name.isEmpty {
+            return name
+        }
+        return self.botUsername ?? "Bot"
+    }
+
+    public var headVersion: String? {
+        guard let head = self.head, !head.isEmpty else {
+            return nil
+        }
+        return head
+    }
+
+    static func decodeList(_ data: Data) -> [RelayAppSummary]? {
+        struct List: Decodable {
+            var apps: [RelayAppSummary]
+        }
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return (try? decoder.decode(List.self, from: data))?.apps
+    }
+}
+
+/// One immutable whole-app snapshot (`GET /v1/apps/{id}/versions/{ver}`), files decoded.
+public final class RelayAppSnapshot {
+    public let app: String
+    public let version: String
+    public let files: [String: Data]
+
+    init(app: String, version: String, files: [String: Data]) {
+        self.app = app
+        self.version = version
+        self.files = files
+    }
+
+    /// Decodes the plugin's JSON (files base64).
+    static func decode(_ data: Data) -> RelayAppSnapshot? {
+        struct Raw: Decodable {
+            var id: String
+            var app: String
+            var files: [String: Data]
+        }
+        guard let raw = try? JSONDecoder().decode(Raw.self, from: data) else {
+            return nil
+        }
+        return RelayAppSnapshot(app: raw.app, version: raw.id, files: raw.files)
+    }
+
+    var totalBytes: Int {
+        return self.files.values.reduce(0) { $0 + $1.count }
+    }
+
+    /// The version's `relay.json` (widgets), parsed once; an app without one has no widgets.
+    public private(set) lazy var manifest: RelayAppManifest = {
+        guard let raw = self.files[RelayAppManifest.fileName] else {
+            return RelayAppManifest(widgets: [])
+        }
+        return RelayAppManifest.parse(raw, files: Set(self.files.keys)).manifest
+    }()
+}
+
+/// A widget's size on the Apps tab's 4-column grid (docs/relay-agent-browser.md, "Widgets"): S is 2×2 cells, M 4×2,
+/// L 4×4, as on the iOS home screen.
+public enum RelayWidgetSize: String, Codable, CaseIterable, Comparable {
+    case s, m, l
+
+    /// Columns and rows of the icon grid the size takes.
+    public var span: (columns: Int, rows: Int) {
+        switch self {
+        case .s: return (2, 2)
+        case .m: return (4, 2)
+        case .l: return (4, 4)
+        }
+    }
+
+    public var title: String {
+        switch self {
+        case .s: return "Small"
+        case .m: return "Medium"
+        case .l: return "Large"
+        }
+    }
+
+    public static func < (lhs: RelayWidgetSize, rhs: RelayWidgetSize) -> Bool {
+        return RelayWidgetSize.allCases.firstIndex(of: lhs)! < RelayWidgetSize.allCases.firstIndex(of: rhs)!
+    }
+}
+
+/// One widget an app declares in its `relay.json`: a page of the app (its own HTML entry, the app's origin and
+/// storage) shown inline in the Apps tab.
+public struct RelayWidgetSpec: Codable, Equatable {
+    public var id: String
+    public var name: String
+    /// The HTML file in the app's folder that renders the widget.
+    public var entry: String
+    public var sizes: [RelayWidgetSize]
+    public var defaultSize: RelayWidgetSize
+    /// The app route a tap opens ("/" by default).
+    public var open: String
+    /// Taps go to the widget's page (a button that logs a glass); other taps still open the app.
+    public var interactive: Bool
+
+    public init(id: String, name: String, entry: String, sizes: [RelayWidgetSize], defaultSize: RelayWidgetSize, open: String, interactive: Bool) {
+        self.id = id
+        self.name = name
+        self.entry = entry
+        self.sizes = sizes
+        self.defaultSize = defaultSize
+        self.open = open
+        self.interactive = interactive
+    }
+}
+
+/// `relay.json` at the top of an app's folder. The plugin validates it on push (400 bad_manifest) with the same rules;
+/// the device skips what it cannot use instead of failing, so an old or hand-made version still opens.
+public struct RelayAppManifest: Equatable {
+    public static let fileName = "relay.json"
+    public static let maxWidgets = 4
+
+    public var widgets: [RelayWidgetSpec]
+
+    public init(widgets: [RelayWidgetSpec]) {
+        self.widgets = widgets
+    }
+
+    public func widget(_ id: String) -> RelayWidgetSpec? {
+        return self.widgets.first { $0.id == id }
+    }
+
+    static func validId(_ id: String) -> Bool {
+        guard (1 ... 30).contains(id.count) else {
+            return false
+        }
+        return id.unicodeScalars.allSatisfy { ("a" ... "z").contains($0) || ("0" ... "9").contains($0) || $0 == "-" }
+    }
+
+    /// The manifest and what was wrong with it (each problem as the plugin words it). `files`: the version's paths,
+    /// so an entry that is not there is skipped.
+    public static func parse(_ data: Data, files: Set<String>?) -> (manifest: RelayAppManifest, problems: [String]) {
+        guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            return (RelayAppManifest(widgets: []), ["relay.json is not a JSON object"])
+        }
+        guard let raw = object["widgets"] else {
+            return (RelayAppManifest(widgets: []), [])
+        }
+        guard let list = raw as? [Any] else {
+            return (RelayAppManifest(widgets: []), ["widgets must be a list"])
+        }
+        var problems: [String] = []
+        var widgets: [RelayWidgetSpec] = []
+        for (index, item) in list.enumerated() {
+            let at = "widgets[\(index)]"
+            guard let w = item as? [String: Any] else {
+                problems.append("\(at) must be an object")
+                continue
+            }
+            guard let id = w["id"] as? String, RelayAppManifest.validId(id) else {
+                problems.append("\(at).id must be 1 to 30 of a-z, 0-9 and -")
+                continue
+            }
+            if widgets.contains(where: { $0.id == id }) {
+                problems.append("\(at).id \(id) is used twice")
+                continue
+            }
+            guard var entry = w["entry"] as? String, !entry.isEmpty else {
+                problems.append("\(at).entry is required (the widget's HTML file)")
+                continue
+            }
+            while entry.hasPrefix("/") {
+                entry.removeFirst()
+            }
+            if let files, !files.contains(entry) {
+                problems.append("\(at).entry \(entry) is not in the files")
+                continue
+            }
+            var sizes: [RelayWidgetSize] = []
+            if let rawSizes = w["sizes"] as? [Any] {
+                for value in rawSizes {
+                    if let text = value as? String, let size = RelayWidgetSize(rawValue: text.lowercased()), !sizes.contains(size) {
+                        sizes.append(size)
+                    } else {
+                        problems.append("\(at).sizes must be among s, m, l")
+                    }
+                }
+            }
+            if sizes.isEmpty {
+                problems.append("\(at).sizes needs at least one of s, m, l")
+                continue
+            }
+            var defaultSize = sizes[0]
+            if let text = w["default"] as? String {
+                if let size = RelayWidgetSize(rawValue: text.lowercased()), sizes.contains(size) {
+                    defaultSize = size
+                } else {
+                    problems.append("\(at).default must be one of its sizes")
+                }
+            }
+            var open = (w["open"] as? String) ?? "/"
+            if !open.hasPrefix("/") {
+                open = "/" + open
+            }
+            let name = ((w["name"] as? String) ?? id).trimmingCharacters(in: .whitespacesAndNewlines)
+            widgets.append(RelayWidgetSpec(id: id, name: String((name.isEmpty ? id : name).prefix(40)), entry: entry, sizes: sizes.sorted(), defaultSize: defaultSize, open: String(open.prefix(200)), interactive: (w["interactive"] as? Bool) ?? false))
+            if widgets.count == RelayAppManifest.maxWidgets, index < list.count - 1 {
+                problems.append("an app has at most \(RelayAppManifest.maxWidgets) widgets")
+                break
+            }
+        }
+        return (RelayAppManifest(widgets: widgets), problems)
+    }
+}
+
+/// The data a bot pushed for an app (`GET /v1/apps/{id}/data`): each key's value as JSON and when it came.
+public struct RelayAppData {
+    public struct Item {
+        public var json: Data
+        /// Unix ms.
+        public var updatedAt: Int64
+    }
+
+    public var etag: String
+    public var updatedAt: Int64
+    public var items: [String: Item]
+
+    static func decode(_ data: Data) -> RelayAppData? {
+        guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            return nil
+        }
+        var items: [String: Item] = [:]
+        for (key, value) in object["items"] as? [String: Any] ?? [:] {
+            guard let entry = value as? [String: Any], let raw = entry["value"] else {
+                continue
+            }
+            guard let json = try? JSONSerialization.data(withJSONObject: raw, options: [.fragmentsAllowed]) else {
+                continue
+            }
+            items[key] = Item(json: json, updatedAt: (entry["updated_at"] as? NSNumber)?.int64Value ?? 0)
+        }
+        return RelayAppData(etag: object["etag"] as? String ?? "", updatedAt: (object["updated_at"] as? NSNumber)?.int64Value ?? 0, items: items)
+    }
+
+    /// `{etag, updated_at, items: {key: {value, updated_at}}}` for `/__data`.
+    func indexJSON() -> Data {
+        var parts: [String] = []
+        for key in self.items.keys.sorted() {
+            guard let item = self.items[key], let value = String(data: item.json, encoding: .utf8), let keyJSON = try? JSONSerialization.data(withJSONObject: key, options: [.fragmentsAllowed]), let keyString = String(data: keyJSON, encoding: .utf8) else {
+                continue
+            }
+            parts.append("\(keyString):{\"value\":\(value),\"updated_at\":\(item.updatedAt)}")
+        }
+        let etag = (try? JSONSerialization.data(withJSONObject: self.etag, options: [.fragmentsAllowed])).flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
+        return Data("{\"etag\":\(etag),\"updated_at\":\(self.updatedAt),\"items\":{\(parts.joined(separator: ","))}}".utf8)
+    }
+}
+
+/// How long ago, short: "now", "5m", "3h", "2d".
+public func relayAppAge(sinceMs: Int64, now: Date = Date()) -> String {
+    let seconds = max(0, now.timeIntervalSince1970 - Double(sinceMs) / 1000.0)
+    if seconds < 45 {
+        return "now"
+    } else if seconds < 3600 {
+        return "\(max(1, Int((seconds / 60.0).rounded())))m"
+    } else if seconds < 86400 {
+        return "\(Int(seconds / 3600.0))h"
+    } else {
+        return "\(Int(seconds / 86400.0))d"
+    }
+}

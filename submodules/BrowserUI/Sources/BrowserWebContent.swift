@@ -186,22 +186,6 @@ private class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
     }
 }
 
-private func computedUserAgent() -> String {
-    func getFirmwareVersion() -> String? {
-        var size = 0
-        sysctlbyname("kern.osversion", nil, &size, nil, 0)
-        
-        var str = [CChar](repeating: 0, count: size)
-        sysctlbyname("kern.osversion", &str, &size, nil, 0)
-        
-        return String(cString: str)
-    }
-    
-    let osVersion = UIDevice.current.systemVersion
-    let firmwareVersion = getFirmwareVersion() ?? "15E148"
-    return DeviceModel.current.isIpad ? "Version/\(osVersion) Safari/605.1.15" : "Version/\(osVersion) Mobile/\(firmwareVersion) Safari/604.1"
-}
-
 final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKUIDelegate, UIScrollViewDelegate, WKDownloadDelegate {
     private let context: AccountContext
     private var presentationData: PresentationData
@@ -284,25 +268,15 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
                 handleBlobMessageImpl?(message)
             }, name: "blobInterface")
             configuration.userContentController = contentController
-            configuration.applicationNameForUserAgent = computedUserAgent()
+            configuration.applicationNameForUserAgent = RelayBrowserWebsiteData.applicationNameForUserAgent
         }
         
         if context.sharedContext.immediateExperimentalUISettings.enablePWA {
             if #available(iOS 17.0, *) {
                 if let parsedUrl = URL(string: url), let host = parsedUrl.host {
-                    let rootPath = context.sharedContext.applicationBindings.containerPath + "/telegram-data"
-                    let pwaPath = rootPath + "/pwa"
-                    let uuidPath = pwaPath + "/uuid_\(host)"
-                    let uuid: UUID
-                    if let value = try? String(contentsOf: URL(fileURLWithPath: uuidPath), encoding: .utf8) {
-                        uuid = UUID(uuidString: value)!
-                    } else {
-                        uuid = UUID()
-                        let _ = try? FileManager.default.createDirectory(at: URL(fileURLWithPath: pwaPath), withIntermediateDirectories: true)
-                        let _ = try? uuid.uuidString.write(to: URL(fileURLWithPath: uuidPath), atomically: true, encoding: .utf8)
-                    }
-                    
-                    configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: uuid)
+                    // RELAY: the store choice is shared with bot apps' relay.fetch / relay.browse
+                    // (RelayBrowserWebsiteData), so they act with the browser's sign-ins.
+                    configuration.websiteDataStore = RelayBrowserWebsiteData.dataStore(context: context, url: parsedUrl).store
                     
                     configuration.limitsNavigationsToAppBoundDomains = true
                     disposeTrustedDomain = WebHelpers.addTrustedDomain(host)
@@ -1099,15 +1073,19 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
         }
         var completed = false
         let host = challenge.protectionSpace.host
+        // Relay: while the sign-in dialog waits for the person, the agent's load cannot finish; it reads this to
+        // stop waiting and say so (docs/relay-agent-browser.md, "HTTP sign-in").
+        self.relayPendingHTTPAuthHost = host
         
         let authController = authController(
             sharedContext: self.context.sharedContext,
             updatedPresentationData: nil,
             title: self.presentationData.strings.WebBrowser_AuthChallenge_Title(host).string,
             text: self.presentationData.strings.WebBrowser_AuthChallenge_Text,
-            apply: { result in
+            apply: { [weak self] result in
                 if !completed {
                     completed = true
+                    self?.relayPendingHTTPAuthHost = nil
                     if let (login, password) = result {
                         let credential = URLCredential(
                             user: login,
@@ -1121,10 +1099,11 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
                 }
             }
         )
-        authController.dismissed = { byOutsideTap in
+        authController.dismissed = { [weak self] byOutsideTap in
             if byOutsideTap {
                 if !completed {
                     completed = true
+                    self?.relayPendingHTTPAuthHost = nil
                     completionHandler(.cancelAuthenticationChallenge, nil)
                 }
             }
@@ -1132,6 +1111,9 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
         self.present(authController, nil)
     }
     
+    /// Relay: the host whose HTTP sign-in dialog (Basic / Digest authentication) waits for the person, if any.
+    var relayPendingHTTPAuthHost: String?
+
     private let isLoaded = ValuePromise<Bool>(false)
     private var instantPageDisposable = MetaDisposable()
     private var instantPage: TelegramMediaWebpage?

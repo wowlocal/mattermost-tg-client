@@ -1,0 +1,2177 @@
+#!/usr/bin/env python3
+"""Scripted agent for the Relay Agent Browser (docs/relay-agent-browser.md): drives a person's Relay browser through
+the org.relaychat.browser plugin with a bot token, step by step, and prints each result.
+
+    RELAY_BROWSER_MM_URL=http://127.0.0.1:8065 RELAY_BROWSER_MM_TOKEN=<bot token> \
+    tools/relay-agent-browser-smoke.py --user <person user id> --channel <DM channel id> [--page URL] [--out DIR]
+
+Steps: open the test shop page, search for "mug" (type + Enter), add the first result to the cart, fill the e-mail
+field, take an annotated screenshot, then close. The bot needs the person to tap Allow on the first step.
+
+--eval runs the eval cases instead (the server must allow 127.0.0.1:8893 in EvalAllowedSites, and not localhost, or
+every site with `*` and --all-sites; the bot must not be always allowed, or there are no sheets):
+  1. allowed run (isolated world): document.title and console.log output; the person taps Run Once
+  2. denied run: the person taps Don't Allow
+  3. page-world run reading window.relayTestShop (the isolated world cannot see it); the person taps Allow on
+     This Site, after which a further run on the same origin needs no answer (3b)
+  4. refused run: the same server reached as localhost:8893, not allowlisted; no prompt, error site_not_allowed
+     (with --all-sites: localhost:8893 is allowed too, so it asks: the person taps Run Once)
+Then it prints the notes the plugin posted in the channel. Answer the sheets on the device in that order (the
+simulator's debug remote: agent-browser do=eval-once, do=eval-deny, do=eval-site).
+
+--extras (needs --udid: it drives the debug remote, tools/relay-remote.py) checks taps, hover, rich text editors,
+sideways scrolling and Take over / Give back on the test shop:
+  1. types into the Quill editor, the plain contenteditable and the strict editor (which ignores synthetic input,
+     so the text goes in with execCommand) and reads the text each shows on the page
+  2. hovers the Categories menu (opens on mouseenter / pointerenter only) and clicks Teapots in it
+  3. brings the Featured carousel on screen, scrolls it right until Card 6 shows, then left with an index
+  4. Take over while a `wait` runs (the result says so), then a command queued while the person has the page waits
+     until Give back and returns with the note and a fresh page; with --axe it also taps the page during the
+     running command and checks the cover's hint
+  5. a command whose timeout passes while the person has the page answers person_in_control
+--permissions (needs --udid) checks Always Allow: allow-always, close + open without a prompt, an app relaunch +
+open without a prompt, an always-allowed bot's eval runs without a sheet (approval trusted) on two origins (the second,
+localhost:8893, needs EvalAllowedSites `*`), Stop then a prompt again (Allow keeps the saved permission), Stop and
+Forget then a prompt and an empty saved list. With --axe the Always Allow answer and Stop and Forget are real touches on the menus.
+Screenshots go to --out.
+
+--apps (needs --udid) checks bot apps (docs/relay-agent-browser.md, "Bot apps") without a model: a counter app pushed
+through the plugin (POST /v1/apps, /versions), app_report while it is closed (cached, not open), app_open, the
+browser tools on it without a prompt (click, snapshot, console, eval with approval "app", screenshot), a push while
+it is open (reloaded within the wait, the count in localStorage kept), data (PUT /data/<key>, the page's relay:data
+listener shows it), rollback (a new version with the old files), rename (same id, same storage), Reset Data (the
+count back to 0), delete (gone from the list) and that a deleted id is never given out again.
+
+--native-helpers (needs --udid and --axe: real touches) checks the bot apps' relay.fetch and relay.browse
+(docs/relay-agent-browser.md, "Native helpers") against the session test site
+(tools/relay-agent-browser-testpage/session-server.py on 127.0.0.1:8894, started if it is not running) and the real
+internet, from an app pushed through the plugin ("Native Helpers", which renders every result):
+  1. the Apps tab's Browser tile: AXe taps it, the empty page has the address field focused, github.com typed with
+     the keyboard loads; the agent's snapshot works on that browser (the bot's permission answered if asked)
+  2. signed out (relay.fetch of /logout clears the cookie), the app gets 401 from the cookie-protected, no-CORS JSON
+     and plain fetch() fails; then a sign-in with AXe in Relay's browser (Browser tile, address, password, Sign in),
+     and relay.fetch reads the JSON; the counter cookie the site sets comes back (write-back)
+  3. relay.fetch details: JSON, form and multipart bodies, redirects (follow / manual / error), errors, abort
+  4. relay.browse of a page built by JavaScript, in the page world (site globals) and the isolated world (none),
+     with args, waitFor (selector and function), a thrown error, wait_timeout, and keep (the same tab twice)
+  5. relay.browse of a page that needs a sign-in: interactive false fails with needs_person [login]; then Relay's
+     browser shows it with the bar, AXe signs in and taps Done, the app gets the page's text; Stop answers cancelled
+  6. the real internet: github.com/users/wowlocal/contributions parsed (compared with the Mac's own fetch) and
+     api.github.com JSON
+  7. large and binary: 8 MB of bytes (SHA-256 checked), a 3 MB JSON, a PNG shown in the app, a 2 MB browse value
+Screenshots and index.json go to --shots (default --out).
+
+--context (needs --udid and --axe; the bot is a live model: the relaybrowser profile's gateway) checks the browsing
+context (docs/relay-agent-browser.md, "Browsing context") through real DM posts sent from Relay's composer (the
+debug remote's send, the send button's path), reading the person's posts back (their own session: RELAY_PERSON_MM_TOKEN,
+or a login with infra/dev-server/.env) and, with --state-db, the turns' api_content read-only:
+  1. Clear Browsing History, then the Browser tile (AXe) on a review article, closed; "what is this?": the post carries
+     props.relay_context (page, closed, the person), the turn's api_content has the note, the bot answers about it
+  3. a second question with no new browsing: no relay_context, no note on the turn, the bot still answers from the page
+  2. a page built by JavaScript, text selected, minimized: the post says minimized with the selection, the bot answers
+     from the live page (page_text); then the bot's open reuses the minimized browser (no second one)
+  4. a bot app opened and closed, "what was I just using?": the post names the app, the bot says its name
+  5. a shared channel and a DM with a person: no relay_context
+  6. Clear Browsing History from the browser's menu (AXe): nothing kept, page_text answers unknown_page, the next DM
+     post carries nothing
+Pages get a run-unique query (?run=<time>): the bot's session goes on, and a page it was told about is not told again.
+Screenshots, index.json, transcripts.json and api-content-delta.json go to --shots.
+
+--widgets (needs --udid; --axe for the interactive widget's real taps) checks the Apps tab's widgets
+(docs/relay-agent-browser.md, "Widgets") without a model: relay.json refused and accepted (warnings), the tab's order,
+app_report with each widget's readiness, overflow, background, errors and the contact sheet, data delivered as an event
+or a reload, the interactive widget, the morph into the app and the agent's tools on it, Size / Remove / Show Widget,
+snapshots and a killed web process, the snapshotOnly policy, a version without a widget, rollback and delete
+(widgets_cases lists the steps). Screenshots go to --out.
+
+--agent (needs --udid; --state-db for the tell turns; the bot's Hermes worker must run: the relaybrowser profile's
+gateway) checks relay.agent (docs/relay-agent-browser.md, "relay.agent") from a pushed "Agent Bridge" app, no person:
+  1. status() online; tools() lists MCP tools and read-only built-ins only; tools(name) has the schema
+  2. call(mcp__github__get_me) and search_repositories user:wowlocal through the profile's GitHub MCP (the result
+     names the registry scope: the relaybrowser profile's home), compared with GitHub's API on the Mac
+  3. call(web_search) runs; terminal and client_browser_open are tool_not_allowed; an unknown tool is unknown_tool
+  4. ask over relay.fetch data with a JSON schema (grounded: the names and the language are checked); ask … into
+     (relay:data, relay.data); into that lands after the app was closed at once; the maxAge cache
+  5. app_worker: false in the profile (the Mac "offline"): status offline, a call fails at once with
+     agent_unavailable, a tell is still queued; then the config is restored
+  6. three tells → one injected turn (coalesced) with a real reply, the turn's actor is the person (context.jsonl);
+     a tell held in the outbox (debug remote agent-hold), Relay terminated, relaunched: replayed, delivered, a turn
+  7. a presence wake: registered while Relay is closed, settled by the next launch
+Screenshots and index.json go to --shots.
+"""
+import argparse, base64, json, os, signal, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
+
+PLUGIN = "/plugins/org.relaychat.browser"
+# --v1: drive the plugin with contract v1 (one request held until the result) instead of v2.
+USE_V1 = False
+
+
+def http(base, token, method, path, body=None, timeout=30):
+    """(status, JSON) of one request to Mattermost; status 0 when it failed."""
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(base.rstrip("/") + path, data=data, method=method,
+                                 headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            raw = r.read()
+            return r.status, (json.loads(raw) if raw else {})
+    except urllib.error.HTTPError as e:
+        raw = e.read() or b"{}"
+        try:
+            return e.code, json.loads(raw)
+        except ValueError:
+            return e.code, {"raw": raw[:300].decode(errors="replace")}
+    except Exception as e:
+        return 0, {"error": "request_failed", "detail": str(e)[:200]}
+
+
+def command(base, token, user, channel, action, args=None, timeout=90, cid=None):
+    """One command. v2: POST /v2/commands (waits ≤20 s), then GET ?wait=20 until it ends; every request is short."""
+    started = time.time()
+    if USE_V1:
+        status, out = http(base, token, "POST", PLUGIN + "/v1/commands", {"user_id": user, "channel_id": channel,
+                           "action": action, "args": args or {}, "timeout_ms": timeout * 1000}, timeout + 15)
+        if status != 200:
+            out.setdefault("http", status)
+        out["_seconds"] = round(time.time() - started, 2)
+        return out
+    cid = cid or str(uuid.uuid4())
+    body = {"id": cid, "user_id": user, "channel_id": channel, "action": action, "args": args or {},
+            "timeout_ms": timeout * 1000}
+    status, view = http(base, token, "POST", PLUGIN + "/v2/commands?wait=20", body)
+    requests = 1
+    while status in (0, 202) or status >= 500:
+        if time.time() - started > timeout + 30:
+            break
+        if status != 202:
+            time.sleep(1.0)
+            status, view = http(base, token, "POST", PLUGIN + "/v2/commands?wait=20", body)
+        else:
+            status, view = http(base, token, "GET", PLUGIN + f"/v2/commands/{cid}?wait=20")
+        requests += 1
+    if status == 200 and view.get("state") == "done":
+        out = dict(view.get("result") or {})
+    elif status == 200:
+        out = {"ok": False, "error": view.get("error"), "detail": view.get("detail")}
+    else:
+        out = dict(view)
+        out.setdefault("ok", False)
+        out["http"] = status
+    for key in ("warning", "client_contract_version"):
+        if key in view:
+            out["_" + key] = view[key]
+    out.update({"_seconds": round(time.time() - started, 2), "_id": cid, "_state": view.get("state"), "_requests": requests})
+    return out
+
+
+def remote(udid, what):
+    """The debug remote's agent-browser command; returns its state."""
+    out = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "relay-remote.py"),
+                          udid, "agent-browser", "do=" + what], capture_output=True, text=True)
+    try:
+        result = json.loads(out.stdout)
+    except ValueError:
+        return {"error": out.stderr.strip() or out.stdout.strip()}
+    state = result.get("extra", {})
+    if not result.get("ok"):
+        state["error"] = result.get("error")
+        print(f"  debug remote do={what}: {state['error']}")
+    return state
+
+
+def screenshot(udid, path):
+    subprocess.run(["xcrun", "simctl", "io", udid, "screenshot", path], capture_output=True)
+    print("  screenshot:", path)
+
+
+def background(fn):
+    """Runs fn on a thread; join() returns its value."""
+    box = {}
+    thread = threading.Thread(target=lambda: box.setdefault("value", fn()), daemon=True)
+    thread.start()
+
+    class Handle:
+        def alive(self):
+            return thread.is_alive()
+
+        def join(self, timeout=None):
+            thread.join(timeout)
+            return box.get("value")
+    return Handle()
+
+
+def visible_text(observation):
+    for line in (observation or "").splitlines():
+        if line.startswith("VISIBLE TEXT:"):
+            return line
+    return ""
+
+
+def find(observation, needle):
+    for line in (observation or "").splitlines():
+        line = line.lstrip("*")
+        if line.startswith("[") and needle.lower() in line.lower():
+            return int(line[1:line.index("]")])
+    return None
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--user", required=True)
+    ap.add_argument("--channel", required=True)
+    ap.add_argument("--page", default="http://127.0.0.1:8893/index.html")
+    ap.add_argument("--out", default=".")
+    ap.add_argument("--keep-open", action="store_true")
+    ap.add_argument("--eval", action="store_true", help="run the eval cases instead of the shop steps")
+    ap.add_argument("--extras", action="store_true", help="taps, hover, rich editors, sideways scroll, Take over")
+    ap.add_argument("--permissions", action="store_true", help="Always Allow, Stop, Stop and Forget")
+    ap.add_argument("--udid", help="the simulator, for the debug remote (--extras, --permissions)")
+    ap.add_argument("--axe", help="AXe binary: real touches on the simulator (cover hint, menus)")
+    ap.add_argument("--all-sites", action="store_true", help="--eval: the server's EvalAllowedSites is *")
+    ap.add_argument("--durability", action="store_true", help="contract v2: hand-over, cancel, reconnect, relaunch, watchdog")
+    ap.add_argument("--shots", help="--durability: where the scenario screenshots go (default --out)")
+    ap.add_argument("--v1", action="store_true", help="use contract v1 (one held request per command)")
+    ap.add_argument("--apps", action="store_true", help="bot apps: push, reload report, browser tools on an app, data, rollback, rename, reset, delete")
+    ap.add_argument("--native-helpers", action="store_true", help="bot apps' relay.fetch / relay.browse, the Browser tile (needs --axe)")
+    ap.add_argument("--context", action="store_true", help="browsing context: real DM questions to the bot (a model) about pages browsed in Relay (needs --axe)")
+    ap.add_argument("--state-db", help="--context: the bot's Hermes state.db, read-only (the turns' api_content)")
+    ap.add_argument("--person", default="carol", help="--context: the person's username (their own posts are read with their session)")
+    ap.add_argument("--widgets", action="store_true", help="the Apps tab's widgets: manifest, reports, data, taps, morph, sizes, snapshots, rollback, delete (no model)")
+    ap.add_argument("--agent", action="store_true", help="relay.agent from a bot app: tools, call (MCP, built-ins), ask, into, cache, offline, tell, outbox, presence wake")
+    ap.add_argument("--profile-home", default="~/.hermes/profiles/relaybrowser", help="--agent: the bot's Hermes profile (its config is switched for the offline case, then restored)")
+    ap.add_argument("--one", help="send one command (action) and print its result as JSON (with --args, --id)")
+    ap.add_argument("--args", default="{}", help="--one: the args as JSON")
+    ap.add_argument("--id", help="--one: the command id")
+    ap.add_argument("--timeout", type=int, default=90, help="--one: the command's timeout in seconds")
+    a = ap.parse_args()
+    global USE_V1
+    USE_V1 = a.v1
+    if (a.extras or a.permissions or a.durability or a.apps or a.native_helpers or a.context or a.agent or a.widgets) and not a.udid:
+        ap.error("--extras, --permissions, --durability, --apps, --native-helpers, --context and --agent need --udid")
+    if (a.native_helpers or a.context) and not a.axe:
+        ap.error("--native-helpers and --context need --axe (real touches)")
+    base, token = os.environ["RELAY_BROWSER_MM_URL"], os.environ["RELAY_BROWSER_MM_TOKEN"]
+    if a.one:
+        res = command(base, token, a.user, a.channel, a.one, json.loads(a.args), a.timeout, a.id)
+        res.pop("image_base64", None)
+        print(json.dumps(res))
+        return
+    log = []
+
+    def step(action, args=None, timeout=90, cid=None):
+        res = command(base, token, a.user, a.channel, action, args, timeout, cid)
+        image = res.pop("image_base64", None)
+        if image:
+            path = os.path.join(a.out, f"step{len(log) + 1}-{action}.jpg")
+            open(path, "wb").write(base64.b64decode(image))
+            res["image_saved"] = path
+        log.append({"action": action, "args": args, "result": res})
+        print(f"\n=== {action} {json.dumps(args or {})[:200]} -> ok={res.get('ok')} ({res['_seconds']}s)")
+        print(res.get("outcome") or res.get("detail") or res.get("error"))
+        if res.get("observation"):
+            print(res["observation"][:1200])
+        return res
+
+    if a.eval:
+        return eval_cases(a, base, token, step, log)
+    if a.extras:
+        return extras_cases(a, step, log)
+    if a.permissions:
+        return permission_cases(a, base, token, step, log)
+    if a.durability:
+        return durability_cases(a, base, token, step, log)
+    if a.apps:
+        return apps_cases(a, base, token, step, log)
+    if a.native_helpers:
+        return native_cases(a, base, token, step, log)
+    if a.context:
+        return context_cases(a, base, token, step, log)
+    if a.agent:
+        return agent_cases(a, base, token, step, log)
+    if a.widgets:
+        return widgets_cases(a, base, token, step, log)
+    r = step("open", {"url": a.page}, timeout=120)
+    if not r.get("ok"):
+        sys.exit(1)
+    q = find(r.get("observation"), "search products") or find(r.get("observation"), "type=search")
+    r = step("type", {"index": q, "text": "mug", "submit": True})
+    add = find(r.get("observation"), "add to cart")
+    if add is not None:
+        r = step("click", {"index": add})
+    r = step("snapshot", {"full": True})
+    email = find(r.get("observation"), "email")
+    if email is not None:
+        step("type", {"index": email, "text": "agent@example.com"})
+    step("screenshot", {"annotate": True})
+    if not a.keep_open:
+        step("close")
+    json.dump(log, open(os.path.join(a.out, "smoke-log.json"), "w"), indent=1, ensure_ascii=False)
+    print("\nlog:", os.path.join(a.out, "smoke-log.json"))
+
+
+def eval_cases(a, base, token, step, log):
+    started_ms = int(time.time() * 1000)
+    other = a.page.replace("127.0.0.1", "localhost")
+
+    def show(label, res):
+        keep = {k: res.get(k) for k in ("ok", "error", "outcome", "approval", "origin", "lines", "world", "type", "value",
+                                         "console", "duration_ms", "truncated", "http", "_seconds") if k in res}
+        print(f"--- {label}\n" + json.dumps(keep, indent=1, ensure_ascii=False))
+        return res
+
+    r = step("open", {"url": a.page}, timeout=120)
+    if not r.get("ok"):
+        sys.exit(1)
+    results = {}
+    results["1 allowed"] = show("1 allowed (Run Once)", step("eval", {
+        "purpose": "Read the page title and count the products, to check the page loaded",
+        "code": "console.log('agent eval running on', location.host);\n"
+                "console.log('items in the DOM:', document.querySelectorAll('.item').length);\n"
+                "console.warn('isolated world sees relayTestShop:', typeof window.relayTestShop);\n"
+                "return document.title;"}, timeout=120))
+    results["2 denied"] = show("2 denied (Don't Allow)", step("eval", {
+        "purpose": "Read the e-mail field", "code": "return document.getElementById('email').value;"}, timeout=120))
+    results["3 page world"] = show("3 page world (Allow on This Site)", step("eval", {
+        "purpose": "Read the shop's own JavaScript state (window.relayTestShop)", "world": "page",
+        "code": "const shop = window.relayTestShop;\nconsole.log('catalog size', shop.items.length);\nreturn shop;"},
+        timeout=120))
+    results["3b site grant"] = show("3b same origin under the site grant (no sheet)", step("eval", {
+        "purpose": "Count the products again", "code": "return window.relayTestShop.items.length;", "world": "page"},
+        timeout=60))
+    step("navigate", {"url": other}, timeout=60)
+    if a.all_sites:
+        results["4 refused"] = show("4 every site (*): localhost:8893 asks (Run Once)", step("eval", {
+            "purpose": "Read the page title", "code": "return document.title;"}, timeout=120))
+    else:
+        results["4 refused"] = show("4 refused (localhost:8893 is not allowlisted)", step("eval", {
+            "purpose": "Read the page title", "code": "return document.title;"}, timeout=60))
+    if not a.keep_open:
+        step("close")
+
+    # The plugin's notes in the channel (PostEvalNotes); it posts them just after answering.
+    time.sleep(2.0)
+    req = urllib.request.Request(f"{base.rstrip('/')}/api/v4/channels/{a.channel}/posts?since={started_ms}",
+                                 headers={"Authorization": "Bearer " + token})
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        posts = json.loads(resp.read())
+    notes = sorted((p for p in posts.get("posts", {}).values() if "JavaScript" in p.get("message", "")),
+                   key=lambda p: p["create_at"])
+    print("\n--- notes posted in the channel")
+    for p in notes:
+        print(" ", p["message"])
+    expect = {"1 allowed": (True, "once"), "2 denied": (False, "denied"), "3 page world": (True, "site"),
+              "3b site grant": (True, "site"), "4 refused": (True, "once") if a.all_sites else (False, "refused")}
+    bad = [k for k, (ok, approval) in expect.items()
+           if bool(results[k].get("ok")) != ok or results[k].get("approval") != approval]
+    if results["3 page world"].get("value", {}).get("name") != "Relay Agent Test Shop":
+        bad.append("3 page world value")
+    if "Relay Agent Test Shop" != results["1 allowed"].get("value") or not results["1 allowed"].get("console"):
+        bad.append("1 allowed value/console")
+    if not a.all_sites and results["4 refused"].get("error") != "site_not_allowed":
+        bad.append("4 refused error")
+    json.dump(log, open(os.path.join(a.out, "eval-log.json"), "w"), indent=1, ensure_ascii=False)
+    print("\nlog:", os.path.join(a.out, "eval-log.json"))
+    print("RESULT:", "all eval cases as expected" if not bad else "unexpected: " + ", ".join(bad))
+    sys.exit(1 if bad else 0)
+
+
+def sim_processes(udid):
+    """(the app's pid, its simulator's WebContent pids): WebContent processes of that simulator (children of the
+    app's launchd_sim)."""
+    rows = [line.split(None, 2) for line in subprocess.run(["ps", "-A", "-o", "pid=,ppid=,command="], capture_output=True,
+                                                             text=True).stdout.splitlines()]
+    app = next((int(r[0]), int(r[1])) for r in rows if len(r) == 3 and udid in r[2] and r[2].endswith("Telegram.app/Telegram"))
+    web = [int(r[0]) for r in rows if len(r) == 3 and int(r[1]) == app[1] and "WebContent" in r[2]]
+    return app[0], web
+
+
+def channel_posts(base, token, channel, since_ms):
+    """Messages posted in the channel since `since_ms`, oldest first."""
+    status, posts = http(base, token, "GET", f"/api/v4/channels/{channel}/posts?since={since_ms}")
+    items = sorted((p for p in (posts.get("posts") or {}).values() if p.get("create_at", 0) >= since_ms),
+                   key=lambda p: p["create_at"])
+    return [p["message"] for p in items]
+
+
+WIDGET_CSS = """
+body { font: 600 14px -apple-system, system-ui; padding: 12px; box-sizing: border-box; height: 100vh; }
+.n { font-size: 32px; font-weight: 700; }
+"""
+
+WIDGET_PAGES = {
+    # Reads the data at load and never listens: a data push must reload it.
+    "naive.html": "<!doctype html><link rel=stylesheet href=w.css><div>naive</div><div class=n id=n>-</div><script>relay.data('n').then((d) => { document.getElementById('n').textContent = d ? d.value : 'none'; relay.widget.ready(); });</script>",
+    # Listens: a data push is an event, no reload.
+    "listen.html": "<!doctype html><link rel=stylesheet href=w.css><div>listen <span id=size></span></div><div class=n id=n>-</div><script>document.getElementById('size').textContent = relay.widget.size; const show = async () => { const d = await relay.data('n'); document.getElementById('n').textContent = d ? d.value : 'none'; }; relay.onData(show); show().then(() => relay.widget.ready());</script>",
+    # Everything a bot gets wrong: taller than its tile, an opaque background, an error, a CSS blur (a push warning).
+    "bad.html": "<!doctype html><link rel=stylesheet href=w.css><style>body{background:#fff;-webkit-backdrop-filter:blur(10px)}</style><div style='height:300px'>too tall</div><script>console.log('bad widget here'); undefinedFunction();</script>",
+    # Interactive: its button logs a glass in the app's localStorage; a tap elsewhere opens the app.
+    "tap.html": "<!doctype html><link rel=stylesheet href=w.css><div>tap</div><div class=n id=n>0</div><button id=b data-relay-action style='font-size:18px;width:100%;height:56px'>+1</button><script>const k='smoke.taps'; const r=()=>document.getElementById('n').textContent=localStorage.getItem(k)||0; document.getElementById('b').onclick=()=>{localStorage.setItem(k,String(Number(localStorage.getItem(k)||0)+1)); r();}; relay.widget.onRefresh(r); r(); relay.widget.ready();</script>",
+}
+
+WIDGET_MANIFEST = {"widgets": [
+    {"id": "naive", "name": "Naive", "entry": "naive.html", "sizes": ["s"]},
+    {"id": "listen", "name": "Listen", "entry": "listen.html", "sizes": ["s", "m"], "open": "/#listen"},
+    {"id": "bad", "name": "Bad", "entry": "bad.html", "sizes": ["s"]},
+    {"id": "tap", "name": "Tap", "entry": "tap.html", "sizes": ["s"], "interactive": True, "open": "/#taps"},
+]}
+
+
+def widgets_cases(a, base, token, step, log):
+    """--widgets: the Apps tab's widgets (docs/relay-agent-browser.md, "Widgets") through the plugin and the device, no
+    model; real touches with --axe.
+      1. a bad relay.json is refused (400 bad_manifest, nothing stored); a good one is stored with the widgets in the
+         version's info and a backdrop-filter warning
+      2. the device puts the four widgets at the top of the tab (after the Browser), marked new
+      3. app_report while the app is closed renders every widget: ready (signal), sizes, the bad one's overflow,
+         opaque background and error; screenshot "widgets" is the contact sheet (light and dark)
+      4. data: the listening widget gets relay:data without a reload, the naive one is reloaded and shows the value
+      5. the interactive widget: AXe taps its button (count in localStorage, the tab stays); a tap outside opens the app
+      6. a plain widget's tap (the debug remote's, the UI's path) morphs the app open at the widget's route; the
+         agent's snapshot works on it; app_report claims it open; close morphs back
+      7. Size (listen → M), Remove Widget, Show Widget (back at the top)
+      8. snapshots on disk; the web process killed: the snapshot shows, the page comes back ready
+      9. snapshotOnly: no live pages but the interactive one; back to live
+     10. a version without the bad widget drops it; a rollback brings it back; delete removes tiles and snapshots"""
+    checks = []
+
+    def check(label, ok):
+        checks.append((label, bool(ok)))
+        print(("PASS " if ok else "FAIL ") + label)
+
+    def api(method, path, body=None):
+        return http(base, token, method, PLUGIN + "/v1/apps" + path, body, timeout=60)
+
+    def apps_remote(*args):
+        out = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "relay-remote.py"),
+                              a.udid, "apps"] + list(args), capture_output=True, text=True,
+                             env=dict(os.environ, RELAY_REMOTE_TIMEOUT="40"))
+        try:
+            result = json.loads(out.stdout)
+        except ValueError:
+            return {"error": out.stderr.strip() or out.stdout.strip()}
+        extra = result.get("extra", {})
+        if not result.get("ok"):
+            extra["error"] = result.get("error")
+        return extra
+
+    def wjs(app_id, widget, code, size=None):
+        args = ["do=widget-js", "app=" + app_id, "widget=" + widget, "code=" + code] + (["size=" + size] if size else [])
+        return apps_remote(*args).get("value")
+
+    def entry(state, key):
+        return next((e for e in state.get("widgets", {}).get("entries", []) if e["key"] == key), {})
+
+    def shot(name):
+        screenshot(a.udid, os.path.join(a.out, "widgets-" + name + ".png"))
+
+    def files(manifest, pages):
+        out = {"index.html": "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'><h1 style='margin:90px 20px'>Smoke Widgets</h1><p id=route style='margin:20px'></p><script>document.getElementById('route').textContent='route '+location.hash</script>",
+               "w.css": WIDGET_CSS}
+        out.update(pages)
+        if manifest is not None:
+            out["relay.json"] = json.dumps(manifest)
+        return {k: base64.b64encode(v.encode()).decode() for k, v in out.items()}
+
+    def wait_for(fn, timeout=8.0, every=0.4):
+        end = time.time() + timeout
+        value = fn()
+        while not value and time.time() < end:
+            time.sleep(every)
+            value = fn()
+        return value
+
+    subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "relay-remote.py"), a.udid, "agent-browser", "do=frames", "on=1"], capture_output=True)
+    status, app = api("POST", "", {"user_id": a.user, "channel_id": a.channel, "slug": "smoke-widgets", "name": "Smoke Widgets", "icon": "🧩", "color": "#34c759"})
+    check("create the app", status == 201)
+    app_id = app["id"]
+    bad = {"widgets": [{"id": "naive", "entry": "missing.html", "sizes": ["s"]}]}
+    status, out = api("POST", f"/{app_id}/versions", {"files": files(bad, WIDGET_PAGES), "message": "bad"})
+    check("1. a bad relay.json: 400 bad_manifest naming the problem", status == 400 and out.get("error") == "bad_manifest" and "missing.html is not in the files" in out.get("detail", ""))
+    status, out = api("POST", f"/{app_id}/versions", {"files": files(WIDGET_MANIFEST, WIDGET_PAGES), "message": "v1"})
+    widgets = (out.get("version") or {}).get("widgets") or []
+    check("1. v1 stored with its four widgets in the version's info", status == 200 and out["version"]["id"] == "v1" and [w["id"] for w in widgets] == ["naive", "listen", "bad", "tap"])
+    check("1. the push warns about backdrop-filter in the bad widget", any("widget bad" in w and "backdrop-filter" in w for w in out.get("warnings") or []))
+    apps_remote("do=tab")
+    apps_remote("do=pull")
+    state = wait_for(lambda: (lambda s: s if any(i.startswith("widget:" + app_id) for i in s.get("layout", [])) else None)(apps_remote("do=state")), 10)
+    layout = (state or {}).get("layout", [])
+    top = layout[1:5]
+    check("2. the tab: the four widgets right after the Browser, marked new", layout[:1] == ["browser"] and top == [f"widget:{app_id}/naive:s", f"widget:{app_id}/listen:s", f"widget:{app_id}/bad:s", f"widget:{app_id}/tap:s"] and len([k for k in state.get("widgetsFresh", []) if k.startswith(app_id)]) == 4)
+    apps_remote("do=tab-scroll", "y=-1000")
+    time.sleep(2.5)
+    shot("01-tab")
+    r = step("app_report", {"app": app_id, "version": "v1", "wait_ms": 4000, "screenshot": "widgets"}, timeout=40)
+    ws = {w["id"]: w for w in r.get("widgets") or []}
+    check("3. app_report (app closed): open false and four widget reports", r.get("ok") and r.get("open") is False and set(ws) == {"naive", "listen", "bad", "tap"})
+    check("3. every widget rendered and ready (naive: signal)", all(w.get("rendered") for w in ws.values()) and ws.get("naive", {}).get("ready") == "signal")
+    bw = ws.get("bad", {})
+    check("3. the bad widget: overflows down, opaque background, its error and console", (bw.get("overflow") or {}).get("y") is True and str(bw.get("background", "")).startswith("opaque") and any("undefinedFunction" in e for e in bw.get("errors") or []) and any("bad widget here" in c for c in bw.get("console") or []))
+    check("3. sizes and kinds reported (tap interactive, listen s of s/m)", ws.get("tap", {}).get("interactive") is True and ws.get("listen", {}).get("sizes") == ["s", "m"] and ws.get("listen", {}).get("size") == "s")
+    check("3. the outcome names the widgets' problems", "bad@s" in r.get("outcome", "") and "overflows" in r.get("outcome", ""))
+    check("3. screenshot 'widgets': the contact sheet", bool(r.get("image_saved")))
+    # 4. data
+    origin = lambda w: wjs(app_id, w, "return performance.timeOrigin")
+    before = {w: origin(w) for w in ("naive", "listen")}
+    status, _ = api("PUT", f"/{app_id}/data/n", 41)
+    seen = wait_for(lambda: wjs(app_id, "listen", "return document.getElementById('n').textContent") == "41" and wjs(app_id, "naive", "return document.getElementById('n').textContent") == "41", 8)
+    after = {w: origin(w) for w in ("naive", "listen")}
+    check("4. data reached both widgets (41)", status == 200 and seen)
+    check("4. the listening widget took the event (no reload), the naive one was reloaded", before["listen"] == after["listen"] and before["naive"] != after["naive"])
+    # 5. interactive
+    tiles = {t["item"]: t["frame"] for t in apps_remote("do=widgets").get("tiles", [])}
+    tframe = tiles.get(f"widget:{app_id}/tap:s")
+    if a.axe and tframe:
+        x, y, w, h = tframe
+        rect = wjs(app_id, "tap", "const r = document.getElementById('b').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]") or [w / 2, h - 40]
+        for _ in range(2):
+            subprocess.run([a.axe, "tap", "-x", str(int(x + rect[0])), "-y", str(int(y + rect[1])), "--udid", a.udid], capture_output=True)
+            time.sleep(0.4)
+        count = wait_for(lambda: wjs(app_id, "tap", "return localStorage.getItem('smoke.taps')") == "2", 4)
+        st = apps_remote("do=state")
+        check("5. AXe: two taps on the widget's button count 2 in the app's localStorage; the tab stays", count and st.get("top") != "RelayAppScreen")
+        shot("05-interactive")
+        subprocess.run([a.axe, "tap", "-x", str(x + w // 2), "-y", str(y + 22), "--udid", a.udid], capture_output=True)
+        st = wait_for(lambda: (lambda s: s if s.get("top") == "RelayAppScreen" else None)(apps_remote("do=state")), 6)
+        check("5. AXe: a tap outside the button opens the app at the widget's route (#taps)", st and st.get("url", "").endswith("#taps"))
+        time.sleep(0.8)
+        apps_remote("do=close", "app=" + app_id)
+        time.sleep(1.5)
+    else:
+        print("  (no --axe: the interactive taps are skipped)")
+    # 6. tap a plain widget: morph, tools on it, report claims it open, close
+    apps_remote("do=tab")
+    apps_remote("do=tab-scroll", "y=-1000")
+    time.sleep(0.5)
+    apps_remote("do=tap", "app=" + app_id, "widget=listen")
+    st = wait_for(lambda: (lambda s: s if s.get("top") == "RelayAppScreen" and (s.get("morph", {}).get("screen", {}).get("state") == "open") else None)(apps_remote("do=state")), 6)
+    check("6. a tap on the listen widget morphs its app open at #listen", st and st.get("url", "").endswith("#listen") and st.get("morph", {}).get("screen", {}).get("hasMorph"))
+    marks = (st or {}).get("morph", {}).get("last", {})
+    print("  morph marks (ms from the tap):", marks)
+    r = step("snapshot", {}, timeout=20)
+    check("6. the agent's snapshot acts on the app opened from the widget", r.get("ok") and "Smoke Widgets" in visible_text(r.get("observation")))
+    r = step("app_report", {"app": app_id, "version": "v1", "wait_ms": 2000}, timeout=20)
+    check("6. app_report with the app on top (the tab's tiles out of the window): open, and every widget rendered",
+          r.get("open") is not False and r.get("version") == "v1" and len(r.get("widgets") or []) == 4 and all(w.get("rendered") for w in r.get("widgets") or []))
+    ctx = remote(a.udid, "context").get("browsing", {})
+    check("6. browsing context: the app counts as used", (ctx.get("app") or {}).get("id") == app_id)
+    apps_remote("do=close", "app=" + app_id)
+    st = wait_for(lambda: (lambda s: s if s.get("top") != "RelayAppScreen" else None)(apps_remote("do=state")), 6)
+    check("6. close morphs back to the tab", st and "close_done" in st.get("morph", {}).get("last", {}))
+    # 7. size, remove, show
+    apps_remote("do=widget-size", "app=" + app_id, "widget=listen", "size=m")
+    st = wait_for(lambda: (lambda s: s if f"widget:{app_id}/listen:m" in s.get("layout", []) else None)(apps_remote("do=state")), 5)
+    ready_m = wait_for(lambda: entry(apps_remote("do=widgets"), f"{app_id}/listen:m").get("ready"), 8)
+    rendered_m = wjs(app_id, "listen", "return relay.widget.size + ' ' + innerWidth + 'x' + innerHeight", size="m")
+    print("  listen at M:", bool(st), ready_m, rendered_m)
+    check("7. Size ▸ Medium: the listen widget is M and renders at M (362×171 on this phone)", st and ready_m and rendered_m == "m 362x171")
+    shot("07-size-m")
+    apps_remote("do=widget-remove", "app=" + app_id, "widget=naive")
+    st = apps_remote("do=state")
+    check("7. Remove Widget: gone from the tab, remembered", not any(i.startswith(f"widget:{app_id}/naive") for i in st.get("layout", [])) and f"{app_id}/naive" in st.get("widgetsRemoved", []))
+    apps_remote("do=widget-show", "app=" + app_id, "widget=naive")
+    st = apps_remote("do=state")
+    check("7. Show Widget: back at the top", st.get("layout", [])[1:2] == [f"widget:{app_id}/naive:s"])
+    # 8. snapshots and a killed web process
+    time.sleep(1.5)
+    st = apps_remote("do=widgets")
+    check("8. snapshots on disk for the shown widgets", all(entry(st, f"{app_id}/{w}").get("snapshotOnDisk") for w in ("listen:m", "bad:s", "tap:s")))
+    killed = apps_remote("do=widget-kill", "app=" + app_id, "widget=bad")
+    st = wait_for(lambda: (lambda s: s if any("bad:s: web process ended; the snapshot shows" in l for l in s.get("widgets", {}).get("log", [])) else None)(apps_remote("do=widgets")), 5)
+    check("8. web process killed (WebKit's test hook): noticed, the tile falls back to its snapshot", not killed.get("error") and st and entry(st, f"{app_id}/bad:s").get("snapshot"))
+    back = wait_for(lambda: entry(apps_remote("do=widgets"), f"{app_id}/bad:s").get("ready"), 8)
+    check("8. …and the page comes back ready", back)
+    # 9. policies
+    apps_remote("do=widget-policy", "policy=snapshotOnly")
+    time.sleep(3.0)
+    live = apps_remote("do=widgets").get("widgets", {}).get("live", [])
+    check("9. snapshotOnly: only the interactive widget keeps a live page", [k for k in live if k.startswith(app_id)] == [f"{app_id}/tap:s"])
+    apps_remote("do=widget-policy", "policy=live")
+    time.sleep(2.0)
+    live = apps_remote("do=widgets").get("widgets", {}).get("live", [])
+    check("9. live again: the shown widgets are live", len([k for k in live if k.startswith(app_id)]) >= 3)
+    # 10. versions and delete
+    manifest2 = {"widgets": [w for w in WIDGET_MANIFEST["widgets"] if w["id"] != "bad"]}
+    status, out = api("POST", f"/{app_id}/versions", {"files": files(manifest2, WIDGET_PAGES), "message": "v2"})
+    gone = wait_for(lambda: not any(i.startswith(f"widget:{app_id}/bad") for i in apps_remote("do=state").get("layout", [])), 8)
+    check("10. v2 without the bad widget: its tile goes", status == 200 and gone)
+    status, out = api("POST", f"/{app_id}/rollback", {"version": "v1"})
+    back = wait_for(lambda: any(i.startswith(f"widget:{app_id}/bad") for i in apps_remote("do=state").get("layout", [])), 8)
+    check("10. rollback to v1 (v3): the bad widget is back", status == 200 and back)
+    shot("10-after-rollback")
+    status, _ = api("DELETE", f"/{app_id}")
+    gone = wait_for(lambda: not any(app_id in i for i in apps_remote("do=state").get("layout", [])), 8)
+    st = apps_remote("do=widgets")
+    check("10. delete: every tile and widget entry of the app is gone", status == 200 and gone and not any(e["key"].startswith(app_id) for e in st.get("widgets", {}).get("entries", [])))
+    report(a, log, checks, "widgets")
+
+
+def report(a, log, checks, name):
+    json.dump(log, open(os.path.join(a.out, name + "-log.json"), "w"), indent=1, ensure_ascii=False)
+    print("\nlog:", os.path.join(a.out, name + "-log.json"))
+    print("\n--- checks")
+    for label, ok in checks:
+        print(("  PASS " if ok else "  FAIL ") + label)
+    bad = [label for label, ok in checks if not ok]
+    print("RESULT:", "all %s cases as expected" % name if not bad else "unexpected: " + ", ".join(bad))
+    sys.exit(1 if bad else 0)
+
+
+def extras_cases(a, step, log):
+    checks = []
+
+    def check(label, ok):
+        checks.append((label, bool(ok)))
+        print(("  PASS " if ok else "  FAIL ") + label)
+
+    def axe(*args):
+        subprocess.run([a.axe, *args, "--udid", a.udid], capture_output=True)
+
+    base, token = os.environ["RELAY_BROWSER_MM_URL"], os.environ["RELAY_BROWSER_MM_TOKEN"]
+    r = step("open", {"url": a.page}, timeout=120)
+    if not r.get("ok"):
+        sys.exit(1)
+
+    # 1. Rich text editors. Indexes come from the latest result, so the page is read again before each.
+    editors = {"quill": ("Write your review", "Five stars. The mug keeps tea hot.", "Review: "),
+               "notes": (">Notes<", "Gift for a friend", "Notes: "),
+               "strict": ("Strict editor", "Strict editors need execCommand", "Strict: ")}
+    for name, (needle, text, mirror) in editors.items():
+        index = find(step("snapshot", {"full": True}).get("observation"), needle)
+        r = step("type", {"index": index, "text": text})
+        check(f"type into the {name} editor [{index}]: ok", r.get("ok"))
+        if name == "strict":
+            check("the strict editor took the text through the editing commands", "editing commands" in (r.get("outcome") or ""))
+    page = step("extract").get("outcome") or ""
+    for name, (needle, text, mirror) in editors.items():
+        check(f"the page shows {mirror}{text}", (mirror + text) in page)
+    full = step("snapshot", {"full": True}).get("observation") or ""
+    check("the observation shows the editors' text as their values",
+          'value="Five stars. The mug keeps tea hot."' in full and 'value="Gift for a friend"' in full)
+
+    # 2. A menu that opens only on hover.
+    menu = find(full, "Categories")
+    r = step("hover", {"index": menu})
+    teapots = find(r.get("observation"), "Teapots")
+    check("hover opened the menu (Teapots listed)", r.get("ok") and teapots is not None)
+    if teapots is not None:
+        r = step("click", {"index": teapots})
+        check("clicking Teapots picked it", "Picked: Teapots" in (r.get("observation") or "") and "#picked-teapots" in (r.get("url") or ""))
+
+    # 3. The carousel: on screen, then sideways.
+    full = step("snapshot", {"full": True}).get("observation")
+    first = find(full, "View Blue mug")
+    r = step("scroll_to", {"index": first})
+    check("Card 6 is off screen before scrolling", "Copper kettle" not in visible_text(r.get("observation")))
+    check("the observation names the sideways carousel", "SIDEWAYS:" in (r.get("observation") or ""))
+    seen, kettle = False, None
+    for _ in range(5):
+        r = step("scroll", {"direction": "right"})
+        seen = seen or "Card 6: Copper kettle" in visible_text(r.get("observation"))
+        kettle = find(r.get("observation"), "View Copper kettle")
+        if kettle is not None:
+            break
+    check("scroll right brought Card 6 (Copper kettle) on screen", seen and kettle is not None)
+    if kettle is not None:
+        r = step("click", {"index": kettle})
+        check("the revealed card's button works", "Viewed: Copper kettle" in (r.get("observation") or ""))
+        r = step("scroll", {"direction": "left", "index": find(r.get("observation"), "View Copper kettle")})
+        check("scroll left with an index moved the carousel", r.get("ok") and "Featured products" in (r.get("outcome") or ""))
+
+    # 4. Take over while a command runs; the cover's hint.
+    # Long enough for the checks, screenshots and the tap below to happen while it still runs.
+    running = background(lambda: step("wait", {"seconds": 15}, timeout=60))
+    time.sleep(2.0)
+    state = remote(a.udid, "state")
+    check("the cover is up while a command runs", state.get("coverVisible"))
+    check("the bar offers Take over while the agent drives", "[Take over]" in state.get("bar", ""))
+    screenshot(a.udid, os.path.join(a.out, "take-over-bar.png"))
+    if a.axe:
+        axe("tap", "-x", "200", "-y", "420")
+        time.sleep(0.6)
+        state = remote(a.udid, "state")
+        screenshot(a.udid, os.path.join(a.out, "cover-hint.png"))
+        check("a tap on the covered page shows the hint", "is working — tap Take over to help" in state.get("bar", ""))
+        check("the tap did not reach the page (the wait is still running)", running.alive())
+    state = remote(a.udid, "takeover")
+    check("Take over: the bar says You have the page", state.get("takenOver") and "You have the page" in state.get("bar", ""))
+    check("Take over removes the cover", not state.get("coverVisible"))
+    r = running.join(30)
+    check("the running wait ended early and says the person took over",
+          "the person took the page over" in (r.get("outcome") or "") and r.get("taken_over") is True)
+    # Contract v2: a command sent while the person has the page is refused at once, naming that time; Give back
+    # ends it (the plugin records the end and posts a note), and the next result says how long they had it.
+    r = step("snapshot", {}, timeout=60)
+    check("a command while the person has the page is refused at once (person_in_control)",
+          r.get("error") == "person_in_control" and r["_seconds"] < 5 and r.get("handover_kind") == "take_over")
+    handover = r.get("handover_id") or "missing"
+    status, view = http(base, token, "GET", PLUGIN + f"/v2/handovers/{handover}")
+    check("the refusal started a take-over record (active)", status == 202 and view.get("state") == "active")
+    state = remote(a.udid, "state")
+    screenshot(a.udid, os.path.join(a.out, "you-have-the-page-bar.png"))
+    check("the bar counts the refused command", "it asked 1 time" in state.get("bar", ""))
+    remote(a.udid, "giveback")
+    status, view = http(base, token, "GET", PLUGIN + f"/v2/handovers/{handover}?wait=10")
+    check("Give back ends the take-over (done)", status == 200 and view.get("state") == "done")
+    r = step("snapshot", {})
+    check("the next command after Give back carries the note and a fresh page",
+          (r.get("outcome") or "").startswith("The person took the page for") and r.get("observation")
+          and r.get("person_had_page_s") is not None)
+
+    # 5. Give back after a Take over without refused commands tells the bot nothing.
+    since = int(time.time() * 1000)
+    check("Take over again", remote(a.udid, "takeover").get("takenOver"))
+    remote(a.udid, "giveback")
+    time.sleep(2.0)
+    check("Give back without refused commands posts nothing", not channel_posts(base, token, a.channel, since))
+    r = step("status")
+    check("the next command after Give back carries the note", (r.get("outcome") or "").startswith("The person took the page for"))
+    if not a.keep_open:
+        step("close")
+    report(a, log, checks, "extras")
+
+
+def permission_cases(a, base, token, step, log):
+    """Always Allow: kept across close and relaunch; Stop asks again; Stop and Forget drops it."""
+    checks = []
+    bot = json.loads(urllib.request.urlopen(urllib.request.Request(base.rstrip("/") + "/api/v4/users/me",
+                     headers={"Authorization": "Bearer " + token}), timeout=20).read())["id"]
+
+    def check(label, ok):
+        checks.append((label, bool(ok)))
+        print(("  PASS " if ok else "  FAIL ") + label)
+
+    def axe(*args):
+        subprocess.run([a.axe, *args, "--udid", a.udid], capture_output=True)
+
+    def element(label, prefix=False):
+        out = subprocess.run([a.axe, "describe-ui", "--udid", a.udid], capture_output=True, text=True).stdout
+        found = []
+
+        def walk(n):
+            text = n.get("AXLabel") or ""
+            if text == label or (prefix and text.startswith(label)):
+                found.append(n["frame"])
+            for c in n.get("children", []):
+                walk(c)
+        for n in json.loads(out or "[]"):
+            walk(n)
+        return found[0] if found else None
+
+    def open_page(answer=None, shots=None):
+        """open; with `answer` the prompt must show and gets that answer, without it no prompt may show."""
+        pending = background(lambda: step("open", {"url": a.page}, timeout=60))
+        prompted = False
+        for _ in range(40):
+            state = remote(a.udid, "state")
+            if state.get("consentVisible"):
+                prompted = True
+                time.sleep(0.8)
+                if shots:
+                    screenshot(a.udid, os.path.join(a.out, shots + ".png"))
+                if answer == "allow-always" and a.axe:
+                    frame = element("Allow")
+                    axe("touch", "-x", str(frame["x"] + frame["width"] / 2), "-y", str(frame["y"] + frame["height"] / 2),
+                        "--down", "--up", "--delay", "1.2")
+                    time.sleep(1.0)
+                    if shots:
+                        screenshot(a.udid, os.path.join(a.out, shots + "-menu.png"))
+                    frame = element("Always Allow ", prefix=True)
+                    if frame:
+                        axe("tap", "-x", str(frame["x"] + frame["width"] / 2), "-y", str(frame["y"] + frame["height"] / 2))
+                    else:
+                        remote(a.udid, answer)
+                else:
+                    remote(a.udid, answer or "deny")
+                break
+            if not pending.alive():
+                break
+            time.sleep(0.5)
+        return prompted, pending.join(60)
+
+    def saved():
+        return remote(a.udid, "state").get("alwaysAllowedBots", [])
+
+    remote(a.udid, "forget")
+    prompted, r = open_page("allow-always", shots="consent-prompt")
+    check("1. the first open asks; Always Allow lets it run", prompted and r.get("ok"))
+    check("   the bot is saved", bot in saved())
+    step("close")
+    prompted, r = open_page()
+    check("2. after close, open runs without a prompt", not prompted and r.get("ok"))
+    # Fully trusted: its code runs without the sheet, on every site the server allows.
+    for url in (a.page, a.page.replace("127.0.0.1", "localhost")):
+        step("navigate", {"url": url}, timeout=60)
+        r = step("eval", {"purpose": "Read the title as a trusted bot", "code": "return document.title;"}, timeout=20)
+        state = remote(a.udid, "state")
+        check(f"   an always-allowed bot's eval runs without a sheet on {url.split('/')[2]}",
+              r.get("ok") and r.get("approval") == "trusted" and not state.get("evalPromptVisible"))
+        check(f"   the bar says it runs its own code ({url.split('/')[2]})", "Always allowed to run code on" in state.get("bar", ""))
+        screenshot(a.udid, os.path.join(a.out, "trusted-bar-%s.png" % url.split('/')[2].split(':')[0]))
+    step("navigate", {"url": a.page}, timeout=60)
+    subprocess.run(["xcrun", "simctl", "terminate", a.udid, "org.relaychat.Relay"], capture_output=True)
+    subprocess.run(["xcrun", "simctl", "launch", a.udid, "org.relaychat.Relay"], capture_output=True)
+    time.sleep(10)
+    check("   the saved permission survived the relaunch", bot in saved())
+    prompted, r = open_page()
+    check("3. after an app relaunch, open runs without a prompt", not prompted and r.get("ok"))
+    remote(a.udid, "stop")
+    prompted, r = open_page("allow")
+    state = remote(a.udid, "state")
+    check("4. after Stop, the next command asks again", prompted and r.get("ok"))
+    check("   Allow keeps the saved permission and ends ask-next-time", bot in state.get("alwaysAllowedBots", []) and bot not in state.get("askNextTime", []))
+    if a.axe:
+        frame = element("Stop")
+        axe("touch", "-x", str(frame["x"] + frame["width"] / 2), "-y", str(frame["y"] + frame["height"] / 2), "--down", "--up", "--delay", "1.2")
+        time.sleep(1.0)
+        screenshot(a.udid, os.path.join(a.out, "stop-menu.png"))
+        frame = element("Stop and Forget Permission")
+        if frame:
+            axe("tap", "-x", str(frame["x"] + frame["width"] / 2), "-y", str(frame["y"] + frame["height"] / 2))
+            time.sleep(1.0)
+        else:
+            print("  (no Stop and Forget Permission menu item found; using the debug remote)")
+            remote(a.udid, "forget")
+    else:
+        remote(a.udid, "forget")
+    check("5. Stop and Forget empties the saved list", saved() == [])
+    prompted, r = open_page("allow")
+    check("   then the next command asks again", prompted and r.get("ok"))
+    if not a.keep_open:
+        step("close")
+    report(a, log, checks, "permissions")
+
+
+def durability_cases(a, base, token, step, log):
+    """Contract v2 on the device: the reworded consent, the non-blocking hand-over, a refusal during Take over, a
+    forced WebSocket reconnect mid-command, a bot that went away and then cancels, a cancelled queued command, the
+    watchdog across a trip to the background, and app relaunches mid-command (app_restarted, app_lost)."""
+    checks = []
+    shots = a.shots or a.out
+    os.makedirs(shots, exist_ok=True)
+    bundle = "org.relaychat.Relay"
+
+    def check(label, ok):
+        checks.append((label, bool(ok)))
+        print(("  PASS " if ok else "  FAIL ") + label)
+
+    def shot(name):
+        screenshot(a.udid, os.path.join(shots, name))
+
+    def wait_for(predicate, seconds=20.0):
+        end = time.time() + seconds
+        while time.time() < end:
+            state = remote(a.udid, "state")
+            if predicate(state):
+                return state
+            time.sleep(0.5)
+        return remote(a.udid, "state")
+
+    def handover(hid, wait=0):
+        return http(base, token, "GET", PLUGIN + f"/v2/handovers/{hid}?wait={wait}")
+
+    def relaunch():
+        subprocess.run(["xcrun", "simctl", "terminate", a.udid, bundle], capture_output=True)
+        time.sleep(1.0)
+        subprocess.run(["xcrun", "simctl", "launch", a.udid, bundle], capture_output=True)
+
+    def open_with_answer(answer, shot_name=None, check_text=False):
+        pending = background(lambda: step("open", {"url": a.page}, timeout=90))
+        state = wait_for(lambda st: st.get("consentVisible") or not pending.alive(), 30)
+        if state.get("consentVisible"):
+            time.sleep(0.8)
+            if shot_name:
+                shot(shot_name)
+            if check_text:
+                prompt = state.get("consentPrompt", "")
+                check("1. the consent prompt says page reads leave out password fields",
+                      "Its page reads leave out what you type into password fields" in prompt)
+                check("   and no longer says the bot never sees what is typed into them", "never sees" not in prompt)
+            remote(a.udid, answer)
+        return pending.join(90)
+
+    # 1. The consent prompt's text (Stop makes the next command ask: the bot must be driving for Stop to stop it),
+    # answered with Always Allow.
+    r = open_with_answer("allow-always")
+    remote(a.udid, "stop")
+    checks_before = len(checks)
+    r = open_with_answer("allow-always", "09-consent-text.png", check_text=True)
+    if len(checks) == checks_before:
+        check("1. the consent prompt showed after Stop", False)
+    check("   open ran after Always Allow", r.get("ok"))
+
+    # 2. hand_over returns at once; commands meanwhile are refused; Done ends it, posts a note, and the next
+    # result carries how long the person had the page.
+    since = int(time.time() * 1000)
+    r = step("hand_over", {"reason": "Please sign in to the shop, then tap Done."})
+    hid = r.get("handover_id")
+    check("2. hand_over returns at once with a hand-over id", r.get("ok") and r["_seconds"] < 6 and hid == r["_id"])
+    status, view = handover(hid)
+    check("   the plugin has the hand-over, active", status == 202 and view.get("state") == "active")
+    state = remote(a.udid, "state")
+    check("   the bar shows the reason and Done", "[Done]" in state.get("bar", "") and "sign in" in state.get("bar", ""))
+    shot("03-handover-bar.png")
+    r2 = step("snapshot", {})
+    check("   a command during the hand-over is refused at once, naming it",
+          r2.get("error") == "person_in_control" and r2["_seconds"] < 6 and r2.get("handover_id") == hid)
+    watcher = background(lambda: handover(hid, 20))
+    time.sleep(1.0)
+    remote(a.udid, "done")
+    status, view = watcher.join(30)
+    check("   Done ends it: a waiting watcher learns done at once", status == 200 and view.get("state") == "done")
+    time.sleep(1.0)
+    notes = channel_posts(base, token, a.channel, since)
+    check("   the plugin posted the note as the bot", any(n.endswith("gave the page back") for n in notes))
+    print("  notes:", notes)
+    r3 = step("snapshot", {})
+    check("   the next result says the person had the page and tapped Done",
+          (r3.get("outcome") or "").startswith("The person had the page for") and r3.get("person_had_page_s") is not None)
+
+    # 3. A forced WebSocket reconnect while a command runs; then a command sent right as the socket reconnects.
+    running = background(lambda: step("wait", {"seconds": 8}, timeout=60))
+    time.sleep(2.0)
+    state = remote(a.udid, "ws-reconnect")
+    shot("05-ws-reconnect-mid-command.png")
+    r = running.join(60)
+    check("3. a command survives a forced WebSocket reconnect mid-run", r.get("ok") and "waited 8s" in (r.get("outcome") or ""))
+    remote(a.udid, "ws-reconnect")
+    r = step("snapshot", {}, timeout=30)
+    check("   a command sent while the socket reconnects is delivered (resume replays it)", r.get("ok"))
+    state = remote(a.udid, "state")
+    print("  device events:", state.get("events"))
+
+    # 4. The bot's process dies mid-command; a cancel later stops it on the phone.
+    cid = str(uuid.uuid4())
+    child = subprocess.Popen([sys.executable, os.path.abspath(__file__), "--user", a.user, "--channel", a.channel,
+                              "--one", "wait", "--args", json.dumps({"seconds": 20}), "--id", cid, "--timeout", "60"],
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=os.environ.copy())
+    state = wait_for(lambda st: st.get("runningAction") == "wait", 15)
+    time.sleep(1.5)
+    child.send_signal(signal.SIGKILL)
+    child.wait()
+    check("4. the bot's process was killed while its wait ran on the phone", state.get("runningAction") == "wait")
+    cancel_at = time.time()
+    status, cancel = http(base, token, "POST", PLUGIN + f"/v2/commands/{cid}/cancel")
+    check("   cancel of the running command: cancel_requested_running",
+          status == 200 and cancel.get("outcome") == "cancel_requested_running")
+    status, view = http(base, token, "GET", PLUGIN + f"/v2/commands/{cid}?wait=20")
+    took = time.time() - cancel_at
+    shot("06-cancelled-command.png")
+    result = view.get("result") or {}
+    check(f"   the phone stopped it and answered cancelled ({took:.1f}s after the cancel)",
+          view.get("state") == "done" and result.get("error") == "cancelled" and took < 5)
+    print("  result:", json.dumps(result)[:300])
+    # A queued command cancelled while another runs is answered at once.
+    first = background(lambda: step("wait", {"seconds": 6}, timeout=60))
+    wait_for(lambda st: st.get("runningAction") == "wait", 10)
+    qid = str(uuid.uuid4())
+    queued = background(lambda: step("snapshot", {}, timeout=60, cid=qid))
+    wait_for(lambda st: st.get("queued") == 1, 10)
+    status, cancel = http(base, token, "POST", PLUGIN + f"/v2/commands/{qid}/cancel")
+    q = queued.join(30)
+    check("   a queued (claimed) command cancelled is answered cancelled before the running one ends",
+          cancel.get("outcome") == "cancel_requested_running" and q.get("error") == "cancelled" and first.alive())
+    first.join(30)
+
+    # 5. The watchdog counts foreground time only: a slow eval and a wait across a trip to the background.
+    step("navigate", {"url": a.page}, timeout=60)
+    slow = background(lambda: step("eval", {"purpose": "Wait for the page's slow work, then read the title",
+                                            "code": "await new Promise(r => setTimeout(r, 8000));\nreturn 'slow done: ' + document.title;",
+                                            "timeout_ms": 10000}, timeout=120))
+    time.sleep(2.0)
+    subprocess.run(["xcrun", "simctl", "launch", a.udid, "com.apple.Preferences"], capture_output=True)
+    time.sleep(25.0)
+    subprocess.run(["xcrun", "simctl", "launch", a.udid, bundle], capture_output=True)
+    time.sleep(1.5)
+    shot("08-watchdog-after-background.png")
+    r = slow.join(120)
+    state = remote(a.udid, "state")
+    check("5. an eval (13 s watchdog) across 25 s in the background finishes, not page_frozen",
+          r.get("ok") and str(r.get("value", "")).startswith("slow done") and r.get("error") != "page_frozen")
+    check("   the browser is still open", state.get("browserOpen"))
+    print("  eval:", {k: r.get(k) for k in ("ok", "error", "value", "duration_ms", "_seconds")})
+    # The simulator does not always suspend a backgrounded app (above, the eval may finish in the background), so
+    # the race is forced too: the app and its WebContent process are stopped (SIGSTOP, as iOS suspends both) for
+    # 25 s while the eval's page timer runs, then continued. A watchdog of wall-clock time is overdue on the way back
+    # and would declare the page frozen; one of foreground time is not.
+    slow = background(lambda: step("eval", {"purpose": "Wait for the page's slow work, then read the title",
+                                            "code": "await new Promise(r => setTimeout(r, 8000));\nreturn 'slow done: ' + document.title;",
+                                            "timeout_ms": 10000}, timeout=120))
+    time.sleep(2.0)
+    app, web = sim_processes(a.udid)
+    for pid in web + [app]:
+        os.kill(pid, signal.SIGSTOP)
+    time.sleep(25.0)
+    for pid in web + [app]:
+        os.kill(pid, signal.SIGCONT)
+    r = slow.join(120)
+    time.sleep(1.0)
+    state = remote(a.udid, "state")
+    shot("08b-watchdog-after-suspension.png")
+    check(f"   an eval across a 25 s suspension of the app and its WebContent ({len(web)}) finishes, not page_frozen",
+          app and web and r.get("ok") and str(r.get("value", "")).startswith("slow done") and r.get("error") != "page_frozen")
+    check("   the browser is still open after the suspension", state.get("browserOpen"))
+    print("  suspended eval:", {k: r.get(k) for k in ("ok", "error", "value", "duration_ms", "outcome", "_seconds")})
+    waiting = background(lambda: step("wait", {"seconds": 5}, timeout=120))
+    time.sleep(1.0)
+    subprocess.run(["xcrun", "simctl", "launch", a.udid, "com.apple.Preferences"], capture_output=True)
+    time.sleep(15.0)
+    subprocess.run(["xcrun", "simctl", "launch", a.udid, bundle], capture_output=True)
+    r = waiting.join(120)
+    check("   a wait across 15 s in the background answers with a page (no page_frozen)",
+          r.get("ok") and r.get("observation") and r.get("error") != "page_frozen")
+
+    # 6. The app terminated mid-command: the relaunch answers app_restarted with the phase; a hand-over ends app_lost.
+    cid = str(uuid.uuid4())
+    running = background(lambda: step("wait", {"seconds": 20}, timeout=90, cid=cid))
+    state = wait_for(lambda st: st.get("pending", {}).get(cid) == "executing", 15)
+    check("6. the running command's phase is saved (executing)", state.get("pending", {}).get(cid) == "executing")
+    relaunch()
+    r = running.join(90)
+    time.sleep(4.0)
+    shot("04-app-restarted.png")
+    check("   after the relaunch the bot gets app_restarted, phase executing",
+          r.get("error") == "app_restarted" and r.get("phase") == "executing" and r["_seconds"] < 30)
+    print("  result:", {k: r.get(k) for k in ("error", "phase", "outcome", "_seconds")})
+    time.sleep(4.0)
+    step("open", {"url": a.page}, timeout=60)  # the bot drives again (always allowed), so Stop has a bot to stop
+    remote(a.udid, "stop")
+    cid = str(uuid.uuid4())
+    pending = background(lambda: step("open", {"url": a.page}, timeout=90, cid=cid))
+    state = wait_for(lambda st: st.get("consentVisible"), 30)
+    check("   a command waiting for the person's permission is saved as consent", state.get("pending", {}).get(cid) == "consent")
+    relaunch()
+    r = pending.join(90)
+    check("   after the relaunch: app_restarted, phase consent", r.get("error") == "app_restarted" and r.get("phase") == "consent")
+    time.sleep(6.0)
+    r = open_with_answer("allow-always")
+    since = int(time.time() * 1000)
+    r = step("hand_over", {"reason": "Check the cart, then tap Done."})
+    hid = r.get("handover_id")
+    relaunch()
+    status, view = handover(hid, 20)
+    if view.get("state") == "active":
+        status, view = handover(hid, 20)
+    check("   a hand-over the relaunch interrupted ends as app_lost", view.get("state") == "app_lost")
+    time.sleep(1.0)
+    notes = channel_posts(base, token, a.channel, since)
+    check("   with its note", any("Relay app closed before they gave the page back" in n for n in notes))
+    print("  notes:", notes)
+    time.sleep(5.0)
+    report(a, log, checks, "durability")
+
+
+
+COUNTER_HTML = """<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Smoke counter</title>
+<style>body{font:18px -apple-system,system-ui;padding:80px 20px;text-align:center}button{font-size:22px;padding:14px 28px}</style>
+</head><body><h1 id="label">LABEL</h1><p>Count: <b id="count">0</b></p><button id="plus">Add one</button>
+<p id="data">no data</p>
+<script src="app.js"></script></body></html>"""
+COUNTER_JS = """const show = () => { document.getElementById('count').textContent = localStorage.getItem('count') || '0'; };
+document.getElementById('plus').addEventListener('click', () => {
+  localStorage.setItem('count', String((+localStorage.getItem('count') || 0) + 1)); show(); console.log('count', localStorage.getItem('count'));
+});
+const showData = async () => { const d = await relay.data('greeting'); if (d) document.getElementById('data').textContent = 'data: ' + d.value.text + ' (' + relay.age(d.updatedAt) + ')'; };
+relay.onData(showData); showData(); show(); console.log('counter ready');
+"""
+
+
+def apps_cases(a, base, token, step, log):
+    """--apps: bot apps end to end through the plugin and the device, no model."""
+    checks = []
+
+    def check(label, ok):
+        checks.append((label, bool(ok)))
+        print(("PASS " if ok else "FAIL ") + label)
+
+    def api(method, path, body=None):
+        return http(base, token, method, PLUGIN + "/v1/apps" + path, body, timeout=60)
+
+    def files(label):
+        return {"index.html": base64.b64encode(COUNTER_HTML.replace("LABEL", label).encode()).decode(),
+                "app.js": base64.b64encode(COUNTER_JS.encode()).decode()}
+
+    def apps_remote(*args):
+        out = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "relay-remote.py"),
+                              a.udid, "apps"] + list(args), capture_output=True, text=True,
+                             env=dict(os.environ, RELAY_REMOTE_TIMEOUT="30"))
+        try:
+            return json.loads(out.stdout).get("extra", {})
+        except ValueError:
+            return {"error": out.stderr.strip() or out.stdout.strip()}
+
+    def shot(name):
+        screenshot(a.udid, os.path.join(a.out, "apps-" + name + ".png"))
+
+    def text_of(res):
+        return visible_text(res.get("observation") or res.get("page") or "")
+
+    status, app = api("POST", "", {"user_id": a.user, "channel_id": a.channel, "slug": "smoke-counter", "name": "Smoke Counter",
+                                   "icon": "🔢", "color": "#ff9500"})
+    check("create an app (201, id from the slug)", status == 201 and app.get("id", "").startswith("smoke-counter"))
+    app_id = app["id"]
+    status, pushed = api("POST", f"/{app_id}/versions", {"files": files("Counter v1"), "message": "v1"})
+    check("push v1", status == 200 and pushed["version"]["id"] == "v1")
+    r = step("app_report", {"app": app_id, "version": "v1", "wait_ms": 3000}, timeout=10)
+    check("app_report while closed: not open, v1 cached on the device", r.get("ok") and r.get("open") is False and r.get("cached_version") == "v1")
+    r = step("app_open", {"app": app_id}, timeout=30)
+    check("app_open shows v1 (no prompt)", r.get("ok") and r.get("version") == "v1" and "Counter v1" in text_of(r))
+    plus = find(r.get("observation"), "add one")
+    r = step("click", {"index": plus})
+    r = step("click", {"index": find(r.get("observation"), "add one")})
+    check("browser click on the app's button: count 2", r.get("ok") and "Count: 2" in text_of(r))
+    r = step("console", {})
+    check("console has the app's lines", r.get("ok") and any("count 2" in line for line in r.get("console", [])))
+    r = step("eval", {"code": "return localStorage.getItem('count')", "purpose": "read the counter", "app": app_id})
+    check("eval on the own app runs without a sheet (approval app)", r.get("ok") and r.get("value") == "2" and r.get("approval") == "app")
+    r = step("screenshot", {})
+    check("screenshot of the app", r.get("ok") and r.get("image_saved"))
+    shot("1-open-v1")
+    started = time.time()
+    status, pushed = api("POST", f"/{app_id}/versions", {"files": files("Counter v2"), "message": "v2 label"})
+    r = step("app_report", {"app": app_id, "version": "v2", "wait_ms": 3000}, timeout=10)
+    seconds = time.time() - started
+    check(f"push v2 while open: reloaded v2 in {seconds:.2f}s (push to report), no errors",
+          r.get("ok") and r.get("reloaded") and r.get("version") == "v2" and not r.get("errors") and seconds < 3.0)
+    r = step("snapshot", {})
+    check("v2 shows, the count (localStorage) is kept", "Counter v2" in text_of(r) and "Count: 2" in text_of(r))
+    shot("2-v2-count-kept")
+    status, _ = api("PUT", f"/{app_id}/data/greeting", {"text": "hello from the bot"})
+    time.sleep(1.5)
+    r = step("snapshot", {})
+    check("data put reaches the open page (relay:data)", status == 200 and "hello from the bot" in text_of(r))
+    shot("3-data")
+    status, rolled = api("POST", f"/{app_id}/rollback", {"version": "v1"})
+    r = step("app_report", {"app": app_id, "version": "v3", "wait_ms": 3000}, timeout=10)
+    r2 = step("snapshot", {})
+    check("rollback to v1 makes v3 with v1's files", status == 200 and rolled["version"]["id"] == "v3" and rolled["version"]["from"] == "v1"
+          and r.get("reloaded") and "Counter v1" in text_of(r2) and "Count: 2" in text_of(r2))
+    status, renamed = api("PATCH", f"/{app_id}", {"name": "Renamed Counter", "icon": "🧮"})
+    r = step("eval", {"code": "return [location.origin, localStorage.getItem('count')]", "purpose": "origin and count after rename", "app": app_id})
+    check("rename keeps the id (origin) and the data", status == 200 and renamed["id"] == app_id and renamed["name"] == "Renamed Counter"
+          and r.get("value") == ["relayapp://" + app_id, "2"])
+    apps_remote("do=reset", "app=" + app_id)
+    time.sleep(1.5)
+    r = step("snapshot", {})
+    check("Reset Data clears the app's storage (count 0)", "Count: 0" in text_of(r))
+    shot("4-reset")
+    step("close", {})
+    status, deleted = api("DELETE", f"/{app_id}")
+    status_list, listed = api("GET", f"?user_id={a.user}")
+    check("delete removes it from the list", status == 200 and all(x["id"] != app_id for x in listed.get("apps", [])))
+    status, again = api("POST", "", {"user_id": a.user, "channel_id": a.channel, "slug": app_id, "name": "Again"})
+    check("a deleted app's id is never given out again", status == 201 and again["id"] != app_id)
+    api("DELETE", f"/{again['id']}")
+    report(a, log, checks, "apps")
+
+
+NATIVE_HTML = """<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Native Helpers</title>
+<style>
+:root{color-scheme:light dark;--bg:#f2f2f7;--card:#fff;--ink:#111;--dim:#6b6b70;--ok:#1f9d55;--bad:#d64545}
+@media (prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--ink:#f2f2f7;--dim:#98989f}}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px -apple-system,system-ui;padding:calc(env(safe-area-inset-top) + 8px) 14px 40px}
+h1{font-size:22px;margin:8px 110px 12px 2px}
+.card{background:var(--card);border-radius:14px;padding:12px 14px;margin:0 0 10px}
+.card h3{margin:0 0 6px;font-size:15px;display:flex;gap:8px;align-items:center}
+.dot{width:9px;height:9px;border-radius:5px;background:var(--ok);flex:none}.bad .dot{background:var(--bad)}
+.big{font-size:34px;font-weight:700;margin:4px 0}
+pre{margin:0;white-space:pre-wrap;word-break:break-word;font:12px ui-monospace,Menlo;color:var(--dim);max-height:220px;overflow:auto}
+img{width:64px;height:64px;border-radius:8px;image-rendering:pixelated}
+</style></head><body><h1>Native Helpers</h1><div id="log"></div>
+<script>
+window.render = (title, data, ok = true, big) => {
+  const card = document.createElement('div');
+  card.className = 'card' + (ok ? '' : ' bad');
+  const h = document.createElement('h3'); h.innerHTML = '<span class="dot"></span>'; h.append(title); card.append(h);
+  if (big !== undefined) { const b = document.createElement('div'); b.className = 'big'; b.textContent = big; card.append(b); }
+  if (data instanceof Node) card.append(data);
+  else if (data !== undefined) { const p = document.createElement('pre'); p.textContent = typeof data === 'string' ? data : JSON.stringify(data, null, 1); card.append(p); }
+  document.getElementById('log').prepend(card);
+  return card;
+};
+window.clearLog = () => { document.getElementById('log').innerHTML = ''; };
+console.log('native helpers app', typeof relay.fetch, typeof relay.browse);
+</script></body></html>"""
+
+SITE = "http://127.0.0.1:8894"
+
+
+def native_cases(a, base, token, step, log):
+    """--native-helpers: relay.fetch / relay.browse from a bot app, the Browser tile; real AXe touches."""
+    checks, shots_index, sign_ins = [], [], []
+    shots = a.shots or a.out
+    os.makedirs(shots, exist_ok=True)
+    server = None
+
+    def check(label, ok, detail=None):
+        checks.append((label, bool(ok)))
+        print(("PASS " if ok else "FAIL ") + label + ("" if ok or detail is None else "  -> " + json.dumps(detail)[:600]))
+
+    def shot(name, what):
+        path = os.path.join(shots, name + ".png")
+        screenshot(a.udid, path)
+        shots_index.append({"file": name + ".png", "what": what, "at": time.strftime("%Y-%m-%d %H:%M:%S")})
+
+    def axe(*args):
+        return subprocess.run([a.axe, *args, "--udid", a.udid], capture_output=True, text=True)
+
+    def has_id(identifier):
+        out = axe("describe-ui").stdout
+        return ('"' + identifier + '"') in out
+
+    def apps_remote(*args, timeout="60"):
+        out = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "relay-remote.py"),
+                              a.udid, "apps"] + list(args), capture_output=True, text=True,
+                             env=dict(os.environ, RELAY_REMOTE_TIMEOUT=timeout))
+        try:
+            return json.loads(out.stdout)
+        except ValueError:
+            return {"ok": False, "error": out.stderr.strip() or out.stdout.strip()}
+
+    def js(code, timeout="120"):
+        """The body of an async function in the open app's page world; its value (or {'__error': ...})."""
+        r = apps_remote("do=js", "app=" + app_id, "code=" + code, timeout=timeout)
+        if not r.get("ok"):
+            return {"__error": r.get("error")}
+        return r.get("extra", {}).get("value")
+
+    def last_login():
+        try:
+            return json.loads(urllib.request.urlopen(SITE + "/__last_login", timeout=5).read())
+        except Exception:
+            return {}
+
+    def login_in_browser():
+        """The login form in Relay's browser (as session-server.py draws it on a 402 pt wide screen): password, Sign in,
+        with real AXe touches and typing. AXe's typing into the password field sometimes does not land (the site then
+        answers "Wrong password" and every later check fails), and the page is not in the accessibility tree, so the
+        site says how the attempt went (/__last_login: ok, the password's length) and it is tried again, at most three
+        times; after a wrong password the form sits 39 pt lower (the error line). Returns the attempts used, 0 when
+        none signed in."""
+        shift = 0
+        for attempt in range(1, 4):
+            seq = last_login().get("seq", 0)
+            axe("tap", "-x", "200", "-y", str(478 + shift))
+            time.sleep(1.2)
+            # RELAY_SMOKE_SPOIL_FIRST_SIGNIN=1 types a wrong password first: the retry path, on purpose.
+            axe("type", "wrong" if attempt == 1 and os.environ.get("RELAY_SMOKE_SPOIL_FIRST_SIGNIN") else "relay")
+            time.sleep(0.6)
+            axe("tap", "-x", "200", "-y", str(542 + shift))
+            outcome = {}
+            for _ in range(24):
+                time.sleep(0.25)
+                outcome = last_login()
+                if outcome.get("seq", 0) > seq:
+                    break
+            time.sleep(1.5)
+            if outcome.get("seq", 0) > seq and outcome.get("ok"):
+                sign_ins.append(attempt)
+                return attempt
+            posted = outcome.get("seq", 0) > seq
+            print("  sign-in attempt %d: %s; trying again" % (attempt, "wrong password (%d characters arrived)" % outcome.get("password_length", 0) if posted else "the form was not sent"))
+            if posted:
+                shift = 39
+        sign_ins.append(0)
+        return 0
+
+    try:
+        urllib.request.urlopen(SITE + "/__last_login", timeout=3).read()
+    except urllib.error.HTTPError:
+        sys.exit("the test site on %s is an older session-server.py without /__last_login: stop it and run again" % SITE)
+    except Exception:
+        script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "relay-agent-browser-testpage", "session-server.py")
+        server = subprocess.Popen([sys.executable, script, "--port", "8894"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(1.0)
+        print("started", script)
+
+    # The app (made once, a new version each run).
+    status, listed = http(base, token, "GET", PLUGIN + "/v1/apps?user_id=" + a.user)
+    app = next((x for x in listed.get("apps", []) if x.get("name") == "Native Helpers"), None)
+    if not app:
+        status, app = http(base, token, "POST", PLUGIN + "/v1/apps", {"user_id": a.user, "channel_id": a.channel, "slug": "native-helpers",
+                                                                    "name": "Native Helpers", "icon": "🔌", "color": "#34c759"})
+    app_id = app["id"]
+    status, pushed = http(base, token, "POST", PLUGIN + f"/v1/apps/{app_id}/versions",
+                          {"files": {"index.html": base64.b64encode(NATIVE_HTML.encode()).decode()}, "message": "native helpers smoke"})
+    check("push the Native Helpers app", status == 200, pushed)
+
+    # 1. The Browser tile.
+    apps_remote("do=tab")
+    time.sleep(1.0)
+    shot("browser-tile", "The Apps tab: the Browser tile first, before the bot apps")
+    tiles = []
+
+    def walk(n):
+        if (n.get("AXUniqueId") or "").startswith(("relay-app-", "relay-apps-browser")) and n.get("frame"):
+            tiles.append((n["frame"]["y"], n["frame"]["x"], n["AXUniqueId"]))
+        for c in n.get("children", []):
+            walk(c)
+    for n in json.loads(axe("describe-ui").stdout or "[]"):
+        walk(n)
+    check("the Browser tile is the first tile of the grid", tiles and min(tiles)[2] == "relay-apps-browser", sorted(tiles)[:3])
+    r = axe("tap", "--id", "relay-apps-browser")
+    time.sleep(1.8)
+    shot("browser-tile-opened", "Tapped the Browser tile (AXe): an empty page, the address field focused, the keyboard up")
+    top = apps_remote("do=state").get("extra", {}).get("top")
+    check("the tile opens Relay's browser (BrowserScreen on top; the keyboard: see the screenshot)", r.returncode == 0 and top == "BrowserScreen", top)
+    axe("type", "github.com")
+    axe("key", "40")
+    time.sleep(6.0)
+    shot("browser-tile-github", "github.com typed with the keyboard (AXe) and Return: the page loaded in Relay's browser")
+    pending = background(lambda: step("snapshot", {}, timeout=60))
+    for _ in range(30):
+        if not pending.alive():
+            break
+        st = remote(a.udid, "state")
+        if st.get("consentVisible"):
+            remote(a.udid, "allow")
+        time.sleep(1.0)
+    r = pending.join(60) or {}
+    check("the agent's snapshot works on the tile's browser (github.com)", r.get("ok") and "github.com" in (r.get("url") or ""), r.get("error"))
+    shot("browser-tile-agent", "The bot's snapshot on that browser: the agent bar is on it like on any browser")
+    step("close", {})
+    time.sleep(1.0)
+
+    # 2. Signed out, then a sign-in in Relay's browser, then relay.fetch.
+    r = apps_remote("do=open", "app=" + app_id, timeout="30")
+    check("open the app", r.get("ok"), r.get("error"))
+    v = js("clearLog(); const out = await relay.fetch('" + SITE + "/logout'); const r = await relay.fetch('" + SITE + "/api/me');"
+           " let plain; try { plain = 'status ' + (await fetch('" + SITE + "/api/me')).status } catch (e) { plain = e.name + ': ' + e.message }"
+           " const body = await r.json(); render('Before sign-in: relay.fetch /api/me', {status: r.status, body, plainFetch: plain}, false, r.status + ' ' + body.error);"
+           " return {logout: out.status, status: r.status, body, plain}")
+    check("signed out: relay.fetch gets 401 from the no-CORS JSON; plain fetch fails (CORS)",
+          isinstance(v, dict) and v.get("status") == 401 and "Load failed" in (v.get("plain") or ""), v)
+    shot("1-before-signin", "Before the sign-in: the app's relay.fetch of the cookie-protected JSON answers 401; plain fetch() fails (no CORS)")
+    apps_remote("do=close", "app=" + app_id)
+    time.sleep(0.8)
+    apps_remote("do=tab")
+    time.sleep(0.8)
+    axe("tap", "--id", "relay-apps-browser")
+    time.sleep(1.8)
+    axe("type", SITE + "/login?return_to=/account")
+    axe("key", "40")
+    time.sleep(2.5)
+    shot("2a-browser-login", "Relay's browser (Browser tile) on the test site's sign-in page")
+    attempts = login_in_browser()
+    check("the sign-in in Relay's browser went through (attempts: %d)" % attempts, attempts > 0, last_login())
+    shot("2b-browser-signed-in", "Signed in with real taps (AXe) in Relay's browser")
+    axe("tap", "-x", "37", "-y", "102")
+    time.sleep(1.2)
+    r = apps_remote("do=open", "app=" + app_id, timeout="30")
+    v = js("const r = await relay.fetch('" + SITE + "/api/me'); const body = await r.json(); const again = await (await relay.fetch('" + SITE + "/api/me')).json();"
+           " render('After sign-in: relay.fetch /api/me', {status: r.status, url: r.url, body, seenNext: again.seen}, r.ok, 'Hello ' + body.user + ' · balance ' + body.balance);"
+           " return {status: r.status, body, again}")
+    check("after the sign-in in Relay's browser the app reads the JSON with relay.fetch",
+          isinstance(v, dict) and v.get("status") == 200 and v["body"].get("user") == "carol", v)
+    check("Set-Cookie answers are written back (the counter cookie comes back incremented)",
+          isinstance(v, dict) and v.get("again", {}).get("seen") == v.get("body", {}).get("seen", -9) + 1, v)
+    shot("3-fetch-after-signin", "After the sign-in: the app's relay.fetch reads the cookie-protected, no-CORS JSON")
+
+    # 3. relay.fetch details.
+    v = js("const S = '" + SITE + "'; const j = await (await relay.fetch(S + '/echo', {method: 'POST', body: {a: 1, b: 'ü'}})).json();"
+           " const f = await (await relay.fetch(S + '/echo', {method: 'POST', body: new URLSearchParams({x: '1 2'})})).json();"
+           " const fd = new FormData(); fd.append('k', 'v'); fd.append('file', new Blob([new Uint8Array([1, 2, 3])]), 'f.bin');"
+           " const m = await (await relay.fetch(S + '/echo', {method: 'PUT', body: fd, headers: {'X-Test': 'yes'}})).json();"
+           " const rd = await relay.fetch(S + '/redirect?n=3'); const man = await relay.fetch(S + '/redirect?n=1', {redirect: 'manual'});"
+           " let err; try { await relay.fetch(S + '/redirect?n=1', {redirect: 'error'}) } catch (e) { err = [e.name, e.code] }"
+           " let bad; try { await relay.fetch('ftp://example.com/') } catch (e) { bad = [e.name, e.code] }"
+           " let dns; try { await relay.fetch('https://no-such-host.invalid/') } catch (e) { dns = [e.name, e.code] }"
+           " const ac = new AbortController(); setTimeout(() => ac.abort(), 150); let aborted; try { await relay.fetch(S + '/big?mb=60', {signal: ac.signal}) } catch (e) { aborted = e.name }"
+           " const head = await relay.fetch(S + '/api/me', {method: 'HEAD'});"
+           " const out = {json: [j.headers['Content-Type'], j.body], ua: j.headers['User-Agent'], form: [f.headers['Content-Type'], f.body], multipart: [m.method, m.headers['Content-Type'].split(';')[0], m.body_bytes, m.headers['X-Test']],"
+           " redirect: [rd.status, rd.url, rd.redirected, rd.relay.redirects.length], manual: [man.status, man.headers.get('location')], err, bad, dns, aborted, head: [head.status, (await head.text()).length]};"
+           " render('relay.fetch: bodies, redirects, errors, abort', out, true); return out", timeout="90")
+    ok = isinstance(v, dict)
+    check("JSON body (object → application/json)", ok and v["json"] == ["application/json", '{"a":1,"b":"ü"}'], v)
+    check("form body (URLSearchParams)", ok and v["form"][0].startswith("application/x-www-form-urlencoded") and v["form"][1] == "x=1+2", v)
+    check("multipart body (FormData) with a custom header, PUT", ok and v["multipart"][:2] == ["PUT", "multipart/form-data"] and v["multipart"][3] == "yes", v)
+    check("a mobile Safari user agent", ok and "iPhone" in v["ua"] and "Safari/604.1" in v["ua"] and "Mobile/" in v["ua"], v)
+    check("redirects followed (3 hops, final url, redirected)", ok and v["redirect"][1].endswith("/api/me") and v["redirect"][2] is True and v["redirect"][3] == 3, v)
+    check("redirect: manual returns the 302", ok and v["manual"] == [302, "/api/me"], v)
+    check("redirect: error, a bad scheme, an unknown host throw TypeErrors with codes",
+          ok and v["err"] == ["TypeError", "redirect"] and v["bad"] == ["TypeError", "invalid_url"] and v["dns"] == ["TypeError", "network"], v)
+    check("an AbortSignal aborts (AbortError)", ok and v["aborted"] == "AbortError", v)
+    check("HEAD has no body", ok and v["head"] == [200, 0], v)
+
+    # 4. relay.browse of a page built by JavaScript.
+    v = js("const S = '" + SITE + "'; const read = () => ({items: [...document.querySelectorAll('li.item')].map(li => li.textContent), globals: window.__dynamicData || null});"
+           " const page = await relay.browse(S + '/dynamic', read, {waitFor: 'li.item', detail: true});"
+           " const iso = await relay.browse(S + '/dynamic', read, {world: 'isolated', waitFor: 'li.item'});"
+           " const args = await relay.browse(S + '/dynamic', async (a, b) => a + b + document.querySelectorAll('li').length, {args: [2, 3], waitFor: () => document.body.dataset.ready === '1'});"
+           " let thrown; try { await relay.browse(S + '/dynamic', () => { throw new Error('boom') }) } catch (e) { thrown = [e.name, e.code, e.message] }"
+           " let wt; try { await relay.browse(S + '/dynamic', () => 1, {waitFor: '#never', timeout: 2500}) } catch (e) { wt = e.code }"
+           " const k1 = await relay.browse(S + '/dynamic', () => (window.__visits = (window.__visits || 0) + 1), {keep: 'shop', waitFor: 'li.item', detail: true});"
+           " const k2 = await relay.browse(null, () => (window.__visits = (window.__visits || 0) + 1), {keep: 'shop', detail: true});"
+           " const closed = await relay.browse.close('shop');"
+           " const tick = await relay.browse(S + '/throttle', () => window.__ticks, {waitFor: () => window.__ticks && window.__ticks.done});"
+           " const out = {page: {items: page.value.items, globals: page.value.globals, status: page.status, ms: page.ms}, isolated: iso, args, thrown, wt, keep: [k1.value, k2.value, k2.reused, closed], hiddenTicks2s: tick};"
+           " render('relay.browse: a page built by JavaScript', out, true, page.value.items.length + ' items · total $' + page.value.globals.total); return out", timeout="120")
+    ok = isinstance(v, dict)
+    check("page world: the JS-built list and the site's globals", ok and len(v["page"]["items"]) == 5 and v["page"]["globals"]["total"] == 80, v)
+    check("isolated world: the same DOM, no site globals", ok and len(v["isolated"]["items"]) == 5 and v["isolated"]["globals"] is None, v)
+    check("args and a function waitFor", ok and v["args"] == 10, v)
+    check("a thrown error comes back as RelayBrowseError script_error", ok and v["thrown"] == ["RelayBrowseError", "script_error", "relay.browse: boom"], v)
+    check("waitFor that never matches: wait_timeout", ok and v["wt"] == "wait_timeout", v)
+    check("keep: the second call reuses the tab (its globals persist), close frees it", ok and v["keep"][:3] == [1, 2, True] and v["keep"][3].get("closed") == 1, v)
+    check("the hidden page is not throttled (≥ 100 animation frames in 2 s)", ok and v["hiddenTicks2s"]["frames"] >= 100, v)
+    shot("4-browse-dynamic", "relay.browse: content built by JavaScript, read in the page world and the isolated world")
+
+    # 5. relay.browse of a page that needs a sign-in.
+    v = js("await relay.fetch('" + SITE + "/logout'); try { await relay.browse('" + SITE + "/account', () => document.body.innerText, {interactive: false}); return 'no error' }"
+           " catch (e) { render('relay.browse, interactive: false', {name: e.name, code: e.code, blockers: e.blockers, url: e.url}, false); return [e.code, e.blockers, e.url] }")
+    check("signed out, interactive false: needs_person naming the login blocker", v == ["needs_person", ["login"], SITE + "/login?return_to=/account"], v)
+    code = ("try { const r = await relay.browse('" + SITE + "/account', () => document.getElementById('hello').textContent,"
+            " {waitFor: () => /Signed in/.test(document.body.innerText), detail: true});"
+            " render('relay.browse after the person signed in', {value: r.value, url: r.url, person: r.person, person_ms: r.person_ms, ms: r.ms}, true, r.value); return r }"
+            " catch (e) { render('relay.browse', {code: e.code, message: e.message}, false); return {code: e.code, message: e.message} }")
+    pending = background(lambda: js(code, timeout="240"))
+    shown = False
+    for _ in range(40):
+        if has_id("relay-agent-browser-done"):
+            shown = True
+            break
+        time.sleep(0.5)
+    time.sleep(0.8)
+    shot("5a-browse-needs-signin", "relay.browse hit a sign-in: Relay's browser shows the page with the bar (Done, Stop)")
+    check("the page that needs a sign-in is shown in Relay's browser with the bar", shown)
+    attempts = login_in_browser()
+    check("the person's sign-in on the shown page went through (attempts: %d)" % attempts, attempts > 0, last_login())
+    shot("5b-person-signed-in", "The person signed in with real taps (AXe); the page shows the account")
+    axe("tap", "--id", "relay-agent-browser-done")
+    v = pending.join(90)
+    time.sleep(1.0)
+    check("after Done the app gets the page's text", isinstance(v, dict) and v.get("value") == "Signed in as carol" and v.get("person") == "done", v)
+    shot("5c-app-got-result", "Back in the app after Done: relay.browse returned the signed-in page's text")
+    js("await relay.fetch('" + SITE + "/logout'); return 1")
+    stop_code = ("try { await relay.browse('" + SITE + "/account', () => 1); return 'no error' } catch (e) { render('relay.browse, the person tapped Stop', {code: e.code, message: e.message}, false); return e.code }")
+    pending = background(lambda: js(stop_code, timeout="240"))
+    for _ in range(40):
+        if has_id("relay-agent-browser-stop"):
+            break
+        time.sleep(0.5)
+    time.sleep(0.5)
+    axe("tap", "--id", "relay-agent-browser-stop")
+    v = pending.join(60)
+    check("Stop on the bar answers cancelled", v == "cancelled", v)
+    axe("tap", "-x", "37", "-y", "102")
+    time.sleep(1.0)
+    if not apps_remote("do=state").get("extra", {}).get("openApp"):
+        apps_remote("do=open", "app=" + app_id, timeout="30")
+
+    # 6. The real internet.
+    mac_count = None
+    try:
+        req = urllib.request.Request("https://github.com/users/wowlocal/contributions", headers={"User-Agent": "Mozilla/5.0"})
+        html = urllib.request.urlopen(req, timeout=20).read().decode()
+        import re
+        found = re.search(r"([\d,]+)\s+contributions?\s+in the last year", html)
+        mac_count = found.group(1) if found else None
+    except Exception as e:
+        print("  the Mac's own fetch of GitHub failed:", e)
+    v = js("const r = await relay.fetch('https://github.com/users/wowlocal/contributions'); const html = await r.text();"
+           " const m = html.match(/([\\d,]+)\\s+contributions?\\s+in the last year/); const days = (html.match(/data-date=/g) || []).length;"
+           " const api = await relay.fetch('https://api.github.com/users/wowlocal', {headers: {Accept: 'application/vnd.github+json'}}); const u = await api.json();"
+           " render('GitHub: wowlocal, last year', {status: r.status, bytes: html.length, days, ms: r.relay.ms}, r.ok, (m ? m[1] : '?') + ' contributions');"
+           " render('api.github.com/users/wowlocal (JSON)', {status: api.status, login: u.login, public_repos: u.public_repos, followers: u.followers, since: u.created_at}, api.ok);"
+           " return {status: r.status, count: m && m[1], days, api: [api.status, u.login, u.public_repos]}", timeout="90")
+    check("relay.fetch reads github.com/users/wowlocal/contributions and the count parses (Mac's own fetch: %s)" % mac_count,
+          isinstance(v, dict) and v.get("status") == 200 and v.get("count") and (mac_count is None or v["count"] == mac_count), v)
+    check("a JSON API (api.github.com)", isinstance(v, dict) and v.get("api", [0])[:2] == [200, "wowlocal"], v)
+    shot("6-github", "The real internet: the owner's GitHub contribution count (relay.fetch + parse) and a JSON API")
+
+    # 7. Large and binary.
+    v = js("const S = '" + SITE + "'; let t = Date.now(); const r = await relay.fetch(S + '/big?mb=8'); const buf = await r.arrayBuffer(); const ms = Date.now() - t;"
+           " const hex = [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map(b => b.toString(16).padStart(2, '0')).join('');"
+           " t = Date.now(); const rows = await (await relay.fetch(S + '/big.json?mb=3')).json(); const jsonMs = Date.now() - t;"
+           " const img = await relay.fetch(S + '/image.png'); const blob = await img.blob(); const el = new Image(); el.src = URL.createObjectURL(blob); await el.decode();"
+           " const ihex = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))].map(b => b.toString(16).padStart(2, '0')).join('');"
+           " t = Date.now(); const bigValue = await relay.browse(S + '/dynamic', () => 'x'.repeat(2 * 1024 * 1024)); const browseMs = Date.now() - t;"
+           " const out = {bytes: buf.byteLength, sha256Match: hex === r.headers.get('x-content-sha256'), ms, jsonRows: rows.length, jsonMs,"
+           " png: [img.headers.get('content-type'), blob.size, el.naturalWidth, ihex === img.headers.get('x-content-sha256')], browseValueBytes: bigValue.length, browseMs};"
+           " const card = render('Large and binary', out, out.sha256Match, (buf.byteLength / 1048576).toFixed(1) + ' MB in ' + ms + ' ms'); card.append(el); return out", timeout="120")
+    ok = isinstance(v, dict)
+    check("8 MB binary body, SHA-256 matches the server's", ok and v["bytes"] == 8 * 1024 * 1024 and v["sha256Match"], v)
+    check("a 3 MB JSON parses", ok and v["jsonRows"] > 10000, v)
+    check("a PNG as a Blob, shown as an image, bytes intact", ok and v["png"][0] == "image/png" and v["png"][2] == 64 and v["png"][3], v)
+    check("a 2 MB relay.browse value", ok and v["browseValueBytes"] == 2 * 1024 * 1024, v)
+    shot("7-large-binary", "Large and binary: 8 MB checked by SHA-256, a 3 MB JSON, a PNG drawn from a Blob, a 2 MB browse value")
+
+    state = apps_remote("do=state").get("extra", {}).get("native", {})
+    check("no hidden pages left after the calls (kept ones closed)", not state.get("pages"), state.get("pages"))
+    json.dump(shots_index, open(os.path.join(shots, "index.json"), "w"), indent=1, ensure_ascii=False)
+    json.dump({"native": state}, open(os.path.join(shots, "native-state.json"), "w"), indent=1, ensure_ascii=False)
+    if server:
+        server.terminate()
+    report(a, log, checks, "native-helpers")
+
+
+SHOP = "http://127.0.0.1:8893/index.html"
+# Hermes's status posts start with one of these (a tool's emoji, ⚙️ tool_describe, 💾 the self-improvement notice).
+STATUS_PREFIXES = ("💾", "⚙️", "📖", "🌐", "👀", "📸", "🧪", "🧾", "👆", "📄", "⌨️", "🤝", "✖️", "↕️", "🖱️", "☑️", "⏎", "⬅️",
+                   "📦", "🗂", "📥", "⏪", "✏", "📊", "📱", "💻", "📝", "🔧", "⏰", "✍", "🔍")
+ARTICLE = "http://127.0.0.1:8893/article.html"
+
+
+AGENT_HTML = NATIVE_HTML.replace("<title>Native Helpers</title>", "<title>Agent Bridge</title>").replace(
+    "<h1>Native Helpers</h1>", "<h1>Agent Bridge</h1>").replace(
+    "console.log('native helpers app', typeof relay.fetch, typeof relay.browse);",
+    "window.dataEvents = []; relay.onData((d) => { window.dataEvents.push(d); render('relay:data', d.keys.join(', ')); });\n"
+    "console.log('agent bridge app', typeof relay.agent, typeof RelayAgentError);")
+
+
+def agent_cases(a, base, token, step, log):
+    """--agent: relay.agent from a bot app (docs/relay-agent-browser.md, "relay.agent") against the real Hermes worker
+    of the bot's profile (its MCP servers, its built-ins, its model for ask); no person in the loop. Needs --udid and
+    --profile-home (the bot's Hermes profile: its config is switched for the offline case and restored), and
+    --state-db for the tell turns."""
+    checks, shots_index = [], []
+    shots = a.shots or a.out
+    os.makedirs(shots, exist_ok=True)
+    tools = os.path.dirname(os.path.abspath(__file__))
+    home = os.path.expanduser(a.profile_home)
+    config_path = os.path.join(home, "config.yaml")
+
+    def check(label, ok, detail=None):
+        checks.append((label, bool(ok)))
+        # The detail is printed on a pass too: the measured times and values are the evidence.
+        print(("PASS " if ok else "FAIL ") + label + ("" if detail is None else "  -> " + json.dumps(detail, default=str)[:700 if not ok else 300]))
+
+    def shot(name, what):
+        path = os.path.join(shots, name + ".png")
+        proc = subprocess.Popen(["xcrun", "simctl", "io", a.udid, "screenshot", path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            proc.wait(timeout=25)
+        except subprocess.TimeoutExpired:
+            what += " (written at the next frame)"
+        index_path = os.path.join(shots, "index.json")
+        try:
+            index = json.load(open(index_path))
+        except (OSError, ValueError):
+            index = []
+        index = [e for e in index if e.get("file") != name + ".png"] + [{"file": name + ".png", "what": what, "at": time.strftime("%Y-%m-%d %H:%M:%S")}]
+        json.dump(sorted(index, key=lambda e: e["file"]), open(index_path, "w"), indent=1, ensure_ascii=False)
+        shots_index.append(index[-1])
+        print("  shot", path)
+
+    def run_remote(*args, timeout="60"):
+        out = subprocess.run([sys.executable, os.path.join(tools, "relay-remote.py"), a.udid] + list(args), capture_output=True, text=True,
+                             env=dict(os.environ, RELAY_REMOTE_TIMEOUT=timeout))
+        try:
+            return json.loads(out.stdout)
+        except ValueError:
+            return {"ok": False, "error": out.stderr.strip() or out.stdout.strip()}
+
+    def js(code, timeout="120"):
+        r = run_remote("apps", "do=js", "app=" + app_id, "code=" + code, timeout=timeout)
+        if not r.get("ok"):
+            return {"__error": r.get("error")}
+        return r.get("extra", {}).get("value")
+
+    def agent_state():
+        return run_remote("apps", "do=state").get("extra", {}).get("agent", {})
+
+    def bot_call(call_id):
+        return http(base, token, "GET", PLUGIN + f"/v2/app-calls/{call_id}?wait=0")[1]
+
+    def status_of_bot():
+        return http(base, token, "GET", PLUGIN + f"/v2/app-calls/status?app_id={app_id}")[1]
+
+    def open_app():
+        r = run_remote("apps", "do=open", "app=" + app_id, timeout="40")
+        time.sleep(1.0)
+        return r
+
+    def relaunch():
+        subprocess.run(["xcrun", "simctl", "terminate", a.udid, "org.relaychat.Relay"], capture_output=True)
+        time.sleep(1.5)
+        launched = time.time()
+        subprocess.run(["xcrun", "simctl", "launch", a.udid, "org.relaychat.Relay"], capture_output=True)
+        for _ in range(40):
+            time.sleep(1.0)
+            if run_remote("agent-browser", "do=state", timeout="5").get("ok"):
+                break
+        run_remote("agent-browser", "do=frames", "on=1")
+        return launched
+
+    def rows_after(after_id, like):
+        import sqlite3
+        con = sqlite3.connect("file:" + os.path.expanduser(a.state_db) + "?mode=ro", uri=True, timeout=10)
+        try:
+            return con.execute("select id, session_id, role, content from messages where id > ? and role = 'user' and content like ? order by id",
+                               (after_id, like)).fetchall()
+        finally:
+            con.close()
+
+    def reply_after(row_id, session):
+        import sqlite3
+        con = sqlite3.connect("file:" + os.path.expanduser(a.state_db) + "?mode=ro", uri=True, timeout=10)
+        try:
+            return con.execute("select id, content from messages where session_id = ? and id > ? and role = 'assistant' and content != '' "
+                               "order by id limit 1", (session, row_id)).fetchall()
+        finally:
+            con.close()
+
+    def max_row():
+        import sqlite3
+        con = sqlite3.connect("file:" + os.path.expanduser(a.state_db) + "?mode=ro", uri=True, timeout=10)
+        try:
+            return con.execute("select coalesce(max(id), 0) from messages").fetchone()[0]
+        finally:
+            con.close()
+
+    run_remote("agent-browser", "do=frames", "on=1")
+    # The app (made once, a new version each run).
+    status, listed = http(base, token, "GET", PLUGIN + "/v1/apps?user_id=" + a.user)
+    app = next((x for x in listed.get("apps", []) if x.get("name") == "Agent Bridge"), None)
+    if not app:
+        status, app = http(base, token, "POST", PLUGIN + "/v1/apps", {"user_id": a.user, "channel_id": a.channel, "slug": "agent-bridge",
+                                                                    "name": "Agent Bridge", "icon": "🛰️", "color": "#5856d6"})
+    app_id = app["id"]
+    status, pushed = http(base, token, "POST", PLUGIN + f"/v1/apps/{app_id}/versions",
+                          {"files": {"index.html": base64.b64encode(AGENT_HTML.encode()).decode()}, "message": "agent bridge smoke"})
+    check("push the Agent Bridge app", status == 200, pushed)
+    run_remote("apps", "do=agent-cache-clear")
+    r = open_app()
+    check("the app opens", r.get("ok"), r)
+
+    # 2. status() and tools(): the plugin answers status without the bot; tools comes from the worker.
+    st = js("const s = await relay.agent.status(); render('relay.agent.status()', s, s.online, s.agent); return s;")
+    check("status(): the bot's worker is online", isinstance(st, dict) and st.get("agent") == "online" and st.get("online") is True, st)
+    t = js("const t = await relay.agent.tools(); const names = t.map(x => x.name); render('relay.agent.tools()', names.slice(0, 12).join('\\n') + '\\n… ' + t.length + ' tools', true, t.length); return t;")
+    names = [x.get("name") for x in t] if isinstance(t, list) else []
+    check("tools(): MCP tools (mcp__github__…) and read-only built-ins, nothing else", any(n.startswith("mcp__github__") for n in names)
+          and "web_search" in names and "terminal" not in names and not any(n.startswith(("client_browser", "relay_app", "delegate", "cronjob")) for n in names),
+          names[:60])
+    one = js("return await relay.agent.tools('mcp__github__search_repositories');")
+    check("tools(name): that tool's JSON schema", isinstance(one, dict) and "query" in json.dumps(one.get("parameters", {})), one)
+
+    # 1. MCP via call: the relaybrowser profile's GitHub MCP, in that profile's scope.
+    me = js("const d = await relay.agent.call('mcp__github__get_me', {}, {detail: true}); render('call mcp__github__get_me', {login: d.value.login, public_repos: d.value.details && d.value.details.public_repos, mcp_scope: d.mcp_scope, mcp_connection: d.mcp_connection, adopted: d.mcp_adopted, profile: d.profile, ms: d.ms}); return d;")
+    me = me if isinstance(me, dict) else {}
+    check("call(mcp__github__get_me) returns the GitHub account", me.get("ok") and (me.get("value") or {}).get("login") == "wowlocal", me)
+    check("the call ran in the relaybrowser profile's scope (registry scope = its home; profile relaybrowser)",
+          str(me.get("mcp_scope", "")).rstrip("/").endswith("/profiles/relaybrowser") and me.get("profile") == "relaybrowser",
+          {k: me.get(k) for k in ("mcp_scope", "mcp_connection", "mcp_adopted", "profile")})
+    repos = js("""const d = await relay.agent.call('mcp__github__search_repositories', {query: 'user:wowlocal is:public fork:true', perPage: 8, sort: 'updated'}, {detail: true});
+const items = (d.value && (d.value.items || d.value.repositories)) || [];
+render('call mcp__github__search_repositories', items.map(r => '★' + (r.stargazers_count ?? r.stars ?? 0) + '  ' + (r.full_name || r.name)).join('\\n'), true, (d.value && d.value.total_count) + ' repos');
+return {total: d.value && d.value.total_count, names: items.map(r => r.full_name || r.name), ms: d.ms};""")
+    repos = repos if isinstance(repos, dict) else {}
+    check("call(mcp__github__search_repositories user:wowlocal) lists the owner's public repos", (repos.get("total") or 0) > 0 and len(repos.get("names") or []) > 0, repos)
+    try:
+        mac = json.loads(urllib.request.urlopen("https://api.github.com/users/wowlocal", timeout=20).read())
+        check("the count matches GitHub's own API on the Mac (public_repos)", repos.get("total") == mac.get("public_repos"),
+              {"mcp": repos.get("total"), "api": mac.get("public_repos")})
+    except Exception as e:
+        print("  (GitHub's API from the Mac:", e, ")")
+    # The negative control for the scope: the default profile keeps its github server; with github taken out of the
+    # relaybrowser profile's mcp_servers only, the same call must fail (nothing falls back to the default's config).
+    default_cfg = open(os.path.expanduser("~/.hermes/config.yaml")).read()
+    original = open(config_path).read()
+    block = original[original.index("mcp_servers:\n"):] if "mcp_servers:\n" in original else ""
+    if block.startswith("mcp_servers:\n  github:") and "\n  github:" in default_cfg:
+        try:
+            open(config_path, "w").write(original.replace(block, ""))
+            control = js("try { await relay.agent.call('mcp__github__get_me', {}); return 'ran'; } catch (e) { render('control: github removed from relaybrowser only', e.message, false, e.code); return {code: e.code, message: e.message}; }")
+        finally:
+            open(config_path, "w").write(original)
+        check("control: github removed from the relaybrowser profile only (the default profile still has it) → the call fails",
+              isinstance(control, dict) and control.get("code") in ("tool_not_allowed", "unknown_tool"), control)
+        again = js("const d = await relay.agent.call('mcp__github__get_me', {}, {detail: true}); return {ok: d.ok, login: d.value && d.value.login};")
+        check("restored: the call works again", isinstance(again, dict) and again.get("login") == "wowlocal", again)
+    else:
+        print("  (scope control skipped: the profiles' mcp_servers are not as expected)")
+    shot("smoke-1-mcp-call", "relay.agent.call: GitHub MCP (get_me, search_repositories user:wowlocal) rendered by the app")
+
+    # 2. A built-in through call; the allowlist.
+    ws = js("""const d = await relay.agent.call('web_search', {query: 'Mattermost plugin KV store'}, {detail: true});
+const hits = (d.value && d.value.data && d.value.data.web) || [];
+render('call web_search', hits.slice(0, 4).map(h => h.title).join('\\n'), d.ok, hits.length + ' results');
+const out = {ok: d.ok, hits: hits.length, ms: d.ms};
+for (const [name, args] of [['terminal', {command: 'echo hi'}], ['client_browser_open', {url: 'https://example.com'}], ['no_such_tool', {}]]) {
+  try { await relay.agent.call(name, args); out[name] = 'ran'; } catch (e) { out[name] = e.code; render('call ' + name, e.message, false, e.code); }
+}
+return out;""")
+    ws = ws if isinstance(ws, dict) else {}
+    check("call(web_search): a built-in runs", ws.get("ok") and ws.get("hits", 0) > 0, ws)
+    check("terminal and client_browser_open are refused (tool_not_allowed); an unknown tool is unknown_tool",
+          ws.get("terminal") == "tool_not_allowed" and ws.get("client_browser_open") == "tool_not_allowed" and ws.get("no_such_tool") == "unknown_tool", ws)
+    shot("smoke-2-builtin-and-allowlist", "relay.agent.call: web_search runs; terminal / client_browser_open refused, unknown tool")
+
+    # 3. ask with data from relay.fetch, schema JSON back; then into.
+    ask = js("""const r = await relay.fetch('https://api.github.com/users/wowlocal/repos?per_page=30&sort=updated', {credentials: 'omit'});
+const repos = (await r.json()).map(x => ({name: x.name, language: x.language, stars: x.stargazers_count, updated: x.updated_at}));
+window.__repos = repos;
+const schema = {type: 'object', properties: {recent: {type: 'array', items: {type: 'string'}, maxItems: 3}, top_language: {type: 'string'}, count: {type: 'integer'}}, required: ['recent', 'top_language', 'count']};
+const d = await relay.agent.ask('Name the 3 most recently updated repos, the most common language, and how many repos there are.', {data: repos, schema: schema, detail: true});
+render('ask (data from relay.fetch, schema)', d.value, d.ok, d.model + ' · ' + d.ms + ' ms');
+return {value: d.value, model: d.model, ms: d.ms, schema_valid: d.schema_valid, names: repos.map(x => x.name), langs: repos.map(x => x.language)};""")
+    ask = ask if isinstance(ask, dict) else {}
+    value = ask.get("value") or {}
+    langs = [l for l in ask.get("langs") or [] if l]
+    common = max(set(langs), key=langs.count) if langs else None
+    check("ask(text, {data, schema}) returns JSON in the schema's shape", isinstance(value, dict) and isinstance(value.get("recent"), list)
+          and isinstance(value.get("count"), int) and isinstance(value.get("top_language"), str), ask)
+    check("the answer is grounded in the fetched data (recent ⊆ names, count = 30 rows, top language right)",
+          set(value.get("recent") or []) <= set(ask.get("names") or []) and value.get("count") == len(ask.get("names") or [])
+          and (value.get("top_language") or "").lower() == (common or "").lower(),
+          {"answer": value, "rows": len(ask.get("names") or []), "common": common})
+    shot("smoke-3-ask-schema", "relay.agent.ask over relay.fetch data with a JSON schema: the parsed answer")
+    into = js("""window.dataEvents = [];
+const d = await relay.agent.ask('One sentence: what kind of projects are these?', {data: window.__repos, into: 'repo_summary', detail: true});
+for (let i = 0; i < 40 && !window.dataEvents.some(e => e.keys.includes('repo_summary')); i++) await new Promise(r => setTimeout(r, 250));
+const stored = await relay.data('repo_summary');
+render('ask … into: repo_summary', stored && stored.value, !!stored, 'relay:data');
+return {into: d.into, value: d.value, events: window.dataEvents, stored: stored};""")
+    into = into if isinstance(into, dict) else {}
+    check("ask(…, {into}) writes the value into the app's data and the page gets relay:data",
+          (into.get("into") or {}).get("written") is True and any("repo_summary" in e.get("keys", []) for e in into.get("events") or [])
+          and (into.get("stored") or {}).get("value") == into.get("value"), into)
+    js("relay.agent.ask('In five words: what is this list?', {data: window.__repos, into: 'late_summary'}).catch(() => {}); return 1;")
+    run_remote("apps", "do=close", "app=" + app_id)
+    closed_at = time.time()
+    late = None
+    while time.time() - closed_at < 60 and late is None:
+        time.sleep(2)
+        _, data = http(base, token, "GET", PLUGIN + f"/v1/apps/{app_id}/data")
+        late = (data.get("items") or {}).get("late_summary")
+    check("into lands even after the page that asked is gone (the app was closed at once)", late is not None and late.get("value"),
+          {"seconds": round(time.time() - closed_at, 1), "item": late})
+    open_app()
+    shown = js("const d = await relay.data('late_summary'); render('relay.data(late_summary) after reopening', d && d.value, !!d); return d;")
+    check("the reopened app reads it with relay.data", isinstance(shown, dict) and shown.get("value") == (late or {}).get("value"), shown)
+    shot("smoke-4-into", "ask … into: written while the app was closed, read on reopening")
+
+    # Result cache.
+    cache = js("""const a = await relay.agent.call('mcp__github__get_me', {}, {maxAge: 60000, detail: true});
+const b = await relay.agent.call('mcp__github__get_me', {}, {maxAge: 60000, detail: true});
+render('maxAge cache', {first_ms: a.ms, first_cached: a.cached, second_cached: b.cached, second_age_ms: b.age_ms}, b.cached);
+return {a: {cached: a.cached, ms: a.ms, id: a.id}, b: {cached: b.cached, age_ms: b.age_ms, id: b.id}};""")
+    cache = cache if isinstance(cache, dict) else {}
+    check("maxAge: the same call again answers from the device cache", (cache.get("b") or {}).get("cached") is True
+          and (cache.get("a") or {}).get("id") == (cache.get("b") or {}).get("id"), cache)
+
+    # 5. The Mac offline: the profile's app_worker off.
+    original = open(config_path).read()
+    marker = "    relay_browser:\n"
+    try:
+        assert marker in original
+        open(config_path, "w").write(original.replace(marker, marker + "      app_worker: false\n", 1))
+        went = time.time()
+        offline = {}
+        while time.time() - went < 40:
+            offline = status_of_bot()
+            if offline.get("agent") == "offline":
+                break
+            time.sleep(1.0)
+        check("with app_worker: false the worker says goodbye: status offline (within one poll)", offline.get("agent") == "offline",
+              {"after_s": round(time.time() - went, 1), "status": offline})
+        un = js("""const t0 = performance.now(); const out = {};
+try { await relay.agent.call('mcp__github__get_me', {}); out.code = 'ran'; } catch (e) { out.code = e.code; out.message = e.message; }
+out.ms = Math.round(performance.now() - t0);
+try { const s = await relay.agent.status(); out.status = s.agent; } catch (e) { out.status = e.code; }
+render('Mac offline', out.message, false, out.code);
+return out;""")
+        un = un if isinstance(un, dict) else {}
+        check("a call while no worker polls fails at once with agent_unavailable", un.get("code") == "agent_unavailable" and (un.get("ms") or 9999) < 1500, un)
+        shot("smoke-5-agent-unavailable", "Worker off (the Mac 'offline'): agent_unavailable at once, status offline")
+        t_tell = js("const r = await relay.agent.tell('offline_ping', {n: 1}); return r;")
+        check("a tell while offline is still accepted (queued for the bot)", isinstance(t_tell, dict) and t_tell.get("queued"), t_tell)
+    finally:
+        open(config_path, "w").write(original)
+    back = time.time()
+    online = {}
+    while time.time() - back < 40:
+        online = status_of_bot()
+        if online.get("agent") == "online":
+            break
+        time.sleep(1.0)
+    check("config restored: the worker polls again", online.get("agent") == "online", {"after_s": round(time.time() - back, 1)})
+
+    # 4. tell: a burst is coalesced into one real turn in the DM.
+    if a.state_db:
+        before = max_row()
+        ids = js("""const ids = [];
+for (const n of [6, 7, 8]) { const r = await relay.agent.tell('glass_logged', {glasses_today: n, goal: 8}); ids.push(r.id); }
+render('tell ×3', ids.join('\\n'), true, 'queued');
+return ids;""")
+        ids = ids if isinstance(ids, list) else []
+        views = []
+        for _ in range(30):
+            time.sleep(1.0)
+            views = [bot_call(i) for i in ids]
+            if views and all(v.get("state") == "done" for v in views):
+                break
+        results = [v.get("result") or {} for v in views]
+        check("three tells: delivered and coalesced into one injection", len(results) == 3 and all(r.get("injected") for r in results)
+              and all(r.get("coalesced", 0) >= 3 for r in results), views)
+        turn = []
+        for _ in range(30):
+            turn = rows_after(before, "[relay_app]%glass_logged%")
+            if turn:
+                break
+            time.sleep(1.0)
+        check("one injected turn holds the three events (not one turn per tell)", len(turn) >= 1
+              and all(f'"glasses_today":{n}' in turn[-1][3] for n in (6, 7, 8))
+              and sum(1 for t in turn if '"glasses_today":6' in t[3]) == 1, [x[3][:400] for x in turn])
+        reply = []
+        if turn:
+            for _ in range(60):
+                reply = reply_after(turn[-1][0], turn[-1][1])
+                if reply:
+                    break
+                time.sleep(1.0)
+        check("the bot answered the turn (a real model turn in the DM session)", bool(reply), reply)
+        print("  bot's reply to the events:", (reply[0][1] if reply else "")[:300])
+        ctx_log = os.path.join(home, "relay_browser", "context.jsonl")
+        try:
+            lines = [json.loads(l) for l in open(ctx_log).read().splitlines()[-30:]]
+            injected = [l for l in lines if l.get("hook") == "pre_llm_call" and l.get("session") == (turn[-1][1] if turn else "")]
+            check("the injected turn's actor is the app's person (origin path)", injected and injected[-1].get("actor") == a.user,
+                  injected[-1:] if injected else lines[-3:])
+        except OSError:
+            pass
+
+        # The outbox survives Relay being terminated before the send lands, and is replayed at the next launch.
+        before = max_row()
+        run_remote("apps", "do=agent-hold", "on=1")
+        held = js("const r = await relay.agent.tell('goal_reached', {glasses_today: 8, goal: 8}); render('tell goal_reached (held in the outbox)', r, true); return r;")
+        held = held if isinstance(held, dict) else {}
+        st = agent_state()
+        check("the tell waits in the device's outbox (held: not sent)", any(o.get("id") == held.get("id") for o in st.get("outbox", [])), st.get("outbox"))
+        check("the plugin has not seen it", bot_call(held.get("id", "x")).get("error") == "not_found", bot_call(held.get("id", "x")))
+        shot("smoke-6-outbox-held", "A tell held in the outbox just before Relay is terminated")
+        launched = relaunch()
+        delivered = {}
+        for _ in range(40):
+            delivered = bot_call(held.get("id", "x"))
+            if delivered.get("state") == "done":
+                break
+            time.sleep(1.0)
+        check("after the relaunch the outbox replays it: delivered and injected", delivered.get("state") == "done" and (delivered.get("result") or {}).get("injected"),
+              {"after_launch_s": round(time.time() - launched, 1), "view": delivered})
+        st = agent_state()
+        check("the outbox is empty again", not st.get("outbox"), st.get("outbox"))
+        turn = []
+        for _ in range(30):
+            turn = rows_after(before, "[relay_app]%goal_reached%")
+            if turn:
+                break
+            time.sleep(1.0)
+        check("the replayed event became a turn in the DM", bool(turn), turn)
+        if turn:
+            for _ in range(60):
+                reply = reply_after(turn[-1][0], turn[-1][1])
+                if reply:
+                    break
+                time.sleep(1.0)
+            print("  bot's reply to goal_reached:", (reply[0][1] if reply else "")[:300])
+        run_remote("chat", "query=dm:agent-browser")
+        time.sleep(3)
+        replay_reply = (reply[0][1] if turn and reply else "")[:120]
+        shot("smoke-7-outbox-replayed-dm", "The DM after the relaunch. The bot's reply to the replayed goal_reached turn: "
+             + (repr(replay_reply) + (" (not posted: [SILENT])" if replay_reply.strip() == "[SILENT]" else "") if replay_reply else "none seen")
+             + "; any reply bubble above is from an earlier turn, the event turns' tool progress shows as status bubbles")
+
+    # 6. The presence wake (no model): a wake settles when Relay comes up again.
+    status, wake = http(base, token, "POST", PLUGIN + "/v2/wakes", {"user_id": a.user, "channel_id": a.channel})
+    wake_id = wake.get("id", "")
+    subprocess.run(["xcrun", "simctl", "terminate", a.udid, "org.relaychat.Relay"], capture_output=True)
+    time.sleep(3.0)
+    st_status, waiting = http(base, token, "GET", PLUGIN + f"/v2/wakes/{wake_id}?wait=1")
+    check("a wake registered while Relay is closed stays waiting", status in (200, 201) and st_status == 202 and waiting.get("state") == "waiting", waiting)
+    launched = time.time()
+    subprocess.run(["xcrun", "simctl", "launch", a.udid, "org.relaychat.Relay"], capture_output=True)
+    st_status, woke = http(base, token, "GET", PLUGIN + f"/v2/wakes/{wake_id}?wait=20", timeout=40)
+    if st_status == 202:
+        st_status, woke = http(base, token, "GET", PLUGIN + f"/v2/wakes/{wake_id}?wait=20", timeout=40)
+    check("Relay's launch settles it (present, with the device id)", st_status == 200 and woke.get("state") == "present" and woke.get("device"),
+          {"after_launch_s": round(time.time() - launched, 1), "wake": woke})
+    for _ in range(30):
+        time.sleep(1.0)
+        if run_remote("agent-browser", "do=state", timeout="5").get("ok"):
+            break
+    run_remote("agent-browser", "do=frames", "on=1")
+    json.dump(shots_index, open(os.path.join(shots, "smoke-agent-shots.json"), "w"), indent=1, ensure_ascii=False)
+    report(a, log, checks, "agent")
+
+
+def person_token(username):
+    """The person's own session (their posts in shared channels): RELAY_PERSON_MM_TOKEN, else a login with the dev
+    server's seeded password (infra/dev-server/.env, SEED_USER_PASSWORD). Never printed."""
+    if os.environ.get("RELAY_PERSON_MM_TOKEN"):
+        return os.environ["RELAY_PERSON_MM_TOKEN"]
+    env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "infra", "dev-server", ".env")
+    env = dict(l.strip().split("=", 1) for l in open(env_path) if "=" in l and not l.startswith("#"))
+    req = urllib.request.Request(os.environ["RELAY_BROWSER_MM_URL"].rstrip("/") + "/api/v4/users/login", method="POST",
+                                 data=json.dumps({"login_id": username, "password": env["SEED_USER_PASSWORD"]}).encode(),
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return r.headers["Token"]
+
+
+def context_cases(a, base, token, step, log):
+    """--context: browsing context (docs/relay-agent-browser.md, "Browsing context") with the real bot (a model) in
+    the DM: what it is told when the person asks after browsing, and what it is not told."""
+    checks, shots_index, transcripts = [], [], []
+    shots = a.shots or a.out
+    os.makedirs(shots, exist_ok=True)
+    tools = os.path.dirname(os.path.abspath(__file__))
+    ptoken = person_token(a.person)
+    _, me = http(base, token, "GET", "/api/v4/users/me")
+    bot_id, bot_name = me.get("id"), me.get("username")
+
+    def check(label, ok, detail=None):
+        checks.append((label, bool(ok)))
+        print(("PASS " if ok else "FAIL ") + label + ("" if ok or detail is None else "  -> " + json.dumps(detail, ensure_ascii=False)[:700]))
+
+    def shot(name, what):
+        path = os.path.join(shots, name + ".png")
+        screenshot(a.udid, path)
+        shots_index.append({"file": name + ".png", "what": what, "at": time.strftime("%Y-%m-%d %H:%M:%S")})
+
+    def axe(*args):
+        return subprocess.run([a.axe, *args, "--udid", a.udid], capture_output=True, text=True)
+
+    def raw(*args, timeout="30"):
+        out = subprocess.run([sys.executable, os.path.join(tools, "relay-remote.py"), a.udid] + list(args), capture_output=True, text=True,
+                             env=dict(os.environ, RELAY_REMOTE_TIMEOUT=timeout))
+        try:
+            return json.loads(out.stdout)
+        except ValueError:
+            return {"ok": False, "error": out.stderr.strip() or out.stdout.strip()}
+
+    def ab(what, *args):
+        """agent-browser do=<what> (with key=value args): the coordinator's state (+ browsing for the context ones)."""
+        r = raw("agent-browser", "do=" + what, *args)
+        if not r.get("ok"):
+            print(f"  debug remote do={what}: {r.get('error')}")
+        return r.get("extra", {})
+
+    def browsing():
+        return ab("context").get("browsing", {})
+
+    def latest_post(channel, user_id, tok, since):
+        status, posts = http(base, tok, "GET", f"/api/v4/channels/{channel}/posts?since={since}")
+        mine = [p for p in (posts.get("posts") or {}).values() if p.get("user_id") == user_id and p.get("create_at", 0) >= since]
+        return max(mine, key=lambda p: p["create_at"]) if mine else None
+
+    def ask(text, label, quiet=25.0, limit=300.0):
+        """Sends `text` from the person's composer in the bot's DM and waits for the bot's answer; (post, replies)."""
+        raw("chat", "query=dm:" + bot_name)
+        time.sleep(1.2)
+        since = int(time.time() * 1000) - 500
+        raw("send", "text=" + text)
+        post = None
+        for _ in range(20):
+            post = latest_post(a.channel, a.user, token, since)
+            if post:
+                break
+            time.sleep(0.5)
+        seen, last_change, began = {}, time.time(), time.time()
+        while time.time() - began < limit:
+            status, posts = http(base, token, "GET", f"/api/v4/channels/{a.channel}/posts?since={since}")
+            for p in (posts.get("posts") or {}).values():
+                if p.get("user_id") == bot_id and seen.get(p["id"]) != (p.get("update_at"), p["message"]):
+                    seen[p["id"]] = (p.get("update_at"), p["message"])
+                    last_change = time.time()
+            if seen and time.time() - last_change > quiet:
+                break
+            time.sleep(2.0)
+        status, posts = http(base, token, "GET", f"/api/v4/channels/{a.channel}/posts?since={since}")
+        replies = sorted((p for p in (posts.get("posts") or {}).values() if p.get("user_id") == bot_id), key=lambda p: p["create_at"])
+        # Hermes's own status posts (tool progress, the self-improvement notice) are not the answer: it goes last.
+        answers = [p for p in replies if not p["message"].lstrip().startswith(STATUS_PREFIXES)]
+        replies = [p for p in replies if p not in answers] + answers
+        ctx = ((post or {}).get("props") or {}).get("relay_context")
+        transcripts.append({"label": label, "asked": text, "post_id": (post or {}).get("id"), "relay_context": ctx,
+                            "replies": [p["message"] for p in replies]})
+        print(f"\n[{label}] carol: {text}\n  relay_context: {json.dumps(ctx, ensure_ascii=False)[:600]}")
+        for p in replies:
+            print("  bot:", p["message"][:700].replace("\n", " / "))
+        return post or {}, [p["message"] for p in replies]
+
+    def api_content(post_id):
+        """The turn's user row in the bot's state.db (read-only): content and api_content (what the model got)."""
+        if not a.state_db or not post_id:
+            return None
+        import sqlite3
+        db = sqlite3.connect("file:" + a.state_db + "?mode=ro", uri=True)
+        try:
+            row = db.execute("select session_id, content, api_content from messages where platform_message_id = ? and role = 'user' order by id desc limit 1", (post_id,)).fetchone()
+        finally:
+            db.close()
+        return {"session_id": row[0], "content": row[1], "api_content": row[2]} if row else None
+
+    def events():
+        return ab("state").get("events", [])
+
+    # 0. A clean start: no browsing history. The bot's session goes on (its /new asks for a confirmation), so the
+    # pages get an address of their own per run: a page the session was told about before is not told again.
+    ab("clear-history")
+    run = "?run=%d" % int(time.time())
+    article, dynamic = ARTICLE + run, SITE + "/dynamic" + run
+    b = browsing()
+    check("Clear browsing history empties the device's context (no visits, kept pages or descriptor)",
+          not b.get("visits") and not b.get("snapshots") and not b.get("descriptor"), b)
+
+    # 1. "What is this?" after browsing a page in Relay's browser (the Browser tile, typed address, closed).
+    raw("apps", "do=tab")
+    time.sleep(1.0)
+    axe("tap", "--id", "relay-apps-browser")
+    time.sleep(1.8)
+    axe("type", article)
+    axe("key", "40")
+    time.sleep(4.0)
+    shot("1a-browser-article", "The person browses a page in Relay's browser (Browser tile, the address typed with AXe)")
+    b = browsing()
+    visits = b.get("visits") or []
+    check("the visit is recorded (address, title, driven by the person)",
+          visits and visits[-1]["url"].startswith(ARTICLE) and "Lumen" in visits[-1]["title"] and visits[-1]["driver"] == "person", visits[-1:] if visits else b)
+    axe("tap", "-x", "37", "-y", "102")
+    time.sleep(2.0)
+    b = browsing()
+    check("closing the browser keeps the page's text (snapshot, reason close)",
+          any(s["url"].startswith(ARTICLE) and s["reason"] == "close" and s["chars"] > 300 for s in b.get("snapshots") or []), b.get("snapshots"))
+    post, replies = ask("what is this?", "1-whats-this")
+    ctx = (post.get("props") or {}).get("relay_context") or {}
+    check("the DM post carries props.relay_context with the page (url, title, closed, the person)",
+          (ctx.get("page") or {}).get("url", "").startswith(ARTICLE) and "Lumen" in (ctx.get("page") or {}).get("title", "")
+          and ctx["page"].get("state") == "closed" and ctx["page"].get("driver") == "person", ctx)
+    turn1 = api_content(post.get("id"))
+    check("the turn's api_content (state.db) has the <relay_context> note naming the page",
+          turn1 and "<relay_context" in (turn1.get("api_content") or "") and article in turn1["api_content"], turn1)
+    final = (replies[-1] if replies else "").lower()
+    check("the bot answers about that page without being told the URL (Lumen K-7 kettle review)",
+          "lumen" in final or "k-7" in final, replies[-1:] if replies else None)
+    shot("1b-chat-whats-this", "The DM: “what is this?” and the bot's answer about the page just browsed")
+
+    # 3. Delta only: a second question with no new browsing.
+    post2, replies2 = ask("who wrote it, and what is its one flaw?", "3-delta")
+    ctx2 = (post2.get("props") or {}).get("relay_context")
+    check("a second question with no new browsing carries no relay_context", ctx2 is None, ctx2)
+    turn2 = api_content(post2.get("id"))
+    check("…and its turn adds no note (no <relay_context> in api_content)",
+          turn2 is not None and "<relay_context" not in (turn2.get("api_content") or ""), turn2)
+    final2 = (replies2[-1] if replies2 else "").lower()
+    check("the bot still answers from the page (Mira Okafor; the hinge)", "okafor" in final2 and "hinge" in final2, replies2[-1:] if replies2 else None)
+    shot("3-chat-delta", "The second question: no new context attached, the bot answers from the page it read")
+    json.dump({"turn1": turn1, "turn2": turn2}, open(os.path.join(shots, "api-content-delta.json"), "w"), indent=1, ensure_ascii=False)
+
+    # 2. Minimize, then ask: the minimized live page (snapshot or page_text), and open reuses that browser.
+    ab("browse", "url=" + dynamic)
+    time.sleep(3.5)
+    ab("select", "text=Kettle $41")
+    shot("2a-dynamic-selected", "A page built by JavaScript (prices), “Kettle $41” selected")
+    ab("minimize")
+    time.sleep(2.0)
+    shot("2b-minimized", "The person minimized the browser (it stays live at the bottom)")
+    b = browsing()
+    check("minimizing keeps the page (reason minimize) with the selection; the browser counts as minimized",
+          b.get("liveState") == "minimized" and any("/dynamic" in s["url"] and s["reason"] == "minimize" and s["selection"] == "Kettle $41" for s in b.get("snapshots") or []), b)
+    post3, replies3 = ask("How much is the thing I selected, and which item on that page is the cheapest?", "2-minimized")
+    ctx3 = (post3.get("props") or {}).get("relay_context") or {}
+    check("the post says the page is minimized, with the selection",
+          (ctx3.get("page") or {}).get("state") == "minimized" and (ctx3.get("page") or {}).get("selection") == "Kettle $41", ctx3)
+    final3 = (replies3[-1] if replies3 else "").lower()
+    check("the bot answers from the minimized live page ($41; Spoon is the cheapest)", "41" in final3 and "spoon" in final3, replies3[-1:] if replies3 else None)
+    ev = [e for e in events() if e.startswith("page_text")]
+    print("  page_text events:", ev[-3:])
+    shot("2c-chat-minimized", "The DM: the bot answers about the minimized page")
+    st = ab("state")
+    pending = background(lambda: step("open", {"url": SHOP}, timeout=60))
+    for _ in range(40):
+        if not pending.alive():
+            break
+        if ab("state").get("consentVisible"):
+            ab("allow")
+        time.sleep(1.0)
+    r = pending.join(60) or {}
+    st2 = ab("state")
+    check("open reuses the minimized browser (it comes back on top; no second browser)",
+          r.get("ok") and st2.get("browsersOnStack") == 1 and st2.get("browsersMinimized") == 0
+          and any("maximized the minimized browser" in e for e in st2.get("events", [])), {"before": {k: st.get(k) for k in ("browsersOnStack", "browsersMinimized")}, "after": {k: st2.get(k) for k in ("browsersOnStack", "browsersMinimized", "url")}, "result": r.get("error")})
+    shot("2d-open-reused", "The bot's open on the minimized browser: the same browser back on top, now on the shop")
+    b = browsing()
+    check("the bot's navigation is recorded as driven by the bot", (b.get("visits") or [{}])[-1].get("driver") == "bot", (b.get("visits") or [])[-1:])
+    step("close", {})
+    time.sleep(1.5)
+
+    # 4. App context: asking right after using a bot app.
+    status, listed = http(base, token, "GET", PLUGIN + "/v1/apps?user_id=" + a.user)
+    app = next((x for x in listed.get("apps", []) if x.get("head")), None)
+    if app:
+        raw("apps", "do=open", "app=" + app["id"], timeout="30")
+        time.sleep(2.5)
+        shot("4a-app", f"The person uses a bot app ({app['name']})")
+        raw("apps", "do=close", "app=" + app["id"])
+        time.sleep(1.5)
+        post4, replies4 = ask("What was I just using in Relay?", "4-app")
+        ctx4 = (post4.get("props") or {}).get("relay_context") or {}
+        check("the post names the app (id, name, closed)", (ctx4.get("app") or {}).get("id") == app["id"] and (ctx4.get("app") or {}).get("open") is False, ctx4)
+        final4 = (replies4[-1] if replies4 else "").lower()
+        check(f"the bot mentions the app ({app['name']})", app["name"].lower() in final4, replies4[-1:] if replies4 else None)
+        shot("4b-chat-app", "The DM: the bot knows which app the person just used")
+    else:
+        check("a pushed bot app exists for the app-context case (run --apps or --native-helpers first)", False)
+
+    # 5. A shared channel and a DM with a person get no browsing context.
+    _, pme = http(base, ptoken, "GET", "/api/v4/users/me")
+    for query, what in (("ios", "a shared channel (ios)"), ("dm:alice", "a DM with a person (alice)")):
+        raw("chat", "query=" + query)
+        time.sleep(1.2)
+        since = int(time.time() * 1000) - 500
+        raw("send", "text=(browsing-context test: please ignore)")
+        time.sleep(1.5)
+        # The person's newest post anywhere since `since`, read with their own session.
+        status, chans = http(base, ptoken, "GET", "/api/v4/users/me/channels")
+        newest = None
+        for c in chans if isinstance(chans, list) else []:
+            if c.get("last_post_at", 0) >= since:
+                p = latest_post(c["id"], pme["id"], ptoken, since)
+                if p and (newest is None or p["create_at"] > newest["create_at"]):
+                    newest = p
+        props = (newest or {}).get("props") or {}
+        check(f"no relay_context in {what}", newest is not None and "relay_context" not in props, {"post": (newest or {}).get("id"), "props": props})
+        transcripts.append({"label": "5-" + query, "post_id": (newest or {}).get("id"), "props": props})
+        if query == "ios":
+            shot("5-shared-channel", "A post in a shared channel: no browsing context attached")
+
+    # 6. Clear Browsing History (the browser's menu, real touches) and what the next post carries.
+    ab("browse", "url=" + ARTICLE)
+    time.sleep(3.0)
+    b = browsing()
+    check("browsing again is recorded", any(v["url"].startswith(ARTICLE) for v in b.get("visits") or []), b.get("visits"))
+    # The browser's ⋯ button (top right on the 402 pt wide simulator), then the menu item by its label.
+    axe("tap", "-x", "362", "-y", "102")
+    time.sleep(1.2)
+    shot("6a-menu", "The browser's menu with “Clear Browsing History”")
+    r = axe("tap", "--label", "Clear Browsing History")
+    used_menu = r.returncode == 0
+    time.sleep(1.5)
+    if not used_menu:
+        print("  AXe could not tap the menu item:", r.stderr.strip()[:200], "— clearing through the debug remote")
+        ab("clear-history")
+    shot("6b-cleared", "After Clear Browsing History: the confirmation")
+    b = browsing()
+    check("Clear Browsing History (the menu, real touch: %s) empties visits, kept pages and descriptor" % used_menu,
+          not b.get("visits") and not b.get("snapshots") and not b.get("descriptor"), b)
+    ab("close-browser")
+    time.sleep(1.5)
+    b = browsing()
+    check("closing the page that was open at the clear keeps nothing of it", not b.get("snapshots") and not b.get("visits"), b)
+    r = step("page_text", {}, timeout=30)
+    check("page_text then has nothing to read (unknown_page)", r.get("error") == "unknown_page", r)
+    post6, replies6 = ask("Anything new I looked at?", "6-after-clear")
+    check("the next DM post carries no relay_context", "relay_context" not in (post6.get("props") or {}), post6.get("props"))
+    shot("6c-chat-after-clear", "The DM after the clear: nothing attached")
+
+    json.dump(shots_index, open(os.path.join(shots, "index.json"), "w"), indent=1, ensure_ascii=False)
+    json.dump(transcripts, open(os.path.join(shots, "transcripts.json"), "w"), indent=1, ensure_ascii=False)
+    report(a, log, checks, "context")
+
+
+if __name__ == "__main__":
+    main()

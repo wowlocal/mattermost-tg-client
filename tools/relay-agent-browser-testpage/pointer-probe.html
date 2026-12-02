@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pointer probe</title>
+<style>body{font:15px -apple-system,sans-serif;margin:16px}.p{border:1px solid #ccc;border-radius:8px;padding:8px;margin:6px 0}
+.p button{font:inherit;padding:6px 10px}.menu{display:none;margin-top:4px;color:#06c}.menu.open{display:block}</style></head>
+<body>
+<h1>Pointer probe</h1>
+<p>How tap handlers written for phones react to the agent's synthetic tap (docs/relay-agent-browser.md, "Taps").
+Each pattern should end with its menu open (or, for p1, one click).</p>
+<div class="p" id="p1"><button>p1 plain click</button> <span class="out">0</span></div>
+<div class="p" id="p2"><button>p2 hover on mouse, tap toggles</button><div class="menu">open</div></div>
+<div class="p" id="p3"><button>p3 fast tap: touchend + preventDefault, click fallback</button><div class="menu">open</div></div>
+<div class="p" id="p4"><button>p4 touchstart only</button><div class="menu">open</div></div>
+<div class="p" id="p5"><button>p5 select-like: pointerdown for mouse, click for touch</button><div class="menu">open</div></div>
+<div class="p" id="p6"><button>p6 mouseenter opens, click toggles</button><div class="menu">open</div></div>
+<div class="p" id="p7"><button>p7 press on pointerup after pointerdown (react-aria style)</button><div class="menu">open</div></div>
+<script>
+function $(id){return document.getElementById(id)}
+function menu(id){return $(id).querySelector('.menu')}
+function b(id){return $(id).querySelector('button')}
+window.probeReset=function(){document.querySelectorAll('.menu').forEach(m=>m.classList.remove('open'));$('p1').querySelector('.out').textContent='0';};
+window.probeState=function(){var s={p1:+$('p1').querySelector('.out').textContent};['p2','p3','p4','p5','p6','p7'].forEach(id=>s[id]=menu(id).classList.contains('open'));return s;};
+b('p1').addEventListener('click',()=>{var o=$('p1').querySelector('.out');o.textContent=+o.textContent+1;});
+b('p2').addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')menu('p2').classList.add('open');});
+b('p2').addEventListener('click',()=>menu('p2').classList.toggle('open'));
+b('p3').addEventListener('touchend',e=>{e.preventDefault();menu('p3').classList.toggle('open');});
+b('p3').addEventListener('click',()=>menu('p3').classList.toggle('open'));
+b('p4').addEventListener('touchstart',()=>menu('p4').classList.add('open'));
+var p5type='';
+b('p5').addEventListener('pointerdown',e=>{p5type=e.pointerType;if(e.pointerType==='mouse'){e.preventDefault();menu('p5').classList.add('open');}});
+b('p5').addEventListener('click',()=>{if(p5type!=='mouse')menu('p5').classList.add('open');});
+b('p6').addEventListener('mouseenter',()=>menu('p6').classList.add('open'));
+b('p6').addEventListener('click',()=>menu('p6').classList.toggle('open'));
+var p7id=null;
+b('p7').addEventListener('pointerdown',e=>{if(e.button===0)p7id=e.pointerId;});
+b('p7').addEventListener('pointerup',e=>{if(p7id!==null&&e.pointerId===p7id)menu('p7').classList.add('open');p7id=null;});
+</script>
+</body></html>

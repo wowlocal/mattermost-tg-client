@@ -1,0 +1,471 @@
+"""relay_apps — bot apps: small web apps you write for the person you chat with, in their Relay app's Apps tab.
+
+The app is a folder of files (index.html at the top) in your workspace; ``relay_app_push`` uploads the whole folder
+as a new version to the ``org.relaychat.browser`` plugin (``POST /v1/apps/{id}/versions``), the person's phone
+fetches it from the WebSocket hint and an open app reloads within about a second, and the tool then waits up to
+~3 s for the phone's load report (the version shown, load time, errors, console tail) through a v2 command
+(``app_report``), so one call is one iteration of the edit loop. Data for dashboards goes with
+``relay_app_data_put`` (``PUT /v1/apps/{id}/data/{key}``); the app reads it with ``fetch('/__data/<key>')``.
+Design: docs/relay-agent-browser.md, "Bot apps".
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import time
+from pathlib import Path
+
+from . import _command_result, _credentials, _request, _schema, _target, PLUGIN_ROOT
+
+TOOLSET = "relay_apps"
+MAX_APP_BYTES = 2 << 20
+SKIP_DIRS = {".git", "node_modules", "__pycache__", ".DS_Store"}
+
+# The app the agent last pushed or opened, per (person, chat): client_browser_eval passes it so the plugin allows an
+# eval on the bot's own app even where the server allows no websites.
+_current_app: dict[tuple[str, str], str] = {}
+
+
+def current_app(target: tuple[str, str]) -> str | None:
+    return _current_app.get(target)
+
+
+WIDGET_GUIDANCE = (
+    "Widgets: an app can also show up to 4 widgets inline in the person's Apps tab, beside its icon (like iOS home-"
+    "screen widgets, over Relay's own glass), live while the tab is open. Declare them in relay.json at the top of the "
+    "app's folder: {\"widgets\": [{\"id\": \"today\", \"name\": \"Water today\", \"entry\": \"widget.html\", "
+    "\"sizes\": [\"s\", \"m\"], \"default\": \"s\", \"open\": \"/#today\", \"interactive\": false}]} (id: a-z 0-9 -; "
+    "entry: an .html file in the folder; sizes among s, m, l; open: the app route a tap opens; push refuses a bad "
+    "relay.json with bad_manifest and the exact problem). The person sees new widgets at the top of the tab, can resize "
+    "or remove them, and tapping one opens the app at open. A widget is a page of the app: the same origin, so the "
+    "same localStorage/IndexedDB as the app (a water widget reads the count the app saved), and the same relay.data, "
+    "relay.fetch, relay.browse and relay.agent. Sizes in points: S about 171×171, M 362×171, L 362×362 (they vary a "
+    "little by phone): lay it out with 100vw/100vh or the html classes relay-s / relay-m / relay-l (relay.widget.size), "
+    "never scroll (nothing scrolls inside a widget: keep it within its box). Keep html and body transparent (Relay "
+    "draws real glass behind) and never use backdrop-filter (it makes the tab stutter); colours: the CSS variables "
+    "--relay-text, --relay-secondary, --relay-accent, --relay-good, --relay-warn, --relay-bad (they follow Relay's "
+    "light or dark theme), or prefers-color-scheme. Show the data's age. Live content: relay.onData(cb) for pushed "
+    "data (a widget that only reads relay.data at load is reloaded on each push instead), "
+    "relay.widget.onRefresh(fn) runs when the person closes the app or comes back to the tab (re-read localStorage "
+    "there), and call relay.widget.ready() once the real content is painted (it is what the tab caches as the "
+    "widget's snapshot and the report waits for). Data from the web: relay.fetch once per load or refresh, not on a "
+    "timer; slow model or tool calls: relay.agent.call/ask with maxAge (and into: '<key>' plus relay.onData), never "
+    "block ready() on them; no timers faster than 1 s. Tapping a widget opens the app; \"interactive\": true makes "
+    "its own controls work on the tile (a <button>, link, input or an element with data-relay-action; any other tap "
+    "still opens the app), e.g. a '+1 glass' button that writes the same localStorage key as the app; keep tap "
+    "targets at least 44 px. relay.widget.open(path) opens the app at a route. relay_app_push's phone report then has "
+    "widgets: each one's ready (signal|auto|timeout), errors, console, overflow (content bigger than the tile) and "
+    "background (opaque means the glass is hidden): fix what it reports, and use widget_sheet: true to get one image "
+    "of every widget in light and dark. ")
+
+APP_GUIDANCE = (
+    "Bot apps are small web apps (plain HTML/CSS/JS, no build step) that live in the person's Relay app, in its "
+    "Apps tab, and that you tune with them day to day. Keep each app in its own folder with index.html at the top "
+    "(default folder: $HERMES_HOME/relay_apps/<app>/); edit the files with your file tools, then call "
+    "relay_app_push: it uploads the whole folder as a new version, the open app on their phone reloads within about "
+    "a second, and the result has the phone's load report (version shown, load time, errors, console). Fix errors it "
+    "reports before saying you are done. Rules for apps: mobile first (<meta name=viewport content=\"width=device-"
+    "width, initial-scale=1, viewport-fit=cover\">, safe-area insets, big tap targets, prefers-color-scheme dark "
+    "and light; the app is full screen with a small ⋯/✕ capsule in the top-right corner below the status bar, so keep "
+    "that corner free, e.g. a header with right padding of ~110px); keep everything in the folder (no CDNs: apps open offline from the phone's cache); keep the "
+    "person's data in localStorage or IndexedDB, which belong to the app and survive every new version, rename and "
+    "rollback (never reset or rename storage keys without migrating them). Dashboards: push data with "
+    "relay_app_data_put and read it in the app with relay.data('<key>') → {value, updatedAt} (or fetch('/__data/"
+    "<key>')); relay.onData(cb) fires when new data arrives; always show how old the data is (relay.age(updatedAt)). "
+    "Reaching the web from app code: plain fetch() only works for APIs that send CORS headers; use the two "
+    "native helpers every app has instead, with no permission prompt: relay.fetch(url, init?) is fetch() made by "
+    "Relay itself, with the cookies of Relay's in-app browser (the person's sign-ins) and no CORS rules: it returns a "
+    "real Response (status, ok, url after redirects, headers, text()/json()/arrayBuffer()/blob()); init takes method, "
+    "headers, body (a string, a plain object as JSON, URLSearchParams or FormData as forms, Blob/ArrayBuffer), "
+    "redirect ('follow'|'manual'|'error'), credentials: 'omit', timeout (ms) and signal; a network failure throws a "
+    "TypeError with .code ('network', 'timeout', 'invalid_url', 'redirect', 'too_large'). Set-Cookie answers update "
+    "the browser's cookies. relay.browse(url, fn, opts?) loads the page in a hidden browser tab with the person's "
+    "sign-ins, waits for it to settle, runs fn(...opts.args) inside it (async; default the page's own JavaScript "
+    "world, so site globals work; opts.world: 'isolated' for a clean one) and returns fn's JSON value; opts.waitFor "
+    "(a CSS selector, or a function that returns truthy) waits for content built by JavaScript; opts.timeout (ms, "
+    "default 30000); opts.keep: true or a name reuses the same tab for follow-up calls (pass url null to stay on its "
+    "page), relay.browse.close(name) frees it; opts.detail: true returns {value, url, title, status, ms, person}. "
+    "When the page needs the person (a sign-in form, a captcha, a 2FA code) Relay shows it to them in its browser "
+    "with a bar; after they sign in and tap Done (or close it) the call goes on; opts.interactive: false fails "
+    "instead, opts.show: true always shows it first. Errors throw with .code ('needs_person' with .blockers, "
+    "'cancelled' when they tap Stop, 'timeout', 'wait_timeout', 'script_error', 'load_failed'). Use relay.fetch for "
+    "APIs, JSON and HTML you parse (e.g. a site the person is signed into, a page with no CORS: "
+    "relay.fetch('https://github.com/users/<name>/contributions') then parse the text), relay.browse for pages that "
+    "build their content with JavaScript or need the site's own code; prefer them over scripts on your machine when "
+    "the data needs the person's sign-in or should be live when they open the app. Both run only while the app is "
+    "open on the phone. Data that must stay fresh while the phone is idle, or that needs your own credentials, is "
+    "still pushed: write a script in $HERMES_HOME/scripts/ that PUTs to the plugin and schedule it as a cron job "
+    "with no_agent=true; it must print nothing on success (any stdout is posted to the chat). Show the person "
+    "errors from the helpers in the app (e.g. 'sign in needed'), never fail silently. Helpers in flight when the "
+    "person swipes the app away are cancelled and not replayed: keep pending work in localStorage and resume it on "
+    "load. Calling you from app code (relay.agent, no model in the loop unless asked; the app's calls go to you, "
+    "its bot, on this machine, so they work only while your Hermes runs): relay.agent.tools() lists the tools the "
+    "app may call ([{name, description, kind: mcp|builtin}]; tools(name) adds its JSON schema as parameters): your "
+    "MCP tools (named mcp__<server>__<tool>, e.g. mcp__github__list_issues) and read-only built-ins (web_search, "
+    "web_extract, vision_analyze); relay.agent.call(name, args, {timeout, detail, maxAge, into}) runs one and "
+    "returns its value (MCP results parsed from JSON when they are JSON); relay.agent.ask(text, {data, schema, "
+    "maxAge, into, timeout}) runs one short model completion (no tools, not in this chat) over data (e.g. what "
+    "relay.fetch or call returned) and returns text, or JSON matching schema; maxAge (ms) answers from the phone's "
+    "cache when the same call ran recently; into: 'key' also writes the value into the app's data (relay.data(key), "
+    "a relay:data event), even if the app was closed meanwhile, which suits widgets and slow asks; "
+    "relay.agent.tell(event, data) wakes you in this chat with the event as a real turn (fire-and-forget; queued on "
+    "the phone and kept a day if you are offline; bursts are batched): use it for what you should act on, e.g. "
+    "'goal_reached', and answer [SILENT] when nothing needs saying; relay.agent.status() → {agent: 'online'|'offline'}. "
+    "Errors throw RelayAgentError with .code: agent_unavailable (your Mac is off or Hermes is down: show it in the "
+    "app, never fail silently), tool_not_allowed, unknown_tool, tool_error, timeout, rate_limited, not_json, "
+    "bad_args; opts.detail: true returns the whole answer ({ok, value, ms, cached, …}). Versions and rollback: relay_app_list with "
+    "app shows them; relay_app_rollback makes a new version from an old one. Rename with relay_app_update (the "
+    "app's data stays). To look at the app on the phone, relay_app_open, then the client_browser_* tools (snapshot, "
+    "screenshot, click, type, console, eval) act on it without asking. " + WIDGET_GUIDANCE)
+
+
+def _base_and_target():
+    user, channel, error = _target()
+    if error:
+        return None, {"ok": False, "error": "no_client", "detail": error}
+    base, token = _credentials()
+    if not base or not token:
+        return None, {"ok": False, "error": "not_configured", "detail": "MATTERMOST_URL / MATTERMOST_TOKEN are not set"}
+    return (base, token, user, channel), None
+
+
+def _api(method: str, path: str, body: dict | None = None, raw: bytes | None = None, timeout_s: float = 60):
+    ctx, error = _base_and_target()
+    if error:
+        return 0, error
+    base, token, _, _ = ctx
+    return _request(method, f"{base}{PLUGIN_ROOT}/v1/apps{path}", token, body, timeout_s)
+
+
+def _workspace() -> Path:
+    try:
+        from hermes_constants import get_hermes_home
+        home = Path(get_hermes_home())
+    except Exception:
+        home = Path(os.getenv("HERMES_HOME", str(Path.home() / ".hermes")))
+    return home / "relay_apps"
+
+
+def _folder(app: str, folder: str | None) -> Path:
+    if folder:
+        return Path(os.path.expanduser(folder))
+    return _workspace() / app
+
+
+def _read_folder(folder: Path) -> tuple[dict[str, str], int, str | None]:
+    """(files as base64, total bytes, error)."""
+    if not folder.is_dir():
+        return {}, 0, f"no folder {folder}: write the app's files there first (index.html at the top)"
+    files: dict[str, str] = {}
+    total = 0
+    for path in sorted(folder.rglob("*")):
+        rel = path.relative_to(folder)
+        if any(part in SKIP_DIRS or part.startswith(".") for part in rel.parts) or not path.is_file():
+            continue
+        data = path.read_bytes()
+        total += len(data)
+        if total > MAX_APP_BYTES:
+            return {}, total, f"the folder holds more than {MAX_APP_BYTES >> 10} KB; apps are at most 2 MB"
+        files[rel.as_posix()] = base64.b64encode(data).decode()
+    if "index.html" not in files:
+        return {}, total, f"{folder} has no index.html at its top"
+    return files, total, None
+
+
+def _my_apps(user: str) -> list[dict]:
+    status, body = _api("GET", f"?user_id={user}")
+    return body.get("apps", []) if status == 200 else []
+
+
+def _resolve(app: str, user: str) -> dict | None:
+    """The bot's app for this person by id, slug or name."""
+    wanted = (app or "").strip().lower()
+    apps = _my_apps(user)
+    for key in ("id", "slug", "name"):
+        for a in apps:
+            if str(a.get(key, "")).lower() == wanted:
+                return a
+    return None
+
+
+def _summary(a: dict) -> dict:
+    out = {k: a.get(k) for k in ("id", "name", "icon", "color", "head", "updated_at", "data_updated_at") if a.get(k) not in (None, "")}
+    versions = a.get("versions") or []
+    out["versions"] = len(versions)
+    out["folder"] = str(_workspace() / a.get("id", ""))
+    return out
+
+
+def _report(app_id: str, version: str, wait_ms: int = 3000, screenshot=False, widgets: bool = False) -> dict:
+    """The phone's load report for version (a v2 command; ~wait_ms when the app is open). With widgets the phone
+    renders each (up to ~4 s more); screenshot "widgets" is their contact sheet."""
+    timeout_s = max(8, wait_ms / 1000 + 6) + (14 if widgets else 0)
+    result = _command_result("app_report", {"app": app_id, "version": version, "wait_ms": wait_ms,
+                                            "screenshot": screenshot or None}, timeout_s=timeout_s)
+    return result
+
+
+def _widget_guidance(phone: dict) -> str | None:
+    """What the phone's widget reports say to fix, in one line (None when nothing)."""
+    problems = []
+    for w in phone.get("widgets") or []:
+        name = f"widget {w.get('id')} at {str(w.get('size', '')).upper()}"
+        if not w.get("rendered"):
+            problems.append(f"{name} did not render ({w.get('reason', 'unknown')})")
+            continue
+        if w.get("errors"):
+            problems.append(f"{name} logged errors: {'; '.join(w['errors'][:2])}")
+        overflow = w.get("overflow") or {}
+        if overflow.get("x") or overflow.get("y"):
+            problems.append(f"{name} is cut off: its content is {overflow.get('content')} in a {overflow.get('viewport')} tile (nothing scrolls in a widget)")
+        if str(w.get("background", "")).startswith("opaque"):
+            problems.append(f"{name} has an opaque background, which hides Relay's glass: make html and body transparent")
+        if w.get("ready") == "timeout":
+            problems.append(f"{name} never became ready: call relay.widget.ready() once its content is painted")
+    return ("Widget problems on the phone: " + " | ".join(problems) + ". Fix them and push again.") if problems else None
+
+
+def relay_app_push(args: dict, **_kw):
+    ctx, error = _base_and_target()
+    if error:
+        return json.dumps(error)
+    _, _, user, channel = ctx
+    started = time.monotonic()
+    app_arg = str(args.get("app") or "").strip()
+    if not app_arg:
+        return json.dumps({"ok": False, "error": "bad_args", "detail": "app is required (an id, or a short slug for a new app)"})
+    folder = _folder(app_arg, args.get("dir"))
+    files, total, problem = _read_folder(folder)
+    if problem:
+        return json.dumps({"ok": False, "error": "bad_folder", "detail": problem})
+    app = _resolve(app_arg, user)
+    created = False
+    if app is None:
+        status, app = _api("POST", "", {"user_id": user, "channel_id": channel, "slug": app_arg,
+                                        "name": args.get("name") or app_arg.replace("-", " ").title(),
+                                        "icon": args.get("icon") or "", "color": args.get("color") or ""})
+        if status != 201:
+            return json.dumps({"ok": False, "error": app.get("error", f"http_{status}"), "detail": app.get("detail", "")})
+        created = True
+    else:
+        updates = {k: args[k] for k in ("name", "icon", "color") if args.get(k)}
+        if updates and any(app.get(k) != v for k, v in updates.items()):
+            _api("PATCH", f"/{app['id']}", updates)
+    app_id = app["id"]
+    body = {"files": files, "message": args.get("message") or ""}
+    if args.get("base_version"):
+        body["base_version"] = args["base_version"]
+    status, pushed = _api("POST", f"/{app_id}/versions", body, timeout_s=120)
+    if status != 200:
+        out = {"ok": False, "error": pushed.get("error", f"http_{status}"), "detail": pushed.get("detail", ""), "app": app_id}
+        if out["error"] == "bad_manifest":
+            out["guidance"] = "relay.json (the widgets) is not valid: fix what detail says and push again; nothing was stored."
+        return json.dumps(out)
+    push_ms = int((time.monotonic() - started) * 1000)
+    version = pushed["version"]["id"]
+    widgets = pushed["version"].get("widgets") or []
+    _current_app[(user, channel)] = app_id
+    screenshot = "widgets" if args.get("widget_sheet") else bool(args.get("screenshot"))
+    phone = _report(app_id, version, int(args.get("wait_ms") or 3000), screenshot, widgets=bool(widgets))
+    image = phone.pop("image_base64", None)
+    result = {"ok": True, "app": app_id, "name": pushed["app"].get("name"), "version": version, "created": created,
+              "files": len(files), "bytes": total, "folder": str(folder), "push_ms": push_ms,
+              "total_ms": int((time.monotonic() - started) * 1000), "phone": phone}
+    if created and app_id != app_arg.lower():
+        result["note"] = f"the app's id is {app_id}; use it from now on (the folder stays {folder})"
+    if widgets:
+        result["widgets"] = [{k: w.get(k) for k in ("id", "name", "sizes", "default", "open", "interactive") if w.get(k) not in (None, "")} for w in widgets]
+    if pushed.get("warnings"):
+        result["warnings"] = pushed["warnings"]
+    guidance = []
+    if phone.get("errors"):
+        guidance.append("The app logged errors while loading on the phone: fix them and push again.")
+    widget_guidance = _widget_guidance(phone)
+    if widget_guidance:
+        guidance.append(widget_guidance)
+    if guidance:
+        result["guidance"] = " ".join(guidance)
+    text = json.dumps(result, ensure_ascii=False)
+    if image:
+        return {"_multimodal": True, "text_summary": text,
+                "content": [{"type": "text", "text": text + "\n\nA screenshot of the app on the phone is attached."},
+                            {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image}"}}]}
+    return text
+
+
+def relay_app_pull(args: dict, **_kw):
+    ctx, error = _base_and_target()
+    if error:
+        return json.dumps(error)
+    _, _, user, _ = ctx
+    app = _resolve(str(args.get("app") or ""), user)
+    if app is None:
+        return json.dumps({"ok": False, "error": "app_not_found", "detail": "no app of yours with that id or name; relay_app_list shows them"})
+    version = args.get("version") or "head"
+    status, snap = _api("GET", f"/{app['id']}/versions/{version}")
+    if status != 200:
+        return json.dumps({"ok": False, "error": snap.get("error", f"http_{status}"), "detail": snap.get("detail", "")})
+    folder = _folder(app["id"], args.get("dir"))
+    folder.mkdir(parents=True, exist_ok=True)
+    written = []
+    for rel, b64 in (snap.get("files") or {}).items():
+        target = (folder / rel).resolve()
+        if folder.resolve() not in target.parents:
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(base64.b64decode(b64))
+        written.append(rel)
+    return json.dumps({"ok": True, "app": app["id"], "version": snap.get("id"), "folder": str(folder), "files": sorted(written)})
+
+
+def relay_app_list(args: dict, **_kw):
+    ctx, error = _base_and_target()
+    if error:
+        return json.dumps(error)
+    _, _, user, _ = ctx
+    if args.get("app"):
+        app = _resolve(str(args["app"]), user)
+        if app is None:
+            return json.dumps({"ok": False, "error": "app_not_found"})
+        status, data = _api("GET", f"/{app['id']}/data")
+        out = _summary(app)
+        versions = app.get("versions") or []
+        out["versions"] = [{k: v.get(k) for k in ("id", "created_at", "size", "files", "message", "from") if v.get(k) not in (None, "")}
+                           for v in versions]
+        head = next((v for v in versions if v.get("id") == app.get("head")), None)
+        if head and head.get("widgets"):
+            out["widgets"] = head["widgets"]
+        if status == 200:
+            out["data_keys"] = {k: {"updated_at": v.get("updated_at")} for k, v in (data.get("items") or {}).items()}
+        return json.dumps({"ok": True, "app": out})
+    return json.dumps({"ok": True, "apps": [_summary(a) for a in _my_apps(user)], "workspace": str(_workspace())})
+
+
+def relay_app_rollback(args: dict, **_kw):
+    ctx, error = _base_and_target()
+    if error:
+        return json.dumps(error)
+    _, _, user, channel = ctx
+    app = _resolve(str(args.get("app") or ""), user)
+    if app is None or not args.get("version"):
+        return json.dumps({"ok": False, "error": "bad_args", "detail": "app (one of yours) and version (e.g. v3) are required"})
+    status, res = _api("POST", f"/{app['id']}/rollback", {"version": args["version"]})
+    if status != 200:
+        return json.dumps({"ok": False, "error": res.get("error", f"http_{status}"), "detail": res.get("detail", "")})
+    version = res["version"]["id"]
+    _current_app[(user, channel)] = app["id"]
+    phone = _report(app["id"], version)
+    phone.pop("image_base64", None)
+    return json.dumps({"ok": True, "app": app["id"], "version": version, "copied": args["version"], "phone": phone,
+                       "note": "your folder still holds the newer files: relay_app_pull the app before editing again"}, ensure_ascii=False)
+
+
+def relay_app_update(args: dict, **_kw):
+    ctx, error = _base_and_target()
+    if error:
+        return json.dumps(error)
+    _, _, user, _ = ctx
+    app = _resolve(str(args.get("app") or ""), user)
+    if app is None:
+        return json.dumps({"ok": False, "error": "app_not_found"})
+    updates = {k: args[k] for k in ("name", "icon", "color") if args.get(k)}
+    if not updates:
+        return json.dumps({"ok": False, "error": "bad_args", "detail": "give name, icon or color"})
+    status, res = _api("PATCH", f"/{app['id']}", updates)
+    if status != 200:
+        return json.dumps({"ok": False, "error": res.get("error", f"http_{status}"), "detail": res.get("detail", "")})
+    return json.dumps({"ok": True, "app": _summary(res), "note": "the id and the app's data stay the same"}, ensure_ascii=False)
+
+
+def relay_app_data_put(args: dict, **_kw):
+    ctx, error = _base_and_target()
+    if error:
+        return json.dumps(error)
+    _, _, user, _ = ctx
+    app = _resolve(str(args.get("app") or ""), user)
+    if app is None or not args.get("key"):
+        return json.dumps({"ok": False, "error": "bad_args", "detail": "app (one of yours) and key are required"})
+    value = args.get("value")
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            pass
+    status, res = _api("PUT", f"/{app['id']}/data/{args['key']}", value)
+    if status != 200:
+        return json.dumps({"ok": False, "error": res.get("error", f"http_{status}"), "detail": res.get("detail", "")})
+    return json.dumps(res)
+
+
+def relay_app_open(args: dict, **_kw):
+    ctx, error = _base_and_target()
+    if error:
+        return json.dumps(error)
+    _, _, user, channel = ctx
+    app = _resolve(str(args.get("app") or ""), user)
+    if app is None:
+        return json.dumps({"ok": False, "error": "app_not_found"})
+    _current_app[(user, channel)] = app["id"]
+    result = _command_result("app_open", {"app": app["id"]}, timeout_s=30)
+    if result.get("observation"):
+        result["page"] = result.pop("observation")
+    return json.dumps(result, ensure_ascii=False)
+
+
+_APP = {"type": "string", "description": "The app's id (or its name)"}
+
+SCHEMAS = {
+    "relay_app_push": _schema(
+        "relay_app_push",
+        "Upload an app folder as a new version of a bot app in the person's Relay Apps tab (creating the app the "
+        "first time), and get the phone's load report back. " + APP_GUIDANCE,
+        {"app": {"type": "string", "description": "The app's id; for a new app a short slug like water-tracker"},
+         "dir": {"type": "string", "description": "The folder (default $HERMES_HOME/relay_apps/<app>)"},
+         "name": {"type": "string", "description": "Display name (new app, or a rename)"},
+         "icon": {"type": "string", "description": "One emoji"},
+         "color": {"type": "string", "description": "Icon background, #rrggbb"},
+         "message": {"type": "string", "description": "What changed, one line (shown in versions)"},
+         "screenshot": {"type": "boolean", "description": "Attach a screenshot of the app on the phone (when open; else of its widgets)"},
+         "widget_sheet": {"type": "boolean", "description": "Attach one image of every widget the app declares, at its size, in light and dark"}},
+        ["app"]),
+    "relay_app_pull": _schema(
+        "relay_app_pull", "Write an app's files (head, or a version) into its folder, e.g. after a rollback or to "
+        "start from what the phone runs.",
+        {"app": _APP, "version": {"type": "string", "description": "e.g. v3 (default: head)"},
+         "dir": {"type": "string", "description": "Target folder (default $HERMES_HOME/relay_apps/<id>)"}},
+        ["app"]),
+    "relay_app_list": _schema(
+        "relay_app_list", "List the apps you made for this person; with app, its versions and data keys.",
+        {"app": _APP}),
+    "relay_app_rollback": _schema(
+        "relay_app_rollback", "Make an older version the app's newest again (a new version copying it; history is "
+        "kept). Returns the phone's load report.", {"app": _APP, "version": {"type": "string"}}, ["app", "version"]),
+    "relay_app_update": _schema(
+        "relay_app_update", "Rename an app or change its icon or colour. Its id and its data on the phone stay.",
+        {"app": _APP, "name": {"type": "string"}, "icon": {"type": "string"}, "color": {"type": "string"}}, ["app"]),
+    "relay_app_data_put": _schema(
+        "relay_app_data_put", "Push data for an app (a dashboard's numbers): any JSON value under a key. The app "
+        "reads it with relay.data(key) or fetch('/__data/<key>'); an open app gets a relay:data event.",
+        {"app": _APP, "key": {"type": "string", "description": "letters, digits, - _ ."},
+         "value": {"description": "Any JSON value (an object, list, number, string)"}}, ["app", "key", "value"]),
+    "relay_app_open": _schema(
+        "relay_app_open", "Open the app on the person's phone so the client_browser_* tools (snapshot, screenshot, "
+        "click, type, console, eval) act on it; no permission prompt for your own app.", {"app": _APP}, ["app"]),
+}
+
+TOOLS = (
+    ("relay_app_push", relay_app_push, "📦"),
+    ("relay_app_pull", relay_app_pull, "📥"),
+    ("relay_app_list", relay_app_list, "🗂️"),
+    ("relay_app_rollback", relay_app_rollback, "⏪"),
+    ("relay_app_update", relay_app_update, "✏️"),
+    ("relay_app_data_put", relay_app_data_put, "📊"),
+    ("relay_app_open", relay_app_open, "📱"),
+)
+
+
+def register(ctx) -> None:
+    for name, handler, emoji in TOOLS:
+        ctx.register_tool(name=name, toolset=TOOLSET, schema=SCHEMAS[name], handler=handler, emoji=emoji)
