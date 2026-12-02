@@ -428,7 +428,10 @@ def widgets_cases(a, base, token, step, log):
       4. data: the listening widget gets relay:data without a reload, the naive one is reloaded and shows the value
       5. the interactive widget: AXe taps its button (count in localStorage, the tab stays); a tap outside opens the app
       6. a plain widget's tap (the debug remote's, the UI's path) morphs the app open at the widget's route; the
-         agent's snapshot works on it; app_report claims it open; close morphs back
+         agent's snapshot works on it; app_report claims it open; close morphs back. Then the morph's geometry and
+         hand-over, without and with a minimized browser (which makes the navigation's content shorter than the
+         window): the morph starts and lands on the tile's own rect in the window, the tab is under the app at the
+         app's size, and every display frame has exactly one picture of the tile (the DEBUG probe)
       7. Size (listen → M), Remove Widget, Show Widget (back at the top)
       8. snapshots on disk; the web process killed: the snapshot shows, the page comes back ready
       9. snapshotOnly: no live pages but the interactive one; back to live
@@ -558,6 +561,54 @@ def widgets_cases(a, base, token, step, log):
     apps_remote("do=close", "app=" + app_id)
     st = wait_for(lambda: (lambda s: s if s.get("top") != "RelayAppScreen" else None)(apps_remote("do=state")), 6)
     check("6. close morphs back to the tab", st and "close_done" in st.get("morph", {}).get("last", {}))
+
+    def agent_browser(*args):
+        subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "relay-remote.py"),
+                        a.udid, "agent-browser"] + list(args), capture_output=True, text=True)
+
+    def near(one, other, by=0.5):
+        return bool(one) and bool(other) and len(one) == len(other) and all(abs(x - y) <= by for x, y in zip(one, other))
+
+    def morph_round(label, expect_short):
+        """One tile -> app -> tile morph of the listen widget; checks where it started and landed and its probes."""
+        apps_remote("do=tab")
+        apps_remote("do=tab-scroll", "y=-1000")
+        time.sleep(1.0)
+        apps_remote("do=tap", "app=" + app_id, "widget=listen")
+        st = wait_for(lambda: (lambda s: s if (s.get("morph", {}).get("screen", {}).get("state") == "open") and "open" in s.get("morph", {}).get("probe", {}) else None)(apps_remote("do=morph-state")), 8) or {}
+        g = st.get("morph", {}).get("geometry", {}).get("open", {})
+        opened = st.get("morph", {}).get("probe", {}).get("open", {})
+        print(f"  {label}: open geometry {g}")
+        short = bool(g.get("appView")) and bool(g.get("window")) and g["appView"][3] < g["window"][3] - 1.0
+        check(f"6. {label}: the navigation's content is {'shorter than' if expect_short else 'as tall as'} the window", short == expect_short)
+        check(f"6. {label}: the morph starts on the tile (its rect = the tile's own in the window) with the tile hidden",
+              near(g.get("rect"), g.get("tile")) and g.get("tileHidden") is True)
+        check(f"6. {label}: the tab is under the app at the app's size", near(g.get("grid"), g.get("appView")))
+        apps_remote("do=close", "app=" + app_id)
+        st = wait_for(lambda: (lambda s: s if s.get("top") != "RelayAppScreen" and "close" in s.get("morph", {}).get("probe", {}) else None)(apps_remote("do=morph-state")), 8) or {}
+        geometry = st.get("morph", {}).get("geometry", {})
+        g, landed = geometry.get("close", {}), geometry.get("landed", {})
+        closed = st.get("morph", {}).get("probe", {}).get("close", {})
+        print(f"  {label}: close geometry {g}; landed {landed.get('rect')}; probes open {opened} close {closed}")
+        check(f"6. {label}: the way back aims at the tile's rect and lands on it, the tab under the app",
+              near(g.get("rect"), g.get("tile")) and near(landed.get("rect"), g.get("tile")) and near(g.get("grid"), g.get("appView")))
+        check(f"6. {label}: one picture of the tile in every frame (the open's and the close's probes)",
+              opened.get("frames", 0) > 5 and opened.get("violations") == 0 and closed.get("frames", 0) > 20 and closed.get("violations") == 0)
+        check(f"6. {label}: after the hand-over the tile is the tab's own (shown, in the window)",
+              closed.get("phases", {}).get("gone", 0) >= 20 and entry(apps_remote("do=widgets"), f"{app_id}/listen:s").get("tile") is True)
+
+    morph_round("no minimized browser", False)
+    agent_browser("do=browse", "url=about:blank")
+    time.sleep(1.5)
+    agent_browser("do=minimize")
+    minimized = wait_for(lambda: remote(a.udid, "state").get("browsersMinimized") == 1, 5)
+    check("6. a browser is minimized under the tab", minimized)
+    morph_round("a browser minimized", True)
+    shot("6-minimized-browser")
+    agent_browser("do=maximize")
+    time.sleep(1.2)
+    agent_browser("do=close-browser")
+    wait_for(lambda: (lambda s: s.get("browsersMinimized") == 0 and s.get("browsersOnStack") == 0)(remote(a.udid, "state")), 5)
     # 7. size, remove, show
     apps_remote("do=widget-size", "app=" + app_id, "widget=listen", "size=m")
     st = wait_for(lambda: (lambda s: s if f"widget:{app_id}/listen:m" in s.get("layout", []) else None)(apps_remote("do=state")), 5)

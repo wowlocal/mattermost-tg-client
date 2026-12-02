@@ -14,11 +14,20 @@ import RelayAppsCore
 /// RelayAppsCore's `RelayAppView` (the web view, the capsule, the morph, reloads, load reports) in a Telegram
 /// `ViewController`, which adds the status bar, the navigation (Ask <bot> opens the chat, the alerts) and the agent's
 /// page host (the agent's bar goes on this screen's view). The agent's browser tools act on it like on the browser.
+///
+/// A screen that morphs out of its tile flies over the live Apps tab: the navigation takes the view of a covered
+/// controller out of the window, so for the length of a morph this screen puts the controller below it back under
+/// itself (`relayAppViewShowUnderlay`), laid out with the screen's own layout. That layout is the navigation's for
+/// its top controller, whatever it is now (shorter than the window while a browser is minimized), so the tab under
+/// the app is exactly the tab the person sees before and after.
 public final class RelayAppScreen: ViewController, AgentPageHost, RelayAppViewHost {
     private let context: AccountContext
     /// The app's view (RelayAppsCore).
     public let appView: RelayAppView
     private var presentationData: PresentationData
+    private var validLayout: ContainerViewLayout?
+    /// The controller below this screen while its view is under this screen's for a morph.
+    private weak var underlay: ViewController?
 
     public convenience init(context: AccountContext, appId: String, path: String? = nil) {
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
@@ -71,7 +80,12 @@ public final class RelayAppScreen: ViewController, AgentPageHost, RelayAppViewHo
         self.view.addSubview(self.appView)
         self.appView.attach()
         if self.appView.ownsEdgePan {
-            // The morph's own edge pan scrubs the way back; the navigation's slide would not match it.
+            // The morph's own edge pan is meant to scrub the way back. This flag takes the navigation's swipe from the
+            // middle of the screen away, not its swipe from the left edge (InteractiveTransitionGestureRecognizer:
+            // only `disablesInteractiveTransitionGestureRecognizerNow` turns that off), so the two recognizers
+            // compete for an edge swipe. With synthesized touches on the simulator the navigation's slide takes it
+            // (they never start a UIScreenEdgePanGestureRecognizer, in the Lab neither); which one a finger gets is
+            // not measured. Either way works: the slide pops the screen and the tile is the tab's own.
             self.view.disablesInteractiveTransitionGestureRecognizer = true
         }
     }
@@ -88,9 +102,19 @@ public final class RelayAppScreen: ViewController, AgentPageHost, RelayAppViewHo
 
     override public func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
         super.containerLayoutUpdated(layout, transition: transition)
+        self.validLayout = layout
+        // The tab under a morph first: the app view measures the tile's rect from it.
+        if let underlay = self.shownUnderlay {
+            self.layoutUnderlay(underlay, layout: layout, transition: transition)
+        }
         self.appView.frame = CGRect(origin: .zero, size: layout.size)
         let top = max(layout.statusBarHeight ?? 0.0, layout.safeInsets.top)
-        let hostLayout = RelayAppsHostLayout(size: layout.size, safeInsets: layout.safeInsets, top: top, bottom: layout.intrinsicInsets.bottom + layout.safeInsets.bottom, screenCornerRadius: layout.deviceMetrics.screenCornerRadius)
+        // The display's corners are this view's only where it reaches them: a minimized browser's bar sits between
+        // the navigation's content and the display's bottom edge (the navigation drops the screen's corner radii for
+        // its own transitions then, NavigationContainer).
+        let cornerRadius = layout.deviceMetrics.screenCornerRadius
+        let reachesBottom = (self.navigationController as? NavigationController)?.minimizedContainer == nil
+        let hostLayout = RelayAppsHostLayout(size: layout.size, safeInsets: layout.safeInsets, top: top, bottom: layout.intrinsicInsets.bottom + layout.safeInsets.bottom, topCornerRadius: cornerRadius, bottomCornerRadius: reachesBottom ? cornerRadius : 0.0)
         self.appView.update(layout: hostLayout, setFrame: { view, frame in
             transition.updateFrame(view: view, frame: frame)
         })
@@ -99,11 +123,71 @@ public final class RelayAppScreen: ViewController, AgentPageHost, RelayAppViewHo
     // MARK: RelayAppViewHost
 
     public func relayAppViewDismiss(_ appView: RelayAppView, animated: Bool) {
+        // An underlay stays where it is: the navigation shows that controller next, and finds its view in place.
+        self.underlay = nil
         if let navigationController = self.navigationController as? NavigationController {
             navigationController.filterController(self, animated: animated)
         } else {
             self.dismiss()
         }
+    }
+
+    /// The controller under this screen whose view this screen put there (not one the navigation shows itself).
+    private var shownUnderlay: ViewController? {
+        guard let underlay = self.underlay, underlay.isNodeLoaded, self.isNodeLoaded, let container = self.displayNode.supernode, underlay.displayNode.supernode === container else {
+            return nil
+        }
+        return underlay
+    }
+
+    /// The layout the navigation gives the controller it shows: this screen's own (without the keyboard, as the
+    /// navigation's back swipe lays the controller below out).
+    private func layoutUnderlay(_ controller: ViewController, layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
+        controller.containerLayoutUpdated(layout.withUpdatedInputHeight(nil), transition: transition)
+        transition.updateFrame(node: controller.displayNode, frame: CGRect(origin: .zero, size: layout.size))
+    }
+
+    /// The controller below this screen on the navigation stack goes back under this screen's view, laid out as the
+    /// navigation will lay it out when this screen is gone, as the navigation's own back swipe does
+    /// (`NavigationContainer`'s pan). False when this screen is not on top of a stack with something below it.
+    public func relayAppViewShowUnderlay(_ appView: RelayAppView) -> Bool {
+        guard self.isNodeLoaded, let layout = self.validLayout, let container = self.displayNode.supernode, let navigationController = self.navigationController as? NavigationController else {
+            return false
+        }
+        let controllers = navigationController.viewControllers
+        guard controllers.count >= 2, controllers[controllers.count - 1] === self, let below = controllers[controllers.count - 2] as? ViewController else {
+            return false
+        }
+        if below.isNodeLoaded, below.displayNode.supernode != nil, below.displayNode.supernode !== container {
+            // The navigation shows it beside this screen (a split layout): it is live already.
+            return below.view.window != nil
+        }
+        self.underlay = below
+        self.layoutUnderlay(below, layout: layout, transition: .immediate)
+        if below.displayNode.supernode !== container {
+            // Its appearance is the navigation's to announce (when this screen goes), not this insertion's.
+            below.setIgnoreAppearanceMethodInvocations(true)
+            container.insertSubnode(below.displayNode, belowSubnode: self.displayNode)
+            below.setIgnoreAppearanceMethodInvocations(false)
+            below.displayNode.recursivelyEnsureDisplaySynchronously(true)
+        }
+        return true
+    }
+
+    /// The morph is over with the app open: the controller below leaves the window again, unless the navigation
+    /// shows it by now (this screen was removed meanwhile).
+    public func relayAppViewHideUnderlay(_ appView: RelayAppView) {
+        guard let below = self.shownUnderlay else {
+            self.underlay = nil
+            return
+        }
+        self.underlay = nil
+        if let navigationController = self.navigationController as? NavigationController, navigationController.viewControllers.last === below {
+            return
+        }
+        below.setIgnoreAppearanceMethodInvocations(true)
+        below.displayNode.removeFromSupernode()
+        below.setIgnoreAppearanceMethodInvocations(false)
     }
 
     public func relayAppsAskBot(_ app: RelayAppSummary) {

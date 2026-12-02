@@ -129,7 +129,8 @@ public final class RelayAppsTabController: ViewController, RelayAppsGridHost {
         guard let gridView = self.gridView else { return }
         gridView.frame = CGRect(origin: .zero, size: layout.size)
         let top = self.navigationLayout(layout: layout).navigationFrame.maxY
-        let hostLayout = RelayAppsHostLayout(size: layout.size, safeInsets: layout.safeInsets, top: top, bottom: layout.intrinsicInsets.bottom + layout.safeInsets.bottom, screenCornerRadius: layout.deviceMetrics.screenCornerRadius)
+        let cornerRadius = layout.deviceMetrics.screenCornerRadius
+        let hostLayout = RelayAppsHostLayout(size: layout.size, safeInsets: layout.safeInsets, top: top, bottom: layout.intrinsicInsets.bottom + layout.safeInsets.bottom, topCornerRadius: cornerRadius, bottomCornerRadius: cornerRadius)
         gridView.update(layout: hostLayout, setFrame: { view, frame in
             transition.updateFrame(view: view, frame: frame)
         })
@@ -148,7 +149,7 @@ public final class RelayAppsTabController: ViewController, RelayAppsGridHost {
     }
 
     /// The app screen goes on the root navigation stack; with the morph it is pushed without the navigation's slide
-    /// (it draws the tab's last frame behind itself while it morphs).
+    /// (it flies over this tab, which the screen keeps under itself while it morphs: `RelayAppScreen`).
     public func relayAppsPresent(_ appView: RelayAppView, animated: Bool) {
         guard let navigationController = self.navigationController as? NavigationController else { return }
         let screen = RelayAppScreen(context: self.context, appView: appView)

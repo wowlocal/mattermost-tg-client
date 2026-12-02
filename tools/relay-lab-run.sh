@@ -8,8 +8,9 @@
 #               open app reloads, its widgets refresh)
 # --server      the Lab's own user on mmdev through MattermostKit; the token comes from --token-file (or
 #               $RELAY_LAB_TOKEN_FILE) and goes to the Lab's keychain at launch; it is never printed.
-#               RELAYLAB_SERVER / RELAYLAB_ALLOW_PRODUCTION in the environment are passed on (production is off
-#               unless RELAYLAB_ALLOW_PRODUCTION=1).
+#               RELAYLAB_SERVER / RELAYLAB_ALLOW_PRODUCTION / RELAYLAB_AGENT_USER in the environment are passed on
+#               (production is off unless RELAYLAB_ALLOW_PRODUCTION=1; the agent's commands run only for
+#               RELAYLAB_AGENT_USER, default dave).
 # The bundle is org.relaychat.RelayLab: its own container, defaults, keychain, device id and app storage.
 # The first run installs with `simctl install` (the Lab is not there yet); later runs copy the new .app over the
 # installed bundle (the data container stays), as Relay's builds are installed.
@@ -78,6 +79,8 @@ if [ $launch = 1 ]; then
   [ -n "$mode" ] && env_args+=("SIMCTL_CHILD_RELAYLAB_MODE=$mode")
   [ -n "${RELAYLAB_SERVER:-}" ] && env_args+=("SIMCTL_CHILD_RELAYLAB_SERVER=$RELAYLAB_SERVER")
   [ -n "${RELAYLAB_MORPH_SLOW:-}" ] && env_args+=("SIMCTL_CHILD_RELAYLAB_MORPH_SLOW=$RELAYLAB_MORPH_SLOW")
+  [ -n "${RELAYLAB_AGENT_USER:-}" ] && env_args+=("SIMCTL_CHILD_RELAYLAB_AGENT_USER=$RELAYLAB_AGENT_USER")
+  [ -n "${RELAYLAB_KEEP_FRAMES:-}" ] && env_args+=("SIMCTL_CHILD_RELAYLAB_KEEP_FRAMES=$RELAYLAB_KEEP_FRAMES")
   [ -n "${RELAYLAB_ALLOW_PRODUCTION:-}" ] && env_args+=("SIMCTL_CHILD_RELAYLAB_ALLOW_PRODUCTION=$RELAYLAB_ALLOW_PRODUCTION")
   if [ "$mode" = server ] && [ -n "$token_file" ]; then
     env_args+=("SIMCTL_CHILD_RELAYLAB_TOKEN=$(cat "$token_file")")

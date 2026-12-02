@@ -1,6 +1,7 @@
 import UIKit
 import WebKit
 import RelayAppsCore
+import RelayAgentSession
 
 /// The Lab's Apps tab: RelayAppsCore's grid (the same view Relay shows), hosted with UIKit. The title's switch picks
 /// mock mode (apps from RelayLab/MockApps) or the server (the Lab's own user through MattermostKit).
@@ -10,6 +11,8 @@ final class LabAppsViewController: UIViewController, RelayAppsGridHost {
     private var manager: RelayAppsManager?
     private var watcher: LabMockWatcher?
     private var session: LabMattermostSession?
+    /// The agent session's host: the Lab browser, app screens and sheets the bots' commands drive.
+    private var agent: LabAgentHost?
     private let modeControl = UISegmentedControl(items: LabMode.allCases.map(\.title))
     private let messageLabel = UILabel()
     private let statusLabel = UILabel()
@@ -79,6 +82,8 @@ final class LabAppsViewController: UIViewController, RelayAppsGridHost {
     private func stop() {
         self.watcher?.stop()
         self.watcher = nil
+        self.agent?.stop()
+        self.agent = nil
         self.session?.disconnect()
         self.session = nil
         if let observer = self.observer {
@@ -102,7 +107,7 @@ final class LabAppsViewController: UIViewController, RelayAppsGridHost {
             if folder.live {
                 self.watcher = LabMockWatcher(transport: transport, manager: manager)
             }
-            self.install(manager: manager, detail: "mock · \(folder.live ? "live " : "")\(folder.url.lastPathComponent)")
+            self.install(manager: manager, transport: transport, detail: "mock · \(folder.live ? "live " : "")\(folder.url.lastPathComponent)")
         case .server:
             let url: URL
             switch LabConfig.serverURL() {
@@ -134,8 +139,11 @@ final class LabAppsViewController: UIViewController, RelayAppsGridHost {
                         self?.updateStatus()
                     }
                     self.show(message: nil)
-                    self.install(manager: manager, detail: "@\(me.username) · \(url.host ?? "")")
-                    session.connect(manager: manager)
+                    let agentNote = session.acceptsCommands ? " · agent" : ""
+                    self.install(manager: manager, transport: session.transport, detail: "@\(me.username) · \(url.host ?? "")\(agentNote)")
+                    if let agent = self.agent {
+                        session.connect(hub: agent.hub)
+                    }
                 } catch {
                     guard let self, self.session === session else { return }
                     self.show(message: "Could not sign in to \(url.absoluteString): \(error)")
@@ -146,20 +154,17 @@ final class LabAppsViewController: UIViewController, RelayAppsGridHost {
 
     private var detail = ""
 
-    private func install(manager: RelayAppsManager, detail: String) {
+    private func install(manager: RelayAppsManager, transport: RelayPluginTransport, detail: String) {
         self.manager = manager
         self.detail = detail
-        manager.native.environment = RelayAppNativeEnvironment(
-            dataStore: { _ in WKWebsiteDataStore.default() },
-            applicationNameForUserAgent: "RelayLab",
-            hostView: { [weak self] in
-                return self?.view.window
-            },
-            presentForPerson: { _, _, _ in
-                // The Lab has no browser yet (a later step): a page that needs the person fails as when Relay cannot show it.
-                return nil
-            }
-        )
+        // The shared agent session (RelayAgentSession, as in Relay): the bots' browser commands (server mode, the
+        // Lab's agent user only), app_open / app_report, and the native helpers' environment: relay.fetch and
+        // relay.browse use the Lab browser's website data, and a page that needs the person opens in the Lab browser.
+        // The scene's window, not this screen's view.window: a full-screen presentation (the Lab browser) takes this
+        // screen's view out of the window while it is up, and the agent still needs the window then (its sheets).
+        self.agent = LabAgentHost(manager: manager, transport: transport, window: { [weak self] in
+            return (self?.view.window?.windowScene?.delegate as? LabSceneDelegate)?.window ?? LabSceneDelegate.current?.window
+        })
         let gridView = RelayAppsGridView(manager: manager, theme: self.theme)
         gridView.host = self
         self.view.insertSubview(gridView, at: 0)
@@ -212,7 +217,8 @@ final class LabAppsViewController: UIViewController, RelayAppsGridHost {
         guard let gridView = self.gridView else { return }
         gridView.frame = bounds
         // The grid scrolls under the (translucent) navigation bar; the status line sits above the home indicator.
-        let layout = RelayAppsHostLayout(size: bounds.size, safeInsets: safe, top: safe.top, bottom: safe.bottom + 14.0, screenCornerRadius: LabScreen.cornerRadius(self.view))
+        let cornerRadius = LabScreen.cornerRadius(self.view)
+        let layout = RelayAppsHostLayout(size: bounds.size, safeInsets: safe, top: safe.top, bottom: safe.bottom + 14.0, topCornerRadius: cornerRadius, bottomCornerRadius: cornerRadius)
         gridView.update(layout: layout, setFrame: { $0.frame = $1 })
     }
 
@@ -233,9 +239,14 @@ final class LabAppsViewController: UIViewController, RelayAppsGridHost {
         }
         if let session = self.session {
             lines.append("Server: \(session.serverURL.absoluteString)")
-            lines.append("User: @\(session.me?.username ?? "?")")
+            lines.append("User: @\(session.me?.username ?? "?")\(session.acceptsCommands ? " (runs the agent's commands)" : " (not @\(LabConfig.agentUser): browser commands ignored)")")
             lines.append("WebSocket: \(session.state)")
             lines.append("Plugin events: \(session.events.suffix(6).joined(separator: ", "))")
+        }
+        if let agent = self.agent {
+            let state = agent.session.debugState()
+            lines.append("Agent: \(state["running"] as? Bool == true ? "running \(state["runningAction"] ?? "")" : "idle"), queued \(state["queued"] ?? 0), allowed \((state["allowedBots"] as? [String])?.count ?? 0), always \((state["alwaysAllowedBots"] as? [String])?.count ?? 0)")
+            lines.append("Agent events: \(((state["events"] as? [String]) ?? []).suffix(4).joined(separator: "; "))")
         }
         let alert = UIAlertController(title: "Relay Lab", message: lines.joined(separator: "\n"), preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default))
@@ -245,12 +256,17 @@ final class LabAppsViewController: UIViewController, RelayAppsGridHost {
     // MARK: RelayAppsGridHost
 
     func relayAppsOpenBrowser() {
-        self.notYet("The Browser", "The Lab's browser with the agent comes later. Relay's Browser tile opens its in-app browser.")
+        // An empty page with the address field focused, as Relay's tile opens its browser.
+        self.agent?.presentBrowser(url: nil, focusAddress: true)
     }
 
     func relayAppsPresent(_ appView: RelayAppView, animated: Bool) {
+        if let agent = self.agent {
+            agent.presentApp(appView, animated: animated)
+            return
+        }
         let controller = LabAppViewController(appView: appView)
-        // Over the tab, without a transition of its own when it morphs (it draws the tab's last frame behind itself).
+        // Over the tab, which stays in the window under it: the morph flies over the live tab.
         controller.modalPresentationStyle = .overFullScreen
         self.present(controller, animated: animated)
     }

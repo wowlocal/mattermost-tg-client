@@ -23,6 +23,8 @@ enum LabMode: String, CaseIterable {
 ///   Lab's own user, stored in the Lab's keychain, never logged);
 /// - `RELAYLAB_ALLOW_PRODUCTION=1`: needed on every launch for a server that is not on this Mac or the local network.
 ///   Production is off by default;
+/// - `RELAYLAB_AGENT_USER` (default `dave`, kept): the only user whose browser commands the Lab runs. The plugin
+///   sends a command to its target user's clients; this keeps the Lab from claiming one meant for Relay's user;
 /// - `RELAYLAB_MORPH_SLOW=10`: the morph ten times slower;
 /// - `RELAYLAB_MOCK_DIR`: the mock apps' folder (default: the repo's RelayLab/MockApps when it is readable, which it is
 ///   on the simulator, else the copy in the app bundle).
@@ -30,6 +32,7 @@ enum LabConfig {
     static let defaultServer = "http://127.0.0.1:8065"
     private static let modeKey = "lab.mode"
     private static let serverKey = "lab.server"
+    private static let agentUserKey = "lab.agentUser"
     private static let environment = ProcessInfo.processInfo.environment
 
     /// Reads the launch environment once: a mode, server or token passed in is kept.
@@ -44,6 +47,9 @@ enum LabConfig {
             let status = LabKeychain.set(token, account: self.server)
             self.tokenStoreStatus = status == errSecSuccess ? nil : status
         }
+        if let user = self.environment["RELAYLAB_AGENT_USER"], !user.isEmpty {
+            UserDefaults.standard.set(user, forKey: self.agentUserKey)
+        }
         if let raw = self.environment["RELAYLAB_MORPH_SLOW"], let factor = Double(raw) {
             // As Relay's debug remote `apps do=morph-slow`: slows the tile ↔ app morph (frames can be captured).
             RelayAppMorph.slowFactor = max(0.1, min(40.0, factor))
@@ -54,6 +60,11 @@ enum LabConfig {
     static var mode: LabMode {
         get { return UserDefaults.standard.string(forKey: self.modeKey).flatMap(LabMode.init(rawValue:)) ?? .mock }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: self.modeKey) }
+    }
+
+    /// The username whose browser commands the Lab runs (the Lab's own mmdev user).
+    static var agentUser: String {
+        return UserDefaults.standard.string(forKey: self.agentUserKey) ?? "dave"
     }
 
     static var server: String {

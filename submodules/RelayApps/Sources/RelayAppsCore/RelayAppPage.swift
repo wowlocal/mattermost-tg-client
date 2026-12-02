@@ -118,7 +118,7 @@ final class RelayAppPage: NSObject {
             controller.addUserScript(WKUserScript(source: RelayAppPage.widgetScript(spec: spec, size: size, theme: widgetTheme), injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
         configuration.userContentController = controller
-        self.webView = WKWebView(frame: frame, configuration: configuration)
+        self.webView = RelayAppWebView(frame: frame, configuration: configuration)
         self.widgetTheme = widgetTheme
         super.init()
         self.schemeHandler.page = self
@@ -216,6 +216,18 @@ final class RelayAppPage: NSObject {
                 }
             }
         }
+    }
+
+    /// Widgets: waits until the page has nothing more to draw for now (the widget script's `__relayWidgetSettled`:
+    /// two frames in a row with no data request for 50 ms and no CSS transition or finite animation running), at
+    /// most `timeout`. False when it did not settle in time or cannot say: not loaded, reloaded meanwhile, or out
+    /// of the window, where frames do not run.
+    func widgetSettled(timeout: TimeInterval) async -> Bool {
+        guard self.loads > 0, self.webView.window != nil else {
+            return false
+        }
+        let value = try? await self.webView.callAsyncJavaScript("return window.__relayWidgetSettled ? await window.__relayWidgetSettled(\(Int(timeout * 1000.0))) : 'none'", arguments: [:], in: nil, contentWorld: .page)
+        return (value as? String) == "settled" && self.webView.window != nil
     }
 
     /// Widgets: the app was closed or the tab came back (the app may have changed its storage). A page that
@@ -702,6 +714,9 @@ final class RelayAppPage: NSObject {
     ///   or `/__relay/*` request (the native helpers; never `/__relay/agent`: an ask takes seconds) for 50 ms; at most
     ///   5 s (`timeout`). A `ready()` after an automatic one is reported again (the native side snapshots it anew).
     ///   Each report carries the layout (viewport, content size, backgrounds) for the agent's `overflow`;
+    /// - `__relayWidgetSettled(maxMs)`: resolves `settled` after two frames in a row with no such request for 50 ms
+    ///   and no CSS transition or finite animation running (an endless one never settles, so it is not counted), else
+    ///   `timeout`;
     /// - `relay:data` listeners are counted, so the native side knows whether to send the event or reload;
     /// - an interactive widget: a click that the page handled (a control, `[data-relay-action]`, a default prevented)
     ///   stays in the widget, any other click opens the app.
@@ -787,6 +802,31 @@ final class RelayAppPage: NSObject {
             check();
           });
           setTimeout(() => report('timeout'), 5000);
+          // Settled: nothing more to draw for now. The native side waits for it before it takes the tile's snapshot
+          // or shows the page in place of one, so neither catches a bar that is still growing or a "loading" state.
+          const busy = () => {
+            if (inflight > 0 || performance.now() - quietSince < 50) return true;
+            try {
+              return document.getAnimations().some((a) => {
+                if (a.playState !== 'running') return false;
+                const timing = a.effect && a.effect.getComputedTiming ? a.effect.getComputedTiming() : null;
+                return !timing || isFinite(timing.endTime);
+              });
+            } catch (e) { return false; }
+          };
+          window.__relayWidgetSettled = (maxMs) => new Promise((resolve) => {
+            const start = performance.now();
+            let quietFrames = 0;
+            const tick = () => {
+              if (performance.now() - start >= maxMs) { resolve('timeout'); return; }
+              quietFrames = busy() ? 0 : quietFrames + 1;
+              if (quietFrames >= 2) { resolve('settled'); return; }
+              requestAnimationFrame(tick);
+            };
+            requestAnimationFrame(tick);
+            // Frames do not run while the page is out of the window.
+            setTimeout(() => resolve('timeout'), maxMs + 300);
+          });
           const relay = window.relay || {};
           relay.widget = {
             id: W.id, size: W.size, interactive: !!W.interactive,
@@ -988,5 +1028,24 @@ final class RelayAppMessageProxy: NSObject, WKScriptMessageHandler {
         MainActor.assumeIsolated {
             self.page?.handleMessage(message.body)
         }
+    }
+}
+
+/// The web view of an app or a widget. Its safe area can be held: UIKit gives a view under a transformed ancestor
+/// no safe area, so an app scaled for the morph would be told `env(safe-area-inset-top)` is 0 and lay itself out
+/// again 62 pt higher in the first frame, and back when the transform is gone. While held, WebKit (which reads this
+/// view's `safeAreaInsets`) keeps telling the page the insets of the view at full size.
+final class RelayAppWebView: WKWebView {
+    var heldSafeAreaInsets: UIEdgeInsets? {
+        didSet {
+            if self.heldSafeAreaInsets != oldValue {
+                // WebKit sends the page its insets when they change.
+                self.safeAreaInsetsDidChange()
+            }
+        }
+    }
+
+    override var safeAreaInsets: UIEdgeInsets {
+        return self.heldSafeAreaInsets ?? super.safeAreaInsets
     }
 }

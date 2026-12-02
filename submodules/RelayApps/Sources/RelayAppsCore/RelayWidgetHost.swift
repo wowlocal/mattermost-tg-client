@@ -56,8 +56,16 @@ public struct RelayWidgetTheme: Equatable {
 ///   beyond it the page is torn down and only its snapshot stays.
 /// - Snapshots (`relay-apps/<account>/<app>/widgets/<widget>-<size>-<light|dark>.png` and `.json`: version, data
 ///   etag, width) are written after every ready signal and shown at once when the tab opens, offline, while a page
-///   reloads, and after its web process died; the live page cross-fades in when it is ready. The same snapshot is the
-///   morph's first frame.
+///   reloads or refreshes, and after its web process died. A snapshot is taken only of a page that is on screen in
+///   its tile (outside the window, or in the 1 pt holder, WebKit draws only what shows, and a picture taken there
+///   after the page changed is a black band with smeared text) and has settled (no data request, no CSS transition
+///   running: `RelayAppPage.widgetSettled`), so it shows the widget as it rests. A page
+///   takes its snapshot's place when it has settled too, with a short cross-fade: if nothing changed, nothing shows.
+/// - While the tab's view is out of the window (an app or a chat covers it, another tab shows) the tiles show their
+///   snapshots and the pages are out of the tiles (`tabWillLeaveWindow`); they come back one a turn of the run loop
+///   after the tab is the screen again (`tabAppeared`). WebKit hides a page that comes back into a window until its
+///   next commit and can wait up to 250 ms for it on the main thread: that must not happen in the frame the tab
+///   comes back, nor under a morph, which flies over the tab.
 /// - The policy (`live`, `snapshotWhileScrolling`, `snapshotOnly`) is what the scroll benchmark compares; the
 ///   device measurement decides the default (`live` until then). Interactive widgets are always live.
 @MainActor
@@ -90,7 +98,13 @@ public final class RelayWidgetHost {
         var width: Double
         var height: Double
         var takenAt: Int64
+        /// `snapshotRevision` of the build that took it; a picture without it is not shown (it may be one of an
+        /// unsettled page, or of a page outside the window).
+        var rev: Int?
     }
+
+    /// 2: taken in the window, after the page settled.
+    static let snapshotRevision = 2
 
     final class Entry {
         let key: Key
@@ -107,6 +121,23 @@ public final class RelayWidgetHost {
         weak var tile: RelayWidgetTileView?
         var reloadWork: DispatchWorkItem?
         var snapshotWork: DispatchWorkItem?
+        /// The tile shows the snapshot over a ready page, because the app's morph landed that picture on it
+        /// (`landingPicture`); the page shows again when the app's close has refreshed it (`appClosed`).
+        var landed = false
+        /// The snapshot is this page's, settled, in the current theme, and nothing has changed the page since: the
+        /// tile can show it in the page's place without a visible change.
+        var snapshotFresh = false
+        /// A snapshot was due while the page was outside the window: taken when it is back.
+        var snapshotPending = false
+        /// Counts the times something may have changed the page (`scheduleSnapshot`): a snapshot that was being
+        /// taken across one is not fresh.
+        var snapshotRequest = 0
+        /// The page is out of its tile while the tab is out of the window (`tabWillLeaveWindow`).
+        var parked = false
+        /// Counts the waits for the page to settle before it shows; only the latest one shows it.
+        var revealGeneration = 0
+        /// A refresh was due while the page was out of the window: run when it is back in its tile.
+        var refreshPending = false
         /// The snapshot no longer shows the head, the data or the theme: render it again when it is in the window.
         var stale = false
 
@@ -143,6 +174,11 @@ public final class RelayWidgetHost {
     public private(set) var theme: RelayWidgetTheme = .fallbackLight
     /// The Apps tab is on screen (load reports then come from its tiles).
     public var tabVisible = false
+    /// The tab's view left the window and its pages have not been brought back yet (`tabWillLeaveWindow`,
+    /// `bringPagesBack`): tiles show snapshots.
+    private var pagesAway = false
+    /// `bringBack` is going through the pages.
+    private var bringingPagesBack = false
     public private(set) var isScrolling = false
     /// Off-screen pages (loading for a tile that is not shown yet, rendering a report): a 1 pt holder in the window.
     private let holder: UIView
@@ -265,6 +301,11 @@ public final class RelayWidgetHost {
         page.webView.removeFromSuperview()
         entry.page = nil
         entry.ready = nil
+        entry.parked = false
+        entry.refreshPending = false
+        entry.snapshotFresh = false
+        entry.snapshotPending = false
+        entry.revealGeneration += 1
         entry.tile?.showSnapshot(entry.snapshot, animated: false)
         self.count("tornDown")
     }
@@ -281,9 +322,22 @@ public final class RelayWidgetHost {
         entry.lastUsed = Date()
         tile.showSnapshot(entry.snapshot, animated: false)
         if let page = entry.page {
-            tile.adopt(page.webView)
-            if entry.ready != nil, self.showsLive(entry) {
-                tile.revealLive(animated: false)
+            if self.pagesAway, entry.ready != nil, entry.snapshotFresh, entry.snapshot != nil {
+                // The tab is out of the window (or under a morph): the picture, and the page later (`bringPagesBack`).
+                if page.webView.superview != nil, page.webView.superview !== self.holder {
+                    page.webView.removeFromSuperview()
+                }
+                entry.parked = true
+            } else {
+                entry.parked = false
+                tile.adopt(page.webView)
+                // A tile a morph is landing on keeps the landed picture (`landingPicture`).
+                if entry.ready != nil, self.showsLive(entry), !entry.landed {
+                    tile.revealLive(animated: false)
+                }
+                if entry.snapshotPending, entry.ready != nil {
+                    self.scheduleSnapshot(entry, delay: 0.3)
+                }
             }
         }
         if self.window.contains(key) {
@@ -298,6 +352,9 @@ public final class RelayWidgetHost {
             return
         }
         entry.tile = nil
+        entry.parked = false
+        entry.landed = false
+        entry.revealGeneration += 1
         tile.clear()
         if let page = entry.page {
             if self.window.contains(key) {
@@ -397,13 +454,53 @@ public final class RelayWidgetHost {
         self.count("ready.\(ready.how)")
         self.note("\(key): ready (\(ready.how), \(ready.ms) ms\(ready.overflowY ? ", overflows down" : "")\(ready.overflowX ? ", overflows sideways" : ""))")
         if first, let tile = entry.tile, self.showsLive(entry) {
-            tile.revealLive(animated: entry.snapshot != nil)
+            if entry.snapshot != nil {
+                // The snapshot shows the widget at rest: the page takes its place when it rests too, not while its
+                // first transition runs (a bar that grows from nothing under the fade).
+                self.revealWhenSettled(entry)
+            } else {
+                entry.landed = false
+                tile.revealLive(animated: false)
+            }
         }
         self.scheduleSnapshot(entry, delay: 0.05)
     }
 
+    /// The tile shows its snapshot over a ready page (after a load, a refresh, a morph that landed on it, the tab
+    /// coming back): the page takes its place when it has settled, with a short cross-fade, and at the latest after
+    /// `timeout`. A page that is not in its tile in the window stays behind its snapshot until it is
+    /// (`bringPagesBack`).
+    private func revealWhenSettled(_ entry: Entry, timeout: TimeInterval = 2.5) {
+        guard let page = entry.page, entry.ready != nil else {
+            return
+        }
+        entry.revealGeneration += 1
+        let generation = entry.revealGeneration
+        let key = entry.key
+        Task { @MainActor [weak self] in
+            _ = await page.widgetSettled(timeout: timeout)
+            guard let self, let entry = self.entries[key], entry.page === page, entry.revealGeneration == generation, entry.ready != nil, let tile = entry.tile else {
+                return
+            }
+            guard page.webView.window != nil, page.webView.superview === tile.webContainer else {
+                return
+            }
+            entry.landed = false
+            if self.showsLive(entry), !tile.liveShown {
+                tile.revealLive(animated: true)
+            }
+            if !entry.snapshotFresh {
+                self.scheduleSnapshot(entry, delay: 0.05)
+            }
+        }
+    }
+
+    /// Something may have changed what the page shows: its snapshot is taken again (`writeSnapshot`), and is not the
+    /// page's picture until then.
     private func scheduleSnapshot(_ entry: Entry, delay: TimeInterval) {
         entry.snapshotWork?.cancel()
+        entry.snapshotFresh = false
+        entry.snapshotRequest += 1
         let key = entry.key
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
@@ -425,10 +522,36 @@ public final class RelayWidgetHost {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
-    private func writeSnapshot(_ entry: Entry) async {
+    /// The page is where WebKit draws all of it: in its tile, in the window. Not in the 1 pt holder (only what shows
+    /// through the holder is drawn; the rest is whatever the tiles last held) and not outside the window.
+    private func isOnScreen(_ entry: Entry) -> Bool {
+        guard let page = entry.page, let tile = entry.tile else {
+            return false
+        }
+        return tile.window != nil && page.webView.superview === tile.webContainer
+    }
+
+    /// Takes the page's snapshot when the page is on screen in its tile (`isOnScreen`) and has settled (at most
+    /// `settleTimeout`: a page that never rests still gets a picture, but not one a tile shows in the page's place).
+    /// Else the snapshot stays due (`snapshotPending`) until the page is back in its tile.
+    private func writeSnapshot(_ entry: Entry, settleTimeout: TimeInterval = 2.5) async {
         guard let page = entry.page, entry.ready != nil else {
             return
         }
+        guard self.isOnScreen(entry) else {
+            entry.snapshotPending = true
+            return
+        }
+        let request = entry.snapshotRequest
+        let settled = await page.widgetSettled(timeout: settleTimeout)
+        guard entry.page === page, entry.ready != nil else {
+            return
+        }
+        guard self.isOnScreen(entry) else {
+            entry.snapshotPending = true
+            return
+        }
+        let theme = self.theme.name
         let configuration = WKSnapshotConfiguration()
         configuration.afterScreenUpdates = true
         configuration.rect = CGRect(origin: .zero, size: entry.size)
@@ -437,17 +560,21 @@ public final class RelayWidgetHost {
                 continuation.resume(returning: image)
             }
         }
-        guard let image, entry.page === page else {
+        // The theme changed, or the page left its tile, while WebKit drew it: not a picture to keep.
+        guard let image, entry.page === page, entry.ready != nil, theme == self.theme.name, self.isOnScreen(entry) else {
+            entry.snapshotPending = true
             return
         }
         entry.snapshot = image
-        entry.snapshotTheme = self.theme.name
-        let meta = SnapshotMeta(version: page.pinned?.version ?? "", dataEtag: self.manager?.app(entry.key.app)?.dataEtag ?? "", width: Double(entry.size.width), height: Double(entry.size.height), takenAt: Int64(Date().timeIntervalSince1970 * 1000.0))
+        entry.snapshotTheme = theme
+        entry.snapshotPending = false
+        entry.snapshotFresh = settled && request == entry.snapshotRequest
+        let meta = SnapshotMeta(version: page.pinned?.version ?? "", dataEtag: self.manager?.app(entry.key.app)?.dataEtag ?? "", width: Double(entry.size.width), height: Double(entry.size.height), takenAt: Int64(Date().timeIntervalSince1970 * 1000.0), rev: RelayWidgetHost.snapshotRevision)
         entry.snapshotMeta = meta
         entry.stale = false
         entry.tile?.updateSnapshot(image)
         self.count("snapshots")
-        let base = self.snapshotBase(entry.key, theme: self.theme.name)
+        let base = self.snapshotBase(entry.key, theme: theme)
         let json = try? JSONEncoder().encode(meta)
         // Encoding an L tile's PNG (1086 px square at 3x) takes the main thread ~10–20 ms: off it.
         RelayWidgetHost.diskQueue.async {
@@ -467,7 +594,9 @@ public final class RelayWidgetHost {
 
     private func loadSnapshot(_ entry: Entry) {
         let base = self.snapshotBase(entry.key, theme: self.theme.name)
-        guard let data = try? Data(contentsOf: base.appendingPathExtension("png")), let image = UIImage(data: data, scale: UIScreen.main.scale) else {
+        entry.snapshotFresh = false
+        let meta = (try? Data(contentsOf: base.appendingPathExtension("json"))).flatMap { try? JSONDecoder().decode(SnapshotMeta.self, from: $0) }
+        guard meta?.rev == RelayWidgetHost.snapshotRevision, let data = try? Data(contentsOf: base.appendingPathExtension("png")), let image = UIImage(data: data, scale: UIScreen.main.scale) else {
             entry.snapshot = nil
             entry.snapshotMeta = nil
             entry.snapshotTheme = nil
@@ -475,7 +604,7 @@ public final class RelayWidgetHost {
         }
         entry.snapshot = image
         entry.snapshotTheme = self.theme.name
-        entry.snapshotMeta = (try? Data(contentsOf: base.appendingPathExtension("json"))).flatMap { try? JSONDecoder().decode(SnapshotMeta.self, from: $0) }
+        entry.snapshotMeta = meta
         let app = self.manager?.app(entry.key.app)
         if let meta = entry.snapshotMeta, meta.version != (app?.headVersion ?? meta.version) || meta.dataEtag != (app?.dataEtag ?? meta.dataEtag) {
             entry.stale = true
@@ -566,27 +695,176 @@ public final class RelayWidgetHost {
         self.applyWindow()
     }
 
+    /// Refreshes a ready page (`relay.widget.onRefresh`, or a reload for a page without one) behind its snapshot, as
+    /// every reload happens: while it draws again the page may be empty or half drawn ("waiting for data", a bar
+    /// growing from nothing), for as long as its data takes. The page shows again when it has settled; if the
+    /// refresh changed nothing, nothing shows. Only a page whose snapshot is its picture now is covered: any other
+    /// snapshot would itself be a visible change.
+    ///
+    /// A page that is out of the window (its tile shows the snapshot, `tabWillLeaveWindow`) refreshes when it is back
+    /// in its tile: a page that comes back into the window in the middle of a reload cannot draw, and WebKit waits
+    /// its full 250 ms for it on the main thread.
+    private func refresh(_ entry: Entry) {
+        guard let page = entry.page, entry.ready != nil else {
+            return
+        }
+        guard page.webView.window != nil else {
+            entry.refreshPending = true
+            return
+        }
+        entry.refreshPending = false
+        if let tile = entry.tile, tile.liveShown, entry.snapshotFresh, entry.snapshot != nil {
+            tile.showSnapshot(entry.snapshot, animated: false)
+        }
+        let key = entry.key
+        page.refreshWidget { [weak self] outcome in
+            guard let self, let entry = self.entries[key], entry.page === page else {
+                return
+            }
+            if outcome == "reload" {
+                // `pageReady` shows the page when it has loaded and settled.
+                entry.landed = false
+                entry.ready = nil
+                entry.loadStarted = Date()
+                entry.snapshotFresh = false
+                entry.revealGeneration += 1
+                entry.tile?.showSnapshot(entry.snapshot, animated: false)
+                self.count("reloads")
+            } else {
+                entry.snapshotFresh = false
+                if let tile = entry.tile, !tile.liveShown {
+                    self.revealWhenSettled(entry)
+                } else {
+                    self.scheduleSnapshot(entry, delay: 0.3)
+                }
+            }
+        }
+    }
+
+    /// The app's morph lands on this widget's tile: the picture that flies, and the tile shows the same one (its
+    /// snapshot over the page) until the app's close has refreshed the widget, so the hand-over from the picture to
+    /// the tile changes no pixel. Nil when the widget has no snapshot in the current theme (the glass then flies
+    /// alone and the tile shows its page).
+    public func landingPicture(_ key: Key) -> UIImage? {
+        guard let entry = self.entries[key], let snapshot = entry.snapshot, entry.snapshotTheme == self.theme.name else {
+            return nil
+        }
+        if let tile = entry.tile {
+            entry.revealGeneration += 1
+            tile.showSnapshot(snapshot, animated: false)
+            entry.landed = true
+        }
+        return snapshot
+    }
+
     /// The app was closed (it may have changed its storage): its widgets refresh.
     func appClosed(_ app: String) {
         for entry in self.entries.values where entry.key.app == app {
-            if let page = entry.page, entry.ready != nil {
-                page.refreshWidget()
-                self.scheduleSnapshot(entry, delay: 0.8)
+            if entry.page != nil, entry.ready != nil {
+                self.refresh(entry)
             } else {
+                // A page still loading shows itself when it is ready (`pageReady`); without a page the snapshot is
+                // what the tile shows anyway.
+                entry.landed = false
                 entry.stale = true
             }
         }
         self.applyWindow()
     }
 
-    /// The tab came back: widgets last loaded over a minute ago refresh (a "today" that rolled over).
+    /// The tab's view is leaving the window (a screen covers it, another tab shows): the tiles whose snapshot is
+    /// their page's picture show it, and their pages leave the tiles, so they do not come back into the window with
+    /// the tab's view (see the type's comment). Any other tile keeps its page.
+    func tabWillLeaveWindow() {
+        self.pagesAway = true
+        for entry in self.entries.values {
+            guard let tile = entry.tile, let page = entry.page, entry.ready != nil, entry.snapshotFresh, entry.snapshot != nil, page.webView.superview === tile.webContainer else {
+                continue
+            }
+            entry.revealGeneration += 1
+            tile.showSnapshot(entry.snapshot, animated: false)
+            page.webView.removeFromSuperview()
+            entry.parked = true
+        }
+    }
+
+    /// The tab is the screen again: its pages come back (`bringPagesBack`), and widgets last loaded over a minute
+    /// ago refresh (a "today" that rolled over).
     func tabAppeared() {
         let now = Date()
         for entry in self.entries.values {
-            if let page = entry.page, let ready = entry.ready, now.timeIntervalSince(ready.at) > 60.0 {
-                page.refreshWidget()
-                self.scheduleSnapshot(entry, delay: 0.8)
+            if entry.page != nil, let ready = entry.ready, now.timeIntervalSince(ready.at) > 60.0 {
+                self.refresh(entry)
             }
+        }
+        self.bringPagesBack()
+    }
+
+    /// The tab is the screen and its view is in the window (asked for when either becomes true): the pages go back
+    /// into their tiles, and each shows when it has settled. One page a turn of the run loop, starting on the next
+    /// one: a page that comes back into a window may make WebKit wait for its process, which must not add up, nor
+    /// fall into the frame the tab itself comes back.
+    func bringPagesBack() {
+        guard self.tabVisible, !self.bringingPagesBack else {
+            return
+        }
+        self.bringingPagesBack = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            let inWindow = self.entries.values.filter { $0.tile?.window != nil }
+            guard self.tabVisible, !inWindow.isEmpty || !self.entries.values.contains(where: { $0.tile != nil }) else {
+                // The view is not in the window yet: asked again when it is.
+                self.bringingPagesBack = false
+                return
+            }
+            self.pagesAway = false
+            // What was due while the tab was away, for the pages that stayed in their tiles: a refresh (the app was
+            // closed), a snapshot (a theme change, new data). The pages that come back get theirs in `bringBack`.
+            for entry in inWindow where entry.ready != nil && self.isOnScreen(entry) {
+                if entry.refreshPending {
+                    self.refresh(entry)
+                } else if entry.snapshotPending {
+                    self.scheduleSnapshot(entry, delay: 0.3)
+                }
+            }
+            // A tile a morph landed on first: its widget is the one the person looks at.
+            let keys = inWindow.filter { $0.page != nil && ($0.parked || $0.tile?.liveShown == false) }
+                .sorted { ($0.landed ? 0 : 1, $0.key.description) < ($1.landed ? 0 : 1, $1.key.description) }.map(\.key)
+            self.bringBack(keys, at: 0)
+        }
+    }
+
+    private func bringBack(_ keys: [Key], at index: Int) {
+        guard index < keys.count, self.tabVisible, !self.pagesAway else {
+            self.bringingPagesBack = false
+            return
+        }
+        let key = keys[index]
+        let started = CACurrentMediaTime()
+        if let entry = self.entries[key], let tile = entry.tile, tile.window != nil, let page = entry.page {
+            entry.parked = false
+            tile.adopt(page.webView)
+        }
+        // The next turn: the page is in the window, and WebKit has had its wait.
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            let ms = Int((CACurrentMediaTime() - started) * 1000.0)
+            if ms > 50 {
+                self.count("slowPageReturns")
+                self.note("\(key): back in its tile, the turn took \(ms) ms")
+            }
+            if let entry = self.entries[key], let tile = entry.tile, let page = entry.page, page.webView.superview === tile.webContainer {
+                if entry.refreshPending {
+                    // The refresh shows the page when it has drawn again.
+                    self.refresh(entry)
+                } else if entry.ready != nil, !tile.liveShown {
+                    self.revealWhenSettled(entry)
+                }
+                if entry.snapshotPending {
+                    self.scheduleSnapshot(entry, delay: 0.1)
+                }
+            }
+            self.bringBack(keys, at: index + 1)
         }
     }
 
@@ -605,7 +883,17 @@ public final class RelayWidgetHost {
                 self.scheduleSnapshot(entry, delay: 0.3)
             }
             if let tile = entry.tile {
-                tile.updateSnapshot(entry.snapshot)
+                if let snapshot = entry.snapshot {
+                    tile.updateSnapshot(snapshot)
+                } else if let page = entry.page, entry.ready != nil, !tile.liveShown, self.showsLive(entry) {
+                    // The tile shows the other theme's picture and there is none in this one: its page instead,
+                    // which has the theme already (a parked page goes back into its tile for it).
+                    entry.parked = false
+                    entry.landed = false
+                    entry.revealGeneration += 1
+                    tile.adopt(page.webView)
+                    tile.revealLive(animated: false)
+                }
             }
         }
         self.applyWindow()
@@ -679,7 +967,8 @@ public final class RelayWidgetHost {
     // MARK: Load reports (the agent's push)
 
     /// The report of each widget the app declares, at its placed size (or its default): rendered by the tab's live
-    /// tile when there is one, else once in an off-screen page, which also refreshes the snapshot the tab shows next.
+    /// tile when there is one (its snapshot is taken again then), else once in an off-screen page in the holder,
+    /// from which no snapshot is kept (`isOnScreen`).
     public func report(app: String, version: String?, placed: [String: (RelayWidgetSize, Bool)], specs: [RelayWidgetSpec], sizeFor: (RelayWidgetSize) -> CGSize, timeout: TimeInterval) async -> [[String: Any]] {
         // All pages start at once (each its own web process), then the report waits for them together.
         var jobs: [(spec: RelayWidgetSpec, size: RelayWidgetSize, key: Key, entry: Entry, rendered: String)] = []
@@ -722,7 +1011,7 @@ public final class RelayWidgetHost {
                 let lines = page.console
                 item["errors"] = lines.filter { RelayAppPage.isErrorLine($0) }.suffix(10).map { $0 }
                 item["console"] = Array(lines.suffix(12))
-                await self.writeSnapshot(entry)
+                await self.writeSnapshot(entry, settleTimeout: 1.0)
             } else {
                 item["rendered"] = false
                 item["reason"] = entry.page == nil ? "the app's version is not on the device" : "not ready within \(Int(timeout * 1000)) ms"
@@ -734,10 +1023,19 @@ public final class RelayWidgetHost {
             out.append(item)
         }
         for job in jobs where job.rendered == "offscreen" {
-            if let tile = job.entry.tile, let page = job.entry.page {
-                tile.adopt(page.webView)
+            let entry = job.entry
+            if let tile = entry.tile, let page = entry.page {
+                if self.pagesAway, entry.snapshotFresh, entry.snapshot != nil {
+                    // The tab is still out of the window: its tile keeps the picture (`tabWillLeaveWindow`).
+                    tile.showSnapshot(entry.snapshot, animated: false)
+                    page.webView.removeFromSuperview()
+                    entry.parked = true
+                } else {
+                    entry.parked = false
+                    tile.adopt(page.webView)
+                }
             } else if !self.window.contains(job.key) {
-                self.teardown(job.entry)
+                self.teardown(entry)
             }
         }
         return out
@@ -865,6 +1163,8 @@ public final class RelayWidgetHost {
             "policy": self.policy.rawValue,
             "theme": self.theme.name,
             "tabVisible": self.tabVisible,
+            "pagesAway": self.pagesAway,
+            "tilesInWindow": self.entries.values.filter { $0.tile?.window != nil }.count,
             "scrolling": self.isScrolling,
             "window": self.window.map(\.description),
             "live": self.entries.values.filter { $0.page != nil && self.window.contains($0.key) }.map(\.key.description).sorted(),
@@ -879,6 +1179,10 @@ public final class RelayWidgetHost {
                     "version": entry.page?.pinned?.version ?? "",
                     "tile": entry.tile != nil,
                     "liveShown": entry.tile?.liveShown ?? false,
+                    "parked": entry.parked,
+                    "snapshotFresh": entry.snapshotFresh,
+                    "pageIn": entry.page.map { $0.webView.superview == nil ? "nothing" : ($0.webView.superview === self.holder ? "holder" : "tile") } ?? "",
+                    "pageInWindow": entry.page?.webView.window != nil,
                     "snapshot": entry.snapshot != nil,
                     "snapshotOnDisk": fm.fileExists(atPath: base.appendingPathExtension("png").path),
                     "snapshotVersion": entry.snapshotMeta?.version ?? "",

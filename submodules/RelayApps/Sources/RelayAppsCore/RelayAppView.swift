@@ -9,8 +9,8 @@ import RelayAgentBrowser
 /// morphs out of its tile on the Apps tab and back into it (`morph`, set before it is shown).
 ///
 /// The view fills its host's view (Relay's `RelayAppScreen`, the Lab's app screen). The host calls `attach()` when its
-/// view loads, lays it out (`update(layout:setFrame:)`), forwards its appearance, and removes the screen when asked
-/// (`RelayAppViewHost`).
+/// view loads, lays it out (`update(layout:setFrame:)`), forwards its appearance, keeps the tab under the view while
+/// it morphs, and removes the screen when asked (`RelayAppViewHost`).
 @MainActor
 public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
     public let appId: String
@@ -28,12 +28,18 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
     public var morph: RelayAppMorph?
     /// The app and its capsule: what the morph scales and masks.
     private let contentContainer = UIView()
-    private let morphMask = UIView()
+    private let morphMask = RelayMorphMaskView()
     private var morphDim: UIView?
     private var morphGlass: RelayGlassSurface?
     private var morphSourceView: UIView?
     private var morphAnimator: UIViewPropertyAnimator?
     private var morphState: MorphState = .none
+    /// The tile's rect at the tap, in this view's coordinates (set when the morph is set up).
+    private var openRect: CGRect = .zero
+    /// Where a running way back lands, in this view's coordinates; nil when the app scales away without a tile.
+    private var closeTarget: RelayAppMorph.Source?
+    /// The host's view has appeared with this view in it (the view is in the window and laid out from then on).
+    private var hasAppeared = false
     /// The app was not loaded when the morph started: it fades in at its first load.
     private var revealOnLoad = false
     private var validLayout: RelayAppsHostLayout?
@@ -44,11 +50,16 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
 
     private enum MorphState {
         case none
+        /// Attached with a morph; it is set up when the host's view has appeared (`beginMorphIfReady`).
         case pending
+        /// Set up on the tile's rect, waiting for the app's first load (the ready gate).
         case waiting
         case opening
         case open
+        /// On the way back into the tile (or scaling away), or an open that was closed on its way out and runs back.
         case closing
+        /// Handed over: the tile is the tab's again and the screen is going.
+        case closed
     }
 
     public init(manager: RelayAppsManager, appId: String, path: String? = nil, theme: RelayAppsTheme) {
@@ -64,12 +75,8 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         self.page.onLoad = { [weak self] _ in
             guard let self else { return }
             self.morph?.mark("first_load")
-            if self.revealOnLoad {
-                self.revealOnLoad = false
-                UIView.animate(withDuration: 0.2 * RelayAppMorph.slowFactor) {
-                    self.contentContainer.alpha = 1.0
-                    self.morphSourceView?.alpha = 0.0
-                }
+            if self.revealOnLoad, self.morphState == .opening || self.morphState == .open {
+                self.revealApp()
             }
             self.manager.markSeen(self.appId)
             self.capsule.update(app: self.manager.app(self.appId), version: self.page.pinned?.version)
@@ -92,8 +99,11 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         let attached = self.isAttached
         let notified = self.closeNotified || !attached
         let holder = self.prewarmHolder
+        let morph = self.morph
         relayOnMain {
             holder?.removeFromSuperview()
+            // However the screen went (the navigation dropped it in the middle of a morph), its tile shows again.
+            morph?.setTileHidden(false)
             if let observer {
                 manager.removeObserver(observer)
             }
@@ -169,6 +179,8 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         self.contentContainer.addSubview(self.capsule)
         if self.morph != nil {
             self.morphState = .pending
+            // Nothing of the app shows before the morph is set up: until then the tab shows through.
+            self.contentContainer.alpha = 0.0
             let pan = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(self.edgePan(_:)))
             pan.edges = .left
             self.addGestureRecognizer(pan)
@@ -185,9 +197,13 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         }
     }
 
+    /// The host's view appeared (every time it does). The first time starts the morph of a morphing screen: the
+    /// view is in the window now, so the tile's rect can be converted into it.
     public func didAppear() {
         self.manager.markSeen(self.appId)
         self.manager.onScreenAppearance?(self.appId, true)
+        self.hasAppeared = true
+        self.beginMorphIfReady()
     }
 
     public func didDisappear() {
@@ -195,7 +211,7 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
     }
 
     /// Lays the app out in `layout.size` (the view's own bounds; the host sets the view's frame first). The capsule
-    /// sits below `layout.top` in the trailing corner. The first layout of a morphing screen starts the morph.
+    /// sits below `layout.top` in the trailing corner.
     public func update(layout: RelayAppsHostLayout, setFrame: RelayFrameSetter) {
         self.validLayout = layout
         let bounds = CGRect(origin: .zero, size: layout.size)
@@ -206,20 +222,25 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         setFrame(self.page.webView, bounds)
         let size = self.capsule.preferredSize
         setFrame(self.capsule, CGRect(x: layout.size.width - layout.safeInsets.right - 12.0 - size.width, y: layout.top + 6.0, width: size.width, height: size.height))
-        if self.morphState == .pending {
-            self.morphState = .waiting
-            self.setUpMorph(bounds: bounds)
-            Task { @MainActor [weak self] in
-                await self?.startMorphWhenReady()
-            }
+        self.morphDim?.frame = bounds
+        switch self.morphState {
+        case .pending:
+            self.beginMorphIfReady()
+        case .closing:
+            self.retargetClose()
+        case .none, .waiting, .opening, .open, .closed:
+            break
+        }
+    }
+
+    public override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if self.window == nil {
+            self.abandonMorph()
         }
     }
 
     // MARK: Morph (RelayAppMorph)
-
-    private var screenCornerRadius: CGFloat {
-        return max(0.0, self.validLayout?.screenCornerRadius ?? 0.0)
-    }
 
     private var isDark: Bool {
         return self.theme.isDark
@@ -233,41 +254,65 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         return glass
     }
 
-    /// The first frame: the tab behind, the glass and the app (full size, scaled into the tile's rect and masked to
-    /// it), with the tile's picture over it.
-    private func setUpMorph(bounds: CGRect) {
-        guard let morph = self.morph else {
+    /// Starts a morphing screen's morph once the host's view has appeared and is laid out. The host puts the tab
+    /// under this view; without it there is nothing to fly over and the app is simply there.
+    private func beginMorphIfReady() {
+        guard self.morphState == .pending, self.hasAppeared, self.window != nil, let layout = self.validLayout, let morph = self.morph else {
             return
         }
+        guard self.host?.relayAppViewShowUnderlay(self) ?? false else {
+            self.morphState = .open
+            self.contentContainer.alpha = 1.0
+            self.backgroundColor = self.theme.background
+            return
+        }
+        self.morphState = .waiting
+        self.setUpMorph(morph, bounds: CGRect(origin: .zero, size: layout.size))
+        Task { @MainActor [weak self] in
+            await self?.startMorphWhenReady()
+        }
+    }
+
+    /// The first frame: over the live tab, the glass and the app (full size, scaled into the tile's rect and masked
+    /// to it) with the tile's picture over them, exactly where the tile is; the tile itself is hidden from this
+    /// frame on.
+    private func setUpMorph(_ morph: RelayAppMorph, bounds: CGRect) {
         let source = morph.source
-        self.addMorphBackdrop(bounds: bounds, dim: 0.0)
+        let rect = self.convert(source.rect, from: nil)
+        self.openRect = rect
+        self.addMorphDim(bounds: bounds, alpha: 0.0)
         if source.glass {
-            let glass = self.makeGlass(frame: source.rect, cornerRadius: source.cornerRadius)
+            let glass = self.makeGlass(frame: rect, cornerRadius: source.cornerRadius)
             self.insertSubview(glass, belowSubview: self.contentContainer)
             self.morphGlass = glass
         }
-        self.placeContainer(in: source.rect, cornerRadius: source.cornerRadius, bounds: bounds)
+        self.placeContainer(in: rect, cornerRadius: source.cornerRadius, bounds: bounds)
         self.contentContainer.mask = self.morphMask
         self.contentContainer.alpha = 0.0
         if let content = source.content {
-            content.frame = source.rect
+            content.frame = rect
             content.isUserInteractionEnabled = false
             self.addSubview(content)
             self.morphSourceView = content
         }
+        morph.setTileHidden(true)
+        self.holdSafeArea(atRest: false)
+        #if DEBUG
+        RelayMorphProbe.reset()
+        self.recordGeometry("open", rect: rect)
+        RelayMorphProbe.start("open", morph: morph, sample: { [weak self] in
+            return self?.probeSample() ?? RelayMorphProbe.Sample(phase: "gone", flying: false)
+        })
+        #endif
     }
 
-    private func addMorphBackdrop(bounds: CGRect, dim: CGFloat) {
-        if let backdrop = self.morph?.backdrop {
-            backdrop.frame = bounds
-            backdrop.isUserInteractionEnabled = false
-            self.insertSubview(backdrop, at: 0)
-        }
+    /// The list colour over the tab: it fades in as the app opens and out on the way back.
+    private func addMorphDim(bounds: CGRect, alpha: CGFloat) {
         let dimView = self.morphDim ?? UIView()
         dimView.frame = bounds
         dimView.isUserInteractionEnabled = false
         dimView.backgroundColor = self.theme.background
-        dimView.alpha = dim
+        dimView.alpha = alpha
         self.insertSubview(dimView, belowSubview: self.contentContainer)
         self.morphDim = dimView
     }
@@ -278,18 +323,27 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         self.contentContainer.bounds = bounds
         self.contentContainer.transform = CGAffineTransform(scaleX: scale, y: scale)
         self.contentContainer.center = CGPoint(x: rect.minX + bounds.width * scale / 2.0, y: rect.minY + bounds.height * scale / 2.0)
-        self.morphMask.backgroundColor = .black
-        self.morphMask.layer.cornerCurve = .continuous
-        self.morphMask.frame = CGRect(x: 0.0, y: 0.0, width: bounds.width, height: rect.height / scale)
-        self.morphMask.layer.cornerRadius = cornerRadius / scale
+        let maskSize = CGSize(width: bounds.width, height: rect.height / scale)
+        self.morphMask.frame = CGRect(origin: .zero, size: maskSize)
+        self.morphMask.update(size: maskSize, topRadius: cornerRadius / scale, bottomRadius: cornerRadius / scale)
     }
 
+    /// The app at full size, its mask with the host's corners (the display's, where the view reaches them).
     private func placeContainerFull(bounds: CGRect) {
         self.contentContainer.transform = .identity
         self.contentContainer.bounds = bounds
         self.contentContainer.center = CGPoint(x: bounds.midX, y: bounds.midY)
         self.morphMask.frame = bounds
-        self.morphMask.layer.cornerRadius = self.screenCornerRadius
+        self.morphMask.update(size: bounds.size, topRadius: self.validLayout?.topCornerRadius ?? 0.0, bottomRadius: self.validLayout?.bottomCornerRadius ?? 0.0)
+    }
+
+    /// The glass behind the app at full size.
+    private func placeGlassFull(bounds: CGRect) {
+        guard let glass = self.morphGlass else {
+            return
+        }
+        glass.frame = bounds
+        glass.updateGlass(size: bounds.size, cornerRadius: max(0.0, self.validLayout?.topCornerRadius ?? 0.0), isDark: self.isDark)
     }
 
     /// The tile's picture at the app's width, at the top: where it is when the app is full screen.
@@ -323,16 +377,12 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         let ready = self.page.lastLoad != nil
         self.revealOnLoad = !ready
         let bounds = self.bounds
-        let radius = self.screenCornerRadius
-        let sourceRect = morph.source.rect
+        let sourceRect = self.openRect
         let animator = UIViewPropertyAnimator(duration: RelayAppMorph.duration * RelayAppMorph.slowFactor, timingParameters: RelayAppMorph.timing())
         animator.addAnimations {
             self.placeContainerFull(bounds: bounds)
             self.morphDim?.alpha = 1.0
-            if let glass = self.morphGlass {
-                glass.frame = bounds
-                glass.updateGlass(size: bounds.size, cornerRadius: radius, isDark: self.isDark)
-            }
+            self.placeGlassFull(bounds: bounds)
             self.morphSourceView?.frame = RelayAppView.fullWidthRect(for: sourceRect, bounds: bounds)
             if ready {
                 UIView.animateKeyframes(withDuration: 0.0, delay: 0.0, options: []) {
@@ -350,24 +400,78 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         animator.startAnimation()
     }
 
+    /// Closed on its way out of the tile (`close`): from wherever it is, everything goes back onto the tile, the
+    /// tile's picture over the app again, then the hand-over. The tile is still hidden and the tab still under the
+    /// app. Not the open's animator reversed: the app's fade-in at its first load is not part of it, and a card
+    /// that landed showing the app instead of the widget was the result.
+    private func runBackIntoTile() {
+        guard let morph = self.morph, let opening = self.morphAnimator else {
+            return
+        }
+        let fraction = opening.fractionComplete
+        // Stops where it is, without its completion.
+        opening.stopAnimation(true)
+        for view in [self.contentContainer, self.morphSourceView].compactMap({ $0 }) {
+            let opacity = CGFloat((view.layer.presentation() ?? view.layer).opacity)
+            view.layer.removeAnimation(forKey: "opacity")
+            view.alpha = opacity
+        }
+        self.morphState = .closing
+        self.revealOnLoad = false
+        morph.mark("close_start")
+        let bounds = self.bounds
+        let rect = self.openRect
+        let radius = morph.source.cornerRadius
+        let animator = UIViewPropertyAnimator(duration: RelayAppMorph.duration * RelayAppMorph.slowFactor * Double(max(0.5, min(1.0, fraction))), timingParameters: RelayAppMorph.timing())
+        animator.addAnimations {
+            self.morphDim?.alpha = 0.0
+            self.placeLanding(RelayAppMorph.Source(rect: rect, content: nil, cornerRadius: radius, glass: self.morphGlass != nil), bounds: bounds)
+            if self.morphSourceView != nil {
+                self.contentContainer.alpha = 0.0
+                self.morphSourceView?.alpha = 1.0
+            }
+        }
+        animator.addCompletion { [weak self] _ in
+            guard let self else { return }
+            self.morphAnimator = nil
+            self.handOver()
+        }
+        self.morphAnimator = animator
+        animator.startAnimation()
+    }
+
+    /// The app is open: it covers the tab, so the tile shows again and the host may take the tab away.
     private func finishOpen() {
         self.morphAnimator = nil
         self.morphState = .open
-        self.removeMorphLayers()
-        if !self.revealOnLoad {
+        if self.revealOnLoad {
+            // The app has not drawn yet: the tile's picture (and the glass behind it) stays on the app's background
+            // until it has (`revealApp`), instead of an empty screen. A load that never ends does not keep it.
+            self.morphDim?.removeFromSuperview()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) { [weak self] in
+                guard let self, self.revealOnLoad, self.morphState == .open else { return }
+                self.revealApp()
+            }
+        } else {
+            self.removeMorphLayers()
             self.contentContainer.alpha = 1.0
         }
         self.contentContainer.mask = nil
         self.placeContainerFull(bounds: self.bounds)
+        self.releaseSafeArea()
         self.backgroundColor = self.theme.background
+        self.morph?.setTileHidden(false)
+        self.host?.relayAppViewHideUnderlay(self)
         self.morph?.mark("open_done")
         if let morph = self.morph {
             RelayAppMorph.lastMarks = morph.marks
         }
+        #if DEBUG
+        RelayMorphProbe.end("open", after: 2)
+        #endif
     }
 
     private func removeMorphLayers() {
-        self.morph?.backdrop?.removeFromSuperview()
         self.morphDim?.removeFromSuperview()
         self.morphGlass?.removeFromSuperview()
         self.morphGlass = nil
@@ -375,23 +479,81 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         self.morphSourceView = nil
     }
 
+    /// The app drew for the first time after its morph started without it: it fades in over the tile's picture.
+    /// When the morph is over by then, the picture and the glass were kept only for this and go with the fade.
+    private func revealApp() {
+        self.revealOnLoad = false
+        let picture = self.morphSourceView
+        let glass = self.morphGlass
+        UIView.animate(withDuration: 0.2 * RelayAppMorph.slowFactor, animations: {
+            self.contentContainer.alpha = 1.0
+            picture?.alpha = 0.0
+        }, completion: { [weak self] _ in
+            // Still the layers of that open (not of a way back that started meanwhile).
+            guard let self, self.morphState == .open, self.morphSourceView === picture, self.morphGlass === glass else { return }
+            self.removeMorphLayers()
+        })
+    }
+
+    /// Keeps the page's safe area at what the web view has at full size, for as long as the app is scaled: UIKit
+    /// gives a view under a transformed ancestor none, and the page would lay itself out again (`RelayAppWebView`).
+    /// `atRest`: the web view is at full size now, so its own insets are the ones; else (the first frame of the
+    /// open, already scaled) they are worked out from the window's and where this view is in it.
+    private func holdSafeArea(atRest: Bool) {
+        guard let webView = self.page.webView as? RelayAppWebView, let window = self.window else {
+            return
+        }
+        if atRest {
+            webView.heldSafeAreaInsets = webView.safeAreaInsets
+        } else {
+            let frame = self.convert(self.bounds, to: nil)
+            let safe = window.safeAreaInsets
+            webView.heldSafeAreaInsets = UIEdgeInsets(
+                top: max(0.0, safe.top - frame.minY),
+                left: max(0.0, safe.left - frame.minX),
+                bottom: max(0.0, frame.maxY - (window.bounds.height - safe.bottom)),
+                right: max(0.0, frame.maxX - (window.bounds.width - safe.right))
+            )
+        }
+    }
+
+    private func releaseSafeArea() {
+        (self.page.webView as? RelayAppWebView)?.heldSafeAreaInsets = nil
+    }
+
+    /// The tile now, with its rect in this view's coordinates. The host has the tab under this view (and laid out
+    /// for the host's layout as it is now), so the rect is where the tile will be when the app is gone.
+    private func landingTarget(_ morph: RelayAppMorph) -> RelayAppMorph.Source? {
+        guard self.window != nil, var target = morph.target() else {
+            return nil
+        }
+        target.rect = self.convert(target.rect, from: nil)
+        return target
+    }
+
     /// The way back into the tile (its rect now), or a scale-down toward the centre when the tile is gone. Paused for
-    /// the edge pan, which scrubs it.
+    /// the edge pan, which scrubs it. Nil when the host cannot put the tab under the app: the screen then goes with
+    /// the host's own transition.
     private func makeCloseAnimator() -> UIViewPropertyAnimator? {
-        guard let morph = self.morph, self.morphState == .open, self.isAttached else {
+        guard let morph = self.morph, self.morphState == .open, self.isAttached, self.window != nil, let host = self.host, host.relayAppViewShowUnderlay(self) else {
             return nil
         }
         self.morphState = .closing
         morph.mark("close_start")
+        // An app that never drew still has the open's picture over it (`finishOpen`).
+        self.revealOnLoad = false
+        self.removeMorphLayers()
+        self.holdSafeArea(atRest: true)
         let bounds = self.bounds
-        let target = morph.target()
+        let target = self.landingTarget(morph)
+        self.closeTarget = target
         self.backgroundColor = .clear
-        self.addMorphBackdrop(bounds: bounds, dim: 1.0)
+        self.addMorphDim(bounds: bounds, alpha: 1.0)
         self.placeContainerFull(bounds: bounds)
         self.contentContainer.mask = self.morphMask
         self.contentContainer.alpha = 1.0
         if let target, target.glass {
-            let glass = self.makeGlass(frame: bounds, cornerRadius: self.screenCornerRadius)
+            let glass = self.makeGlass(frame: bounds, cornerRadius: max(0.0, self.validLayout?.topCornerRadius ?? 0.0))
             self.insertSubview(glass, belowSubview: self.contentContainer)
             self.morphGlass = glass
         }
@@ -402,18 +564,23 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
             self.addSubview(content)
             self.morphSourceView = content
         }
+        if target != nil {
+            // From here to the hand-over the tile's only picture is the one that flies.
+            morph.setTileHidden(true)
+        }
+        #if DEBUG
+        self.recordGeometry("close", rect: target?.rect)
+        RelayMorphProbe.start("close", morph: morph, sample: { [weak self] in
+            return self?.probeSample() ?? RelayMorphProbe.Sample(phase: "gone", flying: false)
+        })
+        #endif
         // The host's whole view (an agent's bar on it too), as the screen's view did.
         (self.superview ?? self).endEditing(true)
         let animator = UIViewPropertyAnimator(duration: RelayAppMorph.duration * RelayAppMorph.slowFactor, timingParameters: RelayAppMorph.timing())
         animator.addAnimations {
             self.morphDim?.alpha = 0.0
             if let target {
-                self.placeContainer(in: target.rect, cornerRadius: target.cornerRadius, bounds: bounds)
-                if let glass = self.morphGlass {
-                    glass.frame = target.rect
-                    glass.updateGlass(size: target.rect.size, cornerRadius: target.cornerRadius, isDark: self.isDark)
-                }
-                self.morphSourceView?.frame = target.rect
+                self.placeLanding(target, bounds: bounds)
                 UIView.animateKeyframes(withDuration: 0.0, delay: 0.0, options: []) {
                     UIView.addKeyframe(withRelativeStartTime: 0.65, relativeDuration: 0.35) {
                         self.contentContainer.alpha = 0.0
@@ -423,7 +590,8 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
             } else {
                 let scale: CGFloat = 0.85
                 self.contentContainer.transform = CGAffineTransform(scaleX: scale, y: scale)
-                self.morphMask.layer.cornerRadius = max(self.screenCornerRadius, 24.0) / scale
+                let radius = max(self.validLayout?.topCornerRadius ?? 0.0, 24.0) / scale
+                self.morphMask.update(size: bounds.size, topRadius: radius, bottomRadius: radius)
                 UIView.animateKeyframes(withDuration: 0.0, delay: 0.0, options: []) {
                     UIView.addKeyframe(withRelativeStartTime: 0.3, relativeDuration: 0.7) {
                         self.contentContainer.alpha = 0.0
@@ -434,14 +602,9 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         animator.addCompletion { [weak self] position in
             guard let self else { return }
             self.morphAnimator = nil
+            self.closeTarget = nil
             if position == .end {
-                self.morph?.mark("close_done")
-                if let morph = self.morph {
-                    RelayAppMorph.lastMarks = morph.marks
-                }
-                DispatchQueue.main.asyncAfter(deadline: .now() + RelayAppMorph.closeLinger * RelayAppMorph.slowFactor) {
-                    self.finishClose(animated: false)
-                }
+                self.handOver()
             } else {
                 // The edge pan went back: the app stays.
                 self.morphState = .open
@@ -449,12 +612,141 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
                 self.contentContainer.mask = nil
                 self.contentContainer.alpha = 1.0
                 self.placeContainerFull(bounds: self.bounds)
+                self.releaseSafeArea()
                 self.backgroundColor = self.theme.background
+                self.morph?.setTileHidden(false)
+                self.host?.relayAppViewHideUnderlay(self)
+                #if DEBUG
+                RelayMorphProbe.end("close", after: 2)
+                #endif
             }
         }
         self.morphAnimator = animator
         return animator
     }
+
+    /// The app, its glass and the tile's picture on the tile's rect (the end of the way back).
+    private func placeLanding(_ target: RelayAppMorph.Source, bounds: CGRect) {
+        self.placeContainer(in: target.rect, cornerRadius: target.cornerRadius, bounds: bounds)
+        if let glass = self.morphGlass {
+            glass.frame = target.rect
+            glass.updateGlass(size: target.rect.size, cornerRadius: target.cornerRadius, isDark: self.isDark)
+        }
+        self.morphSourceView?.frame = target.rect
+    }
+
+    /// The host's layout changed on the way back (a rotation, the keyboard going away under a minimized browser):
+    /// the tab under the app was laid out again, so the tile is somewhere else and the way back turns to it.
+    private func retargetClose() {
+        guard let morph = self.morph, let animator = self.morphAnimator, let previous = self.closeTarget, let target = self.landingTarget(morph), target.rect != previous.rect else {
+            return
+        }
+        self.closeTarget = target
+        let bounds = self.bounds
+        animator.addAnimations {
+            self.placeLanding(target, bounds: bounds)
+        }
+        #if DEBUG
+        self.recordGeometry("close", rect: target.rect)
+        #endif
+    }
+
+    /// The end of the way back. The real tile shows again, and the picture and the screen go, in this one turn of
+    /// the run loop: no frame has two tiles or none. The tab is under the app already, so the dismissal (not
+    /// animated) moves nothing.
+    private func handOver() {
+        #if DEBUG
+        self.recordGeometry("landed", rect: self.morphGlass?.frame ?? self.morphSourceView?.frame)
+        #endif
+        self.morphState = .closed
+        if let morph = self.morph {
+            morph.mark("close_done")
+            RelayAppMorph.lastMarks = morph.marks
+        }
+        self.removeMorphLayers()
+        self.contentContainer.alpha = 0.0
+        self.finishClose(animated: false)
+    }
+
+    /// The view left the window in the middle of a morph (the navigation dropped the screen, or covered it): nothing
+    /// flies any more. The tile shows again at once, and the app is simply open if the screen comes back.
+    private func abandonMorph() {
+        switch self.morphState {
+        case .waiting, .opening, .closing:
+            break
+        case .none, .pending, .open, .closed:
+            return
+        }
+        let animator = self.morphAnimator
+        self.morphAnimator = nil
+        self.morphState = .open
+        self.closeTarget = nil
+        self.revealOnLoad = false
+        animator?.stopAnimation(true)
+        self.removeMorphLayers()
+        self.contentContainer.mask = nil
+        self.contentContainer.alpha = 1.0
+        if let layout = self.validLayout {
+            self.placeContainerFull(bounds: CGRect(origin: .zero, size: layout.size))
+        }
+        self.releaseSafeArea()
+        self.backgroundColor = self.theme.background
+        self.morph?.setTileHidden(false)
+        self.host?.relayAppViewHideUnderlay(self)
+        #if DEBUG
+        RelayMorphProbe.end("open", after: 30)
+        RelayMorphProbe.end("close", after: 90)
+        #endif
+    }
+
+    #if DEBUG
+    /// Where the morph put things, in the window's coordinates (`RelayAppMorph.lastGeometry`): `rect` is the rect
+    /// it used (the tile's at the tap, the landing rect, the glass at the landing), `tile` the tile's rect from the
+    /// grid's layout, `grid` the grid view and `appView` this view.
+    private func recordGeometry(_ phase: String, rect: CGRect?) {
+        func list(_ rect: CGRect) -> [Double] {
+            return [rect.minX, rect.minY, rect.width, rect.height].map { (Double($0) * 100.0).rounded() / 100.0 }
+        }
+        var out: [String: Any] = [:]
+        if let window = self.window {
+            out["window"] = list(window.bounds)
+            out["appView"] = list(self.convert(self.bounds, to: nil))
+            if let rect {
+                out["rect"] = list(self.convert(rect, to: nil))
+            }
+        }
+        let tile = self.morph?.debugTile?() ?? [:]
+        for key in ["rect": "tile", "grid": "grid", "hidden": "tileHidden", "onScreen": "tileOnScreen", "inWindow": "tileInWindow"] {
+            if let value = tile[key.key] {
+                out[key.value] = value
+            }
+        }
+        if let layout = self.validLayout {
+            out["corners"] = [Double(layout.topCornerRadius), Double(layout.bottomCornerRadius)]
+        }
+        RelayAppMorph.lastGeometry[phase] = out
+    }
+
+    /// What the hand-over probe samples on a display frame.
+    private func probeSample() -> RelayMorphProbe.Sample {
+        guard self.window != nil else {
+            return RelayMorphProbe.Sample(phase: "gone", flying: false)
+        }
+        func opacity(_ view: UIView?) -> Float {
+            guard let view, !view.isHidden else { return 0.0 }
+            return (view.layer.presentation() ?? view.layer).opacity
+        }
+        switch self.morphState {
+        case .open:
+            return RelayMorphProbe.Sample(phase: "open", flying: true)
+        case .waiting, .opening, .closing:
+            let flying = opacity(self.morphSourceView) > 0.01 || opacity(self.contentContainer) > 0.01 || self.morphGlass != nil
+            return RelayMorphProbe.Sample(phase: "\(self.morphState)", flying: flying)
+        case .none, .pending, .closed:
+            return RelayMorphProbe.Sample(phase: "\(self.morphState)", flying: false)
+        }
+    }
+    #endif
 
     @objc private func edgePan(_ recognizer: UIScreenEdgePanGestureRecognizer) {
         let width = max(1.0, self.bounds.width)
@@ -463,6 +755,9 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         case .began:
             if let animator = self.makeCloseAnimator() {
                 animator.pauseAnimation()
+            } else if self.morphState == .open {
+                // No tab to go back into (the host could not put it under the app): the host's own transition.
+                self.finishClose(animated: true)
             }
         case .changed:
             self.morphAnimator?.fractionComplete = max(0.0, min(1.0, x / width))
@@ -581,23 +876,42 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
     /// Closes the screen: the morph back into its tile when it came from one, else the host's own transition.
     public func close() {
         if self.morph != nil {
-            if self.morphState == .open, let animator = self.makeCloseAnimator() {
-                animator.startAnimation()
+            switch self.morphState {
+            case .open:
+                if let animator = self.makeCloseAnimator() {
+                    animator.startAnimation()
+                    return
+                }
+            case .opening:
+                if self.morphAnimator != nil {
+                    self.runBackIntoTile()
+                    return
+                }
+            case .waiting:
+                // Not moving yet: the tile's picture sits on the tile.
+                self.handOver()
                 return
-            }
-            if self.morphState == .closing {
+            case .closing, .closed:
                 return
+            case .none, .pending:
+                break
             }
         }
         self.finishClose(animated: true)
     }
 
     private func finishClose(animated: Bool) {
+        // Whatever the morph was doing (a close in the middle of the way out), the tile shows again.
+        self.morph?.setTileHidden(false)
         if !self.closeNotified {
             self.closeNotified = true
             self.manager.screenClosed(self.appId)
         }
         self.host?.relayAppViewDismiss(self, animated: animated)
+        #if DEBUG
+        RelayMorphProbe.end("open", after: 30)
+        RelayMorphProbe.end("close", after: 90)
+        #endif
     }
 
     // MARK: AgentPageHost (Relay's screen answers with its own view as the container; the Lab uses this one)

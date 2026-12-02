@@ -2,7 +2,8 @@ import UIKit
 import RelayAppsCore
 
 /// A bot app full screen: RelayAppsCore's app view (the same one Relay's `RelayAppScreen` shows), presented over the
-/// Apps screen. With a morph it is presented without a transition and morphs out of its tile and back.
+/// Apps screen. With a morph it is presented without a transition and morphs out of its tile and back, over the Apps
+/// screen itself (an over-full-screen presentation keeps it in the window).
 final class LabAppViewController: UIViewController, RelayAppViewHost {
     let appView: RelayAppView
 
@@ -41,7 +42,8 @@ final class LabAppViewController: UIViewController, RelayAppViewHost {
         let bounds = self.view.bounds
         self.appView.frame = bounds
         let safe = self.view.safeAreaInsets
-        self.appView.update(layout: RelayAppsHostLayout(size: bounds.size, safeInsets: safe, top: safe.top, bottom: safe.bottom, screenCornerRadius: LabScreen.cornerRadius(self.view)), setFrame: { $0.frame = $1 })
+        let cornerRadius = LabScreen.cornerRadius(self.view)
+        self.appView.update(layout: RelayAppsHostLayout(size: bounds.size, safeInsets: safe, top: safe.top, bottom: safe.bottom, topCornerRadius: cornerRadius, bottomCornerRadius: cornerRadius), setFrame: { $0.frame = $1 })
     }
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
@@ -52,6 +54,14 @@ final class LabAppViewController: UIViewController, RelayAppViewHost {
 
     func relayAppViewDismiss(_ appView: RelayAppView, animated: Bool) {
         self.presentingViewController?.dismiss(animated: animated)
+    }
+
+    /// The screen is presented over full screen: what it covers stays in the window under it, live.
+    func relayAppViewShowUnderlay(_ appView: RelayAppView) -> Bool {
+        return self.modalPresentationStyle == .overFullScreen && self.presentingViewController != nil
+    }
+
+    func relayAppViewHideUnderlay(_ appView: RelayAppView) {
     }
 
     func relayAppsAskBot(_ app: RelayAppSummary) {

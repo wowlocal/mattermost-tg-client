@@ -76,7 +76,7 @@ extension MattermostSync {
     /// (the browser's page, the pages before it, the bot app they used), as the JSON object Relay attaches to a post
     /// the person sends in a DM with a bot (`props.relay_context`). Called with the account and the DM's channel id
     /// while the post is built (on the Postbox queue, so it must not touch UIKit); nil attaches nothing (nothing
-    /// changed since the last post that carried it in that chat). Set by the app (TelegramUI's coordinator).
+    /// changed since the last post that carried it in that chat). Set by the app (RelayAgentSessionRelay's coordinator).
     public static var relayContextProvider: ((_ accountId: AccountRecordId, _ channelId: String) -> Data?)? {
         get { return self.relayContextProviderBox.with { $0 } }
         set { self.relayContextProviderBox.with { $0 = newValue } }

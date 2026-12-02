@@ -3,7 +3,7 @@ import UIKit
 import WebKit
 import RelayAgentBrowser
 
-/// What the app glue gives the native helpers (set by TelegramUI's `RelayAgentBrowserCoordinator`).
+/// What the app glue gives the native helpers (set by RelayAgentSession's `AgentBrowserSession`).
 public struct RelayAppNativeEnvironment {
     /// The website data store Relay's browser uses for a page at this URL (`RelayBrowserWebsiteData`).
     public var dataStore: @MainActor (URL) -> WKWebsiteDataStore

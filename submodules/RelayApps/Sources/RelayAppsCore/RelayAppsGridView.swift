@@ -26,7 +26,10 @@ public final class RelayAppsGridView: UIView {
     private var ageTimer: Foundation.Timer?
     private var validLayout: RelayAppsHostLayout?
     private var lastWindowOffset: CGFloat = .nan
+    private var lastGridWidth: CGFloat?
     private var prewarmed: (appId: String, path: String?, view: RelayAppView, at: Date)?
+    /// The tile whose picture a morph flies: its glass and widget (or its icon) are hidden in the grid meanwhile.
+    private var morphHiddenItem: RelayAppsGridItem?
     /// What sits behind widgets (the benchmark switches it).
     var glass: RelayTileGlass = .liquid
     /// The benchmark's grid while it runs (the real one comes back after).
@@ -138,6 +141,23 @@ public final class RelayAppsGridView: UIView {
         self.ageTimer = nil
     }
 
+    /// The widgets' pages do not travel with this view out of the window and back (`RelayWidgetHost`): the tiles show
+    /// their snapshots meanwhile, under a morph too, and the pages come back when the tab is the screen again.
+    public override func willMove(toWindow newWindow: UIWindow?) {
+        super.willMove(toWindow: newWindow)
+        if newWindow == nil, self.window != nil {
+            self.manager.widgets.tabWillLeaveWindow()
+        }
+    }
+
+    public override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if self.window != nil {
+            // After `willAppear`, when the host announced the appearance before the view was in the window.
+            self.manager.widgets.bringPagesBack()
+        }
+    }
+
     public func scrollToTop() {
         self.collectionView.setContentOffset(CGPoint(x: 0.0, y: -self.collectionView.adjustedContentInset.top), animated: true)
     }
@@ -209,7 +229,16 @@ public final class RelayAppsGridView: UIView {
         let collectionView = self.collectionView
         setFrame(collectionView, bounds)
         let bottom = layout.bottom
-        self.gridLayout.sideInset = RelayAppsGridMetrics.gutter + max(layout.safeInsets.left, layout.safeInsets.right)
+        let sideInset = RelayAppsGridMetrics.gutter + max(layout.safeInsets.left, layout.safeInsets.right)
+        self.gridLayout.sideInset = sideInset
+        // The tiles' sizes follow the grid's width, and a cell is configured with its tile's size: on a new width
+        // (a rotation) the cells are made again, or the tiles keep their old size until something else reloads them.
+        let gridWidth = layout.size.width - sideInset * 2.0
+        if let previous = self.lastGridWidth, previous != gridWidth {
+            self.gridLayout.invalidateLayout()
+            collectionView.reloadData()
+        }
+        self.lastGridWidth = gridWidth
         // The insets are set by hand (`contentInsetAdjustmentBehavior = .never`), so a grid resting at the top
         // follows a new top inset; otherwise its first row starts under the navigation bar.
         let oldTop = collectionView.contentInset.top
@@ -298,67 +327,115 @@ public final class RelayAppsGridView: UIView {
         return self.items.firstIndex(of: item)
     }
 
-    /// The tile's rect in this view (which fills the window), or nil when it is not on screen.
-    private func tileSource(for item: RelayAppsGridItem) -> RelayAppMorph.Source? {
-        let collectionView = self.collectionView
-        guard let index = self.indexOf(item), let slot = self.gridLayout.frame(at: index) else {
+    /// Which picture of a tile the morph flies.
+    private enum MorphPicture {
+        /// At the tap: what the person sees now (a snapshot view of the live tile).
+        case current
+        /// On the way back: the picture the tile itself shows when the morph lands on it.
+        case landing
+    }
+
+    /// The part of a tile that the morph flies: a widget's glass tile, an app's icon. Nil when its cell is not loaded.
+    private func morphView(for item: RelayAppsGridItem) -> UIView? {
+        guard let index = self.indexOf(item) else {
             return nil
         }
-        let rect: CGRect
+        let cell = self.collectionView.cellForItem(at: IndexPath(item: index, section: 0))
+        if let cell = cell as? RelayWidgetCell {
+            return cell.tile
+        }
+        return (cell as? RelayAppCell)?.iconView
+    }
+
+    /// On screen: below the navigation bar and above the tab bar (`rect` in this view's coordinates).
+    private func isOnScreen(_ rect: CGRect) -> Bool {
+        guard let layout = self.validLayout else {
+            return true
+        }
+        return rect.maxY >= layout.top + 10.0 && rect.minY <= layout.size.height - layout.bottom - 10.0
+    }
+
+    /// The tile for the morph: its rect in the window's coordinates, measured from the live tile now, and its
+    /// picture. Nil when this view is not in a window (the Apps tab is not what is under the app) or the tile is not
+    /// on screen.
+    private func tileSource(for item: RelayAppsGridItem, picture: MorphPicture) -> RelayAppMorph.Source? {
+        guard self.window != nil else {
+            return nil
+        }
+        // The host may have laid the tab out a moment ago (it comes back under the app for the way back).
+        self.collectionView.layoutIfNeeded()
+        guard let view = self.morphView(for: item), let superview = view.superview, self.isOnScreen(view.convert(view.bounds, to: self)) else {
+            return nil
+        }
+        // As it is drawn: a tile still springing back from its highlight is a little smaller than its frame.
+        let transform = (view.layer.presentation() ?? view.layer).affineTransform()
+        let scale = max(0.5, min(1.0, (transform.a * transform.a + transform.c * transform.c).squareRoot()))
+        let center = superview.convert(view.center, to: nil)
+        let drawn = CGSize(width: view.bounds.width * scale, height: view.bounds.height * scale)
+        let rect = CGRect(x: center.x - drawn.width / 2.0, y: center.y - drawn.height / 2.0, width: drawn.width, height: drawn.height)
         var content: UIView?
         var radius: CGFloat = 14.0
         var glass = false
-        if case let .widget(app, widget, size) = item, let frame = self.gridLayout.glassFrame(at: index, size: size) {
-            rect = collectionView.convert(frame, to: self)
+        if case let .widget(app, widget, size) = item {
             radius = RelayAppsGridMetrics.cornerRadius(size)
             glass = true
-            if let image = self.manager.widgets.snapshot(RelayWidgetHost.Key(app: app, widget: widget, size: size)) {
-                let view = UIImageView(image: image)
-                view.contentMode = .topLeft
-                view.clipsToBounds = true
-                view.layer.cornerRadius = radius
-                view.layer.cornerCurve = .continuous
-                content = view
+            let key = RelayWidgetHost.Key(app: app, widget: widget, size: size)
+            switch picture {
+            case .current:
+                content = view.snapshotView(afterScreenUpdates: false) ?? self.manager.widgets.snapshot(key).map { RelayAppsGridView.pictureView($0, radius: radius) }
+            case .landing:
+                content = self.manager.widgets.landingPicture(key).map { RelayAppsGridView.pictureView($0, radius: radius) }
             }
-        } else {
-            let icon = RelayAppsGridMetrics.iconSize
-            rect = collectionView.convert(CGRect(x: slot.midX - icon / 2.0, y: slot.minY, width: icon, height: icon), to: self)
-            if let cell = collectionView.cellForItem(at: IndexPath(item: index, section: 0)) as? RelayAppCell {
-                let view = UIImageView(image: cell.iconImage())
-                view.clipsToBounds = true
-                view.layer.cornerRadius = radius
-                view.layer.cornerCurve = .continuous
-                content = view
+        } else if let cell = superview.superview as? RelayAppCell {
+            switch picture {
+            case .current:
+                content = view.snapshotView(afterScreenUpdates: false) ?? RelayAppsGridView.pictureView(cell.iconImage(), radius: radius)
+            case .landing:
+                content = RelayAppsGridView.pictureView(cell.iconImage(), radius: radius)
             }
         }
-        // On screen: below the navigation bar and above the tab bar.
-        if let layout = self.validLayout {
-            let top = layout.top
-            let bottom = layout.size.height - layout.bottom
-            if rect.maxY < top + 10.0 || rect.minY > bottom - 10.0 {
-                return nil
-            }
-        }
-        return RelayAppMorph.Source(rect: rect, content: content, cornerRadius: radius, glass: glass)
+        return RelayAppMorph.Source(rect: rect, content: content, cornerRadius: radius * scale, glass: glass)
     }
 
-    /// Opens the app from a tile with the morph: the tile's picture (a snapshot view of the live tile), the tab's
-    /// last frame behind, and the tile's current rect for the way back.
+    /// An image as the morph's picture of a tile: it fills the view (the morph resizes it).
+    private static func pictureView(_ image: UIImage, radius: CGFloat) -> UIView {
+        let view = UIImageView(image: image)
+        view.contentMode = .scaleToFill
+        view.clipsToBounds = true
+        view.layer.cornerRadius = radius
+        view.layer.cornerCurve = .continuous
+        return view
+    }
+
+    /// Hides `item`'s tile while a morph flies its picture, or shows it again. One tile at a time: a new morph's
+    /// tile takes the place of one that was never shown again.
+    private func setMorphHidden(_ item: RelayAppsGridItem, _ hidden: Bool) {
+        let previous = self.morphHiddenItem
+        if hidden {
+            self.morphHiddenItem = item
+        } else if previous == item {
+            self.morphHiddenItem = nil
+        } else {
+            return
+        }
+        for changed in [previous, item].compactMap({ $0 }) {
+            if let index = self.indexOf(changed), let cell = self.collectionView.cellForItem(at: IndexPath(item: index, section: 0)) {
+                self.applyMorphHidden(cell, changed)
+            }
+        }
+    }
+
+    private func applyMorphHidden(_ cell: UICollectionViewCell, _ item: RelayAppsGridItem) {
+        let hidden = item == self.morphHiddenItem
+        (cell as? RelayWidgetCell)?.setMorphHidden(hidden)
+        (cell as? RelayAppCell)?.setMorphHidden(hidden)
+    }
+
+    /// Opens the app from a tile with the morph: the tile's picture flies out of the tile's rect over the live tab
+    /// (the app view asks its host to keep the tab under it) while the tile itself is hidden.
     private func open(_ item: RelayAppsGridItem, path: String?) {
         guard let appId = item.appId, self.manager.app(appId) != nil, let host = self.host else { return }
-        var source: RelayAppMorph.Source?
-        var backdrop: UIView?
-        if let index = self.indexOf(item), let window = self.window {
-            source = self.tileSource(for: item)
-            let cell = self.collectionView.cellForItem(at: IndexPath(item: index, section: 0))
-            if let widgetCell = cell as? RelayWidgetCell, let live = widgetCell.tile.snapshotView(afterScreenUpdates: false) {
-                // What the person sees now, not the last written snapshot.
-                source?.content = live
-            } else if let appCell = cell as? RelayAppCell, let icon = appCell.iconView.snapshotView(afterScreenUpdates: false) {
-                source?.content = icon
-            }
-            backdrop = window.snapshotView(afterScreenUpdates: false)
-        }
+        let source = self.tileSource(for: item, picture: .current)
         let appView: RelayAppView
         if let prewarmed = self.prewarmed, prewarmed.appId == appId, prewarmed.path == path, Date().timeIntervalSince(prewarmed.at) < 3.0 {
             appView = prewarmed.view
@@ -367,9 +444,17 @@ public final class RelayAppsGridView: UIView {
         }
         self.prewarmed = nil
         if let source {
-            appView.morph = RelayAppMorph(source: source, backdrop: backdrop, target: { [weak self] in
-                return self?.tileSource(for: item)
+            let morph = RelayAppMorph(source: source, target: { [weak self] in
+                return self?.tileSource(for: item, picture: .landing)
+            }, setTileHidden: { [weak self] hidden in
+                self?.setMorphHidden(item, hidden)
             })
+            #if DEBUG
+            morph.debugTile = { [weak self] in
+                return self?.debugMorphTile(item) ?? [:]
+            }
+            #endif
+            appView.morph = morph
             host.relayAppsPresent(appView, animated: false)
         } else {
             host.relayAppsPresent(appView, animated: true)
@@ -472,6 +557,7 @@ public final class RelayAppsGridView: UIView {
 
     private func configure(_ cell: UICollectionViewCell, _ item: RelayAppsGridItem, display: Bool) {
         let theme = self.theme
+        self.applyMorphHidden(cell, item)
         switch item {
         case .browser:
             (cell as? RelayAppCell)?.configureBrowser(theme: theme)
@@ -532,7 +618,19 @@ public final class RelayAppsGridView: UIView {
         return self.collectionView
     }
 
-    /// The tiles with their frames in this view (for AXe taps and swipes).
+    /// The layout's frame of the part of a tile the morph flies (a widget's glass, an app's icon), in the collection
+    /// view's content coordinates.
+    private func debugMorphFrame(_ index: Int, _ item: RelayAppsGridItem) -> CGRect {
+        let slot = self.gridLayout.frame(at: index) ?? .zero
+        if case let .widget(_, _, size) = item, let glass = self.gridLayout.glassFrame(at: index, size: size) {
+            return glass
+        }
+        let icon = RelayAppsGridMetrics.iconSize
+        return CGRect(x: slot.minX + floor((slot.width - icon) / 2.0), y: slot.minY, width: icon, height: icon)
+    }
+
+    /// The tiles with their frames in the window's coordinates (for AXe taps and swipes): a widget's glass, an
+    /// icon's whole slot.
     public func debugTiles() -> [[String: Any]] {
         let collectionView = self.collectionView
         return self.items.enumerated().map { index, item -> [String: Any] in
@@ -541,10 +639,30 @@ public final class RelayAppsGridView: UIView {
             if case let .widget(_, _, size) = item, let glass = self.gridLayout.glassFrame(at: index, size: size) {
                 frame = glass
             }
-            let rect = collectionView.convert(frame, to: self)
+            let rect = collectionView.convert(frame, to: self.window == nil ? self : nil)
             out["frame"] = [Int(rect.minX), Int(rect.minY), Int(rect.width), Int(rect.height)]
             return out
         }
+    }
+
+    /// The tile of a morph, for its geometry dump and its hand-over probe: whether the grid is in the window, the
+    /// tile is on screen and hidden for the morph, and (in the window's coordinates) the tile's rect from the
+    /// layout (computed apart from the tile view the morph measures) and this view's frame.
+    func debugMorphTile(_ item: RelayAppsGridItem) -> [String: Any] {
+        func list(_ rect: CGRect) -> [Double] {
+            return [rect.minX, rect.minY, rect.width, rect.height].map { (Double($0) * 100.0).rounded() / 100.0 }
+        }
+        var out: [String: Any] = ["inWindow": self.window != nil, "hidden": self.morphHiddenItem == item, "onScreen": false]
+        guard let index = self.indexOf(item) else {
+            return out
+        }
+        let frame = self.debugMorphFrame(index, item)
+        out["onScreen"] = self.isOnScreen(self.collectionView.convert(frame, to: self))
+        if self.window != nil {
+            out["rect"] = list(self.collectionView.convert(frame, to: nil))
+            out["grid"] = list(self.convert(self.bounds, to: nil))
+        }
+        return out
     }
 
     /// Scrolls the tile into the middle of the screen (the campaign taps tiles by their accessibility frame).

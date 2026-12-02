@@ -1,6 +1,8 @@
 import Foundation
 import MattermostKit
 import RelayAppsCore
+import RelayAgentBrowser
+import RelayAgentSession
 
 /// The plugin through the Lab's own Mattermost session: `/plugins/org.relaychat.browser/<path>` with the token, as
 /// Relay's `MattermostSync.agentBrowserRequest` sends it.
@@ -37,9 +39,13 @@ final class LabPluginTransport: RelayPluginTransport, @unchecked Sendable {
     }
 }
 
-/// A real session: the Lab's user (`me`), the plugin transport and the WebSocket. The plugin's `app_changed` events
-/// go to the manager, as Relay's coordinator does; a connect pulls. The Lab handles no browser commands (it never
-/// acks one), so it cannot claim a command meant for Relay.
+/// A real session: the Lab's user (`me`), the plugin transport and the WebSocket. The plugin's events go to the agent
+/// session through `hub` (bot apps' `app_changed`, the browser commands, `hello` on a fresh connection), as Relay's
+/// MattermostSync delivers them to its coordinator.
+///
+/// The plugin sends a command only to its target user's clients. The Lab passes commands on only when it is signed in
+/// as its own agent user (`LabConfig.agentUser`, @dave by default), so it never claims a command meant for Relay's user
+/// even if it is given that user's token.
 @MainActor
 final class LabMattermostSession {
     let serverURL: URL
@@ -49,6 +55,8 @@ final class LabMattermostSession {
     private(set) var socket: MattermostWebSocket?
     private(set) var state = "not connected"
     private(set) var events: [String] = []
+    /// Commands reach the agent (the user is the Lab's agent user).
+    private(set) var acceptsCommands = false
     private var tasks: [Task<Void, Never>] = []
     var onChange: (() -> Void)?
 
@@ -62,29 +70,37 @@ final class LabMattermostSession {
     func signIn() async throws -> User {
         let me = try await self.client.me()
         self.me = me
+        self.acceptsCommands = me.username.lowercased() == LabConfig.agentUser.lowercased()
         return me
     }
 
-    /// Connects the WebSocket and sends the plugin's app events to `manager`.
-    func connect(manager: RelayAppsManager) {
+    /// Connects the WebSocket and sends the plugin's events to `hub`.
+    func connect(hub: LabPluginEventHub) {
         let socket = self.client.makeWebSocket()
         self.socket = socket
-        self.tasks.append(Task { @MainActor [weak self, weak manager] in
+        self.tasks.append(Task { @MainActor [weak self, weak hub] in
             for await event in socket.events() {
                 guard event.event.hasPrefix("custom_org.relaychat.browser_") else { continue }
-                self?.note(event.event.replacingOccurrences(of: "custom_org.relaychat.browser_", with: ""))
-                if event.event == AgentEventNames.appChanged, let data = try? JSONEncoder().encode(event.data) {
-                    manager?.handleEvent(data: data)
+                let name = event.event.replacingOccurrences(of: "custom_org.relaychat.browser_", with: "")
+                guard let self else { return }
+                if event.event == AgentBrowserCommand.commandEvent, !self.acceptsCommands {
+                    self.note("\(name) ignored (@\(self.me?.username ?? "?") is not the Lab's agent user @\(LabConfig.agentUser))")
+                    continue
+                }
+                self.note(name)
+                if let data = try? JSONEncoder().encode(event.data) {
+                    hub?.post(AgentPluginEvent(name: event.event, data: data))
                 }
             }
         })
-        self.tasks.append(Task { @MainActor [weak self, weak manager] in
+        self.tasks.append(Task { @MainActor [weak self, weak hub] in
             for await state in socket.connectionStates() {
                 switch state {
                 case let .connected(info):
                     self?.state = info.resumed ? "connected (resumed)" : "connected"
                     if !info.resumed {
-                        manager?.pull(reason: "connected")
+                        // As Relay's sync forwards the server's `hello`: bot apps pull on every fresh connection.
+                        hub?.post(AgentPluginEvent(name: "hello", data: Data("{}".utf8)))
                     }
                 case .connecting:
                     self?.state = "connecting"

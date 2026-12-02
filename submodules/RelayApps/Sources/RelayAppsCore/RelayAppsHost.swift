@@ -122,11 +122,22 @@ public protocol RelayAppsGridHost: RelayAppsUIHost {
 /// An app screen's host (Relay: `RelayAppScreen`, a view controller whose view the app view fills).
 @MainActor
 public protocol RelayAppViewHost: RelayAppsUIHost {
-    /// The screen goes away (✕, Delete App, the agent's close). `animated` is false after the morph back.
+    /// The screen goes away (✕, Delete App, the agent's close). `animated` is false after the morph back: what the
+    /// app covered is under it already (`relayAppViewShowUnderlay`), so nothing may move.
     func relayAppViewDismiss(_ appView: RelayAppView, animated: Bool)
+    /// A morph starts (out of the tile, or back into it): what the app covers must be under the app view, live and
+    /// laid out as it will be once the app is gone, until `relayAppViewHideUnderlay` or the dismissal. The morph
+    /// draws no picture of the tab; it flies over the tab itself. Relay puts the controller below the screen back
+    /// under it (the navigation takes a covered controller's view out of the window); a host that presents the app
+    /// over its Apps screen has nothing to do. False when the host cannot: the screen then shows and goes without a
+    /// morph.
+    func relayAppViewShowUnderlay(_ appView: RelayAppView) -> Bool
+    /// The morph is over with the app open (it opened, or the way back was cancelled): the underlay may go.
+    func relayAppViewHideUnderlay(_ appView: RelayAppView)
 }
 
 /// The geometry the host gives a view of core, in the view's own coordinates (the view fills the host's view).
+/// Nothing in it says where the view is in the window: the morph measures that when it starts.
 public struct RelayAppsHostLayout: Equatable {
     public var size: CGSize
     public var safeInsets: UIEdgeInsets
@@ -135,15 +146,20 @@ public struct RelayAppsHostLayout: Equatable {
     public var top: CGFloat
     /// The height covered at the bottom (the tab bar and the home indicator).
     public var bottom: CGFloat
-    /// The display's corner radius (the morph's mask when full screen).
-    public var screenCornerRadius: CGFloat
+    /// The radius of the view's top corners at full size (the morph's mask): the display's when the view's top edge
+    /// is the display's.
+    public var topCornerRadius: CGFloat
+    /// The same for the bottom corners: 0 when something sits between the view and the display's bottom edge
+    /// (Relay: a minimized browser's bar).
+    public var bottomCornerRadius: CGFloat
 
-    public init(size: CGSize, safeInsets: UIEdgeInsets, top: CGFloat, bottom: CGFloat, screenCornerRadius: CGFloat) {
+    public init(size: CGSize, safeInsets: UIEdgeInsets, top: CGFloat, bottom: CGFloat, topCornerRadius: CGFloat, bottomCornerRadius: CGFloat) {
         self.size = size
         self.safeInsets = safeInsets
         self.top = top
         self.bottom = bottom
-        self.screenCornerRadius = screenCornerRadius
+        self.topCornerRadius = topCornerRadius
+        self.bottomCornerRadius = bottomCornerRadius
     }
 }
 

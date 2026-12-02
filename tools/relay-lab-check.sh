@@ -1,18 +1,21 @@
 #!/bin/bash
 # The Relay Lab's dual-build check: the shared packages are one source tree built twice, by SwiftPM/Xcode for the
-# Lab and by Bazel for Relay. Run it after changing anything under submodules/RelayApps, submodules/RelayAgentBrowser
-# or RelayLab.
+# Lab and by Bazel for Relay. Run it after changing anything under submodules/RelayApps, submodules/RelayAgentBrowser,
+# submodules/RelayAgentSession or RelayLab.
 #
 #   tools/relay-lab-check.sh            # 1-4 below (about a minute warm)
 #
 # 1. Telegram-free core: the core directories import only Apple frameworks and the shared packages (an allowlist), and
-#    no `#if canImport` guards anything but those (Telegram code goes in Relay's adapter, Sources/RelayApps).
-# 2. One directory per target: every Swift file under submodules/RelayApps/Sources is in exactly one target's
-#    directory, the BUILD globs are those directories, and the module settings match (-warnings-as-errors, Swift 5).
-# 3. `swift build` of RelayAgentBrowser and RelayAppsCore for the iOS simulator (Xcode's toolchain).
+#    no `#if canImport` guards anything but those (Telegram code goes in Relay's adapters: Sources/RelayApps,
+#    Sources/RelayAgentSessionRelay).
+# 2. One directory per target: every Swift file under submodules/RelayApps/Sources and
+#    submodules/RelayAgentSession/Sources is in exactly one target's directory, the BUILD globs are those directories,
+#    and the module settings match (-warnings-as-errors, Swift 5).
+# 3. `swift build` of RelayAgentBrowser, RelayAppsCore and RelayAgentSession for the iOS simulator (Xcode's toolchain).
 # 4. `xcodebuild` of the Lab (RelayLab/project.yml through xcodegen).
 # Not run here: Relay's Bazel build, which must pass too (it compiles the same files as //submodules/RelayApps:RelayAppsCore
-# and the adapter //submodules/RelayApps:RelayApps). From the integration checkout:
+# and //submodules/RelayAgentSession:RelayAgentSession, and the adapters //submodules/RelayApps:RelayApps and
+# //submodules/RelayAgentSession:RelayAgentSessionRelay). From the integration checkout:
 #   RELAY_CONTINUE_ON_ERROR=1 ./build-agent-browser-sim.sh     (or the Make.py build in CLAUDE.md)
 set -uo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -23,8 +26,8 @@ fail() { echo "FAIL $*"; failed=1; }
 pass() { echo "PASS $*"; }
 
 # 1. Imports.
-core_dirs=(submodules/RelayApps/Sources/RelayAppsCore submodules/RelayAgentBrowser/Sources RelayLab/Sources)
-allowed="Foundation UIKit AppKit WebKit CryptoKit CoreGraphics QuartzCore Security os Dispatch RelayAgentBrowser RelayAppsCore MattermostKit"
+core_dirs=(submodules/RelayApps/Sources/RelayAppsCore submodules/RelayAgentBrowser/Sources submodules/RelayAgentSession/Sources/RelayAgentSession RelayLab/Sources)
+allowed="Foundation UIKit AppKit WebKit CryptoKit CoreGraphics QuartzCore Security os Dispatch RelayAgentBrowser RelayAppsCore RelayAgentSession MattermostKit"
 bad=""
 for module in $(grep -rhoE '^[[:space:]]*(@[A-Za-z_]+[[:space:]]+)*import[[:space:]]+((class|struct|enum|protocol|func|var|let|typealias)[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*' --include='*.swift' "${core_dirs[@]}" | awk '{print $NF}' | sort -u); do
   [[ " $allowed " == *" $module "* ]] || bad="$bad $module"
@@ -41,7 +44,7 @@ for module in $(grep -rhoE 'canImport\([A-Za-z_][A-Za-z0-9_]*\)' --include='*.sw
   [[ " $allowed " == *" $module "* ]] || guarded="$guarded $module"
 done
 if [ -n "$guarded" ]; then
-  fail "#if canImport of a non-Apple module in core (Telegram code belongs in Sources/RelayApps):$guarded"
+  fail "#if canImport of a non-Apple module in core (Telegram code belongs in Sources/RelayApps or Sources/RelayAgentSessionRelay):$guarded"
 else
   pass "no #if canImport of a non-Apple module in core"
 fi
@@ -55,10 +58,23 @@ grep -q 'srcs = glob(\["Sources/RelayAppsCore/\*\*/\*.swift"\])' submodules/Rela
 grep -q 'path: "Sources/RelayAppsCore"' submodules/RelayApps/Package.swift && grep -q -- '-warnings-as-errors' submodules/RelayApps/Package.swift \
   && grep -q 'swiftLanguageVersions: \[.v5\]' submodules/RelayApps/Package.swift \
   && pass "Package.swift: RelayAppsCore at Sources/RelayAppsCore, -warnings-as-errors, Swift 5" || fail "submodules/RelayApps/Package.swift does not mirror the BUILD target"
+# The agent session: core (RelayAgentSession) and Relay's adapter (RelayAgentSessionRelay), the same way.
+stray=$(find submodules/RelayAgentSession/Sources -name '*.swift' -not -path 'submodules/RelayAgentSession/Sources/RelayAgentSession/*' -not -path 'submodules/RelayAgentSession/Sources/RelayAgentSessionRelay/*')
+[ -z "$stray" ] && pass "every RelayAgentSession source is in Sources/RelayAgentSession or Sources/RelayAgentSessionRelay" || fail "sources outside a target directory: $stray"
+grep -q 'srcs = glob(\["Sources/RelayAgentSession/\*\*/\*.swift"\])' submodules/RelayAgentSession/BUILD \
+  && grep -q 'srcs = glob(\["Sources/RelayAgentSessionRelay/\*\*/\*.swift"\])' submodules/RelayAgentSession/BUILD \
+  && [ "$(grep -c -- '"-warnings-as-errors"' submodules/RelayAgentSession/BUILD)" -eq 2 ] \
+  && pass "RelayAgentSession BUILD globs: one directory per target, both -warnings-as-errors" || fail "submodules/RelayAgentSession/BUILD globs are not Sources/RelayAgentSession/** and Sources/RelayAgentSessionRelay/** (or lack -warnings-as-errors)"
+grep -q 'path: "Sources/RelayAgentSession"' submodules/RelayAgentSession/Package.swift && grep -q -- '-warnings-as-errors' submodules/RelayAgentSession/Package.swift \
+  && grep -q 'swiftLanguageVersions: \[.v5\]' submodules/RelayAgentSession/Package.swift \
+  && pass "Package.swift: RelayAgentSession at Sources/RelayAgentSession, -warnings-as-errors, Swift 5" || fail "submodules/RelayAgentSession/Package.swift does not mirror the BUILD target"
+# TelegramUI no longer holds the session: it reaches it only through the adapter's install.
+leftover=$(ls submodules/TelegramUI/Sources/RelayAgent*.swift submodules/TelegramUI/Sources/RelayBrowsingContext.swift 2>/dev/null)
+[ -z "$leftover" ] && pass "TelegramUI has no agent-session sources (they are in submodules/RelayAgentSession)" || fail "agent-session sources back in TelegramUI: $leftover"
 
 # 3. SwiftPM, iOS simulator.
 sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
-for package in RelayAgentBrowser RelayApps; do
+for package in RelayAgentBrowser RelayApps RelayAgentSession; do
   start=$(date +%s)
   out=$(cd "submodules/$package" && xcrun swift build --sdk "$sdk" --triple arm64-apple-ios15.0-simulator --scratch-path "$scratch/$package" 2>&1)
   if [ $? -eq 0 ]; then

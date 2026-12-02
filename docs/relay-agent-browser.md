@@ -22,18 +22,19 @@ the scroll benchmark 2026-12-02, server plugin 0.7.0, Hermes plugin 0.9.0, below
 | Mattermost plugin `org.relaychat.browser` | `infra/relay-browser` | Keeps every command as a small KV record (contract v2): publishes it to the person's clients, lets one device claim it, stores its result once, answers the bot in short requests; keeps hand-overs and posts their notes. |
 | Sync glue | `submodules/MattermostSync/Sources/Sync/RelayAgentBrowser.swift` | Routes `custom_org.relaychat.browser_*` events (before the bootstrap guard) and makes the plugin's requests with the account's session (`agentBrowserRequest`: status and body). |
 | Driver | `submodules/RelayAgentBrowser` | Gepetto's page observation (`Vendor/`, MIT, kept verbatim) on any `WKWebView`, `PageScriptExtras.swift` over it (taps, hover, rich text editors, sideways scrolling, the agent's indexes; after page-agent, MIT, `Vendor/LICENSE-page-agent`), and the executor of the verbs below (`eval`: `AgentBrowserEval.swift`). WebKit only. |
-| App glue | `submodules/TelegramUI/Sources/RelayAgentBrowserCoordinator.swift` | Claims, results posted again until the deadline, the saved phase of every claimed command and the hand-overs bots wait on (`RelayAgentBrowserStore`), permission (and Always Allow, saved per account), opening `BrowserScreen`, the agent bar (Take over / Give back, Stop, Done), the cover, one command at a time, eval site grants and log. |
-| Sheets | `submodules/TelegramUI/Sources/RelayAgentSheetController.swift`, `RelayAgentConsentSheetController.swift`, `RelayAgentEvalSheetController.swift` | A question over the window in Telegram's action-sheet style: the browser permission, and the person's answer to one `eval` (bot, site, purpose, the code, Don't Allow / Run Once / Allow on This Site). |
+| Agent session | `submodules/RelayAgentSession/Sources/RelayAgentSession` (Telegram-free: Bazel and SwiftPM, the Relay Lab builds it too) | `AgentBrowserSession`: claims, results posted again until the deadline, the saved phase of every claimed command and the hand-overs bots wait on (`RelayAgentBrowserStore`), permission (and Always Allow) and eval site grants, one command at a time, Take over / hand-over, `app_open` / `app_report`, the native helpers' environment; the agent bar (Take over / Give back, Stop, Done), the cover and the sheet cards (`AgentSheetView`: the permission and the code sheet). The host protocols are in `AgentSessionHost.swift`. |
+| App glue | `submodules/RelayAgentSession/Sources/RelayAgentSessionRelay` (Bazel only, its own module out of TelegramUI) | `RelayAgentBrowserCoordinator`, Relay's host of the session: MattermostSync as the plugin session, the navigation stack and `BrowserScreen` (open, minimize, HTTP sign-in), Telegram's sheet shell (`RelayAgentSheetController`), the account's preferences (Always Allow), the browsing context and the DEBUG remote (`RelayAgentBrowserDebug.swift`). |
+| Sheets | `submodules/RelayAgentSession/Sources/RelayAgentSession/AgentSheetView.swift` (the cards), `RelayAgentSessionRelay/RelayAgentSheetController.swift` (Relay's shell) | A question over the window in Telegram's action-sheet style: the browser permission, and the person's answer to one `eval` (bot, site, purpose, the code, Don't Allow / Run Once / Allow on This Site). |
 | Hermes plugin `relay_browser` | `tools/hermes-relay-browser/relay_browser` | The `client_browser_*` tools; the watcher that tells the chat's session when the person is done with the page; the `relay_app_*` tools (`apps.py`, toolset `relay_apps`). |
 | Bot apps | `submodules/RelayApps` | The Apps tab (with the Browser tile), the app screen, the device's cache of apps and its sync, the `relayapp://` scheme handler, the native helpers `relay.fetch` / `relay.browse` (`RelayAppNative.swift`) (Bot apps, below). |
 | Browser data | `submodules/BrowserUI/Sources/RelayBrowserWebsiteData.swift` | The browser's website data store choice and user agent, shared by `BrowserWebContent` and the native helpers; the address field's search fallback. |
 | relay.agent | `infra/relay-browser/server/agentcalls.go`, `submodules/RelayApps/Sources/RelayAppAgent.swift`, `tools/hermes-relay-browser/relay_browser/agent_bridge.py` | Bot apps calling their bot: its tools, one model completion, events that wake it in the chat (the tell outbox), and the presence wake (relay.agent, below). |
 | Widgets | `submodules/RelayApps/Sources/RelayWidgetHost.swift`, `RelayAppsGrid.swift`, `RelayAppsGridLayout.swift`, `RelayAppsTiles.swift`, `RelayAppMorph.swift`, `RelayScrollBenchmark.swift`; `infra/relay-browser/server/widgets.go`, `bench.go` | Apps' widgets inline in the Apps tab over Relay's glass, the 4-column grid and its stable order, the tile → app morph, the DEBUG scroll benchmark (Widgets, below). |
-| Browsing context | `submodules/TelegramUI/Sources/RelayBrowsingContext.swift`, the coordinator, `MattermostSync` (`relayContextProvider`, `OwnPosts.outgoingDraft`), `tools/hermes-relay-browser/relay_browser/context.py` | What the person looked at in Relay (pages, kept page texts, the app used), attached to their DM posts to bots and turned into a short note on the bot's turn; `page_text` (Browsing context, below). |
+| Browsing context | `submodules/RelayAgentSession/Sources/RelayAgentSessionRelay/RelayBrowsingContext.swift`, the coordinator, `MattermostSync` (`relayContextProvider`, `OwnPosts.outgoingDraft`), `tools/hermes-relay-browser/relay_browser/context.py` | What the person looked at in Relay (pages, kept page texts, the app used), attached to their DM posts to bots and turned into a short note on the bot's turn; `page_text` (Browsing context, below). |
 
 `BrowserScreen.relayAgentWebView` (BrowserUI) exposes the web view of the page on top. The coordinator drives
 whichever page screen is on top, the browser or a bot app (`AgentPageHost` in RelayAgentBrowser; `BrowserScreen`
-conforms in the coordinator, `RelayAppScreen` in RelayApps).
+conforms in the coordinator, `RelayAppScreen` in RelayApps; `AgentAppScreen` in RelayAgentSession adds the load report).
 
 ## Wire contract (version 2)
 
@@ -347,7 +348,7 @@ On the device, in order:
    allowed"). While it drives, the bar says "</> Always allowed to run code on <site>" on a site the server allows
    ("… on allowed sites" before the device has seen the list in an eval command); the DEBUG
    state lists it in `trustedBots` and the last list in `evalAllowedSites`.
-4. Otherwise a sheet (`RelayAgentEvalSheetController`, over the window like Telegram's action sheets, action-sheet theme): the
+4. Otherwise a sheet (`RelayAgentEvalSheet`, over the window like Telegram's action sheets, action-sheet theme): the
    bot, the site, "The bot says: <purpose>", the code (scrollable, monospaced), "This code can read everything on
    this page, including what you typed, and act as you on this site.", and Don't Allow / Run Once / Allow on This
    Site Until I Close the Browser. Unanswered at the command's deadline counts as Don't Allow.
@@ -377,7 +378,7 @@ The session's evals (time, bot, origin, approval, code length) are kept in memor
   `no_browser` at once (`status` and `close`: "no browser is open"), without the prompt below: asking first answered
   `no_browser` anyway, and as the permission lasts while a browser is open, the bot's `open` right after asked again
   (2026-12-01, end-to-end campaign: a model's `snapshot` before its first `open` asked carol twice in a row).
-- A bot that is not allowed yet gets a prompt (`RelayAgentConsentSheetController`, "Let <bot> use your browser?",
+- A bot that is not allowed yet gets a prompt (`RelayAgentConsentSheet`, "Let <bot> use your browser?",
   "It will open pages, read them and tap and type on them in Relay's browser. Its page reads leave out what you type
   into password fields. You can take the page over or stop it at any time.", and "Touch and hold Allow to always allow
   this bot."). The prompt promises only what holds for every bot: page reads never carry password values, while code
@@ -389,7 +390,7 @@ The session's evals (time, bot, origin, approval, code length) are kept in memor
   and open the browser as needed, across browser closes and app launches. The preferences live in the account's
   Postbox, which a logout deletes with the account.
 - The sheets (permission, code, and the Always Allow menu on Allow) put the keyboard away when they appear
-  (`RelayAgentSheetController.dismissKeyboard`: resign the first responder, `endEditing` on the scene's windows), and
+  (`AgentSheetView.dismissKeyboard`: resign the first responder, `endEditing` on the scene's windows), and
   again if it comes back while one is up (at most five times); the draft stays in its field. A sheet's card also sits
   above `layout.inputHeight`. Before 2026-12-01 a sheet that came while the composer kept its focus after a send was
   under the keyboard, with only its title showing (the owner's iPhone): an app window never sits above the keyboard's
@@ -675,7 +676,10 @@ apps. An `eval` command whose `args.app` names one of the caller's apps for that
 The browser tools work on an app: the coordinator drives the topmost page screen (`AgentPageHost`). On its own app a
 bot needs no permission, its `eval` runs without a sheet (`approval: app`, no note in the chat) and the bar is not
 shown (the cover still is, while a command runs). A website address (`open {url}`) with an app on top opens a new
-browser. `hand_over` on an app answers `not_supported`. New verbs:
+browser. `hand_over` on an app answers `not_supported`. `close` closes the app on top (with the morph back into its
+tile when it came from one), also as the bot's first command on it: the session takes a page for a command when the
+command needs its web view, which `close` does not, so before 2026-12-02 a first `close` answered "closed the
+browser" and closed nothing. New verbs:
 
 - `console {last?}`: the page's console and errors since it loaded (apps only; websites answer `not_captured`).
 - `app_open {app}`: shows the app (its cached head), waits for the load and answers the load report and an
@@ -1141,32 +1145,104 @@ page reloads and after its web process died (`webViewWebContentProcessDidTermina
 `_killWebContentProcess`). The policy (`live`, `snapshotWhileScrolling`, `snapshotOnly`; `apps do=widget-policy`) is
 `live` until the device measurement decides; interactive widgets are live under every policy.
 
-### The morph (`RelayAppMorph`, `RelayAppScreen`)
+**A snapshot is the widget at rest, and a page shows only at rest** (2026-12-02, after the morph's review):
+
+- A snapshot is taken only of a page that is on screen in its tile and has settled: two frames in a row with no
+  `/__data` or `/__relay/*` request for 50 ms and no CSS transition or finite animation running
+  (`__relayWidgetSettled` in the widget script, `RelayAppPage.widgetSettled`; at most 2.5 s, and a page that never
+  rests gets a picture that is not used in its place). Before, the snapshot was taken 50 ms after ready (the Steps
+  widget's bar was caught half way, 50% for 91%), and of pages in the 1 pt holder too, where WebKit draws only what
+  shows through it: after a change of appearance made on another tab (the grid reloads, the pages go to the holder,
+  the theme changes there) the picture was a black band with smeared text, and the first morph landed it on the
+  tile. A snapshot that is due while the page is elsewhere is taken when it is back in its tile. An off-screen
+  `app_report` therefore no longer refreshes the tab's snapshot. `SnapshotMeta.rev` is 2 for the new pictures;
+  older files on a device are not shown.
+- A page takes its snapshot's place when it has settled too, with a 200 ms cross-fade: after a load, a reload, a
+  refresh (`relay.widget.onRefresh` runs behind the snapshot, as a reload does), a morph that landed on the tile. If
+  nothing changed, nothing shows; if the data changed, one fade from the old picture to the new.
+- While the tab's view is out of the window (an app, a chat or a browser covers it, or another tab shows), the tiles
+  whose snapshot is fresh show it and their pages are out of the tiles (`tabWillLeaveWindow`); a tile without one
+  keeps its page. The pages come back after the tab is the screen again (`tabAppeared`), one a turn of the run loop,
+  and a refresh that was due meanwhile runs then. WebKit hides a page that comes back into a window until its next
+  commit and waits up to 250 ms for it on the main thread (the whole 250 ms when the page is in the middle of a
+  reload): before, that happened in the frame the tab came back (every widget empty for a frame) or at the start of
+  the morph's way back (a first frame of up to 142 ms). Under a morph the tab shows pictures, which is also less
+  to draw under the glass.
+
+### The morph (`RelayAppMorph`, `RelayAppView`, `RelayAppScreen`)
 
 A tap on a widget (or an icon) pushes the app screen without the navigation's slide and morphs it out of the tile: the
 app is laid out full size from the first frame, scaled to the tile's width and placed on it with a rounded mask, over
-the tab's last frame (`snapshotView(afterScreenUpdates: false)` of the window) and a dim of the list colour (0 → 1);
-one `UIViewPropertyAnimator` (360 ms, `UICubicTimingParameters((0.2, 0), (0, 1))`, the demo's) moves the glass, the
-transform and the mask, and cross-fades the tile's picture (a snapshot view of the live tile) into the app over the
-first 35%. The ready gate: it starts when the app finished its first load, or after 120 ms; an app not loaded by then
-fades in when it is (the picture flies alone). Touch-down on a tile prewarms the app screen off screen. ✕ (or the
-agent's `close`) morphs back into the tile's *current* rect (or, when the tile is off screen, scales to 0.85 and fades),
-lingers 100 ms and pops; a left-edge pan scrubs the way back (the navigation's own back swipe is off on such screens)
-and finishes or cancels on release. Deviation from the design: the app is pushed on the root navigation stack (not
-presented as an overlay) with the tab's snapshot behind it, so `visiblePage()`, `app_open`, `app_report`, Ask <bot>, the
-browsers a bot opens over it and the browsing context all see an ordinary app screen: nothing in the coordinator had
-to change for the bot's tools to work on an app opened from a widget (`--widgets` case 6). The cost: the backdrop is
-the tab as it was at the tap (a badge cleared meanwhile shows in the old frame for the 360 ms of the way back).
-`apps do=morph-slow factor=10` slows it for frame captures; `apps do=state` has `morph.last` (ms from the tap:
-`push`, `morph_start`, `first_load`, `open_done`, `close_start`, `close_done`).
+the live tab and a dim of the list colour (0 → 1); one `UIViewPropertyAnimator` (360 ms,
+`UICubicTimingParameters((0.2, 0), (0, 1))`, the demo's) moves the glass, the transform and the mask, and cross-fades
+the tile's picture (a snapshot view of the live tile) into the app over the first 35%. The ready gate: it starts when
+the app finished its first load, or after 120 ms; an app not loaded by then fades in when it is (the picture flies
+alone, and stays at the top of the screen after the morph until the app has drawn: it used to go at the end of the
+morph, leaving an empty screen for the 0.2–0.4 s most apps still need). Touch-down on a tile prewarms the app screen off screen. ✕ (or the agent's `close`) morphs back into the tile's
+*current* rect (or, when the tile is off screen, scales to 0.85 and fades) and the screen goes in the frame it lands; a
+left-edge pan is meant to scrub the way back and finish or cancel on release (in Relay the navigation's own edge
+swipe is not switched off, see Open below); a close on the way out runs everything back onto the tile from where it
+is (its own animation, not the open's reversed: the app's fade-in at its first load is not part of that one). The
+page's safe area is held while the app is scaled (`RelayAppWebView.heldSafeAreaInsets`): UIKit gives a view under a
+transformed ancestor none, and the page, told `env(safe-area-inset-top)` was 0, laid itself out 62 pt higher in the
+first frame of every way back.
+
+Three rules keep it in place wherever the navigation puts its views. A minimized browser makes the navigation's
+content 82 pt shorter than the window (`NavigationController` shrinks its root container by the minimized bar's
+height); a rotation, the keyboard, or a browser minimized over the app change it while the app is open.
+
+- **Window coordinates, measured when used.** The grid gives the tile's rect in the window's coordinates, from the live
+  tile view (as it is drawn: a tile still springing back from its highlight is a little smaller), and the app view
+  converts it into its own once it is in the window: the morph is set up when the screen has appeared
+  (`RelayAppView.didAppear`), not in its first layout, which comes before the view is in a window. No view is assumed
+  to fill the window.
+- **The live tab under the app, not a picture of it.** The navigation takes a covered controller's view out of the
+  window, so for the length of a morph the host puts it back (`RelayAppViewHost.relayAppViewShowUnderlay`): Relay's
+  `RelayAppScreen` inserts the controller below it under its own view, laid out with the screen's own layout (the
+  navigation's for its top controller, whatever it is now), as the navigation's back swipe does; it forwards layout
+  changes to it while it is there, and the way back turns to the tile's new rect. The Lab presents the app over full
+  screen, so its Apps screen is under the app anyway. A host that cannot (the screen is not on top of the stack) gets
+  no morph: the screen shows and goes with the host's own transition.
+- **One picture of the tile at a time.** The real tile's glass and widget (or icon) are hidden while its picture flies
+  (`RelayAppMorph.setTileHidden`; the name below stays) and shown again in the same turn of the run loop that removes
+  the picture. On the way back a widget's picture is its stored snapshot, and the tile shows that same snapshot over
+  its page when the morph lands (`RelayWidgetHost.landingPicture`), then cross-fades to the live page once the app's
+  close has refreshed the widget: the hand-over changes no pixel, and a widget that reloads does it behind its
+  snapshot (as every reload does), not in the open. The tab comes back into the window at the start of the way back,
+  under the dim: WebKit hides a page that re-enters a window until its next commit, which happens there, out of
+  sight, not in the frame the tile is handed over.
+
+A screen that leaves the window in the middle of a morph (the navigation dropped or covered it) gives the tile back at
+once. The mask's corners at full size are the display's only where the view reaches them (`RelayAppsHostLayout`'s
+`topCornerRadius`, `bottomCornerRadius`: Relay passes 0 for the bottom under a minimized browser's bar).
+
+Deviation from the design: the app is pushed on the root navigation stack (not presented as an overlay), so
+`visiblePage()`, `app_open`, `app_report`, Ask <bot>, the browsers a bot opens over it and the browsing context all see
+an ordinary app screen: nothing in the coordinator had to change for the bot's tools to work on an app opened from a
+widget (`--widgets` case 6).
+
+Before 2026-12-02 the morph flew over a snapshot of the window stretched into the app screen's view and took rects in
+the grid view's coordinates as the window's. With a browser minimized the snapshot was squashed to 90.6% of its
+height (792 of 874 pt), so on a tap the whole tab jumped up and a second tile showed above the morph's, and again on
+the way back until the pop; at the pop every widget's page was empty for a frame (the tab came back into the window
+there), and a widget without `onRefresh` reloaded in the open. `scratchpad/fable-morph/diagnosis.md` has the analysis;
+`report-shots/morph-fix/` the before and after captures.
+
+`apps do=morph-slow factor=10` slows it for frame captures; `apps do=state` (and `morph-state`) has `morph.last` (ms
+from the tap: `push`, `morph_start`, `first_load`, `open_done`, `close_start`, `close_done`), `morph.geometry` (DEBUG:
+at `open`, `close` and `landed`, in window coordinates: the rect the morph used, the tile's rect from the grid's
+layout, the grid view, the app view, the window, the corner radii) and `morph.probe` (DEBUG, `RelayMorphProbe`: every
+display frame of the open and of the way back, plus half a second after it, must have exactly one picture of the
+tile, the flying one or the real one; `violations`, and the longest frame). `apps do=rotate to=landscape|portrait`
+asks the scene for an orientation.
 
 ### The agent
 
 - `app_report` gains `widgets` whether or not the app is open: per widget `{id, name, size, sizes, interactive,
   shown_in_tab, rendered_by: tile|offscreen, rendered, version, ready: signal|auto|timeout, ready_ms, errors, console,
   overflow: {x, y, viewport, content}, background: transparent | "opaque (…)"}`, rendered by the live tile when it is on
-  screen, else off screen in the holder (all at once, ≤ max(wait_ms, 4 s)), which also refreshes the snapshot the tab
-  shows next. A tile of a tab that is loaded but not on screen (the person is in the chat) keeps its web view outside the
+  screen (which also refreshes the snapshot the tab shows), else off screen in the holder (all at once,
+  ≤ max(wait_ms, 4 s); no snapshot is kept from there, see Pool, window and snapshots). A tile of a tab that is loaded but not on screen (the person is in the chat) keeps its web view outside the
   window, where WebKit throttles frames and timers: its page moves to the holder for the report and back to the tile
   after (campaign 14's second run: "not ready within 4000 ms" before this; `--widgets` case 6 now checks it). In
   the background: `rendered: false, reason: "relay in background"`. The outcome names the problems ("widgets: bad@s
@@ -1245,13 +1321,15 @@ widgets on liquid glass.
 cases): manifest refused and accepted with warnings; the tab's order; `app_report` with every widget's report and the
 contact sheet; data as an event or a reload; the interactive widget with real AXe taps (its button counts in the app's
 localStorage, a tap elsewhere opens the app at its route); a tap's morph, the agent's snapshot on that app, the report
-claiming it open, the browsing context, the morph back; Size / Remove / Show Widget; snapshots and a killed web
+claiming it open, the browsing context, the morph back, then the morph's geometry and hand-over probe without and
+with a minimized browser; Size / Remove / Show Widget; snapshots and a killed web
 process; snapshotOnly; a version without a widget, rollback, delete. Go: `widgets_test.go` (accepted manifests and their
 info, every `bad_manifest`, warnings, rollback, the benchmark store). DEBUG remote (`apps do=…`): `widgets` (the host:
 window, live, LRU, every entry's readiness, overflow, snapshot; the tiles' frames), `tap app= [widget=]`,
 `widget-policy policy=`, `glass glass=`, `widget-js app= widget= [size=] code=`, `widget-kill`, `widget-size size=`,
 `widget-remove`, `widget-show`, `tab-scroll y=`, `reveal app= [widget=]` (scrolls a tile into view: the campaign's
-`open_app_as_person` uses it, since an icon can now be below the fold), `morph-slow factor=`, `morph-state`, `scrollbench`, `bench-state`;
+`open_app_as_person` uses it, since an icon can now be below the fold), `morph-slow factor=`, `morph-state`,
+`rotate to=`, `scrollbench`, `bench-state`;
 `state` has `layout`, `widgetsRemoved`, `widgetsFresh`, `manifests`, `widgets`, `bench`, `morph`.
 
 ## End-to-end campaign (2026-12-01)
@@ -1291,6 +1369,45 @@ so the person was asked twice in a row (now answered at once); an HTTP sign-in d
 com" opened GitHub on the Mac); `hoverable` elements; sliders take `type`. Also found: agent sheets under the
 keyboard (On the device), and a browser the person minimized mid-task brought back by every command.
 
+## The agent session and the Relay Lab (2026-12-02)
+
+The bots' browser commands run in one Telegram-free session, `AgentBrowserSession` (module RelayAgentSession,
+`submodules/RelayAgentSession/Sources/RelayAgentSession`), which Relay and the Relay Lab both build: Bazel for Relay,
+SwiftPM for the Lab (one directory, the same module name; `tools/relay-lab-check.sh` fails on a Telegram import there).
+It holds the whole contract above (claim, run queue, delivery, cancel, the person in control and the relaunch report,
+the store, the permission and eval-grant policy, `app_open` / `app_report`, the native helpers' environment) and the
+plain-UIKit views: the bar, the cover and the sheet cards (`AgentSheetView`; the consent and code sheets).
+
+Its host gives it four things (`AgentSessionHost.swift`):
+
+| Protocol | Relay (`RelayAgentSessionRelay`, `RelayAgentBrowserCoordinator`) | The Lab (`RelayLab/Sources/LabAgent.swift`) |
+| --- | --- | --- |
+| `AgentPluginSession`: requests and the WebSocket's events, `hello` included | MattermostSync | MattermostKit (server mode), the mock folder (mock mode: no events) |
+| `AgentSessionScreens`: the page on top, open a browser, push an app, minimized state, HTTP sign-in, website data, `page_text` | the navigation stack, `BrowserScreen`, `RelayAppScreen`, the browsing context | the Lab browser and app screens presented over the Apps screen; no minimize, no HTTP sign-in, `page_text` reads the open page only |
+| `AgentSessionPresenting`: present a sheet, theme tokens | a Telegram `ViewController` shell on the window's root, the action-sheet theme | a window of its own at alert level, system colours |
+| `AgentPermissionsStore`: Always Allow | the account's preferences (`applicationSpecificPreferencesKey(1001)`, unchanged) | the Lab's defaults |
+
+The adapter is its own Bazel module, so an edit to it or to the session core rebuilds neither TelegramUI nor the
+other modules; TelegramUI only calls `RelayAgentBrowserCoordinator.install(owner:context:rootController:rootTabController:mainWindow:)`
+from `AppDelegate`. The confirm / open-the-chat / glass seams the app screens need were already in RelayAppsCore
+(`RelayAppsUIHost`, `RelayGlass`); the session does not use them.
+
+**The Lab's browser** (`LabBrowserViewController`) is for the agent's UX: a `WKWebView` with an address field, back,
+forward, reload and close, driven by the same session (open, snapshot, click, type, eval, screenshot, hand-over, Take
+over, Stop, the cover, the consent and code sheets, Always Allow). The Apps tab's Browser tile and `relay.browse`'s
+page for the person open it. It has none of Relay's browser feel: no sign-in popups (a new window loads in the same
+page, without an opener), no HTTP sign-in dialog (WebKit's default: the server's 401 shows), no minimize pill, no
+Instant View, one website data store, and no browsing history or kept page texts (`page_text` reads the open page).
+The Lab runs commands only when signed in as its agent user (`RELAYLAB_AGENT_USER`, default `dave`): the plugin sends a
+command to its target user's clients only, and the gate keeps the Lab from claiming one meant for Relay's user even
+with that user's token. `tools/relay-lab-agent-campaign.py` drives it with the real model (dave's requests over the
+REST API, the phone read through the accessibility tree, the answers as AXe touches).
+
+Measured (2026-12-02, Relay simulator build, warm Bazel cache on X5): a body edit of the coordinator rebuilt Relay in
+32.7 s while it was in TelegramUI (TelegramUI recompiled, then the framework link); after the split an adapter edit
+takes 26.1 / 23.0 s and a session-core edit 21.1 / 22.5 s (the module, then the same link; TelegramUI is not
+compiled). The Lab rebuilds a session-core edit in 2.3–4.7 s (`tools/relay-lab-run.sh`).
+
 ## Open
 
 - Native helpers: an app could read any site the person is signed into, by design (the owner asked for no
@@ -1314,7 +1431,10 @@ keyboard (On the device), and a browser the person minimized mid-task brought ba
 - Widgets: not measured on a device yet (the benchmark is built for it; the simulator runs at 60 Hz on the Mac's
   GPU), so the policy stays `live` and the glass liquid until the owner's run; jiggle-mode reordering and the layout's
   sync across devices are v2 (the order is per device); widgets of an app the person never opened render only when the
-  tab shows them or a push reports them; the morph's backdrop is the tab's frame at the tap; a widget's snapshot can
+  tab shows them or a push reports them; the morph's left-edge pan competes with the navigation's edge swipe in
+  Relay (`disablesInteractiveTransitionGestureRecognizer` only takes the swipe from the middle away): with synthesized
+  touches on the simulator the navigation's slide wins, which a finger gets is unmeasured, and
+  `disablesInteractiveTransitionGestureRecognizerNow` would give it to the morph once that is checked on a phone; a widget's snapshot can
   lag its live page by up to ~0.8 s after data; memory of 8–12 WebContent processes on the phone is unmeasured.
 - Browsing context (v1): it rides only on posts sent from the phone, so a question asked from another device (desktop,
   web) gets nothing, and an offline phone's context waits for its next post (the plan's later step: a per-device

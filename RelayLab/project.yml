@@ -1,4 +1,5 @@
-# Relay Lab: the agent features (RelayAppsCore, RelayAgentBrowser) in a small app that builds in seconds.
+# Relay Lab: the agent features (RelayAppsCore, RelayAgentBrowser, RelayAgentSession) in a small app that builds in
+# seconds.
 # The packages are the same source directories Relay builds with Bazel (one source tree, two builds).
 #
 #   cd RelayLab && xcodegen generate          # RelayLab.xcodeproj (not committed: *.xcodeproj is ignored)
@@ -14,6 +15,8 @@ packages:
     path: ../submodules/RelayApps
   RelayAgentBrowser:
     path: ../submodules/RelayAgentBrowser
+  RelayAgentSession:
+    path: ../submodules/RelayAgentSession
   MattermostKit:
     path: ../submodules/MattermostKit
 targets:
@@ -31,6 +34,8 @@ targets:
         product: RelayAppsCore
       - package: RelayAgentBrowser
         product: RelayAgentBrowser
+      - package: RelayAgentSession
+        product: RelayAgentSession
       - package: MattermostKit
         product: MattermostKit
     settings:

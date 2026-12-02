@@ -52,6 +52,7 @@ import PasscodeCore
 import LiquidGlassShapes
 import MTProtoRustEngine
 import MattermostSync
+import RelayAgentSessionRelay
 
 #if DEBUG
 import AlertComponent
@@ -1391,7 +1392,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                     if MattermostBackend.isEnabled {
                         // Relay Agent Browser (docs/relay-agent-browser.md): bots driving the in-app browser.
                         MainActor.assumeIsolated {
-                            RelayAgentBrowserCoordinator.install(context: context)
+                            RelayAgentBrowserCoordinator.install(owner: context, context: context.context, rootController: context.rootController, rootTabController: { [weak rootController = context.rootController] in rootController?.rootTabController }, mainWindow: context.mainWindow)
                         }
                     }
                     if firstTime {

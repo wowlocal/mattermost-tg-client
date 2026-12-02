@@ -317,7 +317,13 @@ final class RelayAppCell: UICollectionViewCell, UIContextMenuInteractionDelegate
         return UITargetedPreview(view: self.iconView, parameters: parameters)
     }
 
-    /// The icon as an image (the morph's first frame).
+    /// The morph flies this icon's picture: the icon itself is hidden meanwhile (its name and status stay).
+    /// `isHidden`, not alpha: the highlight animates the icon's alpha.
+    func setMorphHidden(_ hidden: Bool) {
+        self.iconView.isHidden = hidden
+    }
+
+    /// The icon as an image (the morph's picture of it).
     func iconImage() -> UIImage {
         let renderer = UIGraphicsImageRenderer(bounds: self.iconView.bounds)
         return renderer.image { context in
@@ -397,15 +403,17 @@ final class RelayWidgetCell: UICollectionViewCell, UIContextMenuInteractionDeleg
         let width = self.contentView.bounds.width
         let size = self.glassSize == .zero ? CGSize(width: width, height: width) : self.glassSize
         self.tile.bounds = CGRect(origin: .zero, size: size)
-        self.tile.center = CGPoint(x: floor(width / 2.0), y: size.height / 2.0)
+        // Centred on whole points, as `RelayAppsGridLayout.glassFrame` places it (bounds and centre, not the frame:
+        // the highlight scales the tile).
+        self.tile.center = CGPoint(x: floor((width - size.width) / 2.0) + size.width / 2.0, y: size.height / 2.0)
         self.nameLabel.frame = CGRect(x: 0.0, y: size.height + 5.0, width: width, height: 15.0)
         let badgeWidth = max(16.0, self.badgeLabel.sizeThatFits(CGSize(width: width, height: 16.0)).width)
         self.badgeLabel.frame = CGRect(x: floor((width + size.width) / 2.0) - badgeWidth + 6.0, y: -6.0, width: badgeWidth, height: 16.0)
     }
 
-    /// The glass's frame in `view`'s coordinates.
-    func glassFrame(in view: UIView) -> CGRect {
-        return self.tile.convert(self.tile.bounds, to: view)
+    /// The morph flies this tile's picture: the tile (glass and widget) is hidden meanwhile; the name stays.
+    func setMorphHidden(_ hidden: Bool) {
+        self.tile.isHidden = hidden
     }
 
     func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {

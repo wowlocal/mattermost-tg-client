@@ -3,7 +3,7 @@ load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library")
 # Bot apps (docs/relay-agent-browser.md, "Bot apps"): web apps a bot writes for the person, kept by the
 # org.relaychat.browser plugin, cached on the device and served from relayapp://<app id>/ (one origin and one storage
 # per app, in a per-account website data store). The agent glue (load reports, the browser tools on an app) is in
-# TelegramUI's RelayAgentBrowserCoordinator.
+# RelayAgentSession (the session core) and its Relay adapter RelayAgentSessionRelay.
 #
 # Two targets, one directory each (the globs must not overlap):
 # - RelayAppsCore (Sources/RelayAppsCore): Telegram-free. The cache and its sync, the relayapp scheme handler, the
