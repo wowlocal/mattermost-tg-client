@@ -1633,7 +1633,8 @@ private extension AgentBrowserCommand {
 #if DEBUG
 // Debug remote (`tools/relay-remote.py <udid> agent-browser do=<…>`): the prompts' buttons and the bar's, through the
 // same code as the taps, and the coordinator's state. do: state, allow, allow-always, deny, done, stop, forget,
-// takeover, giveback, eval-once, eval-site, eval-deny, ws-reconnect (drop the WebSocket and connect again at once).
+// takeover, giveback, eval-once, eval-site, eval-deny, ws-reconnect (drop the WebSocket and connect again at once),
+// js (run test code in the page world of the browser on top or the minimized one).
 extension RelayAgentBrowserCoordinator {
     fileprivate func installDebugCommands() {
         let previous = MattermostDebugChatCommands.handler
@@ -1703,6 +1704,28 @@ extension RelayAgentBrowserCoordinator {
                     }
                 } else {
                     error = "select needs text= and a browser"
+                }
+            // `js code=<body> [which=top|minimized]`: runs `code` as the body of an async function in the page world
+            // of the browser on top (or the last minimized one, e.g. the page under a sign-in popup) and returns
+            // what it returns in `js` (strings as they are, anything else as its description), with the page's
+            // address in `jsUrl`. Tests only (the sign-in popup checks); not the agent's `eval`.
+            case "js":
+                let code = command["code"] as? String ?? ""
+                let screen = (command["which"] as? String) == "minimized" ? self.minimizedBrowser() : self.applicationContext?.rootController.viewControllers.reversed().compactMap({ $0 as? BrowserScreen }).first
+                if let webView = screen?.relayAgentWebView, !code.isEmpty {
+                    extra["jsUrl"] = webView.url?.absoluteString ?? ""
+                    do {
+                        let value = try await webView.callAsyncJavaScript(code, arguments: [:], in: nil, contentWorld: .page)
+                        if let value = value as? String {
+                            extra["js"] = value
+                        } else {
+                            extra["js"] = value.map { "\($0)" } ?? "undefined"
+                        }
+                    } catch {
+                        extra["jsError"] = "\(error)"
+                    }
+                } else {
+                    error = "js needs code= and a browser (which=top|minimized)"
                 }
             case "context":
                 break

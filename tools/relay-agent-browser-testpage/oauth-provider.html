@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign In - Test Provider</title>
+<style>body{font:16px -apple-system,sans-serif;margin:20px;max-width:520px;background:#f3f6fb}button{font:inherit;padding:12px;margin:8px 0;width:100%;box-sizing:border-box}
+#info{font:12px ui-monospace,monospace;white-space:pre-wrap;color:#444}</style></head>
+<body>
+<!-- The provider half of oauth-opener.html: ?mode=popup|redirect&state=&client=[&redirect_uri=][&auto=<ms>]. -->
+<h1>Test Provider</h1>
+<p>Sign in to <b id="client"></b></p>
+<button id="continue">Continue as Test User</button>
+<button id="cancel">Cancel</button>
+<p id="result"></p>
+<div id="info"></div>
+<script>
+const params = new URLSearchParams(location.search);
+const mode = params.get('mode') || 'popup';
+const state = params.get('state') || '';
+const client = params.get('client') || '';
+document.getElementById('client').textContent = client;
+window.__provider = {mode, hasOpener: !!window.opener, sent: false};
+document.getElementById('info').textContent = 'mode ' + mode + '\nwindow.opener ' + (window.opener ? 'present' : 'null') + '\nwindow.name ' + JSON.stringify(window.name);
+function finish() {
+  const code = 'c' + Math.random().toString(36).slice(2, 8);
+  if (mode === 'redirect') {
+    location.href = params.get('redirect_uri') + '?code=' + code + '&state=' + encodeURIComponent(state);
+    return;
+  }
+  if (!window.opener) {
+    document.getElementById('result').textContent = 'No window.opener: cannot return to the site';
+    window.__provider.error = 'no-opener';
+    return;
+  }
+  window.opener.postMessage({type: 'oauth', code, state}, client || '*');
+  window.__provider.sent = true;
+  document.getElementById('result').textContent = 'Sent, closing…';
+  setTimeout(() => window.close(), 150);
+}
+document.getElementById('continue').onclick = finish;
+document.getElementById('cancel').onclick = () => window.close();
+if (params.get('auto')) setTimeout(finish, parseInt(params.get('auto'), 10) || 1000);
+</script>
+</body></html>

@@ -224,11 +224,21 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
     private var disposeTrustedDomain: (() -> Void)?
     private var pendingMainFrameUrl: URL?
     
+    /// `preferredConfiguration` is the configuration WebKit hands `webView(_:createWebViewWith:for:windowFeatures:)`
+    /// for a window a page opens (`window.open`, `target="_blank"`), and only that: the content is then that new
+    /// window, and WebKit itself loads it once the web view is returned.
     init(context: AccountContext, presentationData: PresentationData, url: String, preferredConfiguration: WKWebViewConfiguration? = nil) {
         self.context = context
         self.uuid = UUID()
         self.presentationData = presentationData
-        
+        // Relay: a window opened by a page (a sign-in popup: Google Identity Services, Sign in with Apple) must stay
+        // the page's window: same website data store, `window.opener`, `popup.closed`, the request as the page made
+        // it (a form's POST). Loading its address again from here started a second, app-initiated navigation, and
+        // that cut the window off from the page that opened it (measured for a cross-site popup: its
+        // `window.opener` was null and the opener saw `popup.closed` at once), so a sign-in could never come back.
+        // docs/relay-agent-browser.md, "Sign-in popups".
+        let isOpenedByPage = preferredConfiguration != nil
+
         var handleScriptMessageImpl: ((WKScriptMessage) -> Void)?
         var handleContentMessageImpl: ((WKScriptMessage) -> Void)?
         var handleBlobMessageImpl: ((WKScriptMessage) -> Void)?
@@ -275,10 +285,13 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
             if #available(iOS 17.0, *) {
                 if let parsedUrl = URL(string: url), let host = parsedUrl.host {
                     // RELAY: the store choice is shared with bot apps' relay.fetch / relay.browse
-                    // (RelayBrowserWebsiteData), so they act with the browser's sign-ins.
-                    configuration.websiteDataStore = RelayBrowserWebsiteData.dataStore(context: context, url: parsedUrl).store
-                    
-                    configuration.limitsNavigationsToAppBoundDomains = true
+                    // (RelayBrowserWebsiteData), so they act with the browser's sign-ins. A window opened by a page
+                    // keeps the opener's store and settings (WebKit's configuration): it belongs to that page.
+                    if !isOpenedByPage {
+                        configuration.websiteDataStore = RelayBrowserWebsiteData.dataStore(context: context, url: parsedUrl).store
+
+                        configuration.limitsNavigationsToAppBoundDomains = true
+                    }
                     disposeTrustedDomain = WebHelpers.addTrustedDomain(host)
                     WebHelpers.forceRefreshTrustedDomains(configuration.websiteDataStore)
                 }
@@ -316,10 +329,15 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
         
         self.backgroundColor = presentationData.theme.list.plainBackgroundColor
         self.webView.backgroundColor = presentationData.theme.list.plainBackgroundColor
-        self.webView.alpha = 0.0
-        
-        if let request {
-            self.webView.load(request)
+        if isOpenedByPage {
+            // WebKit loads the request into the returned web view, or the opener writes the window itself
+            // (`document.write` into `about:blank`, which may never report progress): shown from the start.
+            self.webView.alpha = 1.0
+        } else {
+            self.webView.alpha = 0.0
+            if let request {
+                self.webView.load(request)
+            }
         }
         
         self.webView.allowsBackForwardNavigationGestures = true

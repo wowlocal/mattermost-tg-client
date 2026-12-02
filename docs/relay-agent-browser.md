@@ -255,6 +255,39 @@ then taps Done); the agent never types into it (it cannot: the dialog is native)
 capitalizes or autocorrects what is typed (`PromptInputFieldNode(isCredential:)` in PromptUI): it turned "admin" into
 "Admin" and the sign-in failed.
 
+## Sign-in popups (2026-12-02)
+
+"Continue with Google" and "Continue with Apple" on x.com open a popup (`window.open`): Google Identity Services with
+`display=popup`, `redirect_uri=gis_transform`; Sign in with Apple with `response_mode=web_message`. The provider hands
+the result back with `window.opener.postMessage` and closes the popup; the site watches `popup.closed` to notice a
+cancel. The browser opens such a window as a second `BrowserScreen` over the opener (`createWebViewWith` →
+`BrowserWebContent.open(url:configuration:new:)`): the opener is minimized and comes back when the popup closes
+(`openPreviousOnClose`, `webViewDidClose`).
+
+That did not work (the code is upstream Telegram's; the fork had not changed it): `BrowserWebContent.init` also loaded the popup's address itself, a second,
+app-initiated navigation (WebKit probably runs a cross-site one in a new web process; not confirmed). The popup was cut
+off from its opener: its
+`window.opener` was null and the opener saw `popup.closed` 0.9 s after `window.open`. Sign in with Apple's page
+rendered empty without an opener, and Google's sign-in could not come back. Now a content made with WebKit's
+configuration (only a page-opened window gets one) loads nothing itself, keeps the opener's website data store and
+settings under the PWA setting (it only adds the popup's host to the trusted domains), and is shown at once (a window
+the opener writes with `document.write` reports no progress). Redirect sign-ins (the same tab goes to the provider and
+back) worked before and still do. The opener keeps running while it is minimized under the popup: `postMessage`
+reaches it, and its timers run throttled (`document.visibilityState` hidden; a 100 ms interval fired 8 times in 3 s
+on the simulator), which is enough for a site's `popup.closed` poll.
+
+An agent's `click` that opens a popup still observes the opener (the popup is not up yet); the next command finds the
+popup on top (`visiblePage`), with the bar, and after the popup closes the opener again. The popup's minimize of the
+opener is recorded as the person's ("the person minimized it while the bot drove"); the opener coming back clears it.
+
+Tests: `tools/relay-browser-popups-check.py <udid> --out <dir>` (with `AXE=`) drives `oauth-opener.html` on
+127.0.0.1:8893 and `oauth-provider.html` on localhost:8893 (another site) with real taps: popup, popup opened blank and
+navigated, a window the opener writes, a form POST with `target=_blank` to the session server's `/echo`, the person
+closing the popup, and redirect mode. It reads pages through the DEBUG remote's `agent-browser do=js code=<body>
+which=top|minimized` (the page world of the browser on top or of the last minimized one). Not verified: a complete
+Google or Apple sign-in (needs the owner's account; Google's embedded-browser check comes after the email step),
+iPad, and the PWA setting.
+
 ## Frozen pages
 
 Every call into the page has a 10 s watchdog (`AgentPage.answerTimeout`). A page whose JavaScript is stuck (a busy
