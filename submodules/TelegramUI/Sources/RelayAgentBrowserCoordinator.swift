@@ -9,6 +9,7 @@ import BrowserUI
 import MattermostSync
 import RelayAgentBrowser
 import RelayApps
+import RelayAppsCore
 #if DEBUG
 import MattermostUI
 #endif
@@ -497,7 +498,7 @@ final class RelayAgentBrowserCoordinator: AgentBrowserHost {
         switch command.action {
         case "app_open":
             let screen: RelayAppScreen
-            if let open = manager.openScreens(appId: appId).first, open.navigationController != nil {
+            if let open = manager.openRelayScreens(appId: appId).first, open.navigationController != nil {
                 screen = open
             } else {
                 guard let context = self.context, let navigationController = self.applicationContext?.rootController else {
@@ -525,7 +526,7 @@ final class RelayAgentBrowserCoordinator: AgentBrowserHost {
             // Widgets first: they render whether or not the app is open (docs/relay-agent-browser.md, "Widgets").
             let widgets = await self.widgetReports(appId: appId, version: version, timeout: max(wait, 4.0))
             let wantsSheet = command.string("screenshot") == "widgets"
-            guard let screen = manager.openScreens(appId: appId).first else {
+            guard let screen = manager.openRelayScreens(appId: appId).first else {
                 var result = AgentBrowserResult(ok: true, outcome: "\(app.name) is not open on the person's phone; \(version) is cached there (its icon in the Apps tab shows New or Updated) and loads when they open it")
                 result.extra = ["open": false, "app": appId, "cached_version": manager.headSnapshot(appId)?.version ?? ""]
                 if let widgets {
@@ -1820,7 +1821,7 @@ extension RelayAgentBrowserCoordinator {
                     error = "no app \(appId)"
                 }
             case "close":
-                if let screen = manager.openScreens(appId: appId).first ?? (self.applicationContext?.rootController.viewControllers.last as? RelayAppScreen) {
+                if let screen = manager.openRelayScreens(appId: appId).first ?? (self.applicationContext?.rootController.viewControllers.last as? RelayAppScreen) {
                     screen.agentPageClose()
                 } else {
                     error = "no open app"
@@ -1942,7 +1943,7 @@ extension RelayAgentBrowserCoordinator {
             case "bench-state":
                 break
             case "js":
-                guard let screen = manager.openScreens(appId: appId).first ?? (self.applicationContext?.rootController.viewControllers.last as? RelayAppScreen), let webView = screen.agentPageWebView else {
+                guard let screen = manager.openRelayScreens(appId: appId).first ?? (self.applicationContext?.rootController.viewControllers.last as? RelayAppScreen), let webView = screen.agentPageWebView else {
                     error = "no open app"
                     break
                 }

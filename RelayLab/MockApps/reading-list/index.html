@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reading</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; padding: 70px 20px 20px; font: 17px -apple-system, system-ui; }
+  li { margin: 12px 0; } li.done { text-decoration: line-through; opacity: .5; }
+  input { font: 17px -apple-system; width: 100%; box-sizing: border-box; padding: 10px; border-radius: 10px; border: 1px solid rgba(127,127,127,.4); }
+</style>
+</head>
+<body>
+  <h1>📚 Reading</h1>
+  <input id="add" placeholder="Add a book, press Return">
+  <ul id="list"></ul>
+<script>
+  const key = 'books';
+  const load = () => JSON.parse(localStorage.getItem(key) || '[{"t":"The Pragmatic Programmer","d":true},{"t":"Designing Data-Intensive Applications","d":false}]');
+  const save = (l) => { localStorage.setItem(key, JSON.stringify(l)); render(); };
+  function render() {
+    document.getElementById('list').innerHTML = load().map((b, i) => `<li data-i="${i}" class="${b.d ? 'done' : ''}">${b.t}</li>`).join('');
+  }
+  document.getElementById('list').onclick = (e) => { const i = e.target.dataset.i; if (i == null) return; const l = load(); l[i].d = !l[i].d; save(l); };
+  document.getElementById('add').onkeydown = (e) => { if (e.key === 'Enter' && e.target.value.trim()) { const l = load(); l.push({t: e.target.value.trim(), d: false}); e.target.value = ''; save(l); } };
+  render();
+</script>
+</body>
+</html>

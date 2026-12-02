@@ -1,12 +1,9 @@
 import Foundation
 import UIKit
 import WebKit
-import ComponentFlow
-import GlassBackgroundComponent
-import TelegramPresentationData
 
-/// What sits behind a widget (the benchmark compares them): Relay's own glass (`GlassBackgroundView`: UIGlassEffect
-/// on iOS 26+), the demo's blur (`UIBlurEffect` with a fill and a hairline), or a flat translucent fill.
+/// What sits behind a widget (the benchmark compares them): the host's glass (`RelayGlass.make`; Relay's is
+/// `GlassBackgroundView`: UIGlassEffect on iOS 26+), the demo's blur (`UIBlurEffect` with a fill and a hairline), or a flat translucent fill.
 public enum RelayTileGlass: String, CaseIterable {
     case liquid
     case blur
@@ -18,7 +15,7 @@ public enum RelayTileGlass: String, CaseIterable {
 final class RelayWidgetTileView: UIView {
     var key: RelayWidgetHost.Key?
     private(set) var glassStyle: RelayTileGlass = .liquid
-    private var liquid: GlassBackgroundView?
+    private var liquid: RelayGlassSurface?
     private var blur: UIVisualEffectView?
     private let fill = UIView()
     private let clip = UIView()
@@ -72,7 +69,8 @@ final class RelayWidgetTileView: UIView {
         self.fill.layer.borderWidth = 0.0
         switch style {
         case .liquid:
-            let glass = GlassBackgroundView(frame: self.bounds)
+            let glass = RelayGlass.make()
+            glass.frame = self.bounds
             glass.isUserInteractionEnabled = false
             self.insertSubview(glass, at: 0)
             self.liquid = glass
@@ -101,7 +99,7 @@ final class RelayWidgetTileView: UIView {
         self.fill.layer.cornerCurve = .continuous
         if let liquid = self.liquid {
             liquid.frame = bounds
-            liquid.update(size: bounds.size, cornerRadius: self.cornerRadius, isDark: self.isDark, tintColor: .init(kind: .panel), transition: .immediate)
+            liquid.updateGlass(size: bounds.size, cornerRadius: self.cornerRadius, isDark: self.isDark)
         }
         if let blur = self.blur {
             blur.frame = bounds
@@ -243,14 +241,14 @@ final class RelayAppCell: UICollectionViewCell, UIContextMenuInteractionDelegate
     }
 
     /// The Browser tile: a globe on a neutral colour; no bot, badge, age or menu.
-    func configureBrowser(theme: PresentationTheme) {
+    func configureBrowser(theme: RelayAppsTheme) {
         self.menuProvider = nil
         self.iconView.backgroundColor = UIColor(red: 0.46, green: 0.49, blue: 0.54, alpha: 1.0)
         self.emojiLabel.isHidden = true
         self.symbolView.isHidden = false
         self.symbolView.image = UIImage(systemName: "globe", withConfiguration: UIImage.SymbolConfiguration(pointSize: 30.0, weight: .regular))
         self.nameLabel.text = "Browser"
-        self.nameLabel.textColor = theme.list.itemPrimaryTextColor
+        self.nameLabel.textColor = theme.primaryText
         self.ageLabel.text = nil
         self.badgeLabel.isHidden = true
         self.accessibilityIdentifier = "relay-apps-browser"
@@ -258,14 +256,14 @@ final class RelayAppCell: UICollectionViewCell, UIContextMenuInteractionDelegate
         self.setNeedsLayout()
     }
 
-    func configure(app: RelayAppSummary, badge: String?, theme: PresentationTheme) {
+    func configure(app: RelayAppSummary, badge: String?, theme: RelayAppsTheme) {
         self.emojiLabel.isHidden = false
         self.symbolView.isHidden = true
         self.iconView.backgroundColor = RelayAppCell.color(app.color, fallbackSeed: app.id)
         self.emojiLabel.text = (app.icon?.isEmpty == false ? app.icon : nil) ?? String(app.name.prefix(1)).uppercased()
         self.emojiLabel.textColor = .white
         self.nameLabel.text = app.name
-        self.nameLabel.textColor = theme.list.itemPrimaryTextColor
+        self.nameLabel.textColor = theme.primaryText
         if let badge {
             self.badgeLabel.text = badge.uppercased()
             self.badgeLabel.backgroundColor = badge == "New" ? UIColor.systemGreen : UIColor.systemBlue
@@ -280,10 +278,10 @@ final class RelayAppCell: UICollectionViewCell, UIContextMenuInteractionDelegate
             self.ageLabel.textColor = minutes < 15.0 ? UIColor.systemGreen : (minutes < 120.0 ? UIColor.systemOrange : UIColor.systemRed)
         } else if app.headVersion == nil {
             age = "no version yet"
-            self.ageLabel.textColor = theme.list.itemSecondaryTextColor
+            self.ageLabel.textColor = theme.secondaryText
         } else {
             age = "updated \(relayAppAge(sinceMs: app.updatedAt))"
-            self.ageLabel.textColor = theme.list.itemSecondaryTextColor
+            self.ageLabel.textColor = theme.secondaryText
         }
         self.ageLabel.text = age
         self.accessibilityIdentifier = "relay-app-\(app.id)"
@@ -377,14 +375,14 @@ final class RelayWidgetCell: UICollectionViewCell, UIContextMenuInteractionDeleg
         }
     }
 
-    func configure(app: RelayAppSummary, spec: RelayWidgetSpec, size: RelayWidgetSize, glassSize: CGSize, fresh: Bool, glass: RelayTileGlass, theme: PresentationTheme) {
+    func configure(app: RelayAppSummary, spec: RelayWidgetSpec, size: RelayWidgetSize, glassSize: CGSize, fresh: Bool, glass: RelayTileGlass, theme: RelayAppsTheme) {
         self.glassSize = glassSize
         self.interactive = spec.interactive
         self.tile.cornerRadius = RelayAppsGridMetrics.cornerRadius(size)
-        self.tile.setGlass(glass, isDark: theme.overallDarkAppearance)
+        self.tile.setGlass(glass, isDark: theme.isDark)
         self.tile.setPlaceholder((app.icon?.isEmpty == false ? app.icon : nil) ?? String(app.name.prefix(1)).uppercased())
         self.nameLabel.text = app.name
-        self.nameLabel.textColor = theme.list.itemPrimaryTextColor
+        self.nameLabel.textColor = theme.primaryText
         self.badgeLabel.isHidden = !fresh
         self.accessibilityIdentifier = "relay-widget-\(app.id)-\(spec.id)"
         // A plain widget is one button (it opens the app); an interactive one leaves its page's controls reachable.

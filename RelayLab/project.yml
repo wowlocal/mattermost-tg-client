@@ -1,0 +1,51 @@
+# Relay Lab: the agent features (RelayAppsCore, RelayAgentBrowser) in a small app that builds in seconds.
+# The packages are the same source directories Relay builds with Bazel (one source tree, two builds).
+#
+#   cd RelayLab && xcodegen generate          # RelayLab.xcodeproj (not committed: *.xcodeproj is ignored)
+#   tools/relay-lab-run.sh [--server]         # build, install on the simulator, launch
+#   tools/relay-lab-check.sh                  # the dual-build check
+name: RelayLab
+options:
+  bundleIdPrefix: org.relaychat
+  deploymentTarget:
+    iOS: "15.0"
+packages:
+  RelayApps:
+    path: ../submodules/RelayApps
+  RelayAgentBrowser:
+    path: ../submodules/RelayAgentBrowser
+  MattermostKit:
+    path: ../submodules/MattermostKit
+targets:
+  RelayLab:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      # Mock mode's apps (a copy for a device; the simulator reads the repo's folder live).
+      - path: MockApps
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: RelayApps
+        product: RelayAppsCore
+      - package: RelayAgentBrowser
+        product: RelayAgentBrowser
+      - package: MattermostKit
+        product: MattermostKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.relaychat.RelayLab
+        INFOPLIST_FILE: Info.plist
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Relay Lab
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        TARGETED_DEVICE_FAMILY: "1"
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        # As Relay's Bazel targets: Swift 5 mode, warnings are errors.
+        SWIFT_VERSION: "5.0"
+        SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+        # Signed to run locally (no team): the simulator then gives the Lab a keychain (the token lives there).
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual

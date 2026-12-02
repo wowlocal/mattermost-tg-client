@@ -102,7 +102,7 @@ public final class RelayScrollBenchmark {
     /// The last run (the debug remote's `apps do=bench-state`).
     public static var status: [String: Any] = ["state": "idle"]
 
-    private weak var tab: RelayAppsTabController?
+    private weak var tab: RelayAppsGridView?
     private let manager: RelayAppsManager
     let matrix: String
     private var configs: [Config] = []
@@ -114,8 +114,8 @@ public final class RelayScrollBenchmark {
     private var resultsView: UIView?
     var onFinish: (() -> Void)?
 
-    init(tab: RelayAppsTabController, manager: RelayAppsManager, matrix: String) {
-        self.tab = tab
+    init(grid: RelayAppsGridView, manager: RelayAppsManager, matrix: String) {
+        self.tab = grid
         self.manager = manager
         self.matrix = matrix
         self.configs = RelayScrollBenchmark.configs(matrix)
@@ -212,7 +212,7 @@ public final class RelayScrollBenchmark {
         let savedPolicy = host.policy
         let savedGlass = tab.glass
         let started = Date()
-        self.showHUD(in: tab.view)
+        self.showHUD(in: tab.superview ?? tab)
         self.installApps()
         for (index, config) in self.configs.enumerated() {
             if self.cancelled {
@@ -257,7 +257,7 @@ public final class RelayScrollBenchmark {
         RelayScrollBenchmark.status = ["state": self.cancelled ? "cancelled" : "posting", "report": report]
         let posted = await self.post(report)
         RelayScrollBenchmark.status = ["state": self.cancelled ? "cancelled" : "done", "report": report, "posted": posted]
-        self.showResults(in: tab.view, report: report, posted: posted)
+        self.showResults(in: tab.superview ?? tab, report: report, posted: posted)
         self.onFinish?()
     }
 

@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tap Counter</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; font: 17px -apple-system, system-ui; display: flex; flex-direction: column; align-items: center;
+         justify-content: center; min-height: 100vh; background: linear-gradient(160deg, #ffb347, #ff7a00); color: #fff; }
+  .count { font-size: 120px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  button { font: 600 22px -apple-system; border: 0; border-radius: 22px; padding: 16px 40px; margin: 8px;
+           background: rgba(255,255,255,.25); color: #fff; }
+  .hint { opacity: .8; margin-top: 24px; font-size: 14px; }
+</style>
+</head>
+<body>
+  <div class="count" id="count">0</div>
+  <div><button id="minus">−1</button><button id="plus">+1</button></div>
+  <div class="hint">Stored in this app's localStorage (relayapp://tap-counter). Edit RelayLab/MockApps/tap-counter/index.html: the app reloads.</div>
+<script>
+  const el = document.getElementById('count');
+  const show = () => { el.textContent = localStorage.getItem('count') || '0'; };
+  const add = (n) => { localStorage.setItem('count', String((Number(localStorage.getItem('count')) || 0) + n)); show(); };
+  document.getElementById('plus').onclick = () => add(1);
+  document.getElementById('minus').onclick = () => add(-1);
+  show();
+</script>
+</body>
+</html>

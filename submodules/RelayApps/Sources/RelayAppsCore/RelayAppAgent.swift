@@ -1,8 +1,6 @@
 import Foundation
 import UIKit
 import CryptoKit
-import TelegramCore
-import MattermostSync
 
 /// `relay.agent` (docs/relay-agent-browser.md, "relay.agent"): a bot app calling its bot, through the
 /// org.relaychat.browser plugin, which keeps each call for a worker in the bot's Hermes.
@@ -43,7 +41,7 @@ public final class RelayAppAgent {
     static let outboxLimit = 500
     static let tellLifetime: TimeInterval = 24 * 3600
 
-    private let accountId: AccountRecordId
+    private let transport: RelayPluginTransport
     private let directory: URL
     private var outbox: [OutboxItem] = []
     private var cache: [String: CacheEntry] = [:]
@@ -56,8 +54,8 @@ public final class RelayAppAgent {
     private(set) var stats: [String: Int] = [:]
     private var lastPresence: [String: Any] = [:]
 
-    init(accountId: AccountRecordId, directory: URL) {
-        self.accountId = accountId
+    init(transport: RelayPluginTransport, directory: URL) {
+        self.transport = transport
         self.directory = directory
         if let raw = try? Data(contentsOf: self.outboxFile), let items = try? JSONDecoder().decode([OutboxItem].self, from: raw) {
             self.outbox = items
@@ -94,7 +92,7 @@ public final class RelayAppAgent {
 
     private func request(_ method: String, _ path: String, body: [String: Any]? = nil, timeout: TimeInterval = 30.0) async -> (status: Int, object: [String: Any])? {
         let data = body.flatMap { try? JSONSerialization.data(withJSONObject: $0) }
-        guard let response = await MattermostSync.agentBrowserRequest(accountId: self.accountId, method: method, path: path, body: data, timeout: timeout) else {
+        guard let response = await self.transport.request(method: method, path: path, body: data, timeout: timeout) else {
             return nil
         }
         let object = (try? JSONSerialization.jsonObject(with: response.body)) as? [String: Any] ?? [:]
@@ -286,9 +284,9 @@ public final class RelayAppAgent {
             return
         }
         self.note("\(kind) \(appId): the page went away; cancelling")
-        let accountId = self.accountId
+        let transport = self.transport
         Task.detached {
-            _ = await MattermostSync.agentBrowserRequest(accountId: accountId, method: "POST", path: "v2/app-calls/\(id)/cancel", body: Data("{}".utf8), timeout: 10.0)
+            _ = await transport.request(method: "POST", path: "v2/app-calls/\(id)/cancel", body: Data("{}".utf8), timeout: 10.0)
         }
     }
 

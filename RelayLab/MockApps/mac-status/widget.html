@@ -1,0 +1,35 @@
+<!doctype html>
+<html>
+<head>
+<style>
+  body { font: 13px -apple-system, system-ui; color: var(--relay-text); padding: 14px 16px; box-sizing: border-box; height: 100vh; }
+  .head { display: flex; justify-content: space-between; font-weight: 600; margin-bottom: 10px; }
+  .age { color: var(--relay-secondary); font-weight: 500; }
+  .row { display: flex; align-items: center; gap: 8px; margin: 9px 0; }
+  .k { width: 52px; color: var(--relay-secondary); }
+  .bar { flex: 1; height: 8px; border-radius: 4px; background: rgba(127,127,127,.22); overflow: hidden; }
+  .fill { height: 100%; border-radius: 4px; }
+  .v { width: 34px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .relay-s .k { width: 40px; } .relay-s .head .age { display: none; }
+</style>
+</head>
+<body>
+  <div class="head"><span id="host">🖥️ Mac</span><span class="age" id="age"></span></div>
+  <div id="rows"></div>
+<script>
+  const color = (v) => v < 50 ? 'var(--relay-good)' : v < 80 ? 'var(--relay-warn)' : 'var(--relay-bad)';
+  async function render() {
+    const d = await relay.data('status');
+    if (!d) return;
+    const s = d.value;
+    document.getElementById('host').textContent = '🖥️ ' + s.host;
+    document.getElementById('age').textContent = relay.age(d.updatedAt);
+    document.getElementById('rows').innerHTML = [['CPU', s.cpu], ['Mem', s.memory], ['Disk', s.disk]].map(([k, v]) =>
+      `<div class="row"><span class="k">${k}</span><div class="bar"><div class="fill" style="width:${v}%;background:${color(v)}"></div></div><span class="v">${v}%</span></div>`).join('');
+    relay.widget.ready();
+  }
+  relay.onData(render);
+  render();
+</script>
+</body>
+</html>

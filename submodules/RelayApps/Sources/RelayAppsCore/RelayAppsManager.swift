@@ -1,31 +1,38 @@
 import Foundation
 import UIKit
 import WebKit
-import SwiftSignalKit
-import TelegramCore
-import MattermostSync
 
 /// The bot apps of one account on this device (docs/relay-agent-browser.md, "Bot apps"): the list, every app's head
 /// version and data cached on disk, so apps open at once and offline, and kept in step with the plugin by a pull
 /// (`GET /v1/apps`, then the heads and data that changed). The plugin's `app_changed` event is only a hint that
 /// starts a pull sooner; a pull also runs at install, when the app comes to the foreground and when the Apps tab
 /// shows. Open app screens are told when their head or data changes.
+///
+/// One per account, made by its host with the account's key and the transport to the plugin (Relay:
+/// `RelayAppsManager.manager(accountId:)` in the RelayApps module).
 @MainActor
 public final class RelayAppsManager {
-    private static var managers: [AccountRecordId: RelayAppsManager] = [:]
+    private static var managers: [RelayAppsAccountKey: RelayAppsManager] = [:]
 
-    public static func manager(accountId: AccountRecordId) -> RelayAppsManager {
-        if let existing = self.managers[accountId] {
+    /// The account's manager; the first call makes it with `transport` (later calls keep the first transport).
+    public static func manager(account: RelayAppsAccountKey, transport: @autoclosure () -> RelayPluginTransport) -> RelayAppsManager {
+        if let existing = self.managers[account] {
             return existing
         }
-        let manager = RelayAppsManager(accountId: accountId)
-        self.managers[accountId] = manager
+        let manager = RelayAppsManager(account: account, transport: transport())
+        self.managers[account] = manager
         return manager
+    }
+
+    /// The account's manager if one was made.
+    public static func existing(account: RelayAppsAccountKey) -> RelayAppsManager? {
+        return self.managers[account]
     }
 
     public static let changedEvent = AgentEventNames.appChanged
 
-    public let accountId: AccountRecordId
+    public let account: RelayAppsAccountKey
+    let transport: RelayPluginTransport
     /// The apps, as the last pull (or the cache) listed them.
     public private(set) var apps: [RelayAppSummary] = []
     /// When the last pull reached the plugin (nil: never in this launch).
@@ -60,15 +67,16 @@ public final class RelayAppsManager {
     private var localApps: [String: (summary: RelayAppSummary, snapshot: RelayAppSnapshot)] = [:]
 
     private struct WeakScreen {
-        weak var screen: RelayAppScreen?
+        weak var screen: RelayAppOpenScreen?
     }
 
-    private init(accountId: AccountRecordId) {
-        self.accountId = accountId
+    private init(account: RelayAppsAccountKey, transport: RelayPluginTransport) {
+        self.account = account
+        self.transport = transport
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        self.directory = base.appendingPathComponent("relay-apps/\(accountId.int64)", isDirectory: true)
+        self.directory = base.appendingPathComponent("relay-apps/\(account.rawValue)", isDirectory: true)
         try? FileManager.default.createDirectory(at: self.directory, withIntermediateDirectories: true)
-        self.agent = RelayAppAgent(accountId: accountId, directory: self.directory)
+        self.agent = RelayAppAgent(transport: transport, directory: self.directory)
         self.loadCache()
         self.loadLayout()
         self.native.appName = { [weak self] id in
@@ -87,7 +95,7 @@ public final class RelayAppsManager {
     /// storage (its origin is relayapp://<id>) is its own and survives relaunches.
     public lazy var dataStore: WKWebsiteDataStore = {
         if #available(iOS 17.0, *) {
-            let key = "relayApps.dataStore.\(self.accountId.int64)"
+            let key = "relayApps.dataStore.\(self.account.rawValue)"
             let uuid: UUID
             if let raw = UserDefaults.standard.string(forKey: key), let value = UUID(uuidString: raw) {
                 uuid = value
@@ -126,17 +134,17 @@ public final class RelayAppsManager {
     /// app). Set by the app.
     public var onWidgetUsed: (@MainActor (_ appId: String) -> Void)?
 
-    func register(_ screen: RelayAppScreen) {
+    func register(_ screen: RelayAppOpenScreen) {
         self.screens.removeAll { $0.screen == nil || $0.screen === screen }
         self.screens.append(WeakScreen(screen: screen))
     }
 
-    func unregister(_ screen: RelayAppScreen) {
+    func unregister(_ screen: RelayAppOpenScreen) {
         self.screens.removeAll { $0.screen == nil || $0.screen === screen }
     }
 
     /// The screens showing `appId` (normally one).
-    public func openScreens(appId: String) -> [RelayAppScreen] {
+    public func openScreens(appId: String) -> [RelayAppOpenScreen] {
         return self.screens.compactMap(\.screen).filter { $0.appId == appId }
     }
 
@@ -438,7 +446,7 @@ public final class RelayAppsManager {
     // MARK: Plugin requests
 
     func request(_ method: String, _ path: String, body: Data? = nil) async -> (status: Int, body: Data)? {
-        return await MattermostSync.agentBrowserRequest(accountId: self.accountId, method: method, path: path, body: body, timeout: 20.0)
+        return await self.transport.request(method: method, path: path, body: body, timeout: 20.0)
     }
 
     // MARK: Files
@@ -603,4 +611,18 @@ public final class RelayAppsManager {
 /// The plugin's event names the apps use (the browser's own are in AgentBrowserCommand).
 public enum AgentEventNames {
     public static let appChanged = "custom_org.relaychat.browser_app_changed"
+}
+
+/// An open app screen, as the manager tells it about changes (`RelayAppView`; `openScreens(appId:)`).
+@MainActor
+public protocol RelayAppOpenScreen: AnyObject {
+    var appId: String { get }
+    /// The host showing it (Relay: its `RelayAppScreen`).
+    var screenHost: AnyObject? { get }
+    /// A new head: reload shortly (pushes in a burst reload once).
+    func headDidChange()
+    /// New data: a `relay:data` event in the page.
+    func dataDidChange()
+    /// Reset data with the app open: cleared in the page, then reloaded.
+    func resetStorageInPlace() async
 }

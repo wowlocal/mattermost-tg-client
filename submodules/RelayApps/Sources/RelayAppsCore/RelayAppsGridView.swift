@@ -1,37 +1,32 @@
 import Foundation
 import UIKit
-import AsyncDisplayKit
-import Display
-import SwiftSignalKit
-import TelegramCore
-import TelegramPresentationData
-import AccountContext
-import MattermostUI
-import BrowserUI
-import PresentationDataUtils
 
-/// The Apps tab (docs/relay-agent-browser.md, "Bot apps" and "Widgets"): the Browser, the bot apps' icons and their
-/// widgets inline on a 4-column grid, in a stable order the person keeps (`RelayAppsLayoutState`). Widgets are web
-/// pages of their app over Relay's glass (`RelayWidgetHost`); a tap morphs the tile into the app (`RelayAppMorph`).
-/// Touch and hold: Ask <bot>, Reset Data, Delete; on a widget also Size and Remove Widget, on an icon Show Widget.
-/// The first tile is always Browser: Relay's in-app browser on an empty page with the address field focused.
-public final class RelayAppsTabController: ViewController {
-    private let context: AccountContext
-    private let manager: RelayAppsManager
-    private var presentationData: PresentationData
-    private var presentationDataDisposable: Disposable?
+/// The Apps tab's content (docs/relay-agent-browser.md, "Bot apps" and "Widgets"): the Browser, the bot apps' icons
+/// and their widgets inline on a 4-column grid, in a stable order the person keeps (`RelayAppsLayoutState`). Widgets
+/// are web pages of their app over the host's glass (`RelayWidgetHost`); a tap morphs the tile into the app
+/// (`RelayAppMorph`, `RelayAppView`). Touch and hold: Ask <bot>, Reset Data, Delete; on a widget also Size and Remove
+/// Widget, on an icon Show Widget. The first tile is always Browser (the host's browser).
+///
+/// The host (Relay's `RelayAppsTabController`, the Lab's Apps screen) owns the bars and the navigation: it lays the
+/// view out (`update(layout:setFrame:)`), forwards its appearance and presents what the grid opens
+/// (`RelayAppsGridHost`).
+@MainActor
+public final class RelayAppsGridView: UIView {
+    public let manager: RelayAppsManager
+    public weak var host: RelayAppsGridHost?
+    public private(set) var theme: RelayAppsTheme
     private var observer: Int?
     private(set) var items: [RelayAppsGridItem] = []
-    private var collectionView: UICollectionView?
-    private let gridLayout = RelayAppsGridLayout()
+    private let collectionView: UICollectionView
+    private let gridLayout: RelayAppsGridLayout
     private let backdropView = UIImageView()
     private var backdropKey = ""
     private let emptyLabel = UILabel()
     private let statusLabel = UILabel()
     private var ageTimer: Foundation.Timer?
-    private var validLayout: ContainerViewLayout?
+    private var validLayout: RelayAppsHostLayout?
     private var lastWindowOffset: CGFloat = .nan
-    private var prewarmed: (appId: String, path: String?, screen: RelayAppScreen, at: Date)?
+    private var prewarmed: (appId: String, path: String?, view: RelayAppView, at: Date)?
     /// What sits behind widgets (the benchmark switches it).
     var glass: RelayTileGlass = .liquid
     /// The benchmark's grid while it runs (the real one comes back after).
@@ -40,79 +35,27 @@ public final class RelayAppsTabController: ViewController {
     var benchmark: RelayScrollBenchmark?
     #endif
 
-    public init(context: AccountContext) {
-        self.context = context
-        self.manager = RelayAppsManager.manager(accountId: context.account.id)
-        self.presentationData = context.sharedContext.currentPresentationData.with { $0 }
-        super.init(navigationBarPresentationData: NavigationBarPresentationData(presentationData: self.presentationData))
-        self.statusBar.statusBarStyle = self.presentationData.theme.rootController.statusBarStyle.style
-        self.title = "Apps"
-        self.updateTabBarItem()
+    public init(manager: RelayAppsManager, theme: RelayAppsTheme) {
+        self.manager = manager
+        self.theme = theme
+        let gridLayout = RelayAppsGridLayout()
+        self.gridLayout = gridLayout
+        self.collectionView = UICollectionView(frame: .zero, collectionViewLayout: gridLayout)
+        super.init(frame: .zero)
         self.items = self.currentItems()
-        self.observer = self.manager.addObserver { [weak self] in
+        self.observer = manager.addObserver { [weak self] in
             self?.reload()
         }
-        self.manager.widgets.setTheme(self.widgetTheme())
-        self.manager.widgets.onOpen = { [weak self] key, path in
+        manager.widgets.setTheme(theme.widgetTheme)
+        manager.widgets.onOpen = { [weak self] key, path in
             self?.openWidget(app: key.app, widget: key.widget, path: path)
         }
-        self.manager.widgets.onUsed = { [weak self] app in
+        manager.widgets.onUsed = { [weak self] app in
             self?.manager.onWidgetUsed?(app)
         }
-        self.presentationDataDisposable = (context.sharedContext.presentationData
-        |> deliverOnMainQueue).startStrict(next: { [weak self] presentationData in
-            guard let self else { return }
-            self.presentationData = presentationData
-            self.statusBar.statusBarStyle = presentationData.theme.rootController.statusBarStyle.style
-            self.navigationBar?.updatePresentationData(NavigationBarPresentationData(presentationData: presentationData), transition: .immediate)
-            self.updateTabBarItem()
-            self.manager.widgets.setTheme(self.widgetTheme())
-            self.applyTheme()
-        })
-        self.scrollToTop = { [weak self] in
-            guard let collectionView = self?.collectionView else { return }
-            collectionView.setContentOffset(CGPoint(x: 0.0, y: -collectionView.adjustedContentInset.top), animated: true)
-        }
-        // The tab is made at launch: bring the list in step once the account is up.
-        self.manager.pull(reason: "launch")
-    }
 
-    required init(coder aDecoder: NSCoder) {
-        preconditionFailure()
-    }
-
-    deinit {
-        self.presentationDataDisposable?.dispose()
-        self.ageTimer?.invalidate()
-        if let observer = self.observer {
-            let manager = self.manager
-            Queue.mainQueue().async {
-                MainActor.assumeIsolated {
-                    manager.removeObserver(observer)
-                }
-            }
-        }
-    }
-
-    private func widgetTheme() -> RelayWidgetTheme {
-        let theme = self.presentationData.theme
-        return RelayWidgetTheme(isDark: theme.overallDarkAppearance, text: theme.list.itemPrimaryTextColor, secondary: theme.list.itemSecondaryTextColor, accent: theme.list.itemAccentColor)
-    }
-
-    private func updateTabBarItem() {
-        let icons = relayTabBarIcons(.apps, theme: self.presentationData.theme)
-        self.tabBarItem.title = "Apps"
-        self.tabBarItem.image = icons.image
-        self.tabBarItem.selectedImage = icons.selectedImage
-        let badges = self.manager.apps.filter { self.manager.badge($0.id) != nil }.count
-        self.tabBarItem.badgeValue = badges > 0 ? "\(badges)" : nil
-    }
-
-    override public func loadDisplayNode() {
-        self.displayNode = ASDisplayNode()
-        self.displayNodeDidLoad()
         self.gridLayout.items = self.items
-        let collectionView = UICollectionView(frame: self.view.bounds, collectionViewLayout: self.gridLayout)
+        let collectionView = self.collectionView
         collectionView.contentInsetAdjustmentBehavior = .never
         collectionView.alwaysBounceVertical = true
         collectionView.backgroundColor = .clear
@@ -123,45 +66,60 @@ public final class RelayAppsTabController: ViewController {
         collectionView.delaysContentTouches = false
         collectionView.accessibilityIdentifier = "relay-apps-grid"
         self.backdropView.contentMode = .scaleToFill
-        // Below the navigation bar, which displayNodeDidLoad added; the backdrop under everything.
-        self.view.insertSubview(collectionView, at: 0)
-        self.view.insertSubview(self.backdropView, at: 0)
-        self.collectionView = collectionView
+        // The backdrop under everything.
+        self.addSubview(self.backdropView)
+        self.addSubview(collectionView)
 
         self.emptyLabel.numberOfLines = 0
         self.emptyLabel.textAlignment = .center
         self.emptyLabel.text = "No apps yet\n\nAsk a bot in a chat to build you one: a tracker, a dashboard, a small tool. It appears here, with its widgets, and updates as the bot works on it."
-        self.view.addSubview(self.emptyLabel)
+        self.addSubview(self.emptyLabel)
         self.statusLabel.font = .systemFont(ofSize: 13.0, weight: .medium)
         self.statusLabel.textAlignment = .center
         self.statusLabel.accessibilityIdentifier = "relay-apps-status"
-        self.view.addSubview(self.statusLabel)
-        #if DEBUG
-        // The scroll benchmark (docs/relay-agent-browser.md, "Widgets"): touch and hold the tab's title.
-        if let navigationBar = self.navigationBar {
-            let press = UILongPressGestureRecognizer(target: self, action: #selector(self.benchmarkPress(_:)))
-            press.minimumPressDuration = 0.8
-            navigationBar.view.addGestureRecognizer(press)
-        }
-        #endif
+        self.addSubview(self.statusLabel)
         self.applyTheme()
         self.reload()
     }
 
-    private func applyTheme() {
-        guard self.isNodeLoaded else { return }
-        let theme = self.presentationData.theme
-        self.displayNode.backgroundColor = theme.list.plainBackgroundColor
-        self.emptyLabel.textColor = theme.list.itemSecondaryTextColor
-        self.emptyLabel.font = .systemFont(ofSize: 16.0)
-        self.statusLabel.textColor = theme.list.itemSecondaryTextColor
-        self.backdropKey = ""
-        self.updateBackdrop()
-        self.collectionView?.reloadData()
+    required init?(coder: NSCoder) {
+        preconditionFailure()
     }
 
-    override public func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
+    deinit {
+        self.ageTimer?.invalidate()
+        if let observer = self.observer {
+            let manager = self.manager
+            relayOnMain {
+                manager.removeObserver(observer)
+            }
+        }
+    }
+
+    // MARK: The host's calls
+
+    public func setTheme(_ theme: RelayAppsTheme) {
+        guard theme != self.theme else {
+            return
+        }
+        self.theme = theme
+        self.manager.widgets.setTheme(theme.widgetTheme)
+        self.applyTheme()
+    }
+
+    private func applyTheme() {
+        let theme = self.theme
+        self.backgroundColor = theme.background
+        self.emptyLabel.textColor = theme.secondaryText
+        self.emptyLabel.font = .systemFont(ofSize: 16.0)
+        self.statusLabel.textColor = theme.secondaryText
+        self.backdropKey = ""
+        self.updateBackdrop()
+        self.collectionView.reloadData()
+    }
+
+    /// The tab will show: a pull, the widgets go live, the data's age refreshes every 20 s.
+    public func willAppear() {
         self.manager.pull(reason: "tab")
         self.manager.widgets.tabVisible = true
         self.manager.widgets.tabAppeared()
@@ -174,11 +132,14 @@ public final class RelayAppsTabController: ViewController {
         self.updateWidgetWindow(force: true)
     }
 
-    override public func viewDidDisappear(_ animated: Bool) {
-        super.viewDidDisappear(animated)
+    public func didDisappear() {
         self.manager.widgets.tabVisible = false
         self.ageTimer?.invalidate()
         self.ageTimer = nil
+    }
+
+    public func scrollToTop() {
+        self.collectionView.setContentOffset(CGPoint(x: 0.0, y: -self.collectionView.adjustedContentInset.top), animated: true)
     }
 
     /// The tiles: the layout's items whose app (and widget) still exist, or the benchmark's.
@@ -208,11 +169,9 @@ public final class RelayAppsTabController: ViewController {
         let items = self.currentItems()
         let changed = items != self.items
         self.items = items
-        self.updateTabBarItem()
-        guard self.isNodeLoaded else { return }
         if changed {
             self.gridLayout.items = items
-            self.collectionView?.reloadData()
+            self.collectionView.reloadData()
         } else {
             self.refreshVisible()
         }
@@ -224,46 +183,46 @@ public final class RelayAppsTabController: ViewController {
         }
         self.updateBackdrop()
         if let layout = self.validLayout {
-            self.containerLayoutUpdated(layout, transition: .immediate)
+            self.update(layout: layout, setFrame: { $0.frame = $1 })
         }
         self.updateWidgetWindow(force: true)
     }
 
     /// Reconfigures the visible cells in place (the data's age, badges): no reload, so live widgets stay put.
     private func refreshVisible() {
-        guard let collectionView = self.collectionView else { return }
+        let collectionView = self.collectionView
         for indexPath in collectionView.indexPathsForVisibleItems {
             guard let cell = collectionView.cellForItem(at: indexPath), indexPath.item < self.items.count else { continue }
             self.configure(cell, self.items[indexPath.item], display: false)
         }
     }
 
-    override public func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
-        super.containerLayoutUpdated(layout, transition: transition)
+    /// Lays the grid out in `layout.size` (the view's own bounds): the status line under `layout.top`, the grid
+    /// scrolling under the bars.
+    public func update(layout: RelayAppsHostLayout, setFrame: RelayFrameSetter) {
         self.validLayout = layout
-        let top = self.navigationLayout(layout: layout).navigationFrame.maxY
+        let top = layout.top
         let bounds = CGRect(origin: .zero, size: layout.size)
         let statusHeight: CGFloat = self.statusLabel.text == nil ? 0.0 : 28.0
-        transition.updateFrame(view: self.statusLabel, frame: CGRect(x: 0.0, y: top + 4.0, width: layout.size.width, height: statusHeight))
+        setFrame(self.statusLabel, CGRect(x: 0.0, y: top + 4.0, width: layout.size.width, height: statusHeight))
         self.backdropView.frame = bounds
-        if let collectionView = self.collectionView {
-            transition.updateFrame(view: collectionView, frame: bounds)
-            let bottom = layout.intrinsicInsets.bottom + layout.safeInsets.bottom
-            self.gridLayout.sideInset = RelayAppsGridMetrics.gutter + max(layout.safeInsets.left, layout.safeInsets.right)
-            // The insets are set by hand (`contentInsetAdjustmentBehavior = .never`), so a grid resting at the top
-            // follows a new top inset; otherwise its first row starts under the navigation bar.
-            let oldTop = collectionView.contentInset.top
-            let restingAtTop = collectionView.contentOffset.y <= -oldTop + 0.5
-            let newTop = top + statusHeight + 18.0
-            collectionView.contentInset = UIEdgeInsets(top: newTop, left: 0.0, bottom: bottom + 24.0, right: 0.0)
-            if restingAtTop, oldTop != newTop, !collectionView.isTracking, !collectionView.isDecelerating {
-                collectionView.contentOffset = CGPoint(x: 0.0, y: -newTop)
-            }
-            collectionView.scrollIndicatorInsets = UIEdgeInsets(top: top, left: 0.0, bottom: bottom, right: 0.0)
+        let collectionView = self.collectionView
+        setFrame(collectionView, bounds)
+        let bottom = layout.bottom
+        self.gridLayout.sideInset = RelayAppsGridMetrics.gutter + max(layout.safeInsets.left, layout.safeInsets.right)
+        // The insets are set by hand (`contentInsetAdjustmentBehavior = .never`), so a grid resting at the top
+        // follows a new top inset; otherwise its first row starts under the navigation bar.
+        let oldTop = collectionView.contentInset.top
+        let restingAtTop = collectionView.contentOffset.y <= -oldTop + 0.5
+        let newTop = top + statusHeight + 18.0
+        collectionView.contentInset = UIEdgeInsets(top: newTop, left: 0.0, bottom: bottom + 24.0, right: 0.0)
+        if restingAtTop, oldTop != newTop, !collectionView.isTracking, !collectionView.isDecelerating {
+            collectionView.contentOffset = CGPoint(x: 0.0, y: -newTop)
         }
+        collectionView.scrollIndicatorInsets = UIEdgeInsets(top: top, left: 0.0, bottom: bottom, right: 0.0)
         let side = layout.safeInsets.left + 32.0
         let size = self.emptyLabel.sizeThatFits(CGSize(width: layout.size.width - side * 2.0, height: .greatestFiniteMagnitude))
-        transition.updateFrame(view: self.emptyLabel, frame: CGRect(x: side, y: floor((layout.size.height - size.height) / 2.0), width: layout.size.width - side * 2.0, height: size.height))
+        setFrame(self.emptyLabel, CGRect(x: side, y: floor((layout.size.height - size.height) / 2.0), width: layout.size.width - side * 2.0, height: size.height))
         self.updateBackdrop()
     }
 
@@ -273,19 +232,19 @@ public final class RelayAppsTabController: ViewController {
     /// and set of colours (pastel in light, deep in dark). Static on purpose: a moving backdrop makes every glass tile
     /// sample again every frame.
     private func updateBackdrop() {
-        guard self.isNodeLoaded, let layout = self.validLayout else { return }
-        let theme = self.presentationData.theme
+        guard let layout = self.validLayout else { return }
+        let theme = self.theme
         let colors = self.items.compactMap { item -> String? in
             if case let .app(id) = item {
                 return self.manager.app(id)?.color ?? id
             }
             return nil
         }.prefix(3)
-        let key = "\(theme.overallDarkAppearance)|\(Int(layout.size.width))x\(Int(layout.size.height))|\(colors.joined(separator: ","))"
+        let key = "\(theme.isDark)|\(Int(layout.size.width))x\(Int(layout.size.height))|\(colors.joined(separator: ","))"
         guard key != self.backdropKey else { return }
         self.backdropKey = key
         let palette = colors.isEmpty ? [UIColor.systemBlue, UIColor.systemPurple, UIColor.systemTeal] : colors.map { RelayAppCell.color($0.hasPrefix("#") ? $0 : nil, fallbackSeed: $0) }
-        self.backdropView.image = RelayAppsTabController.backdropImage(size: layout.size, dark: theme.overallDarkAppearance, base: theme.list.plainBackgroundColor, colors: Array(palette))
+        self.backdropView.image = RelayAppsGridView.backdropImage(size: layout.size, dark: theme.isDark, base: theme.background, colors: Array(palette))
     }
 
     static func backdropImage(size: CGSize, dark: Bool, base: UIColor, colors: [UIColor]) -> UIImage? {
@@ -316,7 +275,7 @@ public final class RelayAppsTabController: ViewController {
 
     /// The widgets within the viewport ±0.5 screen, nearest first, become live (at most 8, RelayWidgetHost).
     private func updateWidgetWindow(force: Bool = false) {
-        guard let collectionView = self.collectionView, self.isNodeLoaded else { return }
+        let collectionView = self.collectionView
         let offset = collectionView.contentOffset.y
         if !force, !self.lastWindowOffset.isNaN, abs(offset - self.lastWindowOffset) < 40.0 {
             return
@@ -339,9 +298,10 @@ public final class RelayAppsTabController: ViewController {
         return self.items.firstIndex(of: item)
     }
 
-    /// The tile's rect in the window (the tab fills the window), or nil when it is not on screen.
+    /// The tile's rect in this view (which fills the window), or nil when it is not on screen.
     private func tileSource(for item: RelayAppsGridItem) -> RelayAppMorph.Source? {
-        guard let collectionView = self.collectionView, let index = self.indexOf(item), let slot = self.gridLayout.frame(at: index) else {
+        let collectionView = self.collectionView
+        guard let index = self.indexOf(item), let slot = self.gridLayout.frame(at: index) else {
             return nil
         }
         let rect: CGRect
@@ -349,7 +309,7 @@ public final class RelayAppsTabController: ViewController {
         var radius: CGFloat = 14.0
         var glass = false
         if case let .widget(app, widget, size) = item, let frame = self.gridLayout.glassFrame(at: index, size: size) {
-            rect = collectionView.convert(frame, to: self.view)
+            rect = collectionView.convert(frame, to: self)
             radius = RelayAppsGridMetrics.cornerRadius(size)
             glass = true
             if let image = self.manager.widgets.snapshot(RelayWidgetHost.Key(app: app, widget: widget, size: size)) {
@@ -362,7 +322,7 @@ public final class RelayAppsTabController: ViewController {
             }
         } else {
             let icon = RelayAppsGridMetrics.iconSize
-            rect = collectionView.convert(CGRect(x: slot.midX - icon / 2.0, y: slot.minY, width: icon, height: icon), to: self.view)
+            rect = collectionView.convert(CGRect(x: slot.midX - icon / 2.0, y: slot.minY, width: icon, height: icon), to: self)
             if let cell = collectionView.cellForItem(at: IndexPath(item: index, section: 0)) as? RelayAppCell {
                 let view = UIImageView(image: cell.iconImage())
                 view.clipsToBounds = true
@@ -373,8 +333,8 @@ public final class RelayAppsTabController: ViewController {
         }
         // On screen: below the navigation bar and above the tab bar.
         if let layout = self.validLayout {
-            let top = self.navigationLayout(layout: layout).navigationFrame.maxY
-            let bottom = layout.size.height - layout.intrinsicInsets.bottom - layout.safeInsets.bottom
+            let top = layout.top
+            let bottom = layout.size.height - layout.bottom
             if rect.maxY < top + 10.0 || rect.minY > bottom - 10.0 {
                 return nil
             }
@@ -385,12 +345,12 @@ public final class RelayAppsTabController: ViewController {
     /// Opens the app from a tile with the morph: the tile's picture (a snapshot view of the live tile), the tab's
     /// last frame behind, and the tile's current rect for the way back.
     private func open(_ item: RelayAppsGridItem, path: String?) {
-        guard let appId = item.appId, self.manager.app(appId) != nil, let navigationController = self.navigationController as? NavigationController else { return }
+        guard let appId = item.appId, self.manager.app(appId) != nil, let host = self.host else { return }
         var source: RelayAppMorph.Source?
         var backdrop: UIView?
-        if let collectionView = self.collectionView, let index = self.indexOf(item), let window = self.view.window {
+        if let index = self.indexOf(item), let window = self.window {
             source = self.tileSource(for: item)
-            let cell = collectionView.cellForItem(at: IndexPath(item: index, section: 0))
+            let cell = self.collectionView.cellForItem(at: IndexPath(item: index, section: 0))
             if let widgetCell = cell as? RelayWidgetCell, let live = widgetCell.tile.snapshotView(afterScreenUpdates: false) {
                 // What the person sees now, not the last written snapshot.
                 source?.content = live
@@ -399,20 +359,20 @@ public final class RelayAppsTabController: ViewController {
             }
             backdrop = window.snapshotView(afterScreenUpdates: false)
         }
-        let screen: RelayAppScreen
+        let appView: RelayAppView
         if let prewarmed = self.prewarmed, prewarmed.appId == appId, prewarmed.path == path, Date().timeIntervalSince(prewarmed.at) < 3.0 {
-            screen = prewarmed.screen
+            appView = prewarmed.view
         } else {
-            screen = RelayAppScreen(context: self.context, appId: appId, path: path)
+            appView = RelayAppView(manager: self.manager, appId: appId, path: path, theme: self.theme)
         }
         self.prewarmed = nil
         if let source {
-            screen.morph = RelayAppMorph(source: source, backdrop: backdrop, target: { [weak self] in
+            appView.morph = RelayAppMorph(source: source, backdrop: backdrop, target: { [weak self] in
                 return self?.tileSource(for: item)
             })
-            navigationController.pushViewController(screen, animated: false, completion: {})
+            host.relayAppsPresent(appView, animated: false)
         } else {
-            navigationController.pushViewController(screen)
+            host.relayAppsPresent(appView, animated: true)
         }
     }
 
@@ -424,18 +384,8 @@ public final class RelayAppsTabController: ViewController {
         self.open(item, path: path)
     }
 
-    /// The Browser tile: Relay's in-app browser (the browser's own data store, so the person's sign-ins), on an
-    /// empty page with the address field focused and the keyboard up. The agent's tools work on it like on any
-    /// browser (the coordinator drives the topmost `BrowserScreen`).
-    private func openBrowser() {
-        guard let navigationController = self.navigationController as? NavigationController else { return }
-        let browser = BrowserScreen(context: self.context, subject: .webPage(url: "about:blank"))
-        browser.relayFocusAddressOnAppear = true
-        navigationController.pushViewController(browser)
-    }
-
     private func prewarm(_ item: RelayAppsGridItem) {
-        guard let appId = item.appId, self.manager.app(appId) != nil, let host = self.view.window else { return }
+        guard let appId = item.appId, self.manager.app(appId) != nil, let window = self.window else { return }
         var path: String?
         if case let .widget(app, widget, _) = item {
             path = self.manager.layout.widget(app, widget)?.open
@@ -443,13 +393,13 @@ public final class RelayAppsTabController: ViewController {
         if let prewarmed = self.prewarmed, prewarmed.appId == appId, prewarmed.path == path {
             return
         }
-        let screen = RelayAppScreen(context: self.context, appId: appId, path: path)
-        screen.prewarm(in: host)
-        self.prewarmed = (appId, path, screen, Date())
+        let appView = RelayAppView(manager: self.manager, appId: appId, path: path, theme: self.theme)
+        appView.prewarm(in: window)
+        self.prewarmed = (appId, path, appView, Date())
         // A touch-down that never became a tap (a long press's menu) lets it go.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self, weak screen] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self, weak appView] in
             MainActor.assumeIsolated {
-                if let self, let screen, self.prewarmed?.screen === screen {
+                if let self, let appView, self.prewarmed?.view === appView {
                     self.prewarmed = nil
                 }
             }
@@ -461,12 +411,11 @@ public final class RelayAppsTabController: ViewController {
     private func appMenuChildren(_ app: RelayAppSummary) -> [UIMenuElement] {
         return [
             UIAction(title: "Ask \(app.botName)", image: UIImage(systemName: "bubble.left")) { [weak self] _ in
-                guard let self, let navigationController = self.navigationController as? NavigationController else { return }
-                RelayAppsNavigation.openChat(context: self.context, app: app, navigationController: navigationController)
+                self?.host?.relayAppsAskBot(app)
             },
             UIAction(title: "Reset Data", image: UIImage(systemName: "eraser")) { [weak self] _ in
                 guard let self else { return }
-                RelayAppsNavigation.confirm(context: self.context, on: self, title: "Reset \(app.name)?", message: "Clears what the app saved on this device (its local storage and databases). The app itself stays.", action: "Reset Data") { [weak self] in
+                self.host?.relayAppsConfirm(title: "Reset \(app.name)?", message: "Clears what the app saved on this device (its local storage and databases). The app itself stays.", action: "Reset Data") { [weak self] in
                     guard let self else { return }
                     Task { @MainActor in
                         await self.manager.resetStorage(app.id)
@@ -476,7 +425,7 @@ public final class RelayAppsTabController: ViewController {
             },
             UIAction(title: "Delete", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
                 guard let self else { return }
-                RelayAppsNavigation.confirm(context: self.context, on: self, title: "Delete \(app.name)?", message: "Deletes the app, its widgets and its versions for you, on every device, and what it saved here.", action: "Delete") { [weak self] in
+                self.host?.relayAppsConfirm(title: "Delete \(app.name)?", message: "Deletes the app, its widgets and its versions for you, on every device, and what it saved here.", action: "Delete") { [weak self] in
                     guard let self else { return }
                     Task { @MainActor in
                         _ = await self.manager.delete(app.id)
@@ -522,7 +471,7 @@ public final class RelayAppsTabController: ViewController {
     }
 
     private func configure(_ cell: UICollectionViewCell, _ item: RelayAppsGridItem, display: Bool) {
-        let theme = self.presentationData.theme
+        let theme = self.theme
         switch item {
         case .browser:
             (cell as? RelayAppCell)?.configureBrowser(theme: theme)
@@ -557,8 +506,9 @@ public final class RelayAppsTabController: ViewController {
     }
 
     #if DEBUG
+    /// Debug remote: the Browser tile.
     public func debugOpenBrowser() {
-        self.openBrowser()
+        self.host?.relayAppsOpenBrowser()
     }
 
     /// Debug remote: a tap on the tile, as the UI does it (with the morph when the tile is on screen).
@@ -582,16 +532,16 @@ public final class RelayAppsTabController: ViewController {
         return self.collectionView
     }
 
-    /// The tiles with their frames in the window (for AXe taps and swipes).
+    /// The tiles with their frames in this view (for AXe taps and swipes).
     public func debugTiles() -> [[String: Any]] {
-        guard let collectionView = self.collectionView else { return [] }
+        let collectionView = self.collectionView
         return self.items.enumerated().map { index, item -> [String: Any] in
             var out: [String: Any] = ["item": item.debugName]
             var frame = self.gridLayout.frame(at: index) ?? .zero
             if case let .widget(_, _, size) = item, let glass = self.gridLayout.glassFrame(at: index, size: size) {
                 frame = glass
             }
-            let rect = collectionView.convert(frame, to: self.view)
+            let rect = collectionView.convert(frame, to: self)
             out["frame"] = [Int(rect.minX), Int(rect.minY), Int(rect.width), Int(rect.height)]
             return out
         }
@@ -599,7 +549,7 @@ public final class RelayAppsTabController: ViewController {
 
     /// Scrolls the tile into the middle of the screen (the campaign taps tiles by their accessibility frame).
     public func debugReveal(appId: String, widget: String?) -> Bool {
-        guard let collectionView = self.collectionView else { return false }
+        let collectionView = self.collectionView
         let index = self.items.firstIndex { item in
             if let widget {
                 return item.widgetKey == "\(appId)/\(widget)"
@@ -614,36 +564,22 @@ public final class RelayAppsTabController: ViewController {
 
     public func debugSetGlass(_ glass: RelayTileGlass) {
         self.glass = glass
-        self.collectionView?.reloadData()
+        self.collectionView.reloadData()
     }
 
     public func debugScroll(to y: CGFloat) {
-        guard let collectionView = self.collectionView else { return }
+        let collectionView = self.collectionView
         let maxY = max(-collectionView.adjustedContentInset.top, collectionView.contentSize.height + collectionView.adjustedContentInset.bottom - collectionView.bounds.height)
         collectionView.setContentOffset(CGPoint(x: 0.0, y: min(maxY, max(-collectionView.adjustedContentInset.top, y))), animated: false)
         self.updateWidgetWindow(force: true)
     }
 
-    @objc private func benchmarkPress(_ recognizer: UILongPressGestureRecognizer) {
-        guard recognizer.state == .began, self.benchmark == nil else { return }
-        let presentationData = self.presentationData
-        let alert = textAlertController(context: self.context, title: "Scroll benchmark", text: "Scrolls a test grid of widgets by itself and measures every frame, then shows the numbers and posts them to the server. Keep the phone still and do not touch the screen.\n\nQuick: 9 runs, about 3 minutes. Full: 37 runs, about 12 minutes.", actions: [
-            TextAlertAction(type: .genericAction, title: presentationData.strings.Common_Cancel, action: {}),
-            TextAlertAction(type: .genericAction, title: "Full", action: { [weak self] in
-                self?.startBenchmark(matrix: "full")
-            }),
-            TextAlertAction(type: .defaultAction, title: "Quick", action: { [weak self] in
-                self?.startBenchmark(matrix: "quick")
-            })
-        ], actionLayout: .vertical)
-        self.present(alert, in: .window(.root))
-    }
-
-    /// Starts the scroll benchmark (the long press, or the debug remote's `apps do=scrollbench`).
+    /// Starts the scroll benchmark (Relay: a long press on the tab's title, or the debug remote's
+    /// `apps do=scrollbench`). False when one runs already.
     @discardableResult
     public func startBenchmark(matrix: String) -> Bool {
-        guard self.benchmark == nil, self.collectionView != nil else { return false }
-        let benchmark = RelayScrollBenchmark(tab: self, manager: self.manager, matrix: matrix)
+        guard self.benchmark == nil else { return false }
+        let benchmark = RelayScrollBenchmark(grid: self, manager: self.manager, matrix: matrix)
         self.benchmark = benchmark
         benchmark.onFinish = { [weak self] in
             self?.benchmark = nil
@@ -652,13 +588,17 @@ public final class RelayAppsTabController: ViewController {
         return true
     }
 
+    public var benchmarkRunning: Bool {
+        return self.benchmark != nil
+    }
+
     func benchApply(items: [RelayAppsGridItem]?, glass: RelayTileGlass) {
         self.benchItems = items
         self.glass = glass
         self.items = self.currentItems()
         self.gridLayout.items = self.items
-        self.collectionView?.reloadData()
-        self.collectionView?.layoutIfNeeded()
+        self.collectionView.reloadData()
+        self.collectionView.layoutIfNeeded()
         self.lastWindowOffset = .nan
         self.debugScroll(to: -10000.0)
         self.updateWidgetWindow(force: true)
@@ -670,7 +610,7 @@ public final class RelayAppsTabController: ViewController {
     #endif
 }
 
-extension RelayAppsTabController: UICollectionViewDataSource, UICollectionViewDelegate {
+extension RelayAppsGridView: UICollectionViewDataSource, UICollectionViewDelegate {
     public func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
         return self.items.count
     }
@@ -724,7 +664,7 @@ extension RelayAppsTabController: UICollectionViewDataSource, UICollectionViewDe
         let item = self.items[indexPath.item]
         switch item {
         case .browser:
-            self.openBrowser()
+            self.host?.relayAppsOpenBrowser()
         case .app:
             self.open(item, path: nil)
         case let .widget(app, widget, _):

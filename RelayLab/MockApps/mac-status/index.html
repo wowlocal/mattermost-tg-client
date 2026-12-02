@@ -1,0 +1,34 @@
+<!doctype html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mac Status</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; padding: 70px 20px 20px; font: 17px -apple-system, system-ui; }
+  h1 { font-size: 30px; margin: 0 0 4px; }
+  .age { color: gray; font-size: 14px; margin-bottom: 20px; }
+  .row { margin: 18px 0; }
+  .bar { height: 12px; border-radius: 6px; background: rgba(127,127,127,.2); overflow: hidden; margin-top: 6px; }
+  .fill { height: 100%; border-radius: 6px; background: #2a9df4; transition: width .4s; }
+</style>
+</head>
+<body>
+  <h1 id="host">Mac Status</h1>
+  <div class="age" id="age">loading…</div>
+  <div id="rows"></div>
+<script>
+  async function render() {
+    const d = await relay.data('status');
+    if (!d) { document.getElementById('age').textContent = 'no data yet'; return; }
+    const s = d.value;
+    document.getElementById('host').textContent = s.host;
+    document.getElementById('age').textContent = 'updated ' + relay.age(d.updatedAt) + ' · up ' + s.uptime_h + ' h · load ' + s.load.join(' ');
+    document.getElementById('rows').innerHTML = [['CPU', s.cpu], ['Memory', s.memory], ['Disk', s.disk]].map(([k, v]) =>
+      `<div class="row">${k} <b>${v}%</b><div class="bar"><div class="fill" style="width:${v}%"></div></div></div>`).join('');
+  }
+  relay.onData(render);
+  render();
+</script>
+</body>
+</html>

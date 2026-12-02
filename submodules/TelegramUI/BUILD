@@ -289,6 +289,7 @@ swift_library(
         "//submodules/BrowserUI:BrowserUI",
         "//submodules/RelayAgentBrowser:RelayAgentBrowser",
         "//submodules/RelayApps:RelayApps",
+        "//submodules/RelayApps:RelayAppsCore",
         "//submodules/PremiumUI:PremiumUI",
         "//submodules/Components/HierarchyTrackingLayer:HierarchyTrackingLayer",
         "//submodules/Utils/RangeSet:RangeSet",
