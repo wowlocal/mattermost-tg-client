@@ -98,6 +98,8 @@ without asking. `client_browser_console` shows an app's console without eval; we
 - **Apps-tab apps** (`relay_app_*`): full playbook in `references/apps.md`: the folder and its real id, `relay.json`
   widgets, `relay.data` and cron pushes, `relay.fetch`/`relay.browse`/`relay.agent`, testing and phone checks.
   Adding a widget to an app the person already uses is welcome: it shares the app's storage and data.
+  Just a tile with nothing to open (a status light, a counter, today's number)? A **widget-only app**
+  (`"page": false` in `relay.json`, no `index.html`): see `references/apps.md`.
 - **Chat widgets** (`relay_widget_*`): the next section.
 
 ### Telegram-format chat widgets
