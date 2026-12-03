@@ -212,6 +212,15 @@ public protocol AgentPresenceHosting: AnyObject {
     func botAvatar(botUserId: String) async -> UIImage?
     /// The chip's resting place, remembered per device.
     var chipPlace: (leading: Bool, heightShare: CGFloat)? { get set }
+    /// The same notification with what its tap needs (`relayAgentAccount`, `relayAgentTask`: the account and the task
+    /// key, docs/relay-agent-tasks.md "Attention"): the host's response handler watches that task.
+    func notifyPerson(id: String, title: String, body: String, userInfo: [String: String])
+}
+
+extension AgentPresenceHosting {
+    public func notifyPerson(id: String, title: String, body: String, userInfo: [String: String]) {
+        self.notifyPerson(id: id, title: title, body: body)
+    }
 }
 
 /// Where the bots the person always allows are kept (Relay: the account's preferences).

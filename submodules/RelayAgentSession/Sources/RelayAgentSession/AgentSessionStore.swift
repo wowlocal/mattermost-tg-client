@@ -35,9 +35,11 @@ public final class RelayAgentBrowserStore {
         public var contractVersion: Int
         /// The plugin's `features` from the command (docs/relay-agent-offscreen.md); nil in entries saved before.
         public var features: [String]?
+        /// The command's task (docs/relay-agent-tasks.md); nil for the default task and in entries saved before.
+        public var task: String? = nil
 
         var command: AgentBrowserCommand {
-            return AgentBrowserCommand(id: self.id, action: self.action, args: [:], botUserId: self.bot, botUsername: self.botUsername, botDisplayName: self.botUsername, channelId: self.channel, deadline: Date(timeIntervalSince1970: self.deadline), contractVersion: self.contractVersion, evalAllowedSites: [], features: self.features ?? [])
+            return AgentBrowserCommand(id: self.id, action: self.action, args: [:], botUserId: self.bot, botUsername: self.botUsername, botDisplayName: self.botUsername, channelId: self.channel, deadline: Date(timeIntervalSince1970: self.deadline), contractVersion: self.contractVersion, evalAllowedSites: [], features: self.features ?? [], task: self.task ?? "")
         }
     }
 
@@ -49,13 +51,17 @@ public final class RelayAgentBrowserStore {
         /// The plugin's `features` from the command that started it: "I can't" (`declined`) is tapped after that
         /// command has ended, so the hand-over keeps what its plugin supports. Nil in entries saved before.
         public var features: [String]?
+        /// The task whose page the person has (`AgentTaskKey.id`, "<bot>/<task>"): Done, I can't, Give back and Stop
+        /// end only that task's waits. Nil in entries saved before (they end with any task's).
+        public var task: String?
 
-        public init(id: String, kind: String, bot: String, channel: String, features: [String]? = nil) {
+        public init(id: String, kind: String, bot: String, channel: String, features: [String]? = nil, task: String? = nil) {
             self.id = id
             self.kind = kind
             self.bot = bot
             self.channel = channel
             self.features = features
+            self.task = task
         }
 
         /// The plugin knows the `declined` end state.
@@ -95,7 +101,7 @@ public final class RelayAgentBrowserStore {
     }
 
     func setPhase(_ phase: Phase, for command: AgentBrowserCommand) {
-        self.pending[command.id] = Pending(id: command.id, phase: phase, deadline: command.deadline.timeIntervalSince1970, action: command.action, bot: command.botUserId, botUsername: command.botUsername, channel: command.channelId, contractVersion: command.contractVersion, features: command.features.isEmpty ? nil : command.features)
+        self.pending[command.id] = Pending(id: command.id, phase: phase, deadline: command.deadline.timeIntervalSince1970, action: command.action, bot: command.botUserId, botUsername: command.botUsername, channel: command.channelId, contractVersion: command.contractVersion, features: command.features.isEmpty ? nil : command.features, task: command.task.isEmpty ? nil : command.task)
         self.save()
     }
 
@@ -125,6 +131,20 @@ public final class RelayAgentBrowserStore {
             self.save()
         }
         return all
+    }
+
+    /// The person-waits of one task (`task`: `AgentTaskKey.id`), removed. Entries without a task (saved before tasks)
+    /// go with any task's.
+    func takePersonWaits(task: String) -> [PersonWait] {
+        let taken = self.personWaits.values.filter { $0.task == nil || $0.task == task }
+        guard !taken.isEmpty else {
+            return []
+        }
+        for wait in taken {
+            self.personWaits.removeValue(forKey: wait.id)
+        }
+        self.save()
+        return taken
     }
 
     private func save() {

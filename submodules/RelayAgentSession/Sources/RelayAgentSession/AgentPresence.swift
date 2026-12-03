@@ -23,6 +23,11 @@ public struct AgentPresenceState: Equatable {
     public var pendingQuestion: Bool
     /// The person has the page (Take over).
     public var personHasPage: Bool
+    /// The task's key (`<bot>/<task>`), its title (docs/relay-agent-tasks.md), and whether its bot is always allowed
+    /// (the menu offers "Stop all of <bot>'s tasks and forget").
+    public var key: String = ""
+    public var title: String?
+    public var forgettable = false
 
     public init(botName: String, site: String = "", activity: String = "", working: Bool = false, awake: Bool = false, attention: String? = nil, pendingQuestion: Bool = false, personHasPage: Bool = false) {
         self.botName = botName
@@ -35,9 +40,46 @@ public struct AgentPresenceState: Equatable {
         self.personHasPage = personHasPage
     }
 
+    /// "Vitalik · flights", or "Vitalik".
+    public var label: String {
+        if let title = self.title, !title.isEmpty {
+            return "\(self.botName) · \(title)"
+        }
+        return self.botName
+    }
+
+    /// The task's state in a word or two (the list, VoiceOver).
+    public var stateWord: String {
+        if self.attention != nil {
+            return "needs you"
+        }
+        if self.personHasPage {
+            return "you have the page"
+        }
+        return self.working ? "working" : "idle"
+    }
+
+    /// The second line of a row: "github.com · Typing in Search…".
+    public var siteLine: String {
+        let activity: String
+        if let attention = self.attention {
+            activity = "Needs you: \(attention)"
+        } else if self.personHasPage {
+            activity = "You have the page"
+        } else {
+            activity = self.activity.isEmpty ? (self.working ? "Working…" : (self.awake ? "Thinking about the next step" : "Idle")) : self.activity
+        }
+        return self.site.isEmpty ? activity : "\(self.site) · \(activity)"
+    }
+
+    /// A row's VoiceOver label: "Smoke bot · shop, working on 127.0.0.1. Double-tap to watch."
+    public var rowAccessibilityLabel: String {
+        return "\(self.label), \(self.stateWord)\(self.site.isEmpty ? "" : " on \(self.site)")."
+    }
+
     /// One line for the DEBUG state and VoiceOver.
     public var text: String {
-        var line = "\(self.botName)"
+        var line = "\(self.label)"
         if !self.site.isEmpty {
             line += self.personHasPage ? " · you have \(self.site)" : " is browsing \(self.site)"
         }
@@ -71,7 +113,25 @@ public final class AgentPresenceOverlay: UIView {
     public let chip = AgentPresenceChip()
     private let glow = AgentEdgeGlowView()
     private var cards: [AgentPromptCard] = []
+    /// Cards waiting for the one shown (one question at a time, docs/relay-agent-tasks.md "Prompts").
+    private var queuedCards: [AgentPromptCard] = []
     private var putAway: [AgentPromptCard] = []
+    /// The edges of the other tasks behind the chip (two tasks or more).
+    private let stackEdges = [UIView(), UIView()]
+    private let morePill = AgentMorePill()
+    private let toast = UILabel()
+    private var toastUntil: Date?
+    private let dim = UIControl()
+    private var list: AgentTaskListView?
+    private var listAnchor: AgentTaskListAnchor = .chip
+    /// A row's menu or its tap (`.watch`), by task key.
+    public var onRowAction: ((String, AgentPresenceMenuAction) -> Void)?
+    /// The list's footer: Stop all.
+    public var onStopAll: (() -> Void)?
+    /// The list closed by a tap outside it (or escape).
+    public var onListDismissed: (() -> Void)?
+    /// The "more" pill's tap (while the person watches a task): the list.
+    public var onMorePill: (() -> Void)?
     private var safeInsets = UIEdgeInsets.zero
     private var bottomTaken: CGFloat = 0.0
     /// Where the chip rests: its edge and its centre's height as a share of the free height (remembered by the host).
@@ -93,10 +153,41 @@ public final class AgentPresenceOverlay: UIView {
         self.glow.isUserInteractionEnabled = false
         self.glow.alpha = 0.0
         self.addSubview(self.glow)
+        for edge in self.stackEdges {
+            edge.backgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.22, alpha: 0.95) : UIColor(white: 0.93, alpha: 0.97) }
+            edge.layer.cornerRadius = 20.0
+            edge.layer.cornerCurve = .continuous
+            edge.layer.shadowColor = UIColor.black.cgColor
+            edge.layer.shadowOpacity = 0.12
+            edge.layer.shadowRadius = 6.0
+            edge.isUserInteractionEnabled = false
+            edge.isHidden = true
+            edge.accessibilityElementsHidden = true
+            self.addSubview(edge)
+        }
         self.chip.isHidden = true
         self.addSubview(self.chip)
         let pan = UIPanGestureRecognizer(target: self, action: #selector(self.panChip(_:)))
         self.chip.addGestureRecognizer(pan)
+        self.morePill.isHidden = true
+        self.morePill.addAction(UIAction { [weak self] _ in self?.onMorePill?() }, for: .touchUpInside)
+        self.addSubview(self.morePill)
+        self.toast.font = .systemFont(ofSize: 13.0, weight: .semibold)
+        self.toast.textColor = .label
+        self.toast.textAlignment = .center
+        self.toast.backgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.2, alpha: 0.96) : UIColor(white: 1.0, alpha: 0.97) }
+        self.toast.layer.cornerRadius = 15.0
+        self.toast.layer.masksToBounds = true
+        self.toast.alpha = 0.0
+        self.toast.isUserInteractionEnabled = false
+        self.toast.accessibilityIdentifier = "relay-agent-toast"
+        self.addSubview(self.toast)
+        self.dim.backgroundColor = UIColor(white: 0.0, alpha: 0.22)
+        self.dim.isHidden = true
+        self.dim.accessibilityIdentifier = "relay-agent-task-list-dim"
+        self.dim.isAccessibilityElement = false
+        self.dim.addAction(UIAction { [weak self] _ in self?.dismissList() }, for: .touchUpInside)
+        self.insertSubview(self.dim, belowSubview: self.morePill)
     }
 
     required init?(coder: NSCoder) {
@@ -142,6 +233,27 @@ public final class AgentPresenceOverlay: UIView {
         if self.chip.dragging == nil {
             self.chip.frame = CGRect(x: x, y: min(y, max(top, bottom)), width: size.width, height: size.height)
         }
+        self.layoutStackEdges()
+        let pillSize = self.morePill.sizeThatFits(CGSize(width: 200.0, height: 32.0))
+        self.morePill.frame = CGRect(x: bounds.width - self.safeInsets.right - 12.0 - pillSize.width, y: self.safeInsets.top + 52.0, width: pillSize.width, height: pillSize.height)
+        let toastWidth = min(bounds.width - 32.0, self.toast.sizeThatFits(CGSize(width: 400.0, height: 30.0)).width + 28.0)
+        self.toast.frame = CGRect(x: (bounds.width - toastWidth) / 2.0, y: self.safeInsets.top + 8.0, width: toastWidth, height: 30.0)
+        self.dim.frame = bounds
+        if let list = self.list {
+            let width = min(bounds.width - 24.0 - self.safeInsets.left - self.safeInsets.right, 380.0)
+            let height = min(list.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height, bounds.height - self.safeInsets.top - max(self.bottomTaken, self.safeInsets.bottom) - 40.0)
+            let x = (bounds.width - width) / 2.0
+            var y: CGFloat
+            switch self.listAnchor {
+            case .pill:
+                y = self.morePill.frame.maxY + 8.0
+            case .chip:
+                let anchor = self.chip.isHidden ? CGRect(x: x, y: bounds.midY, width: width, height: 0.0) : self.chip.frame
+                y = anchor.midY > bounds.midY ? anchor.minY - 8.0 - height : anchor.maxY + 8.0
+            }
+            y = max(self.safeInsets.top + 8.0, min(y, bounds.height - max(self.bottomTaken, self.safeInsets.bottom) - 8.0 - height))
+            list.frame = CGRect(x: x, y: y, width: width, height: height)
+        }
         var cardTop = self.safeInsets.top + 6.0
         for card in self.cards {
             let width = min(bounds.width - 16.0 - self.safeInsets.left - self.safeInsets.right, 440.0)
@@ -161,6 +273,7 @@ public final class AgentPresenceOverlay: UIView {
             guard let start = self.chip.dragging else { return }
             let move = pan.translation(in: self)
             self.chip.center = CGPoint(x: start.x + move.x, y: start.y + move.y)
+            self.layoutStackEdges()
         default:
             guard self.chip.dragging != nil else { return }
             self.chip.dragging = nil
@@ -176,6 +289,112 @@ public final class AgentPresenceOverlay: UIView {
                 self.layoutSubviews()
             }
         }
+    }
+
+    // MARK: The stack, the list, the pill, the toast (docs/relay-agent-tasks.md, "The chip and the list")
+
+    private func layoutStackEdges() {
+        let frame = self.chip.frame
+        let shown = !self.chip.isHidden && self.chip.stackCount >= 2
+        for (index, edge) in self.stackEdges.enumerated() {
+            let depth = CGFloat(index + 1)
+            edge.isHidden = !shown || (index == 1 && self.chip.stackCount < 3)
+            edge.frame = frame.insetBy(dx: 7.0 * depth, dy: 0.0).offsetBy(dx: 0.0, dy: -5.0 * depth)
+            edge.alpha = index == 0 ? 0.95 : 0.8
+        }
+        // Behind the chip.
+        for edge in self.stackEdges.reversed() {
+            self.insertSubview(edge, belowSubview: self.chip)
+        }
+    }
+
+    /// Shows the task list (modal: a tap outside only closes it), anchored to the chip or to the "more" pill.
+    public func showList(_ rows: [AgentPresenceRow], anchor: AgentTaskListAnchor) {
+        let list: AgentTaskListView
+        if let existing = self.list {
+            list = existing
+        } else {
+            list = AgentTaskListView()
+            list.onRow = { [weak self] key, action in
+                self?.onRowAction?(key, action)
+            }
+            list.onStopAll = { [weak self] in
+                self?.onStopAll?()
+            }
+            list.onEscape = { [weak self] in
+                self?.dismissList()
+            }
+            self.list = list
+            self.addSubview(list)
+            list.alpha = 0.0
+            UIView.animate(withDuration: 0.2) { list.alpha = 1.0 }
+            UIAccessibility.post(notification: .screenChanged, argument: list)
+        }
+        self.listAnchor = anchor
+        list.update(rows)
+        self.dim.isHidden = false
+        self.bringSubviewToFront(self.dim)
+        self.bringSubviewToFront(list)
+        self.setNeedsLayout()
+        self.layoutIfNeeded()
+    }
+
+    public func hideList() {
+        guard let list = self.list else {
+            return
+        }
+        self.list = nil
+        self.dim.isHidden = true
+        UIView.animate(withDuration: 0.15, animations: { list.alpha = 0.0 }, completion: { _ in list.removeFromSuperview() })
+    }
+
+    private func dismissList() {
+        guard self.list != nil else {
+            return
+        }
+        self.hideList()
+        self.onListDismissed?()
+    }
+
+    public var isListShown: Bool {
+        return self.list != nil
+    }
+
+    public func updateRowThumbnail(key: String, image: UIImage) {
+        self.list?.setThumbnail(key: key, image: image)
+    }
+
+    /// The pill while the person watches a task and others are live ("2 more"; the accent dot when one needs them).
+    public func setMorePill(count: Int, accent: Bool) {
+        self.morePill.isHidden = count <= 0
+        self.morePill.update(count: count, accent: accent)
+        self.setNeedsLayout()
+    }
+
+    public var morePillText: String {
+        return self.morePill.isHidden ? "" : (self.morePill.accessibilityLabel ?? "")
+    }
+
+    /// A short note at the top ("Closed Vitalik · flights to make room").
+    public func showToast(_ text: String, seconds: TimeInterval) {
+        self.toast.text = text
+        self.toastUntil = Date().addingTimeInterval(seconds)
+        self.setNeedsLayout()
+        self.layoutIfNeeded()
+        UIView.animate(withDuration: 0.2) { self.toast.alpha = 1.0 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            guard let self, let until = self.toastUntil, until <= Date().addingTimeInterval(0.05) else { return }
+            self.toastUntil = nil
+            UIView.animate(withDuration: 0.3) { self.toast.alpha = 0.0 }
+        }
+    }
+
+    public var toastShown: Bool {
+        return self.toastUntil.map { $0 > Date() } ?? false
+    }
+
+    public var listDebugText: String {
+        return self.list?.debugText ?? ""
     }
 
     // MARK: Attention
@@ -211,13 +430,18 @@ public final class AgentPresenceOverlay: UIView {
             card.removeFromSuperview()
             self.chip.setBadge(!self.putAway.isEmpty)
             self.setNeedsLayout()
+            self.showQueuedCard()
             self.onCardsChanged?()
         }
         card.onFinished = { [weak self, weak card] in
             guard let self, let card else { return }
             self.cards.removeAll { $0 === card }
+            self.queuedCards.removeAll { $0 === card }
             self.putAway.removeAll { $0 === card }
             self.chip.setBadge(!self.putAway.isEmpty)
+            defer {
+                self.showQueuedCard()
+            }
             UIView.animate(withDuration: 0.25, animations: {
                 card.alpha = 0.0
                 card.transform = CGAffineTransform(translationX: 0.0, y: -30.0)
@@ -227,6 +451,13 @@ public final class AgentPresenceOverlay: UIView {
             self.setNeedsLayout()
             self.onCardsChanged?()
         }
+        if !self.cards.isEmpty {
+            // One question at a time: this one waits for the one shown.
+            if !self.queuedCards.contains(where: { $0 === card }) {
+                self.queuedCards.append(card)
+            }
+            return
+        }
         self.cards.append(card)
         self.addSubview(card)
         self.layoutSubviews()
@@ -234,6 +465,23 @@ public final class AgentPresenceOverlay: UIView {
         UIView.animate(withDuration: 0.35, delay: 0.0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0.0) {
             card.transform = .identity
         }
+    }
+
+    private func showQueuedCard() {
+        guard self.cards.isEmpty, !self.queuedCards.isEmpty else {
+            return
+        }
+        let next = self.queuedCards.removeFirst()
+        if !next.isFinished {
+            self.show(next)
+        } else {
+            self.showQueuedCard()
+        }
+    }
+
+    /// Cards waiting behind the one shown.
+    public var queuedCardCount: Int {
+        return self.queuedCards.count
     }
 
     /// A card was put away or answered: the session shows the chip while a put-away card waits, page or not.
@@ -272,8 +520,20 @@ public final class AgentPresenceOverlay: UIView {
         for card in self.cards {
             parts.append("card: \(card.debugText)")
         }
+        if !self.queuedCards.isEmpty {
+            parts.append("queued: \(self.queuedCards.count)")
+        }
         if !self.putAway.isEmpty {
             parts.append("put away: \(self.putAway.count)")
+        }
+        if !self.morePill.isHidden {
+            parts.append("more: \(self.morePill.accessibilityLabel ?? "")")
+        }
+        if let list = self.list {
+            parts.append("list: \(list.debugText)")
+        }
+        if self.toastShown {
+            parts.append("toast: \(self.toast.text ?? "")")
         }
         if self.attentionShown {
             parts.append("attention")
@@ -296,8 +556,14 @@ public final class AgentPresenceChip: UIControl {
     private let activityLabel = UILabel()
     private let awakeView = UIImageView(image: UIImage(systemName: "bolt.fill"))
     private let badge = UIView()
+    private let countLabel = UILabel()
     private let ring = CAShapeLayer()
     private var presence = AgentPresenceState(botName: "")
+    /// The tasks in the stack (front first), two or more: the count and the stack's VoiceOver label.
+    private var stack: [AgentPresenceState] = []
+    public var stackCount: Int {
+        return self.stack.count
+    }
 
     public init() {
         super.init(frame: .zero)
@@ -336,6 +602,15 @@ public final class AgentPresenceChip: UIControl {
         self.badge.layer.cornerRadius = 5.0
         self.badge.isHidden = true
         self.addSubview(self.badge)
+        self.countLabel.font = .systemFont(ofSize: 11.0, weight: .bold)
+        self.countLabel.textColor = .white
+        self.countLabel.textAlignment = .center
+        self.countLabel.backgroundColor = .systemGray
+        self.countLabel.layer.cornerRadius = 9.0
+        self.countLabel.layer.masksToBounds = true
+        self.countLabel.isHidden = true
+        self.countLabel.isUserInteractionEnabled = false
+        self.addSubview(self.countLabel)
 
         self.ring.fillColor = UIColor.clear.cgColor
         self.ring.lineWidth = 2.5
@@ -353,18 +628,50 @@ public final class AgentPresenceChip: UIControl {
 
     public func update(_ state: AgentPresenceState) {
         self.presence = state
-        self.titleLabel.text = state.site.isEmpty ? state.botName : "\(state.botName) · \(state.site)"
-        if let attention = state.attention {
-            self.activityLabel.text = "Needs you: \(attention)"
-            self.activityLabel.textColor = self.tintColor
+        if state.title != nil {
+            // A titled task: "Vitalik · flights" over "github.com · Typing in Search…" (the real site always shows).
+            self.titleLabel.text = state.label
+            self.activityLabel.text = state.siteLine
+            self.activityLabel.textColor = state.attention != nil ? self.tintColor : .secondaryLabel
         } else {
-            self.activityLabel.text = state.personHasPage ? "You have the page" : (state.activity.isEmpty ? (state.working ? "Working…" : (state.awake ? "Thinking about the next step" : "Idle")) : state.activity)
-            self.activityLabel.textColor = .secondaryLabel
+            self.titleLabel.text = state.site.isEmpty ? state.botName : "\(state.botName) · \(state.site)"
+            if let attention = state.attention {
+                self.activityLabel.text = "Needs you: \(attention)"
+                self.activityLabel.textColor = self.tintColor
+            } else {
+                self.activityLabel.text = state.personHasPage ? "You have the page" : (state.activity.isEmpty ? (state.working ? "Working…" : (state.awake ? "Thinking about the next step" : "Idle")) : state.activity)
+                self.activityLabel.textColor = .secondaryLabel
+            }
         }
         self.dot.backgroundColor = state.attention != nil ? self.tintColor : (state.working ? .systemBlue : .systemGray)
         self.awakeView.isHidden = !state.awake
-        self.accessibilityLabel = state.text
+        self.updateAccessibility()
         self.setNeedsLayout()
+    }
+
+    /// The stack (front first): two or more tasks show a count, and VoiceOver hears them all.
+    public func setStack(_ states: [AgentPresenceState], accent: Bool) {
+        self.stack = states.count >= 2 ? states : []
+        self.countLabel.isHidden = self.stack.isEmpty
+        self.countLabel.text = "\(self.stack.count)"
+        self.countLabel.backgroundColor = accent ? self.tintColor : .systemGray
+        self.updateAccessibility()
+        self.setNeedsLayout()
+        self.superview?.setNeedsLayout()
+    }
+
+    private func updateAccessibility() {
+        if self.stack.count >= 2 {
+            let parts = self.stack.map { state -> String in
+                let what = state.attention != nil ? "needs you" : (state.personHasPage ? "you have the page" : (state.working ? "working" : "idle"))
+                return [state.botName, state.title ?? (state.site.isEmpty ? nil : state.site), what].compactMap { $0 }.joined(separator: ", ")
+            }
+            self.accessibilityLabel = "\(self.stack.count) agent tasks: " + parts.joined(separator: "; ") + "."
+            self.accessibilityHint = "Double-tap to show them."
+        } else {
+            self.accessibilityLabel = self.presence.text
+            self.accessibilityHint = "Double-tap to watch the page."
+        }
     }
 
     public func setThumbnail(_ image: UIImage?) {
@@ -398,6 +705,8 @@ public final class AgentPresenceChip: UIControl {
         self.activityLabel.frame = CGRect(x: 48.0, y: 27.0, width: bounds.width - 48.0 - trailing, height: 17.0)
         self.awakeView.frame = CGRect(x: bounds.width - 28.0, y: (bounds.height - 16.0) / 2.0, width: 16.0, height: 16.0)
         self.badge.frame = CGRect(x: bounds.width - 12.0, y: -2.0, width: 10.0, height: 10.0)
+        let countWidth = max(18.0, self.countLabel.sizeThatFits(CGSize(width: 40.0, height: 18.0)).width + 8.0)
+        self.countLabel.frame = CGRect(x: bounds.width - countWidth + 4.0, y: -6.0, width: countWidth, height: 18.0)
         self.ring.frame = bounds
         self.ring.path = UIBezierPath(roundedRect: bounds.insetBy(dx: -3.0, dy: -3.0), cornerRadius: 25.0).cgPath
         self.ring.strokeColor = self.tintColor.cgColor
@@ -438,10 +747,10 @@ extension AgentPresenceChip {
             var actions: [UIMenuElement] = [
                 UIAction(title: "Watch", image: UIImage(systemName: "eye")) { [weak self] _ in self?.onMenu?(.watch) },
                 UIAction(title: "Take Over", image: UIImage(systemName: "hand.raised")) { [weak self] _ in self?.onMenu?(.takeOver) },
-                UIAction(title: "Stop \(self.presence.botName)", image: UIImage(systemName: "stop.circle"), attributes: .destructive) { [weak self] _ in self?.onMenu?(.stop) }
+                UIAction(title: "Stop \(self.presence.label)", image: UIImage(systemName: "stop.circle"), attributes: .destructive) { [weak self] _ in self?.onMenu?(.stop) }
             ]
             if self.forgettable {
-                actions.append(UIAction(title: "Stop and Forget Permission", image: UIImage(systemName: "xmark.circle"), attributes: .destructive) { [weak self] _ in self?.onMenu?(.stopAndForget) })
+                actions.append(UIAction(title: self.stack.count >= 2 ? "Stop all of \(self.presence.botName)'s tasks and forget" : "Stop and Forget Permission", image: UIImage(systemName: "xmark.circle"), attributes: .destructive) { [weak self] _ in self?.onMenu?(.stopAndForget) })
             }
             return UIMenu(children: actions)
         }
@@ -649,6 +958,13 @@ public final class AgentPromptCard: UIView {
             button.frame = CGRect(x: 16.0 + CGFloat(index) * (width + 10.0), y: y, width: width, height: 44.0)
         }
         self.layer.borderColor = self.tintColor.withAlphaComponent(0.5).cgColor
+    }
+
+    /// The question's detail changed (another command of the same bot waits on it: the sites it names).
+    public func update(detail: String) {
+        self.detailLabel.text = AgentText.clean(detail, max: 300)
+        self.setNeedsLayout()
+        self.superview?.setNeedsLayout()
     }
 
     /// Answered (or taken back by the session): the card goes.

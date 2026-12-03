@@ -19,8 +19,13 @@ public struct AgentBrowserCommand: Equatable {
     /// What the plugin supports beyond contract v2's base (`features` in the event; plugin 0.8.2:
     /// `handover_declined`, the hand-over end state for "I can't"). Empty from older plugins.
     public let features: [String]
+    /// The bot's task this command belongs to (plugin 0.9.0, docs/relay-agent-tasks.md): "" for the bot's default task
+    /// (an older bot or plugin).
+    public let task: String
+    /// The task's short label, cleaned (one line, at most 40 characters); nil without one.
+    public let taskTitle: String?
 
-    public init(id: String, action: String, args: [String: AgentBrowserValue], botUserId: String, botUsername: String, botDisplayName: String, channelId: String, deadline: Date, contractVersion: Int, evalAllowedSites: [String], features: [String] = []) {
+    public init(id: String, action: String, args: [String: AgentBrowserValue], botUserId: String, botUsername: String, botDisplayName: String, channelId: String, deadline: Date, contractVersion: Int, evalAllowedSites: [String], features: [String] = [], task: String = "", taskTitle: String? = nil) {
         self.id = id
         self.action = action
         self.args = args
@@ -32,6 +37,38 @@ public struct AgentBrowserCommand: Equatable {
         self.contractVersion = contractVersion
         self.evalAllowedSites = evalAllowedSites
         self.features = features
+        self.task = AgentBrowserCommand.cleanTask(task)
+        self.taskTitle = taskTitle.flatMap { AgentBrowserCommand.cleanTitle($0) }
+    }
+
+    /// A task id the plugin accepts (1–64 of `[A-Za-z0-9._:-]`), else "" (the default task).
+    public static func cleanTask(_ raw: String) -> String {
+        guard !raw.isEmpty, raw.count <= 64, raw.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) && $0.isASCII || "._:-".unicodeScalars.contains($0) }) else {
+            return ""
+        }
+        return raw
+    }
+
+    /// A task title as the person may see it: control and format characters removed, whitespace collapsed, at most
+    /// 40 characters; nil when nothing is left.
+    public static func cleanTitle(_ raw: String) -> String? {
+        var kept = String.UnicodeScalarView()
+        for scalar in raw.unicodeScalars {
+            switch scalar.properties.generalCategory {
+            case .control, .lineSeparator, .paragraphSeparator:
+                // A line break or a tab separates words.
+                kept.append(" ")
+            case .format, .surrogate, .privateUse, .unassigned:
+                break
+            default:
+                kept.append(scalar)
+            }
+        }
+        let text = String(kept).split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        guard !text.isEmpty else {
+            return nil
+        }
+        return String(text.prefix(40))
     }
 
     public static let eventPrefix = "custom_org.relaychat.browser_"
@@ -73,7 +110,9 @@ public struct AgentBrowserCommand: Equatable {
             deadline: Date(timeIntervalSince1970: deadlineMs / 1000.0),
             contractVersion: (object["contract_version"] as? NSNumber)?.intValue ?? 1,
             evalAllowedSites: object["eval_allowed_sites"] as? [String] ?? [],
-            features: object["features"] as? [String] ?? []
+            features: object["features"] as? [String] ?? [],
+            task: object["task"] as? String ?? "",
+            taskTitle: object["task_title"] as? String
         )
     }
 

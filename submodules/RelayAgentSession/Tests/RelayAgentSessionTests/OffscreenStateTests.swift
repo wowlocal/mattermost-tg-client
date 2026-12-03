@@ -15,17 +15,26 @@ final class FakePlugin: AgentPluginSession, @unchecked Sendable {
     private var recorded: [(path: String, body: Data?)] = []
     var handler: (@MainActor (AgentPluginEvent) -> Void)?
 
+    /// What a claim answers as the time left (ms).
+    var remainingMs = 60000
+
     func request(method: String, path: String, body: Data?, timeout: TimeInterval) async -> (status: Int, body: Data)? {
         self.lock.lock()
         self.recorded.append((path, body))
+        let remaining = self.remainingMs
         self.lock.unlock()
         if path.hasSuffix("/ack") {
-            return (200, try! JSONSerialization.data(withJSONObject: ["remaining_ms": 60000]))
+            return (200, try! JSONSerialization.data(withJSONObject: ["remaining_ms": remaining]))
         }
         if path.contains("/result") || path.contains("/handovers/") {
             return (200, Data("{}".utf8))
         }
         return (404, Data("{}".utf8))
+    }
+
+    @MainActor
+    func cancelEvent(_ id: String) {
+        self.handler?(AgentPluginEvent(name: AgentBrowserCommand.cancelEvent, data: try! JSONSerialization.data(withJSONObject: ["id": id])))
     }
 
     @MainActor
@@ -50,11 +59,26 @@ final class FakePlugin: AgentPluginSession, @unchecked Sendable {
         }
     }
 
+    /// The bodies posted to paths containing `part`.
+    func bodies(_ part: String) -> [[String: Any]] {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        return self.recorded.filter { $0.path.contains(part) }.compactMap { entry in
+            entry.body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        }
+    }
+
     @MainActor
-    func send(_ action: String, id: String, bot: String = "bot1", args: [String: Any] = [:]) {
+    func send(_ action: String, id: String, bot: String = "bot1", args: [String: Any] = [:], task: String? = nil, title: String? = nil) {
         let argsJSON = String(data: try! JSONSerialization.data(withJSONObject: args), encoding: .utf8)!
-        let event: [String: Any] = ["id": id, "action": action, "args": argsJSON, "bot_user_id": bot, "bot_username": "testbot",
+        var event: [String: Any] = ["id": id, "action": action, "args": argsJSON, "bot_user_id": bot, "bot_username": "testbot",
                                     "bot_display_name": "Test Bot", "channel_id": "ch", "contract_version": 2]
+        if let task {
+            event["task"] = task
+        }
+        if let title {
+            event["task_title"] = title
+        }
         self.handler?(AgentPluginEvent(name: AgentBrowserCommand.commandEvent, data: try! JSONSerialization.data(withJSONObject: event)))
     }
 }
@@ -66,11 +90,12 @@ final class FakePage: AgentPageHost {
     let webView: WKWebView
     let name: String
 
-    init(_ name: String) {
+    /// `url`: the address the page claims (no network: the HTML is local).
+    init(_ name: String, url: URL? = nil) {
         self.name = name
         self.webView = WKWebView(frame: self.container.bounds)
         self.container.addSubview(self.webView)
-        self.webView.loadHTMLString("<html><body><h1>\(name)</h1><input id=e placeholder=Email></body></html>", baseURL: URL(string: "https://example.com/\(name)"))
+        self.webView.loadHTMLString("<html><body><h1>\(name)</h1><input id=e placeholder=Email></body></html>", baseURL: url ?? URL(string: "https://example.com/\(name)"))
     }
 
     var agentPageWebView: WKWebView? { self.webView }
@@ -134,7 +159,7 @@ final class FakeHost: AgentSessionScreens, AgentSessionPresenting, AgentPermissi
     // AgentOffscreenScreens
     func makeOffscreenBrowser(url: URL, stage: AgentOffscreenStage) -> AgentPageHost? {
         self.stage = stage
-        let page = FakePage("page\(self.made.count + 1)")
+        let page = FakePage("page\(self.made.count + 1)", url: url)
         self.made.append(page)
         stage.add(page.container)
         self.staged.append(page)
@@ -253,8 +278,10 @@ final class OffscreenStateTests: XCTestCase {
         self.host = nil
     }
 
+    /// bot1's default task's page (commands bot1 sends without a task act on it).
     private func openAgentPage() async -> FakePage {
-        let webView = await self.session.agentWebView(open: true, url: URL(string: "https://example.com/")!)
+        let task = self.session.ensureTask(bot: "bot1")
+        let webView = await self.session.agentWebView(task: task, open: true, url: URL(string: "https://example.com/")!)
         XCTAssertNotNil(webView)
         return self.host.made.last!
     }
