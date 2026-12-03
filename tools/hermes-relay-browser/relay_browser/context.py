@@ -210,8 +210,9 @@ def format_note(ctx: dict, session: str) -> str | None:
             "(the page's text), or client_browser_snapshot for the live page.")
 
 
-def on_llm_call(session_id: str = "", platform: str = "", **_kw):
-    """``pre_llm_call``: the note for this turn, or nothing."""
+def on_llm_call(session_id: str = "", platform: str = "", is_first_turn: bool = False, **_kw):
+    """``pre_llm_call``: the note for this turn, or nothing. The first turn of a thread session also gets the
+    thread's earlier posts (thread_context.py), ahead of the browsing note."""
     try:
         if (platform or _session("HERMES_SESSION_PLATFORM")) != "mattermost":
             return None
@@ -231,13 +232,30 @@ def on_llm_call(session_id: str = "", platform: str = "", **_kw):
             while len(_told) > 500:
                 _told.pop(next(iter(_told)))
         note = format_note(ctx, session) if ctx else None
+        if note and origin == "replayed-for-new-session":
+            # Not this message's context: the last one the device sent in this chat (it attaches one only when it
+            # changed), told again because this session has not seen it.
+            note += (" This context came with an earlier message in this chat, not with this one: it may be "
+                     "unrelated to what they are asking now.")
+        thread_note, thread_why = None, "skipped"
+        try:
+            from . import _credentials, _request, thread_context
+            thread_note, thread_why = thread_context.note_for_turn(
+                is_first_turn=bool(is_first_turn), thread_id=_session("HERMES_SESSION_THREAD_ID"),
+                message_id=message_id, person=_session("HERMES_SESSION_USER_ID"), credentials=_credentials,
+                request=_request)
+        except Exception as e:  # the browsing note must survive a thread fetch that fails
+            thread_why = f"error:{type(e).__name__}"
+            logger.warning("relay_browser: thread context failed: %s", e)
         # The turn's actor (whom client_browser_* target): for a plugin-injected turn (a hand-over end, a tell, a
         # presence wake) the person of the origin, which this line lets a test check.
         _log({"hook": "pre_llm_call", "session": session_id, "chat": chat, "message": message_id, "origin": origin,
               "actor": _session("HERMES_SESSION_ACTOR_ID") or _session("HERMES_SESSION_USER_ID"),
-              "session_key": _session("HERMES_SESSION_KEY"), "injected": note})
-        if note:
-            return {"context": note}
+              "session_key": _session("HERMES_SESSION_KEY"), "injected": note, "thread": thread_why,
+              "thread_chars": len(thread_note) if thread_note else 0})
+        combined = "\n\n".join(part for part in (thread_note, note) if part)
+        if combined:
+            return {"context": combined}
     except Exception as e:
         logger.warning("relay_browser: pre_llm_call failed: %s", e)
     return None

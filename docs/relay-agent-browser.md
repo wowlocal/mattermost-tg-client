@@ -595,6 +595,29 @@ next session (the model found it at once through `tool_describe` in a running se
 `do=context` (`browsing`: visits, kept pages, app, what each DM was told, the next descriptor without counting it),
 `do=clear-history`; `state` has `browsersOnStack` and `browsersMinimized`.
 
+### Thread context (Hermes plugin 0.12.0, 2026-12-03)
+
+Hermes keys a Mattermost session by thread, and in a DM it does not make a top-level post a thread root
+(`plugins/platforms/mattermost/adapter.py`, `_handle_ws_event`: `... and not is_dm and post_id`). So the person's
+top-level post goes to the DM's own long-lived session, the bot's answer (with `MATTERMOST_REPLY_MODE=thread`) opens a
+thread under it, and the person's first reply there starts a new session `...:dm:<channel>:<root>` with no history:
+the bot no longer knows what the thread is about. Measured on Vitalik, 2026-12-03 17:33:57 UTC: session
+`20261203_183357_e162adf0`, `history=0`, which answered a Profi.ru request with "on Ozon, or the site where you bought
+the Minsk tickets?" (both from the replayed browsing note, the only context it had). With flat replies the same
+happens whenever the person replies in a thread (reproduced on mmdev with the relaybrowser profile).
+
+Until Hermes carries a thread's history itself (upstream report in
+`tools/hermes-relay-browser/upstream/mattermost-dm-thread-sessions.md`), `thread_context.py` covers it: on the first
+turn of a DM thread session (`pre_llm_call` with `is_first_turn`, `HERMES_SESSION_THREAD_ID` set, the turn's post not
+the root) it reads `GET /posts/{root}/thread` with the bot's token and puts the posts before this one in a
+`<mattermost_thread>` note ahead of the browsing note; it persists in the session like the browsing note, so it is
+told once. The bot's status posts (every line starts with a symbol: tool progress, self-improvement summaries) are
+left out; a transcript echo `🎙️ "…"` is told as what the person said. A top-level voice root's echo was posted at the
+DM's root, not in the thread, so it is found among the channel's next posts (by another user, at the root, within 2
+min, before the person's next top-level post). The note keeps the root and the newest replies within 6000 characters.
+A browsing note replayed for a new session now says it came with an earlier message. A failed fetch leaves only the
+browsing note; `context.jsonl` logs `thread` (`thread:<n>`, `not-first-turn`, `root-post`, `fetch-failed`, …).
+
 ## Bot apps (plugin 0.5.0)
 
 Small web apps a bot writes for the person it chats with, which live in Relay's **Apps** tab and which the person
