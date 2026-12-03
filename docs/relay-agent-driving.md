@@ -430,6 +430,14 @@ Not ported in this change. The port follows `~/Developer/relay-android/docs/rela
   `python3 -m unittest discover -s tests` in `tools/hermes-relay-browser`.
 - Real model: `tools/relay-lab-driving-campaign.py --label before|after` (its docstring has the setup).
 
+## Regressions run so far
+
+- `tools/relay-lab-check.sh`: pass (imports, one directory per target, `swift build` of the three packages, the Lab).
+- `RelayAgentSessionTests` on simulator 58C08412: 25 of 25 (6 new in `DrivingSnapshotTests`).
+- Hermes plugin tests: 50 of 50 (4 new in `test_driving.py`; `test_plugin_yaml` now expects 0.12.0).
+- The fixture's taps through the real `AgentPage` on the simulator (above).
+- The server plugin (`infra/relay-browser`) is unchanged; its Go tests were not rerun.
+
 ## Not yet run (waiting for mmdev and X5)
 
 - The real-model tasks, before and after.
