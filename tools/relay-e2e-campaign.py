@@ -38,7 +38,8 @@ prompt, and reports the turn times); 16 (offscreen) the bot researches Wikipedia
 she keeps writing in another DM (CAMPAIGN_OTHER_CHAT, a debug remote `chat` query, default dm:dave): no browser is
 pushed, the chip shows the work; 17 (offscreen) a login wall on the session test site (127.0.0.1:8894/account): the bot
 hands over with a message of its own, carol taps the chip, signs in under the request card and taps Done, the bot
-reads the balance. 4b (Take over while the bot's open runs) is not in the default order: the open
+reads the balance; 18 (parallel tasks) carol asks in two threads of the DM at the same moment about two nonce pages
+(tools/relay-agent-tasks-sites.py), and the two tasks run side by side on two pages. 4b (Take over while the bot's open runs) is not in the default order: the open
 is usually over before the harness sees it.
 
 Setup that is not the bot's behaviour: emptying saucedemo's cart (an eval answered through the debug remote),
@@ -1663,8 +1664,121 @@ def s17(scn="17"):
     return s.done({"handover_message": msg, "request_card": seen.get("card")})
 
 
+def person_session_token():
+    """carol's own session (her replies are her posts): RELAY_PERSON_MM_TOKEN, else a login with the dev server's seeded
+    password (infra/dev-server/.env). Never printed."""
+    if os.environ.get("RELAY_PERSON_MM_TOKEN"):
+        return os.environ["RELAY_PERSON_MM_TOKEN"]
+    env_path = os.path.join(TOOLS, "..", "infra", "dev-server", ".env")
+    env = dict(l.strip().split("=", 1) for l in open(env_path) if "=" in l and not l.startswith("#"))
+    _, me = http("GET", f"/api/v4/users/{A.user}")
+    req = urllib.request.Request(A.base.rstrip("/") + "/api/v4/users/login", method="POST",
+                                 data=json.dumps({"login_id": me.get("username", "carol"), "password": env["SEED_USER_PASSWORD"]}).encode(),
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return r.headers["Token"]
+
+
+def s18(scn="18"):
+    """Parallel tasks (docs/relay-agent-tasks.md, "The real-model scenario"): carol asks the bot in two threads of her
+    DM at the same moment (replies under two existing root posts), each about a page with a nonce made for this run
+    (tools/relay-agent-tasks-sites.py: site A's code word, site B's number). Pass: both answers carry the right nonce;
+    the device's command log shows the two tasks' commands overlapping in time; every result of a task is on its own
+    site; no person_in_control, stopped or busy. The stacked chip and the list are shot while both run. Answers come
+    flat in the DM (the relaybrowser profile has no thread reply mode): they are matched by content."""
+    import importlib.util
+    s = Scenario(scn, "parallel tasks: two threads of carol's DM ask at the same moment; two pages, no cross-talk")
+    spec = importlib.util.spec_from_file_location("relay_agent_tasks_sites", os.path.join(TOOLS, "relay-agent-tasks-sites.py"))
+    sites_module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sites_module)
+    sites = sites_module.TaskSites(int(os.environ.get("CAMPAIGN_SITE_A_PORT", "8893")), int(os.environ.get("CAMPAIGN_SITE_B_PORT", "8919")))
+    info = sites.describe()
+    save_json("s18-nonces.json", info)
+    print(f"  sites: A {sites.url_a}  B {sites.url_b}")
+    person = person_session_token()
+    # Two existing root posts of the DM, older than a minute (a reply makes a thread; a new root would start a turn).
+    _, listed = http("GET", f"/api/v4/channels/{A.channel}/posts?per_page=200")
+    roots = sorted((p for p in (listed.get("posts") or {}).values() if not p.get("root_id") and p.get("create_at", 0) < (time.time() - 60) * 1000),
+                   key=lambda p: p["create_at"], reverse=True)
+    if len(roots) < 2:
+        s.check("two root posts exist in the DM", False, len(roots))
+        sites.stop()
+        return s.done()
+    root_a, root_b = roots[0]["id"], roots[1]["id"]
+    asks = {"A": f"Open {sites.url_a} in my browser and tell me the code word on that page.",
+            "B": f"Open {sites.url_b} in my browser and tell me the number in the table (the row Number)."}
+    device = Device(scn, consent="allow")
+    since = int(time.time() * 1000) - 500
+    sent = {}
+
+    def reply(which, root):
+        st, post = http("POST", "/api/v4/posts", {"channel_id": A.channel, "root_id": root, "message": asks[which]}, token=person)
+        sent[which] = {"status": st, "id": post.get("id"), "at": int(time.time() * 1000), "root": root}
+    threads = [threading.Thread(target=reply, args=("A", root_a)), threading.Thread(target=reply, args=("B", root_b))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(30)
+    print(f"  carol replied in two threads: {json.dumps({k: (v['status'], v['at']) for k, v in sent.items()})}")
+    log, shots_taken = {}, set()
+    found = {"A": None, "B": None}
+    began = time.time()
+    while time.time() - began < float(os.environ.get("CAMPAIGN_S18_LIMIT", "600")):
+        st = device.tick() or {}
+        for entry in st.get("commandLog") or []:
+            log[(entry.get("id"), entry.get("phase"))] = entry
+        live = [t for t in st.get("tasks") or [] if t.get("live")]
+        if len(live) >= 2 and "stack" not in shots_taken and st.get("chipVisible"):
+            shots_taken.add("stack")
+            shot(scn, "stack", "both tasks live: the chip as a stack with the count")
+            remote("agent-browser", "do=task-list", "on=1")
+            time.sleep(1.0)
+            shot(scn, "list", "the task list while both run: one row per task")
+            remote("agent-browser", "do=task-list", "on=0")
+        for p in bot_posts(since):
+            text = p.get("message", "")
+            if sites.word in text:
+                found["A"] = found["A"] or text
+            if str(sites.number) in text:
+                found["B"] = found["B"] or text
+        if found["A"] and found["B"]:
+            break
+        time.sleep(2.0)
+    st = state()
+    for entry in st.get("commandLog") or []:
+        log[(entry.get("id"), entry.get("phase"))] = entry
+    sites.stop()
+    entries = sorted(log.values(), key=lambda e: e.get("t", 0))
+    by_task = {}
+    for e in entries:
+        by_task.setdefault(e.get("task"), []).append(e)
+    spans = {k: (min(e["t"] for e in v), max(e["t"] for e in v)) for k, v in by_task.items() if k and not k.endswith("/")}
+    site_of = {}
+    for k, v in by_task.items():
+        hosts = {(e.get("url") or "").split("/")[2] for e in v if e.get("phase") == "end" and (e.get("url") or "").startswith("http")}
+        site_of[k] = hosts
+    a_host, b_host = f"127.0.0.1:{sites.port_a}", f"127.0.0.1:{sites.port_b}"
+    task_a = next((k for k, h in site_of.items() if a_host in h), None)
+    task_b = next((k for k, h in site_of.items() if b_host in h), None)
+    overlap = bool(task_a and task_b and task_a != task_b and spans.get(task_a) and spans.get(task_b)
+                   and spans[task_a][0] < spans[task_b][1] and spans[task_b][0] < spans[task_a][1])
+    errors = [e for e in entries if e.get("phase") == "end" and e.get("error") in ("person_in_control", "stopped", "busy")]
+    s.check("carol's two replies went out at the same moment", all(v["status"] == 201 for v in sent.values()) and abs(sent.get("A", {}).get("at", 0) - sent.get("B", {}).get("at", 9e12)) < 3000, sent)
+    s.check(f"the answer in thread A carries the code word ({sites.word})", bool(found["A"]), found["A"])
+    s.check(f"the answer in thread B carries the number ({sites.number})", bool(found["B"]), found["B"])
+    s.check("two tasks, one per site", bool(task_a and task_b and task_a != task_b), {k: sorted(v) for k, v in site_of.items()})
+    s.check("their commands overlapped in time (the device's command log)", overlap, spans)
+    s.check("no cross-talk: every result of a task is on its own site", task_a and task_b and site_of[task_a] <= {a_host} and site_of[task_b] <= {b_host}, {k: sorted(v) for k, v in site_of.items()})
+    s.check("no person_in_control, stopped or busy", not errors, errors[:3])
+    s.check("the stacked chip and the list were shot while both ran", "stack" in shots_taken, sorted(shots_taken))
+    go_to_dm()
+    shot(scn, "chat", "The DM: the two answers")
+    return s.done({"nonces": info, "sent": sent, "spans": spans, "sites_by_task": {k: sorted(v) for k, v in site_of.items()},
+                   "command_log": entries[-120:], "answers": found})
+
+
 SCENARIOS = {"1": s1, "2": s2, "3": s3, "4": s4, "5": s5, "6a": s6a, "6b": s6b, "6c": s6c, "7": s7, "9": s9,
-             "10": s10, "11": s11, "12": s12, "13": s13, "14": s14, "15": s15, "16": s16, "17": s17, "8a": lambda: s8("8a", "relaunch"), "8b": lambda: s8("8b", "ws"), "8c": lambda: s8("8c", "stop")}
+             "10": s10, "11": s11, "12": s12, "13": s13, "14": s14, "15": s15, "16": s16, "17": s17, "18": s18, "8a": lambda: s8("8a", "relaunch"), "8b": lambda: s8("8b", "ws"), "8c": lambda: s8("8c", "stop")}
 # Only when asked for (--only 4b): see the docstring.
 OPTIONAL = {"4b": lambda: s4("4b", during_open=True)}
 

@@ -125,8 +125,9 @@ def http(base, token, method, path, body=None, timeout=30):
         return 0, {"error": "request_failed", "detail": str(e)[:200]}
 
 
-def command(base, token, user, channel, action, args=None, timeout=90, cid=None):
-    """One command. v2: POST /v2/commands (waits ≤20 s), then GET ?wait=20 until it ends; every request is short."""
+def command(base, token, user, channel, action, args=None, timeout=90, cid=None, task=None, title=None, root_id=None):
+    """One command. v2: POST /v2/commands (waits ≤20 s), then GET ?wait=20 until it ends; every request is short.
+    `task`, `title`, `root_id`: the parallel-tasks fields (docs/relay-agent-tasks.md, plugin 0.9.0)."""
     started = time.time()
     if USE_V1:
         status, out = http(base, token, "POST", PLUGIN + "/v1/commands", {"user_id": user, "channel_id": channel,
@@ -138,6 +139,12 @@ def command(base, token, user, channel, action, args=None, timeout=90, cid=None)
     cid = cid or str(uuid.uuid4())
     body = {"id": cid, "user_id": user, "channel_id": channel, "action": action, "args": args or {},
             "timeout_ms": timeout * 1000}
+    if task:
+        body["task"] = task
+    if title:
+        body["task_title"] = title
+    if root_id:
+        body["root_id"] = root_id
     status, view = http(base, token, "POST", PLUGIN + "/v2/commands?wait=20", body)
     requests = 1
     while status in (0, 202) or status >= 500:
@@ -157,7 +164,7 @@ def command(base, token, user, channel, action, args=None, timeout=90, cid=None)
         out = dict(view)
         out.setdefault("ok", False)
         out["http"] = status
-    for key in ("warning", "client_contract_version"):
+    for key in ("warning", "client_contract_version", "client_features", "task_ignored"):
         if key in view:
             out["_" + key] = view[key]
     out.update({"_seconds": round(time.time() - started, 2), "_id": cid, "_state": view.get("state"), "_requests": requests})
@@ -244,6 +251,7 @@ def main():
     ap.add_argument("--profile-home", default="~/.hermes/profiles/relaybrowser", help="--agent: the bot's Hermes profile (its config is switched for the offline case, then restored)")
     ap.add_argument("--offscreen", action="store_true", help="the agent's page offscreen: cards, chip, watch, hand-over attention, keep-awake, background (needs --udid, --axe)")
     ap.add_argument("--other-chat", default="dm:dave", help="--offscreen: the chat carol uses meanwhile (debug remote `chat query=`; not the bot's DM, where a post starts a turn of its model)")
+    ap.add_argument("--tasks", action="store_true", help="parallel agent tasks: two sites, interleaving, the stack and list, watch, Stop, hand-overs, Take over, the cap, keep-awake, the default task (needs --udid; --axe for the real taps)")
     ap.add_argument("--one", help="send one command (action) and print its result as JSON (with --args, --id)")
     ap.add_argument("--args", default="{}", help="--one: the args as JSON")
     ap.add_argument("--id", help="--one: the command id")
@@ -297,6 +305,10 @@ def main():
         return widgets_cases(a, base, token, step, log)
     if a.tg_widgets:
         return tg_widgets_cases(a, base, token, step, log)
+    if a.tasks:
+        if not a.udid:
+            ap.error("--tasks needs --udid")
+        sys.exit(tasks_cases(a, base, token, step, log))
     if a.offscreen:
         if not (a.udid and a.axe):
             ap.error("--offscreen needs --udid and --axe")
@@ -1708,6 +1720,364 @@ def _probe_review(a, step, raw, js, axe, shot, check, wait_state, find, tap_comp
     wait_state(lambda s: s.get("stage") == "offscreen", 8)
     step("snapshot", {})
     step("close", {})
+
+
+def tasks_cases(a, base, token, step, log):
+    """--tasks (docs/relay-agent-tasks.md, "Smoke --tasks", cases 1–11): parallel agent tasks of one bot on the
+    person's phone, offscreen. Site A and site B are tools/relay-agent-tasks-sites.py (the test pages on two origins).
+      1. two tasks at once on two sites, two threads, interleaved: every result's url and task are its own; each
+         page's load marker is unchanged across the run; the view says client_features [tasks]
+      2. a slow task does not block: A waits 10 s, B's three commands each answer within 3 s
+      3. a randomized interleave: 3 tasks × 30 commands from 3 threads (N raised to 4 for it): every result's url is
+         its task's page
+      4. the chip lists the tasks: the stack with its count (screenshot), the list (do=task-list on=1, screenshot,
+         its rows' accessibility labels)
+      5. watching one while another works: A watched, B runs snapshot/type/click and answers, the "more" pill shows;
+         a real tap on the pill and on B's row switches, A back without a reload
+      6. per-task Stop: B stopped during a wait (its wait and queued command answer stopped), A goes on; B's next
+         open and an open under a new task name of the same bot both ask again (the card)
+      7. two hand-overs at once: the front card is the older; watching A shows A's request card only; Done on A ends
+         only A's (done, the note names A's title, in its thread); B's stays active; Stop on B ends B's
+      8. Take over A while B runs: A's commands answer person_in_control, B's run
+      9. the cap: N = 3 (per bot 2): A busy, B idle → C's open evicts B (task_closed evicted, last_url), A untouched,
+         B's reopen asks nothing; A and C busy → D's open answers busy (counts only); N back to the build's
+     10. keep-awake: A and B working hold 2; Stop A: still held; B's gap passes: released
+     11. the default task: two commands without a task share one page, not A's or B's
+    Screenshots and index.json go to --shots (default --out)."""
+    import importlib.util, random
+    tools = os.path.dirname(os.path.abspath(__file__))
+    spec = importlib.util.spec_from_file_location("relay_agent_tasks_sites", os.path.join(tools, "relay-agent-tasks-sites.py"))
+    sites_module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sites_module)
+    sites = sites_module.TaskSites()
+    print("sites:", json.dumps(sites.describe()))
+    out = a.shots or a.out
+    os.makedirs(out, exist_ok=True)
+    checks, shots = [], []
+    _, me = http(base, token, "GET", "/api/v4/users/me")
+    bot = me.get("id", "")
+    run = str(int(time.time()))[-6:]
+    A, B, C, D = f"a{run}", f"b{run}", f"c{run}", f"d{run}"
+    key = lambda t: f"{bot}/{t}"
+    site_a, site_b = f"127.0.0.1:{sites.port_a}", f"127.0.0.1:{sites.port_b}"
+    page_a, page_b = sites.shop_a, f"http://{site_b}/index.html"
+
+    def check(name, ok, detail=""):
+        checks.append({"check": name, "ok": bool(ok), "detail": str(detail)[:400]})
+        print(("PASS " if ok else "FAIL ") + name + (f" — {str(detail)[:300]}" if detail else ""))
+        return ok
+
+    def raw(*args):
+        r = subprocess.run([sys.executable, os.path.join(tools, "relay-remote.py"), a.udid] + list(args), capture_output=True, text=True)
+        try:
+            return json.loads(r.stdout)
+        except ValueError:
+            return {"ok": False, "error": (r.stderr or r.stdout).strip()[:200]}
+
+    def state():
+        return remote(a.udid, "state")
+
+    def wait_state(pred, timeout=15.0):
+        end = time.time() + timeout
+        s = {}
+        while time.time() < end:
+            s = state()
+            if pred(s):
+                return s
+            time.sleep(0.5)
+        return s
+
+    def task_entry(s, t):
+        return next((x for x in s.get("tasks", []) if x.get("key") == key(t)), {})
+
+    def shot(name, what, cmd=""):
+        path = os.path.join(out, name)
+        subprocess.run(["xcrun", "simctl", "io", a.udid, "screenshot", path], capture_output=True)
+        shots.append({"file": name, "what": what, "when": time.strftime("%Y-%m-%dT%H:%M:%S"), "command": cmd or "xcrun simctl io <udid> screenshot"})
+        print("  screenshot:", path)
+
+    def axe(*args):
+        return subprocess.run([a.axe, *[str(x) for x in args], "--udid", a.udid], capture_output=True, text=True) if a.axe else None
+
+    def cmd(t, action, args=None, timeout=60, title=None, root_id=None):
+        res = command(base, token, a.user, a.channel, action, args, timeout, task=t, title=title, root_id=root_id)
+        res.pop("image_base64", None)
+        log.append({"task": t, "action": action, "args": args, "result": {k: v for k, v in res.items() if k != "observation"}})
+        print(f"  [{t or 'default'}] {action} -> ok={res.get('ok')} err={res.get('error')} task={res.get('task')} ({res.get('_seconds')}s) {(res.get('url') or '')[:60]}")
+        return res
+
+    def js(t, code):
+        return (raw("agent-browser", "do=js", "which=agent", "task=" + key(t), "code=" + code).get("extra") or {}).get("js")
+
+    def marker(t):
+        return js(t, "window.__smokeLoad = window.__smokeLoad || String(Math.random()); return window.__smokeLoad")
+
+    try:
+        raw("agent-browser", "do=frames", "on=1")
+        raw("agent-browser", "do=offscreen", "on=1")
+        raw("agent-browser", "do=max-pages", "n=0")
+        raw("agent-browser", "do=evict-after", "s=90")
+        raw("agent-browser", "do=stop-all")
+        raw("agent-browser", "do=forget")
+        time.sleep(1.0)
+
+        # 1. Two tasks at once, two sites, interleaved.
+        opening = background(lambda: cmd(A, "open", {"url": page_a}, title="shop"))
+        s = wait_state(lambda s: s.get("consentVisible"), 20)
+        check("1. the first page asks (the card)", s.get("consentVisible"), s.get("consentPrompt", "")[:120])
+        raw("agent-browser", "do=allow-always")
+        ra = opening.join(90) or {}
+        check("1. open A on site A", ra.get("ok") and site_a in (ra.get("url") or "") and ra.get("task") == A, ra.get("outcome"))
+        check("1. the view says the device runs tasks", "tasks" in (ra.get("_client_features") or []) and not ra.get("_task_ignored"), ra.get("_client_features"))
+        rb = cmd(B, "open", {"url": page_b}, title="news")
+        check("1. open B on site B (no second card: the bot is allowed)", rb.get("ok") and site_b in (rb.get("url") or "") and rb.get("task") == B, rb.get("outcome"))
+        load_a, load_b = marker(A), marker(B)
+        results = {A: [], B: []}
+
+        def worker(t, n):
+            for i in range(n):
+                action = ["snapshot", "scroll", "status", "extract"][i % 4]
+                args = {"direction": "down"} if action == "scroll" else ({"what": "title"} if action == "extract" else {})
+                results[t].append(cmd(t, action, args))
+        threads = [background(lambda: worker(A, 6)), background(lambda: worker(B, 6))]
+        for h in threads:
+            h.join(240)
+        wrong = [(t, r.get("task"), r.get("url")) for t, rs in results.items() for r in rs if r.get("task") != t or (site_a if t == A else site_b) not in (r.get("url") or "") or not r.get("ok")]
+        check("1. every result's task and url are its own (12 interleaved commands)", not wrong and len(results[A]) == 6 and len(results[B]) == 6, wrong[:3])
+        check("1. neither page reloaded (the load marker)", marker(A) == load_a and marker(B) == load_b and load_a and load_b, f"{load_a} {load_b}")
+
+        # 2. A slow task does not block.
+        slow = background(lambda: cmd(A, "wait", {"seconds": 10}, timeout=40))
+        time.sleep(1.0)
+        times = []
+        for action in ("snapshot", "scroll", "snapshot"):
+            r = cmd(B, action, {"direction": "down"} if action == "scroll" else {})
+            times.append((r.get("ok"), r.get("_seconds")))
+        rs = slow.join(40) or {}
+        check("2. B's three commands answer within 3 s each while A waits 10 s", all(ok and sec <= 3.0 for ok, sec in times), times)
+        check("2. A's wait ends ok", rs.get("ok") and rs.get("task") == A, rs.get("outcome"))
+
+        # 3. A randomized interleave: 3 tasks × 30 commands.
+        raw("agent-browser", "do=max-pages", "n=4")
+        page_c = f"http://{site_a}/article.html"
+        rc = cmd(C, "open", {"url": page_c}, title="reading")
+        check("3. open C (site A's article)", rc.get("ok"), rc.get("outcome"))
+        pages = {A: f"{site_a}/index.html", B: f"{site_b}/index.html", C: f"{site_a}/article.html"}
+        got = {A: [], B: [], C: []}
+
+        def random_worker(t):
+            rng = random.Random(hash(t))
+            for i in range(30):
+                action = rng.choice(["snapshot", "scroll", "status", "extract", "snapshot"])
+                args = {"direction": rng.choice(["down", "up"])} if action == "scroll" else ({"what": "title"} if action == "extract" else {})
+                time.sleep(rng.random() * 0.3)
+                got[t].append(cmd(t, action, args))
+        hs = [background(lambda t=t: random_worker(t)) for t in (A, B, C)]
+        for h in hs:
+            h.join(600)
+        bad = [(t, r.get("url"), r.get("error")) for t, rs in got.items() for r in rs if pages[t] not in (r.get("url") or "") or r.get("task") != t]
+        check("3. 90 random commands from 3 threads: every result's url is its task's page", not bad and sum(len(v) for v in got.values()) == 90, bad[:4])
+        cmd(C, "close")
+        raw("agent-browser", "do=max-pages", "n=0")
+
+        # 4. The chip lists the tasks.
+        raw("chat", "query=" + a.other_chat)
+        time.sleep(2.0)
+        s = wait_state(lambda s: s.get("chipVisible"), 10)
+        shot("tasks-01-stack.png", "the chip as a stack: two tasks of the smoke bot (shop, news), the count 2")
+        check("4. the chip stacks two tasks", "2 agent tasks" in (s.get("presence") or ""), (s.get("presence") or "")[:200])
+        s = raw("agent-browser", "do=task-list", "on=1").get("extra") or {}
+        time.sleep(1.0)
+        shot("tasks-02-list.png", "the task list (do=task-list on=1): a row per task, Stop all", "relay-remote agent-browser do=task-list on=1")
+        listing = s.get("taskList", "")
+        check("4. the list has a row per task with title and site", "shop" in listing and "news" in listing and site_a.split(":")[0] in listing, listing[:300])
+        if a.axe:
+            ui = subprocess.run([a.axe, "describe-ui", "--udid", a.udid], capture_output=True, text=True).stdout
+            labels = []
+
+            def walk(n):
+                if str(n.get("AXUniqueId") or "").startswith("relay-agent-task-row-"):
+                    labels.append(n.get("AXLabel"))
+                for c in n.get("children", []):
+                    walk(c)
+            for n in json.loads(ui or "[]"):
+                walk(n)
+            check("4. rows' VoiceOver labels name the bot, the task, the state and the site", len(labels) >= 2 and all(" · " in (l or "") and " on " in (l or "") for l in labels), labels)
+        raw("agent-browser", "do=task-list", "on=0")
+
+        # 5. Watching one while another works.
+        raw("agent-browser", "do=watch", "task=" + key(A))
+        s = wait_state(lambda s: task_entry(s, A).get("watched"), 10)
+        check("5. A is watched", task_entry(s, A).get("watched"), task_entry(s, A))
+        r1 = cmd(B, "snapshot")
+        field = find(r1.get("observation"), "search products") or find(r1.get("observation"), "type=search")
+        r2 = cmd(B, "type", {"index": field, "text": "mug", "submit": True}) if field is not None else {"ok": False}
+        add = find(r2.get("observation"), "add to cart")
+        r3 = cmd(B, "click", {"index": add}) if add is not None else {"ok": False}
+        check("5. B runs snapshot/type/click while A is watched", r1.get("ok") and r2.get("ok") and r3.get("ok"), [r2.get("outcome"), r3.get("outcome")])
+        s = state()
+        check("5. the \"more\" pill shows while A is watched", "1 more" in (s.get("morePill") or ""), s.get("morePill"))
+        shot("tasks-03-watching-more-pill.png", "A watched (the shop), the \"1 more\" pill top right for B")
+        if a.axe:
+            axe("tap", "--id", "relay-agent-more-pill")
+            time.sleep(1.2)
+            shot("tasks-04-list-from-pill.png", "the list opened by a real tap on the pill", "axe tap --id relay-agent-more-pill")
+            axe("tap", "--id", "relay-agent-task-row-" + key(B))
+        else:
+            raw("agent-browser", "do=watch", "task=" + key(B))
+        s = wait_state(lambda s: task_entry(s, B).get("watched"), 10)
+        check("5. picking B switches: B watched, A back on the stage", task_entry(s, B).get("watched") and task_entry(s, A).get("stage") == "offscreen", [task_entry(s, A).get("stage"), task_entry(s, B).get("stage")])
+        check("5. A was not reloaded by the switch", marker(A) == load_a, marker(A))
+        shot("tasks-05-watching-b.png", "B watched after the switch")
+        raw("agent-browser", "do=unwatch")
+        time.sleep(1.5)
+
+        # 6. Per-task Stop.
+        long_b = background(lambda: cmd(B, "wait", {"seconds": 12}, timeout=40))
+        wait_state(lambda s: task_entry(s, B).get("running") == "wait", 10)
+        queued_b = background(lambda: cmd(B, "snapshot"))
+        time.sleep(1.0)
+        raw("agent-browser", "do=stop", "task=" + key(B))
+        rw, rq = long_b.join(40) or {}, queued_b.join(40) or {}
+        check("6. Stop on B: its wait and its queued command answer stopped", rw.get("error") == "stopped" and rq.get("error") == "stopped", [rw.get("error"), rq.get("error")])
+        ra2 = cmd(A, "snapshot")
+        check("6. A goes on", ra2.get("ok") and ra2.get("task") == A, ra2.get("outcome"))
+        reopen = background(lambda: cmd(B, "open", {"url": page_b}))
+        s = wait_state(lambda s: s.get("consentVisible"), 15)
+        check("6. B's next open asks again (the bot is marked)", s.get("consentVisible") and bot in (s.get("stopMarkedBots") or []), s.get("consentPrompt", "")[:100])
+        shot("tasks-06-ask-again.png", "after Stop on B: B's next open asks again although the bot is always allowed")
+        raw("agent-browser", "do=deny")
+        check("6. denied", (reopen.join(30) or {}).get("error") == "denied")
+        other = background(lambda: cmd(f"e{run}", "open", {"url": page_b}))
+        s = wait_state(lambda s: s.get("consentVisible"), 15)
+        check("6. an open under a new task name of the same bot asks too", s.get("consentVisible"), s.get("consentPrompt", "")[:100])
+        raw("agent-browser", "do=allow")
+        ro = other.join(30) or {}
+        check("6. allowed: the new task's page opens", ro.get("ok"), ro.get("outcome"))
+        cmd(f"e{run}", "close")
+        rb2 = cmd(B, "open", {"url": page_b}, title="news")
+        check("6. B opens again without asking (Allow cleared the mark)", rb2.get("ok"), rb2.get("outcome"))
+
+        # 7. Two hand-overs at once.
+        _, root_a = http(base, token, "POST", "/api/v4/posts", {"channel_id": a.channel, "message": f"smoke tasks thread A {run}"})
+        _, root_b = http(base, token, "POST", "/api/v4/posts", {"channel_id": a.channel, "message": f"smoke tasks thread B {run}"})
+        ha = cmd(A, "hand_over", {"reason": "check A", "message": "Please look at the shop (A)"}, title="shop", root_id=root_a.get("id"))
+        time.sleep(1.0)
+        hb = cmd(B, "hand_over", {"reason": "check B", "message": "Please look at the news (B)"}, title="news", root_id=root_b.get("id"))
+        s = state()
+        check("7. both handed over", ha.get("ok") and hb.get("ok") and task_entry(s, A).get("handOverId") and task_entry(s, B).get("handOverId"), [ha.get("outcome"), hb.get("outcome")])
+        check("7. the front card is the older request (A)", task_entry(s, A).get("front"), [task_entry(s, A).get("front"), task_entry(s, B).get("front")])
+        shot("tasks-07-two-handovers.png", "two hand-overs: the chip in front names A (the older), the count accented")
+        raw("agent-browser", "do=watch", "task=" + key(A))
+        s = wait_state(lambda s: task_entry(s, A).get("requestCard"), 10)
+        check("7. watching A shows A's request card only", "(A)" in task_entry(s, A).get("requestCard", "") and not task_entry(s, B).get("requestCard"), task_entry(s, A).get("requestCard", "")[:100])
+        shot("tasks-08-request-card-a.png", "A watched: A's request card")
+        raw("agent-browser", "do=done", "task=" + key(A))
+        time.sleep(2.0)
+        _, view_a = http(base, token, "GET", PLUGIN + f"/v2/handovers/{ha.get('handover_id') or ha.get('_id')}")
+        _, view_b = http(base, token, "GET", PLUGIN + f"/v2/handovers/{hb.get('handover_id') or hb.get('_id')}")
+        check("7. Done on A ends only A's hand-over", view_a.get("state") == "done" and view_b.get("state") in ("active", "waiting", "pending", ""), [view_a.get("state"), view_b.get("state")])
+        _, thread = http(base, token, "GET", f"/api/v4/posts/{root_a.get('id')}/thread")
+        notes = [p.get("message", "") for p in (thread.get("posts") or {}).values() if p.get("id") != root_a.get("id")]
+        check("7. the note names A's title, in A's thread", any("shop" in n for n in notes), notes[-2:])
+        raw("agent-browser", "do=unwatch")
+        time.sleep(1.5)
+        raw("agent-browser", "do=stop", "task=" + key(B))
+        time.sleep(2.0)
+        _, view_b = http(base, token, "GET", PLUGIN + f"/v2/handovers/{hb.get('handover_id') or hb.get('_id')}")
+        check("7. Stop on B ends B's hand-over", view_b.get("state") == "stopped", view_b.get("state"))
+        rb3 = cmd(B, "open", {"url": page_b}, title="news")
+        if not rb3.get("ok") and wait_state(lambda s: s.get("consentVisible"), 5).get("consentVisible"):
+            raw("agent-browser", "do=allow")
+            rb3 = cmd(B, "open", {"url": page_b}, title="news")
+
+        # 8. Take over A while B runs.
+        raw("agent-browser", "do=takeover", "task=" + key(A))
+        r_a = cmd(A, "snapshot")
+        r_b = cmd(B, "snapshot")
+        check("8. Take over A: A answers person_in_control, B runs", r_a.get("error") == "person_in_control" and r_b.get("ok"), [r_a.get("error"), r_b.get("ok")])
+        raw("agent-browser", "do=giveback", "task=" + key(A))
+        cmd(A, "snapshot")
+
+        # 9. The cap and eviction.
+        raw("agent-browser", "do=max-pages", "n=3")
+        raw("agent-browser", "do=evict-after", "s=1")
+        busy_a = background(lambda: cmd(A, "wait", {"seconds": 15}, timeout=40))
+        wait_state(lambda s: task_entry(s, A).get("running") == "wait", 10)
+        time.sleep(1.5)
+        url_b = state()
+        rc = cmd(C, "open", {"url": f"http://{site_a}/article.html"}, title="reading")
+        s = state()
+        check("9. C's open evicts B (idle), not A (busy)", rc.get("ok") and not task_entry(s, B) and task_entry(s, A).get("live"), [rc.get("error"), [t.get("key") for t in s.get("tasks", [])]])
+        shot("tasks-09-evicted.png", "B evicted to make room: the chip says so for 4 s")
+        check("9. the person is told (the toast)", "Closed" in (s.get("presence") or ""), (s.get("presence") or "")[:200])
+        rbs = cmd(B, "snapshot")
+        check("9. B's next command: no_browser, task_closed evicted, last_url", rbs.get("error") == "no_browser" and rbs.get("task_closed") == "evicted" and site_b in (rbs.get("last_url") or ""), [rbs.get("error"), rbs.get("task_closed"), rbs.get("last_url")])
+        busy_c = background(lambda: cmd(C, "wait", {"seconds": 10}, timeout=40))
+        wait_state(lambda s: task_entry(s, C).get("running") == "wait", 10)
+        rd = cmd(D, "open", {"url": page_b})
+        text = json.dumps({k: v for k, v in rd.items() if not k.startswith("_")})
+        check("9. A and C busy: D's open answers busy (counts only)", rd.get("error") == "busy" and rd.get("retry_after_s") == 30 and "tasks_running" in rd and "Smoke" not in text and site_a not in text, text[:300])
+        busy_a.join(40)
+        busy_c.join(40)
+        time.sleep(1.5)
+        reopen_b = background(lambda: cmd(B, "open", {"url": page_b}, title="news"))
+        s = wait_state(lambda s: s.get("consentVisible"), 4)
+        rr = reopen_b.join(40) or {}
+        check("9. B's reopen (an older task idle, so evicted) asks nothing: the permission outlived the eviction", rr.get("ok") and not s.get("consentVisible"), [rr.get("error"), s.get("consentVisible")])
+        raw("agent-browser", "do=max-pages", "n=0")
+        raw("agent-browser", "do=evict-after", "s=90")
+        s = state()
+        check("9. N back to the build's", s.get("maxLivePages") == s.get("maxLivePagesBuild") == 3, s.get("maxLivePages"))
+
+        # 10. Keep-awake counting.
+        raw("agent-browser", "do=keep-awake-gap", "s=4")
+        live = [x.get("task") for x in state().get("tasks", []) if x.get("live")]
+        ta, tb = (live + [A, B])[:2]
+        wa = background(lambda: cmd(ta, "wait", {"seconds": 5}, timeout=30))
+        wb = background(lambda: cmd(tb, "wait", {"seconds": 5}, timeout=30))
+        s = wait_state(lambda s: s.get("keepAwakeHolds") == 2, 10)
+        check("10. two tasks working hold 2", s.get("keepAwakeHolds") == 2, s.get("keepAwakeHolds"))
+        raw("agent-browser", "do=stop", "task=" + key(ta))
+        s = state()
+        check("10. Stop on one: still held by the other", s.get("keepAwakeHolds") == 1 and (s.get("keepAwake") or {}).get("held"), [s.get("keepAwakeHolds"), (s.get("keepAwake") or {}).get("held")])
+        wa.join(30)
+        wb.join(30)
+        s = wait_state(lambda s: not (s.get("keepAwake") or {}).get("held"), 15)
+        check("10. after the other's gap: released", not (s.get("keepAwake") or {}).get("held"), (s.get("keepAwake") or {}).get("holds"))
+        raw("agent-browser", "do=keep-awake-gap", "s=180")
+
+        # 11. The default task.
+        raw("agent-browser", "do=stop-all")
+        raw("agent-browser", "do=allow-always")
+        time.sleep(1.0)
+        rt = cmd(A, "open", {"url": page_a}, title="shop")
+        if not rt.get("ok") and wait_state(lambda s: s.get("consentVisible"), 5).get("consentVisible"):
+            raw("agent-browser", "do=allow-always")
+            rt = cmd(A, "open", {"url": page_a}, title="shop")
+        d1 = cmd(None, "open", {"url": f"http://{site_b}/article.html"})
+        if not d1.get("ok") and wait_state(lambda s: s.get("consentVisible"), 5).get("consentVisible"):
+            raw("agent-browser", "do=allow-always")
+            d1 = cmd(None, "open", {"url": f"http://{site_b}/article.html"})
+        d2 = cmd(None, "status")
+        s = state()
+        check("11. two commands without a task share one page (the bot's default task), not A's",
+              d1.get("ok") and d2.get("ok") and "task" not in d1 and "task" not in d2 and (d1.get("url") or "x") == (d2.get("url") or "y") and site_b in (d2.get("url") or "")
+              and task_entry(s, "") and task_entry(s, A).get("url", "").find(site_a) >= 0, [d1.get("url"), d2.get("url"), [t.get("key") for t in s.get("tasks", [])]])
+        shot("tasks-10-default-and-a.png", "the default task and A: two pages, the chip's stack")
+    finally:
+        for t in (A, B, C, D, f"e{run}"):
+            command(base, token, a.user, a.channel, "close", {}, 20, task=t)
+        command(base, token, a.user, a.channel, "close", {}, 20)
+        raw("agent-browser", "do=max-pages", "n=0")
+        raw("agent-browser", "do=evict-after", "s=90")
+        raw("agent-browser", "do=keep-awake-gap", "s=180")
+        sites.stop()
+        with open(os.path.join(out, "index.json"), "w") as f:
+            json.dump(shots, f, indent=1)
+        with open(os.path.join(out, "tasks-checks.json"), "w") as f:
+            json.dump(checks, f, indent=1)
+    report(a, log, [(c["check"], c["ok"]) for c in checks], "tasks")
 
 
 def report(a, log, checks, name):
