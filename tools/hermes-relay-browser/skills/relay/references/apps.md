@@ -1,0 +1,76 @@
+# Relay apps and their widgets
+
+The rules (mobile layout, no CDNs, storage, `relay.*` helpers, widget sizes and CSS) are in `relay_app_push`'s
+description. This is how to work with them.
+
+## Before writing
+
+- `relay_app_list` first. If a similar app exists, extend it rather than making a second one (a widget needs the
+  app's own storage). Look in `$HERMES_HOME/relay_apps/` too: a folder can exist for an app the list lacks, and the
+  reverse.
+- **The id and the folder can differ.** A new app's id can get a suffix (`water-tracker-2`): the push result's `app`
+  and `note` say so. Use that id for every later call. The files stay in the folder you pushed (`folder` in the push
+  result), while `relay_app_list` reports `$HERMES_HOME/relay_apps/<id>`: when they differ, pass `dir` explicitly.
+- **Pull into scratch, not over your work.** `relay_app_pull` writes into the app's folder by default and overwrites
+  unpublished edits. To compare with what the phone runs, pull with `dir` set to a fresh scratch folder and diff.
+- Read the published behaviour before changing it. If the feature already exists and only its presentation is the
+  problem, improve that rather than adding a second implementation.
+
+## Writing
+
+- The whole folder is uploaded (except dot files, `node_modules`, `__pycache__`; at most 2 MB): keep tests, fixtures
+  and scripts outside it.
+- Storage outlives versions. Keep an existing key's format (an older version may still read it); put new record types
+  under a new key and merge them for display. Store timestamped records and derive totals, rather than counters that
+  drift. Day buckets by local calendar date, not 24 h steps (midnight, daylight saving).
+- Show what the person acts on together: the goal, the progress and what remains, in their unit. If a new default
+  meets a saved custom choice, keep the saved one and offer a one-tap switch.
+- Every helper error is visible in the app ("sign in needed", "Hermes offline"), never a silent blank.
+
+## Data
+
+- **Pushed** (`relay_app_data_put`): the value is the JSON itself. The app reads `relay.data(key)` → `{value,
+  updatedAt}`, listens with `relay.onData`, and shows the age, updated on a timer so a stopped feed is visible.
+- **Scheduled pushes** (data that must stay fresh while the app is closed, or needs your credentials): a script in
+  `$HERMES_HOME/scripts/` that `PUT`s the value as the body of `/plugins/org.relaychat.browser/v1/apps/<id>/data/<key>`
+  (no `{value: …}` wrapper), reading the token from the profile's environment, never printing it, and printing nothing
+  on success. Schedule it as a cron job with `no_agent=true`. Test with `hermes cron run <job-id>` and check the key's
+  `updated_at` in `relay_app_list(app)`: a manual shell run does not test the cron environment.
+- **On open** (`relay.fetch` for APIs and HTML, `relay.browse` only when the page needs its own JavaScript): fetch on
+  load and when the app becomes visible again, one handler for both and for a refresh button, guarded against
+  overlap. Show the time of the last successful fetch, not the opening time. A missing field is not zero. On failure
+  keep the last good values with their own time and name the source that failed.
+- **Through you** (`relay.agent`): take exact names and schemas from `relay.agent.tools()`. Results can come as an
+  object or as `{result: "<JSON>"}`: normalise both. When paginating, check the provider's total and unique ids and
+  never show a partial list as complete. Draw the data first, then pass a bounded summary to `relay.agent.ask`; show
+  its failure separately. `maxAge: 0` when the person wants a fresh refresh. `agent_unavailable` means your Hermes is
+  down: say so in the app.
+
+## Widgets in an app
+
+- `relay_app_list(app)` shows the head's widgets: keep existing ids, add to `relay.json`.
+- An action on the tile (`"interactive": true`, a real `<button>`, at least 44 px): re-read storage at tap time, write
+  the app's own record format, and update the tile only after the write succeeded, or a stale tile overwrites newer
+  entries. Re-read in `relay.widget.onRefresh`; handle midnight while it stays visible.
+- Small tile: `"default": "s"`; the main action gets the width.
+
+## Checking on the phone
+
+- The push result is the phone's load report: fix `phone.errors` and the `guidance` line before saying you are done.
+  `open: false` means the app is not open (only cached): `relay_app_open`, then `client_browser_snapshot` (`full: true`
+  for content below the fold) after loading settles; a clean load can still show placeholders while fetches run.
+- Visual changes: `screenshot: true` on the push (with the app open). Widgets: `widget_sheet: true` (light and dark)
+  and each `phone.widgets` entry (`shown_in_tab`, `rendered`, `ready`, `overflow`, `background`). A good sheet is not
+  a live tile, and a live tile is not a working tap: report what you actually checked.
+- Pushed data: `relay_app_open`, then `client_browser_eval` with `world: "page"` and
+  `return await window.relay.data('<key>')` (no approval needed on your own app), compared with what is displayed.
+- `relay_app_open` on an app already on screen can return the existing view even with `reloaded: true`: to test "comes
+  back to the app", really leave and return.
+- Local tests are optional and proportionate (a quick Node run with stubbed `localStorage`/`relay` for tricky logic
+  such as dates or merges); terminal commands may need the person's approval in the chat, which slows the turn.
+
+## Versions
+
+- `relay_app_rollback` makes a new version copying the old one: check the new head's `from`. Your folder still holds
+  the newer files: pull (into the folder, deliberately) before editing again, or the next push brings them back.
+- `relay_app_update` renames the tile only; the app's `<title>` and headings change only with a push.

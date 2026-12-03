@@ -30,7 +30,7 @@ import uuid
 import zlib
 from pathlib import Path
 
-from . import PLUGIN_ROOT, _credentials, _request, _run_v2, _schema, _target
+from . import PLUGIN_ROOT, _credentials, _request, _run_v2, _schema, _secret, _session, _target
 
 TOOLSET = "relay_widgets"
 
@@ -338,8 +338,17 @@ def _phone_report(base: str, token: str, user: str, channel: str, post_id: str, 
     return result, ""
 
 
+# Diagnostics the phone's widget runtime reports that are not the widget's fault and need no fix: "bridge-ignored:
+# ready" is the runtime's own lifecycle call, which Relay's host has no use for (it comes with every widget).
+BENIGN_DIAGNOSTICS = frozenset({"bridge-ignored: ready"})
+
+
+def _is_benign_diagnostic(text) -> bool:
+    return " ".join(str(text).split()).lower() in BENIGN_DIAGNOSTICS
+
+
 def _report_guidance(phone: dict) -> str | None:
-    """One line from the phone's report when something needs fixing."""
+    """One line from the phone's report when something needs fixing (known-benign diagnostics never count)."""
     report = phone.get("widget") if isinstance(phone.get("widget"), dict) else phone
     problems = []
     if report.get("running") is False:
@@ -348,13 +357,52 @@ def _report_guidance(phone: dict) -> str | None:
     errors = report.get("errors") or []
     if errors:
         problems.append("errors: " + "; ".join(str(e)[:200] for e in errors[:3]))
-    diagnostics = report.get("diagnostics") or []
+    diagnostics = [d for d in report.get("diagnostics") or [] if not _is_benign_diagnostic(d)]
     if diagnostics:
         problems.append("diagnostics: " + "; ".join(str(d)[:160] for d in diagnostics[:3]))
     if not problems:
         return None
     return ("The widget has problems on the phone: " + " | ".join(problems) + ". The HTML of a posted widget never "
             "changes: fix the file and post a new widget (and tell the person which one to use).")
+
+
+def _reply_mode() -> str:
+    """The Mattermost adapter's reply mode, read as it reads it: the profile's ``platforms.mattermost.extra.reply_mode``,
+    else ``MATTERMOST_REPLY_MODE``; "off" when neither ("thread": the bot's replies go into the person's thread)."""
+    mode = ""
+    try:
+        from hermes_cli.config import load_config
+        extra = ((load_config() or {}).get("platforms") or {}).get("mattermost", {}).get("extra") or {}
+        mode = str(extra.get("reply_mode") or "")
+    except Exception:
+        mode = ""
+    return (mode or _secret("MATTERMOST_REPLY_MODE") or "off").strip().lower()
+
+
+def _thread_root(base: str, token: str, args: dict) -> tuple[str | None, str | None]:
+    """(the root_id the widget is posted under, or None for the chat itself; an error). Default: the thread this
+    conversation is in when the bot's replies go into threads, as its replies do: ``HERMES_SESSION_THREAD_ID``, else
+    the message that started the turn (``HERMES_SESSION_MESSAGE_ID``: in thread mode the adapter anchors its reply to
+    a top-level message on that message, which becomes the thread's root).
+    ``root_id`` names another thread (a reply's id is resolved to its root); ``thread: false`` posts in the chat."""
+    explicit = str(args.get("root_id") or "").strip()
+    if args.get("thread") is False and not explicit:
+        return None, None
+    candidate = explicit
+    if not candidate and _reply_mode() == "thread":
+        candidate = (_session("HERMES_SESSION_THREAD_ID") or _session("HERMES_SESSION_MESSAGE_ID")).strip()
+    if not candidate:
+        return None, None
+    if not re.fullmatch(r"[A-Za-z0-9]{26}", candidate):
+        return None, "root_id must be a post id (26 letters and digits)"
+    status, post = _request("GET", f"{base}/api/v4/posts/{candidate}", token, None, timeout_s=10)
+    if status != 200:
+        if explicit:
+            return None, f"cannot read the thread's post {candidate} (HTTP {status})"
+        if status == 404:
+            return None, None  # the session's thread is gone (deleted): the chat itself
+        return candidate, None  # the session's own thread, not readable now: post under it as the adapter does
+    return str(post.get("root_id") or candidate), None
 
 
 def relay_widget_post(args: dict, **_kw):
@@ -379,6 +427,11 @@ def relay_widget_post(args: dict, **_kw):
                            "html_bytes": checked["html_bytes"], "zlib_bytes": checked["zlib_bytes"],
                            "warnings": checked["warnings"]}, ensure_ascii=False)
     body = build_post_payload(channel, args["caption"], html, checked["fields"])
+    root_id, problem = _thread_root(base, token, args)
+    if problem:
+        return json.dumps({"ok": False, "error": "bad_args", "detail": problem})
+    if root_id:
+        body["root_id"] = root_id
     status, answer = _request("POST", f"{base}{PLUGIN_ROOT}/v2/widgets", token, body, timeout_s=30)
     if status not in (200, 201):
         out = _http_error(status, answer)
@@ -390,6 +443,7 @@ def relay_widget_post(args: dict, **_kw):
               "zlib_bytes": answer.get("zlib_bytes", checked["zlib_bytes"]), "warnings": warnings}
     if source:
         result["path"] = source
+    result["thread"] = root_id or None  # the thread it went into (None: the chat itself)
     if "queries" in checked["fields"]:
         result["queries"] = checked["fields"]["queries"]["mode"]
     phone, why = (None, "no post id") if not post_id else _phone_report(base, token, user, channel, post_id, REPORT_WAIT_MS)
@@ -502,6 +556,10 @@ SCHEMAS = {
          "public_data": dict(_STATE, description="Initial shared state (TelegramWidget.publicData). " + _STATE["description"]),
          "chat_data": dict(_STATE, description="Initial chat state (TelegramWidget.chatData). " + _STATE["description"]),
          "allow_queries": {"type": "boolean", "description": "Let TelegramWidget.request() reach you (needs queries)"},
+         "root_id": {"type": "string", "description": "Post into this thread (its root post's id, or any reply's). "
+                                                  "Default: the thread this conversation is in, where your replies go"},
+         "thread": {"type": "boolean", "description": "false: post in the chat itself even when this conversation is "
+                                                 "in a thread (default true)"},
          "queries": {"type": "object", "description": "The handler of the widget's requests",
                      "properties": {
                          "mode": {"type": "string", "enum": ["ask", "chat"],

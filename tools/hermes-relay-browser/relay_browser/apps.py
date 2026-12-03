@@ -201,11 +201,29 @@ def _resolve(app: str, user: str) -> dict | None:
     return None
 
 
+# The folder each app was last pushed from (an id can differ from the slug the folder was named after, e.g.
+# water-tracker-2 for water-tracker, and a push may name its own dir).
+_pushed_folders: dict[str, Path] = {}
+
+
+def _app_folder(a: dict) -> Path:
+    """Where the app's files are: the folder it was last pushed from, else $HERMES_HOME/relay_apps/<id>, else
+    .../<slug> (a new app's folder is named after the slug it was created with; the id may get a suffix), else <id>."""
+    app_id = str(a.get("id") or "")
+    remembered = _pushed_folders.get(app_id)
+    if remembered is not None and remembered.is_dir():
+        return remembered
+    for name in (app_id, str(a.get("slug") or "")):
+        if name and (_workspace() / name).is_dir():
+            return _workspace() / name
+    return _workspace() / app_id
+
+
 def _summary(a: dict) -> dict:
     out = {k: a.get(k) for k in ("id", "name", "icon", "color", "head", "updated_at", "data_updated_at") if a.get(k) not in (None, "")}
     versions = a.get("versions") or []
     out["versions"] = len(versions)
-    out["folder"] = str(_workspace() / a.get("id", ""))
+    out["folder"] = str(_app_folder(a))
     return out
 
 
@@ -248,10 +266,16 @@ def relay_app_push(args: dict, **_kw):
     if not app_arg:
         return json.dumps({"ok": False, "error": "bad_args", "detail": "app is required (an id, or a short slug for a new app)"})
     folder = _folder(app_arg, args.get("dir"))
+    app = None
+    if not args.get("dir") and not folder.is_dir():
+        # The app's id (water-tracker-2) where the files are in the slug's folder (water-tracker): its real folder.
+        app = _resolve(app_arg, user)
+        if app is not None:
+            folder = _app_folder(app)
     files, total, problem = _read_folder(folder)
     if problem:
         return json.dumps({"ok": False, "error": "bad_folder", "detail": problem})
-    app = _resolve(app_arg, user)
+    app = app or _resolve(app_arg, user)
     created = False
     if app is None:
         status, app = _api("POST", "", {"user_id": user, "channel_id": channel, "slug": app_arg,
@@ -265,6 +289,7 @@ def relay_app_push(args: dict, **_kw):
         if updates and any(app.get(k) != v for k, v in updates.items()):
             _api("PATCH", f"/{app['id']}", updates)
     app_id = app["id"]
+    _pushed_folders[app_id] = folder
     body = {"files": files, "message": args.get("message") or ""}
     if args.get("base_version"):
         body["base_version"] = args["base_version"]
@@ -318,7 +343,7 @@ def relay_app_pull(args: dict, **_kw):
     status, snap = _api("GET", f"/{app['id']}/versions/{version}")
     if status != 200:
         return json.dumps({"ok": False, "error": snap.get("error", f"http_{status}"), "detail": snap.get("detail", "")})
-    folder = _folder(app["id"], args.get("dir"))
+    folder = Path(os.path.expanduser(args["dir"])) if args.get("dir") else _app_folder(app)
     folder.mkdir(parents=True, exist_ok=True)
     written = []
     for rel, b64 in (snap.get("files") or {}).items():

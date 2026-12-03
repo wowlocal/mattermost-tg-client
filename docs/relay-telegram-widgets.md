@@ -410,7 +410,13 @@ New tools in `tools/hermes-relay-browser/relay_browser/widgets.py` (toolset `rel
 - `relay_widget_post(html, caption, width?, height?, public_data?, chat_data?, allow_queries?, queries?)` → the
   current chat (`HERMES_SESSION_CHAT_ID`); returns `post_id`, `zlib_bytes`, warnings and the phone's report
   (`widget_report`). The HTML goes inline: the guidance tells the bot never to use the terminal, a script or a file for
-  a widget (each needs the person's approval in the chat; `path` stays for an existing file).
+  a widget (each needs the person's approval in the chat; `path` stays for an existing file). It goes where the
+  bot's replies go: into the conversation's thread (`HERMES_SESSION_THREAD_ID`, a reply's id resolved to its root)
+  when the Mattermost adapter's reply mode is `thread` (`platforms.mattermost.extra.reply_mode`, else
+  `MATTERMOST_REPLY_MODE`), else into the chat; `root_id` names another thread, `thread: false` posts in the chat. A
+  `chat`-mode tap on a threaded widget comes into that thread's session (plugin 0.8.4 sends the post's `root_id` with
+  each query). Checked on the simulator: a widget posted into a thread is drawn natively in Relay's thread view and
+  its taps are answered.
 - `relay_widget_update(post_id, public_data?, chat_data?, queries?, if_update_at?)`: the state in place (no new post);
   `queries` replaces the handler (a poll that gained an option accepts its vote; plugin 0.8.1); a stale `if_update_at`
   answers `stale` with the fresh state, so the bot retries in one step.

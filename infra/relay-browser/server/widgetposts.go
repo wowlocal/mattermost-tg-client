@@ -814,8 +814,9 @@ func (p *Plugin) handleCreateWidgetQuery(w http.ResponseWriter, r *http.Request,
 	p.startWidgetQuery(w, r, actor, in.ID, in.Data, &widgetQueryTarget{
 		bot: post.UserId, channel: post.ChannelId, post: post.Id, handler: handler,
 		limitKey: "wqrate:pp:" + actor + ":" + post.Id,
+		// root_id: the thread the widget is in (the bot continues a tap there); "" in the chat itself.
 		widget: map[string]any{"public_data": stateOf(prop, "public_data"), "chat_data": stateOf(prop, "chat_data"),
-			"update_at": post.UpdateAt, "caption": post.Message},
+			"update_at": post.UpdateAt, "caption": post.Message, "root_id": post.RootId},
 	})
 }
 

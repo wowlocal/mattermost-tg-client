@@ -111,7 +111,8 @@ def query(call_id="c1", post_id=POST, data="vote:1", mode="ask", remaining_ms=15
     call = {"id": call_id, "kind": "widget_query", "post_id": post_id, "channel_id": "ch" + "x" * 24,
             "channel_type": "D", "chat_type": "private",
             "from": {"id": "u" + "y" * 25, "tg_id": 4242, "username": "carol"}, "data": data,
-            "widget": {"public_data": public, "chat_data": None, "update_at": update_at, "caption": "Lunch poll"},
+            "widget": {"public_data": public, "chat_data": None, "update_at": update_at, "caption": "Lunch poll",
+                       "root_id": ""},
             "handler": {"mode": mode, "instructions": "data is vote:N; add 1 to v[N] and to r; result is JSON {v,r}",
                         "accept": "^vote:[0-5]$"},
             "remaining_ms": remaining_ms}
@@ -249,6 +250,75 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(body["queries"], {"mode": "ask", "instructions": "count votes", "accept": ["vote:0", "vote:1"]})
         command = http.matching("POST", "/v2/commands")[0][2]
         self.assertEqual((command["action"], command["args"]), ("widget_report", {"post_id": POST, "wait_ms": 3000}))
+
+    def _post_in_thread(self, args, reply_mode="thread", session_thread="r" * 26, root_of=None, message_id="",
+                        missing=()):
+        root_of = root_of or {}
+        routes = {("POST", "/v2/widgets"): [(201, {"post_id": POST, "update_at": 5})],
+                  ("POST", "/v2/commands"): [(200, {"state": "failed", "error": "unknown_action"})]}
+        for post_id, root in root_of.items():
+            routes[("GET", f"/api/v4/posts/{post_id}")] = [(200, {"id": post_id, "root_id": root})]
+        for post_id in missing:
+            routes[("GET", f"/api/v4/posts/{post_id}")] = [(404, {"id": "api.context.404.app_error"})]
+        http = FakeHTTP(routes)
+        env = {"HERMES_SESSION_THREAD_ID": session_thread} if session_thread else {}
+        if message_id:
+            env["HERMES_SESSION_MESSAGE_ID"] = message_id
+        with mock.patch.object(widgets, "_request", http), mock.patch.object(relay_browser, "_request", http), \
+                mock.patch.object(widgets, "_reply_mode", lambda: reply_mode), \
+                mock.patch.object(widgets, "_session", lambda name: env.get(name, "")):
+            out = json.loads(widgets.relay_widget_post(dict({"html": "<b>cal</b>", "caption": "December"}, **args)))
+        posted = http.matching("POST", "/v2/widgets")
+        return out, (posted[0][2] if posted else None)
+
+    def test_post_goes_into_the_conversations_thread(self):
+        # The person asked in a thread (the session's thread id is a reply there): the widget goes under its root,
+        # as the bot's replies do in thread mode.
+        reply, root = "r" * 26, "t" * 26
+        out, body = self._post_in_thread({}, session_thread=reply, root_of={reply: root})
+        self.assertTrue(out["ok"], out)
+        self.assertEqual(body["root_id"], root)
+        self.assertEqual(out["thread"], root)
+        # A thread root itself is used as is.
+        out, body = self._post_in_thread({}, session_thread=root, root_of={root: ""})
+        self.assertEqual(body["root_id"], root)
+
+    def test_top_level_message_in_thread_mode_threads_on_it(self):
+        # A top-level DM message: the adapter's threaded reply is anchored on it, so the widget goes there too.
+        message = "m" * 26
+        out, body = self._post_in_thread({}, session_thread="", message_id=message, root_of={message: ""})
+        self.assertEqual(body["root_id"], message)
+        self.assertEqual(out["thread"], message)
+        # The thread id wins over the message id when both are set.
+        reply, root = "r" * 26, "t" * 26
+        out, body = self._post_in_thread({}, session_thread=reply, message_id=message, root_of={reply: root, message: ""})
+        self.assertEqual(body["root_id"], root)
+        # Flat mode: neither is used.
+        out, body = self._post_in_thread({}, reply_mode="off", session_thread="", message_id=message, root_of={message: ""})
+        self.assertNotIn("root_id", body)
+
+    def test_deleted_session_thread_posts_flat(self):
+        gone = "g" * 26
+        out, body = self._post_in_thread({}, session_thread=gone, missing=(gone,))
+        self.assertTrue(out["ok"], out)
+        self.assertNotIn("root_id", body)
+        out, body = self._post_in_thread({"root_id": gone}, missing=(gone,))  # an explicit one that is gone: an error
+        self.assertFalse(out["ok"])
+
+    def test_thread_overrides_and_flat_mode(self):
+        other = "o" * 26
+        out, body = self._post_in_thread({"thread": False})
+        self.assertNotIn("root_id", body)
+        self.assertIsNone(out["thread"])
+        out, body = self._post_in_thread({"root_id": other}, root_of={other: ""})
+        self.assertEqual(body["root_id"], other)
+        out, body = self._post_in_thread({}, reply_mode="off")  # the bot's replies are flat: so is the widget
+        self.assertNotIn("root_id", body)
+        out, body = self._post_in_thread({}, session_thread="")  # not in a thread
+        self.assertNotIn("root_id", body)
+        out, body = self._post_in_thread({"root_id": "nope"})
+        self.assertFalse(out["ok"])
+        self.assertIsNone(body)
 
     def test_post_from_path_and_report(self):
         report = {"ok": True, "widget": {"running": False, "dead_reason": "CPU limit exceeded", "height": 120,
@@ -719,6 +789,40 @@ class ReviewFixTests(unittest.TestCase):
         self.assertLessEqual(agent_bridge._bounded_live, already)  # the released calls counted off
 
 
+class ThreadTapTests(unittest.TestCase):
+    def test_chat_taps_on_a_threaded_widget_continue_its_thread(self):
+        root = "t" * 26
+        llm = FakeLLM([])
+        http = FakeHTTP({("POST", "/result"): [(200, {})],
+                         ("GET", f"/api/v4/posts/{POST}"): [(200, {"id": POST, "root_id": root})],
+                         ("GET", "/api/v4/channels/"): [(200, {"type": "D"})],
+                         ("GET", "/api/v4/users/"): [(200, {"username": "carol"})]})
+        bridge = make_bridge(llm, http)
+        call = query(call_id="t1", mode="chat")
+        call["widget"].pop("root_id")  # an older plugin: the worker looks the thread up
+        bridge._inject_widget_taps(("widget_tell", ("post", POST), call["from"]["id"], call["channel_id"]), [call])
+        origin = bridge.ctx.injected[0][1]
+        self.assertEqual(origin["thread_id"], root)
+        self.assertEqual(origin["chat_id"], call["channel_id"])
+        # A widget in the chat itself: no thread.
+        http.routes[("GET", f"/api/v4/posts/{POST_B}")] = [(200, {"id": POST_B, "root_id": ""})]
+        call = query(call_id="t2", post_id=POST_B, mode="chat")
+        call["widget"].pop("root_id")
+        bridge._inject_widget_taps(("widget_tell", ("post", POST_B), call["from"]["id"], call["channel_id"]), [call])
+        self.assertNotIn("thread_id", bridge.ctx.injected[1][1])
+        # A lookup that fails is not cached: the next tap asks again.
+        http.routes[("GET", "/api/v4/posts/" + "f" * 26)] = [(500, {}), (200, {"id": "f" * 26, "root_id": root})]
+        self.assertIsNone(bridge._post_thread("f" * 26))
+        self.assertEqual(bridge._post_thread("f" * 26), root)
+        # Plugin 0.8.4: the root comes with the query, no lookup.
+        before = len(http.matching("GET", "/api/v4/posts/"))
+        call = query(call_id="t3", mode="chat")
+        call["widget"]["root_id"] = root
+        bridge._inject_widget_taps(("widget_tell", ("post", POST), call["from"]["id"], call["channel_id"]), [call])
+        self.assertEqual(bridge.ctx.injected[2][1]["thread_id"], root)
+        self.assertEqual(len(http.matching("GET", "/api/v4/posts/")), before)
+
+
 class ChatTests(unittest.TestCase):
     def test_chat_answers_null_at_once_and_injects_a_tell(self):
         llm = FakeLLM([{"result": "never"}])
@@ -755,3 +859,32 @@ class ChatTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SelfImprovementFixTests(unittest.TestCase):
+    """Two fixes found in the dev bot's own edits (2026-12-03)."""
+
+    def test_benign_diagnostics_never_ask_for_a_repost(self):
+        only_benign = {"widget": {"running": True, "height": 200, "diagnostics": ["bridge-ignored: ready"]}}
+        self.assertIsNone(widgets._report_guidance(only_benign))
+        mixed = {"widget": {"running": True, "diagnostics": ["bridge-ignored: ready", "css-refused: position: fixed"]}}
+        text = widgets._report_guidance(mixed)
+        self.assertIn("css-refused", text)
+        self.assertNotIn("bridge-ignored", text)
+
+    def test_app_folder_is_where_the_files_are(self):
+        from relay_browser import apps
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(apps, "_workspace", lambda: Path(tmp)):
+            app = {"id": "water-tracker-2", "slug": "water-tracker", "name": "Water"}
+            # Nothing yet: the id's folder.
+            self.assertEqual(apps._summary(app)["folder"], str(Path(tmp, "water-tracker-2")))
+            # The files are in the slug's folder (the id got a suffix): that one.
+            Path(tmp, "water-tracker").mkdir()
+            self.assertEqual(apps._summary(app)["folder"], str(Path(tmp, "water-tracker")))
+            # The id's own folder wins once it exists, and the folder last pushed from wins over both.
+            Path(tmp, "water-tracker-2").mkdir()
+            self.assertEqual(apps._summary(app)["folder"], str(Path(tmp, "water-tracker-2")))
+            custom = Path(tmp, "elsewhere")
+            custom.mkdir()
+            with mock.patch.dict(apps._pushed_folders, {"water-tracker-2": custom}):
+                self.assertEqual(apps._summary(app)["folder"], str(custom))

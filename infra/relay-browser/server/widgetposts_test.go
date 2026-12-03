@@ -938,3 +938,30 @@ func TestAppWidgetDataCompareAndSet(t *testing.T) {
 		t.Fatalf("bad if_updated: %d", w.Code)
 	}
 }
+
+// A widget posted as a reply in a thread: the query the worker claims carries that thread (root_id), so the bot
+// continues a tap in the thread; a widget in the chat itself carries "".
+func TestWidgetQueryCarriesTheThread(t *testing.T) {
+	p, api := widgetPlugin(t)
+	poll(p, "worker-aaaaaaaa", 0, "0")
+	root, _ := api.CreatePost(&model.Post{UserId: personID, ChannelId: channelID, Message: "relay браузер"})
+	threaded := mustPostWidget(t, p, map[string]any{"root_id": root.Id})
+	if stored, _ := api.GetPost(threaded); stored.RootId != root.Id {
+		t.Fatalf("not posted in the thread: %q", stored.RootId)
+	}
+	flat := mustPostWidget(t, p, nil)
+	for _, c := range []struct{ post, id, want string }{{threaded, "thread-q-aaaaaaaa", root.Id}, {flat, "flat-q-aaaaaaaaaa", ""}} {
+		if v := query(p, personID, c.id, c.post, "vote:1", "0"); v.code != http.StatusAccepted {
+			t.Fatalf("query %d %s", v.code, v.raw)
+		}
+		calls := callsOf(poll(p, "worker-aaaaaaaa", 4, "0"))
+		if len(calls) != 1 {
+			t.Fatalf("claimed %d", len(calls))
+		}
+		widget := calls[0]["request"].(map[string]any)["widget"].(map[string]any)
+		if got, has := widget["root_id"]; !has || got != c.want {
+			t.Fatalf("root_id %v (want %q)", got, c.want)
+		}
+		postCallResult(p, c.id, "worker-aaaaaaaa", map[string]any{"result": nil})
+	}
+}

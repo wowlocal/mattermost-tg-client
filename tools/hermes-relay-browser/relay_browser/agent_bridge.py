@@ -235,6 +235,7 @@ class Bridge:
         self.tell_cond = threading.Condition()
         self._names: dict[str, str] = {}
         self._channels: dict[str, str] = {}
+        self._post_roots: dict[str, str] = {}
         self._data_keys: dict[tuple, str] = {}
 
     # MARK: lifecycle
@@ -992,14 +993,28 @@ class Bridge:
         status, body = self._request("GET", f"{self.base}/api/v4/{path}", self.token, timeout_s=10)
         return body if status == 200 else {}
 
-    def _origin(self, user: str, channel: str) -> dict:
+    def _origin(self, user: str, channel: str, thread_id: str | None = None) -> dict:
         if channel not in self._channels:
             ctype = self._lookup(f"channels/{channel}").get("type", "D")
             self._channels[channel] = {"D": "dm", "G": "group", "P": "group", "O": "channel"}.get(ctype, "dm")
         if user not in self._names:
             self._names[user] = self._lookup(f"users/{user}").get("username") or user
-        return {"platform": "mattermost", "chat_id": channel, "chat_type": self._channels[channel], "user_id": user,
-                "user_name": self._names[user]}
+        origin = {"platform": "mattermost", "chat_id": channel, "chat_type": self._channels[channel], "user_id": user,
+                  "user_name": self._names[user]}
+        if thread_id:
+            origin["thread_id"] = thread_id  # the turn (and the bot's replies) belong to that thread
+        return origin
+
+    def _post_thread(self, post_id: str) -> str | None:
+        """The thread a widget post is in (its root_id), so taps on it continue that conversation; None: the chat."""
+        if not post_id:
+            return None
+        if post_id not in self._post_roots:
+            post = self._lookup(f"posts/{post_id}")
+            if not post:
+                return None  # not read (network, rights): asked again next time, never cached
+            self._post_roots[post_id] = str(post.get("root_id") or "")
+        return self._post_roots[post_id] or None
 
     def _inject_tells(self, key: tuple, calls: list[dict]) -> None:
         app_id, user, channel = key
@@ -1087,7 +1102,12 @@ class Bridge:
                 + "\n".join(lines) + "\n</relay_widget_taps>\nCurrent state:\n<relay_widget_state " + attr + ">\n"
                 + _fenced_json(state, WIDGET_STATE_CHARS) + "\n</relay_widget_state>\n"
                 + WIDGET_TAP_GUIDANCE.format(update=update))
-        origin = self._origin(user, channel)
+        # Taps on a widget in a thread continue that thread's conversation (where the widget was posted).
+        thread = None
+        if widget_key[0] == "post":
+            # Plugin 0.8.4 sends the post's root_id with the query; an older one: look it up.
+            thread = (str(widget.get("root_id") or "") or None) if "root_id" in widget else self._post_thread(str(widget_key[1]))
+        origin = self._origin(user, channel, thread)
         ok = False
         try:
             ok = bool(self.ctx.inject_message(text, origin=origin))

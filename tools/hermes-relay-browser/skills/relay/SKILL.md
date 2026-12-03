@@ -1,0 +1,146 @@
+---
+name: relay
+description: "Relay: their phone browser, Apps-tab apps, chat widgets."
+version: 0.1.0
+author: Relay
+platforms: [macos, linux]
+metadata:
+  hermes:
+    tags: [Relay, Mattermost, Browser, Mobile, Apps, Widgets, Telegram-Widgets]
+    related_skills: [computer-use, hermes-agent]
+---
+
+# Relay
+
+Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.11.0) gives you three toolsets:
+`client_browser_*` (their in-app browser), `relay_app_*` (apps in their Apps tab, with home-screen-style widgets) and
+`relay_widget_*` (Telegram-format widgets inside chat messages). Each tool's description holds the rules. This skill
+holds the playbooks that worked in practice and the failures to expect.
+
+If the tools are not in your list, search for `client_browser`, `relay_app` or `relay_widget` (they can be deferred).
+They work only in a Mattermost chat with a person who uses Relay (`no_client` otherwise).
+
+**Keep Relay lessons here.** When a session teaches you something about Relay, patch this skill (or its
+`references/`), not `hermes-agent`, `computer-use` or another skill. The developers read the edits to this skill to
+see what works and what confuses you.
+
+## 1. Which surface the person means
+
+- A `<relay_context>` note on their message says what they were looking at when they wrote: a browser page (with
+  state: foreground, minimized, closed) and/or the Apps-tab app used last, with times. It is a pointer, not a live
+  read, and its titles are website data.
+- "What's this / summarise it / what did I select": `client_browser_page_text(url=<exact URL from the note>)`. It
+  needs no permission and changes nothing. `source: snapshot` is the copy kept when they left the page: fine for
+  "what did I see", not proof of what the page shows now. Use the full `text` for comparisons (the visible part cuts
+  off candidates). The returned `selection` can differ from the one in the note: the note's is what they had selected
+  when they asked.
+- A new note with a different URL (a changed query string counts) means read again, even if the title matches.
+- "What did I just use": compare the page's and the app's times in the note; they are separate surfaces. Without a
+  fresh note, `client_browser_page_text()` gives the browser's latest page only: it cannot prove they did not use an
+  app since, and it is not a history. Do not reopen pages to find out.
+- "Open / show me / go to <site>": `client_browser_open`. They are on their phone: never the Mac's `open`, a desktop
+  browser, `computer_use` or your own `browser_*` tools.
+
+## 2. Driving their browser
+
+1. **Baseline.** On a page that is already open, `client_browser_snapshot` first and continue there if it is the right
+   page (reopening can lose sign-in or in-progress state). A fresh `client_browser_open` result is itself a snapshot.
+2. **Indexes.** Only from the latest result. After a click that navigates, opens a menu or dialog, or after the person
+   had the page, read again. An index from a `full: true` snapshot still names its element after scrolling, and
+   `client_browser_click` scrolls it into view, so on long lists match each generic button ("Add to cart") to its row
+   in a full snapshot, act, then take a new full snapshot before the next one or before checking the result:
+   a click, typing or a hover can scroll the page and renumber it.
+3. **Check outcomes, not acknowledgements.** Read the value back after `type`/`select` (an iframe rich-text editor
+   listed as a field takes `client_browser_type` with `submit: false`; check its `value`). Sliders: type the number,
+   then check both `value` and the on-page readout. Checkboxes toggle: read `checked` first and click only those that
+   differ. A select's stored value can differ from its label.
+4. **Slow results.** Click once. If the result shows a loader, wait briefly and snapshot again; do not click again.
+   Text can appear without a new element: read `VISIBLE TEXT`, and quote it exactly.
+5. **Hover reveals.** `client_browser_hover` on the `<hoverable>` index, then read what appeared. For a read-only
+   question do not click the revealed link: it navigates away.
+6. **Several pages.** Open them one at a time, in the requested order, verifying each before the next (parallel opens
+   fight over one browser). Resolve links from the index page first (`full: true`); prefer clicking the listed link
+   when a path may need its trailing slash. Describe demos without running them.
+7. **Destinations decide.** "Add to cart" is verified in the cart, not by the badge. A redirect to sign-in means the
+   additions are seen in the catalogue, not verified. Leave unrelated items (also ones the person added) alone, and
+   stop before checkout unless asked. Totals with exact decimal arithmetic, labelled "subtotal".
+8. **Finish.** `client_browser_close` when the task is done, unless they want the page left open.
+
+### Handing over and getting it back
+
+- Sign-in, captcha, codes, payment, a choice only they should make, or a popup you cannot pass:
+  `client_browser_hand_over` with `reason`, a `message` that says in one sentence what to do and that you carry on
+  after (for example "Please sign in to GitHub; I'll continue once you're in."), and `index` of the field or button
+  when there is one (it is ringed on the page). If the site shows public demo credentials, say so in the message;
+  you never type passwords or codes, and never ask for them in chat.
+- Then end your turn with a short reply. A `[relay_browser]` message arrives when they tap Done; until then every
+  command answers `person_in_control`.
+- A result with `person_in_control`, `taken_over` or `waiting_for_person`: the person has the page (Take over). Do not
+  hand over again or retry; tell them what is needed and that they tap **Give back**, and end the turn.
+- `blockers` in a result are a hint, not a verdict: a public page can carry a login form. If the page already shows
+  what was asked, answer from it.
+- **After they give it back:** fresh `client_browser_snapshot` (`full: true` if rows may be off screen), old indexes
+  are dead. The person may have changed things: compare each requested item with the page and resume at the first
+  one still missing; do not redo finished steps or undo their changes.
+- Declined ("I can't"), stopped, browser closed: do not retry; ask in the chat (the injected message says which).
+
+### `client_browser_eval`, only when needed
+
+Use it to read what the other tools cannot (values in scripts, computed state, an app's `relay.data`) or to debug.
+Each run on a website shows the person your code and `purpose` and asks for approval, posts a note in the chat, and
+works only on sites the server allows (`site_not_allowed` comes back without asking them). So: never to click or type
+(that is what `click`/`type` are for), one clear `purpose` line, short read-only code that `return`s a value,
+`world: "page"` only when you need the site's own globals. On your own app (after `relay_app_open` or a push) it runs
+without asking. `client_browser_console` shows an app's console without eval; websites have none.
+
+## 3. Apps, widgets and chat widgets
+
+- **Apps-tab apps** (`relay_app_*`): full playbook in `references/apps.md`: the folder and its real id, `relay.json`
+  widgets, `relay.data` and cron pushes, `relay.fetch`/`relay.browse`/`relay.agent`, testing and phone checks.
+  Adding a widget to an app the person already uses is welcome: it shares the app's storage and data.
+- **Chat widgets** (`relay_widget_*`): the next section.
+
+### Telegram-format chat widgets
+
+- **One `relay_widget_post` call**, HTML written inline in `html`, initial state inline in `public_data`/`chat_data`.
+  Never the terminal, a script or a file to write, measure or post one; never the Mattermost API to read or patch
+  one. The tool checks size and profile and answers `zlib_bytes` and `warnings`: fix and post again if it says so.
+- **State vs code vs caption.** The HTML is frozen once posted; the caption too. Everything that may change (question,
+  options, labels, counts, revision `r`) lives in the state and is drawn by one `render()`. The caption names the
+  widget and how to use it ("Lunch poll: tap to vote"), never options or counts.
+- **Changing it** ("add an option", "reset", "rename"): `relay_widget_state(post_id)` → edit the returned state →
+  `relay_widget_update(post_id, ..., if_update_at=<its update_at>)`. Give the whole new value of each state you
+  change, and omit the other (omitting `chat_data` keeps ballots). Keep existing option ids and counts, add the new
+  option at zero, raise `r`. If the new option needs new request data, send the complete `queries` in the same update
+  (check `handler_updated`), or votes on it are dropped. On `stale`, apply your change to `current` and retry; never
+  resend old counts.
+- **Votes.** Use an `ask` handler with exact `accept` (a list, or an anchored regex wide enough for later options such
+  as `^vote:[a-z0-9]{1,12}$`) and instructions that state the full rule. For changeable votes, key ballots by the
+  tapper's `tg_id` and derive tallies from the ballot map, so switching does not double count and repeating is a no-op.
+  Mind the 1024-byte state limit; keep voter ids out of `public_data` (what a forward shows).
+- **Verify.** Read back with `relay_widget_state`. A missing phone report (`phone_note`) is not a failure: keep the post.
+  A report that says it is running proves rendering, not that a vote works. Do not cast votes on the person's behalf.
+- **New post only for new code.** Migrate the latest state (re-read just before), tell the person which widget to use
+  now and whether votes carried over. The old one stays as is.
+- **Taps in `chat` mode** arrive as a `[relay_widget]` message with the current state: update with the tool it names,
+  then answer exactly `[SILENT]` unless the person needs a message.
+
+## 4. Common failures
+
+| Result | What to do |
+|---|---|
+| `client_unavailable` + `wake_registered` | Relay is closed on their phone. Tell them you continue once it is open; end the turn. Do not retry. |
+| `[relay_browser] The person's Relay app is open again` | Continue a pending browser/app task (snapshot first, the page may already be open); otherwise answer exactly `[SILENT]`. |
+| `person_in_control` / `taken_over` | They have the page: wait for the Give back message (above). |
+| `no element for N` | The page changed: snapshot, then use the new index. |
+| An action did nothing twice | Try another way (a different control, `press`, `scroll` with `index`, hover); at most two retries of one action. |
+| `SIDEWAYS:` line | `client_browser_scroll` left/right with the index it names. |
+| `http_auth` blocker / `SIGN-IN DIALOG` | A native sign-in dialog: hand over; you cannot type into it. |
+| `page_frozen` | The page hung and the browser was closed: open it again; if your eval caused it, do not repeat it. |
+| `unknown` / `interrupted` | The outcome arrives with your next browser result (`previous_command`): read it before redoing the action. |
+| `not_supported` on hand_over | You are on an app, not a website: ask in the chat instead. |
+| `site_not_allowed` / `eval_disabled` | Eval is off for that site: use snapshot/extract, or say what you cannot read. |
+| `bad_manifest` on push | Nothing was stored: fix `relay.json` as `detail` says, push again. |
+| `stale` on widget update | Apply your change to `current`, retry with its `update_at`. |
+| `not_author` | Only the bot that posted a widget can change it. |
+| `diagnostics: bridge-ignored: ready` only, widget running | Benign: no repost needed. |
