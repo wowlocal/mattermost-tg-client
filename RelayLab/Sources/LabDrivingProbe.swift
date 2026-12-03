@@ -81,6 +81,12 @@ final class LabDrivingProbe {
             }
         }
         driver["observation"] = snapshot.modelDescription(maxTextChars: 1500, maxElements: 60, previousRefs: nil)
+        // The marked screenshot right after the observation its marks come from (as the executor takes it), before
+        // anything below scrolls the page.
+        let fresh = await page.observe(forAgent: true)
+        if let shot = await page.screenshotForAgent(marks: fresh.elements) {
+            await self.post("shot/\(id)", shot.jpeg)
+        }
         driver["firstRefs"] = refs.count
         if let actions = entry["actions"] as? String {
             record["actions"] = ((try? await webView.evaluateJavaScript(actions, in: nil, contentWorld: world)) as? String).flatMap {
@@ -90,9 +96,6 @@ final class LabDrivingProbe {
         record["drivers"] = ["device": driver]
         if entry["calibrate"] as? Bool == true {
             record["calibration"] = await self.calibrate(page: page, webView: webView, entry: entry)
-        }
-        if let shot = await page.screenshotForAgent(marks: snapshot.elements) {
-            await self.post("shot/\(id)", shot.jpeg)
         }
         record["totalSeconds"] = Date().timeIntervalSince(started)
         await self.post("result/\(id)", (try? JSONSerialization.data(withJSONObject: record)) ?? Data())
