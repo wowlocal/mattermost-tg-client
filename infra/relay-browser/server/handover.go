@@ -191,7 +191,7 @@ func (p *Plugin) handleEndHandOver(w http.ResponseWriter, r *http.Request, actor
 			continue
 		}
 		note := p.personName(actor)
-		if _, err := p.API.CreatePost(&model.Post{UserId: h.Bot, ChannelId: h.Channel, RootId: h.RootID, Message: sprintf(handOverEnds[h.State], note) + taskNote(h.TaskTitle)}); err != nil {
+		if _, err := p.createNote(h.Bot, h.Channel, h.RootID, sprintf(handOverEnds[h.State], note)+taskNote(h.TaskTitle)); err != nil {
 			p.API.LogWarn("relay browser: hand-over note not posted", "error", err.Error())
 		}
 		p.wake(handOverKey(id))

@@ -363,20 +363,21 @@ def _command(action: str, args: dict, timeout_s: float = DEFAULT_TIMEOUT_S, call
     return _format(action, result)
 
 
-# People whose Relay app was seen not to run a page per task (an older app, or plugin before 0.9.0): told once.
-_no_tasks_told: set[str] = set()
+# (person, conversation) pairs told that the person's Relay app does not run a page per task (an older app, or its
+# offscreen mode is off): each conversation's agent is told once.
+_no_tasks_told: set[tuple[str, str]] = set()
 
 
-def _note_task_support(user: str, task: str, result: dict) -> None:
+def _note_task_support(user: str, task: str, result: dict, scope: str = "") -> None:
     """The device's answer to a command that named a task: an older app runs every task in one page. Says so once
-    per person, so the agent does not browse for two conversations at once on that phone."""
+    per person and conversation, so no agent browses for two conversations at once on that phone."""
     features = result.pop("client_features", None)
     ignored = result.pop("task_ignored", False)
     if not task or (features is None and not ignored):
         return
     if ignored or "tasks" not in (features or []):
-        if user not in _no_tasks_told:
-            _no_tasks_told.add(user)
+        if (user, scope) not in _no_tasks_told:
+            _no_tasks_told.add((user, scope))
             result["tasks_note"] = ("This person's Relay app runs one browser page for all your conversations (an "
                                     "older app): do not browse for two conversations or jobs at once.")
 
@@ -431,7 +432,10 @@ def _command_result(action: str, args: dict, timeout_s: float = DEFAULT_TIMEOUT_
         if thread:
             body["root_id"] = thread
         result = _run_v2(base, token, body, timeout_s, label)
-        if result.get("error") != "busy" or time.monotonic() + BUSY_RETRY_EVERY_S > busy_until:
+        # bot_limit: this bot already has as many pages as it may on the phone (its other conversations' jobs);
+        # waiting here would not free one of them, so the agent is told at once.
+        if (result.get("error") != "busy" or result.get("reason") == "bot_limit"
+                or time.monotonic() + BUSY_RETRY_EVERY_S > busy_until):
             break
         # Another conversation's page may free up: wait (feeding the activity watchdog, honouring /stop), then retry.
         _, interrupted = _wait(lambda: time.sleep(BUSY_RETRY_EVERY_S), label)
@@ -445,7 +449,7 @@ def _command_result(action: str, args: dict, timeout_s: float = DEFAULT_TIMEOUT_
         result = result or {"ok": False, "error": "request_failed"}
     if previous:
         result["previous_command"] = previous
-    _note_task_support(user, task, result)
+    _note_task_support(user, task, result, scope)
     handover_id = result.get("handover_id")
     # A hand-over, a command refused while the person has the page, or one they took the page over during (the
     # device names the take-over in that result: the agent ends its turn on it and may send nothing that could be
@@ -475,7 +479,12 @@ def _format(action: str, result: dict):
         result["guidance"] = ("The person has the page now. End your turn (a short reply is fine); a message comes "
                               "in this chat when they are done, and you continue then." if result.get("waiting_for_person")
                               else "The person has the page now. Ask them in the chat to tell you when they are done.")
-    if result.get("error") == "busy":
+    if result.get("error") == "busy" and result.get("reason") == "bot_limit":
+        result["guidance"] = ("You already have as many browser pages open on the person's phone as one bot may "
+                              "(your other conversations' or jobs' pages). Finish or close one of them first "
+                              "(client_browser_close in that conversation, or close with all=true to close all of "
+                              "yours), or tell the person you will continue when one is done; end your turn.")
+    elif result.get("error") == "busy":
         result["guidance"] = ("The person's phone runs as many browser tasks as it allows, and none freed up within a "
                               "minute. Tell the person their phone is busy with other browser tasks and that you will "
                               "continue when they ask (or try once more later); end your turn.")
@@ -765,7 +774,11 @@ SCHEMAS = {
                      "continue once you're in.' Shown on the card over the page and in the notification."},
          "index": {"type": "integer", "description": "Optional: the [index] of the field or button they should use "
                    "(from the latest result); it is ringed on the page"}}, ["reason"]),
-    "client_browser_close": _schema("client_browser_close", "Close the person's in-app browser when the task is finished."),
+    "client_browser_close": _schema(
+        "client_browser_close", "Close your browser page for this conversation's task on the person's phone when the task "
+        "is finished (each conversation has its own page).",
+        {"all": {"type": "boolean", "description": "Close every page of yours on the phone (all your conversations' and "
+                                                    "jobs' pages), e.g. when the phone has no room for a new one"}}),
     "client_browser_console": _schema(
         "client_browser_console", "The console lines and errors of the page shown since it loaded (bot apps capture "
         "them from the start of every load; websites have none: use client_browser_eval there). Lines come from the "

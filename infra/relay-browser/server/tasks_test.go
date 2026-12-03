@@ -210,3 +210,22 @@ func TestCloseKeepsBindingParse(t *testing.T) {
 		t.Fatal("closeKeepsBinding")
 	}
 }
+
+// A note whose thread Mattermost refuses (a deleted root) is posted flat rather than lost.
+func TestNoteFallsBackToFlatWhenTheThreadIsRefused(t *testing.T) {
+	api := onlineAPI()
+	api.refuseRoot = rootID
+	p := newV2(api)
+	id := "tttttttt-aaaa-4bbb-8ccc-0000000000fb"
+	decode(do(p, botID, "POST", "/v2/commands?wait=0", taskBody(id, "hand_over", "s.ho", "flights", rootID)))
+	ackWith(p, id, deviceA, `["tasks"]`)
+	result(p, id, deviceA, `{"ok":true,"handover_id":"`+id+`","handover_kind":"hand_over"}`)
+	if v := decode(do(p, personID, "POST", "/v2/handovers/"+id+"/end", `{"state":"done"}`)); v.code != 200 {
+		t.Fatalf("end: %d %s", v.code, v.raw)
+	}
+	api.mu.Lock()
+	defer api.mu.Unlock()
+	if len(api.posts) != 1 || api.posts[0].RootId != "" || api.posts[0].Message != "uppp gave the page back (flights)" {
+		t.Fatalf("posts %+v", api.posts)
+	}
+}

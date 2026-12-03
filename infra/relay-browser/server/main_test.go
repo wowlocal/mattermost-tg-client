@@ -38,6 +38,8 @@ type fakeAPI struct {
 	updates      []*model.Post
 	lastUpdateAt int64
 	channelTypes map[string]model.ChannelType
+	// refuseRoot: CreatePost refuses a post in this thread (a deleted root).
+	refuseRoot string
 	infos        []string
 	// failUpdate: UpdatePost fails (a server error) while set.
 	failUpdate bool
@@ -99,6 +101,9 @@ func (a *fakeAPI) LoadPluginConfiguration(dest any) error {
 func (a *fakeAPI) CreatePost(post *model.Post) (*model.Post, *model.AppError) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if a.refuseRoot != "" && post.RootId == a.refuseRoot {
+		return nil, model.NewAppError("CreatePost", "api.post.create_post.root_id.app_error", nil, "", 400)
+	}
 	if post.Id == "" {
 		post.Id = model.NewId()
 	}

@@ -256,3 +256,42 @@ class WakeTests(unittest.TestCase):
             watch = relay_browser._watches["wake-1"]
             relay_browser._finish_watch(watch, "present")
         self.assertEqual(told, ["thread-a", "thread-b"])
+
+
+class BusyReasonTests(unittest.TestCase):
+    def setUp(self):
+        relay_browser._named.clear()
+        relay_browser._no_tasks_told.clear()
+
+    def test_bot_limit_is_not_retried_and_says_what_to_do(self):
+        busy = {"id": "x", "state": "done", "result": {"ok": False, "error": "busy", "reason": "bot_limit", "retry_after_s": 30}}
+        sent = []
+
+        def fake_request(method, url, token, body=None, timeout_s=30):
+            if body is not None and "action" in body:
+                sent.append(body)
+            return 200, busy
+
+        with mock.patch.dict(os.environ, session_env("k-limit"), clear=True), \
+                mock.patch.object(relay_browser, "_request", fake_request), \
+                mock.patch.object(relay_browser, "BUSY_RETRY_EVERY_S", 0.05), mock.patch.object(relay_browser, "BUSY_RETRY_FOR_S", 2):
+            result = relay_browser._command_result("open", {"url": "https://a.example"})
+        self.assertEqual(len(sent), 1)
+        formatted = json.loads(relay_browser._format("open", dict(result)))
+        self.assertIn("close", formatted["guidance"])
+        self.assertIn("all=true", formatted["guidance"])
+
+    def test_close_all_reaches_the_device(self):
+        self.assertIn("all", relay_browser.SCHEMAS["client_browser_close"]["parameters"]["properties"])
+
+    def test_old_app_is_told_once_per_conversation(self):
+        view = {"id": "x", "state": "done", "result": {"ok": True}, "client_features": [], "task_ignored": True}
+
+        def fake_request(method, url, token, body=None, timeout_s=30):
+            return 200, view
+
+        told = []
+        for key in ("conv-a", "conv-a", "conv-b"):
+            with mock.patch.dict(os.environ, session_env(key), clear=True), mock.patch.object(relay_browser, "_request", fake_request):
+                told.append("tasks_note" in relay_browser._command_result("snapshot", {}))
+        self.assertEqual(told, [True, False, True])

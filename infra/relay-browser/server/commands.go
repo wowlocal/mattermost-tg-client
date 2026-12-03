@@ -659,7 +659,7 @@ func (p *Plugin) handleResult(w http.ResponseWriter, r *http.Request, actor, id,
 func (p *Plugin) afterResult(rec *commandRecord, body []byte) {
 	if rec.Action == "eval" && p.config().postEvalNotes() {
 		if note := evalNote(rec.EvalLines, body); note != "" {
-			if _, err := p.API.CreatePost(&model.Post{UserId: rec.Bot, ChannelId: rec.Channel, RootId: rec.RootID, Message: note}); err != nil {
+			if _, err := p.createNote(rec.Bot, rec.Channel, rec.RootID, note); err != nil {
 				p.API.LogWarn("relay browser: eval note not posted", "error", err.Error())
 			}
 		}

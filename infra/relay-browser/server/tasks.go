@@ -10,6 +10,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/mattermost/mattermost/server/public/model"
 )
 
 const (
@@ -126,4 +128,16 @@ func taskNote(title string) string {
 		return ""
 	}
 	return " (" + title + ")"
+}
+
+// createNote posts one of the plugin's notes as the bot: in the conversation's thread when the command named one
+// (root_id), and flat in the channel when Mattermost refuses the thread (the root was deleted, or is in another
+// channel), so a note is never lost to a bad root.
+func (p *Plugin) createNote(bot, channel, root, message string) (*model.Post, *model.AppError) {
+	post, err := p.API.CreatePost(&model.Post{UserId: bot, ChannelId: channel, RootId: root, Message: message})
+	if err != nil && root != "" {
+		p.API.LogWarn("relay browser: note refused in its thread; posting it flat", "root_id", root, "error", err.Error())
+		return p.API.CreatePost(&model.Post{UserId: bot, ChannelId: channel, Message: message})
+	}
+	return post, err
 }
