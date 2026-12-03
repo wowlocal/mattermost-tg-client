@@ -62,7 +62,12 @@ public final class RelayAppsGridView: UIView {
             self?.openWidget(app: key.app, widget: key.widget, path: path)
         }
         manager.widgets.onUsed = { [weak self] app in
-            self?.manager.onWidgetUsed?(app)
+            guard let self else { return }
+            self.manager.onWidgetUsed?(app)
+            // Its controls are the only use a widget-only app gets: its NEW badges go.
+            if !self.manager.hasPage(app) {
+                self.manager.markSeen(app)
+            }
         }
 
         self.gridLayout.items = self.items
@@ -469,8 +474,14 @@ public final class RelayAppsGridView: UIView {
         guard self.opens(item) else {
             // A widget-only app, or a widget that says `"opens": false`: nothing to open (the press's bounce was
             // the feedback). A widget-only app's icon (shown while none of its widgets is on the tab) brings them back.
-            if case let .app(id) = item {
+            switch item {
+            case let .app(id):
                 self.manager.showAllWidgets(app: id)
+                self.manager.markSeen(id)
+            case let .widget(app, widget, _):
+                self.manager.widgetSeen(app: app, widget: widget)
+            case .browser:
+                break
             }
             return
         }

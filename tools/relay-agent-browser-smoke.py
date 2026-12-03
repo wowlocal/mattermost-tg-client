@@ -821,6 +821,8 @@ def widget_only_cases(a, base, token, step, log):
     manifest = (st.get("manifests") or {}).get(app_id, {})
     check("11. the tab: both widgets, no icon tile for the app", bool(lay) and f"app:{app_id}" not in lay, str([i for i in lay if app_id in i]))
     check("11. the device read it as widget-only (page false, both widgets do not open)", manifest.get("page") is False and sorted(manifest.get("noOpen") or []) == ["status", "streak"], str(manifest))
+    entry_ = next((x for x in st.get("apps") or [] if x.get("id") == app_id), {})
+    check("11. no New badge for it (it can never be opened to clear one; the tab's count leaves it out)", entry_.get("badge") == "", str(entry_.get("badge")))
     apps_remote("do=tab-scroll", "y=-1000")
     time.sleep(2.5)
     shot("11-tab.png", "the widget-only app on the Apps tab: two widgets (Status S, Streak S), no icon tile")

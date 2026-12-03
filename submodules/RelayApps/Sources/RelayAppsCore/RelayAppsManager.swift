@@ -205,15 +205,28 @@ public final class RelayAppsManager {
         return data
     }
 
-    /// New or changed since the person last opened it.
+    /// New or changed since the person last opened it. Never for a widget-only app, which cannot be opened to clear
+    /// it (its new widgets carry NEW on their tiles instead).
     public func badge(_ id: String) -> String? {
-        guard self.localApps[id] == nil, let app = self.app(id), let head = app.headVersion else {
+        guard self.localApps[id] == nil, let app = self.app(id), let head = app.headVersion, self.hasPage(id) else {
             return nil
         }
         guard let seen = self.seenHeads[id] else {
             return "New"
         }
         return seen == head ? nil : "Updated"
+    }
+
+    /// A tap on a widget that opens nothing, or a use of its controls: its NEW goes (and, for a widget-only app, which
+    /// is never opened, every NEW of the app).
+    public func widgetSeen(app: String, widget: String) {
+        if !self.hasPage(app) {
+            self.markSeen(app)
+        } else if self.layout.fresh.contains("\(app)/\(widget)") {
+            self.layout.fresh.remove("\(app)/\(widget)")
+            self.saveLayout()
+            self.notify()
+        }
     }
 
     public func markSeen(_ id: String) {

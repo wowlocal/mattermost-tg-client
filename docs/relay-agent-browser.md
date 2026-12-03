@@ -1385,6 +1385,9 @@ explicit flag keeps the plugin's `no_index` check for real apps and reads as wha
   gets its icon back at the top.
 - **Taps** (`RelayAppsGridView.opens`): a tile that does not open keeps the press's 0.96 bounce, is not prewarmed and
   opens nothing (no morph, no screen). Its accessibility trait is static text instead of button.
+- **Badges**: a widget-only app never has New / Updated and never counts in the tab's badge (it cannot be opened to
+  clear one). Its new widgets show NEW on their tiles until the person taps one, uses its controls or taps its icon;
+  a tap on an `"opens": false` widget of an app with a page clears that widget's NEW.
 - **The widget page** (`RelayAppPage`): `relay.widget.opens` (bool); an interactive widget's click outside its
   controls posts nothing; `relay.widget.open(path)`, a link or a form to another page of the app is cancelled and
   logs `warn: … this widget does not open its app (relay.json "page": false or "opens": false)` in the widget's
