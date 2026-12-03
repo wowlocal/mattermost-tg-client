@@ -55,6 +55,9 @@ public final class AgentBrowserSession: AgentBrowserHost {
     var evicted: [AgentTaskKey: (url: String, at: Date)] = [:]
     /// When each bot last lost a page to eviction: its permission outlives the eviction for the idle close window.
     var botEvictedAt: [String: Date] = [:]
+    /// The bots that had a task in this session (Stop all and its "forget" act on them even after their pages
+    /// closed, as Stop did on the last active bot before tasks).
+    var knownBots = Set<String>()
     /// Notes for a task's next result (a window refused because its stack is full).
     var taskNotes: [AgentTaskKey: [String]] = [:]
 
@@ -247,6 +250,9 @@ public final class AgentBrowserSession: AgentBrowserHost {
         }
         let task = AgentTask(key: key, command: command, epoch: self.epochCounter)
         task.session = self
+        if !command.botUserId.isEmpty {
+            self.knownBots.insert(command.botUserId)
+        }
         self.tasks[key] = task
         self.taskOrder.append(key)
         return task
@@ -1926,7 +1932,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
     /// person allows the bot again, and the next command asks again even if the bot is always allowed (`forget` also
     /// drops that saved permission). Waiting commands are answered, and hand-overs end as `stopped`.
     public func stop(forget: Bool) {
-        var bots = self.allowedBots
+        var bots = self.allowedBots.union(self.knownBots)
         for task in self.orderedTasks {
             bots.insert(task.bot.botUserId)
         }

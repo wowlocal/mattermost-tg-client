@@ -371,6 +371,28 @@ final class TaskTests: XCTestCase {
         XCTAssertEqual(self.plugin.bodies("handovers/hb/end").first?["state"] as? String, "stopped")
     }
 
+    func testAForgottenHandOverEndsAfterTheLimit() async throws {
+        self.session.personHeldLimit = 1.0
+        let (a, aPage) = await self.page("bot1", "a")
+        let (b, _) = await self.page("bot1", "b")
+        self.plugin.send("hand_over", id: "ha", args: ["reason": "sign in"], task: "a")
+        await self.until { a.handOver != nil }
+        await self.until(6.0) { self.host.closed.contains { $0 === aPage } }
+        XCTAssertTrue(self.host.closed.contains { $0 === aPage }, "a person-held page nobody watched is closed")
+        await self.until { !self.plugin.bodies("handovers/ha/end").isEmpty }
+        XCTAssertEqual(self.plugin.bodies("handovers/ha/end").first?["state"] as? String, "browser_closed")
+        XCTAssertNotNil(b.browser, "the other task stays")
+    }
+
+    func testStopAllAfterThePagesClosedStillMarksTheBot() async throws {
+        await self.page("bot1", "a")
+        self.plugin.send("close", id: "c1", task: "a")
+        _ = await self.result("c1")
+        await self.until { self.session.tasks.isEmpty }
+        self.session.stop(forget: true)
+        XCTAssertFalse(self.session.permissions.alwaysAllowed.contains("bot1"), "forget reaches a bot whose pages closed")
+    }
+
     func testTakeOverRefusesOnlyItsTask() async throws {
         let (a, _) = await self.page("bot1", "a")
         await self.page("bot1", "b")
