@@ -3,7 +3,7 @@
 # Lab and by Bazel for Relay. Run it after changing anything under submodules/RelayApps, submodules/RelayAgentBrowser,
 # submodules/RelayAgentSession or RelayLab.
 #
-#   tools/relay-lab-check.sh            # 1-4 below (about a minute warm)
+#   tools/relay-lab-check.sh            # 1-5 below (about a minute warm)
 #
 # 1. Telegram-free core: the core directories import only Apple frameworks and the shared packages (an allowlist), and
 #    no `#if canImport` guards anything but those (Telegram code goes in Relay's adapters: Sources/RelayApps,
@@ -13,6 +13,8 @@
 #    and the module settings match (-warnings-as-errors, Swift 5).
 # 3. `swift build` of RelayAgentBrowser, RelayAppsCore and RelayAgentSession for the iOS simulator (Xcode's toolchain).
 # 4. `xcodebuild` of the Lab (RelayLab/project.yml through xcodegen).
+# 5. RelayAppsCore's unit tests (submodules/RelayApps/Tests: the manifest, the tab's layout) on Mac Catalyst, so no
+#    simulator is needed.
 # Not run here: Relay's Bazel build, which must pass too (it compiles the same files as //submodules/RelayApps:RelayAppsCore
 # and //submodules/RelayAgentSession:RelayAgentSession, and the adapters //submodules/RelayApps:RelayApps and
 # //submodules/RelayAgentSession:RelayAgentSessionRelay). From the integration checkout:
@@ -95,6 +97,17 @@ if [ $? -eq 0 ]; then
 else
   fail "xcodebuild RelayLab"
   echo "$out" | sed 's/\x1b\[[0-9;]*m//g' | grep -E "error:" | sort -u | head -20 | sed 's/^/     /'
+fi
+
+# 5. RelayAppsCore's unit tests, Mac Catalyst.
+start=$(date +%s)
+out=$(cd submodules/RelayApps && xcodebuild test -scheme RelayApps -destination 'platform=macOS,variant=Mac Catalyst' \
+  -derivedDataPath "$scratch/DerivedData-tests" 2>&1)
+if [ $? -eq 0 ]; then
+  pass "RelayAppsCore tests (Mac Catalyst): $(echo "$out" | grep -E "Executed [0-9]+ tests" | tail -1 | sed -E 's/^[[:space:]]*//; s/ in .*//') in $(( $(date +%s) - start )) s"
+else
+  fail "RelayAppsCore tests (Mac Catalyst)"
+  echo "$out" | sed 's/\x1b\[[0-9;]*m//g' | grep -E "error:|failed" | sort -u | head -20 | sed 's/^/     /'
 fi
 
 echo "NOTE Relay's Bazel build is required as well (not run here): RELAY_CONTINUE_ON_ERROR=1 ./build-agent-browser-sim.sh"
