@@ -65,6 +65,12 @@ type commandRecord struct {
 	Reason          string `json:"reason,omitempty"`
 	// EvalLines: eval only, for the note when the result does not say.
 	EvalLines int `json:"eval_lines,omitempty"`
+	// Task, TaskTitle: the bot's task (docs/relay-agent-tasks.md); empty for the bot's default task.
+	Task      string `json:"task,omitempty"`
+	TaskTitle string `json:"task_title,omitempty"`
+	// ClientFeatures: what the claiming device said it supports in its ack (nil before a claim or from a device
+	// that said nothing).
+	ClientFeatures []string `json:"client_features,omitempty"`
 }
 
 func (r *commandRecord) terminal() bool {
@@ -148,6 +154,7 @@ func (p *Plugin) createCommand(cmd *newCommand, actor string) (*commandRecord, e
 		ID: cmd.in.ID, State: stateSent, Bot: actor, User: cmd.in.UserID, Channel: cmd.in.ChannelID,
 		Action: cmd.in.Action, Created: now.UnixMilli(), AckBy: now.Add(min(p.ackWindow(), cmd.timeout)).UnixMilli(),
 		Deadline: now.Add(cmd.timeout).UnixMilli(), EvalLines: cmd.evalLines,
+		Task: cmd.in.Task, TaskTitle: cmd.in.TaskTitle,
 	}
 	value, err := json.Marshal(rec)
 	if err != nil {
@@ -178,6 +185,12 @@ func (p *Plugin) createCommand(cmd *newCommand, actor string) (*commandRecord, e
 	if cmd.evalSites != nil {
 		event["eval_allowed_sites"] = cmd.evalSites
 	}
+	if rec.Task != "" {
+		event["task"] = rec.Task
+	}
+	if rec.TaskTitle != "" {
+		event["task_title"] = rec.TaskTitle
+	}
 	p.API.PublishWebSocketEvent("command", event, &model.WebsocketBroadcast{UserId: rec.User})
 	return rec, nil
 }
@@ -185,7 +198,8 @@ func (p *Plugin) createCommand(cmd *newCommand, actor string) (*commandRecord, e
 // pluginFeatures are what this plugin supports beyond contract v2's base, sent in every command event so a device
 // shows a choice only where the plugin can carry it: handover_declined, the hand-over end state for "I can't"
 // (plugin 0.8.2, docs/relay-agent-offscreen.md).
-var pluginFeatures = []string{"handover_declined"}
+// tasks: commands carry the bot's task and the device's ack its features (plugin 0.9.0, docs/relay-agent-tasks.md).
+var pluginFeatures = []string{"handover_declined", featureTasks}
 
 // settle ends a record whose time is up (no ack in the ack window, no result by the deadline) or whose result was
 // written but not yet recorded, and tells the person's other clients. It returns the record as it is now.
@@ -308,6 +322,7 @@ func (p *Plugin) view(w http.ResponseWriter, rec *commandRecord, result json.Raw
 	if rec.CancelRequested {
 		body["cancel_requested"] = true
 	}
+	taskView(body, rec)
 	status := http.StatusOK
 	switch rec.State {
 	case stateDone:
@@ -471,7 +486,7 @@ type claimAnswer struct {
 	cancel      bool
 }
 
-func (p *Plugin) claim(actor, id, device string, contract int) claimAnswer {
+func (p *Plugin) claim(actor, id, device string, contract int, features []string) claimAnswer {
 	rec, _, err := p.readCommand(id)
 	if err != nil {
 		return claimAnswer{status: http.StatusServiceUnavailable, code: "store_failed", detail: "the command store could not be read"}
@@ -493,7 +508,7 @@ func (p *Plugin) claim(actor, id, device string, contract int) claimAnswer {
 				answer = claimAnswer{status: http.StatusConflict, code: "expired", detail: "the ack came after the bot stopped waiting for one"}
 				return true
 			}
-			r.State, r.Device, r.ClientContract = stateClaimed, device, contract
+			r.State, r.Device, r.ClientContract, r.ClientFeatures = stateClaimed, device, contract, features
 			answer = claimAnswer{status: http.StatusOK}
 			return true
 		case stateClaimed:
@@ -532,8 +547,9 @@ func (p *Plugin) claim(actor, id, device string, contract int) claimAnswer {
 // POST /v2/commands/{id}/ack {device_id, contract_version}: 200 {ok, remaining_ms} when this device runs it.
 func (p *Plugin) handleAckV2(w http.ResponseWriter, r *http.Request, actor, id string) {
 	var in struct {
-		DeviceID        string `json:"device_id"`
-		ContractVersion int    `json:"contract_version"`
+		DeviceID        string   `json:"device_id"`
+		ContractVersion int      `json:"contract_version"`
+		Features        []string `json:"features"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil || !validID(in.DeviceID) {
 		fail(w, http.StatusBadRequest, "bad_request", "device_id (8 to 64 letters, digits, - or _) is required")
@@ -542,18 +558,20 @@ func (p *Plugin) handleAckV2(w http.ResponseWriter, r *http.Request, actor, id s
 	if in.ContractVersion < 2 {
 		in.ContractVersion = 2
 	}
-	a := p.claim(actor, id, in.DeviceID, in.ContractVersion)
+	features := cleanFeatures(in.Features)
+	a := p.claim(actor, id, in.DeviceID, in.ContractVersion, features)
 	if a.status != http.StatusOK {
 		fail(w, a.status, a.code, a.detail)
 		return
 	}
+	p.rememberDeviceFeatures(actor, features)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id, "remaining_ms": a.remainingMS, "cancel_requested": a.cancel})
 }
 
 // POST /v1/commands/{id}/ack: a v1 client claims for every v1 client of the person (they do not say who they
 // are), so their first result still wins.
 func (p *Plugin) handleAckV1(w http.ResponseWriter, actor, id string) {
-	a := p.claim(actor, id, v1Device, 1)
+	a := p.claim(actor, id, v1Device, 1, nil)
 	if a.status != http.StatusOK {
 		fail(w, http.StatusNotFound, "not_found", "command expired or unknown")
 		return
@@ -585,7 +603,7 @@ func (p *Plugin) handleResult(w http.ResponseWriter, r *http.Request, actor, id,
 	}
 	if v1 && rec.State == stateSent {
 		// A v1 client may answer without its ack having arrived first.
-		p.claim(actor, id, v1Device, 1)
+		p.claim(actor, id, v1Device, 1, nil)
 	}
 	if rec, err = p.settle(id); err != nil || rec == nil {
 		fail(w, http.StatusNotFound, "not_found", "command expired or unknown")

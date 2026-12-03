@@ -49,6 +49,9 @@ type handOverRecord struct {
 	Channel string `json:"channel"`
 	Started int64  `json:"started"`
 	Ended   int64  `json:"ended,omitempty"`
+	// Task, TaskTitle: the task whose page the person has (plugin 0.9.0); empty for the default task.
+	Task      string `json:"task,omitempty"`
+	TaskTitle string `json:"task_title,omitempty"`
 }
 
 func handOverKey(id string) string { return "ho:" + id }
@@ -89,7 +92,7 @@ func (p *Plugin) startHandOverFromResult(rec *commandRecord, result map[string]a
 		return
 	}
 	h := handOverRecord{ID: id, State: handOverActive, Kind: kind, Bot: rec.Bot, User: rec.User, Channel: rec.Channel,
-		Started: p.clock().UnixMilli()}
+		Started: p.clock().UnixMilli(), Task: rec.Task, TaskTitle: rec.TaskTitle}
 	value, _ := json.Marshal(h)
 	if _, err := p.kvSet(handOverKey(id), nil, value, handOverTTL); err != nil {
 		p.API.LogWarn("relay browser: hand-over not stored", "id", id, "error", err.Error())
@@ -187,7 +190,7 @@ func (p *Plugin) handleEndHandOver(w http.ResponseWriter, r *http.Request, actor
 			continue
 		}
 		note := p.personName(actor)
-		if _, err := p.API.CreatePost(&model.Post{UserId: h.Bot, ChannelId: h.Channel, Message: sprintf(handOverEnds[h.State], note)}); err != nil {
+		if _, err := p.API.CreatePost(&model.Post{UserId: h.Bot, ChannelId: h.Channel, Message: sprintf(handOverEnds[h.State], note) + taskNote(h.TaskTitle)}); err != nil {
 			p.API.LogWarn("relay browser: hand-over note not posted", "error", err.Error())
 		}
 		p.wake(handOverKey(id))

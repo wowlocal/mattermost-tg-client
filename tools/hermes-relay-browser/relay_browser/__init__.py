@@ -21,9 +21,11 @@ Outside a Mattermost session (CLI tests) ``RELAY_BROWSER_USER_ID`` / ``RELAY_BRO
 from __future__ import annotations
 
 import contextvars
+import hashlib
 import json
 import logging
 import os
+import re
 import threading
 import time
 import urllib.error
@@ -78,7 +80,10 @@ GUIDANCE = (
     "your turn and wait for the message that they gave it back. Other errors: file_input_blocked (the page wants a "
     "file from the phone: hand the page over saying which file to choose); person_typing (the person is typing on the "
     "page they watch: wait a little, then try again, or ask in the chat); page_crashed (the page reloaded: read it "
-    "again before going on); stopped (the person stopped you: do not use the browser again unless they ask).")
+    "again before going on); stopped (the person stopped you: do not use the browser again unless they ask); busy "
+    "(their phone already runs several browser tasks: wait a minute and retry once, else tell them); no_browser with "
+    "task_closed (your page was closed: open it again). Each conversation has its own page on their phone, so other "
+    "conversations' browsing never changes yours.")
 
 # What the agent is told when a person finishes with the page: constant texts (never the page's title or URL, which
 # come from the website).
@@ -139,6 +144,29 @@ def _target() -> tuple[str, str, str]:
         return "", "", ("The client browser works only in a Mattermost conversation with a person who uses Relay "
                         f"(this session is on {platform or 'no chat platform'}).")
     return user, channel, ""
+
+
+# Parallel tasks (docs/relay-agent-tasks.md): every command names the task it belongs to, so two conversations (two
+# threads, two DMs) or two named jobs never share a page on the person's phone.
+_TASK_NAME_MAX = 40
+
+
+def _task_slug(name: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", name.strip().lower()).strip("-")
+    return slug[:24]
+
+
+def _task(name: str | None = None) -> tuple[str, str]:
+    """(task id, task title) for this call. Auto: from the chat's session key (platform, chat and thread), else the
+    session id (a CLI run); none outside any session (the device's default page for this bot). An explicit name is
+    scoped to the conversation and is also the title the person sees."""
+    scope = _session("HERMES_SESSION_KEY") or _session("HERMES_SESSION_ID") or _override("RELAY_BROWSER_TASK_SCOPE")
+    base = "s." + hashlib.sha256(scope.encode()).hexdigest()[:20] if scope else ""
+    title = " ".join((name or "").split())[:_TASK_NAME_MAX]
+    if not title:
+        return base, ""
+    slug = _task_slug(title) or hashlib.sha256(title.encode()).hexdigest()[:8]
+    return ((base + "." + slug) if base else "n." + slug)[:64], title
 
 
 def _credentials() -> tuple[str, str]:
@@ -211,10 +239,10 @@ def _wait(fn, label: str, state: dict | None = None):
 # Commands whose outcome a call did not learn (interrupted, the network), per (user, channel): told with the next
 # result for that person and chat.
 _unknown_lock = threading.Lock()
-_unknown: dict[tuple[str, str], dict] = {}
+_unknown: dict[tuple, dict] = {}
 
 
-def _previous_outcome(base: str, token: str, target: tuple[str, str]) -> dict | None:
+def _previous_outcome(base: str, token: str, target: tuple) -> dict | None:
     with _unknown_lock:
         previous = _unknown.pop(target, None)
     if not previous:
@@ -236,7 +264,7 @@ def _previous_outcome(base: str, token: str, target: tuple[str, str]) -> dict | 
     return report
 
 
-def _remember_unknown(target: tuple[str, str], command_id: str, action: str, why: str) -> None:
+def _remember_unknown(target: tuple, command_id: str, action: str, why: str) -> None:
     with _unknown_lock:
         _unknown[target] = {"id": command_id, "action": action, "why": why}
 
@@ -245,7 +273,7 @@ def _run_v2(base: str, token: str, body: dict, timeout_s: float, label: str) -> 
     """Sends one command (v2) and waits for it in requests of at most ~25 s. On /stop it cancels the command and
     stops waiting. Returns the result (the client's object, or an error object)."""
     command_id = body["id"]
-    target = (body["user_id"], body["channel_id"])
+    target = (body["user_id"], body["channel_id"], body.get("task", ""))
     give_up = time.monotonic() + timeout_s + 15
     activity = {"last_touch": time.monotonic(), "start": time.monotonic()}
     create_url = f"{base}{PLUGIN_ROOT}/v2/commands?wait={POLL_WAIT_S}"
@@ -291,14 +319,37 @@ def _finished(view: dict) -> dict:
         result = dict(view.get("result") or {})
     else:
         result = {"ok": False, "error": view.get("error") or view.get("state"), "detail": view.get("detail", "")}
-    if view.get("warning"):
+    if view.get("warning") and not view.get("task_ignored"):
         result["warning"] = view["warning"]
+    # Parallel tasks (plugin 0.9.0): what the claiming device supports, and whether it ignored the task.
+    if "client_features" in view:
+        result["client_features"] = view["client_features"]
+    if view.get("task_ignored"):
+        result["task_ignored"] = True
     return result
 
 
 def _command(action: str, args: dict, timeout_s: float = DEFAULT_TIMEOUT_S):
     result = _command_result(action, args, timeout_s)
     return _format(action, result)
+
+
+# People whose Relay app was seen not to run a page per task (an older app, or plugin before 0.9.0): told once.
+_no_tasks_told: set[str] = set()
+
+
+def _note_task_support(user: str, task: str, result: dict) -> None:
+    """The device's answer to a command that named a task: an older app runs every task in one page. Says so once
+    per person, so the agent does not browse for two conversations at once on that phone."""
+    features = result.pop("client_features", None)
+    ignored = result.pop("task_ignored", False)
+    if not task or (features is None and not ignored):
+        return
+    if ignored or "tasks" not in (features or []):
+        if user not in _no_tasks_told:
+            _no_tasks_told.add(user)
+            result["tasks_note"] = ("This person's Relay app runs one browser page for all your conversations (an "
+                                    "older app): do not browse for two conversations or jobs at once.")
 
 
 def _command_result(action: str, args: dict, timeout_s: float = DEFAULT_TIMEOUT_S) -> dict:
@@ -316,9 +367,18 @@ def _command_result(action: str, args: dict, timeout_s: float = DEFAULT_TIMEOUT_
         app = current_app((user, channel))
         if app:
             args = dict(args, app=app)
-    previous = _previous_outcome(base, token, (user, channel))
+    args = dict(args)
+    task, task_title = _task(args.pop("task", None))
+    title = args.pop("title", None)
+    if not task_title and isinstance(title, str):
+        task_title = " ".join(title.split())[:_TASK_NAME_MAX]
+    previous = _previous_outcome(base, token, (user, channel, task))
     body = {"id": str(uuid.uuid4()), "user_id": user, "channel_id": channel, "action": action,
             "args": {k: v for k, v in args.items() if v is not None}, "timeout_ms": int(timeout_s * 1000)}
+    if task:
+        body["task"] = task
+    if task_title:
+        body["task_title"] = task_title
     label = f"waiting for the Relay client ({action})"
     result = _run_v2(base, token, body, timeout_s, label)
     if result.get("v1"):
@@ -328,6 +388,7 @@ def _command_result(action: str, args: dict, timeout_s: float = DEFAULT_TIMEOUT_
         result = result or {"ok": False, "error": "request_failed"}
     if previous:
         result["previous_command"] = previous
+    _note_task_support(user, task, result)
     handover_id = result.get("handover_id")
     # A hand-over, a command refused while the person has the page, or one they took the page over during (the
     # device names the take-over in that result: the agent ends its turn on it and may send nothing that could be
@@ -357,6 +418,14 @@ def _format(action: str, result: dict):
         result["guidance"] = ("The person has the page now. End your turn (a short reply is fine); a message comes "
                               "in this chat when they are done, and you continue then." if result.get("waiting_for_person")
                               else "The person has the page now. Ask them in the chat to tell you when they are done.")
+    if result.get("error") == "busy":
+        result["guidance"] = ("The person's phone already runs as many browser tasks as it allows. Wait about a "
+                              "minute (retry_after_s) and try again once; if it is still busy, tell the person you are "
+                              "waiting for their phone and end your turn.")
+    if result.get("task_closed"):
+        result["guidance"] = ("Your page for this task was closed (" + str(result["task_closed"]) + "). If you still "
+                              "need it, open it again with client_browser_open" + (" at last_url" if result.get("last_url") else "")
+                              + "; read it again before using any index.")
     if result.get("error") == "client_unavailable":
         result["guidance"] = ("The person's Relay app is not open on their phone (or not connected). " + (
             "A wake is registered: when they open Relay (within 24 h) a message comes in this chat and you continue "
@@ -655,6 +724,18 @@ SCHEMAS = {
                                   "also read the site's JavaScript globals"}},
         ["code", "purpose"]),
 }
+
+
+# Every browser tool may name its task (docs/relay-agent-tasks.md); open may also title the conversation's task.
+_TASK_PROPERTY = {"type": "string", "description": (
+    "Leave out normally: each conversation already has its own page. Only when you run several browser jobs at once "
+    "in this conversation (e.g. through subagents), give each job its own short name (1-3 words, e.g. 'flights') "
+    "and use it on every call for that job; the person sees it.")}
+for _name, _schema_value in SCHEMAS.items():
+    _schema_value["parameters"]["properties"]["task"] = _TASK_PROPERTY
+SCHEMAS["client_browser_open"]["parameters"]["properties"]["title"] = {
+    "type": "string", "description": ("1-3 words naming what you are doing, e.g. 'flights' or 'GitHub licence'; the "
+                                      "person sees it beside your name on their phone. Give it on your first open.")}
 
 
 def _handler(action: str, timeout_s: float = DEFAULT_TIMEOUT_S):

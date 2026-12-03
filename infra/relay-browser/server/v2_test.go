@@ -439,7 +439,7 @@ func TestV2HandOverDeclined(t *testing.T) {
 	id := "bbbbbbbb-aaaa-4bbb-8ccc-0000000000de"
 	decode(do(p, botID, "POST", "/v2/commands?wait=0", v2command(id, personID, "hand_over", 5000)))
 	features, _ := api.payloads[len(api.payloads)-1]["features"].([]string)
-	if len(features) != 1 || features[0] != "handover_declined" {
+	if !hasFeature(features, "handover_declined") {
 		t.Fatalf("command event features %v", api.payloads[len(api.payloads)-1]["features"])
 	}
 	ack(p, id, deviceA)

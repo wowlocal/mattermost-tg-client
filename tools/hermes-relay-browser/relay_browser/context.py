@@ -169,7 +169,9 @@ def format_note(ctx: dict, session: str) -> str | None:
             state = {"foreground": "open on screen", "minimized": "open, minimized",
                      "background": "open behind the chat", "closed": "closed since"}.get(page.get("state"), "")
             driver = page.get("driver") or "person"
-            who = "they browsed it themselves" if driver == "person" else f"{_clean(page.get('bot') or 'a bot', 40)} drove it"
+            task = _clean(page.get("task"), 40) if driver != "person" else ""
+            who = ("they browsed it themselves" if driver == "person" else
+                   f"{_clean(page.get('bot') or 'a bot', 40)} drove it" + (f" for its task {_q(task)}" if task else ""))
             when = _age(sent - (page.get("at") or 0) / 1000.0) if sent and page.get("at") else ""
             bits = ", ".join(b for b in (state, who, ("last seen " + when) if when else "") if b)
             kind = {"instant": " (an Instant View page)", "document": " (a document)"}.get(page.get("kind"), "")
@@ -187,7 +189,12 @@ def format_note(ctx: dict, session: str) -> str | None:
         for r in new[:4]:
             title = _clean(r.get("title"), 60)
             when = _age(sent - (r.get("at") or 0) / 1000.0) if sent and r.get("at") else ""
-            parts.append(f"{_q(title) + ' ' if title else ''}{_clean(r['url'], 200)}{' (' + when + ')' if when else ''}")
+            by = ""
+            if r.get("driver") == "bot":
+                task = _clean(r.get("task"), 40)
+                by = _clean(r.get("bot") or "a bot", 40) + " drove it" + (f" for {_q(task)}" if task else "")
+            notes = ", ".join(b for b in (when, by) if b)
+            parts.append(f"{_q(title) + ' ' if title else ''}{_clean(r['url'], 200)}{' (' + notes + ')' if notes else ''}")
         lines.append("Before that: " + "; ".join(parts))
         told_recent.extend(_clean(r["url"], 300) for r in new)
         del told_recent[:-50]
