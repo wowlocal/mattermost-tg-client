@@ -61,7 +61,7 @@ public final class AgentPage {
     private func ensureScript() async {
         let present = (try? await self.evaluate("typeof window.\(PageScript.namespace) === 'object' && window.\(PageScript.namespace).extras === true")) as? Bool ?? false
         if !present {
-            _ = try? await self.evaluate(PageScript.source + "\n" + PageScriptExtras.source + "\ntrue;")
+            _ = try? await self.evaluate(PageScript.source + "\n" + PageScriptObserve.source + "\n" + PageScriptExtras.source + "\ntrue;")
         }
     }
 
@@ -159,6 +159,63 @@ public final class AgentPage {
     }
 
     public func click(_ index: Int) async -> ActionResult { self.result(await self.call("click", [index]), ["text"]) }
+
+    /// What a tap at a point hit (docs/relay-agent-driving.md, D6).
+    public struct PointTap {
+        public let ok: Bool
+        /// `<button> “Add”`, `<div> (icon: plus)`.
+        public let what: String
+        /// The agent index of the element hit or the listed element it is in (a field hit is given one), else nil.
+        public let index: Int?
+        /// How far the point was moved onto a listed element (px), 0 when it was on one.
+        public let snapped: Int
+        /// A text field or editor: `type` with `index` types there.
+        public let field: Bool
+        public let note: String
+        /// Why nothing was tapped: not_reachable, nothing_there, use_select, file_input_blocked, disabled, bad_args.
+        public let code: String?
+        public let error: String?
+    }
+
+    /// A finger's tap at (`x`, `y`), pixels of `screenshotForAgent`'s image.
+    public func tapAt(x: Double, y: Double) async -> PointTap {
+        let size = self.webView.bounds.size
+        guard let r = await self.call("tapAt", [x, y, Double(size.width), Double(size.height)]) as? [String: Any] else {
+            return PointTap(ok: false, what: "", index: nil, snapped: 0, field: false, note: "", code: nil, error: "no result from the page")
+        }
+        let index = (r["index"] as? NSNumber)?.intValue ?? -1
+        return PointTap(ok: r["ok"] as? Bool ?? false, what: r["what"] as? String ?? "", index: index >= 0 ? index : nil,
+                        snapped: (r["snapped"] as? NSNumber)?.intValue ?? 0, field: r["field"] as? Bool ?? false,
+                        note: r["note"] as? String ?? "", code: r["code"] as? String, error: r["error"] as? String)
+    }
+
+    /// The page's state now, as a screenshot records it: a tap_at on a page that moved since is refused.
+    public struct ViewState: Equatable {
+        public let url: String
+        public let token: String
+        public let scroll: CGPoint
+        public let visual: CGRect
+        public func matches(_ other: ViewState) -> Bool {
+            return self.url == other.url && self.token == other.token && abs(self.scroll.x - other.scroll.x) <= 2 && abs(self.scroll.y - other.scroll.y) <= 2
+                && abs(self.visual.minX - other.visual.minX) <= 2 && abs(self.visual.minY - other.visual.minY) <= 2
+                && abs(self.visual.width - other.visual.width) <= 2 && abs(self.visual.height - other.visual.height) <= 2
+        }
+    }
+
+    public func viewState() async -> ViewState? {
+        guard let r = await self.call("viewState") as? [String: Any] else {
+            return nil
+        }
+        func num(_ key: String) -> CGFloat { CGFloat((r[key] as? NSNumber)?.doubleValue ?? 0) }
+        return ViewState(url: r["url"] as? String ?? "", token: r["token"] as? String ?? "", scroll: CGPoint(x: num("sx"), y: num("sy")),
+                         visual: CGRect(x: num("vx"), y: num("vy"), width: num("vw"), height: num("vh")))
+    }
+
+    /// Rings the element at a point (before a `tap_at`, as before a tap by index).
+    public func highlightAt(x: Double, y: Double) async {
+        let size = self.webView.bounds.size
+        _ = await self.call("highlightAt", [x, y, Double(size.width), Double(size.height), "#2AABEE"])
+    }
     public func hover(_ index: Int) async -> ActionResult { self.result(await self.call("hover", [index]), ["text"]) }
     public func select(_ index: Int, value: String) async -> ActionResult { self.result(await self.call("select", [index, value]), ["selected"]) }
     public func setChecked(_ index: Int, checked: Bool) async -> ActionResult { self.result(await self.call("setChecked", [index, checked]), ["state"]) }
@@ -298,6 +355,71 @@ public final class AgentPage {
     public func hideMarks() async { _ = await self.call("hideMarks") }
 
     // MARK: Screenshot
+
+    /// The visible page for the agent (docs/relay-agent-driving.md, D6–D7): exactly the viewport's CSS pixels (one
+    /// image pixel = one CSS pixel, the space `tap_at` takes), as JPEG; with `marks`, a thin box and an index badge
+    /// for each element of that observation that is on screen, drawn on the bitmap (the page never sees them).
+    public func screenshotForAgent(marks: [PageSnapshot.Element]? = nil, quality: CGFloat = 0.85) async -> (jpeg: Data, width: Int, height: Int)? {
+        #if canImport(UIKit)
+        let configuration = WKSnapshotConfiguration()
+        configuration.afterScreenUpdates = true
+        let size = self.webView.bounds.size
+        guard size.width >= 1, size.height >= 1 else { return nil }
+        let shot: UIImage? = await withCheckedContinuation { continuation in
+            self.webView.takeSnapshot(with: configuration) { image, _ in
+                continuation.resume(returning: image)
+            }
+        }
+        guard let shot else { return nil }
+        // Element frames are client CSS pixels; the screenshot shows the visual viewport (a zoomed-out page, a pinch).
+        let viewport = await self.call("viewport") as? [String: Any] ?? [:]
+        func num(_ key: String, _ fallback: CGFloat) -> CGFloat { (viewport[key] as? NSNumber).map { CGFloat($0.doubleValue) } ?? fallback }
+        let visual = CGRect(x: num("x", 0), y: num("y", 0), width: max(1, num("w", size.width)), height: max(1, num("h", size.height)))
+        // One scale for both axes: the visual viewport has the web view's aspect unless an inset or the keyboard
+        // shortens it, and then the width decides (tap_at maps back the same way through NS.toCss).
+        let sx = size.width / visual.width
+        let sy = abs(size.height / visual.height - sx) < 0.02 * sx ? size.height / visual.height : sx
+        // CSS pixels: the web view's points, unless the page is zoomed (the visual viewport's width differs).
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        format.opaque = true
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+        let image = renderer.image { context in
+            shot.draw(in: CGRect(origin: .zero, size: size))
+            guard let marks, !marks.isEmpty else { return }
+            let cg = context.cgContext
+            let palette: [UIColor] = [UIColor(red: 0.16, green: 0.67, blue: 0.93, alpha: 1), UIColor(red: 0.95, green: 0.35, blue: 0.2, alpha: 1),
+                                      UIColor(red: 0.2, green: 0.7, blue: 0.3, alpha: 1), UIColor(red: 0.6, green: 0.3, blue: 0.85, alpha: 1)]
+            for element in marks where element.inView {
+                let mapped = CGRect(x: (element.frame.minX - visual.minX) * sx, y: (element.frame.minY - visual.minY) * sy,
+                                    width: element.frame.width * sx, height: element.frame.height * sy)
+                let frame = mapped.intersection(CGRect(origin: .zero, size: size))
+                guard !frame.isNull, frame.width >= 1, frame.height >= 1 else { continue }
+                let color = palette[element.index % palette.count]
+                cg.setStrokeColor(color.cgColor)
+                cg.setLineWidth(1.5)
+                cg.stroke(frame.insetBy(dx: 0.75, dy: 0.75))
+                let label = "\(element.index)" as NSString
+                let attributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 12, weight: .heavy), .foregroundColor: UIColor.white,
+                                                                 .strokeColor: UIColor.black, .strokeWidth: -2.0]
+                let textSize = label.size(withAttributes: attributes)
+                var badge = CGRect(x: frame.minX, y: frame.minY - textSize.height - 1, width: textSize.width + 4, height: textSize.height + 1)
+                // Above a small target (so the badge does not cover the icon), inside a large one; on screen either way.
+                if frame.width >= 60 && frame.height >= 30 || badge.minY < 0 {
+                    badge.origin.y = frame.minY
+                }
+                badge.origin.x = min(max(0, badge.minX), size.width - badge.width)
+                cg.setFillColor(color.withAlphaComponent(0.9).cgColor)
+                cg.fill(badge)
+                label.draw(at: CGPoint(x: badge.minX + 2, y: badge.minY), withAttributes: attributes)
+            }
+        }
+        guard let data = image.jpegData(compressionQuality: quality) else { return nil }
+        return (data, Int(size.width), Int(size.height))
+        #else
+        return nil
+        #endif
+    }
 
     /// The visible page as JPEG, at most `maxWidth` points wide.
     public func screenshotJPEG(maxWidth: CGFloat = 900.0, quality: CGFloat = 0.7) async -> Data? {

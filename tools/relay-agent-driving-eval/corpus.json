@@ -1,0 +1,693 @@
+[
+ {
+  "id": "fx-asc-people",
+  "url": "http://127.0.0.1:8917/asc-people.html",
+  "category": "fixture"
+ },
+ {
+  "id": "apple-dev-home",
+  "url": "https://developer.apple.com/",
+  "category": "apple"
+ },
+ {
+  "id": "apple-dev-docs-wkwebview",
+  "url": "https://developer.apple.com/documentation/webkit/wkwebview",
+  "category": "apple"
+ },
+ {
+  "id": "apple-asc-help",
+  "url": "https://developer.apple.com/help/app-store-connect/manage-your-team/add-and-edit-users",
+  "category": "apple"
+ },
+ {
+  "id": "apple-asc-login",
+  "url": "https://appstoreconnect.apple.com/login",
+  "category": "apple",
+  "wait": 2
+ },
+ {
+  "id": "apple-iphone",
+  "url": "https://www.apple.com/iphone/",
+  "category": "apple"
+ },
+ {
+  "id": "apple-store-buy",
+  "url": "https://www.apple.com/shop/buy-iphone",
+  "category": "apple"
+ },
+ {
+  "id": "apple-design-resources",
+  "url": "https://developer.apple.com/design/resources/",
+  "category": "apple"
+ },
+ {
+  "id": "github-repo",
+  "url": "https://github.com/alibaba/page-agent",
+  "category": "big-site"
+ },
+ {
+  "id": "github-issues",
+  "url": "https://github.com/browser-use/browser-use/issues",
+  "category": "big-site"
+ },
+ {
+  "id": "wikipedia-article",
+  "url": "https://en.wikipedia.org/wiki/WebKit",
+  "category": "big-site"
+ },
+ {
+  "id": "youtube-home",
+  "url": "https://m.youtube.com/",
+  "category": "big-site",
+  "wait": 2
+ },
+ {
+  "id": "amazon-search",
+  "url": "https://www.amazon.com/s?k=usb+c+cable",
+  "category": "big-site"
+ },
+ {
+  "id": "stackoverflow-questions",
+  "url": "https://stackoverflow.com/questions",
+  "category": "big-site"
+ },
+ {
+  "id": "reddit-sub",
+  "url": "https://www.reddit.com/r/iOSProgramming/",
+  "category": "big-site",
+  "wait": 2
+ },
+ {
+  "id": "hackernews",
+  "url": "https://news.ycombinator.com/",
+  "category": "big-site"
+ },
+ {
+  "id": "bbc-news",
+  "url": "https://www.bbc.com/news",
+  "category": "big-site"
+ },
+ {
+  "id": "ebay-search",
+  "url": "https://www.ebay.com/sch/i.html?_nkw=mechanical+keyboard",
+  "category": "big-site"
+ },
+ {
+  "id": "imdb-title",
+  "url": "https://m.imdb.com/title/tt0111161/",
+  "category": "big-site"
+ },
+ {
+  "id": "npm-package",
+  "url": "https://www.npmjs.com/package/react",
+  "category": "big-site"
+ },
+ {
+  "id": "duckduckgo-results",
+  "url": "https://duckduckgo.com/?q=webkit+content+world",
+  "category": "big-site"
+ },
+ {
+  "id": "booking-home",
+  "url": "https://www.booking.com/",
+  "category": "forms-booking",
+  "wait": 2
+ },
+ {
+  "id": "airbnb-home",
+  "url": "https://www.airbnb.com/",
+  "category": "forms-booking",
+  "wait": 2
+ },
+ {
+  "id": "google-flights",
+  "url": "https://www.google.com/travel/flights",
+  "category": "forms-booking",
+  "wait": 2
+ },
+ {
+  "id": "kayak-home",
+  "url": "https://www.kayak.com/",
+  "category": "forms-booking",
+  "wait": 2
+ },
+ {
+  "id": "craigslist-sf",
+  "url": "https://sfbay.craigslist.org/",
+  "category": "forms-booking"
+ },
+ {
+  "id": "google-maps",
+  "url": "https://www.google.com/maps/@37.7749,-122.4194,13z",
+  "category": "maps-canvas",
+  "wait": 3
+ },
+ {
+  "id": "openstreetmap",
+  "url": "https://www.openstreetmap.org/#map=13/37.7749/-122.4194",
+  "category": "maps-canvas",
+  "wait": 2
+ },
+ {
+  "id": "excalidraw",
+  "url": "https://excalidraw.com/",
+  "category": "maps-canvas",
+  "wait": 3
+ },
+ {
+  "id": "todomvc-react",
+  "url": "https://todomvc.com/examples/react/dist/",
+  "category": "spa"
+ },
+ {
+  "id": "realworld-conduit",
+  "url": "https://demo.realworld.show/",
+  "category": "spa",
+  "wait": 2
+ },
+ {
+  "id": "react-admin-demo",
+  "url": "https://marmelab.com/react-admin-demo/",
+  "category": "spa",
+  "wait": 3
+ },
+ {
+  "id": "linear-home",
+  "url": "https://linear.app/",
+  "category": "spa",
+  "wait": 2
+ },
+ {
+  "id": "vercel-home",
+  "url": "https://vercel.com/",
+  "category": "spa",
+  "wait": 2
+ },
+ {
+  "id": "mui-button",
+  "url": "https://mui.com/material-ui/react-button/",
+  "category": "components-react",
+  "wait": 2
+ },
+ {
+  "id": "mui-autocomplete",
+  "url": "https://mui.com/material-ui/react-autocomplete/",
+  "category": "components-react",
+  "wait": 2
+ },
+ {
+  "id": "mui-date-picker",
+  "url": "https://mui.com/x/react-date-pickers/date-picker/",
+  "category": "components-react",
+  "wait": 2
+ },
+ {
+  "id": "mui-slider",
+  "url": "https://mui.com/material-ui/react-slider/",
+  "category": "components-react",
+  "wait": 2
+ },
+ {
+  "id": "antd-button",
+  "url": "https://ant.design/components/button",
+  "category": "components-react",
+  "wait": 4
+ },
+ {
+  "id": "antd-select",
+  "url": "https://ant.design/components/select",
+  "category": "components-react",
+  "wait": 4
+ },
+ {
+  "id": "shadcn-combobox",
+  "url": "https://ui.shadcn.com/docs/components/combobox",
+  "category": "components-react",
+  "wait": 2
+ },
+ {
+  "id": "shadcn-date-picker",
+  "url": "https://ui.shadcn.com/docs/components/date-picker",
+  "category": "components-react",
+  "wait": 2
+ },
+ {
+  "id": "radix-dropdown",
+  "url": "https://www.radix-ui.com/primitives/docs/components/dropdown-menu",
+  "category": "components-react",
+  "wait": 2
+ },
+ {
+  "id": "react-window-list",
+  "url": "https://react-window.vercel.app/#/examples/list/fixed-size",
+  "category": "components-react",
+  "wait": 2
+ },
+ {
+  "id": "shoelace-button",
+  "url": "https://shoelace.style/components/icon-button",
+  "category": "components-shadow",
+  "wait": 2
+ },
+ {
+  "id": "shoelace-select",
+  "url": "https://shoelace.style/components/select",
+  "category": "components-shadow",
+  "wait": 2
+ },
+ {
+  "id": "material-web-icon-buttons",
+  "url": "https://material-web.dev/components/icon-button/",
+  "category": "components-shadow",
+  "wait": 2
+ },
+ {
+  "id": "spectrum-action-button",
+  "url": "https://opensource.adobe.com/spectrum-web-components/components/action-button/",
+  "category": "components-shadow",
+  "wait": 2
+ },
+ {
+  "id": "ionic-docs-fab",
+  "url": "https://ionicframework.com/docs/api/fab",
+  "category": "components-shadow",
+  "wait": 2
+ },
+ {
+  "id": "aria-apg-menubutton",
+  "url": "https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/examples/menu-button-actions/",
+  "category": "components-vanilla"
+ },
+ {
+  "id": "aria-apg-combobox",
+  "url": "https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-autocomplete-list/",
+  "category": "components-vanilla"
+ },
+ {
+  "id": "flatpickr",
+  "url": "https://flatpickr.js.org/examples/",
+  "category": "components-vanilla"
+ },
+ {
+  "id": "choices-js",
+  "url": "https://choices-js.github.io/Choices/",
+  "category": "components-vanilla"
+ },
+ {
+  "id": "w3schools-iframe",
+  "url": "https://www.w3schools.com/html/tryit.asp?filename=tryhtml_iframe",
+  "category": "components-vanilla",
+  "wait": 2
+ },
+ {
+  "id": "spotify-playlist",
+  "url": "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M",
+  "category": "spa",
+  "wait": 2
+ },
+ {
+  "id": "trello-board",
+  "url": "https://trello.com/b/nC8QJJoZ/trello-development-roadmap",
+  "category": "spa",
+  "wait": 3
+ },
+ {
+  "id": "twitch-directory",
+  "url": "https://www.twitch.tv/directory",
+  "category": "spa",
+  "wait": 3
+ },
+ {
+  "id": "mui-dashboard",
+  "url": "https://mui.com/material-ui/getting-started/templates/dashboard/",
+  "category": "spa",
+  "wait": 2
+ },
+ {
+  "id": "shadcn-tasks",
+  "url": "https://ui.shadcn.com/examples/tasks",
+  "category": "spa",
+  "wait": 2
+ },
+ {
+  "id": "notion-help",
+  "url": "https://www.notion.com/help",
+  "category": "big-site",
+  "wait": 2
+ },
+ {
+  "id": "target-search",
+  "url": "https://www.target.com/s?searchTerm=mug",
+  "category": "big-site",
+  "wait": 2
+ },
+ {
+  "id": "walmart-search",
+  "url": "https://www.walmart.com/search?q=mug",
+  "category": "big-site",
+  "wait": 2
+ },
+ {
+  "id": "nike-listing",
+  "url": "https://www.nike.com/w/mens-shoes-nik1zy7ok",
+  "category": "big-site",
+  "wait": 2
+ },
+ {
+  "id": "tripadvisor-home",
+  "url": "https://www.tripadvisor.com/",
+  "category": "forms-booking",
+  "wait": 2
+ },
+ {
+  "id": "duolingo-home",
+  "url": "https://www.duolingo.com/",
+  "category": "spa",
+  "wait": 2
+ },
+ {
+  "id": "coursera-home",
+  "url": "https://www.coursera.org/",
+  "category": "big-site",
+  "wait": 2
+ },
+ {
+  "id": "wikipedia-portal",
+  "url": "https://www.wikipedia.org/",
+  "category": "big-site"
+ },
+ {
+  "id": "diagrams-net",
+  "url": "https://app.diagrams.net/",
+  "category": "maps-canvas",
+  "wait": 3
+ },
+ {
+  "id": "photopea",
+  "url": "https://www.photopea.com/",
+  "category": "maps-canvas",
+  "wait": 3
+ },
+ {
+  "id": "translate-google",
+  "url": "https://translate.google.com/",
+  "category": "forms-booking",
+  "wait": 2
+ },
+ {
+  "id": "mui-autocomplete-open",
+  "url": "https://mui.com/material-ui/react-autocomplete/",
+  "category": "open-state",
+  "wait": 2,
+  "pre": "function __tap(el){ if(!el) return 'missing'; el.scrollIntoView({block:'center'}); var r=el.getBoundingClientRect(), o={bubbles:true,cancelable:true,composed:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2,button:0,pointerId:1,pointerType:'mouse',isPrimary:true}; el.dispatchEvent(new PointerEvent('pointerdown',o)); el.dispatchEvent(new MouseEvent('mousedown',o)); if(el.focus) el.focus(); el.dispatchEvent(new PointerEvent('pointerup',o)); el.dispatchEvent(new MouseEvent('mouseup',o)); el.click(); return 'ok'; } __tap(document.querySelector('.MuiAutocomplete-root input'))"
+ },
+ {
+  "id": "mui-date-picker-open",
+  "url": "https://mui.com/x/react-date-pickers/date-picker/",
+  "category": "open-state",
+  "wait": 2,
+  "pre": "function __tap(el){ if(!el) return 'missing'; el.scrollIntoView({block:'center'}); var r=el.getBoundingClientRect(), o={bubbles:true,cancelable:true,composed:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2,button:0,pointerId:1,pointerType:'mouse',isPrimary:true}; el.dispatchEvent(new PointerEvent('pointerdown',o)); el.dispatchEvent(new MouseEvent('mousedown',o)); if(el.focus) el.focus(); el.dispatchEvent(new PointerEvent('pointerup',o)); el.dispatchEvent(new MouseEvent('mouseup',o)); el.click(); return 'ok'; } __tap(document.querySelector('button[aria-label^=\"Choose date\"]'))"
+ },
+ {
+  "id": "radix-dropdown-open",
+  "url": "https://www.radix-ui.com/primitives/docs/components/dropdown-menu",
+  "category": "open-state",
+  "wait": 2,
+  "pre": "function __tap(el){ if(!el) return 'missing'; el.scrollIntoView({block:'center'}); var r=el.getBoundingClientRect(), o={bubbles:true,cancelable:true,composed:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2,button:0,pointerId:1,pointerType:'mouse',isPrimary:true}; el.dispatchEvent(new PointerEvent('pointerdown',o)); el.dispatchEvent(new MouseEvent('mousedown',o)); if(el.focus) el.focus(); el.dispatchEvent(new PointerEvent('pointerup',o)); el.dispatchEvent(new MouseEvent('mouseup',o)); el.click(); return 'ok'; } __tap(document.querySelector('button[aria-haspopup=menu]'))"
+ },
+ {
+  "id": "shadcn-date-picker-open",
+  "url": "https://ui.shadcn.com/docs/components/date-picker",
+  "category": "open-state",
+  "wait": 2,
+  "pre": "function __tap(el){ if(!el) return 'missing'; el.scrollIntoView({block:'center'}); var r=el.getBoundingClientRect(), o={bubbles:true,cancelable:true,composed:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2,button:0,pointerId:1,pointerType:'mouse',isPrimary:true}; el.dispatchEvent(new PointerEvent('pointerdown',o)); el.dispatchEvent(new MouseEvent('mousedown',o)); if(el.focus) el.focus(); el.dispatchEvent(new PointerEvent('pointerup',o)); el.dispatchEvent(new MouseEvent('mouseup',o)); el.click(); return 'ok'; } __tap(document.querySelector('[data-slot=popover-trigger], button[aria-haspopup=dialog]'))"
+ },
+ {
+  "id": "shadcn-combobox-open",
+  "url": "https://ui.shadcn.com/docs/components/combobox",
+  "category": "open-state",
+  "wait": 2,
+  "pre": "function __tap(el){ if(!el) return 'missing'; el.scrollIntoView({block:'center'}); var r=el.getBoundingClientRect(), o={bubbles:true,cancelable:true,composed:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2,button:0,pointerId:1,pointerType:'mouse',isPrimary:true}; el.dispatchEvent(new PointerEvent('pointerdown',o)); el.dispatchEvent(new MouseEvent('mousedown',o)); if(el.focus) el.focus(); el.dispatchEvent(new PointerEvent('pointerup',o)); el.dispatchEvent(new MouseEvent('mouseup',o)); el.click(); return 'ok'; } __tap(document.querySelector('button[role=combobox]'))"
+ },
+ {
+  "id": "shoelace-select-open",
+  "url": "https://shoelace.style/components/select",
+  "category": "open-state",
+  "wait": 2,
+  "pre": "function __tap(el){ if(!el) return 'missing'; el.scrollIntoView({block:'center'}); var r=el.getBoundingClientRect(), o={bubbles:true,cancelable:true,composed:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2,button:0,pointerId:1,pointerType:'mouse',isPrimary:true}; el.dispatchEvent(new PointerEvent('pointerdown',o)); el.dispatchEvent(new MouseEvent('mousedown',o)); if(el.focus) el.focus(); el.dispatchEvent(new PointerEvent('pointerup',o)); el.dispatchEvent(new MouseEvent('mouseup',o)); el.click(); return 'ok'; } var s=document.querySelector('sl-select'); __tap(s && s.shadowRoot && s.shadowRoot.querySelector('.select__combobox'))"
+ },
+ {
+  "id": "antd-select-open",
+  "url": "https://ant.design/components/select",
+  "category": "open-state",
+  "wait": 4,
+  "pre": "function __tap(el){ if(!el) return 'missing'; el.scrollIntoView({block:'center'}); var r=el.getBoundingClientRect(), o={bubbles:true,cancelable:true,composed:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2,button:0,pointerId:1,pointerType:'mouse',isPrimary:true}; el.dispatchEvent(new PointerEvent('pointerdown',o)); el.dispatchEvent(new MouseEvent('mousedown',o)); if(el.focus) el.focus(); el.dispatchEvent(new PointerEvent('pointerup',o)); el.dispatchEvent(new MouseEvent('mouseup',o)); el.click(); return 'ok'; } __tap(document.querySelector('.ant-select-selector'))"
+ },
+ {
+  "id": "flatpickr-open",
+  "url": "https://flatpickr.js.org/examples/",
+  "category": "open-state",
+  "wait": 1,
+  "pre": "function __tap(el){ if(!el) return 'missing'; el.scrollIntoView({block:'center'}); var r=el.getBoundingClientRect(), o={bubbles:true,cancelable:true,composed:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2,button:0,pointerId:1,pointerType:'mouse',isPrimary:true}; el.dispatchEvent(new PointerEvent('pointerdown',o)); el.dispatchEvent(new MouseEvent('mousedown',o)); if(el.focus) el.focus(); el.dispatchEvent(new PointerEvent('pointerup',o)); el.dispatchEvent(new MouseEvent('mouseup',o)); el.click(); return 'ok'; } __tap(document.querySelector('.flatpickr-input'))"
+ },
+ {
+  "id": "choices-open",
+  "url": "https://choices-js.github.io/Choices/",
+  "category": "open-state",
+  "wait": 1,
+  "pre": "function __tap(el){ if(!el) return 'missing'; el.scrollIntoView({block:'center'}); var r=el.getBoundingClientRect(), o={bubbles:true,cancelable:true,composed:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2,button:0,pointerId:1,pointerType:'mouse',isPrimary:true}; el.dispatchEvent(new PointerEvent('pointerdown',o)); el.dispatchEvent(new MouseEvent('mousedown',o)); if(el.focus) el.focus(); el.dispatchEvent(new PointerEvent('pointerup',o)); el.dispatchEvent(new MouseEvent('mouseup',o)); el.click(); return 'ok'; } __tap(document.querySelector('.choices'))"
+ },
+ {
+  "id": "apg-combobox-open",
+  "url": "https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-autocomplete-list/",
+  "category": "open-state",
+  "wait": 1,
+  "pre": "function __tap(el){ if(!el) return 'missing'; el.scrollIntoView({block:'center'}); var r=el.getBoundingClientRect(), o={bubbles:true,cancelable:true,composed:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2,button:0,pointerId:1,pointerType:'mouse',isPrimary:true}; el.dispatchEvent(new PointerEvent('pointerdown',o)); el.dispatchEvent(new MouseEvent('mousedown',o)); if(el.focus) el.focus(); el.dispatchEvent(new PointerEvent('pointerup',o)); el.dispatchEvent(new MouseEvent('mouseup',o)); el.click(); return 'ok'; } __tap(document.querySelector('[role=combobox] ~ button, button[aria-label=States]'))"
+ },
+ {
+  "id": "trello-card-open",
+  "url": "https://trello.com/b/nC8QJJoZ/trello-development-roadmap",
+  "category": "open-state",
+  "wait": 3,
+  "pre": "function __tap(el){ if(!el) return 'missing'; el.scrollIntoView({block:'center'}); var r=el.getBoundingClientRect(), o={bubbles:true,cancelable:true,composed:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2,button:0,pointerId:1,pointerType:'mouse',isPrimary:true}; el.dispatchEvent(new PointerEvent('pointerdown',o)); el.dispatchEvent(new MouseEvent('mousedown',o)); if(el.focus) el.focus(); el.dispatchEvent(new PointerEvent('pointerup',o)); el.dispatchEvent(new MouseEvent('mouseup',o)); el.click(); return 'ok'; } __tap(document.querySelector('[data-testid=trello-card], a.list-card'))"
+ },
+ {
+  "id": "espn-home",
+  "url": "https://www.espn.com/",
+  "category": "big-site",
+  "wait": 2,
+  "heldout": true
+ },
+ {
+  "id": "theverge-home",
+  "url": "https://www.theverge.com/",
+  "category": "big-site",
+  "wait": 2,
+  "heldout": true
+ },
+ {
+  "id": "arxiv-list",
+  "url": "https://arxiv.org/list/cs.AI/recent",
+  "category": "big-site",
+  "wait": 2,
+  "heldout": true
+ },
+ {
+  "id": "python-docs",
+  "url": "https://docs.python.org/3/library/json.html",
+  "category": "big-site",
+  "wait": 2,
+  "heldout": true
+ },
+ {
+  "id": "mdn-click",
+  "url": "https://developer.mozilla.org/en-US/docs/Web/API/HTMLElement/click",
+  "category": "big-site",
+  "wait": 2,
+  "heldout": true
+ },
+ {
+  "id": "google-news",
+  "url": "https://news.google.com/",
+  "category": "big-site",
+  "wait": 2,
+  "heldout": true
+ },
+ {
+  "id": "bing-search",
+  "url": "https://www.bing.com/search?q=webkit",
+  "category": "big-site",
+  "wait": 2,
+  "heldout": true
+ },
+ {
+  "id": "stackoverflow-question",
+  "url": "https://stackoverflow.com/questions/11227809",
+  "category": "big-site",
+  "wait": 2,
+  "heldout": true
+ },
+ {
+  "id": "github-swift",
+  "url": "https://github.com/swiftlang/swift",
+  "category": "big-site",
+  "wait": 2,
+  "heldout": true
+ },
+ {
+  "id": "apple-maps",
+  "url": "https://maps.apple.com/",
+  "category": "apple",
+  "wait": 2,
+  "heldout": true
+ },
+ {
+  "id": "apple-music-browse",
+  "url": "https://music.apple.com/us/browse",
+  "category": "apple",
+  "wait": 2,
+  "heldout": true
+ },
+ {
+  "id": "apple-tv",
+  "url": "https://tv.apple.com/",
+  "category": "apple",
+  "wait": 2,
+  "heldout": true
+ },
+ {
+  "id": "apple-app-store-telegram",
+  "url": "https://apps.apple.com/us/app/telegram-messenger/id686449807",
+  "category": "apple",
+  "wait": 2,
+  "heldout": true
+ },
+ {
+  "id": "apple-dev-forums",
+  "url": "https://developer.apple.com/forums/",
+  "category": "apple",
+  "wait": 2,
+  "heldout": true
+ },
+ {
+  "id": "slack-home",
+  "url": "https://slack.com/",
+  "category": "spa",
+  "wait": 2,
+  "heldout": true
+ },
+ {
+  "id": "dropbox-home",
+  "url": "https://www.dropbox.com/",
+  "category": "spa",
+  "wait": 2,
+  "heldout": true
+ },
+ {
+  "id": "figma-home",
+  "url": "https://www.figma.com/",
+  "category": "spa",
+  "wait": 2,
+  "heldout": true
+ },
+ {
+  "id": "khanacademy-home",
+  "url": "https://www.khanacademy.org/",
+  "category": "spa",
+  "wait": 2,
+  "heldout": true
+ },
+ {
+  "id": "soundcloud-discover",
+  "url": "https://soundcloud.com/discover",
+  "category": "spa",
+  "wait": 2,
+  "heldout": true
+ },
+ {
+  "id": "vimeo-watch",
+  "url": "https://vimeo.com/watch",
+  "category": "spa",
+  "wait": 2,
+  "heldout": true
+ },
+ {
+  "id": "tldraw",
+  "url": "https://www.tldraw.com/",
+  "category": "maps-canvas",
+  "wait": 2,
+  "heldout": true
+ },
+ {
+  "id": "weather-home",
+  "url": "https://weather.com/",
+  "category": "forms-booking",
+  "wait": 2,
+  "heldout": true
+ },
+ {
+  "id": "booking-results",
+  "url": "https://www.booking.com/searchresults.html?ss=Paris",
+  "category": "forms-booking",
+  "wait": 2,
+  "heldout": true
+ },
+ {
+  "id": "aliexpress-home",
+  "url": "https://www.aliexpress.com/",
+  "category": "forms-booking",
+  "wait": 2,
+  "heldout": true
+ },
+ {
+  "id": "mui-menu-open",
+  "url": "https://mui.com/material-ui/react-menu/",
+  "category": "open-state",
+  "wait": 2,
+  "heldout": true,
+  "pre": "function __tap(el){ if(!el) return 'missing'; el.scrollIntoView({block:'center'}); var r=el.getBoundingClientRect(), o={bubbles:true,cancelable:true,composed:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2,button:0,pointerId:1,pointerType:'mouse',isPrimary:true}; el.dispatchEvent(new PointerEvent('pointerdown',o)); el.dispatchEvent(new MouseEvent('mousedown',o)); if(el.focus) el.focus(); el.dispatchEvent(new PointerEvent('pointerup',o)); el.dispatchEvent(new MouseEvent('mouseup',o)); el.click(); return 'ok'; } __tap(document.querySelector('#basic-button, button[aria-haspopup=true]'))"
+ },
+ {
+  "id": "bootstrap-dropdown-open",
+  "url": "https://getbootstrap.com/docs/5.3/components/dropdowns/",
+  "category": "open-state",
+  "wait": 1,
+  "heldout": true,
+  "pre": "function __tap(el){ if(!el) return 'missing'; el.scrollIntoView({block:'center'}); var r=el.getBoundingClientRect(), o={bubbles:true,cancelable:true,composed:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2,button:0,pointerId:1,pointerType:'mouse',isPrimary:true}; el.dispatchEvent(new PointerEvent('pointerdown',o)); el.dispatchEvent(new MouseEvent('mousedown',o)); if(el.focus) el.focus(); el.dispatchEvent(new PointerEvent('pointerup',o)); el.dispatchEvent(new MouseEvent('mouseup',o)); el.click(); return 'ok'; } __tap(document.querySelector('.bd-example .dropdown-toggle'))"
+ },
+ {
+  "id": "calib-device-width",
+  "url": "http://127.0.0.1:8917/calib.html",
+  "category": "calibration",
+  "calibrate": true
+ },
+ {
+  "id": "calib-scrolled",
+  "url": "http://127.0.0.1:8917/calib.html",
+  "category": "calibration",
+  "calibrate": true,
+  "scrollY": 1000
+ },
+ {
+  "id": "calib-wide",
+  "url": "http://127.0.0.1:8917/calib-wide.html",
+  "category": "calibration",
+  "calibrate": true
+ },
+ {
+  "id": "calib-wide-zoomed",
+  "url": "http://127.0.0.1:8917/calib-wide.html",
+  "category": "calibration",
+  "calibrate": true,
+  "zoom": 2.0,
+  "scrollY": 500
+ },
+ {
+  "id": "calib-zoomed",
+  "url": "http://127.0.0.1:8917/calib.html",
+  "category": "calibration",
+  "calibrate": true,
+  "zoom": 2.0,
+  "scrollY": 300
+ }
+]
