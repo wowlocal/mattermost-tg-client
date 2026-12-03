@@ -168,6 +168,15 @@ public struct RelayAppsLayoutState: Codable, Equatable {
         public var widgets: [RelayWidgetSpec]
         /// `RelayAppManifest.parserRevision` of the parse (nil: before revision 2): an older one is read again.
         public var parser: Int?
+        /// False: a widget-only app (`"page": false`); nil (older files) or true: it has a page.
+        public var page: Bool?
+
+        public init(version: String, widgets: [RelayWidgetSpec], parser: Int?, page: Bool? = nil) {
+            self.version = version
+            self.widgets = widgets
+            self.parser = parser
+            self.page = page
+        }
     }
 
     public var version = 1
@@ -179,6 +188,18 @@ public struct RelayAppsLayoutState: Codable, Equatable {
     public var manifests: [String: AppWidgets] = [:]
 
     public init() {
+    }
+
+    /// Whether the app has a page to open (false: a widget-only app, `"page": false`). An app whose head is not read
+    /// yet has one.
+    public func hasPage(_ app: String) -> Bool {
+        return self.manifests[app]?.page != false
+    }
+
+    /// A widget-only app shows its icon only while none of its widgets is on the tab (the person removed them all):
+    /// the icon is then the way back to them (a tap shows them again; its menu has Show Widget and Delete).
+    public func showsIcon(_ app: String) -> Bool {
+        return self.hasPage(app) || !self.items.contains { $0.appId == app && $0.widgetKey != nil }
     }
 
     /// Brings the items in step with the apps and their widgets. `apps`: the apps, newest first (the order new ones
@@ -229,7 +250,7 @@ public struct RelayAppsLayoutState: Codable, Equatable {
                     self.fresh.insert(key)
                 }
             }
-            if !self.items.contains(.app(app.id)) {
+            if !self.items.contains(.app(app.id)), !inserted.contains(.app(app.id)) {
                 inserted.append(.app(app.id))
             }
         }
@@ -237,7 +258,24 @@ public struct RelayAppsLayoutState: Codable, Equatable {
             let at = (self.items.firstIndex(of: .browser) ?? -1) + 1
             self.items.insert(contentsOf: inserted, at: at)
         }
+        self.fixWidgetOnlyIcons()
         return self != before
+    }
+
+    /// A widget-only app's icon: out while one of its widgets is on the tab, in (where its last widget was, or at
+    /// the top) while none is.
+    mutating func fixWidgetOnlyIcons(at preferred: [String: Int] = [:]) {
+        for (app, manifest) in self.manifests where manifest.page == false {
+            let hasIcon = self.items.contains(.app(app))
+            let wantsIcon = self.showsIcon(app)
+            if hasIcon, !wantsIcon {
+                self.items.removeAll { $0 == .app(app) }
+            } else if !hasIcon, wantsIcon {
+                let top = (self.items.firstIndex(of: .browser) ?? -1) + 1
+                let at = min(max(top, preferred[app] ?? top), self.items.count)
+                self.items.insert(.app(app), at: at)
+            }
+        }
     }
 
     /// The widgets of an app as its head declares them.
@@ -261,7 +299,10 @@ public struct RelayAppsLayoutState: Codable, Equatable {
     public mutating func removeWidget(app: String, widget: String) {
         self.removed.insert("\(app)/\(widget)")
         self.fresh.remove("\(app)/\(widget)")
+        let at = self.items.firstIndex { $0.widgetKey == "\(app)/\(widget)" }
         self.items.removeAll { $0.widgetKey == "\(app)/\(widget)" }
+        // A widget-only app's last widget: its icon takes the widget's place.
+        self.fixWidgetOnlyIcons(at: at.map { [app: $0] } ?? [:])
     }
 
     /// Show Widget: back at the top.
@@ -271,8 +312,25 @@ public struct RelayAppsLayoutState: Codable, Equatable {
         guard let spec = self.widget(app, widget), !self.items.contains(where: { $0.widgetKey == key }) else {
             return
         }
-        let at = (self.items.firstIndex(of: .browser) ?? -1) + 1
-        self.items.insert(.widget(app: app, widget: widget, size: spec.defaultSize), at: at)
+        // A widget-only app's widget comes back where its icon was (the icon goes); any other at the top.
+        let at = self.hasPage(app) ? nil : self.items.firstIndex(of: .app(app))
+        self.items.insert(.widget(app: app, widget: widget, size: spec.defaultSize), at: at ?? (self.items.firstIndex(of: .browser) ?? -1) + 1)
+        self.fixWidgetOnlyIcons()
+    }
+
+    /// A tap on a widget-only app's icon (shown because none of its widgets is on the tab): all of them come back.
+    public mutating func showAllWidgets(app: String) {
+        var at = self.items.firstIndex(of: .app(app)) ?? (self.items.firstIndex(of: .browser) ?? -1) + 1
+        for spec in self.widgets(app) {
+            let key = "\(app)/\(spec.id)"
+            self.removed.remove(key)
+            if self.items.contains(where: { $0.widgetKey == key }) {
+                continue
+            }
+            self.items.insert(.widget(app: app, widget: spec.id, size: spec.defaultSize), at: min(at, self.items.count))
+            at += 1
+        }
+        self.fixWidgetOnlyIcons()
     }
 
     public mutating func markSeen(app: String) {

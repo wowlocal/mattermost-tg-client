@@ -29,6 +29,14 @@ let package = Package(
                 .unsafeFlags(["-warnings-as-errors"]),
             ]
         ),
+        // Unit tests of the core's pure parts (the manifest, the tab's layout), run on an iOS simulator or Mac Catalyst:
+        //   xcodebuild test -scheme RelayApps -destination 'platform=macOS,variant=Mac Catalyst' (from this directory)
+        // Not in Relay's Bazel build (Tests/ is outside the BUILD globs).
+        .testTarget(
+            name: "RelayAppsCoreTests",
+            dependencies: ["RelayAppsCore"],
+            path: "Tests/RelayAppsCoreTests"
+        ),
     ],
     swiftLanguageVersions: [.v5]
 )

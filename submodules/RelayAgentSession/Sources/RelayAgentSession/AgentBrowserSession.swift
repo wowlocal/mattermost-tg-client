@@ -925,6 +925,9 @@ public final class AgentBrowserSession: AgentBrowserHost {
         }
         switch command.action {
         case "app_open":
+            if !manager.hasPage(appId) {
+                return .failure("no_page", "\(appId) is a widget-only app (relay.json \"page\": false): it has no page to open; app_report renders its widgets")
+            }
             guard let screen = self.screens?.openApp(appId) else {
                 return .failure("unavailable", "the app cannot be shown now")
             }
@@ -957,8 +960,12 @@ public final class AgentBrowserSession: AgentBrowserHost {
             let widgets = await self.widgetReports(appId: appId, version: version, timeout: max(wait, 4.0))
             let wantsSheet = command.string("screenshot") == "widgets"
             guard let screen = self.screens?.appScreens(appId).first else {
-                var result = AgentBrowserResult(ok: true, outcome: "\(app.name) is not open on the person's phone; \(version) is cached there (its icon in the Apps tab shows New or Updated) and loads when they open it")
+                let page = manager.hasPage(appId)
+                var result = AgentBrowserResult(ok: true, outcome: page ? "\(app.name) is not open on the person's phone; \(version) is cached there (its icon in the Apps tab shows New or Updated) and loads when they open it" : "\(app.name) is a widget-only app (no page); \(version) is cached on the person's phone")
                 result.extra = ["open": false, "app": appId, "cached_version": manager.headSnapshot(appId)?.version ?? ""]
+                if !page {
+                    result.extra["page"] = false
+                }
                 if let widgets {
                     result.extra["widgets"] = widgets
                     result.outcome += "; " + AgentBrowserSession.describeWidgets(widgets)

@@ -1,0 +1,34 @@
+<!doctype html>
+<html>
+<head>
+<style>
+  body { font: 15px -apple-system, system-ui; height: 100vh; box-sizing: border-box; padding: 14px 16px;
+         display: flex; flex-direction: column; justify-content: space-between; }
+  .label { color: var(--relay-secondary); font-size: 13px; font-weight: 600; }
+  .state { font-size: 28px; font-weight: 700; }
+  .ok { color: var(--relay-good); } .down { color: var(--relay-bad); }
+  .meta { color: var(--relay-secondary); font-size: 13px; font-variant-numeric: tabular-nums; }
+  html.relay-m .wide { display: inline; } .wide { display: none; }
+</style>
+</head>
+<body>
+  <div class="label">💓 <span id="host">server</span></div>
+  <div class="state" id="state">…</div>
+  <div class="meta"><span id="latency">–</span><span class="wide"> · checked <span id="checked">–</span></span></div>
+<script>
+  // A widget-only app (relay.json "page": false): no page to open; the bot pushes `status` with relay_app_data_put.
+  const show = async () => {
+    let s = {};
+    try { s = ((await relay.data('status')) || {}).value || {}; } catch (e) {}
+    document.getElementById('host').textContent = s.host || 'server';
+    const state = document.getElementById('state');
+    state.textContent = s.ok === false ? 'Down' : (s.ok ? 'Up' : '…');
+    state.className = 'state ' + (s.ok === false ? 'down' : 'ok');
+    document.getElementById('latency').textContent = s.latency_ms != null ? s.latency_ms + ' ms' : '–';
+    document.getElementById('checked').textContent = s.checked || '–';
+  };
+  relay.onData(show);
+  show().then(() => relay.widget.ready());
+</script>
+</body>
+</html>

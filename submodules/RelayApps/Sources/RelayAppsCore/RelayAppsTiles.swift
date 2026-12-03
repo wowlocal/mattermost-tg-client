@@ -296,7 +296,9 @@ final class RelayAppCell: UICollectionViewCell, UIContextMenuInteractionDelegate
         self.setNeedsLayout()
     }
 
-    func configure(app: RelayAppSummary, badge: String?, theme: RelayAppsTheme) {
+    /// `widgetOnly`: the icon of a widget-only app, shown while none of its widgets is on the tab; a tap brings them
+    /// back.
+    func configure(app: RelayAppSummary, badge: String?, theme: RelayAppsTheme, widgetOnly: Bool = false) {
         self.emojiLabel.isHidden = false
         self.symbolView.isHidden = true
         self.iconView.backgroundColor = RelayAppCell.color(app.color, fallbackSeed: app.id)
@@ -326,7 +328,8 @@ final class RelayAppCell: UICollectionViewCell, UIContextMenuInteractionDelegate
         self.ageLabel.text = age
         self.accessibilityIdentifier = "relay-app-\(app.id)"
         // The bot moved off the tile (no room at 75 pt); it is in the label and the menu's title.
-        self.accessibilityLabel = [app.name, "by \(app.botName)", badge, age].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+        self.accessibilityLabel = [app.name, "by \(app.botName)", badge, age, widgetOnly ? "widgets hidden" : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+        self.accessibilityHint = widgetOnly ? "Shows the app's widgets again" : nil
         self.setNeedsLayout()
     }
 
@@ -421,7 +424,8 @@ final class RelayWidgetCell: UICollectionViewCell, UIContextMenuInteractionDeleg
         }
     }
 
-    func configure(app: RelayAppSummary, spec: RelayWidgetSpec, size: RelayWidgetSize, glassSize: CGSize, fresh: Bool, glass: RelayTileGlass, theme: RelayAppsTheme) {
+    /// `opens`: a tap opens the app (false: a widget-only app, or `"opens": false`; the press still bounces).
+    func configure(app: RelayAppSummary, spec: RelayWidgetSpec, size: RelayWidgetSize, glassSize: CGSize, fresh: Bool, glass: RelayTileGlass, theme: RelayAppsTheme, opens: Bool = true) {
         self.glassSize = glassSize
         self.interactive = spec.interactive
         self.tile.cornerRadius = RelayAppsGridMetrics.cornerRadius(size)
@@ -431,9 +435,10 @@ final class RelayWidgetCell: UICollectionViewCell, UIContextMenuInteractionDeleg
         self.nameLabel.textColor = theme.primaryText
         self.badgeLabel.isHidden = !fresh
         self.accessibilityIdentifier = "relay-widget-\(app.id)-\(spec.id)"
-        // A plain widget is one button (it opens the app); an interactive one leaves its page's controls reachable.
+        // A plain widget is one button (it opens the app), or one element that opens nothing; an interactive one
+        // leaves its page's controls reachable.
         self.isAccessibilityElement = !spec.interactive
-        self.accessibilityTraits = .button
+        self.accessibilityTraits = opens ? .button : .staticText
         self.accessibilityLabel = "\(spec.name), \(app.name) widget"
         self.setNeedsLayout()
     }

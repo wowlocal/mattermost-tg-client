@@ -163,6 +163,15 @@ public final class RelayAppsManager {
         return self.apps.first { $0.id == id }
     }
 
+    /// Whether the app has a page to open: false for a widget-only app (`relay.json` `"page": false`; docs/relay-agent-
+    /// browser.md, "Widget-only apps"), which shows only its widgets and opens nothing.
+    public func hasPage(_ id: String) -> Bool {
+        if let manifest = self.layout.manifests[id], manifest.parser == RelayAppManifest.parserRevision {
+            return manifest.page != false
+        }
+        return self.headSnapshot(id)?.manifest.page ?? true
+    }
+
     /// The head snapshot of an app, from memory or disk; nil before it was fetched.
     public func headSnapshot(_ id: String) -> RelayAppSnapshot? {
         if let local = self.localApps[id] {
@@ -523,7 +532,7 @@ public final class RelayAppsManager {
             if let snapshot = self.snapshot(app.id, version: head) {
                 let before = state.manifests[app.id]?.widgets ?? []
                 let widgets = snapshot.manifest.widgets
-                state.manifests[app.id] = RelayAppsLayoutState.AppWidgets(version: head, widgets: widgets, parser: RelayAppManifest.parserRevision)
+                state.manifests[app.id] = RelayAppsLayoutState.AppWidgets(version: head, widgets: widgets, parser: RelayAppManifest.parserRevision, page: snapshot.manifest.page ? nil : false)
                 for spec in before where !widgets.contains(where: { $0.id == spec.id }) {
                     self.widgets.forget(app: app.id, widget: spec.id)
                 }
@@ -615,6 +624,13 @@ public final class RelayAppsManager {
         self.notify()
     }
 
+    /// A tap on a widget-only app's icon (it shows only while none of the app's widgets is on the tab).
+    public func showAllWidgets(app: String) {
+        self.layout.showAllWidgets(app: app)
+        self.saveLayout()
+        self.notify()
+    }
+
     /// An app screen closed: the app may have changed its storage, so its widgets refresh.
     func screenClosed(_ appId: String) {
         self.widgets.appClosed(appId)
@@ -661,6 +677,8 @@ public final class RelayAppsManager {
             manifests[app] = [
                 "version": manifest.version,
                 "parser": manifest.parser ?? 1,
+                "page": manifest.page != false,
+                "noOpen": manifest.widgets.filter { !$0.opensApp }.map(\.id),
                 "widgets": manifest.widgets.map { "\($0.id):\($0.sizes.map(\.rawValue).joined()):\($0.interactive ? "interactive" : "plain")" },
                 "renderers": manifest.widgets.filter { $0.tgEntry != nil }.map { spec -> [String: Any] in
                     return ["id": spec.id, "tgEntry": spec.tgEntry ?? "", "manifest": spec.renderer ?? "web", "choice": RelayNativeWidgets.choice(app: app, widget: spec.id) ?? "", "native": self.usesNativeWidget(app: app, spec: spec), "data": spec.dataKey ?? "", "queries": spec.hasQueries ?? false]

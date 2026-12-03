@@ -185,6 +185,11 @@ public final class RelayAppsTabController: ViewController, RelayAppsGridHost {
         return self.gridView?.debugCollectionView
     }
 
+    /// The long-press menu of a tile, as titles (submenus "Size ▸ Small|Medium"); nil when there is no such tile.
+    public func debugMenu(appId: String, widget: String?) -> [String]? {
+        return self.gridView?.debugMenu(appId: appId, widget: widget)
+    }
+
     /// The tiles with their frames in the window (for AXe taps and swipes).
     public func debugTiles() -> [[String: Any]] {
         return self.gridView?.debugTiles() ?? []
