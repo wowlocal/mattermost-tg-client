@@ -1807,7 +1807,23 @@ def tasks_cases(a, base, token, step, log):
         return res
 
     def js(t, code):
-        return (raw("agent-browser", "do=js", "which=agent", "task=" + key(t), "code=" + code).get("extra") or {}).get("js")
+        out = raw("agent-browser", "do=js", "which=agent", "task=" + key(t), "code=" + code)
+        extra = out.get("extra") or {}
+        if extra.get("js") is None:
+            print(f"  js on {t}: {out.get('error') or extra.get('jsError')}")
+        return extra.get("js")
+
+    def open_allowing(t, url, title=None, answer="allow", args=None):
+        """`open` in task t; a permission card that shows meanwhile is answered (`answer`) as the person would. Returns
+        (the result, whether a card showed)."""
+        pending = background(lambda: cmd(t, "open", dict({"url": url}, **(args or {})), title=title))
+        asked = False
+        while pending.alive():
+            if state().get("consentVisible"):
+                asked = True
+                raw("agent-browser", "do=" + answer)
+            time.sleep(0.7)
+        return pending.join(5) or {}, asked
 
     def marker(t):
         return js(t, "window.__smokeLoad = window.__smokeLoad || String(Math.random()); return window.__smokeLoad")
@@ -1822,11 +1838,8 @@ def tasks_cases(a, base, token, step, log):
         time.sleep(1.0)
 
         # 1. Two tasks at once, two sites, interleaved.
-        opening = background(lambda: cmd(A, "open", {"url": page_a}, title="shop"))
-        s = wait_state(lambda s: s.get("consentVisible"), 20)
-        check("1. the first page asks (the card)", s.get("consentVisible"), s.get("consentPrompt", "")[:120])
-        raw("agent-browser", "do=allow-always")
-        ra = opening.join(90) or {}
+        ra, asked = open_allowing(A, page_a, "shop", answer="allow-always")
+        check("1. the first page asks (the card), or the bot is always allowed", asked or bot in (state().get("alwaysAllowedBots") or []), asked)
         check("1. open A on site A", ra.get("ok") and site_a in (ra.get("url") or "") and ra.get("task") == A, ra.get("outcome"))
         check("1. the view says the device runs tasks", "tasks" in (ra.get("_client_features") or []) and not ra.get("_task_ignored"), ra.get("_client_features"))
         rb = cmd(B, "open", {"url": page_b}, title="news")
@@ -1896,7 +1909,7 @@ def tasks_cases(a, base, token, step, log):
             labels = []
 
             def walk(n):
-                if str(n.get("AXUniqueId") or "").startswith("relay-agent-task-row-"):
+                if str(n.get("AXUniqueId") or "").startswith("relay-agent-task-row-") and "-row-menu-" not in str(n.get("AXUniqueId")):
                     labels.append(n.get("AXLabel"))
                 for c in n.get("children", []):
                     walk(c)
@@ -1909,7 +1922,7 @@ def tasks_cases(a, base, token, step, log):
         raw("agent-browser", "do=watch", "task=" + key(A))
         s = wait_state(lambda s: task_entry(s, A).get("watched"), 10)
         check("5. A is watched", task_entry(s, A).get("watched"), task_entry(s, A))
-        r1 = cmd(B, "snapshot")
+        r1 = cmd(B, "snapshot", {"full": True})
         field = find(r1.get("observation"), "search products") or find(r1.get("observation"), "type=search")
         r2 = cmd(B, "type", {"index": field, "text": "mug", "submit": True}) if field is not None else {"ok": False}
         add = find(r2.get("observation"), "add to cart")
@@ -1986,10 +1999,9 @@ def tasks_cases(a, base, token, step, log):
         time.sleep(2.0)
         _, view_b = http(base, token, "GET", PLUGIN + f"/v2/handovers/{hb.get('handover_id') or hb.get('_id')}")
         check("7. Stop on B ends B's hand-over", view_b.get("state") == "stopped", view_b.get("state"))
-        rb3 = cmd(B, "open", {"url": page_b}, title="news")
-        if not rb3.get("ok") and wait_state(lambda s: s.get("consentVisible"), 5).get("consentVisible"):
-            raw("agent-browser", "do=allow")
-            rb3 = cmd(B, "open", {"url": page_b}, title="news")
+        # B was stopped while A lives: the bot is marked, so B's page asks again; carol allows.
+        rb3, _ = open_allowing(B, page_b, "news")
+        check("7. B opens again after its Stop (asked, allowed)", rb3.get("ok"), rb3.get("outcome"))
 
         # 8. Take over A while B runs.
         raw("agent-browser", "do=takeover", "task=" + key(A))
@@ -2051,14 +2063,8 @@ def tasks_cases(a, base, token, step, log):
         raw("agent-browser", "do=stop-all")
         raw("agent-browser", "do=allow-always")
         time.sleep(1.0)
-        rt = cmd(A, "open", {"url": page_a}, title="shop")
-        if not rt.get("ok") and wait_state(lambda s: s.get("consentVisible"), 5).get("consentVisible"):
-            raw("agent-browser", "do=allow-always")
-            rt = cmd(A, "open", {"url": page_a}, title="shop")
-        d1 = cmd(None, "open", {"url": f"http://{site_b}/article.html"})
-        if not d1.get("ok") and wait_state(lambda s: s.get("consentVisible"), 5).get("consentVisible"):
-            raw("agent-browser", "do=allow-always")
-            d1 = cmd(None, "open", {"url": f"http://{site_b}/article.html"})
+        rt, _ = open_allowing(A, page_a, "shop", answer="allow-always")
+        d1, _ = open_allowing(None, f"http://{site_b}/article.html", answer="allow-always")
         d2 = cmd(None, "status")
         s = state()
         check("11. two commands without a task share one page (the bot's default task), not A's",

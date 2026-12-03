@@ -36,7 +36,9 @@ final class AgentTaskListView: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        self.backgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.14, alpha: 0.98) : UIColor(white: 1.0, alpha: 0.98) }
+        // Opaque: the list is modal, nothing under it should show through.
+        self.backgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.14, alpha: 1.0) : UIColor(white: 1.0, alpha: 1.0) }
+        self.isOpaque = true
         self.layer.cornerRadius = 18.0
         self.layer.cornerCurve = .continuous
         self.layer.shadowColor = UIColor.black.cgColor

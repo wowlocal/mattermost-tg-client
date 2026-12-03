@@ -1669,7 +1669,12 @@ def person_session_token():
     password (infra/dev-server/.env). Never printed."""
     if os.environ.get("RELAY_PERSON_MM_TOKEN"):
         return os.environ["RELAY_PERSON_MM_TOKEN"]
-    env_path = os.path.join(TOOLS, "..", "infra", "dev-server", ".env")
+    # The dev server's .env is not checked in: RELAY_DEV_SERVER_ENV, else this checkout's, else a sibling's.
+    # (mmdev's is the integration checkout's, ../ios-device.)
+    candidates = [os.environ.get("RELAY_DEV_SERVER_ENV", ""), os.path.join(TOOLS, "..", "infra", "dev-server", ".env"),
+                  os.path.join(TOOLS, "..", "..", "ios-device", "infra", "dev-server", ".env"),
+                  os.path.expanduser("~/Developer/tg-mattermost-client/infra/dev-server/.env")]
+    env_path = next(p for p in candidates if p and os.path.exists(p))
     env = dict(l.strip().split("=", 1) for l in open(env_path) if "=" in l and not l.startswith("#"))
     _, me = http("GET", f"/api/v4/users/{A.user}")
     req = urllib.request.Request(A.base.rstrip("/") + "/api/v4/users/login", method="POST",

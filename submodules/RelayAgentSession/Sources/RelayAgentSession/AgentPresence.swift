@@ -326,8 +326,6 @@ public final class AgentPresenceOverlay: UIView {
             }
             self.list = list
             self.addSubview(list)
-            list.alpha = 0.0
-            UIView.animate(withDuration: 0.2) { list.alpha = 1.0 }
             UIAccessibility.post(notification: .screenChanged, argument: list)
         }
         self.listAnchor = anchor
