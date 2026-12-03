@@ -158,7 +158,7 @@ public final class RelayAgentBrowserCoordinator {
                 RelayAgentBrowserCoordinator.coordinators[screen.relayAccountId]?.clearBrowsingHistory()
             }
         }
-        MattermostSync.relayContextProvider = { accountId, channelId in
+        MattermostSync.relayContextProvider = { accountId, channelId, rootId, botUserId in
             // A post the person writes to a bot (this is asked only for those) is a new request: a page they put
             // away during the last task comes back on top for the next one.
             Queue.mainQueue().async {
@@ -166,7 +166,7 @@ public final class RelayAgentBrowserCoordinator {
                     RelayAgentBrowserCoordinator.coordinators[accountId]?.session.personSentRequest()
                 }
             }
-            return RelayBrowsingContext.forAccount(accountId)?.descriptor(channelId: channelId)
+            return RelayBrowsingContext.forAccount(accountId)?.descriptor(channelId: channelId, rootId: rootId, botUserId: botUserId)
         }
         self.apps.onScreenAppearance = { [weak self] appId, shown in
             guard let self else { return }
@@ -180,7 +180,8 @@ public final class RelayAgentBrowserCoordinator {
         }
         self.resignObserver = NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, let screen = self.liveBrowser() else { return }
+                // The person's own browser, never a task's page they happen to watch (docs/relay-agent-tasks.md).
+                guard let self, let screen = self.personBrowser() else { return }
                 self.takeSnapshot(of: screen, reason: "background")
             }
         }
@@ -193,19 +194,21 @@ public final class RelayAgentBrowserCoordinator {
                 return
             }
             // A bot's command acting on this browser drives it; otherwise the person does (also during a hand-over:
-            // the trail they browse is theirs).
-            // The agent's own page is the bot's between its commands too (nobody watches it).
-            let botDriving = self.session.isBotDriving(screen) || (self.session.isAgentPage(screen) && self.watchedScreen !== screen)
-            self.browsing.recordVisit(url: page.url, title: page.title, kind: page.kind, driver: botDriving ? "bot" : "person", bot: botDriving ? self.session.activeBotName : nil, screen: screen)
-            self.browsing.setLiveState(screen.isMinimized ? "minimized" : "foreground", screen: screen)
+            // the trail they browse is theirs). A task's own page is its bot's between its commands too (nobody
+            // watches it); each visit names the bot and its task (docs/relay-agent-tasks.md, "The browsing context").
+            let driving = self.session.botDriving(screen)
+            self.browsing.recordVisit(url: page.url, title: page.title, kind: page.kind, driver: driving != nil ? "bot" : "person", bot: driving?.botName, botId: driving?.bot, task: driving?.title, screen: screen)
+            if driving == nil {
+                self.setLiveState(screen.isMinimized ? "minimized" : "foreground", screen: screen)
+            }
         case .minimized:
-            self.browsing.setLiveState("minimized", screen: screen)
+            self.setLiveState("minimized", screen: screen)
             self.takeSnapshot(of: screen, reason: "minimize")
             // The person put the page away while a bot works on it (to write in the chat, to send /stop): its next
             // commands must not bring it back over what they are doing.
             self.session.personMinimized(screen)
         case .maximized:
-            self.browsing.setLiveState("foreground", screen: screen)
+            self.setLiveState("foreground", screen: screen)
             self.session.personMaximized(screen)
         case .disappearing:
             self.agentScreenDisappearing(screen)
@@ -218,11 +221,11 @@ public final class RelayAgentBrowserCoordinator {
                     guard let self else { return }
                     guard let screen else { return }
                     if screen.isMinimized {
-                        self.browsing.setLiveState("minimized", screen: screen)
+                        self.setLiveState("minimized", screen: screen)
                     } else if let stack = self.rootController?.viewControllers, stack.contains(where: { $0 === screen }) {
-                        self.browsing.setLiveState(stack.last === screen ? "foreground" : "background", screen: screen)
+                        self.setLiveState(stack.last === screen ? "foreground" : "background", screen: screen)
                     } else {
-                        self.browsing.setLiveState("closed", screen: screen)
+                        self.setLiveState("closed", screen: screen)
                     }
                 }
             }
@@ -232,11 +235,19 @@ public final class RelayAgentBrowserCoordinator {
             Queue.mainQueue().after(0.7) { [weak self, weak screen] in
                 MainActor.assumeIsolated {
                     if let self, let screen, !screen.isMinimized, !(self.rootController?.viewControllers.contains(where: { $0 === screen }) ?? false) {
-                        self.browsing.setLiveState("closed", screen: screen)
+                        self.setLiveState("closed", screen: screen)
                     }
                 }
             }
         }
+    }
+
+    /// The person's live browser only: a task's page never becomes the context's live browser.
+    private func setLiveState(_ state: String, screen: BrowserScreen) {
+        if self.session.isAgentPage(screen), state != "closed" {
+            return
+        }
+        self.browsing.setLiveState(state, screen: screen)
     }
 
     /// When each page was last kept, so a close right after a minimize does not read it twice.
@@ -292,7 +303,15 @@ public final class RelayAgentBrowserCoordinator {
     private func readPageText(_ command: AgentBrowserCommand) async -> AgentBrowserResult {
         let wanted = command.string("url").flatMap { $0.isEmpty ? nil : $0 }
         let wantedKey = wanted.map { RelayBrowsingContext.key($0) }
-        if let screen = self.liveBrowser(), let webView = screen.relayAgentWebView, let current = webView.url?.absoluteString, current != "about:blank", wantedKey == nil || wantedKey == RelayBrowsingContext.key(current) {
+        // The person's own browser (not a task's page they watch), else a page of the asking bot's own task when the
+        // bot names its address; never another bot's page (docs/relay-agent-tasks.md, "The browsing context").
+        var candidate: BrowserScreen? = self.personBrowser()
+        if let wantedKey, let own = self.session.agentPages(ofBot: command.botUserId).compactMap({ $0 as? BrowserScreen }).first(where: { RelayBrowsingContext.key($0.relayAgentWebView?.url?.absoluteString ?? "") == wantedKey }) {
+            if candidate.flatMap({ $0.relayAgentWebView?.url?.absoluteString }).map({ RelayBrowsingContext.key($0) }) != wantedKey {
+                candidate = own
+            }
+        }
+        if let screen = candidate, let webView = screen.relayAgentWebView, let current = webView.url?.absoluteString, current != "about:blank", wantedKey == nil || wantedKey == RelayBrowsingContext.key(current) {
             if let snapshot = await self.readPage(webView: webView, reason: "page_text") {
                 if self.browsing.visit(forKey: snapshot.key) != nil {
                     self.browsing.addSnapshot(snapshot)

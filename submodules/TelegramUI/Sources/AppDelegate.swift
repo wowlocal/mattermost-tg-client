@@ -3021,6 +3021,12 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     }
     
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
+        // MATTERMOST: an agent's notification ("Vitalik · flights needs you") watches its task
+        // (docs/relay-agent-tasks.md, "Attention").
+        if response.actionIdentifier == UNNotificationDefaultActionIdentifier, RelayAgentBrowserCoordinator.handleNotificationResponse(userInfo: response.notification.request.content.userInfo) {
+            completionHandler()
+            return
+        }
         // MATTERMOST: taps, Reply and Mark as Read on Mattermost notifications.
         if MattermostBackend.isEnabled && MattermostSync.isMattermostNotification(userInfo: response.notification.request.content.userInfo) {
             self.handleMattermostNotificationResponse(userInfo: response.notification.request.content.userInfo, actionIdentifier: response.actionIdentifier, text: (response as? UNTextInputNotificationResponse)?.userText, completion: completionHandler)

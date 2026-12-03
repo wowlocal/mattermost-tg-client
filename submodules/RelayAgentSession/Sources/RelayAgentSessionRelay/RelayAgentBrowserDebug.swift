@@ -96,8 +96,13 @@ extension RelayAgentBrowserCoordinator {
                 let which = command["which"] as? String ?? "top"
                 let webView: WKWebView?
                 if which == "agent" {
-                    // The agent's own page, on the stage or watched (docs/relay-agent-offscreen.md).
-                    webView = self.session.agentPageWebView
+                    // The agent's own page, on the stage or watched (docs/relay-agent-offscreen.md); `task=<key>`: that
+                    // task's page.
+                    if let task = command["task"] as? String, !task.isEmpty {
+                        webView = self.session.agentPageWebView(task: task)
+                    } else {
+                        webView = self.session.agentPageWebView
+                    }
                 } else {
                     let screen = which == "minimized" ? self.minimizedBrowser() : self.rootController?.viewControllers.reversed().compactMap({ $0 as? BrowserScreen }).first
                     webView = screen?.relayAgentWebView
@@ -125,20 +130,64 @@ extension RelayAgentBrowserCoordinator {
                 if !self.session.answerConsent(what == "allow" ? .allow : (what == "allow-always" ? .always : .deny)) {
                     error = "no permission prompt"
                 }
+            // Tasks (docs/relay-agent-tasks.md, "DEBUG remotes"): `task=<bot user id>/<task id>` (the default task:
+            // `<bot>/`) names the task; without it the verbs act on the only task, or the front one. `stop task=` is
+            // one task's Stop; `stop` without one and `stop-all` are Stop all.
             case "done":
-                if !self.session.finishHandOver() {
+                if !self.session.finishHandOver(task: command["task"] as? String) {
                     error = "the page is not handed over"
                 }
             case "stop", "forget":
-                self.session.stop(forget: what == "forget")
+                if what == "stop", let task = command["task"] as? String, !task.isEmpty {
+                    if !self.session.stop(task: task) {
+                        error = "no task \(task)"
+                    }
+                } else {
+                    self.session.stop(forget: what == "forget")
+                }
+            case "stop-all":
+                self.session.stop(forget: false)
             case "takeover":
-                if !self.session.takeOver() {
+                if !self.session.takeOver(task: command["task"] as? String) {
                     error = "cannot take over now (no browser, already taken over, or handed over)"
                 }
             case "giveback":
-                if !self.session.giveBackPage() {
+                if !self.session.giveBackPage(task: command["task"] as? String) {
                     error = "the person does not have the page"
                 }
+            case "task-list":
+                if (command["on"] as? String ?? "1") != "0" {
+                    if !self.session.showList() {
+                        error = "no task pages"
+                    }
+                } else {
+                    self.session.hideList()
+                }
+            case "max-pages":
+                let n = Int(command["n"] as? String ?? "") ?? 0
+                self.session.maxLivePagesOverride = n > 0 ? n : nil
+            case "evict-after":
+                if let raw = command["s"] as? String, let seconds = Double(raw) {
+                    self.session.evictableAfter = max(0.0, seconds)
+                } else {
+                    error = "evict-after needs s=<seconds>"
+                }
+            case "person-held-limit":
+                if let raw = command["s"] as? String, let seconds = Double(raw) {
+                    self.session.personHeldLimit = max(1.0, seconds)
+                } else {
+                    error = "person-held-limit needs s=<seconds>"
+                }
+            case "memory-warning":
+                self.session.handleMemoryWarning()
+            // `notification-open task=<key>`: what a tap on the task's attention notification does (the response
+            // handler Relay's notification delegate calls), with the user info the session posts.
+            case "notification-open":
+                var info: [AnyHashable: Any] = ["relayAgent": "relay-agent-debug", "relayAgentAccount": self.session.account.rawValue]
+                if let task = command["task"] as? String, !task.isEmpty {
+                    info["relayAgentTask"] = task
+                }
+                _ = RelayAgentBrowserCoordinator.handleNotificationResponse(userInfo: info)
             case "eval-once", "eval-site", "eval-deny":
                 if !self.session.answerEval(what == "eval-once" ? .once : (what == "eval-site" ? .site : .deny)) {
                     error = "no eval sheet"
@@ -147,7 +196,13 @@ extension RelayAgentBrowserCoordinator {
             // `offscreen on=0|1`, `keep-awake-gap s=<seconds>` (tests: the gap after the last command),
             // `request-done|request-cant|request-stop` as the request card's buttons.
             case "watch":
-                if !self.session.watchAgentPage() {
+                let watched: Bool
+                if let task = command["task"] as? String, !task.isEmpty {
+                    watched = self.session.watchAgentPage(task: task)
+                } else {
+                    watched = self.session.watchAgentPage()
+                }
+                if !watched {
                     error = "no agent page to watch (or it cannot be shown now)"
                 }
             case "unwatch":
@@ -162,7 +217,8 @@ extension RelayAgentBrowserCoordinator {
             // to check the reload and the agent's `page_crashed`.
             case "crash-page":
                 let which = command["which"] as? String ?? "agent"
-                let webView = which == "agent" ? self.session.agentPageWebView : self.rootController?.viewControllers.reversed().compactMap({ $0 as? BrowserScreen }).first?.relayAgentWebView
+                let taskWebView = (command["task"] as? String).flatMap { self.session.agentPageWebView(task: $0) }
+                let webView = which == "agent" ? (taskWebView ?? self.session.agentPageWebView) : self.rootController?.viewControllers.reversed().compactMap({ $0 as? BrowserScreen }).first?.relayAgentWebView
                 let selector = NSSelectorFromString("_killWebContentProcess")
                 if let webView, webView.responds(to: selector) {
                     webView.perform(selector)
@@ -176,15 +232,17 @@ extension RelayAgentBrowserCoordinator {
                     error = "keep-awake-gap needs s=<seconds>"
                 }
             case "request-done":
-                if !self.session.finishHandOver() {
+                if !self.session.finishHandOver(task: command["task"] as? String) {
                     error = "the page is not handed over"
                 }
             case "request-cant":
-                if !self.session.declineHandOver() {
+                if !self.session.declineHandOver(task: command["task"] as? String) {
                     error = "the page is not handed over"
                 }
             case "request-stop":
-                self.session.stop(forget: false)
+                if !self.session.stop(task: command["task"] as? String) {
+                    error = "no task"
+                }
             case "ws-reconnect":
                 let accountId = self.accountId
                 Task {
@@ -464,6 +522,7 @@ extension RelayAgentBrowserCoordinator {
         state["presenceShown"] = self.presenceController?.isPresented ?? false
         state["notifications"] = Array(self.postedNotifications.suffix(10))
         state["idleTimerDisabled"] = UIApplication.shared.isIdleTimerDisabled
+        state["taskKeys"] = self.session.taskKeys()
         // The agent's web view on screen (window points), so a test can tap the page where the person would.
         if let webView = self.session.agentPageWebView, let window = webView.window {
             let frame = webView.convert(webView.bounds, to: window)

@@ -26,9 +26,13 @@ final class RelayBrowsingContext: @unchecked Sendable {
         var key: String
         var firstAt: Double
         var lastAt: Double
-        /// `person`, or `bot` while a bot's command drove the browser.
+        /// `person`, or `bot` while a bot's command drove the browser (or a bot's own task page).
         var driver: String
         var bot: String?
+        /// The driving bot's user id and its task's title (docs/relay-agent-tasks.md, "The browsing context"): the
+        /// title goes only into posts to that bot's own DM.
+        var botId: String?
+        var task: String?
     }
 
     struct Snapshot: Codable {
@@ -143,31 +147,31 @@ final class RelayBrowsingContext: @unchecked Sendable {
 
     // MARK: Feeding (main queue)
 
-    /// The browser shows `url` (a new address or a new title). A visit of the same origin and path as the newest one
-    /// updates it; a bot's driving is recorded as such.
-    func recordVisit(url: String, title: String, kind: String, driver: String, bot: String?, screen: BrowserScreen) {
+    /// The browser shows `url` (a new address or a new title). A visit of the same origin and path, driver, bot and
+    /// task as the newest one updates it (tasks never overwrite each other's attribution); a bot's driving is recorded
+    /// as such. Bot visits never become the live browser: that is the person's.
+    func recordVisit(url: String, title: String, kind: String, driver: String, bot: String?, botId: String? = nil, task: String? = nil, screen: BrowserScreen) {
         let key = RelayBrowsingContext.key(url)
         let now = RelayBrowsingContext.now()
         let title = String(title.prefix(200))
-        self.lock.lock()
-        self.liveScreen = screen
-        self.liveKey = key
-        self.lock.unlock()
+        if driver != "bot" {
+            self.lock.lock()
+            self.liveScreen = screen
+            self.liveKey = key
+            self.lock.unlock()
+        }
         self.with({ saved in
-            if var last = saved.visits.last, last.key == key {
+            if let index = saved.visits.lastIndex(where: { $0.key == key && $0.driver == driver && $0.bot == bot && $0.botId == botId && $0.task == task }), index == saved.visits.count - 1 || driver == "bot" && index >= saved.visits.count - 3 {
+                var last = saved.visits.remove(at: index)
                 last.url = url
                 if !title.isEmpty {
                     last.title = title
                 }
                 last.kind = kind
                 last.lastAt = now
-                if driver == "bot" {
-                    last.driver = driver
-                    last.bot = bot
-                }
-                saved.visits[saved.visits.count - 1] = last
+                saved.visits.append(last)
             } else {
-                saved.visits.append(Visit(url: url, title: title, kind: kind, key: key, firstAt: now, lastAt: now, driver: driver, bot: bot))
+                saved.visits.append(Visit(url: url, title: title, kind: kind, key: key, firstAt: now, lastAt: now, driver: driver, bot: bot, botId: botId, task: task))
                 if saved.visits.count > RelayBrowsingContext.maxVisits {
                     saved.visits.removeFirst(saved.visits.count - RelayBrowsingContext.maxVisits)
                 }
@@ -251,9 +255,11 @@ final class RelayBrowsingContext: @unchecked Sendable {
         return self.with { $0.visits }
     }
 
-    /// The descriptor for a post in `channelId` (a DM with a bot): JSON, or nil when there is nothing to say or it
-    /// is what that DM was told last (`peek` reads it without counting it as told).
-    func descriptor(channelId: String, peek: Bool = false) -> Data? {
+    /// The descriptor for a post in `channelId` (a DM with a bot), in the thread `rootId` ("" for none): JSON, or nil
+    /// when there is nothing to say or it is what that thread was told last (`peek` reads it without counting it as
+    /// told). The `page` is the person's own (bot visits stay in `recent`, with their driver and bot); a task's title
+    /// goes only to its own bot (`botUserId`).
+    func descriptor(channelId: String, rootId: String = "", botUserId: String? = nil, peek: Bool = false) -> Data? {
         let now = RelayBrowsingContext.now()
         self.lock.lock()
         let live = self.liveScreen != nil
@@ -265,7 +271,17 @@ final class RelayBrowsingContext: @unchecked Sendable {
         var object: [String: Any] = ["v": 1, "sent_at": now, "device_id": self.deviceId]
         var signature: [String] = []
         let visits = saved.visits.filter { now - $0.lastAt < RelayBrowsingContext.maxAge }
-        if let current = visits.last {
+        func attribution(_ visit: Visit, into entry: inout [String: Any]) {
+            entry["driver"] = visit.driver
+            if visit.driver == "bot", let bot = visit.bot {
+                entry["bot"] = bot
+                if let task = visit.task, !task.isEmpty, let botUserId, visit.botId == botUserId {
+                    entry["task"] = task
+                }
+            }
+        }
+        if let current = visits.last(where: { $0.driver != "bot" }) ?? visits.last {
+            var seen: Set<String> = [current.key + "|" + current.driver + "|" + (current.task ?? "")]
             var page: [String: Any] = [
                 "url": String(current.url.prefix(500)),
                 "title": RelayBrowsingContext.oneLine(current.title, 80),
@@ -276,9 +292,7 @@ final class RelayBrowsingContext: @unchecked Sendable {
             if current.kind != "web" {
                 page["kind"] = current.kind
             }
-            if let bot = current.bot, current.driver == "bot" {
-                page["bot"] = bot
-            }
+            attribution(current, into: &page)
             var selection = ""
             if let snapshot = saved.snapshots.last(where: { $0.key == current.key }), snapshot.at >= current.firstAt, let text = snapshot.selection {
                 selection = RelayBrowsingContext.oneLine(text, 500)
@@ -286,14 +300,20 @@ final class RelayBrowsingContext: @unchecked Sendable {
                     page["selection"] = selection
                 }
             }
-            object["page"] = page
-            signature.append("page:\(current.url)|\(page["title"] ?? "")|\(selection)")
+            if current.driver != "bot" {
+                // Only the person's own browsing is the context's page; bots' pages are in `recent`.
+                object["page"] = page
+                signature.append("page:\(current.url)|\(page["title"] ?? "")|\(selection)")
+            } else {
+                seen.removeAll()
+            }
             var recent: [[String: Any]] = []
-            var seen: Set<String> = [current.key]
-            for visit in visits.dropLast().reversed() where !seen.contains(visit.key) {
-                seen.insert(visit.key)
-                recent.append(["url": String(visit.url.prefix(300)), "title": RelayBrowsingContext.oneLine(visit.title, 60), "at": visit.lastAt])
-                signature.append("recent:\(visit.key)")
+            for visit in visits.reversed() where !seen.contains(visit.key + "|" + visit.driver + "|" + (visit.task ?? "")) {
+                seen.insert(visit.key + "|" + visit.driver + "|" + (visit.task ?? ""))
+                var entry: [String: Any] = ["url": String(visit.url.prefix(300)), "title": RelayBrowsingContext.oneLine(visit.title, 60), "at": visit.lastAt]
+                attribution(visit, into: &entry)
+                recent.append(entry)
+                signature.append("recent:\(visit.key)|\(visit.driver)|\(entry["task"] ?? "")")
                 if recent.count == 4 {
                     break
                 }
@@ -325,11 +345,13 @@ final class RelayBrowsingContext: @unchecked Sendable {
         if peek {
             return data
         }
+        // What a DM was told is kept per channel and thread root: the second thread of a DM gets the context too.
+        let told = rootId.isEmpty ? channelId : channelId + "|" + rootId
         let alreadyTold: Bool = self.with({ saved in
-            if saved.attached[channelId] == joined {
+            if saved.attached[told] == joined {
                 return true
             }
-            saved.attached[channelId] = joined
+            saved.attached[told] = joined
             return false
         }, save: true)
         return alreadyTold ? nil : data
@@ -348,7 +370,7 @@ final class RelayBrowsingContext: @unchecked Sendable {
         let liveState = self.liveState
         self.lock.unlock()
         var state: [String: Any] = [
-            "visits": saved.visits.map { ["url": $0.url, "title": $0.title, "kind": $0.kind, "driver": $0.driver, "bot": $0.bot ?? "", "firstAt": $0.firstAt, "lastAt": $0.lastAt] },
+            "visits": saved.visits.map { ["url": $0.url, "title": $0.title, "kind": $0.kind, "driver": $0.driver, "bot": $0.bot ?? "", "botId": $0.botId ?? "", "task": $0.task ?? "", "firstAt": $0.firstAt, "lastAt": $0.lastAt] },
             "snapshots": saved.snapshots.map { ["url": $0.url, "at": $0.at, "reason": $0.reason, "chars": $0.text.count, "viewportChars": $0.viewport.count, "selection": $0.selection ?? ""] },
             "attached": saved.attached,
             "live": live,

@@ -88,6 +88,11 @@ extension RelayAgentBrowserCoordinator {
         guard let context = self.context, self.stagedScreens.contains(where: { $0 === opener }) || self.watchedScreen === opener || self.transitScreens.contains(where: { $0 === opener }) else {
             return nil
         }
+        // A task's stack is at most 3 deep: a 4th window is refused as a popup blocker would (the bot hears why).
+        guard self.session.canOpenPopup(over: opener) else {
+            self.session.popupRefused(over: opener, url: url)
+            return nil
+        }
         let popup = BrowserScreen(context: context, subject: .webPage(url: url), preferredConfiguration: configuration)
         self.stage(popup, on: self.session.stage)
         self.session.agentPageOpened(popup, opener: opener)
@@ -249,6 +254,34 @@ extension RelayAgentBrowserCoordinator: AgentOffscreenScreens {
     }
 }
 
+extension RelayAgentBrowserCoordinator {
+    /// The person opened an agent notification (Relay's `userNotificationCenter(_:didReceive:)`): an attention
+    /// notification watches its task when its account is the one on screen; otherwise, or when the task is gone, the
+    /// task list opens. False when it is not an agent notification.
+    public static func handleNotificationResponse(userInfo: [AnyHashable: Any]) -> Bool {
+        guard userInfo["relayAgent"] is String else {
+            return false
+        }
+        let account = userInfo["relayAgentAccount"] as? String
+        let task = userInfo["relayAgentTask"] as? String
+        // The app is coming to the foreground: act once it has (the navigation must be able to push).
+        Queue.mainQueue().after(0.4) {
+            MainActor.assumeIsolated {
+                let active = RelayAgentBrowserCoordinator.coordinators.values.filter { !$0.session.isSuspended }
+                guard let coordinator = active.first(where: { account == nil || $0.session.account.rawValue == account }) ?? active.first else {
+                    return
+                }
+                if let task, coordinator.session.account.rawValue == account || account == nil {
+                    coordinator.session.openFromNotification(task: task)
+                } else {
+                    coordinator.session.showList()
+                }
+            }
+        }
+        return true
+    }
+}
+
 extension RelayAgentBrowserCoordinator: AgentPresenceHosting {
     public func showPresence(_ overlay: AgentPresenceOverlay) {
         if let controller = self.presenceController, controller.overlay === overlay, controller.isPresented {
@@ -271,12 +304,20 @@ extension RelayAgentBrowserCoordinator: AgentPresenceHosting {
     }
 
     public func notifyPerson(id: String, title: String, body: String) {
+        self.notifyPerson(id: id, title: title, body: body, userInfo: [:])
+    }
+
+    /// The notification carries the account and the task (`relayAgentAccount`, `relayAgentTask`): its tap watches that
+    /// task (`handleNotificationResponse`, from Relay's notification delegate).
+    public func notifyPerson(id: String, title: String, body: String, userInfo: [String: String]) {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = .default
         content.threadIdentifier = "relay-agent"
-        content.userInfo = ["relayAgent": id]
+        var info: [String: String] = userInfo
+        info["relayAgent"] = id
+        content.userInfo = info
         let request = UNNotificationRequest(identifier: id, content: content, trigger: nil)
         let session = self.session
         UNUserNotificationCenter.current().add(request) { error in
@@ -284,7 +325,7 @@ extension RelayAgentBrowserCoordinator: AgentPresenceHosting {
                 session.note("notification \(id): \(error.map { "failed: \($0.localizedDescription)" } ?? "posted")")
             }
         }
-        self.postedNotifications.append("\(id): \(title) — \(body)")
+        self.postedNotifications.append("\(id): \(title) — \(body)\(userInfo["relayAgentTask"].map { " [task \($0)]" } ?? "")")
     }
 
     public func withdrawNotification(id: String) {

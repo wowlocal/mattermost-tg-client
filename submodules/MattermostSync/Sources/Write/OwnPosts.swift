@@ -183,18 +183,20 @@ extension MattermostAccountSync {
                 fileIds = []
                 props = [:]
             }
-            // Browsing context: a post the person writes to a bot in their DM carries what they were looking at in
-            // Relay (docs/relay-agent-browser.md, "Browsing context"), when it changed since the last one there.
-            if channelState.kind == .direct, (transaction.getPeer(messageId.peerId) as? TelegramUser)?.botInfo != nil,
-               let data = MattermostSync.relayContextProvider?(self.account.id, channelId),
-               let value = try? JSONDecoder().decode(JSONValue.self, from: data), case .object = value {
-                props[MattermostSync.relayContextPropsKey] = value
-            }
             var rootId = ""
             if let reply = message.attributes.first(where: { $0 is ReplyMessageAttribute }) as? ReplyMessageAttribute, reply.messageId.peerId == messageId.peerId {
                 rootId = self.threadRootPostId(replyTarget: reply.messageId, transaction: transaction) ?? ""
             } else if channelState.kind != .saved, let threadId = message.threadId, threadId != 1, let rootLocalId = Int32(exactly: threadId) {
                 rootId = self.postReference(for: MessageId(peerId: messageId.peerId, namespace: Namespaces.Message.Cloud, id: rootLocalId))?.postId ?? ""
+            }
+            // Browsing context: a post the person writes to a bot in their DM carries what they were looking at in
+            // Relay (docs/relay-agent-browser.md, "Browsing context"), when it changed since the last one in that
+            // thread (docs/relay-agent-tasks.md: what a DM was told is kept per channel and thread root). The DM's bot
+            // is named so only its own tasks' titles go out.
+            if channelState.kind == .direct, (transaction.getPeer(messageId.peerId) as? TelegramUser)?.botInfo != nil,
+               let data = MattermostSync.relayContextProvider?(self.account.id, channelId, rootId, self.userId(forPeerId: messageId.peerId)),
+               let value = try? JSONDecoder().decode(JSONValue.self, from: data), case .object = value {
+                props[MattermostSync.relayContextPropsKey] = value
             }
             let globallyUniqueId = message.globallyUniqueId ?? Int64(messageId.id)
             let pendingPostId = String(globallyUniqueId)
