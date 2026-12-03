@@ -252,6 +252,10 @@ def main():
     ap.add_argument("--offscreen", action="store_true", help="the agent's page offscreen: cards, chip, watch, hand-over attention, keep-awake, background (needs --udid, --axe)")
     ap.add_argument("--other-chat", default="dm:dave", help="--offscreen: the chat carol uses meanwhile (debug remote `chat query=`; not the bot's DM, where a post starts a turn of its model)")
     ap.add_argument("--tasks", action="store_true", help="parallel agent tasks: two sites, interleaving, the stack and list, watch, Stop, hand-overs, Take over, the cap, keep-awake, the default task (needs --udid; --axe for the real taps)")
+    ap.add_argument("--tasks-cases", help="only these of the review's task cases, e.g. 12,13,15,16,17,18,19,20 (needs --udid)")
+    ap.add_argument("--tasks-basic-only", action="store_true", help="--tasks: cases 1-11 and 21 only")
+    ap.add_argument("--second-token-file", default=os.environ.get("RELAY_BROWSER_MM_TOKEN2_FILE"), help="--tasks: a second bot's token file (cases 13, 20); never printed")
+    ap.add_argument("--second-channel", default=os.environ.get("RELAY_BROWSER_CHANNEL2"), help="--tasks: the second bot's DM (or channel) with the person")
     ap.add_argument("--one", help="send one command (action) and print its result as JSON (with --args, --id)")
     ap.add_argument("--args", default="{}", help="--one: the args as JSON")
     ap.add_argument("--id", help="--one: the command id")
@@ -305,6 +309,16 @@ def main():
         return widgets_cases(a, base, token, step, log)
     if a.tg_widgets:
         return tg_widgets_cases(a, base, token, step, log)
+    if a.tasks_cases:
+        if not a.udid:
+            ap.error("--tasks-cases needs --udid")
+        checks, shots = tasks_review_cases(a, base, token, log, [c.strip() for c in a.tasks_cases.split(",") if c.strip()])
+        out = a.shots or a.out
+        with open(os.path.join(out, "review-index.json"), "w") as f:
+            json.dump(shots, f, indent=1)
+        with open(os.path.join(out, "review-checks.json"), "w") as f:
+            json.dump(checks, f, indent=1)
+        report(a, log, [(c["check"], c["ok"]) for c in checks], "tasks-review")
     if a.tasks:
         if not a.udid:
             ap.error("--tasks needs --udid")
@@ -1722,6 +1736,339 @@ def _probe_review(a, step, raw, js, axe, shot, check, wait_state, find, tap_comp
     step("close", {})
 
 
+def tasks_review_cases(a, base, token, log, cases):
+    """--tasks, the review's risks (docs/relay-agent-tasks.md, "Smoke --tasks" 12, 13, 15–20) on the device. Returns
+    (checks, shots). The second bot (13, 20) is --second-token-file / --second-channel (a bot in a DM with the person).
+     12. unknown and closed tasks: snapshot in a never-opened task answers no_browser, status and close answer ok;
+         close {all: true} with a running and a queued command in another task: both answer no_browser (closed)
+     13. two bots at once: consent once per bot; neither bot's status lists the other's tasks; busy names no other bot
+     15. cancel across tasks: cancelling B's queued command leaves A's queue
+     16. a popup inside a task (oauth-opener.html): it stays in its task's stack; closing the task closes both; the
+         other task is untouched (its url and load marker)
+     17. relaunch with two tasks running and two handed over: both running commands answer app_restarted, both
+         hand-overs end app_lost
+     18. background and foreground with two tasks running: both commands answer once Relay is back, nothing pending,
+         the paused notification names both tasks
+     19. offscreen off: two tasks' commands take turns on the visible browser (the command log never overlaps), and
+         the view's client_features lacks tasks
+     20. attribution: each task's visits are driver bot with the bot and the task's title; carol's own browse is the
+         person's and the context's page; page_text of the second bot never reads the first bot's task page"""
+    import importlib.util
+    tools = os.path.dirname(os.path.abspath(__file__))
+    spec = importlib.util.spec_from_file_location("relay_agent_tasks_sites", os.path.join(tools, "relay-agent-tasks-sites.py"))
+    sites_module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sites_module)
+    sites = sites_module.TaskSites()
+    out = a.shots or a.out
+    os.makedirs(out, exist_ok=True)
+    checks, shots = [], []
+    token2 = open(a.second_token_file).read().strip() if a.second_token_file else None
+    channel2 = a.second_channel
+    _, me = http(base, token, "GET", "/api/v4/users/me")
+    bot = me.get("id", "")
+    bot2 = ""
+    if token2:
+        _, me2 = http(base, token2, "GET", "/api/v4/users/me")
+        bot2 = me2.get("id", "")
+    run = str(int(time.time()))[-6:]
+    T = lambda name: f"{name}{run}"
+    site_a, site_b = f"127.0.0.1:{sites.port_a}", f"127.0.0.1:{sites.port_b}"
+    shop_a, shop_b = f"http://{site_a}/index.html", f"http://{site_b}/index.html"
+    art_a, art_b = f"http://{site_a}/article.html", f"http://{site_b}/article.html"
+
+    def key(t, which=1):
+        return f"{bot if which == 1 else bot2}/{t}"
+
+    def check(name, ok, detail=""):
+        checks.append({"check": name, "ok": bool(ok), "detail": str(detail)[:400]})
+        print(("PASS " if ok else "FAIL ") + name + (f" — {str(detail)[:300]}" if detail else ""), flush=True)
+        return ok
+
+    def raw(*args):
+        r = subprocess.run([sys.executable, os.path.join(tools, "relay-remote.py"), a.udid] + list(args), capture_output=True, text=True)
+        try:
+            return json.loads(r.stdout)
+        except ValueError:
+            return {"ok": False, "error": (r.stderr or r.stdout).strip()[:200]}
+
+    def state():
+        return remote(a.udid, "state")
+
+    def wait_state(pred, timeout=15.0):
+        end = time.time() + timeout
+        st = {}
+        while time.time() < end:
+            st = state()
+            if pred(st):
+                return st
+            time.sleep(0.5)
+        return st
+
+    def entry(st, t, which=1):
+        return next((x for x in st.get("tasks", []) if x.get("key") == key(t, which)), {})
+
+    def shot(name, what, command_line=""):
+        path = os.path.join(out, name)
+        subprocess.run(["xcrun", "simctl", "io", a.udid, "screenshot", path], capture_output=True)
+        shots.append({"file": name, "what": what, "when": time.strftime("%Y-%m-%dT%H:%M:%S"), "command": command_line or "xcrun simctl io <udid> screenshot"})
+        print("  screenshot:", path)
+
+    def cmd(t, action, args=None, timeout=60, title=None, root_id=None, which=1, cid=None):
+        tok, ch = (token, a.channel) if which == 1 else (token2, channel2)
+        res = command(base, tok, a.user, ch, action, args, timeout, cid=cid, task=t, title=title, root_id=root_id)
+        res.pop("image_base64", None)
+        log.append({"bot": which, "task": t, "action": action, "args": args, "result": {k: v for k, v in res.items() if k != "observation"}})
+        print(f"  [bot{which} {t or 'default'}] {action} -> ok={res.get('ok')} err={res.get('error')} task={res.get('task')} ({res.get('_seconds')}s) {(res.get('url') or '')[:60]}", flush=True)
+        return res
+
+    def open_allowing(t, url, title=None, answer="allow", which=1):
+        pending = background(lambda: cmd(t, "open", {"url": url}, title=title, which=which))
+        asked = False
+        while pending.alive():
+            if state().get("consentVisible"):
+                asked = True
+                raw("agent-browser", "do=" + answer)
+            time.sleep(0.7)
+        return pending.join(5) or {}, asked
+
+    def js(t, code, which=1):
+        return (raw("agent-browser", "do=js", "which=agent", "task=" + key(t, which), "code=" + code).get("extra") or {}).get("js")
+
+    def reset():
+        raw("agent-browser", "do=offscreen", "on=1")
+        raw("agent-browser", "do=frames", "on=1")
+        raw("agent-browser", "do=max-pages", "n=0")
+        raw("agent-browser", "do=evict-after", "s=90")
+        raw("agent-browser", "do=stop-all")
+        time.sleep(1.0)
+
+    def handover_state(hid, which=1):
+        _, view = http(base, token if which == 1 else token2, "GET", PLUGIN + f"/v2/handovers/{hid}")
+        return view.get("state")
+
+    want = lambda n: (not cases) or str(n) in cases
+    try:
+        reset()
+        raw("agent-browser", "do=allow-always")
+
+        if want(12):
+            r1 = cmd(T("never"), "snapshot")
+            r2 = cmd(T("never"), "status")
+            r3 = cmd(T("never"), "close")
+            check("12. a never-opened task: snapshot no_browser, status and close ok", r1.get("error") == "no_browser" and r2.get("ok") and r3.get("ok"), [r1.get("error"), r2.get("ok"), r3.get("ok")])
+            A, B = T("a12"), T("b12")
+            open_allowing(A, shop_a, "shop", answer="allow-always")
+            open_allowing(B, shop_b, "news", answer="allow-always")
+            running = background(lambda: cmd(B, "wait", {"seconds": 12}, timeout=40))
+            wait_state(lambda st: entry(st, B).get("running") == "wait", 10)
+            queued = background(lambda: cmd(B, "snapshot"))
+            wait_state(lambda st: entry(st, B).get("queue") == 1, 10)
+            rc = cmd(A, "close", {"all": True})
+            rr, rq = running.join(40) or {}, queued.join(40) or {}
+            check("12. close {all: true}: ok, and B's running and queued commands answer no_browser (closed)",
+                  rc.get("ok") and rr.get("error") == "no_browser" and rr.get("task_closed") == "closed" and rq.get("error") == "no_browser" and rq.get("task_closed") == "closed",
+                  [rc.get("outcome"), rr.get("error"), rr.get("task_closed"), rq.get("error"), rq.get("task_closed")])
+            st = state()
+            check("12. no task of the bot is left", not [x for x in st.get("tasks", []) if x.get("bot") == bot], [x.get("key") for x in st.get("tasks", [])])
+
+        if want(15):
+            reset()
+            A, B = T("a15"), T("b15")
+            open_allowing(A, shop_a, "shop", answer="allow-always")
+            open_allowing(B, shop_b, "news", answer="allow-always")
+            wa = background(lambda: cmd(A, "wait", {"seconds": 6}, timeout=40))
+            wb = background(lambda: cmd(B, "wait", {"seconds": 6}, timeout=40))
+            wait_state(lambda st: entry(st, A).get("running") == "wait" and entry(st, B).get("running") == "wait", 10)
+            cid_a, cid_b = str(uuid.uuid4()), str(uuid.uuid4())
+            qa = background(lambda: cmd(A, "snapshot", cid=cid_a))
+            qb = background(lambda: cmd(B, "snapshot", cid=cid_b))
+            wait_state(lambda st: entry(st, A).get("queue") == 1 and entry(st, B).get("queue") == 1, 10)
+            status, view = http(base, token, "POST", PLUGIN + f"/v2/commands/{cid_b}/cancel")
+            rqb, rqa = qb.join(40) or {}, qa.join(40) or {}
+            wa.join(40)
+            wb.join(40)
+            check("15. cancelling B's queued command answers cancelled; A's queued command runs", rqb.get("error") == "cancelled" and rqa.get("ok") and rqa.get("task") == A,
+                  [status, view.get("state") or view.get("error"), rqb.get("error"), rqa.get("ok")])
+            cmd(A, "close")
+            cmd(B, "close")
+
+        if want(13) and token2:
+            reset()
+            raw("agent-browser", "do=forget")
+            raw("agent-browser", "do=max-pages", "n=4")
+            A, B, X, Y, Z = T("a13"), T("b13"), T("x13"), T("y13"), T("z13")
+            ra, asked_a = open_allowing(A, shop_a, "shop")
+            rb, asked_b = open_allowing(B, shop_b, "news")
+            rx, asked_x = open_allowing(X, art_a, "two-x", which=2)
+            ry, asked_y = open_allowing(Y, art_b, "two-y", which=2)
+            check("13. consent once per bot (bot 1: A asked, B not; bot 2: X asked, Y not)", asked_a and not asked_b and asked_x and not asked_y and all(r.get("ok") for r in (ra, rb, rx, ry)),
+                  [asked_a, asked_b, asked_x, asked_y, [r.get("error") for r in (ra, rb, rx, ry)]])
+            shot("review-13-two-bots.png", "two bots, two tasks each: the chip's stack of four")
+            s1 = cmd(A, "status")
+            s2 = cmd(X, "status", which=2)
+            t1 = sorted(x.get("task") for x in s1.get("tasks") or [])
+            t2 = sorted(x.get("task") for x in s2.get("tasks") or [])
+            check("13. each bot's status lists only its own tasks", t1 == sorted([A, B]) and t2 == sorted([X, Y]), [t1, t2])
+            rz = cmd(Z, "open", {"url": art_b}, which=2)
+            text = json.dumps({k: v for k, v in rz.items() if not k.startswith("_")})
+            check("13. busy for bot 2 names no other bot, title or site", rz.get("error") == "busy" and bot not in text and "Agent Browser" not in text and "shop" not in text and "news" not in text and site_a not in text,
+                  text[:300])
+            for t in (A, B):
+                cmd(t, "close")
+            for t in (X, Y):
+                cmd(t, "close", which=2)
+            raw("agent-browser", "do=max-pages", "n=0")
+        elif want(13):
+            check("13. two bots at once (needs --second-token-file and --second-channel)", False, "no second bot")
+
+        if want(16):
+            reset()
+            A, B = T("a16"), T("b16")
+            ra, _ = open_allowing(A, f"http://{site_a}/oauth-opener.html", "signin", answer="allow-always")
+            rb, _ = open_allowing(B, shop_b, "news", answer="allow-always")
+            load_b = js(B, "window.__smokeLoad = window.__smokeLoad || String(Math.random()); return window.__smokeLoad")
+            snap = cmd(A, "snapshot")
+            button = find(snap.get("observation"), "(popup)")
+            rc = cmd(A, "click", {"index": button}) if button is not None else {"ok": False}
+            st = wait_state(lambda st: entry(st, A).get("openers") == 1, 15)
+            check("16. the popup goes on A's stack (A's commands act on it)", rc.get("ok") and entry(st, A).get("openers") == 1 and "oauth-provider" in entry(st, A).get("url", ""),
+                  [rc.get("outcome"), entry(st, A).get("openers"), entry(st, A).get("url")])
+            check("16. B is untouched (its page and load marker)", entry(st, B).get("openers") == 0 and site_b in entry(st, B).get("url", "") and js(B, "return window.__smokeLoad || ''") == load_b, entry(st, B).get("url"))
+            pages_before = st.get("stagePages", 0)
+            cmd(A, "close")
+            st = wait_state(lambda st: not entry(st, A), 10)
+            check("16. closing A closes the popup and its opener; B stays", not entry(st, A) and entry(st, B).get("live") and st.get("stagePages", 0) == pages_before - 2,
+                  [pages_before, st.get("stagePages"), [x.get("key") for x in st.get("tasks", [])]])
+            cmd(B, "close")
+
+        if want(17):
+            reset()
+            raw("agent-browser", "do=max-pages", "n=5")
+            A, B, C, D = T("a17"), T("b17"), T("c17"), T("d17")
+            for t, url, title in ((A, shop_a, "ho-a"), (B, shop_b, "ho-b"), (C, art_a, "run-c"), (D, art_b, "run-d")):
+                open_allowing(t, url, title, answer="allow-always")
+            ha = cmd(A, "hand_over", {"reason": "a", "message": "Please check A"})
+            hb = cmd(B, "hand_over", {"reason": "b", "message": "Please check B"})
+            wc = background(lambda: cmd(C, "wait", {"seconds": 25}, timeout=60))
+            wd = background(lambda: cmd(D, "wait", {"seconds": 25}, timeout=60))
+            st = wait_state(lambda st: entry(st, C).get("running") == "wait" and entry(st, D).get("running") == "wait", 15)
+            check("17. two tasks handed over and two running", ha.get("ok") and hb.get("ok") and entry(st, C).get("running") == "wait" and entry(st, D).get("running") == "wait",
+                  [ha.get("error"), hb.get("error"), entry(st, C).get("running"), entry(st, D).get("running")])
+            shot("review-17-before-relaunch.png", "before the relaunch: two hand-overs, two waits")
+            subprocess.run(["xcrun", "simctl", "terminate", a.udid, "org.relaychat.Relay"], capture_output=True)
+            time.sleep(2.0)
+            subprocess.run(["xcrun", "simctl", "launch", a.udid, "org.relaychat.Relay"], capture_output=True)
+            rc, rd = wc.join(60) or {}, wd.join(60) or {}
+            check("17. both running commands answer app_restarted (their own task)", rc.get("error") == "app_restarted" and rd.get("error") == "app_restarted" and rc.get("task") == C and rd.get("task") == D,
+                  [rc.get("error"), rc.get("task"), rd.get("error"), rd.get("task")])
+            end = time.time() + 30
+            states = (None, None)
+            while time.time() < end:
+                states = (handover_state(ha.get("handover_id") or ha.get("_id")), handover_state(hb.get("handover_id") or hb.get("_id")))
+                if states == ("app_lost", "app_lost"):
+                    break
+                time.sleep(1.0)
+            check("17. both hand-overs end app_lost", states == ("app_lost", "app_lost"), states)
+            wait_state(lambda st: "tasks" in st, 30)
+            reset()
+
+        if want(18):
+            reset()
+            A, B = T("a18"), T("b18")
+            open_allowing(A, shop_a, "shop", answer="allow-always")
+            open_allowing(B, shop_b, "news", answer="allow-always")
+            wa = background(lambda: cmd(A, "wait", {"seconds": 8}, timeout=60))
+            wb = background(lambda: cmd(B, "wait", {"seconds": 8}, timeout=60))
+            wait_state(lambda st: entry(st, A).get("running") == "wait" and entry(st, B).get("running") == "wait", 15)
+            subprocess.run(["xcrun", "simctl", "launch", a.udid, "com.apple.Preferences"], capture_output=True)
+            time.sleep(4.0)
+            subprocess.run(["xcrun", "simctl", "launch", a.udid, "org.relaychat.Relay"], capture_output=True)
+            ra, rb = wa.join(60) or {}, wb.join(60) or {}
+            st = wait_state(lambda st: not st.get("pending") and st.get("queued", 1) == 0, 15)
+            check("18. backgrounded mid-command: both tasks' commands answer, each its own", ra.get("task") == A and rb.get("task") == B and ra.get("ok") is not None and rb.get("ok") is not None,
+                  [ra.get("ok"), ra.get("error"), rb.get("ok"), rb.get("error")])
+            check("18. after the foreground: nothing pending, nothing queued, both pages live", not st.get("pending") and st.get("queued") == 0 and entry(st, A).get("live") and entry(st, B).get("live"),
+                  [st.get("pending"), st.get("queued"), entry(st, A).get("live"), entry(st, B).get("live")])
+            paused = [n for n in st.get("notifications", []) if "paused" in n]
+            check("18. the paused notification names both tasks", any("2 agent tasks paused" in n and "shop" in n and "news" in n for n in paused), paused[-1:])
+            cmd(A, "close")
+            cmd(B, "close")
+
+        if want(19):
+            reset()
+            raw("agent-browser", "do=offscreen", "on=0")
+            A, B = T("a19"), T("b19")
+            res = {A: [], B: []}
+
+            def turns(t, url):
+                r, _ = open_allowing(t, url, answer="allow-always")
+                res[t].append(r)
+                for _ in range(3):
+                    res[t].append(cmd(t, "snapshot"))
+            hs = [background(lambda: turns(A, shop_a)), background(lambda: turns(B, art_b))]
+            for h in hs:
+                h.join(240)
+            st = state()
+            logs = [e for e in st.get("commandLog", []) if e.get("task") == "/*"]
+            overlap = False
+            depth = 0
+            for e in sorted(logs[-40:], key=lambda e: e.get("t", 0)):
+                depth += 1 if e.get("phase") == "start" else -1
+                overlap = overlap or depth > 1
+            allres = res[A] + res[B]
+            check("19. offscreen off: both tasks' commands answer, taking turns (one queue: the command log never overlaps)", all(r.get("ok") for r in allres) and len(allres) == 8 and not overlap,
+                  [[r.get("error") for r in allres], overlap])
+            check("19. the view's client_features lacks tasks", all("tasks" not in (r.get("_client_features") or []) for r in allres), [r.get("_client_features") for r in allres[:2]])
+            cmd(A, "close")
+            raw("agent-browser", "do=offscreen", "on=1")
+
+        if want(20) and token2:
+            reset()
+            raw("agent-browser", "do=clear-history")
+            A, B, X = T("a20"), T("b20"), T("x20")
+            open_allowing(A, shop_a, "shop", answer="allow-always")
+            open_allowing(B, shop_b, "news", answer="allow-always")
+            open_allowing(X, art_a, "two-x", answer="allow-always", which=2)
+            cmd(A, "scroll", {"direction": "down"})
+            cmd(B, "scroll", {"direction": "down"})
+            raw("agent-browser", "do=browse", "url=" + art_b)
+            time.sleep(4.0)
+            ctx = (raw("agent-browser", "do=context").get("extra") or {}).get("browsing") or {}
+            visits = ctx.get("visits") or []
+
+            def visit(url):
+                return [v for v in visits if v.get("url", "").startswith(url)]
+            va, vb, vx, vp = visit(shop_a), visit(shop_b), visit(art_a), visit(art_b)
+            check("20. A's and B's visits are driver bot with their bot and titles; X's with bot 2's",
+                  va and all(v["driver"] == "bot" and v.get("task") == "shop" and v.get("botId") == bot for v in va)
+                  and vb and all(v["driver"] == "bot" and v.get("task") == "news" for v in vb)
+                  and vx and all(v["driver"] == "bot" and v.get("botId") == bot2 and v.get("task") == "two-x" for v in vx),
+                  [(v.get("url"), v.get("driver"), v.get("task")) for v in visits[-6:]])
+            descriptor = ctx.get("descriptor") or ctx.get("nextDescriptor") or {}
+            page = (descriptor.get("page") if isinstance(descriptor, dict) else None) or {}
+            check("20. carol's own browse is the person's, and the context's page", vp and all(v["driver"] == "person" for v in vp) and page.get("url", "").startswith(art_b),
+                  [[(v.get("driver"), v.get("url")) for v in vp], page.get("url"), page.get("driver")])
+            rt = cmd(X, "page_text", {"url": shop_b}, which=2)
+            check("20. bot 2's page_text never reads bot 1's task page", not (rt.get("ok") and rt.get("source") == "live" and site_b in (rt.get("url") or "") and "index.html" in (rt.get("url") or "")),
+                  [rt.get("ok"), rt.get("error"), rt.get("source"), rt.get("url")])
+            ro = cmd(B, "page_text", {"url": shop_b})
+            check("20. bot 1's page_text reads its own task's page", ro.get("ok") and ro.get("source") == "live" and site_b in (ro.get("url") or ""), [ro.get("ok"), ro.get("error"), ro.get("source")])
+            shot("review-20-attribution.png", "carol's own browser on top (site B's article) while three task pages are staged")
+            raw("agent-browser", "do=close-browser")
+            for t in (A, B):
+                cmd(t, "close")
+            cmd(X, "close", which=2)
+        elif want(20):
+            check("20. attribution (needs --second-token-file and --second-channel)", False, "no second bot")
+    finally:
+        try:
+            reset()
+        except Exception:
+            pass
+        sites.stop()
+    return checks, shots
+
+
 def tasks_cases(a, base, token, step, log):
     """--tasks (docs/relay-agent-tasks.md, "Smoke --tasks", cases 1–11): parallel agent tasks of one bot on the
     person's phone, offscreen. Site A and site B are tools/relay-agent-tasks-sites.py (the test pages on two origins).
@@ -2127,6 +2474,14 @@ def tasks_cases(a, base, token, step, log):
         raw("agent-browser", "do=evict-after", "s=90")
         raw("agent-browser", "do=keep-awake-gap", "s=180")
         sites.stop()
+        with open(os.path.join(out, "index.json"), "w") as f:
+            json.dump(shots, f, indent=1)
+        with open(os.path.join(out, "tasks-checks.json"), "w") as f:
+            json.dump(checks, f, indent=1)
+    if not a.tasks_basic_only:
+        more, more_shots = tasks_review_cases(a, base, token, log, [])
+        checks += more
+        shots += more_shots
         with open(os.path.join(out, "index.json"), "w") as f:
             json.dump(shots, f, indent=1)
         with open(os.path.join(out, "tasks-checks.json"), "w") as f:

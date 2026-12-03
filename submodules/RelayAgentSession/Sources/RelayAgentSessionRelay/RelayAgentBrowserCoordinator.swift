@@ -262,7 +262,12 @@ public final class RelayAgentBrowserCoordinator {
         let key = RelayBrowsingContext.key(page.url)
         // Only pages in the history: a page left open across Clear Browsing History stays forgotten until the person
         // browses again.
-        guard self.browsing.visit(forKey: key) != nil else {
+        guard let visit = self.browsing.visit(forKey: key) else {
+            return
+        }
+        // A bot's page is not the person's browsing: its text is never kept (page_text would hand one bot's task page
+        // to another after it closed; docs/relay-agent-tasks.md, "The browsing context").
+        guard visit.driver != "bot", !self.session.isAgentPage(screen) else {
             return
         }
         // The person looked at it until now ("last seen" in the post).

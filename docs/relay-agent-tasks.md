@@ -556,6 +556,7 @@ Evidence: `report-shots/tasks/ios/index.json` in the scratchpad, plus each run's
 | `--native-helpers` | | 74 / 0 |
 | `--context` (a live model) | `--state-db ~/.hermes/profiles/relaybrowser/state.db` | 46 / 0 |
 | `relay-browser-popups-check.py` | `AXE=<axe> tools/relay-browser-popups-check.py 50C89706-… --out <dir>` | 33 / 0 |
+| smoke `--tasks-cases 12,15,13,16,17,18,19,20` (the review's risks; part of `--tasks` too) | the same plus `--second-token-file <tasks-two token> --second-channel <its DM with carol>` | 22 / 22: unknown/closed tasks and `close {all}`, cancel across tasks, two bots (consent once per bot, `status` own tasks only, `busy` names no other bot), a popup in a task, relaunch (`app_restarted` ×2, `app_lost` ×2), background with two tasks (the paused notification names both), offscreen off (one queue, no `tasks` feature), attribution (bot visits with their titles, carol's page is the context's page, bot 2's `page_text` cannot read bot 1's page) |
 | `relay-lab-check.sh` | `tools/relay-lab-check.sh` | ok |
 | compatibility: the old build against plugin 0.9.0 | default mode on the build installed before this work | 7 steps ok; a command with `task` got `task_ignored: true`, `client_features: []` and the warning |
 | compatibility: this build against plugin 0.8.4 | 0.8.4 installed briefly (EnableUploads on only for the install), then 0.9.0 again | default 7 steps ok; an `open` with `task` ran in the bot's default page (no `task` in the result, no `client_features`), and a task-less `status` saw that page |
@@ -570,6 +571,9 @@ The real-model scenario 18 was not run here (it needs the live Hermes 0.12.0 pro
 dry-run: carol's session, 198 root posts in the DM, and both nonce pages served.
 
 Bugs the runs found, fixed:
+
+- **A closed task page's text was kept** (the browser's close event snapshots the page), so `page_text` with its
+  address could hand one bot's page to another after it closed. Bot-driven pages are never kept now.
 
 - **The executor host's optional chaining:** `agentInterruption` answered "the browser is not available" whenever
   there was no interruption (`nil ?? fallback`), so every `wait` ended at once. The first unit run found it.
