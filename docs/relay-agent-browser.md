@@ -595,7 +595,7 @@ next session (the model found it at once through `tool_describe` in a running se
 `do=context` (`browsing`: visits, kept pages, app, what each DM was told, the next descriptor without counting it),
 `do=clear-history`; `state` has `browsersOnStack` and `browsersMinimized`.
 
-### Thread context (Hermes plugin 0.12.0, 2026-12-03)
+### Thread context (Hermes plugin 0.12.1-ctx, 2026-12-03)
 
 Hermes keys a Mattermost session by thread, and in a DM it does not make a top-level post a thread root
 (`plugins/platforms/mattermost/adapter.py`, `_handle_ws_event`: `... and not is_dm and post_id`). So the person's
@@ -611,12 +611,36 @@ Until Hermes carries a thread's history itself (upstream report in
 turn of a DM thread session (`pre_llm_call` with `is_first_turn`, `HERMES_SESSION_THREAD_ID` set, the turn's post not
 the root) it reads `GET /posts/{root}/thread` with the bot's token and puts the posts before this one in a
 `<mattermost_thread>` note ahead of the browsing note; it persists in the session like the browsing note, so it is
-told once. The bot's status posts (every line starts with a symbol: tool progress, self-improvement summaries) are
-left out; a transcript echo `🎙️ "…"` is told as what the person said. A top-level voice root's echo was posted at the
-DM's root, not in the thread, so it is found among the channel's next posts (by another user, at the root, within 2
-min, before the person's next top-level post). The note keeps the root and the newest replies within 6000 characters.
-A browsing note replayed for a new session now says it came with an earlier message. A failed fetch leaves only the
-browsing note; `context.jsonl` logs `thread` (`thread:<n>`, `not-first-turn`, `root-post`, `fetch-failed`, …).
+told once.
+
+- **Who is told:** only the person (`HERMES_SESSION_USER_ID`; none at all without it) as `person:`, and this bot (its
+  id from `users/me`, cached) as `you:`. Webhook posts, other bots and other users are left out, and so are deleted
+  posts (`delete_at`) and system posts. The thread's root must be in this chat (`HERMES_SESSION_CHAT_ID`), or
+  nothing is told.
+- **The bot's status posts are left out** when every line is a Hermes progress line: `{emoji} {tool}...`,
+  `{emoji} {tool}: "…"`, `{emoji} {tool}([…])`, a snake_case `{emoji} {tool}` (or one before a terminal code
+  block), `{emoji} {verb} …` with the English `display.verb.*` verbs, each maybe with ` (×N)`, and `💾 Self-improvement
+  review: …`. An answer that merely starts with an emoji (`✅ Готово`, `👍`, an emoji list) is told.
+- **Voice and files:** a transcript echo `🎙️ "…"` is told as what the person said. A top-level voice root's echo was
+  posted at the DM's root, not in the thread, so it is found among the channel's next posts (by this bot, at the root,
+  within 2 min, before the person's next top-level post). Other attachments are told as `[file: name]`.
+- **Nothing twice:** the person's posts after the bot's last answer (the root aside) are left out when the turn's own
+  text (`user_message`) holds them, since the gateway batched them into this turn; a plugin-injected turn (its post is
+  not in the thread) gets them all.
+- **Size and tags:** the root and the newest posts within 6000 characters (a person's post clipped at 800, the bot's
+  at 1500). `<mattermost_thread` and `<relay_context` inside posts are defused (`‹`).
+- **Time:** the hook's requests (a post's props when the dispatch hook missed it, `users/me`, the thread, the root's
+  echo) share one 4 s deadline, at most 2 s each; a hung server costs the turn 4 s, and a failed fetch leaves only the
+  browsing note.
+- **Off switch:** `RELAY_BROWSER_THREAD_CONTEXT=off` (the process environment or the profile's `.env`) turns it off,
+  for a Hermes that backfills Mattermost threads itself (the upstream patch).
+- **`/new` in a thread** starts a fresh session there, whose first turn gets the thread again (and the browsing note
+  replayed, as for any new session in the chat): a new session forgets the turns, not the thread it sits in. This is
+  deliberate; `/new` at the DM's root is unaffected.
+
+A browsing note replayed for a new session says it came with an earlier message. `context.jsonl` logs `thread`
+(`thread:<n>`, `off`, `not-first-turn`, `root-post`, `no-person`, `no-bot-id`, `other-channel`, `fetch-failed`, …) and
+`thread_chars`.
 
 ## Bot apps (plugin 0.5.0)
 

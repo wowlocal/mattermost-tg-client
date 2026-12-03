@@ -44,6 +44,9 @@ _told: dict[str, dict] = {}
 # since the device attaches a context only when it changed.
 _last: dict[str, tuple[float, dict]] = {}
 _log_file: Path | None = None
+# The hook's own requests (a post's props, a thread's posts) share HOOK_DEADLINE_S: the turn waits on them.
+FETCH_TIMEOUT_S = 2
+HOOK_DEADLINE_S = 4.0
 
 
 def _session(name: str) -> str:
@@ -105,7 +108,7 @@ def _fetch_post_context(post_id: str) -> tuple[bool, dict | None]:
     base, token = _credentials()
     if not base or not token:
         return False, None
-    status, post = _request("GET", f"{base}/api/v4/posts/{post_id}", token, timeout_s=5)
+    status, post = _request("GET", f"{base}/api/v4/posts/{post_id}", token, timeout_s=FETCH_TIMEOUT_S)
     if status != 200:
         return False, None
     return True, _decode((post.get("props") or {}).get(PROP))
@@ -210,9 +213,10 @@ def format_note(ctx: dict, session: str) -> str | None:
             "(the page's text), or client_browser_snapshot for the live page.")
 
 
-def on_llm_call(session_id: str = "", platform: str = "", is_first_turn: bool = False, **_kw):
+def on_llm_call(session_id: str = "", platform: str = "", is_first_turn: bool = False, user_message=None, **_kw):
     """``pre_llm_call``: the note for this turn, or nothing. The first turn of a thread session also gets the
     thread's earlier posts (thread_context.py), ahead of the browsing note."""
+    started = time.monotonic()
     try:
         if (platform or _session("HERMES_SESSION_PLATFORM")) != "mattermost":
             return None
@@ -239,11 +243,14 @@ def on_llm_call(session_id: str = "", platform: str = "", is_first_turn: bool = 
                      "unrelated to what they are asking now.")
         thread_note, thread_why = None, "skipped"
         try:
-            from . import _credentials, _request, thread_context
+            from . import _credentials, _override, _request, thread_context
             thread_note, thread_why = thread_context.note_for_turn(
                 is_first_turn=bool(is_first_turn), thread_id=_session("HERMES_SESSION_THREAD_ID"),
-                message_id=message_id, person=_session("HERMES_SESSION_USER_ID"), credentials=_credentials,
-                request=_request)
+                message_id=message_id, person=_session("HERMES_SESSION_USER_ID"), chat=chat,
+                credentials=_credentials, request=_request,
+                turn_text=user_message if isinstance(user_message, str) else "",
+                setting=_override(thread_context.SWITCH),
+                deadline_s=HOOK_DEADLINE_S - (time.monotonic() - started))
         except Exception as e:  # the browsing note must survive a thread fetch that fails
             thread_why = f"error:{type(e).__name__}"
             logger.warning("relay_browser: thread context failed: %s", e)
