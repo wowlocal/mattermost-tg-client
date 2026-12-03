@@ -82,7 +82,9 @@ Screenshots, index.json, transcripts.json and api-content-delta.json go to --sho
 app_report with each widget's readiness, overflow, background, errors and the contact sheet, data delivered as an event
 or a reload, the interactive widget, the morph into the app and the agent's tools on it, Size / Remove / Show Widget,
 snapshots and a killed web process, the snapshotOnly policy, a version without a widget, rollback and delete
-(widgets_cases lists the steps). Screenshots go to --out.
+(widgets_cases lists the steps), then widget-only apps (relay.json "page": false) and "opens": false (cases 11-17,
+widget_only_cases; --widget-only runs them alone). Screenshots go to --out (widget-only: --shots/widget-only with an
+index.json).
 
 --agent (needs --udid; --state-db for the tell turns; the bot's Hermes worker must run: the relaybrowser profile's
 gateway) checks relay.agent (docs/relay-agent-browser.md, "relay.agent") from a pushed "Agent Bridge" app, no person:
@@ -244,6 +246,7 @@ def main():
     ap.add_argument("--state-db", help="--context: the bot's Hermes state.db, read-only (the turns' api_content)")
     ap.add_argument("--person", default="carol", help="--context: the person's username (their own posts are read with their session)")
     ap.add_argument("--widgets", action="store_true", help="the Apps tab's widgets: manifest, reports, data, taps, morph, sizes, snapshots, rollback, delete (no model)")
+    ap.add_argument("--widget-only", action="store_true", help="--widgets cases 11-17 alone: widget-only apps (relay.json page: false) and opens: false (needs --axe)")
     ap.add_argument("--tg-widgets", action="store_true", help="Telegram-format widgets in chat: corpus boot, render, live state, requests, refusals, report, kill switch, relaunch (no model; needs --axe)")
     ap.add_argument("--tg-bot-token-file", default=os.environ.get("RELAY_TGW_BOT_TOKEN_FILE"), help="--tg-widgets: a file with the token of the bot that posts and answers (not one a Hermes worker serves); default $RELAY_TGW_BOT_TOKEN_FILE")
     ap.add_argument("--person-session-file", default=os.environ.get("RELAY_PERSON_SESSION_FILE"), help="--tg-widgets: a file with the person's session token (a person's own post); default $RELAY_PERSON_SESSION_FILE")
@@ -263,7 +266,7 @@ def main():
     a = ap.parse_args()
     global USE_V1
     USE_V1 = a.v1
-    if (a.extras or a.permissions or a.durability or a.apps or a.native_helpers or a.context or a.agent or a.widgets or a.tg_widgets) and not a.udid:
+    if (a.extras or a.permissions or a.durability or a.apps or a.native_helpers or a.context or a.agent or a.widgets or a.widget_only or a.tg_widgets) and not a.udid:
         ap.error("--extras, --permissions, --durability, --apps, --native-helpers, --context and --agent need --udid")
     if (a.native_helpers or a.context) and not a.axe:
         ap.error("--native-helpers and --context need --axe (real touches)")
@@ -307,6 +310,8 @@ def main():
         return agent_cases(a, base, token, step, log)
     if a.widgets:
         return widgets_cases(a, base, token, step, log)
+    if a.widget_only:
+        return report(a, log, widget_only_cases(a, base, token, step, log), "widget-only")
     if a.tg_widgets:
         return tg_widgets_cases(a, base, token, step, log)
     if a.tasks_cases:
@@ -692,7 +697,255 @@ def widgets_cases(a, base, token, step, log):
     gone = wait_for(lambda: not any(app_id in i for i in apps_remote("do=state").get("layout", [])), 8)
     st = apps_remote("do=widgets")
     check("10. delete: every tile and widget entry of the app is gone", status == 200 and gone and not any(e["key"].startswith(app_id) for e in st.get("widgets", {}).get("entries", [])))
+    # 11-17: widget-only apps and "opens": false.
+    checks += widget_only_cases(a, base, token, step, log)
     report(a, log, checks, "widgets")
+
+
+WIDGET_ONLY_PAGES = {
+    # Data-driven, plain: a tap on it opens nothing.
+    "status.html": "<!doctype html><link rel=stylesheet href=w.css><div>status</div><div class=n id=state>-</div><script>const show = async () => { const d = await relay.data('status'); document.getElementById('state').textContent = d ? d.value.state : 'none'; }; relay.onData(show); show().then(() => relay.widget.ready());</script>",
+    # Interactive: its button counts in the app's localStorage; a tap beside it opens nothing.
+    "streak.html": "<!doctype html><link rel=stylesheet href=w.css><div>streak <span id=opens></span></div><div class=n id=n>0</div><button id=b style='font-size:18px;width:100%;height:56px'>+1</button><script>document.getElementById('opens').textContent = 'opens=' + relay.widget.opens; const k='smoke.streak'; const r=()=>document.getElementById('n').textContent=localStorage.getItem(k)||0; document.getElementById('b').onclick=()=>{localStorage.setItem(k,String(Number(localStorage.getItem(k)||0)+1)); r();}; relay.widget.onRefresh(r); r(); relay.widget.ready();</script>",
+}
+
+WIDGET_ONLY_MANIFEST = {"page": False, "widgets": [
+    {"id": "status", "name": "Status", "entry": "status.html", "sizes": ["s", "m"]},
+    {"id": "streak", "name": "Streak", "entry": "streak.html", "sizes": ["s"], "interactive": True},
+]}
+
+
+def widget_only_cases(a, base, token, step, log):
+    """--widgets 11-17 (also alone: --widget-only): widget-only apps (docs/relay-agent-browser.md, "Widget-only apps").
+     11. a widget-only app (relay.json "page": false, no index.html) is stored (version page false, widgets opens
+         false); the tab shows its two widgets and no icon tile
+     12. a real tap (AXe) on its plain widget does not morph or open anything (the debug remote's tap says opens false)
+     13. the interactive widget: AXe taps its button (counts in localStorage, relay.widget.opens false); a tap beside
+         the button opens nothing
+     14. the long-press menu (real, AXe) and the debug remote's: Size, Remove Widget, Ask, Reset Data, Delete, no Open
+     15. a data push refreshes the plain widget (relay.onData)
+     16. Remove Widget on both: the app's icon comes back as the way to them; a real tap on it brings them back and the
+         icon goes; app_open answers no_page
+     17. "opens": false on one widget of an app with a page: its icon stays, a tap on that widget opens nothing, the
+         icon opens the app; then delete both apps: no tiles left
+    Screenshots and index.json go to --shots/widget-only (default --out)."""
+    out = os.path.join(a.shots or a.out, "widget-only") if not (a.shots or "").rstrip("/").endswith("widget-only") else a.shots
+    os.makedirs(out, exist_ok=True)
+    tools = os.path.dirname(os.path.abspath(__file__))
+    checks, shots = [], []
+
+    def check(label, ok, detail=""):
+        checks.append((label, bool(ok)))
+        print(("PASS " if ok else "FAIL ") + label + (f" — {detail}" if detail else ""))
+        return ok
+
+    def api(method, path, body=None):
+        return http(base, token, method, PLUGIN + "/v1/apps" + path, body, timeout=60)
+
+    def apps_remote(*args):
+        r = subprocess.run([sys.executable, os.path.join(tools, "relay-remote.py"), a.udid, "apps"] + list(args),
+                           capture_output=True, text=True, env=dict(os.environ, RELAY_REMOTE_TIMEOUT="40"))
+        try:
+            result = json.loads(r.stdout)
+        except ValueError:
+            return {"error": r.stderr.strip() or r.stdout.strip()}
+        extra = result.get("extra", {})
+        if not result.get("ok"):
+            extra["error"] = result.get("error")
+        return extra
+
+    def wjs(app_id, widget, code, size=None):
+        args = ["do=widget-js", "app=" + app_id, "widget=" + widget, "code=" + code] + (["size=" + size] if size else [])
+        return apps_remote(*args).get("value")
+
+    def wait_for(fn, timeout=8.0, every=0.4):
+        end = time.time() + timeout
+        value = fn()
+        while not value and time.time() < end:
+            time.sleep(every)
+            value = fn()
+        return value
+
+    def shot(name, note):
+        path = os.path.join(out, name)
+        subprocess.run(["xcrun", "simctl", "io", a.udid, "screenshot", path], capture_output=True)
+        shots.append({"file": name, "note": note})
+        print("  screenshot:", path)
+
+    def axe(*args):
+        return subprocess.run([a.axe, *[str(x) for x in args], "--udid", a.udid], capture_output=True, text=True)
+
+    def tiles():
+        return {t["item"]: t["frame"] for t in apps_remote("do=widgets").get("tiles", [])}
+
+    def layout():
+        return apps_remote("do=state").get("layout", [])
+
+    def files(manifest, pages, index=False):
+        out_files = {"w.css": WIDGET_CSS, "relay.json": json.dumps(manifest)}
+        out_files.update(pages)
+        if index:
+            out_files["index.html"] = "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'><h1 style='margin:90px 20px'>Smoke Opens</h1><p id=route style='margin:20px'></p><script>document.getElementById('route').textContent='route '+location.hash</script>"
+        return {k: base64.b64encode(v.encode()).decode() for k, v in out_files.items()}
+
+    def no_open_after(fn, label):
+        """Runs fn (a tap); true when no app screen came up and no morph started."""
+        before = apps_remote("do=morph-state").get("morph", {}).get("last")
+        fn()
+        time.sleep(1.5)
+        st = apps_remote("do=state")
+        after = st.get("morph", {}).get("last")
+        ok = st.get("top") != "RelayAppScreen" and after == before
+        if not ok:
+            print(f"  {label}: top {st.get('top')}, morph marks before {before} after {after}")
+        return ok
+
+    def tap_frame(frame, dx=None, dy=None):
+        x, y, w, h = frame
+        axe("tap", "-x", int(x + (w / 2 if dx is None else dx)), "-y", int(y + (h / 2 if dy is None else dy)))
+
+    if not a.axe:
+        print("  (widget-only cases need --axe: real taps)")
+        return checks
+    apps_remote("do=tab")
+    status, app = api("POST", "", {"user_id": a.user, "channel_id": a.channel, "slug": "smoke-pulse", "name": "Smoke Pulse", "icon": "💓", "color": "#ff2d55"})
+    check("11. create the widget-only app", status == 201, str(status))
+    app_id = app.get("id", "smoke-pulse")
+    status, pushed = api("POST", f"/{app_id}/versions", {"files": files(WIDGET_ONLY_MANIFEST, WIDGET_ONLY_PAGES), "message": "widget-only"})
+    version = pushed.get("version") or {}
+    check("11. pushed without index.html: stored, version page false, both widgets opens false",
+          status == 200 and version.get("page") is False and [w.get("opens") for w in version.get("widgets") or []] == [False, False], f"{status} {pushed.get('detail', '')}")
+    apps_remote("do=pull")
+    lay = wait_for(lambda: (lambda l: l if f"widget:{app_id}/status:s" in l and f"widget:{app_id}/streak:s" in l else None)(layout()), 10) or []
+    st = apps_remote("do=state")
+    manifest = (st.get("manifests") or {}).get(app_id, {})
+    check("11. the tab: both widgets, no icon tile for the app", bool(lay) and f"app:{app_id}" not in lay, str([i for i in lay if app_id in i]))
+    check("11. the device read it as widget-only (page false, both widgets do not open)", manifest.get("page") is False and sorted(manifest.get("noOpen") or []) == ["status", "streak"], str(manifest))
+    apps_remote("do=tab-scroll", "y=-1000")
+    time.sleep(2.5)
+    shot("11-tab.png", "the widget-only app on the Apps tab: two widgets (Status S, Streak S), no icon tile")
+    # 12. a real tap on the plain widget
+    t = tiles()
+    frame = t.get(f"widget:{app_id}/status:s")
+    check("12. the plain widget's tile has a frame", bool(frame), str(frame))
+    if frame:
+        check("12. AXe: a tap on the plain widget opens nothing (no app screen, no morph)", no_open_after(lambda: tap_frame(frame), "12"))
+        shot("12-after-tap.png", "after a real tap on the Status widget: still the Apps tab")
+    r = apps_remote("do=tap", "app=" + app_id, "widget=status")
+    check("12. the debug remote's tap (the UI's path) says opens false", r.get("opens") is False and apps_remote("do=state").get("top") != "RelayAppScreen", str(r))
+    # 13. the interactive widget
+    frame = t.get(f"widget:{app_id}/streak:s")
+    if frame:
+        rect = wjs(app_id, "streak", "const r = document.getElementById('b').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]") or [frame[2] / 2, frame[3] - 40]
+        for _ in range(2):
+            tap_frame(frame, rect[0], rect[1])
+            time.sleep(0.4)
+        count = wait_for(lambda: wjs(app_id, "streak", "return localStorage.getItem('smoke.streak')") == "2", 4)
+        check("13. AXe: two taps on the interactive widget's button count 2 in localStorage", count, str(wjs(app_id, "streak", "return localStorage.getItem('smoke.streak')")))
+        check("13. relay.widget.opens is false in the widget", wjs(app_id, "streak", "return String(relay.widget.opens)") == "false")
+        check("13. AXe: a tap beside the button opens nothing", no_open_after(lambda: tap_frame(frame, frame[2] / 2, 22), "13"))
+        wjs(app_id, "streak", "relay.widget.open('/x'); return 1")
+        time.sleep(0.8)
+        r = step("app_report", {"app": app_id, "wait_ms": 2000}, timeout=30)
+        streak = next((w for w in r.get("widgets") or [] if w.get("id") == "streak"), {})
+        check("13. relay.widget.open in it opens nothing and warns in its console (the report shows it)",
+              apps_remote("do=state").get("top") != "RelayAppScreen" and any("does not open its app" in line for line in streak.get("console") or []), str(streak.get("console")))
+        shot("13-interactive.png", "the Streak widget after two taps on its button (2); a tap beside it opened nothing")
+    else:
+        check("13. the interactive widget's tile has a frame", False)
+    # 14. the menu
+    menu = apps_remote("do=widget-menu", "app=" + app_id, "widget=status").get("menu") or []
+    print("  menu:", menu)
+    check("14. the widget's menu: Size, Remove Widget, Ask, Reset Data, Delete and no Open",
+          any(m.startswith("Size ▸") for m in menu) and "Remove Widget" in menu and "Delete" in menu and "Reset Data" in menu and not any(m.startswith("Open") for m in menu), str(menu))
+    frame = tiles().get(f"widget:{app_id}/status:s")
+    if frame:
+        axe("touch", "-x", int(frame[0] + frame[2] / 2), "-y", int(frame[1] + frame[3] / 2), "--down", "--up", "--delay", "1.2")
+        time.sleep(1.2)
+        ui = axe("describe-ui").stdout
+        shot("14-menu.png", "the long-press menu of the widget-only app's Status widget: no Open")
+        check("14. AXe long press: the real menu shows Remove Widget and no Open", "Remove Widget" in ui and '"Open' not in ui and "Open Smoke" not in ui)
+        axe("tap", "-x", 30, "-y", 120)
+        time.sleep(1.0)
+        if "Remove Widget" in axe("describe-ui").stdout:
+            axe("key", "41")  # escape
+            time.sleep(0.8)
+    # 15. data
+    status, _ = api("PUT", f"/{app_id}/data/status", {"state": "UP-42"})
+    seen = wait_for(lambda: wjs(app_id, "status", "return document.getElementById('state').textContent") == "UP-42", 8)
+    check("15. a data push refreshes the plain widget (relay.onData)", status == 200 and seen)
+    time.sleep(1.0)
+    shot("15-data.png", "the Status widget after a data push: UP-42")
+    # 16. remove both: the fallback icon; its tap brings them back; app_open no_page
+    apps_remote("do=widget-remove", "app=" + app_id, "widget=status")
+    lay = layout()
+    check("16. Remove Widget on one: still no icon (the other widget is there)", f"app:{app_id}" not in lay and f"widget:{app_id}/streak:s" in lay, str([i for i in lay if app_id in i]))
+    apps_remote("do=widget-remove", "app=" + app_id, "widget=streak")
+    lay = layout()
+    check("16. Remove Widget on the last one: the app's icon comes back", f"app:{app_id}" in lay and not any(i.startswith(f"widget:{app_id}") for i in lay), str([i for i in lay if app_id in i]))
+    menu = apps_remote("do=widget-menu", "app=" + app_id).get("menu") or []
+    check("16. the icon's menu has Show Widget and Delete", any(m.startswith("Show Widget ▸") for m in menu) and "Delete" in menu, str(menu))
+    apps_remote("do=tab-scroll", "y=-1000")
+    time.sleep(1.5)
+    shot("16-icon.png", "both widgets removed: the app's icon is the way back to them")
+    frame = tiles().get(f"app:{app_id}")
+    if frame:
+        check("16. AXe: a tap on the icon opens nothing", no_open_after(lambda: tap_frame(frame, frame[2] / 2, 30), "16"))
+        lay = wait_for(lambda: (lambda l: l if f"widget:{app_id}/status:s" in l else None)(layout()), 5) or layout()
+        check("16. …and brings both widgets back, the icon goes", f"widget:{app_id}/status:s" in lay and f"widget:{app_id}/streak:s" in lay and f"app:{app_id}" not in lay, str([i for i in lay if app_id in i]))
+        time.sleep(1.5)
+        shot("16-back.png", "after a tap on the icon: both widgets back, no icon")
+    else:
+        check("16. the icon has a frame", False)
+    r = step("app_open", {"app": app_id}, timeout=30)
+    check("16. app_open on a widget-only app: no_page", r.get("ok") is False and r.get("error") == "no_page", str(r.get("error")))
+    r = step("app_report", {"app": app_id, "wait_ms": 3000}, timeout=30)
+    check("16. app_report: open false, page false, both widgets rendered with opens false",
+          r.get("open") is False and r.get("page") is False and len(r.get("widgets") or []) == 2 and all(w.get("rendered") and w.get("opens") is False for w in r.get("widgets") or []),
+          str([(w.get("id"), w.get("rendered"), w.get("opens")) for w in r.get("widgets") or []]))
+    # 17. "opens": false in an app with a page
+    status, other = api("POST", "", {"user_id": a.user, "channel_id": a.channel, "slug": "smoke-opens", "name": "Smoke Opens", "icon": "🚪", "color": "#5856d6"})
+    other_id = other.get("id", "smoke-opens")
+    manifest2 = {"widgets": [{"id": "quiet", "name": "Quiet", "entry": "status.html", "sizes": ["s"], "opens": False},
+                             {"id": "loud", "name": "Loud", "entry": "status.html", "sizes": ["s"], "open": "/#loud"}]}
+    status, pushed = api("POST", f"/{other_id}/versions", {"files": files(manifest2, WIDGET_ONLY_PAGES, index=True), "message": "opens false"})
+    check("17. an app with a page and one widget opens false: stored", status == 200 and (pushed.get("version") or {}).get("page") is None and [w.get("opens") for w in (pushed.get("version") or {}).get("widgets") or []] == [False, None])
+    apps_remote("do=pull")
+    lay = wait_for(lambda: (lambda l: l if f"widget:{other_id}/quiet:s" in l else None)(layout()), 10) or []
+    check("17. its icon stays on the tab", f"app:{other_id}" in lay, str([i for i in lay if other_id in i]))
+    apps_remote("do=tab-scroll", "y=-1000")
+    time.sleep(2.0)
+    shot("17-opens-false.png", "Smoke Opens: Quiet (opens false), Loud and the app's icon")
+    t = tiles()
+    frame = t.get(f"widget:{other_id}/quiet:s")
+    if frame:
+        check("17. AXe: a tap on the opens-false widget opens nothing", no_open_after(lambda: tap_frame(frame), "17"))
+    frame = t.get(f"app:{other_id}")
+    if frame:
+        tap_frame(frame, frame[2] / 2, 30)
+        st = wait_for(lambda: (lambda s: s if s.get("top") == "RelayAppScreen" else None)(apps_remote("do=state")), 6)
+        check("17. AXe: a tap on the app's icon still opens the app", bool(st))
+        time.sleep(1.0)
+        shot("17-icon-opens.png", "the icon of Smoke Opens opened the app")
+        apps_remote("do=close", "app=" + other_id)
+        wait_for(lambda: apps_remote("do=state").get("top") != "RelayAppScreen", 6)
+    frame = tiles().get(f"widget:{other_id}/loud:s")
+    if frame:
+        tap_frame(frame)
+        st = wait_for(lambda: (lambda s: s if s.get("top") == "RelayAppScreen" else None)(apps_remote("do=state")), 6)
+        check("17. AXe: a tap on its other widget still morphs into the app at its route", bool(st) and str(st.get("url", "")).endswith("#loud"), str((st or {}).get("url")))
+        time.sleep(0.8)
+        apps_remote("do=close", "app=" + other_id)
+        wait_for(lambda: apps_remote("do=state").get("top") != "RelayAppScreen", 6)
+    for victim in (app_id, other_id):
+        api("DELETE", f"/{victim}")
+    gone = wait_for(lambda: not any(app_id in i or other_id in i for i in layout()), 10)
+    check("17. delete: no tile of either app left", gone)
+    shot("17-deleted.png", "both smoke apps deleted")
+    json.dump({"mode": "widget-only", "checks": [{"check": l, "ok": ok} for l, ok in checks], "shots": shots},
+              open(os.path.join(out, "index.json"), "w"), indent=1, ensure_ascii=False)
+    print("index:", os.path.join(out, "index.json"))
+    return checks
 
 
 def tg_widgets_cases(a, base, token, step, log):
