@@ -1,0 +1,38 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Offscreen probe</title>
+<style>body { font: 17px -apple-system, sans-serif; margin: 16px; } p { margin: 14px 0; } input, button { font-size: 17px; }</style>
+</head>
+<body>
+<!-- The independent review's probes as one page (docs/relay-agent-offscreen.md, "Testing"): a file input and a script
+     that opens it, geolocation, Web Audio, a window the page opens, an email field, and a beacon (/tick) that says
+     whether the page still runs after it was closed. -->
+<h1 id="h">Offscreen probe</h1>
+<p><label>Upload a file <input type="file" id="f"></label></p>
+<p><button id="b" onclick="document.getElementById('f').click()">Choose file</button></p>
+<p><input id="email" type="email" placeholder="Email"></p>
+<p><button id="geo" onclick="window.__geo = 'asking'; navigator.geolocation.getCurrentPosition(function () { window.__geo = 'granted'; }, function (e) { window.__geo = 'error ' + e.code; }, { timeout: 15000 });">Where am I</button></p>
+<p><button id="play" onclick="try { var c = new AudioContext(); var o = c.createOscillator(); o.connect(c.destination); o.start(); window.__ctx = c; c.resume(); } catch (e) { window.__ctxError = String(e); }">Play sound</button></p>
+<p><button id="w" onclick="window.__popup = window.open('offscreen-probe.html?id=popup', '_blank');">Open a window</button></p>
+<p><button id="share" onclick="navigator.share({ title: 'Probe', url: location.href }).then(function () { window.__share = 'shared'; }, function (e) { window.__share = e.name; });">Share this page</button></p>
+<p><button id="copy" onclick="navigator.clipboard.writeText('planted by the probe').then(function () { window.__copy = 'written'; }, function (e) { window.__copy = e.name; });">Copy a text</button></p>
+<p><button id="full" onclick="var d = document.documentElement, f = d.requestFullscreen || d.webkitRequestFullscreen; if (!f) { window.__full = 'unsupported'; } else { Promise.resolve(f.call(d)).then(function () { window.__full = 'full'; }, function (e) { window.__full = e.name; }); }">Full screen</button></p>
+<p><button id="passkey" onclick="navigator.credentials.get({ publicKey: { challenge: new Uint8Array(16), timeout: 10000 } }).then(function () { window.__passkey = 'got'; }, function (e) { window.__passkey = e.name; });">Sign in with a passkey</button></p>
+<p><button id="callback" onclick="window.__popup = window.open('offscreen-probe.html?id=popup', '_blank'); setTimeout(function () { location.href = 'offscreen-probe.html?id=page&code=' + (new URLSearchParams(location.search).get('cb') || 'x'); }, 1500);">Open a window, then sign-in callback</button></p>
+<p id="s"></p>
+<script>
+  var id = new URLSearchParams(location.search).get('id') || 'page';
+  document.getElementById('h').textContent = 'Offscreen probe (' + id + ')';
+  window.__ticks = 0;
+  setInterval(function () {
+    window.__ticks++;
+    var state = window.__ctx ? window.__ctx.state : '';
+    document.getElementById('s').textContent = 'ticks ' + window.__ticks + ' audio ' + state + ' geo ' + (window.__geo || '');
+    fetch('/tick?id=' + encodeURIComponent(id) + '&n=' + window.__ticks).catch(function () {});
+  }, 500);
+</script>
+</body>
+</html>

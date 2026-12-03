@@ -31,6 +31,11 @@ final class LabSceneDelegate: UIResponder, UIWindowSceneDelegate {
         if ProcessInfo.processInfo.environment["RELAYLAB_KEEP_FRAMES"] == "1" {
             LabFrameKeeper.shared.start(in: window)
         }
+        if ProcessInfo.processInfo.environment["RELAYLAB_PROBE"] == "offscreen" {
+            MainActor.assumeIsolated {
+                LabOffscreenProbe.shared.start(in: window)
+            }
+        }
     }
 }
 

@@ -678,6 +678,64 @@ enum PageScriptExtras {
         return out;
       };
 
+      // Where the element of an agent index is in the viewport (a fraction of its height, top to bottom), for placing
+      // things beside it (the hand-over's request card: docs/relay-agent-offscreen.md); null when there is none.
+      NS.elementSpan = function (index) {
+        var el = NS.elementForIndex(index);
+        if (!el) return null;
+        var r = el.getBoundingClientRect(), vh = window.innerHeight || 1;
+        return [r.top / vh, r.bottom / vh];
+      };
+
+      // The person on a page they watch (docs/relay-agent-offscreen.md, "Focus"): the agent's own taps, typing and
+      // keys are synthetic (isTrusted false), the person's are not. A field the person just focused (a trusted tap
+      // before it), or keys they pressed, in the last 4 s while a field has the focus, mean they are typing there,
+      // and the agent's typing is refused rather than mixed into theirs. Both expire, and the native side clears
+      // them when the person hands the page back (Done, I can't, Give back) or puts it away. Listening from this
+      // world sees the page's events without the page seeing the listeners.
+      var person = { keyAt: 0, pointerAt: 0, field: null, fieldAt: 0 };
+      var personWindow = 4000;
+      function editable(el) {
+        return !!el && el.nodeType === 1 && (el.matches('input, textarea, select') || el.isContentEditable);
+      }
+      function deepActive() {
+        var a = document.activeElement;
+        while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
+        return a;
+      }
+      document.addEventListener('keydown', function (e) { if (e.isTrusted) person.keyAt = Date.now(); }, true);
+      ['pointerdown', 'touchstart', 'mousedown'].forEach(function (t) {
+        document.addEventListener(t, function (e) { if (e.isTrusted) person.pointerAt = Date.now(); }, true);
+      });
+      document.addEventListener('focusin', function (e) {
+        var t = e.composedPath ? e.composedPath()[0] : e.target;
+        if (Date.now() - person.pointerAt < 1500) { person.field = t; person.fieldAt = Date.now(); } else { person.field = null; }
+      }, true);
+      document.addEventListener('focusout', function (e) {
+        var t = e.composedPath ? e.composedPath()[0] : e.target;
+        if (person.field === t) person.field = null;
+      }, true);
+      NS.personTyping = function () {
+        var a = deepActive(), now = Date.now();
+        if (!editable(a) || !document.hasFocus()) return false;
+        return (person.field === a && now - person.fieldAt < personWindow) || now - person.keyAt < personWindow;
+      };
+      // The person gave the page back (or put it away): what they did no longer holds the agent back.
+      NS.personReset = function () {
+        person.keyAt = 0; person.pointerAt = 0; person.field = null; person.fieldAt = 0;
+        return true;
+      };
+      // Whether field `index` shows `value` after the agent typed (the person may have typed into it too); a secret
+      // field's text is never returned.
+      NS.fieldShows = function (index, value) {
+        var el = NS.elementForIndex(index);
+        if (!el) return null;
+        var host = el.matches('input, textarea, select') ? el : editingHost(el);
+        if (!host) return null;
+        var shown = host.matches('input, textarea, select') ? String(host.value || '') : norm(host.innerText);
+        var matches = host.matches('input, textarea, select') ? shown === String(value) : shown === norm(value);
+        return { matches: matches, shown: isSecretField(host) ? '' : shown.slice(0, 80) };
+      };
       NS.extras = true;
     })();
     """#

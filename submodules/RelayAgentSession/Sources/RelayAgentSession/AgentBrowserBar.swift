@@ -42,6 +42,14 @@ public final class RelayAgentBrowserBar: UIView {
     public var onDone: (() -> Void)?
     public var onTakeOver: (() -> Void)?
     public var onGiveBack: (() -> Void)?
+    /// ⌄: the page goes back offscreen and the agent goes on (docs/relay-agent-offscreen.md, "Watching").
+    public var onMinimize: (() -> Void)?
+    /// Shows ⌄ (the agent's page while the person watches it offscreen-style).
+    public var showsMinimize = false {
+        didSet {
+            self.minimizeButton.isHidden = !self.showsMinimize
+        }
+    }
 
     private enum Mode {
         case driving
@@ -57,6 +65,7 @@ public final class RelayAgentBrowserBar: UIView {
     private let giveBackButton = UIButton(type: .system)
     private let doneButton = UIButton(type: .system)
     private let stopButton = UIButton(type: .system)
+    private let minimizeButton = UIButton(type: .system)
     private let dot = UIView()
     /// "Can run its own code on <site>" while a site grant covers the page.
     private let codeLabel = UILabel()
@@ -98,6 +107,14 @@ public final class RelayAgentBrowserBar: UIView {
         configure(self.doneButton, "Done", RelayAgentBrowserBar.accent, "relay-agent-browser-done", { [weak self] in self?.onDone?() })
         configure(self.stopButton, "Stop", UIColor(red: 1.0, green: 0.42, blue: 0.4, alpha: 1.0), "relay-agent-browser-stop", { [weak self] in self?.onStop?(false) })
         self.stopButton.showsMenuAsPrimaryAction = false
+        self.minimizeButton.setImage(UIImage(systemName: "chevron.down"), for: .normal)
+        self.minimizeButton.tintColor = .white
+        self.minimizeButton.accessibilityIdentifier = "relay-agent-browser-minimize"
+        self.minimizeButton.accessibilityLabel = "Hide the page; the agent goes on"
+        self.minimizeButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        self.minimizeButton.setContentHuggingPriority(.required, for: .horizontal)
+        self.minimizeButton.isHidden = true
+        self.minimizeButton.addAction(UIAction { [weak self] _ in self?.onMinimize?() }, for: .touchUpInside)
 
         self.codeLabel.font = .systemFont(ofSize: 12.0, weight: .semibold)
         self.codeLabel.textColor = UIColor(red: 1.0, green: 0.72, blue: 0.3, alpha: 1.0)
@@ -108,7 +125,7 @@ public final class RelayAgentBrowserBar: UIView {
         let texts = UIStackView(arrangedSubviews: [self.titleLabel, self.codeLabel, self.activityLabel])
         texts.axis = .vertical
         texts.spacing = 2.0
-        let row = UIStackView(arrangedSubviews: [self.dot, texts, self.takeOverButton, self.giveBackButton, self.doneButton, self.stopButton])
+        let row = UIStackView(arrangedSubviews: [self.dot, texts, self.takeOverButton, self.giveBackButton, self.doneButton, self.stopButton, self.minimizeButton])
         row.axis = .horizontal
         row.alignment = .center
         row.spacing = 10.0

@@ -133,6 +133,37 @@ private final class TonSchemeHandler: NSObject, WKURLSchemeHandler {
 }
 
 final class WebView: WKWebView {
+    /// Relay: the content this web view belongs to (the agent page script's notes find it).
+    weak var relayContent: BrowserWebContent?
+    /// Relay: the subframes of the agent page's current documents (the script's switch goes to each).
+    var relayAgentFrames: [WKFrameInfo] = []
+    /// Relay (docs/relay-agent-offscreen.md, "Focus"): the agent's page on the stage. It never takes the first
+    /// responder, so a focus the agent makes there (a click, `type`) starts no input session and the person's keyboard
+    /// and keys stay where they are. WebKit's content view asks the web view to become first responder for a focused
+    /// element (measured: refusing here keeps the composer's keyboard with a hardware keyboard attached).
+    var relayStaged = false {
+        didSet {
+            if self.relayStaged, !oldValue {
+                // Back on the stage while it had the keyboard (the person typed, then minimized).
+                self.endEditing(true)
+            }
+        }
+    }
+
+    override var canBecomeFirstResponder: Bool {
+        if self.relayStaged {
+            return false
+        }
+        return super.canBecomeFirstResponder
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        if self.relayStaged {
+            return false
+        }
+        return super.becomeFirstResponder()
+    }
+
     var customBottomInset: CGFloat = 0.0 {
         didSet {
             if self.customBottomInset != oldValue {
@@ -169,6 +200,149 @@ final class WebView: WKWebView {
             origin += ":\(port)"
         }
         return origin
+    }
+}
+
+/// Relay (docs/relay-agent-offscreen.md, "What a staged page can reach"): the agent's pages, and only those (never a
+/// page the person opened), get this in every frame before the page's own scripts. The agent's taps count as user
+/// gestures, so without it a page nobody watches could open, over the person's screen: the share sheet, full screen
+/// or picture in picture, the passkey sheet, the Apple Pay sheet; write the person's clipboard; or play Web Audio
+/// (`setAllMediaPlaybackSuspended` does not stop it, measured). Each is refused (NotAllowedError), and the native side
+/// is told only which kind (`relayAgentPage`, one-way: the page gets no answer, and the text the bot reads is the
+/// app's). Below iOS 27 geolocation is denied here too (no public delegate refuses it there). Added when the page is
+/// first staged, kept while the person watches it (documented), removed when Stop leaves it to the person. A page can
+/// see that it is an agent's page (these functions are not native code); it cannot tell whether anyone watches.
+let relayAgentPageMarker = "/*relay-agent-page*/"
+/// The script's switch (`__relayAgentPage(key, refusing)`): a non-writable function that does nothing without the
+/// page's key, which only the app knows (it is in the script's closure, not readable by the page). The app turns the
+/// refusals off while the person has the page (a hand-over, Take over) and after Stop, in the current document's
+/// frames, and on again when the bot has it back.
+private let relayAgentPageSwitch = "__relayAgentPage"
+private func relayAgentPageScriptSource(key: String, denyGeolocation: Bool) -> String {
+    var source = relayAgentPageMarker + "\n(function () {\n  var key = '" + key + "';\n" + #"""
+  var refusing = true;
+  var handlers = window.webkit && window.webkit.messageHandlers;
+  var notes = handlers && handlers.relayAgentPage;
+  var post = notes ? notes.postMessage.bind(notes) : null;
+  function note(kind) { try { if (post) { post(kind); } } catch (e) {} }
+  try {
+    Object.defineProperty(window, '__relayAgentPage', {
+      value: function (k, on) { if (k === key) { refusing = on === true; } },
+      writable: false, configurable: false, enumerable: false
+    });
+  } catch (e) {}
+  if (window.top !== window) { note('frame'); }
+  function refused(kind) {
+    note(kind);
+    return Promise.reject(new DOMException('Not allowed on this page now', 'NotAllowedError'));
+  }
+  function patch(proto, name, kind) {
+    if (proto && typeof proto[name] === 'function') {
+      var original = proto[name];
+      proto[name] = function () { return refusing ? refused(kind) : original.apply(this, arguments); };
+    }
+  }
+  if (window.Navigator) {
+    patch(Navigator.prototype, 'share', 'share');
+    if (typeof Navigator.prototype.canShare === 'function') {
+      var canShare = Navigator.prototype.canShare;
+      Navigator.prototype.canShare = function () { return refusing ? false : canShare.apply(this, arguments); };
+    }
+  }
+  if (window.Clipboard) {
+    ['writeText', 'write', 'readText', 'read'].forEach(function (n) { patch(Clipboard.prototype, n, 'clipboard'); });
+  }
+  var exec = Document.prototype.execCommand;
+  Document.prototype.execCommand = function (command) {
+    if (refusing && /^(copy|cut|paste)$/i.test(String(command))) { note('clipboard'); return false; }
+    return exec.apply(this, arguments);
+  };
+  patch(Element.prototype, 'requestFullscreen', 'fullscreen');
+  patch(Element.prototype, 'webkitRequestFullscreen', 'fullscreen');
+  if (window.HTMLVideoElement) {
+    var video = HTMLVideoElement.prototype;
+    ['webkitEnterFullscreen', 'webkitEnterFullScreen'].forEach(function (n) {
+      if (typeof video[n] === 'function') {
+        var enter = video[n];
+        video[n] = function () { if (refusing) { note('fullscreen'); return; } return enter.apply(this, arguments); };
+      }
+    });
+    patch(video, 'requestPictureInPicture', 'picture_in_picture');
+    if (typeof video.webkitSetPresentationMode === 'function') {
+      var mode = video.webkitSetPresentationMode;
+      video.webkitSetPresentationMode = function () { if (refusing) { note('picture_in_picture'); return; } return mode.apply(this, arguments); };
+    }
+  }
+  if (window.CredentialsContainer) {
+    patch(CredentialsContainer.prototype, 'get', 'passkey');
+    patch(CredentialsContainer.prototype, 'create', 'passkey');
+  }
+  if (window.PaymentRequest) { patch(PaymentRequest.prototype, 'show', 'payment'); }
+  var Base = window.AudioContext || window.webkitAudioContext;
+  if (Base) {
+    var suspend = Base.prototype.suspend, resume = Base.prototype.resume;
+    Base.prototype.resume = function () {
+      if (refusing) { note('audio'); return Promise.resolve(); }
+      return resume.apply(this, arguments);
+    };
+    var Context = function (options) {
+      var ctx = options === undefined ? new Base() : new Base(options);
+      if (refusing) { try { suspend.call(ctx); } catch (e) {} note('audio'); }
+      return ctx;
+    };
+    Context.prototype = Base.prototype;
+    try { Object.defineProperty(Context, 'name', { value: 'AudioContext' }); } catch (e) {}
+    window.AudioContext = Context;
+    if (window.webkitAudioContext) { window.webkitAudioContext = Context; }
+  }
+"""#
+    if denyGeolocation {
+        source += #"""
+  if (window.Geolocation) {
+    var geo = Geolocation.prototype, get = geo.getCurrentPosition, watch = geo.watchPosition, next = 1;
+    function deny(error) {
+      note('geolocation');
+      if (typeof error === 'function') {
+        setTimeout(function () { try { error({ code: 1, message: 'User denied Geolocation', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 }); } catch (e) {} }, 0);
+      }
+    }
+    geo.getCurrentPosition = function (success, error) { if (refusing) { deny(error); return; } return get.apply(this, arguments); };
+    geo.watchPosition = function (success, error) { if (refusing) { deny(error); return next++; } return watch.apply(this, arguments); };
+  }
+"""#
+    }
+    return source + "})();\n"
+}
+
+/// The agent page script's notes: a kind from the list, never text from the page.
+private final class RelayAgentPageNotes: NSObject, WKScriptMessageHandler {
+    static let lines: [String: String] = [
+        "share": "the page tried to open the share sheet (refused while you have the page: hand it over if the person must share)",
+        "clipboard": "the page tried to use the clipboard (refused)",
+        "fullscreen": "the page tried to go full screen (refused)",
+        "picture_in_picture": "the page tried to start picture in picture (refused)",
+        "passkey": "the page asked for a passkey or security key (refused while you have the page: hand it over so the person can sign in)",
+        "payment": "the page tried to open a payment sheet (refused while you have the page: hand it over if the person must pay)",
+        "audio": "the page's sound stays off while you use it",
+        "geolocation": "the page asked for the location (refused)"
+    ]
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let kind = message.body as? String, let webView = message.webView as? WebView else {
+            return
+        }
+        if kind == "frame" {
+            // A frame of the page: the switch is sent there too.
+            webView.relayAgentFrames.append(message.frameInfo)
+            if webView.relayAgentFrames.count > 40 {
+                webView.relayAgentFrames.removeFirst(webView.relayAgentFrames.count - 40)
+            }
+            return
+        }
+        guard let line = RelayAgentPageNotes.lines[kind] else {
+            return
+        }
+        webView.relayContent?.relayNote(line, once: kind == "audio")
     }
 }
 
@@ -346,6 +520,7 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
 
         self.webView.navigationDelegate = self
         self.webView.uiDelegate = self
+        self.webView.relayContent = self
         self.webView.addObserver(self, forKeyPath: #keyPath(WKWebView.title), options: [], context: nil)
         self.webView.addObserver(self, forKeyPath: #keyPath(WKWebView.url), options: [], context: nil)
         self.webView.addObserver(self, forKeyPath: #keyPath(WKWebView.estimatedProgress), options: [], context: nil)
@@ -414,6 +589,11 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
         switch eventName {
         case "cancellingTouch":
             self.cancelInteractiveTransitionGestures()
+        case "oauth_request" where self.relayHeadless:
+            // Telegram's OAuth bridge would ask the server and push a confirmation screen: never for a page nobody
+            // watches.
+            self.relayNote("the page asked for Telegram sign-in (refused: hand the page over so the person can sign in)")
+            self.webView.sendEvent(name: "oauth_result_failed", data: nil)
         case "oauth_request":
             let url = json?["url"] as? String
             if let url {
@@ -511,6 +691,10 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
     }
     
     private func handleContentRequest(_ message: WKScriptMessage) {
+        if self.relayHeadless {
+            self.relayNote("the page tried to save a file (refused offscreen)")
+            return
+        }
         guard let string = message.body as? String else {
             return
         }
@@ -940,7 +1124,10 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
             }
         } else {
             if let url = navigationAction.request.url?.absoluteString {
-                if (navigationAction.targetFrame == nil || navigationAction.targetFrame?.isMainFrame == true) && (isTelegramMeLink(url) || url.hasPrefix("tg://")) && !url.contains("/auth/push?") && !self._state.url.contains("/auth/push?") {
+                if self.relayHeadless, (navigationAction.targetFrame == nil || navigationAction.targetFrame?.isMainFrame == true), isTelegramMeLink(url) || url.hasPrefix("tg://") || !["http", "https", "tonsite", "about", "blob", "data"].contains(navigationAction.request.url?.scheme?.lowercased() ?? "") {
+                    self.relayNote("a link to \(url.prefix(120)) was not followed (it leaves the browser)")
+                    decisionHandler(.cancel, preferences)
+                } else if (navigationAction.targetFrame == nil || navigationAction.targetFrame?.isMainFrame == true) && (isTelegramMeLink(url) || url.hasPrefix("tg://")) && !url.contains("/auth/push?") && !self._state.url.contains("/auth/push?") {
                     decisionHandler(.cancel, preferences)
                     if !url.contains("domain=oauth") {
                         self.minimize()
@@ -970,10 +1157,19 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
             decisionHandler(.allow)
         } else if #available(iOS 14.5, *) {
             if navigationResponse.response.suggestedFilename?.lowercased().hasSuffix(".pkpass") == true {
+                if self.relayHeadless {
+                    self.relayNote("a Wallet pass was not added (offscreen)")
+                    decisionHandler(.cancel)
+                    return
+                }
                 decisionHandler(.download)
             } else {
                 if let url = navigationResponse.response.url, url.scheme == "blob" {
                     decisionHandler(.cancel)
+                    if self.relayHeadless {
+                        self.relayNote("a file the page made was not saved (offscreen)")
+                        return
+                    }
                     self.requestBlobSaveToFiles(url: url)
                 } else {
                     self.presentDownloadConfirmation(fileName: navigationResponse.response.suggestedFilename ?? "file", proceed: { download in
@@ -994,6 +1190,10 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
         if let url = navigationAction.request.url?.absoluteString {
             if (navigationAction.targetFrame == nil || navigationAction.targetFrame?.isMainFrame == true) && (isTelegramMeLink(url) || isTelegraPhLink(url) || url.hasPrefix("tg://")) {
                 decisionHandler(.cancel)
+                if self.relayHeadless {
+                    self.relayNote("a link to \(url.prefix(120)) was not followed (it leaves the browser)")
+                    return
+                }
                 self.minimize()
                 self.openAppUrl(url)
             } else {
@@ -1126,11 +1326,188 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
                 }
             }
         }
+        if self.relayHeadless {
+            // Shown when the person watches the page (the agent hands it over: the blocker http_auth).
+            self.relayNote("an HTTP sign-in dialog for \(host) waits for the person (hand the page over)")
+            self.relayDeferredPresentation = { [weak self] in
+                self?.present(authController, nil)
+            }
+            return
+        }
         self.present(authController, nil)
     }
     
     /// Relay: the host whose HTTP sign-in dialog (Basic / Digest authentication) waits for the person, if any.
     var relayPendingHTTPAuthHost: String?
+
+    /// Relay Agent Browser offscreen (docs/relay-agent-offscreen.md, "Dialogs a page raises while offscreen"): the
+    /// page is the agent's, on the stage, and nobody sees it. Nothing it raises may appear over the person's screen
+    /// or leave the app: JS panels are answered at once, downloads, camera, microphone and geolocation refused,
+    /// links to other apps (t.me, tg://, other schemes) cancelled, media suspended, and an HTTP sign-in waits
+    /// (unshown) until the person watches. Each is told to the agent (`relayTakeDialogs`).
+    var relayHeadless = false {
+        didSet {
+            guard oldValue != self.relayHeadless else {
+                return
+            }
+            self.webView.relayStaged = self.relayHeadless
+            if #available(iOS 15.0, *) {
+                self.webView.setAllMediaPlaybackSuspended(self.relayHeadless, completionHandler: nil)
+            }
+            if self.relayHeadless, !self.relayPersonHasPage {
+                self.relayInstallAgentPageScript()
+            }
+            // WebKit reads which delegate methods exist when the delegate is set: the file picker's refusal
+            // (`runOpenPanelWith`) exists only while headless, so set the delegate again.
+            self.webView.uiDelegate = nil
+            self.webView.uiDelegate = self
+            if !self.relayHeadless, let deferred = self.relayDeferredPresentation {
+                self.relayDeferredPresentation = nil
+                deferred()
+            }
+        }
+    }
+    /// The agent page script (`relayAgentPageScriptSource`) for this page's documents from now on, once: a window the
+    /// page opens shares its controller, so it has it already (with the same key).
+    private func relayInstallAgentPageScript() {
+        let controller = self.webView.configuration.userContentController
+        guard self.relayAgentPageKey(controller) == nil else {
+            return
+        }
+        var denyGeolocation = true
+        if #available(iOS 27.0, *) {
+            denyGeolocation = false
+        }
+        let key = self.relaySavedAgentPageKey ?? UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+        // The handler stays while the person has the page: the current documents hold it, and a new one would not
+        // reach them (and adding a second under the name raises).
+        if !BrowserWebContent.relayControllersWithNotes.contains(controller) {
+            controller.add(RelayAgentPageNotes(), name: "relayAgentPage")
+            BrowserWebContent.relayControllersWithNotes.add(controller)
+        }
+        controller.addUserScript(WKUserScript(source: relayAgentPageScriptSource(key: key, denyGeolocation: denyGeolocation), injectionTime: .atDocumentStart, forMainFrameOnly: false))
+    }
+
+    /// The controllers that have the notes handler (a window a page opens shares its opener's controller).
+    private static let relayControllersWithNotes = NSHashTable<WKUserContentController>.weakObjects()
+
+    /// The key of the agent page script in `controller`, if it has the script.
+    private func relayAgentPageKey(_ controller: WKUserContentController) -> String? {
+        guard let script = controller.userScripts.first(where: { $0.source.hasPrefix(relayAgentPageMarker) }), let start = script.source.range(of: "var key = '") else {
+            return nil
+        }
+        let rest = script.source[start.upperBound...]
+        guard let end = rest.firstIndex(of: "'") else {
+            return nil
+        }
+        return String(rest[..<end])
+    }
+    /// The key while the script is out of the controller (the person has the page), so the documents loaded before
+    /// still answer to it.
+    private var relaySavedAgentPageKey: String?
+
+    /// Sends the switch to the current documents' frames: refusing (the bot has the page) or not.
+    private func relaySendAgentPageSwitch(key: String, refusing: Bool) {
+        let call = "window.\(relayAgentPageSwitch) && window.\(relayAgentPageSwitch)('\(key)', \(refusing ? "true" : "false"))"
+        self.webView.evaluateJavaScript(call, in: nil, in: .page) { _ in }
+        for frame in self.webView.relayAgentFrames {
+            self.webView.evaluateJavaScript(call, in: frame, in: .page) { _ in }
+        }
+    }
+
+    /// Relay: the person has the agent's page (a hand-over, Take over): its share sheet, clipboard, passkeys, payments,
+    /// full screen and sound are theirs to use, in the current documents and the ones they load; the refusals come
+    /// back when the bot has the page again.
+    var relayPersonHasPage = false {
+        didSet {
+            guard oldValue != self.relayPersonHasPage else {
+                return
+            }
+            let controller = self.webView.configuration.userContentController
+            if self.relayPersonHasPage {
+                guard let key = self.relayAgentPageKey(controller) else {
+                    return
+                }
+                self.relaySavedAgentPageKey = key
+                self.relaySendAgentPageSwitch(key: key, refusing: false)
+                self.relayRemoveAgentPageScript(controller, keepNotes: true)
+            } else if let key = self.relaySavedAgentPageKey {
+                self.relayInstallAgentPageScript()
+                self.relaySendAgentPageSwitch(key: key, refusing: true)
+            }
+        }
+    }
+
+    private func relayRemoveAgentPageScript(_ controller: WKUserContentController, keepNotes: Bool) {
+        let kept = controller.userScripts.filter { !$0.source.hasPrefix(relayAgentPageMarker) }
+        controller.removeAllUserScripts()
+        kept.forEach { controller.addUserScript($0) }
+        if !keepNotes {
+            controller.removeScriptMessageHandler(forName: "relayAgentPage")
+            BrowserWebContent.relayControllersWithNotes.remove(controller)
+        }
+    }
+
+    /// Stop leaves the page to the person (it stays shown as their browser): the current documents stop refusing, and
+    /// the ones it loads from now on are ordinary pages.
+    func relayReleaseAgentPage() {
+        let controller = self.webView.configuration.userContentController
+        if let key = self.relayAgentPageKey(controller) ?? self.relaySavedAgentPageKey {
+            self.relaySendAgentPageSwitch(key: key, refusing: false)
+        }
+        self.relaySavedAgentPageKey = nil
+        self.relayPersonHasPageWithoutRestore()
+        if controller.userScripts.contains(where: { $0.source.hasPrefix(relayAgentPageMarker) }) {
+            self.relayRemoveAgentPageScript(controller, keepNotes: false)
+        } else if BrowserWebContent.relayControllersWithNotes.contains(controller) {
+            controller.removeScriptMessageHandler(forName: "relayAgentPage")
+            BrowserWebContent.relayControllersWithNotes.remove(controller)
+        }
+    }
+
+    /// Clears the person-has-page state without bringing the script back (the page is the person's for good).
+    private func relayPersonHasPageWithoutRestore() {
+        self.relaySavedAgentPageKey = nil
+        if self.relayPersonHasPage {
+            self.relayPersonHasPage = false
+        }
+    }
+
+    /// What the page raised while headless, for the agent's next result.
+    private var relayDialogs: [String] = []
+    /// The HTTP sign-in dialog, built and waiting for the person to watch.
+    private var relayDeferredPresentation: (() -> Void)?
+    /// Relay: a page opened by this page (`window.open`, `target=_blank`) while headless: the app puts its screen on
+    /// the stage over this one and returns its web view (nil: the popup is not opened).
+    var relayOpenOffscreen: ((String, WKWebViewConfiguration) -> WKWebView?)?
+
+    func relayNote(_ line: String, once: Bool = false) {
+        if once, self.relayDialogs.contains(line) {
+            return
+        }
+        self.relayDialogs.append(String(line.prefix(300)))
+        if self.relayDialogs.count > 20 {
+            self.relayDialogs.removeFirst(self.relayDialogs.count - 20)
+        }
+    }
+
+    /// The agent's page closes: loading and media stop now; the page itself ends when the web view is released (the
+    /// app keeps no other reference). Not a navigation to about:blank: measured on a popup's web view, that
+    /// navigation never finished, and WebKit kept the web view, and with it the page, alive while it waited.
+    func relayTearDown() {
+        self.relayDeferredPresentation = nil
+        self.webView.stopLoading()
+        if #available(iOS 15.0, *) {
+            self.webView.setAllMediaPlaybackSuspended(true, completionHandler: nil)
+        }
+    }
+
+    /// The lines noted since the last call (the agent's result carries them once).
+    func relayTakeDialogs() -> [String] {
+        let lines = self.relayDialogs
+        self.relayDialogs.removeAll()
+        return lines
+    }
 
     private let isLoaded = ValuePromise<Bool>(false)
     private var instantPageDisposable = MetaDisposable()
@@ -1353,6 +1730,10 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
     }
     
     private func handleBlobRequest(_ message: WKScriptMessage) {
+        if self.relayHeadless {
+            self.relayNote("the page tried to save a file (refused offscreen)")
+            return
+        }
         guard let jsonString = message.body as? String, let jsonData = jsonString.data(using: .utf8) else {
             return
         }
@@ -1406,9 +1787,19 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
         if navigationAction.targetFrame == nil {
             if let url = navigationAction.request.url?.absoluteString {
                 if isTelegramMeLink(url) || isTelegraPhLink(url) || url.hasPrefix("tg://") {
+                    if self.relayHeadless {
+                        self.relayNote("a link to \(url.prefix(120)) was not opened (it leaves the browser)")
+                        return nil
+                    }
                     self.minimize()
                     self.openAppUrl(url)
                 } else {
+                    if self.relayHeadless {
+                        // On the stage over this page, with WebKit's configuration and the opener kept.
+                        let popup = self.relayOpenOffscreen?(url, configuration)
+                        self.relayNote(popup == nil ? "a new window for \(url.prefix(120)) was not opened" : "the page opened a new window (\(url.prefix(120))); your commands now act on it until it closes")
+                        return popup
+                    }
                     return self.open(url: url, configuration: configuration, new: true)
                 }
             }
@@ -1424,10 +1815,68 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
     
     @available(iOS 15.0, *)
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        if self.relayHeadless {
+            self.relayNote("the page asked for the camera or microphone (refused while offscreen)")
+            decisionHandler(.deny)
+            return
+        }
         decisionHandler(.prompt)
+    }
+
+    /// Relay: geolocation while offscreen is refused here on iOS 27+ (the public delegate); below, by the agent page
+    /// script (`relayAgentPageScriptSource`).
+    @available(iOS 27.0, *)
+    func webView(_ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        if self.relayHeadless {
+            self.relayNote("the page asked for the location (refused while offscreen)")
+            decisionHandler(.deny)
+            return
+        }
+        decisionHandler(.prompt)
+    }
+
+    /// Relay: a page whose web content process ended (memory pressure, a crash) is blank until it loads again.
+    /// Implementing this turns off WebKit's own reload, so every page is reloaded here as WebKit did, and as WebKit at
+    /// most twice in two minutes (a page that keeps crashing stays blank); an agent's page tells the agent
+    /// (`page_crashed`).
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        let now = Date()
+        self.relayCrashReloads.removeAll { now.timeIntervalSince($0) > 120.0 }
+        if self.relayCrashReloads.count < 2 {
+            self.relayCrashReloads.append(now)
+            self.relayNote("[page_crashed] the page's web content process ended (memory or a crash); it was reloaded")
+            webView.reload()
+        } else {
+            self.relayNote("[page_crashed] the page's web content process ended again (\(self.relayCrashReloads.count + 1) times in two minutes); it was left blank")
+        }
+    }
+    private var relayCrashReloads: [Date] = []
+
+    /// Relay: the file picker of an agent's page on the stage (a click on `<input type=file>`, a script's `click()`)
+    /// would show over the person's screen: refused, and the agent is told to hand the page over. Only while headless:
+    /// `responds(to:)` hides this method otherwise, so a page the person uses keeps WebKit's own picker. Below iOS 18.4
+    /// there is no public way to refuse it (docs/relay-agent-offscreen.md, "Unverified").
+    @available(iOS 18.4, *)
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        self.relayNote("[file_input_blocked] the page opened a file picker (not shown: nobody watches this page)")
+        completionHandler(nil)
+    }
+
+    private static let relayOpenPanelSelector = NSSelectorFromString("webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:")
+
+    override func responds(to aSelector: Selector!) -> Bool {
+        if aSelector == BrowserWebContent.relayOpenPanelSelector {
+            return self.relayHeadless && super.responds(to: aSelector)
+        }
+        return super.responds(to: aSelector)
     }
     
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        if self.relayHeadless {
+            self.relayNote("alert: \(message) (answered OK)")
+            completionHandler()
+            return
+        }
         let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
         var completed = false
         
@@ -1456,6 +1905,11 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
     }
 
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        if self.relayHeadless {
+            self.relayNote("confirm: \(message) (answered Cancel; hand the page over if the person must decide)")
+            completionHandler(false)
+            return
+        }
         let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
         var completed = false
         
@@ -1490,6 +1944,11 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
     }
 
     func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
+        if self.relayHeadless {
+            self.relayNote("prompt: \(prompt) (answered Cancel)")
+            completionHandler(nil)
+            return
+        }
         var completed = false
         let promptController = promptController(
             context: self.context,
@@ -1547,6 +2006,11 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
     }
     
     private func presentDownloadConfirmation(fileName: String, proceed: @escaping (Bool) -> Void) {
+        if self.relayHeadless {
+            self.relayNote("a download of \(fileName) was refused (offscreen)")
+            proceed(false)
+            return
+        }
         let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
         var completed = false
         let alertController = AlertScreen(

@@ -34,8 +34,16 @@ public final class RelayAgentBrowserCoordinator {
     /// or window, as when it held the application context itself before it left TelegramUI.
     public static func install(owner: AnyObject, context: AccountContext, rootController: NavigationController, rootTabController: @escaping () -> TabBarController?, mainWindow: Window1) {
         let accountId = context.account.id
+        // One account is on screen at a time: the others' agent pages, chips and questions go (docs/relay-agent-
+        // offscreen.md, "Several accounts").
+        for (id, other) in self.coordinators where id != accountId {
+            other.session.suspendOffscreen(reason: "another account is active")
+        }
         if let existing = self.coordinators[accountId] {
             existing.attach(owner: owner, context: context, rootController: rootController, rootTabController: rootTabController, mainWindow: mainWindow)
+            existing.session.resumeOffscreen()
+            // The process-wide hooks (the keep-awake's idle-timer extension) follow the account on screen.
+            existing.installOffscreen()
             return
         }
         let coordinator = RelayAgentBrowserCoordinator(accountId: accountId)
@@ -58,6 +66,16 @@ public final class RelayAgentBrowserCoordinator {
     /// The plugin's `widgets_enabled` (the widgets' kill switch), read at launch and on every WebSocket hello.
     var widgetConfigDisposable: Disposable?
     var widgetConfigObserver: NSObjectProtocol?
+    /// Offscreen (docs/relay-agent-offscreen.md, `RelayAgentOffscreen.swift`): the agent's browsers on the stage
+    /// (kept here while they are there), the one the person watches (the navigation keeps it), the chip's overlay.
+    var stagedScreens: [BrowserScreen] = []
+    weak var watchedScreen: BrowserScreen?
+    /// Watched pages on their way back to the stage (the navigation's removal animates): kept, and alive for the
+    /// session.
+    var transitScreens: [BrowserScreen] = []
+    var presenceController: RelayAgentPresenceController?
+    /// The notifications the agent posted (DEBUG state).
+    var postedNotifications: [String] = []
 
     private init(accountId: AccountRecordId) {
         self.accountId = accountId
@@ -75,7 +93,8 @@ public final class RelayAgentBrowserCoordinator {
     }
 
     private func start() {
-        self.session.start(screens: self, presentation: self, permissions: self)
+        self.session.start(screens: self, presentation: self, permissions: self, offscreen: self, presence: self)
+        self.installOffscreen()
         self.installBrowsingContext()
         self.installWidgetConfig()
         #if DEBUG
@@ -106,6 +125,14 @@ public final class RelayAgentBrowserCoordinator {
     /// The browser the person minimized last, if any.
     func minimizedBrowser() -> BrowserScreen? {
         return self.rootController?.minimizedContainer?.controllers.reversed().compactMap({ $0 as? BrowserScreen }).first
+    }
+
+    /// The person's own browser (open or minimized), never the agent's page.
+    func personBrowser() -> BrowserScreen? {
+        if let top = self.rootController?.viewControllers.reversed().compactMap({ $0 as? BrowserScreen }).first(where: { !self.session.isAgentPage($0) && $0 !== self.watchedScreen }) {
+            return top
+        }
+        return self.minimizedBrowser()
     }
 
     /// The browser the person sees or minimized (the newest), for snapshots and `page_text`.
@@ -167,7 +194,8 @@ public final class RelayAgentBrowserCoordinator {
             }
             // A bot's command acting on this browser drives it; otherwise the person does (also during a hand-over:
             // the trail they browse is theirs).
-            let botDriving = self.session.isBotDriving(screen)
+            // The agent's own page is the bot's between its commands too (nobody watches it).
+            let botDriving = self.session.isBotDriving(screen) || (self.session.isAgentPage(screen) && self.watchedScreen !== screen)
             self.browsing.recordVisit(url: page.url, title: page.title, kind: page.kind, driver: botDriving ? "bot" : "person", bot: botDriving ? self.session.activeBotName : nil, screen: screen)
             self.browsing.setLiveState(screen.isMinimized ? "minimized" : "foreground", screen: screen)
         case .minimized:
@@ -180,6 +208,7 @@ public final class RelayAgentBrowserCoordinator {
             self.browsing.setLiveState("foreground", screen: screen)
             self.session.personMaximized(screen)
         case .disappearing:
+            self.agentScreenDisappearing(screen)
             if !screen.isMinimized {
                 self.takeSnapshot(of: screen, reason: "close")
             }
@@ -198,6 +227,7 @@ public final class RelayAgentBrowserCoordinator {
                 }
             }
         case .closing:
+            self.agentScreenClosing(screen)
             self.takeSnapshot(of: screen, reason: "close")
             Queue.mainQueue().after(0.7) { [weak self, weak screen] in
                 MainActor.assumeIsolated {
@@ -498,6 +528,7 @@ extension BrowserScreen: @retroactive AgentPageHost {
     }
 
     public func agentPageClose() {
+        // An agent's page on the stage has no navigation to leave: its `.closing` takes it off the stage.
         self.dismiss()
     }
 }

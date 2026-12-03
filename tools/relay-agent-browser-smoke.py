@@ -242,6 +242,8 @@ def main():
     ap.add_argument("--person-session-file", default=os.environ.get("RELAY_PERSON_SESSION_FILE"), help="--tg-widgets: a file with the person's session token (a person's own post); default $RELAY_PERSON_SESSION_FILE")
     ap.add_argument("--agent", action="store_true", help="relay.agent from a bot app: tools, call (MCP, built-ins), ask, into, cache, offline, tell, outbox, presence wake")
     ap.add_argument("--profile-home", default="~/.hermes/profiles/relaybrowser", help="--agent: the bot's Hermes profile (its config is switched for the offline case, then restored)")
+    ap.add_argument("--offscreen", action="store_true", help="the agent's page offscreen: cards, chip, watch, hand-over attention, keep-awake, background (needs --udid, --axe)")
+    ap.add_argument("--other-chat", default="dm:dave", help="--offscreen: the chat carol uses meanwhile (debug remote `chat query=`; not the bot's DM, where a post starts a turn of its model)")
     ap.add_argument("--one", help="send one command (action) and print its result as JSON (with --args, --id)")
     ap.add_argument("--args", default="{}", help="--one: the args as JSON")
     ap.add_argument("--id", help="--one: the command id")
@@ -295,6 +297,10 @@ def main():
         return widgets_cases(a, base, token, step, log)
     if a.tg_widgets:
         return tg_widgets_cases(a, base, token, step, log)
+    if a.offscreen:
+        if not (a.udid and a.axe):
+            ap.error("--offscreen needs --udid and --axe")
+        return offscreen_cases(a, base, token, step, log)
     r = step("open", {"url": a.page}, timeout=120)
     if not r.get("ok"):
         sys.exit(1)
@@ -990,6 +996,720 @@ def tg_widgets_cases(a, base, token, step, log):
     report(a, log, checks, "tg-widgets")
 
 
+
+def offscreen_cases(a, base, token, step, log):
+    """--offscreen (docs/relay-agent-offscreen.md): the agent's page runs offscreen while the person keeps using Relay.
+    Real AXe touches and screenshots; the debug remote reads the state and sets the test-only knobs (reset at the end).
+      1. the permission card over the chat: the person types in the composer while it is up, then taps Allow (AXe)
+      2. while the bot types and clicks, the person scrolls the chat and sends a message; the chat stays on top;
+         with her composer focused and the keyboard up, the bot clicks and types in a page input: her keys stay in
+         her composer
+      3. screenshot and snapshot offscreen: full size (the picture has the stage viewport's aspect) and right
+      4. the chip's tap shows the same page (no reload: window.__relayLoadId kept, rAF at full rate staged and
+         watched); the person's swipe-down sends it back and the bot goes on (wait, click)
+      5. the code card (Review → the code sheet → Run Once), when the server allows 127.0.0.1:8893 for eval
+      6. hand-over with message and index while in the chat: attention (glow, haptic), the notification when Relay is
+         in the background, the request card on the page, Done gives the page back
+      7. keep-awake: held during a run, released after the gap, on Stop, on Don't Allow, after a relaunch
+      8. backgrounded mid-command (the simulator's stand-in for a lock): the queue stays consistent
+      9. close: the chip goes"""
+    out = a.shots or a.out
+    os.makedirs(out, exist_ok=True)
+    tools = os.path.dirname(os.path.abspath(__file__))
+    checks, shots = [], []
+
+    def check(name, ok, detail=""):
+        checks.append({"check": name, "ok": bool(ok), "detail": detail})
+        print(("PASS " if ok else "FAIL ") + name + (f" — {detail}" if detail else ""))
+        return ok
+
+    def raw(*args):
+        r = subprocess.run([sys.executable, os.path.join(tools, "relay-remote.py"), a.udid] + list(args), capture_output=True, text=True)
+        try:
+            return json.loads(r.stdout)
+        except ValueError:
+            return {"ok": False, "error": (r.stderr or r.stdout).strip()[:200]}
+
+    def js(code):
+        return (raw("agent-browser", "do=js", "which=agent", "code=" + code).get("extra") or {}).get("js")
+
+    def axe(*args):
+        return subprocess.run([a.axe, *[str(x) for x in args], "--udid", a.udid], capture_output=True, text=True)
+
+    def shot(name, note=""):
+        path = os.path.join(out, name)
+        subprocess.run(["xcrun", "simctl", "io", a.udid, "screenshot", path], capture_output=True)
+        shots.append({"file": name, "note": note})
+        print("  screenshot:", path)
+
+    def tap_composer():
+        # The chat's composer: "Message" in a chat with a person, "Start …" in a new chat with a bot.
+        for label in ("Message", "Start "):
+            if subprocess.run([sys.executable, os.path.join(tools, "relay-axe.py"), a.udid, "tap", label] + (["--exact"] if label == "Message" else []),
+                              capture_output=True).returncode == 0:
+                return True
+        # The composer's text view has no label of its own: its place above the home indicator (as the campaign).
+        axe("tap", "-x", 200, "-y", 826)
+        time.sleep(0.5)
+        return True
+
+    def on_screen(text):
+        # Any element's whole label or value (a composer's text is its value), case-insensitive (the composer
+        # capitalizes the first word).
+        out = subprocess.run([a.axe, "describe-ui", "--udid", a.udid], capture_output=True, text=True).stdout
+        found = []
+
+        def walk(n):
+            for key in ("AXLabel", "AXValue"):
+                if text.lower() in str(n.get(key) or "").lower():
+                    found.append(n)
+            for c in n.get("children", []):
+                walk(c)
+        for n in json.loads(out or "[]"):
+            walk(n)
+        return bool(found)
+
+    def send_composer():
+        if subprocess.run([sys.executable, os.path.join(tools, "relay-axe.py"), a.udid, "tap", "Send", "--exact"], capture_output=True).returncode != 0:
+            axe("tap", "-x", 353, "-y", 826)
+        time.sleep(1.0)
+
+    def wait_state(pred, timeout=15.0):
+        end = time.time() + timeout
+        s = {}
+        while time.time() < end:
+            s = remote(a.udid, "state")
+            if pred(s):
+                return s
+            time.sleep(0.5)
+        return s
+
+    def find(observation, needle):
+        for line in (observation or "").splitlines():
+            line = line.lstrip("*")
+            if line.startswith("[") and needle.lower() in line.lower():
+                return int(line[1:line.index("]")])
+        return None
+
+    def posts_since(since):
+        _, posts = http(base, token, "GET", f"/api/v4/channels/{a.channel}/posts?since={since}")
+        return [p for p in (posts.get("posts") or {}).values() if p.get("user_id") == a.user]
+
+    raw("agent-browser", "do=frames", "on=1")
+    raw("agent-browser", "do=offscreen", "on=1")
+    step("close", {})
+    raw("agent-browser", "do=forget")
+    # carol is in another chat (not the bot's DM: a post there would start a turn of the bot's model).
+    raw("chat", "query=" + a.other_chat)
+    # After a fresh launch the chat list's navigation takes a moment.
+    wait_state(lambda s: s.get("top") == "ChatControllerImpl", 15)
+    time.sleep(1.0)
+
+    # 1. The permission card over the chat; the composer keeps working while it is up.
+    opening = background(lambda: step("open", {"url": a.page}, timeout=120))
+    s = wait_state(lambda s: s.get("consentVisible"), 20)
+    check("1. the permission card shows while the chat stays on top", s.get("consentVisible") and s.get("top") == "ChatControllerImpl"
+          and s.get("browsersOnStack", 0) == 0, s.get("consentPrompt", "")[:120])
+    tap_composer()
+    time.sleep(0.8)
+    axe("type", "typing while the agent asks")
+    shot("01-consent-card-over-chat.png", "the permission card over carol's DM while she types in the composer")
+    check("   the composer took the typing under the card", on_screen("typing while the agent asks"))
+    axe("tap", "--id", "relay-agent-card-allow")
+    r = opening.join(120)
+    check("   Allow (a real tap): open answers, offscreen", r.get("ok"), r.get("outcome", ""))
+    s = remote(a.udid, "state")
+    check("   no browser presented: the chat is on top, the page is on the stage, the chip shows",
+          s.get("top") == "ChatControllerImpl" and s.get("browsersOnStack", 0) == 0 and s.get("stage") == "offscreen" and s.get("chipVisible"),
+          f"top {s.get('top')} stage {s.get('stage')} chip {s.get('chipVisible')} stageUnderRoot {s.get('stageUnderRoot')}")
+    check("   the stage is in the window, under the root", s.get("stageInWindow") and s.get("stageUnderRoot"))
+    check("   keep-awake held during the run", (s.get("keepAwake") or {}).get("held") and s.get("idleTimerDisabled"))
+    shot("02-chip-over-chat.png", "the chip over the DM after open")
+    # Sent (to dave), so the composer is empty for the next part.
+    send_composer()
+
+    # 2. The bot types and clicks while the person scrolls the chat and sends a message.
+    q = find(r.get("observation"), "search products")
+    since = int(time.time() * 1000)
+
+    def agent_work():
+        r1 = step("type", {"index": q, "text": "mug", "submit": True})
+        add = find(r1.get("observation"), "add to cart")
+        r2 = step("click", {"index": add}) if add is not None else {"ok": False}
+        return r1, r2
+    working = background(agent_work)
+    axe("swipe", "--start-x", 200, "--start-y", 300, "--end-x", 200, "--end-y", 600, "--duration", 0.3)
+    axe("swipe", "--start-x", 200, "--start-y", 600, "--end-x", 200, "--end-y", 300, "--duration", 0.3)
+    tap_composer()
+    time.sleep(0.6)
+    axe("type", "sent while the agent works")
+    time.sleep(0.4)
+    send_composer()
+    r1, r2 = working.join(120)
+    time.sleep(2.0)
+    mine = ["sent while the agent works"] if on_screen("sent while the agent works") else []
+    s = remote(a.udid, "state")
+    check("2. the bot typed and clicked offscreen", r1.get("ok") and r2.get("ok"), f"{r1.get('outcome')} / {r2.get('outcome')}")
+    check("   carol's message went out meanwhile", "sent while the agent works" in mine, str(mine)[:120])
+    check("   the chat stayed on top", s.get("top") == "ChatControllerImpl" and s.get("stage") == "offscreen")
+    shot("03-chat-while-agent-works.png", "carol's message sent while the bot typed and clicked offscreen")
+
+    # 2b. The agent's real actions on a page input while carol's composer has the focus and the keyboard: the page must
+    # not take the first responder (Android's focusable offscreen WebView did, and her keys went into the hidden page).
+    tap_composer()
+    time.sleep(0.8)
+    axe("type", "before ")
+    snap = step("snapshot", {})
+    email = find(snap.get("observation"), "email")
+    r1 = step("click", {"index": email}) if email is not None else {"ok": False}
+    r2 = step("type", {"index": email, "text": "agent@example.com"}) if email is not None else {"ok": False}
+    time.sleep(0.5)
+    axe("type", "after")
+    time.sleep(0.8)
+    composer = "before after" if on_screen("before after") else ""
+    s = remote(a.udid, "state")
+    print("  focus guard:", s.get("focusRestored"), [e for e in s.get("events", []) if e.startswith("focus:")][-2:])
+    page_value = js("const e = [...document.querySelectorAll('input')].find(i => /email/i.test(i.placeholder || i.name || i.type)); return e ? e.value : ''") or ""
+    shot("03b-composer-kept-while-agent-types.png", "carol's composer keeps the focus and her typing while the agent clicks and types in a page input")
+    check("2b. the agent clicks and types in a page input offscreen", r1.get("ok") and r2.get("ok"), f"{r1.get('outcome')} / {r2.get('outcome')}")
+    check("   carol's keys stay in her composer (the page never took the first responder)", "before after" in composer and "after" not in page_value
+          and "before" not in page_value, f"page input value {page_value!r}")
+    check("   the page input has only the agent's text", page_value == "agent@example.com", repr(page_value))
+    send_composer()
+
+    # 3. Screenshot and snapshot offscreen: full size and right.
+    r = step("screenshot", {})
+    path = r.get("image_saved")
+    size = subprocess.run(["sips", "-g", "pixelWidth", "-g", "pixelHeight", path or "/dev/null"], capture_output=True, text=True).stdout.split()
+    vp = js("return JSON.stringify([innerWidth, innerHeight, visualViewport.width, visualViewport.height, document.visibilityState])") or "[]"
+    try:
+        vp = json.loads(vp)
+        w, h = int(size[-3]), int(size[-1])
+        aspect_ok = abs((w / h) - (vp[0] / vp[1])) < 0.03
+    except Exception:
+        aspect_ok, w, h = False, 0, 0
+    check("3. screenshot offscreen: the whole viewport, visible to WebKit", r.get("ok") and aspect_ok and vp and vp[4] == "visible",
+          f"{w}x{h} px for a {vp} viewport")
+    r = step("snapshot", {"full": True})
+    check("   snapshot offscreen is the page, with the bot's click in it", "Test Shop" in (r.get("observation") or "") and "Cart: empty" not in (r.get("observation") or ""),
+          visible_text(r.get("observation"))[:120])
+
+    # 4. Watch (a real tap on the chip): the same page; the person's swipe-down sends it back.
+    js("window.__relayLoadId = window.__relayLoadId || String(Math.random()); return window.__relayLoadId")
+    load_id = js("return window.__relayLoadId")
+    raf_code = "return await new Promise(r => { let n = 0; const t0 = performance.now(); (function f() { n++; if (performance.now() - t0 < 1000) requestAnimationFrame(f); else r(String(n)); })(); })"
+    raf_staged = js(raf_code)
+    axe("tap", "--id", "relay-agent-chip")
+    s = wait_state(lambda s: s.get("stage") == "watched" and s.get("top") == "BrowserScreen", 10)
+    time.sleep(1.0)
+    raf_watched = js(raf_code)
+    check("4. the chip's tap shows the page", s.get("stage") == "watched" and s.get("top") == "BrowserScreen", f"top {s.get('top')}")
+    check("   the same page: no reload", load_id and js("return window.__relayLoadId") == load_id, f"loadId {load_id}")
+    check("   rAF at full rate staged and watched", int(raf_staged or 0) > 45 and int(raf_watched or 0) > 45, f"staged {raf_staged}/s, watched {raf_watched}/s")
+    shot("04-watching.png", "the watched page with the bar (⌄ to hide)")
+    swipes = 0
+    # A page scrolled down shows the browser's header collapsed, and a swipe on it scrolls the page: the person
+    # scrolls back to the top first (the header expands), then swipes the sheet down from the header.
+    for _ in range(2):
+        axe("swipe", "--start-x", 200, "--start-y", 300, "--end-x", 200, "--end-y", 800, "--duration", 0.3)
+        time.sleep(0.8)
+    for start_x, start_y in ((110, 104), (200, 70)):
+        # The person's swipe down on the browser sheet, from its header beside the address (a swipe on a page
+        # scrolled down only scrolls the page back up); once more elsewhere if the first did not take.
+        swipes += 1
+        axe("swipe", "--start-x", start_x, "--start-y", start_y, "--end-x", start_x, "--end-y", 780, "--duration", 0.4)
+        s = wait_state(lambda s: s.get("stage") == "offscreen" and s.get("top") == "ChatControllerImpl", 6)
+        if s.get("stage") == "offscreen":
+            break
+    check("   the person's swipe-down sends it back offscreen (not to the minimized bar)",
+          s.get("stage") == "offscreen" and s.get("browsersMinimized", 0) == 0 and s.get("chipVisible"), f"stage {s.get('stage')} minimized {s.get('browsersMinimized')} swipes {swipes}")
+    if s.get("stage") != "offscreen":
+        # The bar's ⌄ does the same (and gets the run on).
+        axe("tap", "--id", "relay-agent-browser-minimize")
+        s = wait_state(lambda s: s.get("stage") == "offscreen", 6)
+        check("   the bar's ⌄ sends it back offscreen", s.get("stage") == "offscreen")
+    raf_back = js(raf_code)
+    r = step("wait", {"seconds": 2})
+    r2 = step("snapshot", {})
+    check("   the bot goes on offscreen, same page", r.get("ok") and r2.get("ok") and js("return window.__relayLoadId") == load_id,
+          f"rAF back on the stage {raf_back}/s")
+    shot("05-back-offscreen.png", "after the swipe-down: the chat, the chip")
+
+    # 5. The code card.
+    r = background(lambda: step("eval", {"code": "return document.title", "purpose": "read the page title"}, timeout=90))
+    s = wait_state(lambda s: s.get("evalPromptVisible") or not s.get("running"), 20)
+    if s.get("evalPromptVisible"):
+        shot("06-code-card.png", "the code card over the chat")
+        check("5. the code card shows over the chat (no sheet until Review)", s.get("top") == "ChatControllerImpl", s.get("evalPrompt", "")[:120])
+        axe("tap", "--id", "relay-agent-card-eval-review")
+        time.sleep(1.5)
+        shot("07-code-sheet-after-review.png", "the code sheet after the person tapped Review")
+        axe("tap", "--id", "relay-agent-eval-once")
+        res = r.join(60) or {}
+        check("   Review → Run Once runs it", res.get("ok") and res.get("approval") == "once", str(res.get("value"))[:60])
+    else:
+        res = r.join(60) or {}
+        check("5. (skipped: the server does not allow eval on 127.0.0.1:8893)", True, res.get("error") or "")
+
+    # 6. Hand-over while the person is in the chat.
+    r = step("snapshot", {})
+    email = find(r.get("observation"), "email")
+    r = step("hand_over", {"reason": "sign-in", "message": "Please sign in to the Test Shop with your email. I'll continue once you're in.", "index": email})
+    s = wait_state(lambda s: s.get("attention"), 5)
+    check("6. hand-over: the chip asks for attention over the chat", s.get("attention") and "Needs you" in (s.get("presence") or "")
+          and s.get("top") == "ChatControllerImpl", (s.get("presence") or "")[:140])
+    check("   one haptic", sum("haptic" in e for e in s.get("events", [])) >= 1)
+    check("   keep-awake released while the person is asked", not (s.get("keepAwake") or {}).get("held"))
+    shot("08-attention-over-chat.png", "the attention state: the chip's ring and the edge glow over the DM")
+    subprocess.run(["xcrun", "simctl", "launch", a.udid, "com.apple.Preferences"], capture_output=True)
+    time.sleep(3.0)
+    subprocess.run(["xcrun", "simctl", "launch", a.udid, "org.relaychat.Relay"], capture_output=True)
+    time.sleep(3.0)
+    s = remote(a.udid, "state")
+    notes = raw("notifications").get("extra") or {}
+    posted = [n for n in s.get("notifications", []) if "needs you" in n]
+    check("   in the background: the notification with the bot's message", bool(posted), (posted or [""])[-1][:140])
+    print("  delivered notifications:", json.dumps(notes)[:300])
+    axe("tap", "--id", "relay-agent-chip")
+    s = wait_state(lambda s: s.get("requestCard"), 10)
+    check("   the chip's tap shows the page with the request card in the bot's words",
+          "Please sign in to the Test Shop" in (s.get("requestCard") or "") and s.get("stage") == "watched", s.get("requestCard", "")[:140])
+    time.sleep(1.0)
+    shot("09-request-card.png", "the request card on the page, the email field ringed")
+    axe("tap", "--id", "relay-agent-request-done")
+    time.sleep(1.5)
+    r = step("snapshot", {})
+    check("   Done gives the page back; the next result says so", r.get("ok") and "tapped Done" in (r.get("outcome") or ""))
+    axe("tap", "--id", "relay-agent-browser-minimize")
+    wait_state(lambda s: s.get("stage") == "offscreen", 8)
+
+    # 7. Keep-awake: the gap, Stop, Don't Allow, a relaunch.
+    raw("agent-browser", "do=keep-awake-gap", "s=4")
+    step("snapshot", {})
+    s1 = remote(a.udid, "state")
+    time.sleep(6.0)
+    s2 = remote(a.udid, "state")
+    check("7. keep-awake: held after a command, released after the gap", (s1.get("keepAwake") or {}).get("held") and not (s2.get("keepAwake") or {}).get("held")
+          and not s2.get("idleTimerDisabled"), json.dumps((s2.get("keepAwake") or {}).get("log", [])[-3:]))
+    raw("agent-browser", "do=keep-awake-gap", "s=180")
+    step("snapshot", {})
+    raw("agent-browser", "do=stop")
+    s = remote(a.udid, "state")
+    check("   released on Stop (and the staged page closed)", not (s.get("keepAwake") or {}).get("held") and not s.get("idleTimerDisabled")
+          and s.get("stage") == "none")
+    denied = background(lambda: step("open", {"url": a.page}, timeout=60))
+    wait_state(lambda s: s.get("consentVisible"), 15)
+    axe("tap", "--id", "relay-agent-card-deny")
+    res = denied.join(60)
+    s = remote(a.udid, "state")
+    check("   Don't Allow (a real tap) answers denied and holds nothing", res.get("error") == "denied" and not (s.get("keepAwake") or {}).get("held"))
+    opened = background(lambda: step("open", {"url": a.page}, timeout=60))
+    wait_state(lambda s: s.get("consentVisible"), 15)
+    axe("tap", "--id", "relay-agent-card-allow")
+    opened.join(60)
+    running = background(lambda: step("wait", {"seconds": 10}, timeout=60))
+    time.sleep(2.0)
+    held_before = (remote(a.udid, "state").get("keepAwake") or {}).get("held")
+    subprocess.run(["xcrun", "simctl", "terminate", a.udid, "org.relaychat.Relay"], capture_output=True)
+    time.sleep(1.0)
+    subprocess.run(["xcrun", "simctl", "launch", a.udid, "org.relaychat.Relay"], capture_output=True)
+    res = running.join(60)
+    time.sleep(4.0)
+    raw("agent-browser", "do=frames", "on=1")
+    s = remote(a.udid, "state")
+    check("   a relaunch mid-command: answered app_restarted, nothing held after", held_before and res.get("error") == "app_restarted"
+          and not (s.get("keepAwake") or {}).get("held") and not s.get("idleTimerDisabled"), f"{res.get('error')} {res.get('phase')}")
+
+    # 8. Backgrounded mid-command: the result arrives once Relay is back, nothing left over.
+    raw("chat", "query=" + a.other_chat)
+    opened = background(lambda: step("open", {"url": a.page}, timeout=60))
+    wait_state(lambda s: s.get("consentVisible"), 15)
+    axe("tap", "--id", "relay-agent-card-allow")
+    opened.join(60)
+    running = background(lambda: step("wait", {"seconds": 6}, timeout=90))
+    time.sleep(1.5)
+    subprocess.run(["xcrun", "simctl", "launch", a.udid, "com.apple.Preferences"], capture_output=True)
+    time.sleep(10.0)
+    sent_in_background = step("snapshot", {}, timeout=30)
+    subprocess.run(["xcrun", "simctl", "launch", a.udid, "org.relaychat.Relay"], capture_output=True)
+    res = running.join(90)
+    time.sleep(2.0)
+    s = remote(a.udid, "state")
+    check("8. backgrounded mid-command: the result arrives", res.get("ok"), res.get("outcome", ""))
+    check("   a command sent in the background is not claimed (client_unavailable)", sent_in_background.get("error") == "client_unavailable",
+          str(sent_in_background.get("error")))
+    check("   nothing left queued or pending", s.get("queued") == 0 and not s.get("pending"), f"queued {s.get('queued')} pending {s.get('pending')}")
+    print("  keep-awake log:", (s.get("keepAwake") or {}).get("log"))
+
+    # 10–17: the independent review's probes (2026-12-03), each as a check. The probe page is served here with a
+    # beacon (/tick) that says whether a page still runs after it was closed.
+    probe_review(a, step, raw, js, axe, shot, check, wait_state, find, tap_composer, on_screen, send_composer)
+
+    # 9. close: the chip goes.
+    step("close", {})
+    s = remote(a.udid, "state")
+    check("9. close: no agent page, no chip, nothing held", s.get("stage") == "none" and not s.get("chipVisible") and not s.get("idleTimerDisabled"))
+    shot("10-after-close.png", "after close: the DM, no chip")
+
+    passed = sum(1 for c in checks if c["ok"])
+    print(f"\n{passed}/{len(checks)} checks passed")
+    json.dump({"mode": "offscreen", "checks": checks, "shots": shots, "log": log}, open(os.path.join(out, "index.json"), "w"), indent=1, ensure_ascii=False)
+    print("index:", os.path.join(out, "index.json"))
+    if passed != len(checks):
+        sys.exit(1)
+
+
+class ProbeServer:
+    """tools/relay-agent-browser-testpage on 127.0.0.1:8919, counting /tick?id=<page> beacons (offscreen-probe.html)."""
+
+    def __init__(self, port=8919):
+        import http.server
+        import functools
+        ticks = self.ticks = {}
+        beacons = self.beacons = []
+        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "relay-agent-browser-testpage")
+
+        class Handler(http.server.SimpleHTTPRequestHandler):
+            def do_GET(self):
+                if self.path.startswith("/tick"):
+                    from urllib.parse import urlparse, parse_qs
+                    q = parse_qs(urlparse(self.path).query)
+                    page = (q.get("id") or ["page"])[0]
+                    ticks[page] = ticks.get(page, 0) + 1
+                    beacons.append((time.time(), page, int((q.get("n") or ["0"])[0])))
+                    self.send_response(204)
+                    self.end_headers()
+                    return
+                super().do_GET()
+
+            def log_message(self, *args):
+                pass
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", port), functools.partial(Handler, directory=root))
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{port}/offscreen-probe.html"
+
+    def count(self, page):
+        return self.ticks.get(page, 0)
+
+    def after(self, since):
+        """The beacons that arrived after `since`: (seconds after it, page, the page's beacon number)."""
+        return [(round(t - since, 2), page, n) for t, page, n in self.beacons if t > since]
+
+    def stop(self):
+        self.server.shutdown()
+
+
+def probe_review(a, step, raw, js, axe, shot, check, wait_state, find, tap_composer, on_screen, send_composer):
+    """The review's probes (docs/relay-agent-offscreen.md, "Review", second review): the file picker, geolocation and
+    Web Audio on a staged page; an opener and its popup after close and after Stop; a command during the unwatch;
+    Stop during a running command and the keep-awake; the person typing on the watched page; a dismissed keyboard
+    while the agent clicks; a crashed page."""
+    server = ProbeServer()
+    try:
+        _probe_review(a, step, raw, js, axe, shot, check, wait_state, find, tap_composer, on_screen, send_composer, server)
+    finally:
+        server.stop()
+
+
+def _probe_review(a, step, raw, js, axe, shot, check, wait_state, find, tap_composer, on_screen, send_composer, server):
+    def state():
+        return remote(a.udid, "state")
+
+    def allow_if_asked(timeout=8):
+        s = wait_state(lambda s: s.get("consentVisible") or not s.get("running"), timeout)
+        if s.get("consentVisible"):
+            axe("tap", "--id", "relay-agent-card-allow")
+
+    def open_probe():
+        opening = background(lambda: step("open", {"url": server.url}, timeout=90))
+        allow_if_asked()
+        return opening.join(90) or {}
+
+    picker_words = ("Photo Library", "Choose File", "Take Photo")
+
+    # 10. The file picker never shows over the chat.
+    r = open_probe()
+    check("10. the probe page opens offscreen", r.get("ok") and (state().get("stage") == "offscreen"), r.get("outcome", "")[:100])
+    upload = find(r.get("observation"), "file")
+    chooser = find(r.get("observation"), "choose file")
+    r1 = step("click", {"index": upload}) if upload is not None else {}
+    time.sleep(1.0)
+    shown1 = [w for w in picker_words if on_screen(w)]
+    shot("11-file-click.png", "the agent clicked <input type=file> offscreen: no picker over the chat")
+    r2 = step("click", {"index": chooser}) if chooser is not None else {}
+    time.sleep(1.0)
+    shown2 = [w for w in picker_words if on_screen(w)]
+    check("    a click on <input type=file>: no picker, file_input_blocked", r1.get("error") == "file_input_blocked" and not shown1,
+          f"{r1.get('error')} shown {shown1}")
+    check("    a script's f.click(): no picker, file_input_blocked", r2.get("error") == "file_input_blocked" and not shown2,
+          f"{r2.get('error')} shown {shown2}")
+    check("    the result suggests a hand-over", "hand_over" in (r1.get("outcome") or ""), (r1.get("outcome") or "")[:120])
+
+    # 11. Geolocation and Web Audio stay denied on the stage.
+    r = step("snapshot", {})
+    r = step("click", {"index": find(r.get("observation"), "where am i")})
+    time.sleep(1.5)
+    geo = js("return String(window.__geo)")
+    alert = on_screen("Would Like to Use") or on_screen("Allow Once")
+    check("11. geolocation on a staged page: denied, no system prompt", geo == "error 1" and not alert, f"geo {geo} prompt {alert}")
+    r = step("snapshot", {})
+    step("click", {"index": find(r.get("observation"), "play sound")})
+    time.sleep(1.0)
+    audio = js("return window.__ctx ? window.__ctx.state : String(window.__ctxError)")
+    check("    Web Audio on a staged page stays suspended", audio == "suspended", f"AudioContext {audio}")
+
+    # 12. A popup and its opener: close and Stop close both, and neither runs after.
+    def popup_then(end):
+        r = open_probe()
+        before = server.count("popup")
+        step("click", {"index": find(r.get("observation"), "open a window")})
+        s = wait_state(lambda s: s.get("stagePages", 0) >= 2 or s.get("openers", 0) >= 1, 8)
+        opened = s.get("stagePages", 0) >= 2
+        closed_at = time.time()
+        end()
+        time.sleep(1.5)
+        s = state()
+        # Beacons sent just before the close may still arrive for a moment (measured: one or two in the first
+        # seconds, from pages already released or at about:blank); a page still running sends one every 0.5 s (1 s
+        # when throttled), so the window starts 4 s after the close.
+        time.sleep(3.0)
+        page_ticks, popup_ticks = server.count("page"), server.count("popup")
+        time.sleep(4.0)
+        still = (server.count("page") - page_ticks, server.count("popup") - popup_ticks)
+        print("  beacons after the close (s, page, n):", server.after(closed_at))
+        return opened and server.count("popup") > before, s, still
+
+    opened, s, still = popup_then(lambda: step("close", {}))
+    check("12. close with a popup over its opener: both closed, the stage empty, neither runs after",
+          opened and s.get("stagePages") == 0 and s.get("stagedScreens") == 0 and s.get("stage") == "none" and still == (0, 0)
+          and not s.get("closedWebViewsAlive"),
+          f"popup opened {opened}, stagePages {s.get('stagePages')} stagedScreens {s.get('stagedScreens')} ticks after {still}, closed web views alive {s.get('closedWebViewsAlive')}")
+    r = step("snapshot", {})
+    check("    a snapshot after close finds no page (no opener comes back)", r.get("error") == "no_browser", r.get("error") or r.get("url"))
+    opened, s, still = popup_then(lambda: raw("agent-browser", "do=stop"))
+    check("    Stop with a popup over its opener: both closed, neither runs after",
+          opened and s.get("stagePages") == 0 and s.get("stagedScreens") == 0 and still == (0, 0) and not s.get("closedWebViewsAlive"),
+          f"popup opened {opened}, stagePages {s.get('stagePages')} ticks after {still}, closed web views alive {s.get('closedWebViewsAlive')}")
+
+    # 13. A command during the unwatch keeps the page.
+    r = open_probe()
+    raw("agent-browser", "do=watch")
+    wait_state(lambda s: s.get("stage") == "watched", 8)
+    time.sleep(1.0)
+    raw("agent-browser", "do=unwatch")
+    time.sleep(0.25)
+    r = step("snapshot", {})
+    s = wait_state(lambda s: s.get("stage") == "offscreen", 5)
+    check("13. a snapshot 0.25 s into the unwatch acts on the page (no no_browser) and it lands on the stage",
+          r.get("ok") and "offscreen-probe" in (r.get("url") or "") and s.get("stage") == "offscreen" and s.get("transitScreens") == 0,
+          f"{r.get('error') or r.get('url')} stage {s.get('stage')}")
+
+    # 14. Stop during a running command: the phone may sleep at once, and the command does not report success.
+    running = background(lambda: step("wait", {"seconds": 8}, timeout=60))
+    held = wait_state(lambda s: (s.get("keepAwake") or {}).get("held"), 4)
+    raw("agent-browser", "do=stop")
+    s1 = state()
+    res = running.join(60) or {}
+    time.sleep(1.0)
+    s2 = state()
+    check("14. Stop mid-wait: keep-awake released at once and stays released; the wait answers stopped",
+          (held.get("keepAwake") or {}).get("held") and not (s1.get("keepAwake") or {}).get("held") and not (s2.get("keepAwake") or {}).get("held")
+          and not s2.get("idleTimerDisabled") and res.get("error") == "stopped",
+          f"held before {(held.get('keepAwake') or {}).get('held')}, after Stop {(s1.get('keepAwake') or {}).get('held')}, later {(s2.get('keepAwake') or {}).get('held')}, wait {res.get('error')}")
+
+    # 15. The person types on the watched page: the bot's typing is refused, never mixed into hers.
+    r = open_probe()
+    email = find(r.get("observation"), "email")
+    raw("agent-browser", "do=watch")
+    wait_state(lambda s: s.get("stage") == "watched", 8)
+    time.sleep(1.2)
+    # A real finger on the page's email field: its place in the page plus the web view's place on screen.
+    frame = state().get("agentWebViewFrame") or [0, 0, 0, 0]
+    rect = json.loads(js("const r = document.getElementById('email').getBoundingClientRect(); return JSON.stringify([r.left + r.width / 2, r.top + r.height / 2])") or "[0, 0]")
+    tap_at = (int(frame[0] + rect[0]), int(frame[1] + rect[1]))
+    axe("tap", "-x", tap_at[0], "-y", tap_at[1])
+    time.sleep(0.8)
+    axe("type", "carol")
+    r = step("type", {"index": email, "text": "bot@example.com"})
+    time.sleep(0.5)
+    axe("type", "@example.org")
+    time.sleep(0.5)
+    value = js("return document.getElementById('email').value")
+    shot("12-person-typing-watched.png", "carol types in the watched page's field; the bot's type was refused")
+    check("15. the person types on the watched page: the bot's type answers person_typing, her text is intact",
+          r.get("error") == "person_typing" and "bot@" not in (value or "") and (value or "").startswith("carol"),
+          f"{r.get('error')} value {value!r} (tapped at {tap_at})")
+    axe("tap", "--id", "relay-agent-browser-minimize")
+    wait_state(lambda s: s.get("stage") == "offscreen", 8)
+
+    # 16. A keyboard the person dismissed stays down while the agent clicks and types on the staged page.
+    tap_composer()
+    time.sleep(0.6)
+    axe("type", "Draft")
+    time.sleep(0.4)
+    # She dismisses the keyboard: a tap on the chat's background (Telegram's tap-to-dismiss), near the top right.
+    axe("tap", "-x", 300, "-y", 200)
+    time.sleep(1.0)
+    before = state()
+    r = step("snapshot", {})
+    email = find(r.get("observation"), "email")
+    r1 = step("click", {"index": email})
+    r2 = step("type", {"index": email, "text": "agent@example.com"})
+    time.sleep(1.0)
+    after = state()
+    shot("13-dismissed-keyboard-stays-down.png", "the person dismissed the keyboard; the agent clicked and typed offscreen")
+    check("16. a dismissed keyboard stays down while the agent clicks and types offscreen",
+          r1.get("ok") and r2.get("ok") and "Text" not in (before.get("firstResponder") or "") and not after.get("firstResponderInStage")
+          and after.get("firstResponder") == before.get("firstResponder"),
+          f"first responder before {before.get('firstResponder')!r}, after {after.get('firstResponder')!r}, in stage {after.get('firstResponderInStage')}")
+    focus = js("return JSON.stringify([document.activeElement && document.activeElement.id, document.getElementById('email').value])")
+    check("    the agent's page has the field focused and the text (focus is not blurred away)", '"email"' in (focus or "") and "agent@example.com" in (focus or ""), focus)
+    # The draft goes (to the other chat), so the composer is empty for what follows.
+    tap_composer()
+    time.sleep(0.4)
+    send_composer()
+
+    # 18. A hand-over on a field that does not navigate: carol types there and taps Done; the bot's next commands
+    # run (her typing does not lock the bot out).
+    r = step("snapshot", {})
+    email = find(r.get("observation"), "email")
+    step("hand_over", {"reason": "email", "message": "Please type your email, then tap Done.", "index": email})
+    raw("agent-browser", "do=watch")
+    wait_state(lambda s: s.get("stage") == "watched" and s.get("requestCard"), 8)
+    time.sleep(1.2)
+    frame = state().get("agentWebViewFrame") or [0, 0, 0, 0]
+    rect = json.loads(js("const r = document.getElementById('email').getBoundingClientRect(); return JSON.stringify([r.left + r.width / 2, r.top + r.height / 2])") or "[0, 0]")
+    axe("tap", "-x", int(frame[0] + rect[0]), "-y", int(frame[1] + rect[1]))
+    time.sleep(0.8)
+    axe("type", "carol@example.org")
+    time.sleep(0.3)
+    axe("tap", "--id", "relay-agent-request-done")
+    time.sleep(1.0)
+    r = step("snapshot", {})
+    email = find(r.get("observation"), "email")
+    r1 = step("click", {"index": email})
+    r2 = step("type", {"index": email, "text": "bot@example.com"})
+    value = js("return document.getElementById('email').value")
+    check("18. after a hand-over on a field that does not navigate, Done: the bot's click and type run",
+          r1.get("ok") and r2.get("ok") and value == "bot@example.com",
+          f"click {r1.get('error') or 'ok'}, type {r2.get('error') or 'ok'}, value {value!r}")
+    axe("tap", "--id", "relay-agent-browser-minimize")
+    wait_state(lambda s: s.get("stage") == "offscreen", 8)
+
+    # 19. What a staged page can reach: the share sheet, the clipboard, full screen, a passkey. Nothing shows over
+    # the chat, the clipboard is untouched, and the bot is told.
+    subprocess.run(["xcrun", "simctl", "pbcopy", a.udid], input=b"carol's clipboard", capture_output=True)
+    # The whole page: these buttons are below the first screen (a tap scrolls to its element).
+    r = step("snapshot", {"full": True})
+    lines, results = [], {}
+    for label, var in (("share this page", "__share"), ("copy a text", "__copy"), ("full screen", "__full"), ("sign in with a passkey", "__passkey")):
+        rc = step("click", {"index": find(r.get("observation"), label)})
+        lines += rc.get("dialogs") or []
+        time.sleep(1.0)
+        results[var] = js(f"return String(window.{var})")
+        r = step("snapshot", {"full": True})
+    shown = [w for w in ("AirDrop", "Save to Files", "Use Passkey", "Security Key") if on_screen(w)]
+    clipboard = subprocess.run(["xcrun", "simctl", "pbpaste", a.udid], capture_output=True, text=True).stdout
+    shot("14-bridges-refused.png", "the agent tapped Share, Copy, Full screen and Passkey on the staged page: nothing over the chat")
+    check("19. share, clipboard, full screen and passkey on a staged page: refused, nothing shown, the clipboard untouched",
+          all(v == "NotAllowedError" or (k == "__full" and v == "unsupported") for k, v in results.items()) and not shown
+          and clipboard == "carol's clipboard",
+          f"{results} shown {shown} clipboard {clipboard!r}")
+    told = sum(1 for l in lines if "refused" in l)
+    check("    the bot is told (dialogs)", told >= (3 if results.get("__full") == "unsupported" else 4), "; ".join(lines)[:240])
+
+    # 20. History under a popup: the opener's sign-in callback lands while the popup is in front; it is the bot's
+    # visit, not carol's.
+    callback = "cb%d" % int(time.time())
+    step("navigate", {"url": server.url + "?cb=" + callback})
+    r = step("snapshot", {"full": True})
+    step("click", {"index": find(r.get("observation"), "sign-in callback")})
+    time.sleep(4.0)
+    visits = ((raw("agent-browser", "do=context").get("extra") or {}).get("browsing") or {}).get("visits") or []
+    landed = [v for v in visits if "code=" + callback in v.get("url", "")]
+    check("20. an opener's callback under a popup is recorded as the bot's visit, never carol's",
+          bool(landed) and all(v.get("driver") == "bot" for v in landed), json.dumps(landed)[:240])
+    step("close", {})
+    open_probe()
+
+    # 21. While the person has the page (a hand-over), what the bot is refused is theirs: her own tap on Copy writes
+    # her clipboard. When the bot has the page back, the refusal is back. After Stop, the page she keeps is hers
+    # (the current document too).
+    def person_taps(element_id):
+        js(f"document.getElementById('{element_id}').scrollIntoView({{block: 'center'}}); return 'ok'")
+        time.sleep(0.6)
+        frame = state().get("agentWebViewFrame") or [0, 0, 0, 0]
+        rect = json.loads(js(f"const r = document.getElementById('{element_id}').getBoundingClientRect(); return JSON.stringify([r.left + r.width / 2, r.top + r.height / 2])") or "[0, 0]")
+        axe("tap", "-x", int(frame[0] + rect[0]), "-y", int(frame[1] + rect[1]))
+        time.sleep(1.2)
+
+    def clipboard():
+        return subprocess.run(["xcrun", "simctl", "pbpaste", a.udid], capture_output=True, text=True).stdout
+
+    subprocess.run(["xcrun", "simctl", "pbcopy", a.udid], input=b"carol's clipboard", capture_output=True)
+    step("hand_over", {"reason": "copy", "message": "Please tap Copy a text, then Done."})
+    raw("agent-browser", "do=watch")
+    wait_state(lambda s: s.get("stage") == "watched" and s.get("requestCard"), 8)
+    time.sleep(1.0)
+    person_taps("copy")
+    handed = (js("return String(window.__copy)"), clipboard())
+    axe("tap", "--id", "relay-agent-request-done")
+    time.sleep(1.0)
+    axe("tap", "--id", "relay-agent-browser-minimize")
+    wait_state(lambda s: s.get("stage") == "offscreen", 8)
+    subprocess.run(["xcrun", "simctl", "pbcopy", a.udid], input=b"carol's clipboard", capture_output=True)
+    js("window.__copy = 'unset'; return 'ok'")
+    r = step("snapshot", {"full": True})
+    step("click", {"index": find(r.get("observation"), "copy a text")})
+    time.sleep(1.0)
+    back = (js("return String(window.__copy)"), clipboard())
+    check("21. during a hand-over the person's own Copy works; when the bot has the page back it is refused again",
+          handed == ("written", "planted by the probe") and back == ("NotAllowedError", "carol's clipboard"),
+          f"person {handed}, bot after Done {back}")
+    raw("agent-browser", "do=watch")
+    wait_state(lambda s: s.get("stage") == "watched", 8)
+    time.sleep(1.0)
+    frame_before = state().get("agentWebViewFrame") or [0, 114, 0, 0]
+    raw("agent-browser", "do=stop")
+    time.sleep(1.0)
+    subprocess.run(["xcrun", "simctl", "pbcopy", a.udid], input=b"carol's clipboard", capture_output=True)
+    # The page is hers now (the top browser): her tap on Copy works in the document she has.
+    top = lambda c: (raw("agent-browser", "do=js", "which=top", "code=" + c).get("extra") or {}).get("js")
+    top("window.__copy = 'unset'; document.getElementById('copy').scrollIntoView({block: 'center'}); return 'ok'")
+    time.sleep(0.6)
+    s = state()
+    rect = json.loads(top("const r = document.getElementById('copy').getBoundingClientRect(); return JSON.stringify([r.left + r.width / 2, r.top + r.height / 2])") or "[0, 0]")
+    # The same web view as before Stop, where it was on screen.
+    axe("tap", "-x", int(frame_before[0] + rect[0]), "-y", int(frame_before[1] + rect[1]))
+    time.sleep(1.2)
+    after_stop = (top("return String(window.__copy)"), clipboard())
+    check("    after Stop the page she keeps is hers, in the current document too: her Copy works",
+          after_stop == ("written", "planted by the probe"), f"{after_stop} (top {s.get('top')})")
+    raw("agent-browser", "do=close-browser")
+    time.sleep(1.0)
+    open_probe()
+
+    # 17. A crashed page: reloaded, and the bot told page_crashed.
+    raw("agent-browser", "do=crash-page", "which=agent")
+    time.sleep(2.5)
+    r = step("snapshot", {})
+    r2 = step("snapshot", {})
+    check("17. a staged page whose web content process ended: page_crashed, then reloaded", r.get("error") == "page_crashed" and r2.get("ok")
+          and "offscreen-probe" in (r2.get("url") or ""), f"{r.get('error')} then {r2.get('ok')} {r2.get('url')}")
+    raw("agent-browser", "do=watch")
+    wait_state(lambda s: s.get("stage") == "watched", 8)
+    time.sleep(1.0)
+    raw("agent-browser", "do=crash-page", "which=agent")
+    time.sleep(2.5)
+    ticks = server.count("page")
+    time.sleep(2.0)
+    check("    a page the person sees reloads after a crash (WebKit's old behaviour)", server.count("page") > ticks, f"beacons {server.count('page') - ticks} in 2 s")
+    axe("tap", "--id", "relay-agent-browser-minimize")
+    wait_state(lambda s: s.get("stage") == "offscreen", 8)
+    step("snapshot", {})
+    step("close", {})
+
+
 def report(a, log, checks, name):
     json.dump(log, open(os.path.join(a.out, name + "-log.json"), "w"), indent=1, ensure_ascii=False)
     print("\nlog:", os.path.join(a.out, name + "-log.json"))
@@ -1067,6 +1787,12 @@ def extras_cases(a, step, log):
     running = background(lambda: step("wait", {"seconds": 15}, timeout=60))
     time.sleep(2.0)
     state = remote(a.udid, "state")
+    if state.get("stage") == "offscreen":
+        # Offscreen (docs/relay-agent-offscreen.md): the person watches the page first (the chip's tap); the cover
+        # and the bar are on it there.
+        state = remote(a.udid, "watch")
+        time.sleep(1.5)
+        state = remote(a.udid, "state")
     check("the cover is up while a command runs", state.get("coverVisible"))
     check("the bar offers Take over while the agent drives", "[Take over]" in state.get("bar", ""))
     screenshot(a.udid, os.path.join(a.out, "take-over-bar.png"))
@@ -1206,6 +1932,20 @@ def permission_cases(a, base, token, step, log):
     check("   Allow keeps the saved permission and ends ask-next-time", bot in state.get("alwaysAllowedBots", []) and bot not in state.get("askNextTime", []))
     if a.axe:
         frame = element("Stop")
+        if frame is None:
+            # Offscreen (docs/relay-agent-offscreen.md): the page is on the stage; Stop is on the chip's touch-and-hold
+            # menu, with Stop and Forget Permission.
+            out = subprocess.run([a.axe, "describe-ui", "--udid", a.udid], capture_output=True, text=True).stdout
+            chips = []
+
+            def walk_ids(n):
+                if n.get("AXUniqueId") == "relay-agent-chip":
+                    chips.append(n["frame"])
+                for c in n.get("children", []):
+                    walk_ids(c)
+            for n in json.loads(out or "[]"):
+                walk_ids(n)
+            frame = chips[0] if chips else None
         axe("touch", "-x", str(frame["x"] + frame["width"] / 2), "-y", str(frame["y"] + frame["height"] / 2), "--down", "--up", "--delay", "1.2")
         time.sleep(1.0)
         screenshot(a.udid, os.path.join(a.out, "stop-menu.png"))
@@ -1713,7 +2453,12 @@ def native_cases(a, base, token, step, log):
             remote(a.udid, "allow")
         time.sleep(1.0)
     r = pending.join(60) or {}
-    check("the agent's snapshot works on the tile's browser (github.com)", r.get("ok") and "github.com" in (r.get("url") or ""), r.get("error"))
+    if remote(a.udid, "state").get("offscreen"):
+        # docs/relay-agent-offscreen.md: the agent never drives the person's own browser; it is told the address.
+        check("offscreen: the agent does not take the person's tile browser; no_browser names github.com",
+              r.get("error") == "no_browser" and "github.com" in (r.get("detail") or r.get("outcome") or ""), r.get("detail") or r.get("outcome"))
+    else:
+        check("the agent's snapshot works on the tile's browser (github.com)", r.get("ok") and "github.com" in (r.get("url") or ""), r.get("error"))
     shot("browser-tile-agent", "The bot's snapshot on that browser: the agent bar is on it like on any browser")
     step("close", {})
     time.sleep(1.0)
@@ -2474,14 +3219,27 @@ def context_cases(a, base, token, step, log):
         time.sleep(1.0)
     r = pending.join(60) or {}
     st2 = ab("state")
-    check("open reuses the minimized browser (it comes back on top; no second browser)",
-          r.get("ok") and st2.get("browsersOnStack") == 1 and st2.get("browsersMinimized") == 0
-          and any("maximized the minimized browser" in e for e in st2.get("events", [])), {"before": {k: st.get(k) for k in ("browsersOnStack", "browsersMinimized")}, "after": {k: st2.get(k) for k in ("browsersOnStack", "browsersMinimized", "url")}, "result": r.get("error")})
+    if st2.get("offscreen"):
+        # docs/relay-agent-offscreen.md: the bot's open goes to its own page on the stage; the person's minimized
+        # browser stays where they put it.
+        check("offscreen: open uses the bot's own page on the stage; the person's minimized browser stays minimized",
+              r.get("ok") and st2.get("stage") == "offscreen" and st2.get("browsersOnStack") == 0 and st2.get("browsersMinimized") == 1,
+              {"after": {k: st2.get(k) for k in ("stage", "browsersOnStack", "browsersMinimized", "url")}, "result": r.get("error")})
+    else:
+        check("open reuses the minimized browser (it comes back on top; no second browser)",
+              r.get("ok") and st2.get("browsersOnStack") == 1 and st2.get("browsersMinimized") == 0
+              and any("maximized the minimized browser" in e for e in st2.get("events", [])), {"before": {k: st.get(k) for k in ("browsersOnStack", "browsersMinimized")}, "after": {k: st2.get(k) for k in ("browsersOnStack", "browsersMinimized", "url")}, "result": r.get("error")})
     shot("2d-open-reused", "The bot's open on the minimized browser: the same browser back on top, now on the shop")
     b = browsing()
     check("the bot's navigation is recorded as driven by the bot", (b.get("visits") or [{}])[-1].get("driver") == "bot", (b.get("visits") or [])[-1:])
     step("close", {})
     time.sleep(1.5)
+    if st2.get("offscreen") and ab("state").get("browsersMinimized"):
+        # Offscreen, close closed the bot's page only: the person's minimized browser is closed as they would.
+        ab("maximize")
+        time.sleep(1.5)
+        ab("close-browser")
+        time.sleep(1.5)
 
     # 4. App context: asking right after using a bot app.
     status, listed = http(base, token, "GET", PLUGIN + "/v1/apps?user_id=" + a.user)

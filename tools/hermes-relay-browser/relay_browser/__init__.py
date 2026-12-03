@@ -75,7 +75,10 @@ GUIDANCE = (
     "it returns at once, so end your turn and wait: a message comes in "
     "this chat when they are done. A popup or overlay you cannot get past: ask the person to take over instead of "
     "fighting it. The person can take the page over at any time; your commands then answer person_in_control: end "
-    "your turn and wait for the message that they gave it back.")
+    "your turn and wait for the message that they gave it back. Other errors: file_input_blocked (the page wants a "
+    "file from the phone: hand the page over saying which file to choose); person_typing (the person is typing on the "
+    "page they watch: wait a little, then try again, or ask in the chat); page_crashed (the page reloaded: read it "
+    "again before going on); stopped (the person stopped you: do not use the browser again unless they ask).")
 
 # What the agent is told when a person finishes with the page: constant texts (never the page's title or URL, which
 # come from the website).

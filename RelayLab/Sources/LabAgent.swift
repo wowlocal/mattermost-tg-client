@@ -66,6 +66,21 @@ final class LabAgentHost: AgentSessionScreens, AgentSessionPresenting, AgentPerm
     private let permissionsKey: String
     /// The app screens this host presented (the agent's `app_open`) or was given (the Apps tab).
     private var appControllers: [WeakController] = []
+    /// The agent's pages this host keeps while they are on the stage (watched ones are kept by their presentation).
+    fileprivate var stagedBrowsers: [LabBrowserViewController] = []
+    /// The agent's pages, staged or watched.
+    fileprivate var agentBrowsers: [WeakBrowser] = []
+    /// The agent's page the person watches (explicit: set when it is presented, cleared when it goes back or closes).
+    fileprivate weak var watchedBrowser: LabBrowserViewController?
+    /// Watched pages on their way back to the stage (the dismissal animates): kept, and alive for the session.
+    fileprivate var transitBrowsers: [LabBrowserViewController] = []
+    fileprivate var presenceWindow: LabPassthroughWindow?
+    /// Notifications the Lab would post (it has no UserNotifications in its allowlist): the DEBUG list.
+    fileprivate(set) var notifications: [String] = []
+
+    fileprivate struct WeakBrowser {
+        weak var browser: LabBrowserViewController?
+    }
 
     private struct WeakController {
         weak var controller: LabAppViewController?
@@ -78,7 +93,7 @@ final class LabAgentHost: AgentSessionScreens, AgentSessionPresenting, AgentPerm
         self.windowProvider = window
         self.permissionsKey = "relayLab.agentPermissions.\(manager.account.rawValue)"
         self.session = AgentBrowserSession(account: manager.account, apps: manager, plugin: LabPluginSession(transport: transport, hub: hub))
-        self.session.start(screens: self, presentation: self, permissions: self)
+        self.session.start(screens: self, presentation: self, permissions: self, offscreen: self, presence: self)
     }
 
     private var window: UIWindow? {
@@ -87,6 +102,8 @@ final class LabAgentHost: AgentSessionScreens, AgentSessionPresenting, AgentPerm
 
     func stop() {
         self.session.stopEvents()
+        self.presenceWindow?.isHidden = true
+        self.presenceWindow = nil
         self.sheetWindow?.isHidden = true
         self.sheetWindow = nil
     }
@@ -303,5 +320,218 @@ final class LabSheetController: UIViewController {
         let safe = self.view.safeAreaInsets
         self.sheet.frame = bounds
         self.sheet.layout(size: bounds.size, sideInset: 8.0 + max(safe.left, safe.right), bottomInset: safe.bottom + 8.0, topLimit: safe.top + 12.0)
+    }
+}
+
+// MARK: Offscreen (docs/relay-agent-offscreen.md)
+
+/// The agent's pages on the stage, watched in the Lab's browser; the chip and the cards in a window of their own over
+/// the Lab that lets every other touch through.
+extension LabAgentHost: AgentOffscreenScreens, AgentPresenceHosting {
+    fileprivate func isAgentBrowser(_ browser: LabBrowserViewController) -> Bool {
+        self.agentBrowsers.removeAll { $0.browser == nil }
+        return self.agentBrowsers.contains { $0.browser === browser }
+    }
+
+    func makeOffscreenBrowser(url: URL, stage: AgentOffscreenStage) -> AgentPageHost? {
+        let browser = LabBrowserViewController(url: url)
+        browser.staged = true
+        // The view loads (its web view starts loading) and goes on the stage in this same turn: no callback of the
+        // page ever finds it outside a window.
+        stage.add(browser.view)
+        browser.view.layoutIfNeeded()
+        browser.onClose = { [weak self, weak browser] in
+            guard let self, let browser else { return }
+            self.forget(browser, stage: stage)
+        }
+        browser.onMinimize = { [weak self] in
+            self?.session.unwatchAgentPage()
+        }
+        self.stagedBrowsers.append(browser)
+        self.agentBrowsers.append(WeakBrowser(browser: browser))
+        return browser
+    }
+
+    private func forget(_ browser: LabBrowserViewController, stage: AgentOffscreenStage) {
+        if self.watchedBrowser === browser {
+            self.watchedBrowser = nil
+        }
+        stage.remove(browser.view)
+        self.stagedBrowsers.removeAll { $0 === browser }
+        self.transitBrowsers.removeAll { $0 === browser }
+        self.agentBrowsers.removeAll { $0.browser == nil || $0.browser === browser }
+    }
+
+    func watch(_ page: AgentPageHost, stage: AgentOffscreenStage) -> Bool {
+        guard let browser = page as? LabBrowserViewController, self.isAgentBrowser(browser), browser.presentingViewController == nil, let top = self.topController() else {
+            return false
+        }
+        stage.remove(browser.view)
+        browser.modalPresentationStyle = .fullScreen
+        browser.staged = false
+        self.watchedBrowser = browser
+        top.present(browser, animated: true)
+        // The presentation keeps it now; the stage list keeps only what is on the stage.
+        self.stagedBrowsers.removeAll { $0 === browser }
+        return true
+    }
+
+    func unwatch(_ page: AgentPageHost, stage: AgentOffscreenStage) {
+        guard let browser = page as? LabBrowserViewController, let presenting = browser.presentingViewController, !browser.isBeingDismissed else {
+            return
+        }
+        // In transit (kept here) while it moves: the presentation lets go of it at the end of the dismissal.
+        self.transitBrowsers.append(browser)
+        browser.staged = true
+        if self.watchedBrowser === browser {
+            self.watchedBrowser = nil
+        }
+        presenting.dismiss(animated: true) { [weak self] in
+            guard let self, self.transitBrowsers.contains(where: { $0 === browser }) else {
+                return
+            }
+            self.transitBrowsers.removeAll { $0 === browser }
+            self.stagedBrowsers.append(browser)
+            stage.add(browser.view)
+            browser.view.layoutIfNeeded()
+        }
+    }
+
+    func isInTransit(_ page: AgentPageHost) -> Bool {
+        return self.transitBrowsers.contains { $0 === (page as? LabBrowserViewController) }
+    }
+
+    func releaseAgentPage(_ page: AgentPageHost) {
+        guard let browser = page as? LabBrowserViewController else {
+            return
+        }
+        if self.watchedBrowser === browser {
+            self.watchedBrowser = nil
+        }
+        browser.staged = false
+        browser.onMinimize = nil
+        self.stagedBrowsers.removeAll { $0 === browser }
+        self.transitBrowsers.removeAll { $0 === browser }
+        self.agentBrowsers.removeAll { $0.browser == nil || $0.browser === browser }
+    }
+
+    func isWatched(_ page: AgentPageHost) -> Bool {
+        guard let browser = page as? LabBrowserViewController else {
+            return false
+        }
+        return self.watchedBrowser === browser
+    }
+
+    func closeAgentPage(_ page: AgentPageHost, stage: AgentOffscreenStage) {
+        guard let browser = page as? LabBrowserViewController else {
+            return
+        }
+        if browser.presentingViewController != nil {
+            browser.close()
+        }
+        browser.tearDown()
+        self.forget(browser, stage: stage)
+    }
+
+    var personBrowserURL: URL? {
+        for controller in self.presentedStack().reversed() {
+            if let browser = controller as? LabBrowserViewController, !self.isAgentBrowser(browser) {
+                return browser.webView?.url
+            }
+        }
+        return nil
+    }
+
+    // MARK: AgentPresenceHosting
+
+    func showPresence(_ overlay: AgentPresenceOverlay) {
+        guard let scene = self.window?.windowScene else {
+            return
+        }
+        let window: LabPassthroughWindow
+        if let current = self.presenceWindow {
+            window = current
+        } else {
+            window = LabPassthroughWindow(windowScene: scene)
+            // Over the Lab's screens, under its sheet window (alert level) and the keyboard.
+            window.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.normal.rawValue + 1.0)
+            let root = LabPresenceController()
+            window.rootViewController = root
+            self.presenceWindow = window
+        }
+        if let root = window.rootViewController as? LabPresenceController, overlay.superview !== root.view {
+            root.overlay = overlay
+            root.view.addSubview(overlay)
+            root.view.setNeedsLayout()
+        }
+        if window.isHidden {
+            window.isHidden = false
+        }
+    }
+
+    func hidePresence(_ overlay: AgentPresenceOverlay) {
+        self.presenceWindow?.isHidden = true
+    }
+
+    func notifyPerson(id: String, title: String, body: String) {
+        // The Lab has no notifications (UserNotifications is outside its import allowlist): Relay posts them.
+        self.notifications.append("\(id): \(title) — \(body)")
+        self.session.note("notification (Lab: not posted): \(title) — \(body)")
+    }
+
+    func withdrawNotification(id: String) {
+        self.session.note("notification withdrawn: \(id)")
+    }
+
+    func botAvatar(botUserId: String) async -> UIImage? {
+        return nil
+    }
+
+    var chipPlace: (leading: Bool, heightShare: CGFloat)? {
+        get {
+            guard let raw = UserDefaults.standard.array(forKey: "relayLab.chipPlace") as? [Double], raw.count == 2 else {
+                return nil
+            }
+            return (raw[0] > 0.5, CGFloat(raw[1]))
+        }
+        set {
+            if let newValue {
+                UserDefaults.standard.set([newValue.leading ? 1.0 : 0.0, Double(newValue.heightShare)], forKey: "relayLab.chipPlace")
+            }
+        }
+    }
+}
+
+/// A window whose own background takes no touches: only its subviews' (the chip, the cards) do.
+final class LabPassthroughWindow: UIWindow {
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        if hit === self || hit === self.rootViewController?.view {
+            return nil
+        }
+        return hit
+    }
+}
+
+/// The presence window's root: the overlay fills it, with the safe area and the keyboard as its geometry.
+final class LabPresenceController: UIViewController {
+    var overlay: AgentPresenceOverlay?
+    private var keyboardHeight: CGFloat = 0.0
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        self.view.backgroundColor = .clear
+        NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main) { [weak self] note in
+            guard let self, let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+            self.keyboardHeight = max(0.0, self.view.bounds.height - frame.minY)
+            self.view.setNeedsLayout()
+        }
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        guard let overlay = self.overlay else { return }
+        overlay.frame = self.view.bounds
+        overlay.updateGeometry(safeInsets: self.view.safeAreaInsets, bottomTaken: max(self.keyboardHeight, self.view.safeAreaInsets.bottom + 49.0))
     }
 }

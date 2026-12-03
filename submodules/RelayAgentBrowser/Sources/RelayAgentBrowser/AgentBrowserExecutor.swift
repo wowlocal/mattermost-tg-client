@@ -314,7 +314,7 @@ public final class AgentBrowserExecutor {
             guard host.agentHandOver(command: command, reason: reason) else {
                 return .failure("no_browser", "no browser is open on the person's device; call open (with a url) first")
             }
-            outcome = "handed the page to the person; they see your reason and a Done button. Until they finish, your commands answer person_in_control. When they tap Done (or stop you, or close the browser) a message comes in this chat: end your turn now and wait for it."
+            outcome = "handed the page to the person; they are alerted and see your message (or your reason) on the page with a Done button. Until they finish, your commands answer person_in_control. When they tap Done (or stop you, or close the browser) a message comes in this chat: end your turn now and wait for it."
             extra["handover_id"] = command.id
             extra["handover_kind"] = "hand_over"
             includeObservation = false
