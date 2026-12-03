@@ -142,6 +142,8 @@ public final class AgentBrowserSession: AgentBrowserHost {
     public var maxLivePagesOverride: Int?
     /// A task idle at least this long (since its last command ended) may be evicted (DEBUG `do=evict-after s=`).
     public var evictableAfter: TimeInterval = 90.0
+    /// How long a bot needing a page waits for the running command of a page over another bot's share.
+    public var overShareWait: TimeInterval = 5.0
     /// A person-held task nobody watched for this long ends as if the person closed it.
     public var personHeldLimit: TimeInterval = 1800.0
     /// After a memory warning, N is one lower until then.
@@ -574,6 +576,13 @@ public final class AgentBrowserSession: AgentBrowserHost {
             }
             task.runningCommand = nil
             task.lastActivity = Date()
+            if task.evictAfterCommand {
+                // Another bot waits for this page (its bot is over its share): it closes before the next command.
+                task.evictAfterCommand = false
+                if self.mayYieldOverShare(task) {
+                    self.evictTask(task)
+                }
+            }
             // The task goes on while the model thinks between steps (set when a command acted), unless this result
             // ended it.
             if AgentBrowserSession.endsTask(action: command.action, result: result) {

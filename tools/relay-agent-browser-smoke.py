@@ -1752,7 +1752,9 @@ def tasks_review_cases(a, base, token, log, cases):
      19. offscreen off: two tasks' commands take turns on the visible browser (the command log never overlaps), and
          the view's client_features lacks tasks
      20. attribution: each task's visits are driver bot with the bot and the task's title; carol's own browse is the
-         person's and the context's page; page_text of the second bot never reads the first bot's task page"""
+         person's and the context's page; page_text of the second bot never reads the first bot's task page
+     22. a lone bot over its share: it holds all N pages busy; a second bot's open gets a page within seconds, the
+         first keeps N − 1, its evicted task hears task_closed evicted"""
     import importlib.util
     tools = os.path.dirname(os.path.abspath(__file__))
     spec = importlib.util.spec_from_file_location("relay_agent_tasks_sites", os.path.join(tools, "relay-agent-tasks-sites.py"))
@@ -2218,6 +2220,48 @@ def tasks_review_cases(a, base, token, log, cases):
             pending.join(60)
             cmd(C, "close")
 
+        if want(22) and token2:
+            # A lone bot over its share: it opened all N pages while alone and keeps them busy; a second bot's open
+            # still gets a page within seconds (its least recently used page beyond N − 1 goes, without the idle rule).
+            reset()
+            A, B, C, X = T("a22"), T("b22"), T("c22"), T("x22")
+            for t, url, title in ((A, shop_a, "one"), (B, shop_b, "two"), (C, art_a, "three")):
+                open_allowing(t, url, title, answer="allow-always")
+            st = state()
+            check("22. setup: the bot alone holds all 3 pages", len([x for x in st.get("tasks", []) if x.get("live") and x.get("bot") == bot]) == 3,
+                  [(x.get("task"), x.get("live")) for x in st.get("tasks", [])])
+            stop_loop = threading.Event()
+            answers = {A: [], B: [], C: []}
+
+            def busy_loop(t):
+                while not stop_loop.is_set():
+                    r = cmd(t, "snapshot")
+                    answers[t].append(r)
+                    if r.get("task_closed") == "evicted":
+                        return
+                    time.sleep(0.2)
+            loops = [background(lambda t=t: busy_loop(t)) for t in (A, B, C)]
+            time.sleep(3.0)
+            sent = time.time()
+            rx, asked = open_allowing(X, art_b, "second", answer="allow-always", which=2)
+            took = time.time() - sent
+            check("22. the second bot's open gets a page within seconds (no busy)", rx.get("ok") and took < 12.0, [rx.get("error"), rx.get("reason"), round(took, 1), asked])
+            time.sleep(2.0)
+            stop_loop.set()
+            for loop in loops:
+                loop.join(30)
+            st = state()
+            live1 = [x.get("task") for x in st.get("tasks", []) if x.get("live") and x.get("bot") == bot]
+            evicted = [t for t, rs in answers.items() if any(r.get("task_closed") == "evicted" for r in rs)]
+            check("22. the first bot keeps 2 live pages", len(live1) == 2, live1)
+            last = answers[evicted[0]][-1] if evicted else {}
+            check("22. its evicted task's next command answers no_browser, task_closed evicted, last_url", len(evicted) == 1 and last.get("error") == "no_browser" and last.get("last_url"),
+                  [evicted, last.get("error"), last.get("task_closed"), last.get("last_url")])
+            others_ok = all(all(r.get("ok") for r in answers[t]) for t in (A, B, C) if t not in evicted)
+            check("22. the bot's other two tasks went on undisturbed", others_ok, {t: [r.get("error") for r in answers[t] if not r.get("ok")][:3] for t in (A, B, C)})
+            cmd(X, "close", which=2)
+            cmd(None, "close", {"all": True})
+
         if want("e"):
             reset()
             A, B = T("ae"), T("be")
@@ -2602,8 +2646,9 @@ def tasks_cases(a, base, token, step, log):
         check("9. a bot alone opens all N (3) pages", r3.get("ok") and len([x for x in s.get("tasks", []) if x.get("live") and x.get("bot") == bot]) == 3, [r3.get("error"), r3.get("reason")])
         cmd(D, "close")
 
-        # 10. Keep-awake counting.
+        # 10. Keep-awake counting (first, the previous case's holds clear: they end after the short gap).
         raw("agent-browser", "do=keep-awake-gap", "s=4")
+        wait_state(lambda s: not s.get("keepAwakeHolds"), 12)
         live = [x.get("task") for x in state().get("tasks", []) if x.get("live")]
         ta, tb = (live + [A, B])[:2]
         wa = background(lambda: cmd(ta, "wait", {"seconds": 5}, timeout=30))

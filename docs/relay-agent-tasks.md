@@ -222,8 +222,15 @@ never drive one DOM, even where they share a page:
   (its oldest); if none is evictable, `busy` with `reason: "bot_limit"`. The bot is told to finish or close one of its
   other jobs (Hermes does not retry it).
 - A task that needs a page while N are live (the bot under its own cap): an evictable page of **the bot holding the
-  most pages** closes (the requesting bot's own on a tie, then the oldest by last activity); if none is evictable,
-  `busy` with `reason: "device_full"` (Hermes retries for up to 60 s).
+  most pages** closes (the requesting bot's own on a tie, then the oldest by last activity).
+- **A bot over its share.** The per-bot limit is enforced lazily: only when another bot needs the slot. A bot alone
+  may open all N pages and keep using them; when another bot needs a page and none is evictable by the idle rule, a
+  bot holding more than N − 1 pages gives up its **least recently used** page beyond N − 1 at once, without the 90 s
+  idle rule. Never one that is person-held, watched or in transit, or has a question up. If that page is mid-command,
+  its current command is waited for (at most 5 s, `overShareWait`), then the page closes; its queue stays, and its
+  next command answers `no_browser` with `task_closed: "evicted"` and `last_url`. Then the other bot's `open` is
+  answered.
+- If nothing qualifies: `busy` with `reason: "device_full"` (Hermes retries for up to 60 s).
 - Never evicted: the person's watched page, person-held tasks, tasks with a question up, and tasks with a command
   running or queued, or one that ended under `evictableAfter` (90 s) ago.
 - The cap is checked (dry run) before the permission card, and the eviction happens only when the page is made, after
@@ -636,6 +643,10 @@ Bugs the runs found, fixed:
   N − 1 per bot only while another bot has a live page; a full phone evicts from the bot holding the most.
 - **A Stop while a command waited for its page's lock** did not stop it (the epoch was read after the wait).
 - `page_text` and `status` are claimed without the 500 ms wait for the task page's holder (they need no page).
+- **A lone bot locked out other bots** (the reviewer's p9): a bot that opened N pages while alone and kept them busy
+  held them all, and a second bot got `busy`. Its least recently used page beyond N − 1 now gives way (above). Smoke
+  case 22 checks it (before: `busy device_full`; after: a page in 2.3 s, the first bot keeps 2, its evicted task hears
+  `evicted`).
 - Checked and fine on iOS: a never-allowed bot's `open` evicts nothing until the person allows it (Don't Allow leaves
   the other bot's idle page); a crashed page affects only its own task (one WebContent process per page).
 

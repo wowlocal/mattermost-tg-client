@@ -209,7 +209,8 @@ final class TaskTests: XCTestCase {
         let (b, _) = await self.page("bot1", "b")
         b.lastActivity = Date().addingTimeInterval(-10.0)
         let c = self.session.ensureTask(bot: "bot1", task: "c")
-        XCTAssertNil(self.session.makeRoom(for: c))
+        let refusalC = await self.session.makeRoom(for: c)
+        XCTAssertNil(refusalC)
         XCTAssertNil(a.browser, "the bot's own oldest goes")
         XCTAssertNotNil(x.browser, "another bot's older task stays")
         XCTAssertNotNil(b.browser)
@@ -259,10 +260,96 @@ final class TaskTests: XCTestCase {
         let (b, _) = await self.page("bot1", "b")
         b.lastActivity = Date().addingTimeInterval(-30.0)
         let y = self.session.ensureTask(bot: "bot3", task: "y")
-        XCTAssertNil(self.session.makeRoom(for: y))
+        let refusalY = await self.session.makeRoom(for: y)
+        XCTAssertNil(refusalY)
         XCTAssertNil(a.browser, "bot1 holds the most pages: its oldest evictable one goes")
         XCTAssertNotNil(x.browser, "bot2's older page stays")
         XCTAssertNotNil(b.browser)
+    }
+
+    func testALoneBotOverItsShareGivesUpItsLeastRecentPageWhenAnotherBotNeedsOne() async throws {
+        self.session.maxLivePagesOverride = 3
+        let (a, _) = await self.page("bot1", "a")
+        let (b, _) = await self.page("bot1", "b")
+        let (c, _) = await self.page("bot1", "c")
+        a.lastActivity = Date().addingTimeInterval(-20.0)
+        b.lastActivity = Date().addingTimeInterval(-10.0)
+        c.lastActivity = Date()
+        XCTAssertFalse(self.session.isEvictable(a), "used just now: not evictable by the idle rule")
+        self.plugin.send("open", id: "ox", bot: "bot3", args: ["url": "https://x.example.com/"], task: "x")
+        let opened = try await self.must("ox")
+        XCTAssertEqual(opened["ok"] as? Bool, true, "the second bot gets a page: \(opened)")
+        XCTAssertNil(a.browser, "bot1's least recently used page goes")
+        XCTAssertNotNil(b.browser)
+        XCTAssertNotNil(c.browser)
+        self.plugin.send("snapshot", id: "sa", task: "a")
+        let closed = try await self.must("sa")
+        XCTAssertEqual(closed["error"] as? String, "no_browser")
+        XCTAssertEqual(closed["task_closed"] as? String, "evicted")
+        XCTAssertEqual(closed["last_url"] as? String, "https://a.example.com/")
+    }
+
+    func testOverShareWaitsForTheRunningCommandThenEvictsKeepingTheQueue() async throws {
+        self.session.maxLivePagesOverride = 3
+        let (a, _) = await self.page("bot1", "a")
+        let (b, _) = await self.page("bot1", "b")
+        let (c, _) = await self.page("bot1", "c")
+        self.plugin.send("wait", id: "wa", args: ["seconds": 1.5], task: "a")
+        await self.until { a.executing }
+        self.plugin.send("snapshot", id: "sa", task: "a")
+        await self.until { !a.queue.isEmpty }
+        a.lastActivity = Date().addingTimeInterval(-20.0)
+        b.lastActivity = Date()
+        c.lastActivity = Date()
+        let sent = Date()
+        self.plugin.send("open", id: "ox", bot: "bot3", args: ["url": "https://x.example.com/"], task: "x")
+        let opened = try await self.must("ox")
+        let took = Date().timeIntervalSince(sent)
+        XCTAssertEqual(opened["ok"] as? Bool, true, "\(opened)")
+        XCTAssertGreaterThan(took, 0.8, "waited for a's running wait")
+        XCTAssertLessThan(took, 5.0)
+        let waited = try await self.must("wa")
+        XCTAssertEqual(waited["ok"] as? Bool, true, "a's running command finished: \(waited)")
+        let queued = try await self.must("sa")
+        XCTAssertEqual(queued["error"] as? String, "no_browser", "its queue stayed and heard the eviction")
+        XCTAssertEqual(queued["task_closed"] as? String, "evicted")
+        XCTAssertNil(a.browser)
+        XCTAssertNotNil(b.browser)
+        XCTAssertNotNil(c.browser)
+    }
+
+    func testOverShareWaitsAtMostTheLimit() async throws {
+        self.session.maxLivePagesOverride = 3
+        self.session.overShareWait = 1.0
+        let (a, _) = await self.page("bot1", "a")
+        await self.page("bot1", "b")
+        await self.page("bot1", "c")
+        self.plugin.send("wait", id: "wa", args: ["seconds": 6], task: "a")
+        await self.until { a.executing }
+        a.lastActivity = Date().addingTimeInterval(-20.0)
+        let sent = Date()
+        self.plugin.send("open", id: "ox", bot: "bot3", args: ["url": "https://x.example.com/"], task: "x")
+        let opened = try await self.must("ox")
+        XCTAssertEqual(opened["ok"] as? Bool, true, "\(opened)")
+        // The fake page's open itself takes about 2 s; the running wait had 6 s left.
+        XCTAssertLessThan(Date().timeIntervalSince(sent), 4.5, "evicted after the limit, not after the 6 s wait")
+        XCTAssertNil(a.browser)
+    }
+
+    func testOverShareNeverTakesAPersonHeldPage() async throws {
+        self.session.maxLivePagesOverride = 3
+        var held: [AgentTask] = []
+        for name in ["a", "b", "c"] {
+            let (t, _) = await self.page("bot1", name)
+            self.plugin.send("hand_over", id: "h" + name, args: ["reason": "sign in", "message": "Please sign in"], task: name)
+            await self.until { t.handOver != nil }
+            held.append(t)
+        }
+        self.plugin.send("open", id: "ox", bot: "bot3", args: ["url": "https://x.example.com/"], task: "x")
+        let busy = try await self.must("ox")
+        XCTAssertEqual(busy["error"] as? String, "busy")
+        XCTAssertEqual(busy["reason"] as? String, "device_full")
+        XCTAssertTrue(held.allSatisfy { $0.browser != nil }, "person-held pages stay")
     }
 
     func testAStopWhileACommandWaitsForThePageLockStopsIt() async throws {
@@ -360,7 +447,8 @@ final class TaskTests: XCTestCase {
         await self.until { (self.session.consentPrompts["bot2"]?.waiters.count ?? 0) == 2 }
         let prompt = try XCTUnwrap(self.session.consentPrompts["bot2"])
         XCTAssertEqual(self.host.overlay?.visibleCards.count, 1, "one card for the bot")
-        XCTAssertTrue(prompt.card?.debugText.contains("x.example.com and y.example.com") ?? false, prompt.card?.debugText ?? "")
+        let cardText = prompt.card?.debugText ?? ""
+        XCTAssertTrue(cardText.contains("x.example.com and y.example.com") || cardText.contains("y.example.com and x.example.com"), cardText)
 
         self.plugin.cancelEvent("ox")
         let r2 = try await self.must("ox")

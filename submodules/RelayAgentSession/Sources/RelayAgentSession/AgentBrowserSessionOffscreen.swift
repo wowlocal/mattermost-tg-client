@@ -412,7 +412,7 @@ extension AgentBrowserSession {
         guard open, let offscreen = self.offscreenScreens, let container = self.screens?.windowContainerView else {
             return nil
         }
-        if let refusal = self.makeRoom(for: task) {
+        if let refusal = await self.makeRoom(for: task) {
             task.capRefused = refusal
             return nil
         }
@@ -1241,11 +1241,33 @@ extension AgentBrowserSession {
         return cap > 1 && othersLive ? cap - 1 : cap
     }
 
-    /// The page `task` needs can be made: there is room, or an evictable task can give it (`evict`: and closes it).
-    /// Nil when it can; else why not (docs/relay-agent-tasks.md, "The cap and eviction").
-    private func room(for task: AgentTask, evict: Bool) -> CapRefusal? {
+    /// How the page `task` needs can be made.
+    enum RoomPlan {
+        case free
+        case evict(AgentTask)
+        /// A page of a bot over its share (more than N − 1 while another bot needs one): closed now if no command of
+        /// it runs, else when its command ends (at most `overShareWait`).
+        case evictOverShare(AgentTask)
+        case refused(CapRefusal)
+    }
+
+    /// May give up its page to a bot that needs one while its own bot holds more than N − 1 (no idle rule): not
+    /// person-held, not watched or in transit, no question up. A running command is waited for.
+    func mayYieldOverShare(_ task: AgentTask) -> Bool {
+        guard task.browser != nil, task.browser?.agentPageApp == nil, !task.personHas, !self.hasPrompt(of: task) else {
+            return false
+        }
+        if let offscreen = self.offscreenScreens, task.pages.contains(where: { offscreen.isWatched($0) || offscreen.isInTransit($0) }) {
+            return false
+        }
+        return true
+    }
+
+    /// The page `task` needs: there is room, an evictable task can give it, or a bot over its share gives one
+    /// (docs/relay-agent-tasks.md, "The cap and eviction").
+    func roomPlan(for task: AgentTask) -> RoomPlan {
         guard task.browser == nil || task.browser?.agentPageApp != nil else {
-            return nil
+            return .free
         }
         let cap = self.effectiveMaxLivePages
         let live = self.liveTasks().filter { $0 !== task }
@@ -1254,7 +1276,7 @@ extension AgentBrowserSession {
         let needGlobal = live.count >= cap
         let needBot = own.count >= self.perBotCap(for: bot, among: live)
         if !needGlobal, !needBot {
-            return nil
+            return .free
         }
         let oldest: (AgentTask, AgentTask) -> Bool = { ($0.lastCommandEndedAt ?? $0.lastActivity) < ($1.lastCommandEndedAt ?? $1.lastActivity) }
         let victim: AgentTask?
@@ -1278,21 +1300,70 @@ extension AgentBrowserSession {
                 return oldest(a, b)
             }
         }
-        guard let victim else {
-            return needBot ? .botLimit : .deviceFull
+        if let victim {
+            return .evict(victim)
         }
-        if evict {
-            self.evictTask(victim)
+        if needBot {
+            return .refused(.botLimit)
+        }
+        // The per-bot limit, enforced lazily: a bot that took more than N − 1 pages while alone gives up its least
+        // recently used one beyond N − 1 now that another bot needs a page, busy or not (its command is waited for).
+        let lru: (AgentTask, AgentTask) -> Bool = { $0.lastActivity < $1.lastActivity }
+        let perBot = cap > 1 ? cap - 1 : cap
+        let overShare = Dictionary(grouping: live.filter { $0.bot.botUserId != bot }, by: { $0.bot.botUserId }).values
+            .filter { $0.count > perBot }
+            .compactMap { $0.filter { self.mayYieldOverShare($0) }.min(by: lru) }
+        if let over = overShare.min(by: lru) {
+            return .evictOverShare(over)
+        }
+        return .refused(.deviceFull)
+    }
+
+    func canMakeRoom(for task: AgentTask) -> CapRefusal? {
+        if case .refused(let refusal) = self.roomPlan(for: task) {
+            return refusal
         }
         return nil
     }
 
-    func canMakeRoom(for task: AgentTask) -> CapRefusal? {
-        return self.room(for: task, evict: false)
+    func makeRoom(for task: AgentTask) async -> CapRefusal? {
+        switch self.roomPlan(for: task) {
+        case .free:
+            return nil
+        case .evict(let victim):
+            self.evictTask(victim)
+            return nil
+        case .evictOverShare(let victim):
+            return await self.evictOverShare(victim) ? nil : .deviceFull
+        case .refused(let refusal):
+            return refusal
+        }
     }
 
-    func makeRoom(for task: AgentTask) -> CapRefusal? {
-        return self.room(for: task, evict: true)
+    /// Closes a page of a bot over its share: at once when no command of it runs, else when the running one ends (its
+    /// queue stays: the next command hears `task_closed: evicted`), or after `overShareWait` regardless.
+    private func evictOverShare(_ victim: AgentTask) async -> Bool {
+        self.debugEvents.append("cap: task \(victim.key.id) is over its bot's share; evicting it\(victim.runningCommand != nil ? " when its command ends" : "")")
+        guard victim.runningCommand != nil else {
+            self.evictTask(victim)
+            return true
+        }
+        victim.evictAfterCommand = true
+        let end = Date().addingTimeInterval(self.overShareWait)
+        while victim.browser != nil, victim.evictAfterCommand, Date() < end {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        if victim.evictAfterCommand {
+            victim.evictAfterCommand = false
+            guard victim.browser != nil else {
+                return true
+            }
+            guard self.mayYieldOverShare(victim) else {
+                return false
+            }
+            self.evictTask(victim)
+        }
+        return victim.browser == nil
     }
 
     /// Closes an evictable task's pages to make room; its next command hears `task_closed: evicted` with its last

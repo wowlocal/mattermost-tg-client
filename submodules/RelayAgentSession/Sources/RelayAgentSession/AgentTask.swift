@@ -69,6 +69,8 @@ final class AgentTask {
     var takenOverDuringRun = false
     /// The new page this task needed could not be made: the cap is full and nothing could be evicted (`busy`).
     var capRefused: AgentBrowserSession.CapRefusal?
+    /// Over its bot's share while another bot needs a page: evicted when its running command ends.
+    var evictAfterCommand = false
 
     /// The page commands act on, and the openers under it (a popup's stack, oldest first).
     weak var browser: AgentPageHost?
