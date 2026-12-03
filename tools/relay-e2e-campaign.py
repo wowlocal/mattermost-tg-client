@@ -31,13 +31,17 @@ Mac); 13 the presence wake (Relay terminated right after carol's request, the bo
 registers a wake, Relay relaunched, the bot continues by itself); 14 a widget for an existing app through the DM
 (carol asks for a water widget with a log-a-glass button; the bot writes relay.json and the widget and pushes; the tab
 shows it; carol's real tap on its button logs a glass in the app's own storage; the app opened from the widget shows
-it). 4b (Take over while the bot's open runs) is not in the default order: the open
+it); 15 a Telegram-format poll widget in the DM (docs/relay-telegram-widgets.md: the bot posts it with
+relay_widget_post, Relay draws it natively, carol's real tap votes through the ask handler, "add Burgers" changes the
+same message with relay_widget_update; checks that the bot used no terminal or file tools, that carol got no approval
+prompt, and reports the turn times). 4b (Take over while the bot's open runs) is not in the default order: the open
 is usually over before the harness sees it.
 
 Setup that is not the bot's behaviour: emptying saucedemo's cart (an eval answered through the debug remote),
 forgetting the saved permission before scenarios 1 and 9, closing the browser before 7, 9 and 10. Hermes asks in the
 chat before the bot runs some of its own local commands; carol answers those there ("/approve session").
 """
+import zlib
 import argparse, json, os, re, sqlite3, subprocess, sys, threading, time, urllib.error, urllib.request
 
 TOOLS = os.path.dirname(os.path.abspath(__file__))
@@ -1443,8 +1447,94 @@ def s14(scn="14"):
     return s.done({"app": water["id"], "widget": w})
 
 
+def tg_widgets():
+    return remote("tgwidget", "do=state", timeout="30").get("extra", {}).get("widgets", [])
+
+
+def s15(scn="15"):
+    """A Telegram-format widget in the chat (docs/relay-telegram-widgets.md): carol asks for a lunch poll; the bot
+    posts it with relay_widget_post (an ask handler); Relay draws it natively; carol taps an option (real AXe taps); the
+    handler answers and changes the counts; then she asks the bot to add an option, which it does with
+    relay_widget_update. Needs the relaybrowser profile with the relay_widgets toolset and plugin 0.8.0."""
+    s = Scenario(scn, "a Telegram-format poll widget in the DM: posted by the bot, voted with a tap, changed by asking")
+    # Into the bot's DM first (a smoke run may have left Relay in another chat).
+    remote("chat", "query=dm:" + BOT_NAME)
+    time.sleep(2.0)
+    new_session(scn)
+    since = int(time.time() * 1000) - 500
+    post, final, rid = s.ask("Make me a quick lunch poll right here in our chat as a widget: Pizza, Sushi or Salad. I want "
+                             "to vote by tapping an option and see the counts change.", Device(scn), limit=600, quiet=20)
+    widgets = [p for p in bot_posts(since) if ((p.get("props") or {}).get("relay_widget"))]
+    s.check("the bot posted a widget (relay_widget props) in the DM", bool(widgets), [p.get("message") for p in bot_posts(since)])
+    if not widgets:
+        return s.done()
+    wpost = widgets[-1]
+    prop = wpost["props"]["relay_widget"]
+    html = prop.get("html", "")
+    s.notes.append(f"widget post {wpost['id']}: caption {short(wpost.get('message'), 80)}, {len(html.encode())} bytes, "
+                   f"zlib {len(zlib.compress(html.encode(), 9))}, allow_queries {prop.get('allow_queries')}, public_data {short(prop.get('public_data'), 200)}")
+    s.check("the widget allows requests (a tap reaches the bot)", prop.get("allow_queries") is True, prop)
+    s.check("it fits Telegram's 4 KB compressed limit", len(zlib.compress(html.encode(), 9)) <= 4096, len(zlib.compress(html.encode(), 9)))
+    remote("chat", "query=dm:" + BOT_NAME)
+    time.sleep(3.0)
+    w = next((x for x in tg_widgets() if x.get("post_id") == wpost["id"]), {})
+    s.check("Relay draws it natively in the bubble (live, a height)", w.get("live") and (w.get("reported_height") or 0) >= 50, w)
+    shot(scn, "poll", "The bot's poll widget in the DM, drawn by Telegram's runtime")
+    before = prop.get("public_data")
+    # carol taps down the widget's middle until one tap sends a request (a row of the poll).
+    frame = w.get("window_frame") or []
+    sent = False
+    if len(frame) == 4:
+        for frac in (0.35, 0.5, 0.65, 0.8, 0.25):
+            axe("tap", "-x", frame[0] + frame[2] / 2, "-y", frame[1] + frame[3] * frac)
+            time.sleep(1.5)
+            log = next((x for x in tg_widgets() if x.get("post_id") == wpost["id"]), {}).get("bridge") or []
+            if any(e.startswith("request:") for e in log):
+                sent = True
+                break
+    s.check("carol's tap sent a request to the bot", sent, w)
+    answer = []
+    for _ in range(20):
+        answer = [e for e in (next((x for x in tg_widgets() if x.get("post_id") == wpost["id"]), {}).get("bridge") or []) if e.startswith("answer:")]
+        if answer:
+            break
+        time.sleep(1.0)
+    s.notes.append("bridge: " + short(answer, 300))
+    s.check("the request was answered (not TIMEOUT or FAILED)", answer and answer[-1].startswith("answer:answered"), answer)
+    time.sleep(2.0)
+    _, now = http("GET", f"/api/v4/posts/{wpost['id']}")
+    after = ((now.get("props") or {}).get("relay_widget") or {}).get("public_data")
+    s.notes.append(f"public_data before {short(before, 200)} / after {short(after, 200)}")
+    s.check("the vote changed the widget's shared state (the counts)", after and after != before, {"before": before, "after": after})
+    s.check("the post is not marked edited", now.get("edit_at") == 0, now.get("edit_at"))
+    shot(scn, "voted", "After carol's tap: the counts changed")
+    post, final, rid = s.ask("Please add Burgers as a fourth option to that poll.", Device(scn), limit=400, quiet=20)
+    _, now2 = http("GET", f"/api/v4/posts/{wpost['id']}")
+    after2 = ((now2.get("props") or {}).get("relay_widget") or {}).get("public_data") or ""
+    s.check("the bot changed the same widget's state (relay_widget_update), not a new post", "burger" in after2.lower(), after2)
+    time.sleep(2.0)
+    w2 = next((x for x in tg_widgets() if x.get("post_id") == wpost["id"]), {})
+    s.check("the running widget got it without a restart (same view)", w2.get("view_id") == w.get("view_id") and w2.get("update_at") == now2.get("update_at"), {"before": w.get("view_id"), "after": w2.get("view_id")})
+    shot(scn, "updated", "The poll with Burgers added by the bot")
+    # No friction: the widget is written inline (relay_widget_post / _update), never through the Mac's shell or files,
+    # which need the person's approval in the chat and slow the turn.
+    traj = trajectory(s.session, s.first_row, s.last_row) if s.session and s.first_row else []
+    local = [e["tool"] for e in traj if e["kind"] == "call" and (e["tool"] or "") in ("terminal", "write_file", "execute_code", "patch", "process")]
+    approvals = [e for ask in s.asks for e in (ask.get("device") or []) if "approve" in str(e).lower()]
+    seconds = [ask.get("seconds") for ask in s.asks]
+    s.notes.append(f"turn times: {seconds} s; local tools: {local}; approval prompts: {len(approvals)}")
+    s.check("no terminal or file tools in the bot's turns", not local, local)
+    s.check("no approval prompt for carol", not approvals, approvals)
+    # The caption cannot change after posting: it must not list the options (it would be wrong after "add Burgers").
+    _, latest = http("GET", f"/api/v4/posts/{wpost['id']}")
+    caption = (latest or {}).get("message", "")
+    listed = [o for o in ("Pizza", "Sushi", "Salad", "Burgers") if o.lower() in caption.lower()]
+    s.check("the caption stays true after the change (lists no options)", not listed, caption)
+    return s.done({"post": wpost["id"], "turn_seconds": seconds})
+
+
 SCENARIOS = {"1": s1, "2": s2, "3": s3, "4": s4, "5": s5, "6a": s6a, "6b": s6b, "6c": s6c, "7": s7, "9": s9,
-             "10": s10, "11": s11, "12": s12, "13": s13, "14": s14, "8a": lambda: s8("8a", "relaunch"), "8b": lambda: s8("8b", "ws"), "8c": lambda: s8("8c", "stop")}
+             "10": s10, "11": s11, "12": s12, "13": s13, "14": s14, "15": s15, "8a": lambda: s8("8a", "relaunch"), "8b": lambda: s8("8b", "ws"), "8c": lambda: s8("8c", "stop")}
 # Only when asked for (--only 4b): see the docstring.
 OPTIONAL = {"4b": lambda: s4("4b", during_open=True)}
 

@@ -17,6 +17,8 @@
 //	app    POST /v2/app-calls … / bot GET /v2/app-calls/next …                     relay.agent (agentcalls.go)
 //	bot    POST /v2/wakes, GET /v2/wakes/{id} / client POST /v2/presence            the presence wake
 //	client POST /v2/debug/bench / GET (a bot: ?user_id=)                          the Apps tab's scroll benchmark (bench.go)
+//	bot    POST /v2/widgets, POST /v2/widgets/{post_id}/data                        Telegram-format widgets in chat (widgetposts.go)
+//	client POST /v2/widget-queries, GET /v2/widget-queries/{id}                     a widget's request to its bot (widgetposts.go)
 //
 // v1 (one request of the bot held until the result) stays for older bots and clients, on the same records.
 //
@@ -63,10 +65,17 @@ type configuration struct {
 	EvalAllowedSites string
 	// PostEvalNotes: nil (never saved) means the default, true.
 	PostEvalNotes *bool
+	// WidgetsEnabled: Telegram-format widgets render on devices (/v2/config's widgets_enabled, the device's kill
+	// switch) and their requests reach bots. nil (never saved) means the default, true.
+	WidgetsEnabled *bool
 }
 
 func (c configuration) postEvalNotes() bool {
 	return c.PostEvalNotes == nil || *c.PostEvalNotes
+}
+
+func (c configuration) widgetsEnabled() bool {
+	return c.WidgetsEnabled == nil || *c.WidgetsEnabled
 }
 
 type Plugin struct {
@@ -184,7 +193,8 @@ func (p *Plugin) ServeHTTP(_ *plugin.Context, w http.ResponseWriter, r *http.Req
 	path := strings.TrimSuffix(r.URL.Path, "/")
 	switch {
 	case (path == "/v1/config" || path == "/v2/config") && r.Method == http.MethodGet:
-		writeJSON(w, http.StatusOK, map[string]any{"contract_version": contractVersion, "min_contract_version": 1})
+		writeJSON(w, http.StatusOK, map[string]any{"contract_version": contractVersion, "min_contract_version": 1,
+			"widgets_enabled": p.config().widgetsEnabled()})
 
 	case path == "/v2/commands" && r.Method == http.MethodPost:
 		p.handleCreateV2(w, r, actor)
@@ -222,6 +232,10 @@ func (p *Plugin) ServeHTTP(_ *plugin.Context, w http.ResponseWriter, r *http.Req
 		p.serveWakes(w, r, actor, path)
 	case path == "/v2/debug/bench":
 		p.serveBench(w, r, actor)
+	case path == "/v2/widgets" || strings.HasPrefix(path, "/v2/widgets/"):
+		p.serveWidgetPosts(w, r, actor, path)
+	case path == "/v2/widget-queries" || strings.HasPrefix(path, "/v2/widget-queries/"):
+		p.serveWidgetQueries(w, r, actor, path)
 
 	case path == "/v1/commands" && r.Method == http.MethodPost:
 		p.handleCommandV1(w, r, actor)

@@ -5,6 +5,10 @@ package main
 // shows inline at S, M or L. The plugin checks the manifest on push (400 bad_manifest, with the exact problem),
 // copies a summary of the widgets into the version's info, and answers non-fatal warnings (backdrop-filter, CDN
 // scripts and styles, a large entry). The device reads relay.json from the version itself.
+//
+// A widget may also carry a Telegram-format entry (docs/relay-telegram-widgets.md §4.1): tg_entry (an HTML file
+// beside entry, Telegram's widget profile 1), renderer (web | telegram: telegram needs tg_entry), data (the app data
+// key its publicData shows) and queries (the handler of its TelegramWidget.request: widgetposts.go).
 
 import (
 	"encoding/json"
@@ -20,6 +24,11 @@ const (
 	maxWidgetName     = 40
 	maxWidgetOpen     = 200
 	widgetEntryWarnKB = 200
+)
+
+const (
+	rendererWeb      = "web"
+	rendererTelegram = "telegram"
 )
 
 var (
@@ -40,6 +49,27 @@ type widgetInfo struct {
 	Default     string   `json:"default"`
 	Open        string   `json:"open"`
 	Interactive bool     `json:"interactive,omitempty"`
+	// TgEntry, Renderer, Data, Queries: the Telegram-format widget (docs/relay-telegram-widgets.md §4.1).
+	TgEntry  string         `json:"tg_entry,omitempty"`
+	Renderer string         `json:"renderer,omitempty"`
+	Data     string         `json:"data,omitempty"`
+	Queries  *widgetQueries `json:"queries,omitempty"`
+}
+
+// checkWidgetEntry: an HTML file of the version at a plain relative path; the path, or the problem (at names the
+// field: "widgets[0].entry").
+func checkWidgetEntry(files map[string][]byte, at, raw string) (string, string) {
+	entry := strings.TrimLeft(strings.TrimSpace(raw), "/")
+	if cleanAppPath(entry) != entry {
+		return "", at + " " + entry + " is not a plain relative path"
+	}
+	if _, ok := files[entry]; !ok {
+		return "", at + " " + entry + " is not in the files"
+	}
+	if ext := strings.ToLower(path.Ext(entry)); ext != ".html" && ext != ".htm" {
+		return "", at + " " + entry + " must be an .html file"
+	}
+	return entry, ""
 }
 
 // parseManifest reads relay.json from a version's files. No relay.json: no widgets and no error. A problem is the
@@ -76,6 +106,10 @@ func parseManifest(files map[string][]byte) ([]widgetInfo, string) {
 			Default     *string          `json:"default"`
 			Open        *string          `json:"open"`
 			Interactive *json.RawMessage `json:"interactive"`
+			TgEntry     *string          `json:"tg_entry"`
+			Renderer    *string          `json:"renderer"`
+			Data        *string          `json:"data"`
+			Queries     json.RawMessage  `json:"queries"`
 		}
 		if err := json.Unmarshal(item, &w); err != nil {
 			return nil, at + " must be an object with id, name, entry and sizes (" + err.Error() + ")"
@@ -90,15 +124,9 @@ func parseManifest(files map[string][]byte) ([]widgetInfo, string) {
 		if w.Entry == nil || strings.TrimSpace(*w.Entry) == "" {
 			return nil, at + ".entry is required: the widget's HTML file in the app's folder"
 		}
-		entry := strings.TrimLeft(strings.TrimSpace(*w.Entry), "/")
-		if cleanAppPath(entry) != entry {
-			return nil, at + ".entry " + entry + " is not a plain relative path"
-		}
-		if _, ok := files[entry]; !ok {
-			return nil, at + ".entry " + entry + " is not in the files"
-		}
-		if ext := strings.ToLower(path.Ext(entry)); ext != ".html" && ext != ".htm" {
-			return nil, at + ".entry " + entry + " must be an .html file"
+		entry, problem := checkWidgetEntry(files, at+".entry", *w.Entry)
+		if problem != "" {
+			return nil, problem
 		}
 		if w.Sizes == nil || len(*w.Sizes) == 0 {
 			return nil, at + ".sizes needs at least one of s, m, l"
@@ -144,6 +172,37 @@ func parseManifest(files map[string][]byte) ([]widgetInfo, string) {
 				return nil, at + ".interactive must be true or false"
 			}
 		}
+		tgEntry := ""
+		if w.TgEntry != nil {
+			if strings.TrimSpace(*w.TgEntry) == "" {
+				return nil, at + ".tg_entry must name the widget's Telegram-format HTML file"
+			}
+			if tgEntry, problem = checkWidgetEntry(files, at+".tg_entry", *w.TgEntry); problem != "" {
+				return nil, problem
+			}
+		}
+		renderer := ""
+		if w.Renderer != nil {
+			renderer = *w.Renderer
+			if renderer != rendererWeb && renderer != rendererTelegram {
+				return nil, at + ".renderer must be \"web\" or \"telegram\""
+			}
+			if renderer == rendererTelegram && tgEntry == "" {
+				return nil, at + ".renderer \"telegram\" needs a tg_entry"
+			}
+		}
+		dataKey := ""
+		if w.Data != nil {
+			if dataKey = *w.Data; !validDataKey(dataKey) {
+				return nil, at + ".data must be a data key: 1 to 64 letters, digits, - _ or ."
+			}
+		}
+		var queries *widgetQueries
+		if len(w.Queries) > 0 && string(w.Queries) != "null" {
+			if queries, problem = parseWidgetQueries(w.Queries); problem != "" {
+				return nil, at + ".queries" + problem
+			}
+		}
 		name := *w.ID
 		if w.Name != nil && strings.TrimSpace(*w.Name) != "" {
 			name = trimRunes(strings.TrimSpace(*w.Name), maxWidgetName)
@@ -157,7 +216,8 @@ func parseManifest(files map[string][]byte) ([]widgetInfo, string) {
 				}
 			}
 		}
-		out = append(out, widgetInfo{ID: *w.ID, Name: name, Entry: entry, Sizes: ordered, Default: def, Open: open, Interactive: interactive})
+		out = append(out, widgetInfo{ID: *w.ID, Name: name, Entry: entry, Sizes: ordered, Default: def, Open: open, Interactive: interactive,
+			TgEntry: tgEntry, Renderer: renderer, Data: dataKey, Queries: queries})
 	}
 	return out, ""
 }
@@ -184,6 +244,15 @@ func widgetWarnings(files map[string][]byte, widgets []widgetInfo) []string {
 		}
 		if backdropPattern.MatchString(css) {
 			out = append(out, fmt.Sprintf("widget %s: its CSS uses backdrop-filter; Relay draws real glass behind every widget, and a CSS blur in a widget makes the Apps tab stutter when it scrolls: remove it and keep the background transparent", w.ID))
+		}
+		if w.TgEntry != "" {
+			tg := files[w.TgEntry]
+			if len(tg) > maxWidgetHTML {
+				out = append(out, fmt.Sprintf("widget %s: its tg_entry %s is %d bytes; a Telegram widget is at most %d bytes, Relay will not render it", w.ID, w.TgEntry, len(tg), maxWidgetHTML))
+			}
+			if n := zlibSize(tg); n > telegramZlibLimit {
+				out = append(out, fmt.Sprintf("widget %s: Telegram would refuse its tg_entry %s (%d bytes compressed, limit %d)", w.ID, w.TgEntry, n, telegramZlibLimit))
+			}
 		}
 	}
 	return out

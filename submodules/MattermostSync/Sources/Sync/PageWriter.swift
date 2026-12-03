@@ -189,6 +189,14 @@ extension MattermostAccountSync {
         context.existingReplyThread = { localId in
             return transaction.getMessage(MessageId(peerId: chatPeerId, namespace: Namespaces.Message.Cloud, id: localId))?.attributes.first(where: { $0 is ReplyThreadMessageAttribute }) as? ReplyThreadMessageAttribute
         }
+        // Widgets (docs/relay-telegram-widgets.md): only bots' posts, and the newer state by update_at.
+        let users = self.state.with { $0.users }
+        context.isBot = { userId in
+            return users[userId]?.isBot ?? false
+        }
+        context.existingWidget = { localId in
+            return transaction.getMessage(MessageId(peerId: chatPeerId, namespace: Namespaces.Message.Cloud, id: localId))?.attributes.first(where: { $0 is RelayWidgetMessageAttribute }) as? RelayWidgetMessageAttribute
+        }
         // Voice messages (5A): the local "played" state survives rewrites; waveforms computed here fill in.
         context.existingConsumed = { localId in
             return (transaction.getMessage(MessageId(peerId: chatPeerId, namespace: Namespaces.Message.Cloud, id: localId))?.attributes.first(where: { $0 is ConsumableContentMessageAttribute }) as? ConsumableContentMessageAttribute)?.consumed

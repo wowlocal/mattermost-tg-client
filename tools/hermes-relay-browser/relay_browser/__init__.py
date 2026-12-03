@@ -1,5 +1,6 @@
-"""relay_browser — drive the in-app browser of the Relay client of the person in this Mattermost chat, and (toolset
-relay_apps, ``apps.py``) build bot apps for their Apps tab.
+"""relay_browser — drive the in-app browser of the Relay client of the person in this Mattermost chat, (toolset
+relay_apps, ``apps.py``) build bot apps for their Apps tab, and (toolset relay_widgets, ``widgets.py``) post
+Telegram-format widgets into the chat.
 
 Each tool call is one command to the ``org.relaychat.browser`` Mattermost plugin (contract v2, plugin 0.4.0): the
 command gets an id minted for this call, ``POST /v2/commands`` sends it and waits at most 20 s, and ``GET
@@ -687,6 +688,9 @@ def register(ctx) -> None:
     # Bot apps (toolset relay_apps): docs/relay-agent-browser.md, "Bot apps".
     from . import apps
     apps.register(ctx)
+    # Telegram-format widgets in the chat (toolset relay_widgets): docs/relay-telegram-widgets.md §5.
+    from . import widgets
+    widgets.register(ctx)
     # Browsing context (docs/relay-agent-browser.md, "Browsing context"): what the person was looking at, as a short
     # note on the turn of a DM message that carries it.
     from . import context

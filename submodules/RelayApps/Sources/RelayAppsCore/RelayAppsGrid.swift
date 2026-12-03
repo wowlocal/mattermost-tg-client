@@ -166,6 +166,8 @@ public struct RelayAppsLayoutState: Codable, Equatable {
     public struct AppWidgets: Codable, Equatable {
         public var version: String
         public var widgets: [RelayWidgetSpec]
+        /// `RelayAppManifest.parserRevision` of the parse (nil: before revision 2): an older one is read again.
+        public var parser: Int?
     }
 
     public var version = 1

@@ -33,6 +33,10 @@ package main
 // Presence wake: a bot whose browser command found no Relay client registers a wake (POST /v2/wakes); the
 // person's next pull (foreground, WebSocket hello, launch: POST /v2/presence) settles it, and the bot's watcher
 // (GET /v2/wakes/{id}?wait=20) tells its chat session that Relay is open again.
+//
+// widget_query (widgetposts.go): a Telegram-format widget's TelegramWidget.request, from a widget post in chat
+// (POST /v2/widget-queries) or an app's Telegram-rendered widget (POST /v2/app-calls kind widget_query), is a call
+// of this kind on the same records, claims and deadlines; its answer is {result: string|null}.
 
 import (
 	"context"
@@ -60,6 +64,8 @@ const (
 	kindCall  = "call"
 	kindAsk   = "ask"
 	kindTell  = "tell"
+	// kindWidgetQuery: a Telegram-format widget's request (widgetposts.go).
+	kindWidgetQuery = "widget_query"
 
 	// pollerFresh: a worker counts as polling this long after its last poll began or ended.
 	pollerFresh = 30 * time.Second
@@ -81,6 +87,8 @@ var callTimeouts = map[string][2]time.Duration{
 	kindCall:  {60 * time.Second, 600 * time.Second},
 	kindAsk:   {60 * time.Second, 180 * time.Second},
 	kindTell:  {tellTTL, tellTTL},
+	// Telegram's TIMEOUT for TelegramWidget.request.
+	kindWidgetQuery: {15 * time.Second, 15 * time.Second},
 }
 
 // appCallLimits: calls per minute per app (call and tools share one budget).
@@ -108,6 +116,9 @@ type appCallRecord struct {
 	// IntoError: why the result could not be written to the app's data (the result itself is kept).
 	IntoWritten bool   `json:"into_written,omitempty"`
 	IntoError   string `json:"into_error,omitempty"`
+	// Post (a widget post's query) or Widget (an app widget's query, with App): what a widget_query came from.
+	Post   string `json:"post,omitempty"`
+	Widget string `json:"widget,omitempty"`
 }
 
 func (r *appCallRecord) terminal() bool {
@@ -302,6 +313,10 @@ func (p *Plugin) awaitCall(ctx context.Context, id string, limit time.Duration) 
 
 // callView: the device's answer about a call: 200 when it ended, 202 while it runs.
 func (p *Plugin) callView(w http.ResponseWriter, rec *appCallRecord, result json.RawMessage, duplicate bool) {
+	if rec.Kind == kindWidgetQuery {
+		p.widgetQueryView(w, rec, result, duplicate)
+		return
+	}
 	body := map[string]any{"id": rec.ID, "state": rec.State, "kind": rec.Kind}
 	if duplicate {
 		body["duplicate"] = true
@@ -512,6 +527,8 @@ type appCallInput struct {
 	TimeoutMS int             `json:"timeout_ms"`
 	// SentAt: when the person's app made the call (device ms; a tell replayed from the outbox is older).
 	SentAt int64 `json:"sent_at"`
+	// Widget: the app widget whose request this is (kind widget_query; data is then the request's string).
+	Widget string `json:"widget"`
 }
 
 // POST /v2/app-calls?wait= (the person's device): a call of the app's bot; the same id again answers the call's
@@ -550,6 +567,10 @@ func (p *Plugin) handleCreateAppCall(w http.ResponseWriter, r *http.Request, act
 	}
 	if app == nil || app.Deleted || app.User != actor {
 		writeAppError(w, errAppNotFound)
+		return
+	}
+	if in.Kind == kindWidgetQuery {
+		p.createAppWidgetQuery(w, r, actor, app, in)
 		return
 	}
 	payload := map[string]any{}
@@ -645,36 +666,49 @@ func (p *Plugin) handleCreateAppCall(w http.ResponseWriter, r *http.Request, act
 	}
 	rec.ClaimBy = rec.Deadline
 	if in.Kind != kindTell {
-		window := callClaimWindow
-		if p.callClaim > 0 {
-			window = p.callClaim
-		}
-		rec.ClaimBy = now.Add(min(window, timeout)).UnixMilli()
+		rec.ClaimBy = now.Add(min(p.claimWindow(), timeout)).UnixMilli()
 	}
-	request, _ := json.Marshal(payload)
-	if _, err := p.kvSet(callRequestKey(rec.ID), nil, request, p.callTTL(rec)); err != nil {
-		fail(w, http.StatusServiceUnavailable, "store_failed", "the call could not be stored")
-		return
-	}
-	value, _ := json.Marshal(rec)
-	ok, err := p.kvSet(callKey(rec.ID), nil, value, p.callTTL(rec))
+	stored, err := p.enqueueCall(rec, payload)
 	if err != nil {
 		fail(w, http.StatusServiceUnavailable, "store_failed", "the call could not be stored")
 		return
 	}
-	duplicate := !ok
-	if ok {
-		if err := p.updateIDList(callIndexKey(app.Bot), tellTTL+time.Hour, func(ids []string) []string { return append(ids, rec.ID) }); err != nil {
-			p.API.LogWarn("relay browser: app call not indexed", "error", err.Error())
-		}
-		p.wake(pollWakeKey(app.Bot))
-	}
+	duplicate := !stored
 	got, result := p.awaitCall(r.Context(), in.ID, p.waitParam(r, p.longestWait()))
 	if got == nil {
 		fail(w, http.StatusNotFound, "not_found", "call unknown or expired")
 		return
 	}
 	p.callView(w, got, result, duplicate)
+}
+
+// claimWindow: how long a call (not a tell) may wait for a worker to claim it.
+func (p *Plugin) claimWindow() time.Duration {
+	if p.callClaim > 0 {
+		return p.callClaim
+	}
+	return callClaimWindow
+}
+
+// enqueueCall stores a new call (its request first, then the record) and lists it in its bot's pending index;
+// false when another request stored a call with this id first.
+func (p *Plugin) enqueueCall(rec *appCallRecord, payload map[string]any) (bool, error) {
+	request, _ := json.Marshal(payload)
+	if _, err := p.kvSet(callRequestKey(rec.ID), nil, request, p.callTTL(rec)); err != nil {
+		return false, err
+	}
+	value, _ := json.Marshal(rec)
+	ok, err := p.kvSet(callKey(rec.ID), nil, value, p.callTTL(rec))
+	if err != nil {
+		return false, err
+	}
+	if ok {
+		if err := p.updateIDList(callIndexKey(rec.Bot), tellTTL+time.Hour, func(ids []string) []string { return append(ids, rec.ID) }); err != nil {
+			p.API.LogWarn("relay browser: app call not indexed", "error", err.Error())
+		}
+		p.wake(pollWakeKey(rec.Bot))
+	}
+	return ok, nil
 }
 
 // GET /v2/app-calls/{id}?wait= (the person, or the bot): the call's state, waiting up to ?wait= for it to end.
@@ -856,8 +890,16 @@ func (p *Plugin) claimCalls(bot, worker string, limit int) []map[string]any {
 		if claimed.Into != "" {
 			item["into"] = claimed.Into
 		}
-		if app, _, err := p.readApp(claimed.App); err == nil && app != nil {
-			item["app_name"] = app.Name
+		if claimed.Post != "" {
+			item["post_id"] = claimed.Post
+		}
+		if claimed.Widget != "" {
+			item["widget_id"] = claimed.Widget
+		}
+		if claimed.App != "" {
+			if app, _, err := p.readApp(claimed.App); err == nil && app != nil {
+				item["app_name"] = app.Name
+			}
 		}
 		calls = append(calls, item)
 	}
@@ -901,6 +943,11 @@ func (p *Plugin) handleAppCallResult(w http.ResponseWriter, r *http.Request, act
 		fail(w, http.StatusConflict, "claimed_by_other_worker", "another worker runs this call")
 		return
 	}
+	// A widget query's answer is {result: string|null} (≤ 1024 bytes); anything else is kept as invalid_answer.
+	invalid := ""
+	if rec.Kind == kindWidgetQuery {
+		body, invalid = widgetQueryAnswer(obj)
+	}
 	if rec, err = p.settleCall(id); err != nil || rec == nil {
 		fail(w, http.StatusNotFound, "not_found", "call unknown or expired")
 		return
@@ -925,6 +972,13 @@ func (p *Plugin) handleAppCallResult(w http.ResponseWriter, r *http.Request, act
 	if wrote && rec.Into != "" {
 		p.writeInto(rec, obj)
 	}
+	if wrote && rec.Kind == kindWidgetQuery {
+		outcome := "answered"
+		if invalid != "" {
+			outcome = "invalid_answer"
+		}
+		p.logWidgetQuery(rec.Post, rec.App, rec.Widget, rec.User, rec.Bot, -1, outcome)
+	}
 	if rec, err = p.settleCall(id); err != nil || rec == nil {
 		fail(w, http.StatusServiceUnavailable, "store_failed", "the result could not be recorded")
 		return
@@ -934,6 +988,10 @@ func (p *Plugin) handleAppCallResult(w http.ResponseWriter, r *http.Request, act
 			fail(w, http.StatusConflict, "done", "another result was stored first")
 			return
 		}
+	}
+	if invalid != "" {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "invalid_answer", "detail": invalid, "stored": true})
+		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

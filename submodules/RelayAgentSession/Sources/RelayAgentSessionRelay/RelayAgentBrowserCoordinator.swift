@@ -55,6 +55,9 @@ public final class RelayAgentBrowserCoordinator {
     private weak var weakMainWindow: Window1?
     private var permissionsDisposable: Disposable?
     private var resignObserver: NSObjectProtocol?
+    /// The plugin's `widgets_enabled` (the widgets' kill switch), read at launch and on every WebSocket hello.
+    var widgetConfigDisposable: Disposable?
+    var widgetConfigObserver: NSObjectProtocol?
 
     private init(accountId: AccountRecordId) {
         self.accountId = accountId
@@ -74,6 +77,7 @@ public final class RelayAgentBrowserCoordinator {
     private func start() {
         self.session.start(screens: self, presentation: self, permissions: self)
         self.installBrowsingContext()
+        self.installWidgetConfig()
         #if DEBUG
         self.installDebugCommands()
         #endif

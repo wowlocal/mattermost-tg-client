@@ -131,8 +131,18 @@ public struct RelayWidgetSpec: Codable, Equatable {
     public var open: String
     /// Taps go to the widget's page (a button that logs a glass); other taps still open the app.
     public var interactive: Bool
+    /// A Telegram-format widget file (profile 1, SDK v1) beside `entry` (docs/relay-telegram-widgets.md, §4): what
+    /// Telegram's native widget runtime draws when the widget runs natively (`RelayNativeWidgets.usesNative`).
+    /// Optional, as the next three: `layout.json` keeps specs with synthesized Codable, and older files lack them.
+    public var tgEntry: String?
+    /// `web` (nil: the default) or `telegram`; only a widget with a `tg_entry` honours `telegram`.
+    public var renderer: String?
+    /// The app data key whose value (JSON, at most 1024 bytes) is the native widget's `publicData` (`data`).
+    public var dataKey: String?
+    /// The widget declares a `queries` handler: its `TelegramWidget.request` may reach the bot (`canQuery`).
+    public var hasQueries: Bool?
 
-    public init(id: String, name: String, entry: String, sizes: [RelayWidgetSize], defaultSize: RelayWidgetSize, open: String, interactive: Bool) {
+    public init(id: String, name: String, entry: String, sizes: [RelayWidgetSize], defaultSize: RelayWidgetSize, open: String, interactive: Bool, tgEntry: String? = nil, renderer: String? = nil, dataKey: String? = nil, hasQueries: Bool? = nil) {
         self.id = id
         self.name = name
         self.entry = entry
@@ -140,6 +150,10 @@ public struct RelayWidgetSpec: Codable, Equatable {
         self.defaultSize = defaultSize
         self.open = open
         self.interactive = interactive
+        self.tgEntry = tgEntry
+        self.renderer = renderer
+        self.dataKey = dataKey
+        self.hasQueries = hasQueries
     }
 }
 
@@ -148,6 +162,10 @@ public struct RelayWidgetSpec: Codable, Equatable {
 public struct RelayAppManifest: Equatable {
     public static let fileName = "relay.json"
     public static let maxWidgets = 4
+    /// Bumped when `parse` reads more of a widget: the layout file's manifests read with an older parser are read
+    /// again (`RelayAppsLayoutState.AppWidgets.parser`), so a head cached before keeps no stale spec. 2: `tg_entry`,
+    /// `renderer`, `data`, `queries`.
+    public static let parserRevision = 2
 
     public var widgets: [RelayWidgetSpec]
 
@@ -232,7 +250,30 @@ public struct RelayAppManifest: Equatable {
                 open = "/" + open
             }
             let name = ((w["name"] as? String) ?? id).trimmingCharacters(in: .whitespacesAndNewlines)
-            widgets.append(RelayWidgetSpec(id: id, name: String((name.isEmpty ? id : name).prefix(40)), entry: entry, sizes: sizes.sorted(), defaultSize: defaultSize, open: String(open.prefix(200)), interactive: (w["interactive"] as? Bool) ?? false))
+            // The Telegram-format entry (docs/relay-telegram-widgets.md, §4.1): skipped, with the widget kept on its
+            // web entry, when it is not a file of the version.
+            var tgEntry: String?
+            if var raw = w["tg_entry"] as? String, !raw.isEmpty {
+                while raw.hasPrefix("/") {
+                    raw.removeFirst()
+                }
+                if let files, !files.contains(raw) {
+                    problems.append("\(at).tg_entry \(raw) is not in the files")
+                } else {
+                    tgEntry = raw
+                }
+            }
+            var renderer: String?
+            if let raw = w["renderer"] as? String {
+                if raw == "web" || raw == "telegram" {
+                    renderer = raw
+                } else {
+                    problems.append("\(at).renderer must be \"web\" or \"telegram\"")
+                }
+            }
+            let dataKey = (w["data"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            let hasQueries = (w["queries"] as? [String: Any]) != nil
+            widgets.append(RelayWidgetSpec(id: id, name: String((name.isEmpty ? id : name).prefix(40)), entry: entry, sizes: sizes.sorted(), defaultSize: defaultSize, open: String(open.prefix(200)), interactive: (w["interactive"] as? Bool) ?? false, tgEntry: tgEntry, renderer: renderer, dataKey: dataKey, hasQueries: tgEntry == nil ? nil : hasQueries))
             if widgets.count == RelayAppManifest.maxWidgets, index < list.count - 1 {
                 problems.append("an app has at most \(RelayAppManifest.maxWidgets) widgets")
                 break

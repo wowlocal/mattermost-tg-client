@@ -49,6 +49,11 @@ struct PostConversionContext {
     var computedWaveform: (String) -> Data? = { _ in nil }
     /// 4H: the stored message of a forwarded post (channel id, post id), for the forward header's tap.
     var forwardedMessageId: (String, String) -> MessageId? = { _, _ in nil }
+    /// Whether a user is a bot: only a bot's post is drawn as a widget (docs/relay-telegram-widgets.md, §3.1).
+    var isBot: (String) -> Bool = { _ in false }
+    /// The stored widget of a message (by local id): an older post (a catch-up page landing after a newer WebSocket
+    /// edit) never rolls the widget's state back (§3.2, "Ordering").
+    var existingWidget: (Int32) -> RelayWidgetMessageAttribute? = { _ in nil }
 }
 
 /// The messages of one post (one per mapped part, in part order) and the custom emoji files their text
@@ -127,6 +132,7 @@ enum PostConverter {
         var textTags: MessageTags = []
         var media: [[Media]] = Array(repeating: [], count: layout.count)
         var partTags: [MessageTags] = Array(repeating: [], count: layout.count)
+        var hasWidget = false
         if post.type == RelayCallRecord.postType {
             // A Relay call record: Telegram's call service message (an unreadable record shows the plugin's text).
             if let record = RelayCallRecord(postType: post.type, propsValue: post.props[RelayCallRecord.propsKey]?.foundationObject) {
@@ -210,6 +216,16 @@ enum PostConverter {
                     primaryAttributes.append(ConsumableContentMessageAttribute(consumed: context.existingConsumed(localId) ?? false))
                 }
             }
+            // A Telegram-format widget (docs/relay-telegram-widgets.md, §3.2): a bot's own post (never a forward's
+            // original, never an override's author) whose text part carries no file; the text is its caption.
+            if forwarded == nil, context.isBot(post.userId), layout.parts[layout.textPartIndex].file == nil, let props = RelayWidgetProps(propsValue: post.props[RelayWidgetProps.propsKey]?.foundationObject) {
+                var widget = RelayWidgetMessageAttribute(postId: post.id, html: props.html, width: props.width, height: props.height, chatData: props.chatData, publicData: props.publicData, allowQueries: props.allowQueries, updateAt: post.updateAt)
+                if let localId = localIds[layout.textPartIndex], let existing = context.existingWidget(localId), existing.postId == post.id, existing.updateAt > post.updateAt {
+                    widget = existing
+                }
+                textAttributes.append(widget)
+                hasWidget = true
+            }
             if layout.parts[0].file == nil, let image = attachments.image {
                 // An attachment image (no files): the photo under the attachment text, as Mattermost shows it.
                 media[0].append(MediaConverter.urlImage(url: image.url, width: image.width, height: image.height, mediaId: context.mediaId("url:" + image.url)))
@@ -217,7 +233,7 @@ enum PostConverter {
                 if !text.isEmpty {
                     textAttributes.append(InvertMediaMessageAttribute())
                 }
-            } else if media[layout.textPartIndex].isEmpty, !text.isEmpty, let preview = LinkPreviewConverter.webpage(post: content, context: context) {
+            } else if !hasWidget, media[layout.textPartIndex].isEmpty, !text.isEmpty, let preview = LinkPreviewConverter.webpage(post: content, context: context) {
                 // A link preview (3E) on the text message when it carries no file or attachment image: Telegram
                 // shows one media per message.
                 media[layout.textPartIndex].append(preview.webpage)

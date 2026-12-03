@@ -48,6 +48,11 @@ swift_library(
         "//submodules/RelayApps:RelayAppsCore",
         "//submodules/RelayApps:RelayApps",
         "//submodules/BrowserUI:BrowserUI",
+        "//submodules/MattermostSyncCore:MattermostSyncCore",
+        "//submodules/TelegramUI/Components/MessageWidget/WidgetCoreValues",
+        "//submodules/TelegramUI/Components/MessageWidget/MessageWidget",
+        "//submodules/RelayTGWidgets:RelayTGWidgetKit",
+        "//submodules/TelegramUI/Components/Chat/ChatMessageWidgetBubbleContentNode",
     ],
     visibility = ["//visibility:public"],
 )

@@ -37,6 +37,7 @@ public final class RelayAppsTabController: ViewController, RelayAppsGridHost {
         }
         // Widgets render for the agent's reports too, before the tab is first shown: their theme is set now.
         self.manager.widgets.setTheme(self.appsTheme.widgetTheme)
+        self.manager.nativeWidgets.setTheme(self.appsTheme)
         self.presentationDataDisposable = (context.sharedContext.presentationData
         |> deliverOnMainQueue).startStrict(next: { [weak self] presentationData in
             guard let self else { return }
@@ -45,6 +46,7 @@ public final class RelayAppsTabController: ViewController, RelayAppsGridHost {
             self.navigationBar?.updatePresentationData(NavigationBarPresentationData(presentationData: presentationData), transition: .immediate)
             self.updateTabBarItem()
             self.manager.widgets.setTheme(self.appsTheme.widgetTheme)
+            self.manager.nativeWidgets.setTheme(self.appsTheme)
             if self.isNodeLoaded {
                 self.displayNode.backgroundColor = presentationData.theme.list.plainBackgroundColor
             }

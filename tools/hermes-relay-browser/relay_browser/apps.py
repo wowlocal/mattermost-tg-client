@@ -58,7 +58,18 @@ WIDGET_GUIDANCE = (
     "targets at least 44 px. relay.widget.open(path) opens the app at a route. relay_app_push's phone report then has "
     "widgets: each one's ready (signal|auto|timeout), errors, console, overflow (content bigger than the tile) and "
     "background (opaque means the glass is hidden): fix what it reports, and use widget_sheet: true to get one image "
-    "of every widget in light and dark. ")
+    "of every widget in light and dark. Telegram renderer (optional, per widget): \"tg_entry\": \"poll.tg.html\" "
+    "adds a Telegram-format widget file beside the web entry (the rules of relay_widget_post's description: profile "
+    "1, no relay.*, no network, no app storage, at most 32 KB and 4 KB zlib), and \"renderer\": \"telegram\" draws it "
+    "natively instead of entry (keep entry: older Relay builds, Android and the Lab still run it). \"data\": \"<data "
+    "key>\" makes that key's JSON its TelegramWidget.publicData, live on every relay_app_data_put (at most 1024 "
+    "bytes: keep a compact key just for it; over that it gets null and the report warns). \"queries\": {\"mode\": "
+    "\"ask\"|\"chat\", \"instructions\": \"…\", \"accept\": [\"vote:0\", …] | \"^vote:[0-5]$\"} lets "
+    "TelegramWidget.request(data) reach you as for chat widgets: ask writes the answer's public_data into the data "
+    "key; a chat-mode tap comes into this chat and you change the key with relay_app_data_put. With \"interactive\": "
+    "true its buttons take taps. Example: {\"id\": \"poll\", \"entry\": \"poll.html\", \"tg_entry\": \"poll.tg.html\", "
+    "\"renderer\": \"telegram\", \"sizes\": [\"s\", \"m\"], \"data\": \"poll\", \"interactive\": true, \"queries\": "
+    "{\"mode\": \"ask\", \"instructions\": \"…\", \"accept\": \"^vote:[0-5]$\"}}. ")
 
 APP_GUIDANCE = (
     "Bot apps are small web apps (plain HTML/CSS/JS, no build step) that live in the person's Relay app, in its "

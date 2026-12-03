@@ -234,9 +234,30 @@ extension RelayAgentBrowserCoordinator {
             // on the tile, with the morph), `widget-policy policy=`, `glass glass=liquid|blur|none`,
             // `widget-js app= widget= [size=] code=`, `widget-kill …` (the web process), `widget-size … size=`,
             // `widget-remove`, `widget-show`, `tab-scroll y=`, `morph-slow factor=`, `morph-state`, `rotate to=`, `scrollbench
-            // [matrix=quick|full|smoke]`, `bench-state`.
+            // [matrix=quick|full|smoke]`, `bench-state`, `renderer value=`, `renderer-choice app= widget= value=`. The
+            // state's `nativeWidgets` has the Telegram-rendered ones (problem, first frame ms).
             case "widgets":
                 extra["tiles"] = self.appsTab()?.debugTiles() ?? []
+            // `renderer value=manifest|web|telegram` (docs/relay-telegram-widgets.md §4.2): which renderer draws the
+            // widgets that have both entries; `manifest` follows the person's menu choice and then `relay.json`.
+            // `renderer-choice app= widget= value=web|telegram|manifest`: the menu's switch, as the person does it.
+            case "renderer":
+                let value = command["value"] as? String ?? "manifest"
+                if ["manifest", "web", "telegram"].contains(value) {
+                    manager.setRendererOverride(value)
+                } else {
+                    error = "value: manifest, web or telegram"
+                }
+            case "renderer-choice":
+                let value = command["value"] as? String ?? "manifest"
+                let widget = command["widget"] as? String ?? ""
+                if manager.layout.widget(appId, widget) == nil {
+                    error = "no widget \(appId)/\(widget)"
+                } else if ["manifest", "web", "telegram"].contains(value) {
+                    manager.setWidgetRenderer(app: appId, widget: widget, renderer: value == "manifest" ? nil : value)
+                } else {
+                    error = "value: manifest, web or telegram"
+                }
             case "tap":
                 if let tab = self.appsTab() {
                     if !tab.debugOpen(appId: appId, widget: (command["widget"] as? String).flatMap { $0.isEmpty ? nil : $0 }) {
@@ -348,6 +369,7 @@ extension RelayAgentBrowserCoordinator {
             var state = manager.debugState()
             state["personPage"] = self.session.personPage?.debugText ?? ""
             state["widgets"] = manager.widgets.debugState()
+            state["nativeWidgets"] = manager.nativeWidgets.debugState()
             state["bench"] = RelayScrollBenchmark.status
             // `geometry`: where the last morph put things, in window coordinates (its rect against the tile's own);
             // `probe`: its hand-over, frame by frame (the frames with two pictures of the tile or none).

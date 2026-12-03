@@ -63,6 +63,12 @@ public final class RelayAppsManager {
     public private(set) var layout = RelayAppsLayoutState()
     /// The widgets' web views and snapshots.
     public private(set) lazy var widgets: RelayWidgetHost = RelayWidgetHost(manager: self, directory: self.directory)
+    /// The widgets drawn by the host's native renderer (`RelayNativeWidgets.make`; Relay: Telegram's widget runtime)
+    /// from their `tg_entry` (docs/relay-telegram-widgets.md, §4).
+    public private(set) lazy var nativeWidgets: RelayNativeWidgetHost = RelayNativeWidgetHost(manager: self)
+    /// Counts the changes of which renderer draws a widget (the person's menu, the DEBUG override, a new head whose
+    /// native widget is on screen): the tab makes its cells again when it changes.
+    public private(set) var rendererGeneration = 0
     /// Apps that exist only on this device (the scroll benchmark's): served like the others, never synced.
     private var localApps: [String: (summary: RelayAppSummary, snapshot: RelayAppSnapshot)] = [:]
 
@@ -390,9 +396,13 @@ public final class RelayAppsManager {
     private func tellScreens(_ id: String, headChanged: Bool, dataChanged: Bool) {
         if headChanged {
             self.widgets.headDidChange(id)
+            if self.nativeWidgets.headDidChange(id) {
+                self.rendererGeneration += 1
+            }
         }
         if dataChanged {
             self.widgets.dataDidChange(id)
+            self.nativeWidgets.dataDidChange(id)
         }
         for screen in self.openScreens(appId: id) {
             if headChanged {
@@ -435,6 +445,7 @@ public final class RelayAppsManager {
 
     private func forgetLocally(_ id: String) {
         self.widgets.forget(app: id)
+        self.nativeWidgets.forget(app: id)
         try? FileManager.default.removeItem(at: self.directory.appendingPathComponent(id, isDirectory: true))
         self.snapshots[id] = nil
         self.dataCache[id] = nil
@@ -506,13 +517,13 @@ public final class RelayAppsManager {
             guard let head = app.headVersion else {
                 continue
             }
-            if state.manifests[app.id]?.version == head {
+            if state.manifests[app.id]?.version == head, state.manifests[app.id]?.parser == RelayAppManifest.parserRevision {
                 continue
             }
             if let snapshot = self.snapshot(app.id, version: head) {
                 let before = state.manifests[app.id]?.widgets ?? []
                 let widgets = snapshot.manifest.widgets
-                state.manifests[app.id] = RelayAppsLayoutState.AppWidgets(version: head, widgets: widgets)
+                state.manifests[app.id] = RelayAppsLayoutState.AppWidgets(version: head, widgets: widgets, parser: RelayAppManifest.parserRevision)
                 for spec in before where !widgets.contains(where: { $0.id == spec.id }) {
                     self.widgets.forget(app: app.id, widget: spec.id)
                 }
@@ -538,6 +549,36 @@ public final class RelayAppsManager {
         self.layout.removeWidget(app: app, widget: widget)
         self.saveLayout()
         self.widgets.forget(app: app, widget: widget)
+        self.nativeWidgets.forget(app: app, widget: widget)
+        self.notify()
+    }
+
+    /// The person's switch in the widget's menu (`nil`: back to the manifest's `renderer`): the widget's views of
+    /// both renderers go, and the tab makes its cells again.
+    public func setWidgetRenderer(app: String, widget: String, renderer: String?) {
+        RelayNativeWidgets.setChoice(renderer, app: app, widget: widget)
+        self.rendererDidChange(apps: [(app, widget)])
+    }
+
+    /// The DEBUG override (`apps do=renderer value=manifest|web|telegram`): every widget with both entries.
+    public func setRendererOverride(_ value: String?) {
+        RelayNativeWidgets.override = (value == "manifest") ? nil : value
+        var switched: [(String, String)] = []
+        for (app, manifest) in self.layout.manifests {
+            for spec in manifest.widgets where spec.tgEntry != nil {
+                switched.append((app, spec.id))
+            }
+        }
+        self.rendererDidChange(apps: switched)
+    }
+
+    private func rendererDidChange(apps: [(String, String)]) {
+        for (app, widget) in apps {
+            self.widgets.forget(app: app, widget: widget)
+            self.nativeWidgets.forget(app: app, widget: widget)
+        }
+        self.rendererGeneration += 1
+        self.note("renderer changed for \(apps.map { "\($0.0)/\($0.1)" }.joined(separator: ", ")) (override \(RelayNativeWidgets.override ?? "manifest"))")
         self.notify()
     }
 
@@ -561,6 +602,7 @@ public final class RelayAppsManager {
     func removeLocalApps() {
         for id in self.localApps.keys {
             self.widgets.forget(app: id)
+            self.nativeWidgets.forget(app: id)
         }
         self.localApps.removeAll()
     }
@@ -587,6 +629,17 @@ public final class RelayAppsManager {
 
     /// DEBUG state: the list, heads cached, badges, the sync log.
     public func debugState() -> [String: Any] {
+        var manifests: [String: Any] = [:]
+        for (app, manifest) in self.layout.manifests {
+            manifests[app] = [
+                "version": manifest.version,
+                "parser": manifest.parser ?? 1,
+                "widgets": manifest.widgets.map { "\($0.id):\($0.sizes.map(\.rawValue).joined()):\($0.interactive ? "interactive" : "plain")" },
+                "renderers": manifest.widgets.filter { $0.tgEntry != nil }.map { spec -> [String: Any] in
+                    return ["id": spec.id, "tgEntry": spec.tgEntry ?? "", "manifest": spec.renderer ?? "web", "choice": RelayNativeWidgets.choice(app: app, widget: spec.id) ?? "", "native": RelayNativeWidgets.usesNative(app: app, spec: spec), "data": spec.dataKey ?? "", "queries": spec.hasQueries ?? false]
+                }
+            ] as [String: Any]
+        }
         return [
             "apps": self.apps.map { app -> [String: Any] in
                 return [
@@ -603,7 +656,7 @@ public final class RelayAppsManager {
             "layout": self.layout.items.map(\.debugName),
             "widgetsRemoved": Array(self.layout.removed).sorted(),
             "widgetsFresh": Array(self.layout.fresh).sorted(),
-            "manifests": self.layout.manifests.mapValues { ["version": $0.version, "widgets": $0.widgets.map { "\($0.id):\($0.sizes.map(\.rawValue).joined()):\($0.interactive ? "interactive" : "plain")" }] }
+            "manifests": manifests
         ]
     }
 }

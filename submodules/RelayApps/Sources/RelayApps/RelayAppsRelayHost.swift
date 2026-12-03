@@ -57,6 +57,8 @@ extension RelayAppsManager {
         RelayGlass.make = {
             return GlassBackgroundView(frame: .zero)
         }
+        // Apps-tab widgets with a `tg_entry` may run on Telegram's widget runtime (docs/relay-telegram-widgets.md §4).
+        RelayTGAppWidgets.install()
         return self.manager(account: RelayAppsAccountKey(accountId: accountId), transport: RelayMattermostPluginTransport(accountId: accountId))
     }
 

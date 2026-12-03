@@ -30,6 +30,7 @@ the scroll benchmark 2026-12-02, server plugin 0.7.0, Hermes plugin 0.9.0, below
 | Browser data | `submodules/BrowserUI/Sources/RelayBrowserWebsiteData.swift` | The browser's website data store choice and user agent, shared by `BrowserWebContent` and the native helpers; the address field's search fallback. |
 | relay.agent | `infra/relay-browser/server/agentcalls.go`, `submodules/RelayApps/Sources/RelayAppAgent.swift`, `tools/hermes-relay-browser/relay_browser/agent_bridge.py` | Bot apps calling their bot: its tools, one model completion, events that wake it in the chat (the tell outbox), and the presence wake (relay.agent, below). |
 | Widgets | `submodules/RelayApps/Sources/RelayWidgetHost.swift`, `RelayAppsGrid.swift`, `RelayAppsGridLayout.swift`, `RelayAppsTiles.swift`, `RelayAppMorph.swift`, `RelayScrollBenchmark.swift`; `infra/relay-browser/server/widgets.go`, `bench.go` | Apps' widgets inline in the Apps tab over Relay's glass, the 4-column grid and its stable order, the tile → app morph, the DEBUG scroll benchmark (Widgets, below). |
+| Telegram-format widgets | `docs/relay-telegram-widgets.md`; `third-party/{twidget,widget-sandbox,gumbo,quickjs-ng,wpt}`, `submodules/TelegramUI/Components/MessageWidget` (vendored from Telegram-iOS), `submodules/RelayTGWidgets`, `ChatMessageWidgetBubbleContentNode`, `infra/relay-browser/server/widgetposts.go`, `tools/hermes-relay-browser/relay_browser/widgets.py` | Widgets bots post in chats, drawn natively by Telegram's widget runtime (server plugin 0.8.1, Hermes plugin 0.10.0), and the Apps tab's `renderer: telegram`. |
 | Browsing context | `submodules/RelayAgentSession/Sources/RelayAgentSessionRelay/RelayBrowsingContext.swift`, the coordinator, `MattermostSync` (`relayContextProvider`, `OwnPosts.outgoingDraft`), `tools/hermes-relay-browser/relay_browser/context.py` | What the person looked at in Relay (pages, kept page texts, the app used), attached to their DM posts to bots and turned into a short note on the bot's turn; `page_text` (Browsing context, below). |
 
 `BrowserScreen.relayAgentWebView` (BrowserUI) exposes the web view of the page on top. The coordinator drives
@@ -803,7 +804,7 @@ must print nothing (any stdout is posted to the chat). The cron runner's environ
 
 ### Measured (iOS 27.0 simulator, Relay debug build, mmdev, 2026-11-30)
 
-Fable's macOS probe (`scratchpad/fable-apps/wkprobe`) repeated inside Relay's own handler and data store
+Fable's macOS probe (a WKWebView probe app, not in the repo) repeated inside Relay's own handler and data store
 (`tools/relay-apps-probe/`, two apps `probe-a` / `probe-b`):
 
 | Check | iOS result |
@@ -1048,7 +1049,7 @@ wake).
 An app can show up to four widgets inline in the Apps tab, beside the app icons and the Browser tile, like iOS
 home-screen widgets: web pages of the app over Relay's own glass, live while the tab shows, a tap morphing the tile into
 the app. After the HybridGlassDemo (native glass behind transparent web islands, a native scroll view, a 360 ms morph);
-the design is `scratchpad/widgets-design/design.md` with its lead review (interactive widgets opt-in in v1, a scroll
+the design (kept outside the repo) had a lead review (interactive widgets opt-in in v1, a scroll
 benchmark the owner runs on the phone without Xcode).
 
 ### Declaring a widget (`relay.json`, plugin `widgets.go`)
@@ -1225,8 +1226,7 @@ Before 2026-12-02 the morph flew over a snapshot of the window stretched into th
 the grid view's coordinates as the window's. With a browser minimized the snapshot was squashed to 90.6% of its
 height (792 of 874 pt), so on a tap the whole tab jumped up and a second tile showed above the morph's, and again on
 the way back until the pop; at the pop every widget's page was empty for a frame (the tab came back into the window
-there), and a widget without `onRefresh` reloaded in the open. `scratchpad/fable-morph/diagnosis.md` has the analysis;
-`report-shots/morph-fix/` the before and after captures.
+there), and a widget without `onRefresh` reloaded in the open. The analysis and the before and after captures were kept outside the repo.
 
 `apps do=morph-slow factor=10` slows it for frame captures; `apps do=state` (and `morph-state`) has `morph.last` (ms
 from the tap: `push`, `morph_start`, `first_load`, `open_done`, `close_start`, `close_done`), `morph.geometry` (DEBUG:
@@ -1329,8 +1329,9 @@ window, live, LRU, every entry's readiness, overflow, snapshot; the tiles' frame
 `widget-policy policy=`, `glass glass=`, `widget-js app= widget= [size=] code=`, `widget-kill`, `widget-size size=`,
 `widget-remove`, `widget-show`, `tab-scroll y=`, `reveal app= [widget=]` (scrolls a tile into view: the campaign's
 `open_app_as_person` uses it, since an icon can now be below the fold), `morph-slow factor=`, `morph-state`,
-`rotate to=`, `scrollbench`, `bench-state`;
-`state` has `layout`, `widgetsRemoved`, `widgetsFresh`, `manifests`, `widgets`, `bench`, `morph`.
+`rotate to=`, `scrollbench`, `bench-state`, `renderer value=manifest|web|telegram`, `renderer-choice app= widget= value=`
+(Telegram-rendered widgets: docs/relay-telegram-widgets.md §4.4);
+`state` has `layout`, `widgetsRemoved`, `widgetsFresh`, `manifests`, `widgets`, `nativeWidgets`, `bench`, `morph`.
 
 ## End-to-end campaign (2026-12-01)
 

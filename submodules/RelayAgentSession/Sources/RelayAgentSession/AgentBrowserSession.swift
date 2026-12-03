@@ -224,6 +224,13 @@ public final class AgentBrowserSession: AgentBrowserHost {
         if self.resolvedIds.contains(command.id) {
             return
         }
+        if command.action == "widget_report" {
+            // A post's widget as this device runs it: no permission, no queue, nothing on screen changes.
+            self.store.setPhase(.executing, for: command)
+            let result = await self.screens?.widgetReport(command) ?? .failure("unavailable", "no screens")
+            self.deliver(result, for: command)
+            return
+        }
         if command.action == "page_text" {
             // Reads only what the person already looked at: no permission, no queue, no bar, and also while the
             // person has the page.
@@ -600,7 +607,22 @@ public final class AgentBrowserSession: AgentBrowserHost {
             return specs.map { ["id": $0.id, "size": (placed[$0.id]?.0 ?? $0.defaultSize).rawValue, "rendered": false, "reason": "relay in background", "shown_in_tab": placed[$0.id] != nil] }
         }
         let metrics = self.widgetMetrics()
-        return await manager.widgets.report(app: appId, version: version, placed: placed, specs: specs, sizeFor: { metrics.glassSize($0) }, timeout: timeout)
+        // Widgets that Telegram's runtime draws (`tg_entry`, docs/relay-telegram-widgets.md §4) report from it
+        // (`rendered_by: telegram`); the others from their web pages. In the manifest's order.
+        let native = specs.filter { RelayNativeWidgets.usesNative(app: appId, spec: $0) }
+        let web = specs.filter { spec in !native.contains { $0.id == spec.id } }
+        var reports: [String: [String: Any]] = [:]
+        if !web.isEmpty {
+            for report in await manager.widgets.report(app: appId, version: version, placed: placed, specs: web, sizeFor: { metrics.glassSize($0) }, timeout: timeout) {
+                reports[report["id"] as? String ?? ""] = report
+            }
+        }
+        if !native.isEmpty {
+            for report in await manager.nativeWidgets.report(app: appId, version: version, placed: placed, specs: native, sizeFor: { metrics.glassSize($0) }, timeout: timeout) {
+                reports[report["id"] as? String ?? ""] = report
+            }
+        }
+        return specs.compactMap { reports[$0.id] }
     }
 
     private func widgetContactSheet(appId: String) async -> Data? {

@@ -13,7 +13,11 @@ import UIKit
 @MainActor
 public final class RelayAppsGridView: UIView {
     public let manager: RelayAppsManager
-    public weak var host: RelayAppsGridHost?
+    public weak var host: RelayAppsGridHost? {
+        didSet {
+            self.manager.nativeWidgets.uiHost = self.host
+        }
+    }
     public private(set) var theme: RelayAppsTheme
     private var observer: Int?
     private(set) var items: [RelayAppsGridItem] = []
@@ -30,6 +34,8 @@ public final class RelayAppsGridView: UIView {
     private var prewarmed: (appId: String, path: String?, view: RelayAppView, at: Date)?
     /// The tile whose picture a morph flies: its glass and widget (or its icon) are hidden in the grid meanwhile.
     private var morphHiddenItem: RelayAppsGridItem?
+    /// The manager's `rendererGeneration` the cells were made with: a change makes them again.
+    private var seenRendererGeneration = 0
     /// What sits behind widgets (the benchmark switches it).
     var glass: RelayTileGlass = .liquid
     /// The benchmark's grid while it runs (the real one comes back after).
@@ -50,6 +56,8 @@ public final class RelayAppsGridView: UIView {
             self?.reload()
         }
         manager.widgets.setTheme(theme.widgetTheme)
+        manager.nativeWidgets.setTheme(theme)
+        self.seenRendererGeneration = manager.rendererGeneration
         manager.widgets.onOpen = { [weak self] key, path in
             self?.openWidget(app: key.app, widget: key.widget, path: path)
         }
@@ -107,6 +115,7 @@ public final class RelayAppsGridView: UIView {
         }
         self.theme = theme
         self.manager.widgets.setTheme(theme.widgetTheme)
+        self.manager.nativeWidgets.setTheme(theme)
         self.applyTheme()
     }
 
@@ -126,6 +135,7 @@ public final class RelayAppsGridView: UIView {
         self.manager.pull(reason: "tab")
         self.manager.widgets.tabVisible = true
         self.manager.widgets.tabAppeared()
+        self.manager.nativeWidgets.setTabVisible(true)
         self.ageTimer?.invalidate()
         self.ageTimer = Foundation.Timer.scheduledTimer(withTimeInterval: 20.0, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -137,6 +147,7 @@ public final class RelayAppsGridView: UIView {
 
     public func didDisappear() {
         self.manager.widgets.tabVisible = false
+        self.manager.nativeWidgets.setTabVisible(false)
         self.ageTimer?.invalidate()
         self.ageTimer = nil
     }
@@ -147,11 +158,14 @@ public final class RelayAppsGridView: UIView {
         super.willMove(toWindow: newWindow)
         if newWindow == nil, self.window != nil {
             self.manager.widgets.tabWillLeaveWindow()
+            // Native widgets pause while the tab is away (an app, a chat, another tab): no frames, 1 Hz timers.
+            self.manager.nativeWidgets.setInWindow(false)
         }
     }
 
     public override func didMoveToWindow() {
         super.didMoveToWindow()
+        self.manager.nativeWidgets.setInWindow(self.window != nil)
         if self.window != nil {
             // After `willAppear`, when the host announced the appearance before the view was in the window.
             self.manager.widgets.bringPagesBack()
@@ -187,7 +201,9 @@ public final class RelayAppsGridView: UIView {
         }
         #endif
         let items = self.currentItems()
-        let changed = items != self.items
+        // A widget changed renderer (the menu, the DEBUG override, a new head): its cell is made again.
+        let changed = items != self.items || self.seenRendererGeneration != self.manager.rendererGeneration
+        self.seenRendererGeneration = self.manager.rendererGeneration
         self.items = items
         if changed {
             self.gridLayout.items = items
@@ -315,6 +331,10 @@ public final class RelayAppsGridView: UIView {
         var keyed: [(RelayWidgetHost.Key, CGFloat)] = []
         for (index, item) in self.items.enumerated() {
             guard case let .widget(app, widget, size) = item, let frame = self.gridLayout.frame(at: index), frame.intersects(band) else { continue }
+            // A native widget has no web page to keep live (`RelayNativeWidgetHost`).
+            if let spec = self.spec(app, widget), RelayNativeWidgets.usesNative(app: app, spec: spec) {
+                continue
+            }
             let distance = frame.intersects(visible) ? 0.0 : min(abs(frame.minY - visible.maxY), abs(frame.maxY - visible.minY))
             keyed.append((RelayWidgetHost.Key(app: app, widget: widget, size: size), distance))
         }
@@ -380,11 +400,22 @@ public final class RelayAppsGridView: UIView {
             radius = RelayAppsGridMetrics.cornerRadius(size)
             glass = true
             let key = RelayWidgetHost.Key(app: app, widget: widget, size: size)
-            switch picture {
-            case .current:
-                content = view.snapshotView(afterScreenUpdates: false) ?? self.manager.widgets.snapshot(key).map { RelayAppsGridView.pictureView($0, radius: radius) }
-            case .landing:
-                content = self.manager.widgets.landingPicture(key).map { RelayAppsGridView.pictureView($0, radius: radius) }
+            if self.manager.nativeWidgets.isDisplayed(key) {
+                // A native widget: the live tile as it is drawn now, and on the way back the live widget's own
+                // picture, which is what the tile shows when the morph lands (nothing reloads behind it).
+                switch picture {
+                case .current:
+                    content = view.snapshotView(afterScreenUpdates: false) ?? self.manager.nativeWidgets.snapshot(key).map { RelayAppsGridView.pictureView($0, radius: radius) }
+                case .landing:
+                    content = self.manager.nativeWidgets.snapshot(key).map { RelayAppsGridView.pictureView($0, radius: radius) }
+                }
+            } else {
+                switch picture {
+                case .current:
+                    content = view.snapshotView(afterScreenUpdates: false) ?? self.manager.widgets.snapshot(key).map { RelayAppsGridView.pictureView($0, radius: radius) }
+                case .landing:
+                    content = self.manager.widgets.landingPicture(key).map { RelayAppsGridView.pictureView($0, radius: radius) }
+                }
             }
         } else if let cell = superview.superview as? RelayAppCell {
             switch picture {
@@ -548,6 +579,20 @@ public final class RelayAppsGridView: UIView {
                 }
             }))
         }
+        let native = RelayNativeWidgets.usesNative(app: app.id, spec: spec)
+        if native, spec.interactive {
+            // An interactive native widget takes its taps: the app opens from here (and from its name below).
+            children.append(UIAction(title: "Open \(app.name)", image: UIImage(systemName: "arrow.up.forward.app")) { [weak self] _ in
+                self?.openWidget(app: app.id, widget: spec.id, path: spec.open)
+            })
+        }
+        if RelayNativeWidgets.canSwitch(spec) {
+            // The renderer switch (docs/relay-telegram-widgets.md §4.2): only widgets with both entries.
+            let target = native ? "web" : "telegram"
+            children.append(UIAction(title: native ? "Render with Web" : "Render with Telegram", image: UIImage(systemName: native ? "globe" : "paperplane")) { [weak self] _ in
+                self?.manager.setWidgetRenderer(app: app.id, widget: spec.id, renderer: target)
+            })
+        }
         children.append(UIAction(title: "Remove Widget", image: UIImage(systemName: "minus.circle")) { [weak self] _ in
             self?.manager.removeWidget(app: app.id, widget: spec.id)
         })
@@ -576,11 +621,27 @@ public final class RelayAppsGridView: UIView {
             }
             if display {
                 let key = RelayWidgetHost.Key(app: appId, widget: widget, size: size)
+                if RelayNativeWidgets.usesNative(app: appId, spec: spec) {
+                    // Telegram's runtime draws it (`tg_entry`): the web host lets the tile go first.
+                    self.manager.widgets.undisplay(cell.tile)
+                    cell.tile.key = key
+                    cell.layoutIfNeeded()
+                    if self.manager.nativeWidgets.display(key, spec: spec, size: glassSize, in: cell.tile) {
+                        return
+                    }
+                    // It could not start natively: the web entry instead.
+                }
+                self.manager.nativeWidgets.undisplay(cell.tile)
                 cell.tile.key = key
                 cell.layoutIfNeeded()
                 self.manager.widgets.display(key, spec: spec, size: glassSize, in: cell.tile)
             }
         }
+    }
+
+    /// A widget's spec: its head's, or the benchmark's test widget.
+    private func spec(_ app: String, _ widget: String) -> RelayWidgetSpec? {
+        return self.manager.layout.widget(app, widget) ?? self.benchSpec(app, widget)
     }
 
     private func benchSpec(_ app: String, _ widget: String) -> RelayWidgetSpec? {
@@ -755,6 +816,7 @@ extension RelayAppsGridView: UICollectionViewDataSource, UICollectionViewDelegat
 
     public func collectionView(_ collectionView: UICollectionView, didEndDisplaying cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
         if let cell = cell as? RelayWidgetCell {
+            self.manager.nativeWidgets.undisplay(cell.tile)
             self.manager.widgets.undisplay(cell.tile)
         }
     }
@@ -797,22 +859,26 @@ extension RelayAppsGridView: UICollectionViewDataSource, UICollectionViewDelegat
     public func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         self.prewarmed = nil
         self.manager.widgets.scrollingChanged(true)
+        self.manager.nativeWidgets.scrollingChanged(true)
     }
 
     public func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
         if !decelerate {
             self.manager.widgets.scrollingChanged(false)
+            self.manager.nativeWidgets.scrollingChanged(false)
             self.updateWidgetWindow(force: true)
         }
     }
 
     public func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
         self.manager.widgets.scrollingChanged(false)
+        self.manager.nativeWidgets.scrollingChanged(false)
         self.updateWidgetWindow(force: true)
     }
 
     public func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
         self.manager.widgets.scrollingChanged(false)
+        self.manager.nativeWidgets.scrollingChanged(false)
         self.updateWidgetWindow(force: true)
     }
 }

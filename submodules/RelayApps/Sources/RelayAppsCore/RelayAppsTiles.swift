@@ -11,7 +11,9 @@ public enum RelayTileGlass: String, CaseIterable {
 }
 
 /// One widget's surface: glass, then the transparent web view, then its snapshot over it until the live page is
-/// ready (and while scrolling under the `snapshotWhileScrolling` policy). Clipped to the glass's rounded rect.
+/// ready (and while scrolling under the `snapshotWhileScrolling` policy). Clipped to the glass's rounded rect. A
+/// widget that runs natively (`RelayNativeWidgetHost`) shows its transparent view in `nativeContainer` instead, over
+/// the same glass; the web container, snapshot and placeholder are then hidden.
 final class RelayWidgetTileView: UIView {
     var key: RelayWidgetHost.Key?
     private(set) var glassStyle: RelayTileGlass = .liquid
@@ -20,6 +22,9 @@ final class RelayWidgetTileView: UIView {
     private let fill = UIView()
     private let clip = UIView()
     let webContainer = UIView()
+    /// The native widget's view (`showNative`), when the widget runs natively.
+    let nativeContainer = UIView()
+    private(set) var showsNative = false
     private let snapshotView = UIImageView()
     private let placeholder = UILabel()
     private(set) var liveShown = false
@@ -36,6 +41,8 @@ final class RelayWidgetTileView: UIView {
         self.clip.clipsToBounds = true
         self.clip.layer.cornerCurve = .continuous
         self.webContainer.clipsToBounds = true
+        self.nativeContainer.clipsToBounds = true
+        self.nativeContainer.isHidden = true
         self.snapshotView.contentMode = .topLeft
         self.snapshotView.isUserInteractionEnabled = false
         self.snapshotView.alpha = 0.0
@@ -46,6 +53,7 @@ final class RelayWidgetTileView: UIView {
         self.addSubview(self.fill)
         self.addSubview(self.clip)
         self.clip.addSubview(self.webContainer)
+        self.clip.addSubview(self.nativeContainer)
         self.clip.addSubview(self.snapshotView)
         self.clip.addSubview(self.placeholder)
         self.setGlass(.liquid, isDark: false)
@@ -111,8 +119,40 @@ final class RelayWidgetTileView: UIView {
         for view in self.webContainer.subviews {
             view.frame = bounds
         }
+        self.nativeContainer.frame = bounds
+        for view in self.nativeContainer.subviews {
+            view.frame = bounds
+        }
         self.snapshotView.frame = bounds
         self.placeholder.frame = bounds
+    }
+
+    /// The widget runs natively: its view in the native container, nothing of the web renderer over it.
+    func showNative(_ view: UIView) {
+        if view.superview !== self.nativeContainer {
+            self.nativeContainer.subviews.forEach { $0.removeFromSuperview() }
+            view.frame = self.bounds
+            self.nativeContainer.addSubview(view)
+        }
+        self.showsNative = true
+        self.nativeContainer.isHidden = false
+        self.webContainer.isHidden = true
+        self.snapshotView.alpha = 0.0
+        self.placeholder.alpha = 0.0
+    }
+
+    /// The native view went (to its host's LRU): the tile is the web renderer's again.
+    func hideNative() {
+        guard self.showsNative || !self.nativeContainer.subviews.isEmpty else {
+            return
+        }
+        self.showsNative = false
+        self.nativeContainer.subviews.forEach { $0.removeFromSuperview() }
+        self.nativeContainer.isHidden = true
+        self.webContainer.isHidden = false
+        if !self.liveShown {
+            self.placeholder.alpha = self.snapshotView.alpha > 0.0 ? 0.0 : 0.35
+        }
     }
 
     func setPlaceholder(_ text: String?) {

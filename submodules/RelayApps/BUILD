@@ -11,7 +11,8 @@ load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library")
 #   its morph and capsule. The Relay Lab builds the same directory with SwiftPM (Package.swift, same module name);
 #   tools/relay-lab-check.sh fails on a Telegram import here.
 # - RelayApps (Sources/RelayApps): Relay's adapter. The Apps tab and app screen view controllers, MattermostSync as
-#   the plugin transport, Telegram's glass and theme, the chat and the alerts.
+#   the plugin transport, Telegram's glass and theme, the chat and the alerts, and the native widget renderer
+#   (RelayTGWidgetKit: Telegram's widget runtime for widgets with a `tg_entry`).
 swift_library(
     name = "RelayAppsCore",
     module_name = "RelayAppsCore",
@@ -48,6 +49,9 @@ swift_library(
         "//submodules/ComponentFlow:ComponentFlow",
         "//submodules/UIKitRuntimeUtils:UIKitRuntimeUtils",
         "//submodules/TelegramUI/Components/GlassBackgroundComponent:GlassBackgroundComponent",
+        "//submodules/RelayTGWidgets:RelayTGWidgetKit",
+        "//submodules/TelegramUI/Components/MessageWidget/MessageWidget",
+        "//submodules/TelegramUI/Components/MessageWidget/WidgetCoreValues",
     ],
     visibility = ["//visibility:public"],
 )

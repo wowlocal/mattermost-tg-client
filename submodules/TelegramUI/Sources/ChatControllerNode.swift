@@ -4,6 +4,7 @@ import AsyncDisplayKit
 import Postbox
 import SwiftSignalKit
 import Display
+import MessageWidget
 import ChatSideColumnLayout
 import TelegramCore
 import TelegramPresentationData
@@ -1101,6 +1102,9 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         }
         self.panRecognizer = recognizer
         self.view.addGestureRecognizer(recognizer)
+        // MATTERMOST: while a Telegram-format widget's control is held, a finger anywhere else in the chat does
+        // nothing until it lifts (docs/relay-telegram-widgets.md, §3.3; upstream's ChatControllerNode does the same).
+        self.view.addGestureRecognizer(MessageWidgetChatLockRecognizer())
         
         self.view.disablesInteractiveTransitionGestureRecognizerNow = { [weak self] in
             guard let strongSelf = self else {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -31,6 +32,13 @@ type fakeAPI struct {
 	onEvent  func(event string, data map[string]any)
 	config   configuration
 	kv       map[string]kvEntry
+	// Posts by id (CreatePost gives each an id and update_at), every UpdatePost as it was asked, channel types
+	// (default D), LogInfo lines.
+	postByID     map[string]*model.Post
+	updates      []*model.Post
+	lastUpdateAt int64
+	channelTypes map[string]model.ChannelType
+	infos        []string
 }
 
 type kvEntry struct {
@@ -88,14 +96,71 @@ func (a *fakeAPI) LoadPluginConfiguration(dest any) error {
 }
 func (a *fakeAPI) CreatePost(post *model.Post) (*model.Post, *model.AppError) {
 	a.mu.Lock()
+	defer a.mu.Unlock()
+	if post.Id == "" {
+		post.Id = model.NewId()
+	}
+	post.CreateAt = a.nextUpdateAt()
+	post.UpdateAt = post.CreateAt
 	a.posts = append(a.posts, post)
-	a.mu.Unlock()
+	if a.postByID == nil {
+		a.postByID = map[string]*model.Post{}
+	}
+	a.postByID[post.Id] = post.Clone()
 	return post, nil
+}
+
+// nextUpdateAt: the server's clock in ms, strictly increasing (Mattermost's update_at moves on every change).
+func (a *fakeAPI) nextUpdateAt() int64 {
+	at := max(time.Now().UnixMilli(), a.lastUpdateAt+1)
+	a.lastUpdateAt = at
+	return at
+}
+
+func (a *fakeAPI) GetPost(id string) (*model.Post, *model.AppError) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if post, ok := a.postByID[id]; ok {
+		return post.Clone(), nil
+	}
+	return nil, model.NewAppError("GetPost", "not_found", nil, "", 404)
+}
+
+// UpdatePost as Mattermost 11.7 does it for a plugin: the props are replaced; edit_at moves only when the message
+// changes.
+func (a *fakeAPI) UpdatePost(post *model.Post) (*model.Post, *model.AppError) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.updates = append(a.updates, post.Clone())
+	old, ok := a.postByID[post.Id]
+	if !ok {
+		return nil, model.NewAppError("UpdatePost", "not_found", nil, "", 404)
+	}
+	next := old.Clone()
+	if next.Message != post.Message {
+		next.Message = post.Message
+		next.EditAt = time.Now().UnixMilli()
+	}
+	next.SetProps(post.GetProps())
+	next.UpdateAt = a.nextUpdateAt()
+	a.postByID[post.Id] = next
+	return next.Clone(), nil
+}
+
+func (a *fakeAPI) LogInfo(msg string, kv ...any) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.infos = append(a.infos, strings.TrimSpace(fmt.Sprintln(append([]any{msg}, kv...)...)))
 }
 func (a *fakeAPI) GetUser(id string) (*model.User, *model.AppError) {
 	return &model.User{Id: id, Username: "u" + id[:3], IsBot: id == botID}, nil
 }
 func (a *fakeAPI) GetChannel(id string) (*model.Channel, *model.AppError) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if t, ok := a.channelTypes[id]; ok {
+		return &model.Channel{Id: id, Type: t}, nil
+	}
 	return &model.Channel{Id: id, Type: model.ChannelTypeDirect}, nil
 }
 func (a *fakeAPI) GetChannelMember(_, uid string) (*model.ChannelMember, *model.AppError) {

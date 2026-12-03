@@ -90,6 +90,15 @@ public protocol AgentSessionScreens: AnyObject {
     var applicationNameForUserAgent: String { get }
     /// `page_text {url?}`: the text of a page the person looked at (Relay: the browsing context).
     func pageText(_ command: AgentBrowserCommand) async -> AgentBrowserResult
+    /// `widget_report {post_id, wait_ms?}`: how a Telegram-format widget in a post runs on this device
+    /// (docs/relay-telegram-widgets.md, §3.7). A host without the widget runtime answers `unknown_action`.
+    func widgetReport(_ command: AgentBrowserCommand) async -> AgentBrowserResult
+}
+
+extension AgentSessionScreens {
+    public func widgetReport(_ command: AgentBrowserCommand) async -> AgentBrowserResult {
+        return .failure("unknown_action", "this client does not run Telegram-format widgets")
+    }
 }
 
 /// The colours of the permission and code sheets (Relay: its theme's action sheet).

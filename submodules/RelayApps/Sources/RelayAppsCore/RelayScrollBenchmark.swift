@@ -86,13 +86,16 @@ public final class RelayScrollBenchmark {
         var glass: RelayTileGlass
         var policy: RelayWidgetHost.Policy
         var animated: Bool
+        /// `web` (a `WKWebView` per widget) or `telegram` (Telegram's native widget runtime, from the test widget's
+        /// `tg_entry`; docs/relay-telegram-widgets.md §4.3). Telegram runs need a native renderer (`RelayNativeWidgets.make`).
+        var renderer: String = "web"
 
         var name: String {
-            return "\(self.widgets)w \(self.glass.rawValue) \(self.policy.rawValue)\(self.animated ? " +anim" : "")"
+            return "\(self.widgets)w \(self.glass.rawValue) \(self.policy.rawValue)\(self.animated ? " +anim" : "")\(self.renderer == "telegram" ? " tg" : "")"
         }
 
         var json: [String: Any] {
-            return ["widgets": self.widgets, "glass": self.glass.rawValue, "policy": self.policy.rawValue, "animated": self.animated]
+            return ["widgets": self.widgets, "glass": self.glass.rawValue, "policy": self.policy.rawValue, "animated": self.animated, "renderer": self.renderer]
         }
     }
 
@@ -136,10 +139,13 @@ public final class RelayScrollBenchmark {
                 }
             }
             out.append(Config(widgets: 8, glass: .liquid, policy: .live, animated: true))
-            return out
+            for widgets in [4, 8, 12] {
+                out.append(Config(widgets: widgets, glass: .liquid, policy: .live, animated: false, renderer: "telegram"))
+            }
+            return out.filter { $0.renderer == "web" || RelayNativeWidgets.make != nil }
         case "smoke":
             // The simulator check: one run each of the main kinds, short.
-            return [Config(widgets: 0, glass: .liquid, policy: .live, animated: false), Config(widgets: 8, glass: .liquid, policy: .live, animated: false), Config(widgets: 8, glass: .blur, policy: .snapshotWhileScrolling, animated: true)]
+            return [Config(widgets: 0, glass: .liquid, policy: .live, animated: false), Config(widgets: 8, glass: .liquid, policy: .live, animated: false), Config(widgets: 8, glass: .blur, policy: .snapshotWhileScrolling, animated: true), Config(widgets: 8, glass: .liquid, policy: .live, animated: false, renderer: "telegram")].filter { $0.renderer == "web" || RelayNativeWidgets.make != nil }
         default:
             return [
                 Config(widgets: 0, glass: .liquid, policy: .live, animated: false),
@@ -150,8 +156,12 @@ public final class RelayScrollBenchmark {
                 Config(widgets: 8, glass: .none, policy: .live, animated: false),
                 Config(widgets: 8, glass: .liquid, policy: .snapshotWhileScrolling, animated: false),
                 Config(widgets: 8, glass: .liquid, policy: .snapshotOnly, animated: false),
-                Config(widgets: 8, glass: .liquid, policy: .live, animated: true)
-            ]
+                Config(widgets: 8, glass: .liquid, policy: .live, animated: true),
+                // The same test widget drawn by Telegram's runtime from its `tg_entry` (no web views).
+                Config(widgets: 4, glass: .liquid, policy: .live, animated: false, renderer: "telegram"),
+                Config(widgets: 8, glass: .liquid, policy: .live, animated: false, renderer: "telegram"),
+                Config(widgets: 12, glass: .liquid, policy: .live, animated: false, renderer: "telegram")
+            ].filter { $0.renderer == "web" || RelayNativeWidgets.make != nil }
         }
     }
 
@@ -162,7 +172,7 @@ public final class RelayScrollBenchmark {
         }
         let animated = index == 0 && (self.current?.animated ?? false)
         let size = RelayScrollBenchmark.sizes[index]
-        return RelayWidgetSpec(id: widget, name: "Metric \(index + 1)", entry: animated ? "anim.html" : "w.html", sizes: [size], defaultSize: size, open: "/", interactive: false)
+        return RelayWidgetSpec(id: widget, name: "Metric \(index + 1)", entry: animated ? "anim.html" : "w.html", sizes: [size], defaultSize: size, open: "/", interactive: false, tgEntry: "\(widget).tg.html", renderer: self.current?.renderer ?? "web")
     }
 
     private func items(for config: Config) -> [RelayAppsGridItem] {
@@ -187,7 +197,10 @@ public final class RelayScrollBenchmark {
         func summary(_ id: String, _ name: String, _ icon: String, _ color: String) -> RelayAppSummary {
             return RelayAppSummary(id: id, name: name, icon: icon, color: color, botUserId: "", botUsername: "bench", botDisplayName: "Benchmark", channelId: "", head: "v1", versions: nil, createdAt: now, updatedAt: now, dataEtag: nil, dataUpdatedAt: now)
         }
-        let files: [String: Data] = ["index.html": Data(RelayScrollBenchmark.appPage.utf8), "w.html": Data(RelayScrollBenchmark.widgetPage(animated: false).utf8), "anim.html": Data(RelayScrollBenchmark.widgetPage(animated: true).utf8)]
+        var files: [String: Data] = ["index.html": Data(RelayScrollBenchmark.appPage.utf8), "w.html": Data(RelayScrollBenchmark.widgetPage(animated: false).utf8), "anim.html": Data(RelayScrollBenchmark.widgetPage(animated: true).utf8)]
+        for (index, size) in RelayScrollBenchmark.sizes.enumerated() {
+            files["b\(index).tg.html"] = Data(RelayScrollBenchmark.telegramWidgetPage(index: index, size: size).utf8)
+        }
         self.manager.setLocalApp(summary(RelayScrollBenchmark.appId, "Bench", "⏱", "#5856d6"), files: files)
         let emoji = ["💧", "📈", "🗓", "🧾", "🎧", "🏃", "🍎", "📚"]
         let colors = ["#2a9df4", "#34c759", "#ff9500", "#af52de", "#ff2d55", "#5ac8fa", "#5856d6", "#ffcc00"]
@@ -209,6 +222,7 @@ public final class RelayScrollBenchmark {
             return
         }
         let host = self.manager.widgets
+        let native = self.manager.nativeWidgets
         let savedPolicy = host.policy
         let savedGlass = tab.glass
         let started = Date()
@@ -221,13 +235,15 @@ public final class RelayScrollBenchmark {
             self.current = config
             self.hudLabel.text = "Scroll benchmark \(index + 1)/\(self.configs.count) · \(config.name)\nKeep still · tap to cancel"
             host.tearDownAll()
+            native.tearDownAll()
             host.policy = config.policy
             tab.benchApply(items: self.items(for: config), glass: config.glass)
             // Settle: the tiles on screen show their widget (at most 6 s), then a second of quiet.
             let settleStart = Date()
             while Date().timeIntervalSince(settleStart) < 6.0 && !self.cancelled {
                 let state = host.displayedSettled()
-                if state.displayed == state.settled && Date().timeIntervalSince(settleStart) > 1.0 {
+                let drawn = native.displayedCounts()
+                if state.displayed == state.settled && drawn.displayed == drawn.drawn && Date().timeIntervalSince(settleStart) > 1.0 {
                     break
                 }
                 try? await Task.sleep(nanoseconds: 100_000_000)
@@ -242,11 +258,21 @@ public final class RelayScrollBenchmark {
             result["name"] = config.name
             result["settle_ms"] = Int(Date().timeIntervalSince(settleStart) * 1000.0)
             result["tiles_settled"] = "\(settled.settled)/\(settled.displayed)"
+            let nativeCounts = native.displayedCounts()
+            if config.renderer == "telegram" {
+                result["native_tiles_drawn"] = "\(nativeCounts.drawn)/\(nativeCounts.displayed)"
+                result["native_slowest_first_frame_ms"] = (nativeCounts.slowestFirstFrameMs * 10.0).rounded() / 10.0
+                result["native_made"] = native.made
+            }
+            // Relay's own memory after the run (phys_footprint): web widgets' pages live in WebContent processes,
+            // which this does not count; native widgets live here.
+            result["app_footprint_mb"] = RelayScrollBenchmark.footprintMB()
             self.results.append(result)
             RelayScrollBenchmark.status["done"] = index + 1
         }
         // The real grid back.
         host.tearDownAll()
+        native.tearDownAll()
         host.policy = savedPolicy
         self.current = nil
         tab.benchApply(items: nil, glass: savedGlass)
@@ -294,6 +320,7 @@ public final class RelayScrollBenchmark {
         var maxPages = 0
         let host = self.manager.widgets
         host.scrollingChanged(true)
+        self.manager.nativeWidgets.scrollingChanged(true)
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             proxy.onTick = { [weak self] link in
                 pacer.tick(timestamp: link.timestamp, target: link.targetTimestamp)
@@ -326,6 +353,7 @@ public final class RelayScrollBenchmark {
             link.add(to: .main, forMode: .common)
         }
         host.scrollingChanged(false)
+        self.manager.nativeWidgets.scrollingChanged(false)
         var out = pacer.summary()
         // Live: web views of tiles in the window (at most 8); pages: all of them, the detached LRU (4) included.
         out["max_live_widgets"] = maxLive
@@ -347,13 +375,7 @@ public final class RelayScrollBenchmark {
         case .critical: thermal = "critical"
         @unknown default: thermal = "unknown"
         }
-        var footprint: Int = 0
-        var info = task_vm_info_data_t()
-        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
-        let kr = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) } }
-        if kr == KERN_SUCCESS {
-            footprint = Int(info.phys_footprint / (1024 * 1024))
-        }
+        let footprint = RelayScrollBenchmark.footprintMB()
         let passes = self.results.filter { ($0["pass"] as? Bool) == true }.count
         return [
             "v": 1,
@@ -379,6 +401,14 @@ public final class RelayScrollBenchmark {
             "passed": "\(passes)/\(self.results.count)",
             "runs": self.results
         ]
+    }
+
+    /// Relay's `phys_footprint` in MB (what jetsam counts), 0 when it cannot be read.
+    static func footprintMB() -> Int {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        let kr = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) } }
+        return kr == KERN_SUCCESS ? Int(info.phys_footprint / (1024 * 1024)) : 0
     }
 
     private func post(_ report: [String: Any]) async -> String {
@@ -466,7 +496,7 @@ public final class RelayScrollBenchmark {
         lines.append("\(device["model"] ?? "") · \(device["system"] ?? "") · \(device["max_fps"] ?? "") Hz · \(report["theme"] ?? "")")
         lines.append("low power \(device["low_power"] ?? "") · thermal \(device["thermal"] ?? "") · app \(device["app_footprint_mb"] ?? "") MB")
         lines.append("")
-        lines.append("run              fps  p99  max hitch drp")
+        lines.append("run              fps  p99  max hitch drp  MB")
         for run in report["runs"] as? [[String: Any]] ?? [] {
             let dt = run["dt_ms"] as? [String: Any] ?? [:]
             // Short names: the table fits a phone's width at 10 pt.
@@ -477,7 +507,8 @@ public final class RelayScrollBenchmark {
             let max = String(format: "%5.1f", (dt["max"] as? Double) ?? 0.0)
             let hitch = String(format: "%5.1f", (run["hitch_ms_per_s"] as? Double) ?? 0.0)
             let drop = String(format: "%3d", (run["dropped"] as? Int) ?? 0)
-            lines.append("\(name)\(fps)\(p99)\(max)\(hitch)\(drop) \((run["pass"] as? Bool) == true ? "✓" : "✗")")
+            let memory = String(format: "%4d", (run["app_footprint_mb"] as? Int) ?? 0)
+            lines.append("\(name)\(fps)\(p99)\(max)\(hitch)\(drop)\(memory) \((run["pass"] as? Bool) == true ? "✓" : "✗")")
         }
         lines.append("")
         lines.append("Pass: hitch < 5 ms/s, p99 ≤ 16.7 ms, max ≤ 33 ms.")
@@ -486,6 +517,30 @@ public final class RelayScrollBenchmark {
     }
 
     // MARK: Pages
+
+    /// The test widget in Telegram's format (profile 1, SDK v1): the same number, label and sparkline as
+    /// `widgetPage`, drawn by Telegram's runtime (inline SVG; no `vh`, which profile 1 leaves out).
+    static func telegramWidgetPage(index: Int, size: RelayWidgetSize) -> String {
+        let chart = size == .l ? 150 : 56
+        return """
+        <!doctype html><meta charset="utf-8">
+        <style>
+        body{margin:0;padding:14px;font:600 13px system-ui,sans-serif;color:var(--tg-theme-text-color)}
+        .l{color:var(--tg-theme-hint-color)} .n{font-size:34px;font-weight:700;letter-spacing:-0.5px;margin-top:6px}
+        svg{display:block;width:100%;height:\(chart)px;margin-top:10px;overflow:visible}
+        </style>
+        <div class=l id=t></div><div class=n id=n></div>
+        <svg viewBox="0 0 100 30" preserveAspectRatio="none"><polyline id=p fill="none" style="stroke:var(--tg-theme-accent-text-color);stroke-width:1"/></svg>
+        <script>
+        const k = \(index);
+        document.getElementById('t').textContent = 'Metric ' + (k + 1) + ' · \(size.rawValue.uppercased())';
+        document.getElementById('n').textContent = (1234 + k * 97).toLocaleString('en-US');
+        const pts = []; for (let i = 0; i <= 24; i++) pts.push((i * 100 / 24).toFixed(1) + ',' + (15 + 11 * Math.sin(i * 0.6 + k)).toFixed(1));
+        document.getElementById('p').setAttribute('points', pts.join(' '));
+        if (window.TelegramWidget) TelegramWidget.ready();
+        </script>
+        """
+    }
 
     static let appPage = """
     <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">

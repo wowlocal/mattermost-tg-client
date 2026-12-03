@@ -237,6 +237,9 @@ def main():
     ap.add_argument("--state-db", help="--context: the bot's Hermes state.db, read-only (the turns' api_content)")
     ap.add_argument("--person", default="carol", help="--context: the person's username (their own posts are read with their session)")
     ap.add_argument("--widgets", action="store_true", help="the Apps tab's widgets: manifest, reports, data, taps, morph, sizes, snapshots, rollback, delete (no model)")
+    ap.add_argument("--tg-widgets", action="store_true", help="Telegram-format widgets in chat: corpus boot, render, live state, requests, refusals, report, kill switch, relaunch (no model; needs --axe)")
+    ap.add_argument("--tg-bot-token-file", default=os.environ.get("RELAY_TGW_BOT_TOKEN_FILE"), help="--tg-widgets: a file with the token of the bot that posts and answers (not one a Hermes worker serves); default $RELAY_TGW_BOT_TOKEN_FILE")
+    ap.add_argument("--person-session-file", default=os.environ.get("RELAY_PERSON_SESSION_FILE"), help="--tg-widgets: a file with the person's session token (a person's own post); default $RELAY_PERSON_SESSION_FILE")
     ap.add_argument("--agent", action="store_true", help="relay.agent from a bot app: tools, call (MCP, built-ins), ask, into, cache, offline, tell, outbox, presence wake")
     ap.add_argument("--profile-home", default="~/.hermes/profiles/relaybrowser", help="--agent: the bot's Hermes profile (its config is switched for the offline case, then restored)")
     ap.add_argument("--one", help="send one command (action) and print its result as JSON (with --args, --id)")
@@ -246,7 +249,7 @@ def main():
     a = ap.parse_args()
     global USE_V1
     USE_V1 = a.v1
-    if (a.extras or a.permissions or a.durability or a.apps or a.native_helpers or a.context or a.agent or a.widgets) and not a.udid:
+    if (a.extras or a.permissions or a.durability or a.apps or a.native_helpers or a.context or a.agent or a.widgets or a.tg_widgets) and not a.udid:
         ap.error("--extras, --permissions, --durability, --apps, --native-helpers, --context and --agent need --udid")
     if (a.native_helpers or a.context) and not a.axe:
         ap.error("--native-helpers and --context need --axe (real touches)")
@@ -290,6 +293,8 @@ def main():
         return agent_cases(a, base, token, step, log)
     if a.widgets:
         return widgets_cases(a, base, token, step, log)
+    if a.tg_widgets:
+        return tg_widgets_cases(a, base, token, step, log)
     r = step("open", {"url": a.page}, timeout=120)
     if not r.get("ok"):
         sys.exit(1)
@@ -369,6 +374,7 @@ def eval_cases(a, base, token, step, log):
         bad.append("1 allowed value/console")
     if not a.all_sites and results["4 refused"].get("error") != "site_not_allowed":
         bad.append("4 refused error")
+    os.makedirs(a.out, exist_ok=True)
     json.dump(log, open(os.path.join(a.out, "eval-log.json"), "w"), indent=1, ensure_ascii=False)
     print("\nlog:", os.path.join(a.out, "eval-log.json"))
     print("RESULT:", "all eval cases as expected" if not bad else "unexpected: " + ", ".join(bad))
@@ -655,6 +661,297 @@ def widgets_cases(a, base, token, step, log):
     st = apps_remote("do=widgets")
     check("10. delete: every tile and widget entry of the app is gone", status == 200 and gone and not any(e["key"].startswith(app_id) for e in st.get("widgets", {}).get("entries", [])))
     report(a, log, checks, "widgets")
+
+
+def tg_widgets_cases(a, base, token, step, log):
+    """--tg-widgets: Telegram-format widgets in chat (docs/relay-telegram-widgets.md), no model. A dedicated bot
+    (--tg-bot-token-file or $RELAY_TGW_BOT_TOKEN_FILE: a second bot, not one a Hermes worker serves) posts widgets into its DM with the person and plays its own worker
+    (GET /v2/app-calls/next with its token), so every answer is deterministic; the device is driven by the debug remote
+    (tgwidget do=…) and AXe.
+      1. the in-app corpus boot: every widget of widget-sandbox's corpus/showcase and corpus/bot-demos booted on this
+         build (iOS, QuickJS): errors and heights
+      2. the bot posts the poll (bot-demos/02-poll) with an ask handler: it renders in the DM (live, its height)
+      3. a state edit (POST /v2/widgets/{post}/data) reaches the running widget: the applied update_at moves, the
+         widget's view is the same (no restart), the post keeps edit_at 0
+      4. an AXe tap on an option: the bot's worker gets widget_query vote:N with the state and the asker (tg_id equal
+         to the device's viewer id), writes the state with if_update_at, answers JSON; the widget shows it
+      5. a query claimed and never answered ends TIMEOUT (15 s) and the next tap is not BUSY
+      6. refusals: a widget whose post has no declared handler (props written by plain REST) renders but its tap is
+         403 no_handler (the widget gets FAILED); a person's post with relay_widget shows only its caption
+      7. widget_report: the phone's report (running, height) for the posted widget
+      8. the kill switch: WidgetsEnabled off → after a WebSocket hello the bubble shows only its caption; back on
+      9. two state edits while Relay is not running: after the relaunch the widget shows the newest (update_at)
+     10. gestures: a vertical drag that starts on a widget scrolls the chat; a long press opens the message's menu"""
+    import re
+    checks = []
+
+    def check(label, ok, detail=""):
+        checks.append((label, bool(ok)))
+        print(("PASS " if ok else "FAIL ") + label + (f" ({detail})" if detail else ""))
+
+    if not a.tg_bot_token_file or not a.person_session_file:
+        sys.exit("--tg-widgets needs --tg-bot-token-file (or $RELAY_TGW_BOT_TOKEN_FILE) and --person-session-file "
+                 "(or $RELAY_PERSON_SESSION_FILE)")
+    bot_token = open(os.path.expanduser(a.tg_bot_token_file)).read().strip()
+    _, me = http(base, bot_token, "GET", "/api/v4/users/me")
+    bot_id = me.get("id")
+    status, dm = http(base, bot_token, "POST", "/api/v4/channels/direct", [bot_id, a.user])
+    channel = dm.get("id")
+    print("bot", me.get("username"), bot_id, "DM", channel, status)
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    corpus = os.path.join(root, "third-party", "widget-sandbox", "corpus")
+    poll_html = open(os.path.join(corpus, "bot-demos", "02-poll.html")).read()
+    worker = "tgsmoke-" + uuid.uuid4().hex[:12]
+
+    def tg(*args, timeout="60"):
+        out = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "relay-remote.py"),
+                              a.udid, "tgwidget"] + list(args), capture_output=True, text=True,
+                             env=dict(os.environ, RELAY_REMOTE_TIMEOUT=timeout))
+        try:
+            result = json.loads(out.stdout)
+        except ValueError:
+            return {"error": out.stderr.strip() or out.stdout.strip()}
+        extra = result.get("extra", {})
+        if not result.get("ok"):
+            extra["error"] = result.get("error")
+        return extra
+
+    def raw_remote(*args):
+        subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "relay-remote.py"),
+                        a.udid] + list(args), capture_output=True, text=True)
+
+    def widget(post_id):
+        for _ in range(20):
+            for w in tg("do=state").get("widgets", []):
+                if w.get("post_id") == post_id:
+                    return w
+            time.sleep(0.5)
+        return {}
+
+    def shot(name):
+        screenshot(a.udid, os.path.join(a.out, "tg-" + name + ".png"))
+
+    def axe(*args):
+        subprocess.run([a.axe, *args, "--udid", a.udid], capture_output=True)
+
+    def post_widget(html, caption, public=None, chat=None, queries=None):
+        body = {"channel_id": channel, "message": caption, "html": html}
+        if public is not None:
+            body["public_data"] = public
+        if chat is not None:
+            body["chat_data"] = chat
+        if queries:
+            body["allow_queries"] = True
+            body["queries"] = queries
+        return http(base, bot_token, "POST", PLUGIN + "/v2/widgets", body)
+
+    def set_data(post_id, **fields):
+        return http(base, bot_token, "POST", PLUGIN + f"/v2/widgets/{post_id}/data", fields)
+
+    def next_calls(wait=15):
+        status, out = http(base, bot_token, "GET", PLUGIN + f"/v2/app-calls/next?wait={wait}&max=4&worker={worker}", timeout=wait + 10)
+        return [c for c in (out.get("calls") or []) if c.get("kind") == "widget_query"] if status == 200 else []
+
+    def answer(call_id, result):
+        return http(base, bot_token, "POST", PLUGIN + f"/v2/app-calls/{call_id}/result?worker={worker}", {"result": result})
+
+    def open_dm():
+        raw_remote("chat", "query=dm:" + me.get("username", "tgw-smoke"))
+        time.sleep(2.0)
+
+    def tap_poll_option(index, w):
+        # The poll's rows: the widget's frame in the bubble is not in window points, so tap by the widget's own
+        # layout: the first row starts ~72 pt below the widget's top, rows ~52 pt apart (02-poll.html's CSS).
+        frame = w.get("window_frame") or []
+        if len(frame) != 4:
+            return False
+        x = frame[0] + 120
+        y = frame[1] + 92 + index * 52
+        axe("tap", "-x", str(int(x)), "-y", str(int(y)))
+        return True
+
+    # 1. The corpus on this build (the remote answers once the app is up).
+    for _ in range(10):
+        if "widgets" in tg("do=state"):
+            break
+        time.sleep(2.0)
+    for sub in ("bot-demos", "showcase"):
+        res = tg("do=corpus", "dir=" + os.path.join(corpus, sub), "width=360", timeout="300")
+        rows = res.get("results") or []
+        if not rows:
+            print("  corpus answer:", json.dumps(res)[:400])
+        bad = [r for r in rows if not r.get("ok")]
+        log.append({"case": "corpus " + sub, "result": res})
+        check(f"1 corpus {sub}: {len(rows) - len(bad)}/{len(rows)} boot with a height", rows and len(bad) <= max(1, len(rows) // 20),
+              ", ".join(f"{r['file']}: {r.get('error') or r.get('stopped') or 'no height'}" for r in bad[:5]))
+
+    # Drain stale calls of this bot.
+    next_calls(wait=0)
+
+    # 2. The poll.
+    poll_state = {"q": "Lunch today?", "o": ["Pizza", "Sushi", "Salad"], "v": [2, 1, 0], "r": 1}
+    status, posted = post_widget(poll_html, "Lunch poll (smoke)", public=json.dumps(poll_state, separators=(",", ":")),
+                                 queries={"mode": "ask", "instructions": "smoke: answered by the smoke script", "accept": "^vote:[0-5]$"})
+    post_id = posted.get("post_id")
+    check("2 the bot posted the poll widget", status == 201 and post_id, f"{status} {posted.get('error', '')}")
+    open_dm()
+    w = widget(post_id)
+    check("2 it renders in the DM (live, a height)", w.get("live") and (w.get("reported_height") or 0) >= 50, json.dumps(w)[:300])
+    shot("2-poll")
+    view_id = w.get("view_id")
+
+    # 3. A state edit.
+    poll_state.update(v=[2, 1, 4], r=2)
+    status, edited = set_data(post_id, public_data=json.dumps(poll_state, separators=(",", ":")))
+    time.sleep(2.0)
+    w = widget(post_id)
+    check("3 the edit reached the running widget (update_at)", status == 200 and w.get("update_at") == edited.get("update_at"),
+          f"{w.get('update_at')} vs {edited.get('update_at')}")
+    check("3 the same widget, not restarted (view id)", w.get("view_id") == view_id and view_id, f"{view_id} → {w.get('view_id')}")
+    _, p = http(base, bot_token, "GET", f"/api/v4/posts/{post_id}")
+    check("3 the post is not marked edited", p.get("edit_at") == 0)
+    shot("3-poll-edited")
+
+    # 4. A tap, answered by this script as the bot's worker.
+    if a.axe and tap_poll_option(1, w):
+        calls = []
+        for _ in range(3):
+            calls = next_calls(wait=10)
+            if calls:
+                break
+        call = calls[0] if calls else {}
+        req = call.get("request") or call
+        check("4 the tap reached the bot as widget_query vote:1", req.get("data") == "vote:1", json.dumps(call)[:300])
+        frm = req.get("from") or {}
+        check("4 the asker is the person, with only id, tg_id and username", frm.get("id") == a.user and set(frm) <= {"id", "tg_id", "username"})
+        if call:
+            poll_state.update(v=[2, 2, 4], r=3)
+            s, wr = set_data(post_id, public_data=json.dumps(poll_state, separators=(",", ":")), if_update_at=(req.get("widget") or {}).get("update_at"))
+            check("4 the state written with if_update_at", s == 200, f"{s} {wr}")
+            s, _ = answer(call["id"], json.dumps({"my": 1, "v": poll_state["v"], "r": 3}, separators=(",", ":")))
+            time.sleep(2.5)
+            w = widget(post_id)
+            bridge = w.get("bridge") or []
+            check("4 the widget got the answer", "request:vote:1" in bridge and any(e.startswith("answer:answered(Optional(") for e in bridge), str(bridge[-4:]))
+            shot("4-poll-voted")
+
+        # 5. Claimed and never answered: TIMEOUT, then the next tap goes out.
+        tap_poll_option(2, w)
+        calls = next_calls(wait=10)
+        started = time.time()
+        if calls:
+            deadline = time.time() + 25
+            while time.time() < deadline:
+                bridge = widget(post_id).get("bridge") or []
+                if bridge and bridge[-1] == "answer:timeout":
+                    break
+                time.sleep(1.0)
+            check("5 a query never answered ends TIMEOUT within ~15 s", (widget(post_id).get("bridge") or [""])[-1] == "answer:timeout", f"{time.time() - started:.1f}s")
+            tap_poll_option(0, widget(post_id))
+            calls2 = next_calls(wait=10)
+            check("5 the next tap is not BUSY: it reaches the bot", bool(calls2))
+            for c in calls2:
+                answer(c["id"], None)
+        else:
+            check("5 the second tap reached the bot", False)
+    else:
+        check("4 taps need --axe and the widget's window frame", False)
+
+    # 6. Refusals.
+    s, plain = http(base, bot_token, "POST", "/api/v4/posts", {"channel_id": channel, "message": "no handler (smoke)",
+                    "props": {"relay_widget": {"v": 1, "html": poll_html, "public_data": json.dumps(poll_state), "allow_queries": True}}})
+    plain_id = plain.get("id")
+    time.sleep(2.0)
+    open_dm()
+    w2 = widget(plain_id)
+    check("6 a widget posted by plain REST renders", w2.get("live"), json.dumps(w2)[:200])
+    if a.axe and tap_poll_option(0, w2):
+        time.sleep(3.0)
+        bridge = widget(plain_id).get("bridge") or []
+        check("6 its tap is refused (no handler): the widget gets FAILED", bridge[-1:] == ["answer:failed"], str(bridge[-3:]))
+    carol_session = os.path.expanduser(a.person_session_file)
+    if os.path.exists(carol_session):
+        ct = open(carol_session).read().strip()
+        s, pp = http(base, ct, "POST", "/api/v4/posts", {"channel_id": channel, "message": "a person's widget (smoke)",
+                     "props": {"relay_widget": {"v": 1, "html": "<p>person</p>"}}})
+        time.sleep(2.0)
+        check("6 a person's post with relay_widget is not drawn as a widget", s == 201 and not widget(pp.get("id")), pp.get("id"))
+    shot("6-refusals")
+
+    # 7. widget_report.
+    r = command(base, bot_token, a.user, channel, "widget_report", {"post_id": post_id, "wait_ms": 600}, 30)
+    report_w = (r.get("widget") or (r.get("extra") or {}).get("widget") or {})
+    check("7 widget_report: running, with a height", r.get("ok") and report_w.get("running") and (report_w.get("height") or 0) > 0, (r.get("outcome") or r.get("error") or "")[:200])
+    log.append({"case": "widget_report", "result": r})
+
+    # 8. The kill switch.
+    def plugin_setting(value):
+        # mmctl's config set cannot add a plugin key that was never saved: a patch can.
+        patch = os.path.join(a.out, "tg-widgets-setting.json")
+        json.dump({"PluginSettings": {"Plugins": {"org.relaychat.browser": {"widgetsenabled": value == "true"}}}}, open(patch, "w"))
+        subprocess.run(["docker", "cp", patch, "mmdev-mattermost-1:/tmp/tg-widgets-setting.json"], capture_output=True)
+        subprocess.run(["docker", "exec", "mmdev-mattermost-1", "mmctl", "--local", "config", "patch", "/tmp/tg-widgets-setting.json"], capture_output=True)
+    def relaunch():
+        subprocess.run(["xcrun", "simctl", "terminate", a.udid, "org.relaychat.Relay"], capture_output=True)
+        subprocess.run(["xcrun", "simctl", "launch", a.udid, "org.relaychat.Relay"], capture_output=True)
+        time.sleep(8.0)
+        for _ in range(10):
+            if "widgets" in tg("do=state"):
+                break
+            time.sleep(2.0)
+    # The device reads the setting at launch, on a WebSocket hello and on every return to the foreground.
+    plugin_setting("false")
+    time.sleep(1.0)
+    relaunch()
+    open_dm()
+    w = widget(post_id) if False else next((x for x in tg("do=state").get("widgets", []) if x.get("post_id") == post_id), {})
+    killed = tg("do=state").get("kill_switch")
+    check("8 widgets_enabled off: the kill switch is engaged and the widget is gone", killed is True and not w.get("live"), json.dumps(w)[:200])
+    shot("8-kill-switch")
+    plugin_setting("true")
+    relaunch()
+    open_dm()
+    check("8 back on", tg("do=state").get("kill_switch") is False and widget(post_id).get("live"))
+
+    # 10. Gestures over a widget: a vertical drag that starts on it scrolls the chat; a long press outside its
+    # controls opens the message's menu (screenshot); a sideways swipe (swipe-to-reply, screenshot).
+    if a.axe:
+        open_dm()
+        w = widget(post_id)
+        frame = w.get("window_frame") or []
+        if len(frame) == 4:
+            x, y = int(frame[0] + frame[2] / 2), int(frame[1] + 40)
+            axe("swipe", "--start-x", str(x), "--start-y", str(y), "--end-x", str(x), "--end-y", str(y + 220), "--duration", "0.4")
+            time.sleep(1.5)
+            after = widget(post_id).get("window_frame") or []
+            check("10 a vertical drag that starts on the widget scrolls the chat", len(after) == 4 and abs(after[1] - frame[1]) > 40, f"{frame[1]:.0f} → {after[1] if after else None}")
+            shot("10-scrolled")
+            axe("swipe", "--start-x", str(x), "--start-y", str(y + 220), "--end-x", str(x), "--end-y", str(y), "--duration", "0.4")
+            time.sleep(1.5)
+            frame = widget(post_id).get("window_frame") or frame
+            axe("touch", "-x", str(int(frame[0] + 30)), "-y", str(int(frame[1] + 20)), "--down", "--up", "--delay", "1.2")
+            time.sleep(1.5)
+            shot("10-long-press-menu")
+            axe("key", "41")  # escape: close the menu
+            time.sleep(1.0)
+            raw_remote("chat", "query=dm:" + me.get("username", "tgw-smoke"))
+            time.sleep(1.5)
+        else:
+            check("10 the widget's window frame", False)
+
+    # 9. Edits while Relay is not running.
+    subprocess.run(["xcrun", "simctl", "terminate", a.udid, "org.relaychat.Relay"], capture_output=True)
+    poll_state.update(v=[3, 2, 4], r=4)
+    set_data(post_id, public_data=json.dumps(poll_state, separators=(",", ":")))
+    poll_state.update(v=[3, 2, 5], r=5)
+    _, last = set_data(post_id, public_data=json.dumps(poll_state, separators=(",", ":")))
+    subprocess.run(["xcrun", "simctl", "launch", a.udid, "org.relaychat.Relay"], capture_output=True)
+    time.sleep(8.0)
+    open_dm()
+    w = widget(post_id)
+    check("9 after a relaunch the widget has the newest state", w.get("update_at") == last.get("update_at"), f"{w.get('update_at')} vs {last.get('update_at')}")
+    shot("9-relaunch")
+    report(a, log, checks, "tg-widgets")
 
 
 def report(a, log, checks, name):

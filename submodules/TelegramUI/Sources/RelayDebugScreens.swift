@@ -45,6 +45,8 @@ extension TelegramRootController {
         self.relayDebugInstallPerfCommands()
         // Phase 5A: voice messages, the fake microphone (RelayDebugVoice.swift).
         self.relayDebugInstallVoiceCommands()
+        // Telegram-format widgets in posts (RelayDebugTGWidgets.swift, docs/relay-telegram-widgets.md).
+        self.relayDebugInstallTGWidgetCommands()
         guard let screen = ProcessInfo.processInfo.environment["RELAY_DEBUG_OPEN_SCREEN"], !screen.isEmpty else {
             return
         }
