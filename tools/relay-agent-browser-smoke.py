@@ -2080,7 +2080,7 @@ def tasks_review_cases(a, base, token, log, cases):
             # Bot 1 reads its own task page (a secret on it), then bot 2 asks, with and without the address, while the page
             # is open and after bot 1 closed it: the secret never reaches bot 2 in any field.
             S20 = T("s20")
-            cmd(B, "close")
+            cmd(A, "close")
             open_allowing(S20, sites.url_a, "mail", answer="allow-always")
             own = cmd(S20, "page_text", {"url": sites.url_a})
             check("20. bot 1's page_text reads its own task page (the secret)", own.get("ok") and sites.word in json.dumps(own), [own.get("ok"), own.get("error")])
