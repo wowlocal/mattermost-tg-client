@@ -15,6 +15,13 @@ presence wake 2026-12-02, server plugin 0.6.0, Hermes plugin 0.8.0; inline widge
 the scroll benchmark 2026-12-02, server plugin 0.7.0, Hermes plugin 0.9.0, below), iOS only, tested against the local dev server
 (`infra/dev-server`).
 
+**Offscreen (2026-12-02):** a bot's page now runs offscreen by default: on a stage behind Relay's screens, with a chip
+to watch it, cards in place of the permission and code sheets, an attention state and a request card for hand-overs,
+and the phone kept awake while the agent works. The full design, its measurements and its review are in
+`docs/relay-agent-offscreen.md`. Where this document says the browser comes on top, the bar shows, or a sheet asks, read
+that document for the offscreen form. The offscreen setting off (DEBUG `agent-browser do=offscreen on=0`) restores what
+is described here.
+
 ## Pieces
 
 | Piece | Where | Role |

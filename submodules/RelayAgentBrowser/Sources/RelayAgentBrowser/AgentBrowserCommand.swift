@@ -16,8 +16,11 @@ public struct AgentBrowserCommand: Equatable {
     public let contractVersion: Int
     /// `eval` only: the server's `EvalAllowedSites` host patterns (`AgentEvalSites`); empty for other actions.
     public let evalAllowedSites: [String]
+    /// What the plugin supports beyond contract v2's base (`features` in the event; plugin 0.8.2:
+    /// `handover_declined`, the hand-over end state for "I can't"). Empty from older plugins.
+    public let features: [String]
 
-    public init(id: String, action: String, args: [String: AgentBrowserValue], botUserId: String, botUsername: String, botDisplayName: String, channelId: String, deadline: Date, contractVersion: Int, evalAllowedSites: [String]) {
+    public init(id: String, action: String, args: [String: AgentBrowserValue], botUserId: String, botUsername: String, botDisplayName: String, channelId: String, deadline: Date, contractVersion: Int, evalAllowedSites: [String], features: [String] = []) {
         self.id = id
         self.action = action
         self.args = args
@@ -28,6 +31,7 @@ public struct AgentBrowserCommand: Equatable {
         self.deadline = deadline
         self.contractVersion = contractVersion
         self.evalAllowedSites = evalAllowedSites
+        self.features = features
     }
 
     public static let eventPrefix = "custom_org.relaychat.browser_"
@@ -68,7 +72,8 @@ public struct AgentBrowserCommand: Equatable {
             channelId: channelId,
             deadline: Date(timeIntervalSince1970: deadlineMs / 1000.0),
             contractVersion: (object["contract_version"] as? NSNumber)?.intValue ?? 1,
-            evalAllowedSites: object["eval_allowed_sites"] as? [String] ?? []
+            evalAllowedSites: object["eval_allowed_sites"] as? [String] ?? [],
+            features: object["features"] as? [String] ?? []
         )
     }
 

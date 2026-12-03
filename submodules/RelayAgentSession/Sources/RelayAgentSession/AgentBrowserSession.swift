@@ -99,6 +99,82 @@ public final class AgentBrowserSession: AgentBrowserHost {
     /// The page shown to the person for a `relay.browse` that needs them (a sign-in), while they have it.
     public private(set) var personPage: AgentPersonPage?
 
+    // MARK: Offscreen (docs/relay-agent-offscreen.md)
+
+    /// The agent's pages run offscreen: on the stage, with the chip, the cards and the attention state, when the host
+    /// supports it (`AgentOffscreenScreens`, `AgentPresenceHosting`). Off: the full-height browser and the sheets, as
+    /// before (DEBUG remote `agent-browser do=offscreen on=0`).
+    public var offscreenEnabled = true {
+        didSet {
+            self.updatePresence()
+        }
+    }
+    /// Where the agent's pages live while nobody watches them.
+    public let stage = AgentOffscreenStage()
+    /// The app's state (UIKit's; unit tests set it: their process has no application).
+    static var applicationState: () -> UIApplication.State = {
+        return UIApplication.shared.applicationState
+    }
+    private weak var offscreenScreens: AgentOffscreenScreens?
+    private weak var presenceHost: AgentPresenceHosting?
+    private var presence: AgentPresenceOverlay?
+    /// The permission and code questions as cards (offscreen), and how each is answered.
+    private var consentCard: AgentPromptCard?
+    private var consentResolve: ((RelayAgentConsentAnswer) -> Void)?
+    private var evalCard: AgentPromptCard?
+    private var evalResolve: ((RelayAgentEvalAnswer) -> Void)?
+    /// The bot's request on the page while the person watches a page handed to them.
+    private var requestCard: AgentRequestCard?
+    /// The hand-over's message (the bot's own words, else its reason) and the element it points at.
+    private var handOverMessage: String?
+    private var handOverIndex: Int?
+    /// The bot needs the person and they have not opened the page since: the chip glows.
+    private var attentionPending = false
+    /// The attention's notification went out (Relay in the background): once per request.
+    private var attentionNotified = false
+    /// The glow and the edge glow stop after this; the chip keeps saying the bot needs the person.
+    public var attentionTimeout: TimeInterval = 600.0
+    /// The phone is kept awake for the running task (docs/relay-agent-offscreen.md, "Sleep, lock and background").
+    private var keepAwake: AgentKeepAwake.Token?
+    /// A pause between commands longer than this ends the task: the phone may sleep again (DEBUG `keep-awake-gap`).
+    public var keepAwakeGap: TimeInterval = 180.0
+    /// When the last command ended (the model thinks between steps), nil once the task ended (Stop, close, an error
+    /// that ends it).
+    private var lastCommandEndedAt: Date?
+    /// Counts the ends of the person's tasks with the agent (Stop, an account switch): a command that was running
+    /// when the task ended neither restarts the keep-awake nor reports success.
+    private var taskEpoch = 0
+    /// The task a running command belongs to.
+    private var executingEpoch: Int?
+    private var keepAwakeTimer: Foundation.Timer?
+    /// An agent page nobody drove for this long is closed (the chip goes).
+    public var idlePageClose: TimeInterval = 300.0
+    private var idleCloseTimer: Foundation.Timer?
+    /// Another account is on screen (`suspendOffscreen`): commands are not claimed, so the bot hears
+    /// client_unavailable at once; the account's return (`resumeOffscreen`) ends it.
+    private(set) var suspended = false
+    /// The command running when Relay left the foreground finishes and reports under this.
+    private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+    private var deliveriesInFlight = 0
+    private var lifecycleObservers: [NSObjectProtocol] = []
+    /// Keep-awake and background events, for the DEBUG state.
+    private var awakeLog: [String] = []
+    /// The executor's last activity line ("Typing in Search…"), for the chip.
+    private var presenceActivity = ""
+    /// The pages under the agent's page on the stage (an opener under its popup), oldest first. Every end of the
+    /// agent's page (close, Stop, the idle close, an account switch) closes them too (`closeAgentPages`).
+    fileprivate var pageStack: [WeakPage] = []
+
+    fileprivate struct WeakPage {
+        weak var page: AgentPageHost?
+    }
+
+    /// The agent's page the person has now (a hand-over, Take over): the host lifts its refusals until it ends.
+    private weak var personControlPage: AgentPageHost?
+
+    /// The plugin knows the `declined` end state (I can't on the request card).
+    private var handOverCanDecline = false
+
     /// Recent claim, delivery and hand-over troubles and relaunch reports (DEBUG state).
     private var debugEvents: [String] = [] {
         didSet {
@@ -120,12 +196,16 @@ public final class AgentBrowserSession: AgentBrowserHost {
     /// Connects the hosts (held weakly: the host keeps itself and the session alive) and starts: the plugin's
     /// events, the saved permissions, the report of what the last launch left, the native helpers' environment and
     /// an apps pull.
-    public func start(screens: AgentSessionScreens, presentation: AgentSessionPresenting, permissions: AgentPermissionsStore) {
+    public func start(screens: AgentSessionScreens, presentation: AgentSessionPresenting, permissions: AgentPermissionsStore, offscreen: AgentOffscreenScreens? = nil, presence: AgentPresenceHosting? = nil) {
         self.screens = screens
         self.presentation = presentation
         self.permissionsStore = permissions
+        self.offscreenScreens = offscreen
+        self.presenceHost = presence
+        self.suspended = false
+        self.observeLifecycle()
         AgentPage.isAppActive = {
-            return UIApplication.shared.applicationState == .active
+            return AgentBrowserSession.applicationState() == .active
         }
         self.subscription = self.plugin.subscribe { [weak self] event in
             self?.handle(event)
@@ -143,6 +223,9 @@ public final class AgentBrowserSession: AgentBrowserHost {
     public func stopEvents() {
         self.subscription?.cancel()
         self.subscription = nil
+        self.lifecycleObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        self.lifecycleObservers.removeAll()
+        self.suspendOffscreen(reason: "the session stopped")
     }
 
     public var deviceId: String {
@@ -201,6 +284,17 @@ public final class AgentBrowserSession: AgentBrowserHost {
     /// queues it, or refuses it at once while the person has the page.
     private func claimAndQueue(_ command: AgentBrowserCommand) async {
         var command = command
+        if AgentBrowserSession.applicationState() == .background {
+            // iOS is suspending Relay and its pages: a claim now would sit queued until the deadline. Unclaimed, the
+            // bot hears client_unavailable after the ack window (docs/relay-agent-offscreen.md, "Lock and app switch").
+            self.debugEvents.append("not claimed in the background: \(command.action) \(command.id.prefix(8))")
+            return
+        }
+        if self.suspended {
+            // Another account is on screen: this one has no window for the page.
+            self.debugEvents.append("not claimed while suspended: \(command.action) \(command.id.prefix(8))")
+            return
+        }
         if command.action == "app_report", let app = command.string("app"), self.apps.openScreens(appId: app.lowercased()).isEmpty, !self.showsWidgets(of: app.lowercased()) {
             // A device that shows the app (or the Apps tab with one of its widgets) claims its load report first;
             // this one answers only if none does.
@@ -256,6 +350,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
             return
         }
         self.queue.append(command)
+        self.updateKeepAwake()
         self.runNext()
     }
 
@@ -295,7 +390,12 @@ public final class AgentBrowserSession: AgentBrowserHost {
         let path = command.contractVersion >= 2 ? "v2/commands/\(command.id)/result?device_id=\(self.store.deviceId)" : "v1/commands/\(command.id)/result"
         let deadline = command.deadline
         self.store.setPhase(.delivering, for: command)
+        self.deliveriesInFlight += 1
         Task { @MainActor in
+            defer {
+                self.deliveriesInFlight -= 1
+                self.endBackgroundTaskIfIdle()
+            }
             var delay: UInt64 = 500_000_000
             while true {
                 if let response = await plugin.request(method: "POST", path: path, body: body, timeout: 20.0), response.status < 500 {
@@ -327,11 +427,14 @@ public final class AgentBrowserSession: AgentBrowserHost {
         if self.runningCommand?.id == id {
             self.consentSheet?.answer(.deny)
             self.evalSheet?.answer(.deny)
+            self.consentResolve?(.deny)
+            self.evalResolve?(.deny)
         }
     }
 
     private func runNext() {
-        guard self.runningCommand == nil, !self.queue.isEmpty, !self.personHasPage() else {
+        // In the background the page is being suspended: queued commands wait for the foreground (or their deadline).
+        guard self.runningCommand == nil, !self.queue.isEmpty, !self.personHasPage(), AgentBrowserSession.applicationState() != .background else {
             return
         }
         let command = self.queue.removeFirst()
@@ -355,7 +458,17 @@ public final class AgentBrowserSession: AgentBrowserHost {
                 self.store.setPhase(nil, for: command.id)
             }
             self.runningCommand = nil
+            // The task goes on while the model thinks between steps (set when a command acted), unless this result
+            // ended it.
+            if AgentBrowserSession.endsTask(action: command.action, result: result) {
+                self.lastCommandEndedAt = nil
+            }
+            self.updateKeepAwake()
+            self.updatePresence()
+            self.refreshThumbnail()
+            self.scheduleIdleClose()
             self.runNext()
+            self.endBackgroundTaskIfIdle()
         }
     }
 
@@ -369,7 +482,9 @@ public final class AgentBrowserSession: AgentBrowserHost {
         if command.action.hasPrefix("app_") {
             return await self.runAppCommand(command)
         }
-        let page = self.screens?.topPage() ?? self.browser
+        await self.waitForAgentPageInTransit()
+        self.dropClosedAgentPage()
+        let page = self.currentPage(for: command)
         let opensWebsite = (command.action == "open" || command.action == "navigate") && command.string("url") != nil
         self.runningOnOwnApp = !opensWebsite && page?.agentPageApp?.botUserId == command.botUserId
         if self.runningOnOwnApp {
@@ -392,7 +507,12 @@ public final class AgentBrowserSession: AgentBrowserHost {
             if ["close", "status"].contains(command.action) {
                 return AgentBrowserResult(ok: true, outcome: "no browser is open")
             }
-            return .failure("no_browser", "no browser is open on the person's device; call open (with a url) first")
+            var detail = "no browser is open on the person's device; call open (with a url) first"
+            if self.offscreenActive, let shown = self.offscreenScreens?.personBrowserURL {
+                // Offscreen the agent never drives the person's own browser: it opens that address in its own page.
+                detail = "your page is not open; the person's own browser shows \(shown.absoluteString): call open with that url to work on it in your page (same sign-ins), or page_text to read it"
+            }
+            return .failure("no_browser", detail)
         }
         if !self.allowedBots.contains(command.botUserId) {
             guard command.action != "close" else {
@@ -421,6 +541,9 @@ public final class AgentBrowserSession: AgentBrowserHost {
             }
             self.allowedBots.insert(bot)
         }
+        if let refusal = await self.refuseWhilePersonTypes(command) {
+            return refusal
+        }
         return await self.execute(command)
     }
 
@@ -435,12 +558,49 @@ public final class AgentBrowserSession: AgentBrowserHost {
         }
         self.lastDriveAt = Date()
         self.bar?.update(forgettable: self.permissions.alwaysAllowed.contains(command.botUserId))
+        let epoch = self.taskEpoch
         self.executing = true
+        self.executingEpoch = epoch
         self.takenOverDuringRun = false
         self.updateCover()
+        // Held from the task's first command on (before, the hold began only when a command ended).
+        self.updateKeepAwake()
+        self.updatePresence()
         var result = await self.executor.execute(command)
         self.executing = false
+        self.executingEpoch = nil
         self.updateCover()
+        if epoch != self.taskEpoch {
+            // The person stopped the agent (or the account changed) while this ran: whatever it did, the bot no
+            // longer has the browser, and the phone may sleep (the task ended at Stop, not now).
+            var stopped = AgentBrowserResult.failure("stopped", "the person stopped you while \(command.action) ran (\(result.outcome)); you no longer have their browser. Ask in the chat before doing more.")
+            stopped.url = result.url
+            stopped.title = result.title
+            self.runningOnOwnApp = false
+            return stopped
+        }
+        // The task goes on while the model thinks between steps (keep-awake, with or without offscreen); only commands
+        // that acted count.
+        self.lastCommandEndedAt = Date()
+        if self.offscreenActive {
+            if let page = self.browser, let lines = self.offscreenScreens?.takeDialogs(page), !lines.isEmpty {
+                AgentBrowserSession.applyPageNotes(lines, to: &result)
+            }
+            if command.action == "type", command.bool("submit") != true, result.ok, let page = self.browser, self.offscreenScreens?.isWatched(page) == true, let webView = page.agentPageWebView, let index = command.int("index"), let text = command.string("text") {
+                // The person may have typed into the same field meanwhile: say what it shows, not what was sent.
+                if let check = await AgentPage(webView: webView).fieldShows(index, text: text), !check.matches {
+                    var refused = AgentBrowserResult.failure("person_typing", "the person typed into this field while you did; it now shows \(check.shown.isEmpty ? "something else" : "\"\(check.shown)\"") rather than your text. They are using the page: wait, or ask them in the chat.")
+                    refused.url = result.url
+                    refused.title = result.title
+                    refused.observation = result.observation
+                    result = refused
+                }
+            }
+        }
+        if command.action == "hand_over", result.ok {
+            // After the executor cleared its rings: point at the element the bot named, on a watched page.
+            self.pointAtHandOverElement()
+        }
         if let giveBack = self.giveBack, command.action != "hand_over" {
             self.giveBack = nil
             if command.action != "close" {
@@ -518,6 +678,10 @@ public final class AgentBrowserSession: AgentBrowserHost {
             guard let screen = self.screens?.openApp(appId) else {
                 return .failure("unavailable", "the app cannot be shown now")
             }
+            if self.offscreenActive, self.browser !== screen {
+                // Commands act on the app now: the agent's website pages would stay on the stage unreachable.
+                self.closeAgentPages(keepWatched: true)
+            }
             self.browser = screen
             self.removeBar()
             var report = await screen.loadReport(version: app.headVersion ?? "", timeout: 8.0)
@@ -577,7 +741,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
 
     /// The Apps tab is on screen with one of the app's widgets.
     private func showsWidgets(of appId: String) -> Bool {
-        guard self.apps.widgets.tabVisible, UIApplication.shared.applicationState == .active else {
+        guard self.apps.widgets.tabVisible, AgentBrowserSession.applicationState() == .active else {
             return false
         }
         return self.apps.layout.items.contains { $0.appId == appId && $0.widgetKey != nil }
@@ -610,7 +774,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
             return nil
         }
         let placed = self.placedWidgets(appId)
-        guard UIApplication.shared.applicationState != .background else {
+        guard AgentBrowserSession.applicationState() != .background else {
             return specs.map { ["id": $0.id, "size": (placed[$0.id]?.0 ?? $0.defaultSize).rawValue, "rendered": false, "reason": "relay in background", "shown_in_tab": placed[$0.id] != nil] }
         }
         let metrics = self.widgetMetrics()
@@ -736,7 +900,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
         guard let presentation = self.presentation, let theme = presentation.sheetTheme, !self.resolvedIds.contains(request.commandId), !self.cancelledIds.contains(request.commandId) else {
             return .denied
         }
-        let answer: RelayAgentEvalAnswer = await withCheckedContinuation { continuation in
+        let answer: RelayAgentEvalAnswer = self.offscreenActive ? await self.askEvalOnCard(request, theme: theme) : await withCheckedContinuation { continuation in
             let sheet = RelayAgentEvalSheet(theme: theme, botName: request.botName, origin: request.origin, purpose: request.purpose, code: request.code, world: request.world)
             sheet.onAnswer = { [weak self] answer in
                 self?.evalSheet = nil
@@ -809,8 +973,13 @@ public final class AgentBrowserSession: AgentBrowserHost {
             return .deny
         }
         var detail = AgentBrowserSession.consentDetail
+        var wants = ""
         if let url = command.string("url"), let host = URL(string: url)?.host ?? URL(string: "https://" + url)?.host {
             detail = "It wants to open \(host).\n\n" + detail
+            wants = "It wants to open \(host). "
+        }
+        if self.offscreenActive {
+            return await self.askConsentOnCard(command, detail: wants + AgentBrowserSession.consentCardDetail)
         }
         return await withCheckedContinuation { continuation in
             let sheet = RelayAgentConsentSheet(theme: theme, botName: command.botName, detail: detail)
@@ -868,7 +1037,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
     /// `done` (Done; the browser closes), `closed` (the person closed the browser), `stopped` (Stop), or nil at
     /// once when it cannot be shown. A cancelled call removes the bar and leaves the browser to the person.
     private func presentForPerson(url: URL, appId: String, reason: String) async -> String? {
-        guard UIApplication.shared.applicationState == .active, self.personPage == nil, let screens = self.screens else {
+        guard AgentBrowserSession.applicationState() == .active, self.personPage == nil, let screens = self.screens else {
             return nil
         }
         let appName = self.apps.app(appId)?.name ?? appId
@@ -895,6 +1064,9 @@ public final class AgentBrowserSession: AgentBrowserHost {
     // MARK: AgentBrowserHost
 
     public func agentWebView(open: Bool, url: URL?) async -> WKWebView? {
+        if self.offscreenActive {
+            return await self.offscreenWebView(open: open, url: url)
+        }
         let screens = self.screens
         if let page = screens?.topPage() ?? self.browser, !(url != nil && page.agentPageApp != nil) {
             // (A website never opens inside an app: an address with an app on top opens a new browser.)
@@ -965,10 +1137,30 @@ public final class AgentBrowserSession: AgentBrowserHost {
         self.showBar(on: browser)
         self.handOver = (id: command.id, bot: command.botUserId, since: Date())
         self.refusedWhilePersonHasPage = 0
-        self.store.addPersonWait(RelayAgentBrowserStore.PersonWait(id: command.id, kind: "hand_over", bot: command.botUserId, channel: command.channelId))
-        self.bar?.showHandOver(reason: reason)
+        self.store.addPersonWait(RelayAgentBrowserStore.PersonWait(id: command.id, kind: "hand_over", bot: command.botUserId, channel: command.channelId, features: command.features))
+        // The bot's own words for the person (`message`, contract v2 additive), else its reason, else a default.
+        let message = command.string("message").flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+            ?? (command.string("reason").flatMap { $0.isEmpty ? nil : $0 })
+            ?? "\(command.botName) needs you to finish something on this page. Tap Done when you're finished."
+        self.handOverMessage = String(message.prefix(400))
+        self.handOverIndex = command.int("index")
+        // "I can't" only where the plugin knows the end state for it (0.8.2): an older one would turn it into "gave
+        // the page back", and the bot would carry on as if it were done. Kept with the hand-over (the store), since it
+        // is tapped after the command ended.
+        self.handOverCanDecline = self.store.personWaits[command.id]?.canDecline ?? command.features.contains("handover_declined")
+        self.givePersonThePage(browser)
+        self.bar?.showHandOver(reason: self.handOverMessage ?? reason)
         self.startPersonTimer()
         self.updateCover()
+        if self.offscreenActive, browser.agentPageApp == nil {
+            if self.offscreenScreens?.isWatched(browser) == true {
+                self.showRequestCard()
+            } else {
+                self.startAttention()
+            }
+        }
+        self.updateKeepAwake()
+        self.updatePresence()
         return true
     }
 
@@ -979,15 +1171,26 @@ public final class AgentBrowserSession: AgentBrowserHost {
         // `close` as a bot's first command on its own app: the session has not taken the page yet (`agentWebView`
         // does that for every action that needs the page), and "closed the browser" closed nothing.
         let page = self.browser ?? (self.runningOnOwnApp ? self.screens?.topPage() : nil)
-        page?.agentPageClose()
+        if self.offscreenActive, page == nil || page?.agentPageApp == nil {
+            // The agent's own page (staged, watched or on its way back) and the openers under it: the host closes
+            // them all and lets them go.
+            self.closeAgentPages(keepWatched: false)
+        } else {
+            page?.agentPageClose()
+        }
         self.browser = nil
         if self.handOver != nil || self.takenOverSince != nil {
             self.endPersonControl(state: "browser_closed")
         }
+        self.lastCommandEndedAt = nil
+        self.updateKeepAwake()
+        self.updatePresence()
     }
 
     public func agentActivity(_ text: String) {
         self.bar?.update(activity: text)
+        self.presenceActivity = text
+        self.updatePresence()
     }
 
     public func agentInterruption() -> String? {
@@ -1013,7 +1216,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
     }
 
     public var activeBotName: String {
-        return self.activeBot?.botName ?? "Agent"
+        return self.activeBot?.botName ?? self.runningCommand?.botName ?? "Agent"
     }
 
     /// The person minimized `page`. While a bot drives it (a command within the last task's gap), its next commands
@@ -1091,6 +1294,9 @@ public final class AgentBrowserSession: AgentBrowserHost {
         let waiting = self.queue
         self.queue.removeAll()
         waiting.forEach { self.refuseWhilePersonHasPage($0) }
+        if let browser = self.browser {
+            self.givePersonThePage(browser)
+        }
         bar.showPersonHasPage(refused: self.refusedWhilePersonHasPage)
         self.startPersonTimer()
         self.updateCover()
@@ -1106,6 +1312,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
         }
         let seconds = Int(Date().timeIntervalSince(since).rounded())
         self.endPersonControl(state: "done")
+        self.resetPersonInput()
         self.giveBack = (note: "The person took the page for \(seconds)s and gave it back; the page may have changed.", seconds: seconds)
         self.bar?.showDriving()
         self.updateCover()
@@ -1121,6 +1328,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
         }
         let seconds = Int(Date().timeIntervalSince(handOver.since).rounded())
         self.endPersonControl(state: "done")
+        self.resetPersonInput()
         self.giveBack = (note: "The person had the page for \(seconds)s and tapped Done; the page may have changed.", seconds: seconds)
         self.bar?.showDriving()
         self.updateCover()
@@ -1138,8 +1346,20 @@ public final class AgentBrowserSession: AgentBrowserHost {
         self.personTimer?.invalidate()
         self.personTimer = nil
         for wait in self.store.takePersonWaits() {
-            self.endPersonWait(wait, state: state)
+            // "I can't" is the hand-over's own answer, where its plugin knows it; any other wait ends done.
+            let ended = state == "declined" && !(wait.kind == "hand_over" && wait.canDecline) ? "done" : state
+            self.endPersonWait(wait, state: ended)
         }
+        self.handOverMessage = nil
+        self.handOverIndex = nil
+        if let page = self.personControlPage {
+            self.personControlPage = nil
+            self.offscreenScreens?.setPersonHasPage(page, false)
+        }
+        self.stopAttention()
+        self.removeRequestCard()
+        self.updateKeepAwake()
+        self.updatePresence()
     }
 
     /// `POST /v2/handovers/{id}/end`, again while the network fails (for up to ten minutes).
@@ -1152,6 +1372,12 @@ public final class AgentBrowserSession: AgentBrowserHost {
             var delay: UInt64 = 500_000_000
             while true {
                 if let response = await plugin.request(method: "POST", path: "v2/handovers/\(wait.id)/end", body: body, timeout: 20.0), response.status < 500 {
+                    if let fallback = RelayAgentBrowserStore.fallbackEndState(sent: state, status: response.status) {
+                        // A plugin before 0.8.2 knows no `declined`: end it `done` (the bot's next result still says
+                        // the person tapped I can't). Only on 400: other refusals are not that.
+                        self.debugEvents.append("hand-over \(wait.id.prefix(12)): the plugin refused \(state) (\(response.status)), ending \(fallback)")
+                        self.endPersonWait(wait, state: fallback)
+                    }
                     break
                 }
                 if Date().timeIntervalSince(started) > 600.0 {
@@ -1235,6 +1461,10 @@ public final class AgentBrowserSession: AgentBrowserHost {
         bar.onGiveBack = { [weak self] in
             self?.giveBackPage()
         }
+        bar.onMinimize = { [weak self] in
+            self?.unwatchAgentPage()
+        }
+        bar.showsMinimize = self.offscreenActive
         bar.translatesAutoresizingMaskIntoConstraints = false
         let container = browser.agentPageContainerView
         container.addSubview(bar)
@@ -1282,9 +1512,12 @@ public final class AgentBrowserSession: AgentBrowserHost {
             }
         }
         self.savePermissions(updated)
+        self.taskEpoch += 1
         self.allowedBots.removeAll()
         self.siteGrants.removeAll()
         self.evalSheet?.answer(.deny)
+        self.evalResolve?(.deny)
+        self.consentResolve?(.deny)
         let waiting = self.queue
         self.queue.removeAll()
         for command in waiting {
@@ -1294,6 +1527,13 @@ public final class AgentBrowserSession: AgentBrowserHost {
         self.giveBack = nil
         self.removeBar()
         self.removeCover()
+        if self.offscreenActive {
+            // A page the person is looking at stays, as their own browser now; the rest close.
+            self.closeAgentPages(keepWatched: true)
+        }
+        self.lastCommandEndedAt = nil
+        self.updateKeepAwake()
+        self.updatePresence()
     }
 
     // MARK: Answers from outside the sheets (debug remotes)
@@ -1301,6 +1541,10 @@ public final class AgentBrowserSession: AgentBrowserHost {
     /// Answers the permission sheet as its buttons do; false when none is up.
     @discardableResult
     public func answerConsent(_ answer: RelayAgentConsentAnswer) -> Bool {
+        if let resolve = self.consentResolve {
+            resolve(answer)
+            return true
+        }
         guard let sheet = self.consentSheet else {
             return false
         }
@@ -1311,11 +1555,16 @@ public final class AgentBrowserSession: AgentBrowserHost {
     /// Answers the code sheet as its buttons do; false when none is up.
     @discardableResult
     public func answerEval(_ answer: RelayAgentEvalAnswer) -> Bool {
-        guard let sheet = self.evalSheet else {
-            return false
+        if let sheet = self.evalSheet {
+            sheet.answer(answer)
+            return true
         }
-        sheet.answer(answer)
-        return true
+        // The card (offscreen): as Review then the answer, or Don't Allow.
+        if let resolve = self.evalResolve {
+            resolve(answer)
+            return true
+        }
+        return false
     }
 
     /// The session's state (the DEBUG remotes' `state`).
@@ -1329,8 +1578,8 @@ public final class AgentBrowserSession: AgentBrowserHost {
             "running": self.runningCommand != nil,
             "runningAction": self.runningCommand?.action ?? "",
             "queued": self.queue.count,
-            "consentVisible": self.consentSheet != nil,
-            "evalPromptVisible": self.evalSheet != nil,
+            "consentVisible": self.consentSheet != nil || self.consentResolve != nil,
+            "evalPromptVisible": self.evalSheet != nil || self.evalResolve != nil,
             "siteGrants": self.siteGrants.mapValues { Array($0).sorted() },
             "evalLog": self.evalLog,
             "handedOver": self.handOver != nil,
@@ -1352,9 +1601,857 @@ public final class AgentBrowserSession: AgentBrowserHost {
         }
         if let sheet = self.consentSheet {
             state["consentPrompt"] = sheet.debugText
+        } else if let card = self.consentCard {
+            state["consentPrompt"] = card.debugText
         }
         if let sheet = self.evalSheet {
             state["evalPrompt"] = sheet.debugText
+        } else if let card = self.evalCard {
+            state["evalPrompt"] = card.debugText
+        }
+        state.merge(self.offscreenDebugState()) { _, new in new }
+        return state
+    }
+}
+
+// MARK: Offscreen (docs/relay-agent-offscreen.md)
+
+extension AgentBrowserSession {
+    /// The card's version of the permission prompt's detail: short, and it says where the agent works.
+    public static let consentCardDetail = "It works in the background in its own page; tap its chip to watch or take over. Its page reads leave out what you type into password fields."
+
+    /// Offscreen is on and the host supports it.
+    var offscreenActive: Bool {
+        return self.offscreenEnabled && self.offscreenScreens != nil && self.presenceHost != nil
+    }
+
+    /// The page a command works on (offscreen): the agent's page while it is alive, else the bot's own app when the
+    /// person has it on top; never the person's own browser.
+    fileprivate func currentPage(for command: AgentBrowserCommand) -> AgentPageHost? {
+        guard self.offscreenActive else {
+            return self.screens?.topPage() ?? self.browser
+        }
+        if let browser = self.browser {
+            return browser
+        }
+        if let top = self.screens?.topPage(), let app = top.agentPageApp, app.botUserId == command.botUserId {
+            return top
+        }
+        return nil
+    }
+
+    /// The agent's page is alive: on the stage, watched, or on its way back to the stage (an unwatch's animation).
+    func isAgentPageAlive(_ page: AgentPageHost) -> Bool {
+        if page.agentPageApp != nil {
+            return self.screens?.isShown(page) ?? false
+        }
+        guard let offscreen = self.offscreenScreens else {
+            return false
+        }
+        return self.stage.contains(page.agentPageContainerView) || offscreen.isWatched(page) || offscreen.isInTransit(page)
+    }
+
+    /// A command that comes while the agent's page moves back to the stage waits for it (at most 2 s), so it acts on
+    /// the page in its place rather than on one between two windows.
+    func waitForAgentPageInTransit() async {
+        guard self.offscreenActive, let offscreen = self.offscreenScreens else {
+            return
+        }
+        for _ in 0 ..< 40 {
+            guard let page = self.browser, offscreen.isInTransit(page) else {
+                return
+            }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+    }
+
+    /// The agent's page went away (the person closed it, the host let it go): forget it.
+    func dropClosedAgentPage() {
+        guard self.offscreenActive, let page = self.browser else {
+            return
+        }
+        if !self.isAgentPageAlive(page) {
+            self.debugEvents.append("offscreen: the agent's page is gone")
+            self.browser = nil
+            self.removeBar()
+            self.removeCover()
+            self.updatePresence()
+        }
+    }
+
+    /// `agentWebView` offscreen: the agent's page (made on the stage when a command opens one), or the bot's app.
+    fileprivate func offscreenWebView(open: Bool, url: URL?) async -> WKWebView? {
+        if !self.stage.pages.isEmpty, let container = self.screens?.windowContainerView {
+            // Still at the back (a new root goes in at index 0).
+            self.stage.install(in: container)
+        }
+        await self.waitForAgentPageInTransit()
+        self.dropClosedAgentPage()
+        let command = self.runningCommand
+        if let command, let page = self.currentPage(for: command), !(url != nil && page.agentPageApp != nil) {
+            if page !== self.browser {
+                self.removeBar()
+                self.removeCover()
+            }
+            self.browser = page
+            self.showBar(on: page)
+            if let webView = page.agentPageWebView {
+                self.updateCover()
+                self.updatePresence()
+                return webView
+            }
+        }
+        guard open, let offscreen = self.offscreenScreens, let container = self.screens?.windowContainerView else {
+            return nil
+        }
+        self.stage.install(in: container)
+        let start = url ?? offscreen.personBrowserURL ?? URL(string: "https://duckduckgo.com/")!
+        guard let page = offscreen.makeOffscreenBrowser(url: start, stage: self.stage) else {
+            return nil
+        }
+        self.debugEvents.append("offscreen: opened the agent's page on the stage (\(start.host ?? ""))")
+        self.browser = page
+        for _ in 0 ..< 60 {
+            if let webView = page.agentPageWebView {
+                // A tap on the status bar scrolls what the person sees, never the staged page.
+                webView.scrollView.scrollsToTop = false
+                self.showBar(on: page)
+                self.updateCover()
+                self.updatePresence()
+                return webView
+            }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        return page.agentPageWebView
+    }
+
+    /// Closes the agent's pages: the one commands act on and the openers under it (an app the bot drives is the
+    /// person's and stays). They are forgotten first, so a page's own close event (`agentPageClosed`) finds nothing to
+    /// bring back. `keepWatched`: a page the person is looking at stays as their own browser (Stop).
+    func closeAgentPages(keepWatched: Bool) {
+        var pages: [AgentPageHost] = self.pageStack.compactMap { $0.page }
+        self.pageStack.removeAll()
+        if let browser = self.browser, browser.agentPageApp == nil {
+            pages.append(browser)
+            self.browser = nil
+            self.removeBar()
+            self.removeCover()
+            self.removeRequestCard()
+        }
+        guard let offscreen = self.offscreenScreens else {
+            return
+        }
+        for page in pages.reversed() where page.agentPageApp == nil {
+            if keepWatched, offscreen.isWatched(page) {
+                offscreen.releaseAgentPage(page)
+                page.agentPageWebView?.scrollView.scrollsToTop = true
+                self.debugEvents.append("offscreen: the watched page stays as the person's browser")
+            } else {
+                offscreen.closeAgentPage(page, stage: self.stage)
+            }
+        }
+        if !pages.isEmpty {
+            self.debugEvents.append("offscreen: closed the agent's pages (\(pages.count))")
+        }
+    }
+
+    /// The account is no longer the one on screen (another account is active), or the session stops: its agent pages
+    /// close, its questions are answered no, the person's time with a page ends, the chip goes and the phone may sleep.
+    /// Saved permissions stay as they are (this is not Stop).
+    public func suspendOffscreen(reason: String) {
+        self.suspended = true
+        self.taskEpoch += 1
+        self.allowedBots.removeAll()
+        self.siteGrants.removeAll()
+        self.consentResolve?(.deny)
+        self.evalResolve?(.deny)
+        self.consentSheet?.answer(.deny)
+        self.evalSheet?.answer(.deny)
+        if self.handOver != nil || self.takenOverSince != nil {
+            self.endPersonControl(state: "browser_closed")
+        }
+        self.closeAgentPages(keepWatched: false)
+        self.lastCommandEndedAt = nil
+        self.updateKeepAwake()
+        if let presence = self.presence {
+            presence.chipVisible = false
+            self.presenceHost?.hidePresence(presence)
+        }
+        self.debugEvents.append("offscreen: suspended (\(reason))")
+    }
+
+    /// The account is on screen again: its commands are claimed again.
+    public func resumeOffscreen() {
+        guard self.suspended else {
+            return
+        }
+        self.suspended = false
+        self.debugEvents.append("offscreen: resumed")
+    }
+
+    /// A page the person watches and types on is theirs for that moment: the bot's input there is refused
+    /// (`person_typing`) rather than mixed into what they type.
+    fileprivate func refuseWhilePersonTypes(_ command: AgentBrowserCommand) async -> AgentBrowserResult? {
+        guard self.offscreenActive, AgentBrowserSession.inputActions.contains(command.action), let page = self.browser, page.agentPageApp == nil, self.offscreenScreens?.isWatched(page) == true, let webView = page.agentPageWebView else {
+            return nil
+        }
+        guard await AgentPage(webView: webView).personIsTyping() else {
+            return nil
+        }
+        self.debugEvents.append("offscreen: refused \(command.action): the person is typing on the watched page")
+        var result = AgentBrowserResult.failure("person_typing", "the person is typing on this page (they are watching it); your \(command.action) was not done so it does not mix with what they type. Wait a little and try again, or ask them in the chat.")
+        result.url = webView.url?.absoluteString
+        result.title = webView.title
+        return result
+    }
+
+    /// The person has `page` now: what the host refuses on an agent's page (the share sheet, passkeys, payments, the
+    /// clipboard) is theirs to use until the bot has it back (`endPersonControl`).
+    fileprivate func givePersonThePage(_ page: AgentPageHost) {
+        guard self.offscreenActive, page.agentPageApp == nil, self.personControlPage !== page else {
+            return
+        }
+        if let previous = self.personControlPage {
+            self.offscreenScreens?.setPersonHasPage(previous, false)
+        }
+        self.personControlPage = page
+        self.offscreenScreens?.setPersonHasPage(page, true)
+    }
+
+    /// Actions that would type into a field the person may be typing in. Not `click`: a tap never mixes text, and
+    /// refusing it left the bot stuck on a page the person had just used.
+    static let inputActions: Set<String> = ["type", "press", "select", "set_checked"]
+
+    /// The person gave the page back or put it away: their last typing there no longer refuses the bot's.
+    fileprivate func resetPersonInput() {
+        guard let webView = self.browser?.agentPageWebView else {
+            return
+        }
+        let page = AgentPage(webView: webView)
+        Task { @MainActor in
+            await page.resetPersonInput()
+        }
+    }
+
+    /// Whether a command's result ends the person's task with the agent: the phone may sleep at once rather than after
+    /// the gap. A step that failed on the page (a stale index, a field that took no text) does not: the bot's next
+    /// command follows within seconds.
+    static func endsTask(action: String, result: AgentBrowserResult) -> Bool {
+        if action == "close" || action == "hand_over" {
+            return true
+        }
+        let ending: Set<String> = ["denied", "stopped", "page_frozen", "page_crashed", "no_browser", "timeout", "cancelled", "not_allowed", "unavailable", "person_in_control", "app_restarted"]
+        return ending.contains(result.error ?? "")
+    }
+
+    /// The host's notes about the page since the last command (`takeDialogs`) go into the result: as `dialogs`, and a
+    /// note with a code (`[file_input_blocked]`, `[page_crashed]`) fails the result with that code.
+    static func applyPageNotes(_ lines: [String], to result: inout AgentBrowserResult) {
+        var codes: [String] = []
+        let clean = lines.map { line -> String in
+            guard line.hasPrefix("["), let end = line.firstIndex(of: "]") else {
+                return line
+            }
+            let code = String(line[line.index(after: line.startIndex) ..< end])
+            if !code.isEmpty, code.allSatisfy({ $0.isLetter || $0 == "_" }) {
+                codes.append(code)
+                return String(line[line.index(after: end)...]).trimmingCharacters(in: .whitespaces)
+            }
+            return line
+        }
+        result.extra["dialogs"] = clean
+        result.outcome += " While nobody watched, the page raised (answered on the phone): " + clean.joined(separator: "; ") + "."
+        guard !codes.isEmpty else {
+            return
+        }
+        result.extra["blocked"] = codes
+        if codes.contains("page_crashed") {
+            result.ok = false
+            result.error = "page_crashed"
+            result.outcome = "The page crashed (its web content process ended) and was reloaded, or left blank if it kept crashing; what you did may be lost. Take a snapshot before going on. " + result.outcome
+        } else if codes.contains("file_input_blocked") {
+            result.ok = false
+            result.error = "file_input_blocked"
+            result.outcome = "The page opened a file picker; it was not shown because nobody watches this page and only the person may choose their files. Hand the page over (hand_over with a message saying which file to choose) instead. " + result.outcome
+        }
+    }
+
+    // MARK: Watching
+
+    /// The page is one of the agent's (the one commands act on, or an opener under a popup), not an app: what it
+    /// loads is the bot's browsing, never the person's (an OAuth callback landing in the opener while the popup is in
+    /// front included).
+    public func isAgentPage(_ page: AgentPageHost) -> Bool {
+        guard self.offscreenActive, page.agentPageApp == nil else {
+            return false
+        }
+        return page === self.browser || self.pageStack.contains { $0.page === page }
+    }
+
+    /// The agent's page opened a window (a sign-in popup) on the stage: the agent's commands act on it until it closes,
+    /// then on the opener again.
+    public func agentPageOpened(_ page: AgentPageHost, opener: AgentPageHost) {
+        guard self.browser === opener else {
+            return
+        }
+        self.pageStack.append(WeakPage(page: opener))
+        self.removeBar()
+        self.removeCover()
+        self.browser = page
+        self.showBar(on: page)
+        self.debugEvents.append("offscreen: the page opened a window; commands act on it")
+        self.updatePresence()
+    }
+
+    /// A page of the agent's closed itself (a popup's `window.close()`, ✕ while watched): the opener is the agent's
+    /// page again, if there is one.
+    public func agentPageClosed(_ page: AgentPageHost) {
+        self.pageStack.removeAll { $0.page == nil || $0.page === page }
+        guard self.browser === page else {
+            return
+        }
+        self.removeBar()
+        self.removeCover()
+        self.browser = self.pageStack.popLast()?.page
+        if let opener = self.browser {
+            self.showBar(on: opener)
+            self.debugEvents.append("offscreen: the window closed; commands act on its opener")
+        }
+        self.updatePresence()
+    }
+
+    /// The host put the watched page back on the stage itself (it left the navigation some other way).
+    public func agentPageWentOffscreen(_ page: AgentPageHost) {
+        self.removeRequestCard()
+        page.agentPageWebView?.scrollView.scrollsToTop = false
+        self.updatePresence()
+    }
+
+    /// The agent's page's web view (offscreen or watched), for DEBUG tools.
+    public var agentPageWebView: WKWebView? {
+        guard let page = self.browser, page.agentPageApp == nil else {
+            return nil
+        }
+        return page.agentPageWebView
+    }
+
+    /// Whether the person watches the agent's page now.
+    public var isWatchingAgentPage: Bool {
+        guard self.offscreenActive, let page = self.browser, page.agentPageApp == nil else {
+            return false
+        }
+        return self.offscreenScreens?.isWatched(page) ?? false
+    }
+
+    /// The chip's tap: the same page, shown as the host's browser, with the bar (and the request card during a
+    /// hand-over). The attention ends: the person opened it.
+    @discardableResult
+    public func watchAgentPage() -> Bool {
+        guard self.offscreenActive, let page = self.browser, page.agentPageApp == nil, let offscreen = self.offscreenScreens else {
+            return false
+        }
+        if offscreen.isWatched(page) {
+            return true
+        }
+        guard offscreen.watch(page, stage: self.stage) else {
+            return false
+        }
+        self.debugEvents.append("offscreen: the person watches the page")
+        page.agentPageWebView?.scrollView.scrollsToTop = true
+        self.bar?.showsMinimize = true
+        self.stopAttention()
+        if self.handOver != nil {
+            self.showRequestCard()
+        }
+        self.updatePresence()
+        return true
+    }
+
+    /// The page goes back offscreen (the bar's ⌄, the browser's minimize): the agent goes on.
+    public func unwatchAgentPage() {
+        guard self.offscreenActive, let page = self.browser, page.agentPageApp == nil, let offscreen = self.offscreenScreens, offscreen.isWatched(page) else {
+            return
+        }
+        self.removeRequestCard()
+        self.resetPersonInput()
+        offscreen.unwatch(page, stage: self.stage)
+        page.agentPageWebView?.scrollView.scrollsToTop = false
+        self.debugEvents.append("offscreen: the page went back offscreen")
+        self.updatePresence()
+    }
+
+    // MARK: The chip
+
+    fileprivate func presenceOverlay() -> AgentPresenceOverlay {
+        if let presence = self.presence {
+            return presence
+        }
+        let overlay = AgentPresenceOverlay(frame: UIScreen.main.bounds)
+        overlay.chip.onTap = { [weak self] in
+            guard let self, let presence = self.presence else { return }
+            if !presence.restorePutAwayCards() {
+                self.watchAgentPage()
+            }
+        }
+        overlay.chip.onMenu = { [weak self] action in
+            guard let self else { return }
+            switch action {
+            case .watch:
+                self.watchAgentPage()
+            case .takeOver:
+                self.watchAgentPage()
+                self.takeOver()
+            case .stop:
+                self.stop(forget: false)
+            case .stopAndForget:
+                self.stop(forget: true)
+            }
+        }
+        if let place = self.presenceHost?.chipPlace {
+            overlay.setChipPlace(leading: place.leading, heightShare: place.heightShare)
+        }
+        overlay.onChipMoved = { [weak self] leading, share in
+            self?.presenceHost?.chipPlace = (leading, share)
+        }
+        overlay.onCardsChanged = { [weak self] in
+            self?.updatePresence()
+        }
+        self.presence = overlay
+        return overlay
+    }
+
+    /// The chip, the cards and the overlay follow the session: shown while a bot has an offscreen page nobody
+    /// watches, or a card waits.
+    func updatePresence() {
+        guard let host = self.presenceHost else {
+            return
+        }
+        guard self.offscreenActive else {
+            if let presence = self.presence {
+                host.hidePresence(presence)
+            }
+            return
+        }
+        let page = self.browser.flatMap { $0.agentPageApp == nil ? $0 : nil }
+        let watched = page.map { self.offscreenScreens?.isWatched($0) ?? false } ?? false
+        // A question the person swiped away waits behind the chip, with or without a page (the first command's
+        // permission comes before any page): the chip is how it comes back.
+        let waitingQuestion = self.presence?.hasPutAwayCards ?? false
+        let chipShown = (page != nil && !watched && self.activeBot != nil) || waitingQuestion
+        let cards = self.consentCard != nil || self.evalCard != nil
+        guard chipShown || cards || self.presence?.attentionShown == true else {
+            if let presence = self.presence {
+                presence.chipVisible = false
+                host.hidePresence(presence)
+            }
+            return
+        }
+        let overlay = self.presenceOverlay()
+        var state = AgentPresenceState(botName: self.activeBotName)
+        state.site = page?.agentPageWebView?.url?.host ?? ""
+        state.working = self.executing
+        state.activity = self.executing ? self.presenceActivity : ""
+        state.awake = self.keepAwake != nil
+        state.attention = self.handOver != nil ? self.handOverMessage : nil
+        state.personHasPage = self.takenOverSince != nil
+        state.pendingQuestion = waitingQuestion
+        if waitingQuestion, page == nil || watched {
+            state.activity = "Waiting for your answer: tap to see the question"
+        }
+        overlay.chip.update(state)
+        overlay.chip.forgettable = self.activeBot.map { self.permissions.alwaysAllowed.contains($0.botUserId) } ?? false
+        overlay.chipVisible = chipShown
+        host.showPresence(overlay)
+    }
+
+    /// The chip's picture of the page, after each command (a small `takeSnapshot`, ~30–50 ms).
+    fileprivate func refreshThumbnail() {
+        guard self.offscreenActive, let presence = self.presence, presence.chipVisible, let webView = self.browser?.agentPageWebView else {
+            return
+        }
+        let configuration = WKSnapshotConfiguration()
+        configuration.afterScreenUpdates = false
+        configuration.snapshotWidth = 90
+        webView.takeSnapshot(with: configuration) { [weak presence] image, _ in
+            presence?.chip.setThumbnail(image)
+        }
+    }
+
+    // MARK: Cards
+
+    fileprivate func askConsentOnCard(_ command: AgentBrowserCommand, detail: String) async -> RelayAgentConsentAnswer {
+        let overlay = self.presenceOverlay()
+        return await withCheckedContinuation { continuation in
+            var card: AgentPromptCard?
+            let resolve: (RelayAgentConsentAnswer) -> Void = { [weak self] answer in
+                guard let self, let shown = card, !shown.isFinished else { return }
+                shown.finish()
+                if self.consentCard === shown {
+                    self.consentCard = nil
+                    self.consentResolve = nil
+                }
+                self.updatePresence()
+                continuation.resume(returning: answer)
+            }
+            card = AgentPromptCard(kind: "consent", title: "\(command.botName) wants to use your browser", detail: detail, buttons: [
+                AgentPromptCard.Button(title: "Don't Allow", identifier: "relay-agent-card-deny", action: { resolve(.deny) }),
+                AgentPromptCard.Button(title: "Allow", identifier: "relay-agent-card-allow", primary: true, menu: [
+                    (title: "Always Allow \(command.botName)", identifier: "relay-agent-card-allow-always", action: { resolve(.always) })
+                ], action: { resolve(.allow) })
+            ])
+            self.consentCard = card
+            self.consentResolve = resolve
+            overlay.show(card!)
+            self.updatePresence()
+            // The bot stops waiting at its deadline.
+            let wait = max(1.0, command.deadline.timeIntervalSinceNow)
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
+                resolve(.deny)
+            }
+        }
+    }
+
+    /// The code question as a card: Don't Allow, or Review (the code sheet, on the person's tap: code is never
+    /// approved unseen).
+    fileprivate func askEvalOnCard(_ request: AgentEvalRequest, theme: AgentSheetTheme) async -> RelayAgentEvalAnswer {
+        let overlay = self.presenceOverlay()
+        let site = AgentEvalSites.displayOrigin(request.origin)
+        return await withCheckedContinuation { continuation in
+            var card: AgentPromptCard?
+            var finished = false
+            let resolve: (RelayAgentEvalAnswer) -> Void = { [weak self] answer in
+                guard !finished else { return }
+                finished = true
+                card?.finish()
+                if let self {
+                    self.evalCard = nil
+                    self.evalResolve = nil
+                    self.evalSheet = nil
+                    self.updatePresence()
+                }
+                continuation.resume(returning: answer)
+            }
+            card = AgentPromptCard(kind: "eval", title: "\(request.botName) wants to run code on \(site)", detail: "The bot says: \(request.purpose)", code: request.code, buttons: [
+                AgentPromptCard.Button(title: "Don't Allow", identifier: "relay-agent-card-eval-deny", action: { resolve(.deny) }),
+                AgentPromptCard.Button(title: "Review…", identifier: "relay-agent-card-eval-review", primary: true, action: { [weak self] in
+                    guard let self, let presentation = self.presentation, self.evalSheet == nil else { return }
+                    card?.finish()
+                    self.evalCard = nil
+                    let sheet = RelayAgentEvalSheet(theme: theme, botName: request.botName, origin: request.origin, purpose: request.purpose, code: request.code, world: request.world)
+                    sheet.onAnswer = { answer in
+                        resolve(answer)
+                    }
+                    self.evalSheet = sheet
+                    presentation.presentSheet(sheet)
+                    self.updatePresence()
+                })
+            ])
+            self.evalCard = card
+            self.evalResolve = resolve
+            overlay.show(card!)
+            self.updatePresence()
+            let wait = max(1.0, request.deadline.timeIntervalSinceNow)
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+                self?.evalSheet?.answer(.deny)
+                resolve(.deny)
+            }
+        }
+    }
+
+    // MARK: Attention
+
+    /// The bot needs the person and the page is offscreen: the chip glows, the screen's edges glow, one haptic, and a
+    /// notification when Relay is in the background (now or later, once).
+    fileprivate func startAttention() {
+        guard !self.attentionPending else {
+            return
+        }
+        self.attentionPending = true
+        self.attentionNotified = false
+        let overlay = self.presenceOverlay()
+        self.updatePresence()
+        overlay.attention(true)
+        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        self.debugEvents.append("attention: \(self.activeBotName) needs the person (haptic)")
+        // The glow is not forever: after this the chip still says "Needs you", quietly.
+        let id = self.handOver?.id
+        DispatchQueue.main.asyncAfter(deadline: .now() + self.attentionTimeout) { [weak self] in
+            guard let self, self.handOver?.id == id else { return }
+            self.debugEvents.append("attention: timed out")
+            self.stopAttention()
+        }
+        if AgentBrowserSession.applicationState() == .background {
+            self.notifyAttention()
+        }
+    }
+
+    fileprivate func notifyAttention() {
+        guard self.attentionPending, !self.attentionNotified, let host = self.presenceHost, let handOver = self.handOver else {
+            return
+        }
+        self.attentionNotified = true
+        host.notifyPerson(id: "relay-agent-\(handOver.id)", title: "\(self.activeBotName) needs you", body: self.handOverMessage ?? "Open Relay to finish something on the page.")
+        self.debugEvents.append("attention: notification posted")
+    }
+
+    func stopAttention() {
+        guard self.attentionPending else {
+            return
+        }
+        self.attentionPending = false
+        self.presence?.attention(false)
+        if let handOver = self.handOver {
+            self.presenceHost?.withdrawNotification(id: "relay-agent-\(handOver.id)")
+        }
+    }
+
+    // MARK: The request card
+
+    fileprivate func showRequestCard() {
+        guard self.requestCard == nil, let handOver = self.handOver, let page = self.browser, let webView = page.agentPageWebView else {
+            return
+        }
+        let container = page.agentPageContainerView
+        let card = AgentRequestCard(botName: self.activeBotName, message: self.handOverMessage ?? "", site: webView.url?.host ?? "", canDecline: self.handOverCanDecline, avatar: nil)
+        card.onDone = { [weak self] in
+            self?.finishHandOver()
+        }
+        card.onCant = { [weak self] in
+            self?.declineHandOver()
+        }
+        card.onStop = { [weak self] in
+            self?.stop(forget: false)
+        }
+        card.onPlacementChanged = { [weak self, weak card, weak container, weak webView] in
+            guard let card, let container, let webView else { return }
+            UIView.animate(withDuration: 0.25) {
+                card.layout(in: container, pageFrame: webView.convert(webView.bounds, to: container), bottomInset: 0.0)
+            }
+            _ = self
+        }
+        container.addSubview(card)
+        card.layout(in: container, pageFrame: webView.convert(webView.bounds, to: container), bottomInset: 0.0)
+        // Again once the page's screen has finished appearing (a push moves the web view under it).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak card] in
+            card?.onPlacementChanged?()
+        }
+        self.requestCard = card
+        // The bar's hand-over form would say the same: the card has the actions.
+        self.bar?.isHidden = true
+        let bot = handOver.bot
+        Task { @MainActor [weak self, weak card] in
+            guard let image = await self?.presenceHost?.botAvatar(botUserId: bot) else { return }
+            card?.setAvatar(image)
+        }
+        self.pointAtHandOverElement()
+    }
+
+    fileprivate func removeRequestCard() {
+        self.requestCard?.removeFromSuperview()
+        self.requestCard = nil
+        self.bar?.isHidden = false
+    }
+
+    /// Rings the element the bot pointed at (its index from the last observation) and brings it into view.
+    fileprivate func pointAtHandOverElement() {
+        guard let index = self.handOverIndex, let webView = self.browser?.agentPageWebView else {
+            return
+        }
+        let page = AgentPage(webView: webView)
+        Task { @MainActor [weak self] in
+            await page.scrollIntoView(index)
+            await page.highlight(index)
+            // The card goes to the other half from the element, so it never covers what the person must use.
+            if let span = await page.elementSpan(index), let card = self?.requestCard {
+                card.place(atBottom: (span.top + span.bottom) / 2.0 < 0.5)
+            }
+        }
+    }
+
+    /// I can't, on the request card: the hand-over ends (`declined`; `done` on a plugin before 0.8.2) and the bot's
+    /// next result says so.
+    @discardableResult
+    public func declineHandOver() -> Bool {
+        guard let handOver = self.handOver else {
+            return false
+        }
+        let seconds = Int(Date().timeIntervalSince(handOver.since).rounded())
+        self.endPersonControl(state: "declined")
+        self.resetPersonInput()
+        self.giveBack = (note: "The person had the page for \(seconds)s and tapped I can't: they could not do what you asked. Ask them in the chat what went wrong; do not retry the same thing.", seconds: seconds)
+        self.bar?.showDriving()
+        self.updateCover()
+        self.runNext()
+        return true
+    }
+
+    /// The request card's text (DEBUG).
+    public var requestCardText: String? {
+        return self.requestCard?.debugText
+    }
+
+    // MARK: Keep awake
+
+    /// Holds the phone awake while the agent works: a command claimed, queued or running, or the last one ended
+    /// less than `keepAwakeGap` ago; never while the person has the page, in the background, or after the task ended.
+    func updateKeepAwake() {
+        let active = AgentBrowserSession.applicationState() != .background
+        let recent = self.lastCommandEndedAt.map { Date().timeIntervalSince($0) < self.keepAwakeGap } ?? false
+        // The whole run: a command acting on the page, and the model's thinking between commands (the gap). A
+        // command waiting for the permission does not start it: a bot the person has not allowed never keeps the
+        // screen on.
+        // A command still running after Stop does not count: Stop ends the task at once.
+        let working = (self.executing && self.executingEpoch == self.taskEpoch) || recent
+        let personHas = self.handOver != nil || self.takenOverSince != nil
+        // Also in Low Power Mode: the owner's explicit wish (a lock mid-task loses the task), bounded by the gap.
+        let wanted = working && active && !personHas
+        if wanted, self.keepAwake == nil {
+            self.keepAwake = AgentKeepAwake.shared.acquire("agent \(self.activeBotName)")
+            self.awakeLog.append("\(AgentBrowserSession.clock()) awake: held")
+        } else if !wanted, let token = self.keepAwake {
+            token.release()
+            self.keepAwake = nil
+            self.awakeLog.append("\(AgentBrowserSession.clock()) awake: released (\(!active ? "background" : personHas ? "the person has the page" : "idle"))")
+        }
+        if self.awakeLog.count > 30 {
+            self.awakeLog.removeFirst(self.awakeLog.count - 30)
+        }
+        self.keepAwakeTimer?.invalidate()
+        self.keepAwakeTimer = nil
+        if wanted, self.runningCommand == nil, self.queue.isEmpty, let ended = self.lastCommandEndedAt {
+            let left = max(0.5, self.keepAwakeGap - Date().timeIntervalSince(ended) + 0.1)
+            self.keepAwakeTimer = Foundation.Timer.scheduledTimer(withTimeInterval: left, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.updateKeepAwake()
+                    self?.updatePresence()
+                }
+            }
+        }
+    }
+
+    fileprivate static func clock() -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm:ss"
+        return formatter.string(from: Date())
+    }
+
+    /// An agent page nobody drove for `idlePageClose` closes (unless the person has it or watches it).
+    fileprivate func scheduleIdleClose() {
+        self.idleCloseTimer?.invalidate()
+        guard self.offscreenActive, self.browser != nil else {
+            return
+        }
+        self.idleCloseTimer = Foundation.Timer.scheduledTimer(withTimeInterval: self.idlePageClose, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.runningCommand == nil, self.queue.isEmpty, self.handOver == nil, self.takenOverSince == nil, self.consentCard == nil, self.evalCard == nil, !self.isWatchingAgentPage, let page = self.browser, page.agentPageApp == nil else {
+                    return
+                }
+                self.debugEvents.append("offscreen: closed the agent's page after \(Int(self.idlePageClose))s without commands")
+                self.agentCloseBrowser()
+            }
+        }
+    }
+
+    // MARK: Background
+
+    fileprivate func observeLifecycle() {
+        guard self.lifecycleObservers.isEmpty else {
+            return
+        }
+        let center = NotificationCenter.default
+        self.lifecycleObservers.append(center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.beginBackgroundTaskIfWorking()
+            }
+        })
+        self.lifecycleObservers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let wasWorking = self.executing || self.keepAwake != nil
+                self.beginBackgroundTaskIfWorking()
+                self.updateKeepAwake()
+                self.notifyAttention()
+                if wasWorking, !self.attentionPending, let host = self.presenceHost, self.offscreenActive {
+                    // iOS suspends Relay and the page within seconds: say so once, rather than let the task die quietly.
+                    host.notifyPerson(id: "relay-agent-paused", title: "\(self.activeBotName) paused", body: "Relay is in the background, so the task on \(self.browser?.agentPageWebView?.url?.host ?? "the page") is paused. Open Relay to let it continue.")
+                    self.debugEvents.append("background: paused notification posted")
+                }
+                self.awakeLog.append("\(AgentBrowserSession.clock()) background (running: \(self.runningCommand?.action ?? "none"), queued: \(self.queue.count))")
+            }
+        })
+        self.lifecycleObservers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.awakeLog.append("\(AgentBrowserSession.clock()) active")
+                self.presenceHost?.withdrawNotification(id: "relay-agent-paused")
+                // Another writer of isIdleTimerDisabled (Telegram's share sheet, imports) may have reset it.
+                AgentKeepAwake.shared.reassert()
+                self.updateKeepAwake()
+                self.runNext()
+                self.endBackgroundTaskIfIdle()
+            }
+        })
+    }
+
+    /// Relay leaves the foreground mid-command: a background task lets the command finish and its result go out.
+    fileprivate func beginBackgroundTaskIfWorking() {
+        guard self.backgroundTask == .invalid, self.runningCommand != nil || self.deliveriesInFlight > 0 else {
+            return
+        }
+        self.backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Relay agent command") { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.awakeLog.append("\(AgentBrowserSession.clock()) background task expired (running: \(self.runningCommand?.action ?? "none"))")
+                self.endBackgroundTask()
+            }
+        }
+        self.awakeLog.append("\(AgentBrowserSession.clock()) background task began (running: \(self.runningCommand?.action ?? "none"))")
+    }
+
+    func endBackgroundTaskIfIdle() {
+        guard self.backgroundTask != .invalid, self.runningCommand == nil, self.deliveriesInFlight == 0 else {
+            return
+        }
+        self.awakeLog.append("\(AgentBrowserSession.clock()) background task ended: command done and delivered")
+        self.endBackgroundTask()
+    }
+
+    fileprivate func endBackgroundTask() {
+        guard self.backgroundTask != .invalid else {
+            return
+        }
+        UIApplication.shared.endBackgroundTask(self.backgroundTask)
+        self.backgroundTask = .invalid
+    }
+
+    // MARK: DEBUG
+
+    fileprivate func offscreenDebugState() -> [String: Any] {
+        var state: [String: Any] = [
+            "offscreen": self.offscreenActive,
+            "keepAwake": AgentKeepAwake.shared.debugState.merging(["session": self.keepAwake != nil, "gap": self.keepAwakeGap, "log": self.awakeLog]) { _, new in new },
+            "attention": self.attentionPending,
+            "attentionNotified": self.attentionNotified,
+            "backgroundTask": self.backgroundTask != .invalid,
+            "suspended": self.suspended,
+            "stagedPageFocus": "refused by the host's web view while staged"
+        ]
+        if let page = self.browser, page.agentPageApp == nil, self.offscreenActive {
+            state["stage"] = (self.offscreenScreens?.isWatched(page) ?? false) ? "watched" : (self.stage.contains(page.agentPageContainerView) ? "offscreen" : ((self.offscreenScreens?.isInTransit(page) ?? false) ? "in_transit" : "gone"))
+            state["openers"] = self.pageStack.compactMap { $0.page }.count
+        } else {
+            state["stage"] = self.browser == nil ? "none" : "app"
+        }
+        state["stagePages"] = self.stage.pages.count
+        if let presence = self.presence {
+            state["presence"] = presence.debugText
+            state["chipVisible"] = presence.chipVisible && presence.superview != nil
+        }
+        if let message = self.handOverMessage {
+            state["handOverMessage"] = message
+        }
+        if let card = self.requestCard {
+            state["requestCard"] = card.debugText
         }
         return state
     }

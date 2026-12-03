@@ -32,6 +32,14 @@ let package = Package(
                 .unsafeFlags(["-warnings-as-errors"]),
             ]
         ),
+        // Unit tests of the core's pure decisions, run on an iOS simulator:
+        //   xcodebuild test -scheme RelayAgentSession -destination 'id=<simulator>' (from this directory)
+        // Not in Relay's Bazel build (Tests/ is outside the BUILD globs).
+        .testTarget(
+            name: "RelayAgentSessionTests",
+            dependencies: ["RelayAgentSession"],
+            path: "Tests/RelayAgentSessionTests"
+        ),
     ],
     swiftLanguageVersions: [.v5]
 )

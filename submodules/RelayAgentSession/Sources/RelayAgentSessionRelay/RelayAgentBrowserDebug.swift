@@ -93,8 +93,16 @@ extension RelayAgentBrowserCoordinator {
             // address in `jsUrl`. Tests only (the sign-in popup checks); not the agent's `eval`.
             case "js":
                 let code = command["code"] as? String ?? ""
-                let screen = (command["which"] as? String) == "minimized" ? self.minimizedBrowser() : self.rootController?.viewControllers.reversed().compactMap({ $0 as? BrowserScreen }).first
-                if let webView = screen?.relayAgentWebView, !code.isEmpty {
+                let which = command["which"] as? String ?? "top"
+                let webView: WKWebView?
+                if which == "agent" {
+                    // The agent's own page, on the stage or watched (docs/relay-agent-offscreen.md).
+                    webView = self.session.agentPageWebView
+                } else {
+                    let screen = which == "minimized" ? self.minimizedBrowser() : self.rootController?.viewControllers.reversed().compactMap({ $0 as? BrowserScreen }).first
+                    webView = screen?.relayAgentWebView
+                }
+                if let webView, !code.isEmpty {
                     extra["jsUrl"] = webView.url?.absoluteString ?? ""
                     do {
                         let value = try await webView.callAsyncJavaScript(code, arguments: [:], in: nil, contentWorld: .page)
@@ -135,6 +143,48 @@ extension RelayAgentBrowserCoordinator {
                 if !self.session.answerEval(what == "eval-once" ? .once : (what == "eval-site" ? .site : .deny)) {
                     error = "no eval sheet"
                 }
+            // Offscreen (docs/relay-agent-offscreen.md): `watch` as the chip's tap, `unwatch` as the bar's ⌄,
+            // `offscreen on=0|1`, `keep-awake-gap s=<seconds>` (tests: the gap after the last command),
+            // `request-done|request-cant|request-stop` as the request card's buttons.
+            case "watch":
+                if !self.session.watchAgentPage() {
+                    error = "no agent page to watch (or it cannot be shown now)"
+                }
+            case "unwatch":
+                if !self.session.isWatchingAgentPage {
+                    error = "the agent page is not watched"
+                } else {
+                    self.session.unwatchAgentPage()
+                }
+            case "offscreen":
+                self.session.offscreenEnabled = (command["on"] as? String ?? "1") != "0"
+            // `crash-page [which=agent|top]`: ends the page's web content process (WebKit's test SPI, DEBUG builds only)
+            // to check the reload and the agent's `page_crashed`.
+            case "crash-page":
+                let which = command["which"] as? String ?? "agent"
+                let webView = which == "agent" ? self.session.agentPageWebView : self.rootController?.viewControllers.reversed().compactMap({ $0 as? BrowserScreen }).first?.relayAgentWebView
+                let selector = NSSelectorFromString("_killWebContentProcess")
+                if let webView, webView.responds(to: selector) {
+                    webView.perform(selector)
+                } else {
+                    error = "crash-page needs a page (which=agent|top)"
+                }
+            case "keep-awake-gap":
+                if let raw = command["s"] as? String, let seconds = Double(raw) {
+                    self.session.keepAwakeGap = max(1.0, seconds)
+                } else {
+                    error = "keep-awake-gap needs s=<seconds>"
+                }
+            case "request-done":
+                if !self.session.finishHandOver() {
+                    error = "the page is not handed over"
+                }
+            case "request-cant":
+                if !self.session.declineHandOver() {
+                    error = "the page is not handed over"
+                }
+            case "request-stop":
+                self.session.stop(forget: false)
             case "ws-reconnect":
                 let accountId = self.accountId
                 Task {
@@ -401,6 +451,34 @@ extension RelayAgentBrowserCoordinator {
             state["browsersOnStack"] = root.viewControllers.filter { $0 is BrowserScreen }.count
             state["browsersMinimized"] = (root.minimizedContainer?.controllers ?? []).filter { $0 is BrowserScreen }.count
         }
+        // Offscreen: the staged screens, whether the stage is in the window and under the root (index 0 or below
+        // it), the overlay, the notifications posted.
+        state["stagedScreens"] = self.stagedScreens.count
+        state["transitScreens"] = self.transitScreens.count
+        state["closedWebViewsAlive"] = RelayAgentBrowserCoordinator.closedWebViewsAlive
+        state["stageInWindow"] = self.session.stage.isInstalled
+        if let container = self.windowContainerView, let index = container.subviews.firstIndex(where: { $0 === self.session.stage.view }), let rootView = self.rootController?.view, let rootIndex = container.subviews.firstIndex(where: { $0 === rootView }) {
+            state["stageUnderRoot"] = index < rootIndex
+        }
+        state["watchedScreen"] = self.watchedScreen != nil
+        state["presenceShown"] = self.presenceController?.isPresented ?? false
+        state["notifications"] = Array(self.postedNotifications.suffix(10))
+        state["idleTimerDisabled"] = UIApplication.shared.isIdleTimerDisabled
+        // The agent's web view on screen (window points), so a test can tap the page where the person would.
+        if let webView = self.session.agentPageWebView, let window = webView.window {
+            let frame = webView.convert(webView.bounds, to: window)
+            state["agentWebViewFrame"] = [frame.minX, frame.minY, frame.width, frame.height].map { Double($0) }
+        }
+        // Where the keyboard's input goes: the first responder's type, and whether it is inside the stage.
+        RelayDebugFirstResponder.found = nil
+        UIApplication.shared.sendAction(#selector(UIResponder.relayDebugReportFirstResponder(_:)), to: nil, from: nil, for: nil)
+        if let responder = RelayDebugFirstResponder.found {
+            state["firstResponder"] = "\(type(of: responder))"
+            state["firstResponderInStage"] = (responder as? UIView)?.isDescendant(of: self.session.stage.view) ?? false
+        } else {
+            state["firstResponder"] = ""
+            state["firstResponderInStage"] = false
+        }
         return state
     }
 
@@ -444,6 +522,21 @@ final class RelayDebugFrameKeeper: NSObject {
         self.flip.toggle()
         self.view?.backgroundColor = self.flip ? .black : .white
         self.view?.superview?.bringSubviewToFront(self.view!)
+    }
+}
+
+
+/// The first responder, for the DEBUG state (an action sent to nil goes to it).
+@MainActor
+enum RelayDebugFirstResponder {
+    static weak var found: UIResponder?
+}
+
+extension UIResponder {
+    @objc fileprivate func relayDebugReportFirstResponder(_ sender: Any?) {
+        MainActor.assumeIsolated {
+            RelayDebugFirstResponder.found = self
+        }
     }
 }
 #endif

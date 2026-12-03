@@ -101,6 +101,59 @@ extension AgentSessionScreens {
     }
 }
 
+/// The agent's own pages offscreen (docs/relay-agent-offscreen.md, "The stage"): a host that can make a browser page
+/// without showing it, show that same page when the person watches, and take it back. A host without them (the
+/// defaults) keeps the old behaviour: the agent's browser is shown full height.
+@MainActor
+public protocol AgentOffscreenScreens: AnyObject {
+    /// Makes a browser page at `url` that is not shown: its view goes on `stage` in this same turn (the host lays it
+    /// out at the stage's size and keeps the page alive until `closeOffscreen` or the page closes itself). Nil when
+    /// none can be made.
+    func makeOffscreenBrowser(url: URL, stage: AgentOffscreenStage) -> AgentPageHost?
+    /// Shows a staged page as the host shows its browser (Relay: pushes the same `BrowserScreen`; the Lab: presents
+    /// its browser): the page leaves the stage without reloading. False when it cannot be shown now.
+    func watch(_ page: AgentPageHost, stage: AgentOffscreenStage) -> Bool
+    /// Takes a watched page off the screen and back onto the stage, without closing it.
+    func unwatch(_ page: AgentPageHost, stage: AgentOffscreenStage)
+    /// The page is shown to the person now (watched).
+    func isWatched(_ page: AgentPageHost) -> Bool
+    /// Closes an agent page, staged, watched or on its way back to the stage (the bot's `close`, Stop and Close, an
+    /// idle page, an account switch): off the stage, its page stopped, and the host's close event sent as for a ✕.
+    func closeAgentPage(_ page: AgentPageHost, stage: AgentOffscreenStage)
+    /// The page is on its way from the person's screen back to the stage (an unwatch's animation): neither watched nor
+    /// staged for a moment, but alive. A command in that moment waits for it rather than lose it.
+    func isInTransit(_ page: AgentPageHost) -> Bool
+    /// Stop while the person watches the page: it stays on their screen as their own browser, and the host stops
+    /// counting it as the agent's (it is no longer watched, staged or headless).
+    func releaseAgentPage(_ page: AgentPageHost)
+    /// The person has the page (a hand-over, Take over), or the bot has it back: the host lifts or restores what it
+    /// refuses on an agent's page (the share sheet, passkeys, payments, the clipboard).
+    func setPersonHasPage(_ page: AgentPageHost, _ value: Bool)
+    /// The address the person's own browser shows (open or minimized), if any: `open` without a URL starts there, and
+    /// `no_browser` names it.
+    var personBrowserURL: URL? { get }
+    /// What the page raised while offscreen since the last call (JS dialogs answered, links not followed, prompts
+    /// refused): the agent's next result carries them once (`dialogs`). A line may start with a code in brackets
+    /// (`[file_input_blocked] …`, `[page_crashed] …`): the result then fails with that code.
+    func takeDialogs(_ page: AgentPageHost) -> [String]
+}
+
+extension AgentOffscreenScreens {
+    public func takeDialogs(_ page: AgentPageHost) -> [String] {
+        return []
+    }
+
+    public func isInTransit(_ page: AgentPageHost) -> Bool {
+        return false
+    }
+
+    public func releaseAgentPage(_ page: AgentPageHost) {
+    }
+
+    public func setPersonHasPage(_ page: AgentPageHost, _ value: Bool) {
+    }
+}
+
 /// The colours of the permission and code sheets (Relay: its theme's action sheet).
 public struct AgentSheetTheme {
     public var dim: UIColor
@@ -142,6 +195,23 @@ public protocol AgentSessionPresenting: AnyObject {
     /// Presents a sheet over the whole window. The sheet answers once and then calls `onFinished`, after which the
     /// host removes what it presented; the host calls `dismissUnanswered()` if it takes the sheet away itself.
     func presentSheet(_ sheet: AgentSheetView)
+}
+
+/// The agent's presence while its page is offscreen (docs/relay-agent-offscreen.md, "The chip, the cards and the
+/// request card"): the host shows the overlay above its screens, lets touches through it, and tells it the geometry.
+@MainActor
+public protocol AgentPresenceHosting: AnyObject {
+    /// Shows `overlay` (a full-screen passthrough view) above everything the person uses; again while shown is fine.
+    func showPresence(_ overlay: AgentPresenceOverlay)
+    func hidePresence(_ overlay: AgentPresenceOverlay)
+    /// A local notification while Relay is in the background: the bot needs the person. `id` replaces an earlier one.
+    func notifyPerson(id: String, title: String, body: String)
+    /// Takes the notification back (the person opened the page, the request ended).
+    func withdrawNotification(id: String)
+    /// The bot's picture for the request card, if the host has one.
+    func botAvatar(botUserId: String) async -> UIImage?
+    /// The chip's resting place, remembered per device.
+    var chipPlace: (leading: Bool, heightShare: CGFloat)? { get set }
 }
 
 /// Where the bots the person always allows are kept (Relay: the account's preferences).

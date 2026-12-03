@@ -766,6 +766,9 @@ public class BrowserScreen: ViewController, MinimizableController {
                     }))
                     self.controller?.present(shareController, in: .window(.root))
                 case .minimize:
+                    if let controller = self.controller, BrowserScreen.relayMinimizeOverride?(controller) == true {
+                        break
+                    }
                     self.minimize()
                 case .openIn:
                     var processed = false
@@ -963,6 +966,15 @@ public class BrowserScreen: ViewController, MinimizableController {
             switch content {
             case let .webPage(url):
                 let webContent = BrowserWebContent(context: self.context, presentationData: self.presentationData, url: url, preferredConfiguration: self.controller?.preferredConfiguration)
+                // Relay (docs/relay-agent-offscreen.md): an agent's page on the stage raises nothing over the person's
+                // screen, and the pages it opens go on the stage too.
+                webContent.relayHeadless = self.controller?.relayHeadless ?? false
+                webContent.relayOpenOffscreen = { [weak self] url, configuration in
+                    guard let controller = self?.controller else {
+                        return nil
+                    }
+                    return BrowserScreen.relayOpenOffscreen?(controller, url, configuration)
+                }
                 webContent.cancelInteractiveTransitionGestures = { [weak self] in
                     if let self, let view = self.controller?.view {
                         cancelInteractiveTransitionGestures(view: view)
@@ -1020,6 +1032,10 @@ public class BrowserScreen: ViewController, MinimizableController {
                 guard let self else {
                     return
                 }
+                if self.controller?.relayHeadless == true {
+                    (self.content.last as? BrowserWebContent)?.relayNote("a link to \(url.prefix(120)) was not opened (offscreen)")
+                    return
+                }
                 self.context.sharedContext.openExternalUrl(context: self.context, urlContext: .generic, url: url, forceExternal: false, presentationData: self.presentationData, navigationController: self.controller?.navigationController as? NavigationController, dismissInput: { [weak self] in
                     self?.view.window?.endEditing(true)
                 })
@@ -1028,10 +1044,19 @@ public class BrowserScreen: ViewController, MinimizableController {
                 guard let self, let controller = self.controller else {
                     return
                 }
+                if controller.relayHeadless {
+                    // Deny by default: nothing of a page nobody sees appears over the person's screen.
+                    (self.content.last as? BrowserWebContent)?.relayNote("the page tried to show \(type(of: c)) (not shown offscreen)")
+                    return
+                }
                 controller.present(c, in: .window(.root), with: a)
             }
             browserContent.presentInGlobalOverlay = { [weak self] c in
                 guard let self, let controller = self.controller else {
+                    return
+                }
+                if controller.relayHeadless {
+                    (self.content.last as? BrowserWebContent)?.relayNote("the page tried to show \(type(of: c)) (not shown offscreen)")
                     return
                 }
                 controller.presentInGlobalOverlay(c)
@@ -1811,6 +1836,70 @@ public class BrowserScreen: ViewController, MinimizableController {
         return (state.url, state.title, kind)
     }
 
+    /// Relay Agent Browser offscreen (docs/relay-agent-offscreen.md): the screen is an agent's page on the stage, not
+    /// shown. Its pages raise nothing over the person's screen (`BrowserWebContent.relayHeadless`); set by the app
+    /// when it stages the screen and cleared when the person watches it.
+    public var relayHeadless = false {
+        didSet {
+            guard self.isNodeLoaded else {
+                return
+            }
+            for content in self.node.content {
+                (content as? BrowserWebContent)?.relayHeadless = self.relayHeadless
+            }
+        }
+    }
+
+    /// Set by the app: the person's minimize (the swipe down, the menu's Minimize) of a screen; true when the app
+    /// handled it (the agent's page goes back offscreen) and the browser must not minimize.
+    public static var relayMinimizeOverride: ((BrowserScreen) -> Bool)?
+    /// Set by the app: a page on a headless screen opened a window; the app makes its screen on the stage (with
+    /// WebKit's configuration, so the opener stays connected) and returns its web view, or nil.
+    public static var relayOpenOffscreen: ((BrowserScreen, String, WKWebViewConfiguration) -> WKWebView?)?
+
+    /// What the screen's pages raised while headless since the last call (JS dialogs answered, links not followed,
+    /// prompts refused), for the agent's next result.
+    public func relayTakeDialogs() -> [String] {
+        guard self.isNodeLoaded else {
+            return []
+        }
+        return self.node.content.flatMap { ($0 as? BrowserWebContent)?.relayTakeDialogs() ?? [] }
+    }
+
+    /// Relay: the agent's page is closed off the stage (docs/relay-agent-offscreen.md): its pages stop loading and
+    /// playing now; they end when the screen is released.
+    public func relayTearDown() {
+        guard self.isNodeLoaded else {
+            return
+        }
+        for content in self.node.content {
+            (content as? BrowserWebContent)?.relayTearDown()
+        }
+    }
+
+    /// Relay: the person has the agent's page (a hand-over, Take over), or the bot has it back: the agent page script's
+    /// refusals are off while the person has it (docs/relay-agent-offscreen.md, "What a staged page can reach").
+    public func relaySetPersonHasPage(_ value: Bool) {
+        guard self.isNodeLoaded else {
+            return
+        }
+        for content in self.node.content {
+            (content as? BrowserWebContent)?.relayPersonHasPage = value
+        }
+    }
+
+    /// Relay: Stop left the agent's page to the person (it stays shown as their browser): its documents from now on
+    /// are ordinary pages again (no agent page script).
+    public func relayReleaseAgentPage() {
+        self.relayHeadless = false
+        guard self.isNodeLoaded else {
+            return
+        }
+        for content in self.node.content {
+            (content as? BrowserWebContent)?.relayReleaseAgentPage()
+        }
+    }
+
     /// Relay: brings a minimized browser back on top (the agent's `open` reuses it rather than pushing another).
     public func relayMaximize() {
         guard self.isMinimized, let navigationController = self.navigationController as? NavigationController else {
@@ -1854,6 +1943,11 @@ public class BrowserScreen: ViewController, MinimizableController {
     }
     
     public func requestMinimize(topEdgeOffset: CGFloat?, initialVelocity: CGFloat?) {
+        // Relay: the agent's page the person watches goes back offscreen instead (the agent goes on); only the
+        // person's gesture and menu come here, not the browser's own minimizes (popups, links).
+        if BrowserScreen.relayMinimizeOverride?(self) == true {
+            return
+        }
         self.openPreviousOnClose = false
         self.node.minimize(topEdgeOffset: topEdgeOffset, damping: 180.0, initialVelocity: initialVelocity)
     }

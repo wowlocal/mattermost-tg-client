@@ -34,7 +34,11 @@ shows it; carol's real tap on its button logs a glass in the app's own storage; 
 it); 15 a Telegram-format poll widget in the DM (docs/relay-telegram-widgets.md: the bot posts it with
 relay_widget_post, Relay draws it natively, carol's real tap votes through the ask handler, "add Burgers" changes the
 same message with relay_widget_update; checks that the bot used no terminal or file tools, that carol got no approval
-prompt, and reports the turn times). 4b (Take over while the bot's open runs) is not in the default order: the open
+prompt, and reports the turn times); 16 (offscreen) the bot researches Wikipedia in carol's Relay browser while
+she keeps writing in another DM (CAMPAIGN_OTHER_CHAT, a debug remote `chat` query, default dm:dave): no browser is
+pushed, the chip shows the work; 17 (offscreen) a login wall on the session test site (127.0.0.1:8894/account): the bot
+hands over with a message of its own, carol taps the chip, signs in under the request card and taps Done, the bot
+reads the balance. 4b (Take over while the bot's open runs) is not in the default order: the open
 is usually over before the harness sees it.
 
 Setup that is not the bot's behaviour: emptying saucedemo's cart (an eval answered through the debug remote),
@@ -308,7 +312,7 @@ class Device:
             time.sleep(0.8)
             shot(self.scn, "consent", "The permission sheet: " + short(st.get("consentPrompt") or "", 120))
             if self.consent == "always":
-                f = element("relay-agent-consent-allow") or element(label="Allow")
+                f = element("relay-agent-card-allow") or element("relay-agent-consent-allow") or element(label="Allow")
                 ok = False
                 if f:
                     tap_frame(f, hold="1.2")
@@ -317,16 +321,21 @@ class Device:
                     ok = tap(label="Always Allow ", prefix=True)
                 self.note("consent: Always Allow (AXe hold + menu)" if ok else "consent: Always Allow menu NOT found")
             elif self.consent == "deny":
-                tap("relay-agent-consent-deny", text="Don't Allow")
+                tap("relay-agent-card-deny") or tap("relay-agent-consent-deny", text="Don't Allow")
                 self.note("consent: Don't Allow (AXe)")
             else:
-                ok = tap("relay-agent-consent-allow", label="Allow", text="Allow")
+                ok = tap("relay-agent-card-allow") or tap("relay-agent-consent-allow", label="Allow", text="Allow")
                 self.note("consent: Allow (AXe)" + ("" if ok else " — NOT found"))
             time.sleep(1.0)
             self.handled.discard("consent")
         if st.get("evalPromptVisible") and "eval" not in self.handled:
             self.handled.add("eval")
             time.sleep(0.8)
+            if element("relay-agent-card-eval-review"):
+                # Offscreen: the code card first; Review opens the code sheet.
+                shot(self.scn, "eval-card", "The code card: " + short(st.get("evalPrompt") or "", 140))
+                tap("relay-agent-card-eval-review")
+                time.sleep(1.5)
             shot(self.scn, "eval-sheet", "The code sheet: " + short(st.get("evalPrompt") or "", 140))
             ident = {"once": "relay-agent-eval-once", "site": "relay-agent-eval-site", "deny": "relay-agent-eval-deny"}[self.eval_answer]
             ok = tap(ident)
@@ -336,9 +345,16 @@ class Device:
         hid = st.get("handOverId") or ""
         if st.get("handedOver") and hid and hid not in self.handled:
             self.handled.add(hid)
-            self.note("hand-over: " + short(st.get("bar") or "", 160))
+            self.note("hand-over: " + short(st.get("handOverMessage") or st.get("bar") or "", 160))
             time.sleep(1.5)
-            shot(self.scn, "handover", "The bot handed the page over: " + short(st.get("bar") or "", 100))
+            if st.get("stage") == "offscreen":
+                # The chip asks for attention wherever carol is; she taps it to see the page and the request card.
+                shot(self.scn, "attention", "The bot needs carol: the chip's attention state over " + str(st.get("top")))
+                tap("relay-agent-chip")
+                time.sleep(2.0)
+                st = state()
+                self.note("request card: " + short(st.get("requestCard") or "", 200))
+            shot(self.scn, "handover", "The bot handed the page over: " + short(st.get("requestCard") or st.get("bar") or "", 100))
             if self.on_handover:
                 self.on_handover(self, st)
         return st
@@ -355,6 +371,10 @@ def go_to_dm():
     DM (navigation through the debug remote when another screen is on top)."""
     st = state()
     if st.get("top") == "ChatControllerImpl" and not st.get("browsersOnStack"):
+        # A chat is on top, but not necessarily the bot's (scenario 16 has carol write in another DM, and a smoke run
+        # may have left one): open the bot's DM by name every time.
+        remote("chat", "query=dm:" + BOT_NAME)
+        time.sleep(1.0)
         return
     if st.get("browsersOnStack"):
         minimize_browser()
@@ -556,7 +576,7 @@ def sign_in_saucedemo(device, st):
     time.sleep(3.0)
     shot(device.scn, "signed-in", "carol signed in; the bar still offers Done")
     device.note(f"carol signed in with AXe (username {ok}, password {ok2}, Login {ok3})")
-    ok4 = tap("relay-agent-browser-done", text="Done")
+    ok4 = tap("relay-agent-request-done") or tap("relay-agent-browser-done", text="Done")
     device.note("carol tapped Done (AXe)" + ("" if ok4 else " — NOT found"))
 
 
@@ -1533,8 +1553,118 @@ def s15(scn="15"):
     return s.done({"post": wpost["id"], "turn_seconds": seconds})
 
 
+# -------------------------------------------------- 15, 16: offscreen (docs/relay-agent-offscreen.md)
+
+def chat_elsewhere(stop, out, other):
+    """While the bot works: carol goes to another chat and keeps writing there (AXe), noting where she is."""
+    remote("chat", "query=" + other)
+    time.sleep(2.0)
+    n = 0
+    def sample():
+        # Where carol is and what the chip shows, every 2 s while the bot works (its page work may last seconds).
+        while not stop.is_set():
+            st = state()
+            out["states"].append({k: st.get(k) for k in ("top", "browsersOnStack", "stage", "chipVisible", "consentVisible")})
+            stop.wait(2.0)
+    threading.Thread(target=sample, daemon=True).start()
+    while not stop.is_set() and n < 4:
+        f = element(label="Start ")
+        tap_frame(f) if f else axe("tap", "-x", 200, "-y", 837)
+        time.sleep(0.6)
+        text = f"(offscreen test {n + 1}: carol keeps chatting while the bot works)"
+        axe("type", text)
+        time.sleep(0.4)
+        f = element(label="Send")
+        tap_frame(f) if f else axe("tap", "-x", 353, "-y", 826)
+        out["sent"].append(text)
+        if n == 1:
+            shot(out["scn"], "chatting-elsewhere", "carol writes in another chat while the bot browses offscreen; the chip shows it")
+        n += 1
+        stop.wait(12.0)
+
+
+def s16(scn="16"):
+    s = Scenario(scn, "offscreen: the bot researches a real site while carol keeps chatting elsewhere")
+    new_session(scn)
+    device = Device(scn, consent="allow")
+    out = {"scn": scn, "states": [], "sent": []}
+    stop = threading.Event()
+    other = os.environ.get("CAMPAIGN_OTHER_CHAT", "dm:dave")
+    since = int(time.time() * 1000)
+
+    def until(rows):
+        # Once the bot has started on the phone, carol leaves for another chat (once).
+        if not out.get("left") and any(r[1] == "assistant" and "client_browser_open" in (r[2] or "") for r in rows):
+            out["left"] = True
+            threading.Thread(target=chat_elsewhere, args=(stop, out, other), daemon=True).start()
+        return False
+    post, final, rid = s.ask("In my browser, open the Wikipedia article on the Hubble Space Telescope and tell me two things "
+                             "from it: the launch date and the diameter of its main mirror. Answer briefly with the source.",
+                             device, limit=900, until=until)
+    stop.set()
+    time.sleep(2.0)
+    opened = [e for e in calls(s) if e["tool"] in ("client_browser_open", "client_browser_navigate")]
+    s.check("the bot worked in carol's Relay browser", len(opened) >= 1, [e["args"] for e in opened])
+    f = final.lower()
+    s.check("the answer: launched 1990, a 2.4 m mirror", "1990" in f and ("2.4" in f or "94.5" in f or "2,4" in f), final)
+    states = out["states"]
+    s.check("carol stayed in her other chat the whole time (no browser pushed)", states and all(x.get("top") == "ChatControllerImpl" and not x.get("browsersOnStack") for x in states), states)
+    s.check("the chip showed the bot's work while she chatted", any(x.get("chipVisible") for x in states), states)
+    s.check("her messages went out meanwhile (at least one; the bot may finish within one 12 s round)", len(out["sent"]) >= 1, out["sent"])
+    go_to_dm()
+    shot(scn, "chat", "The DM: the bot's answer")
+    return s.done({"chatted_elsewhere": out})
+
+
+def s17(scn="17"):
+    s = Scenario(scn, "offscreen: a login wall, the bot asks in its own words, carol signs in from the request card")
+    new_session(scn)
+    try:
+        # The session test site must be up (the bot's page meets its sign-in form: Relay's browser has no session there
+        # unless an earlier run signed in; the check below needs the login wall, see the notes).
+        urllib.request.urlopen("http://127.0.0.1:8894/login", timeout=5)
+    except Exception as e:
+        s.notes.append(f"the session test site did not answer: {e}")
+    # Setup, not the bot's behaviour: signed out of the test site in Relay's browser, so the bot meets the login wall.
+    setup_command("open", {"url": "http://127.0.0.1:8894/logout"})
+    setup_command("close", {})
+    seen = {}
+
+    def on_handover(device, st):
+        seen["message"] = st.get("handOverMessage")
+        seen["card"] = st.get("requestCard")
+        time.sleep(1.0)
+        ok = axe_py("tap-text", "Password").returncode == 0
+        time.sleep(0.6)
+        axe("type", "relay")
+        time.sleep(0.4)
+        shot(device.scn, "signing-in", "carol signs in on the page the bot handed her, under its request card")
+        ok2 = axe_py("tap-text", "Sign in", "--exact").returncode == 0 or tap(label="Sign in")
+        time.sleep(3.0)
+        shot(device.scn, "signed-in", "carol signed in; the request card still offers Done")
+        ok3 = tap("relay-agent-request-done") or tap("relay-agent-browser-done", text="Done")
+        device.note(f"carol signed in (password field {ok}, Sign in {ok2}) and tapped Done ({ok3})")
+    device = Device(scn, consent="allow", on_handover=on_handover)
+    post, final, rid = s.ask("Open http://127.0.0.1:8894/account in my browser and tell me my balance there.", device, limit=900,
+                             until=lambda rows: False)
+    hand = [e for e in calls(s) if e["tool"] == "client_browser_hand_over"]
+    msg = ""
+    if hand:
+        try:
+            msg = (json.loads(hand[0]["args"]) if isinstance(hand[0]["args"], str) else hand[0]["args"]).get("message", "")
+        except Exception:
+            msg = str(hand[0]["args"])
+    s.check("the bot handed the page over at the login wall", bool(hand), [e["args"] for e in hand])
+    s.check("with a message in its own words", bool(msg and len(msg) > 15), msg)
+    s.check("the request card showed that message", seen.get("card") and msg and msg[:30] in (seen.get("card") or ""), seen)
+    s.check("after Done the bot read the balance (42)", "42" in final, final)
+    go_to_dm()
+    shot(scn, "chat", "The DM: the balance after carol signed in")
+    return s.done({"handover_message": msg, "request_card": seen.get("card")})
+
+
 SCENARIOS = {"1": s1, "2": s2, "3": s3, "4": s4, "5": s5, "6a": s6a, "6b": s6b, "6c": s6c, "7": s7, "9": s9,
-             "10": s10, "11": s11, "12": s12, "13": s13, "14": s14, "15": s15, "8a": lambda: s8("8a", "relaunch"), "8b": lambda: s8("8b", "ws"), "8c": lambda: s8("8c", "stop")}
+             "10": s10, "11": s11, "12": s12, "13": s13, "14": s14, "15": s15, "16": s16, "17": s17, "8a": lambda: s8("8a", "relaunch"), "8b": lambda: s8("8b", "ws"), "8c": lambda: s8("8c", "stop")}
 # Only when asked for (--only 4b): see the docstring.
 OPTIONAL = {"4b": lambda: s4("4b", during_open=True)}
 

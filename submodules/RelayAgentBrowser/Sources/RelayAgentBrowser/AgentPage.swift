@@ -266,6 +266,32 @@ public final class AgentPage {
 
     // MARK: Overlays (what the person sees the agent do)
 
+    /// Where the element of agent index `index` is in the viewport: its top and bottom as fractions of the viewport's
+    /// height; nil when the index names no element.
+    public func elementSpan(_ index: Int) async -> (top: Double, bottom: Double)? {
+        guard let span = await self.call("elementSpan", [index]) as? [NSNumber], span.count == 2 else {
+            return nil
+        }
+        return (span[0].doubleValue, span[1].doubleValue)
+    }
+    /// The person is typing on this page (a field they focused, or their keys, in the last 4 s): the agent's input
+    /// would mix with theirs (docs/relay-agent-offscreen.md, "Focus").
+    public func personIsTyping() async -> Bool {
+        return await self.call("personTyping") as? Bool ?? false
+    }
+
+    /// The person handed the page back or put it away: their recent typing no longer refuses the agent's.
+    public func resetPersonInput() async {
+        _ = await self.call("personReset")
+    }
+
+    /// Whether field `index` shows `text` now, and what it shows (empty for a secret field); nil without the field.
+    public func fieldShows(_ index: Int, text: String) async -> (matches: Bool, shown: String)? {
+        guard let r = await self.call("fieldShows", [index, text]) as? [String: Any], let matches = r["matches"] as? Bool else {
+            return nil
+        }
+        return (matches, r["shown"] as? String ?? "")
+    }
     public func highlight(_ index: Int) async { _ = await self.call("highlight", [index, "#2AABEE", ""]) }
     public func clearHighlight() async { _ = await self.call("clearHighlight") }
     public func showMarks() async { _ = await self.call("showMarks", ["#2AABEE"]) }

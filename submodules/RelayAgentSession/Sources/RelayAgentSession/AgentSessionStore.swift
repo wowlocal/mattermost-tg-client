@@ -33,9 +33,11 @@ public final class RelayAgentBrowserStore {
         public var botUsername: String
         public var channel: String
         public var contractVersion: Int
+        /// The plugin's `features` from the command (docs/relay-agent-offscreen.md); nil in entries saved before.
+        public var features: [String]?
 
         var command: AgentBrowserCommand {
-            return AgentBrowserCommand(id: self.id, action: self.action, args: [:], botUserId: self.bot, botUsername: self.botUsername, botDisplayName: self.botUsername, channelId: self.channel, deadline: Date(timeIntervalSince1970: self.deadline), contractVersion: self.contractVersion, evalAllowedSites: [])
+            return AgentBrowserCommand(id: self.id, action: self.action, args: [:], botUserId: self.bot, botUsername: self.botUsername, botDisplayName: self.botUsername, channelId: self.channel, deadline: Date(timeIntervalSince1970: self.deadline), contractVersion: self.contractVersion, evalAllowedSites: [], features: self.features ?? [])
         }
     }
 
@@ -44,6 +46,30 @@ public final class RelayAgentBrowserStore {
         public var kind: String
         public var bot: String
         public var channel: String
+        /// The plugin's `features` from the command that started it: "I can't" (`declined`) is tapped after that
+        /// command has ended, so the hand-over keeps what its plugin supports. Nil in entries saved before.
+        public var features: [String]?
+
+        public init(id: String, kind: String, bot: String, channel: String, features: [String]? = nil) {
+            self.id = id
+            self.kind = kind
+            self.bot = bot
+            self.channel = channel
+            self.features = features
+        }
+
+        /// The plugin knows the `declined` end state.
+        public var canDecline: Bool {
+            return self.features?.contains("handover_declined") ?? false
+        }
+    }
+
+    /// The state a hand-over is ended with after the plugin answered `status` to ending it `state`, when it must be
+    /// sent again: `done` only for `declined` refused with 400 (a plugin before 0.8.2 that knows no such state); nil
+    /// for every other answer (401, 403, 404 and the rest are not "unknown state", and an older server is the only
+    /// reason to fall back).
+    public nonisolated static func fallbackEndState(sent state: String, status: Int) -> String? {
+        return state == "declined" && status == 400 ? "done" : nil
     }
 
     private let defaults = UserDefaults.standard
@@ -69,7 +95,7 @@ public final class RelayAgentBrowserStore {
     }
 
     func setPhase(_ phase: Phase, for command: AgentBrowserCommand) {
-        self.pending[command.id] = Pending(id: command.id, phase: phase, deadline: command.deadline.timeIntervalSince1970, action: command.action, bot: command.botUserId, botUsername: command.botUsername, channel: command.channelId, contractVersion: command.contractVersion)
+        self.pending[command.id] = Pending(id: command.id, phase: phase, deadline: command.deadline.timeIntervalSince1970, action: command.action, bot: command.botUserId, botUsername: command.botUsername, channel: command.channelId, contractVersion: command.contractVersion, features: command.features.isEmpty ? nil : command.features)
         self.save()
     }
 
