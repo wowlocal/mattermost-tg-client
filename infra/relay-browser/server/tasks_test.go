@@ -9,9 +9,21 @@ import (
 
 // Parallel tasks (docs/relay-agent-tasks.md, plugin 0.9.0).
 
-func taskCommand(id, task, title string) string {
-	b, _ := json.Marshal(map[string]any{"id": id, "user_id": personID, "channel_id": channelID, "action": "open",
-		"args": map[string]any{"url": "https://example.com"}, "timeout_ms": 5000, "task": task, "task_title": title})
+const rootID = "rrrrrrrrrrrrrrrrrrrrrrrrrr"
+
+func taskBody(id, action, task, title, root string) string {
+	m := map[string]any{"id": id, "user_id": personID, "channel_id": channelID, "action": action,
+		"args": map[string]any{"url": "https://example.com", "reason": "sign-in"}, "timeout_ms": 5000}
+	if task != "" {
+		m["task"] = task
+	}
+	if title != "" {
+		m["task_title"] = title
+	}
+	if root != "" {
+		m["root_id"] = root
+	}
+	b, _ := json.Marshal(m)
 	return string(b)
 }
 
@@ -20,14 +32,14 @@ func ackWith(p *Plugin, id, device, features string) *responseView {
 		`{"device_id":"`+device+`","contract_version":2,"features":`+features+`}`))
 }
 
-// The task and its title go into the record and the command event; the event's features say the plugin forwards
-// tasks; a device that supports tasks is named in the view (client_features) and the task is echoed.
-func TestTaskForwardedAndEchoed(t *testing.T) {
+// The task and its title go into the command event; a device that supports tasks is named in the view
+// (client_features), from its claim on; the event's features are unchanged.
+func TestTaskForwarded(t *testing.T) {
 	api := onlineAPI()
 	p := newV2(api)
 	id := "tttttttt-aaaa-4bbb-8ccc-000000000001"
-	v := decode(do(p, botID, "POST", "/v2/commands?wait=0", taskCommand(id, "s.3f2a9c00aa.flights", "flights")))
-	if v.code != 202 || v.str("task") != "s.3f2a9c00aa.flights" {
+	v := decode(do(p, botID, "POST", "/v2/commands?wait=0", taskBody(id, "open", "s.3f2a9c00aa.flights", "flights", "")))
+	if v.code != 202 {
 		t.Fatalf("create: %d %s", v.code, v.raw)
 	}
 	if _, ok := v.body["client_features"]; ok {
@@ -39,8 +51,7 @@ func TestTaskForwardedAndEchoed(t *testing.T) {
 	if payload["task"] != "s.3f2a9c00aa.flights" || payload["task_title"] != "flights" {
 		t.Fatalf("event: %v", payload)
 	}
-	features, _ := payload["features"].([]string)
-	if !hasFeature(features, featureTasks) || !hasFeature(features, "handover_declined") {
+	if features, _ := payload["features"].([]string); len(features) != 1 || features[0] != "handover_declined" {
 		t.Fatalf("event features: %v", payload["features"])
 	}
 	if a := ackWith(p, id, deviceA, `["tasks","x-bad!"]`); a.code != 200 {
@@ -54,23 +65,18 @@ func TestTaskForwardedAndEchoed(t *testing.T) {
 		t.Fatalf("result %d", code)
 	}
 	v = get(p, botID, id, "0")
-	if v.code != 200 || v.str("task") != "s.3f2a9c00aa.flights" || v.body["warning"] != nil {
+	if v.code != 200 || v.body["warning"] != nil || !strings.Contains(v.raw, `"task":"s.3f2a9c00aa.flights"`) {
 		t.Fatalf("done view: %s", v.raw)
-	}
-	// What the person's app supports, for a bot that has not sent a command yet.
-	c := decode(do(p, botID, "GET", "/v2/clients/"+personID, ""))
-	if cf, _ := c.body["features"].([]any); c.code != 200 || len(cf) != 1 || cf[0] != "tasks" || c.body["seen_ms"] == nil {
-		t.Fatalf("clients: %d %s", c.code, c.raw)
 	}
 }
 
-// A device without the tasks feature (an older app: no features in its ack) runs every task in its one page: the
-// view says task_ignored with a warning, and the command still runs as before.
+// A device without the tasks feature (an older app, or offscreen off) runs every task in its one page: the view says
+// task_ignored with a warning, and the command still runs as before.
 func TestTaskIgnoredByOldDevice(t *testing.T) {
 	api := onlineAPI()
 	p := newV2(api)
 	id := "tttttttt-aaaa-4bbb-8ccc-000000000002"
-	decode(do(p, botID, "POST", "/v2/commands?wait=0", taskCommand(id, "s.abc", "")))
+	decode(do(p, botID, "POST", "/v2/commands?wait=0", taskBody(id, "open", "s.abc", "", "")))
 	if a := ack(p, id, deviceA); a.code != 200 {
 		t.Fatalf("ack: %d %s", a.code, a.raw)
 	}
@@ -82,14 +88,10 @@ func TestTaskIgnoredByOldDevice(t *testing.T) {
 	if cf, ok := v.body["client_features"].([]any); !ok || len(cf) != 0 {
 		t.Fatalf("client_features: %s", v.raw)
 	}
-	c := decode(do(p, botID, "GET", "/v2/clients/"+personID, ""))
-	if cf, _ := c.body["features"].([]any); c.code != 200 || len(cf) != 0 {
-		t.Fatalf("clients: %s", c.raw)
-	}
 }
 
-// A command without a task (an old bot) is the default task: no task in the event or the view, and no task_ignored
-// whatever the device.
+// A command without a task (an old bot) is the default task: no task in the event, no task_ignored whatever the
+// device.
 func TestNoTaskIsTodaysBehaviour(t *testing.T) {
 	api := onlineAPI()
 	p := newV2(api)
@@ -104,98 +106,107 @@ func TestNoTaskIsTodaysBehaviour(t *testing.T) {
 	ack(p, id, deviceA)
 	result(p, id, deviceA, `{"ok":true}`)
 	v := get(p, botID, id, "0")
-	if v.body["task"] != nil || v.body["task_ignored"] != nil || v.body["warning"] != nil {
+	if v.body["task_ignored"] != nil || v.body["warning"] != nil {
 		t.Fatalf("view: %s", v.raw)
 	}
 }
 
-// Invalid tasks and titles are refused before anything is stored or sent.
+// Invalid task ids and thread roots are refused before anything is stored or sent; titles are cleaned, never refused.
 func TestTaskValidation(t *testing.T) {
 	api := onlineAPI()
 	p := newV2(api)
-	bad := []struct{ task, title string }{
+	bad := []struct{ task, root string }{
 		{strings.Repeat("a", 65), ""},
 		{"has space", ""},
 		{"slash/no", ""},
-		{"s.ok", strings.Repeat("x", 41)},
-		{"s.ok", "two\nlines"},
-		{"s.ok", " padded"},
-		{"s.ok", "bidi‮evil"},
+		{"s.ok", "not-a-post-id"},
 	}
 	for i, c := range bad {
 		id := "tttttttt-aaaa-4bbb-8ccc-00000000010" + string(rune('0'+i))
-		if v := decode(do(p, botID, "POST", "/v2/commands?wait=0", taskCommand(id, c.task, c.title))); v.code != 400 {
-			t.Fatalf("%q %q: %d %s", c.task, c.title, v.code, v.raw)
+		if v := decode(do(p, botID, "POST", "/v2/commands?wait=0", taskBody(id, "open", c.task, "", c.root))); v.code != 400 {
+			t.Fatalf("%q %q: %d %s", c.task, c.root, v.code, v.raw)
 		}
 	}
 	if len(api.eventNames()) != 0 {
 		t.Fatalf("events %v", api.eventNames())
 	}
-	good := []struct{ task, title string }{
-		{strings.Repeat("a", 64), strings.Repeat("я", 40)},
-		{"s.3f2a:x_y-z", "GitHub licence"},
-		{"", ""},
+	titles := []struct{ in, want string }{
+		{strings.Repeat("я", 45), strings.Repeat("я", 40)},
+		{"  two\nlines\t here ", "two lines here"},
+		{"bidi‮evil​", "bidievil"},
+		{"GitHub licence", "GitHub licence"},
 	}
-	for i, c := range good {
+	for i, c := range titles {
 		id := "tttttttt-aaaa-4bbb-8ccc-00000000020" + string(rune('0'+i))
-		if v := decode(do(p, botID, "POST", "/v2/commands?wait=0", taskCommand(id, c.task, c.title))); v.code != 202 {
-			t.Fatalf("%q %q: %d %s", c.task, c.title, v.code, v.raw)
+		if v := decode(do(p, botID, "POST", "/v2/commands?wait=0", taskBody(id, "open", strings.Repeat("a", 64), c.in, rootID))); v.code != 202 {
+			t.Fatalf("%q: %d %s", c.in, v.code, v.raw)
+		}
+		api.mu.Lock()
+		got := api.payloads[len(api.payloads)-1]["task_title"]
+		api.mu.Unlock()
+		if got != c.want {
+			t.Fatalf("title %q: got %q, want %q", c.in, got, c.want)
 		}
 	}
 }
 
-// A body with the new fields decodes into 0.8.4's input shape without error (Go's decoder ignores unknown fields),
-// so a new bot against an old plugin runs in the bot's default page.
-func TestNewBodyDecodesIntoOldShape(t *testing.T) {
-	var old struct {
-		ID        string          `json:"id"`
-		UserID    string          `json:"user_id"`
-		ChannelID string          `json:"channel_id"`
-		Action    string          `json:"action"`
-		Args      json.RawMessage `json:"args"`
-		TimeoutMS int             `json:"timeout_ms"`
-	}
-	if err := json.NewDecoder(strings.NewReader(taskCommand("tttttttt-1", "s.a", "b"))).Decode(&old); err != nil || old.Action != "open" {
-		t.Fatalf("decode: %v %+v", err, old)
-	}
-}
-
-// A hand-over keeps its task, the bot's watcher reads it, and the note names the task's title.
+// A hand-over keeps its task's title and thread; the bot's watcher reads them; the note names the title and goes to
+// the thread.
 func TestTaskHandOver(t *testing.T) {
 	api := onlineAPI()
 	p := newV2(api)
 	p.maxWait = 5 * time.Second
 	id := "tttttttt-aaaa-4bbb-8ccc-00000000000b"
-	body, _ := json.Marshal(map[string]any{"id": id, "user_id": personID, "channel_id": channelID, "action": "hand_over",
-		"args": map[string]any{"reason": "sign-in"}, "timeout_ms": 5000, "task": "s.ho", "task_title": "flights"})
-	decode(do(p, botID, "POST", "/v2/commands?wait=0", string(body)))
+	decode(do(p, botID, "POST", "/v2/commands?wait=0", taskBody(id, "hand_over", "s.ho", "flights", rootID)))
 	ackWith(p, id, deviceA, `["tasks"]`)
 	if code := result(p, id, deviceA, `{"ok":true,"handover_id":"`+id+`","handover_kind":"hand_over","task":"s.ho"}`); code != 204 {
 		t.Fatalf("result %d", code)
 	}
 	h := decode(do(p, botID, "GET", "/v2/handovers/"+id+"?wait=0", ""))
-	if h.code != 202 || h.str("task") != "s.ho" || h.str("task_title") != "flights" {
+	if h.code != 202 || h.str("task_title") != "flights" || h.str("root_id") != rootID {
 		t.Fatalf("hand-over: %d %s", h.code, h.raw)
 	}
-	if v := decode(do(p, personID, "POST", "/v2/handovers/"+id+"/end", `{"state":"done","task":"s.ho"}`)); v.code != 200 {
+	if v := decode(do(p, personID, "POST", "/v2/handovers/"+id+"/end", `{"state":"done"}`)); v.code != 200 {
 		t.Fatalf("end: %d %s", v.code, v.raw)
 	}
-	if posts := api.postMessages(); len(posts) != 1 || posts[0] != "uppp gave the page back (flights)" {
-		t.Fatalf("posts %q", posts)
+	api.mu.Lock()
+	defer api.mu.Unlock()
+	if len(api.posts) != 1 || api.posts[0].Message != "uppp gave the page back (flights)" || api.posts[0].RootId != rootID {
+		t.Fatalf("posts %+v", api.posts)
 	}
 }
 
-// Only bots ask what a person's app supports; a bad id is refused.
-func TestClientsRoute(t *testing.T) {
+// One task's close keeps the chat's binding while the device says this bot still has pages from the channel; the last
+// close (or an older device's close) ends it.
+func TestCloseKeepsBindingWhilePagesRemain(t *testing.T) {
 	api := onlineAPI()
+	api.members[otherID] = true
 	p := newV2(api)
-	if v := decode(do(p, personID, "GET", "/v2/clients/"+otherID, "")); v.code != 403 {
-		t.Fatalf("a person asked: %d %s", v.code, v.raw)
+	closeWith := func(n int, body string) {
+		id := "tttttttt-aaaa-4bbb-8ccc-0000000003" + string(rune('0'+n)) + "0"
+		decode(do(p, botID, "POST", "/v2/commands?wait=0", taskBody(id, "close", "s.t", "", "")))
+		ackWith(p, id, deviceA, `["tasks"]`)
+		if code := result(p, id, deviceA, body); code != 204 {
+			t.Fatalf("close result %d", code)
+		}
 	}
-	if v := decode(do(p, botID, "GET", "/v2/clients/nope", "")); v.code != 400 {
-		t.Fatalf("bad id: %d %s", v.code, v.raw)
+	closeWith(1, `{"ok":true,"channel_pages":1}`)
+	if p.boundPerson(botID, channelID) != personID {
+		t.Fatal("the binding ended while a page remained")
 	}
-	if v := decode(do(p, botID, "GET", "/v2/clients/"+otherID, "")); v.code != 200 || v.raw == "" || !strings.Contains(v.raw, `"features":[]`) {
-		t.Fatalf("unknown person: %d %s", v.code, v.raw)
+	closeWith(2, `{"ok":true,"channel_pages":0}`)
+	if p.boundPerson(botID, channelID) != "" {
+		t.Fatal("the binding stayed after the last page closed")
+	}
+	closeWith(3, `{"ok":true}`)
+	if p.boundPerson(botID, channelID) != "" {
+		t.Fatal("an older device's close kept the binding")
+	}
+}
+
+// channel_pages is read only from a close result that has it.
+func TestCloseKeepsBindingParse(t *testing.T) {
+	if !closeKeepsBinding([]byte(`{"ok":true,"channel_pages":2}`)) || closeKeepsBinding([]byte(`{"ok":true}`)) || closeKeepsBinding([]byte(`{"channel_pages":0}`)) {
+		t.Fatal("closeKeepsBinding")
 	}
 }

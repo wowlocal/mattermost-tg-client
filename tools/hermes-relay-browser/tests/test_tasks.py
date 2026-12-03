@@ -73,10 +73,20 @@ class TaskIdTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {}, clear=True):
             self.assertEqual(relay_browser._task(), ("", ""))
 
-    def test_cli_session_id(self):
+    def test_cli_session_id_is_the_default_task(self):
+        # A CLI session's id rotates on compression: no task (the bot's default page).
         with mock.patch.dict(os.environ, {"HERMES_SESSION_ID": "20261203_1"}, clear=True):
-            task, _ = relay_browser._task()
-        self.assertTrue(task.startswith("s."))
+            self.assertEqual(relay_browser._task(), ("", ""))
+
+    def test_subagents_get_their_own_pages(self):
+        with mock.patch.dict(os.environ, session_env("k-parent"), clear=True):
+            parent, _ = relay_browser._task(None, None)
+            same, _ = relay_browser._task(None, "20261203_abcdef")  # the parent's own turn id: not a child
+            child1, _ = relay_browser._task(None, "sa-0-1a2b3c4d")
+            child2, _ = relay_browser._task(None, "sa-1-5e6f7a8b")
+            legacy, _ = relay_browser._task(None, "subagent-2-99aa00bb")
+        self.assertEqual(parent, same)
+        self.assertEqual(len({parent, child1, child2, legacy}), 4)
 
     def test_unicode_name(self):
         with mock.patch.dict(os.environ, session_env("k"), clear=True):
@@ -89,19 +99,56 @@ class CommandBodyTests(unittest.TestCase):
     def setUp(self):
         relay_browser._unknown.clear()
         relay_browser._no_tasks_told.clear()
+        relay_browser._named.clear()
 
-    def run_command(self, env: dict, action: str, args: dict, view: dict | None = None):
+    def run_command(self, env: dict, action: str, args: dict, view=None, caller_task_id=None):
         sent: list[dict] = []
+        views = list(view) if isinstance(view, list) else None
 
         def fake_request(method, url, token, body=None, timeout_s=30):
             if body is not None and "action" in body:
                 sent.append(body)
+            if views is not None:
+                return 200, (views.pop(0) if len(views) > 1 else views[0])
             return 200, view or {"id": "x", "state": "done", "result": {"ok": True, "outcome": "ok"},
                                  "client_features": ["tasks"]}
 
         with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(relay_browser, "_request", fake_request):
-            result = relay_browser._command_result(action, args)
+            result = relay_browser._command_result(action, args, caller_task_id=caller_task_id)
         return sent, result
+
+    def test_root_id_is_the_thread(self):
+        env = dict(session_env("k-thread"), HERMES_SESSION_THREAD_ID="r" * 26)
+        sent, _ = self.run_command(env, "snapshot", {})
+        self.assertEqual(sent[0]["root_id"], "r" * 26)
+        sent, _ = self.run_command(session_env("k-flat"), "snapshot", {})
+        self.assertNotIn("root_id", sent[0])
+
+    def test_named_jobs_require_a_name(self):
+        env = session_env("k-named")
+        self.run_command(env, "open", {"url": "https://a.example", "task": "flights"})
+        sent, refused = self.run_command(env, "snapshot", {})
+        self.assertEqual(refused["error"], "task_required")
+        self.assertIn("flights", refused["detail"])
+        self.assertEqual(sent, [])
+        sent, ok = self.run_command(env, "snapshot", {"task": "flights"})
+        self.assertTrue(ok["ok"])
+        # page_text and the apps' commands never need a name; another conversation is not affected.
+        self.assertTrue(self.run_command(env, "page_text", {})[1]["ok"])
+        self.assertTrue(self.run_command(session_env("k-other"), "snapshot", {})[1]["ok"])
+
+    def test_busy_is_retried_inside_the_call(self):
+        busy = {"id": "x", "state": "done", "result": {"ok": False, "error": "busy", "retry_after_s": 30}}
+        done = {"id": "x", "state": "done", "result": {"ok": True}, "client_features": ["tasks"]}
+        with mock.patch.object(relay_browser, "BUSY_RETRY_EVERY_S", 0.05), mock.patch.object(relay_browser, "BUSY_RETRY_FOR_S", 2):
+            sent, result = self.run_command(session_env("k-busy"), "open", {"url": "https://a.example"}, [busy, busy, done])
+        self.assertTrue(result["ok"])
+        self.assertEqual(len(sent), 3)
+        self.assertEqual(len({b["id"] for b in sent}), 3)  # a new command id per try
+        with mock.patch.object(relay_browser, "BUSY_RETRY_EVERY_S", 0.05), mock.patch.object(relay_browser, "BUSY_RETRY_FOR_S", 0.2):
+            sent, result = self.run_command(session_env("k-busy2"), "open", {"url": "https://a.example"}, [busy])
+        self.assertEqual(result["error"], "busy")
+        self.assertGreaterEqual(len(sent), 2)
 
     def test_body_carries_task_and_title(self):
         sent, result = self.run_command(session_env("k-thread"), "open", {"url": "https://example.com", "title": "GitHub licence"})
@@ -160,8 +207,8 @@ class CommandBodyTests(unittest.TestCase):
         self.assertIn((USER, CHANNEL, "s.other"), relay_browser._unknown)
 
     def test_guidance_for_busy_and_closed(self):
-        busy = json.loads(relay_browser._format("open", {"ok": False, "error": "busy", "retry_after_s": 60}))
-        self.assertIn("minute", busy["guidance"])
+        busy = json.loads(relay_browser._format("open", {"ok": False, "error": "busy", "retry_after_s": 30}))
+        self.assertIn("Tell the person", busy["guidance"])
         closed = json.loads(relay_browser._format("snapshot", {"ok": False, "error": "no_browser", "task_closed": "evicted",
                                                               "last_url": "https://example.com/a"}))
         self.assertIn("open it again", closed["guidance"])
@@ -188,3 +235,24 @@ class ContextNoteTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WakeTests(unittest.TestCase):
+    def test_every_waiting_session_is_told(self):
+        told: list[str] = []
+        ctx = mock.Mock()
+        ctx.inject_message.side_effect = lambda text, session_key: told.append(session_key) or True
+        relay_browser._watches.clear()
+
+        def fake_request(method, url, token, body=None, timeout_s=30):
+            return 200, {"id": "wake-1"}
+
+        with mock.patch.object(relay_browser, "_ctx", ctx), mock.patch.object(relay_browser, "_request", fake_request), \
+                mock.patch.object(relay_browser, "_start_watch_thread", lambda watch: None), \
+                mock.patch.object(relay_browser, "_profile_home", lambda: None):
+            for key in ("thread-a", "thread-b", "thread-a"):
+                with mock.patch.dict(os.environ, {"HERMES_SESSION_KEY": key}, clear=True):
+                    self.assertTrue(relay_browser._register_wake(USER, CHANNEL, "https://mm", "t"))
+            watch = relay_browser._watches["wake-1"]
+            relay_browser._finish_watch(watch, "present")
+        self.assertEqual(told, ["thread-a", "thread-b"])

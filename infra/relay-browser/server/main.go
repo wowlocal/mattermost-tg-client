@@ -262,8 +262,6 @@ func (p *Plugin) ServeHTTP(_ *plugin.Context, w http.ResponseWriter, r *http.Req
 		default:
 			fail(w, http.StatusNotFound, "not_found", "unknown route")
 		}
-	case strings.HasPrefix(path, "/v2/clients/") && r.Method == http.MethodGet:
-		p.handleGetClient(w, actor, strings.TrimPrefix(path, "/v2/clients/"))
 	case strings.HasPrefix(path, "/v2/handovers/"):
 		id, verb, _ := strings.Cut(strings.TrimPrefix(path, "/v2/handovers/"), "/")
 		switch {
@@ -314,9 +312,11 @@ type commandInput struct {
 	Action    string          `json:"action"`
 	Args      json.RawMessage `json:"args"`
 	TimeoutMS int             `json:"timeout_ms"`
-	// Task, TaskTitle (v2, plugin 0.9.0, optional): the bot's task and its short label (docs/relay-agent-tasks.md).
+	// Task, TaskTitle, RootID (v2, plugin 0.9.0, optional): the bot's task, its short label, and the thread the
+	// conversation is in (the plugin's notes for the command go there) (docs/relay-agent-tasks.md).
 	Task      string `json:"task"`
 	TaskTitle string `json:"task_title"`
+	RootID    string `json:"root_id"`
 }
 
 func validAction(a string) bool {
@@ -375,9 +375,13 @@ func (p *Plugin) checkCommand(w http.ResponseWriter, r *http.Request, actor stri
 	if !model.IsValidId(in.UserID) || !model.IsValidId(in.ChannelID) || !validAction(in.Action) {
 		return nil, &apiError{http.StatusBadRequest, "bad_request", "user_id, channel_id and action are required"}
 	}
-	if !validTaskID(in.Task) || !validTaskTitle(in.TaskTitle) {
-		return nil, &apiError{http.StatusBadRequest, "bad_request", "task is 1 to 64 letters, digits, '.', '_', ':' or '-', and task_title at most 40 characters on one line"}
+	if !validTaskID(in.Task) {
+		return nil, &apiError{http.StatusBadRequest, "bad_request", "task is 1 to 64 letters, digits, '.', '_', ':' or '-'"}
 	}
+	if in.RootID != "" && !model.IsValidId(in.RootID) {
+		return nil, &apiError{http.StatusBadRequest, "bad_request", "root_id must be a post id"}
+	}
+	in.TaskTitle = cleanTaskTitle(in.TaskTitle)
 	if len(in.Args) == 0 || string(in.Args) == "null" {
 		in.Args = json.RawMessage("{}")
 	}

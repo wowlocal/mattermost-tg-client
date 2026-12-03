@@ -7,23 +7,17 @@ package main
 
 import (
 	"encoding/json"
-	"net/http"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
-
-	"github.com/mattermost/mattermost/server/public/model"
 )
 
 const (
-	// featureTasks: the device runs a page per task (its ack), and this plugin forwards tasks (the command event).
+	// featureTasks: the device runs a page per task (its ack's features).
 	featureTasks = "tasks"
 	// maxTaskID, maxTaskTitle: a task id is 1–64 of [A-Za-z0-9._:-]; a title at most 40 characters on one line.
 	maxTaskID    = 64
 	maxTaskTitle = 40
-	// deviceFeaturesTTL: how long the features of a person's last acking device are kept (GET /v2/clients/{id}).
-	deviceFeaturesTTL = 30 * 24 * time.Hour
 	// maxClientFeatures: at most this many feature names from a device, each at most 32 of [a-z0-9_].
 	maxClientFeatures = 16
 )
@@ -41,18 +35,28 @@ func validTaskID(id string) bool {
 	return true
 }
 
-// validTaskTitle: at most 40 characters, valid UTF-8, one line, no control or format characters (it is shown to the
-// person beside the bot's name, and posted in hand-over notes).
-func validTaskTitle(title string) bool {
-	if !utf8.ValidString(title) || utf8.RuneCountInString(title) > maxTaskTitle {
-		return false
+// cleanTaskTitle: the title as the person may see it beside the bot's name and in hand-over notes: control and
+// format characters (bidi overrides included) removed, whitespace collapsed to single spaces, at most 40 characters.
+// A title is cleaned, never refused, so a long one cannot fail the bot's every command.
+func cleanTaskTitle(title string) string {
+	if !utf8.ValidString(title) {
+		title = strings.ToValidUTF8(title, "")
 	}
+	var b strings.Builder
 	for _, r := range title {
-		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == ' ' || r == ' ' {
-			return false
+		switch {
+		case unicode.IsSpace(r) || r == '\u2028' || r == '\u2029':
+			b.WriteRune(' ')
+		case unicode.IsControl(r) || unicode.Is(unicode.Cf, r):
+		default:
+			b.WriteRune(r)
 		}
 	}
-	return strings.TrimSpace(title) == title || title == ""
+	clean := strings.Join(strings.Fields(b.String()), " ")
+	if utf8.RuneCountInString(clean) > maxTaskTitle {
+		clean = strings.TrimSpace(string([]rune(clean)[:maxTaskTitle]))
+	}
+	return clean
 }
 
 // cleanFeatures keeps a device's feature names that look like names (lower-case letters, digits, '_'), at most 16.
@@ -88,51 +92,9 @@ func hasFeature(features []string, name string) bool {
 	return false
 }
 
-// deviceFeatures: the features of the device of a person that acked last (dev:<user>).
-type deviceFeatures struct {
-	Features []string `json:"features"`
-	Seen     int64    `json:"seen_ms"`
-}
-
-func deviceKey(user string) string { return "dev:" + user }
-
-func (p *Plugin) rememberDeviceFeatures(user string, features []string) {
-	value, _ := json.Marshal(deviceFeatures{Features: features, Seen: p.clock().UnixMilli()})
-	if _, appErr := p.API.KVSetWithOptions(deviceKey(user), value, model.PluginKVSetOptions{ExpireInSeconds: int64(deviceFeaturesTTL / time.Second)}); appErr != nil {
-		p.API.LogWarn("relay browser: device features not stored", "error", appErr.Error())
-	}
-}
-
-// GET /v2/clients/{user_id} (a bot): what the person's Relay app supports, from the device that acked last:
-// {"features": [...], "seen_ms"}; {"features": []} before any ack of a device that says.
-func (p *Plugin) handleGetClient(w http.ResponseWriter, actor, user string) {
-	caller, err := p.API.GetUser(actor)
-	if err != nil || caller == nil || caller.DeleteAt != 0 || (!caller.IsBot && !p.config().AllowHumanCallers) {
-		fail(w, http.StatusForbidden, "forbidden", "only bot accounts can ask")
-		return
-	}
-	if !model.IsValidId(user) {
-		fail(w, http.StatusBadRequest, "bad_request", "a user id is required")
-		return
-	}
-	raw, kvErr := p.kvGet(deviceKey(user))
-	if kvErr != nil {
-		fail(w, http.StatusServiceUnavailable, "store_failed", "the store could not be read")
-		return
-	}
-	var d deviceFeatures
-	if raw == nil || json.Unmarshal(raw, &d) != nil || d.Features == nil {
-		d = deviceFeatures{Features: []string{}}
-	}
-	writeJSON(w, http.StatusOK, d)
-}
-
-// taskView adds what the bot learns about tasks to a command's view: the task, the claiming device's features, and
-// whether that device ignored the task (an older app runs every task in one page).
+// taskView adds what the bot learns about tasks to a command's view: the claiming device's features, and whether that
+// device ignored the task (an older app, or its offscreen mode is off: every task runs in one page).
 func taskView(body map[string]any, rec *commandRecord) {
-	if rec.Task != "" {
-		body["task"] = rec.Task
-	}
 	if rec.Device == "" {
 		return
 	}
@@ -144,9 +106,18 @@ func taskView(body map[string]any, rec *commandRecord) {
 	if rec.Task != "" && !hasFeature(features, featureTasks) {
 		body["task_ignored"] = true
 		if _, set := body["warning"]; !set {
-			body["warning"] = "the person's Relay app runs every task in one page (an older app): do not run two browser tasks at once for this person"
+			body["warning"] = "the person's Relay app runs every task in one page (an older app, or its offscreen mode is off): do not run two browser tasks at once for this person"
 		}
 	}
+}
+
+// closeKeepsBinding: a close result from a device that runs pages per task says how many pages this bot still has from
+// the channel (channel_pages); the chat's binding stays while any do. An older device's close ends it, as before.
+func closeKeepsBinding(body []byte) bool {
+	var res struct {
+		ChannelPages *int `json:"channel_pages"`
+	}
+	return json.Unmarshal(body, &res) == nil && res.ChannelPages != nil && *res.ChannelPages > 0
 }
 
 // taskNote: the hand-over note's suffix naming the task, when it has a title.

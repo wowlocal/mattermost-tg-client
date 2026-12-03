@@ -65,9 +65,11 @@ type commandRecord struct {
 	Reason          string `json:"reason,omitempty"`
 	// EvalLines: eval only, for the note when the result does not say.
 	EvalLines int `json:"eval_lines,omitempty"`
-	// Task, TaskTitle: the bot's task (docs/relay-agent-tasks.md); empty for the bot's default task.
+	// Task, TaskTitle: the bot's task (docs/relay-agent-tasks.md); empty for the bot's default task. RootID: the
+	// thread the bot's conversation is in, where the plugin posts its notes.
 	Task      string `json:"task,omitempty"`
 	TaskTitle string `json:"task_title,omitempty"`
+	RootID    string `json:"root_id,omitempty"`
 	// ClientFeatures: what the claiming device said it supports in its ack (nil before a claim or from a device
 	// that said nothing).
 	ClientFeatures []string `json:"client_features,omitempty"`
@@ -154,7 +156,7 @@ func (p *Plugin) createCommand(cmd *newCommand, actor string) (*commandRecord, e
 		ID: cmd.in.ID, State: stateSent, Bot: actor, User: cmd.in.UserID, Channel: cmd.in.ChannelID,
 		Action: cmd.in.Action, Created: now.UnixMilli(), AckBy: now.Add(min(p.ackWindow(), cmd.timeout)).UnixMilli(),
 		Deadline: now.Add(cmd.timeout).UnixMilli(), EvalLines: cmd.evalLines,
-		Task: cmd.in.Task, TaskTitle: cmd.in.TaskTitle,
+		Task: cmd.in.Task, TaskTitle: cmd.in.TaskTitle, RootID: cmd.in.RootID,
 	}
 	value, err := json.Marshal(rec)
 	if err != nil {
@@ -198,8 +200,7 @@ func (p *Plugin) createCommand(cmd *newCommand, actor string) (*commandRecord, e
 // pluginFeatures are what this plugin supports beyond contract v2's base, sent in every command event so a device
 // shows a choice only where the plugin can carry it: handover_declined, the hand-over end state for "I can't"
 // (plugin 0.8.2, docs/relay-agent-offscreen.md).
-// tasks: commands carry the bot's task and the device's ack its features (plugin 0.9.0, docs/relay-agent-tasks.md).
-var pluginFeatures = []string{"handover_declined", featureTasks}
+var pluginFeatures = []string{"handover_declined"}
 
 // settle ends a record whose time is up (no ack in the ack window, no result by the deadline) or whose result was
 // written but not yet recorded, and tells the person's other clients. It returns the record as it is now.
@@ -564,7 +565,6 @@ func (p *Plugin) handleAckV2(w http.ResponseWriter, r *http.Request, actor, id s
 		fail(w, a.status, a.code, a.detail)
 		return
 	}
-	p.rememberDeviceFeatures(actor, features)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id, "remaining_ms": a.remainingMS, "cancel_requested": a.cancel})
 }
 
@@ -659,7 +659,7 @@ func (p *Plugin) handleResult(w http.ResponseWriter, r *http.Request, actor, id,
 func (p *Plugin) afterResult(rec *commandRecord, body []byte) {
 	if rec.Action == "eval" && p.config().postEvalNotes() {
 		if note := evalNote(rec.EvalLines, body); note != "" {
-			if _, err := p.API.CreatePost(&model.Post{UserId: rec.Bot, ChannelId: rec.Channel, Message: note}); err != nil {
+			if _, err := p.API.CreatePost(&model.Post{UserId: rec.Bot, ChannelId: rec.Channel, RootId: rec.RootID, Message: note}); err != nil {
 				p.API.LogWarn("relay browser: eval note not posted", "error", err.Error())
 			}
 		}
@@ -668,7 +668,7 @@ func (p *Plugin) afterResult(rec *commandRecord, body []byte) {
 		var res struct {
 			OK bool `json:"ok"`
 		}
-		if json.Unmarshal(body, &res) == nil && res.OK {
+		if json.Unmarshal(body, &res) == nil && res.OK && !closeKeepsBinding(body) {
 			p.unbind(rec.Bot, rec.Channel, rec.User)
 		}
 	}

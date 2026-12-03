@@ -81,8 +81,8 @@ GUIDANCE = (
     "file from the phone: hand the page over saying which file to choose); person_typing (the person is typing on the "
     "page they watch: wait a little, then try again, or ask in the chat); page_crashed (the page reloaded: read it "
     "again before going on); stopped (the person stopped you: do not use the browser again unless they ask); busy "
-    "(their phone already runs several browser tasks: wait a minute and retry once, else tell them); no_browser with "
-    "task_closed (your page was closed: open it again). Each conversation has its own page on their phone, so other "
+    "(their phone already runs as many browser tasks as it allows and none freed up: tell them); no_browser with "
+    "task_closed (your page was closed to make room: open it again at last_url). Each conversation has its own page on their phone, so other "
     "conversations' browsing never changes yours.")
 
 # What the agent is told when a person finishes with the page: constant texts (never the page's title or URL, which
@@ -156,17 +156,46 @@ def _task_slug(name: str) -> str:
     return slug[:24]
 
 
-def _task(name: str | None = None) -> tuple[str, str]:
-    """(task id, task title) for this call. Auto: from the chat's session key (platform, chat and thread), else the
-    session id (a CLI run); none outside any session (the device's default page for this bot). An explicit name is
-    scoped to the conversation and is also the title the person sees."""
-    scope = _session("HERMES_SESSION_KEY") or _session("HERMES_SESSION_ID") or _override("RELAY_BROWSER_TASK_SCOPE")
+def _scope(caller_task_id: str | None = None) -> str:
+    """What one conversation's browsing is keyed by: the chat's session key (platform, chat and thread), plus the
+    subagent's own id in a delegate_task child (it inherits its parent's session key: Hermes passes the child's
+    ``sa-…``/``subagent-…`` id as the handler's task_id). Empty outside a gateway session (a CLI run: the device's
+    default page for this bot); RELAY_BROWSER_TASK_SCOPE overrides it for tests."""
+    scope = _session("HERMES_SESSION_KEY") or _override("RELAY_BROWSER_TASK_SCOPE")
+    child = str(caller_task_id or "")
+    if scope and (child.startswith("sa-") or child.startswith("subagent-")):
+        scope += "|" + child
+    return scope
+
+
+def _task(name: str | None = None, caller_task_id: str | None = None) -> tuple[str, str]:
+    """(task id, task title) for this call. Auto: from the conversation's scope; none outside any session. An explicit
+    name is scoped to the conversation and is also the title the person sees."""
+    scope = _scope(caller_task_id)
     base = "s." + hashlib.sha256(scope.encode()).hexdigest()[:20] if scope else ""
     title = " ".join((name or "").split())[:_TASK_NAME_MAX]
     if not title:
         return base, ""
     slug = _task_slug(title) or hashlib.sha256(title.encode()).hexdigest()[:8]
     return ((base + "." + slug) if base else "n." + slug)[:64], title
+
+
+# Task names a conversation used recently (scope → {name: last use}): once a conversation names its browser jobs, a
+# call without a name there is refused, so a forgotten name never acts on another job's page.
+_NAMED_TASK_WINDOW_S = 30 * 60
+_named_lock = threading.Lock()
+_named: dict[str, dict[str, float]] = {}
+
+
+def _named_tasks(scope: str, used: str | None = None) -> list[str]:
+    now = time.time()
+    with _named_lock:
+        names = _named.setdefault(scope, {})
+        for n in [n for n, at in names.items() if now - at > _NAMED_TASK_WINDOW_S]:
+            del names[n]
+        if used:
+            names[used] = now
+        return sorted(names)
 
 
 def _credentials() -> tuple[str, str]:
@@ -329,8 +358,8 @@ def _finished(view: dict) -> dict:
     return result
 
 
-def _command(action: str, args: dict, timeout_s: float = DEFAULT_TIMEOUT_S):
-    result = _command_result(action, args, timeout_s)
+def _command(action: str, args: dict, timeout_s: float = DEFAULT_TIMEOUT_S, caller_task_id: str | None = None):
+    result = _command_result(action, args, timeout_s, caller_task_id)
     return _format(action, result)
 
 
@@ -352,7 +381,13 @@ def _note_task_support(user: str, task: str, result: dict) -> None:
                                     "older app): do not browse for two conversations or jobs at once.")
 
 
-def _command_result(action: str, args: dict, timeout_s: float = DEFAULT_TIMEOUT_S) -> dict:
+# busy (the phone runs as many pages as it allows): the tool waits inside the call and tries again, since the model
+# has no way to wait by itself.
+BUSY_RETRY_EVERY_S = 10
+BUSY_RETRY_FOR_S = 60
+
+
+def _command_result(action: str, args: dict, timeout_s: float = DEFAULT_TIMEOUT_S, caller_task_id: str | None = None) -> dict:
     """One command to the person's device; the result object (unformatted)."""
     user, channel, error = _target()
     if error:
@@ -368,19 +403,41 @@ def _command_result(action: str, args: dict, timeout_s: float = DEFAULT_TIMEOUT_
         if app:
             args = dict(args, app=app)
     args = dict(args)
-    task, task_title = _task(args.pop("task", None))
+    name = args.pop("task", None)
+    name = " ".join(name.split()) if isinstance(name, str) else ""
+    task, task_title = _task(name, caller_task_id)
+    scope = _scope(caller_task_id)
+    if scope:
+        named = _named_tasks(scope, task_title if name else None)
+        if not name and named and action not in ("app_report", "app_open", "page_text"):
+            return {"ok": False, "error": "task_required", "detail": (
+                "you named your browser jobs in this conversation (" + ", ".join(named) + "): pass task with the "
+                "name of the job this call is for")}
     title = args.pop("title", None)
     if not task_title and isinstance(title, str):
         task_title = " ".join(title.split())[:_TASK_NAME_MAX]
     previous = _previous_outcome(base, token, (user, channel, task))
-    body = {"id": str(uuid.uuid4()), "user_id": user, "channel_id": channel, "action": action,
-            "args": {k: v for k, v in args.items() if v is not None}, "timeout_ms": int(timeout_s * 1000)}
-    if task:
-        body["task"] = task
-    if task_title:
-        body["task_title"] = task_title
     label = f"waiting for the Relay client ({action})"
-    result = _run_v2(base, token, body, timeout_s, label)
+    busy_until = time.monotonic() + BUSY_RETRY_FOR_S
+    is_interrupted = _interrupt_check()
+    while True:
+        body = {"id": str(uuid.uuid4()), "user_id": user, "channel_id": channel, "action": action,
+                "args": {k: v for k, v in args.items() if v is not None}, "timeout_ms": int(timeout_s * 1000)}
+        if task:
+            body["task"] = task
+        if task_title:
+            body["task_title"] = task_title
+        thread = _session("HERMES_SESSION_THREAD_ID")
+        if thread:
+            body["root_id"] = thread
+        result = _run_v2(base, token, body, timeout_s, label)
+        if result.get("error") != "busy" or time.monotonic() + BUSY_RETRY_EVERY_S > busy_until:
+            break
+        # Another conversation's page may free up: wait (feeding the activity watchdog, honouring /stop), then retry.
+        _, interrupted = _wait(lambda: time.sleep(BUSY_RETRY_EVERY_S), label)
+        if interrupted:
+            result = {"ok": False, "error": "interrupted", "detail": "stopped while the phone was busy"}
+            break
     if result.get("v1"):
         result, interrupted = _wait(lambda: _post(base + PLUGIN_PATH, token, {k: v for k, v in body.items() if k != "id"}, timeout_s), label)
         if interrupted:
@@ -419,9 +476,11 @@ def _format(action: str, result: dict):
                               "in this chat when they are done, and you continue then." if result.get("waiting_for_person")
                               else "The person has the page now. Ask them in the chat to tell you when they are done.")
     if result.get("error") == "busy":
-        result["guidance"] = ("The person's phone already runs as many browser tasks as it allows. Wait about a "
-                              "minute (retry_after_s) and try again once; if it is still busy, tell the person you are "
-                              "waiting for their phone and end your turn.")
+        result["guidance"] = ("The person's phone runs as many browser tasks as it allows, and none freed up within a "
+                              "minute. Tell the person their phone is busy with other browser tasks and that you will "
+                              "continue when they ask (or try once more later); end your turn.")
+    if result.get("error") == "task_required":
+        result["guidance"] = "Call the tool again with task set to the job's name."
     if result.get("task_closed"):
         result["guidance"] = ("Your page for this task was closed (" + str(result["task_closed"]) + "). If you still "
                               "need it, open it again with client_browser_open" + (" at last_url" if result.get("last_url") else "")
@@ -512,7 +571,14 @@ def _register_wake(user: str, channel: str, base: str, token: str) -> bool:
     if home is not None:
         _watch_file = home / "relay_browser" / "handover-watches.json"
     with _watch_lock:
-        if wake_id in _watches:
+        existing = _watches.get(wake_id)
+        if existing is not None:
+            # The plugin keeps one wake per bot and chat: another conversation of this chat (another thread) waits
+            # on the same one, and is told too.
+            others = existing.setdefault("more_sessions", [])
+            if session_key != existing.get("session_key") and session_key not in others:
+                others.append(session_key)
+                _save_watches()
             return True
         watch = {"id": wake_id, "kind": "wake", "session_key": session_key, "base": base, "token": token,
                  "started": time.time(), "refused": False}
@@ -573,10 +639,11 @@ def _finish_watch(watch: dict, state: str) -> None:
     else:
         text = _HAND_OVER_ENDED.get(state, _HAND_OVER_ENDED["expired"])
     ok = False
-    try:
-        ok = bool(_ctx.inject_message(text, session_key=watch["session_key"]))
-    except Exception as e:
-        logger.warning("relay_browser: inject_message failed: %s", e)
+    for session_key in [watch["session_key"], *watch.get("more_sessions", [])]:
+        try:
+            ok = bool(_ctx.inject_message(text, session_key=session_key)) or ok
+        except Exception as e:
+            logger.warning("relay_browser: inject_message failed: %s", e)
     logger.info("relay_browser: %s %s ended (%s); told the session: %s", watch.get("kind") or "hand-over",
                 watch["id"][:12], state, ok)
 
@@ -739,8 +806,9 @@ SCHEMAS["client_browser_open"]["parameters"]["properties"]["title"] = {
 
 
 def _handler(action: str, timeout_s: float = DEFAULT_TIMEOUT_S):
-    def handle(args: dict, **_kw):
-        return _command(action, dict(args or {}), timeout_s)
+    def handle(args: dict, task_id: str | None = None, **_kw):
+        # task_id: Hermes's id of the agent calling (a delegate_task child's own id), never sent anywhere.
+        return _command(action, dict(args or {}), timeout_s, task_id)
     return handle
 
 
