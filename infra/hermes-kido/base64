@@ -1,0 +1,15 @@
+#!/usr/local/bin/python3
+import argparse
+import base64
+import sys
+
+parser = argparse.ArgumentParser()
+parser.add_argument("-d", "-D", "--decode", action="store_true")
+parser.add_argument("file", nargs="?")
+args = parser.parse_args()
+if args.file and args.file != "-":
+    with open(args.file, "rb") as source:
+        payload = source.read()
+else:
+    payload = sys.stdin.buffer.read()
+sys.stdout.buffer.write(base64.b64decode(payload) if args.decode else base64.encodebytes(payload))

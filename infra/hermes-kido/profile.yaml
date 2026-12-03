@@ -1,0 +1,14 @@
+_config_version: 54
+model:
+  provider: openai-codex
+  default: gpt-6.2-sol
+terminal:
+  backend: kido_execution
+  cwd: /workspace
+plugins:
+  enabled: [kido_execution]
+  isolation: in_process
+platform_toolsets:
+  api_server: [terminal, file, code_execution]
+  cli: [terminal, file, code_execution]
+toolsets: [terminal, file, code_execution]

@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+root="$HOME/.local/share/hermes-kido"
+export KIDO_HOME="$root/state"
+kido="$root/kido-0.6.0/bin/kido"
+for number in 1 2 3 4; do
+    guest="hermes-kido-$number"
+    state=$("$kido" inspect --format '{{.State}}' "$guest")
+    if [ "$state" != running ]; then
+        "$kido" start "$guest"
+    fi
+done

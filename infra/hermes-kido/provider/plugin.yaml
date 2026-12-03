@@ -1,0 +1,4 @@
+name: kido_execution
+version: 0.1.0
+description: Route Hermes terminal and file tools to its profile's Kido guest.
+kind: backend
