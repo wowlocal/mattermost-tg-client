@@ -250,4 +250,25 @@ draft of the code, and returned 30 corrections (21 MUST). What changed because o
 
 ## Android
 
-ANDROID
+Not ported in this change. The port follows `~/Developer/relay-android/docs/relay/AGENT-BROWSER.md` §3.1 and §4:
+
+- **Script.** `PageScriptObserve` is one more raw string: extract it verbatim into
+  `assets/relay-agent/observe.js` and evaluate it between `page-script.js` and `extras.js`, as `AgentPage.ensureScript`
+  does, under the per-WebView namespace (§4.1). It uses only DOM APIs; on Android it runs in the main world, so the
+  §4.1 prelude must also capture `elementFromPoint`, `getClientRects`, `CSS.escape`, `customElements.get` and
+  `visualViewport` before the page runs. The extras' `tapAt`, `viewState`, `revealInContainers` and the disabled-click
+  refusal come with `extras.js`.
+- **Model text.** `observe.PageSnapshot` gains `disabled`, `hint`, `offscreen` and the `SCROLL AREAS` line exactly as
+  `Vendor/PageSnapshot.swift` renders them (the unit tests in `DrivingSnapshotTests.swift` are the spec).
+- **`tap_at`.** Android can do better than iOS here: the point can go to the WebView as a native `MotionEvent`
+  (§4.2's "native" column: trusted, reaches cross-origin frames, closed shadow roots and canvas apps). Keep the iOS
+  refusals for a stale screenshot, a disabled control, a `<select>` and a file input, but answer `not_reachable` only
+  when the native path is off. Coordinates: screenshot pixels map to CSS pixels through `visualViewport` as on iOS
+  (`NS.toCss`); for a native event, CSS px × `devicePixelRatio` × the WebView's scale, measured with the calibration
+  pages (`fixtures/calib.html`, `calib-wide.html`) on the emulator, pinch and scroll included.
+- **Screenshots.** Draw the marks on the bitmap in Kotlin from the observation's frames (badges above small targets,
+  12 px heavy with an outline), at one image pixel per screenshot pixel; record the view state for the stale check.
+- **Eval.** The harness's record format is engine-neutral: an Android probe that posts records to `probe-server.py`
+  (as `LabDrivingProbe` does) gets the same scoring and the same before/after tables.
+- **Hermes.** Nothing Android-specific: the plugin and skill changes are shared.
+

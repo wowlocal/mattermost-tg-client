@@ -153,7 +153,14 @@ def main() -> None:
         gt = rec["gt"]["elements"]
         gt_by_id = {g["id"]: g for g in gt}
         groups = clusters([g for g in gt if g["target"]])
-        row = {"id": rec["id"], "category": rec["category"], "url": rec["url"], "finalURL": rec.get("finalURL"),
+        stable = None
+        if rec.get("gt2Targets") is not None:
+            first = [g["box"] for g in gt if g["target"]]
+            second = rec["gt2Targets"]
+            def covered(a, b):
+                return sum(1 for x in a if any(iou(x, y) >= 0.7 for y in b)) / max(len(a), 1)
+            stable = min(covered(first, second), covered(second, first)) >= 0.85
+        row = {"id": rec["id"], "category": rec["category"], "url": rec["url"], "finalURL": rec.get("finalURL"), "stable": stable,
                "heldout": bool(rec.get("heldout") or HELDOUT.get(rec["id"])),
                "crossFrames": len(rec["gt"].get("crossFrames", [])), "canvases": rec["gt"].get("canvases", 0),
                "loadError": rec.get("loadError"), "drivers": {}}
@@ -247,11 +254,11 @@ def table(rows, names, summary):
         b, a = summary["ALL"][names[0]], summary["ALL"][names[-1]]
         gates = [("precision within 2 points", a["precision"] >= b["precision"] - 0.02),
                  ("tokens within +15%", a["tokens"] <= b["tokens"] * 1.15),
-                 ("no site loses a target", all(r["drivers"][names[-1]]["found"] >= r["drivers"][names[0]]["found"] for r in rows))]
+                 ("no stable site loses a target", all(r["drivers"][names[-1]]["found"] >= r["drivers"][names[0]]["found"] for r in rows if r.get("stable") is not False))]
         lines.append("")
         lines.append("Gates (pre-registered): " + "; ".join(f"{g}: {'pass' if ok else 'FAIL'}" for g, ok in gates))
-        losers = [f"{r['id']} ({r['drivers'][names[0]]['found']}→{r['drivers'][names[-1]]['found']})" for r in rows
-                  if r["drivers"][names[-1]]["found"] < r["drivers"][names[0]]["found"]]
+        losers = [f"{r['id']} ({r['drivers'][names[0]]['found']}→{r['drivers'][names[-1]]['found']}{', page changed during the run' if r.get('stable') is False else ''})"
+                  for r in rows if r["drivers"][names[-1]]["found"] < r["drivers"][names[0]]["found"]]
         if losers:
             lines.append("Sites that lose targets: " + ", ".join(losers))
     lines.append("")

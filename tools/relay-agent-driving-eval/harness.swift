@@ -133,6 +133,12 @@ func runOne(_ e: Entry, drivers: [(String, String)], hook: String, collect: Stri
         variants[name] = v
     }
     record["drivers"] = variants
+    // The reference again, after the drivers: a page that changed meanwhile (a consent dialog, a carousel) makes a
+    // before/after difference that is not the drivers'; score.py reports such pages as unstable.
+    let again = collect.replacingOccurrences(of: "'g' + (nextId++)", with: "'h' + (nextId++)")
+    if let gt2 = await evaluate(web, again, world: .page) as? String, let obj = try? JSONSerialization.jsonObject(with: Data(gt2.utf8)) as? [String: Any] {
+        record["gt2Targets"] = (obj["elements"] as? [[String: Any]] ?? []).filter { $0["target"] as? Bool == true }.compactMap { $0["box"] }
+    }
     if let actions, let last = drivers.last {
         // Taps through the last driver (fixtures): by index, or at a point when nothing is listed.
         if let world = worlds[last.0], let r = await evaluate(web, actions, world: world) as? String {

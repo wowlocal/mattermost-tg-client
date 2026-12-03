@@ -312,8 +312,12 @@ enum PageScriptObserve {
           if (a.ownerDocument !== el.ownerDocument) break;
           var as = style(a);
           var positioned = as.position !== 'static' || as.transform !== 'none';
+          // Overflow clips only on a box that has one: not on an inline or display:contents element (no box: its
+          // rectangle is empty), and not on <body> when it hands its overflow to the viewport (the root's is visible).
+          var clips = (as.overflowX !== 'visible' || as.overflowY !== 'visible') && as.display !== 'inline' && as.display !== 'contents' &&
+            !(a === a.ownerDocument.body && style(a.ownerDocument.documentElement).overflowX === 'visible' && style(a.ownerDocument.documentElement).overflowY === 'visible');
           if (escape === 0 || positioned) {
-            if (as.overflowX !== 'visible' || as.overflowY !== 'visible') {
+            if (clips) {
               var ab = a.getBoundingClientRect();
               var box = { l: ab.left + a.clientLeft, t: ab.top + a.clientTop, r: ab.left + a.clientLeft + a.clientWidth, b: ab.top + a.clientTop + a.clientHeight };
               if (as.overflowX === 'visible') { box.l = -1e9; box.r = 1e9; }
@@ -407,6 +411,16 @@ enum PageScriptObserve {
       // An invisible native control over a styled box (a custom checkbox, a file button): the finger hits it, and
       // what the person sees is its label or the box under it. Never a text field or a link (honeypots).
       function invisibleControlShown(el) {
+        // A field whose own opacity is normal but an ancestor hides it until focus (MUI's date field shows its
+        // MM/DD/YYYY sections only then), inside a group a visible label names: what the person taps is that field.
+        if (el.matches('[contenteditable], [role=spinbutton], [role=textbox], [role=combobox]') && parseFloat(style(el).opacity || '1') >= 0.05) {
+          for (var g = flatParentElement(el), d = 0; g && d < 5; g = flatParentElement(g), d++) {
+            var lid = (g.getAttribute('aria-labelledby') || '').split(/\s+/)[0];
+            var lab = lid ? ((g.getRootNode && g.getRootNode().getElementById) ? g.getRootNode().getElementById(lid) : null) : null;
+            if (lab && opacity(lab) > 0.05 && lab.getBoundingClientRect().width >= 1) return true;
+          }
+          return false;
+        }
         if (!el.matches('input[type=checkbox], input[type=radio], input[type=file], select')) return false;
         var b = el.getBoundingClientRect();
         var labels = el.labels || [];

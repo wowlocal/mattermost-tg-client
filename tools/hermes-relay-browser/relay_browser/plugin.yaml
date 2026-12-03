@@ -10,6 +10,7 @@ provides_tools:
   - client_browser_open
   - client_browser_snapshot
   - client_browser_click
+  - client_browser_tap_at
   - client_browser_hover
   - client_browser_type
   - client_browser_select
