@@ -361,9 +361,14 @@ risk is system pressure, which `didReceiveMemoryWarning` handles (evict idle pag
     refused with "name the task: flights, hotels", so a forgotten name never clicks an index on another page.
   - `client_browser_open` takes an optional `title` (1–3 words) for the conversation's auto task.
   - `/new` keeps the conversation's page and title (the session key does not change).
-- `root_id`: the thread (`HERMES_SESSION_THREAD_ID`), so notes land in the conversation's thread.
-- `busy`: the tool **waits inside the call** (every 10 s, up to 60 s, honouring /stop) and retries; only then does it
-  return `busy`, and the guidance says to tell the person the phone is busy.
+- `root_id`: the thread (`HERMES_SESSION_THREAD_ID`), so notes land in the conversation's thread. Plugin 0.9.1 posts a
+  note flat when Mattermost refuses its thread (a deleted root), so a note is never lost.
+- `busy` with `reason: device_full`: the tool **waits inside the call** (every 10 s, up to 60 s, honouring /stop) and
+  retries; only then does it return `busy`, and the guidance says to tell the person the phone is busy.
+- `busy` with `reason: bot_limit`: no retry (only the bot's own jobs can free a page); the guidance says to finish or
+  close one of its other pages (`client_browser_close` in that conversation, or `close` with `all: true`), or tell the
+  person it will continue later. `client_browser_close` takes `all`.
+- The "older app" line (`task_ignored`) is told once per person and conversation.
 - `task_closed: evicted`: "open the page again at last_url".
 - `task_ignored`: one line for the model, once per person: "This person's Relay app runs one browser page for all
   your conversations: do not browse for two conversations or jobs at once."
@@ -578,7 +583,14 @@ Runs that failed for the harness, not the app, and passed when run again:
 - `--native-helpers` and `--context`: a DEBUG-remote poll alongside collided with the modes' own remote calls (two
   remote calls at once collide). On one run github.com timed out from `relay.fetch`.
 
-**The real-model scenario** (run by the lead, 2026-12-03 17:37–17:52. The relaybrowser profile's `relay_browser`
+**The real-model scenario, again after the reviews' fixes** (2026-12-03 20:56–21:11, the same symlink procedure;
+`config.yaml` unchanged): iOS and Android scenario 18 ran at the same time on the fixed builds (four model
+conversations at once, two people), both 8 / 8. iOS: `meadow-cobalt-38` / `907410`; Android: `indigo-lagoon-13` /
+`100875`. `--reanalyze` finds a real pair of overlapping commands on each, e.g. on Android two `open`s in flight
+together (`…805548–809539` and `…806338–809538`). Evidence: `report-shots/tasks/ios-real-2/` and
+`report-shots/tasks/android/campaign-s18-2/`.
+
+**The real-model scenario** (first run, by the lead, 2026-12-03 17:37–17:52. The relaybrowser profile's `relay_browser`
 symlink pointed at this worktree for that window, with one reload each way; `config.yaml` was unchanged, checked with
 `cmp` on its sha256):
 
