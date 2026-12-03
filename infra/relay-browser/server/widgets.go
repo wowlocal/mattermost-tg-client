@@ -269,7 +269,7 @@ func parseManifest(files map[string][]byte) ([]widgetInfo, string) {
 	return out, ""
 }
 
-// widgetOpens: a tap on the widget opens its app.
+// opensApp: a tap on the widget opens its app.
 func (w widgetInfo) opensApp() bool {
 	return w.Opens == nil || *w.Opens
 }

@@ -223,8 +223,8 @@ func TestWidgetOnlyRejected(t *testing.T) {
 	p, _ := appsPlugin()
 	createApp(t, p, "Pulse", "pulse")
 	cases := []struct {
-		files map[string]string
-		code  string
+		files  map[string]string
+		code   string
 		detail string
 	}{
 		{map[string]string{"relay.json": `{"page": false}`, "w.html": widgetHTML}, "bad_manifest", "page: false (a widget-only app) needs at least one widget"},
