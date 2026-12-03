@@ -1898,12 +1898,15 @@ public final class AgentBrowserSession: AgentBrowserHost {
             self.stopMarked.remove(bot)
             self.allowedBots.remove(bot)
             self.siteGrants[bot] = nil
-            var updated = self.permissions
-            if updated.alwaysAllowed.contains(bot), !updated.askNextTime.contains(bot) {
-                updated.askNextTime.append(bot)
-            }
-            self.savePermissions(updated)
         }
+        // Saved at once, also while the bot's other tasks go on: the mark lives in memory, and after a relaunch (no
+        // task survives one) the saved askNextTime is what makes its next page ask. Its running tasks are not affected:
+        // they are allowed already, and only a new page asks.
+        var updated = self.permissions
+        if updated.alwaysAllowed.contains(bot), !updated.askNextTime.contains(bot) {
+            updated.askNextTime.append(bot)
+        }
+        self.savePermissions(updated)
         self.debugEvents.append("stop: task \(task.key.id)\(othersLive ? " (the bot's other tasks go on; it asks before a new page)" : "")")
         self.updatePresence()
         self.dropTaskIfDone(task)

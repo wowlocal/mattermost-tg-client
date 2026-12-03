@@ -557,6 +557,7 @@ Evidence: `report-shots/tasks/ios/index.json` in the scratchpad, plus each run's
 | `--context` (a live model) | `--state-db ~/.hermes/profiles/relaybrowser/state.db` | 46 / 0 |
 | `relay-browser-popups-check.py` | `AXE=<axe> tools/relay-browser-popups-check.py 50C89706-… --out <dir>` | 33 / 0 |
 | smoke `--tasks-cases 12,15,13,16,17,18,19,20` (the review's risks; part of `--tasks` too) | the same plus `--second-token-file <tasks-two token> --second-channel <its DM with carol>` | 22 / 22: unknown/closed tasks and `close {all}`, cancel across tasks, two bots (consent once per bot, `status` own tasks only, `busy` names no other bot), a popup in a task, relaunch (`app_restarted` ×2, `app_lost` ×2), background with two tasks (the paused notification names both), offscreen off (one queue, no `tasks` feature), attribution (bot visits with their titles, carol's page is the context's page, bot 2's `page_text` cannot read bot 1's page) |
+| smoke `--tasks-cases a,b,c,d,e` (the Android review's points, checked on iOS) | as above | 13 / 13 on the fixed build; on the build before the fixes, the checks of a, c and d failed (`tasks-smoke/review-old/run.log`) |
 | `relay-lab-check.sh` | `tools/relay-lab-check.sh` | ok |
 | compatibility: the old build against plugin 0.9.0 | default mode on the build installed before this work | 7 steps ok; a command with `task` got `task_ignored: true`, `client_features: []` and the warning |
 | compatibility: this build against plugin 0.8.4 | 0.8.4 installed briefly (EnableUploads on only for the install), then 0.9.0 again | default 7 steps ok; an `open` with `task` ran in the bot's default page (no `task` in the result, no `client_features`), and a task-less `status` saw that page |
@@ -595,6 +596,18 @@ Evidence is in the scratchpad: `report-shots/tasks/ios-real/` (results, re-analy
 driver read the device state at the wrong level; the command log was recovered from `state-after.txt`).
 
 Bugs the runs found, fixed:
+
+- **Address lists named other bots' pages** (the Android review's point, true on iOS too). The context sent to a
+  bot's DM listed every bot's task pages in `recent`, with their queries. `page_text`'s `recent`, and its `no_text`
+  answer (address and title), did the same for any bot. Now a bot sees the person's browsing and its own task pages
+  only; a bot visit from before tasks loses its query.
+- **The chip's menu acted on the front task at the tap**, not on the task it was opened on. It captures the task when
+  it opens now (the rows already did).
+- **Stop on one task while the bot had others** kept the "ask before a new page" mark only in memory, so a relaunch
+  forgot it. The bot's `askNextTime` is saved at the Stop now; its running tasks are allowed already and are not
+  affected.
+- Checked and fine on iOS: a never-allowed bot's `open` evicts nothing until the person allows it (Don't Allow leaves
+  the other bot's idle page); a crashed page affects only its own task (one WebContent process per page).
 
 - **A closed task page's text was kept** (the browser's close event snapshots the page), so `page_text` with its
   address could hand one bot's page to another after it closed. Bot-driven pages are never kept now.

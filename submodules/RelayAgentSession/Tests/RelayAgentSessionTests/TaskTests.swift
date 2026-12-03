@@ -136,7 +136,7 @@ final class TaskTests: XCTestCase {
         XCTAssertEqual(other["ok"] as? Bool, true, "b goes on")
         XCTAssertTrue(self.session.stopMarked.contains("bot1"), "the bot is marked: a new page asks again")
         XCTAssertFalse(self.session.isTrusted("bot1"), "its code is not trusted while marked")
-        XCTAssertFalse(self.session.permissions.askNextTime.contains("bot1"), "not saved while another task lives")
+        XCTAssertTrue(self.session.permissions.askNextTime.contains("bot1"), "saved at once: a relaunch loses the mark, not the saved permission")
 
         // A new task name of the same bot asks again (always allowed or not).
         self.plugin.send("open", id: "oc", args: ["url": "https://c.example.com/"], task: "c")

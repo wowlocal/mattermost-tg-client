@@ -862,8 +862,9 @@ extension AgentBrowserSession {
                 self.showList()
             }
         }
-        overlay.chip.onMenu = { [weak self] action in
-            guard let self, let task = self.frontTask() else { return }
+        overlay.chip.onMenu = { [weak self] action, key in
+            // The task the menu was opened on; the front task only if the chip named none.
+            guard let self, let task = self.task(id: key) ?? (key.isEmpty ? self.frontTask() : nil) else { return }
             self.perform(action, on: task)
         }
         overlay.onRowAction = { [weak self] id, action in

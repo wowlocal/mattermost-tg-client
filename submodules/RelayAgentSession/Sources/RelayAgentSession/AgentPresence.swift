@@ -558,7 +558,9 @@ public final class AgentPresenceOverlay: UIView {
 /// The chip: a live thumbnail of the page, the bot and the site, what it does, an "Awake" glyph. Tap: watch.
 public final class AgentPresenceChip: UIControl {
     public var onTap: (() -> Void)?
-    public var onMenu: ((AgentPresenceMenuAction) -> Void)?
+    /// The menu's choice, with the key of the task the chip showed when the menu opened (not the front one at the
+    /// tap: another task may have come to the front meanwhile).
+    public var onMenu: ((AgentPresenceMenuAction, String) -> Void)?
     /// Whether the menu offers Stop and Forget (an always-allowed bot).
     public var forgettable = false
     var dragging: CGPoint?
@@ -757,13 +759,15 @@ extension AgentPresenceChip {
     public override func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
             guard let self else { return nil }
+            // The task is the one shown now, when the menu opens.
+            let key = self.presence.key
             var actions: [UIMenuElement] = [
-                UIAction(title: "Watch", image: UIImage(systemName: "eye")) { [weak self] _ in self?.onMenu?(.watch) },
-                UIAction(title: "Take Over", image: UIImage(systemName: "hand.raised")) { [weak self] _ in self?.onMenu?(.takeOver) },
-                UIAction(title: "Stop \(self.presence.label)", image: UIImage(systemName: "stop.circle"), attributes: .destructive) { [weak self] _ in self?.onMenu?(.stop) }
+                UIAction(title: "Watch", image: UIImage(systemName: "eye")) { [weak self] _ in self?.onMenu?(.watch, key) },
+                UIAction(title: "Take Over", image: UIImage(systemName: "hand.raised")) { [weak self] _ in self?.onMenu?(.takeOver, key) },
+                UIAction(title: "Stop \(self.presence.label)", image: UIImage(systemName: "stop.circle"), attributes: .destructive) { [weak self] _ in self?.onMenu?(.stop, key) }
             ]
             if self.forgettable {
-                actions.append(UIAction(title: self.stack.count >= 2 ? "Stop all of \(self.presence.botName)'s tasks and forget" : "Stop and Forget Permission", image: UIImage(systemName: "xmark.circle"), attributes: .destructive) { [weak self] _ in self?.onMenu?(.stopAndForget) })
+                actions.append(UIAction(title: self.stack.count >= 2 ? "Stop all of \(self.presence.botName)'s tasks and forget" : "Stop and Forget Permission", image: UIImage(systemName: "xmark.circle"), attributes: .destructive) { [weak self] _ in self?.onMenu?(.stopAndForget, key) })
             }
             return UIMenu(children: actions)
         }

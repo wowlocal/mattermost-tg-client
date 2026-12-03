@@ -94,6 +94,8 @@ final class RelayBrowsingContext: @unchecked Sendable {
     private var saved = Saved()
     /// The browser showing the newest visit, while it is alive (a weak load is safe on any thread).
     private weak var liveScreen: BrowserScreen?
+    /// DEBUG `context bot=`: the bot the state's descriptor is built for (nil: none, as a DM whose bot is unknown).
+    var debugBot: String?
     private var liveKey: String?
     /// `foreground`, `minimized`, `background` (another screen over it).
     private var liveState = "foreground"
@@ -271,6 +273,14 @@ final class RelayBrowsingContext: @unchecked Sendable {
         var object: [String: Any] = ["v": 1, "sent_at": now, "device_id": self.deviceId]
         var signature: [String] = []
         let visits = saved.visits.filter { now - $0.lastAt < RelayBrowsingContext.maxAge }
+        // Another bot's task pages are never listed; a bot visit without its bot (from before tasks) loses its query.
+        func shown(_ visit: Visit) -> Bool {
+            return visit.driver != "bot" || visit.botId == nil || visit.botId == botUserId
+        }
+        func address(_ visit: Visit, _ limit: Int) -> String {
+            let url = visit.driver == "bot" && visit.botId == nil ? RelayBrowsingContext.withoutQuery(visit.url) : visit.url
+            return String(url.prefix(limit))
+        }
         func attribution(_ visit: Visit, into entry: inout [String: Any]) {
             entry["driver"] = visit.driver
             if visit.driver == "bot", let bot = visit.bot {
@@ -280,7 +290,7 @@ final class RelayBrowsingContext: @unchecked Sendable {
                 }
             }
         }
-        if let current = visits.last(where: { $0.driver != "bot" }) ?? visits.last {
+        if let current = visits.last(where: { $0.driver != "bot" }) ?? visits.last(where: { shown($0) }) {
             var seen: Set<String> = [current.key + "|" + current.driver + "|" + (current.task ?? "")]
             var page: [String: Any] = [
                 "url": String(current.url.prefix(500)),
@@ -308,9 +318,9 @@ final class RelayBrowsingContext: @unchecked Sendable {
                 seen.removeAll()
             }
             var recent: [[String: Any]] = []
-            for visit in visits.reversed() where !seen.contains(visit.key + "|" + visit.driver + "|" + (visit.task ?? "")) {
+            for visit in visits.reversed() where shown(visit) && !seen.contains(visit.key + "|" + visit.driver + "|" + (visit.task ?? "")) {
                 seen.insert(visit.key + "|" + visit.driver + "|" + (visit.task ?? ""))
-                var entry: [String: Any] = ["url": String(visit.url.prefix(300)), "title": RelayBrowsingContext.oneLine(visit.title, 60), "at": visit.lastAt]
+                var entry: [String: Any] = ["url": address(visit, 300), "title": RelayBrowsingContext.oneLine(visit.title, 60), "at": visit.lastAt]
                 attribution(visit, into: &entry)
                 recent.append(entry)
                 signature.append("recent:\(visit.key)|\(visit.driver)|\(entry["task"] ?? "")")
@@ -357,6 +367,23 @@ final class RelayBrowsingContext: @unchecked Sendable {
         return alreadyTold ? nil : data
     }
 
+    /// The address without its query and fragment (a bot page's address shown to anyone but that bot).
+    static func withoutQuery(_ url: String) -> String {
+        guard var components = URLComponents(string: url) else {
+            return url
+        }
+        components.query = nil
+        components.fragment = nil
+        return components.string ?? url
+    }
+
+    /// The recent addresses `bot` may see (`page_text`'s `recent`): the person's own browsing and that bot's task
+    /// pages; never another bot's.
+    func recentAddresses(for bot: String, limit: Int) -> [String] {
+        let shown = self.visits.filter { $0.driver != "bot" || $0.botId == bot || $0.botId == nil }
+        return shown.suffix(limit).reversed().map { $0.driver == "bot" && $0.botId == nil ? RelayBrowsingContext.withoutQuery($0.url) : $0.url }
+    }
+
     static func oneLine(_ text: String, _ limit: Int) -> String {
         let line = text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).joined(separator: " ")
         return line.count <= limit ? line : String(line.prefix(limit - 1)) + "…"
@@ -380,7 +407,7 @@ final class RelayBrowsingContext: @unchecked Sendable {
         if let app = saved.app {
             state["app"] = ["id": app.id, "name": app.name, "open": app.open, "at": app.at, "bot": app.bot ?? ""]
         }
-        if let data = self.descriptor(channelId: "", peek: true), let object = try? JSONSerialization.jsonObject(with: data) {
+        if let data = self.descriptor(channelId: "", botUserId: self.debugBot, peek: true), let object = try? JSONSerialization.jsonObject(with: data) {
             state["descriptor"] = object
             state["descriptorBytes"] = data.count
         }

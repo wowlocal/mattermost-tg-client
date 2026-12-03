@@ -2060,6 +2060,130 @@ def tasks_review_cases(a, base, token, log, cases):
             cmd(X, "close", which=2)
         elif want(20):
             check("20. attribution (needs --second-token-file and --second-channel)", False, "no second bot")
+        # The independent review's points (2026-12-03), each failing without its fix where there was one.
+        if want("a") and token2:
+            reset()
+            raw("agent-browser", "do=clear-history")
+            A, X = T("aa"), T("xa")
+            secret_a = shop_a + "?secret=abc123"
+            open_allowing(A, secret_a, "shop", answer="allow-always")
+            open_allowing(X, art_a, "two-x", answer="allow-always", which=2)
+            raw("agent-browser", "do=browse", "url=" + art_b)
+            time.sleep(3.0)
+            raw("agent-browser", "do=close-browser")
+            time.sleep(1.5)
+            d2 = ((raw("agent-browser", "do=context", "bot=" + bot2).get("extra") or {}).get("browsing") or {}).get("descriptor") or {}
+            d1 = ((raw("agent-browser", "do=context", "bot=" + bot).get("extra") or {}).get("browsing") or {}).get("descriptor") or {}
+            raw("agent-browser", "do=context", "bot=")
+            urls2 = [((d2.get("page") or {}).get("url") or "")] + [e.get("url", "") for e in d2.get("recent") or []]
+            urls1 = [e.get("url", "") for e in d1.get("recent") or []]
+            check("a. the context for bot 2's DM lists no page of bot 1's task (and no query of it)", not any("/index.html" in u and site_a in u for u in urls2) and not any("secret" in u for u in urls2)
+                  and any(art_a in u for u in urls2), urls2)
+            check("a. the context for bot 1's DM keeps its own task page, query and title", any("secret=abc123" in e.get("url", "") and e.get("task") == "shop" for e in d1.get("recent") or []), urls1)
+            r_unknown = cmd(X, "page_text", {"url": "http://127.0.0.1:9/none.html"}, which=2)
+            check("a. bot 2's page_text recent list has no page of bot 1's task", r_unknown.get("error") == "unknown_page" and not any(site_a + "/index.html" in u for u in r_unknown.get("recent") or []),
+                  r_unknown.get("recent"))
+            r_other = cmd(X, "page_text", {"url": secret_a}, which=2)
+            check("a. bot 2's page_text of bot 1's task page is unknown_page (no title, no address back)", r_other.get("error") == "unknown_page" and not r_other.get("title"),
+                  [r_other.get("error"), r_other.get("title")])
+            cmd(A, "close")
+            cmd(X, "close", which=2)
+
+        if want("b") and token2:
+            reset()
+            raw("agent-browser", "do=max-pages", "n=1")
+            raw("agent-browser", "do=evict-after", "s=1")
+            A, Y = T("ab"), T("yb")
+            ra, _ = open_allowing(A, shop_a, "shop", answer="allow-always")
+            time.sleep(2.5)
+            st = state()
+            check("b. setup: bot 1's page is live and evictable, N = 1", entry(st, A).get("live") and entry(st, A).get("evictable"), [entry(st, A).get("live"), entry(st, A).get("evictable")])
+            ry, asked = open_allowing(Y, art_b, "two-y", answer="deny", which=2)
+            st = state()
+            check("b. a never-allowed bot's open asks first; Don't Allow evicts nothing", asked and ry.get("error") == "denied" and entry(st, A).get("live") and not [e for e in st.get("evicted", []) if e.get("key") == key(A)],
+                  [asked, ry.get("error"), entry(st, A).get("live"), st.get("evicted")])
+            cmd(A, "close")
+            raw("agent-browser", "do=max-pages", "n=0")
+            raw("agent-browser", "do=evict-after", "s=90")
+
+        if want("c") and a.axe:
+            reset()
+            raw("chat", "query=" + a.other_chat)
+            A, B = T("ac"), T("bc")
+            open_allowing(A, shop_a, "shop", answer="allow-always")
+            open_allowing(B, shop_b, "news", answer="allow-always")
+            time.sleep(1.0)
+            cmd(A, "snapshot")
+            st = wait_state(lambda st: entry(st, A).get("front") and st.get("chipVisible"), 10)
+
+            def nodes():
+                ui = subprocess.run([a.axe, "describe-ui", "--udid", a.udid], capture_output=True, text=True).stdout
+                found = []
+
+                def walk(n):
+                    found.append(n)
+                    for c in n.get("children", []):
+                        walk(c)
+                for n in json.loads(ui or "[]"):
+                    walk(n)
+                return found
+            chip = next((n for n in nodes() if n.get("AXUniqueId") == "relay-agent-chip"), None)
+            check("c. setup: A in front, the chip shown", entry(st, A).get("front") and chip is not None, [entry(st, A).get("front"), bool(chip)])
+            if chip:
+                f = chip["frame"]
+                subprocess.run([a.axe, "touch", "-x", str(int(f["x"] + f["width"] / 2)), "-y", str(int(f["y"] + f["height"] / 2)), "--down", "--up", "--delay", "1.2", "--udid", a.udid], capture_output=True)
+                time.sleep(1.2)
+                shot("review-c-menu-open.png", "the chip's menu opened while A was in front (touch and hold, AXe)")
+                # Another task comes to the front while the menu is open.
+                cmd(B, "snapshot")
+                st = wait_state(lambda st: entry(st, B).get("front"), 8)
+                item = next((n for n in nodes() if str(n.get("AXLabel") or "").startswith("Stop Agent Browser · shop")), None)
+                check("c. B came to the front while the menu (opened on A) is up", entry(st, B).get("front") and item is not None, [entry(st, B).get("front"), bool(item)])
+                if item:
+                    g = item["frame"]
+                    subprocess.run([a.axe, "tap", "-x", str(int(g["x"] + g["width"] / 2)), "-y", str(int(g["y"] + g["height"] / 2)), "--udid", a.udid], capture_output=True)
+                    time.sleep(1.5)
+                    st = state()
+                    check("c. the menu's Stop acts on A (the task it was opened on), not on B (the front at the tap)", not entry(st, A) and entry(st, B).get("live"),
+                          [[x.get("key") for x in st.get("tasks", [])]])
+            cmd(A, "close")
+            cmd(B, "close")
+
+        if want("d"):
+            reset()
+            A, B, C = T("ad"), T("bd"), T("cd")
+            open_allowing(A, shop_a, "shop", answer="allow-always")
+            open_allowing(B, shop_b, "news", answer="allow-always")
+            raw("agent-browser", "do=stop", "task=" + key(A))
+            st = state()
+            check("d. Stop on A while B lives: the bot is marked", bot in (st.get("stopMarkedBots") or []), st.get("stopMarkedBots"))
+            subprocess.run(["xcrun", "simctl", "terminate", a.udid, "org.relaychat.Relay"], capture_output=True)
+            time.sleep(2.0)
+            subprocess.run(["xcrun", "simctl", "launch", a.udid, "org.relaychat.Relay"], capture_output=True)
+            wait_state(lambda st: "tasks" in st, 40)
+            raw("agent-browser", "do=frames", "on=1")
+            pending = background(lambda: cmd(C, "open", {"url": art_a}, title="after"))
+            st = wait_state(lambda st: st.get("consentVisible"), 15)
+            check("d. after a relaunch, the stopped bot's next page asks again", st.get("consentVisible"), [st.get("consentVisible"), st.get("askNextTime")])
+            if st.get("consentVisible"):
+                raw("agent-browser", "do=allow-always")
+            pending.join(60)
+            cmd(C, "close")
+
+        if want("e"):
+            reset()
+            A, B = T("ae"), T("be")
+            open_allowing(A, shop_a, "shop", answer="allow-always")
+            open_allowing(B, shop_b, "news", answer="allow-always")
+            load_b = js(B, "window.__smokeLoad = window.__smokeLoad || String(Math.random()); return window.__smokeLoad")
+            raw("agent-browser", "do=crash-page", "which=agent", "task=" + key(A))
+            time.sleep(3.0)
+            rb = cmd(B, "snapshot")
+            ra = cmd(A, "snapshot")
+            check("e. a crashed page affects only its task: B answers, its page not reloaded", rb.get("ok") and js(B, "return window.__smokeLoad || ''") == load_b, [rb.get("error"), load_b])
+            check("e. …and A's next command says page_crashed", ra.get("error") == "page_crashed", [ra.get("error"), (ra.get("outcome") or "")[:120]])
+            cmd(A, "close")
+            cmd(B, "close")
     finally:
         try:
             reset()

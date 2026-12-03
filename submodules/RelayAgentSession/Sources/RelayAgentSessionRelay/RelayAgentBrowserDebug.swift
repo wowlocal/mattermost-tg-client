@@ -123,7 +123,8 @@ extension RelayAgentBrowserCoordinator {
                     error = "js needs code= and a browser (which=top|minimized)"
                 }
             case "context":
-                break
+                // `bot=<user id>`: the descriptor as that bot's DM would get it (its own tasks' titles and pages).
+                self.browsing.debugBot = (command["bot"] as? String).flatMap { $0.isEmpty ? nil : $0 }
             case "clear-history":
                 self.clearBrowsingHistory()
             case "allow", "allow-always", "deny":

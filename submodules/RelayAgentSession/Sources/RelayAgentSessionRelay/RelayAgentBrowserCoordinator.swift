@@ -342,14 +342,15 @@ public final class RelayAgentBrowserCoordinator {
             }
             return result
         }
-        if let wantedKey, let visit = self.browsing.visit(forKey: wantedKey) {
+        // A page another bot's task visited is not the person's: as unknown as a page nobody visited.
+        if let wantedKey, let visit = self.browsing.visit(forKey: wantedKey), visit.driver != "bot" || visit.botId == command.botUserId {
             var result = AgentBrowserResult.failure("no_text", visit.kind == "web" ? "the person visited this page but their phone kept no text of it (only the last few pages are kept)" : "an Instant View or document page: only its address and title are known")
             result.url = visit.url
             result.title = visit.title
             return result
         }
         var result = AgentBrowserResult.failure("unknown_page", wanted == nil ? "the person's phone has no page to read (no browser open, nothing kept)" : "the person's phone has no page with that address in its recent browsing")
-        result.extra["recent"] = self.browsing.visits.suffix(5).reversed().map(\.url)
+        result.extra["recent"] = self.browsing.recentAddresses(for: command.botUserId, limit: 5)
         return result
     }
 
