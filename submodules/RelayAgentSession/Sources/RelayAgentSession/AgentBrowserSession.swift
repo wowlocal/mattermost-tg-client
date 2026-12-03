@@ -225,9 +225,16 @@ public final class AgentBrowserSession: AgentBrowserHost {
             return
         }
         if command.action == "widget_report" {
-            // A post's widget as this device runs it: no permission, no queue, nothing on screen changes.
+            // A post's widget as this device runs it: no prompt, no queue, nothing on screen changes; only for a bot
+            // the person allowed on this device (and, in widgetReport, only for its own post).
             self.store.setPhase(.executing, for: command)
-            let result = await self.screens?.widgetReport(command) ?? .failure("unavailable", "no screens")
+            await self.loadPermissions()
+            let bot = command.botUserId
+            let allowed = self.allowedBots.contains(bot) || (self.permissions.alwaysAllowed.contains(bot) && !self.permissions.askNextTime.contains(bot))
+            var result = AgentBrowserResult.failure("not_allowed", "the person has not allowed \(command.botDisplayName) on this device")
+            if allowed {
+                result = await self.screens?.widgetReport(command) ?? .failure("unavailable", "no screens")
+            }
             self.deliver(result, for: command)
             return
         }
@@ -609,7 +616,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
         let metrics = self.widgetMetrics()
         // Widgets that Telegram's runtime draws (`tg_entry`, docs/relay-telegram-widgets.md §4) report from it
         // (`rendered_by: telegram`); the others from their web pages. In the manifest's order.
-        let native = specs.filter { RelayNativeWidgets.usesNative(app: appId, spec: $0) }
+        let native = specs.filter { manager.usesNativeWidget(app: appId, spec: $0) }
         let web = specs.filter { spec in !native.contains { $0.id == spec.id } }
         var reports: [String: [String: Any]] = [:]
         if !web.isEmpty {

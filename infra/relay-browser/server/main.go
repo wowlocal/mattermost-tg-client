@@ -68,6 +68,51 @@ type configuration struct {
 	// WidgetsEnabled: Telegram-format widgets render on devices (/v2/config's widgets_enabled, the device's kill
 	// switch) and their requests reach bots. nil (never saved) means the default, true.
 	WidgetsEnabled *bool
+	// WidgetBots: the bots whose widgets Relay draws and whose widget requests are served, as usernames or user ids
+	// (comma or space separated); empty means every bot.
+	WidgetBots string
+}
+
+// widgetBotEntries: WidgetBots split, lowercased, without a leading @.
+func (c configuration) widgetBotEntries() []string {
+	var out []string
+	for _, f := range strings.FieldsFunc(c.WidgetBots, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' || r == '\t' }) {
+		if f = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(f), "@")); f != "" {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// widgetBotAllowed: whether this bot user's widgets may render and be asked (WidgetBots empty: every bot).
+func (c configuration) widgetBotAllowed(user *model.User) bool {
+	entries := c.widgetBotEntries()
+	if len(entries) == 0 {
+		return true
+	}
+	for _, e := range entries {
+		if user != nil && (e == strings.ToLower(user.Id) || e == strings.ToLower(user.Username)) {
+			return true
+		}
+	}
+	return false
+}
+
+// widgetBotIDs: the allowlist as user ids, for /v2/config (usernames resolved; unknown ones left out). Nil: every bot.
+func (p *Plugin) widgetBotIDs() []string {
+	entries := p.config().widgetBotEntries()
+	if len(entries) == 0 {
+		return nil
+	}
+	ids := []string{}
+	for _, e := range entries {
+		if model.IsValidId(e) {
+			ids = append(ids, e)
+		} else if u, appErr := p.API.GetUserByUsername(e); appErr == nil && u != nil {
+			ids = append(ids, u.Id)
+		}
+	}
+	return ids
 }
 
 func (c configuration) postEvalNotes() bool {
@@ -193,8 +238,13 @@ func (p *Plugin) ServeHTTP(_ *plugin.Context, w http.ResponseWriter, r *http.Req
 	path := strings.TrimSuffix(r.URL.Path, "/")
 	switch {
 	case (path == "/v1/config" || path == "/v2/config") && r.Method == http.MethodGet:
-		writeJSON(w, http.StatusOK, map[string]any{"contract_version": contractVersion, "min_contract_version": 1,
-			"widgets_enabled": p.config().widgetsEnabled()})
+		cfg := map[string]any{"contract_version": contractVersion, "min_contract_version": 1,
+			"widgets_enabled": p.config().widgetsEnabled()}
+		// widget_bots: only these bots' widgets are drawn (absent: every bot's).
+		if ids := p.widgetBotIDs(); ids != nil {
+			cfg["widget_bots"] = ids
+		}
+		writeJSON(w, http.StatusOK, cfg)
 
 	case path == "/v2/commands" && r.Method == http.MethodPost:
 		p.handleCreateV2(w, r, actor)

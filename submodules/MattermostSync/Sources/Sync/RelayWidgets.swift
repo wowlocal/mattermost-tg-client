@@ -28,12 +28,12 @@ extension MattermostSync {
 
     /// A post's widget as the server has it now (`widget_report`): its props, author and channel; nil when the post
     /// is unknown to this account or carries no widget.
-    public static func relayWidgetPost(accountId: AccountRecordId, postId: String) async -> (props: RelayWidgetProps, authorIsBot: Bool, channelId: String, caption: String)? {
+    public static func relayWidgetPost(accountId: AccountRecordId, postId: String) async -> (props: RelayWidgetProps, authorId: String, authorIsBot: Bool, channelId: String, caption: String)? {
         guard let sync = self.sync(accountId: accountId), let post = try? await sync.client.post(id: postId), let props = RelayWidgetProps(propsValue: post.props[RelayWidgetProps.propsKey]?.foundationObject) else {
             return nil
         }
         let isBot = sync.state.with { $0.users[post.userId]?.isBot ?? false }
-        return (props, isBot, post.channelId, post.message)
+        return (props, post.userId, isBot, post.channelId, post.message)
     }
 
     /// One `TelegramWidget.request` of a post's widget (§3.5): `POST /v2/widget-queries?wait=15`, then
@@ -50,7 +50,11 @@ extension MattermostSync {
             var answer = await self.agentBrowserRequest(accountId: accountId, method: "POST", path: "v2/widget-queries?wait=15", body: body, timeout: 20.0)
             while !Task.isCancelled {
                 if let (status, responseBody) = answer {
-                    created = true
+                    // Created only when the plugin answered for the query (200, 202): after a 5xx (a 503 while the
+                    // plugin restarts) the same POST is sent again, never a GET of a query that may not exist.
+                    if status == 200 || status == 202 {
+                        created = true
+                    }
                     let object = (try? JSONSerialization.jsonObject(with: responseBody)) as? [String: Any] ?? [:]
                     switch status {
                     case 200:

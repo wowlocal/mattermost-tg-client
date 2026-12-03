@@ -878,11 +878,27 @@ def tg_widgets_cases(a, base, token, step, log):
         check("6 a person's post with relay_widget is not drawn as a widget", s == 201 and not widget(pp.get("id")), pp.get("id"))
     shot("6-refusals")
 
-    # 7. widget_report.
+    # 7. widget_report: only the posting bot, only once the person allowed it on this device.
+    remote(a.udid, "forget")
+    r = command(base, bot_token, a.user, channel, "widget_report", {"post_id": post_id, "wait_ms": 600}, 30)
+    check("7 widget_report from a bot the person never allowed: not_allowed", r.get("error") == "not_allowed", r.get("error"))
+    # The person allows the test bot for this browser session (Allow on its open), as they would.
+    opener = threading.Thread(target=lambda: command(base, bot_token, a.user, channel, "open", {"url": a.page}, 60))
+    opener.start()
+    for _ in range(60):
+        if remote(a.udid, "state").get("consentVisible") and not remote(a.udid, "allow").get("error"):
+            break
+        time.sleep(0.5)
+    opener.join(70)
     r = command(base, bot_token, a.user, channel, "widget_report", {"post_id": post_id, "wait_ms": 600}, 30)
     report_w = (r.get("widget") or (r.get("extra") or {}).get("widget") or {})
     check("7 widget_report: running, with a height", r.get("ok") and report_w.get("running") and (report_w.get("height") or 0) > 0, (r.get("outcome") or r.get("error") or "")[:200])
+    shown = report_w.get("on_screen") or {}
     log.append({"case": "widget_report", "result": r})
+    # The other bot (--channel's: its own DM with the person) asks for this post's report: the device refuses it.
+    r2 = command(base, token, a.user, a.channel, "widget_report", {"post_id": post_id, "wait_ms": 300}, 30)
+    check("7 another bot's report on this widget is refused (not_author or not_allowed)", r2.get("error") in ("not_author", "not_allowed"), r2.get("error"))
+    command(base, bot_token, a.user, channel, "close", {}, 30)
 
     # 8. The kill switch.
     def plugin_setting(value):
@@ -901,17 +917,37 @@ def tg_widgets_cases(a, base, token, step, log):
             time.sleep(2.0)
     # The device reads the setting at launch, on a WebSocket hello and on every return to the foreground.
     plugin_setting("false")
-    time.sleep(1.0)
-    relaunch()
-    open_dm()
-    w = widget(post_id) if False else next((x for x in tg("do=state").get("widgets", []) if x.get("post_id") == post_id), {})
-    killed = tg("do=state").get("kill_switch")
-    check("8 widgets_enabled off: the kill switch is engaged and the widget is gone", killed is True and not w.get("live"), json.dumps(w)[:200])
-    shot("8-kill-switch")
-    plugin_setting("true")
+    try:
+        time.sleep(1.0)
+        relaunch()
+        open_dm()
+        w = next((x for x in tg("do=state").get("widgets", []) if x.get("post_id") == post_id), {})
+        killed = tg("do=state").get("kill_switch")
+        check("8 widgets_enabled off: the kill switch is engaged and the widget is gone", killed is True and not w.get("live"), json.dumps(w)[:200])
+        shot("8-kill-switch")
+    finally:
+        plugin_setting("true")  # never leave the server's widgets off, whatever failed above
     relaunch()
     open_dm()
     check("8 back on", tg("do=state").get("kill_switch") is False and widget(post_id).get("live"))
+
+    # 8b. Widget bots: a list without the test bot hides its widget; the list restored (empty) shows it again.
+    def widget_bots(value):
+        patch = os.path.join(a.out, "tg-widgets-bots.json")
+        json.dump({"PluginSettings": {"Plugins": {"org.relaychat.browser": {"widgetbots": value}}}}, open(patch, "w"))
+        subprocess.run(["docker", "cp", patch, "mmdev-mattermost-1:/tmp/tg-widgets-bots.json"], capture_output=True)
+        subprocess.run(["docker", "exec", "mmdev-mattermost-1", "mmctl", "--local", "config", "patch", "/tmp/tg-widgets-bots.json"], capture_output=True)
+    widget_bots("someone-else-bot")
+    try:
+        relaunch()
+        open_dm()
+        st = tg("do=state")
+        check("8b widget_bots without this bot: its widget is not drawn", st.get("widget_bots") == [] and not widget(post_id).get("live"), json.dumps(st.get("widget_bots")))
+    finally:
+        widget_bots("")
+    relaunch()
+    open_dm()
+    check("8b widget_bots cleared: drawn again", tg("do=state").get("widget_bots") is None and widget(post_id).get("live"))
 
     # 10. Gestures over a widget: a vertical drag that starts on it scrolls the chat; a long press outside its
     # controls opens the message's menu (screenshot); a sideways swipe (swipe-to-reply, screenshot).

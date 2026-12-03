@@ -27,7 +27,11 @@ public final class RelayTGWidgetStorage {
         }
     }
 
+    /// The `local` areas read or written in this run, most recent last; at most `cacheLimit` clean ones are kept
+    /// (a dirty one stays until it is written).
     private var local: [Key: [MessageWidgetStorage.Entry]] = [:]
+    private var recent: [Key] = []
+    public static let cacheLimit = 64
     private var session: [Key: [MessageWidgetStorage.Entry]] = [:]
     private var dirty: Set<Key> = []
     private var timer: Timer?
@@ -58,6 +62,7 @@ public final class RelayTGWidgetStorage {
             local = self.read(key)
             self.local[key] = local
         }
+        self.touch(key)
         return MessageWidgetStorage(local: local, session: self.session[key] ?? [])
     }
 
@@ -67,6 +72,7 @@ public final class RelayTGWidgetStorage {
         case .local:
             self.local[key] = commit.entries
             self.dirty.insert(key)
+            self.touch(key)
             self.scheduleWrite()
         case .session:
             self.session[key] = commit.entries
@@ -93,9 +99,31 @@ public final class RelayTGWidgetStorage {
     /// Both areas go with their message or app (sdk-v1 §5.4).
     public func delete(_ key: Key) {
         self.local[key] = nil
+        self.recent.removeAll { $0 == key }
         self.session[key] = nil
         self.dirty.remove(key)
         try? FileManager.default.removeItem(at: self.fileURL(key))
+    }
+
+    /// Marks `key` most recent and drops the oldest clean areas past `cacheLimit` (they are on disk).
+    private func touch(_ key: Key) {
+        self.recent.removeAll { $0 == key }
+        self.recent.append(key)
+        var index = 0
+        while self.local.count > RelayTGWidgetStorage.cacheLimit, index < self.recent.count {
+            let candidate = self.recent[index]
+            if candidate != key, !self.dirty.contains(candidate) {
+                self.local[candidate] = nil
+                self.recent.remove(at: index)
+            } else {
+                index += 1
+            }
+        }
+    }
+
+    /// The `local` areas held in memory now (tests).
+    public var cachedCount: Int {
+        return self.local.count
     }
 
     private func scheduleWrite() {

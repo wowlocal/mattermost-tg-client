@@ -2,7 +2,7 @@
   "id": "org.relaychat.browser",
   "name": "Relay Agent Browser",
   "description": "Lets a bot (a Hermes agent) drive the in-app browser of the Relay client of a person it shares a channel with, after that person allows it on the device, keeps the small web apps bots make for a person and their widgets (the Apps tab), lets those apps call their bot (relay.agent: its tools, a model completion, events that wake it), and posts Telegram-format widgets for bots, whose state they change live and whose requests reach them.",
-  "version": "0.8.1",
+  "version": "0.8.3",
   "min_server_version": "11.7.0",
   "server": {"executables": {"linux-amd64": "server/dist/plugin-linux-amd64", "linux-arm64": "server/dist/plugin-linux-arm64"}},
   "settings_schema": {
@@ -11,7 +11,8 @@
       {"key": "MaxTimeoutSeconds", "display_name": "Longest wait for a client (seconds)", "type": "number", "default": 900, "help_text": "Upper bound for one command (from sending it to its result). No single HTTP request waits longer than 20 s (contract v2)."},
       {"key": "EvalAllowedSites", "display_name": "Sites where bots may run JavaScript", "type": "longtext", "default": "", "help_text": "Host patterns, separated by commas or new lines: localhost (any port), localhost:3000 (that port), *.example.com (subdomains only), app.example.com (that host), * (every site). The person approves every run on their device, except for a bot they always allow there. Empty turns the eval action off."},
       {"key": "PostEvalNotes", "display_name": "Post a note after each JavaScript run", "type": "bool", "default": true, "help_text": "After an eval result, post a short note in the command's channel as the calling bot (\"Ran 14 lines of JavaScript on localhost:3000 — allowed once\")."},
-      {"key": "WidgetsEnabled", "display_name": "Telegram-format widgets", "type": "bool", "default": true, "help_text": "Relay draws the widgets bots post in chats (and Telegram-rendered app widgets) with Telegram's widget runtime, and their requests reach the bot. Off: devices show only each widget's caption and widget requests are refused (the kill switch)."}
+      {"key": "WidgetsEnabled", "display_name": "Telegram-format widgets", "type": "bool", "default": true, "help_text": "Relay draws the widgets bots post in chats (and Telegram-rendered app widgets) with Telegram's widget runtime, and their requests reach the bot. Off: devices show only each widget's caption and widget requests are refused (the kill switch)."},
+      {"key": "WidgetBots", "display_name": "Widget bots", "type": "text", "default": "", "help_text": "Only these bots' Telegram-format widgets are drawn in Relay and answered: usernames or user ids, comma or space separated. Empty: every bot."}
     ]
   }
 }

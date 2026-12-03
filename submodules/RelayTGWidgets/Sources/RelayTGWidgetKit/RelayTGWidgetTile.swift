@@ -24,16 +24,29 @@ public final class RelayTGWidgetTile: UIView {
     /// Milliseconds from creation to the first reported height, for the comparison with web widgets.
     public private(set) var firstReportMs: Double?
     private let created = CACurrentMediaTime()
+    /// The boot sentinel's key (§3.6): recorded before the boot, cleared by the first report.
+    private let sentinelKey: String?
     private var visible = false
     private var laidOutWidth: CGFloat = 0.0
 
-    public init?(source: String, palette: RelayTGWidgetPalette, state: MessageWidgetState, context: MessageWidgetContext, target: RelayTGWidgetTarget, host: RelayTGWidgetHosting?, storageKey: RelayTGWidgetStorage.Key?) {
+    /// Nil when the sentinel turned this widget off (`sentinelKey`), or the runtime made no widget.
+    public init?(source: String, palette: RelayTGWidgetPalette, state: MessageWidgetState, context: MessageWidgetContext, target: RelayTGWidgetTarget, host: RelayTGWidgetHosting?, storageKey: RelayTGWidgetStorage.Key?, sentinelKey: String? = nil) {
         RelayTGWidgets.bootstrap()
+        if let sentinelKey, RelayTGWidgetSentinel.shared.isDisabled(key: sentinelKey) {
+            return nil
+        }
         self.source = source
         self.bridge = RelayTGWidgetBridge(target: target, host: host)
         self.storageKey = storageKey
+        self.sentinelKey = sentinelKey
         let storage = storageKey.map { RelayTGWidgetStorage.shared.preload($0) } ?? .empty
+        if let sentinelKey {
+            RelayTGWidgetSentinel.shared.willBoot(key: sentinelKey)
+        }
         guard let instance = MessageWidgetInstance(source: source, theme: palette.theme, stoppedLabel: RelayTGWidgets.stoppedLabel, maxMessageLength: RelayTGWidgets.maxMessageLength, locale: RelayTGWidgets.locale, storage: storage, context: context, state: state) else {
+            if let sentinelKey {
+                RelayTGWidgetSentinel.shared.didReport(key: sentinelKey)
+            }
             return nil
         }
         self.instance = instance
@@ -46,6 +59,7 @@ public final class RelayTGWidgetTile: UIView {
             }
             if self.firstReportMs == nil, instance.reportedHeight != nil {
                 self.firstReportMs = (CACurrentMediaTime() - self.created) * 1000.0
+                self.noteReported()
             }
             self.setNeedsLayout()
         }
@@ -97,7 +111,20 @@ public final class RelayTGWidgetTile: UIView {
         if self.firstReportMs == nil, instance.reportedHeight != nil {
             self.firstReportMs = (CACurrentMediaTime() - self.created) * 1000.0
         }
+        if instance.reportedHeight != nil || instance.failedToStart {
+            self.noteReported()
+        }
         instance.view.frame = CGRect(x: 0.0, y: 0.0, width: self.bounds.width, height: min(max(size.height, 1.0), self.bounds.height))
+    }
+
+    private var reportedToSentinel = false
+
+    private func noteReported() {
+        guard !self.reportedToSentinel, let sentinelKey = self.sentinelKey else {
+            return
+        }
+        self.reportedToSentinel = true
+        RelayTGWidgetSentinel.shared.didReport(key: sentinelKey)
     }
 
     /// On screen and in a live tab: frames and timers run; otherwise 1 Hz timers, no frames (the runtime's pause).

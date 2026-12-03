@@ -261,11 +261,29 @@ Errors map onto the SDK's codes (`MessageWidgetRequestOutcome`): `timeout` → `
 
 ### 3.6 Safety switches
 
-The runtime runs in Relay's process (§1.2), so: v1 renders only bots' widgets (§3.1); the plugin's `/v2/config`
-carries `widgets_enabled` (default on), fed to `MessageWidgetKillSwitch` (off: every widget shows its caption); and a
-**boot sentinel**: the device records a post id before its widget first boots and clears it at the widget's first
-report, and a launch that finds a record left (the app died booting it) disables that post's widget on the device
-("Widget disabled after a crash").
+The runtime runs in Relay's process (§1.2), so (revised after the 2026-12-03 review):
+
+- **Only bots, and only the server's widget bots.** v1 renders only bots' widgets (§3.1). The plugin's `WidgetBots`
+  setting (usernames or ids; empty: every bot) limits which bots may post widgets and have their requests served, and
+  `/v2/config` sends it as `widget_bots` (user ids); the device draws a widget only when its post's author
+  (`RelayWidgetMessageAttribute.authorId`) is listed.
+- **The kill switch, per account and kept.** `/v2/config` `widgets_enabled` (default on) and `widget_bots` are read at
+  launch, on every WebSocket hello and on every return to the foreground, and kept per account on disk
+  (`RelayTGWidgetServerConfig`, logic in MattermostSyncCore's `RelayWidgetServerSettings`): a launch starts from the
+  last answer, and one server never switches another account's widgets. Off: every widget shows its caption; the
+  Apps tab's `renderer: telegram` widgets fall back to their web entry. Relay never sets Telegram's global
+  `MessageWidgetKillSwitch`.
+- **The boot sentinel.** A widget's key (`post:<id>`, `app:<account>:<app>:<widget>`) is recorded in a file, written
+  atomically, before its first boot (the bubble, an Apps-tab tile, and the `widget_report` probe alike) and cleared
+  by its first report; every record is cleared when the app leaves cleanly (background, terminate), so a force-quit
+  never counts. A launch that finds keys left counts a strike for each; the second strike in a row disables the
+  widget on this device. A disabled post widget shows "This widget was turned off after it crashed Relay. Tap to try
+  again." (the tap enables it); an Apps-tab widget falls back to its web entry, and the widget's menu "Render with
+  Telegram" tries it again.
+- **`widget_report`** answers only the bot that posted the widget, only when the person allowed that bot on this
+  device, and only while the switches above let the widget render; the bubble's bridge log stays in DEBUG builds.
+- **Links** open only after Relay's own "Open this link?" dialog with the whole address, one at a time
+  (`MessageWidgetLinkDialog` holds the dialog while it is up).
 
 ### 3.7 Feedback to the bot
 
@@ -499,6 +517,12 @@ New tools in `tools/hermes-relay-browser/relay_browser/widgets.py` (toolset `rel
   `--native-helpers`, `--widgets`, `--tg-widgets` (20/20), `--context` (real model), `--agent` (68 checks, the profile's
   config restored byte-identical) all as expected; `relay-browser-popups-check.py` 33/33. `--eval` (from a clean consent state; its sheets answered
   through the debug remote, each only once the remote shows the matching sheet's origin and purpose) all as expected.
+
+- **Review fixes (2026-12-03, plugin 0.8.3 with the offscreen 0.8.2 changes, Hermes worker reloaded):** 73 Go tests,
+  39 Hermes tests, 11 MattermostSyncCore widget tests, `relay-lab-check` ok; on 50C89706 `--tg-widgets` all as
+  expected (with the new `widget_report` gating and `widget_bots` cases), `--widgets` 44/44, `--agent` 68 (config
+  restored byte-identical), scenario 15 13/13 (turns 69 s and 48 s, no terminal, no approval, the caption lists no
+  options).
 
 ## 9. Open
 

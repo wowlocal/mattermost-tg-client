@@ -191,8 +191,16 @@ extension MattermostAccountSync {
         }
         // Widgets (docs/relay-telegram-widgets.md): only bots' posts, and the newer state by update_at.
         let users = self.state.with { $0.users }
+        let userPeerId = context.userPeerId
         context.isBot = { userId in
-            return users[userId]?.isBot ?? false
+            if let user = users[userId] {
+                return user.isBot
+            }
+            // A user not loaded (yet): the stored peer's bot flag, so a bot's widget is not lost to a failed load.
+            guard let peerId = userPeerId(userId) else {
+                return false
+            }
+            return (transaction.getPeer(peerId) as? TelegramUser)?.botInfo != nil
         }
         context.existingWidget = { localId in
             return transaction.getMessage(MessageId(peerId: chatPeerId, namespace: Namespaces.Message.Cloud, id: localId))?.attributes.first(where: { $0 is RelayWidgetMessageAttribute }) as? RelayWidgetMessageAttribute

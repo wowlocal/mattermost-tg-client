@@ -279,10 +279,15 @@ def _workspace() -> Path:
 
 
 def _read_html(path: str) -> tuple[str | None, str | None, str]:
-    """(html, error, the resolved path)."""
-    p = Path(os.path.expanduser(path))
-    if not p.is_absolute():
-        p = _workspace() / p
+    """(html, error, the resolved path). Only a file inside ``$HERMES_HOME/relay_widgets/``: a relative path, with no
+    ``~``, no absolute path and nothing that resolves outside it (``..``, a symlink out)."""
+    root = _workspace().resolve()
+    raw = str(path or "").strip()
+    if not raw or raw.startswith("~") or Path(raw).is_absolute():
+        return None, "path is relative to $HERMES_HOME/relay_widgets/ (no absolute path or ~); or pass html inline", raw
+    p = (root / raw).resolve()
+    if p != root and root not in p.parents:
+        return None, "path must stay inside $HERMES_HOME/relay_widgets/; or pass html inline", raw
     try:
         data = p.read_bytes()
     except OSError as e:

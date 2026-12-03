@@ -36,6 +36,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/mattermost/mattermost/server/public/model"
+	"github.com/mattermost/mattermost/server/public/plugin"
 )
 
 const (
@@ -333,6 +334,10 @@ func (p *Plugin) handleCreateWidget(w http.ResponseWriter, r *http.Request, acto
 		fail(w, http.StatusForbidden, "not_bot", "only bot accounts post widgets")
 		return
 	}
+	if !p.config().widgetBotAllowed(caller) {
+		fail(w, http.StatusForbidden, "bot_not_allowed", "this bot is not in the server's widget bots (WidgetBots)")
+		return
+	}
 	if !p.membersOf(in.ChannelID, actor) {
 		fail(w, http.StatusForbidden, "not_member", "the bot is not a member of channel_id")
 		return
@@ -517,6 +522,7 @@ func (p *Plugin) handleWidgetData(w http.ResponseWriter, r *http.Request, actor,
 		return
 	}
 	handlerChanged := false
+	var handlerBefore, handlerAfter []byte
 	if handler != nil {
 		if allow, _ := prop["allow_queries"].(bool); !allow {
 			fail(w, http.StatusBadRequest, "bad_widget", "queries: this widget was posted without allow_queries")
@@ -535,7 +541,13 @@ func (p *Plugin) handleWidgetData(w http.ResponseWriter, r *http.Request, actor,
 				fail(w, http.StatusServiceUnavailable, "store_failed", "the widget's handler could not be stored")
 				return
 			}
-			handlerChanged = true
+			handlerChanged, handlerBefore, handlerAfter = true, previous, value
+		}
+	}
+	// A state write that fails after the handler changed puts the old handler back (nothing changed, as answered).
+	rollbackHandler := func() {
+		if handlerChanged {
+			_, _ = p.kvSet(widgetHandlerKey(postID), handlerAfter, handlerBefore, 0)
 		}
 	}
 	changed := false
@@ -573,6 +585,7 @@ func (p *Plugin) handleWidgetData(w http.ResponseWriter, r *http.Request, actor,
 		if appErr != nil {
 			detail += ": " + appErr.Error()
 		}
+		rollbackHandler()
 		fail(w, http.StatusInternalServerError, "update_failed", detail)
 		return
 	}
@@ -787,6 +800,11 @@ func (p *Plugin) handleCreateWidgetQuery(w http.ResponseWriter, r *http.Request,
 		notAllowed(w, "author_not_bot", "only a bot's widget sends requests")
 		return
 	}
+	if !p.config().widgetBotAllowed(author) {
+		log("refused:bot_not_allowed")
+		notAllowed(w, "bot_not_allowed", "the widget's bot is not in the server's widget bots")
+		return
+	}
 	handler := p.readWidgetHandler(post.Id)
 	if handler == nil || handler.Bot != post.UserId {
 		log("refused:no_handler")
@@ -872,6 +890,11 @@ func (p *Plugin) createAppWidgetQuery(w http.ResponseWriter, r *http.Request, ac
 		notAllowed(w, "not_widget", "the app's head version has no Telegram-format widget (tg_entry) with this id")
 		return
 	}
+	if bot, appErr := p.API.GetUser(app.Bot); appErr != nil || !p.config().widgetBotAllowed(bot) {
+		log("refused:bot_not_allowed")
+		notAllowed(w, "bot_not_allowed", "the app's bot is not in the server's widget bots")
+		return
+	}
 	if widget.Queries == nil {
 		log("refused:no_handler")
 		notAllowed(w, "no_handler", "the widget declares no queries handler in relay.json")
@@ -880,8 +903,11 @@ func (p *Plugin) createAppWidgetQuery(w http.ResponseWriter, r *http.Request, ac
 	state := map[string]any{"public_data": nil}
 	if widget.Data != "" {
 		state["data_key"] = widget.Data
+		state["updated_at"] = int64(0)
 		if d, _, err := p.readData(app.ID); err == nil {
 			if item, ok := d.Items[widget.Data]; ok {
+				// The worker writes the key back with ?if_updated=<this> (compare-and-set; two queued taps both count).
+				state["updated_at"] = item.Updated
 				if len(item.Value) <= maxWidgetState {
 					state["public_data"] = string(item.Value)
 				} else {
@@ -962,4 +988,12 @@ func (p *Plugin) widgetQueryView(w http.ResponseWriter, rec *appCallRecord, resu
 		body["remaining_ms"] = max(0, rec.Deadline-p.clock().UnixMilli())
 	}
 	writeJSON(w, status, body)
+}
+
+// MessageHasBeenDeleted: a deleted widget post's handler record (wqh:<post>) goes with it.
+func (p *Plugin) MessageHasBeenDeleted(_ *plugin.Context, post *model.Post) {
+	if post == nil || widgetProp(post) == nil {
+		return
+	}
+	_ = p.API.KVDelete(widgetHandlerKey(post.Id))
 }

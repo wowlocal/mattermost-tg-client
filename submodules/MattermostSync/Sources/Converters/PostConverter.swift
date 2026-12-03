@@ -219,7 +219,7 @@ enum PostConverter {
             // A Telegram-format widget (docs/relay-telegram-widgets.md, §3.2): a bot's own post (never a forward's
             // original, never an override's author) whose text part carries no file; the text is its caption.
             if forwarded == nil, context.isBot(post.userId), layout.parts[layout.textPartIndex].file == nil, let props = RelayWidgetProps(propsValue: post.props[RelayWidgetProps.propsKey]?.foundationObject) {
-                var widget = RelayWidgetMessageAttribute(postId: post.id, html: props.html, width: props.width, height: props.height, chatData: props.chatData, publicData: props.publicData, allowQueries: props.allowQueries, updateAt: post.updateAt)
+                var widget = RelayWidgetMessageAttribute(postId: post.id, html: props.html, width: props.width, height: props.height, chatData: props.chatData, publicData: props.publicData, allowQueries: props.allowQueries, updateAt: post.updateAt, authorId: post.userId)
                 if let localId = localIds[layout.textPartIndex], let existing = context.existingWidget(localId), existing.postId == post.id, existing.updateAt > post.updateAt {
                     widget = existing
                 }

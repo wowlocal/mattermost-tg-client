@@ -332,7 +332,7 @@ public final class RelayAppsGridView: UIView {
         for (index, item) in self.items.enumerated() {
             guard case let .widget(app, widget, size) = item, let frame = self.gridLayout.frame(at: index), frame.intersects(band) else { continue }
             // A native widget has no web page to keep live (`RelayNativeWidgetHost`).
-            if let spec = self.spec(app, widget), RelayNativeWidgets.usesNative(app: app, spec: spec) {
+            if let spec = self.spec(app, widget), self.manager.usesNativeWidget(app: app, spec: spec) {
                 continue
             }
             let distance = frame.intersects(visible) ? 0.0 : min(abs(frame.minY - visible.maxY), abs(frame.maxY - visible.minY))
@@ -579,7 +579,7 @@ public final class RelayAppsGridView: UIView {
                 }
             }))
         }
-        let native = RelayNativeWidgets.usesNative(app: app.id, spec: spec)
+        let native = self.manager.usesNativeWidget(app: app.id, spec: spec)
         if native, spec.interactive {
             // An interactive native widget takes its taps: the app opens from here (and from its name below).
             children.append(UIAction(title: "Open \(app.name)", image: UIImage(systemName: "arrow.up.forward.app")) { [weak self] _ in
@@ -621,7 +621,7 @@ public final class RelayAppsGridView: UIView {
             }
             if display {
                 let key = RelayWidgetHost.Key(app: appId, widget: widget, size: size)
-                if RelayNativeWidgets.usesNative(app: appId, spec: spec) {
+                if self.manager.usesNativeWidget(app: appId, spec: spec) {
                     // Telegram's runtime draws it (`tg_entry`): the web host lets the tile go first.
                     self.manager.widgets.undisplay(cell.tile)
                     cell.tile.key = key

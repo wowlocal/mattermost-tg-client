@@ -1,38 +1,67 @@
 import Foundation
+import MattermostSyncCore
+import MessageWidget
 
-/// The boot sentinel (docs/relay-telegram-widgets.md, §3.6): Telegram's runtime runs in Relay's process, so a widget
-/// that crashes the app while it boots would crash it again every time its chat opens. Before a widget's first boot its
-/// key is recorded, and its first report (a height, or a failure to start) clears it; a launch that finds a record left
-/// disables that widget on this device. Main thread.
+/// The boot sentinel (docs/relay-telegram-widgets.md, §3.6), over `RelayWidgetSentinelRecord`: a key is recorded
+/// before a widget's first boot and cleared by its first report, and every record is cleared when the app leaves
+/// cleanly; a key left at two launches in a row is disabled on this device until the person taps "Try again". The
+/// record is a file written atomically before each boot, so it is on disk if that boot takes the app down. Main thread.
 public final class RelayTGWidgetSentinel {
-    public static let shared = RelayTGWidgetSentinel()
+    public static let shared = RelayTGWidgetSentinel(fileURL: RelayTGWidgetSentinel.defaultFileURL())
 
-    private static let bootingKey = "relay.tgwidgets.booting"
-    private static let disabledKey = "relay.tgwidgets.disabled"
+    /// Posted (main queue) when a key is enabled again: bubbles and tiles showing "Try again" lay out anew.
+    public static let didChangeNotification = Notification.Name("RelayTGWidgetSentinelDidChange")
 
-    private let defaults: UserDefaults
-    private var booting: Set<String>
-    private var disabled: Set<String>
+    private static let legacyDisabledKey = "relay.tgwidgets.disabled"
+
+    private let fileURL: URL?
+    private var record: RelayWidgetSentinelRecord
     /// Keys that reported in this run: booted again (a relayout, another bubble) without a new record.
     private var reported: Set<String> = []
 
-    public init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-        let left = Set(defaults.stringArray(forKey: RelayTGWidgetSentinel.bootingKey) ?? [])
-        var disabled = Set(defaults.stringArray(forKey: RelayTGWidgetSentinel.disabledKey) ?? [])
-        disabled.formUnion(left)
-        self.disabled = disabled
-        self.booting = []
-        defaults.set(Array(disabled), forKey: RelayTGWidgetSentinel.disabledKey)
-        defaults.removeObject(forKey: RelayTGWidgetSentinel.bootingKey)
+    public init(fileURL: URL?, defaults: UserDefaults = .standard) {
+        self.fileURL = fileURL
+        var record = RelayWidgetSentinelRecord()
+        if let fileURL, let data = try? Data(contentsOf: fileURL), let decoded = try? JSONDecoder().decode(RelayWidgetSentinelRecord.self, from: data) {
+            record = decoded
+        } else {
+            // The first build's record (UserDefaults, one strike): kept as disabled keys.
+            for key in defaults.stringArray(forKey: RelayTGWidgetSentinel.legacyDisabledKey) ?? [] {
+                _ = record.willBoot(key)
+                _ = record.launch()
+                _ = record.willBoot(key)
+                _ = record.launch()
+            }
+        }
+        defaults.removeObject(forKey: RelayTGWidgetSentinel.legacyDisabledKey)
+        defaults.removeObject(forKey: "relay.tgwidgets.booting")
+        self.record = record
+        if self.record.launch() {
+            self.save()
+        }
+    }
+
+    private static func defaultFileURL() -> URL? {
+        guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+            return nil
+        }
+        return base.appendingPathComponent("relay-tgwidgets", isDirectory: true).appendingPathComponent("sentinel.json")
+    }
+
+    private func save() {
+        guard let fileURL, let data = try? JSONEncoder().encode(self.record) else {
+            return
+        }
+        try? FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: fileURL, options: [.atomic])
     }
 
     public func isDisabled(postId: String) -> Bool {
-        return self.disabled.contains("post:" + postId)
+        return self.record.isDisabled("post:" + postId)
     }
 
     public func isDisabled(key: String) -> Bool {
-        return self.disabled.contains(key)
+        return self.record.isDisabled(key)
     }
 
     public func willBoot(postId: String) {
@@ -44,28 +73,97 @@ public final class RelayTGWidgetSentinel {
     }
 
     public func willBoot(key: String) {
-        guard !self.reported.contains(key), !self.booting.contains(key) else {
+        guard !self.reported.contains(key) else {
             return
         }
-        self.booting.insert(key)
-        self.defaults.set(Array(self.booting), forKey: RelayTGWidgetSentinel.bootingKey)
+        if self.record.willBoot(key) {
+            self.save()
+        }
     }
 
     public func didReport(key: String) {
         self.reported.insert(key)
-        guard self.booting.remove(key) != nil else {
-            return
+        if self.record.didReport(key) {
+            self.save()
         }
-        self.defaults.set(Array(self.booting), forKey: RelayTGWidgetSentinel.bootingKey)
     }
 
-    /// The DEBUG remote's `tgwidget do=sentinel-clear`, and a person's "Try again".
+    /// The app left cleanly (`RelayTGWidgets.bootstrap` observes background and terminate).
+    public func noteCleanExit() {
+        if self.record.cleanExit() {
+            self.save()
+        }
+    }
+
+    /// A person's "Try again", and the DEBUG remote's `tgwidget do=sentinel-clear`.
     public func enable(key: String) {
-        self.disabled.remove(key)
-        self.defaults.set(Array(self.disabled), forKey: RelayTGWidgetSentinel.disabledKey)
+        if self.record.enable(key) {
+            self.save()
+        }
+        self.reported.remove(key)
+        NotificationCenter.default.post(name: RelayTGWidgetSentinel.didChangeNotification, object: nil)
     }
 
     public var disabledKeys: [String] {
-        return self.disabled.sorted()
+        return self.record.disabled.sorted()
+    }
+
+    public var strikes: [String: Int] {
+        return self.record.strikes
+    }
+}
+
+/// The server's widget settings per account (§3.6): the last `/v2/config` answer (`widgets_enabled`, `widget_bots`)
+/// kept on disk, so a launch starts from it, and checked by the account a message or app belongs to (two accounts on
+/// two servers never overwrite each other's switch). Any thread.
+public final class RelayTGWidgetServerConfig {
+    public static let shared = RelayTGWidgetServerConfig()
+
+    private static let defaultsKey = "relay.tgwidgets.serverConfig"
+
+    private let defaults: UserDefaults
+    private let lock = NSLock()
+    private var entries: [String: RelayWidgetServerSettings]
+
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        if let data = defaults.data(forKey: RelayTGWidgetServerConfig.defaultsKey), let decoded = try? JSONDecoder().decode([String: RelayWidgetServerSettings].self, from: data) {
+            self.entries = decoded
+        } else {
+            self.entries = [:]
+        }
+    }
+
+    public func settings(account: String) -> RelayWidgetServerSettings {
+        self.lock.lock()
+        defer {
+            self.lock.unlock()
+        }
+        return self.entries[account] ?? .defaults
+    }
+
+    /// Whether a widget of this bot (Mattermost user id) is drawn for this account.
+    public func renders(account: String, bot: String) -> Bool {
+        return self.settings(account: account).renders(bot: bot)
+    }
+
+    public func isEnabled(account: String) -> Bool {
+        return self.settings(account: account).enabled
+    }
+
+    /// A new `/v2/config` answer for this account: saved, and bubbles and tiles lay out again when it changed.
+    public func update(account: String, settings: RelayWidgetServerSettings) {
+        self.lock.lock()
+        let changed = self.entries[account] != settings
+        self.entries[account] = settings
+        let data = changed ? try? JSONEncoder().encode(self.entries) : nil
+        self.lock.unlock()
+        guard changed else {
+            return
+        }
+        if let data {
+            self.defaults.set(data, forKey: RelayTGWidgetServerConfig.defaultsKey)
+        }
+        MessageWidgetAvailability.noteChange()
     }
 }

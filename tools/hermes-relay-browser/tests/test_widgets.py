@@ -266,6 +266,25 @@ class ToolTests(unittest.TestCase):
         self.assertIn("CPU limit exceeded", out["guidance"])
         self.assertIn("server says hi", out["warnings"])
 
+    def test_path_stays_inside_the_workspace(self):
+        http = FakeHTTP({("POST", "/v2/widgets"): [(201, {"post_id": POST, "update_at": 5})]})
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp, "relay_widgets")
+            (root / "sub").mkdir(parents=True)
+            (root / "sub" / "ok.html").write_text("<b>ok</b>")
+            Path(tmp, "secret.txt").write_text("TOKEN=abc")
+            (root / "link.html").symlink_to(Path(tmp, "secret.txt"))
+            with mock.patch.object(widgets, "_workspace", lambda: root), mock.patch.object(widgets, "_request", http):
+                for bad in (str(Path(tmp, "secret.txt")), "~/.hermes/.env", "../secret.txt", "sub/../../secret.txt",
+                            "link.html", "/etc/passwd"):
+                    out = json.loads(widgets.relay_widget_post({"path": bad, "caption": "x"}))
+                    self.assertFalse(out["ok"], bad)
+                    self.assertEqual(out["error"], "bad_path", bad)
+                    self.assertNotIn("TOKEN", json.dumps(out))
+                self.assertEqual(http.matching("POST", "/v2/widgets"), [])  # nothing sent
+                html, problem, _ = widgets._read_html("sub/ok.html")
+                self.assertEqual((html, problem), ("<b>ok</b>", None))
+
     def test_post_refused_before_the_network(self):
         http = FakeHTTP()
         with mock.patch.object(widgets, "_request", http):
@@ -360,7 +379,7 @@ class ToolTests(unittest.TestCase):
 
     def test_plugin_yaml(self):
         text = (Path(widgets.__file__).parent / "plugin.yaml").read_text()
-        self.assertIn("version: 0.10.0", text)
+        self.assertIn("version: 0.11.0", text)
         self.assertIn("  - relay_widget_post\n", text)
         self.assertIn("  - relay_widget_update\n", text)
 
@@ -442,7 +461,7 @@ class AskTests(unittest.TestCase):
         self.assertEqual(order, ["POST", "GET", "POST", "POST"])
         self.assertEqual(results(http), [("c1", {"result": "b"})])
 
-    def test_stale_twice_answers_null(self):
+    def test_stale_twice_answers_an_error(self):
         llm = FakeLLM([{"result": "a", "public_data": '{"r":2}'}])
         http = FakeHTTP({("POST", "/data"): [(409, {"error": "stale", "update_at": 200})],
                          ("GET", "/api/v4/posts/"): [(200, {"update_at": 200, "props": {"relay_widget": {"public_data": '{"r":5}'}}})],
@@ -452,7 +471,7 @@ class AskTests(unittest.TestCase):
         self.assertTrue(wait_idle(bridge))
         self.assertEqual(len(llm.calls), 2)
         self.assertEqual(len(http.matching("POST", "/data")), 2)
-        self.assertEqual(results(http), [("c1", {"result": None})])
+        self.assertEqual(results(http), [("c1", {"error": "stale", "detail": "the bot could not answer this request"})])
 
     def test_per_post_serialisation(self):
         active: dict[str, int] = {}
@@ -541,7 +560,7 @@ class AskTests(unittest.TestCase):
         self.assertTrue(wait_idle(bridge, timeout=8))
         elapsed = time.monotonic() - started
         self.assertLess(elapsed, 4.5)  # the pool thread is free before the deadline
-        self.assertEqual(results(http), [("c1", {"result": None})])
+        self.assertEqual(results(http), [("c1", {"error": "llm_timeout", "detail": "the bot could not answer this request"})])
         self.assertLessEqual(llm.calls[0]["timeout"], 4.5 - agent_bridge.WIDGET_RESERVE_S)
 
     def test_no_time_left_skips_the_model(self):
@@ -551,7 +570,7 @@ class AskTests(unittest.TestCase):
         bridge._dispatch(query(remaining_ms=2000))
         self.assertTrue(wait_idle(bridge))
         self.assertEqual(llm.calls, [])
-        self.assertEqual(results(http), [("c1", {"result": None})])
+        self.assertEqual(results(http), [("c1", {"error": "no_time", "detail": "the bot could not answer this request"})])
 
     def test_queued_query_past_its_deadline_is_not_answered_late(self):
         llm = FakeLLM([{"result": "ok"}], delay=1.2)
@@ -580,8 +599,124 @@ class AskTests(unittest.TestCase):
         self.assertTrue(wait_idle(bridge))
         bridge._dispatch(query(call_id="b"))
         self.assertTrue(wait_idle(bridge))
-        self.assertEqual(results(http), [("a", {"result": '{"v":[1]}'}), ("b", {"result": None})])
+        self.assertEqual(results(http), [("a", {"result": '{"v":[1]}'}), ("b", {"error": "bad_state", "detail": "the bot could not answer this request"})])
         self.assertEqual(http.matching("POST", "/data"), [])
+
+
+class ReviewFixTests(unittest.TestCase):
+    """The 2026-12-03 review: lost app votes, failures that read as success, a wedged queue, piled-up threads."""
+
+    def _app_call(self, call_id, updated_at=0):
+        call = query(call_id=call_id, post_id=None, app_id="water", widget_id="today",
+                     public='{"v":[0,0]}', update_at=None)
+        call.pop("post_id")
+        call["widget"]["data_key"] = "poll"
+        call["widget"]["updated_at"] = updated_at
+        return call
+
+    def test_two_queued_app_taps_both_count(self):
+        # The store as the plugin keeps it: a value and a per-key updated_at, written by compare-and-set.
+        store = {"value": {"v": [0, 0]}, "updated_at": 5}
+        lock = threading.Lock()
+
+        def get(_body):
+            with lock:
+                return 200, {"items": {"poll": dict(store)}}
+
+        def put_route(url_holder):
+            def put(body):
+                at = int(url_holder["url"].split("if_updated=")[1])
+                with lock:
+                    if at != store["updated_at"]:
+                        return 409, {"error": "stale", "updated_at": store["updated_at"], "value": store["value"]}
+                    store["value"], store["updated_at"] = body, store["updated_at"] + 1
+                    return 200, {}
+            return put
+
+        holder = {}
+        http = FakeHTTP({("GET", "/v1/apps/water/data"): get, ("POST", "/result"): [(200, {})]})
+        original = http.__call__
+
+        def call(method, url, token, body=None, timeout_s=30):
+            if method == "PUT" and "/data/poll" in url:
+                holder["url"] = url
+                http.calls.append((method, url, body))
+                return put_route(holder)(body)
+            return original(method, url, token, body, timeout_s)
+
+        def fn(kw):
+            text = kw["input"][0]["text"]
+            v = json.loads(json.loads(text[text.index("{"):text.rindex("}") + 1])["public_data"])["v"]
+            v[1] += 1
+            return {"result": json.dumps({"v": v}), "public_data": json.dumps({"v": v})}
+
+        llm = FakeLLM(fn=fn)
+        bridge = make_bridge(llm, call)
+        bridge._dispatch(self._app_call("tap1", updated_at=5))
+        bridge._dispatch(self._app_call("tap2", updated_at=5))  # both made before either write
+        self.assertTrue(wait_idle(bridge))
+        self.assertEqual(store["value"], {"v": [0, 2]})  # no vote lost
+        self.assertEqual([c[1].split("if_updated=")[1] for c in http.calls if c[0] == "PUT"], ["5", "6"])
+        self.assertEqual(len(llm.calls), 2)
+
+    def test_app_write_stale_rereads_and_retries(self):
+        reads = [(200, {"items": {"poll": {"value": {"v": [0, 0]}, "updated_at": 5}}}),
+                 (200, {"items": {"poll": {"value": {"v": [3, 0]}, "updated_at": 9}}})]
+        llm = FakeLLM([{"result": "a", "public_data": '{"v":[0,1]}'}, {"result": "b", "public_data": '{"v":[3,1]}'}])
+        http = FakeHTTP({("GET", "/v1/apps/water/data"): reads,
+                         ("PUT", "/data/poll?if_updated=5"): [(409, {"error": "stale", "updated_at": 9})],
+                         ("PUT", "/data/poll?if_updated=9"): [(200, {})], ("POST", "/result"): [(200, {})]})
+        bridge = make_bridge(llm, http)
+        bridge._dispatch(self._app_call("c1", updated_at=5))
+        self.assertTrue(wait_idle(bridge))
+        self.assertEqual([c[1].split("?")[1] for c in http.matching("PUT", "/data/poll")], ["if_updated=5", "if_updated=9"])
+        self.assertEqual(results(http), [("c1", {"result": "b"})])
+
+    def test_failed_ask_answers_an_error_not_null(self):
+        llm = FakeLLM([{"result": "x", "public_data": '{"v":[1,0],"r":2}'}])
+        http = FakeHTTP({("POST", "/data"): [(500, {"error": "update_failed"})], ("POST", "/result"): [(200, {})]})
+        bridge = make_bridge(llm, http)
+        bridge._dispatch(query())
+        self.assertTrue(wait_idle(bridge))
+        self.assertEqual(results(http), [("c1", {"error": "write_failed_500", "detail": "the bot could not answer this request"})])
+
+    def test_chain_never_wedges(self):
+        llm = FakeLLM([{"result": "ok"}])
+        http = FakeHTTP({("POST", "/result"): [(200, {})]})
+        bridge = make_bridge(llm, http)
+        calls = {"n": 0}
+
+        def boom(call):
+            calls["n"] += 1
+            raise RuntimeError("unexpected")
+
+        bridge._run_widget_ask = boom
+        for i in range(3):
+            bridge._dispatch(query(call_id=f"w{i}"))
+        self.assertTrue(wait_idle(bridge))
+        self.assertEqual(calls["n"], 3)  # the chain went on after each failure
+        self.assertEqual(bridge.widget_queues, {})
+        # And the next tap on the same widget still runs.
+        bridge._run_widget_ask = lambda call: calls.__setitem__("n", calls["n"] + 1)
+        bridge._dispatch(query(call_id="after"))
+        self.assertTrue(wait_idle(bridge))
+        self.assertEqual(calls["n"], 4)
+
+    def test_abandoned_model_threads_are_capped(self):
+        gate = threading.Event()
+        already = agent_bridge._bounded_live  # an earlier test's abandoned call may still be running
+        try:
+            outcomes = [agent_bridge._bounded(lambda: gate.wait(5), 0.01) for _ in range(agent_bridge.BOUNDED_MAX_LIVE + 2)]
+            timeouts = [o for o in outcomes if isinstance(o[1], TimeoutError)]
+            refused = [o for o in outcomes if isinstance(o[1], RuntimeError) and not isinstance(o[1], TimeoutError)]
+            self.assertEqual(len(timeouts), agent_bridge.BOUNDED_MAX_LIVE - already)
+            self.assertEqual(len(refused), 2 + already)
+        finally:
+            gate.set()
+        end = time.monotonic() + 3
+        while agent_bridge._bounded_live > already and time.monotonic() < end:
+            time.sleep(0.02)
+        self.assertLessEqual(agent_bridge._bounded_live, already)  # the released calls counted off
 
 
 class ChatTests(unittest.TestCase):

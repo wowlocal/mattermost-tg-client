@@ -39,6 +39,8 @@ type fakeAPI struct {
 	lastUpdateAt int64
 	channelTypes map[string]model.ChannelType
 	infos        []string
+	// failUpdate: UpdatePost fails (a server error) while set.
+	failUpdate bool
 }
 
 type kvEntry struct {
@@ -132,6 +134,9 @@ func (a *fakeAPI) UpdatePost(post *model.Post) (*model.Post, *model.AppError) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.updates = append(a.updates, post.Clone())
+	if a.failUpdate {
+		return nil, model.NewAppError("UpdatePost", "store_error", nil, "", 500)
+	}
 	old, ok := a.postByID[post.Id]
 	if !ok {
 		return nil, model.NewAppError("UpdatePost", "not_found", nil, "", 404)
@@ -151,6 +156,14 @@ func (a *fakeAPI) LogInfo(msg string, kv ...any) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.infos = append(a.infos, strings.TrimSpace(fmt.Sprintln(append([]any{msg}, kv...)...)))
+}
+func (a *fakeAPI) GetUserByUsername(name string) (*model.User, *model.AppError) {
+	for _, id := range []string{botID, personID, otherID} {
+		if "u"+id[:3] == name {
+			return a.GetUser(id)
+		}
+	}
+	return nil, model.NewAppError("GetUserByUsername", "not_found", nil, "", 404)
 }
 func (a *fakeAPI) GetUser(id string) (*model.User, *model.AppError) {
 	return &model.User{Id: id, Username: "u" + id[:3], IsBot: id == botID}, nil

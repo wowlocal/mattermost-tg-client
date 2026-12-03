@@ -25,9 +25,12 @@ public enum RelayTGWidgets {
         RelayTGWidgets.observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
             MessageWidgetApplicationState.shared.isActive = false
             RelayTGWidgetStorage.shared.flushAll()
+            // Left cleanly: nothing booting crashed the app (a force-quit from the switcher comes after this).
+            RelayTGWidgetSentinel.shared.noteCleanExit()
         })
         RelayTGWidgets.observers.append(center.addObserver(forName: UIApplication.willTerminateNotification, object: nil, queue: .main) { _ in
             RelayTGWidgetStorage.shared.flushAll()
+            RelayTGWidgetSentinel.shared.noteCleanExit()
         })
     }
 
@@ -41,6 +44,9 @@ public enum RelayTGWidgets {
             RelayTGWidgets.debugNotes.removeFirst(RelayTGWidgets.debugNotes.count - 30)
         }
     }
+
+    /// What a widget the sentinel turned off shows instead (§3.6), with a tap to try it again.
+    public static var disabledAfterCrashLabel = "This widget was turned off after it crashed Relay. Tap to try again."
 
     /// The badge a stopped widget keeps over its last frame (sdk-v1 §5.7).
     public static var stoppedLabel = "Widget stopped"

@@ -173,6 +173,7 @@ func (p *Plugin) createCommand(cmd *newCommand, actor string) (*commandRecord, e
 		"deadline":         rec.Deadline,
 		"ack_by":           rec.AckBy,
 		"contract_version": contractVersion,
+		"features":         pluginFeatures,
 	}
 	if cmd.evalSites != nil {
 		event["eval_allowed_sites"] = cmd.evalSites
@@ -180,6 +181,11 @@ func (p *Plugin) createCommand(cmd *newCommand, actor string) (*commandRecord, e
 	p.API.PublishWebSocketEvent("command", event, &model.WebsocketBroadcast{UserId: rec.User})
 	return rec, nil
 }
+
+// pluginFeatures are what this plugin supports beyond contract v2's base, sent in every command event so a device
+// shows a choice only where the plugin can carry it: handover_declined, the hand-over end state for "I can't"
+// (plugin 0.8.2, docs/relay-agent-offscreen.md).
+var pluginFeatures = []string{"handover_declined"}
 
 // settle ends a record whose time is up (no ack in the ack window, no result by the deadline) or whose result was
 // written but not yet recorded, and tells the person's other clients. It returns the record as it is now.

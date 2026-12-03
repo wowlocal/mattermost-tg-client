@@ -14,6 +14,7 @@ swift_library(
     deps = [
         "//submodules/TelegramUI/Components/MessageWidget/MessageWidget",
         "//submodules/TelegramUI/Components/MessageWidget/WidgetCoreValues",
+        "//submodules/MattermostSyncCore:MattermostSyncCore",
     ],
     visibility = [
         "//visibility:public",

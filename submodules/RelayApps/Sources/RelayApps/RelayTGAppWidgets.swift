@@ -17,6 +17,36 @@ enum RelayTGAppWidgets {
         RelayNativeWidgets.make = { request in
             return RelayTGAppWidgetView(request: request)
         }
+        // Gated like the chat's bubbles (§3.6): the server's widget switch and widget bots for the app's account, and
+        // the sentinel. A gated widget keeps its web entry.
+        RelayNativeWidgets.gate = { account, app, bot, widget in
+            return RelayTGWidgetServerConfig.shared.renders(account: account.rawValue, bot: bot) && !RelayTGWidgetSentinel.shared.isDisabled(key: RelayTGAppWidgets.sentinelKey(account: account.rawValue, app: app, widget: widget))
+        }
+        // The widget's menu "Render with Telegram" is the person's "Try again" for a widget the sentinel turned off.
+        RelayNativeWidgets.personChoseNative = { account, app, widget in
+            let key = RelayTGAppWidgets.sentinelKey(account: account.rawValue, app: app, widget: widget)
+            if RelayTGWidgetSentinel.shared.isDisabled(key: key) {
+                RelayTGWidgetSentinel.shared.enable(key: key)
+            }
+        }
+        let regate: (Notification) -> Void = { _ in
+            MainActor.assumeIsolated {
+                for manager in RelayAppsManager.all {
+                    manager.nativeGateDidChange()
+                }
+            }
+        }
+        RelayTGAppWidgets.observers = [
+            NotificationCenter.default.addObserver(forName: MessageWidgetAvailability.didChangeNotification, object: nil, queue: .main, using: regate),
+            NotificationCenter.default.addObserver(forName: RelayTGWidgetSentinel.didChangeNotification, object: nil, queue: .main, using: regate),
+        ]
+    }
+
+    @MainActor private static var observers: [NSObjectProtocol] = []
+
+    /// An app widget's key in the boot sentinel.
+    static func sentinelKey(account: String, app: String, widget: String) -> String {
+        return "app:\(account):\(app):\(widget)"
     }
 
     /// The tab's colours as a widget's palette (sdk-v1 §5.1): the widget sits on the glass, so its `bg_color` is the
@@ -45,7 +75,7 @@ final class RelayTGAppWidgetView: UIView, RelayNativeWidgetView, RelayTGWidgetHo
         let state = MessageWidgetState(chatData: nil, publicData: request.publicData.map { Data($0.utf8) })
         // A bot's app widget: requests on a tap when the widget declares a handler (`queries`); no chat, no viewer.
         let context = MessageWidgetContext(isCopy: false, canQuery: request.canQuery, backgroundQuery: false, chatType: nil, viewer: nil)
-        guard let tile = RelayTGWidgetTile(source: request.source, palette: RelayTGAppWidgets.palette(request.theme), state: state, context: context, target: .app(appId: request.app, widget: request.widget), host: nil, storageKey: .app(account: request.account, app: request.app, widget: request.widget)) else {
+        guard let tile = RelayTGWidgetTile(source: request.source, palette: RelayTGAppWidgets.palette(request.theme), state: state, context: context, target: .app(appId: request.app, widget: request.widget), host: nil, storageKey: .app(account: request.account, app: request.app, widget: request.widget), sentinelKey: RelayTGAppWidgets.sentinelKey(account: request.account, app: request.app, widget: request.widget)) else {
             return nil
         }
         self.tile = tile
@@ -134,9 +164,11 @@ final class RelayTGAppWidgetView: UIView, RelayNativeWidgetView, RelayTGWidgetHo
     }
 
     func relayTGWidgetConfirmOpen(url: String, displayUpdated: @escaping (AnyObject?) -> Void) {
-        // The tab's own alert with the whole address (sdk-v1 §5.2); one widget dialog at a time is the runtime's.
-        self.request.openLink(url)
-        displayUpdated(nil)
+        // The tab's own alert with the whole address (sdk-v1 §5.2). One widget dialog at a time: the runtime holds
+        // this token weakly while the alert keeps it, so it blocks other links exactly while the alert is up.
+        let token = NSObject()
+        displayUpdated(token)
+        self.request.openLink(url, token)
     }
 
     func relayTGWidgetDidCopy(text: String) {

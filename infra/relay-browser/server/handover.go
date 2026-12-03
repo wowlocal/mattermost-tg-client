@@ -6,9 +6,9 @@ package main
 // over during which the device refused one of the bot's commands with person_in_control (kind take_over). Its
 // record (ho:<id>) is created from the device's result, before the bot can read that result, and lives a day:
 //
-//	active ──▶ done | stopped | browser_closed | app_lost
+//	active ──▶ done | declined | stopped | browser_closed | app_lost
 //
-// The device ends it (Done, Give back, Stop, a closed browser, or its next launch); the plugin then posts a note as
+// The device ends it (Done, Give back, I can't, Stop, a closed browser, or its next launch); the plugin then posts a note as
 // the bot ("Carol gave the page back") and wakes the bot's watcher (GET /v2/handovers/{id}?wait=), which tells the
 // agent to carry on. A Take over during which no command was refused has no record, so its Give back says nothing.
 
@@ -32,6 +32,9 @@ const (
 
 var handOverEnds = map[string]string{
 	"done":           "%s gave the page back",
+	// "I can't" on the request card (docs/relay-agent-offscreen.md, plugin 0.8.2): the person could not do what the
+	// bot asked. Devices show it only when the command event's features say this plugin knows it.
+	"declined":       "%s couldn't do it and gave the page back",
 	"stopped":        "%s stopped the agent",
 	"browser_closed": "%s closed the browser",
 	"app_lost":       "%s's Relay app closed before they gave the page back",
@@ -142,7 +145,7 @@ func (p *Plugin) handleEndHandOver(w http.ResponseWriter, r *http.Request, actor
 		return
 	}
 	if _, known := handOverEnds[in.State]; !known {
-		fail(w, http.StatusBadRequest, "bad_request", "state is one of done, stopped, browser_closed, app_lost")
+		fail(w, http.StatusBadRequest, "bad_request", "state is one of done, declined, stopped, browser_closed, app_lost")
 		return
 	}
 	now := p.clock().UnixMilli()

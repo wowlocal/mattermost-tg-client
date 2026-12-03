@@ -34,11 +34,15 @@ extension TelegramRootController {
         RelayTGWidgets.bootstrap()
         switch command["do"] as? String ?? "state" {
         case "state":
+            let account = self.chatListController.map { "\($0.context.account.id.int64)" } ?? ""
             completion(true, nil, [
                 "widgets": ChatMessageWidgetBubbleContentNode.debugState(),
                 "engine": "\(MessageWidgetEngine.appEngine)",
-                "kill_switch": MessageWidgetKillSwitch.isEngaged,
+                // The server's switch for this account (kept per account and on disk, §3.6).
+                "kill_switch": !RelayTGWidgetServerConfig.shared.isEnabled(account: account),
+                "widget_bots": RelayTGWidgetServerConfig.shared.settings(account: account).bots ?? NSNull(),
                 "sentinel_disabled": RelayTGWidgetSentinel.shared.disabledKeys,
+                "sentinel_strikes": RelayTGWidgetSentinel.shared.strikes,
                 "notes": RelayTGWidgets.debugNotes,
             ])
         case "sentinel-clear":

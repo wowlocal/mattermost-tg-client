@@ -16,6 +16,7 @@ import ChatMessageItemCommon
 import MessageWidget
 import WidgetCoreValues
 import RelayTGWidgetKit
+import PresentationDataUtils
 
 /// A Telegram-format widget in a bot's Mattermost post (docs/relay-telegram-widgets.md, §3.3), run by Telegram's
 /// native widget runtime (`MessageWidgetRegistry`, one per node) and drawn inside the bubble above its caption (the
@@ -33,6 +34,11 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
     private var storageKey: RelayTGWidgetStorage.Key?
     private var laidOutUpdateAt: Int64 = 0
     private var availabilityObserver: NSObjectProtocol?
+    private var sentinelObserver: NSObjectProtocol?
+    /// Shown instead of a widget the sentinel turned off on this device (§3.6); a tap tries it again.
+    private let crashLabel: UILabel
+    private var crashKey: String?
+    private static let crashPlaceholderHeight: CGFloat = 64.0
 
     override public var visibility: ListViewItemNodeVisibility {
         didSet {
@@ -51,6 +57,11 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
         self.registry = MessageWidgetRegistry()
         self.clipView = UIView()
         self.clipView.clipsToBounds = true
+        self.crashLabel = UILabel()
+        self.crashLabel.numberOfLines = 0
+        self.crashLabel.textAlignment = .center
+        self.crashLabel.font = UIFont.systemFont(ofSize: 14.0)
+        self.crashLabel.isHidden = true
 
         super.init(lottieSettings: lottieSettings)
 
@@ -70,6 +81,12 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
             }
             item.controllerInteraction.requestMessageUpdate(item.message.id, false, nil)
         })
+        self.sentinelObserver = NotificationCenter.default.addObserver(forName: RelayTGWidgetSentinel.didChangeNotification, object: nil, queue: .main, using: { [weak self] _ in
+            guard let self, let item = self.item else {
+                return
+            }
+            item.controllerInteraction.requestMessageUpdate(item.message.id, false, nil)
+        })
     }
 
     required public init?(coder aDecoder: NSCoder) {
@@ -79,6 +96,9 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
     deinit {
         if let availabilityObserver = self.availabilityObserver {
             NotificationCenter.default.removeObserver(availabilityObserver)
+        }
+        if let sentinelObserver = self.sentinelObserver {
+            NotificationCenter.default.removeObserver(sentinelObserver)
         }
         // A widget's runtime is main-thread only; a node released off main hands the teardown to main.
         let registry = self.registry
@@ -101,6 +121,7 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
     override public func didLoad() {
         super.didLoad()
         self.view.insertSubview(self.clipView, at: 0)
+        self.view.addSubview(self.crashLabel)
     }
 
     /// The widget's flags as Telegram's server would compute them (§3.2): only a bot's own post asks, never in the
@@ -154,7 +175,11 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
             let widget = item.message.relayWidget
             let anchors = MessageWidgetAnchors(width: widget?.width ?? 0, height: widget?.height ?? 0)
             let source = widget?.html ?? ""
-            let renderable = widget != nil && !MessageWidgetKillSwitch.isEngaged && !RelayTGWidgetSentinel.shared.isDisabled(postId: widget?.postId ?? "") && !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            // The server's switch and widget bots, for this message's account (kept per account, §3.6); then the
+            // sentinel: a widget that crashed Relay twice shows "Try again" instead.
+            let allowedByServer = widget.map { RelayTGWidgetServerConfig.shared.renders(account: "\(item.context.account.id.int64)", bot: $0.authorId) } ?? false
+            let crashed = allowedByServer && widget.map { RelayTGWidgetSentinel.shared.isDisabled(postId: $0.postId) } ?? false
+            let renderable = widget != nil && allowedByServer && !crashed && !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             let heightKey = AnyHashable(item.message.stableId)
             let incoming = item.message.effectivelyIncoming(item.context.account.peerId)
             let contentProperties = ChatMessageBubbleContentProperties(hidesSimpleAuthorHeader: false, headerSpacing: 5.0, hidesBackground: .never, forceFullCorners: false, forceAlignment: .none)
@@ -219,9 +244,10 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
                 let showsWidget = renderable && !failedToStart
                 let widgetHeight: CGFloat = showsWidget ? MessageWidgetBubbleSize.height(anchors: anchors, reported: reported, cached: cached) : 0.0
                 let contentWidth = widgetWidth + insets.left + insets.right
+                let crashHeight: CGFloat = crashed ? ChatMessageWidgetBubbleContentNode.crashPlaceholderHeight : 0.0
 
                 return (contentWidth, { boundingWidth in
-                    let layoutSize = CGSize(width: boundingWidth, height: showsWidget ? widgetHeight + insets.top + insets.bottom : 0.0)
+                    let layoutSize = CGSize(width: boundingWidth, height: showsWidget ? widgetHeight + insets.top + insets.bottom : (crashed ? crashHeight + insets.top + insets.bottom : 0.0))
                     let widgetFrame = CGRect(x: floor((boundingWidth - widgetWidth) / 2.0), y: insets.top, width: widgetWidth, height: widgetHeight)
                     // The photo's corners: the bubble's radius less the inset where the bubble's edge is, merged where the
                     // caption (or a neighbour) joins it.
@@ -258,6 +284,13 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
                         }
                         self.clipView.layer.maskedCorners = corners
                         self.clipView.isHidden = !showsWidget
+                        self.crashKey = crashed ? widget.map { "post:" + $0.postId } : nil
+                        self.crashLabel.isHidden = !crashed
+                        if crashed {
+                            self.crashLabel.text = RelayTGWidgets.disabledAfterCrashLabel
+                            self.crashLabel.textColor = incoming ? item.presentationData.theme.theme.chat.message.incoming.secondaryTextColor : item.presentationData.theme.theme.chat.message.outgoing.secondaryTextColor
+                            self.crashLabel.frame = CGRect(x: widgetFrame.minX + 8.0, y: insets.top, width: max(1.0, widgetWidth - 16.0), height: crashHeight)
+                        }
 
                         guard isMainThreadPass else {
                             return
@@ -283,6 +316,12 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
     }
 
     override public func tapActionAtPoint(_ point: CGPoint, gesture: TapLongTapOrDoubleTapGesture, isEstimating: Bool) -> ChatMessageBubbleContentTapAction {
+        if !self.crashLabel.isHidden, let key = self.crashKey, self.crashLabel.frame.insetBy(dx: -8.0, dy: 0.0).contains(point) {
+            // "Try again": the person's own choice to boot a widget that crashed Relay before.
+            return ChatMessageBubbleContentTapAction(content: .custom({
+                RelayTGWidgetSentinel.shared.enable(key: key)
+            }))
+        }
         // A live widget takes its own touches (widget-sandbox v0.1.2): every tap over it is the widget's, so the bubble's
         // recognizer fails there; a hold is the widget's only where its touch-action claims it, otherwise the menu.
         if !self.clipView.isHidden, self.clipView.frame.contains(point), self.registry.isLive(path: ChatMessageWidgetBubbleContentNode.path) {
@@ -339,10 +378,22 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
             displayUpdated(nil)
             return
         }
-        // A widget's URL is never shown before, and opening it reveals the person's address to that host: always the
-        // "Open link?" confirmation with the whole address (sdk-v1 §5.2), never the message's trusted-author shortcut.
-        item.controllerInteraction.openUrl(ChatControllerInteraction.OpenUrl(url: url, concealed: true))
-        displayUpdated(nil)
+        // A widget's URL is never shown before, and opening it reveals the person's address to that host: always a
+        // confirmation with the whole address (sdk-v1 §5.2), never the message's trusted-author shortcut. The dialog is
+        // reported while it is up (MessageWidgetLinkDialog: one at a time, held weakly, so a dismissed one stops
+        // blocking), and nil when either button closes it.
+        let presentationData = item.context.sharedContext.currentPresentationData.with { $0 }
+        let controller = textAlertController(context: item.context, title: "Open this link?", text: url, actions: [
+            TextAlertAction(type: .genericAction, title: presentationData.strings.Common_Cancel, action: {
+                displayUpdated(nil)
+            }),
+            TextAlertAction(type: .defaultAction, title: presentationData.strings.Conversation_LinkDialogOpen, action: { [weak self] in
+                displayUpdated(nil)
+                self?.item?.controllerInteraction.openUrl(ChatControllerInteraction.OpenUrl(url: url, concealed: false))
+            }),
+        ])
+        displayUpdated(controller)
+        item.controllerInteraction.presentController(controller, nil)
     }
 
     public func relayTGWidgetDidCopy(text: String) {

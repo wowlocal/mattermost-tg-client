@@ -28,6 +28,7 @@ swift_library(
         "//submodules/TelegramUI/Components/MessageWidget/MessageWidget",
         "//submodules/TelegramUI/Components/MessageWidget/WidgetCoreValues",
         "//submodules/RelayTGWidgets:RelayTGWidgetKit",
+        "//submodules/PresentationDataUtils",
     ],
     visibility = [
         "//visibility:public",

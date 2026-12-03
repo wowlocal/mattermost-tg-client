@@ -8,15 +8,29 @@ import WidgetCoreValues
 public enum RelayTGWidgetProbe {
     /// Boots `source` at `width` with `state`, lets it run `settle` seconds, and answers its height, whether it started,
     /// its stop reason, its last error and the runtime's diagnostics (refused CSS, blocked calls, limits).
+    /// `sentinelKey` (the widget's, e.g. `post:<id>`): a widget the sentinel turned off is not booted, and this boot is
+    /// recorded like a bubble's, so a widget that crashes Relay in a probe is turned off too.
     @MainActor
-    public static func run(source: String, state: MessageWidgetState = .empty, context: MessageWidgetContext = MessageWidgetContext(), palette: RelayTGWidgetPalette? = nil, width: CGFloat = 360.0, settle: TimeInterval = 0.4) async -> [String: Any] {
+    public static func run(source: String, state: MessageWidgetState = .empty, context: MessageWidgetContext = MessageWidgetContext(), palette: RelayTGWidgetPalette? = nil, width: CGFloat = 360.0, settle: TimeInterval = 0.4, sentinelKey: String? = nil) async -> [String: Any] {
         RelayTGWidgets.bootstrap()
+        if let sentinelKey, RelayTGWidgetSentinel.shared.isDisabled(key: sentinelKey) {
+            return ["running": false, "disabled": true, "error": "turned off on this device after it crashed Relay"]
+        }
         let started = CACurrentMediaTime()
         let theme = palette?.theme ?? MessageWidgetTheme.light
+        if let sentinelKey {
+            RelayTGWidgetSentinel.shared.willBoot(key: sentinelKey)
+        }
         guard let instance = MessageWidgetInstance(source: source, theme: theme, stoppedLabel: RelayTGWidgets.stoppedLabel, maxMessageLength: RelayTGWidgets.maxMessageLength, locale: RelayTGWidgets.locale, context: context, state: state) else {
+            if let sentinelKey {
+                RelayTGWidgetSentinel.shared.didReport(key: sentinelKey)
+            }
             return ["running": false, "error": "the runtime made no widget"]
         }
         _ = instance.layoutPainted(width: width, timeout: 1.0)
+        if let sentinelKey {
+            RelayTGWidgetSentinel.shared.didReport(key: sentinelKey)
+        }
         try? await Task.sleep(nanoseconds: UInt64(max(0.05, settle) * 1_000_000_000))
         _ = instance.layout(width: width)
         var report: [String: Any] = [

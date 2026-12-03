@@ -619,7 +619,8 @@ POST   /v1/apps/{id}/versions {files: {path: base64}, base_version?, message?}  
 GET    /v1/apps/{id}/versions/{ver|head}                       {id, app, created_at, message, from, files}
 POST   /v1/apps/{id}/rollback {version}                        a new head with that version's files
 GET    /v1/apps/{id}/data                                      {etag, updated_at, items: {key: {value, updated_at}}}
-PUT    /v1/apps/{id}/data/{key}   (body: the JSON value);  DELETE /v1/apps/{id}/data/{key}
+PUT    /v1/apps/{id}/data/{key}   (body: the JSON value; ?if_updated=<the key's updated_at, 0: absent> is a
+                                   compare-and-set: 409 stale with the current value);  DELETE /v1/apps/{id}/data/{key}
 plugin → WS custom_org.relaychat.browser_app_changed {app, kind: version|meta|data|deleted, head, data_etag}
 ```
 

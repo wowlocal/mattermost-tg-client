@@ -430,6 +430,34 @@ func TestV2HandOver(t *testing.T) {
 	}
 }
 
+// "I can't" (plugin 0.8.2): a hand-over ended declined wakes the bot's watcher with that state and posts its own
+// note; the command event says the plugin knows it.
+func TestV2HandOverDeclined(t *testing.T) {
+	api := onlineAPI()
+	p := newV2(api)
+	p.maxWait = 5 * time.Second
+	id := "bbbbbbbb-aaaa-4bbb-8ccc-0000000000de"
+	decode(do(p, botID, "POST", "/v2/commands?wait=0", v2command(id, personID, "hand_over", 5000)))
+	features, _ := api.payloads[len(api.payloads)-1]["features"].([]string)
+	if len(features) != 1 || features[0] != "handover_declined" {
+		t.Fatalf("command event features %v", api.payloads[len(api.payloads)-1]["features"])
+	}
+	ack(p, id, deviceA)
+	result(p, id, deviceA, `{"ok":true,"outcome":"handed over","handover_id":"`+id+`","handover_kind":"hand_over"}`)
+	if v := decode(do(p, personID, "POST", "/v2/handovers/"+id+"/end", `{"state":"declined"}`)); v.code != 200 || v.str("state") != "declined" {
+		t.Fatalf("end: %d %s", v.code, v.raw)
+	}
+	if h := decode(do(p, botID, "GET", "/v2/handovers/"+id, "")); h.code != 200 || h.str("state") != "declined" {
+		t.Fatalf("read: %d %s", h.code, h.raw)
+	}
+	if posts := api.postMessages(); len(posts) != 1 || posts[0] != "uppp couldn't do it and gave the page back" {
+		t.Fatalf("posts %q", posts)
+	}
+	if v := decode(do(p, personID, "POST", "/v2/handovers/"+id+"/end", `{"state":"maybe"}`)); v.code != 400 {
+		t.Fatalf("unknown state accepted: %d", v.code)
+	}
+}
+
 // A command refused while the person has the page names the time they have it; Give back ends it (a record, a
 // note); a Take over without refusals has no record, and its end without bot and channel says nothing.
 func TestV2TakeOverRefusal(t *testing.T) {

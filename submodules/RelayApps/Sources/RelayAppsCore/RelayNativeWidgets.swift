@@ -46,7 +46,9 @@ public struct RelayNativeWidgetRequest {
     /// error, exactly once, on the main actor, unless the returned closure cancelled it first (the widget went).
     public var send: (_ data: String, _ completion: @escaping @MainActor (_ result: Result<String?, RelayNativeWidgetError>) -> Void) -> () -> Void
     /// A link the runtime checked after a tap: the host's confirmation with the whole URL, then the system opens it.
-    public var openLink: (_ url: String) -> Void
+    /// `keepAlive` is held while the confirmation is up and released with it (the runtime's one-dialog-at-a-time
+    /// rule holds the dialog weakly).
+    public var openLink: (_ url: String, _ keepAlive: AnyObject) -> Void
 }
 
 public enum RelayNativeWidgets {
@@ -87,6 +89,24 @@ public enum RelayNativeWidgets {
             return choice == "telegram"
         }
         return spec.renderer == "telegram"
+    }
+
+    /// The host's gate for one account's app widget (Relay: the server's widget switch and widget bots for that
+    /// account, and the boot sentinel): false keeps the widget on its web entry. Nil: no gate.
+    @MainActor public static var gate: ((_ account: RelayAppsAccountKey, _ app: String, _ bot: String, _ widget: String) -> Bool)?
+
+    /// Called when the person picks "Render with Telegram" (Relay: a widget the sentinel turned off is tried again).
+    @MainActor public static var personChoseNative: ((_ account: RelayAppsAccountKey, _ app: String, _ widget: String) -> Void)?
+
+    /// `usesNative` for an account's widget, through the host's gate (`gate`).
+    @MainActor public static func usesNative(account: RelayAppsAccountKey, app: String, bot: String, spec: RelayWidgetSpec) -> Bool {
+        guard RelayNativeWidgets.usesNative(app: app, spec: spec) else {
+            return false
+        }
+        if app.hasPrefix("relay-bench-") {
+            return true
+        }
+        return RelayNativeWidgets.gate?(account, app, bot, spec.id) ?? true
     }
 
     /// Whether the person can switch the widget's renderer (it has both entries and a renderer is installed).
@@ -229,8 +249,8 @@ public final class RelayNativeWidgetHost {
                     task.cancel()
                 }
             },
-            openLink: { [weak self] url in
-                self?.confirmOpen(url)
+            openLink: { [weak self] url, keepAlive in
+                self?.confirmOpen(url, keepAlive: keepAlive)
             }
         )
         guard let view = make(request) else {
@@ -242,12 +262,14 @@ public final class RelayNativeWidgetHost {
         return (view, snapshot.version, tgEntry)
     }
 
-    private func confirmOpen(_ url: String) {
+    private func confirmOpen(_ url: String, keepAlive: AnyObject) {
         guard let target = URL(string: url), let host = self.uiHost else {
             return
         }
-        // The whole address, always (sdk-v1 §5.2): opening it tells that host the person's address.
+        // The whole address, always (sdk-v1 §5.2): opening it tells that host the person's address. The alert keeps
+        // this closure, and with it `keepAlive`, until it goes (either button).
         host.relayAppsConfirm(title: "Open link?", message: url, action: "Open") {
+            withExtendedLifetime(keepAlive) {}
             UIApplication.shared.open(target)
         }
     }

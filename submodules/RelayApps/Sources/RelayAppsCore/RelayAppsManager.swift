@@ -557,6 +557,9 @@ public final class RelayAppsManager {
     /// both renderers go, and the tab makes its cells again.
     public func setWidgetRenderer(app: String, widget: String, renderer: String?) {
         RelayNativeWidgets.setChoice(renderer, app: app, widget: widget)
+        if renderer == "telegram" {
+            RelayNativeWidgets.personChoseNative?(self.account, app, widget)
+        }
         self.rendererDidChange(apps: [(app, widget)])
     }
 
@@ -570,6 +573,30 @@ public final class RelayAppsManager {
             }
         }
         self.rendererDidChange(apps: switched)
+    }
+
+    /// Whether this account's widget runs natively now (`RelayNativeWidgets.usesNative`, through the host's gate).
+    public func usesNativeWidget(app: String, spec: RelayWidgetSpec) -> Bool {
+        return RelayNativeWidgets.usesNative(account: self.account, app: app, bot: self.app(app)?.botUserId ?? "", spec: spec)
+    }
+
+    /// The host's gate may answer differently now (the server's widget settings, the sentinel): every widget with a
+    /// `tg_entry` is made again on the renderer it gets.
+    public func nativeGateDidChange() {
+        var switched: [(String, String)] = []
+        for (app, manifest) in self.layout.manifests {
+            for spec in manifest.widgets where spec.tgEntry != nil {
+                switched.append((app, spec.id))
+            }
+        }
+        if !switched.isEmpty {
+            self.rendererDidChange(apps: switched)
+        }
+    }
+
+    /// Every account's manager made so far.
+    public static var all: [RelayAppsManager] {
+        return Array(self.managers.values)
     }
 
     private func rendererDidChange(apps: [(String, String)]) {
@@ -636,7 +663,7 @@ public final class RelayAppsManager {
                 "parser": manifest.parser ?? 1,
                 "widgets": manifest.widgets.map { "\($0.id):\($0.sizes.map(\.rawValue).joined()):\($0.interactive ? "interactive" : "plain")" },
                 "renderers": manifest.widgets.filter { $0.tgEntry != nil }.map { spec -> [String: Any] in
-                    return ["id": spec.id, "tgEntry": spec.tgEntry ?? "", "manifest": spec.renderer ?? "web", "choice": RelayNativeWidgets.choice(app: app, widget: spec.id) ?? "", "native": RelayNativeWidgets.usesNative(app: app, spec: spec), "data": spec.dataKey ?? "", "queries": spec.hasQueries ?? false]
+                    return ["id": spec.id, "tgEntry": spec.tgEntry ?? "", "manifest": spec.renderer ?? "web", "choice": RelayNativeWidgets.choice(app: app, widget: spec.id) ?? "", "native": self.usesNativeWidget(app: app, spec: spec), "data": spec.dataKey ?? "", "queries": spec.hasQueries ?? false]
                 }
             ] as [String: Any]
         }

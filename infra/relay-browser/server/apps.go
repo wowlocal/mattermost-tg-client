@@ -809,7 +809,26 @@ func (p *Plugin) handlePutData(w http.ResponseWriter, r *http.Request, rec *appR
 		}
 		value = body
 	}
-	d, err := p.storeAppData(rec.ID, key, value, remove)
+	// ?if_updated=<the key's updated_at> (0: absent): a compare-and-set, 409 stale with the current item otherwise.
+	var ifUpdated *int64
+	if raw := r.URL.Query().Get("if_updated"); raw != "" {
+		n, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || n < 0 {
+			fail(w, http.StatusBadRequest, "bad_request", "if_updated is the key's updated_at (0: absent)")
+			return
+		}
+		ifUpdated = &n
+	}
+	d, err := p.storeAppDataIf(rec.ID, key, value, remove, ifUpdated)
+	if stale, ok := err.(*staleDataError); ok {
+		body := map[string]any{"ok": false, "error": "stale", "key": key, "updated_at": stale.item.Updated,
+			"detail": "the key changed since if_updated; read it again"}
+		if stale.has {
+			body["value"] = stale.item.Value
+		}
+		writeJSON(w, http.StatusConflict, body)
+		return
+	}
 	if err != nil {
 		writeAppError(w, err)
 		return
@@ -822,9 +841,24 @@ func (p *Plugin) handlePutData(w http.ResponseWriter, r *http.Request, rec *appR
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "app": rec.ID, "key": key, "etag": d.Etag, "updated_at": d.Updated, "keys": keys})
 }
 
+// staleDataError: a conditional data write (if_updated) found the key changed since: its current item.
+type staleDataError struct {
+	item appDataItem
+	has  bool
+}
+
+func (e *staleDataError) Error() string { return "stale" }
+
 // storeAppData writes one key of an app's data (or removes it), moves the app's data etag and tells the person's
 // devices (app_changed, kind data). Used by PUT /v1/apps/{id}/data/{key} and by an app call's `into`.
 func (p *Plugin) storeAppData(appID, key string, value []byte, remove bool) (*appData, error) {
+	return p.storeAppDataIf(appID, key, value, remove, nil)
+}
+
+// storeAppDataIf is storeAppData with a precondition: with ifUpdated, the key's updated_at must still be that value
+// (0: the key is absent), else *staleDataError with the current item. A key's updated_at strictly increases, so two
+// writes in one millisecond still differ.
+func (p *Plugin) storeAppDataIf(appID, key string, value []byte, remove bool, ifUpdated *int64) (*appData, error) {
 	var d *appData
 	for attempt := 0; ; attempt++ {
 		if attempt == 20 {
@@ -834,7 +868,14 @@ func (p *Plugin) storeAppData(appID, key string, value []byte, remove bool) (*ap
 		if err != nil {
 			return nil, err
 		}
+		old, had := cur.Items[key]
+		if ifUpdated != nil && old.Updated != *ifUpdated {
+			return nil, &staleDataError{item: old, has: had}
+		}
 		now := p.clock().UnixMilli()
+		if had && now <= old.Updated {
+			now = old.Updated + 1
+		}
 		if remove {
 			delete(cur.Items, key)
 		} else {

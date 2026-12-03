@@ -145,21 +145,42 @@ def _fenced_json(value, limit: int) -> str:
     return text if len(text) <= limit else text[:limit] + "…(cut)"
 
 
+BOUNDED_MAX_LIVE = 8
+_bounded_lock = threading.Lock()
+_bounded_live = 0
+
+
 def _bounded(fn, timeout: float):
     """Runs ``fn`` on a helper thread (in a copy of this context: the profile scope stays bound) and waits at most
     ``timeout`` seconds, so a slow model never holds a pool thread past a widget query's deadline. Returns (done,
     value or exception); a call still running is abandoned (its value is dropped)."""
+    global _bounded_live
     box: dict = {}
     context = contextvars.copy_context()
+    # Abandoned calls keep running until the model answers: at most BOUNDED_MAX_LIVE at once, so a hung model cannot
+    # pile up threads; past that the call fails at once.
+    with _bounded_lock:
+        if _bounded_live >= BOUNDED_MAX_LIVE:
+            return False, RuntimeError(f"{_bounded_live} model calls still running")
+        _bounded_live += 1
 
     def run():
+        global _bounded_live
         try:
             box["value"] = context.run(fn)
         except BaseException as e:  # noqa: BLE001 - handed back to the caller
             box["error"] = e
+        finally:
+            with _bounded_lock:
+                _bounded_live -= 1
 
     thread = threading.Thread(target=run, name="relay_browser-widget-ask", daemon=True)
-    thread.start()
+    try:
+        thread.start()
+    except BaseException:
+        with _bounded_lock:
+            _bounded_live -= 1
+        raise
     thread.join(max(0.0, timeout))
     if thread.is_alive():
         return False, TimeoutError(f"no answer within {timeout:.1f} s")
@@ -642,19 +663,33 @@ class Bridge:
                 self.busy -= len(dropped)
 
     def _run_widget_chain(self, key: tuple, call: dict | None) -> None:
-        while call is not None:
-            try:
-                self._run_widget_ask(call)
-            finally:
+        """Runs the widget's queued asks one after another. Whatever happens, the queue entry goes and every call it
+        held is counted off ``busy``: a wedged entry would queue the widget's taps forever."""
+        try:
+            while call is not None:
+                try:
+                    self._run_widget_ask(call)
+                except Exception as e:  # _run_widget_ask answers itself; never let one call end the chain
+                    logger.warning("relay_browser: widget chain: %s", e, exc_info=True)
+                finally:
+                    with self.lock:
+                        self.busy -= 1
+                call = None
+                with self.widget_lock:
+                    queue = self.widget_queues.get(key)
+                    if queue:
+                        call = queue.popleft()
+                    else:
+                        self.widget_queues.pop(key, None)
+        finally:
+            with self.widget_lock:
+                left = self.widget_queues.pop(key, None) or ()
+            if left:
+                with self.lock:
+                    self.busy -= len(left)
+            if call is not None:  # taken off the queue but never run
                 with self.lock:
                     self.busy -= 1
-            with self.widget_lock:
-                queue = self.widget_queues.get(key)
-                if queue:
-                    call = queue.popleft()
-                else:
-                    self.widget_queues.pop(key, None)
-                    call = None
 
     def _run_widget_ask(self, call: dict) -> None:
         started = time.monotonic()
@@ -665,7 +700,8 @@ class Bridge:
         except Exception as e:  # never leave a query without an answer
             logger.warning("relay_browser: widget query %s failed: %s", str(call.get("id", ""))[:12], e, exc_info=True)
         self.stats["done" if outcome == "answered" else "failed"] += 1
-        self._post_widget_result(call, result, call["_deadline"])
+        # A failed ask answers {error} (the widget gets FAILED), never a null result that reads as success.
+        self._post_widget_result(call, result, call["_deadline"], error=None if outcome == "answered" else outcome)
         logger.info("relay_browser: widget query %s on %s (ask): %s in %d ms", str(call.get("id", ""))[:12],
                     "/".join(_widget_key(call)[1:])[:40], outcome, int((time.monotonic() - started) * 1000))
         self._note_widget_ask(call, outcome, result, int((time.monotonic() - started) * 1000))
@@ -711,8 +747,15 @@ class Bridge:
         from .widgets import encode_state
         widget = call.get("widget") or {}
         state = {"public_data": widget.get("public_data"), "chat_data": widget.get("chat_data"),
-                 "update_at": widget.get("update_at"), "caption": widget.get("caption")}
+                 "update_at": widget.get("update_at"), "caption": widget.get("caption"),
+                 "updated_at": widget.get("updated_at")}
         is_post = bool(call.get("post_id"))
+        if not is_post:
+            # An app widget's state is the app's data key: read it now (an earlier tap may have changed it since this
+            # query was made) and write it back with if_updated, so two taps both count.
+            fresh = self._read_app_widget_state(call, deadline)
+            if fresh is not None:
+                state = fresh
         for attempt in (0, 1):
             budget = deadline - time.monotonic() - WIDGET_RESERVE_S
             if budget < WIDGET_MIN_LLM_S:
@@ -745,7 +788,8 @@ class Bridge:
                 return result, "answered"
             if written != "stale" or attempt == 1:
                 return None, written
-            fresh = self._read_widget_post(str(call["post_id"]), deadline)
+            fresh = (self._read_widget_post(str(call["post_id"]), deadline) if is_post
+                     else self._read_app_widget_state(call, deadline))
             if fresh is None:
                 return None, "reread_failed"
             state = fresh
@@ -807,12 +851,36 @@ class Bridge:
             value = json.loads(text) if text else None
         except ValueError:
             value = text
-        status, answer = self._request("PUT", f"{self.base}/plugins/org.relaychat.browser/v1/apps/{app_id}/data/{key}",
-                                       self.token, value, timeout_s=max(0.5, self._http_left(deadline)))
+        url = f"{self.base}/plugins/org.relaychat.browser/v1/apps/{app_id}/data/{key}"
+        if isinstance(state.get("updated_at"), int) and not isinstance(state.get("updated_at"), bool):
+            url += f"?if_updated={state['updated_at']}"  # compare-and-set (plugin 0.8.2)
+        status, answer = self._request("PUT", url, self.token, value, timeout_s=max(0.5, self._http_left(deadline)))
         if status == 200:
             return "ok"
+        if status == 409 and answer.get("error") == "stale":
+            return "stale"
         logger.info("relay_browser: app widget data write refused: %s %s", status, answer.get("error"))
         return f"write_failed_{status}"
+
+    def _read_app_widget_state(self, call: dict, deadline: float) -> dict | None:
+        """An app widget's state now: its data key's value (as compact JSON text) and the key's updated_at (0 when
+        absent), or None when it cannot be read."""
+        app_id = str(call.get("app_id") or call.get("app") or "")
+        key = self._app_data_key(call, deadline)
+        left = self._http_left(deadline)
+        if not app_id or not key or left <= 0.2:
+            return None
+        status, data = self._request("GET", f"{self.base}/plugins/org.relaychat.browser/v1/apps/{app_id}/data",
+                                     self.token, timeout_s=left)
+        if status != 200 or not isinstance(data.get("items"), dict):
+            return None
+        item = data["items"].get(key)
+        if not isinstance(item, dict):
+            return {"public_data": None, "updated_at": 0, "caption": (call.get("widget") or {}).get("caption")}
+        text = json.dumps(item.get("value"), ensure_ascii=False, separators=(",", ":"))
+        updated = item.get("updated_at") if isinstance(item.get("updated_at"), int) else None
+        return {"public_data": text if len(text.encode("utf-8")) <= 1024 else None, "updated_at": updated,
+                "caption": (call.get("widget") or {}).get("caption")}
 
     def _read_widget_post(self, post_id: str, deadline: float) -> dict | None:
         """The post's widget state now (``props.relay_widget``) and its ``update_at``."""
@@ -853,9 +921,10 @@ class Bridge:
             cache[(app_id, widget_id)] = key
         return key
 
-    def _post_widget_result(self, call: dict, result: str | None, deadline: float) -> None:
-        """``{result}`` (at most 1024 bytes of UTF-8, or null), within the query's deadline: past it the plugin has
-        already ended the query as timeout."""
+    def _post_widget_result(self, call: dict, result: str | None, deadline: float, error: str | None = None) -> None:
+        """``{result}`` (at most 1024 bytes of UTF-8, or null), or ``{error}`` when the ask failed, within the query's
+        deadline: past it the plugin has already ended the query as timeout."""
+        payload = {"error": _clean(error, 60), "detail": "the bot could not answer this request"} if error else {"result": result}
         url = f"{self.base}/plugins/org.relaychat.browser/v2/app-calls/{call['id']}/result?worker={self.worker_id}"
         for attempt in range(2):
             left = self._http_left(deadline)
@@ -864,7 +933,7 @@ class Bridge:
                 return
             if attempt and self.stop.is_set():
                 return
-            status, answer = self._request("POST", url, self.token, {"result": result}, timeout_s=left)
+            status, answer = self._request("POST", url, self.token, payload, timeout_s=left)
             if status in (200, 204) or 400 <= status < 500:
                 if status >= 400:
                     logger.info("relay_browser: answer of widget query %s refused: %s %s", str(call["id"])[:12],

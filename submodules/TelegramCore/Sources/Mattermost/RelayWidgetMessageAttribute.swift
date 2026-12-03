@@ -18,8 +18,11 @@ public final class RelayWidgetMessageAttribute: MessageAttribute, Equatable {
     public let publicData: String?
     public let allowQueries: Bool
     public let updateAt: Int64
+    /// The post's author (Mattermost user id; "" in a message stored before it was kept): the server's widget bots
+    /// (`widget_bots`) are checked against it.
+    public let authorId: String
 
-    public init(postId: String, html: String, width: Int32, height: Int32, chatData: String?, publicData: String?, allowQueries: Bool, updateAt: Int64) {
+    public init(postId: String, html: String, width: Int32, height: Int32, chatData: String?, publicData: String?, allowQueries: Bool, updateAt: Int64, authorId: String = "") {
         self.postId = postId
         self.html = html
         self.width = width
@@ -28,6 +31,7 @@ public final class RelayWidgetMessageAttribute: MessageAttribute, Equatable {
         self.publicData = publicData
         self.allowQueries = allowQueries
         self.updateAt = updateAt
+        self.authorId = authorId
     }
 
     public init(decoder: PostboxDecoder) {
@@ -39,6 +43,7 @@ public final class RelayWidgetMessageAttribute: MessageAttribute, Equatable {
         self.publicData = decoder.decodeOptionalStringForKey("pd")
         self.allowQueries = decoder.decodeInt32ForKey("aq", orElse: 0) != 0
         self.updateAt = decoder.decodeInt64ForKey("u", orElse: 0)
+        self.authorId = decoder.decodeStringForKey("au", orElse: "")
     }
 
     public func encode(_ encoder: PostboxEncoder) {
@@ -58,10 +63,11 @@ public final class RelayWidgetMessageAttribute: MessageAttribute, Equatable {
         }
         encoder.encodeInt32(self.allowQueries ? 1 : 0, forKey: "aq")
         encoder.encodeInt64(self.updateAt, forKey: "u")
+        encoder.encodeString(self.authorId, forKey: "au")
     }
 
     public static func ==(lhs: RelayWidgetMessageAttribute, rhs: RelayWidgetMessageAttribute) -> Bool {
-        return lhs.postId == rhs.postId && lhs.html == rhs.html && lhs.width == rhs.width && lhs.height == rhs.height && lhs.chatData == rhs.chatData && lhs.publicData == rhs.publicData && lhs.allowQueries == rhs.allowQueries && lhs.updateAt == rhs.updateAt
+        return lhs.postId == rhs.postId && lhs.html == rhs.html && lhs.width == rhs.width && lhs.height == rhs.height && lhs.chatData == rhs.chatData && lhs.publicData == rhs.publicData && lhs.allowQueries == rhs.allowQueries && lhs.updateAt == rhs.updateAt && lhs.authorId == rhs.authorId
     }
 }
 

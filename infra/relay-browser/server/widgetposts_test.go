@@ -815,3 +815,126 @@ func TestWidgetDataReplacesHandler(t *testing.T) {
 		t.Fatalf("other bot: %d %s", v.code, v.raw)
 	}
 }
+
+// MARK: review fixes (2026-12-03)
+
+// WidgetBots: empty means every bot; a list (usernames or ids) limits posting, requests and what /v2/config tells
+// devices to draw.
+func TestWidgetBotsAllowlist(t *testing.T) {
+	p, api := widgetPlugin(t)
+	poll(p, "worker-aaaaaaaa", 0, "0")
+	post := mustPostWidget(t, p, nil)
+	if v := decode(do(p, personID, http.MethodGet, "/v2/config", "")); v.body["widget_bots"] != nil {
+		t.Fatalf("empty list sent: %s", v.raw)
+	}
+	api.config.WidgetBots = "@someoneelse, " + otherID
+	if v := decode(do(p, personID, http.MethodGet, "/v2/config", "")); fmt.Sprint(v.body["widget_bots"]) != "["+otherID+"]" {
+		t.Fatalf("config: %s", v.raw)
+	}
+	if v := postWidget(p, botID, nil); v.code != http.StatusForbidden || v.str("error") != "bot_not_allowed" {
+		t.Fatalf("post by an unlisted bot: %d %s", v.code, v.raw)
+	}
+	if v := query(p, personID, "unlisted-1-aaaaaa", post, "vote:1", "0"); v.code != http.StatusForbidden || v.str("reason") != "bot_not_allowed" {
+		t.Fatalf("query on an unlisted bot's widget: %d %s", v.code, v.raw)
+	}
+	api.config.WidgetBots = "UBBB" // the bot's username, any case
+	if v := decode(do(p, personID, http.MethodGet, "/v2/config", "")); fmt.Sprint(v.body["widget_bots"]) != "["+botID+"]" {
+		t.Fatalf("username resolved: %s", v.raw)
+	}
+	if v := postWidget(p, botID, nil); v.code != http.StatusCreated {
+		t.Fatalf("listed bot: %d %s", v.code, v.raw)
+	}
+	if v := query(p, personID, "listed-1-aaaaaaaa", post, "vote:1", "0"); v.code == http.StatusForbidden {
+		t.Fatalf("listed bot's widget refused: %s", v.raw)
+	}
+}
+
+// A handler replaced together with a state write that then fails is put back: the widget keeps the handler it had.
+func TestWidgetDataHandlerRollback(t *testing.T) {
+	p, api := widgetPlugin(t)
+	post := mustPostWidget(t, p, map[string]any{"queries": map[string]any{"mode": "ask", "instructions": "Count.", "accept": []string{"vote:a"}}})
+	before, _ := p.kvGet(widgetHandlerKey(post))
+	api.failUpdate = true
+	v := widgetData(p, botID, post, map[string]any{"public_data": `{"v":[1]}`, "queries": map[string]any{"mode": "chat"}})
+	api.failUpdate = false
+	if v.code != http.StatusInternalServerError {
+		t.Fatalf("update: %d %s", v.code, v.raw)
+	}
+	if after, _ := p.kvGet(widgetHandlerKey(post)); string(after) != string(before) {
+		t.Fatalf("handler not rolled back: %s (was %s)", after, before)
+	}
+}
+
+// Deleting a widget post deletes its handler record.
+func TestWidgetHandlerDeletedWithPost(t *testing.T) {
+	p, api := widgetPlugin(t)
+	post := mustPostWidget(t, p, nil)
+	if raw, _ := p.kvGet(widgetHandlerKey(post)); raw == nil {
+		t.Fatal("no handler stored")
+	}
+	stored, _ := api.GetPost(post)
+	p.MessageHasBeenDeleted(nil, stored)
+	if raw, _ := p.kvGet(widgetHandlerKey(post)); raw != nil {
+		t.Fatalf("handler kept: %s", raw)
+	}
+}
+
+// Two queued taps on an app widget: both read updated_at at query time; the first write wins, the second's
+// compare-and-set answers stale with the current value (the worker reads it again and retries), so no vote is lost.
+func TestAppWidgetDataCompareAndSet(t *testing.T) {
+	api := onlineAPI()
+	p := newV2(api)
+	p.callClaim = 2 * time.Second
+	createApp(t, p, "Poll", "poll")
+	manifest := `{"widgets": [{"id": "poll", "entry": "poll.html", "tg_entry": "poll.tg.html", "sizes": ["s"],
+		"data": "poll", "queries": {"mode": "ask", "instructions": "Count.", "accept": "^vote:[0-5]$"}}]}`
+	if code, out := pushFiles(t, p, "poll", map[string]string{"index.html": "<p>app", "poll.html": widgetHTML, "poll.tg.html": tgWidgetHTML, "relay.json": manifest}); code != http.StatusOK {
+		t.Fatalf("push %d %v", code, out)
+	}
+	if w := do(p, botID, http.MethodPut, "/v1/apps/poll/data/poll?if_updated=0", `{"v":[0,0]}`); w.Code != http.StatusOK {
+		t.Fatalf("first write on an absent key: %d %s", w.Code, w.Body.String())
+	}
+	poll(p, "worker-aaaaaaaa", 0, "0")
+	tap := func(id string) {
+		b, _ := json.Marshal(map[string]any{"id": id, "app_id": "poll", "kind": "widget_query", "widget": "poll", "data": "vote:1"})
+		if v := decode(do(p, personID, http.MethodPost, "/v2/app-calls?wait=0", string(b))); v.code != http.StatusAccepted {
+			t.Fatalf("tap %s: %d %s", id, v.code, v.raw)
+		}
+	}
+	tap("appq-tap-1-aaaaa")
+	tap("appq-tap-2-aaaaa")
+	calls := callsOf(poll(p, "worker-aaaaaaaa", 4, "0"))
+	if len(calls) != 2 {
+		t.Fatalf("claimed %d", len(calls))
+	}
+	stamp := func(c map[string]any) int64 {
+		w := c["request"].(map[string]any)["widget"].(map[string]any)
+		n, _ := w["updated_at"].(float64)
+		return int64(n)
+	}
+	first, second := stamp(calls[0]), stamp(calls[1])
+	if first == 0 || first != second {
+		t.Fatalf("updated_at %d %d", first, second)
+	}
+	put := func(at int64, body string) *responseView {
+		return decode(do(p, botID, http.MethodPut, fmt.Sprintf("/v1/apps/poll/data/poll?if_updated=%d", at), body))
+	}
+	if v := put(first, `{"v":[0,1]}`); v.code != http.StatusOK {
+		t.Fatalf("first tap's write: %d %s", v.code, v.raw)
+	}
+	v := put(second, `{"v":[0,1]}`)
+	if v.code != http.StatusConflict || v.str("error") != "stale" || fmt.Sprint(v.body["value"]) != "map[v:[0 1]]" {
+		t.Fatalf("second tap's blind write not refused: %d %s", v.code, v.raw)
+	}
+	now := int64(v.body["updated_at"].(float64))
+	if v := put(now, `{"v":[0,2]}`); v.code != http.StatusOK {
+		t.Fatalf("retry on the fresh value: %d %s", v.code, v.raw)
+	}
+	d, _, _ := p.readData("poll")
+	if string(d.Items["poll"].Value) != `{"v":[0,2]}` {
+		t.Fatalf("votes lost: %s", d.Items["poll"].Value)
+	}
+	if w := do(p, botID, http.MethodPut, "/v1/apps/poll/data/poll?if_updated=x", `1`); w.Code != http.StatusBadRequest {
+		t.Fatalf("bad if_updated: %d", w.Code)
+	}
+}

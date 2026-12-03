@@ -28,12 +28,25 @@ extension RelayAgentBrowserCoordinator {
         guard post.authorIsBot else {
             return .failure("not_widget", "only a bot's post is drawn as a widget")
         }
+        // Only the bot that posted the widget gets its report: another bot in the channel may neither boot a post's
+        // HTML in Relay nor read how it runs.
+        guard post.authorId == command.botUserId else {
+            return .failure("not_author", "only the bot that posted the widget gets its report")
+        }
+        let account = "\(context.account.id.int64)"
+        guard RelayTGWidgetServerConfig.shared.renders(account: account, bot: post.authorId) else {
+            return .failure("widgets_disabled", "the server turned widgets off, or this bot is not one of its widget bots")
+        }
         let wait = min(max(command.double("wait_ms") ?? 600.0, 100.0), 5000.0) / 1000.0
         let state = MessageWidgetState(chatData: post.props.chatData.map { Data($0.utf8) }, publicData: post.props.publicData.map { Data($0.utf8) })
         // A phone bubble's width: the screen less the bubble's margins.
         let width = min(max(200.0, (UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen.bounds.width }.first ?? 402.0) - 55.0), 600.0)
-        var report = await RelayTGWidgetProbe.run(source: post.props.html, state: state, width: width, settle: wait)
-        if let shown = ChatMessageWidgetBubbleContentNode.debugState().first(where: { ($0["post_id"] as? String) == postId }) {
+        var report = await RelayTGWidgetProbe.run(source: post.props.html, state: state, width: width, settle: wait, sentinelKey: "post:" + postId)
+        if var shown = ChatMessageWidgetBubbleContentNode.debugState().first(where: { ($0["post_id"] as? String) == postId }) {
+            #if !DEBUG
+            // The bridge's log (requests and answers) is the DEBUG remote's, never the bot's.
+            shown["bridge"] = nil
+            #endif
             report["on_screen"] = shown
         }
         let running = report["running"] as? Bool ?? false
@@ -55,9 +68,10 @@ extension RelayAgentBrowserCoordinator {
 }
 
 extension RelayAgentBrowserCoordinator {
-    /// The server's kill switch for Telegram-format widgets (`/v2/config` `widgets_enabled`, plugin 0.8.0;
-    /// docs/relay-telegram-widgets.md §3.6): read at launch, on every WebSocket hello and on every return to the foreground; off shows every widget's
-    /// caption only. A plugin without the field leaves widgets on.
+    /// The server's widget settings (`/v2/config` `widgets_enabled`, the kill switch, and `widget_bots`, the allowlist;
+    /// docs/relay-telegram-widgets.md §3.6): read at launch, on every WebSocket hello and on every return to the
+    /// foreground, kept per account. Off shows every widget's caption only. A plugin without the fields leaves widgets
+    /// on, for every bot.
     func installWidgetConfig() {
         let accountId = self.accountId
         let refresh: () -> Void = {
@@ -66,9 +80,11 @@ extension RelayAgentBrowserCoordinator {
                     RelayTGWidgets.note("config: no answer")
                     return
                 }
-                let enabled = object["widgets_enabled"] as? Bool ?? true
-                MessageWidgetKillSwitch.isEngaged = !enabled
-                RelayTGWidgets.note("config: widgets_enabled \(enabled), kill switch \(MessageWidgetKillSwitch.isEngaged)")
+                // Per account and kept on disk (RelayTGWidgetServerConfig): a launch starts from the last answer,
+                // and another account's server never switches this one's widgets.
+                let settings = RelayWidgetServerSettings(config: object)
+                RelayTGWidgetServerConfig.shared.update(account: "\(accountId.int64)", settings: settings)
+                RelayTGWidgets.note("config: widgets_enabled \(settings.enabled), widget_bots \(settings.bots.map { "\($0.count)" } ?? "all")")
             }
         }
         RelayTGWidgets.note("config: installed")

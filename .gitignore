@@ -80,3 +80,4 @@ xcode-files
 tools/sim-watcher/dist/
 .mcp.json
 /bazel-tg-mattermost-client
+/submodules/RelayCalls/.build
