@@ -30,9 +30,15 @@ final class RelayBrowsingContext: @unchecked Sendable {
         var driver: String
         var bot: String?
         /// The driving bot's user id and its task's title (docs/relay-agent-tasks.md, "The browsing context"): the
-        /// title goes only into posts to that bot's own DM.
+        /// title goes only into posts to that bot's own DM. Also set (with driver `person`) for a visit on a task's
+        /// page while the person has it: it stays that bot's for every other bot.
         var botId: String?
         var task: String?
+
+        /// The person's own browsing (no task page of any bot).
+        var isPersonsOwn: Bool {
+            return self.driver != "bot" && self.botId == nil
+        }
     }
 
     struct Snapshot: Codable {
@@ -112,7 +118,7 @@ final class RelayBrowsingContext: @unchecked Sendable {
         if let url = self.fileURL, let data = try? Data(contentsOf: url), let value = try? JSONDecoder().decode(Saved.self, from: data) {
             self.saved = value
             // Text an older build kept of a bot's page goes.
-            let personKeys = Set(value.visits.filter { $0.driver != "bot" }.map { $0.key })
+            let personKeys = Set(value.visits.filter { $0.isPersonsOwn }.map { $0.key })
             self.saved.snapshots.removeAll { !personKeys.contains($0.key) }
         }
     }
@@ -159,7 +165,8 @@ final class RelayBrowsingContext: @unchecked Sendable {
         let key = RelayBrowsingContext.key(url)
         let now = RelayBrowsingContext.now()
         let title = String(title.prefix(200))
-        if driver != "bot" {
+        // The person's own browsing only: not a bot's page, nor a task page the person has (a hand-over).
+        if driver != "bot", botId == nil {
             self.lock.lock()
             self.liveScreen = screen
             self.liveKey = key
@@ -254,13 +261,13 @@ final class RelayBrowsingContext: @unchecked Sendable {
 
     /// Whether the person browsed the page themselves (a visit of theirs with this key).
     func personVisited(key: String) -> Bool {
-        return self.with { saved in saved.visits.contains { $0.key == key && $0.driver != "bot" } }
+        return self.with { saved in saved.visits.contains { $0.key == key && $0.isPersonsOwn } }
     }
 
     /// The kept text of a page the person browsed (the newest for nil); never of a page only bots visited.
     func personSnapshot(forKey key: String?) -> Snapshot? {
         return self.with { saved in
-            let personKeys = Set(saved.visits.filter { $0.driver != "bot" }.map { $0.key })
+            let personKeys = Set(saved.visits.filter { $0.isPersonsOwn }.map { $0.key })
             let kept = saved.snapshots.filter { personKeys.contains($0.key) }
             if let key {
                 return kept.last(where: { $0.key == key })
@@ -295,7 +302,8 @@ final class RelayBrowsingContext: @unchecked Sendable {
         let visits = saved.visits.filter { now - $0.lastAt < RelayBrowsingContext.maxAge }
         // Another bot's task pages are never listed; a bot visit without its bot (from before tasks) loses its query.
         func shown(_ visit: Visit) -> Bool {
-            return visit.driver != "bot" || visit.botId == nil || visit.botId == botUserId
+            // A visit on a task's page is its bot's, also while the person had it (a hand-over, Take over).
+            return visit.botId == nil || visit.botId == botUserId
         }
         func address(_ visit: Visit, _ limit: Int) -> String {
             let url = visit.driver == "bot" && visit.botId == nil ? RelayBrowsingContext.withoutQuery(visit.url) : visit.url
@@ -310,7 +318,7 @@ final class RelayBrowsingContext: @unchecked Sendable {
                 }
             }
         }
-        if let current = visits.last(where: { $0.driver != "bot" }) ?? visits.last(where: { shown($0) }) {
+        if let current = visits.last(where: { $0.driver != "bot" && shown($0) }) ?? visits.last(where: { shown($0) }) {
             var seen: Set<String> = [current.key + "|" + current.driver + "|" + (current.task ?? "")]
             var page: [String: Any] = [
                 "url": String(current.url.prefix(500)),
@@ -400,7 +408,7 @@ final class RelayBrowsingContext: @unchecked Sendable {
     /// The recent addresses `bot` may see (`page_text`'s `recent`): the person's own browsing and that bot's task
     /// pages; never another bot's.
     func recentAddresses(for bot: String, limit: Int) -> [String] {
-        let shown = self.visits.filter { $0.driver != "bot" || $0.botId == bot || $0.botId == nil }
+        let shown = self.visits.filter { $0.botId == nil || $0.botId == bot }
         return shown.suffix(limit).reversed().map { $0.driver == "bot" && $0.botId == nil ? RelayBrowsingContext.withoutQuery($0.url) : $0.url }
     }
 

@@ -1395,7 +1395,9 @@ extension AgentBrowserSession {
         switch reason {
         case .botLimit:
             let own = live.filter { $0.bot.botUserId == bot }.count
-            result = .failure("busy", "you already have \(own) pages open on the person's phone, as many as one bot may while another bot is browsing there; finish or close one of your other jobs (close, or close {all: true}) before opening another")
+            let othersLive = live.contains { $0.bot.botUserId != bot }
+            let limit = othersLive ? "as many as one bot may while another bot is browsing there" : "as many as the phone allows (\(cap))"
+            result = .failure("busy", "you already have \(own) pages open on the person's phone, \(limit); finish or close one of your other jobs (close, or close {all: true}) before opening another")
             result.extra["your_pages"] = own
         case .deviceFull:
             result = .failure("busy", "the person's phone is running as many browser tasks as it allows (\(cap)); try again in a minute")

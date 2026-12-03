@@ -1496,6 +1496,15 @@ public final class AgentBrowserSession: AgentBrowserHost {
         return (task.bot.botUserId, task.botName, task.title)
     }
 
+    /// The bot whose task `page` is (an offscreen task page), whoever has it now: a visit on it while the person has it
+    /// stays that bot's for every other bot.
+    public func taskPageOwner(_ page: AgentPageHost) -> (bot: String, botName: String, title: String?)? {
+        guard self.isAgentPage(page), let task = self.owner(of: page) else {
+            return nil
+        }
+        return (task.bot.botUserId, task.botName, task.title)
+    }
+
     public var activeBotName: String {
         return self.focusTask()?.botName ?? "Agent"
     }

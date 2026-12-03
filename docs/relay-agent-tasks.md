@@ -291,12 +291,17 @@ never drive one DOM, even where they share a page:
 ### The browsing context
 
 - A visit records `{driver, bot, task}`: `driver: bot` with the bot's name and the task's title for every page of a
-  task's stack while the bot has it; `driver: person` for the person's own browser, and for a task's page while the
-  person has it (hand-over, Take over: today's rule, the trail the person browses is theirs). Visits coalesce only
-  when all three match, so tasks never overwrite each other's attribution.
-- Bot visits never become the context's `page` or its live browser (`liveScreen`): those are the person's. In
-  `recent` they keep their `driver` and `bot`. A bot's task title is included only in posts to **that** bot's DM;
-  other bots' entries carry no title.
+  task's stack while the bot has it; `driver: person` for the person's own browser. A task's page while the person
+  has it (hand-over, Take over) is `driver: person` **and keeps its bot and task**: the person browses it, but it
+  stays that bot's page. Visits coalesce only when all match, so tasks never overwrite each other's attribution.
+- Who sees which visits:
+  - **The bot's own DM** sees its tasks' visits in full (address with query, title), including what the person
+    browsed on its page during a hand-over or Take over; such a visit may be its context's `page`.
+  - **Every other bot** never sees them: not as `page`, not in `recent`, not in `page_text`'s `recent` or `no_text`
+    answer; `page_text` of such an address answers `unknown_page`. This holds while the page is handed over too.
+  - The person's own browsing (no task page) is shown to every bot as before. A bot visit from before tasks (no bot
+    id) is shown without its query.
+- Task-page visits never become the live browser (`liveScreen`): that is the person's own.
 - What a DM was told (`attached`) is keyed by channel and thread root, so the second thread of a DM gets the context
   too.
 - `page_text` reads the person's own browser (`personBrowser()`, not the top `BrowserScreen`, which may be a watched
@@ -647,6 +652,12 @@ Bugs the runs found, fixed:
   held them all, and a second bot got `busy`. Its least recently used page beyond N − 1 now gives way (above). Smoke
   case 22 checks it (before: `busy device_full`; after: a page in 2.3 s, the first bot keeps 2, its evicted task hears
   `evicted`).
+- **A handed-over page's address reached every bot.** The person's navigation on a task page during a hand-over
+  counted as theirs, so its address (with a secret query) became the `page` in another bot's context and its
+  `page_text` answered `no_text` with the address. Now such visits keep their bot and task (above). Smoke case 23
+  reproduces it (failed before, passes now).
+- The `bot_limit` text says "as many as one bot may while another bot is browsing there" only when another bot is;
+  alone, "as many as the phone allows (N)".
 - Checked and fine on iOS: a never-allowed bot's `open` evicts nothing until the person allows it (Don't Allow leaves
   the other bot's idle page); a crashed page affects only its own task (one WebContent process per page).
 

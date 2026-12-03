@@ -196,8 +196,11 @@ public final class RelayAgentBrowserCoordinator {
             // A bot's command acting on this browser drives it; otherwise the person does (also during a hand-over:
             // the trail they browse is theirs). A task's own page is its bot's between its commands too (nobody
             // watches it); each visit names the bot and its task (docs/relay-agent-tasks.md, "The browsing context").
+            // A task's page the person has (a hand-over, Take over) is browsed by the person but stays that bot's: its
+            // visits name the bot, so no other bot ever sees them.
             let driving = self.session.botDriving(screen)
-            self.browsing.recordVisit(url: page.url, title: page.title, kind: page.kind, driver: driving != nil ? "bot" : "person", bot: driving?.botName, botId: driving?.bot, task: driving?.title, screen: screen)
+            let owner = driving ?? self.session.taskPageOwner(screen)
+            self.browsing.recordVisit(url: page.url, title: page.title, kind: page.kind, driver: driving != nil ? "bot" : "person", bot: owner?.botName, botId: owner?.bot, task: owner?.title, screen: screen)
             if driving == nil {
                 self.setLiveState(screen.isMinimized ? "minimized" : "foreground", screen: screen)
             }
@@ -347,7 +350,7 @@ public final class RelayAgentBrowserCoordinator {
             return result
         }
         // A page another bot's task visited is not the person's: as unknown as a page nobody visited.
-        if let wantedKey, let visit = self.browsing.visit(forKey: wantedKey), visit.driver != "bot" || visit.botId == command.botUserId {
+        if let wantedKey, let visit = self.browsing.visit(forKey: wantedKey), visit.botId == nil || visit.botId == command.botUserId {
             var result = AgentBrowserResult.failure("no_text", visit.kind == "web" ? "the person visited this page but their phone kept no text of it (only the last few pages are kept)" : "an Instant View or document page: only its address and title are known")
             result.url = visit.url
             result.title = visit.title

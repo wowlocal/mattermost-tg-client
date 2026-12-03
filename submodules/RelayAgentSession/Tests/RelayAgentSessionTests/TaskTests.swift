@@ -231,6 +231,7 @@ final class TaskTests: XCTestCase {
         XCTAssertEqual(busy["error"] as? String, "busy", "N − 1 per bot while another bot has a page")
         XCTAssertEqual(busy["reason"] as? String, "bot_limit")
         XCTAssertEqual(busy["your_pages"] as? Int, 2)
+        XCTAssertTrue((busy["outcome"] as? String ?? "").contains("while another bot is browsing there"), "\(busy)")
         XCTAssertNil(busy["retry_after_s"], "bot_limit: finish or close your own, not retry")
         XCTAssertNotNil(x.browser, "bot 2's page stays")
     }
@@ -248,6 +249,8 @@ final class TaskTests: XCTestCase {
         XCTAssertEqual(busy["error"] as? String, "busy")
         XCTAssertEqual(busy["reason"] as? String, "bot_limit", "the bot holds every page: only its own jobs can free one")
         XCTAssertEqual(busy["your_pages"] as? Int, 3)
+        let text = busy["outcome"] as? String ?? ""
+        XCTAssertTrue(text.contains("as many as the phone allows (3)") && !text.contains("another bot"), "alone: \(text)")
     }
 
     func testAFullPhoneEvictsFromTheBotHoldingTheMost() async throws {

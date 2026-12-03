@@ -1753,6 +1753,7 @@ def tasks_review_cases(a, base, token, log, cases):
          the view's client_features lacks tasks
      20. attribution: each task's visits are driver bot with the bot and the task's title; carol's own browse is the
          person's and the context's page; page_text of the second bot never reads the first bot's task page
+     23. a handed-over page stays its bot's: the person's navigation on it (a secret query) never reaches bot 2
      22. a lone bot over its share: it holds all N pages busy; a second bot's open gets a page within seconds, the
          first keeps N − 1, its evicted task hears task_closed evicted"""
     import importlib.util
@@ -2261,6 +2262,44 @@ def tasks_review_cases(a, base, token, log, cases):
             check("22. the bot's other two tasks went on undisturbed", others_ok, {t: [r.get("error") for r in answers[t] if not r.get("ok")][:3] for t in (A, B, C)})
             cmd(X, "close", which=2)
             cmd(None, "close", {"all": True})
+
+        if want(23) and token2:
+            # A handed-over task page is browsed by the person but stays bot 1's: the address it reaches (a secret in
+            # its query) never shows in bot 2's context or page_text.
+            reset()
+            raw("agent-browser", "do=clear-history")
+            A, X = T("a23"), T("x23")
+            open_allowing(A, shop_a, "signin", answer="allow-always")
+            open_allowing(X, art_b, "other", answer="allow-always", which=2)
+            h = cmd(A, "hand_over", {"message": "Please sign in"})
+            st = wait_state(lambda st: entry(st, A).get("personHas"), 10)
+            check("23. setup: bot 1's page handed over to the person", h.get("ok") and entry(st, A).get("personHas"), [h.get("error"), entry(st, A).get("personHas")])
+            secret = f"http://{site_a}/article.html?code=oauth-XYZ-123"
+            js(A, f"location.href = {json.dumps(secret)}; return 1")
+            time.sleep(3.0)
+            ctx1 = (raw("agent-browser", "do=context", "bot=" + bot).get("extra") or {}).get("browsing") or {}
+            ctx2 = (raw("agent-browser", "do=context", "bot=" + bot2).get("extra") or {}).get("browsing") or {}
+            raw("agent-browser", "do=context", "bot=")
+            visits = [v for v in ctx1.get("visits") or [] if "oauth-XYZ" in v.get("url", "")]
+            check("23. the person's navigation on the handed-over page is recorded as bot 1's task (driver person)", visits and all(v.get("driver") == "person" and v.get("botId") == bot for v in visits),
+                  [(v.get("driver"), v.get("botId"), v.get("task")) for v in visits])
+            d2 = json.dumps(ctx2.get("descriptor") or {})
+            check("23. bot 2's context (descriptor) carries no part of it: not the page, not recent", "oauth-XYZ" not in d2 and "article.html?code" not in d2 and f"{site_a}/article.html" not in d2,
+                  [((ctx2.get("descriptor") or {}).get("page") or {}).get("url"), [e.get("url") for e in (ctx2.get("descriptor") or {}).get("recent") or []]])
+            d1 = json.dumps(ctx1.get("descriptor") or {})
+            check("23. bot 1's own DM context may show it in full", "oauth-XYZ-123" in d1, ((ctx1.get("descriptor") or {}).get("page") or {}).get("url"))
+            leaks = []
+            for args in ({}, {"url": secret}):
+                r = cmd(X, "page_text", args, which=2)
+                if "oauth-XYZ" in json.dumps(r):
+                    leaks.append((args, r.get("error"), r.get("url")))
+            r_unknown = cmd(X, "page_text", {"url": secret}, which=2)
+            check("23. bot 2's page_text: unknown_page for it, and no field carries the secret (with and without url)", not leaks and r_unknown.get("error") == "unknown_page",
+                  [leaks, r_unknown.get("error"), r_unknown.get("recent")])
+            raw("agent-browser", "do=done", "task=" + key(A))
+            time.sleep(1.0)
+            cmd(A, "close")
+            cmd(X, "close", which=2)
 
         if want("e"):
             reset()
