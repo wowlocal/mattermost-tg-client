@@ -811,6 +811,10 @@ extension AgentBrowserSession {
         }
         self.updateRefusals(task)
         self.updatePresence()
+        // Again once the push has settled: the pill goes under the page's header.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
+            self?.updatePresence()
+        }
         return true
     }
 
@@ -934,7 +938,10 @@ extension AgentBrowserSession {
         var state = AgentPresenceState(botName: task.botName)
         state.key = task.key.id
         state.title = task.title
-        state.site = task.browser?.agentPageWebView?.url?.host ?? ""
+        // The site as the person tells pages apart: the host, with the port when it is not the default.
+        if let url = task.browser?.agentPageWebView?.url, let host = url.host {
+            state.site = url.port.map { "\(host):\($0)" } ?? host
+        }
         state.working = task.executing
         state.activity = task.executing ? task.activity : ""
         state.awake = task.keepAwake != nil
@@ -999,6 +1006,13 @@ extension AgentBrowserSession {
         overlay.chip.setStack(stackStates, accent: live.filter { $0.attentionPending || $0.handOver != nil }.count > 0 && live.count > 1)
         overlay.chipVisible = chipShown && !self.listShown
         overlay.setMorePill(count: pillCount, accent: others.contains { $0.attentionPending || $0.handOver != nil })
+        if let watched, let webView = watched.browser?.agentPageWebView, webView.window != nil {
+            // The page starts under the browser's header: its top plus the scroll view's top inset.
+            let frame = webView.convert(webView.bounds, to: nil)
+            overlay.morePillTop = frame.minY + webView.scrollView.adjustedContentInset.top + 8.0
+        } else {
+            overlay.morePillTop = nil
+        }
         if self.listShown, !live.isEmpty {
             overlay.showList(live.map { task -> AgentPresenceRow in
                 AgentPresenceRow(state: self.presenceState(task), thumbnail: task.thumbnail, watched: task === watched)

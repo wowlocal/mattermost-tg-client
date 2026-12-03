@@ -1930,7 +1930,38 @@ def tasks_cases(a, base, token, step, log):
         check("5. B runs snapshot/type/click while A is watched", r1.get("ok") and r2.get("ok") and r3.get("ok"), [r2.get("outcome"), r3.get("outcome")])
         s = state()
         check("5. the \"more\" pill shows while A is watched", "1 more" in (s.get("morePill") or ""), s.get("morePill"))
-        shot("tasks-03-watching-more-pill.png", "A watched (the shop), the \"1 more\" pill top right for B")
+        shot("tasks-03-watching-more-pill.png", "A watched (the shop), the \"1 more\" pill under the browser's header for B")
+        if a.axe:
+            # The pill covers no control: the header's trailing button (⋯) still opens its menu with the pill up.
+            def elements():
+                ui = subprocess.run([a.axe, "describe-ui", "--udid", a.udid], capture_output=True, text=True).stdout
+                found = []
+
+                def walk(n):
+                    found.append(n)
+                    for c in n.get("children", []):
+                        walk(c)
+                for n in json.loads(ui or "[]"):
+                    walk(n)
+                return found
+            nodes = elements()
+            pill = next((n for n in nodes if n.get("AXUniqueId") == "relay-agent-more-pill"), None)
+            frame = (pill or {}).get("frame") or {}
+            buttons = [n for n in nodes if n.get("type") == "Button" and (n.get("frame") or {}).get("y", 999) + (n.get("frame") or {}).get("height", 0) <= frame.get("y", 0) + 1
+                       and (n.get("frame") or {}).get("y", 0) > 40 and (n.get("frame") or {}).get("x", 0) > 200]
+            header = max(buttons, key=lambda n: n["frame"]["x"]) if buttons else None
+            check("5. the pill sits below the header, clear of its buttons", pill and header and header["frame"]["y"] + header["frame"]["height"] <= frame.get("y", 0),
+                  {"pill": frame, "header_button": header and {"label": header.get("AXLabel"), "frame": header.get("frame")}})
+            if header:
+                before = {str(n.get("AXLabel")) for n in nodes}
+                hf = header["frame"]
+                axe("tap", "-x", int(hf["x"] + hf["width"] / 2), "-y", int(hf["y"] + hf["height"] / 2))
+                time.sleep(1.2)
+                shot("tasks-03b-header-menu-with-pill.png", "the header's trailing button tapped (AXe) with the pill up: its menu opens")
+                added = sorted({str(n.get("AXLabel")) for n in elements()} - before)
+                check("5. an AXe tap on the header's trailing button opens its menu with the pill up", len(added) >= 2, added[:8])
+                axe("tap", "-x", 200, "-y", 20)
+                time.sleep(1.0)
         if a.axe:
             axe("tap", "--id", "relay-agent-more-pill")
             time.sleep(1.2)

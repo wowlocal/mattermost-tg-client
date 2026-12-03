@@ -132,6 +132,14 @@ public final class AgentPresenceOverlay: UIView {
     public var onListDismissed: (() -> Void)?
     /// The "more" pill's tap (while the person watches a task): the list.
     public var onMorePill: (() -> Void)?
+    /// Where the pill's top goes (window points): under the watched page's header. Nil: under the status bar.
+    public var morePillTop: CGFloat? {
+        didSet {
+            if oldValue != self.morePillTop {
+                self.setNeedsLayout()
+            }
+        }
+    }
     private var safeInsets = UIEdgeInsets.zero
     private var bottomTaken: CGFloat = 0.0
     /// Where the chip rests: its edge and its centre's height as a share of the free height (remembered by the host).
@@ -153,13 +161,18 @@ public final class AgentPresenceOverlay: UIView {
         self.glow.isUserInteractionEnabled = false
         self.glow.alpha = 0.0
         self.addSubview(self.glow)
-        for edge in self.stackEdges {
-            edge.backgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.22, alpha: 0.95) : UIColor(white: 0.93, alpha: 0.97) }
+        for (index, edge) in self.stackEdges.enumerated() {
+            // Visibly cards behind the front one: a step darker each, with an outline.
+            let light: CGFloat = index == 0 ? 0.86 : 0.78
+            let dark: CGFloat = index == 0 ? 0.26 : 0.32
+            edge.backgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: dark, alpha: 1.0) : UIColor(white: light, alpha: 1.0) }
             edge.layer.cornerRadius = 20.0
             edge.layer.cornerCurve = .continuous
+            edge.layer.borderWidth = 1.0
+            edge.layer.borderColor = UIColor.separator.cgColor
             edge.layer.shadowColor = UIColor.black.cgColor
-            edge.layer.shadowOpacity = 0.12
-            edge.layer.shadowRadius = 6.0
+            edge.layer.shadowOpacity = 0.18
+            edge.layer.shadowRadius = 5.0
             edge.isUserInteractionEnabled = false
             edge.isHidden = true
             edge.accessibilityElementsHidden = true
@@ -235,7 +248,9 @@ public final class AgentPresenceOverlay: UIView {
         }
         self.layoutStackEdges()
         let pillSize = self.morePill.sizeThatFits(CGSize(width: 200.0, height: 32.0))
-        self.morePill.frame = CGRect(x: bounds.width - self.safeInsets.right - 12.0 - pillSize.width, y: self.safeInsets.top + 52.0, width: pillSize.width, height: pillSize.height)
+        // Below the watched browser's header (its controls stay free), at the trailing side.
+        let pillTop = max(self.safeInsets.top + 52.0, self.morePillTop ?? 0.0)
+        self.morePill.frame = CGRect(x: bounds.width - self.safeInsets.right - 12.0 - pillSize.width, y: pillTop, width: pillSize.width, height: pillSize.height)
         let toastWidth = min(bounds.width - 32.0, self.toast.sizeThatFits(CGSize(width: 400.0, height: 30.0)).width + 28.0)
         self.toast.frame = CGRect(x: (bounds.width - toastWidth) / 2.0, y: self.safeInsets.top + 8.0, width: toastWidth, height: 30.0)
         self.dim.frame = bounds
@@ -299,8 +314,8 @@ public final class AgentPresenceOverlay: UIView {
         for (index, edge) in self.stackEdges.enumerated() {
             let depth = CGFloat(index + 1)
             edge.isHidden = !shown || (index == 1 && self.chip.stackCount < 3)
-            edge.frame = frame.insetBy(dx: 7.0 * depth, dy: 0.0).offsetBy(dx: 0.0, dy: -5.0 * depth)
-            edge.alpha = index == 0 ? 0.95 : 0.8
+            edge.frame = frame.insetBy(dx: 10.0 * depth, dy: 0.0).offsetBy(dx: 0.0, dy: -8.0 * depth)
+            edge.alpha = 1.0
         }
         // Behind the chip.
         for edge in self.stackEdges.reversed() {
