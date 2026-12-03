@@ -228,8 +228,9 @@ never drive one DOM, even where they share a page:
   bot holding more than N − 1 pages gives up its **least recently used** page beyond N − 1 at once, without the 90 s
   idle rule. Never one that is person-held, watched or in transit, or has a question up. If that page is mid-command,
   its current command is waited for (at most 5 s, `overShareWait`), then the page closes; its queue stays, and its
-  next command answers `no_browser` with `task_closed: "evicted"` and `last_url`. Then the other bot's `open` is
-  answered.
+  next command answers `no_browser` with `task_closed: "evicted"` and `last_url`. Then the cap is checked again
+  (another task may have taken the freed slot meanwhile; the 5 s are the whole budget), and the other bot's `open`
+  gets the page or `busy`. There are never N + 1 live pages.
 - If nothing qualifies: `busy` with `reason: "device_full"` (Hermes retries for up to 60 s).
 - Never evicted: the person's watched page, person-held tasks, tasks with a question up, and tasks with a command
   running or queued, or one that ended under `evictableAfter` (90 s) ago.

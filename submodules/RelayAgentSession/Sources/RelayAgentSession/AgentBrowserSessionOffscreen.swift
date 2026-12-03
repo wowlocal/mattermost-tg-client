@@ -1326,30 +1326,37 @@ extension AgentBrowserSession {
         return nil
     }
 
+    /// Makes room, re-planning until there is (the caller then makes its page in the same main-actor turn): another task
+    /// may take a slot freed while this one waited for an over-share command, so each eviction is followed by a fresh
+    /// look. The over-share wait is `overShareWait` in all.
     func makeRoom(for task: AgentTask) async -> CapRefusal? {
-        switch self.roomPlan(for: task) {
-        case .free:
-            return nil
-        case .evict(let victim):
-            self.evictTask(victim)
-            return nil
-        case .evictOverShare(let victim):
-            return await self.evictOverShare(victim) ? nil : .deviceFull
-        case .refused(let refusal):
-            return refusal
+        let deadline = Date().addingTimeInterval(self.overShareWait)
+        while true {
+            switch self.roomPlan(for: task) {
+            case .free:
+                return nil
+            case .evict(let victim):
+                self.evictTask(victim)
+            case .evictOverShare(let victim):
+                // Evicts (at once, after its command, or at the deadline), or finds it may not: then the next plan
+                // leaves it out.
+                _ = await self.evictOverShare(victim, wait: max(0.0, deadline.timeIntervalSinceNow))
+            case .refused(let refusal):
+                return refusal
+            }
         }
     }
 
     /// Closes a page of a bot over its share: at once when no command of it runs, else when the running one ends (its
     /// queue stays: the next command hears `task_closed: evicted`), or after `overShareWait` regardless.
-    private func evictOverShare(_ victim: AgentTask) async -> Bool {
+    private func evictOverShare(_ victim: AgentTask, wait: TimeInterval) async -> Bool {
         self.debugEvents.append("cap: task \(victim.key.id) is over its bot's share; evicting it\(victim.runningCommand != nil ? " when its command ends" : "")")
         guard victim.runningCommand != nil else {
             self.evictTask(victim)
             return true
         }
         victim.evictAfterCommand = true
-        let end = Date().addingTimeInterval(self.overShareWait)
+        let end = Date().addingTimeInterval(wait)
         while victim.browser != nil, victim.evictAfterCommand, Date() < end {
             try? await Task.sleep(nanoseconds: 50_000_000)
         }

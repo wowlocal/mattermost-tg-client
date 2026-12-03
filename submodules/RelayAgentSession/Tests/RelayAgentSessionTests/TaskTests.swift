@@ -321,6 +321,39 @@ final class TaskTests: XCTestCase {
         XCTAssertNotNil(c.browser)
     }
 
+    func testASlotFreedDuringTheWaitIsTakenOnceNeverNPlusOne() async throws {
+        self.session.maxLivePagesOverride = 3
+        self.host.permissions = RelayAgentBrowserPermissions(alwaysAllowed: ["bot1", "bot2", "bot3"])
+        self.session.allowedBots.insert("bot2")
+        let (a, _) = await self.page("bot1", "a")
+        await self.page("bot1", "b")
+        await self.page("bot1", "c")
+        self.plugin.send("wait", id: "wa", args: ["seconds": 1.5], task: "a")
+        await self.until { a.executing }
+        a.lastActivity = Date().addingTimeInterval(-20.0)
+        // bot3 waits for a's command; meanwhile bot2 wants a page too.
+        self.plugin.send("open", id: "ox", bot: "bot3", args: ["url": "https://x.example.com/"], task: "x")
+        await self.until { a.evictAfterCommand }
+        self.plugin.send("open", id: "oy", bot: "bot2", args: ["url": "https://y.example.com/"], task: "y")
+        var most = 0
+        let end = Date().addingTimeInterval(8.0)
+        while Date() < end, self.plugin.results("ox").isEmpty || self.plugin.results("oy").isEmpty {
+            if self.session.consentPrompts["bot2"] != nil {
+                _ = self.session.answerConsent(.allow)
+            }
+            most = max(most, self.session.liveTasks().count)
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        most = max(most, self.session.liveTasks().count)
+        let rx = try await self.must("ox"), ry = try await self.must("oy")
+        XCTAssertLessThanOrEqual(most, 3, "never N + 1 live pages")
+        let oks = [rx, ry].filter { $0["ok"] as? Bool == true }
+        let busy = [rx, ry].filter { $0["error"] as? String == "busy" }
+        XCTAssertEqual(oks.count, 1, "the freed slot is taken once: \(rx) \(ry)")
+        XCTAssertEqual(busy.first?["reason"] as? String, "device_full")
+        XCTAssertNil(a.browser)
+    }
+
     func testOverShareWaitsAtMostTheLimit() async throws {
         self.session.maxLivePagesOverride = 3
         self.session.overShareWait = 1.0
