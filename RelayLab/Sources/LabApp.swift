@@ -36,6 +36,11 @@ final class LabSceneDelegate: UIResponder, UIWindowSceneDelegate {
                 LabOffscreenProbe.shared.start(in: window)
             }
         }
+        if ProcessInfo.processInfo.environment["RELAYLAB_PROBE"] == "tasks" {
+            MainActor.assumeIsolated {
+                LabTasksProbe.shared.start(in: window)
+            }
+        }
     }
 }
 
