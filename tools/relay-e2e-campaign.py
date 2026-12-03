@@ -1707,11 +1707,23 @@ def analyze_s18(entries, since, port_a, port_b):
     task_b = next((k for k in started if b_host in site_of.get(k, []) and k != task_a), None)
     if not (task_a and task_b):
         problems.append(f"no task per site: {site_of}")
-    overlap = bool(not problems and spans[task_a][0] < spans[task_b][1] and spans[task_b][0] < spans[task_a][1])
+    # Real overlap: a command of one task started while a command of the other was in flight (each command's own
+    # start and end entries, by id), not just the tasks' spans crossing.
+    def intervals(k):
+        starts = {e.get("id"): e["t"] for e in by_task.get(k, []) if e.get("phase") == "start"}
+        ends = {e.get("id"): e["t"] for e in by_task.get(k, []) if e.get("phase") == "end"}
+        return [(starts[i], ends[i], i) for i in starts if i in ends]
+    in_flight = []
+    if not problems:
+        for sa, ea, ia in intervals(task_a):
+            for sb, eb, ib in intervals(task_b):
+                if sa < eb and sb < ea:
+                    in_flight.append({"a": ia, "a_ms": [sa, ea], "b": ib, "b_ms": [sb, eb]})
+    overlap = bool(in_flight)
     cross_talk = bool(not problems and (set(site_of[task_a]) - {a_host} or set(site_of[task_b]) - {b_host}))
     errors = [e for e in entries if e.get("phase") == "end" and e.get("task") in started and e.get("error") in ("person_in_control", "stopped", "busy")]
     return {"task_a": task_a, "task_b": task_b, "tasks": started, "spans": spans, "sites_by_task": site_of,
-            "overlap": overlap, "cross_talk": cross_talk, "errors": errors, "problems": problems, "entries": entries}
+            "overlap": overlap, "overlapping_commands": in_flight[:5], "cross_talk": cross_talk, "errors": errors, "problems": problems, "entries": entries}
 
 
 def reanalyze_s18(path):
@@ -1722,7 +1734,7 @@ def reanalyze_s18(path):
     nonces = run.get("nonces") or {}
     r = analyze_s18(run.get("command_log") or [], since, nonces["site_a"]["port"], nonces["site_b"]["port"])
     verdict = {"since": since, "tasks": r["tasks"], "task_a": r["task_a"], "task_b": r["task_b"], "spans": r["spans"],
-               "sites_by_task": r["sites_by_task"], "overlap": r["overlap"], "cross_talk": r["cross_talk"],
+               "sites_by_task": r["sites_by_task"], "overlap": r["overlap"], "overlapping_commands": r["overlapping_commands"], "cross_talk": r["cross_talk"],
                "errors": r["errors"], "problems": r["problems"],
                "pass": not r["problems"] and r["overlap"] and not r["cross_talk"] and not r["errors"]}
     print(json.dumps(verdict, indent=1))
@@ -1806,7 +1818,7 @@ def s18(scn="18"):
     s.check(f"the answer in thread A carries the code word ({sites.word})", bool(found["A"]), found["A"])
     s.check(f"the answer in thread B carries the number ({sites.number})", bool(found["B"]), found["B"])
     s.check("two tasks began after carol's replies, one per site", not r["problems"], r["problems"] or site_of)
-    s.check("their commands overlapped in time (the device's command log)", overlap, spans)
+    s.check("their commands overlapped: one task's command ran while the other's was in flight (the device's command log)", overlap, r["overlapping_commands"] or spans)
     s.check("no cross-talk: every result of a task is on its own site", not r["problems"] and not r["cross_talk"], site_of)
     s.check("no person_in_control, stopped or busy", not errors, errors[:3])
     s.check("the stacked chip and the list were shot while both ran", "stack" in shots_taken, sorted(shots_taken))

@@ -97,6 +97,21 @@ final class TaskTests: XCTestCase {
         XCTAssertNotNil(self.session.tasks[AgentTaskKey(bot: "bot1", task: "")])
     }
 
+    func testPageTextAndStatusAreClaimedWithoutTheDelay() async throws {
+        // A task command without the task's page waits 500 ms before its claim (the device holding the page wins);
+        // page_text and status need no page and are claimed at once.
+        for (action, id) in [("page_text", "p1"), ("status", "p2")] {
+            let sent = Date()
+            self.plugin.send(action, id: id, task: "nopage")
+            await self.until(2.0) { self.plugin.requested("commands/\(id)/ack") }
+            XCTAssertLessThan(Date().timeIntervalSince(sent), 0.4, "\(action) claimed at once")
+        }
+        let sent = Date()
+        self.plugin.send("snapshot", id: "p3", task: "nopage")
+        await self.until(2.0) { self.plugin.requested("commands/p3/ack") }
+        XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(sent), 0.45, "a page command still waits for the page's holder")
+    }
+
     func testTheClaimSaysTheDeviceRunsTasks() async throws {
         self.plugin.send("status", id: "c1", task: "a")
         _ = await self.result("c1")
@@ -194,26 +209,85 @@ final class TaskTests: XCTestCase {
         let (b, _) = await self.page("bot1", "b")
         b.lastActivity = Date().addingTimeInterval(-10.0)
         let c = self.session.ensureTask(bot: "bot1", task: "c")
-        XCTAssertTrue(self.session.makeRoom(for: c))
+        XCTAssertNil(self.session.makeRoom(for: c))
         XCTAssertNil(a.browser, "the bot's own oldest goes")
         XCTAssertNotNil(x.browser, "another bot's older task stays")
         XCTAssertNotNil(b.browser)
     }
 
-    func testThePerBotCapAnswersBusyEvenWithRoom() async throws {
+    func testThePerBotCapAnswersBotLimitWhileAnotherBotBrowses() async throws {
         self.session.maxLivePagesOverride = 3
         self.session.evictableAfter = 0.0
+        let (x, _) = await self.page("bot2", "x")
         let (a, _) = await self.page("bot1", "a")
         let (b, _) = await self.page("bot1", "b")
         self.plugin.send("wait", id: "wa", args: ["seconds": 4], task: "a")
         self.plugin.send("wait", id: "wb", args: ["seconds": 4], task: "b")
         await self.until { a.executing && b.executing }
+        XCTAssertTrue(self.session.isEvictable(x), "bot 2's page could be evicted, but it is not bot 1's to take")
         self.plugin.send("open", id: "oc", args: ["url": "https://c.example.com/"], task: "c")
         let busy = try await self.must("oc")
-        XCTAssertEqual(busy["error"] as? String, "busy", "a bot never takes every slot (N − 1)")
-        XCTAssertEqual(busy["retry_after_s"] as? Int, 30)
-        XCTAssertEqual(busy["tasks_running"] as? Int, 2)
-        XCTAssertEqual(self.session.liveTasks().count, 2, "global room was left, but not for this bot")
+        XCTAssertEqual(busy["error"] as? String, "busy", "N − 1 per bot while another bot has a page")
+        XCTAssertEqual(busy["reason"] as? String, "bot_limit")
+        XCTAssertEqual(busy["your_pages"] as? Int, 2)
+        XCTAssertNil(busy["retry_after_s"], "bot_limit: finish or close your own, not retry")
+        XCTAssertNotNil(x.browser, "bot 2's page stays")
+    }
+
+    func testABotAloneMayUseAllNThenItsOwnLimit() async throws {
+        self.session.maxLivePagesOverride = 3
+        self.session.evictableAfter = 600.0
+        await self.page("bot1", "a")
+        await self.page("bot1", "b")
+        self.plugin.send("open", id: "oc", args: ["url": "https://c.example.com/"], task: "c")
+        let opened = try await self.must("oc")
+        XCTAssertEqual(opened["ok"] as? Bool, true, "a bot alone may use all N: \(opened)")
+        self.plugin.send("open", id: "od", args: ["url": "https://d.example.com/"], task: "d")
+        let busy = try await self.must("od")
+        XCTAssertEqual(busy["error"] as? String, "busy")
+        XCTAssertEqual(busy["reason"] as? String, "bot_limit", "the bot holds every page: only its own jobs can free one")
+        XCTAssertEqual(busy["your_pages"] as? Int, 3)
+    }
+
+    func testAFullPhoneEvictsFromTheBotHoldingTheMost() async throws {
+        self.session.maxLivePagesOverride = 3
+        self.session.evictableAfter = 0.0
+        let (x, _) = await self.page("bot2", "x")
+        x.lastActivity = Date().addingTimeInterval(-300.0)
+        let (a, _) = await self.page("bot1", "a")
+        a.lastActivity = Date().addingTimeInterval(-60.0)
+        let (b, _) = await self.page("bot1", "b")
+        b.lastActivity = Date().addingTimeInterval(-30.0)
+        let y = self.session.ensureTask(bot: "bot3", task: "y")
+        XCTAssertNil(self.session.makeRoom(for: y))
+        XCTAssertNil(a.browser, "bot1 holds the most pages: its oldest evictable one goes")
+        XCTAssertNotNil(x.browser, "bot2's older page stays")
+        XCTAssertNotNil(b.browser)
+    }
+
+    func testAStopWhileACommandWaitsForThePageLockStopsIt() async throws {
+        let (a, page) = await self.page("bot1", "a")
+        await self.session.pageLocks.acquire(page)
+        self.plugin.send("snapshot", id: "sa", task: "a")
+        await self.until { a.runningCommand != nil }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertTrue(self.session.stop(task: "bot1/a"))
+        self.session.pageLocks.release(page)
+        let result = try await self.must("sa")
+        XCTAssertEqual(result["error"] as? String, "stopped", "stopped while it waited for the page")
+    }
+
+    func testAStopSurvivesAnAccountSwitch() async throws {
+        await self.page("bot1", "a")
+        await self.page("bot1", "b")
+        XCTAssertTrue(self.session.stop(task: "bot1/a"))
+        self.session.suspendOffscreen(reason: "another account is active")
+        self.session.resumeOffscreen()
+        XCTAssertTrue(self.session.stopMarked.isEmpty, "the mark in memory is gone with the switch")
+        self.plugin.send("open", id: "oc", args: ["url": "https://c.example.com/"], task: "c")
+        await self.until { self.session.consentPrompts["bot1"] != nil }
+        XCTAssertNotNil(self.session.consentPrompts["bot1"], "the saved askNextTime makes the next page ask")
+        XCTAssertTrue(self.session.answerConsent(.deny))
     }
 
     func testBusyWhenNothingIsEvictableAndItNamesNoOtherBot() async throws {
@@ -233,6 +307,7 @@ final class TaskTests: XCTestCase {
         self.plugin.send("open", id: "oc", bot: "bot3", args: ["url": "https://c.example.com/"], task: "c")
         let busy = try await self.must("oc")
         XCTAssertEqual(busy["error"] as? String, "busy")
+        XCTAssertEqual(busy["reason"] as? String, "device_full")
         let text = String(data: try JSONSerialization.data(withJSONObject: busy), encoding: .utf8) ?? ""
         XCTAssertFalse(text.contains("bot1") || text.contains("bot2") || text.contains("example.com") || text.contains("Test Bot"), "counts only: \(text)")
     }

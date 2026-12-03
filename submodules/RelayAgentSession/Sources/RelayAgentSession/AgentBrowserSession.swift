@@ -394,7 +394,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
             // A device that shows the app (or the Apps tab with one of its widgets) claims its load report first;
             // this one answers only if none does.
             try? await Task.sleep(nanoseconds: 500_000_000)
-        } else if !command.task.isEmpty, self.offscreenActive, !["open", "navigate"].contains(command.action), self.tasks[self.taskKey(for: command)]?.browser == nil {
+        } else if !command.task.isEmpty, self.offscreenActive, !["open", "navigate", "page_text", "status", "widget_report"].contains(command.action), self.tasks[self.taskKey(for: command)]?.browser == nil {
             // Several devices of one person: the one that holds the task's page claims its later commands first.
             try? await Task.sleep(nanoseconds: 500_000_000)
         }
@@ -639,8 +639,8 @@ public final class AgentBrowserSession: AgentBrowserHost {
         }
         // A new page goes through the cap before the person is asked (no card for a page that cannot be made).
         let needsNewPage = page == nil && self.offscreenActive
-        if needsNewPage, !self.canMakeRoom(for: task) {
-            return self.busyResult()
+        if needsNewPage, let refusal = self.canMakeRoom(for: task) {
+            return self.busyResult(refusal, bot: command.botUserId)
         }
         let bot = command.botUserId
         if !self.allowedBots.contains(bot) || (needsNewPage && self.stopMarked.contains(bot)) {
@@ -689,6 +689,8 @@ public final class AgentBrowserSession: AgentBrowserHost {
         }
         task.lastDriveAt = Date()
         task.bar?.update(forgettable: self.permissions.alwaysAllowed.contains(command.botUserId))
+        // The epoch before the page's lock: a Stop while this command waits for the lock stops it.
+        let epoch = task.epoch
         let lockedPage = self.currentPage(task, for: command)
         if let lockedPage {
             await self.pageLocks.acquire(lockedPage)
@@ -698,11 +700,19 @@ public final class AgentBrowserSession: AgentBrowserHost {
                 self.pageLocks.release(lockedPage)
             }
         }
-        let epoch = task.epoch
+        if epoch != task.epoch {
+            task.runningOnOwnApp = false
+            if task.endedBy == "closed" {
+                var closed = AgentBrowserResult.failure("no_browser", "this task's page was closed before \(command.action) could run; open it again to go on")
+                closed.extra["task_closed"] = "closed"
+                return closed
+            }
+            return .failure("stopped", "the person stopped you before \(command.action) ran; you no longer have their browser. Ask in the chat before doing more.")
+        }
         task.executing = true
         task.executingEpoch = epoch
         task.takenOverDuringRun = false
-        task.capRefused = false
+        task.capRefused = nil
         self.updateCover(task)
         // Held from the task's first command on (before, the hold began only when a command ended).
         self.updateKeepAwake(task)
@@ -726,10 +736,10 @@ public final class AgentBrowserSession: AgentBrowserHost {
             task.runningOnOwnApp = false
             return stopped
         }
-        if task.capRefused {
-            task.capRefused = false
+        if let refusal = task.capRefused {
+            task.capRefused = nil
             task.runningOnOwnApp = false
-            return self.busyResult()
+            return self.busyResult(refusal, bot: command.botUserId)
         }
         // The task goes on while the model thinks between steps (keep-awake, with or without offscreen); only commands
         // that acted count.

@@ -99,7 +99,7 @@ device) or `channel_pages` is 0.
 
 | Code (existing `error` field) | When | What the bot is told |
 | --- | --- | --- |
-| `busy` (new) | `open`/`navigate` would make a page while N tasks are live and none is evictable, or while the bot already has its own cap of live pages (N − 1) | "the person's phone is running as many browser tasks as it allows (3); try again in a minute". `retry_after_s` (30) and `tasks_running` (a count). **Never other bots' names, titles or sites.** The task gets no page. |
+| `busy` (new) | `open`/`navigate` would make a page and no room can be made (see "The cap and eviction") | `reason` says why: **`bot_limit`**: this bot is at its own cap; it should finish or close its own other jobs, not retry (`your_pages`, a count). **`device_full`**: the phone runs N pages and none can close now; retry later (`retry_after_s`: 30). Both carry `tasks_running` (a count). **Never other bots' names, titles or sites.** The task gets no page. |
 | `no_browser` (existing) | a command that needs a page, in a task without one | as today. If the task's page was evicted in the last 10 minutes: `task_closed: "evicted"` and `last_url`: "your page for this task was closed to make room for another task; open it again (it was at <url>)". |
 | `stopped` (existing) | the person stopped **this task** | as today; the bot's other tasks keep running (see "Stop"). |
 | `person_in_control` (existing) | the person has **this task's** page | as today; the bot's other tasks run. |
@@ -216,11 +216,18 @@ never drive one DOM, even where they share a page:
 
 - **N** live task pages per account, popups counted with their stack. N comes from the measurements below; the build
   has a constant (`AgentBrowserSession.maxLivePages`, Android `AgentSession.MAX_LIVE_PAGES`) and a DEBUG override.
-- **Per bot:** a bot has at most N − 1 live pages when N > 1, so one bot can never take every slot.
-- A task that needs a page while N are live (or its bot is at its own cap):
-  1. the **oldest evictable** page closes (by its last activity), preferring the requesting bot's own tasks. The
-     person's watched page, person-held tasks, tasks with a question up and busy tasks are never evicted;
-  2. if none is evictable, the command answers `busy`.
+- **Per bot:** while another bot has a live page, a bot has at most N − 1 live pages (N > 1), so one bot never takes
+  every slot from another. A bot alone may use all N.
+- A task that needs a page, when its bot is at its own cap: only one of **that bot's own** evictable pages can close
+  (its oldest); if none is evictable, `busy` with `reason: "bot_limit"`. The bot is told to finish or close one of its
+  other jobs (Hermes does not retry it).
+- A task that needs a page while N are live (the bot under its own cap): an evictable page of **the bot holding the
+  most pages** closes (the requesting bot's own on a tie, then the oldest by last activity); if none is evictable,
+  `busy` with `reason: "device_full"` (Hermes retries for up to 60 s).
+- Never evicted: the person's watched page, person-held tasks, tasks with a question up, and tasks with a command
+  running or queued, or one that ended under `evictableAfter` (90 s) ago.
+- The cap is checked (dry run) before the permission card, and the eviction happens only when the page is made, after
+  the person allowed: a bot that is refused evicts nothing.
 - A person-held task (hand-over, Take over) that nobody watched for 30 minutes ends as if the person closed it
   (`browser_closed`, with its note), so forgotten hand-overs cannot keep the phone full.
 - On a memory warning (iOS `didReceiveMemoryWarning`, Android `onTrimMemory` ≥ `RUNNING_LOW`) every evictable page
@@ -558,6 +565,8 @@ Evidence: `report-shots/tasks/ios/index.json` in the scratchpad, plus each run's
 | `relay-browser-popups-check.py` | `AXE=<axe> tools/relay-browser-popups-check.py 50C89706-… --out <dir>` | 33 / 0 |
 | smoke `--tasks-cases 12,15,13,16,17,18,19,20` (the review's risks; part of `--tasks` too) | the same plus `--second-token-file <tasks-two token> --second-channel <its DM with carol>` | 22 / 22: unknown/closed tasks and `close {all}`, cancel across tasks, two bots (consent once per bot, `status` own tasks only, `busy` names no other bot), a popup in a task, relaunch (`app_restarted` ×2, `app_lost` ×2), background with two tasks (the paused notification names both), offscreen off (one queue, no `tasks` feature), attribution (bot visits with their titles, carol's page is the context's page, bot 2's `page_text` cannot read bot 1's page) |
 | smoke `--tasks-cases a,b,c,d,e` (the Android review's points, checked on iOS) | as above | 13 / 13 on the fixed build; on the build before the fixes, the checks of a, c and d failed (`tasks-smoke/review-old/run.log`) |
+| the iOS review's probes (`report-shots/tasks-review/bin/probes.py`: leak, isolation, relaunchescape, stopescape, cancel, capho, evals) | on 50C89706 | 30 / 30 (`after-probes-*.log`); before the fixes leak.2–6, relaunch.1–2 failed |
+| unit tests against the session sources before these fixes | `xcodebuild test -only-testing:RelayAgentSessionTests/TaskTests` | 14 failures in the new tests (`tasks-smoke/unit-tests-prefix.log`); 0 on the fixed sources |
 | `relay-lab-check.sh` | `tools/relay-lab-check.sh` | ok |
 | compatibility: the old build against plugin 0.9.0 | default mode on the build installed before this work | 7 steps ok; a command with `task` got `task_ignored: true`, `client_features: []` and the warning |
 | compatibility: this build against plugin 0.8.4 | 0.8.4 installed briefly (EnableUploads on only for the install), then 0.9.0 again | default 7 steps ok; an `open` with `task` ran in the bot's default page (no `task` in the result, no `client_features`), and a task-less `status` saw that page |
@@ -606,6 +615,14 @@ Bugs the runs found, fixed:
 - **Stop on one task while the bot had others** kept the "ask before a new page" mark only in memory, so a relaunch
   forgot it. The bot's `askNextTime` is saved at the Stop now; its running tasks are allowed already and are not
   affected.
+- **page_text served one bot's task-page text to another** (the iOS review, MUST). Reading a bot's own task page
+  stored a snapshot, and the snapshot store answered any bot (`page_text {}` gave the newest). Now text read from an
+  agent page is never kept, kept text is served only for pages the person browsed, and an older build's kept text of
+  bot pages is dropped on load.
+- **busy had no reason**, and the per-bot cap applied to a bot alone. Now `reason` is `bot_limit` or `device_full`;
+  N − 1 per bot only while another bot has a live page; a full phone evicts from the bot holding the most.
+- **A Stop while a command waited for its page's lock** did not stop it (the epoch was read after the wait).
+- `page_text` and `status` are claimed without the 500 ms wait for the task page's holder (they need no page).
 - Checked and fine on iOS: a never-allowed bot's `open` evicts nothing until the person allows it (Don't Allow leaves
   the other bot's idle page); a crashed page affects only its own task (one WebContent process per page).
 

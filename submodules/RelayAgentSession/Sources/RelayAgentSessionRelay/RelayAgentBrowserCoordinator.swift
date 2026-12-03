@@ -318,10 +318,13 @@ public final class RelayAgentBrowserCoordinator {
         }
         if let screen = candidate, let webView = screen.relayAgentWebView, let current = webView.url?.absoluteString, current != "about:blank", wantedKey == nil || wantedKey == RelayBrowsingContext.key(current) {
             if let snapshot = await self.readPage(webView: webView, reason: "page_text") {
-                if self.browsing.visit(forKey: snapshot.key) != nil {
+                // Kept only when it is the person's own browsing: text read from a bot's task page is never kept
+                // (another bot's page_text would be served it from the store).
+                let ownTaskPage = self.session.isAgentPage(screen)
+                if !ownTaskPage, self.browsing.personVisited(key: snapshot.key) {
                     self.browsing.addSnapshot(snapshot)
                 }
-                var result = AgentBrowserResult(ok: true, outcome: "the text of the page the person's browser shows now (\(screen.isMinimized ? "minimized" : "open"))")
+                var result = AgentBrowserResult(ok: true, outcome: ownTaskPage ? "the text of your own page for this task, as it is now" : "the text of the page the person's browser shows now (\(screen.isMinimized ? "minimized" : "open"))")
                 result.url = snapshot.url
                 result.title = snapshot.title
                 result.extra = ["source": "live", "state": screen.isMinimized ? "minimized" : "open", "text": snapshot.text, "visible_text": snapshot.viewport]
@@ -331,7 +334,8 @@ public final class RelayAgentBrowserCoordinator {
                 return result
             }
         }
-        if let snapshot = self.browsing.snapshot(forKey: wantedKey) {
+        // Kept text only of pages the person browsed (a store from an older build may hold a bot's).
+        if let snapshot = self.browsing.personSnapshot(forKey: wantedKey) {
             let age = Int(((RelayBrowsingContext.now() - snapshot.at) / 1000.0).rounded())
             var result = AgentBrowserResult(ok: true, outcome: "the text the person's phone kept of this page \(age)s ago (when they \(snapshot.reason == "minimize" ? "minimized the browser" : snapshot.reason == "background" ? "left the app" : snapshot.reason == "page_text" ? "last asked" : "closed it")); it may have changed since")
             result.url = snapshot.url

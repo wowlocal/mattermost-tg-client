@@ -412,8 +412,8 @@ extension AgentBrowserSession {
         guard open, let offscreen = self.offscreenScreens, let container = self.screens?.windowContainerView else {
             return nil
         }
-        guard self.makeRoom(for: task) else {
-            task.capRefused = true
+        if let refusal = self.makeRoom(for: task) {
+            task.capRefused = refusal
             return nil
         }
         self.stage.install(in: container)
@@ -1226,40 +1226,72 @@ extension AgentBrowserSession {
         return Date().timeIntervalSince(last) >= self.evictableAfter
     }
 
+    /// Why a page cannot be made: the bot is at its own cap (`bot_limit`: N − 1 while another bot has a live page),
+    /// or the phone is full and nothing can be evicted (`device_full`).
+    enum CapRefusal: String {
+        case botLimit = "bot_limit"
+        case deviceFull = "device_full"
+    }
+
+    /// The per-bot cap now: N − 1 while another bot has a live page (one bot never takes every slot from another);
+    /// a bot alone may use all N.
+    func perBotCap(for bot: String, among live: [AgentTask]) -> Int {
+        let cap = self.effectiveMaxLivePages
+        let othersLive = live.contains { $0.bot.botUserId != bot }
+        return cap > 1 && othersLive ? cap - 1 : cap
+    }
+
     /// The page `task` needs can be made: there is room, or an evictable task can give it (`evict`: and closes it).
-    private func room(for task: AgentTask, evict: Bool) -> Bool {
+    /// Nil when it can; else why not (docs/relay-agent-tasks.md, "The cap and eviction").
+    private func room(for task: AgentTask, evict: Bool) -> CapRefusal? {
         guard task.browser == nil || task.browser?.agentPageApp != nil else {
-            return true
+            return nil
         }
         let cap = self.effectiveMaxLivePages
-        let perBot = cap > 1 ? cap - 1 : cap
         let live = self.liveTasks().filter { $0 !== task }
         let bot = task.bot.botUserId
         let own = live.filter { $0.bot.botUserId == bot }
         let needGlobal = live.count >= cap
-        let needBot = own.count >= perBot
+        let needBot = own.count >= self.perBotCap(for: bot, among: live)
         if !needGlobal, !needBot {
-            return true
+            return nil
         }
-        // The bot at its own cap can only give up one of its own; otherwise its own go first, then the oldest.
-        let pool = needBot ? own : live
-        let evictable = pool.filter { self.isEvictable($0) }
-        let ownFirst = evictable.filter { $0.bot.botUserId == bot }
         let oldest: (AgentTask, AgentTask) -> Bool = { ($0.lastCommandEndedAt ?? $0.lastActivity) < ($1.lastCommandEndedAt ?? $1.lastActivity) }
-        guard let victim = ownFirst.min(by: oldest) ?? evictable.min(by: oldest) else {
-            return false
+        let victim: AgentTask?
+        if needBot {
+            // The bot at its own cap can only give up one of its own pages.
+            victim = own.filter { self.isEvictable($0) }.min(by: oldest)
+        } else {
+            // The phone is full: the bot holding the most pages gives one up first (the requester's own on a tie),
+            // its oldest evictable one.
+            let held = Dictionary(grouping: live, by: { $0.bot.botUserId }).mapValues { $0.count }
+            let evictable = live.filter { self.isEvictable($0) }
+            victim = evictable.min { a, b in
+                let ha = held[a.bot.botUserId] ?? 0, hb = held[b.bot.botUserId] ?? 0
+                if ha != hb {
+                    return ha > hb
+                }
+                let oa = a.bot.botUserId == bot, ob = b.bot.botUserId == bot
+                if oa != ob {
+                    return oa
+                }
+                return oldest(a, b)
+            }
+        }
+        guard let victim else {
+            return needBot ? .botLimit : .deviceFull
         }
         if evict {
             self.evictTask(victim)
         }
-        return true
+        return nil
     }
 
-    func canMakeRoom(for task: AgentTask) -> Bool {
+    func canMakeRoom(for task: AgentTask) -> CapRefusal? {
         return self.room(for: task, evict: false)
     }
 
-    func makeRoom(for task: AgentTask) -> Bool {
+    func makeRoom(for task: AgentTask) -> CapRefusal? {
         return self.room(for: task, evict: true)
     }
 
@@ -1282,12 +1314,24 @@ extension AgentBrowserSession {
         self.evicted = self.evicted.filter { Date().timeIntervalSince($0.value.at) < 600.0 }
     }
 
-    /// `busy`: the cap is full and nothing can be evicted. Counts only: never other bots' names, titles or sites.
-    func busyResult() -> AgentBrowserResult {
+    /// `busy` with its `reason`: `bot_limit` (this bot has as many pages as one bot may while another bot browses:
+    /// it should finish or close one of its own) or `device_full` (the phone runs N pages and none can close now: try
+    /// again later). Counts only: never other bots' names, titles or sites.
+    func busyResult(_ reason: CapRefusal, bot: String) -> AgentBrowserResult {
         let cap = self.effectiveMaxLivePages
-        var result = AgentBrowserResult.failure("busy", "the person's phone is running as many browser tasks as it allows (\(cap)); try again in a minute")
-        result.extra["retry_after_s"] = 30
-        result.extra["tasks_running"] = self.liveTasks().count
+        let live = self.liveTasks()
+        var result: AgentBrowserResult
+        switch reason {
+        case .botLimit:
+            let own = live.filter { $0.bot.botUserId == bot }.count
+            result = .failure("busy", "you already have \(own) pages open on the person's phone, as many as one bot may while another bot is browsing there; finish or close one of your other jobs (close, or close {all: true}) before opening another")
+            result.extra["your_pages"] = own
+        case .deviceFull:
+            result = .failure("busy", "the person's phone is running as many browser tasks as it allows (\(cap)); try again in a minute")
+            result.extra["retry_after_s"] = 30
+        }
+        result.extra["reason"] = reason.rawValue
+        result.extra["tasks_running"] = live.count
         return result
     }
 

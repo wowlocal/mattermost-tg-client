@@ -1911,8 +1911,13 @@ def tasks_review_cases(a, base, token, log, cases):
             check("13. each bot's status lists only its own tasks", t1 == sorted([A, B]) and t2 == sorted([X, Y]), [t1, t2])
             rz = cmd(Z, "open", {"url": art_b}, which=2)
             text = json.dumps({k: v for k, v in rz.items() if not k.startswith("_")})
-            check("13. busy for bot 2 names no other bot, title or site", rz.get("error") == "busy" and bot not in text and "Agent Browser" not in text and "shop" not in text and "news" not in text and site_a not in text,
+            check("13. busy for bot 2 names no other bot, title or site; reason device_full", rz.get("error") == "busy" and rz.get("reason") == "device_full" and bot not in text and "Agent Browser" not in text and "shop" not in text and "news" not in text and site_a not in text,
                   text[:300])
+            # N = 3 with bot 1's A and bot 2's X and Y: bot 2 is at its own cap (N − 1 while bot 1 browses).
+            cmd(B, "close")
+            raw("agent-browser", "do=max-pages", "n=3")
+            rz2 = cmd(Z, "open", {"url": art_b}, which=2)
+            check("13. bot 2 at N − 1 while bot 1 browses: busy, bot_limit", rz2.get("error") == "busy" and rz2.get("reason") == "bot_limit" and rz2.get("your_pages") == 2, [rz2.get("error"), rz2.get("reason"), rz2.get("your_pages")])
             for t in (A, B):
                 cmd(t, "close")
             for t in (X, Y):
@@ -1920,6 +1925,30 @@ def tasks_review_cases(a, base, token, log, cases):
             raw("agent-browser", "do=max-pages", "n=0")
         elif want(13):
             check("13. two bots at once (needs --second-token-file and --second-channel)", False, "no second bot")
+
+        if want(14):
+            reset()
+            raw("agent-browser", "do=forget")
+            A, B = T("a14"), T("b14")
+            open_allowing(A, shop_a, "shop", answer="allow")
+            open_allowing(B, shop_b, "news", answer="allow")
+            ea = background(lambda: cmd(A, "eval", {"code": "return document.title", "purpose": "read the title (A)"}))
+            eb = background(lambda: cmd(B, "eval", {"code": "return location.pathname", "purpose": "read the path (B)"}))
+            st = wait_state(lambda st: st.get("evalPromptsQueued", 0) >= 2, 20)
+            first = (st.get("evalPromptsQueued"), st.get("evalPrompt", ""))
+            cards = (st.get("presence") or "").count("card:")
+            shot("review-14-one-code-card.png", "two code questions: one card shown, the other queued")
+            raw("agent-browser", "do=eval-once")
+            st = wait_state(lambda st: st.get("evalPromptsQueued", 0) == 1, 10)
+            second = (st.get("evalPromptsQueued"), st.get("evalPrompt", ""))
+            raw("agent-browser", "do=eval-deny")
+            ra, rb = ea.join(60) or {}, eb.join(60) or {}
+            check("14. two tasks' evals: one code card at a time, the other queued", first[0] == 2 and cards == 1 and second[0] == 1 and first[1] != second[1], [first[0], cards, second[0], first[1][:60], second[1][:60]])
+            check("14. each answered on its own: one ran (Run Once), one denied", sorted([bool(ra.get("ok")), bool(rb.get("ok"))]) == [False, True] and "denied" in (ra.get("error"), rb.get("error")),
+                  [ra.get("ok"), ra.get("error"), rb.get("ok"), rb.get("error")])
+            raw("agent-browser", "do=allow-always")
+            cmd(A, "close")
+            cmd(B, "close")
 
         if want(16):
             reset()
@@ -2048,6 +2077,25 @@ def tasks_review_cases(a, base, token, log, cases):
             page = (descriptor.get("page") if isinstance(descriptor, dict) else None) or {}
             check("20. carol's own browse is the person's, and the context's page", vp and all(v["driver"] == "person" for v in vp) and page.get("url", "").startswith(art_b),
                   [[(v.get("driver"), v.get("url")) for v in vp], page.get("url"), page.get("driver")])
+            # Bot 1 reads its own task page (a secret on it), then bot 2 asks, with and without the address, while the page
+            # is open and after bot 1 closed it: the secret never reaches bot 2 in any field.
+            S20 = T("s20")
+            cmd(B, "close")
+            open_allowing(S20, sites.url_a, "mail", answer="allow-always")
+            own = cmd(S20, "page_text", {"url": sites.url_a})
+            check("20. bot 1's page_text reads its own task page (the secret)", own.get("ok") and sites.word in json.dumps(own), [own.get("ok"), own.get("error")])
+            leaks = []
+            for label in ("open", "closed"):
+                if label == "closed":
+                    cmd(S20, "close")
+                    time.sleep(1.5)
+                for args in ({}, {"url": sites.url_a}):
+                    r = cmd(X, "page_text", args, which=2)
+                    if sites.word in json.dumps(r):
+                        leaks.append((label, args, r.get("source"), r.get("url")))
+            check("20. bot 2's page_text never carries bot 1's secret (with and without url, page open and closed)", not leaks, leaks)
+            kept = [x for x in ((raw("agent-browser", "do=context").get("extra") or {}).get("browsing") or {}).get("snapshots", []) if str(sites.port_a) in x.get("url", "") and "nonce" in x.get("url", "")]
+            check("20. no text of bot 1's page is kept on the device", not kept, kept)
             rt = cmd(X, "page_text", {"url": shop_b}, which=2)
             check("20. bot 2's page_text never reads bot 1's task page", not (rt.get("ok") and rt.get("source") == "live" and site_b in (rt.get("url") or "") and "index.html" in (rt.get("url") or "")),
                   [rt.get("ok"), rt.get("error"), rt.get("source"), rt.get("url")])
@@ -2518,8 +2566,8 @@ def tasks_cases(a, base, token, step, log):
         raw("agent-browser", "do=giveback", "task=" + key(A))
         cmd(A, "snapshot")
 
-        # 9. The cap and eviction.
-        raw("agent-browser", "do=max-pages", "n=3")
+        # 9. The cap and eviction (N = 2: the bot is alone, so it may use both; docs/relay-agent-tasks.md).
+        raw("agent-browser", "do=max-pages", "n=2")
         raw("agent-browser", "do=evict-after", "s=1")
         busy_a = background(lambda: cmd(A, "wait", {"seconds": 15}, timeout=40))
         wait_state(lambda s: task_entry(s, A).get("running") == "wait", 10)
@@ -2536,7 +2584,7 @@ def tasks_cases(a, base, token, step, log):
         wait_state(lambda s: task_entry(s, C).get("running") == "wait", 10)
         rd = cmd(D, "open", {"url": page_b})
         text = json.dumps({k: v for k, v in rd.items() if not k.startswith("_")})
-        check("9. A and C busy: D's open answers busy (counts only)", rd.get("error") == "busy" and rd.get("retry_after_s") == 30 and "tasks_running" in rd and "Smoke" not in text and site_a not in text, text[:300])
+        check("9. A and C busy: D's open answers busy, bot_limit (the bot alone holds every page), counts only", rd.get("error") == "busy" and rd.get("reason") == "bot_limit" and rd.get("your_pages") == 2 and "Smoke" not in text and site_a not in text, text[:300])
         busy_a.join(40)
         busy_c.join(40)
         time.sleep(1.5)
@@ -2548,6 +2596,11 @@ def tasks_cases(a, base, token, step, log):
         raw("agent-browser", "do=evict-after", "s=90")
         s = state()
         check("9. N back to the build's", s.get("maxLivePages") == s.get("maxLivePagesBuild") == 3, s.get("maxLivePages"))
+        # A bot alone may use all N: three pages of the smoke bot at the build's N.
+        r3, _ = open_allowing(D, page_b, "third")
+        s = state()
+        check("9. a bot alone opens all N (3) pages", r3.get("ok") and len([x for x in s.get("tasks", []) if x.get("live") and x.get("bot") == bot]) == 3, [r3.get("error"), r3.get("reason")])
+        cmd(D, "close")
 
         # 10. Keep-awake counting.
         raw("agent-browser", "do=keep-awake-gap", "s=4")

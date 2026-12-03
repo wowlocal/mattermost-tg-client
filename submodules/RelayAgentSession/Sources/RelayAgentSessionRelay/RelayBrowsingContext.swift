@@ -111,6 +111,9 @@ final class RelayBrowsingContext: @unchecked Sendable {
         }
         if let url = self.fileURL, let data = try? Data(contentsOf: url), let value = try? JSONDecoder().decode(Saved.self, from: data) {
             self.saved = value
+            // Text an older build kept of a bot's page goes.
+            let personKeys = Set(value.visits.filter { $0.driver != "bot" }.map { $0.key })
+            self.saved.snapshots.removeAll { !personKeys.contains($0.key) }
         }
     }
 
@@ -246,6 +249,23 @@ final class RelayBrowsingContext: @unchecked Sendable {
                 return saved.snapshots.last(where: { $0.key == key })
             }
             return saved.snapshots.last
+        }
+    }
+
+    /// Whether the person browsed the page themselves (a visit of theirs with this key).
+    func personVisited(key: String) -> Bool {
+        return self.with { saved in saved.visits.contains { $0.key == key && $0.driver != "bot" } }
+    }
+
+    /// The kept text of a page the person browsed (the newest for nil); never of a page only bots visited.
+    func personSnapshot(forKey key: String?) -> Snapshot? {
+        return self.with { saved in
+            let personKeys = Set(saved.visits.filter { $0.driver != "bot" }.map { $0.key })
+            let kept = saved.snapshots.filter { personKeys.contains($0.key) }
+            if let key {
+                return kept.last(where: { $0.key == key })
+            }
+            return kept.last
         }
     }
 
