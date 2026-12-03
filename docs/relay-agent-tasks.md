@@ -567,8 +567,32 @@ Runs that failed for the harness, not the app, and passed when run again:
 - `--native-helpers` and `--context`: a DEBUG-remote poll alongside collided with the modes' own remote calls (two
   remote calls at once collide). On one run github.com timed out from `relay.fetch`.
 
-The real-model scenario 18 was not run here (it needs the live Hermes 0.12.0 profile, the lead's). Its setup was
-dry-run: carol's session, 198 root posts in the DM, and both nonce pages served.
+**The real-model scenario** (run by the lead, 2026-12-03 17:37–17:52. The relaybrowser profile's `relay_browser`
+symlink pointed at this worktree for that window, with one reload each way; `config.yaml` was unchanged, checked with
+`cmp` on its sha256):
+
+- **iOS scenario 18:** `tools/relay-e2e-campaign.py --udid 50C89706-… --user <carol> --channel <carol ⇄ relaybrowser
+  DM> --state-db ~/.hermes/profiles/relaybrowser/state.db --shots <dir> --only 18`. Result: 8 / 8 in 19 s.
+  - carol replied in two threads 1 ms apart.
+  - The model opened each nonce page in its own task (`s.dab9…` on site A, `s.ce52…` on site B), and their commands
+    overlapped.
+  - The answers were "The code word is `amber-juniper-60`." and "The **Number** row shows **492958**."
+  - The model titled the tasks itself ("Read code word", "Read table nu…"), which shows in the stack and the list.
+  - The first version of the analysis read stale smoke tasks from the device's command log. It was fixed in
+    `ebc6a73d3d`, and `--reanalyze` on this run's `results.json` passes on the model's two tasks.
+- **Android scenario 18** (bob, emulator-5554): 8 / 8 in 20 s.
+  - The answers were `obsidian-fjord-99` and `961968`; the two tasks overlapped, each on its own site.
+  - The permission card was answered by a real tap.
+- **Real sites, iOS** (illustration, `scratchpad/tasks-real-sites.py`): carol asked in two threads at once.
+  - Thread 1, on Wikipedia, about the Eiffel Tower's completion year: the task stayed on en.wikipedia.org (`open`) and
+    answered **1889**, quoting "…designed and built the tower from 1887 to 1889".
+  - Thread 2, on GitHub, about torvalds/linux's licence: the task stayed on github.com (`open`, `extract`, `click`) and
+    answered "`SPDX-License-Identifier: GPL-2.0 WITH Linux-syscall-note`".
+  - The two tasks overlapped (10.9–14.2 s and 11.2–29.3 s after the post), with no error.
+
+Evidence is in the scratchpad: `report-shots/tasks/ios-real/` (results, re-analysis, stack, list and chat shots),
+`report-shots/tasks/android/campaign-s18/`, and `report-shots/tasks/ios-real-sites/result.json` (no screenshots: the
+driver read the device state at the wrong level; the command log was recovered from `state-after.txt`).
 
 Bugs the runs found, fixed:
 
