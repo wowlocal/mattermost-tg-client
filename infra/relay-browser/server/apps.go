@@ -63,6 +63,8 @@ type appVersionInfo struct {
 	Key string `json:"key"`
 	// Widgets: what the version's relay.json declares (widgets.go).
 	Widgets []widgetInfo `json:"widgets,omitempty"`
+	// Page: false for a widget-only app's version (relay.json "page": false); absent otherwise.
+	Page *bool `json:"page,omitempty"`
 }
 
 type appRecord struct {
@@ -585,6 +587,11 @@ func (p *Plugin) storeVersion(id, actor, base, message, from string, files map[s
 	now := p.clock().UnixMilli()
 	// A push is checked before (bad_manifest); a rollback copies a version that was.
 	widgets, _ := parseManifest(files)
+	var page *bool
+	if !manifestHasPage(files) {
+		no := false
+		page = &no
+	}
 	key := strconv.FormatInt(now, 36) + shortID()
 	snap, err := json.Marshal(appSnapshot{App: id, Created: now, Message: trimRunes(message, 200), From: from, Files: files})
 	if err != nil {
@@ -602,7 +609,7 @@ func (p *Plugin) storeVersion(id, actor, base, message, from string, files map[s
 		if base != "" && base != a.Head {
 			return &appError{http.StatusConflict, "head_moved", fmt.Sprintf("the app's head is %s, not %s (base_version); pull it first", a.Head, base)}
 		}
-		info = appVersionInfo{ID: "v" + strconv.Itoa(a.Seq+1), Created: now, Size: size, Files: len(files), Message: trimRunes(message, 200), From: from, By: actor, Key: key, Widgets: widgets}
+		info = appVersionInfo{ID: "v" + strconv.Itoa(a.Seq+1), Created: now, Size: size, Files: len(files), Message: trimRunes(message, 200), From: from, By: actor, Key: key, Widgets: widgets, Page: page}
 		a.Seq++
 		a.Head = info.ID
 		a.Versions = append(a.Versions, info)
@@ -659,13 +666,14 @@ func (p *Plugin) handlePushVersion(w http.ResponseWriter, r *http.Request, actor
 		fail(w, http.StatusRequestEntityTooLarge, "too_large", fmt.Sprintf("the files are %d KB; at most %d KB", size>>10, maxAppBytes>>10))
 		return
 	}
-	if _, ok := files["index.html"]; !ok {
-		fail(w, http.StatusBadRequest, "no_index", "the app needs an index.html at its top level")
-		return
-	}
 	widgets, problem := parseManifest(files)
 	if problem != "" {
 		fail(w, http.StatusBadRequest, "bad_manifest", problem)
+		return
+	}
+	// A widget-only app (relay.json "page": false) has no page, so no index.html is needed.
+	if _, ok := files["index.html"]; !ok && manifestHasPage(files) {
+		fail(w, http.StatusBadRequest, "no_index", "the app needs an index.html at its top level (or, for an app that is only widgets, \"page\": false in relay.json)")
 		return
 	}
 	next, info, err := p.storeVersion(rec.ID, actor, in.BaseVersion, in.Message, "", files)

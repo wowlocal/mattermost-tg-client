@@ -155,6 +155,99 @@ func TestWidgetRollbackKeepsTheVersionsWidgets(t *testing.T) {
 	}
 }
 
+// Widget-only apps (docs/relay-agent-browser.md, "Widget-only apps"): "page": false needs no index.html, every
+// widget opens nothing; "opens": false on one widget of an app with a page.
+func TestWidgetOnlyApp(t *testing.T) {
+	p, _ := appsPlugin()
+	createApp(t, p, "Pulse", "pulse")
+	manifest := `{"page": false, "widgets": [
+		{"id": "status", "entry": "status.html", "sizes": ["s", "m"]},
+		{"id": "streak", "entry": "streak.html", "sizes": ["s"], "interactive": true, "opens": true}
+	]}`
+	code, out := pushFiles(t, p, "pulse", map[string]string{"status.html": widgetHTML, "streak.html": widgetHTML, "relay.json": manifest})
+	if code != http.StatusOK {
+		t.Fatalf("widget-only push without index.html: %d %v", code, out)
+	}
+	if _, ok := out["warnings"]; ok {
+		t.Fatalf("no warnings expected: %v", out["warnings"])
+	}
+	version := out["version"].(map[string]any)
+	if version["page"] != false {
+		t.Fatalf("version page: %v", version)
+	}
+	for _, raw := range version["widgets"].([]any) {
+		if w := raw.(map[string]any); w["opens"] != false {
+			t.Fatalf("a widget-only app's widget opens nothing: %v", w)
+		}
+	}
+	// The app view lists it (what relay_app_list shows).
+	if w := do(p, botID, http.MethodGet, "/v1/apps/pulse", ""); !strings.Contains(w.Body.String(), `"page":false`) {
+		t.Fatalf("app view: %s", w.Body.String())
+	}
+	// An index.html is allowed (older Relay builds, which ignore "page", show it) and changes nothing.
+	code, out = pushFiles(t, p, "pulse", map[string]string{"index.html": "<p>old Relay", "status.html": widgetHTML, "relay.json": `{"page": false, "widgets": [{"id": "status", "entry": "status.html", "sizes": ["s"], "open": "/#x"}]}`})
+	if code != http.StatusOK || out["version"].(map[string]any)["page"] != false {
+		t.Fatalf("widget-only push with index.html: %d %v", code, out)
+	}
+	if warnings := fmt.Sprint(out["warnings"]); !strings.Contains(warnings, "widget status: open /#x is ignored") {
+		t.Fatalf("open on a widget that opens nothing warns: %v", warnings)
+	}
+	// Back to an app with a page: the page flag goes, the widgets open again.
+	code, out = pushFiles(t, p, "pulse", map[string]string{"index.html": "<p>app", "status.html": widgetHTML, "relay.json": `{"widgets": [{"id": "status", "entry": "status.html", "sizes": ["s"]}]}`})
+	if v := out["version"].(map[string]any); code != http.StatusOK || v["page"] != nil || v["widgets"].([]any)[0].(map[string]any)["opens"] != nil {
+		t.Fatalf("app with a page: %d %v", code, out)
+	}
+	// A rollback to the widget-only version keeps its page flag.
+	w := do(p, botID, http.MethodPost, "/v1/apps/pulse/rollback", `{"version": "v1"}`)
+	if out := decodeApp(t, w.Body.String()); w.Code != http.StatusOK || out["version"].(map[string]any)["page"] != false {
+		t.Fatalf("rollback to the widget-only v1: %d %v", w.Code, out)
+	}
+}
+
+func TestWidgetOpensFalse(t *testing.T) {
+	p, _ := appsPlugin()
+	createApp(t, p, "Notes", "notes")
+	code, out := pushFiles(t, p, "notes", map[string]string{"index.html": "<p>app", "a.html": widgetHTML, "b.html": widgetHTML,
+		"relay.json": `{"widgets": [{"id": "a", "entry": "a.html", "sizes": ["s"], "opens": false}, {"id": "b", "entry": "b.html", "sizes": ["s"], "opens": true}]}`})
+	if code != http.StatusOK {
+		t.Fatalf("push: %d %v", code, out)
+	}
+	version := out["version"].(map[string]any)
+	widgets := version["widgets"].([]any)
+	if version["page"] != nil || widgets[0].(map[string]any)["opens"] != false || widgets[1].(map[string]any)["opens"] != nil {
+		t.Fatalf("opens: %v", version)
+	}
+}
+
+func TestWidgetOnlyRejected(t *testing.T) {
+	p, _ := appsPlugin()
+	createApp(t, p, "Pulse", "pulse")
+	cases := []struct {
+		files map[string]string
+		code  string
+		detail string
+	}{
+		{map[string]string{"relay.json": `{"page": false}`, "w.html": widgetHTML}, "bad_manifest", "page: false (a widget-only app) needs at least one widget"},
+		{map[string]string{"relay.json": `{"page": false, "widgets": []}`, "w.html": widgetHTML}, "bad_manifest", "needs at least one widget"},
+		{map[string]string{"relay.json": `{"page": "no", "widgets": [{"id": "a", "entry": "w.html", "sizes": ["s"]}]}`, "w.html": widgetHTML}, "bad_manifest", "page must be true or false"},
+		{map[string]string{"index.html": "<p>", "relay.json": `{"widgets": [{"id": "a", "entry": "w.html", "sizes": ["s"], "opens": "no"}]}`, "w.html": widgetHTML}, "bad_manifest", "widgets[0].opens must be true or false"},
+		{map[string]string{"relay.json": `{"page": false, "widgets": [{"id": "a", "entry": "gone.html", "sizes": ["s"]}]}`, "w.html": widgetHTML}, "bad_manifest", "widgets[0].entry gone.html is not in the files"},
+		// Widgets but a page (the default) and no index.html: the hint names "page": false.
+		{map[string]string{"relay.json": `{"widgets": [{"id": "a", "entry": "w.html", "sizes": ["s"]}]}`, "w.html": widgetHTML}, "no_index", `"page": false`},
+		{map[string]string{"relay.json": `{"page": true, "widgets": [{"id": "a", "entry": "w.html", "sizes": ["s"]}]}`, "w.html": widgetHTML}, "no_index", "index.html"},
+	}
+	for i, c := range cases {
+		code, out := pushFiles(t, p, "pulse", c.files)
+		if code != http.StatusBadRequest || out["error"] != c.code || !strings.Contains(fmt.Sprint(out["detail"]), c.detail) {
+			t.Fatalf("case %d: %d %v", i, code, out)
+		}
+	}
+	// Nothing was stored.
+	if w := do(p, botID, http.MethodGet, "/v1/apps/pulse", ""); strings.Contains(w.Body.String(), `"head":"v`) {
+		t.Fatalf("a refused push stored a version: %s", w.Body.String())
+	}
+}
+
 func TestBenchReports(t *testing.T) {
 	p, _ := appsPlugin()
 	other := strings.Repeat("o", 26)
