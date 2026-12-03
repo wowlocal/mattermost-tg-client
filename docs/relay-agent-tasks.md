@@ -306,7 +306,40 @@ app and the renderer processes, CPU. Simulator and emulator memory says little a
 safe N and the phone run checks it (with the person's browser, the widget pool and `relay.browse` pages present, and
 energy with N pages under keep-awake): "Unverified until a phone run".
 
-(Results and the chosen N: filled in from the runs.)
+**iOS (2026-12-03):** Relay Lab, iOS 27.0 simulator (iPhone 18 Pro) on a Mac mini M4 Pro. The probe is
+`RelayLab/Sources/LabTasksProbe.swift` (launch environment `RELAYLAB_PROBE=tasks`, `RELAYLAB_PROBE_N`,
+`RELAYLAB_PROBE_POPUP=1`). It stages N full-size `LabWebView`s on a real `AgentOffscreenStage` (index 0, alpha 0.01) on
+the default data store. The pages are Wikipedia "Eiffel Tower", github.com/torvalds/linux and bbc.com/news, in rotation.
+Memory is `footprint -j` of the app and every `com.apple.WebKit.*` process, 20 s into each phase. CPU is the delta of
+`ps` cumulative CPU time over each 30 s phase, as % of one core. "Added" is the total minus the N = 0 run: the Lab's
+home screen already runs 2 WebContent processes plus Networking and GPU, ~217 MB.
+
+| N | WebContent per page | added MB idle / active | added minus sim `__DATA_CONST` | CPU % idle | CPU % active |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 1 | 130 / 135 | 87 / 92 | 0.3 | 2.2 |
+| 2 | 1 each | 317 / 325 | 235 / 242 | 0.6 | 4.2 |
+| 3 | 1 each | 492–502 / 509–518 | 368–379 / 385–394 | 1.3–2.1 | 9.0–9.2 |
+| 4 | 1 each | 630 / 644–650 | 465 / 478–485 | 1.6–1.9 | 9.2–9.7 |
+| 5 | 1 each | 799 / 818 | 595 / 614 | 2.0 | 10.4 |
+| 6 | 1 each | 989 / 1007 | 745 / 762 | 3.3 | 14.8 |
+| 4 + popup | the popup shares its opener's | 636 / 671 | 472 / 506 | 2.1 | 9.6 |
+| 6 + popup | the same | 1030 / 1045 | 785 / 800 | 3.5 | 14.9 |
+
+- **One WebContent process per web view.** Two pages of the same site also get separate processes. A popup shares its
+  opener's process and adds 6–41 MB.
+- **Per page:** Wikipedia ~120 MB, GitHub ~178 MB, BBC ~182 MB. Each includes ~40 MB of `__DATA_CONST` that only the
+  simulator counts as dirty. The simulator probably under-counts graphics memory (IOSurfaces), so neither column is a
+  device figure. The app process grows only ~1 MB per page.
+- **Idle CPU follows the content, not the count:** BBC ~0.9 % per page, Wikipedia and GitHub ≤ 0.1 %. A staged page is
+  not throttled (120 rAF per 2 s, `docs/relay-agent-offscreen.md`), so one animated page costs more than six static
+  ones.
+
+**N = 3.** Memory decides. Raw, 3 pages add 490–520 MB, under the ~600 MB budget; 4 add 630–650 MB. Without the
+simulator's `__DATA_CONST`, 4 would fit and 5 is at the edge, but real agent pages carry history and scripts. The
+"< 5 % idle CPU" criterion does not discriminate (3.3 % at N = 6). The CPU worth watching is busy pages (~2–3 % per
+scrolling page here) and animated idle ones. Each page is its own WebContent process with its own jetsam limit; the
+risk is system pressure, which `didReceiveMemoryWarning` handles (evict idle pages, N − 1 for 10 minutes). Raw data:
+`.../scratchpad/tasks-measure/ios/RESULTS.md`.
 
 ## Hermes (`relay_browser` 0.12.0)
 
@@ -354,6 +387,21 @@ and the review's Android points:
 
 The debug broadcast (`org.relaychat.DEBUG_AGENT`) gets the same verbs as the iOS remote. N pages forced visible with
 the screen off are measured on the emulator and marked for the phone run.
+
+From the Android measurement (emulator-5554, API 35, WebView 124; `.../scratchpad/tasks-measure/android/RESULTS.md`):
+
+- **All WebViews share one renderer process** (`sandboxed_process0`), unlike iOS's process per page. A renderer death
+  (`onRenderProcessGone`) therefore ends **every** task's page at once, and the person's own browser: each task's
+  next command answers `page_crashed`, and its page is gone (`no_browser` after that, as for an eviction, with
+  `last_url`). The renderer is the heaviest process at the app's kill priority, so it is the likely first kill on a
+  small phone: the memory rule below matters more on Android.
+- **Muted autoplay is not blocked** by `setMediaPlaybackRequiresUserGesture(true)` (one news site cost 135% of a core
+  while idle). Staged task pages pause their media (as iOS's `setAllMediaPlaybackSuspended` does) and are kept
+  paused while staged; this applies to today's single agent page too.
+- **Evictable pages are throttled:** after 90 s without a command a staged, evictable task page gets
+  `WebView.onPause()` and loses `forceVisible`, and gets `onResume()` before its next command. A working page is
+  never paused (`docs/relay/AGENT-OFFSCREEN.md`: `onPause`/`pauseTimers` stop everything).
+- `onTrimMemory(TRIM_MEMORY_RUNNING_LOW)` and above evict every evictable page (the memory rule above).
 
 ## Testing
 
@@ -438,6 +486,98 @@ thread.
 
 iOS: every `relay-agent-browser-smoke.py` mode, `relay-browser-popups-check.py`, `relay-lab-check.sh`, the unit
 tests. Android: its suites.
+
+## What was built (iOS, 2026-12-03)
+
+- **Core** (`submodules/RelayAgentSession/Sources/RelayAgentSession`):
+  - `AgentTask.swift`: `AgentTaskKey` (`<bot>/<task>`); `AgentTask` with the per-task column of the table above;
+    `AgentTaskHost`, the executor's host per task; `AgentPageLocks`, one command per page.
+  - `AgentBrowserSession.swift`: the routing (`taskKey(for:)`), the claim's `features: ["tasks"]` while offscreen, the
+    500 ms delay for a task command on a device without that task's page, `runNext`/`run`/`execute` per task, the
+    results' `task`, `status`'s `tasks`, `close`'s `channel_pages`, `close {all}`, the permission per bot,
+    `stopMarked`, per-task Stop, Stop all and the bot's "stop and forget", hand-over, Take over and Give back per task,
+    and the person-waits' task.
+  - `AgentBrowserSessionOffscreen.swift`: consent per bot with waiters (`ConsentPrompt`), the code questions queued
+    (`EvalPrompt`), the pages and popups per task (at most 3 deep), watching and switching (settle first), the chip,
+    the list and the pill, attention as an OR, the cap and eviction, memory warnings, keep-awake per task, the
+    background, and the DEBUG state's `tasks`.
+  - `AgentPresence.swift` and `AgentTaskList.swift`: the stacked chip with its count, the list (rows, menus, Stop all,
+    a dimming layer, a VoiceOver modal with escape and custom actions), the "N more" pill, the eviction toast, and one
+    question card at a time.
+  - `AgentBrowserCommand` decodes `task` and `task_title` (cleaned).
+  - The store's `Pending` and `PersonWait` carry the task.
+- **Relay** (`RelayAgentSessionRelay`, MattermostSync, TelegramUI):
+  - The browsing context: `Visit.botId`/`task`; visits coalesce only on the same driver, bot and task; bot visits are
+    never the `page` or the live browser; the title goes only to the bot's own DM; `attached` is keyed by channel and
+    thread root. `MattermostSync.relayContextProvider` now gets the root and the DM's bot.
+  - `page_text` reads `personBrowser()` or the asking bot's own task page.
+  - Notifications carry `relayAgentAccount` and `relayAgentTask`. The app delegate's response handler calls
+    `RelayAgentBrowserCoordinator.handleNotificationResponse`, which watches the task (or opens the list).
+  - The 4th popup is refused (`canOpenPopup`, `popupRefused`).
+  - The DEBUG verbs above, plus `evict-after s=`, `person-held-limit s=`, `notification-open task=`, and `task=` on
+    `js`, `crash-page` and `request-*`. The state adds `commandLog`, each command's start and end per task.
+- **Tests and tools:**
+  - `TaskTests.swift`: 30 cases.
+  - `tools/relay-agent-browser-smoke.py --tasks`: cases 1–11.
+  - `tools/relay-agent-tasks-sites.py`: the two sites and their nonce pages.
+  - `tools/relay-e2e-campaign.py` scenario 18.
+
+Decisions made while building (where the design was silent or had to bend):
+
+- **Offscreen off:** every command goes to one account task, a single queue as before tasks (the brief's rule). This is
+  equivalent to the page lock, since there is one page. The lock is still used for a bot's app shared by two of its
+  tasks.
+- **The cap check before consent** is a dry run of the eviction. The eviction itself happens when the page is made.
+- **A title:** with one untitled task the chip is exactly today's ("Vitalik · github.com"). With a title it shows
+  "Vitalik · flights" over "github.com · activity".
+- **Refusals** (share sheet, passkeys, payments, clipboard) are lifted for a person-held page only while it is watched.
+  This is enforced on watch, unwatch and Give back.
+- **Context attribution:** a bot visit coalesces with the same bot and task's visit among the last three. Interleaved
+  tasks would otherwise add a visit per command.
+
+## Results (iOS, 2026-12-03, simulator 50C89706, mmdev plugin 0.9.0)
+
+Evidence: `report-shots/tasks/ios/index.json` in the scratchpad, plus each run's log under
+`tasks-smoke/`.
+
+| Suite | Command | Result |
+| --- | --- | --- |
+| unit tests | `xcodebuild test -scheme RelayAgentSession -destination 'id=58C08412-…'` in `submodules/RelayAgentSession` | 51 / 51 (32 in `TaskTests`) |
+| smoke `--tasks` | `tools/relay-agent-browser-smoke.py --user <carol> --channel <DM> --udid 50C89706-… --axe <axe> --tasks` | 47 / 47: cases 1–11, the pill clear of the header (an AXe tap on ⋯ opens its menu with the pill up), case 21 (the notification's handler) |
+| default | the same without a mode | 7 steps ok |
+| `--eval --all-sites` | | all cases as expected (once, deny, site, 3b, localhost once) |
+| `--extras` | | 60 / 0 |
+| `--permissions` | | 26 / 0 |
+| `--durability` | | 54 / 0 |
+| `--apps` | | 32 / 0 |
+| `--widgets` | | 88 / 0 |
+| `--offscreen` | | 57 / 57 |
+| offscreen off: default, `--extras`, `--permissions` | `do=offscreen on=0` first | 7 steps, 60 / 0, 26 / 0 |
+| `--native-helpers` | | 74 / 0 |
+| `--context` (a live model) | `--state-db ~/.hermes/profiles/relaybrowser/state.db` | 46 / 0 |
+| `relay-browser-popups-check.py` | `AXE=<axe> tools/relay-browser-popups-check.py 50C89706-… --out <dir>` | 33 / 0 |
+| `relay-lab-check.sh` | `tools/relay-lab-check.sh` | ok |
+| compatibility: the old build against plugin 0.9.0 | default mode on the build installed before this work | 7 steps ok; a command with `task` got `task_ignored: true`, `client_features: []` and the warning |
+| compatibility: this build against plugin 0.8.4 | 0.8.4 installed briefly (EnableUploads on only for the install), then 0.9.0 again | default 7 steps ok; an `open` with `task` ran in the bot's default page (no `task` in the result, no `client_features`), and a task-less `status` saw that page |
+
+Runs that failed for the harness, not the app, and passed when run again:
+
+- `--durability`: the automatic consent answer took the card that case tests as pending.
+- `--native-helpers` and `--context`: a DEBUG-remote poll alongside collided with the modes' own remote calls (two
+  remote calls at once collide). On one run github.com timed out from `relay.fetch`.
+
+The real-model scenario 18 was not run here (it needs the live Hermes 0.12.0 profile, the lead's). Its setup was
+dry-run: carol's session, 198 root posts in the DM, and both nonce pages served.
+
+Bugs the runs found, fixed:
+
+- **The executor host's optional chaining:** `agentInterruption` answered "the browser is not available" whenever
+  there was no interruption (`nil ?? fallback`), so every `wait` ended at once. The first unit run found it.
+- **The task list showed the chat through it.** It is opaque now.
+- **The "more" pill covered the browser header's ⋯.** It now sits under the header; the smoke taps ⋯ with the pill
+  up and its menu opens.
+- **Stop all and forget missed bots whose pages had closed.** They now reach every bot that had a task in the
+  session.
 
 ## Unverified until a phone run
 

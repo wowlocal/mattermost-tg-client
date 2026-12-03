@@ -6,6 +6,9 @@ the Hermes plugin changes are prepared, not installed. This document builds on
 `docs/relay-agent-browser.md` (the contract, the session, the bar, the cover and the sheets). The section "Review"
 records the second opinion and what it changed.
 
+Since 2026-12-03 the stage holds a page per task (`docs/relay-agent-tasks.md`). The chip stacks the tasks, its tap
+opens a task list, and one page is watched at a time. The single-page rules below now apply per task.
+
 The owner asked for this:
 
 > I don't like that we have to open full height webview for agent to use the browser. The agent should not require

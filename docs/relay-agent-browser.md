@@ -6,6 +6,9 @@ for what only they should do (sign in, a captcha, a code, a payment). The person
 first (or always), sees a bar on the page while it drives, can take the page over and give it back, and can stop
 it at any time.
 
+Parallel tasks (2026-12-03, plugin 0.9.0): a bot's commands carry a task, and each task has its own page, queue and
+controls on the phone, up to 3 live pages per account. See `docs/relay-agent-tasks.md`.
+
 Status: prototype (2026-11-28; eval 2026-11-30, plugin 0.3.0; taps, hover, rich text editors, sideways scrolling,
 the cover, Take over and Always Allow 2026-11-30; contract v2, the non-blocking hand-over and the foreground-only
 watchdog 2026-11-30, plugin 0.4.0; bot apps and the Apps tab 2026-11-30, plugin 0.5.0; the apps' native helpers
