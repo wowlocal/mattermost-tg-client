@@ -1743,6 +1743,8 @@ def tasks_cases(a, base, token, step, log):
          B's reopen asks nothing; A and C busy → D's open answers busy (counts only); N back to the build's
      10. keep-awake: A and B working hold 2; Stop A: still held; B's gap passes: released
      11. the default task: two commands without a task share one page, not A's or B's
+     21. the notification's tap: the response handler (do=notification-open, with the user info the session posts)
+         watches the task whose hand-over it names
     Screenshots and index.json go to --shots (default --out)."""
     import importlib.util, random
     tools = os.path.dirname(os.path.abspath(__file__))
@@ -1960,7 +1962,10 @@ def tasks_cases(a, base, token, step, log):
                 shot("tasks-03b-header-menu-with-pill.png", "the header's trailing button tapped (AXe) with the pill up: its menu opens")
                 added = sorted({str(n.get("AXLabel")) for n in elements()} - before)
                 check("5. an AXe tap on the header's trailing button opens its menu with the pill up", len(added) >= 2, added[:8])
-                axe("tap", "-x", 200, "-y", 20)
+                # The menu's own dismiss region (VoiceOver's "Dismiss Context Menu").
+                dismiss = next((n for n in elements() if n.get("AXLabel") == "Dismiss Context Menu"), None)
+                df = (dismiss or {}).get("frame") or {"x": 0, "y": 300, "width": 40, "height": 40}
+                axe("tap", "-x", int(df["x"] + min(df["width"], 40) / 2), "-y", int(df["y"] + df["height"] - 20))
                 time.sleep(1.0)
         if a.axe:
             axe("tap", "--id", "relay-agent-more-pill")
@@ -2102,6 +2107,18 @@ def tasks_cases(a, base, token, step, log):
               d1.get("ok") and d2.get("ok") and "task" not in d1 and "task" not in d2 and (d1.get("url") or "x") == (d2.get("url") or "y") and site_b in (d2.get("url") or "")
               and task_entry(s, "") and task_entry(s, A).get("url", "").find(site_a) >= 0, [d1.get("url"), d2.get("url"), [t.get("key") for t in s.get("tasks", [])]])
         shot("tasks-10-default-and-a.png", "the default task and A: two pages, the chip's stack")
+
+        # 21 (the design's notification tap, without the system's banner): A hands over unwatched; the response
+        # handler Relay's notification delegate calls, with the user info the session posts, watches A.
+        hn = cmd(A, "hand_over", {"reason": "check", "message": "Please look at the shop (notification)"}, title="shop")
+        s = wait_state(lambda s: task_entry(s, A).get("attention"), 10)
+        check("21. A's hand-over unwatched: attention on A", hn.get("ok") and task_entry(s, A).get("attention"), task_entry(s, A))
+        raw("agent-browser", "do=notification-open", "task=" + key(A))
+        s = wait_state(lambda s: task_entry(s, A).get("watched"), 10)
+        check("21. the notification's tap watches A, with its request card", task_entry(s, A).get("watched") and "(notification)" in task_entry(s, A).get("requestCard", ""), [task_entry(s, A).get("stage"), task_entry(s, A).get("requestCard", "")[:80]])
+        shot("tasks-11-notification-watch.png", "after the notification's tap (do=notification-open): A watched with its request card")
+        raw("agent-browser", "do=done", "task=" + key(A))
+        raw("agent-browser", "do=unwatch")
     finally:
         for t in (A, B, C, D, f"e{run}"):
             command(base, token, a.user, a.channel, "close", {}, 20, task=t)
