@@ -653,6 +653,15 @@ public final class ChatTitleComponent: Component {
                         switch mergedActivity {
                         case .typingText:
                             stringValue = component.strings.Conversation_typing
+                            // MATTERMOST: a bot's typing is its agent at work (docs/relay-thread-follow.md): "working"
+                            // in its DM, "Vitalik is working" in a thread, whose title doesn't name it.
+                            if MattermostBackend.isEnabled, case let .user(user) = inputActivities.items[0].peer, user.botInfo != nil {
+                                if case .replyThread = component.content {
+                                    stringValue = component.strings.Relay_Agent_NameWorking(inputActivities.items[0].peer.compactDisplayTitle).string
+                                } else {
+                                    stringValue = component.strings.Relay_Agent_Working
+                                }
+                            }
                         case .uploadingFile:
                             stringValue = component.strings.Activity_UploadingDocument
                         case .recordingVoice:

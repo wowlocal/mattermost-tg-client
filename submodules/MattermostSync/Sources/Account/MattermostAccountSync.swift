@@ -367,6 +367,8 @@ public final class MattermostAccountSync: @unchecked Sendable {
             self.connectionGeneration.with { $0 += 1 }
             self.addTask(Task { [weak self] in await self?.reportPresenceActivity() })
             self.account.network.mattermostSetConnectionState(isConnected: true, isNetworkAvailable: true)
+            // Agent turns (AgentThreadFollow.swift): back on the indicators after a reconnect.
+            self.addTask(Task { [weak self] in await self?.agentResume() })
             // Relay calls: the plugin's events are not replayed, so every (re)connect reloads the live calls.
             self.addTask(Task { [weak self] in
                 await self?.refreshRelayCalls(reason: info.resumed ? "resumed connection" : "new connection")

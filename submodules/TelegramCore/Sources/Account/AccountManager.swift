@@ -108,6 +108,7 @@ private var declaredEncodables: Void = {
     declareEncodable(ReplyMessageAttribute.self, f: { ReplyMessageAttribute(decoder: $0) })
     // MATTERMOST: counted direct-message roots eligible for conservative outgoing receipts.
     declareEncodable(MattermostReadReceiptEligibleAttribute.self, f: { MattermostReadReceiptEligibleAttribute(decoder: $0) })
+    declareEncodable(RelayAgentTurnAttribute.self, f: { RelayAgentTurnAttribute(decoder: $0) })
     // MATTERMOST: a Telegram-format widget in a bot's post (docs/relay-telegram-widgets.md).
     declareEncodable(RelayWidgetMessageAttribute.self, f: { RelayWidgetMessageAttribute(decoder: $0) })
     // MATTERMOST: the composer document a media caption was made from (sent as markdown).

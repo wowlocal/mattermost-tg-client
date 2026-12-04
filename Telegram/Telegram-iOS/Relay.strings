@@ -182,6 +182,14 @@
 "Relay.Threads.Title" = "Threads";
 "Relay.Threads.Follow" = "Follow Thread";
 "Relay.Threads.Unfollow" = "Unfollow Thread";
+"Relay.Agent.Replying" = "%@ is replying…";
+"Relay.Agent.NoReplyYet" = "No reply yet";
+"Relay.Agent.Working" = "working";
+"Relay.Agent.NameWorking" = "%@ is working";
+"Relay.Agent.RepliedInChat" = "%@ replied in the chat";
+"Relay.Agent.RepliedInChatShow" = "Show";
+"Relay.Agent.ThreadOpened" = "Thread with %@";
+"Relay.Agent.Replied" = "%@ replied";
 "Relay.Threads.Followed" = "You're following this thread.";
 "Relay.Threads.Unfollowed" = "You're no longer following this thread.";
 "Relay.Threads.EmptyTitle" = "No Followed Threads";

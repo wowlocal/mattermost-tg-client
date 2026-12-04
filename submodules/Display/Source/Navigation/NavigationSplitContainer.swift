@@ -22,8 +22,8 @@ public func splitMasterWidth(containerSize: CGSize, division: CGRect?) -> CGFloa
 final class NavigationSplitContainer: ASDisplayNode {
     private var theme: NavigationControllerTheme
     
-    private let masterContainer: NavigationContainer
-    private let detailContainer: NavigationContainer
+    let masterContainer: NavigationContainer
+    let detailContainer: NavigationContainer
     private let separator: ASDisplayNode
     
     private(set) var masterControllers: [ViewController] = []

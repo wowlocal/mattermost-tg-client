@@ -405,6 +405,8 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     var buttonUnreadCountDisposable: Disposable?
     var chatUnreadMentionCountDisposable: Disposable?
     var peerInputActivitiesDisposable: Disposable?
+    // MATTERMOST: agent turns in bots' DMs (RelayThreadFollow.swift).
+    var relayThreadFollowDisposable: Disposable?
     
     var peerInputActivitiesPromise = Promise<[(EnginePeer, PeerInputActivity)]>()
     var interactiveEmojiSyncDisposable = MetaDisposable()
@@ -7142,6 +7144,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         self.buttonUnreadCountDisposable?.dispose()
         self.chatUnreadMentionCountDisposable?.dispose()
         self.peerInputActivitiesDisposable?.dispose()
+        self.relayThreadFollowDisposable?.dispose()
         self.interactiveEmojiSyncDisposable.dispose()
         self.recentlyUsedInlineBotsDisposable?.dispose()
         self.unpinMessageDisposable?.dispose()
@@ -7875,6 +7878,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
 
     override public func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        self.relayStartThreadFollow()
         if !self.receiptHistoryVisible, let peerId = self.chatLocation.peerId {
             self.receiptHistoryVisible = true
             mattermostChatHistoryFocused(accountPeerId: self.context.account.peerId, peerId: peerId)

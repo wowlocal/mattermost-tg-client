@@ -40,7 +40,7 @@ final class ChatListInputActivitiesNode: ASDisplayNode {
                 
                 if activities.count == 1 {
                     if activities[0].0.id == peerId {
-                        let text: String
+                        var text: String
                         switch activities[0].1 {
                             case .uploadingVideo:
                                 text = strings.Activity_UploadingVideo
@@ -58,6 +58,11 @@ final class ChatListInputActivitiesNode: ASDisplayNode {
                                 text = strings.Activity_PlayingGame
                             case .typingText:
                                 text = strings.DialogList_Typing
+                                // MATTERMOST: a bot's typing is its agent at work, as in its chat's title
+                                // (docs/relay-thread-follow.md).
+                                if MattermostBackend.isEnabled, case let .user(user) = activities[0].0, user.botInfo != nil {
+                                    text = strings.Relay_Agent_Working
+                                }
                             case .choosingSticker:
                                 text = strings.Activity_ChoosingSticker
                             case let .interactingWithEmoji(emoticon, _, _):

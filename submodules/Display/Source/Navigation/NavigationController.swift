@@ -1992,6 +1992,19 @@ open class NavigationController: UINavigationController, ContainableController, 
         }
     }
     
+    // MATTERMOST: a push or pop (an interactive swipe back too) is under way in the stack; Relay's thread follow
+    // (TelegramUI RelayThreadFollow.swift) opens nothing then.
+    public var isStackTransitionInProgress: Bool {
+        switch self.rootContainer {
+        case let .flat(container):
+            return container.isTransitioning
+        case let .split(container):
+            return container.masterContainer.isTransitioning || container.detailContainer.isTransitioning
+        case .none:
+            return false
+        }
+    }
+
     public var overlayControllers: [ViewController] {
         return self.overlayContainers.compactMap { container in
             if container.isReady {
