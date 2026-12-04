@@ -16,7 +16,7 @@ final class RichMarkdownTests: XCTestCase {
     func testParagraphsAndHeadings() {
         let blocks: [RichMarkdownBlock] = [
             .heading(level: 1, text: text("Release notes")),
-            .paragraph(text("Ship **it** today", [])),
+            .paragraph(text("Ship it today", [("it", .bold)])),
             .paragraph(text("")),
             .heading(level: 2, text: text("Bold heading", [("Bold", .bold)])),
             .paragraph(text("A link and code", [("link", .textUrl(url: "https://example.com")), ("code", .code)])),
@@ -122,7 +122,7 @@ final class RichMarkdownTests: XCTestCase {
     func testQuotesAndDivider() {
         let blocks: [RichMarkdownBlock] = [
             .quote(blocks: [
-                .paragraph(text("quoted **text**", [])),
+                .paragraph(text("quoted text", [("text", .bold)])),
                 .quote(blocks: [.paragraph(text("nested"))], attribution: text("")),
                 .list(ordered: false, items: [RichMarkdownListItem(blocks: [.paragraph(text("item"))])]),
             ], attribution: text("Ada", [("Ada", .bold)])),
@@ -184,7 +184,7 @@ final class RichMarkdownTests: XCTestCase {
                 RichMarkdownListItem(blocks: [.paragraph(text("day one"))]),
                 RichMarkdownListItem(blocks: [.paragraph(text("day two"))]),
             ]),
-            .paragraph(text("Best one is **this**", [])),
+            .paragraph(text("Best one is this", [("this", .bold)])),
             .paragraph(text("Best of all", [("all", .bold)])),
         ]
         XCTAssertEqual(RichMarkdown.markdown(from: blocks), """
@@ -216,5 +216,120 @@ final class RichMarkdownTests: XCTestCase {
             XCTAssertEqual(RichCaption.captionMatchesDocument(caption: caption, documentText: document), expected, line: line)
         }
         XCTAssertFalse(RichCaption.captionMatchesDocument(caption: "  \n", documentText: "\n"))
+    }
+    // MARK: Review fixes
+
+    func testRowspanKeepsColumns() {
+        // C spans two rows: B (second row) stays under A.
+        let blocks: [RichMarkdownBlock] = [
+            .table(rows: [
+                [RichMarkdownTableCell(text: text("C"), rowspan: 2), RichMarkdownTableCell(text: text("A"))],
+                [RichMarkdownTableCell(text: text("B"))],
+            ]),
+        ]
+        XCTAssertEqual(RichMarkdown.markdown(from: blocks), """
+        | C | A |
+        | --- | --- |
+        |  | B |
+        """)
+        // A 2×2 block in the middle, and a span running past the last row's cells.
+        let wide: [RichMarkdownBlock] = [
+            .table(rows: [
+                [RichMarkdownTableCell(text: text("a")), RichMarkdownTableCell(text: text("big"), colspan: 2, rowspan: 2), RichMarkdownTableCell(text: text("d"))],
+                [RichMarkdownTableCell(text: text("e")), RichMarkdownTableCell(text: text("f"))],
+                [RichMarkdownTableCell(text: text("g")), RichMarkdownTableCell(text: text("h")), RichMarkdownTableCell(text: text("i")), RichMarkdownTableCell(text: text("j"), rowspan: 2)],
+                [RichMarkdownTableCell(text: text("k"))],
+            ]),
+        ]
+        XCTAssertEqual(RichMarkdown.markdown(from: wide), """
+        | a | big |  | d |
+        | --- | --- | --- | --- |
+        | e |  |  | f |
+        | g | h | i | j |
+        | k |  |  |  |
+        """)
+    }
+
+    func testLiteralTextIsEscaped() {
+        let blocks: [RichMarkdownBlock] = [
+            .paragraph(text("# not a heading\n> not a quote\n1. not a list\n2) nor this\n- nor this\n+ nor this\n=== no underline\n    not code")),
+            .paragraph(text("a *star*, _under_ and ~~tilde~~, [brackets], `ticks` and back\\slash")),
+            .paragraph(text("snake_case @john_doe ~town-square stay as they are")),
+            .paragraph(text("bold *inside*", [("*inside*", .bold)])),
+            .paragraph(text("code *stays*", [("*stays*", .code)])),
+        ]
+        XCTAssertEqual(RichMarkdown.markdown(from: blocks), """
+        \\# not a heading
+        \\> not a quote
+        1\\. not a list
+        2\\) nor this
+        \\- nor this
+        \\+ nor this
+        \\=== no underline
+        \u{00A0}\u{00A0}\u{00A0}\u{00A0}not code
+
+        a \\*star\\*, \\_under\\_ and \\~\\~tilde\\~\\~, \\[brackets\\], \\`ticks\\` and back\\\\slash
+
+        snake_case @john_doe ~town-square stay as they are
+
+        bold **\\*inside\\***
+
+        code `*stays*`
+        """)
+        // Escaped text reads back as the same text.
+        let literal = "1. a *b* _c_ [d] ~~e~~ \\f"
+        let parsed = MattermostMarkdown.parse(RichMarkdown.markdown(from: [.paragraph(text(literal))]))
+        XCTAssertEqual(parsed.text, literal)
+        XCTAssertTrue(parsed.entities.isEmpty, "\(parsed)")
+    }
+
+    func testHeadingTrailingHashAndTableBackslash() {
+        let blocks: [RichMarkdownBlock] = [
+            .heading(level: 2, text: text("Learn C #")),
+            .heading(level: 2, text: text("C# stays")),
+            .table(rows: [[RichMarkdownTableCell(text: text("a\\|b"))]]),
+        ]
+        XCTAssertEqual(RichMarkdown.markdown(from: blocks), """
+        ## Learn C \\#
+
+        ## C# stays
+
+        | a\\\\\\|b |
+        | --- |
+        """)
+        XCTAssertEqual(MattermostMarkdown.parse("## Learn C \\#").text, "Learn C #")
+    }
+
+    func testAdjacentListsAlternateMarkers() {
+        func list(_ ordered: Bool, _ items: String...) -> RichMarkdownBlock {
+            return .list(ordered: ordered, items: items.map { RichMarkdownListItem(blocks: [.paragraph(text($0))]) })
+        }
+        let blocks: [RichMarkdownBlock] = [list(false, "a"), list(false, "b"), list(false, "c"), list(true, "one"), list(true, "two"), .paragraph(text("p")), list(false, "d")]
+        XCTAssertEqual(RichMarkdown.markdown(from: blocks), """
+        - a
+
+        * b
+
+        - c
+
+        1. one
+
+        1) two
+
+        p
+
+        - d
+        """)
+    }
+
+    func testRichEditSourceDetectsBlockStructure() {
+        let structured = ["## Title", "# x", "- item", "* item", "+ item", "1. one", "3) three", "> quote", "| a | b |", "```swift\nx\n```", "~~~\nx\n~~~", "Title\n===", "text\n---", "para\n\n- list"]
+        for markdown in structured {
+            XCTAssertTrue(RichEditSource.hasBlockStructure(markdown), markdown)
+        }
+        let flat = ["plain **bold** _it_ `code`", "#hashtag and ~channel", "-5 degrees", "1.5 litres", "a - b", "    ", "", "####### seven", "[link](https://x.com)"]
+        for markdown in flat {
+            XCTAssertFalse(RichEditSource.hasBlockStructure(markdown), markdown)
+        }
     }
 }

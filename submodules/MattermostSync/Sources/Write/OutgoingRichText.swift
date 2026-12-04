@@ -8,14 +8,14 @@ import MattermostSyncCore
 /// keeps its text: underline, spoilers, highlights, sub/superscript and custom emoji (their emoji) are plain text,
 /// details blocks are a bold title over their content, maps and embeds are links. Photos, videos and files in the
 /// document go as the post's files (`pageMedia(of:)`), their captions stay in the text.
-enum OutgoingRichText {
-    static func markdown(page: InstantPage, username: @escaping (PeerId) -> String?) -> String {
+public enum OutgoingRichText {
+    public static func markdown(page: InstantPage, username: @escaping (PeerId) -> String?) -> String {
         return RichMarkdown.markdown(from: self.blocks(page.blocks, media: page.media, username: username))
     }
 
     /// The photos and files of a rich message's document, in document order: uploaded with the post after the
     /// message's own media (`PostSender.upload`).
-    static func pageMedia(of message: Message) -> [Media] {
+    public static func pageMedia(of message: Message) -> [Media] {
         guard let attribute = message.attributes.first(where: { $0 is RichTextMessageAttribute }) as? RichTextMessageAttribute else {
             return []
         }
@@ -166,7 +166,7 @@ enum OutgoingRichText {
                     case .right:
                         alignment = .right
                     }
-                    return RichMarkdownTableCell(text: cell.text.map(inline) ?? FormattedText(text: ""), alignment: alignment, colspan: max(1, Int(cell.colspan)))
+                    return RichMarkdownTableCell(text: cell.text.map(inline) ?? FormattedText(text: ""), alignment: alignment, colspan: max(1, Int(cell.colspan)), rowspan: max(1, Int(cell.rowspan)))
                 }
             }
             return [.paragraph(self.bold(inline(title))), .table(rows: markdownRows)]
@@ -194,7 +194,7 @@ enum OutgoingRichText {
 
     // MARK: Inline
 
-    static func formatted(_ text: RichText, username: @escaping (PeerId) -> String?) -> FormattedText {
+    public static func formatted(_ text: RichText, username: @escaping (PeerId) -> String?) -> FormattedText {
         var builder = InlineBuilder(username: username)
         builder.append(text)
         return builder.result

@@ -7,6 +7,7 @@ import Display
 import MessageWidget
 import ChatSideColumnLayout
 import TelegramCore
+import MattermostSync
 import TelegramPresentationData
 import TelegramUIPreferences
 import TextFormat
@@ -5113,6 +5114,13 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 return
             }
             
+            // MATTERMOST: a rich message goes as one post of markdown, which can't be split like text: one longer than the
+            // server's MaxPostSize is refused here rather than failing on the server.
+            if !sendWithoutFormatting, let (length, limit) = self.relayRichMessageOverLimit(composeContent, isNewMessage: isNewMessage) {
+                self.controller?.present(textAlertController(context: self.context, title: "Message Too Long", text: "This message is \(length) characters as Mattermost markdown, and this server takes up to \(limit). Shorten it or send it in parts.", actions: [TextAlertAction(type: .defaultAction, title: self.context.sharedContext.currentPresentationData.with { $0 }.strings.Common_OK, action: {})]), in: .window(.root))
+                return
+            }
+
             if sendWithoutFormatting {
                 effectiveInputText = entityPreservingFallbackAttributedString(from: composeContent, preserveCustomEmoji: { [weak self] _, file in
                     guard let self else {

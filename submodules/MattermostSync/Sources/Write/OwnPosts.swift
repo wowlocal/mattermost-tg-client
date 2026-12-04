@@ -9,6 +9,9 @@ import MattermostSyncCore
 struct OutgoingDraft {
     var post: PostDraft
     var globallyUniqueId: Int64
+    /// The post's markdown is longer than the server takes (`MaxPostSize`): `(length, limit)`. Sending it would only get
+    /// a 400, so the message fails with a notice instead.
+    var tooLong: (length: Int, limit: Int)? = nil
 }
 
 extension MattermostAccountSync {
@@ -168,23 +171,10 @@ extension MattermostAccountSync {
             let groupMessages = [message] + groupMessageIds.filter { $0 != messageId }.compactMap { transaction.getMessage($0) }
             // A group's captions (usually one) become the post's text.
             let texts = groupMessages.compactMap { item -> String? in
-                let entities = (item.attributes.first(where: { $0 is TextEntitiesMessageAttribute }) as? TextEntitiesMessageAttribute)?.entities ?? []
-                let username: (PeerId) -> String? = { peerId in
+                // Text and entities, a rich message's document or a caption's composer document (`OutgoingPostText`).
+                let markdown = OutgoingPostText.markdown(text: item.text, attributes: item.attributes, username: { peerId in
                     return (transaction.getPeer(peerId) as? TelegramUser)?.username
-                }
-                var markdown = OutgoingText.markdown(text: item.text, entities: entities, username: username)
-                // A caption made from a composer document (a heading, a list, …): the document's markdown, not the flat caption.
-                if let caption = item.attributes.first(where: { $0 is RelayRichCaptionMessageAttribute }) as? RelayRichCaptionMessageAttribute {
-                    let captionMarkdown = OutgoingRichText.markdown(page: caption.instantPage, username: username)
-                    if !captionMarkdown.isEmpty {
-                        markdown = captionMarkdown
-                    }
-                }
-                // A rich message (headings, lists, tables, …; its text is empty) goes as the markdown of its document.
-                if let rich = item.attributes.first(where: { $0 is RichTextMessageAttribute }) as? RichTextMessageAttribute {
-                    let richMarkdown = OutgoingRichText.markdown(page: rich.instantPage, username: username)
-                    markdown = [markdown, richMarkdown].filter { !$0.isEmpty }.joined(separator: "\n\n")
-                }
+                })
                 return markdown.isEmpty ? nil : markdown
             }
             var markdown = texts.joined(separator: "\n\n")
@@ -219,7 +209,13 @@ extension MattermostAccountSync {
             let pendingPostId = String(globallyUniqueId)
             self.store.registerPendingPost(MattermostPendingPost(pendingPostId: pendingPostId, channelId: channelId, globallyUniqueId: globallyUniqueId, localMessageId: messageId.id))
             // A voice recording (5A) or a round video (5B) carries the marker that makes it one in Relay (`props`, above).
-            return OutgoingDraft(post: PostDraft(channelId: channelId, message: markdown, rootId: rootId, fileIds: fileIds, pendingPostId: pendingPostId, props: props), globallyUniqueId: globallyUniqueId)
+            var draft = OutgoingDraft(post: PostDraft(channelId: channelId, message: markdown, rootId: rootId, fileIds: fileIds, pendingPostId: pendingPostId, props: props), globallyUniqueId: globallyUniqueId)
+            let limit = OutgoingPostText.maxPostSize(transaction: transaction)
+            let length = OutgoingPostText.postLength(markdown)
+            if length > limit {
+                draft.tooLong = (length, limit)
+            }
+            return draft
         }
     }
 
@@ -462,15 +458,22 @@ extension MattermostAccountSync {
 
     /// `PUT /posts/{id}/patch` with the composer's text as markdown; the returned post replaces the message.
     /// Nil on success.
-    func editPost(messageId: MessageId, text: String, entities: [MessageTextEntity]) async -> RequestEditMessageError? {
+    /// An edited rich message (`richText`: headings, lists, tables, …) goes as its document's markdown.
+    func editPost(messageId: MessageId, text: String, entities: [MessageTextEntity], richText: RichTextMessageAttribute? = nil) async -> RequestEditMessageError? {
         guard let reference = self.postReference(for: messageId) else {
             self.notice(.editTooEarly)
             return .generic
         }
-        let markdown = await self.postbox.mmTransaction { transaction in
-            return OutgoingText.markdown(text: text, entities: entities, username: { peerId in
+        let (markdown, limit) = await self.postbox.mmTransaction { transaction in
+            let markdown = OutgoingPostText.editMarkdown(text: text, entities: entities, richText: richText, username: { peerId in
                 return (transaction.getPeer(peerId) as? TelegramUser)?.username
             })
+            return (markdown, OutgoingPostText.maxPostSize(transaction: transaction))
+        }
+        let length = OutgoingPostText.postLength(markdown)
+        if length > limit {
+            self.notice(.editFailed(detail: "The message is \(length) characters as Mattermost markdown; this server takes up to \(limit)."))
+            return .generic
         }
         do {
             var post = try await self.client.patchPost(id: reference.postId, patch: PostPatch(message: markdown))

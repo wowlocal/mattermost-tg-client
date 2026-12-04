@@ -1807,6 +1807,10 @@ extension ChatControllerImpl {
                             if let richTextAttribute = message.attributes.first(where: { $0 is RichTextMessageAttribute }) as? RichTextMessageAttribute {
                                 let content = chatInputContent(fromInstantPage: richTextAttribute.instantPage)
                                 editInputState = ChatTextInputState(content: content, selectionRange: content.length ..< content.length)
+                            } else if RelayPremium.unlocks(.richFormatting), let source = message.attributes.first(where: { $0 is RelayMarkdownSourceMessageAttribute }) as? RelayMarkdownSourceMessageAttribute, let content = chatInputContentFromPastedMarkdown(context: strongSelf.context, plainText: source.markdown) {
+                                // MATTERMOST: an own post with headings, lists or tables is edited from its markdown, as a rich
+                                // document, so the structure survives the edit (saved through the rich edit path).
+                                editInputState = ChatTextInputState(content: content, selectionRange: content.length ..< content.length)
                             } else {
                                 let inputText = chatInputStateStringWithAppliedEntities(message.text, entities: entities)
                                 editInputState = ChatTextInputState(inputText: inputText)

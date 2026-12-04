@@ -335,8 +335,6 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     let editMessageDisposable = MetaDisposable()
     let editMessageErrorsDisposable = MetaDisposable()
     let enqueueMediaMessageDisposable = MetaDisposable()
-    // MATTERMOST: the composer document a photo or file caption is made from (RelayRichCaption.swift).
-    var relayCaptionDocument: ChatInputContent?
     var resolvePeerByNameDisposable: MetaDisposable?
     var shareStatusDisposable: MetaDisposable?
     var clearCacheDisposable: MetaDisposable?
@@ -9054,7 +9052,6 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     }
         
     func transformEnqueueMessages(_ messages: [EnqueueMessage], silentPosting: Bool, scheduleTime: Int32? = nil, repeatPeriod: Int32? = nil, postpone: Bool = false) -> [EnqueueMessage] {
-        let messages = self.relayAttachingRichCaption(messages) // MATTERMOST: a caption made from a composer document
         var defaultThreadId: Int64?
         var defaultReplyMessageSubject: EngineMessageReplySubject?
         switch self.chatLocation {
@@ -9258,14 +9255,15 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         replyToSubject: ChatInterfaceState.ReplyMessageSubject? = nil,
         parameters: ChatSendMessageActionSheetController.SendParameters? = nil,
         getAnimatedTransitionSource: ((String) -> UIView?)? = nil,
+        relayCaptionDocument: ChatInputContent? = nil,
         completion: @escaping () -> Void = {}
     ) {
         if let _ = self.presentationInterfaceState.sendPaidMessageStars {
             self.presentPaidMessageAlertIfNeeded(count: Int32(signals?.count ?? 1), forceDark: fromGallery, completion: { [weak self] postpone in
-                self?.commitEnqueueMediaMessages(signals: signals, silentPosting: silentPosting, scheduleTime: scheduleTime, postpone: postpone, parameters: parameters, getAnimatedTransitionSource: getAnimatedTransitionSource, completion: completion)
+                self?.commitEnqueueMediaMessages(signals: signals, silentPosting: silentPosting, scheduleTime: scheduleTime, postpone: postpone, parameters: parameters, getAnimatedTransitionSource: getAnimatedTransitionSource, relayCaptionDocument: relayCaptionDocument, completion: completion)
             })
         } else {
-            self.commitEnqueueMediaMessages(signals: signals, originalMediaReference: originalMediaReference, silentPosting: silentPosting, scheduleTime: scheduleTime, replyToSubject: replyToSubject, parameters: parameters, getAnimatedTransitionSource: getAnimatedTransitionSource, completion: completion)
+            self.commitEnqueueMediaMessages(signals: signals, originalMediaReference: originalMediaReference, silentPosting: silentPosting, scheduleTime: scheduleTime, replyToSubject: replyToSubject, parameters: parameters, getAnimatedTransitionSource: getAnimatedTransitionSource, relayCaptionDocument: relayCaptionDocument, completion: completion)
         }
     }
     
@@ -9278,6 +9276,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         replyToSubject: ChatInterfaceState.ReplyMessageSubject? = nil,
         parameters: ChatSendMessageActionSheetController.SendParameters? = nil,
         getAnimatedTransitionSource: ((String) -> UIView?)? = nil,
+        relayCaptionDocument: ChatInputContent? = nil,
         completion: @escaping () -> Void = {}
     ) {
         var animateTransition = true
@@ -9377,7 +9376,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                     mappedMessages.append(message)
                 }
                 
-                let messages = strongSelf.transformEnqueueMessages(mappedMessages, silentPosting: silentPosting, scheduleTime: scheduleTime, postpone: postpone)
+                let messages = strongSelf.transformEnqueueMessages(strongSelf.relayAttachingRichCaption(mappedMessages, document: relayCaptionDocument), silentPosting: silentPosting, scheduleTime: scheduleTime, postpone: postpone) // MATTERMOST: a caption made from a composer document
                 let replyMessageSubject = replyToSubject ?? strongSelf.presentationInterfaceState.interfaceState.replyMessageSubject
                 
                 var targetThreadId: Int64?

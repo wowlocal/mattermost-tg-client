@@ -1528,7 +1528,7 @@ public final class ChatListSearchContainerNode: SearchDisplayControllerContentNo
                 var result: [EnqueueMessage] = []
                 if messageText.string.count > 0 {
                     let inputText = convertMarkdownToAttributes(messageText)
-                    for text in breakChatInputText(trimChatInputText(inputText)) {
+                    for text in breakChatInputText(trimChatInputText(inputText), maxLength: RelayMessageLength.limit(maxMessageLength: strongSelf.context.userLimits.maxMessageLength)) { // MATTERMOST: one post up to MaxPostSize
                         if text.length != 0 {
                             var attributes: [EngineMessage.Attribute] = []
                             let entities = generateTextEntities(text.string, enabledTypes: .all, currentEntities: generateChatInputTextEntities(text))

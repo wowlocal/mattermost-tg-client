@@ -40,14 +40,16 @@ public struct RichMarkdownTableCell: Hashable, Sendable {
 
     public var text: FormattedText
     public var alignment: Alignment
-    /// Columns the cell spans (at least 1). Markdown has no spans: the cell's content goes in the first column and
-    /// the others stay empty.
+    /// Columns and rows the cell spans (at least 1). Markdown has no spans: the cell's content goes in its first column
+    /// of its first row, and the other columns and rows it covers stay empty.
     public var colspan: Int
+    public var rowspan: Int
 
-    public init(text: FormattedText, alignment: Alignment = .left, colspan: Int = 1) {
+    public init(text: FormattedText, alignment: Alignment = .left, colspan: Int = 1, rowspan: Int = 1) {
         self.text = text
         self.alignment = alignment
         self.colspan = colspan
+        self.rowspan = rowspan
     }
 }
 
@@ -62,10 +64,31 @@ public enum RichMarkdown {
     // MARK: Blocks
 
     private static func render(_ blocks: [RichMarkdownBlock], separator: String) -> String {
-        return blocks.compactMap { self.render($0) }.joined(separator: separator)
+        var parts: [String] = []
+        // Two lists of the same kind one after the other would merge into one: the second takes the other marker
+        // (`-`/`*`, `1.`/`1)`).
+        var previousList: (ordered: Bool, alternate: Bool)?
+        for block in blocks {
+            var alternate = false
+            if case let .list(ordered, _) = block {
+                if let previous = previousList, previous.ordered == ordered {
+                    alternate = !previous.alternate
+                }
+            }
+            guard let rendered = self.render(block, alternateListMarker: alternate) else {
+                continue
+            }
+            parts.append(rendered)
+            if case let .list(ordered, _) = block {
+                previousList = (ordered, alternate)
+            } else {
+                previousList = nil
+            }
+        }
+        return parts.joined(separator: separator)
     }
 
-    private static func render(_ block: RichMarkdownBlock) -> String? {
+    private static func render(_ block: RichMarkdownBlock, alternateListMarker: Bool = false) -> String? {
         switch block {
         case let .paragraph(text):
             return nonEmpty(self.inline(text))
@@ -73,7 +96,13 @@ public enum RichMarkdown {
             guard let content = nonEmpty(self.inline(text, singleLine: true)) else {
                 return nil
             }
-            return String(repeating: "#", count: max(1, min(6, level))) + " " + content
+            // A heading ending in ` #` would lose it as a closing sequence.
+            var heading = content
+            if let range = heading.range(of: "\\s#+$", options: .regularExpression) {
+                let hashes = heading[range].drop(while: { $0 != "#" })
+                heading.replaceSubrange(range, with: heading[range].prefix(while: { $0 != "#" }) + "\\" + hashes)
+            }
+            return String(repeating: "#", count: max(1, min(6, level))) + " " + heading
         case let .code(text, language):
             return self.fenced(text, language: language)
         case let .quote(blocks, attribution):
@@ -86,7 +115,7 @@ public enum RichMarkdown {
             }
             return self.lines(of: content).map { $0.isEmpty ? ">" : "> " + $0 }.joined(separator: "\n")
         case let .list(ordered, items):
-            return nonEmpty(self.list(ordered: ordered, items: items))
+            return nonEmpty(self.list(ordered: ordered, items: items, alternateMarker: alternateListMarker))
         case let .table(rows):
             return self.table(rows)
         case let .formula(latex):
@@ -96,10 +125,10 @@ public enum RichMarkdown {
         }
     }
 
-    private static func list(ordered: Bool, items: [RichMarkdownListItem]) -> String {
+    private static func list(ordered: Bool, items: [RichMarkdownListItem], alternateMarker: Bool) -> String {
         var lines: [String] = []
         for (index, item) in items.enumerated() {
-            let marker = ordered ? "\(index + 1). " : "- "
+            let marker = ordered ? "\(index + 1)\(alternateMarker ? ")" : ".") " : (alternateMarker ? "* " : "- ")
             let task: String
             switch item.checked {
             case .none:
@@ -126,12 +155,50 @@ public enum RichMarkdown {
     }
 
     private static func table(_ rows: [[RichMarkdownTableCell]]) -> String? {
-        // Spans become empty cells, so every row has as many columns as the widest one.
-        var grid: [[(text: String, alignment: RichMarkdownTableCell.Alignment)]] = rows.map { row in
-            row.flatMap { cell -> [(text: String, alignment: RichMarkdownTableCell.Alignment)] in
-                let text = self.inline(cell.text, singleLine: true).replacingOccurrences(of: "|", with: "\\|")
-                return [(text, cell.alignment)] + Array(repeating: ("", cell.alignment), count: max(0, cell.colspan - 1))
+        typealias GridCell = (text: String, alignment: RichMarkdownTableCell.Alignment)
+        // Spans become empty cells: a cell spanning columns leaves empty cells after it, and one spanning rows leaves
+        // its columns empty in the rows below, so their cells keep their columns.
+        var grid: [[GridCell]] = []
+        var coveredRows: [Int: Int] = [:]
+        for row in rows {
+            var cells: [GridCell] = []
+            var nextCovered: [Int: Int] = [:]
+            func skipCovered() {
+                while (coveredRows[cells.count] ?? 0) > 0 {
+                    cells.append(("", .left))
+                }
             }
+            for cell in row {
+                skipCovered()
+                let column = cells.count
+                let colspan = max(1, cell.colspan)
+                let text = self.inline(cell.text, singleLine: true, escaping: true).replacingOccurrences(of: "|", with: "\\|")
+                cells.append((text, cell.alignment))
+                for _ in 1 ..< colspan {
+                    cells.append(("", cell.alignment))
+                }
+                if cell.rowspan > 1 {
+                    for covered in column ..< column + colspan {
+                        nextCovered[covered] = cell.rowspan - 1
+                    }
+                }
+            }
+            skipCovered()
+            // Rows the earlier spans still cover past this row's last cell stay empty there too.
+            if let last = coveredRows.filter({ $0.value > 0 }).keys.max(), last >= cells.count {
+                while cells.count <= last {
+                    cells.append(("", .left))
+                }
+            }
+            grid.append(cells)
+            var remaining: [Int: Int] = [:]
+            for (column, count) in coveredRows where count > 1 {
+                remaining[column] = count - 1
+            }
+            for (column, count) in nextCovered {
+                remaining[column] = max(remaining[column] ?? 0, count)
+            }
+            coveredRows = remaining
         }
         let columns = grid.map { $0.count }.max() ?? 0
         guard columns > 0 else {
@@ -188,13 +255,14 @@ public enum RichMarkdown {
     // MARK: Inline
 
     /// Inline markdown of `text`, without trailing whitespace. `singleLine` (headings, table cells, attributions)
-    /// turns line breaks into spaces, which keeps the UTF-16 length and so the entity ranges.
-    private static func inline(_ text: FormattedText, singleLine: Bool = false) -> String {
+    /// turns line breaks into spaces, which keeps the UTF-16 length and so the entity ranges. A document's text is
+    /// literal (`escaping`): markdown characters in it are escaped, so it shows as typed.
+    private static func inline(_ text: FormattedText, singleLine: Bool = false, escaping: Bool = true) -> String {
         var formatted = text
         if singleLine {
             formatted.text = String(formatted.text.map { $0 == "\n" || $0 == "\r" ? " " : $0 })
         }
-        var result = MattermostMarkdown.markdown(from: formatted)
+        var result = escaping ? MattermostMarkdown.markdown(fromLiteral: formatted) : MattermostMarkdown.markdown(from: formatted)
         while let last = result.last, last.isWhitespace {
             result.removeLast()
         }
@@ -202,8 +270,35 @@ public enum RichMarkdown {
             while let first = result.first, first.isWhitespace {
                 result.removeFirst()
             }
+        } else if escaping {
+            result = self.lines(of: result).map(self.escapedLineStart).joined(separator: "\n")
         }
         return result
+    }
+
+    /// A line of literal text that would start a block: a heading (`#`), a quote (`>`), a list item (`-`, `+`,
+    /// `1.`, `1)`), a setext underline or rule (`=`, `-`), or code (four spaces of indent). `*`, backticks and `~~`
+    /// are escaped wherever they are (`MattermostMarkdown.markdown(fromLiteral:)`).
+    static func escapedLineStart(_ line: String) -> String {
+        let indent = line.prefix(while: { $0 == " " })
+        var rest = Substring(line.dropFirst(indent.count))
+        guard let first = rest.first else {
+            return line
+        }
+        // Four spaces would make the line code: no-break spaces keep the indent without it.
+        let leading = indent.count >= 4 ? String(repeating: "\u{00A0}", count: indent.count) : String(indent)
+        if "#>-+=".contains(first) {
+            return leading + "\\" + rest
+        }
+        let digits = rest.prefix(while: { $0.isASCII && $0.isNumber })
+        if !digits.isEmpty, digits.count <= 9 {
+            rest = rest.dropFirst(digits.count)
+            if let delimiter = rest.first, delimiter == "." || delimiter == ")", rest.dropFirst().first.map({ $0 == " " }) ?? true {
+                return leading + digits + "\\" + rest
+            }
+            return leading + digits + rest
+        }
+        return leading + rest
     }
 
     private static func lines(of text: String) -> [String] {
