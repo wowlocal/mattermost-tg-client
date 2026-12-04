@@ -96,7 +96,22 @@ public enum MattermostPostActions {
     }
 }
 
-/// Ephemeral messages the server sends while an action waits for its answer (per account and channel).
+/// Typed-prompt taps in flight (by post id): a second tap while one runs is dropped.
+final class ApprovalTapsInFlight {
+    static let shared = ApprovalTapsInFlight()
+
+    private let posts = MMLocked<Set<String>>([])
+
+    func begin(_ postId: String) -> Bool {
+        return self.posts.with { $0.insert(postId).inserted }
+    }
+
+    func end(_ postId: String) {
+        self.posts.with { _ = $0.remove(postId) }
+    }
+}
+
+/// Ephemeral messages the server sends while an action waits for its answer (per account, channel and thread).
 final class PostActionWaiters {
     static let shared = PostActionWaiters()
 
@@ -105,11 +120,18 @@ final class PostActionWaiters {
         var channelId: String
     }
 
-    private let waiters = MMLocked<[Key: [UUID: (Post) -> Void]]>([:])
+    private struct Waiter {
+        /// The thread roots an answer to this action may carry: the action post's id and its own root ("" for none).
+        var roots: Set<String>
+        var handler: (Post) -> Void
+    }
 
-    func add(accountId: AccountRecordId, channelId: String, _ handler: @escaping (Post) -> Void) -> UUID {
+    private let waiters = MMLocked<[Key: [UUID: Waiter]]>([:])
+
+    func add(accountId: AccountRecordId, channelId: String, postId: String, rootId: String, _ handler: @escaping (Post) -> Void) -> UUID {
         let id = UUID()
-        self.waiters.with { $0[Key(accountId: accountId, channelId: channelId), default: [:]][id] = handler }
+        let roots: Set<String> = [postId, rootId]
+        self.waiters.with { $0[Key(accountId: accountId, channelId: channelId), default: [:]][id] = Waiter(roots: roots, handler: handler) }
         return id
     }
 
@@ -117,13 +139,15 @@ final class PostActionWaiters {
         self.waiters.with { _ = $0[Key(accountId: accountId, channelId: channelId)]?.removeValue(forKey: id) }
     }
 
-    /// Hands the post to the waiters of its channel; false when nobody waits.
+    /// Hands the post to the waiters of its channel and thread; false when nobody waits.
     func deliver(accountId: AccountRecordId, post: Post) -> Bool {
         let handlers = self.waiters.with { waiters -> [(Post) -> Void] in
             let key = Key(accountId: accountId, channelId: post.channelId)
-            let handlers = Array((waiters[key] ?? [:]).values)
-            waiters[key] = nil
-            return handlers
+            let matching = (waiters[key] ?? [:]).filter { $0.value.roots.contains(post.rootId) }
+            for id in matching.keys {
+                waiters[key]?[id] = nil
+            }
+            return matching.values.map(\.handler)
         }
         for handler in handlers {
             handler(post)
@@ -142,7 +166,10 @@ extension MattermostAccountSync {
             self.noteInteraction(channelId: reference.channelId, teamId: self.teamId(for: channelState))
         }
         let answer = MMLocked<Post?>(nil)
-        let waiter = PostActionWaiters.shared.add(accountId: self.account.id, channelId: reference.channelId, { post in
+        let actionRoot = await self.postbox.mmTransaction { transaction in
+            return self.threadRootPostId(replyTarget: messageId, transaction: transaction)
+        } ?? ""
+        let waiter = PostActionWaiters.shared.add(accountId: self.account.id, channelId: reference.channelId, postId: reference.postId, rootId: actionRoot == reference.postId ? "" : actionRoot, { post in
             answer.with { $0 = post }
         })
         defer {
@@ -175,32 +202,83 @@ extension MattermostAccountSync {
         return .done
     }
 
+    /// The answers this device sent to typed prompts (`AgentApprovalAnswers`, one sync cursor).
+    func approvalAnswers() -> AgentApprovalAnswers {
+        return AgentApprovalAnswers(cursor: self.store.cursor(AgentApprovalAnswers.cursorKey))
+    }
+
+    private func setApprovalState(postId: String, _ state: AgentApprovalState) {
+        var answers = self.approvalAnswers()
+        answers.set(postId: postId, state: state, now: Int64(Date().timeIntervalSince1970))
+        self.store.setCursor(AgentApprovalAnswers.cursorKey, answers.cursor)
+    }
+
+    /// Answers a typed prompt, only while a typed command can reach it (docs/relay-post-actions.md, "Guards"): Hermes
+    /// resolves the session's *oldest* pending approval, whatever the person looks at.
     func sendApprovalReply(messageId: MessageId, reply: MattermostApprovalReplyData) async -> MattermostPostActionResult {
-        guard let reference = self.postReference(for: messageId) else {
+        guard let reference = self.postReference(for: messageId), let choice = AgentApprovalChoice(rawValue: reply.choice) else {
             return .failed("This message isn't on the server yet.")
         }
-        // Only the exact commands a prompt can name, and only under a bot's prompt that still names this one.
+        // One tap at a time per prompt; none after an answer from this device.
+        guard ApprovalTapsInFlight.shared.begin(reference.postId) else {
+            return .done
+        }
+        defer {
+            ApprovalTapsInFlight.shared.end(reference.postId)
+        }
+        if case .sent = self.approvalAnswers().state(postId: reference.postId) {
+            return .failed(AgentApprovalState.closedMessage)
+        }
         let prompt: Post
+        let author: User
+        let window: [Post]
         do {
             prompt = try await self.client.post(id: reference.postId)
+            author = try await self.client.user(id: prompt.userId)
+            let parsed = AgentApprovalPrompt.parse(message: prompt.message, attachments: prompt.props["attachments"]?.foundationObject)
+            let since = AgentApprovalPending.windowStart(prompt: Self.pendingItem(prompt), deadlineSeconds: parsed?.deadlineSeconds ?? AgentApprovalPrompt.defaultDeadlineSeconds)
+            window = Array(try await self.client.posts(channelId: prompt.channelId, since: since).posts.values)
         } catch {
             MMLog.log("approval: \(reference.postId) unavailable: \(error)")
             return .failed(describeError(error))
         }
-        guard prompt.deleteAt == 0, let parsed = AgentApprovalPrompt.parse(message: prompt.message, attachments: prompt.props["attachments"]?.foundationObject), let choice = AgentApprovalChoice(rawValue: reply.choice), parsed.choices.contains(choice), parsed.command(choice) == reply.command else {
-            return .failed("This request has changed. Scroll to the latest one.")
+        let refuse = { (reason: String) -> MattermostPostActionResult in
+            MMLog.log("approval: \(choice.rawValue) for \(prompt.id) refused: \(reason)")
+            self.setApprovalState(postId: prompt.id, .closed)
+            return .failed(AgentApprovalState.closedMessage)
         }
+        // The author's account, never the post's props (`from_bot` is the poster's to set).
+        guard author.isBot else {
+            return refuse("not a bot")
+        }
+        guard AgentApprovalPrompt.fingerprint(prompt.message) == reply.fingerprint, let parsed = AgentApprovalPrompt.parse(message: prompt.message, attachments: prompt.props["attachments"]?.foundationObject), parsed.choices.contains(choice) else {
+            return refuse("changed")
+        }
+        let verdict = AgentApprovalPending.verdict(prompt: Self.pendingItem(prompt), posts: window.map(Self.pendingItem), now: Int64(Date().timeIntervalSince1970 * 1000))
+        guard verdict == .pending else {
+            await self.applyEdited(prompt)
+            return refuse("\(verdict)")
+        }
+        // In channels and groups Hermes reads only posts that mention it.
+        let isDirect = self.channelState(prompt.channelId)?.kind == .direct
+        let command = parsed.command(choice, mention: isDirect ? nil : author.username)
         do {
-            let draft = PostDraft(channelId: prompt.channelId, message: reply.command, rootId: prompt.rootId, pendingPostId: "\(self.ownUserId):\(Int64(Date().timeIntervalSince1970 * 1000))")
+            // The same id for the same prompt and choice: a retry after a lost response returns the first post.
+            let draft = PostDraft(channelId: prompt.channelId, message: command, rootId: prompt.rootId, pendingPostId: "\(self.ownUserId):approval.\(prompt.id).\(choice.rawValue)")
             let posted = try await self.client.createPost(draft)
             MMLog.log("approval: \(choice.rawValue) for \(prompt.id) → \(posted.id)\(prompt.rootId.isEmpty ? "" : " (thread \(prompt.rootId))")")
         } catch {
             MMLog.log("approval: \(choice.rawValue) for \(prompt.id) failed: \(error)")
             return .failed(describeError(error))
         }
-        self.store.setCursor(AgentApprovalAnswers.key(postId: prompt.id), choice.rawValue)
+        self.setApprovalState(postId: prompt.id, .sent(choice))
         await self.applyEdited(prompt)
         return .done
+    }
+
+    static func pendingItem(_ post: Post) -> AgentApprovalPending.Item {
+        let attachments = (post.props["attachments"]?.arrayValue ?? []).isEmpty == false
+        return AgentApprovalPending.Item(id: post.id, userId: post.userId, rootId: post.rootId, createAt: post.createAt, message: post.message, hasAttachments: attachments, isDeleted: post.deleteAt != 0)
     }
 
     /// `ephemeral_message`: a message only this user sees (an integration's answer, a slash command's

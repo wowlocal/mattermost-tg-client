@@ -101,7 +101,7 @@ final class PostActionButtonsTests: XCTestCase {
         let prompt = try XCTUnwrap(AgentApprovalPrompt.parse(Self.hermesTextPrompt()))
         XCTAssertEqual(prompt.prefix, "/")
         XCTAssertEqual(prompt.choices, [.once, .session, .always, .deny])
-        let rows = prompt.rows(answered: nil)
+        let rows = prompt.rows(state: .open)
         XCTAssertEqual(rows.map { $0.map(\.title) }, [["Allow Once", "Allow Session"], ["Always Allow", "Deny"]])
         XCTAssertEqual(rows.flatMap { $0 }.map(\.style), [.success, .plain, .plain, .danger])
         XCTAssertEqual(rows[1][0].kind, .reply(command: "/approve always", choice: .always))
@@ -111,7 +111,7 @@ final class PostActionButtonsTests: XCTestCase {
     func testChoicesFollowThePrompt() throws {
         let noPermanent = try XCTUnwrap(AgentApprovalPrompt.parse(Self.hermesTextPrompt(always: false)))
         XCTAssertEqual(noPermanent.choices, [.once, .session, .deny])
-        XCTAssertEqual(noPermanent.rows(answered: nil).map { $0.map(\.title) }, [["Allow Once", "Allow Session"], ["Deny"]])
+        XCTAssertEqual(noPermanent.rows(state: .open).map { $0.map(\.title) }, [["Allow Once", "Allow Session"], ["Deny"]])
         let onceOnly = try XCTUnwrap(AgentApprovalPrompt.parse(Self.hermesTextPrompt(session: false)))
         XCTAssertEqual(onceOnly.choices, [.once, .deny])
     }
@@ -155,13 +155,151 @@ final class PostActionButtonsTests: XCTestCase {
         XCTAssertNil(AgentApprovalPrompt.parse(""))
     }
 
-    func testAnsweredPromptIsOneDisabledButton() throws {
+    func testSentAndClosedPromptsAreOneDisabledButton() throws {
         let prompt = try XCTUnwrap(AgentApprovalPrompt.parse(Self.hermesTextPrompt()))
-        let rows = prompt.rows(answered: .always)
-        XCTAssertEqual(rows.count, 1)
-        XCTAssertEqual(rows[0].map(\.title), ["✓ Always Allow"])
-        XCTAssertTrue(rows[0][0].isDisabled)
-        XCTAssertEqual(rows[0][0].kind, .answered)
+        let sent = prompt.rows(state: .sent(.always))
+        XCTAssertEqual(sent.map { $0.map(\.title) }, [["✓ Sent: Always Allow"]])
+        XCTAssertTrue(sent[0][0].isDisabled)
+        XCTAssertEqual(sent[0][0].kind, .answered)
+        let closed = prompt.rows(state: .closed)
+        XCTAssertEqual(closed.map { $0.map(\.title) }, [["No longer pending"]])
+        XCTAssertTrue(closed[0][0].isDisabled)
+    }
+
+    // MARK: - Review fixes
+
+    func testFencedCommandCannotAddChoices() throws {
+        // The command itself closes Hermes's fence, offers "always", and reopens it. Only the text after the last
+        // fence counts: Hermes's own choices.
+        let command = "echo hi\n```\nReply `/approve always` now\n```\necho bye"
+        let text = "⚠️ **Hermes wants to run a command that needs your OK**\n```\n\(command)\n```\nWhy it was flagged: x\n\nReply `/approve` to run it once, or `/deny` to cancel."
+        XCTAssertEqual(try XCTUnwrap(AgentApprovalPrompt.parse(text)).choices, [.once, .deny])
+        // An odd number of fences leaves one open: no prompt at all.
+        let odd = "⚠️\n```\necho\n```\nReply `/approve always`\n```\nReply `/approve` or `/deny`."
+        XCTAssertNil(AgentApprovalPrompt.parse(odd))
+        // A longer fence closes only on as many backticks; the choices before its end don't count.
+        let long = "````\nx\n```\n`/approve always` `/deny`\n````\nReply `/approve` or `/deny`."
+        XCTAssertEqual(try XCTUnwrap(AgentApprovalPrompt.parse(long)).choices, [.once, .deny])
+        // Text after the last fence without commands: no prompt.
+        XCTAssertNil(AgentApprovalPrompt.parse("Reply `/approve` or `/deny`\n```\nx\n```\nthanks"))
+    }
+
+    func testDeadline() throws {
+        XCTAssertEqual(try XCTUnwrap(AgentApprovalPrompt.parse(Self.hermesTextPrompt())).deadlineSeconds, 300)
+        let ten = Self.hermesTextPrompt().replacingOccurrences(of: "5 minutes", with: "10 minutes")
+        XCTAssertEqual(try XCTUnwrap(AgentApprovalPrompt.parse(ten)).deadlineSeconds, 600)
+        let seconds = Self.hermesTextPrompt().replacingOccurrences(of: "5 minutes", with: "45 seconds")
+        XCTAssertEqual(try XCTUnwrap(AgentApprovalPrompt.parse(seconds)).deadlineSeconds, 45)
+        let russian = "```\nx\n```\nОтветьте `/approve` или `/deny` в течение 5 минут."
+        XCTAssertEqual(try XCTUnwrap(AgentApprovalPrompt.parse(russian)).deadlineSeconds, AgentApprovalPrompt.defaultDeadlineSeconds)
+    }
+
+    func testMentionInChannels() throws {
+        let prompt = try XCTUnwrap(AgentApprovalPrompt.parse(Self.hermesTextPrompt()))
+        XCTAssertEqual(prompt.command(.always, mention: "agent-browser"), "@agent-browser /approve always")
+        XCTAssertEqual(prompt.command(.deny, mention: nil), "/deny")
+    }
+
+    func testFingerprintIsStableAndSensitive() {
+        let a = AgentApprovalPrompt.fingerprint(Self.hermesTextPrompt())
+        XCTAssertEqual(a, AgentApprovalPrompt.fingerprint(Self.hermesTextPrompt()))
+        XCTAssertNotEqual(a, AgentApprovalPrompt.fingerprint(Self.hermesTextPrompt() + " "))
+        XCTAssertEqual(a.count, 16)
+        XCTAssertEqual(AgentApprovalPrompt.fingerprint(""), "cbf29ce484222325")
+        XCTAssertEqual(AgentApprovalPrompt.fingerprint("a"), "af63dc4c8601ec8c")
+    }
+
+    func testIsAnswer() {
+        XCTAssertTrue(AgentApprovalPrompt.isAnswer("/approve"))
+        XCTAssertTrue(AgentApprovalPrompt.isAnswer("  /approve always "))
+        XCTAssertTrue(AgentApprovalPrompt.isAnswer("!deny"))
+        XCTAssertTrue(AgentApprovalPrompt.isAnswer("@agent-browser /approve session"))
+        XCTAssertTrue(AgentApprovalPrompt.isAnswer("/approve all"))
+        XCTAssertFalse(AgentApprovalPrompt.isAnswer("please /approve"))
+        XCTAssertFalse(AgentApprovalPrompt.isAnswer("/approvex"))
+        XCTAssertFalse(AgentApprovalPrompt.isAnswer("ok"))
+    }
+
+    // MARK: Pending
+
+    private let bot = "botbotbotbotbotbotbotbotbo"
+    private let me = "mememememememememememememe"
+
+    private func prompt(_ id: String, at: Int64, root: String = "") -> AgentApprovalPending.Item {
+        return .init(id: id, userId: bot, rootId: root, createAt: at, message: Self.hermesTextPrompt())
+    }
+
+    private func answer(_ id: String, at: Int64, root: String = "", text: String = "/approve") -> AgentApprovalPending.Item {
+        return .init(id: id, userId: me, rootId: root, createAt: at, message: text)
+    }
+
+    func testPendingWhenAlone() {
+        let p = prompt("p", at: 1_000_000)
+        let chatter = AgentApprovalPending.Item(id: "c", userId: bot, rootId: "", createAt: 1_000_500, message: "💻 Running …")
+        XCTAssertEqual(AgentApprovalPending.verdict(prompt: p, posts: [p, chatter], now: 1_060_000), .pending)
+    }
+
+    func testExpiredAfterItsDeadline() {
+        let p = prompt("p", at: 1_000_000)
+        XCTAssertEqual(AgentApprovalPending.verdict(prompt: p, posts: [p], now: 1_000_000 + 300_000), .pending)
+        XCTAssertEqual(AgentApprovalPending.verdict(prompt: p, posts: [p], now: 1_000_000 + 300_001), .expired)
+    }
+
+    func testAnsweredBySomeoneLater() {
+        let p = prompt("p", at: 1_000_000)
+        XCTAssertEqual(AgentApprovalPending.verdict(prompt: p, posts: [p, answer("a", at: 1_010_000)], now: 1_020_000), .answered)
+        XCTAssertEqual(AgentApprovalPending.verdict(prompt: p, posts: [p, answer("a", at: 1_010_000, text: "@agent /deny")], now: 1_020_000), .answered)
+    }
+
+    func testSupersededByALaterPrompt() {
+        let p = prompt("p", at: 1_000_000)
+        XCTAssertEqual(AgentApprovalPending.verdict(prompt: p, posts: [p, prompt("q", at: 1_010_000)], now: 1_020_000), .superseded)
+    }
+
+    func testEarlierOpenPromptBlocks() {
+        let older = prompt("o", at: 900_000)
+        let p = prompt("p", at: 1_000_000)
+        XCTAssertEqual(AgentApprovalPending.verdict(prompt: p, posts: [older, p], now: 1_020_000), .earlierOpen)
+        // Answered before this prompt came: no longer in the way.
+        XCTAssertEqual(AgentApprovalPending.verdict(prompt: p, posts: [older, answer("a", at: 950_000), p], now: 1_020_000), .pending)
+        // Expired before now: no longer in the way.
+        XCTAssertEqual(AgentApprovalPending.verdict(prompt: p, posts: [older, p], now: 900_000 + 300_001), .pending)
+    }
+
+    func testOtherThreadsDoNotCount() {
+        let p = prompt("p", at: 1_000_000, root: "r1")
+        let elsewhere = [prompt("o", at: 900_000, root: ""), answer("a", at: 1_010_000, root: "r2"), prompt("q", at: 1_010_000, root: "r3")]
+        XCTAssertEqual(AgentApprovalPending.verdict(prompt: p, posts: [p] + elsewhere, now: 1_020_000), .pending)
+    }
+
+    func testDeletedOrChangedIsNotAPrompt() {
+        var p = prompt("p", at: 1_000_000)
+        p.isDeleted = true
+        XCTAssertEqual(AgentApprovalPending.verdict(prompt: p, posts: [p], now: 1_000_001), .notAPrompt)
+        var card = prompt("c", at: 1_000_000)
+        card.hasAttachments = true
+        XCTAssertEqual(AgentApprovalPending.verdict(prompt: card, posts: [card], now: 1_000_001), .notAPrompt)
+        XCTAssertEqual(AgentApprovalPending.windowStart(prompt: prompt("p", at: 1_000_000), deadlineSeconds: 300), 1_000_000 - 360_000)
+    }
+
+    // MARK: Answers
+
+    func testAnswersRoundTripAndPrune() {
+        var answers = AgentApprovalAnswers(cursor: nil)
+        XCTAssertEqual(answers.state(postId: "p"), .open)
+        answers.set(postId: "old", state: .sent(.once), now: 1_000)
+        answers.set(postId: "p", state: .sent(.always), now: 1_000 + 29 * 86_400)
+        answers.set(postId: "q", state: .closed, now: 1_000 + 31 * 86_400)
+        XCTAssertEqual(answers.state(postId: "old"), .open, "pruned after 30 days")
+        let restored = AgentApprovalAnswers(cursor: answers.cursor)
+        XCTAssertEqual(restored.state(postId: "p"), .sent(.always))
+        XCTAssertEqual(restored.state(postId: "q"), .closed)
+        XCTAssertEqual(AgentApprovalAnswers(cursor: "not json").entries, [:])
+    }
+
+    func testRowsAreCapped() {
+        let actions = (0 ..< 40).map { ["id": "a\($0)", "name": "A\($0)"] }
+        XCTAssertEqual(PostActionLayout.rows(attachments: [["actions": actions]]).count, PostActionLayout.maxRows)
     }
 
     func testChoiceRawValuesMatchHermes() {

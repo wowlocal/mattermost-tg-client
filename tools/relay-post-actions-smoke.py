@@ -21,7 +21,7 @@ Usage (tokens are read from files and never printed):
                                   DM and waits for its approval prompt; prints the prompt's post id and choices
   --watch POST_ID                 prints the posts after POST_ID in its channel and thread as they arrive (the agent's
                                   answer after a tap), for --watch-seconds
-  --check                         end to end through the server API: posts both shapes in the DM and in a thread,
+  --server-check                  the server path through the API (not the client's logic, which is unit-tested): posts both shapes in the DM and in a thread,
                                   answers as the person (--person-session-file), checks the plugin's event reached
                                   the bot and the posts were updated; prints a JSON report
 """
@@ -157,11 +157,15 @@ def mmctl(*args):
 
 def setup(a):
     if mmctl("user", "search", BOT).stdout.find(BOT) < 0:
-        # `bot create` needs an owner session; local mode makes a user and converts it.
-        r = mmctl("user", "create", "--username", BOT, "--email", BOT + "@relay.invalid",
-                  "--password", secrets.token_urlsafe(24) + "aA1!", "--disable-welcome-email")
-        if r.returncode:
-            raise SystemExit("user create: " + r.stderr.strip())
+        # `bot create` needs an owner session, so: sign the user up through the API (the dev server is open; the
+        # throwaway password travels in the request body, not in any process's arguments), then convert it.
+        req = urllib.request.Request(a.base + "/api/v4/users", method="POST", headers={"Content-Type": "application/json"},
+                                     data=json.dumps({"username": BOT, "email": BOT + "@relay.invalid",
+                                                      "password": secrets.token_urlsafe(24) + "aA1!"}).encode())
+        try:
+            urllib.request.urlopen(req, timeout=30).close()
+        except urllib.error.HTTPError as e:
+            raise SystemExit(f"sign-up: {e.code} (needs TeamSettings.EnableOpenServer on the dev server)")
         r = mmctl("user", "convert", BOT, "--bot")
         if r.returncode:
             raise SystemExit("convert to bot: " + r.stderr.strip())
@@ -216,7 +220,7 @@ class Hermes:
         self.a, self.token, self.me = a, token, me
         self.cards = {}    # card key → post
         self.prompts = {}  # (channel, root) → prompt post id, open text prompts
-        self.log = []      # what happened, for --check
+        self.log = []      # what happened, for --server-check
         self.lock = threading.Lock()
 
     def note(self, what, **data):
@@ -337,7 +341,7 @@ def check(a, token, me):
                        wait(lambda e: e["what"] == "typed answer" and e.get("prompt") == prompt["id"])))
     report = {"mode": "post-actions", "channel": channel, "checks": [{"check": c, "ok": ok} for c, ok in checks]}
     if a.out:
-        with open(os.path.join(a.out, "post-actions-check.json"), "w") as f:
+        with open(os.path.join(a.out, "post-actions-server-check.json"), "w") as f:
             json.dump({**report, "log": hermes.log}, f, ensure_ascii=False, indent=1)
     print(json.dumps(report, ensure_ascii=False, indent=1))
     return all(ok for _, ok in checks)
@@ -407,7 +411,7 @@ def main():
     ap.add_argument("--post", choices=("text", "card"))
     ap.add_argument("--serve", action="store_true")
     ap.add_argument("--serve-seconds", type=int, default=0)
-    ap.add_argument("--check", action="store_true")
+    ap.add_argument("--server-check", action="store_true", help="the server path only (plugin event, patch, typed answers); the client guards are unit-tested")
     ap.add_argument("--out", default="")
     ap.add_argument("--ask-bot", help="text the person sends to a real agent's DM")
     ap.add_argument("--bot", default="agent-browser", help="--ask-bot: the agent's username")
@@ -431,25 +435,30 @@ def main():
     status, me = http(a.base, token, "GET", "/users/me")
     if status != 200:
         raise SystemExit(f"bot token: {status}")
-    if a.check:
+    if a.server_check:
         if not a.person_session_file:
-            raise SystemExit("--check needs --person-session-file")
+            raise SystemExit("--server-check needs --person-session-file")
         sys.exit(0 if check(a, token, me["id"]) else 1)
     hermes = Hermes(a, token, me["id"])
     state_path = os.path.expanduser(os.path.join(os.path.dirname(a.bot_token_file), "open-examples.json"))
     if a.post:
         channel = resolve_channel(a, token, me["id"])
         post, key = post_example(a, token, channel, a.post, a.root)
-        state = json.load(open(state_path)) if os.path.exists(state_path) else {"cards": {}, "prompts": []}
+        state = {"cards": {}, "prompts": []}
+        if os.path.exists(state_path):
+            with open(state_path) as f:
+                state = json.load(f)
         if key:
             state["cards"][key] = {k: post[k] for k in ("id", "channel_id", "root_id")}
         else:
             state["prompts"].append({k: post[k] for k in ("id", "channel_id", "root_id")})
-        json.dump(state, open(state_path, "w"))
+        with open(state_path, "w") as f:
+            json.dump(state, f)
         print(json.dumps({"posted": a.post, "post_id": post["id"], "channel_id": channel, "root_id": post.get("root_id", "")}))
     if a.serve:
         if os.path.exists(state_path):
-            state = json.load(open(state_path))
+            with open(state_path) as f:
+                state = json.load(f)
             for key, post in state["cards"].items():
                 hermes.track_card(post, key)
             for post in state["prompts"]:

@@ -131,18 +131,20 @@ public struct MattermostPostActionData: Codable, Equatable {
     }
 }
 
-/// What an agent approval button carries (`AgentApprovalPrompt`, docs/relay-post-actions.md): the command the
-/// prompt asks for, posted as the user's message in the prompt's channel and thread.
+/// What an agent approval button carries (`AgentApprovalPrompt`, docs/relay-post-actions.md): the choice and the
+/// fingerprint of the prompt's text when the button was drawn. The command is derived again from the prompt on the
+/// server at the tap, which must still have the same text.
 public struct MattermostApprovalReplyData: Codable, Equatable {
     /// Marks our data among other callback data.
     public var kind: String = "mm-reply"
-    public var command: String
     /// `AgentApprovalChoice.rawValue`.
     public var choice: String
+    /// `AgentApprovalPrompt.fingerprint` of the prompt's message.
+    public var fingerprint: String
 
-    public init(command: String, choice: String) {
-        self.command = command
+    public init(choice: String, fingerprint: String) {
         self.choice = choice
+        self.fingerprint = fingerprint
     }
 
     func encoded() -> MemoryBuffer {
@@ -283,7 +285,7 @@ enum AttachmentConverter {
             rows.append(contentsOf: self.buttonRows(attachment["actions"]?.arrayValue ?? []))
         }
         if !rows.isEmpty {
-            result.replyMarkup = ReplyMarkupMessageAttribute(rows: rows, flags: [.inline], placeholder: nil)
+            result.replyMarkup = ReplyMarkupMessageAttribute(rows: Array(rows.prefix(PostActionLayout.maxRows)), flags: [.inline], placeholder: nil)
         }
         return result
     }
@@ -294,13 +296,13 @@ enum AttachmentConverter {
     }
 
     /// Core's buttons as Telegram's inline keyboard rows.
-    static func rows(_ rows: [[PostActionButton]]) -> [ReplyMarkupRow] {
-        return rows.map { row in
-            ReplyMarkupRow(buttons: row.map(self.button))
+    static func rows(_ rows: [[PostActionButton]], fingerprint: String = "") -> [ReplyMarkupRow] {
+        return rows.prefix(PostActionLayout.maxRows).map { row in
+            ReplyMarkupRow(buttons: row.map { self.button($0, fingerprint: fingerprint) })
         }
     }
 
-    static func button(_ button: PostActionButton) -> ReplyMarkupButton {
+    static func button(_ button: PostActionButton, fingerprint: String = "") -> ReplyMarkupButton {
         var style: ReplyMarkupButton.Style?
         switch button.style {
         case .success:
@@ -324,8 +326,8 @@ enum AttachmentConverter {
                 cookie: integration.cookie
             )
             action = button.isDisabled ? .disabled : .callback(requiresPassword: false, data: data.encoded())
-        case let .reply(command, choice):
-            let data = MattermostApprovalReplyData(command: command, choice: choice.rawValue)
+        case let .reply(_, choice):
+            let data = MattermostApprovalReplyData(choice: choice.rawValue, fingerprint: fingerprint)
             action = button.isDisabled ? .disabled : .callback(requiresPassword: false, data: data.encoded())
         case .answered:
             action = .disabled

@@ -54,8 +54,11 @@ struct PostConversionContext {
     /// The stored widget of a message (by local id): an older post (a catch-up page landing after a newer WebSocket
     /// edit) never rolls the widget's state back (§3.2, "Ordering").
     var existingWidget: (Int32) -> RelayWidgetMessageAttribute? = { _ in nil }
-    /// The answer this device sent to a bot's typed approval prompt (by post id; `AgentApprovalChoice.rawValue`).
-    var answeredApproval: (String) -> String? = { _ in nil }
+    /// What this device knows of a bot's typed approval prompt (by post id): open, sent or closed.
+    var approvalState: (String) -> AgentApprovalState = { _ in .open }
+    /// Whether a bot's typed prompts get buttons: the partner of this DM, or (in channels and groups) a bot the
+    /// person has a DM with, i.e. one of their agents.
+    var approvalBotAllowed: (String) -> Bool = { _ in false }
 }
 
 /// The messages of one post (one per mapped part, in part order) and the custom emoji files their text
@@ -151,10 +154,10 @@ enum PostConverter {
             let attachments = AttachmentConverter.convert(props: content.props, images: content.metadata?.images ?? [:], serverURL: context.serverURL, imageProxy: context.richContent.imageProxy, builder: &builder)
             if let markup = attachments.replyMarkup {
                 primaryAttributes.append(markup)
-            } else if forwarded == nil, context.isBot(post.userId), let prompt = AgentApprovalPrompt.parse(message: content.message, attachments: content.props["attachments"]?.foundationObject) {
+            } else if forwarded == nil, context.isBot(post.userId), context.approvalBotAllowed(post.userId), let prompt = AgentApprovalPrompt.parse(message: content.message, attachments: content.props["attachments"]?.foundationObject) {
                 // An agent's typed approval prompt (docs/relay-post-actions.md): its commands as buttons.
-                let answered = context.answeredApproval(post.id).flatMap(AgentApprovalChoice.init(rawValue:))
-                primaryAttributes.append(ReplyMarkupMessageAttribute(rows: AttachmentConverter.rows(prompt.rows(answered: answered)), flags: [.inline], placeholder: nil))
+                let rows = AttachmentConverter.rows(prompt.rows(state: context.approvalState(post.id)), fingerprint: AgentApprovalPrompt.fingerprint(content.message))
+                primaryAttributes.append(ReplyMarkupMessageAttribute(rows: rows, flags: [.inline], placeholder: nil))
             }
             let formatted = builder.formatted
             text = formatted.text
