@@ -1433,10 +1433,14 @@ way (see docs/relay/AGENT-BROWSER.md in relay-android).
 - `--widget-only`: 28/28 checks, 10 screenshots (the tab without an icon tile, after a real tap, the interactive
   button at 2, the long-press menu without Open, a data push, the fallback icon, the widgets back, `opens: false` in
   an app with a page, its icon opening the app, delete).
-- `--widgets` in full (cases 1–17): 72/72; `--apps`: 32/32; `--tg-widgets`: not completed. Cases 1–3 passed (the corpora boot, the
-  poll posts and renders, a live edit without a restart); then the simulator stopped taking AXe taps (a tap hung for
-  minutes, `simctl io screenshot` too, while `describe-ui` and the debug remote still answered), so case 4's tap never
-  reached the bot and the run was stopped. To re-run when the simulator takes touches again.
+- `--widgets` in full (cases 1–17): 72/72; `--apps`: 16/16 (each check is printed twice, once live and once in the
+  summary: count the lines that start with PASS). `--tg-widgets` did not complete that day: after cases 1–3 the
+  simulator stopped taking AXe taps.
+- Re-run the same afternoon, simulator healthy again, after fixing three racy `--widgets` checks the browser-driving
+  workstream hit (case 6 read the morph's `close_done` once, as soon as the screen left the top, but the completion
+  writes it later; case 7 wanted the shown widget at index 1 when another mode's app had put a tile there; case 8
+  waited 8 s for a killed page that only comes back in the live window): `--widgets` 72/72, `--tg-widgets` 25/25,
+  then `--widgets` again after it 72/72.
 - Android (emulator-5554, bob, the relay-widget-only APK): `--widget-only` 24/24 (docs/relay/AGENT-BROWSER.md §20).
 - CoreSimulator answered every `simctl` call in about 21 s that day (a dead external volume was still mounted), so
   each debug-remote call took 20–90 s; `tools/relay-remote.py` now caches the app's data container per simulator,
