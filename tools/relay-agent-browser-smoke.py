@@ -834,7 +834,7 @@ def widget_only_cases(a, base, token, step, log):
         check("12. AXe: a tap on the plain widget opens nothing (no app screen, no morph)", no_open_after(lambda: tap_frame(frame), "12"))
         shot("12-after-tap.png", "after a real tap on the Status widget: still the Apps tab")
     r = apps_remote("do=tap", "app=" + app_id, "widget=status")
-    check("12. the debug remote's tap (the UI's path) says opens false", r.get("opens") is False and apps_remote("do=state").get("top") != "RelayAppScreen", str(r))
+    check("12. the debug remote's tap (the UI's path) says opens false", r.get("opens") is False and apps_remote("do=state").get("top") != "RelayAppScreen", f"opens {r.get('opens')} {r.get('error') or ''}")
     # 13. the interactive widget
     frame = t.get(f"widget:{app_id}/streak:s")
     if frame:
