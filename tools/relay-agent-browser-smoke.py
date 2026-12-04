@@ -481,9 +481,9 @@ def widgets_cases(a, base, token, step, log):
      10. a version without the bad widget drops it; a rollback brings it back; delete removes tiles and snapshots"""
     checks = []
 
-    def check(label, ok):
+    def check(label, ok, detail=""):
         checks.append((label, bool(ok)))
-        print(("PASS " if ok else "FAIL ") + label)
+        print(("PASS " if ok else "FAIL ") + label + (f" — {detail}" if detail and not ok else ""))
 
     def api(method, path, body=None):
         return http(base, token, method, PLUGIN + "/v1/apps" + path, body, timeout=60)
@@ -602,8 +602,10 @@ def widgets_cases(a, base, token, step, log):
     ctx = remote(a.udid, "context").get("browsing", {})
     check("6. browsing context: the app counts as used", (ctx.get("app") or {}).get("id") == app_id)
     apps_remote("do=close", "app=" + app_id)
-    st = wait_for(lambda: (lambda s: s if s.get("top") != "RelayAppScreen" else None)(apps_remote("do=state")), 6)
-    check("6. close morphs back to the tab", st and "close_done" in st.get("morph", {}).get("last", {}))
+    # The screen leaves the top of the stack before the morph's completion writes close_done: wait for both, not
+    # for the first and then read the marks once (that raced: close_done came ~1.9 s after the tap on a busy Mac).
+    st = wait_for(lambda: (lambda s: s if s.get("top") != "RelayAppScreen" and "close_done" in s.get("morph", {}).get("last", {}) else None)(apps_remote("do=state")), 12)
+    check("6. close morphs back to the tab", st, "" if st else f"morph marks {apps_remote('do=morph-state').get('morph', {}).get('last')}")
 
     def agent_browser(*args):
         subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "relay-remote.py"),
@@ -628,7 +630,8 @@ def widgets_cases(a, base, token, step, log):
               near(g.get("rect"), g.get("tile")) and g.get("tileHidden") is True)
         check(f"6. {label}: the tab is under the app at the app's size", near(g.get("grid"), g.get("appView")))
         apps_remote("do=close", "app=" + app_id)
-        st = wait_for(lambda: (lambda s: s if s.get("top") != "RelayAppScreen" and "close" in s.get("morph", {}).get("probe", {}) else None)(apps_remote("do=morph-state")), 8) or {}
+        # The close probe keeps counting for half a second after the hand-over: wait until it has (gone >= 20).
+        st = wait_for(lambda: (lambda s: s if s.get("top") != "RelayAppScreen" and s.get("morph", {}).get("probe", {}).get("close", {}).get("phases", {}).get("gone", 0) >= 20 else None)(apps_remote("do=morph-state")), 12) or apps_remote("do=morph-state")
         geometry = st.get("morph", {}).get("geometry", {})
         g, landed = geometry.get("close", {}), geometry.get("landed", {})
         closed = st.get("morph", {}).get("probe", {}).get("close", {})
@@ -637,8 +640,9 @@ def widgets_cases(a, base, token, step, log):
               near(g.get("rect"), g.get("tile")) and near(landed.get("rect"), g.get("tile")) and near(g.get("grid"), g.get("appView")))
         check(f"6. {label}: one picture of the tile in every frame (the open's and the close's probes)",
               opened.get("frames", 0) > 5 and opened.get("violations") == 0 and closed.get("frames", 0) > 20 and closed.get("violations") == 0)
+        tile = wait_for(lambda: entry(apps_remote("do=widgets"), f"{app_id}/listen:s").get("tile") is True, 6)
         check(f"6. {label}: after the hand-over the tile is the tab's own (shown, in the window)",
-              closed.get("phases", {}).get("gone", 0) >= 20 and entry(apps_remote("do=widgets"), f"{app_id}/listen:s").get("tile") is True)
+              closed.get("phases", {}).get("gone", 0) >= 20 and tile, f"gone frames {closed.get('phases', {}).get('gone', 0)}, tile {tile}")
 
     morph_round("no minimized browser", False)
     agent_browser("do=browse", "url=about:blank")
@@ -663,18 +667,27 @@ def widgets_cases(a, base, token, step, log):
     apps_remote("do=widget-remove", "app=" + app_id, "widget=naive")
     st = apps_remote("do=state")
     check("7. Remove Widget: gone from the tab, remembered", not any(i.startswith(f"widget:{app_id}/naive") for i in st.get("layout", [])) and f"{app_id}/naive" in st.get("widgetsRemoved", []))
+    before = [i for i in st.get("layout", []) if i != "browser"]
     apps_remote("do=widget-show", "app=" + app_id, "widget=naive")
-    st = apps_remote("do=state")
-    check("7. Show Widget: back at the top", st.get("layout", [])[1:2] == [f"widget:{app_id}/naive:s"])
+    layout = apps_remote("do=state").get("layout", [])
+    naive = f"widget:{app_id}/naive:s"
+    # Back at the top: right after the Browser and above every tile that was on the tab before. Another mode's app may
+    # put a tile of its own at the top meanwhile (a sync after --tg-widgets did), which says nothing about Show Widget.
+    above = [i for i in layout[1:layout.index(naive)] if i in before] if naive in layout else None
+    check("7. Show Widget: back at the top", layout[:1] == ["browser"] and above == [], f"head {layout[:4]}")
     # 8. snapshots and a killed web process
     time.sleep(1.5)
     st = apps_remote("do=widgets")
     check("8. snapshots on disk for the shown widgets", all(entry(st, f"{app_id}/{w}").get("snapshotOnDisk") for w in ("listen:m", "bad:s", "tap:s")))
+    # The page comes back only in the live window (the viewport ±0.5 screen): other modes' tiles above may have pushed
+    # it down, so bring it on screen first.
+    apps_remote("do=reveal", "app=" + app_id, "widget=bad")
+    time.sleep(1.0)
     killed = apps_remote("do=widget-kill", "app=" + app_id, "widget=bad")
     st = wait_for(lambda: (lambda s: s if any("bad:s: web process ended; the snapshot shows" in l for l in s.get("widgets", {}).get("log", [])) else None)(apps_remote("do=widgets")), 5)
     check("8. web process killed (WebKit's test hook): noticed, the tile falls back to its snapshot", not killed.get("error") and st and entry(st, f"{app_id}/bad:s").get("snapshot"))
-    back = wait_for(lambda: entry(apps_remote("do=widgets"), f"{app_id}/bad:s").get("ready"), 8)
-    check("8. …and the page comes back ready", back)
+    back = wait_for(lambda: entry(apps_remote("do=widgets"), f"{app_id}/bad:s").get("ready"), 20)
+    check("8. …and the page comes back ready", back, "" if back else str({k: entry(apps_remote("do=widgets"), f"{app_id}/bad:s").get(k) for k in ("live", "tile", "pageIn", "ready")}))
     # 9. policies
     apps_remote("do=widget-policy", "policy=snapshotOnly")
     time.sleep(3.0)
