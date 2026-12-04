@@ -610,9 +610,9 @@ public final class RelayAppsGridView: UIView {
                 }
             }))
         }
-        // Hide Icon (docs/relay-agent-browser.md, "Hidden app icons"): only while one of the app's widgets is on the
-        // tab, which then opens the app; with none the icon would come straight back.
-        if self.manager.hasPage(app.id), !self.manager.iconHidden(app.id), placed.contains(where: { $0.hasPrefix("\(app.id)/") }) {
+        // Hide Icon (docs/relay-agent-browser.md, "Hidden app icons"): only while a widget of the app that opens it
+        // is on the tab; without one the icon would come straight back.
+        if self.manager.hasPage(app.id), !self.manager.iconHidden(app.id), self.manager.layout.hasIconStandIn(app.id) {
             children.append(UIAction(title: "Hide Icon", image: UIImage(systemName: "eye.slash")) { [weak self] _ in
                 self?.manager.setIconChoice(app: app.id, shown: false)
             })

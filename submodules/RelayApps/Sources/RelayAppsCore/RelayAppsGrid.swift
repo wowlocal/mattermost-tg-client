@@ -220,11 +220,23 @@ public struct RelayAppsLayoutState: Codable, Equatable {
         return self.manifests[app]?.showIcon == false
     }
 
-    /// An app whose icon is hidden still shows it while none of its widgets is on the tab (the person removed them
-    /// all): the icon is then the way to the app (a widget-only app's brings its widgets back; its menu has Show
-    /// Widget and Delete).
+    /// A widget of the app that stands in for its icon is on the tab: for an app with a page, one that opens the app
+    /// (not `"opens": false`); for a widget-only app, any (its icon would only bring the widgets back).
+    public func hasIconStandIn(_ app: String) -> Bool {
+        let page = self.hasPage(app)
+        return self.items.contains { item in
+            guard case let .widget(owner, widget, _) = item, owner == app else {
+                return false
+            }
+            return !page || self.widget(app, widget)?.opensApp != false
+        }
+    }
+
+    /// An app whose icon is hidden still shows it while no widget standing in for it is on the tab (the person
+    /// removed them, or the ones left say `"opens": false`): the icon is then the way to the app (a widget-only app's
+    /// brings its widgets back; its menu has Show Widget and Delete).
     public func showsIcon(_ app: String) -> Bool {
-        return !self.iconHidden(app) || !self.items.contains { $0.appId == app && $0.widgetKey != nil }
+        return !self.iconHidden(app) || !self.hasIconStandIn(app)
     }
 
     /// Brings the items in step with the apps and their widgets. `apps`: the apps, newest first (the order new ones
@@ -279,7 +291,9 @@ public struct RelayAppsLayoutState: Codable, Equatable {
                     self.fresh.insert(key)
                 }
             }
-            if !self.items.contains(.app(app.id)), !inserted.contains(.app(app.id)) {
+            // A new app's icon comes in after its new widgets; an app already on the tab gets its icon from fixIcons
+            // (right after its last widget), so a returning icon does not jump to the top.
+            if !self.items.contains(where: { $0.appId == app.id }), !inserted.contains(.app(app.id)) {
                 inserted.append(.app(app.id))
             }
         }

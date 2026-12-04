@@ -1522,8 +1522,10 @@ person's Show Icon does not apply to it); else the person's choice, else the bot
 
 - An app whose icon is hidden has only its widgets on the tab; a tap on one opens the app as usual (the morph, the
   route), `"opens": false` widgets still open nothing.
-- **Safety, as for widget-only apps:** while none of the app's widgets is on the tab (the person removed them all, or
-  the head has none) its icon shows, whatever the choices say; it takes the last widget's place. For an app with a
+- **Safety, as for widget-only apps:** while no widget of the app that opens it is on the tab (the person removed
+  them, the head has none, or the ones left say `"opens": false`) its icon shows, whatever the choices say; it takes
+  the last such widget's place (`hasIconStandIn`; for a widget-only app any of its widgets counts). Hide Icon is
+  offered only while such a widget is there. For an app with a
   page it is its ordinary icon (a tap opens the app); Show Widget puts the widget back where the icon was.
 - An icon shown again (Show Icon, the bot's `true`, its setting cleared) goes right after the app's last widget on the
   tab; a hidden one is simply taken out (`fixIcons`, which replaced widget-only's `fixWidgetOnlyIcons`).

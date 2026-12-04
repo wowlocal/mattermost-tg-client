@@ -136,6 +136,51 @@ final class IconHiddenLayoutTests: XCTestCase {
         XCTAssertFalse(state.items.contains(.app("notes")))
     }
 
+    func testOnlyAWidgetThatOpensTheAppKeepsTheIconAway() {
+        // a opens the app, quiet says "opens": false; the manifest hides the icon.
+        var quiet = self.spec("quiet")
+        quiet.opens = false
+        var state = RelayAppsLayoutState()
+        state.manifests["notes"] = .init(version: "v1", widgets: [self.spec("a"), quiet], parser: RelayAppManifest.parserRevision, showIcon: false)
+        state.reconcile(apps: [(id: "notes", updatedAt: 1)])
+        XCTAssertEqual(self.names(state), ["browser", "widget:notes/a:s", "widget:notes/quiet:s"])
+        XCTAssertTrue(state.hasIconStandIn("notes"))
+        // The opening widget removed: the one left opens nothing, so the icon comes back in a's place.
+        state.removeWidget(app: "notes", widget: "a")
+        XCTAssertEqual(self.names(state), ["browser", "app:notes", "widget:notes/quiet:s"])
+        XCTAssertFalse(state.hasIconStandIn("notes"))
+        XCTAssertTrue(state.iconHidden("notes"))
+        // Hide Icon would do nothing now: the person's choice cannot take it away either.
+        state.setIconChoice(app: "notes", shown: false)
+        XCTAssertTrue(state.items.contains(.app("notes")))
+        // Show Widget brings a back where the icon was, and the icon goes again.
+        state.showWidget(app: "notes", widget: "a")
+        XCTAssertEqual(self.names(state), ["browser", "widget:notes/a:s", "widget:notes/quiet:s"])
+    }
+
+    func testANewVersionWhoseWidgetsStopOpeningTheAppShowsTheIcon() {
+        var state = self.state(manifestShowsIcon: false)
+        XCTAssertFalse(state.items.contains(.app("notes")))
+        var today = self.spec("today"), count = self.spec("count")
+        today.opens = false
+        count.opens = false
+        state.manifests["notes"] = .init(version: "v2", widgets: [today, count], parser: RelayAppManifest.parserRevision, showIcon: false)
+        state.reconcile(apps: [(id: "notes", updatedAt: 3), (id: "plain", updatedAt: 1)])
+        // Both widgets stay on the tab, and the icon is back after them.
+        XCTAssertEqual(self.names(state), ["browser", "widget:notes/today:s", "widget:notes/count:s", "app:notes", "widget:plain/w:s", "app:plain"])
+    }
+
+    func testAWidgetOnlyAppsWidgetsStillKeepItsIconAway() {
+        // A widget-only app's widgets open nothing, but they are the app: its icon stays away while one is on the tab.
+        var state = RelayAppsLayoutState()
+        var s = self.spec("s")
+        s.opens = false
+        state.manifests["pulse"] = .init(version: "v1", widgets: [s], parser: RelayAppManifest.parserRevision, page: false)
+        state.reconcile(apps: [(id: "pulse", updatedAt: 1)])
+        XCTAssertEqual(self.names(state), ["browser", "widget:pulse/s:s"])
+        XCTAssertTrue(state.hasIconStandIn("pulse"))
+    }
+
     func testAWidgetOnlyAppIgnoresThePersonsShowIcon() {
         var state = RelayAppsLayoutState()
         state.manifests["pulse"] = .init(version: "v1", widgets: [self.spec("s")], parser: RelayAppManifest.parserRevision, page: false)
