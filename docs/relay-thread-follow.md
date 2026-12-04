@@ -140,7 +140,24 @@ tools/relay-agent-browser-smoke.py --thread-follow --udid <carol's simulator> --
 tools/relay_thread_follow_smoke.py --serve thread --bot-token-file <tgw-smoke token> --person bob --serve-for 600
 ```
 
-Results: pending the devices (booked by another workstream on 2026-12-04).
+**Results (2026-12-04).** Screenshots: `~/relay-builds/threadfollow-shots/ios-run2` (carol, iPhone simulator
+50C89706) and `~/relay-builds/threadfollow-shots/android` (bob, emulator-5554).
+
+| Case | iOS (carol) | Android (bob) |
+|---|---|---|
+| flat: the scripted bot answers in the DM | stays in the DM, title "working", answer flat, no footer (3/3) | same (`a12`, `a13`) |
+| first: the bot's first thread reply | opens 4.6 s after Send, on the progress post (2/2) | opens on the first reply, keyboard kept (`a02`–`a04`) |
+| known: open after Send | opens 1.6 s after Send (the check polls; the app logs the open within ms of the confirmation), before the bot's first post; "Widget Smoke is working"; the indicator clears with the answer (3/3, `05`–`07`) | opens 3 ms after the confirmation (`a06`, `a07`) |
+| away: back to the DM mid-turn | "Widget Smoke is replying…" with a spinner, then "2 Replies"; no second open (3/3, `08`, `09`) | same (`a08`, `a09`) |
+| flatanswer: thread open, the bot answers in the DM | "Widget Smoke replied in the chat" (2/2, `10`) | the same bulletin with Show (`a11`) |
+| real dev bot `relaybrowser` (flat), "reply with the single word ok" | stays in the DM, title "working", answer "ok" flat, no footer (`11`, `12`) | not run (the flat path is the scripted bot's) |
+
+Found and fixed during the run: a thread opened with no reply yet showed Telegram's "No replies yet" under the post
+while the title said the bot was working (iOS: left out while the bot works; Android: "Widget Smoke is working on a
+reply…"); the DM title kept "working" up to 8 s after the answer (iOS: the answer ends it; Android's Telegram code
+already drops a user's typing with their message: `13`, `14`). The first iOS run failed on the harness (the keyboard
+capitalizes "tf" and splits "flatanswer", so the person's post wasn't found and the scripted bot posted flat), not on
+the app.
 
 ## Proposed Hermes change (not made: Hermes is read-only here)
 
