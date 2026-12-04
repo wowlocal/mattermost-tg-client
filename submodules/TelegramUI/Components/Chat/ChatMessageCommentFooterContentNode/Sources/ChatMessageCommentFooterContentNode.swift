@@ -144,8 +144,8 @@ public final class ChatMessageCommentFooterContentNode: ChatMessageBubbleContent
                 
                 let textFont = Font.regular(17.0)
                 
-                let rawSegments: [AnimatedCountLabelNode.Segment]
-                let rawAlternativeSegments: [AnimatedCountLabelNode.Segment]
+                var rawSegments: [AnimatedCountLabelNode.Segment]
+                var rawAlternativeSegments: [AnimatedCountLabelNode.Segment]
                 
                 var accessibilityLabel = ""
                 if item.message.id.peerId.isReplies {
@@ -205,6 +205,25 @@ public final class ChatMessageCommentFooterContentNode: ChatMessageBubbleContent
                     accessibilityLabel = item.presentationData.strings.Conversation_MessageLeaveComment
                 }
                 
+                // MATTERMOST: an agent turn on the person's post in a bot's DM (docs/relay-thread-follow.md): while the bot
+                // works the button says so, with a spinner; a turn that went silent before any reply says "No reply yet".
+                let agentState = MattermostBackend.isEnabled ? item.message.relayAgentTurnState : nil
+                if let agentState {
+                    let agentName = item.message.peers[item.message.id.peerId].flatMap(EnginePeer.init)?.compactDisplayTitle ?? ""
+                    var agentText: String?
+                    switch agentState {
+                    case .replying:
+                        agentText = item.presentationData.strings.Relay_Agent_Replying(agentName).string
+                    case .noReply:
+                        agentText = dateReplies == 0 ? item.presentationData.strings.Relay_Agent_NoReplyYet : nil
+                    }
+                    if let agentText {
+                        rawSegments = [.text(100, NSAttributedString(string: agentText, font: textFont, textColor: messageTheme.accentTextColor))]
+                        rawAlternativeSegments = rawSegments
+                        accessibilityLabel = agentText
+                    }
+                }
+
                 let imageSize: CGFloat = 30.0
                 let imageSpacing: CGFloat = 20.0
                 
@@ -332,7 +351,7 @@ public final class ChatMessageCommentFooterContentNode: ChatMessageBubbleContent
                                 }
                             }
                             
-                            let hasActivity = item.controllerInteraction.currentMessageWithLoadingReplyThread == item.message.id
+                            let hasActivity = item.controllerInteraction.currentMessageWithLoadingReplyThread == item.message.id || agentState == .replying
                             
                             if hasActivity {
                                 strongSelf.arrowNode.isHidden = true

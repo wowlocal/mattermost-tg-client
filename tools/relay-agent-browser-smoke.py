@@ -225,6 +225,11 @@ def find(observation, needle):
 
 
 def main():
+    if "--thread-follow" in sys.argv:
+        # Thread follow (docs/relay-thread-follow.md): a scripted bot that answers in its thread, real sends from the
+        # composer; its own options (tools/relay_thread_follow_smoke.py --help).
+        args = [x for x in sys.argv[1:] if x != "--thread-follow"]
+        sys.exit(subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "relay_thread_follow_smoke.py"), *args]).returncode)
     ap = argparse.ArgumentParser()
     ap.add_argument("--user", required=True)
     ap.add_argument("--channel", required=True)

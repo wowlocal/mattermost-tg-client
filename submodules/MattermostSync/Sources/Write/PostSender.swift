@@ -284,9 +284,13 @@ final class PostSender: MattermostMessageSender {
     /// rewrites the messages. The first message stands for the group (its `globallyUniqueId` is the
     /// `pending_post_id`).
     private func send(messageIds unsortedIds: [MessageId], sync: MattermostAccountSync, onRewritten: @escaping ([MessageId]) -> Void) async throws {
+        let sendStartedAt = CFAbsoluteTimeGetCurrent()
         await sync.waitUntilBootstrapped()
         let messageIds = unsortedIds.sorted()
         let messageId = messageIds[0]
+        // When the person tapped Send (the Local message's time): a send queued offline or resent after a relaunch
+        // is not one to follow into its thread (AgentThreadFollow.swift).
+        let tappedAt = await sync.postbox.mmTransaction { $0.getMessage(messageId)?.timestamp }
         var files: [MessageId: [UploadedFile]] = [:]
         for id in messageIds {
             var uploaded = self.uploadedFiles(messageId: id)
@@ -328,6 +332,10 @@ final class PostSender: MattermostMessageSender {
             MMLog.log("send: \(messageIds) → post \(post.id) with \(fileIds.count) file(s) (pending \(pendingPostId)) in \(Int((CFAbsoluteTimeGetCurrent() - queuedAt) * 1000)) ms")
             await sync.applyOwnPost(post, pendingPostId: pendingPostId, uploadedFiles: files, onRewritten: onRewritten)
             self.inFlight.with { _ = $0.remove(pendingPostId) }
+            // A post to a bot that answers in threads opens its thread (AgentThreadFollow.swift): only a send made just
+            // now (Local message under 5 s old), timed from this attempt's start.
+            let sinceSend = tappedAt.map { Date().timeIntervalSince1970 - Double($0) } ?? .infinity
+            await sync.agentOwnPostSent(post, sendElapsedMs: sinceSend < 5.0 ? (CFAbsoluteTimeGetCurrent() - sendStartedAt) * 1000 : nil)
             // The group's other messages recorded their uploads in rows of their own (4F).
             if messageIds.count > 1 {
                 await sync.postbox.mmTransaction { _ in
