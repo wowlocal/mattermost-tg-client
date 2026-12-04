@@ -6,7 +6,7 @@ real model (12 of 12 tasks after, 6 of 12 before); Relay's Bazel build and smoke
 `relay/agent-driving` (from `relay/agent-browser` f3ada8a995). This builds on `docs/relay-agent-browser.md` (the
 contract, the page script, the tools) and `docs/relay-agent-offscreen.md` (the staged page). The protocol is
 unchanged except for one new command, `tap_at` (the server plugin passes actions through), and the page script
-still runs only in the isolated content world. Hermes plugin 0.12.0 (renumber at merge if another branch took it).
+still runs only in the isolated content world. Hermes plugin 0.14.0 (0.12.x is parallel tasks, 0.13.0 widget-only).
 
 The owner asked Vitalik (production, the default Hermes profile) to add a person in App Store Connect › Users and
 Access › People. The bot drove Relay's offscreen browser, could not tap the blue **+**, handed the page over just for
@@ -439,7 +439,7 @@ Not ported in this change. The port follows `~/Developer/relay-android/docs/rela
 | `disabled`, `hint`, `offscreen`, `SCROLL AREAS` in the model text | `Vendor/PageSnapshot.swift` (marked "Relay") |
 | `tapAt`, `viewState`, `highlightAt`, `screenshotForAgent` (marks on the bitmap, visual-viewport mapping) | `AgentPage.swift` |
 | the `tap_at` action, the screenshot binding, the marked observation | `AgentBrowserExecutor.swift` |
-| `client_browser_tap_at`, guidance, hand-over description, version 0.12.0; Relay skill 0.2.0 | `tools/hermes-relay-browser/` |
+| `client_browser_tap_at`, guidance, hand-over description, version 0.14.0; Relay skill 0.2.0 | `tools/hermes-relay-browser/` |
 | the eval (harness, reference, scorer, corpus, fixtures, calibration pages, device probe server, agreement) | `tools/relay-agent-driving-eval/` |
 | the Lab probe (`RELAYLAB_PROBE=driving`) | `RelayLab/Sources/LabDrivingProbe.swift` |
 | the real-model campaign | `tools/relay-lab-driving-campaign.py` |
@@ -460,7 +460,7 @@ Not ported in this change. The port follows `~/Developer/relay-android/docs/rela
 
 - `tools/relay-lab-check.sh`: pass (imports, one directory per target, `swift build` of the three packages, the Lab).
 - `RelayAgentSessionTests` on simulator 58C08412: 25 of 25 (6 new in `DrivingSnapshotTests`).
-- Hermes plugin tests: 50 of 50 (4 new in `test_driving.py`; `test_plugin_yaml` now expects 0.12.0).
+- Hermes plugin tests: 50 of 50 (4 new in `test_driving.py`; `test_plugin_yaml` now expects 0.14.0).
 - The fixture's taps through the real `AgentPage` on the simulator (above).
 - The server plugin (`infra/relay-browser`) is unchanged; its Go tests were not rerun.
 
