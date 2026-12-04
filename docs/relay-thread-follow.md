@@ -178,6 +178,12 @@ already drops a user's typing with their message: `13`, `14`). The first iOS run
 capitalizes "tf" and splits "flatanswer", so the person's post wasn't found and the scripted bot posted flat), not on
 the app.
 
+**Re-check after the second review (2026-12-04).** iOS smoke, all five cases in one run: 13/13 (`ios-run3/`): the
+known-bot open 0.6 s after Send, the first-reply open 4.3 s after it, the flat case waiting for "flat" to settle.
+Android, the open delayed 3 s by the debug hook (`thread-open-delay`, then turned off): the control send opens after
+the delay; typing during it, opening the attach sheet, or going back each leave the person where they are, silently
+("not shown (the person moved on during the round trip)" in the log) (`android-m1/`).
+
 ## Proposed Hermes change (not made: Hermes is read-only here)
 
 Typing in the thread would make the client's mirroring unnecessary and show Mattermost's own clients the bot typing
