@@ -413,6 +413,8 @@ enum PageScriptExtras {
       }
       function reallyDisabled(el) {
         if (el.disabled === true) return true;
+        // Inside a disabled control (the icon or label of a disabled button): a finger's tap goes nowhere either.
+        if (el.closest && el.closest('button:disabled, input:disabled, select:disabled, textarea:disabled')) return true;
         var off = el.closest ? el.closest('fieldset[disabled]') : null;
         return !!off && el.matches('button, input, select, textarea') && !(off.querySelector('legend') && off.querySelector('legend').contains(el));
       }
@@ -437,10 +439,12 @@ enum PageScriptExtras {
       }
       // Something drawn at the point (an image, an icon, text, a filled or bordered box smaller than the page): a
       // point there is meant for that, so it is tapped as it is and never moved onto a control nearby.
+      // A page-sized canvas, image or video is drawn too (a map, a game): a point on it is tapped, never nothing_there.
       function painted(el) {
         for (var n = el, d = 0; n && n.nodeType === 1 && d < 4; n = flatParentElement(n), d++) {
+          if (n.matches('img, svg, canvas, video, picture')) return true;
           if (pageSized(n)) return false;
-          if (n.matches('img, svg, canvas, video, picture, iframe, input, textarea, select, button')) return true;
+          if (n.matches('iframe, input, textarea, select, button')) return true;
           var cs = win(n).getComputedStyle(n);
           if (cs.backgroundImage && cs.backgroundImage !== 'none') return true;
           if (cs.backgroundColor && cs.backgroundColor !== 'transparent' && !/rgba\([^)]*,\s*0(\.0+)?\)$/.test(cs.backgroundColor)) return true;
@@ -449,8 +453,17 @@ enum PageScriptExtras {
         }
         return false;
       }
-      // A point is never moved onto a control that deletes, pays, sends or invites (the hand-over brakes' words).
-      var BRAKE = /(^|\b)(delete|remove|erase|discard|destroy|trash|unsubscribe|cancel (my )?(account|subscription|order)|pay|purchase|buy|checkout|place order|order now|send|submit|post|publish|invite|transfer|confirm|sign out|log ?out)(\b|$)|^\s*[×✕✖x]\s*$/i;
+      // A point is never moved onto a control that deletes, pays, sends or invites (the hand-over brakes' words), read
+      // from its label, its icon (trash, send…) and its title, in English and Russian (stems: \b does not work there).
+      var BRAKE = /(^|\b)(delete|remove|erase|discard|destroy|trash|unsubscribe|cancel (my )?(account|subscription|order)|pay|purchase|buy|checkout|place order|order now|send|submit|post|publish|invite|transfer|confirm|sign out|log ?out)(\b|$)/i;
+      var BRAKE_RU = /(удал|оплат|купи|покуп|отправ|пригла|подтверд|выйти|выход|перевод|перевест)/i;
+      function brake(el) {
+        var own = label(el);
+        if (/^\s*[×✕✖x]\s*$/i.test(own)) return true;
+        var text = [own, NS.iconWord ? NS.iconWord(el) : '', el.getAttribute('title') || '', el.getAttribute('aria-label') || '',
+                    el.getAttribute('data-tooltip') || ''].join(' ');
+        return BRAKE.test(text) || BRAKE_RU.test(text);
+      }
       function indexOf(el, list) {
         for (var n = el; n; n = flatParentElement(n)) { var i = list.indexOf(n); if (i >= 0) return i; }
         return -1;
@@ -471,7 +484,7 @@ enum PageScriptExtras {
       var actionCount = 0;
       NS.noteAction = function () { actionCount++; return actionCount; };
       ['pointerdown', 'keydown', 'wheel'].forEach(function (t) {
-        document.addEventListener(t, function (e) { if (e.isTrusted) actionCount++; }, true);
+        document.addEventListener(t, function (e) { if (e.isTrusted) actionCount++; }, { capture: true, passive: true });
       });
       // An image point -> CSS client coordinates, through the mapping recorded when the screenshot was taken
       // (`m`: origin ox, oy and scales sx, sy, image pixels per CSS pixel), the inverse of the marks' mapping.
@@ -515,13 +528,13 @@ enum PageScriptExtras {
             for (var i = 0; i < listed.length; i++) {
               if (!listed[i]) continue;
               var dd = distance(tp, topRect(listed[i]));
-              if (dd < bestD && !BRAKE.test(label(listed[i]))) { best = i; bestD = dd; }
+              if (dd < bestD && !brake(listed[i])) { best = i; bestD = dd; }
             }
           }
           if (best >= 0) {
             el = listed[best]; index = best; snapped = Math.round(bestD);
             point = (NS.tapPoint && NS.tapPoint(el)) || null;
-          } else if (pageSized(el) || el === el.ownerDocument.body || el === el.ownerDocument.documentElement) {
+          } else if (!painted(el) && (pageSized(el) || el === el.ownerDocument.body || el === el.ownerDocument.documentElement)) {
             var near = listed.map(function (e, k) { return e ? { e: e, d: distance(tp, topRect(e)) } : null; }).filter(Boolean)
               .sort(function (p, q) { return p.d - q.d; }).slice(0, 3).map(function (n) { return giveRef(n.e); });
             return { ok: false, code: 'nothing_there', what: NS.describeElement ? NS.describeElement(el) : tag, nearRefs: near,
@@ -541,9 +554,12 @@ enum PageScriptExtras {
         var field = editable(el) || !!el.isContentEditable;
         if (field && editable(el)) keyboardOff(el);
         actionCount++;
+        // The finger lands on what is at the point (events reach the listed control by bubbling); the result names the
+        // listed control the point is in, or the field's editing host.
         try { tap(el, point); } catch (e) { return { ok: false, error: String(e) }; }
-        var ref = field || index >= 0 ? giveRef(el) : null;
-        return { ok: true, what: NS.describeElement ? NS.describeElement(el) : tag, ref: ref, snapped: snapped, field: field,
+        var shown = index >= 0 && listed[index] ? listed[index] : (field && !editable(el) && el.closest ? (el.closest('[contenteditable]:not([contenteditable=false])') || el) : el);
+        var ref = field || index >= 0 ? giveRef(shown) : null;
+        return { ok: true, what: NS.describeElement ? NS.describeElement(shown) : tag, ref: ref, snapped: snapped, field: field,
                  urlBefore: before, note: el.matches('canvas') ? 'a canvas: the page reads the tap\'s position' : '' };
       };
       var focusRefs = new Map(), focusRefCount = 0;

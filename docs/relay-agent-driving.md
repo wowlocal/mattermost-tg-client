@@ -238,15 +238,17 @@ it refuses `no_screenshot`, or `stale_screenshot` when the page moved, anything 
 clear the screenshot (reviews #14 and second #2, #3, #9). The device finds the deepest element at the point (open
 shadow roots, same-origin frames). On a bare spot within 12 px of a listed element it snaps to it, but never from a
 point on something drawn (an image, an icon, text, a filled or bordered box) and never onto a control that deletes,
-pays, sends or invites. It rings the target and taps it with the same finger sequence as `click` at that point. It
+pays, sends or invites (read from its label, icon word, title and tooltip, in English and Russian). A drawn element
+the size of the page (a canvas map, a video) is tapped, not answered `nothing_there`. It rings the target and taps it with the same finger sequence as `click` at that point. It
 answers what it tapped and its index in the observation returned with the result (the element is named by ref and
 kept listed there, so the index is the one the agent reads next): `tapped <div> (icon: plus) at (122, 304) = [7]`. A
 field it taps gets an index that way, so `client_browser_type` with it types there under every typing guard (review
 #17; there is no typing into "whatever has the focus"). Refused, with nothing dispatched: a point in a frame of
 another site or a closed shadow root (`not_reachable`), the page's background or a landmark root (`nothing_there`,
 with the nearest indexes), a `<select>` (use `select` with the index the failure names), a file input
-(`file_input_blocked`: hand over), a control with a real `disabled` (an `aria-disabled` one is tapped: pages handle
-such taps to explain what is missing). The device advertises `tap_at` in its claim's features; plugin 0.14.0 turns an
+(`file_input_blocked`: hand over), a control with a real `disabled` or anything inside one (an `aria-disabled` one
+is tapped: pages handle such taps to explain what is missing). A point inside a listed control is reported as that
+control and its index. The device advertises `tap_at` in its claim's features; plugin 0.14.0 turns an
 older app's `unknown_action` into `tap_at_unsupported` with "hand the page over for this step".
 
 ### D7. Set-of-marks screenshots (browser-use's highlights, drawn natively)
@@ -439,6 +441,18 @@ the real executor; the plugin's `test_driving.py`); the snapping and icon-budget
 | 10 | No time budget: a `cursor:pointer`-everywhere page could reach the 10 s watchdog | A 1.5 s `performance.now()` deadline; past it one probe per element and no icon, hint or hoverable passes; the result says `degraded`. Fixture `fixtures/pointer-everywhere.html` | `testPastItsTimeBudgetTheSnapshotDegradesAndStillLists`, `testAPointerEverywherePageSnapshotsWellWithinTheWatchdog` |
 | nits | `giveIndex` leftover; binding a failed capture; SKILL numbering; unescaped hints; cookie guidance; X5 default paths; `click` refusing `aria-disabled` | `giveIndex` replaced by `giveRef`; no binding without a picture and a still page; steps 1–11 in order; hints escape quotes and angle brackets; cookies: Reject, Decline or Necessary only, or close, never Accept all; `~/relay-builds/relay-driving`; only a real `disabled` is refused | `testAFailedScreenshotBindsNothing`, `test_skill_steps_are_in_order`, `testHintsAreEscaped`, `CookieGuidanceTests`, `testClickTapsAnAriaDisabledControlButNotADisabledOne` |
 
+### Re-check of the second review's fixes (66c888248d)
+
+Verdict "merge after two small fixes". Each has a test in `DrivingTapTests`, checked by reverting its fix.
+
+| Finding | Fix | Test |
+| --- | --- | --- |
+| (blocking) `tap_at` on the icon or label inside `<button disabled>` went through: `reallyDisabled` looked at the element hit only | also `closest('button:disabled, input:disabled, select:disabled, textarea:disabled')`; `aria-disabled` stays tappable | `testTapAtInsideADisabledButtonIsRefused` (the svg and the span) |
+| (blocking) The brake words read the label only: an unlabelled trash icon and non-English text passed | the label, the icon's action word (`NS.iconWord`: sprite, data-icon, icon classes), `title`, `aria-label` and tooltip; Russian stems удал, оплат, купи, покуп, отправ, пригла, подтверд, выйти, выход, перевод, перевест (`\b` does not work on Cyrillic) | `testSnappingNeverLandsOnAnUnlabelledTrashIconOrARussianDelete` |
+| A page-sized canvas, image or video answered `nothing_there` | media count as drawn before the page-size test, and a drawn element is never `nothing_there`: it is tapped | `testAPageSizedCanvasIsTappedNotNothingThere` (the canvas gets the click at the point) |
+| A tap inside a listed control reported the descendant | the finger still lands on what is at the point (events bubble to the control); the result names the listed control and reports its index (a field's editing host for a tap inside an editor) | `testATapInsideAListedControlReportsTheControl` |
+| Nits | past the deadline the wrapper pass and the per-element descendant query are skipped (such an element is listed as it is) and `visibleText` stops 0.5 s after it; `onlyCentre` and the style cache are reset in a `finally`; the wheel listener is `{capture: true, passive: true}` | the existing budget tests |
+
 ## Android
 
 Not ported in this change. The port follows `~/Developer/relay-android/docs/relay/AGENT-BROWSER.md` §3.1 and §4:
@@ -495,6 +509,14 @@ Not ported in this change. The port follows `~/Developer/relay-android/docs/rela
 
 All on the branch rebased onto `relay/agent-browser` 3f840958e7. Smoke counts are unique checks (the smoke prints each
 check twice, live and in its summary).
+
+After the re-check's fixes:
+
+- `RelayAgentSessionTests` on 58C08412: 89 of 89 (`DrivingTapTests` 20). With its fix reverted, each of the four new
+  tests fails (the disabled insides, the trash icon and "Удалить", the page-sized canvas, the listed control
+  reported).
+- Hermes plugin tests: 79 of 79 (no plugin change).
+- Relay's Bazel build of it, installed on 50C89706 (data kept): extras 30/30, popups check 33/33.
 
 After the second review's fixes:
 

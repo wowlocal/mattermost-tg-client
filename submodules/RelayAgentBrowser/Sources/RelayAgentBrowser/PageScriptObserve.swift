@@ -496,7 +496,15 @@ enum PageScriptObserve {
       // `notListed` (controls on screen left out by maxElements).
       var lastAreas = [];
       NS.snapshot = function (opts) {
-        opts = opts || {};
+        try {
+          return snapshot(opts || {});
+        } finally {
+          // Even when a pass throws: the next snapshot, and reach() between snapshots, probe in full.
+          onlyCentre = false;
+          styleCache = null;
+        }
+      };
+      function snapshot(opts) {
         var maxElements = opts.maxElements || 60;
         var viewportOnly = opts.viewportOnly !== false;
         styleCache = new Map();
@@ -553,13 +561,15 @@ enum PageScriptObserve {
             if (el.getAttribute('aria-hidden') === 'true' && el.getAttribute('tabindex') === '-1') continue;
             if (el.closest('[inert]')) continue;
             // A container wrapping other controls: decided after them (review item 2).
-            if (how !== 'icon' && !el.matches(NATIVE) && el.querySelector(INTERACTIVE)) { wrappers.push(el); continue; }
+            // Past the budget the descendant query is skipped too: such an element is listed as it is (a wrapper may then be
+            // listed beside its controls).
+            if (how !== 'icon' && !degraded && !el.matches(NATIVE) && el.querySelector(INTERACTIVE)) { wrappers.push(el); continue; }
             consider(el, how);
           }
         }
         // A wrapper is listed only when nothing inside it was (its controls hidden, disabled, opacity 0: the kit's
-        // invisible input under a styled box), so the model still has the thing a finger taps.
-        if (wrappers.length) {
+        // invisible input under a styled box), so the model still has the thing a finger taps. Not past the budget.
+        if (wrappers.length && !late()) {
           var holds = new Set();
           for (var h = 0; h < found.length; h++) {
             for (var up = flatParentElement(found[h].el), d = 0; up && d < 40; up = flatParentElement(up), d++) holds.add(up);
@@ -640,7 +650,7 @@ enum PageScriptObserve {
           lastAreas.push({ label: areaLabel(sc), below: count.below, above: count.above, refs: inside });
         });
         var scrollH = Math.max(document.body ? document.body.scrollHeight : 0, document.documentElement.scrollHeight);
-        var pageText = opts.includeText !== false ? NS.visibleText(opts.textMax || 1500, viewportOnly) : '';
+        var pageText = opts.includeText !== false ? NS.visibleText(opts.textMax || 1500, viewportOnly, deadline + 500) : '';
         styleCache = null;
         onlyCentre = false;
         return { url: location.href, title: document.title, elements: out, truncated: truncated, notListed: notListed, degraded: degraded,
@@ -672,10 +682,12 @@ enum PageScriptObserve {
           walk(c, visit);
         }
       }
-      NS.visibleText = function (max, viewportOnly) {
-        var out = [], total = 0;
+      // `until`: a performance.now() past which the walk stops (the snapshot's budget, plus a little).
+      NS.visibleText = function (max, viewportOnly, until) {
+        var out = [], total = 0, seen = 0;
         walk(document.body || document.documentElement, function (n) {
           if (total >= max) return false;
+          if (until && (++seen & 255) === 0 && performance.now() > until) { total = max; return false; }
           if (n.nodeType === 1) return !n.matches(TEXT_SKIP) && !(n.matches('textarea') && isSecretField(n)) && style(n).display !== 'none';
           if (n.nodeType !== 3) return false;
           var t = n.nodeValue.replace(/\s+/g, ' ').trim();
@@ -751,6 +763,8 @@ enum PageScriptObserve {
         }
         return hit ? { el: hit, x: lx, y: ly, crossOrigin: crossOrigin } : null;
       };
+      // An element's icon action word (trash, send, plus…), '' for none or a decorative one.
+      NS.iconWord = function (el) { var w = iconWord(el); return w.indexOf('decor:') === 0 ? '' : w; };
       NS.describeElement = function (el) {
         var n = name(el), k = kind(el);
         var s = '<' + el.tagName.toLowerCase() + (k !== el.tagName.toLowerCase() && k !== 'clickable' ? ' ' + k : '') + '>';

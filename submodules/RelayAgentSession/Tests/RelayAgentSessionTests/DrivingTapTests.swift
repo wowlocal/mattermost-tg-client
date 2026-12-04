@@ -260,6 +260,74 @@ final class DrivingTapTests: XCTestCase {
         XCTAssertTrue(tap.observation?.contains("[\(index)]<button>Save") == true, tap.observation ?? "")
     }
 
+    // MARK: Re-check: disabled insides, brake icons and words, drawn pages, the listed control reported
+
+    func testTapAtInsideADisabledButtonIsRefused() async throws {
+        try await self.load("""
+        <div style='padding:30px'><button disabled id=b onclick='window.n=1' style='width:160px;height:50px;display:flex;align-items:center;gap:8px'>
+          <svg id=ic width=24 height=24><rect width=24 height=24 fill=#333></rect></svg><span id=sp>Next</span></button></div>
+        <script>document.getElementById('b').addEventListener('click', function () { window.n = 1; }, true);</script>
+        """)
+        await self.run("snapshot")
+        for selector in ["#ic", "#sp"] {
+            await self.run("screenshot")
+            let p = try await self.centre(selector)
+            let tap = await self.run("tap_at", ["x": p.x, "y": p.y])
+            XCTAssertEqual(tap.error, "disabled", "\(selector): \(tap.outcome)")
+        }
+        let n = try await self.page("window.n === undefined") as? Bool
+        XCTAssertEqual(n, true, "the disabled button got nothing")
+    }
+
+    func testSnappingNeverLandsOnAnUnlabelledTrashIconOrARussianDelete() async throws {
+        try await self.load("""
+        <svg style='display:none'><symbol id=icon-trash viewBox='0 0 24 24'><rect width=24 height=24></rect></symbol></svg>
+        <div style='padding:30px'><button id=t onclick='window.trash=1' style='width:40px;height:40px'><svg width=20 height=20><use href='#icon-trash'></use></svg></button></div>
+        <div style='padding:30px'><button id=r onclick='window.ru=1' style='width:110px;height:40px'>Удалить</button></div>
+        """)
+        await self.run("snapshot")
+        for selector in ["#t", "#r"] {
+            await self.run("screenshot")
+            let rect = try await self.page("(function(){var b=document.querySelector('\(selector)').getBoundingClientRect();return [b.left, b.top + b.height/2];})()") as? [Double]
+            let r = try XCTUnwrap(rect)
+            // 8 px left of the control, on the bare padding.
+            let tap = await self.run("tap_at", ["x": r[0] - 8, "y": r[1]])
+            XCTAssertFalse(tap.outcome.contains("moved"), "\(selector): \(tap.outcome)")
+        }
+        let untouched = try await self.page("window.trash === undefined && window.ru === undefined") as? Bool
+        XCTAssertEqual(untouched, true)
+    }
+
+    func testAPageSizedCanvasIsTappedNotNothingThere() async throws {
+        try await self.load("""
+        <canvas id=c width=390 height=844 style='display:block;width:390px;height:844px;background:#eef'></canvas>
+        <script>document.getElementById('c').addEventListener('click', function (e) { window.at = [e.clientX, e.clientY]; });</script>
+        """)
+        await self.run("snapshot")
+        await self.run("screenshot")
+        let tap = await self.run("tap_at", ["x": 200, "y": 400])
+        XCTAssertTrue(tap.ok, tap.outcome)
+        XCTAssertTrue(tap.outcome.contains("canvas"), tap.outcome)
+        let at = try await self.page("window.at") as? [Double]
+        XCTAssertEqual(at?.map { Int($0.rounded()) }, [200, 400])
+    }
+
+    func testATapInsideAListedControlReportsTheControl() async throws {
+        try await self.load("""
+        <div style='padding:30px'><button id=s onclick='window.saved=1' style='width:140px;height:44px'><span id=in>Save draft</span></button></div>
+        """)
+        await self.run("snapshot")
+        await self.run("screenshot")
+        let p = try await self.centre("#in")
+        let tap = await self.run("tap_at", ["x": p.x, "y": p.y])
+        XCTAssertTrue(tap.ok, tap.outcome)
+        XCTAssertTrue(tap.outcome.hasPrefix("tapped <button> “Save draft”"), tap.outcome)
+        let index = try XCTUnwrap(self.index(in: tap.outcome, after: "= ["), tap.outcome)
+        XCTAssertTrue(tap.observation?.contains("[\(index)]<button>Save draft") == true, tap.observation ?? "")
+        let saved = try await self.page("window.saved") as? Int
+        XCTAssertEqual(saved, 1)
+    }
+
     // MARK: Item 6: the icon budget counts listed icons only
 
     func testCoveredIconsDoNotUseUpTheIconBudget() async throws {
