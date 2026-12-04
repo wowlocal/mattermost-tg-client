@@ -16,8 +16,22 @@ import MattermostSync
 // - a button posts its action (`POST /posts/{post}/actions/{id}`);
 // - a menu opens an action sheet of its options, then posts the action with the chosen option.
 // The integration's update of the post arrives as a post edit; its ephemeral answer is shown as a toast.
+// An agent's typed approval prompt (Hermes without its button card) gets buttons too: a tap posts the command
+// (`/approve`, `/approve always`, `/deny`, ...) in the prompt's thread, then the prompt shows the answer
+// (docs/relay-post-actions.md).
 extension ChatControllerImpl {
     func mattermostRequestPostAction(message: Message, data: MemoryBuffer?, progress: Promise<Bool>?) {
+        if let reply = MattermostPostActions.approvalReply(data: data) {
+            // An agent's typed approval prompt (docs/relay-post-actions.md): the command goes out as the user's
+            // message in the prompt's thread; the prompt then shows the answer.
+            progress?.set(.single(true))
+            let _ = (MattermostPostActions.sendApprovalReply(accountId: self.context.account.id, messageId: message.id, reply: reply)
+            |> deliverOnMainQueue).startStandalone(next: { [weak self] result in
+                progress?.set(.single(false))
+                self?.mattermostPresentPostActionResult(result)
+            })
+            return
+        }
         guard let action = MattermostPostActions.action(data: data) else {
             return
         }
@@ -67,18 +81,20 @@ extension ChatControllerImpl {
         let _ = (MattermostPostActions.perform(accountId: self.context.account.id, messageId: message.id, action: action, selectedOption: selectedOption)
         |> deliverOnMainQueue).startStandalone(next: { [weak self] result in
             progress?.set(.single(false))
-            guard let self else {
-                return
-            }
-            let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
-            switch result {
-            case .done:
-                break
-            case let .message(author, text):
-                self.present(UndoOverlayController(presentationData: presentationData, content: .info(title: author, text: text, timeout: nil, customUndoText: nil), elevatedLayout: false, action: { _ in return false }), in: .current)
-            case let .failed(text):
-                self.present(textAlertController(context: self.context, updatedPresentationData: self.updatedPresentationData, title: nil, text: text, actions: [TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})]), in: .window(.root))
-            }
+            self?.mattermostPresentPostActionResult(result)
         })
+    }
+
+    private func mattermostPresentPostActionResult(_ result: MattermostPostActionResult) {
+        let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
+        switch result {
+        case .done:
+            break
+        case let .message(author, text):
+            self.present(UndoOverlayController(presentationData: presentationData, content: .info(title: author, text: text, timeout: nil, customUndoText: nil), elevatedLayout: false, action: { _ in return false }), in: .current)
+        case let .failed(text):
+            // Retry is another tap: the buttons stay until the integration (or the answer) replaces them.
+            self.present(textAlertController(context: self.context, updatedPresentationData: self.updatedPresentationData, title: nil, text: text, actions: [TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})]), in: .window(.root))
+        }
     }
 }

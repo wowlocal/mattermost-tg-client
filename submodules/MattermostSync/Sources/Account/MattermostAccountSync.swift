@@ -728,7 +728,7 @@ public final class MattermostAccountSync: @unchecked Sendable {
             return nil
         }
         let store = self.store
-        return PostConversionContext(
+        var context = PostConversionContext(
             ownUserId: self.ownUserId,
             showsMentionBadge: channelState.showsMentionBadge,
             ownUsername: self.ownUsername.lowercased(),
@@ -775,6 +775,22 @@ public final class MattermostAccountSync: @unchecked Sendable {
                 return MessageId(peerId: channelState.peerId, namespace: Namespaces.Message.Cloud, id: entry.localId)
             }
         )
+        context.approvalState = { [weak self] postId in
+            return self?.approvalAnswers().state(postId: postId) ?? .open
+        }
+        let ownUserId = self.ownUserId
+        let isDirect = channelState.kind == .direct
+        let partnerId = isDirect ? channelState.channel.directMessagePartnerId(myUserId: ownUserId) : nil
+        context.approvalBotAllowed = { [weak self] userId in
+            if isDirect {
+                return userId == partnerId
+            }
+            // Channels and groups: only the person's own agents (bots they have a DM with).
+            return self?.state.with { state in
+                state.channels.values.contains(where: { $0.kind == .direct && $0.channel.directMessagePartnerId(myUserId: ownUserId) == userId })
+            } ?? false
+        }
+        return context
     }
 }
 
