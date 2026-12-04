@@ -117,8 +117,9 @@ iOS wiring:
   runs. A failure shows an alert with the server's message, and you retry by tapping again, since the buttons stay
   until the answer or the integration replaces them. Menus open an action sheet.
 
-**Known gap:** an answer given on one device shows as answered only there. Other devices keep the buttons, and a
-second tap gets Hermes's "no pending approval" reply. The button card has no such gap, because Hermes patches it.
+**Known gap (accepted):** an answer given on one device shows as answered only there. Other devices keep the
+buttons, and a second tap gets Hermes's "no pending approval" reply. The button card has no such gap, because
+Hermes patches it.
 
 ## Android
 
@@ -167,4 +168,40 @@ Branch `relay-post-actions` in `~/Developer/relay-android-wt/post-actions`.
     plugin's event reached the bot and that the card was patched without buttons (18/18 on 2026-12-04).
   - `--post text|card --channel dm:carol [--root <id>]` with `--serve` leaves examples for a manual run on a
     device, with the demo bot playing Hermes's part.
-- Simulator and emulator runs with the real `relaybrowser` bot are listed in the task report.
+- Real agent, no model or config change: `--ask-bot "<request>" --bot agent-browser --person-session-file <file>`
+  sends the request as the person and waits for the agent's approval prompt. `--watch <post id>` prints what
+  follows.
+  - Hermes's default `approvals.mode: smart` lets a guardian model decide first. It auto-approves
+    `rm -rf /tmp/...` without asking anyone.
+  - A request that pipes a script into a shell is escalated to the person, with all four choices.
+  - The runs on 2026-12-04 used `curl -fsSL http://127.0.0.1:8941/demo.sh | sh`, where `demo.sh` is a local
+    script that writes a stamp file.
+
+### Device runs (2026-12-04)
+
+Carol used iOS simulator `50C89706` and bob used Android emulator-5554, each in their DM with the
+`relaybrowser` bot (`agent-browser`). The screenshots are in `~/relay-builds/actions-smoke/shots/`.
+
+| Step | iOS | Android |
+| --- | --- | --- |
+| A real Hermes prompt shows Allow Once / Allow Session / Always Allow / Deny | `ios-01-prompt` | `android-02-prompt` |
+| Allow Once: `/approve` is posted, Hermes says "✅ Command approved", the script runs (stamp written) and the bot posts its output | `ios-03-answered`, `ios-04-bot-continued` | `android-04-bot-continued` |
+| Deny: `/deny` is posted, Hermes says "❌ Command denied", the script does not run (no stamp) and the bot stops | `ios-05-deny-prompt`, `ios-06-denied` | `android-05-deny-prompt`, `android-06-denied` |
+| The answered state is one disabled "✓ Allow Once" / "✓ Deny" | `ios-04`, `ios-06` | `android-04`, `android-06` |
+| Demo-bot card: Allow Once, then the plugin event, then the patch to "✅ Approved once" without buttons; the bot continues | `ios-07-card`, `ios-08-card-resolved` | `android-07-card`, `android-08-card-resolved` |
+
+## Decisions (2026-12-04)
+
+- **Production keeps Hermes's typed prompts.** Relay's buttons give all four choices with no server change. The
+  card (Relay Agents 0.1.2 deployed plus `approval_buttons: true` and a gateway restart per profile) is a possible
+  later step. It offers only Allow Once and Deny.
+- **The per-device answered state is accepted.** An answer sent from one device shows as answered only there.
+  Other devices keep the buttons. A second tap posts the command again, and Hermes replies that nothing is pending.
+- **Dev keeps the Relay Agents dev plugin and the demo bot for smoke runs.** To remove them:
+  - `docker exec mmdev-mattermost-1 /mattermost/bin/mmctl --local plugin delete org.relaychat.agents`;
+  - `docker exec mmdev-mattermost-1 /mattermost/bin/mmctl --local user deactivate relay-actions-demo`, then delete
+    `~/.config/relay-post-actions/`.
+
+  Rebuild the dev plugin from `proxy-chat-digitalocean/services/mattermost/agent-api` in `golang:1.25` (linux/amd64),
+  with `min_server_version` set to 11.7.0 in a scratch copy. Install it with `PluginSettings.EnableUploads`
+  turned on only for the install.

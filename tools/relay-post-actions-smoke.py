@@ -17,6 +17,10 @@ Usage (tokens are read from files and never printed):
                                   its token to --bot-token-file
   --post text|card                post one example to --channel (dm:<username> or a channel id), --root for a thread
   --serve                         play Hermes's part until interrupted (or --serve-seconds)
+  --ask-bot TEXT --bot USERNAME   a real agent (e.g. the relaybrowser Hermes bot): posts TEXT as the person in the bot's
+                                  DM and waits for its approval prompt; prints the prompt's post id and choices
+  --watch POST_ID                 prints the posts after POST_ID in its channel and thread as they arrive (the agent's
+                                  answer after a tap), for --watch-seconds
   --check                         end to end through the server API: posts both shapes in the DM and in a thread,
                                   answers as the person (--person-session-file), checks the plugin's event reached
                                   the bot and the posts were updated; prints a JSON report
@@ -339,6 +343,59 @@ def check(a, token, me):
     return all(ok for _, ok in checks)
 
 
+def prompt_choices(message):
+    """The typed approval commands a message names (a loose mirror of AgentApprovalPrompt.parse)."""
+    if "```" not in message:
+        return []
+    outside = re.sub(r"```.*?```", "", message, flags=re.S)
+    return [c for c in re.findall(r"`([/!](?:approve(?: session| always)?|deny))`", outside)]
+
+
+def ask_bot(a):
+    person = read_token(a.person_session_file)
+    status, bot = http(a.base, person, "GET", "/users/username/" + a.bot)
+    status, me = http(a.base, person, "GET", "/users/me")
+    status, channel = http(a.base, person, "POST", "/channels/direct", [me["id"], bot["id"]])
+    status, asked = http(a.base, person, "POST", "/posts", {"channel_id": channel["id"], "message": a.ask_bot})
+    if status != 201:
+        raise SystemExit(f"ask: {status} {asked.get('message')}")
+    print(json.dumps({"asked": asked["id"], "channel_id": channel["id"]}), flush=True)
+    since = asked["create_at"]
+    end = time.monotonic() + a.wait_seconds
+    seen = set()
+    while time.monotonic() < end:
+        status, page = http(a.base, person, "GET", f"/channels/{channel['id']}/posts?since={since}")
+        for post in sorted((page.get("posts") or {}).values(), key=lambda p: p["create_at"]):
+            if post["id"] in seen or post["user_id"] != bot["id"]:
+                continue
+            seen.add(post["id"])
+            choices = prompt_choices(post.get("message", ""))
+            print(json.dumps({"bot_post": post["id"], "root_id": post.get("root_id", ""), "choices": choices,
+                              "has_attachments": bool((post.get("props") or {}).get("attachments")),
+                              "message": post.get("message", "")[:400]}, ensure_ascii=False), flush=True)
+            if choices:
+                return post
+        time.sleep(1.5)
+    raise SystemExit("no approval prompt within --wait-seconds")
+
+
+def watch(a):
+    person = read_token(a.person_session_file)
+    status, post = http(a.base, person, "GET", "/posts/" + a.watch)
+    since = post["create_at"]
+    end = time.monotonic() + a.watch_seconds
+    seen = {post["id"]}
+    while time.monotonic() < end:
+        status, page = http(a.base, person, "GET", f"/channels/{post['channel_id']}/posts?since={since}")
+        for item in sorted((page.get("posts") or {}).values(), key=lambda p: p["create_at"]):
+            if item["id"] in seen or item.get("root_id", "") != post.get("root_id", "") or item.get("delete_at"):
+                continue
+            seen.add(item["id"])
+            print(json.dumps({"post": item["id"], "user_id": item["user_id"], "message": item.get("message", "")[:400]},
+                             ensure_ascii=False), flush=True)
+        time.sleep(1.5)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--base", default="http://127.0.0.1:8065")
@@ -352,7 +409,20 @@ def main():
     ap.add_argument("--serve-seconds", type=int, default=0)
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--out", default="")
+    ap.add_argument("--ask-bot", help="text the person sends to a real agent's DM")
+    ap.add_argument("--bot", default="agent-browser", help="--ask-bot: the agent's username")
+    ap.add_argument("--wait-seconds", type=int, default=240)
+    ap.add_argument("--watch", help="a post id: print what follows it")
+    ap.add_argument("--watch-seconds", type=int, default=120)
     a = ap.parse_args()
+    if a.ask_bot or a.watch:
+        if not a.person_session_file:
+            raise SystemExit("--ask-bot and --watch need --person-session-file")
+        if a.ask_bot:
+            ask_bot(a)
+        else:
+            watch(a)
+        return
     if a.setup:
         os.makedirs(os.path.dirname(os.path.expanduser(a.bot_token_file)), exist_ok=True)
         setup(a)
