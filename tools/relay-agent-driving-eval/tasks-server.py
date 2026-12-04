@@ -2,7 +2,7 @@
 """Serves fixtures/ for the real-model driving campaign (tools/relay-lab-driving-campaign.py) and records what the
 pages report: POST /tap?c=<case> appends to the list GET /taps returns; DELETE /taps clears it.
 
-    tasks-server.py [--port 8919]
+    tasks-server.py [--port 8921]
 """
 import argparse
 import json
@@ -44,7 +44,7 @@ class Handler(SimpleHTTPRequestHandler):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--port", type=int, default=8919)
+    ap.add_argument("--port", type=int, default=8921)
     a = ap.parse_args()
     handler = partial(Handler, directory=str(Path(__file__).resolve().parent / "fixtures"))
     ThreadingHTTPServer(("127.0.0.1", a.port), handler).serve_forever()

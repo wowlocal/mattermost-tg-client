@@ -8,7 +8,7 @@ success the page itself reports. Run it once against a Lab built from the old dr
     tools/relay-lab-driving-campaign.py --udid <sim> --channel <bot↔dave DM> --state-db <profile>/state.db \\
         --shots <dir> --label before|after [--only D1,D2] [--repeat 2]
 
-The fixtures come from tools/relay-agent-driving-eval/tasks-server.py on 127.0.0.1:8919 (started here when it is not
+The fixtures come from tools/relay-agent-driving-eval/tasks-server.py on 127.0.0.1:8921 (started here when it is not
 running), which records the taps the ASC-like page reports.
 
 Tasks (each in a fresh bot session):
@@ -41,7 +41,7 @@ def _state_with_cards():
 
 C.state = _state_with_cards
 
-TASKS_PORT = 8919
+TASKS_PORT = 8921
 FX = f"http://127.0.0.1:{TASKS_PORT}"
 
 
