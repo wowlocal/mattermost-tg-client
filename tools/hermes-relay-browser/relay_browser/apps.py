@@ -12,17 +12,15 @@ Design: docs/relay-agent-browser.md, "Bot apps".
 
 from __future__ import annotations
 
-import base64
 import json
 import os
 import time
 from pathlib import Path
 
+from . import app_workspace
 from . import _command_result, _credentials, _request, _schema, _target, PLUGIN_ROOT
 
 TOOLSET = "relay_apps"
-MAX_APP_BYTES = 2 << 20
-SKIP_DIRS = {".git", "node_modules", "__pycache__", ".DS_Store"}
 
 # The app the agent last pushed or opened, per (person, chat): client_browser_eval passes it so the plugin allows an
 # eval on the bot's own app even where the server allows no websites.
@@ -177,40 +175,7 @@ def _workspace() -> Path:
 
 
 def _folder(app: str, folder: str | None) -> Path:
-    if folder:
-        return Path(os.path.expanduser(folder))
-    return _workspace() / app
-
-
-def _read_folder(folder: Path) -> tuple[dict[str, str], int, str | None]:
-    """(files as base64, total bytes, error)."""
-    if not folder.is_dir():
-        return {}, 0, f"no folder {folder}: write the app's files there first (index.html at the top)"
-    files: dict[str, str] = {}
-    total = 0
-    for path in sorted(folder.rglob("*")):
-        rel = path.relative_to(folder)
-        if any(part in SKIP_DIRS or part.startswith(".") for part in rel.parts) or not path.is_file():
-            continue
-        data = path.read_bytes()
-        total += len(data)
-        if total > MAX_APP_BYTES:
-            return {}, total, f"the folder holds more than {MAX_APP_BYTES >> 10} KB; apps are at most 2 MB"
-        files[rel.as_posix()] = base64.b64encode(data).decode()
-    if "index.html" not in files and _manifest_page(folder):
-        return {}, total, (f"{folder} has no index.html at its top (an app that is only widgets says \"page\": false "
-                           "in its relay.json)")
-    return files, total, None
-
-
-def _manifest_page(folder: Path) -> bool:
-    """Whether the folder's relay.json leaves the app its page (false: ``"page": false``, a widget-only app). A
-    relay.json that cannot be read keeps the page: the plugin reports its problems on push."""
-    try:
-        manifest = json.loads((folder / "relay.json").read_text())
-    except (OSError, ValueError):
-        return True
-    return not (isinstance(manifest, dict) and manifest.get("page") is False)
+    return Path(folder) if folder else _workspace() / app
 
 
 def _head_info(a: dict) -> dict | None:
@@ -245,24 +210,22 @@ def _resolve(app: str, user: str) -> dict | None:
 _pushed_folders: dict[str, Path] = {}
 
 
-def _app_folder(a: dict) -> Path:
-    """Where the app's files are: the folder it was last pushed from, else $HERMES_HOME/relay_apps/<id>, else
-    .../<slug> (a new app's folder is named after the slug it was created with; the id may get a suffix), else <id>."""
+def _app_folder(a: dict, task_id: str | None = None) -> Path:
+    """Find the remembered folder, id, or slug in the active workspace."""
     app_id = str(a.get("id") or "")
     remembered = _pushed_folders.get(app_id)
-    if remembered is not None and remembered.is_dir():
-        return remembered
-    for name in (app_id, str(a.get("slug") or "")):
-        if name and (_workspace() / name).is_dir():
-            return _workspace() / name
-    return _workspace() / app_id
+    fallback = _workspace() / app_id
+    candidates = [str(remembered)] if remembered is not None else []
+    candidates.extend(str(_workspace() / name) for name in (app_id, str(a.get("slug") or "")) if name)
+    located = app_workspace.execute("locate", str(fallback), task_id=task_id, candidates=candidates)
+    return Path(located.get("folder", str(fallback)))
 
 
-def _summary(a: dict) -> dict:
+def _summary(a: dict, task_id: str | None = None) -> dict:
     out = {k: a.get(k) for k in ("id", "name", "icon", "color", "head", "updated_at", "data_updated_at") if a.get(k) not in (None, "")}
     versions = a.get("versions") or []
     out["versions"] = len(versions)
-    out["folder"] = str(_app_folder(a))
+    out["folder"] = str(_app_folder(a, task_id))
     if _widget_only(a):
         out["page"] = False
     return out
@@ -306,16 +269,19 @@ def relay_app_push(args: dict, **_kw):
     app_arg = str(args.get("app") or "").strip()
     if not app_arg:
         return json.dumps({"ok": False, "error": "bad_args", "detail": "app is required (an id, or a short slug for a new app)"})
+    task_id = _kw.get("task_id")
     folder = _folder(app_arg, args.get("dir"))
+    snapshot = app_workspace.execute("read", str(folder), task_id=task_id)
     app = None
-    if not args.get("dir") and not folder.is_dir():
-        # The app's id (water-tracker-2) where the files are in the slug's folder (water-tracker): its real folder.
+    if not args.get("dir") and snapshot.get("missing"):
         app = _resolve(app_arg, user)
         if app is not None:
-            folder = _app_folder(app)
-    files, total, problem = _read_folder(folder)
-    if problem:
+            located = _app_folder(app, task_id)
+            if located != folder:
+                snapshot = app_workspace.execute("read", str(located), task_id=task_id)
+    if problem := snapshot.get("error"):
         return json.dumps({"ok": False, "error": "bad_folder", "detail": problem})
+    folder, files, total = Path(snapshot["folder"]), snapshot["files"], snapshot["bytes"]
     app = app or _resolve(app_arg, user)
     created = False
     if app is None:
@@ -388,17 +354,12 @@ def relay_app_pull(args: dict, **_kw):
     status, snap = _api("GET", f"/{app['id']}/versions/{version}")
     if status != 200:
         return json.dumps({"ok": False, "error": snap.get("error", f"http_{status}"), "detail": snap.get("detail", "")})
-    folder = Path(os.path.expanduser(args["dir"])) if args.get("dir") else _app_folder(app)
-    folder.mkdir(parents=True, exist_ok=True)
-    written = []
-    for rel, b64 in (snap.get("files") or {}).items():
-        target = (folder / rel).resolve()
-        if folder.resolve() not in target.parents:
-            continue
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(base64.b64decode(b64))
-        written.append(rel)
-    return json.dumps({"ok": True, "app": app["id"], "version": snap.get("id"), "folder": str(folder), "files": sorted(written)})
+    task_id = _kw.get("task_id")
+    folder = Path(args["dir"]) if args.get("dir") else _app_folder(app, task_id)
+    saved = app_workspace.execute("write", str(folder), task_id=task_id, files=snap.get("files") or {})
+    if problem := saved.get("error"):
+        return json.dumps({"ok": False, "error": "bad_folder", "detail": problem})
+    return json.dumps({"ok": True, "app": app["id"], "version": snap.get("id"), **saved})
 
 
 def relay_app_list(args: dict, **_kw):
@@ -411,7 +372,7 @@ def relay_app_list(args: dict, **_kw):
         if app is None:
             return json.dumps({"ok": False, "error": "app_not_found"})
         status, data = _api("GET", f"/{app['id']}/data")
-        out = _summary(app)
+        out = _summary(app, _kw.get("task_id"))
         versions = app.get("versions") or []
         out["versions"] = [{k: v.get(k) for k in ("id", "created_at", "size", "files", "message", "from") if v.get(k) not in (None, "")}
                            for v in versions]
@@ -421,7 +382,7 @@ def relay_app_list(args: dict, **_kw):
         if status == 200:
             out["data_keys"] = {k: {"updated_at": v.get("updated_at")} for k, v in (data.get("items") or {}).items()}
         return json.dumps({"ok": True, "app": out})
-    return json.dumps({"ok": True, "apps": [_summary(a) for a in _my_apps(user)], "workspace": str(_workspace())})
+    return json.dumps({"ok": True, "apps": [_summary(a, _kw.get("task_id")) for a in _my_apps(user)], "workspace": str(_workspace())})
 
 
 def relay_app_rollback(args: dict, **_kw):
@@ -457,7 +418,7 @@ def relay_app_update(args: dict, **_kw):
     status, res = _api("PATCH", f"/{app['id']}", updates)
     if status != 200:
         return json.dumps({"ok": False, "error": res.get("error", f"http_{status}"), "detail": res.get("detail", "")})
-    return json.dumps({"ok": True, "app": _summary(res), "note": "the id and the app's data stay the same"}, ensure_ascii=False)
+    return json.dumps({"ok": True, "app": _summary(res, _kw.get("task_id")), "note": "the id and the app's data stay the same"}, ensure_ascii=False)
 
 
 def relay_app_data_put(args: dict, **_kw):
