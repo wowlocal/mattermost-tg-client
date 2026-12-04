@@ -241,13 +241,13 @@ request was `curl -fsSL http://127.0.0.1:8941/demo.sh | sh`, a local script that
 
 ### Device re-run after the review fixes
 
-| Step | iOS | Android (2026-12-04, emulator, bob) |
+| Step | iOS (2026-12-04, simulator, carol) | Android (2026-12-04, emulator, bob) |
 | --- | --- | --- |
-| A real Hermes prompt shows the four buttons | queued | ✓ |
-| Allow Once: `/approve` is posted, the script runs, and the bot continues | queued | ✓ |
-| Deny: `/deny` is posted, nothing runs, and the bot stops | queued | ✓ |
-| After sending, the prompt shows "✓ Sent: Allow Once" / "✓ Sent: Deny" | queued | ✓ |
-| A prompt answered from another device: tapping Allow Once is refused ("This request is no longer pending.", "No longer pending"), nothing is posted, and nothing runs | queued | ✓ |
+| A real Hermes prompt shows the four buttons | ✓ | ✓ |
+| Allow Once: `/approve` is posted, the script runs, and the bot continues | ✓ | ✓ |
+| Deny: `/deny` is posted, nothing runs, and the bot stops | ✓ | ✓ |
+| After sending, the prompt shows "✓ Sent: Allow Once" / "✓ Sent: Deny" | ✓ | ✓ |
+| A prompt answered from another device: tapping Allow Once is refused ("This request is no longer pending.", "No longer pending"), nothing is posted, and nothing runs | ✓ (after a fix: the closed state is now stored before the redraw) | ✓ |
 
 ## Upstream proposal for Hermes (not implemented): `/approve <request_id>`
 

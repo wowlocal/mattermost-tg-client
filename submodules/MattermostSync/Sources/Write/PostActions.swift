@@ -242,22 +242,23 @@ extension MattermostAccountSync {
             MMLog.log("approval: \(reference.postId) unavailable: \(error)")
             return .failed(describeError(error))
         }
-        let refuse = { (reason: String) -> MattermostPostActionResult in
+        // A refusal closes the prompt on this device: the state first, then the redraw that shows it.
+        func refuse(_ reason: String) async -> MattermostPostActionResult {
             MMLog.log("approval: \(choice.rawValue) for \(prompt.id) refused: \(reason)")
             self.setApprovalState(postId: prompt.id, .closed)
+            await self.applyEdited(prompt)
             return .failed(AgentApprovalState.closedMessage)
         }
         // The author's account, never the post's props (`from_bot` is the poster's to set).
         guard author.isBot else {
-            return refuse("not a bot")
+            return await refuse("not a bot")
         }
         guard AgentApprovalPrompt.fingerprint(prompt.message) == reply.fingerprint, let parsed = AgentApprovalPrompt.parse(message: prompt.message, attachments: prompt.props["attachments"]?.foundationObject), parsed.choices.contains(choice) else {
-            return refuse("changed")
+            return await refuse("changed")
         }
         let verdict = AgentApprovalPending.verdict(prompt: Self.pendingItem(prompt), posts: window.map(Self.pendingItem), now: Int64(Date().timeIntervalSince1970 * 1000))
         guard verdict == .pending else {
-            await self.applyEdited(prompt)
-            return refuse("\(verdict)")
+            return await refuse("\(verdict)")
         }
         // In channels and groups Hermes reads only posts that mention it.
         let isDirect = self.channelState(prompt.channelId)?.kind == .direct
