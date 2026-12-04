@@ -456,9 +456,9 @@ func (p *Plugin) lockWidget(post string) (release func(), ok bool) {
 // the props change (never the message), so Mattermost keeps edit_at and every client gets post_edited.
 func (p *Plugin) handleWidgetData(w http.ResponseWriter, r *http.Request, actor, postID string) {
 	var in struct {
-		PublicData *string          `json:"public_data"`
-		ChatData   *string          `json:"chat_data"`
-		IfUpdateAt *int64           `json:"if_update_at"`
+		PublicData *string `json:"public_data"`
+		ChatData   *string `json:"chat_data"`
+		IfUpdateAt *int64  `json:"if_update_at"`
 		// Queries replaces the handler the bot declared (a poll that gained an option accepts its vote): the
 		// same rules as at posting; the widget must allow queries.
 		Queries json.RawMessage `json:"queries"`

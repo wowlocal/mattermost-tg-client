@@ -40,7 +40,7 @@ type fakeAPI struct {
 	channelTypes map[string]model.ChannelType
 	// refuseRoot: CreatePost refuses a post in this thread (a deleted root).
 	refuseRoot string
-	infos        []string
+	infos      []string
 	// failUpdate: UpdatePost fails (a server error) while set.
 	failUpdate bool
 }

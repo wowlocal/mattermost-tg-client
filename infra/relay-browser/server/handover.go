@@ -31,7 +31,7 @@ const (
 )
 
 var handOverEnds = map[string]string{
-	"done":           "%s gave the page back",
+	"done": "%s gave the page back",
 	// "I can't" on the request card (docs/relay-agent-offscreen.md, plugin 0.8.2): the person could not do what the
 	// bot asked. Devices show it only when the command event's features say this plugin knows it.
 	"declined":       "%s couldn't do it and gave the page back",
