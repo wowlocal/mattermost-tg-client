@@ -1550,6 +1550,8 @@ person's Show Icon does not apply to it); else the person's choice, else the bot
 - Run (2026-12-04, iOS 27 simulator 50C89706 as carol, this branch's debug build, mmdev with plugin 0.9.3):
   `--icon-hidden` 15/15, `--widgets` in full (cases 1–22) 87/87. Android (emulator-5554, bob,
   `relay-app-icon-hidden`): `--icon-hidden` 25/25, `--widget-only` 24/24, `--widgets` 55/55.
+- After the independent review's fixes (an opening widget required, a stale hide cleared on push, the schema, the
+  resets; plugin rebuilt and reinstalled on mmdev): `--icon-hidden` 15/15 on 50C89706 and 25/25 on emulator-5554.
 
 ## End-to-end campaign (2026-12-01)
 
