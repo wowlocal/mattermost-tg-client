@@ -356,8 +356,8 @@ runs of each task on each side.
 Before, the bot said what the owner heard: "Relay doesn't expose that + as a separate control. I handed you the page.
 Tap only the blue + next to People, then tap Done" (D1, run 2), and the first D1 run gave up without tapping. After,
 it never handed over except for the sign-in, and it used `tap_at` exactly where no index exists (D2, D4). Median time
-per task (D1–D6): before 79 s, after 70 s; browser tool calls per task: 3–5 on both sides. Evidence: \`report-shots/driving/
-campaign/results.json\` (trajectories, answers, page taps) and the logs \`campaign-*.log\` in the scratch directory.
+per task (D1–D6): before 79 s, after 70 s; browser tool calls per task: 3–5 on both sides. Evidence: `report-shots/driving/
+campaign/results.json` (trajectories, answers, page taps) and the logs `campaign-*.log` in the scratch directory.
 
 Harness notes from the runs: an `Open in “BgResearch”?` system dialog from another workstream's app sat over the Lab
 and the Lab launched under it claimed commands without running them (dismissed, relaunched, those attempts dropped);
