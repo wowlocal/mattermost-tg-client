@@ -188,6 +188,10 @@ enum PostConverter {
             if !entities.isEmpty {
                 textAttributes.append(TextEntitiesMessageAttribute(entities: entities))
             }
+            // An own post with block structure keeps its markdown: an edit starts from it (RelayMarkdownSourceMessageAttribute).
+            if !isIncoming, forwarded == nil, RichEditSource.hasBlockStructure(post.message) {
+                textAttributes.append(RelayMarkdownSourceMessageAttribute(markdown: post.message))
+            }
             // Mention badges only in channels: DMs and GMs show the unread count alone (Mattermost counts every
             // DM/GM message as a mention).
             // With collapsed reply threads a mention in a reply counts in its thread, not in the chat.

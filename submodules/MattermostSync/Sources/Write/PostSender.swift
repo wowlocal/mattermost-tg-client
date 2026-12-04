@@ -152,14 +152,14 @@ final class PostSender: MattermostMessageSender {
         }
     }
 
-    func editMessage(messageId: MessageId, text: String, entities: TextEntitiesMessageAttribute?) -> Signal<RequestEditMessageResult, RequestEditMessageError> {
+    func editMessage(messageId: MessageId, text: String, entities: TextEntitiesMessageAttribute?, richText: RichTextMessageAttribute?) -> Signal<RequestEditMessageResult, RequestEditMessageError> {
         return Signal { subscriber in
             let task = Task {
                 guard let sync = await self.activeSync() else {
                     subscriber.putError(.generic)
                     return
                 }
-                if let error = await sync.editPost(messageId: messageId, text: text, entities: entities?.entities ?? []) {
+                if let error = await sync.editPost(messageId: messageId, text: text, entities: entities?.entities ?? [], richText: richText) {
                     subscriber.putError(error)
                 } else {
                     subscriber.putNext(.done(true))
@@ -204,7 +204,9 @@ final class PostSender: MattermostMessageSender {
         let voiceRecording = PostSender.voiceRecording(of: message)
         let videoMessageRecording = voiceRecording == nil ? PostSender.videoMessageRecording(of: message) : nil
         let date = Date(timeIntervalSince1970: Double(message.timestamp))
-        for (index, media) in message.media.enumerated() {
+        // A rich message's photos and files (in its document) follow the message's own media; their indices are past
+        // `message.media`, which the code that reads `mediaIndex` back (moving uploaded data, video props) checks.
+        for (index, media) in (message.media + OutgoingRichText.pageMedia(of: message)).enumerated() {
             guard var source = UploadSource(media: media, messageId: messageId, index: index) else {
                 continue
             }
@@ -308,6 +310,14 @@ final class PostSender: MattermostMessageSender {
             throw SendFailure.unknownChat
         }
         let pendingPostId = draft.post.pendingPostId
+        if let tooLong = draft.tooLong {
+            // The server would answer 400 every time: the message fails once, with the numbers (a resend fails again
+            // until it is shortened).
+            sync.store.removePendingPost(pendingPostId: pendingPostId)
+            MMLog.log("send: \(messageIds) not sent: \(tooLong.length) characters of markdown, the server takes \(tooLong.limit)")
+            sync.notice(.sendFailed(detail: "The message is \(tooLong.length) characters as Mattermost markdown; this server takes up to \(tooLong.limit). Shorten it or send it in parts."))
+            throw SendFailure.notSent
+        }
         let queuedAt = CFAbsoluteTimeGetCurrent()
         let outcome = MMLocked<Result<Post, Error>>(.failure(SendFailure.notSent))
         MMLog.log("send queue: \(messageIds) channel=\(draft.post.channelId) pending=\(pendingPostId) enqueued")

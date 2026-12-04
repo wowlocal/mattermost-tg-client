@@ -110,6 +110,10 @@ private var declaredEncodables: Void = {
     declareEncodable(MattermostReadReceiptEligibleAttribute.self, f: { MattermostReadReceiptEligibleAttribute(decoder: $0) })
     // MATTERMOST: a Telegram-format widget in a bot's post (docs/relay-telegram-widgets.md).
     declareEncodable(RelayWidgetMessageAttribute.self, f: { RelayWidgetMessageAttribute(decoder: $0) })
+    // MATTERMOST: the composer document a media caption was made from (sent as markdown).
+    declareEncodable(RelayRichCaptionMessageAttribute.self, f: { RelayRichCaptionMessageAttribute(decoder: $0) })
+    // MATTERMOST: the markdown of an own post with block structure (an edit starts from it).
+    declareEncodable(RelayMarkdownSourceMessageAttribute.self, f: { RelayMarkdownSourceMessageAttribute(decoder: $0) })
     declareEncodable(QuotedReplyMessageAttribute.self, f: { QuotedReplyMessageAttribute(decoder: $0) })
     declareEncodable(ReplyStoryAttribute.self, f: { ReplyStoryAttribute(decoder: $0) })
     declareEncodable(ReplyThreadMessageAttribute.self, f: { ReplyThreadMessageAttribute(decoder: $0) })

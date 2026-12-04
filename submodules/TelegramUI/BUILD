@@ -73,6 +73,7 @@ swift_library(
         "//submodules/Postbox:Postbox",
         "//submodules/TelegramCore:TelegramCore",
         "//submodules/MattermostSync:MattermostSync",
+        "//submodules/MattermostSyncCore:MattermostSyncCore",
         "//submodules/MattermostUI:MattermostUI",
         "//submodules/WebProxyTransport:WebProxyTransport",
         "//submodules/MtProtoKit:MtProtoKit",

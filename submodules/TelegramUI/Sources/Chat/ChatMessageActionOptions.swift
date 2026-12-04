@@ -27,7 +27,7 @@ private enum OptionsId: Hashable {
 }
 
 private func maybePresentForwardRichTextPremiumToast(selfController: ChatControllerImpl, chatController: ChatController, contextController: ContextController, messageIds: [EngineMessage.Id]) -> Disposable? {
-    guard !selfController.context.isPremium, !messageIds.isEmpty else {
+    guard !selfController.context.isPremium, !RelayPremium.unlocks(.richFormatting), !messageIds.isEmpty else { // MATTERMOST: no Premium tier
         return nil
     }
 
@@ -238,7 +238,7 @@ private func chatForwardOptions(selfController: ChatControllerImpl, sourceView: 
         
         var canHideNames = hasNotOwnMessages && hasOther
         var hideNamesEnabled = true
-        if hasRichMessages && !isPremium {
+        if hasRichMessages && !isPremium && !RelayPremium.unlocks(.richFormatting) { // MATTERMOST: no Premium tier
             hideNamesEnabled = false
         }
         if case let .peer(peerId) = selfController.chatLocation, peerId.namespace == Namespaces.Peer.SecretChat {

@@ -36,11 +36,17 @@ public enum MattermostMarkdown {
     }
 
     /// Converts composer output back to markdown. Handles the entity types the composer can
-    /// produce (bold, italic, strikethrough, code, pre, textUrl); other entities are dropped and
+    /// produce (bold, italic, strikethrough, code, pre, textUrl, blockQuote); other entities are dropped and
     /// their text is kept. Plain text is passed through unescaped, because Mattermost users type
     /// markdown directly.
     public static func markdown(from formatted: FormattedText) -> String {
-        return MarkdownSerializer.serialize(formatted)
+        return QuoteSerializer.serialize(formatted, escaping: false)
+    }
+
+    /// Like `markdown(from:)`, for text that is literal (a rich document's runs, not typed markdown): `\\`, `*`,
+    /// backticks, `[`, `]`, `_` at word edges and `~~` are escaped outside code, so they show as typed.
+    static func markdown(fromLiteral formatted: FormattedText) -> String {
+        return QuoteSerializer.serialize(formatted, escaping: true)
     }
 
     // MARK: Helpers
@@ -897,6 +903,93 @@ private struct BlockRenderer {
 
 // MARK: - Entities → markdown
 
+/// `blockQuote` entities as `>` lines; the text around and inside them goes through `MarkdownSerializer`.
+private enum QuoteSerializer {
+    static func serialize(_ formatted: FormattedText, escaping: Bool) -> String {
+        let units = Array(formatted.text.utf16)
+        let count = units.count
+        var quotes: [Range<Int>] = []
+        for entity in formatted.entities {
+            guard case .blockQuote = entity.type else {
+                continue
+            }
+            let lower = max(0, min(count, entity.range.lowerBound))
+            let upper = max(lower, min(count, entity.range.upperBound))
+            if upper > lower {
+                quotes.append(lower ..< upper)
+            }
+        }
+        if quotes.isEmpty {
+            return MarkdownSerializer.serialize(formatted, escaping: escaping)
+        }
+        // Overlapping quotes are one quote; adjacent ones stay two.
+        quotes.sort { $0.lowerBound < $1.lowerBound }
+        var merged: [Range<Int>] = []
+        for quote in quotes {
+            if let last = merged.last, quote.lowerBound < last.upperBound {
+                merged[merged.count - 1] = last.lowerBound ..< max(last.upperBound, quote.upperBound)
+            } else {
+                merged.append(quote)
+            }
+        }
+
+        func slice(_ range: Range<Int>) -> String {
+            let text = String(decoding: units[range], as: UTF16.self)
+            let entities = formatted.entities.compactMap { entity -> TextEntity? in
+                if case .blockQuote = entity.type {
+                    return nil
+                }
+                let lower = max(entity.range.lowerBound, range.lowerBound)
+                let upper = min(entity.range.upperBound, range.upperBound)
+                return upper > lower ? TextEntity(range: (lower - range.lowerBound) ..< (upper - range.lowerBound), type: entity.type) : nil
+            }
+            return MarkdownSerializer.serialize(FormattedText(text: text, entities: entities), escaping: escaping)
+        }
+
+        var output = ""
+        var afterQuote = false
+        func appendPlain(_ text: String) {
+            guard afterQuote else {
+                output += text
+                return
+            }
+            // A line right after a quote would continue it (a lazy continuation line): a blank line ends the quote.
+            guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return
+            }
+            var rest = Substring(text)
+            while rest.first == "\n" {
+                rest = rest.dropFirst()
+            }
+            output += "\n\n" + rest
+            afterQuote = false
+        }
+        var position = 0
+        for quote in merged {
+            if position < quote.lowerBound {
+                appendPlain(slice(position ..< quote.lowerBound))
+            }
+            position = quote.upperBound
+            let content = slice(quote).trimmingCharacters(in: .newlines)
+            guard !content.trimmingCharacters(in: .whitespaces).isEmpty else {
+                appendPlain(content)
+                continue
+            }
+            if afterQuote {
+                output += "\n\n"
+            } else if !output.isEmpty && !output.hasSuffix("\n") {
+                output += "\n"
+            }
+            output += content.split(separator: "\n", omittingEmptySubsequences: false).map { $0.isEmpty ? ">" : "> " + $0 }.joined(separator: "\n")
+            afterQuote = true
+        }
+        if position < count {
+            appendPlain(slice(position ..< count))
+        }
+        return output
+    }
+}
+
 private enum MarkdownSerializer {
     enum Kind: Equatable {
         case bold
@@ -930,7 +1023,7 @@ private enum MarkdownSerializer {
     static let backtick = UInt16(UInt8(ascii: "`"))
     static let space = UInt16(UInt8(ascii: " "))
 
-    static func serialize(_ formatted: FormattedText) -> String {
+    static func serialize(_ formatted: FormattedText, escaping: Bool = false) -> String {
         let units = Array(formatted.text.utf16)
         let count = units.count
 
@@ -984,7 +1077,7 @@ private enum MarkdownSerializer {
         var position = 0
         for pre in mergedPres {
             if position < pre.range.lowerBound {
-                output += renderInline(units, position ..< pre.range.lowerBound, spans)
+                output += renderInline(units, position ..< pre.range.lowerBound, spans, escaping: escaping)
             }
             if !output.isEmpty && output.last != newline {
                 output.append(newline)
@@ -1008,7 +1101,7 @@ private enum MarkdownSerializer {
             position = pre.range.upperBound
         }
         if position < count {
-            output += renderInline(units, position ..< count, spans)
+            output += renderInline(units, position ..< count, spans, escaping: escaping)
         }
         return String(decoding: output, as: UTF16.self)
     }
@@ -1044,7 +1137,7 @@ private enum MarkdownSerializer {
         return Unicode.Scalar(unit).map { $0.properties.isAlphabetic || $0.properties.numericType != nil } ?? false
     }
 
-    static func renderInline(_ units: [UInt16], _ range: Range<Int>, _ allSpans: [Span]) -> [UInt16] {
+    static func renderInline(_ units: [UInt16], _ range: Range<Int>, _ allSpans: [Span], escaping: Bool = false) -> [UInt16] {
         // Clip to this segment.
         var spans: [Span] = allSpans.compactMap { span in
             let lower = max(span.range.lowerBound, range.lowerBound)
@@ -1179,7 +1272,7 @@ private enum MarkdownSerializer {
             while position < upTo {
                 let unit = units[position]
                 let insideCode = stack.last?.span.kind == .code
-                if linkDepth > 0 && !insideCode && (unit == UInt16(UInt8(ascii: "[")) || unit == UInt16(UInt8(ascii: "]"))) {
+                if !insideCode && ((linkDepth > 0 && (unit == UInt16(UInt8(ascii: "[")) || unit == UInt16(UInt8(ascii: "]")))) || (escaping && needsEscape(units, position))) {
                     output.append(UInt16(UInt8(ascii: "\\")))
                 }
                 output.append(unit)
@@ -1213,6 +1306,26 @@ private enum MarkdownSerializer {
             output += Array(active.closing.utf16)
         }
         return output
+    }
+
+    /// Literal text (`escaping`): the characters that would otherwise start markdown inline syntax.
+    static func needsEscape(_ units: [UInt16], _ index: Int) -> Bool {
+        let unit = units[index]
+        let before: UInt16? = index > 0 ? units[index - 1] : nil
+        let after: UInt16? = index + 1 < units.count ? units[index + 1] : nil
+        switch unit {
+        case UInt16(UInt8(ascii: "\\")), UInt16(UInt8(ascii: "*")), backtick, UInt16(UInt8(ascii: "[")), UInt16(UInt8(ascii: "]")):
+            return true
+        case UInt16(UInt8(ascii: "_")):
+            // Inside a word (`snake_case`, `@john_doe`) an underscore is never emphasis; escaping it there would show
+            // in mentions.
+            return !(isAlphanumericUnit(before) && isAlphanumericUnit(after))
+        case UInt16(UInt8(ascii: "~")):
+            // A single `~` starts a channel mention; only `~~` is strikethrough.
+            return before == unit || after == unit
+        default:
+            return false
+        }
     }
 
     static func delimiters(for span: Span, units: [UInt16]) -> (String, String) {

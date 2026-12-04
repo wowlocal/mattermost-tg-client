@@ -1148,7 +1148,7 @@ public final class ChatListSearchContainerNode: SearchDisplayControllerContentNo
                         })
                     })))
                 } else {
-                    if !isPremium, let size = downloadResource?.size, size >= 150 * 1024 * 1024 {
+                    if !isPremium, MattermostFeatures.premium, let size = downloadResource?.size, size >= 150 * 1024 * 1024 { // MATTERMOST: no Premium upsell
                         items.append(.action(ContextMenuActionItem(text: strongSelf.presentationData.strings.DownloadList_IncreaseSpeed, textColor: .primary, icon: { theme in
                             return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Speed"), color: theme.contextMenu.primaryColor)
                         }, action: { _, f in
@@ -1528,7 +1528,7 @@ public final class ChatListSearchContainerNode: SearchDisplayControllerContentNo
                 var result: [EnqueueMessage] = []
                 if messageText.string.count > 0 {
                     let inputText = convertMarkdownToAttributes(messageText)
-                    for text in breakChatInputText(trimChatInputText(inputText)) {
+                    for text in breakChatInputText(trimChatInputText(inputText), maxLength: RelayMessageLength.limit(maxMessageLength: strongSelf.context.userLimits.maxMessageLength)) { // MATTERMOST: one post up to MaxPostSize
                         if text.length != 0 {
                             var attributes: [EngineMessage.Attribute] = []
                             let entities = generateTextEntities(text.string, enabledTypes: .all, currentEntities: generateChatInputTextEntities(text))

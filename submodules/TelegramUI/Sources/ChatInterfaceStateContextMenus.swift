@@ -1153,7 +1153,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
             resourceAvailable = false
         }
         
-        if !isPremium && isDownloading {
+        if !isPremium && isDownloading && MattermostFeatures.premium { // MATTERMOST: no Premium upsell (faster downloads are Telegram's servers)
             var isLargeFile = false
             for media in message.effectiveMedia {
                 if let file = media as? TelegramMediaFile {

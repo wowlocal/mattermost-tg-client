@@ -224,21 +224,22 @@ private func chatInputTable(
 
 /// Flatten a table cell's blocks to a single run list. A paragraph contributes its runs verbatim; any other
 /// block type contributes a plain-text run of its text (its structure is not representable inline). Blocks
-/// are concatenated with no separator (cells are conceptually single-paragraph).
+/// are joined with a space where their text would otherwise run together (`joinedCellRuns`): a cell holds
+/// several paragraphs after Merge Cells, and "mugs" + "teapots" must not become "mugsteapots".
 private func cellRuns(fromBlocks blocks: [Block]) -> [TextRun] {
-    var runs: [TextRun] = []
+    var pieces: [[TextRun]] = []
     for block in blocks {
         switch block {
         case let .paragraph(paragraph):
-            runs.append(contentsOf: paragraph.runs)
+            pieces.append(paragraph.runs)
         case let .code(code):
-            runs.append(contentsOf: code.runs)
+            pieces.append(code.runs)
         case let .pullQuote(pq):
-            runs.append(contentsOf: pq.runs)
-            runs.append(contentsOf: pq.author)
+            pieces.append(pq.runs)
+            pieces.append(pq.author)
         case let .media(media):
             // No inline text for the medium itself; keep only its caption text.
-            runs.append(contentsOf: media.caption)
+            pieces.append(media.caption)
         case .table:
             // A nested table has no flat-run form; contribute nothing.
             break
@@ -249,18 +250,30 @@ private func cellRuns(fromBlocks blocks: [Block]) -> [TextRun] {
         case let .blockQuote(bq):
             // A table cell is inline-only; block-quote structure is not representable inside a cell.
             // Flatten the quote's children's runs inline.
-            for child in bq.children {
-                runs.append(contentsOf: cellRuns(fromBlocks: [child]))
-            }
-            runs.append(contentsOf: bq.author)
+            pieces.append(cellRuns(fromBlocks: bq.children))
+            pieces.append(bq.author)
         case let .details(d):
             // A table cell is inline-only; detail-block structure is not representable inside a cell.
             // Flatten the title then the children's runs inline.
-            runs.append(contentsOf: d.title)
-            for child in d.children {
-                runs.append(contentsOf: cellRuns(fromBlocks: [child]))
-            }
+            pieces.append(d.title)
+            pieces.append(cellRuns(fromBlocks: d.children))
         }
+    }
+    return joinedCellRuns(pieces)
+}
+
+/// The pieces of a flattened cell in order, with a plain space between two pieces whose text would otherwise run
+/// together (neither ends nor starts with whitespace). Empty pieces add nothing.
+func joinedCellRuns(_ pieces: [[TextRun]]) -> [TextRun] {
+    var runs: [TextRun] = []
+    for piece in pieces {
+        guard let first = piece.first(where: { !$0.text.isEmpty })?.text.first else {
+            continue
+        }
+        if let last = runs.last(where: { !$0.text.isEmpty })?.text.last, !last.isWhitespace, !first.isWhitespace {
+            runs.append(TextRun(text: " "))
+        }
+        runs.append(contentsOf: piece)
     }
     return runs
 }

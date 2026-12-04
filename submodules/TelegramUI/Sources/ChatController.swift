@@ -2236,7 +2236,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                             }
                         }
                         
-                        if !strongSelf.presentationInterfaceState.isPremium && mappedUpdatedReactions.count > strongSelf.context.userLimits.maxReactionsPerMessage {
+                        if !strongSelf.presentationInterfaceState.isPremium && MattermostFeatures.premium && mappedUpdatedReactions.count > strongSelf.context.userLimits.maxReactionsPerMessage { // MATTERMOST: no Premium upsell toast
                             let _ = (ApplicationSpecificNotice.incrementMultipleReactionsSuggestion(accountManager: strongSelf.context.sharedContext.accountManager)
                                      |> deliverOnMainQueue).startStandalone(next: { [weak self] count in
                                 guard let self else {
@@ -9255,14 +9255,15 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         replyToSubject: ChatInterfaceState.ReplyMessageSubject? = nil,
         parameters: ChatSendMessageActionSheetController.SendParameters? = nil,
         getAnimatedTransitionSource: ((String) -> UIView?)? = nil,
+        relayCaptionDocument: ChatInputContent? = nil,
         completion: @escaping () -> Void = {}
     ) {
         if let _ = self.presentationInterfaceState.sendPaidMessageStars {
             self.presentPaidMessageAlertIfNeeded(count: Int32(signals?.count ?? 1), forceDark: fromGallery, completion: { [weak self] postpone in
-                self?.commitEnqueueMediaMessages(signals: signals, silentPosting: silentPosting, scheduleTime: scheduleTime, postpone: postpone, parameters: parameters, getAnimatedTransitionSource: getAnimatedTransitionSource, completion: completion)
+                self?.commitEnqueueMediaMessages(signals: signals, silentPosting: silentPosting, scheduleTime: scheduleTime, postpone: postpone, parameters: parameters, getAnimatedTransitionSource: getAnimatedTransitionSource, relayCaptionDocument: relayCaptionDocument, completion: completion)
             })
         } else {
-            self.commitEnqueueMediaMessages(signals: signals, originalMediaReference: originalMediaReference, silentPosting: silentPosting, scheduleTime: scheduleTime, replyToSubject: replyToSubject, parameters: parameters, getAnimatedTransitionSource: getAnimatedTransitionSource, completion: completion)
+            self.commitEnqueueMediaMessages(signals: signals, originalMediaReference: originalMediaReference, silentPosting: silentPosting, scheduleTime: scheduleTime, replyToSubject: replyToSubject, parameters: parameters, getAnimatedTransitionSource: getAnimatedTransitionSource, relayCaptionDocument: relayCaptionDocument, completion: completion)
         }
     }
     
@@ -9275,6 +9276,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         replyToSubject: ChatInterfaceState.ReplyMessageSubject? = nil,
         parameters: ChatSendMessageActionSheetController.SendParameters? = nil,
         getAnimatedTransitionSource: ((String) -> UIView?)? = nil,
+        relayCaptionDocument: ChatInputContent? = nil,
         completion: @escaping () -> Void = {}
     ) {
         var animateTransition = true
@@ -9374,7 +9376,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                     mappedMessages.append(message)
                 }
                 
-                let messages = strongSelf.transformEnqueueMessages(mappedMessages, silentPosting: silentPosting, scheduleTime: scheduleTime, postpone: postpone)
+                let messages = strongSelf.transformEnqueueMessages(strongSelf.relayAttachingRichCaption(mappedMessages, document: relayCaptionDocument), silentPosting: silentPosting, scheduleTime: scheduleTime, postpone: postpone) // MATTERMOST: a caption made from a composer document
                 let replyMessageSubject = replyToSubject ?? strongSelf.presentationInterfaceState.interfaceState.replyMessageSubject
                 
                 var targetThreadId: Int64?

@@ -1793,7 +1793,7 @@ extension ChatControllerImpl {
                                     break
                                 }
                             }
-                            var inputTextMaxLength: Int32 = 4096
+                            var inputTextMaxLength: Int32 = Int32(RelayMessageLength.limit(maxMessageLength: strongSelf.context.userLimits.maxMessageLength)) // MATTERMOST: MaxPostSize
                             var webpageUrl: String?
                             for media in message.media {
                                 if media is TelegramMediaImage || media is TelegramMediaFile {
@@ -1806,6 +1806,10 @@ extension ChatControllerImpl {
                             let editInputState: ChatTextInputState
                             if let richTextAttribute = message.attributes.first(where: { $0 is RichTextMessageAttribute }) as? RichTextMessageAttribute {
                                 let content = chatInputContent(fromInstantPage: richTextAttribute.instantPage)
+                                editInputState = ChatTextInputState(content: content, selectionRange: content.length ..< content.length)
+                            } else if RelayPremium.unlocks(.richFormatting), let source = message.attributes.first(where: { $0 is RelayMarkdownSourceMessageAttribute }) as? RelayMarkdownSourceMessageAttribute, let content = chatInputContentFromPastedMarkdown(context: strongSelf.context, plainText: source.markdown) {
+                                // MATTERMOST: an own post with headings, lists or tables is edited from its markdown, as a rich
+                                // document, so the structure survives the edit (saved through the rich edit path).
                                 editInputState = ChatTextInputState(content: content, selectionRange: content.length ..< content.length)
                             } else {
                                 let inputText = chatInputStateStringWithAppliedEntities(message.text, entities: entities)
@@ -4556,7 +4560,7 @@ extension ChatControllerImpl {
                             break
                         }
                     }
-                    var inputTextMaxLength: Int32 = 4096
+                    var inputTextMaxLength: Int32 = Int32(RelayMessageLength.limit(maxMessageLength: self.context.userLimits.maxMessageLength)) // MATTERMOST: MaxPostSize
                     var webpageUrl: String?
                     for media in message.media {
                         if media is TelegramMediaImage || media is TelegramMediaFile {
