@@ -8,7 +8,7 @@ Hermes bots in thread mode (`MATTERMOST_REPLY_MODE=thread`, Vitalik in productio
 in a thread under it. With collapsed reply threads (CRT) on, those replies are hidden from the DM: the person's post
 only gets an "N Replies" button, so people stayed in the DM and missed the answer, or had to open the thread by hand.
 
-## What Hermes sends (read from `~/.hermes/hermes-agent`, 2026-12-04; not edited)
+## What Hermes sends (read from the Hermes agent's source on this Mac, 2026-12-04; not edited)
 
 | What | Wire | Where in Hermes |
 |---|---|---|
@@ -32,17 +32,29 @@ anyway). Never a person, a group message or a channel. Whether the bot answers i
 kept in the sync store (cursor `agent_reply_styles`):
 
 - *thread* when the bot replies under one of the person's own recent posts;
-- *flat* when the bot's answer (not a progress line, not a plugin note) arrives top-level within 10 minutes of the
-  person's newest post, while that post has no reply in its thread;
+- *flat* only when a turn ends that way: the bot's answer (not a progress line, not a plugin note) arrived top-level
+  within 10 minutes of the person's newest post, and the turn then stayed without any reply in its thread for the
+  silence window (30 s). One top-level post teaches nothing by itself (a stray notice from a thread bot stays a
+  notice); a later thread reply in the same turn cancels it;
 - unknown at first: then the stored DM decides (a bot reply in the thread of an own post means *thread*).
 
 Slash commands (`/…`) are no turn and teach nothing. No server or Hermes change is needed.
 
-**When the thread opens.** For a bot known to answer in threads, right after the server confirms the person's text
-post (Send → confirmation at most 1.5 s, typically 100–300 ms). Otherwise (style unknown, a media post, a slow
-confirmation, a post from another device) on the bot's first reply in that thread. Either way only once per post,
-and only when the person is still on that DM screen, the app is active, and the person isn't typing a follow-up,
-recording, selecting or searching. The keyboard stays up if it was up, so follow-ups go to the thread.
+**When the thread opens.** Only for a post sent from this device just now (its Local message under 5 s old). For a
+bot known to answer in threads, right after the server confirms the person's text post (Send → confirmation at most
+1.5 s, typically 100–300 ms). Otherwise (style unknown, a media post, a slow confirmation) on the bot's first reply in
+that thread, if it comes within 90 s of the send. Posts from another device, and sends queued offline or resent after a
+relaunch, never open anything. Either way only once per post, and only when the person is still on that DM screen,
+the app is active, nothing is on top of it or moving (a context menu, the attach sheet, an alert or action sheet, a
+push, pop or swipe back), and the person isn't typing a follow-up, recording, selecting or searching. The keyboard stays
+up if it was up, so follow-ups go to the thread.
+
+*When a check refuses the open* (the person started typing, a menu is open, …), nothing opens later for that post:
+the open is decided once, at its moment, and the post's replies button shows the bot's work instead.
+
+**Follow-ups.** When the person replies in one of the DM's threads (the current one, or an older one), that thread
+becomes the turn: the bot's typing and "replying…" follow it there. Nothing opens (the person is already there), a
+follow-up never reads "No reply yet", and it teaches no style.
 
 *Why right after Send, not on the bot's first reply:* the owner asked for "as soon as the message arrives". At the
 moment of Send the composer is empty, so nothing the person does is interrupted. Waiting for the first reply moves the
@@ -99,6 +111,12 @@ could open the thread minutes after the tap (now only a Local message under 5 s 
 showed for flat bots and bots that never answer; a progress flush after the answer brought "working" back; a slash
 command left the previous turn live.
 
+A second review (merge after fixes) led to: the first-reply open only within 90 s of this device's send, never for
+another device's (coordinator's decision); the person's reply in a thread makes that thread the turn; "flat" learned
+only when a turn ends flat (`AgentTurns.settle`); "working" in the chat list for bots on iOS too; the open refused
+while a menu, sheet, alert or a navigation transition is on screen; the turns resume on every (re)connect. Android
+also re-checks the screen when its thread-open round trip returns.
+
 ## Implementation (iOS)
 
 | Piece | Where |
@@ -140,8 +158,9 @@ tools/relay-agent-browser-smoke.py --thread-follow --udid <carol's simulator> --
 tools/relay_thread_follow_smoke.py --serve thread --bot-token-file <tgw-smoke token> --person bob --serve-for 600
 ```
 
-**Results (2026-12-04).** Screenshots: `~/relay-builds/threadfollow-shots/ios-run2` (carol, iPhone simulator
-50C89706) and `~/relay-builds/threadfollow-shots/android` (bob, emulator-5554).
+**Results (2026-12-04).** Screenshots are kept with the build outputs, outside the repository (`threadfollow-shots/`
+in the Relay build store: `ios-run2/` for carol on the iPhone simulator, `android/` for bob on the Android
+emulator); the file names below refer to them.
 
 | Case | iOS (carol) | Android (bob) |
 |---|---|---|

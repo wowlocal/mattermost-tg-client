@@ -46,12 +46,63 @@ final class AgentTurnsTests: XCTestCase {
         XCTAssertEqual(reply, [])
     }
 
-    func testSlowConfirmationOrFilesOrOtherDeviceWaitForTheFirstReply() {
-        for (elapsed, files) in [(Double?.some(2_000), false), (Double?.some(200), true), (nil, false)] {
+    func testSlowConfirmationOrFilesWaitForTheFirstReply() {
+        for (elapsed, files) in [(Double?.some(2_000), false), (Double?.some(200), true)] {
             var turns = threadBot()
             XCTAssertEqual(turns.ownRootPosted(channelId: dm, botUserId: bot, postId: "r1", message: "hi", at: t0, sendElapsedMs: elapsed, hasFiles: files), [])
             XCTAssertEqual(turns.botPosted(channelId: dm, botUserId: bot, postId: "a1", rootId: "r1", message: "Hello!", at: t0 + 3_000), [.openThread(channelId: dm, rootPostId: "r1", trigger: .firstReply)])
         }
+    }
+
+    func testFirstReplyOpensOnlyWithin90sAndNeverForAnotherDevice() {
+        var late = AgentTurns()
+        _ = late.ownRootPosted(channelId: dm, botUserId: bot, postId: "r1", message: "hi", at: t0, sendElapsedMs: 200)
+        XCTAssertEqual(late.botPosted(channelId: dm, botUserId: bot, postId: "a1", rootId: "r1", message: "Hello!", at: t0 + 91_000), [.styleLearned(botUserId: bot, style: .thread)])
+        var onTime = AgentTurns()
+        _ = onTime.ownRootPosted(channelId: dm, botUserId: bot, postId: "r1", message: "hi", at: t0, sendElapsedMs: 200)
+        XCTAssertEqual(onTime.botPosted(channelId: dm, botUserId: bot, postId: "a1", rootId: "r1", message: "Hello!", at: t0 + 89_000), [.styleLearned(botUserId: bot, style: .thread), .openThread(channelId: dm, rootPostId: "r1", trigger: .firstReply)])
+        var elsewhere = threadBot()
+        _ = elsewhere.ownRootPosted(channelId: dm, botUserId: bot, postId: "r1", message: "hi", at: t0, sendElapsedMs: nil)
+        XCTAssertEqual(elsewhere.botPosted(channelId: dm, botUserId: bot, postId: "a1", rootId: "r1", message: "Hello!", at: t0 + 3_000), [])
+    }
+
+    func testFollowUpInAThreadBecomesTheTurnWithoutOpening() {
+        var turns = threadBot()
+        _ = turns.ownRootPosted(channelId: dm, botUserId: bot, postId: "r2", message: "new", at: t0, sendElapsedMs: 100)
+        // The person goes back to an older thread and replies there.
+        turns.ownReplyPosted(channelId: dm, botUserId: bot, postId: "f1", rootId: "r1", at: t0 + 5_000)
+        XCTAssertEqual(turns.turn(channelId: dm)?.rootPostId, "r1")
+        XCTAssertEqual(turns.botTyping(channelId: dm, botUserId: bot, parentId: "", at: t0 + 5_500), "r1")
+        // The reply's echo doesn't start the turn again.
+        turns.ownReplyPosted(channelId: dm, botUserId: bot, postId: "f1", rootId: "r1", at: t0 + 5_600)
+        XCTAssertEqual(turns.turn(channelId: dm)?.startedAt, t0 + 5_000)
+        XCTAssertEqual(turns.footer(of: turns.turn(channelId: dm)!, at: t0 + 6_000), .replying)
+        XCTAssertEqual(turns.botPosted(channelId: dm, botUserId: bot, postId: "a1", rootId: "r1", message: "Sure.", at: t0 + 8_000), [])
+        XCTAssertEqual(turns.phase(channelId: dm, at: t0 + 12_000), .answered)
+        // A silent follow-up never reads "No reply yet", and a flat post during it teaches nothing.
+        turns.ownReplyPosted(channelId: dm, botUserId: bot, postId: "f2", rootId: "r1", at: t0 + 20_000)
+        XCTAssertEqual(turns.botPosted(channelId: dm, botUserId: bot, postId: "x", rootId: "", message: "Unrelated.", at: t0 + 21_000), [])
+        XCTAssertNil(turns.footer(of: turns.turn(channelId: dm)!, at: t0 + 90_000))
+        XCTAssertEqual(turns.settle(at: t0 + 200_000), [])
+    }
+
+    func testFlatIsLearnedOnlyWhenTheTurnEndsWithoutAThreadReply() {
+        var turns = threadBot()
+        _ = turns.ownRootPosted(channelId: dm, botUserId: bot, postId: "r1", message: "hi", at: t0, sendElapsedMs: 100)
+        XCTAssertEqual(turns.botPosted(channelId: dm, botUserId: bot, postId: "n1", rootId: "", message: "Heads up: maintenance tonight.", at: t0 + 1_000), [.answeredFlat(channelId: dm, rootPostId: "r1", answerPostId: "n1")])
+        XCTAssertEqual(turns.style(botUserId: bot), .thread)
+        // The real answer comes in the thread: nothing flat is learned.
+        _ = turns.botPosted(channelId: dm, botUserId: bot, postId: "p1", rootId: "r1", message: "🔍 Searching the web", at: t0 + 2_000)
+        XCTAssertEqual(turns.footer(of: turns.turn(channelId: dm)!, at: t0 + 2_500), .replying)
+        _ = turns.botPosted(channelId: dm, botUserId: bot, postId: "a1", rootId: "r1", message: "Here.", at: t0 + 4_000)
+        XCTAssertEqual(turns.settle(at: t0 + 60_000), [])
+        XCTAssertEqual(turns.style(botUserId: bot), .thread)
+        // A turn that ends flat: learned once the silence window has passed.
+        _ = turns.ownRootPosted(channelId: dm, botUserId: bot, postId: "r2", message: "again", at: t0 + 100_000, sendElapsedMs: 100)
+        _ = turns.botPosted(channelId: dm, botUserId: bot, postId: "a2", rootId: "", message: "Flat answer.", at: t0 + 103_000)
+        XCTAssertEqual(turns.settle(at: t0 + 120_000), [])
+        XCTAssertEqual(turns.settle(at: t0 + 134_000), [.styleLearned(botUserId: bot, style: .flat)])
+        XCTAssertEqual(turns.settle(at: t0 + 140_000), [])
     }
 
     func testUnknownBotLearnsThreadsOnTheFirstReplyAndOpensThen() {
@@ -72,8 +123,9 @@ final class AgentTurnsTests: XCTestCase {
         let progress = turns.botPosted(channelId: dm, botUserId: bot, postId: "p1", rootId: "", message: "📖 client_browser_page_text...", at: t0 + 1_000)
         XCTAssertEqual(progress, [])
         let answer = turns.botPosted(channelId: dm, botUserId: bot, postId: "a1", rootId: "", message: "It costs $41.", at: t0 + 4_000)
-        XCTAssertEqual(answer, [.answeredFlat(channelId: dm, rootPostId: "r1", answerPostId: "a1"), .styleLearned(botUserId: bot, style: .flat)])
+        XCTAssertEqual(answer, [.answeredFlat(channelId: dm, rootPostId: "r1", answerPostId: "a1")])
         XCTAssertEqual(turns.phase(channelId: dm, at: t0 + 5_000), .answered)
+        XCTAssertEqual(turns.settle(at: t0 + 35_000), [.styleLearned(botUserId: bot, style: .flat)])
         XCTAssertEqual(turns.ownRootPosted(channelId: dm, botUserId: bot, postId: "r2", message: "and?", at: t0 + 60_000, sendElapsedMs: 200), [])
         // Known flat: its typing stays in the DM.
         XCTAssertNil(turns.botTyping(channelId: dm, botUserId: bot, parentId: "", at: t0 + 61_000))

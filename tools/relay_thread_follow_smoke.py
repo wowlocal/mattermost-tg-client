@@ -213,6 +213,8 @@ def main():
         time.sleep(1.5)
         shot("02-flat-answered.png", "flat bot: the answer in the DM")
         check("flat: still in the DM after the answer", thread_id() == 0)
+        # "flat" is committed when the turn ends that way: 30 s without a thread reply after the answer.
+        time.sleep(32)
 
     if "first" in cases:
         print("\n== first: the bot answers in its thread for the first time")

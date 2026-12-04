@@ -54,13 +54,22 @@ public struct AgentTurn: Equatable, Sendable {
     public internal(set) var openRequested: Bool = false
     /// The connection dropped during the turn: only fresh evidence shows it again.
     public internal(set) var needsFreshEvidence: Bool = false
+    /// The person sent it from this device just now (not another device, not a send queued long ago).
+    public internal(set) var localSend: Bool = false
+    /// The person's reply in a thread (a follow-up), not a new top-level post: never opens, never teaches "flat".
+    public internal(set) var followUp: Bool = false
+    /// The flat answer was committed as the bot's style (once per turn).
+    public internal(set) var flatSettled: Bool = false
+    /// The person's reply that made this turn (a follow-up): its echo doesn't start it again.
+    public internal(set) var followUpPostId: String?
 }
 
 /// Why the thread opens.
 public enum AgentThreadOpenTrigger: Equatable, Sendable {
     /// Right after the person's post was confirmed, for a bot known to answer in threads.
     case sent
-    /// On the bot's first reply in the thread, for a bot whose style was not known.
+    /// On the bot's first reply in the thread, for a bot whose style was not known (this device's send, within
+    /// `firstReplyOpenWindow` of it).
     case firstReply
 }
 
@@ -89,6 +98,8 @@ public struct AgentTurns: Sendable {
         public var flatAnswerWindow: Int64 = 10 * 60_000
         /// The confirmed send opens the thread only this soon after Send (ms on the device's clock).
         public var openAfterSendCap: Double = 1_500
+        /// The bot's first thread reply opens the thread only this soon after the send.
+        public var firstReplyOpenWindow: Int64 = 90_000
         public init() {}
     }
 
@@ -118,8 +129,10 @@ public struct AgentTurns: Sendable {
     }
 
     /// The person posted top-level in a bot's DM. `sendElapsedMs` is the time from Send to the server's
-    /// confirmation when this device sent it (nil: another device, or not a plain text send), which may open
-    /// the thread at once. A slash command is no turn.
+    /// confirmation when this device sent it just now (nil: another device, a send queued long ago, the echo
+    /// before the confirmation). Only such sends open the thread: at once (a known thread bot, a text post, a
+    /// fast confirmation), or on the bot's first thread reply within `firstReplyOpenWindow`. A slash command is no
+    /// turn.
     public mutating func ownRootPosted(channelId: String, botUserId: String, postId: String, message: String, at: Int64, sendElapsedMs: Double?, hasFiles: Bool = false) -> [AgentTurnEffect] {
         if message.trimmingCharacters(in: .whitespaces).hasPrefix("/") {
             // A command supersedes the turn before it (the bot's typing now is the command's).
@@ -129,7 +142,11 @@ public struct AgentTurns: Sendable {
         let opensNow = self.styles[botUserId] == .thread && sendElapsedMs.map { $0 <= self.timing.openAfterSendCap } == true && !hasFiles
         if var existing = self.turns[channelId], existing.rootPostId == postId {
             // The post's echo after its request, or a replay. The echo can come first, before this device's send
-            // reports its confirmation: that one still opens the thread.
+            // reports its confirmation: that one still makes it this device's send, and may open the thread.
+            if sendElapsedMs != nil && !existing.localSend {
+                existing.localSend = true
+                self.turns[channelId] = existing
+            }
             guard opensNow, !existing.openRequested, existing.threadReplyCount == 0 else {
                 return []
             }
@@ -144,6 +161,7 @@ public struct AgentTurns: Sendable {
         roots.append(postId)
         self.ownRoots[channelId] = Array(roots.suffix(20))
         var turn = AgentTurn(channelId: channelId, botUserId: botUserId, rootPostId: postId, startedAt: at)
+        turn.localSend = sendElapsedMs != nil
         var effects: [AgentTurnEffect] = []
         if opensNow {
             turn.openRequested = true
@@ -151,6 +169,23 @@ public struct AgentTurns: Sendable {
         }
         self.turns[channelId] = turn
         return effects
+    }
+
+    /// The person replied in a thread of the bot's DM (a follow-up in the current thread, or in an older one): that
+    /// thread becomes the turn, so the bot's typing and "replying…" follow it. Nothing opens (the person is there).
+    public mutating func ownReplyPosted(channelId: String, botUserId: String, postId: String, rootId: String, at: Int64) {
+        let previous = self.turns[channelId]
+        if previous?.followUpPostId == postId {
+            return  // the reply's echo after its request, or a replay
+        }
+        var turn = AgentTurn(channelId: channelId, botUserId: botUserId, rootPostId: rootId, startedAt: at)
+        turn.openRequested = true
+        turn.followUp = true
+        turn.followUpPostId = postId
+        if let previous = previous, previous.rootPostId == rootId {
+            turn.threadReplyCount = previous.threadReplyCount
+        }
+        self.turns[channelId] = turn
     }
 
     /// A post by the bot in its DM (`rootId` empty: top-level). Plugin posts (`props.from_plugin`) are not the
@@ -167,7 +202,8 @@ public struct AgentTurns: Sendable {
                 return effects
             }
             turn.threadReplyCount += 1
-            if turn.threadReplyCount == 1 && !turn.openRequested {
+            turn.answeredFlat = false  // a stray flat post before it was not the answer
+            if turn.threadReplyCount == 1 && !turn.openRequested && turn.localSend && at - turn.startedAt <= self.timing.firstReplyOpenWindow {
                 turn.openRequested = true
                 effects.append(.openThread(channelId: channelId, rootPostId: rootId, trigger: .firstReply))
             }
@@ -176,14 +212,14 @@ public struct AgentTurns: Sendable {
             return effects
         }
         // Top-level: the answer to the waiting root, when the bot answers flat.
-        guard var turn = self.turns[channelId], turn.botUserId == botUserId, at >= turn.startedAt, at - turn.startedAt <= self.timing.flatAnswerWindow, turn.threadReplyCount == 0 else {
+        guard var turn = self.turns[channelId], turn.botUserId == botUserId, !turn.followUp, at >= turn.startedAt, at - turn.startedAt <= self.timing.flatAnswerWindow, turn.threadReplyCount == 0 else {
             return effects
         }
         if kind == .answer && turn.answeredAt == nil {
+            // The answer came flat (the "replied in the chat" notice, only while the turn has no thread reply). The
+            // style becomes flat only when the turn ends that way (`settle`): one top-level post teaches nothing yet.
             turn.answeredFlat = true
             effects.append(.answeredFlat(channelId: channelId, rootPostId: turn.rootPostId, answerPostId: postId))
-            // Flat only when the turn ends with no thread reply: decided here, as the answer arrives flat.
-            effects += self.learn(botUserId: botUserId, style: .flat)
         }
         self.record(kind: kind, postId: postId, at: at, turn: &turn)
         self.turns[channelId] = turn
@@ -219,6 +255,25 @@ public struct AgentTurns: Sendable {
             return nil
         }
         return parentId.isEmpty ? turn.rootPostId : nil
+    }
+
+    /// Commits what ended turns teach: a turn that answered flat and stayed without a thread reply for the silence
+    /// window after its last answer makes the bot "flat". Called with the indicators' tick.
+    public mutating func settle(at now: Int64) -> [AgentTurnEffect] {
+        var effects: [AgentTurnEffect] = []
+        for key in Array(self.turns.keys) {
+            guard var turn = self.turns[key], turn.answeredFlat, !turn.flatSettled, !turn.followUp, turn.threadReplyCount == 0 else {
+                continue
+            }
+            let last = max(turn.lastAnswerAt ?? turn.startedAt, turn.lastActivityAt ?? turn.startedAt)
+            guard now - last >= self.timing.silence else {
+                continue
+            }
+            turn.flatSettled = true
+            self.turns[key] = turn
+            effects += self.learn(botUserId: turn.botUserId, style: .flat)
+        }
+        return effects
     }
 
     /// The root was deleted: its turn ends.
@@ -270,7 +325,7 @@ public struct AgentTurns: Sendable {
         case .waiting:
             return style == .thread ? .replying : nil
         case .silent:
-            return turn.threadReplyCount == 0 && (style == .thread || alive) ? .noReply : nil
+            return turn.threadReplyCount == 0 && !turn.followUp && (style == .thread || alive) ? .noReply : nil
         case .answered, .unknown:
             return nil
         }

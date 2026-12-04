@@ -5,6 +5,8 @@ import SwiftSignalKit
 import TelegramCore
 import AccountContext
 import UndoUI
+import ContextUI
+import AttachmentUI
 import ChatControllerInteraction
 import MattermostSync
 import MattermostUI
@@ -51,12 +53,33 @@ extension ChatControllerImpl {
         return ""
     }
 
-    /// The screen is the one the person looks at.
+    /// The screen is the one the person looks at, and nothing is on top of it or moving: no context menu, attach
+    /// sheet, alert or action sheet presented (in the chat or the window), no push or pop (or swipe back) under way.
     private var relayIsFrontmost: Bool {
         guard self.isNodeLoaded, self.view.window != nil, let navigationController = self.effectiveNavigationController, navigationController.topViewController === self else {
             return false
         }
-        return UIApplication.shared.applicationState == .active
+        guard UIApplication.shared.applicationState == .active, !navigationController.isStackTransitionInProgress else {
+            return false
+        }
+        func blocks(_ controller: ContainableController) -> Bool {
+            if controller is ContextControllerProtocol || controller is AlertController || controller is ActionSheetController || controller is AttachmentController {
+                return true
+            }
+            return (controller as? ViewController)?.blocksBackgroundWhenInOverlay == true
+        }
+        if self.presentationContext.controllers.contains(where: { blocks($0.0) }) {
+            return false
+        }
+        var covered = false
+        self.context.sharedContext.mainWindow?.forEachViewController({ controller in
+            if blocks(controller) {
+                covered = true
+                return false
+            }
+            return true
+        }, excludeNavigationSubControllers: true)
+        return !covered
     }
 
     private func relayHandleAgentEvent(_ event: MattermostAgentEvent, peerId: EnginePeer.Id, threadId: Int64?) {

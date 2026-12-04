@@ -57,6 +57,8 @@ bazel-out
 bazel-out/*
 bazel-telegram-ios
 bazel-telegram-ios/*
+# the convenience symlink a worktree named ios-* gets (bazel-<directory name>)
+bazel-ios-*
 bazel-testlogs
 bazel-testlogs/*
 xcodeproj.bazelrc

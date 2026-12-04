@@ -101,10 +101,17 @@ extension MattermostAccountSync {
     /// The person's own top-level post in a bot's DM: from this device's send (`sendElapsedMs`: Send to the
     /// server's answer) or from elsewhere (nil).
     func agentOwnPostSent(_ post: Post, sendElapsedMs: Double?) async {
-        guard post.rootId.isEmpty, post.type.isEmpty, let bot = self.agentBot(channelId: post.channelId) else {
+        guard post.type.isEmpty, let bot = self.agentBot(channelId: post.channelId) else {
             return
         }
         let runtime = self.agentRuntime
+        if !post.rootId.isEmpty {
+            // A reply in one of the DM's threads: that thread becomes the turn (typing and "replying…" follow it).
+            runtime.turns.with { $0.ownReplyPosted(channelId: post.channelId, botUserId: bot.botUserId, postId: post.id, rootId: post.rootId, at: MattermostAccountSync.nowMs()) }
+            await self.reconcileAgentTurns()
+            self.ensureAgentTicking()
+            return
+        }
         if runtime.turns.with({ $0.style(botUserId: bot.botUserId) }) == nil, let inferred = await self.inferAgentStyle(peerId: bot.peerId) {
             MMLog.log("agent: \(bot.botUserId) answers in \(inferred.rawValue) (from the stored history)")
             runtime.turns.with { $0.setStyle(inferred, botUserId: bot.botUserId) }
@@ -250,6 +257,12 @@ extension MattermostAccountSync {
         })
     }
 
+    /// After a (re)connect: the indicators follow the turns again at once, and the tick runs while they change.
+    func agentResume() async {
+        await self.reconcileAgentTurns()
+        self.ensureAgentTicking()
+    }
+
     /// Some turn still changes with time (an active one, or one that answered within the last 10 s).
     private func agentTurnsBusy() -> Bool {
         let now = MattermostAccountSync.nowMs()
@@ -257,6 +270,7 @@ extension MattermostAccountSync {
             turns.turns.values.contains { turn in
                 let phase = turns.phase(of: turn, at: now)
                 return phase.isActive || phase == .answered && turn.lastAnswerAt.map({ now - $0 < 10_000 }) == true
+                    || turn.answeredFlat && !turn.flatSettled && !turn.followUp && turn.threadReplyCount == 0
             }
         }
     }
@@ -269,6 +283,12 @@ extension MattermostAccountSync {
         let runtime = self.agentRuntime
         if !self.isConnected.current {
             runtime.turns.with { $0.connectionLost() }
+        }
+        // What ended turns teach (a turn that ended flat makes the bot flat).
+        let settled = runtime.turns.with { $0.settle(at: MattermostAccountSync.nowMs()) }
+        for case let .styleLearned(botUserId, style) in settled {
+            MMLog.log("agent: \(botUserId) answers in \(style.rawValue)")
+            self.saveAgentStyles(runtime)
         }
         let answered: [(PeerId, Int64)] = await self.postbox.mmTransaction { transaction in
             let now = MattermostAccountSync.nowMs()
