@@ -1554,6 +1554,9 @@ person's Show Icon does not apply to it); else the person's choice, else the bot
   `relay-app-icon-hidden`): `--icon-hidden` 25/25, `--widget-only` 24/24, `--widgets` 55/55.
 - After the independent review's fixes (an opening widget required, a stale hide cleared on push, the schema, the
   resets; plugin rebuilt and reinstalled on mmdev): `--icon-hidden` 15/15 on 50C89706 and 25/25 on emulator-5554.
+- After "only a widget that opens the app keeps the icon away" (smoke case 22 now removes the opening widget first,
+  leaving one that says `"opens": false`): `--icon-hidden` 17/17 and `--widgets` 89/89 on 50C89706; `--icon-hidden`
+  26/26 and `--widget-only` 24/24 on emulator-5554.
 
 ## End-to-end campaign (2026-12-01)
 

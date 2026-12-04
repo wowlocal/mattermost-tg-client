@@ -982,7 +982,8 @@ def icon_hidden_cases(a, base, token, step, log):
          the app's widgets; the icon's real menu has Hide Icon, and tapping it hides the icon again
      21. the bot hides another app's icon on its record (PATCH show_icon: false, no new version) and shows it again
          (null); a hide without a widget is refused (no_widgets)
-     22. every widget removed: the icon comes back and a real tap opens the app; delete both apps
+     22. the widget that opens the app removed (the other says "opens": false): the icon comes back, with no Hide
+         Icon; every widget removed: a real tap on the icon opens the app; delete both apps
     Screenshots and index.json go to --shots/icon-hidden (default --out)."""
     root = a.shots or a.out
     out = root if root.rstrip("/").endswith("icon-hidden") else os.path.join(root, "icon-hidden")
@@ -1067,7 +1068,7 @@ def icon_hidden_cases(a, base, token, step, log):
     check("18. create the app", status == 201, str(status))
     app_id = app.get("id", "smoke-quiet")
     manifest = {"show_icon": False, "widgets": [{"id": "a", "name": "A", "entry": "a.html", "sizes": ["s"], "open": "/#a"},
-                                                {"id": "b", "name": "B", "entry": "b.html", "sizes": ["s"]}]}
+                                                {"id": "b", "name": "B", "entry": "b.html", "sizes": ["s"], "opens": False}]}
     status, pushed = api("POST", f"/{app_id}/versions", {"files": files(manifest), "message": "show_icon false"})
     check("18. pushed with show_icon false: stored, the version says so, the page stays", status == 200 and (pushed.get("version") or {}).get("show_icon") is False and (pushed.get("version") or {}).get("page") is None, str(status))
     apps_remote("do=pull")
@@ -1134,9 +1135,13 @@ def icon_hidden_cases(a, base, token, step, log):
     status, res = api("PATCH", f"/{other_id}", {"show_icon": None})
     back = wait_for(lambda: f"app:{other_id}" in layout(), 10)
     check("21. PATCH show_icon null: the icon is back", status == 200 and "show_icon" not in res and back)
-    # 22
-    for w in ("a", "b"):
-        apps_remote("do=widget-remove", "app=" + app_id, "widget=" + w)
+    # 22: a (it opens the app) removed: b says "opens": false, so it does not stand in for the icon.
+    apps_remote("do=widget-remove", "app=" + app_id, "widget=a")
+    lay = layout()
+    check("22. the widget that opens the app removed: the icon is back although b (opens: false) is still there",
+          f"app:{app_id}" in lay and f"widget:{app_id}/b:s" in lay, str([i for i in lay if app_id in i]))
+    check("22. …and its menu offers no Hide Icon", "Hide Icon" not in (apps_remote("do=widget-menu", "app=" + app_id).get("menu") or []))
+    apps_remote("do=widget-remove", "app=" + app_id, "widget=b")
     lay = layout()
     check("22. every widget removed: the icon comes back", f"app:{app_id}" in lay and not any(i.startswith(f"widget:{app_id}") for i in lay), str([i for i in lay if app_id in i]))
     apps_remote("do=tab-scroll", "y=-1000")
