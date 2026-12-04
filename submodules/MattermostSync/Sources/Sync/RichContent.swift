@@ -13,9 +13,10 @@ extension MattermostAccountSync {
     /// Version of the rendering `rerenderRichContent` brings stored messages to (3E: link previews, headings, list
     /// indents, tables, emoticons; 2 (4F): a post with images and other files as one group, attachment colours
     /// and icons; 3 (5A): Relay's voice messages as voice bubbles; 5 (5B): video files as videos, Relay's video
-    /// messages as round videos; both through `upgradeStoredRecordings`).
+    /// messages as round videos; both through `upgradeStoredRecordings`); 6: own posts with headings, lists or
+    /// tables keep their markdown for editing (`RelayMarkdownSourceMessageAttribute`).
     static let richContentCursor = "rich_content"
-    static let richContentVersion = "5"
+    static let richContentVersion = "6"
     /// The settings the stored messages were rendered with (`RichContentSettings.encoded`).
     static let richContentSettingsCursor = "rich_content_settings"
     /// Newest messages per chat re-rendered on a settings change or the upgrade (about a screen and a half).
