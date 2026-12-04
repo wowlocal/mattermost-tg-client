@@ -170,12 +170,15 @@ public struct RelayAppsLayoutState: Codable, Equatable {
         public var parser: Int?
         /// False: a widget-only app (`"page": false`); nil (older files) or true: it has a page.
         public var page: Bool?
+        /// False: the manifest hides the app's icon tile (`"show_icon": false`); nil or true: it shows it.
+        public var showIcon: Bool?
 
-        public init(version: String, widgets: [RelayWidgetSpec], parser: Int?, page: Bool? = nil) {
+        public init(version: String, widgets: [RelayWidgetSpec], parser: Int?, page: Bool? = nil, showIcon: Bool? = nil) {
             self.version = version
             self.widgets = widgets
             self.parser = parser
             self.page = page
+            self.showIcon = showIcon
         }
     }
 
@@ -186,6 +189,11 @@ public struct RelayAppsLayoutState: Codable, Equatable {
     /// Widgets added since the person last opened their app (the NEW badge on the tile).
     public var fresh: Set<String> = []
     public var manifests: [String: AppWidgets] = [:]
+    /// The person's Hide Icon / Show Icon per app (true: shown), on this device. Optional, as the next one, so a
+    /// layout file written before them still decodes.
+    public var iconChoice: [String: Bool]?
+    /// The bot's `show_icon` from the app's record (`PATCH /v1/apps/{id}`), as the last pull saw it.
+    public var botShowIcon: [String: Bool]?
 
     public init() {
     }
@@ -196,10 +204,27 @@ public struct RelayAppsLayoutState: Codable, Equatable {
         return self.manifests[app]?.page != false
     }
 
-    /// A widget-only app shows its icon only while none of its widgets is on the tab (the person removed them all):
-    /// the icon is then the way back to them (a tap shows them again; its menu has Show Widget and Delete).
+    /// Whether the app's icon tile is meant to be hidden (docs/relay-agent-browser.md, "Hidden app icons"): always for
+    /// a widget-only app; else the person's choice on this device, else the bot's `show_icon` on the app's record,
+    /// else the manifest's `"show_icon"`.
+    public func iconHidden(_ app: String) -> Bool {
+        if !self.hasPage(app) {
+            return true
+        }
+        if let choice = self.iconChoice?[app] {
+            return !choice
+        }
+        if let bot = self.botShowIcon?[app] {
+            return !bot
+        }
+        return self.manifests[app]?.showIcon == false
+    }
+
+    /// An app whose icon is hidden still shows it while none of its widgets is on the tab (the person removed them
+    /// all): the icon is then the way to the app (a widget-only app's brings its widgets back; its menu has Show
+    /// Widget and Delete).
     public func showsIcon(_ app: String) -> Bool {
-        return self.hasPage(app) || !self.items.contains { $0.appId == app && $0.widgetKey != nil }
+        return !self.iconHidden(app) || !self.items.contains { $0.appId == app && $0.widgetKey != nil }
     }
 
     /// Brings the items in step with the apps and their widgets. `apps`: the apps, newest first (the order new ones
@@ -224,6 +249,10 @@ public struct RelayAppsLayoutState: Codable, Equatable {
             }
         }
         self.manifests = self.manifests.filter { ids.contains($0.key) }
+        if let choice = self.iconChoice {
+            let kept = choice.filter { ids.contains($0.key) }
+            self.iconChoice = kept.isEmpty ? nil : kept
+        }
         self.removed = self.removed.filter { key in ids.contains(String(key.split(separator: "/").first ?? "")) }
         self.fresh = self.fresh.filter { key in self.items.contains { $0.widgetKey == key } }
         // A size the widget no longer declares falls back to its default.
@@ -258,23 +287,41 @@ public struct RelayAppsLayoutState: Codable, Equatable {
             let at = (self.items.firstIndex(of: .browser) ?? -1) + 1
             self.items.insert(contentsOf: inserted, at: at)
         }
-        self.fixWidgetOnlyIcons()
+        self.fixIcons()
         return self != before
     }
 
-    /// A widget-only app's icon: out while one of its widgets is on the tab, in (where its last widget was, or at
-    /// the top) while none is.
-    mutating func fixWidgetOnlyIcons(at preferred: [String: Int] = [:]) {
-        for (app, manifest) in self.manifests where manifest.page == false {
+    /// Puts each app's icon tile in or out as `showsIcon` says: out while it is hidden and one of the app's widgets is
+    /// on the tab; in at `preferred` (where its last widget was), else right after the app's last widget, else at
+    /// the top.
+    mutating func fixIcons(at preferred: [String: Int] = [:]) {
+        for app in self.manifests.keys.sorted() {
             let hasIcon = self.items.contains(.app(app))
             let wantsIcon = self.showsIcon(app)
             if hasIcon, !wantsIcon {
                 self.items.removeAll { $0 == .app(app) }
             } else if !hasIcon, wantsIcon {
                 let top = (self.items.firstIndex(of: .browser) ?? -1) + 1
-                let at = min(max(top, preferred[app] ?? top), self.items.count)
+                let afterWidgets = self.items.lastIndex { $0.appId == app && $0.widgetKey != nil }.map { $0 + 1 }
+                let at = min(max(top, preferred[app] ?? afterWidgets ?? top), self.items.count)
                 self.items.insert(.app(app), at: at)
             }
+        }
+    }
+
+    /// The person's Hide Icon (false) / Show Icon (true), or nil to follow the bot and the manifest again.
+    public mutating func setIconChoice(app: String, shown: Bool?) {
+        var choice = self.iconChoice ?? [:]
+        choice[app] = shown
+        self.iconChoice = choice.isEmpty ? nil : choice
+        self.fixIcons()
+    }
+
+    /// The bot's `show_icon` per app from the app list (absent: not set).
+    public mutating func setBotShowIcon(_ values: [String: Bool]) {
+        let next = values.isEmpty ? nil : values
+        if next != self.botShowIcon {
+            self.botShowIcon = next
         }
     }
 
@@ -301,8 +348,8 @@ public struct RelayAppsLayoutState: Codable, Equatable {
         self.fresh.remove("\(app)/\(widget)")
         let at = self.items.firstIndex { $0.widgetKey == "\(app)/\(widget)" }
         self.items.removeAll { $0.widgetKey == "\(app)/\(widget)" }
-        // A widget-only app's last widget: its icon takes the widget's place.
-        self.fixWidgetOnlyIcons(at: at.map { [app: $0] } ?? [:])
+        // The last widget of an app whose icon is hidden: its icon takes the widget's place.
+        self.fixIcons(at: at.map { [app: $0] } ?? [:])
     }
 
     /// Show Widget: back at the top.
@@ -312,10 +359,10 @@ public struct RelayAppsLayoutState: Codable, Equatable {
         guard let spec = self.widget(app, widget), !self.items.contains(where: { $0.widgetKey == key }) else {
             return
         }
-        // A widget-only app's widget comes back where its icon was (the icon goes); any other at the top.
-        let at = self.hasPage(app) ? nil : self.items.firstIndex(of: .app(app))
+        // The widget of an app whose icon is hidden comes back where its icon was (the icon goes); any other at the top.
+        let at = self.iconHidden(app) ? self.items.firstIndex(of: .app(app)) : nil
         self.items.insert(.widget(app: app, widget: widget, size: spec.defaultSize), at: at ?? (self.items.firstIndex(of: .browser) ?? -1) + 1)
-        self.fixWidgetOnlyIcons()
+        self.fixIcons()
     }
 
     /// A tap on a widget-only app's icon (shown because none of its widgets is on the tab): all of them come back.
@@ -330,7 +377,7 @@ public struct RelayAppsLayoutState: Codable, Equatable {
             self.items.insert(.widget(app: app, widget: spec.id, size: spec.defaultSize), at: min(at, self.items.count))
             at += 1
         }
-        self.fixWidgetOnlyIcons()
+        self.fixIcons()
     }
 
     public mutating func markSeen(app: String) {

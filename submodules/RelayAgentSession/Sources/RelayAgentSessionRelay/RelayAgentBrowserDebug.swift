@@ -349,6 +349,20 @@ extension RelayAgentBrowserCoordinator {
             // state's `nativeWidgets` has the Telegram-rendered ones (problem, first frame ms).
             case "widgets":
                 extra["tiles"] = self.appsTab()?.debugTiles() ?? []
+            // `icon app= value=hide|show|default`: the person's Hide Icon / Show Icon, as the menus do it (default: follow
+            // the bot and the manifest again); the state's manifests have `iconHidden`, `iconChoice`, `botShowIcon`.
+            case "icon":
+                switch command["value"] as? String ?? "" {
+                case "hide":
+                    manager.setIconChoice(app: appId, shown: false)
+                case "show":
+                    manager.setIconChoice(app: appId, shown: true)
+                case "default":
+                    manager.setIconChoice(app: appId, shown: nil)
+                default:
+                    error = "value: hide, show or default"
+                }
+                extra["iconHidden"] = manager.iconHidden(appId)
             // `widget-menu app= [widget=]`: the tile's long-press menu as titles (widget-only apps: no Open).
             case "widget-menu":
                 let widget = (command["widget"] as? String).flatMap { $0.isEmpty ? nil : $0 }

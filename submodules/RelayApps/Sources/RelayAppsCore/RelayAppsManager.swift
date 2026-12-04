@@ -545,12 +545,19 @@ public final class RelayAppsManager {
             if let snapshot = self.snapshot(app.id, version: head) {
                 let before = state.manifests[app.id]?.widgets ?? []
                 let widgets = snapshot.manifest.widgets
-                state.manifests[app.id] = RelayAppsLayoutState.AppWidgets(version: head, widgets: widgets, parser: RelayAppManifest.parserRevision, page: snapshot.manifest.page ? nil : false)
+                state.manifests[app.id] = RelayAppsLayoutState.AppWidgets(version: head, widgets: widgets, parser: RelayAppManifest.parserRevision, page: snapshot.manifest.page ? nil : false, showIcon: snapshot.manifest.showIcon ? nil : false)
                 for spec in before where !widgets.contains(where: { $0.id == spec.id }) {
                     self.widgets.forget(app: app.id, widget: spec.id)
                 }
             }
         }
+        var botShowIcon: [String: Bool] = [:]
+        for app in self.apps {
+            if let value = app.showIcon {
+                botShowIcon[app.id] = value
+            }
+        }
+        state.setBotShowIcon(botShowIcon)
         state.reconcile(apps: self.apps.sorted { $0.updatedAt > $1.updatedAt }.map { ($0.id, $0.updatedAt) })
         guard state != self.layout else {
             return false
@@ -637,6 +644,19 @@ public final class RelayAppsManager {
         self.notify()
     }
 
+    /// Whether the app's icon tile is meant to be hidden (widget-only, the person's Hide Icon, the bot's or the
+    /// manifest's `show_icon: false`); it still shows while none of the app's widgets is on the tab.
+    public func iconHidden(_ id: String) -> Bool {
+        return self.layout.iconHidden(id)
+    }
+
+    /// The person's Hide Icon (false) / Show Icon (true) on this device; nil follows the bot and the manifest again.
+    public func setIconChoice(app: String, shown: Bool?) {
+        self.layout.setIconChoice(app: app, shown: shown)
+        self.saveLayout()
+        self.notify()
+    }
+
     /// A tap on a widget-only app's icon (it shows only while none of the app's widgets is on the tab).
     public func showAllWidgets(app: String) {
         self.layout.showAllWidgets(app: app)
@@ -691,6 +711,10 @@ public final class RelayAppsManager {
                 "version": manifest.version,
                 "parser": manifest.parser ?? 1,
                 "page": manifest.page != false,
+                "showIcon": manifest.showIcon != false,
+                "botShowIcon": self.layout.botShowIcon?[app].map { $0 as Any } ?? NSNull(),
+                "iconChoice": self.layout.iconChoice?[app].map { $0 as Any } ?? NSNull(),
+                "iconHidden": self.layout.iconHidden(app),
                 "noOpen": manifest.widgets.filter { !$0.opensApp }.map(\.id),
                 "widgets": manifest.widgets.map { "\($0.id):\($0.sizes.map(\.rawValue).joined()):\($0.interactive ? "interactive" : "plain")" },
                 "renderers": manifest.widgets.filter { $0.tgEntry != nil }.map { spec -> [String: Any] in
