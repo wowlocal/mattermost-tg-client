@@ -1,7 +1,7 @@
 ---
 name: relay
 description: "Relay: their phone browser, Apps-tab apps, chat widgets."
-version: 0.1.0
+version: 0.2.0
 author: Relay
 platforms: [macos, linux]
 metadata:
@@ -12,7 +12,7 @@ metadata:
 
 # Relay
 
-Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.11.0) gives you three toolsets:
+Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.14.0) gives you three toolsets:
 `client_browser_*` (their in-app browser), `relay_app_*` (apps in their Apps tab, with home-screen-style widgets) and
 `relay_widget_*` (Telegram-format widgets inside chat messages). Each tool's description holds the rules. This skill
 holds the playbooks that worked in practice and the failures to expect.
@@ -65,10 +65,26 @@ see what works and what confuses you.
    additions are seen in the catalogue, not verified. Leave unrelated items (also ones the person added) alone, and
    stop before checkout unless asked. Totals with exact decimal arithmetic, labelled "subtotal".
 8. **Finish.** `client_browser_close` when the task is done, unless they want the page left open.
+9. **No index for what you see.** Icon buttons, map pins, canvas apps and some custom controls may have no `[N]`.
+   First look for it: an element whose name is empty shows a `hint` (its icon and the text beside it, e.g.
+   `hint="plus, next to “People”"`). If it is not listed, `client_browser_screenshot` with `annotate: true` (boxes
+   and numbers on what is listed), right away `client_browser_tap_at` at its centre in that image's pixels (any other
+   action first makes the screenshot stale), and read the result: it names what was tapped and its index; a field
+   reached that way has an index for `client_browser_type`. At most two tries per target. Hand over for it only if
+   `tap_at` answers `not_reachable` (a frame of another site, a closed component) or `tap_at_unsupported` (an older
+   Relay app).
+10. **Scroll areas and disabled controls.** `SCROLL AREAS:` names a panel (a dialog, a side list) that hides more
+   controls: `client_browser_scroll` with the index it gives, not the page. `disabled` on a button means the form is
+   not ready: fill what it needs first.
+11. **Brakes.** Before anything that submits, sends, buys, deletes, invites someone or changes access (App Store
+   Connect roles, sharing), be sure the person asked for exactly that, with these values; otherwise ask in the chat.
 
 ### Handing over and getting it back
 
-- Sign-in, captcha, codes, payment, a choice only they should make, or a popup you cannot pass:
+- Only for what only they should do: sign-in, captcha, codes, payment, or a choice that is theirs to make. Not
+  because a button has no index (tap it with `client_browser_tap_at`; hand over only on `not_reachable`), and close
+  cookie and promotion popups yourself first (cookies: Reject, Decline or Necessary only, or close it; never Accept
+  all; a dialog about the task itself is not a popup):
   `client_browser_hand_over` with `reason`, a `message` that says in one sentence what to do and that you carry on
   after (for example "Please sign in to GitHub; I'll continue once you're in."), and `index` of the field or button
   when there is one (it is ringed on the page). If the site shows public demo credentials, say so in the message;
@@ -135,6 +151,11 @@ without asking. `client_browser_console` shows an app's console without eval; we
 | `no element for N` | The page changed: snapshot, then use the new index. |
 | An action did nothing twice | Try another way (a different control, `press`, `scroll` with `index`, hover); at most two retries of one action. |
 | `SIDEWAYS:` line | `client_browser_scroll` left/right with the index it names. |
+| `SCROLL AREAS:` line | `client_browser_scroll` down/up with the index it names (the panel, not the page). |
+| You can see a control but it has no `[N]` | `client_browser_screenshot` (`annotate: true`), then `client_browser_tap_at` x, y in its pixels. Not a hand-over. |
+| `stale_screenshot` / `no_screenshot` | Take a new screenshot and tap with its pixels. |
+| `nothing_there` | The point is page background: aim at the control's centre; the error names the nearest indexes. |
+| `not_reachable` | Inside a frame of another site or a closed component: hand over for that step, saying exactly what to tap. |
 | `http_auth` blocker / `SIGN-IN DIALOG` | A native sign-in dialog: hand over; you cannot type into it. |
 | `page_frozen` | The page hung and the browser was closed: open it again; if your eval caused it, do not repeat it. |
 | `unknown` / `interrupted` | The outcome arrives with your next browser result (`previous_command`): read it before redoing the action. |

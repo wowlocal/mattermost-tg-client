@@ -41,6 +41,11 @@ final class LabSceneDelegate: UIResponder, UIWindowSceneDelegate {
                 LabTasksProbe.shared.start(in: window)
             }
         }
+        if ProcessInfo.processInfo.environment["RELAYLAB_PROBE"] == "driving" {
+            MainActor.assumeIsolated {
+                LabDrivingProbe.shared.start(in: window)
+            }
+        }
     }
 }
 

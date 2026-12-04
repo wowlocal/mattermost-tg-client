@@ -459,10 +459,11 @@ public final class AgentBrowserSession: AgentBrowserHost {
     /// `POST /v2/commands/{id}/ack`, again while the network fails, for at most the ack window (8 s). The time left
     /// until the deadline, or nil when the plugin refused the claim (another device has it, it expired, the bot
     /// cancelled it) or the plugin could not be reached: the command is dropped. The body says what this device runs
-    /// (`features`: `tasks` while it runs a page per task).
+    /// (`features`: `tasks` while it runs a page per task, `tap_at` always).
     private func claim(_ command: AgentBrowserCommand) async -> (remaining: TimeInterval, cancelled: Bool)? {
         var body: [String: Any] = ["device_id": self.store.deviceId, "contract_version": 2]
-        body["features"] = self.offscreenActive ? ["tasks"] : [String]()
+        // tap_at: the device taps at a screenshot's point (plugin 0.14.0 hands over on apps without it).
+        body["features"] = (self.offscreenActive ? ["tasks"] : [String]()) + ["tap_at"]
         let data = try? JSONSerialization.data(withJSONObject: body)
         let started = Date()
         var delay: UInt64 = 300_000_000
@@ -726,7 +727,13 @@ public final class AgentBrowserSession: AgentBrowserHost {
         // Held from the task's first command on (before, the hold began only when a command ended).
         self.updateKeepAwake(task)
         self.updatePresence()
-        var result = await task.executor.execute(command)
+        var result: AgentBrowserResult
+        if command.action == "tap_at", task.giveBack != nil {
+            // The person had the page since any screenshot the bot holds: a point of it may land on what they opened.
+            result = .failure("stale_screenshot", "the person had the page since your screenshot: take a new client_browser_screenshot and use its pixels")
+        } else {
+            result = await task.executor.execute(command)
+        }
         task.executing = false
         task.executingEpoch = nil
         self.updateCover(task)
@@ -1589,6 +1596,8 @@ public final class AgentBrowserSession: AgentBrowserHost {
         }
         task.takenOverSince = Date()
         task.takeOverId = "takeover-" + UUID().uuidString.lowercased()
+        // The page is the person's now: the bot's screenshot and indexes stop holding (tap_at, the review's item 2).
+        task.executor.forgetPage()
         task.refusedWhilePersonHasPage = 0
         if task.executing {
             task.takenOverDuringRun = true
@@ -1702,6 +1711,8 @@ public final class AgentBrowserSession: AgentBrowserHost {
     /// Ends the person's time with the task's page and every hand-over a bot waits on for that task (`done`,
     /// `stopped`, `browser_closed`, `declined`).
     func endPersonControl(_ task: AgentTask, state: String) {
+        // Whatever the person did meanwhile, the bot's screenshot and indexes are from before it.
+        task.executor.forgetPage()
         task.handOver = nil
         task.takenOverSince = nil
         task.takeOverId = nil

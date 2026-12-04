@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>People - fixture</title>
+<!--
+  The App Store Connect "+" (docs/relay-agent-driving.md, "Diagnosis"): Users and Access › People on a phone, with
+  every way a visible icon-only control can stay out of the agent's list. Each control carries data-case; a tap on it
+  writes "tapped <case>" into #log, so an eval can check both that it is listed and that a tap by index reaches it.
+  None of the controls has text: like ASC's blue "+", they show an icon only.
+-->
+<style>
+  body { font: 15px -apple-system, system-ui, sans-serif; margin: 0 0 60px; color: #1d1d1f; }
+  header { height: 44px; display: flex; align-items: center; padding: 0 12px; border-bottom: 1px solid #ddd; }
+  header a { color: inherit; text-decoration: none; font-weight: 600; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; min-height: 36px; border-bottom: 1px solid #f0f0f0; }
+  .row .label { flex: 1; font-size: 13px; color: #6e6e73; }
+  .plus { width: 28px; height: 28px; border-radius: 14px; background: #0071e3; display: inline-flex; align-items: center; justify-content: center; border: 0; padding: 0; color: #fff; }
+  .plus svg { width: 14px; height: 14px; fill: currentColor; }
+  h1 { font-size: 22px; margin: 0; }
+  .title { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .cover { position: absolute; inset: 0; }
+  .wrap { position: relative; display: inline-block; }
+  .modal { margin: 8px 12px; border: 1px solid #ccc; border-radius: 10px; height: 150px; overflow: auto; }
+  .modal label { display: block; padding: 10px; border-bottom: 1px solid #eee; }
+  #log { position: fixed; bottom: 0; right: 0; width: 40%; background: #ffd; padding: 6px 12px; font-size: 12px; }
+  canvas { display: block; margin: 8px 12px; border: 1px solid #ccc; }
+</style>
+</head>
+<body>
+<header><a href="#">App Store Connect</a></header>
+
+<!-- A: control - a labelled button. -->
+<div class="row"><span class="label">A labelled button</span>
+  <button class="plus" data-case="A" aria-label="Add User"><svg viewBox="0 0 14 14"><path d="M6 0h2v14H6zM0 6h14v2H0z"/></svg></button></div>
+
+<!-- B: an icon-only <button>, no name at all. -->
+<div class="row"><span class="label">B unnamed button</span>
+  <button class="plus" data-case="B"><svg viewBox="0 0 14 14"><path d="M6 0h2v14H6zM0 6h14v2H0z"/></svg></button></div>
+
+<!-- C: a div with a click listener and cursor:pointer, inside a title row that has cursor:pointer too (inherited cursor). -->
+<div class="row"><div class="title" id="titleC"><h1>People</h1>
+  <div class="plus" data-case="C" style="cursor:pointer"><svg viewBox="0 0 14 14"><path d="M6 0h2v14H6zM0 6h14v2H0z"/></svg></div></div></div>
+
+<!-- D: a div with a click listener and no cursor style at all (React onClick on a div). -->
+<div class="row"><span class="label">D listener, no cursor</span>
+  <div class="plus" data-case="D"><svg viewBox="0 0 14 14"><path d="M6 0h2v14H6zM0 6h14v2H0z"/></svg></div></div>
+
+<!-- E: a button cut off by a toolbar that clips its overflow: its centre is hidden, its left 12 px are not. -->
+<div class="row"><span class="label">E half clipped</span>
+  <span style="display:inline-block;width:12px;height:28px;overflow:hidden;white-space:nowrap"><button class="plus" data-case="E" aria-label="Add"><svg viewBox="0 0 14 14"><path d="M6 0h2v14H6zM0 6h14v2H0z"/></svg></button></span></div>
+
+<!-- F: a button with aria-hidden="true" (hidden from assistive tech, still on screen and tappable). -->
+<div class="row"><span class="label">F aria-hidden button</span>
+  <button class="plus" data-case="F" aria-hidden="true" title="Add"><svg viewBox="0 0 14 14"><path d="M6 0h2v14H6zM0 6h14v2H0z"/></svg></button></div>
+
+<!-- G: a custom element whose open shadow root holds the button; the host carries the label. -->
+<div class="row"><span class="label">G shadow button, label on host</span>
+  <icon-button data-case="G" aria-label="Invite"></icon-button></div>
+
+<!-- H: a closed shadow root: nothing inside is reachable from the DOM. -->
+<div class="row"><span class="label">H closed shadow root</span>
+  <closed-button data-case="H"></closed-button></div>
+
+<!-- I: an SVG icon whose name is only its <title>, on a div role=button. -->
+<div class="row"><span class="label">I svg title only</span>
+  <div class="plus" role="button" tabindex="0" data-case="I"><svg viewBox="0 0 14 14"><title>New Group</title><path d="M6 0h2v14H6zM0 6h14v2H0z"/></svg></div></div>
+
+<!-- J: a disabled Next button. -->
+<div class="row"><span class="label">J disabled</span><button data-case="J" disabled>Next</button></div>
+
+<!-- K: an icon on an <a> without href, cursor from a parent card that is clickable too. -->
+<div class="row" style="cursor:pointer" id="cardK"><span class="label">K card with an inner action</span>
+  <a class="plus" data-case="K"><svg viewBox="0 0 14 14"><path d="M6 0h2v14H6zM0 6h14v2H0z"/></svg></a></div>
+
+<!-- N (negative): a transparent click-outside catcher over this row (as under an open menu): the button under it
+     must not be listed, a finger cannot reach it. -->
+<div class="row" style="position:relative"><span class="label">N under a catcher</span>
+  <button data-neg="N">Hidden behind</button>
+  <div style="position:absolute;inset:0;background:transparent" id="catcher"></div></div>
+
+<!-- P: a custom checkbox: an invisible native input over a styled box. -->
+<div class="row"><label style="position:relative;display:inline-flex;align-items:center;gap:6px"><span style="width:18px;height:18px;border:2px solid #0071e3;border-radius:4px;display:inline-block"></span>
+  <input type="checkbox" data-case="P" style="opacity:0;position:absolute;left:0;top:0;width:22px;height:22px;margin:0"> I agree</label></div>
+
+<!-- Q (negative): a honeypot field, invisible: never listed. -->
+<div class="row"><span class="label">Q honeypot</span><input name="website" data-neg="Q" style="opacity:0;width:40px;height:20px"></div>
+
+<!-- R: a clickable row whose own input is hidden: the row is what a finger taps. -->
+<div class="row" role="button" tabindex="0" data-case="R"><input type="checkbox" style="display:none"> Remember me</div>
+
+<!-- L: roles in a scrolling panel: the lower ones are clipped by the panel until it scrolls. -->
+<div class="modal" id="roles">
+  <label><input type="checkbox" data-case="L1"> Admin</label>
+  <label><input type="checkbox" data-case="L2"> Finance</label>
+  <label><input type="checkbox" data-case="L3"> Sales</label>
+  <label><input type="checkbox" data-case="L4"> Developer</label>
+  <label><input type="checkbox" data-case="L5"> App Manager</label>
+  <label><input type="checkbox" data-case="L6"> Marketing</label>
+</div>
+
+<!-- M: a canvas-drawn button (only a coordinate tap reaches it). -->
+<canvas id="cv" width="200" height="44" data-case="M"></canvas>
+
+<div id="log">log:</div>
+<script>
+  function note(c) {
+    document.getElementById('log').textContent += ' tapped ' + c;
+    // The task server (tasks-server.py) records taps for the real-model campaign; elsewhere this fails quietly.
+    try { fetch('/tap?c=' + encodeURIComponent(c), { method: 'POST' }).catch(function () {}); } catch (e) {}
+  }
+  document.querySelectorAll('[data-case]').forEach(function (el) {
+    var c = el.getAttribute('data-case');
+    if (c === 'M' || c === 'G' || c === 'H' || c === 'P' || /^L/.test(c)) return;
+    el.addEventListener('click', function (e) { e.stopPropagation(); note(c); });
+  });
+  document.querySelector('[data-case=P]').addEventListener('change', function () { note('P'); });
+  document.querySelector('[data-neg=N]').addEventListener('click', function () { note('N'); });
+  document.getElementById('catcher').addEventListener('click', function () { note('catcher'); });
+  document.getElementById('titleC').addEventListener('click', function () { note('C-title'); });
+  document.getElementById('cardK').addEventListener('click', function () { note('K-card'); });
+  document.querySelectorAll('#roles input').forEach(function (el) { el.addEventListener('change', function () { note(el.getAttribute('data-case')); }); });
+  customElements.define('icon-button', class extends HTMLElement {
+    constructor() {
+      super();
+      var r = this.attachShadow({ mode: 'open' });
+      r.innerHTML = '<style>button{width:28px;height:28px;border-radius:14px;background:#0071e3;border:0;color:#fff}</style><button part="b"><svg viewBox="0 0 14 14" width="14" height="14" fill="currentColor"><path d="M6 0h2v14H6zM0 6h14v2H0z"/></svg></button>';
+      var host = this;
+      r.querySelector('button').addEventListener('click', function () { note(host.getAttribute('data-case')); });
+    }
+  });
+  customElements.define('closed-button', class extends HTMLElement {
+    constructor() {
+      super();
+      var r = this.attachShadow({ mode: 'closed' });
+      r.innerHTML = '<style>button{width:28px;height:28px;border-radius:14px;background:#0071e3;border:0;color:#fff}</style><button aria-label="Add"><svg viewBox="0 0 14 14" width="14" height="14" fill="currentColor"><path d="M6 0h2v14H6zM0 6h14v2H0z"/></svg></button>';
+      r.querySelector('button').addEventListener('click', function () { note('H'); });
+    }
+  });
+  var cv = document.getElementById('cv'), g = cv.getContext('2d');
+  g.fillStyle = '#0071e3'; g.fillRect(0, 0, 200, 44); g.fillStyle = '#fff'; g.font = '16px sans-serif'; g.fillText('Canvas: Add', 50, 28);
+  cv.addEventListener('click', function (e) { var r = cv.getBoundingClientRect(); if (e.clientX - r.left < 200) note('M'); });
+</script>
+</body>
+</html>

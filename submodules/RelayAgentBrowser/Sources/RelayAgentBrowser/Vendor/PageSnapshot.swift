@@ -55,6 +55,10 @@ public struct PageSnapshot: Sendable, Equatable {
         /// submits with, i.e. what pressing Enter in the field presses.
         /// Not shown to the model.
         public var submitLabel: String?
+        /// Relay (docs/relay-agent-driving.md, D3): a disabled control, listed so the model knows it is there.
+        public var isDisabled: Bool = false
+        /// Relay (D4): for a control without a name, its icon and the text beside it ("plus, next to “People”").
+        public var hint: String?
 
         public var id: Int { index }
 
@@ -102,9 +106,22 @@ public struct PageSnapshot: Sendable, Equatable {
             default:
                 break
             }
+            if isDisabled { attrs.append("disabled") }
+            // Relay (docs/relay-agent-driving.md): a full snapshot's element out of view (below the fold, or in a
+            // panel that has to scroll); a tap on it scrolls it into view first.
+            if !inView { attrs.append("offscreen") }
+            if let h = hint, !h.isEmpty, text.isEmpty { attrs.append("hint=\"\(Element.attributeText(h))\"") }
             let open = attrs.isEmpty ? kind : "\(kind) \(attrs.joined(separator: " "))"
             let label = text.isEmpty ? (placeholder ?? "") : text
             return "[\(index)]<\(open)>\(label)</\(kind)>"
+        }
+
+        /// Page text inside an attribute (a hint comes from the words beside the control): its quotes and angle
+        /// brackets escaped and whitespace folded, so a page cannot close the attribute and write a line of its own.
+        static func attributeText(_ text: String) -> String {
+            return text.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
+                .replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "\"", with: "&quot;")
+                .replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
         }
 
         /// Keep hrefs readable: same-site links become paths, long query
@@ -121,7 +138,7 @@ public struct PageSnapshot: Sendable, Equatable {
 
         /// Short human label for status lines ("Sign in button").
         public var humanLabel: String {
-            let base = text.isEmpty ? (placeholder ?? kind) : text
+            let base = text.isEmpty ? (placeholder ?? hint ?? kind) : text
             let noun: String
             switch kind {
             case "link":     noun = "link"
@@ -146,6 +163,16 @@ public struct PageSnapshot: Sendable, Equatable {
     public let readyState: String
     public let mutations: Int
     public let capturedAt: Date
+    /// Relay (D5): scrolling panels on screen that hide controls (`label`, `below`, `above`, and the indexes of the
+    /// listed elements inside).
+    public var scrollAreas: [ScrollArea] = []
+
+    public struct ScrollArea: Sendable, Equatable {
+        public let label: String
+        public let below: Int
+        public let above: Int
+        public let indexes: [Int]
+    }
 
     public init(url: String, title: String, elements: [Element], truncated: Bool = false,
                 scrollY: Double = 0, viewportHeight: Double = 0, totalHeight: Double = 0,
@@ -188,12 +215,13 @@ public struct PageSnapshot: Sendable, Equatable {
     /// The observation block the model reads each step. Elements whose
     /// `ref` is not in `previousRefs` are marked `*`: new since the last step,
     /// which is usually where the model should look after an action.
-    public func modelDescription(maxTextChars: Int = 1200, maxElements: Int = 60, previousRefs: Set<String>? = nil) -> String {
+    /// `alwaysShow`: refs listed even past `maxElements` (Relay: what a result names by index, such as tap_at's field).
+    public func modelDescription(maxTextChars: Int = 1200, maxElements: Int = 60, previousRefs: Set<String>? = nil, alwaysShow: Set<String> = []) -> String {
         var lines: [String] = []
         lines.append("URL: \(url)")
         lines.append("TITLE: \(title.isEmpty ? "(none)" : title)")
         lines.append("SCROLL: \(scrollDescription)")
-        let shown = elements.prefix(maxElements)
+        let shown = Array(elements.prefix(maxElements)) + elements.dropFirst(maxElements).filter { alwaysShow.contains($0.ref) }
         // Only say "loading" when the document says so. A finished page with
         // few controls in view (a product description, an article) needs a
         // scroll, and small models take a loading hint as a reason to wait.
@@ -216,6 +244,17 @@ public struct PageSnapshot: Sendable, Equatable {
                 lines.append((isNew && newCount.map { $0 < shown.count } == true ? "*" : "") + e.modelLine)
             }
         }
+        // Relay (D5): panels that scroll by themselves and hide controls; the model scrolls them with an index.
+        let areas = scrollAreas.filter { $0.below + $0.above > 0 }.prefix(3).map { a -> String in
+            let range = a.indexes.isEmpty ? "" : (a.indexes.count == 1 ? " [\(a.indexes[0])]" : " [\(a.indexes[0])]–[\(a.indexes[a.indexes.count - 1])]")
+            let down = a.below >= a.above
+            let count = down ? a.below : a.above
+            let how = a.indexes.isEmpty ? "scroll it" : "scroll {direction: \(down ? "down" : "up"), index: \(down ? a.indexes[a.indexes.count - 1] : a.indexes[0])}"
+            return "“\(a.label)”\(range) hides \(count) more control\(count == 1 ? "" : "s") \(down ? "below" : "above"): \(how)"
+        }
+        if !areas.isEmpty {
+            lines.append("SCROLL AREAS: " + areas.joined(separator: "; "))
+        }
         if !text.isEmpty, maxTextChars > 0 {
             let t = text.count > maxTextChars ? String(text.prefix(max(0, maxTextChars - 1))) + "…" : text
             lines.append("VISIBLE TEXT: \(t)")
@@ -232,7 +271,7 @@ public struct PageSnapshot: Sendable, Equatable {
             guard let index = e["index"] as? Int, let ref = e["ref"] as? String else { return nil }
             let box = e["box"] as? [String: Any] ?? [:]
             func num(_ k: String) -> CGFloat { CGFloat((box[k] as? NSNumber)?.doubleValue ?? 0) }
-            return Element(
+            var element = Element(
                 index: index, ref: ref,
                 kind: e["kind"] as? String ?? "clickable",
                 tag: e["tag"] as? String ?? "",
@@ -249,10 +288,13 @@ public struct PageSnapshot: Sendable, Equatable {
                 isFilled: e["filled"] as? Bool ?? false,
                 submitLabel: e["submitLabel"] as? String
             )
+            element.isDisabled = e["disabled"] as? Bool ?? false
+            element.hint = e["hint"] as? String
+            return element
         }
         let scroll = dict["scroll"] as? [String: Any] ?? [:]
         func dbl(_ d: [String: Any], _ k: String) -> Double { (d[k] as? NSNumber)?.doubleValue ?? 0 }
-        return PageSnapshot(
+        var snapshot = PageSnapshot(
             url: dict["url"] as? String ?? "",
             title: dict["title"] as? String ?? "",
             elements: elements,
@@ -264,5 +306,12 @@ public struct PageSnapshot: Sendable, Equatable {
             readyState: dict["readyState"] as? String ?? "",
             mutations: (dict["mutations"] as? NSNumber)?.intValue ?? 0
         )
+        let indexOfRef = Dictionary(elements.map { ($0.ref, $0.index) }, uniquingKeysWith: { first, _ in first })
+        snapshot.scrollAreas = (dict["scrollAreas"] as? [[String: Any]] ?? []).map { a in
+            ScrollArea(label: a["label"] as? String ?? "", below: (a["below"] as? NSNumber)?.intValue ?? 0,
+                       above: (a["above"] as? NSNumber)?.intValue ?? 0,
+                       indexes: (a["refs"] as? [String] ?? []).compactMap { indexOfRef[$0] }.sorted())
+        }
+        return snapshot
     }
 }

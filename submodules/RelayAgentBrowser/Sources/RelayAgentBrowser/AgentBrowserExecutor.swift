@@ -71,13 +71,18 @@ public final class AgentBrowserExecutor {
     private var previousRefs: Set<String>?
     /// The elements of the last observation sent, by index: what the agent's indexes name.
     private var shownElements: [Int: PageSnapshot.Element] = [:]
+    /// The last screenshot's mapping and the page's state then: `tap_at` points are pixels of that image.
+    private(set) var lastScreenshot: AgentPage.ScreenshotBinding?
+    /// A screenshot older than this is not tapped from (the page may have changed without anything the page script
+    /// counts: a timer, a stream of updates).
+    static var screenshotMaxAge: TimeInterval = 60.0
 
     public init(host: AgentBrowserHost) {
         self.host = host
     }
 
     public static let actions: Set<String> = [
-        "open", "navigate", "snapshot", "click", "hover", "type", "select", "set_checked", "scroll", "scroll_to",
+        "open", "navigate", "snapshot", "click", "tap_at", "hover", "type", "select", "set_checked", "scroll", "scroll_to",
         "press", "back", "forward", "reload", "extract", "screenshot", "wait", "hand_over", "close", "status", "eval",
         "console"
     ]
@@ -97,6 +102,8 @@ public final class AgentBrowserExecutor {
             return AgentBrowserResult(ok: true, outcome: "closed the browser")
         }
         if command.action == "eval" {
+            // The bot's code can change anything on the page.
+            self.lastScreenshot = nil
             return await self.executeEval(command, host: host)
         }
         if command.action == "console" {
@@ -115,6 +122,11 @@ public final class AgentBrowserExecutor {
                 return AgentBrowserResult(ok: true, outcome: "no browser is open")
             }
             return .failure("no_browser", "no browser is open on the person's device; call open (with a url) first")
+        }
+        // A screenshot's points stay valid only while nothing acts on the page (tap_at checks scroll and navigation;
+        // a tap or typing can open a menu without either).
+        if !["snapshot", "status", "screenshot", "extract", "wait", "tap_at"].contains(command.action) {
+            self.lastScreenshot = nil
         }
         let page = AgentPage(webView: webView)
         // A load behind an HTTP sign-in dialog never finishes by itself: stop waiting as soon as one shows.
@@ -138,6 +150,11 @@ public final class AgentBrowserExecutor {
         var includeObservation = true
         var fullObservation = false
         var extra: [String: Any] = [:]
+        // screenshot with annotate: the observation its marks come from.
+        var markedResult = AgentBrowserResult(ok: true, outcome: "")
+        // tap_at: what it tapped, named by ref; its outcome is written once the observation after it gives the indexes.
+        var tapped: (tap: AgentPage.PointTap, x: Double, y: Double)?
+        var keepRefs: [String] = []
 
         switch command.action {
         case "open", "navigate":
@@ -175,6 +192,34 @@ public final class AgentBrowserExecutor {
             } else {
                 outcome = "click failed: \(r.error ?? "")"
             }
+        case "tap_at":
+            // A tap at a point of the latest screenshot (docs/relay-agent-driving.md, D6): for what has no index. The page
+            // must be as the screenshot showed it (same document, scroll, zoom, nothing acted since), which the page
+            // checks in the same call as the tap.
+            guard let x = command.double("x") ?? command.int("x").map(Double.init), let y = command.double("y") ?? command.int("y").map(Double.init) else {
+                return .failure("bad_args", "tap_at needs x and y: pixels of the latest client_browser_screenshot")
+            }
+            guard let shot = self.lastScreenshot else {
+                return .failure("no_screenshot", "take client_browser_screenshot first: tap_at takes a point of that image")
+            }
+            guard Date().timeIntervalSince(shot.takenAt) <= AgentBrowserExecutor.screenshotMaxAge else {
+                self.lastScreenshot = nil
+                return .failure("stale_screenshot", "the screenshot is over a minute old: take a new client_browser_screenshot and use its pixels")
+            }
+            host.agentActivity("Tapping")
+            await page.highlightAt(x: x, y: y, shot: shot)
+            let r = await page.tapAt(x: x, y: y, shot: shot)
+            ok = r.ok
+            if r.ok {
+                await page.waitForSettle()
+            } else if let code = r.code, code != "bad_args" {
+                extra["tap_error"] = code
+            }
+            tapped = (r, x, y)
+            keepRefs = (r.ref.map { [$0] } ?? []) + r.nearRefs
+            outcome = AgentBrowserExecutor.tapOutcome(r, x: x, y: y, index: { _ in nil })
+            // The page may have moved: a later tap_at needs a new screenshot.
+            self.lastScreenshot = nil
         case "hover":
             guard let index = command.int("index") else { return .failure("bad_args", "hover needs index") }
             host.agentActivity("Pointing at \(label(index))")
@@ -289,17 +334,39 @@ public final class AgentBrowserExecutor {
             includeObservation = false
         case "screenshot":
             let annotate = command.bool("annotate") ?? false
+            // The marks are the numbers of this observation, and the result returns this same observation (D7).
+            var marked: PageSnapshot?
             if annotate {
-                // The marks are the numbers of this observation, the one the result returns.
-                _ = await page.observe(forAgent: true)
-                await page.showMarks()
+                marked = await self.observe(page, full: false, into: &markedResult)
+                includeObservation = false
             }
-            image = await page.screenshotJPEG()
-            if annotate {
-                await page.hideMarks()
+            var state = await page.viewState()
+            var shot = await page.screenshotForAgent(marks: marked?.elements)
+            if let first = state, let again = await page.viewState(), !first.matches(again) {
+                // It moved while the picture was taken (an animation, a late layout): once more.
+                state = again
+                shot = await page.screenshotForAgent(marks: marked?.elements)
+                if let last = await page.viewState(), !again.matches(last) {
+                    state = nil
+                }
             }
+            // Bound only to a picture that exists and a page that held still for it.
+            if let shot, let state {
+                self.lastScreenshot = AgentPage.ScreenshotBinding(width: shot.width, height: shot.height, origin: shot.origin,
+                                                                  scaleX: shot.scaleX, scaleY: shot.scaleY, state: state)
+            } else {
+                self.lastScreenshot = nil
+            }
+            image = shot?.jpeg
             ok = image != nil
-            outcome = ok ? "screenshot of the visible page\(annotate ? " with element numbers drawn on" : "")" : "the screenshot failed"
+            if let shot {
+                outcome = "screenshot of the visible page, \(shot.width)×\(shot.height) px\(annotate ? ", with a box and number on each element of this result" : ""). " +
+                    "To tap something that has no number, use client_browser_tap_at with x, y in this image's pixels."
+                extra["image_width"] = shot.width
+                extra["image_height"] = shot.height
+            } else {
+                outcome = "the screenshot failed"
+            }
         case "wait":
             let seconds = min(max(command.double("seconds") ?? 2.0, 0.2), 20.0)
             let started = Date()
@@ -328,13 +395,22 @@ public final class AgentBrowserExecutor {
             return self.frozenResult(host: host, detail: "the page stopped responding during \(command.action) (its JavaScript is stuck)")
         }
         await page.clearHighlight()
-        var result = AgentBrowserResult(ok: ok, outcome: outcome, error: ok ? nil : "action_failed")
+        var result = AgentBrowserResult(ok: ok, outcome: outcome, error: ok ? nil : (extra.removeValue(forKey: "tap_error") as? String ?? "action_failed"))
         result.url = webView.url?.absoluteString
         result.title = webView.title
         result.imageJPEG = image
         result.extra = extra
+        if command.action == "screenshot", markedResult.observation != nil {
+            result.observation = markedResult.observation
+            result.blockers = markedResult.blockers
+        }
         if includeObservation {
-            let after = await self.observe(page, full: fullObservation, into: &result)
+            let after = await self.observe(page, full: fullObservation, into: &result, keep: keepRefs)
+            if let tapped {
+                // The indexes of this observation, the list the agent reads next (the review's item 1).
+                let indexes = Dictionary(after.elements.map { ($0.ref, $0.index) }, uniquingKeysWith: { first, _ in first })
+                result.outcome = AgentBrowserExecutor.tapOutcome(tapped.tap, x: tapped.x, y: tapped.y, index: { indexes[$0] }) + (tapped.tap.ok ? navigatedNote() : "")
+            }
             let changes = command.action == "snapshot" || command.action == "status" || command.action == "screenshot" ? "" : AgentBrowserExecutor.receipt(before: before, after: after, action: command.action)
             if !changes.isEmpty {
                 result.outcome += " (" + changes + ")"
@@ -347,9 +423,10 @@ public final class AgentBrowserExecutor {
     /// Observes the page into `result` (`observation`, `blockers`) and remembers its elements for the next
     /// observation's new-element stars.
     @discardableResult
-    private func observe(_ page: AgentPage, full: Bool, into result: inout AgentBrowserResult) async -> PageSnapshot {
-        let after = await page.observe(full: full, forAgent: true)
-        var observation = after.modelDescription(maxTextChars: full ? 6000 : 1500, maxElements: full ? 150 : 60, previousRefs: self.previousRefs)
+    private func observe(_ page: AgentPage, full: Bool, into result: inout AgentBrowserResult, keep: [String] = []) async -> PageSnapshot {
+        let after = await page.observe(full: full, forAgent: true, keep: keep)
+        var observation = after.modelDescription(maxTextChars: full ? 6000 : 1500, maxElements: full ? 150 : 60, previousRefs: self.previousRefs,
+                                                 alwaysShow: Set(keep))
         if let sideways = await page.sidewaysNote(elementCount: after.elements.count) {
             observation += "\n" + sideways
         }
@@ -387,10 +464,39 @@ public final class AgentBrowserExecutor {
         return result
     }
 
+    /// tap_at's outcome, with the indexes the element tapped, the dropdown or the nearest controls have in the
+    /// observation the agent reads next (`index` maps a ref to it; nil when it is not listed).
+    static func tapOutcome(_ r: AgentPage.PointTap, x: Double, y: Double, index: (String) -> Int?) -> String {
+        let at = "(\(Int(x)), \(Int(y)))"
+        let own = r.ref.flatMap(index)
+        if r.ok {
+            let listed = own.map { " = [\($0)]" } ?? " (no index)"
+            let snap = r.snapped > 0 ? " (moved \(r.snapped) px onto it)" : ""
+            let field = r.field ? (own.map { "; a text field: client_browser_type with index \($0) types into it" } ?? "; a text field, not listed: take a snapshot to find its index") : ""
+            return "tapped \(r.what) at \(at)\(listed)\(snap)\(field)\(r.note.isEmpty ? "" : "; " + r.note)."
+        }
+        var text = "nothing tapped: \(r.error ?? "")"
+        if r.code == "use_select" {
+            text += own.map { " and index [\($0)]" } ?? " (take a snapshot to find its index)"
+        }
+        let near = r.nearRefs.compactMap(index)
+        if !near.isEmpty {
+            text += "; nearest listed: " + near.map { "[\($0)]" }.joined(separator: ", ")
+        }
+        return text
+    }
+
+    /// The person had the page (Take over, Give back, a hand-over's end): what the agent saw and its screenshot no
+    /// longer hold.
+    public func forgetPage() {
+        self.forgetObservation()
+    }
+
     /// The page the agent saw is gone (closed, or the person had it): no stars, no labels from it.
     private func forgetObservation() {
         self.previousRefs = nil
         self.shownElements = [:]
+        self.lastScreenshot = nil
     }
 
     /// A fresh observation of the page shown for a result that has none (the first result after the person gave
@@ -457,7 +563,7 @@ public final class AgentBrowserExecutor {
             parts.append("\(gone) element\(gone == 1 ? "" : "s") gone")
         }
         let errorWords = #"\b(required|invalid|incorrect|try again|error|must be|not match|wrong)\b"#
-        if ["click", "hover", "press", "type", "select", "set_checked"].contains(action),
+        if ["click", "tap_at", "hover", "press", "type", "select", "set_checked"].contains(action),
            after.text.lowercased().range(of: errorWords, options: .regularExpression) != nil,
            before.text.lowercased().range(of: errorWords, options: .regularExpression) == nil {
             parts.append("a validation or error message appeared")
