@@ -12,7 +12,7 @@ package main
 //	GET    /v1/apps[?user_id=]                    the caller's apps (a person), or the apps a bot made for user_id
 //	POST   /v1/apps {user_id, channel_id, slug?, name, icon?, color?}     a new app (bot)
 //	GET    /v1/apps/{id}                          the app and its versions
-//	PATCH  /v1/apps/{id} {name?, icon?, color?}   rename (the id stays)
+//	PATCH  /v1/apps/{id} {name?, icon?, color?, show_icon?}   rename (the id stays); show_icon: hide/show the icon tile
 //	DELETE /v1/apps/{id}                          delete (tombstone)
 //	POST   /v1/apps/{id}/versions {files: {path: base64}, base_version?, message?}   a new head
 //	GET    /v1/apps/{id}/versions/{ver}           one snapshot (files base64)
@@ -65,6 +65,8 @@ type appVersionInfo struct {
 	Widgets []widgetInfo `json:"widgets,omitempty"`
 	// Page: false for a widget-only app's version (relay.json "page": false); absent otherwise.
 	Page *bool `json:"page,omitempty"`
+	// ShowIcon: false when the version's relay.json hides the icon tile ("show_icon": false); absent otherwise.
+	ShowIcon *bool `json:"show_icon,omitempty"`
 }
 
 type appRecord struct {
@@ -87,6 +89,9 @@ type appRecord struct {
 	DataEtag    string           `json:"data_etag,omitempty"`
 	DataUpdated int64            `json:"data_updated_at,omitempty"`
 	Deleted     bool             `json:"deleted,omitempty"`
+	// ShowIcon: the bot's choice for the app's icon tile (false hides it, true shows it whatever the manifest says);
+	// nil follows the head's relay.json "show_icon" (docs/relay-agent-browser.md, "Hidden app icons").
+	ShowIcon *bool `json:"show_icon,omitempty"`
 }
 
 type appSnapshot struct {
@@ -323,6 +328,9 @@ func (p *Plugin) appView(r *appRecord, users map[string]*model.User) map[string]
 		"versions": r.Versions, "created_at": r.Created, "updated_at": r.Updated,
 		"data_etag": r.DataEtag, "data_updated_at": r.DataUpdated,
 	}
+	if r.ShowIcon != nil {
+		view["show_icon"] = *r.ShowIcon
+	}
 	if bot != nil {
 		view["bot_username"] = bot.Username
 		view["bot_display_name"] = displayName(bot)
@@ -508,16 +516,40 @@ func (p *Plugin) checkBotAndPerson(actor, user, channel string) *apiError {
 	return nil
 }
 
-// PATCH /v1/apps/{id}: rename or a new icon; the id (the app's storage on the device) stays.
+// PATCH /v1/apps/{id}: rename or a new icon; the id (the app's storage on the device) stays. show_icon (true, false,
+// or null to follow the manifest again) hides or shows the app's icon tile without a new version.
 func (p *Plugin) handleUpdateApp(w http.ResponseWriter, r *http.Request, rec *appRecord) {
 	var in struct {
-		Name  *string `json:"name"`
-		Icon  *string `json:"icon"`
-		Color *string `json:"color"`
+		Name     *string         `json:"name"`
+		Icon     *string         `json:"icon"`
+		Color    *string         `json:"color"`
+		ShowIcon json.RawMessage `json:"show_icon"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&in); err != nil {
 		fail(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
 		return
+	}
+	// show_icon: absent leaves it, null clears it, a boolean sets it.
+	setShowIcon, clearShowIcon := (*bool)(nil), false
+	if len(in.ShowIcon) > 0 {
+		if string(in.ShowIcon) == "null" {
+			clearShowIcon = true
+		} else {
+			var flag bool
+			if err := json.Unmarshal(in.ShowIcon, &flag); err != nil {
+				fail(w, http.StatusBadRequest, "bad_request", "show_icon must be true, false or null (null: follow relay.json again)")
+				return
+			}
+			setShowIcon = &flag
+		}
+	}
+	if setShowIcon != nil && !*setShowIcon {
+		// The widgets are how the person opens an app without an icon: the head must declare one.
+		head := rec.version("head")
+		if head == nil || len(head.Widgets) == 0 {
+			fail(w, http.StatusBadRequest, "no_widgets", "show_icon: false needs a widget on the app (its newest version declares none); add one to relay.json first")
+			return
+		}
 	}
 	if in.Name != nil && (strings.TrimSpace(*in.Name) == "" || len(*in.Name) > 60) {
 		fail(w, http.StatusBadRequest, "bad_request", "name must be 1 to 60 characters")
@@ -533,6 +565,11 @@ func (p *Plugin) handleUpdateApp(w http.ResponseWriter, r *http.Request, rec *ap
 		}
 		if in.Color != nil {
 			a.Color = trimRunes(*in.Color, 16)
+		}
+		if clearShowIcon {
+			a.ShowIcon = nil
+		} else if setShowIcon != nil {
+			a.ShowIcon = setShowIcon
 		}
 		a.Updated = now
 		return nil
@@ -587,10 +624,14 @@ func (p *Plugin) storeVersion(id, actor, base, message, from string, files map[s
 	now := p.clock().UnixMilli()
 	// A push is checked before (bad_manifest); a rollback copies a version that was.
 	widgets, _ := parseManifest(files)
-	var page *bool
+	var page, showIcon *bool
 	if !manifestHasPage(files) {
 		no := false
 		page = &no
+	}
+	if !manifestShowsIcon(files) {
+		no := false
+		showIcon = &no
 	}
 	key := strconv.FormatInt(now, 36) + shortID()
 	snap, err := json.Marshal(appSnapshot{App: id, Created: now, Message: trimRunes(message, 200), From: from, Files: files})
@@ -609,7 +650,7 @@ func (p *Plugin) storeVersion(id, actor, base, message, from string, files map[s
 		if base != "" && base != a.Head {
 			return &appError{http.StatusConflict, "head_moved", fmt.Sprintf("the app's head is %s, not %s (base_version); pull it first", a.Head, base)}
 		}
-		info = appVersionInfo{ID: "v" + strconv.Itoa(a.Seq+1), Created: now, Size: size, Files: len(files), Message: trimRunes(message, 200), From: from, By: actor, Key: key, Widgets: widgets, Page: page}
+		info = appVersionInfo{ID: "v" + strconv.Itoa(a.Seq+1), Created: now, Size: size, Files: len(files), Message: trimRunes(message, 200), From: from, By: actor, Key: key, Widgets: widgets, Page: page, ShowIcon: showIcon}
 		a.Seq++
 		a.Head = info.ID
 		a.Versions = append(a.Versions, info)
