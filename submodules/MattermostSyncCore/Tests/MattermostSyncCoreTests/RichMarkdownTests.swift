@@ -332,4 +332,22 @@ final class RichMarkdownTests: XCTestCase {
             XCTAssertFalse(RichEditSource.hasBlockStructure(markdown), markdown)
         }
     }
+    func testCellLinesAreJoinedWithSpaces() {
+        // A merged cell's lines (however the break is spelled) read as words with spaces between, and the
+        // formatting after a two-unit `\r\n` stays on its words.
+        let blocks: [RichMarkdownBlock] = [
+            .table(rows: [
+                [RichMarkdownTableCell(text: text("mugs\nteapots")), RichMarkdownTableCell(text: text("a\u{2028}b\u{2029}c"))],
+                [RichMarkdownTableCell(text: text("one\r\ntwo", [("two", .bold)])), RichMarkdownTableCell(text: text("x"))],
+            ]),
+            .heading(level: 3, text: text("Head\r\nline", [("line", .italic)])),
+        ]
+        XCTAssertEqual(RichMarkdown.markdown(from: blocks), """
+        | mugs teapots | a b c |
+        | --- | --- |
+        | one  **two** | x |
+
+        ### Head  _line_
+        """)
+    }
 }

@@ -260,7 +260,18 @@ public enum RichMarkdown {
     private static func inline(_ text: FormattedText, singleLine: Bool = false, escaping: Bool = true) -> String {
         var formatted = text
         if singleLine {
-            formatted.text = String(formatted.text.map { $0 == "\n" || $0 == "\r" ? " " : $0 })
+            // Line and paragraph breaks become spaces, one per UTF-16 unit, so entity ranges stay valid (`\r\n` is one
+            // Swift Character but two units).
+            var scalars = String.UnicodeScalarView()
+            for scalar in formatted.text.unicodeScalars {
+                switch scalar {
+                case "\n", "\r", "\u{2028}", "\u{2029}", "\u{0B}", "\u{0C}":
+                    scalars.append(" ")
+                default:
+                    scalars.append(scalar)
+                }
+            }
+            formatted.text = String(scalars)
         }
         var result = escaping ? MattermostMarkdown.markdown(fromLiteral: formatted) : MattermostMarkdown.markdown(from: formatted)
         while let last = result.last, last.isWhitespace {
