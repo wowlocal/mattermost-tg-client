@@ -515,7 +515,11 @@ func chatHistoryEntriesForView(
                     
                     if !replyThreadMessage.isForumPost || MattermostBackend.isEnabled {
                         let replyCount = view.entries.isEmpty ? 0 : 1
-                        entries.insert(.ReplyCountEntry(messages[0].index, replyThreadMessage.isChannelPost, replyCount, presentationData), at: 1)
+                        // MATTERMOST: no "No replies yet" under a post whose bot is working on the answer (the title
+                        // says "Vitalik is working", docs/relay-thread-follow.md); it comes back if the bot goes silent.
+                        if !(MattermostBackend.isEnabled && replyCount == 0 && messages[0].relayAgentTurnState == .replying) {
+                            entries.insert(.ReplyCountEntry(messages[0].index, replyThreadMessage.isChannelPost, replyCount, presentationData), at: 1)
+                        }
                     }
                 }
                 break loop

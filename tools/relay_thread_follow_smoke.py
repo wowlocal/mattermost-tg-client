@@ -190,10 +190,11 @@ def main():
             posts = http(a.base, token, "GET", f"/channels/{channel}/posts?since={since}")
             for pid in posts.get("order", []):
                 p = posts["posts"][pid]
-                if p["user_id"] == person["id"] and not p["root_id"] and p["message"] == text:
+                # The keyboard capitalizes the first letter and may split words ("flat answer").
+                if p["user_id"] == person["id"] and not p["root_id"] and "".join(p["message"].lower().split()) == "".join(text.lower().split()):
                     return pid, tapped
             time.sleep(0.2)
-        return None, tapped
+        raise SystemExit(f"the person's post did not reach the server: {text!r}")
 
     stamp = str(int(time.time()) % 100000)
     cases = [c.strip() for c in a.cases.split(",") if c.strip()]

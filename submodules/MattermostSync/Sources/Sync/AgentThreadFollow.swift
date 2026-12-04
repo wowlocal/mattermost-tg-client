@@ -128,6 +128,10 @@ extension MattermostAccountSync {
         }
         let runtime = self.agentRuntime
         let effects = runtime.turns.with { $0.botPosted(channelId: post.channelId, botUserId: post.userId, postId: post.id, rootId: post.rootId, message: post.message, at: MattermostAccountSync.nowMs()) }
+        // The answer ends the "working" in the DM's title at once (a remote typing activity otherwise lasts 8 s).
+        if AgentProgressText.kind(of: post.message) == .answer, let botPeerId = self.userPeerId(post.userId) {
+            self.account.mattermostRemoveRemoteInputActivity(chatPeerId: PeerActivitySpace(peerId: bot.peerId, category: .global), peerId: botPeerId, activity: .typingText)
+        }
         await self.applyAgentEffects(effects, channelId: post.channelId, peerId: bot.peerId)
         await self.reconcileAgentTurns()
         self.ensureAgentTicking()
