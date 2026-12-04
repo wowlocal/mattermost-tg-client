@@ -173,6 +173,13 @@ extension MattermostAccountSync {
                     return (transaction.getPeer(peerId) as? TelegramUser)?.username
                 }
                 var markdown = OutgoingText.markdown(text: item.text, entities: entities, username: username)
+                // A caption made from a composer document (a heading, a list, …): the document's markdown, not the flat caption.
+                if let caption = item.attributes.first(where: { $0 is RelayRichCaptionMessageAttribute }) as? RelayRichCaptionMessageAttribute {
+                    let captionMarkdown = OutgoingRichText.markdown(page: caption.instantPage, username: username)
+                    if !captionMarkdown.isEmpty {
+                        markdown = captionMarkdown
+                    }
+                }
                 // A rich message (headings, lists, tables, …; its text is empty) goes as the markdown of its document.
                 if let rich = item.attributes.first(where: { $0 is RichTextMessageAttribute }) as? RichTextMessageAttribute {
                     let richMarkdown = OutgoingRichText.markdown(page: rich.instantPage, username: username)

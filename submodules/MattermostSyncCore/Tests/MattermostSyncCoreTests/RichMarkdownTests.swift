@@ -174,4 +174,47 @@ final class RichMarkdownTests: XCTestCase {
         XCTAssertTrue(parsed.entities.contains(where: { $0.type == .blockQuote && parsed.substring(for: $0) == "quoted text" }), "\(markdown.debugDescription) → \(parsed)")
         XCTAssertFalse(parsed.entities.contains(where: { $0.type == .blockQuote && parsed.substring(for: $0).contains("after") }), "\(parsed)")
     }
+    // MARK: Captions made from a composer document
+
+    func testCaptionDocumentMarkdown() {
+        // What the composer's document becomes as a photo caption: a heading, a list and bold text.
+        let blocks: [RichMarkdownBlock] = [
+            .heading(level: 2, text: text("Trip photos")),
+            .list(ordered: false, items: [
+                RichMarkdownListItem(blocks: [.paragraph(text("day one"))]),
+                RichMarkdownListItem(blocks: [.paragraph(text("day two"))]),
+            ]),
+            .paragraph(text("Best one is **this**", [])),
+            .paragraph(text("Best of all", [("all", .bold)])),
+        ]
+        XCTAssertEqual(RichMarkdown.markdown(from: blocks), """
+        ## Trip photos
+
+        - day one
+        - day two
+
+        Best one is **this**
+
+        Best of **all**
+        """)
+    }
+
+    func testCaptionMatchesDocument() {
+        let document = "Trip photos\nday one\nday two\nBest of all"
+        let cases: [(String, Bool, UInt)] = [
+            ("Trip photos\nday one\nday two\nBest of all", true, #line),
+            // Layout differences between the caption field and the composer don't count.
+            ("  Trip photos\n\nday one\r\nday two  \nBest of all\n", true, #line),
+            ("Trip photos\u{2028}day one\nday two\nBest of all", true, #line),
+            // An edit in the media picker does: the caption goes as typed.
+            ("Trip photos\nday one\nday two\nBest of all!", false, #line),
+            ("Trip photos\nday one\nBest of all", false, #line),
+            ("Trip photos day one day two Best of all", false, #line),
+            ("", false, #line),
+        ]
+        for (caption, expected, line) in cases {
+            XCTAssertEqual(RichCaption.captionMatchesDocument(caption: caption, documentText: document), expected, line: line)
+        }
+        XCTAssertFalse(RichCaption.captionMatchesDocument(caption: "  \n", documentText: "\n"))
+    }
 }

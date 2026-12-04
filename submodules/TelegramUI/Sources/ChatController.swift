@@ -335,6 +335,8 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     let editMessageDisposable = MetaDisposable()
     let editMessageErrorsDisposable = MetaDisposable()
     let enqueueMediaMessageDisposable = MetaDisposable()
+    // MATTERMOST: the composer document a photo or file caption is made from (RelayRichCaption.swift).
+    var relayCaptionDocument: ChatInputContent?
     var resolvePeerByNameDisposable: MetaDisposable?
     var shareStatusDisposable: MetaDisposable?
     var clearCacheDisposable: MetaDisposable?
@@ -9052,6 +9054,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     }
         
     func transformEnqueueMessages(_ messages: [EnqueueMessage], silentPosting: Bool, scheduleTime: Int32? = nil, repeatPeriod: Int32? = nil, postpone: Bool = false) -> [EnqueueMessage] {
+        let messages = self.relayAttachingRichCaption(messages) // MATTERMOST: a caption made from a composer document
         var defaultThreadId: Int64?
         var defaultReplyMessageSubject: EngineMessageReplySubject?
         switch self.chatLocation {

@@ -472,6 +472,7 @@ extension ChatControllerImpl {
                 }
                 
                 let inputText = strongSelf.presentationInterfaceState.interfaceState.effectiveInputState.inputText
+                strongSelf.relayRememberCaptionDocument(strongSelf.presentationInterfaceState.interfaceState.effectiveInputState.content) // MATTERMOST
                 
                 let currentMediaController = Atomic<MediaPickerScreenImpl?>(value: nil)
                 let currentFilesController = Atomic<AttachmentFileControllerImpl?>(value: nil)

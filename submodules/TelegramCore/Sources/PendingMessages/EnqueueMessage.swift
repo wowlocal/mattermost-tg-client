@@ -257,6 +257,8 @@ private func filterMessageAttributesForOutgoingMessage(_ attributes: [MessageAtt
             return true
         case _ as RichTextMessageAttribute:
             return true
+        case _ as RelayRichCaptionMessageAttribute: // MATTERMOST: a caption's composer document
+            return true
         case _ as InlineBotMessageAttribute:
             return true
         case _ as OutgoingMessageInfoAttribute:
