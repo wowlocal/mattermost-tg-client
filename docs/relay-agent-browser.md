@@ -1540,6 +1540,9 @@ person's Show Icon does not apply to it); else the person's choice, else the bot
   another app's icon without a version; every widget removed brings the icon back and it opens the app; delete. DEBUG
   remote: `apps do=icon app= value=hide|show|default`; `state.manifests.<app>` has `showIcon`, `botShowIcon`,
   `iconChoice`, `iconHidden`.
+- Run (2026-12-04, iOS 27 simulator 50C89706 as carol, this branch's debug build, mmdev with plugin 0.9.3):
+  `--icon-hidden` 15/15, `--widgets` in full (cases 1–22) 87/87. Android (emulator-5554, bob,
+  `relay-app-icon-hidden`): `--icon-hidden` 25/25, `--widget-only` 24/24, `--widgets` 55/55.
 
 ## End-to-end campaign (2026-12-01)
 
