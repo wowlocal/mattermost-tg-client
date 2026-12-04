@@ -116,6 +116,8 @@ without asking. `client_browser_console` shows an app's console without eval; we
   Adding a widget to an app the person already uses is welcome: it shares the app's storage and data.
   Just a tile with nothing to open (a status light, a counter, today's number)? A **widget-only app**
   (`"page": false` in `relay.json`, no `index.html`): see `references/apps.md`.
+  Hide an app's icon (shortcut) but keep its widgets opening it: `relay_app_update(app, show_icon: false)`, no new
+  version (`references/apps.md`, "Hiding app icons"); it supersedes older notes that this needs a native control.
 - **Chat widgets** (`relay_widget_*`): the next section.
 
 ### Telegram-format chat widgets

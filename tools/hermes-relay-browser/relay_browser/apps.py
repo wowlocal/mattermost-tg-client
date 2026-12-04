@@ -45,6 +45,18 @@ WIDGET_ONLY_GUIDANCE = (
     "a page later by adding index.html and dropping \"page\": false (the icon appears). Older Relay builds ignore "
     "\"page\": false and show an icon whose page is a 'not found' text; add a one-line index.html if that matters. ")
 
+ICON_GUIDANCE = (
+    "Hiding an app's icon tile (the shortcut) while keeping its widgets and its page: the person sees only the "
+    "widgets on the Apps tab, a tap on a widget still opens the app, and its long-press menu has Open <app>. For an "
+    "existing app call relay_app_update(app, show_icon: false), no new version needed (show_icon: true shows it "
+    "again, null goes back to relay.json); for a new app put \"show_icon\": false at the top of relay.json. The app "
+    "must have at least one widget (else no_widgets / bad_manifest). To hide the shortcuts of all your apps that have "
+    "widgets: relay_app_list, then relay_app_update(app, show_icon: false) for each app whose head declares widgets. "
+    "The person can also do it per device (touch and hold the icon: Hide Icon; on a widget: Show Icon), and their choice "
+    "wins over yours; if they remove every widget of such an app, its icon comes back by itself. This is not "
+    "\"page\": false (widget-only), which also removes the page: then nothing opens. Older Relay builds ignore "
+    "show_icon and keep the icon. ")
+
 WIDGET_GUIDANCE = (
     "Widgets: an app can also show up to 4 widgets inline in the person's Apps tab, beside its icon (like iOS home-"
     "screen widgets, over Relay's own glass), live while the tab is open. Declare them in relay.json at the top of the "
@@ -69,7 +81,7 @@ WIDGET_GUIDANCE = (
     "its own controls work on the tile (a <button>, link, input or an element with data-relay-action; any other tap "
     "still opens the app), e.g. a '+1 glass' button that writes the same localStorage key as the app; keep tap "
     "targets at least 44 px. relay.widget.open(path) opens the app at a route. A widget that should not open the "
-    "app: \"opens\": false on it (the app's icon still opens the app). " + WIDGET_ONLY_GUIDANCE + "relay_app_push's phone report then has "
+    "app: \"opens\": false on it (the app's icon still opens the app). " + WIDGET_ONLY_GUIDANCE + ICON_GUIDANCE + "relay_app_push's phone report then has "
     "widgets: each one's ready (signal|auto|timeout), errors, console, overflow (content bigger than the tile) and "
     "background (opaque means the glass is hidden): fix what it reports, and use widget_sheet: true to get one image "
     "of every widget in light and dark. Telegram renderer (optional, per widget): \"tg_entry\": \"poll.tg.html\" "
@@ -228,6 +240,13 @@ def _summary(a: dict, task_id: str | None = None) -> dict:
     out["folder"] = str(_app_folder(a, task_id))
     if _widget_only(a):
         out["page"] = False
+    head = _head_info(a)
+    if a.get("show_icon") is not None:
+        out["show_icon"] = a["show_icon"]
+    elif head and head.get("show_icon") is False:
+        out["show_icon"] = False
+    if head and head.get("widgets"):
+        out["widgets"] = len(head["widgets"])
     return out
 
 
@@ -413,12 +432,30 @@ def relay_app_update(args: dict, **_kw):
     if app is None:
         return json.dumps({"ok": False, "error": "app_not_found"})
     updates = {k: args[k] for k in ("name", "icon", "color") if args.get(k)}
+    if "show_icon" in args:
+        value = args["show_icon"]
+        if isinstance(value, str):
+            value = {"true": True, "false": False, "null": None, "default": None, "": None}.get(value.strip().lower(), value)
+        if value is not None and not isinstance(value, bool):
+            return json.dumps({"ok": False, "error": "bad_args", "detail": "show_icon is true, false or null (null: follow relay.json)"})
+        updates["show_icon"] = value
     if not updates:
-        return json.dumps({"ok": False, "error": "bad_args", "detail": "give name, icon or color"})
+        return json.dumps({"ok": False, "error": "bad_args", "detail": "give name, icon, color or show_icon"})
     status, res = _api("PATCH", f"/{app['id']}", updates)
     if status != 200:
-        return json.dumps({"ok": False, "error": res.get("error", f"http_{status}"), "detail": res.get("detail", "")})
-    return json.dumps({"ok": True, "app": _summary(res, _kw.get("task_id")), "note": "the id and the app's data stay the same"}, ensure_ascii=False)
+        out = {"ok": False, "error": res.get("error", f"http_{status}"), "detail": res.get("detail", "")}
+        if out["error"] == "no_widgets":
+            out["guidance"] = "Hiding the icon needs a widget on the app: add one to relay.json and push, then hide the icon."
+        return json.dumps(out)
+    if "show_icon" in updates and res.get("show_icon") != updates["show_icon"]:
+        # A plugin before 0.9.3 ignores show_icon (and answers 200).
+        return json.dumps({"ok": False, "error": "not_supported", "detail": "the server's org.relaychat.browser plugin is older than 0.9.3: it cannot hide an app's icon"})
+    note = "the id and the app's data stay the same"
+    if "show_icon" in updates:
+        note = {False: "the app's icon tile is hidden on the person's Apps tab (its widgets still open it; the person can show it again on their device)",
+                True: "the app's icon tile shows on the person's Apps tab",
+                None: "the app's icon follows relay.json again"}[updates["show_icon"]]
+    return json.dumps({"ok": True, "app": _summary(res, _kw.get("task_id")), "note": note}, ensure_ascii=False)
 
 
 def relay_app_data_put(args: dict, **_kw):
@@ -490,8 +527,13 @@ SCHEMAS = {
         "relay_app_rollback", "Make an older version the app's newest again (a new version copying it; history is "
         "kept). Returns the phone's load report.", {"app": _APP, "version": {"type": "string"}}, ["app", "version"]),
     "relay_app_update": _schema(
-        "relay_app_update", "Rename an app or change its icon or colour. Its id and its data on the phone stay.",
-        {"app": _APP, "name": {"type": "string"}, "icon": {"type": "string"}, "color": {"type": "string"}}, ["app"]),
+        "relay_app_update", "Rename an app or change its icon or colour, or hide its icon tile on the person's Apps tab "
+        "(show_icon: false; the app keeps its page and its widgets open it; it needs at least one widget). No new "
+        "version. Its id and its data on the phone stay.",
+        {"app": _APP, "name": {"type": "string"}, "icon": {"type": "string", "description": "One emoji (the icon's picture)"},
+         "color": {"type": "string"},
+         "show_icon": {"type": "boolean", "description": "false: no icon tile (the widgets open the app); true: show it (\"default\" or null instead follows relay.json \"show_icon\" again)"}},
+        ["app"]),
     "relay_app_data_put": _schema(
         "relay_app_data_put", "Push data for an app (a dashboard's numbers): any JSON value under a key. The app "
         "reads it with relay.data(key) or fetch('/__data/<key>'); an open app gets a relay:data event.",
