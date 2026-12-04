@@ -76,7 +76,7 @@ listed now or reachable with `tap_at`.
 `tools/relay-agent-driving-eval/`: `run.sh OUT_DIR` builds, serves the fixtures on 127.0.0.1:8917, runs the harness
 in chunks of 15 entries (one process each: a process that has loaded about 50 pages stops rendering new ones) and
 scores; `probe-server.py` + `RELAYLAB_PROBE=driving` run the same corpus through the Relay Lab; `agree.py` compares the
-two. Binaries go to `$OUT` (default `/Volumes/X5/relay-driving`).
+two. Binaries go to `$OUT` (default `~/relay-builds/relay-driving`).
 
 **The browser.** A macOS `WKWebView` at 390×844 with an iPhone Safari user agent, on screen behind other windows so
 WebKit does not throttle it. It runs the app's own page script, extracted from the Swift sources
