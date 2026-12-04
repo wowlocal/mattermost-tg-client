@@ -458,18 +458,47 @@ Not ported in this change. The port follows `~/Developer/relay-android/docs/rela
 
 ## Regressions run so far
 
+All on the branch rebased onto `relay/agent-browser` 3f840958e7.
+
 - `tools/relay-lab-check.sh`: pass (imports, one directory per target, `swift build` of the three packages, the Lab).
-- `RelayAgentSessionTests` on simulator 58C08412: 25 of 25 (6 new in `DrivingSnapshotTests`).
-- Hermes plugin tests: 50 of 50 (4 new in `test_driving.py`; `test_plugin_yaml` now expects 0.14.0).
+- `RelayAgentSessionTests` on simulator 58C08412: 67 of 67, 0 failures (6 new in `DrivingSnapshotTests`). Two
+  earlier attempts died with "Failed to establish communication with the test runner" while every simctl call took
+  about 22 s; the third, once the simulators were fast again, passed.
+- Hermes plugin tests: 74 of 74 (4 new in `test_driving.py`; `test_plugin_yaml` expects 0.14.0).
 - The fixture's taps through the real `AgentPage` on the simulator (above).
+- Relay's Bazel build on the internal drive (`~/relay-builds/driving-bazel`): built, installed over Relay on
+  50C89706 with its data kept (whole `.app` copy; the binary carries the new driver).
+- Smoke modes on that Relay (50C89706, carol), `tools/relay-agent-browser-smoke.py`:
+
+  | Mode | Result |
+  |---|---|
+  | default | pass (the annotated screenshot returns the marked observation) |
+  | eval | all cases as expected |
+  | extras | 60/60 |
+  | permissions | 26/26 on the rerun (see below) |
+  | durability | 54/54 |
+  | apps | 32/32 |
+  | native helpers | 74/74 |
+  | context | 46/46 |
+  | widgets | 84/88: fails "6. close morphs back to the tab" and its minimized-browser twin (see below) |
+  | tg-widgets | 50/50 |
+  | offscreen | 57/57 |
+  | tasks (basic) | 96/96 |
+  | off: default, extras, permissions | pass, 60/60, 26/26 on the rerun |
+  | popups check | 33/33 |
+
+  - permissions failed once ("5. Stop and Forget empties the saved list") because the device's data still had a
+    second bot (tasks-two, from the tasks workstream) saved as Always Allow; Stop and Forget only forgets the bot in
+    front. After the debug remote's `forget` emptied the list, both permissions modes passed 26/26.
+  - widgets failed "6. close morphs back to the tab" in both runs. The check waits until `top` leaves
+    `RelayAppScreen` and then requires `close_done` in the morph marks at that moment; the state afterwards shows the
+    close did finish (`close_start` 1506 ms, `close_done` 1878 ms, no violations), so it reads as a race in the
+    check. The rerun (after tg-widgets had put its widgets at the top of the tab) also failed "7. Show Widget: back
+    at the top" (the layout's second slot is a tg-widgets tile) and "8. the page comes back ready" (8 s wait). This
+    branch changes no apps, widgets or morph code (`git diff 3f840958e7` touches only the agent browser driver, its
+    executor, the Lab, the Hermes plugin, the eval tools and this doc), so these belong to the widgets workstream;
+    not checked against a build of the base.
 - The server plugin (`infra/relay-browser`) is unchanged; its Go tests were not rerun.
-
-## Not yet run
-
-- Relay's Bazel build (stopped at the coordinator's request while the machine was overloaded; to be restarted on the
-  internal drive) and the smoke modes on Relay (default, extras, eval, offscreen, permissions, durability, apps,
-  native helpers, context, widgets, tg-widgets), and the popups check. `tools/relay-lab-check.sh` passes (the dual
-  build, the Lab).
 
 ## Unverified
 
