@@ -36,11 +36,11 @@ public enum MattermostMarkdown {
     }
 
     /// Converts composer output back to markdown. Handles the entity types the composer can
-    /// produce (bold, italic, strikethrough, code, pre, textUrl); other entities are dropped and
+    /// produce (bold, italic, strikethrough, code, pre, textUrl, blockQuote); other entities are dropped and
     /// their text is kept. Plain text is passed through unescaped, because Mattermost users type
     /// markdown directly.
     public static func markdown(from formatted: FormattedText) -> String {
-        return MarkdownSerializer.serialize(formatted)
+        return QuoteSerializer.serialize(formatted)
     }
 
     // MARK: Helpers
@@ -896,6 +896,93 @@ private struct BlockRenderer {
 }
 
 // MARK: - Entities → markdown
+
+/// `blockQuote` entities as `>` lines; the text around and inside them goes through `MarkdownSerializer`.
+private enum QuoteSerializer {
+    static func serialize(_ formatted: FormattedText) -> String {
+        let units = Array(formatted.text.utf16)
+        let count = units.count
+        var quotes: [Range<Int>] = []
+        for entity in formatted.entities {
+            guard case .blockQuote = entity.type else {
+                continue
+            }
+            let lower = max(0, min(count, entity.range.lowerBound))
+            let upper = max(lower, min(count, entity.range.upperBound))
+            if upper > lower {
+                quotes.append(lower ..< upper)
+            }
+        }
+        if quotes.isEmpty {
+            return MarkdownSerializer.serialize(formatted)
+        }
+        // Overlapping quotes are one quote; adjacent ones stay two.
+        quotes.sort { $0.lowerBound < $1.lowerBound }
+        var merged: [Range<Int>] = []
+        for quote in quotes {
+            if let last = merged.last, quote.lowerBound < last.upperBound {
+                merged[merged.count - 1] = last.lowerBound ..< max(last.upperBound, quote.upperBound)
+            } else {
+                merged.append(quote)
+            }
+        }
+
+        func slice(_ range: Range<Int>) -> String {
+            let text = String(decoding: units[range], as: UTF16.self)
+            let entities = formatted.entities.compactMap { entity -> TextEntity? in
+                if case .blockQuote = entity.type {
+                    return nil
+                }
+                let lower = max(entity.range.lowerBound, range.lowerBound)
+                let upper = min(entity.range.upperBound, range.upperBound)
+                return upper > lower ? TextEntity(range: (lower - range.lowerBound) ..< (upper - range.lowerBound), type: entity.type) : nil
+            }
+            return MarkdownSerializer.serialize(FormattedText(text: text, entities: entities))
+        }
+
+        var output = ""
+        var afterQuote = false
+        func appendPlain(_ text: String) {
+            guard afterQuote else {
+                output += text
+                return
+            }
+            // A line right after a quote would continue it (a lazy continuation line): a blank line ends the quote.
+            guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return
+            }
+            var rest = Substring(text)
+            while rest.first == "\n" {
+                rest = rest.dropFirst()
+            }
+            output += "\n\n" + rest
+            afterQuote = false
+        }
+        var position = 0
+        for quote in merged {
+            if position < quote.lowerBound {
+                appendPlain(slice(position ..< quote.lowerBound))
+            }
+            position = quote.upperBound
+            let content = slice(quote).trimmingCharacters(in: .newlines)
+            guard !content.trimmingCharacters(in: .whitespaces).isEmpty else {
+                appendPlain(content)
+                continue
+            }
+            if afterQuote {
+                output += "\n\n"
+            } else if !output.isEmpty && !output.hasSuffix("\n") {
+                output += "\n"
+            }
+            output += content.split(separator: "\n", omittingEmptySubsequences: false).map { $0.isEmpty ? ">" : "> " + $0 }.joined(separator: "\n")
+            afterQuote = true
+        }
+        if position < count {
+            appendPlain(slice(position ..< count))
+        }
+        return output
+    }
+}
 
 private enum MarkdownSerializer {
     enum Kind: Equatable {

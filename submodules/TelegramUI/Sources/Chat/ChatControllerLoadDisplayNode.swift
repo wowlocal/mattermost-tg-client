@@ -1793,7 +1793,7 @@ extension ChatControllerImpl {
                                     break
                                 }
                             }
-                            var inputTextMaxLength: Int32 = 4096
+                            var inputTextMaxLength: Int32 = Int32(RelayMessageLength.limit(maxMessageLength: strongSelf.context.userLimits.maxMessageLength)) // MATTERMOST: MaxPostSize
                             var webpageUrl: String?
                             for media in message.media {
                                 if media is TelegramMediaImage || media is TelegramMediaFile {
@@ -4556,7 +4556,7 @@ extension ChatControllerImpl {
                             break
                         }
                     }
-                    var inputTextMaxLength: Int32 = 4096
+                    var inputTextMaxLength: Int32 = Int32(RelayMessageLength.limit(maxMessageLength: self.context.userLimits.maxMessageLength)) // MATTERMOST: MaxPostSize
                     var webpageUrl: String?
                     for media in message.media {
                         if media is TelegramMediaImage || media is TelegramMediaFile {

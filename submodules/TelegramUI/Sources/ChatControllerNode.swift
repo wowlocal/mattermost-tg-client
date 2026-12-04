@@ -5087,6 +5087,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             let isNewMessage = effectivePresentationInterfaceState.interfaceState.editMessage == nil
             let requiresPremiumRichContent = isNewMessage
                 && !self.context.isPremium
+                && !RelayPremium.unlocks(.richFormatting) // MATTERMOST: no Premium tier; sent as markdown
                 && !composeContent.isEmpty
                 && !composeContent.isEntityExpressible(options: [])
             let peerSpecificEmojiPack = (self.controller?.contentData?.state.peerView?.cachedData as? CachedChannelData)?.emojiPack
@@ -5321,7 +5322,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     messages.append(.message(text: "", attributes: attributes, inlineStickers: inlineStickers, mediaReference: mediaReference, threadId: self.chatLocation.threadId, replyToMessageId: self.chatPresentationInterfaceState.interfaceState.replyMessageSubject?.subjectModel, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: bubbleUpEmojiOrStickersets))
                 } else {
                 do {
-                    for text in breakChatInputText(trimChatInputText(inputText)) {
+                    for text in breakChatInputText(trimChatInputText(inputText), maxLength: RelayMessageLength.limit(maxMessageLength: self.context.userLimits.maxMessageLength)) { // MATTERMOST: one post up to MaxPostSize
                         if text.length != 0 {
                             var attributes: [MessageAttribute] = []
                             let entities: [MessageTextEntity]

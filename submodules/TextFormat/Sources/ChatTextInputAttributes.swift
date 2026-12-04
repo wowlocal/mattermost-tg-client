@@ -1148,15 +1148,15 @@ public func trimChatInputText(_ text: NSAttributedString) -> NSAttributedString 
     return result
 }
 
-public func breakChatInputText(_ text: NSAttributedString) -> [NSAttributedString] {
-    if text.length <= 4096 {
+public func breakChatInputText(_ text: NSAttributedString, maxLength: Int = 4096) -> [NSAttributedString] {
+    if text.length <= maxLength {
         return [text]
     } else {
         let rawText: NSString = text.string as NSString
         var result: [NSAttributedString] = []
         var offset = 0
         while offset < text.length {
-            var range = NSRange(location: offset, length: min(text.length - offset, 4096))
+            var range = NSRange(location: offset, length: min(text.length - offset, maxLength))
             if range.upperBound < text.length {
                 inner: for i in (range.lowerBound ..< range.upperBound).reversed() {
                     let c = rawText.character(at: i)

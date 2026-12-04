@@ -740,7 +740,7 @@ final class RichTextAttachmentScreenComponent: Component {
         }
 
         var isSendRichFormattingLocked: Bool {
-            guard let component = self.component, !component.context.isPremium else {
+            guard let component = self.component, !component.context.hasRichFormatting else {
                 return false
             }
             let content = chatInputContent(fromDocument: self.currentDocument, media: self.currentMedia, emojiFiles: self.currentEmojiFiles)
@@ -1049,7 +1049,7 @@ final class RichTextAttachmentScreenComponent: Component {
             if !editorState.hasSelection {
                 items.append(.action(ContextMenuActionItem(text: environment.strings.RichText_MenuHeading, icon: { theme in
                     return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/FormatHeading"), color: theme.contextMenu.primaryColor)
-                }, additionalLeftIcon: component.context.isPremium ? nil : { _ in
+                }, additionalLeftIcon: component.context.hasRichFormatting ? nil : { _ in
                     return UIImage(bundleImageName: "Premium/ContextStar")
                 }, action: { [weak self] c, _ in
                     guard let self, let environment = self.environment else {
@@ -1173,7 +1173,7 @@ final class RichTextAttachmentScreenComponent: Component {
             
             items.append(.action(ContextMenuActionItem(text: environment.strings.RichText_MenuPullquote, icon: { theme in
                 return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/FormatPullquote"), color: theme.contextMenu.primaryColor)
-            }, additionalLeftIcon: component.context.isPremium ? nil : { _ in
+            }, additionalLeftIcon: component.context.hasRichFormatting ? nil : { _ in
                 return UIImage(bundleImageName: "Premium/ContextStar")
             }, action: { [weak self] c, _ in
                 guard let self else {
@@ -1195,7 +1195,7 @@ final class RichTextAttachmentScreenComponent: Component {
             
             items.append(.action(ContextMenuActionItem(text: environment.strings.RichText_MenuCode, icon: { theme in
                 return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/FormatCode"), color: theme.contextMenu.primaryColor)
-            }, additionalLeftIcon: component.context.isPremium ? nil : { _ in
+            }, additionalLeftIcon: component.context.hasRichFormatting ? nil : { _ in
                 return UIImage(bundleImageName: "Premium/ContextStar")
             }, action: { [weak self] c, _ in
                 guard let self else {
@@ -1217,7 +1217,7 @@ final class RichTextAttachmentScreenComponent: Component {
             
             items.append(.action(ContextMenuActionItem(text: environment.strings.RichText_MenuFormula, icon: { theme in
                 return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/FormatFormula"), color: theme.contextMenu.primaryColor)
-            }, additionalLeftIcon: component.context.isPremium ? nil : { _ in
+            }, additionalLeftIcon: component.context.hasRichFormatting ? nil : { _ in
                 return UIImage(bundleImageName: "Premium/ContextStar")
             }, action: { [weak self] c, _ in
                 guard let self else {
@@ -1906,14 +1906,14 @@ final class RichTextAttachmentScreenComponent: Component {
                         id: AnyHashable("list"), icon: "RichText/ToolList",
                         action: { [weak self] sourceView in self?.presentListMenu(from: sourceView) },
                         isSelected: editorState.listMarker != nil,
-                        showsPremiumBadge: !component.context.isPremium
+                        showsPremiumBadge: !component.context.hasRichFormatting
                     ))
                     
                     barActions.append(RichTextActionBarComponent.Action(
                         id: AnyHashable("quote"), icon: "RichText/ToolQuote",
                         action: { [weak self] sourceView in self?.presentAddMenu(from: sourceView) },
                         isSelected: editorState.listMarker != nil,
-                        showsPremiumBadge: !component.context.isPremium
+                        showsPremiumBadge: !component.context.hasRichFormatting
                     ))
                 }
             } else {
@@ -1932,7 +1932,7 @@ final class RichTextAttachmentScreenComponent: Component {
                         self?.presentListMenu(from: sourceView)
                     },
                     isSelected: false,
-                    showsPremiumBadge: !component.context.isPremium
+                    showsPremiumBadge: !component.context.hasRichFormatting
                 ))
                 barActions.append(RichTextActionBarComponent.Action(
                     id: AnyHashable("table"), icon: "RichText/ToolTable",
@@ -1985,7 +1985,7 @@ final class RichTextAttachmentScreenComponent: Component {
                         self.presentActionMenu(from: sourceView, items: items)
                     },
                     isSelected: false,
-                    showsPremiumBadge: !component.context.isPremium
+                    showsPremiumBadge: !component.context.hasRichFormatting
                 ))
                 if component.presentAttachmentMenu != nil {
                     barActions.append(RichTextActionBarComponent.Action(
@@ -2268,4 +2268,12 @@ private func preuploadPrimaryResource(_ media: Media) -> MediaResource? {
         return file.resource
     }
     return nil
+}
+
+// MATTERMOST: Relay sends rich formatting as Mattermost markdown without Premium (`RelayPremium`), so the editor shows
+// no Premium stars or badges, no "Subscribe to Premium" toast and no "Remove Formatting?" alert there.
+private extension AccountContext {
+    var hasRichFormatting: Bool {
+        return self.isPremium || RelayPremium.unlocks(.richFormatting)
+    }
 }

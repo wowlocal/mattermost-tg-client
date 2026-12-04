@@ -2236,7 +2236,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                             }
                         }
                         
-                        if !strongSelf.presentationInterfaceState.isPremium && mappedUpdatedReactions.count > strongSelf.context.userLimits.maxReactionsPerMessage {
+                        if !strongSelf.presentationInterfaceState.isPremium && MattermostFeatures.premium && mappedUpdatedReactions.count > strongSelf.context.userLimits.maxReactionsPerMessage { // MATTERMOST: no Premium upsell toast
                             let _ = (ApplicationSpecificNotice.incrementMultipleReactionsSuggestion(accountManager: strongSelf.context.sharedContext.accountManager)
                                      |> deliverOnMainQueue).startStandalone(next: { [weak self] count in
                                 guard let self else {

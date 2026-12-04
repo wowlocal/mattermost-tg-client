@@ -22,7 +22,11 @@ extension MattermostAccountSync {
 
     func messageHasMedia(_ id: MessageId) async -> Bool {
         return await self.postbox.mmTransaction { transaction in
-            return transaction.getMessage(id)?.media.contains(where: { $0 is TelegramMediaImage || $0 is TelegramMediaFile }) ?? false
+            guard let message = transaction.getMessage(id) else {
+                return false
+            }
+            // A rich message's photos and files are in its document (`OutgoingRichText.pageMedia`).
+            return message.media.contains(where: { $0 is TelegramMediaImage || $0 is TelegramMediaFile }) || !OutgoingRichText.pageMedia(of: message).isEmpty
         }
     }
 
@@ -165,9 +169,15 @@ extension MattermostAccountSync {
             // A group's captions (usually one) become the post's text.
             let texts = groupMessages.compactMap { item -> String? in
                 let entities = (item.attributes.first(where: { $0 is TextEntitiesMessageAttribute }) as? TextEntitiesMessageAttribute)?.entities ?? []
-                let markdown = OutgoingText.markdown(text: item.text, entities: entities, username: { peerId in
+                let username: (PeerId) -> String? = { peerId in
                     return (transaction.getPeer(peerId) as? TelegramUser)?.username
-                })
+                }
+                var markdown = OutgoingText.markdown(text: item.text, entities: entities, username: username)
+                // A rich message (headings, lists, tables, …; its text is empty) goes as the markdown of its document.
+                if let rich = item.attributes.first(where: { $0 is RichTextMessageAttribute }) as? RichTextMessageAttribute {
+                    let richMarkdown = OutgoingRichText.markdown(page: rich.instantPage, username: username)
+                    markdown = [markdown, richMarkdown].filter { !$0.isEmpty }.joined(separator: "\n\n")
+                }
                 return markdown.isEmpty ? nil : markdown
             }
             var markdown = texts.joined(separator: "\n\n")

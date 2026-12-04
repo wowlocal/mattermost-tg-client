@@ -1,0 +1,177 @@
+import Foundation
+import XCTest
+@testable import MattermostSyncCore
+
+/// Rich messages (Telegram's composer documents) → Mattermost markdown (`RichMarkdown`), and block quotes on the
+/// plain-text path (`MattermostMarkdown.markdown(from:)`).
+final class RichMarkdownTests: XCTestCase {
+    private func text(_ string: String, _ entities: [(String, TextEntityType)] = []) -> FormattedText {
+        let ns = string as NSString
+        return FormattedText(text: string, entities: entities.map { substring, type in
+            let range = ns.range(of: substring)
+            return TextEntity(range: range.location ..< (range.location + range.length), type: type)
+        })
+    }
+
+    func testParagraphsAndHeadings() {
+        let blocks: [RichMarkdownBlock] = [
+            .heading(level: 1, text: text("Release notes")),
+            .paragraph(text("Ship **it** today", [])),
+            .paragraph(text("")),
+            .heading(level: 2, text: text("Bold heading", [("Bold", .bold)])),
+            .paragraph(text("A link and code", [("link", .textUrl(url: "https://example.com")), ("code", .code)])),
+            .heading(level: 9, text: text("deep\nheading")),
+        ]
+        XCTAssertEqual(RichMarkdown.markdown(from: blocks), """
+        # Release notes
+
+        Ship **it** today
+
+        ## **Bold** heading
+
+        A [link](https://example.com) and `code`
+
+        ###### deep heading
+        """)
+    }
+
+    func testInlineFormatting() {
+        let blocks: [RichMarkdownBlock] = [
+            .paragraph(text("bold italic struck", [("bold", .bold), ("italic", .italic), ("struck", .strikethrough)])),
+        ]
+        XCTAssertEqual(RichMarkdown.markdown(from: blocks), "**bold** _italic_ ~~struck~~")
+    }
+
+    func testCodeBlockAndFormula() {
+        let blocks: [RichMarkdownBlock] = [
+            .code(text: "let x = 1\nprint(x)\n", language: "swift"),
+            .code(text: "has ``` fence", language: nil),
+            .code(text: "  \n", language: "swift"),
+            .formula(latex: "E = mc^2"),
+        ]
+        XCTAssertEqual(RichMarkdown.markdown(from: blocks), """
+        ```swift
+        let x = 1
+        print(x)
+        ```
+
+        ````
+        has ``` fence
+        ````
+
+        ```latex
+        E = mc^2
+        ```
+        """)
+    }
+
+    func testLists() {
+        let nested = RichMarkdownBlock.list(ordered: true, items: [
+            RichMarkdownListItem(blocks: [.paragraph(text("first sub"))]),
+            RichMarkdownListItem(blocks: [.paragraph(text("second sub"))]),
+        ])
+        let blocks: [RichMarkdownBlock] = [
+            .list(ordered: false, items: [
+                RichMarkdownListItem(blocks: [.paragraph(text("apples", [("apples", .bold)]))]),
+                RichMarkdownListItem(blocks: [.paragraph(text("pears")), nested]),
+                RichMarkdownListItem(blocks: [.paragraph(text("two\nlines"))]),
+            ]),
+            .list(ordered: true, items: [
+                RichMarkdownListItem(blocks: [.paragraph(text("one"))]),
+                RichMarkdownListItem(blocks: [.paragraph(text("two"))]),
+            ]),
+            .list(ordered: false, items: [
+                RichMarkdownListItem(blocks: [.paragraph(text("done"))], checked: true),
+                RichMarkdownListItem(blocks: [.paragraph(text("todo"))], checked: false),
+                RichMarkdownListItem(blocks: [], checked: false),
+            ]),
+        ]
+        XCTAssertEqual(RichMarkdown.markdown(from: blocks), """
+        - **apples**
+        - pears
+          1. first sub
+          2. second sub
+        - two
+          lines
+
+        1. one
+        2. two
+
+        - [x] done
+        - [ ] todo
+        - [ ]
+        """)
+    }
+
+    func testTables() {
+        let blocks: [RichMarkdownBlock] = [
+            .table(rows: [
+                [RichMarkdownTableCell(text: text("Name")), RichMarkdownTableCell(text: text("Qty"), alignment: .right), RichMarkdownTableCell(text: text("Note"), alignment: .center)],
+                [RichMarkdownTableCell(text: text("a|b", [("a|b", .code)])), RichMarkdownTableCell(text: text("2")), RichMarkdownTableCell(text: text("multi\nline", [("multi", .bold)]))],
+                [RichMarkdownTableCell(text: text("spans two"), colspan: 2)],
+            ]),
+        ]
+        XCTAssertEqual(RichMarkdown.markdown(from: blocks), """
+        | Name | Qty | Note |
+        | --- | ---: | :---: |
+        | `a\\|b` | 2 | **multi** line |
+        | spans two |  |  |
+        """)
+    }
+
+    func testQuotesAndDivider() {
+        let blocks: [RichMarkdownBlock] = [
+            .quote(blocks: [
+                .paragraph(text("quoted **text**", [])),
+                .quote(blocks: [.paragraph(text("nested"))], attribution: text("")),
+                .list(ordered: false, items: [RichMarkdownListItem(blocks: [.paragraph(text("item"))])]),
+            ], attribution: text("Ada", [("Ada", .bold)])),
+            .divider,
+            .quote(blocks: [.paragraph(text(""))], attribution: text("")),
+            .paragraph(text("after")),
+        ]
+        XCTAssertEqual(RichMarkdown.markdown(from: blocks), """
+        > quoted **text**
+        >
+        > > nested
+        >
+        > - item
+        >
+        > — **Ada**
+
+        ---
+
+        after
+        """)
+    }
+
+    func testEmptyDocumentIsEmpty() {
+        XCTAssertEqual(RichMarkdown.markdown(from: []), "")
+        XCTAssertEqual(RichMarkdown.markdown(from: [.paragraph(text("  ")), .table(rows: [])]), "")
+    }
+
+    // MARK: Plain-text path: block quotes
+
+    func testBlockQuoteEntities() {
+        let cases: [(FormattedText, String, UInt)] = [
+            (text("quoted words", [("quoted words", .blockQuote)]), "> quoted words", #line),
+            (text("intro\nquoted\nlines\nafter", [("quoted\nlines", .blockQuote), ("quoted", .bold)]), "intro\n> **quoted**\n> lines\n\nafter", #line),
+            (text("intro\nquoted\n", [("quoted\n", .blockQuote)]), "intro\n> quoted", #line),
+            (text("first\nsecond", [("first", .blockQuote), ("second", .blockQuote)]), "> first\n\n> second", #line),
+            (text("intro quoted", [("quoted", .blockQuote)]), "intro \n> quoted", #line),
+            (text("q\nlet x = 1", [("q\nlet x = 1", .blockQuote), ("let x = 1", .pre(language: "swift"))]), "> q\n> ```swift\n> let x = 1\n> ```", #line),
+        ]
+        for (formatted, markdown, line) in cases {
+            XCTAssertEqual(MattermostMarkdown.markdown(from: formatted), markdown, line: line)
+        }
+    }
+
+    func testBlockQuoteRoundTripsThroughParser() {
+        let formatted = text("intro\nquoted text\nafter", [("quoted text", .blockQuote), ("text", .italic)])
+        let markdown = MattermostMarkdown.markdown(from: formatted)
+        let parsed = MattermostMarkdown.parse(markdown)
+        XCTAssertTrue(parsed.text.contains("quoted text"))
+        XCTAssertTrue(parsed.entities.contains(where: { $0.type == .blockQuote && parsed.substring(for: $0) == "quoted text" }), "\(markdown.debugDescription) → \(parsed)")
+        XCTAssertFalse(parsed.entities.contains(where: { $0.type == .blockQuote && parsed.substring(for: $0).contains("after") }), "\(parsed)")
+    }
+}

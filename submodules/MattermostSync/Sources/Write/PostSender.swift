@@ -204,7 +204,9 @@ final class PostSender: MattermostMessageSender {
         let voiceRecording = PostSender.voiceRecording(of: message)
         let videoMessageRecording = voiceRecording == nil ? PostSender.videoMessageRecording(of: message) : nil
         let date = Date(timeIntervalSince1970: Double(message.timestamp))
-        for (index, media) in message.media.enumerated() {
+        // A rich message's photos and files (in its document) follow the message's own media; their indices are past
+        // `message.media`, which the code that reads `mediaIndex` back (moving uploaded data, video props) checks.
+        for (index, media) in (message.media + OutgoingRichText.pageMedia(of: message)).enumerated() {
             guard var source = UploadSource(media: media, messageId: messageId, index: index) else {
                 continue
             }
