@@ -49,9 +49,12 @@ ICON_GUIDANCE = (
     "Hiding an app's icon tile (the shortcut) while keeping its widgets and its page: the person sees only the "
     "widgets on the Apps tab, a tap on a widget still opens the app, and its long-press menu has Open <app>. For an "
     "existing app call relay_app_update(app, show_icon: false), no new version needed (show_icon: true shows it "
-    "again, null goes back to relay.json); for a new app put \"show_icon\": false at the top of relay.json. The app "
-    "must have at least one widget (else no_widgets / bad_manifest). To hide the shortcuts of all your apps that have "
-    "widgets: relay_app_list, then relay_app_update(app, show_icon: false) for each app whose head declares widgets. "
+    "again, null or \"default\" goes back to relay.json); for a new app put \"show_icon\": false at the top of "
+    "relay.json. The app needs at least one widget that opens it, i.e. one without \"opens\": false (else no_widgets / "
+    "bad_manifest); a later version without one turns the setting off again (the push warns). To hide the shortcuts "
+    "of all your apps that have widgets: relay_app_list, then relay_app_update(app, show_icon: false) for each app "
+    "whose summary says can_hide_icon: true (skip the others: widget-only apps have no icon anyway, and an app whose "
+    "widgets do not open it needs its icon). "
     "The person can also do it per device (touch and hold the icon: Hide Icon; on a widget: Show Icon), and their choice "
     "wins over yours; if they remove every widget of such an app, its icon comes back by itself. This is not "
     "\"page\": false (widget-only), which also removes the page: then nothing opens. Older Relay builds ignore "
@@ -245,8 +248,12 @@ def _summary(a: dict, task_id: str | None = None) -> dict:
         out["show_icon"] = a["show_icon"]
     elif head and head.get("show_icon") is False:
         out["show_icon"] = False
-    if head and head.get("widgets"):
-        out["widgets"] = len(head["widgets"])
+    widgets = (head or {}).get("widgets") or []
+    if widgets:
+        # The same shape as relay_app_list(app)'s widgets (a list), short.
+        out["widgets"] = [{k: w.get(k) for k in ("id", "name", "opens") if w.get(k) not in (None, "")} for w in widgets]
+    # Its icon can be hidden: it has a page and a widget that opens it.
+    out["can_hide_icon"] = not _widget_only(a) and any(w.get("opens") is not False for w in widgets)
     return out
 
 
@@ -432,12 +439,14 @@ def relay_app_update(args: dict, **_kw):
     if app is None:
         return json.dumps({"ok": False, "error": "app_not_found"})
     updates = {k: args[k] for k in ("name", "icon", "color") if args.get(k)}
-    if "show_icon" in args:
+    # show_icon: true / false set it; only an explicit null or "default" resets it (follows relay.json again); an
+    # absent key or an empty string leaves it as it is.
+    if "show_icon" in args and args["show_icon"] != "":
         value = args["show_icon"]
         if isinstance(value, str):
-            value = {"true": True, "false": False, "null": None, "default": None, "": None}.get(value.strip().lower(), value)
+            value = {"true": True, "false": False, "null": None, "default": None}.get(value.strip().lower(), value)
         if value is not None and not isinstance(value, bool):
-            return json.dumps({"ok": False, "error": "bad_args", "detail": "show_icon is true, false or null (null: follow relay.json)"})
+            return json.dumps({"ok": False, "error": "bad_args", "detail": "show_icon is true, false, or null / \"default\" (follow relay.json again)"})
         updates["show_icon"] = value
     if not updates:
         return json.dumps({"ok": False, "error": "bad_args", "detail": "give name, icon, color or show_icon"})
@@ -448,8 +457,15 @@ def relay_app_update(args: dict, **_kw):
             out["guidance"] = "Hiding the icon needs a widget on the app: add one to relay.json and push, then hide the icon."
         return json.dumps(out)
     if "show_icon" in updates and res.get("show_icon") != updates["show_icon"]:
-        # A plugin before 0.9.3 ignores show_icon (and answers 200).
-        return json.dumps({"ok": False, "error": "not_supported", "detail": "the server's org.relaychat.browser plugin is older than 0.9.3: it cannot hide an app's icon"})
+        # A plugin before 0.9.3 ignores show_icon (and answers 200): say what did change.
+        applied = [k for k in ("name", "icon", "color") if k in updates]
+        out = {"ok": False, "error": "not_supported", "not_applied": ["show_icon"],
+               "detail": "the server's org.relaychat.browser plugin is older than 0.9.3: it cannot hide an app's icon"}
+        if applied:
+            out["applied"] = applied
+            out["detail"] += "; " + ", ".join(applied) + " changed"
+            out["app"] = _summary(res, _kw.get("task_id"))
+        return json.dumps(out, ensure_ascii=False)
     note = "the id and the app's data stay the same"
     if "show_icon" in updates:
         note = {False: "the app's icon tile is hidden on the person's Apps tab (its widgets still open it; the person can show it again on their device)",
@@ -532,7 +548,7 @@ SCHEMAS = {
         "version. Its id and its data on the phone stay.",
         {"app": _APP, "name": {"type": "string"}, "icon": {"type": "string", "description": "One emoji (the icon's picture)"},
          "color": {"type": "string"},
-         "show_icon": {"type": "boolean", "description": "false: no icon tile (the widgets open the app); true: show it (\"default\" or null instead follows relay.json \"show_icon\" again)"}},
+         "show_icon": {"type": ["boolean", "null"], "description": "false: no icon tile (the widgets open the app); true: show it; null: follow relay.json \"show_icon\" again. Leave it out to keep it as it is."}},
         ["app"]),
     "relay_app_data_put": _schema(
         "relay_app_data_put", "Push data for an app (a dashboard's numbers): any JSON value under a key. The app "

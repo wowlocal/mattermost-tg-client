@@ -117,6 +117,25 @@ final class IconHiddenLayoutTests: XCTestCase {
         XCTAssertEqual(self.names(state), ["browser", "widget:notes/count:s", "widget:plain/w:s", "app:plain"])
     }
 
+    func testANewVersionWithoutWidgetsBringsTheHiddenIconBack() {
+        // Hidden three ways at once (the person, the bot, the manifest); the next head declares no widget.
+        var state = self.state(manifestShowsIcon: false)
+        state.setBotShowIcon(["notes": false])
+        state.setIconChoice(app: "notes", shown: false)
+        XCTAssertFalse(state.items.contains(.app("notes")))
+        state.manifests["notes"] = .init(version: "v2", widgets: [], parser: RelayAppManifest.parserRevision, showIcon: false)
+        state.reconcile(apps: [(id: "notes", updatedAt: 3), (id: "plain", updatedAt: 1)])
+        // Its widgets are gone and its icon is back: the app stays reachable.
+        XCTAssertFalse(state.items.contains { $0.appId == "notes" && $0.widgetKey != nil })
+        XCTAssertTrue(state.items.contains(.app("notes")))
+        XCTAssertTrue(state.iconHidden("notes"))
+        // A later version with a widget again: the widget comes in and the icon goes, as the choices still say.
+        state.manifests["notes"] = .init(version: "v3", widgets: [self.spec("today")], parser: RelayAppManifest.parserRevision, showIcon: false)
+        state.reconcile(apps: [(id: "notes", updatedAt: 4), (id: "plain", updatedAt: 1)])
+        XCTAssertTrue(state.items.contains(.widget(app: "notes", widget: "today", size: .s)))
+        XCTAssertFalse(state.items.contains(.app("notes")))
+    }
+
     func testAWidgetOnlyAppIgnoresThePersonsShowIcon() {
         var state = RelayAppsLayoutState()
         state.manifests["pulse"] = .init(version: "v1", widgets: [self.spec("s")], parser: RelayAppManifest.parserRevision, page: false)

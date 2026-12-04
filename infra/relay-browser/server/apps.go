@@ -67,6 +67,8 @@ type appVersionInfo struct {
 	Page *bool `json:"page,omitempty"`
 	// ShowIcon: false when the version's relay.json hides the icon tile ("show_icon": false); absent otherwise.
 	ShowIcon *bool `json:"show_icon,omitempty"`
+	// iconReset: storing this version cleared the record's show_icon false (no widget of it opens the app).
+	iconReset bool
 }
 
 type appRecord struct {
@@ -543,14 +545,6 @@ func (p *Plugin) handleUpdateApp(w http.ResponseWriter, r *http.Request, rec *ap
 			setShowIcon = &flag
 		}
 	}
-	if setShowIcon != nil && !*setShowIcon {
-		// The widgets are how the person opens an app without an icon: the head must declare one.
-		head := rec.version("head")
-		if head == nil || len(head.Widgets) == 0 {
-			fail(w, http.StatusBadRequest, "no_widgets", "show_icon: false needs a widget on the app (its newest version declares none); add one to relay.json first")
-			return
-		}
-	}
 	if in.Name != nil && (strings.TrimSpace(*in.Name) == "" || len(*in.Name) > 60) {
 		fail(w, http.StatusBadRequest, "bad_request", "name must be 1 to 60 characters")
 		return
@@ -569,6 +563,14 @@ func (p *Plugin) handleUpdateApp(w http.ResponseWriter, r *http.Request, rec *ap
 		if clearShowIcon {
 			a.ShowIcon = nil
 		} else if setShowIcon != nil {
+			if !*setShowIcon {
+				// The widgets are how the person opens an app without an icon: the head (as this write sees it, so a
+				// concurrent push cannot slip past) must have one that opens the app.
+				head := a.version("head")
+				if head == nil || !opensTheApp(head.Widgets, head.Page == nil) {
+					return &appError{http.StatusBadRequest, "no_widgets", "show_icon: false needs a widget that opens the app (the newest version has none: no widget, or every one says \"opens\": false); add one to relay.json first"}
+				}
+			}
 			a.ShowIcon = setShowIcon
 		}
 		a.Updated = now
@@ -651,6 +653,12 @@ func (p *Plugin) storeVersion(id, actor, base, message, from string, files map[s
 			return &appError{http.StatusConflict, "head_moved", fmt.Sprintf("the app's head is %s, not %s (base_version); pull it first", a.Head, base)}
 		}
 		info = appVersionInfo{ID: "v" + strconv.Itoa(a.Seq+1), Created: now, Size: size, Files: len(files), Message: trimRunes(message, 200), From: from, By: actor, Key: key, Widgets: widgets, Page: page, ShowIcon: showIcon}
+		// The bot hid the icon on the record, and this version has no widget that opens the app: without the icon the
+		// app would be out of reach, so the record follows relay.json again (the push says so).
+		if a.ShowIcon != nil && !*a.ShowIcon && !opensTheApp(widgets, page == nil) {
+			a.ShowIcon = nil
+			info.iconReset = true
+		}
 		a.Seq++
 		a.Head = info.ID
 		a.Versions = append(a.Versions, info)
@@ -724,7 +732,11 @@ func (p *Plugin) handlePushVersion(w http.ResponseWriter, r *http.Request, actor
 	}
 	p.appChanged(next, "version")
 	out := map[string]any{"app": p.appView(next, map[string]*model.User{}), "version": info}
-	if warnings := widgetWarnings(files, widgets); len(warnings) > 0 {
+	warnings := widgetWarnings(files, widgets)
+	if info.iconReset {
+		warnings = append(warnings, iconResetWarning)
+	}
+	if len(warnings) > 0 {
 		out["warnings"] = warnings
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -808,8 +820,15 @@ func (p *Plugin) handleRollback(w http.ResponseWriter, r *http.Request, actor st
 		return
 	}
 	p.appChanged(next, "version")
-	writeJSON(w, http.StatusOK, map[string]any{"app": p.appView(next, map[string]*model.User{}), "version": created})
+	out := map[string]any{"app": p.appView(next, map[string]*model.User{}), "version": created}
+	if created.iconReset {
+		out["warnings"] = []string{iconResetWarning}
+	}
+	writeJSON(w, http.StatusOK, out)
 }
+
+// iconResetWarning: a new version left the app without a widget that opens it while its record hid the icon.
+const iconResetWarning = "show_icon: false on the app was cleared: this version has no widget that opens the app, so its icon shows again (hide it again after adding one)"
 
 func (p *Plugin) readData(id string) (*appData, []byte, error) {
 	raw, err := p.kvGet(appDataKey(id))

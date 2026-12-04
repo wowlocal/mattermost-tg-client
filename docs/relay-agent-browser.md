@@ -1507,10 +1507,13 @@ and drop only its icon tile.
 2. **The bot, on the app's record, without a new version**: `PATCH /v1/apps/{id} {"show_icon": false|true|null}`
    (`relay_app_update(app, show_icon: …)`). The plugin keeps it on the record (`show_icon`, absent when null), sends
    `app_changed kind=meta`, and the app list carries it (`RelayAppSummary.showIcon`); the device applies it at its
-   next pull (the meta event pulls at once). `false` needs a widget in the head (`400 no_widgets`), as the widgets are
-   then the way in.
-3. **The manifest**: `"show_icon": false` at the top of `relay.json` (a JSON boolean; `bad_manifest` otherwise, and
-   with no widget). The version's info carries `show_icon: false`. Parser revision 4.
+   next pull (the meta event pulls at once). `false` needs a widget in the head that opens the app (one without
+   `"opens": false`; else `400 no_widgets`, checked inside the record's compare-and-set, so a concurrent push cannot
+   slip past it), as the widgets are then the way in. A later version (a push or a rollback) with no such widget
+   clears the record's `false` and the answer warns ("show_icon: false on the app was cleared: …").
+3. **The manifest**: `"show_icon": false` at the top of `relay.json` (a JSON boolean; `bad_manifest` otherwise, with
+   no widget, or when every widget says `"opens": false`; with `"page": false` it is accepted and changes nothing).
+   The version's info carries `show_icon: false`. Parser revision 4.
 
 `RelayAppsLayoutState.iconHidden(app)`: always for a widget-only app (`page: false`, whose rules do not change: the
 person's Show Icon does not apply to it); else the person's choice, else the bot's, else the manifest's.
@@ -1533,8 +1536,12 @@ person's Show Icon does not apply to it); else the person's choice, else the bot
   (absent / true / false / bad / no widgets), the summary's `show_icon`, the precedence (person > bot > manifest),
   Show Icon's place, Hide / Show / default, removing every widget, widget-only unaffected, a deleted app's choice, a
   layout file from before.
-- Go: `TestShowIconInTheManifest`, `TestShowIconOnTheRecord` (`widgets_test.go`). Hermes:
-  `tests/test_apps_icon_hidden.py`. The Lab: `RelayLab/MockApps/shortcut-free`.
+- Go: `TestShowIconInTheManifest`, `TestShowIconOnTheRecord`, `TestShowIconNeedsAWidgetThatOpens`,
+  `TestAPushWithoutOpeningWidgetsClearsTheRecordsHiddenIcon`, `TestShowIconWhoMaySetIt` (the person may, anyone else
+  404), `TestAnOldRecordHasNoShowIcon` (`widgets_test.go`). Hermes: `tests/test_apps_icon_hidden.py` (the schema is
+  boolean or null; only an explicit null or `"default"` resets, an absent key or `""` never does; `can_hide_icon` in
+  the summary skips widget-only apps and apps whose widgets do not open them; an old plugin's partial update says what
+  applied). The Lab: `RelayLab/MockApps/shortcut-free`.
 - Smoke: `--widgets` cases 18–22 (alone: `--icon-hidden`): the manifest hides the icon and the widget opens the app
   (real tap); the real menus (Show Icon, Open <app>, then Hide Icon on the icon); the bot's PATCH hides and shows
   another app's icon without a version; every widget removed brings the icon back and it opens the app; delete. DEBUG

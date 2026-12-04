@@ -35,6 +35,8 @@ class FakePlugin:
             return 200, {"apps": [self.app]}
         if method == "PATCH" and path == "/notes":
             self.patches.append(body)
+            if "name" in body:
+                self.app["name"] = body["name"]
             if "show_icon" in body and not self.legacy:
                 if body["show_icon"] is False and not self.app["versions"][-1]["widgets"]:
                     return 400, {"error": "no_widgets", "detail": "show_icon: false needs a widget on the app"}
@@ -96,18 +98,64 @@ class ShowIconTests(unittest.TestCase):
         plugin.app["show_icon"] = False
         listed = json.loads(apps.relay_app_list({}))["apps"][0]
         self.assertIs(listed["show_icon"], False)
-        self.assertEqual(listed["widgets"], 1)
+        # widgets is a list in the summary, as in relay_app_list(app).
+        self.assertEqual(listed["widgets"], [{"id": "today"}])
+        self.assertIs(listed["can_hide_icon"], True)
+        detail = json.loads(apps.relay_app_list({"app": "notes"}))["app"]
+        self.assertIsInstance(detail["widgets"], list)
         # The manifest's show_icon: false shows when the record has none.
         del plugin.app["show_icon"]
         plugin.app["versions"][-1]["show_icon"] = False
         self.assertIs(json.loads(apps.relay_app_list({}))["apps"][0]["show_icon"], False)
 
 
+    def test_can_hide_icon_skips_widget_only_apps_and_widgets_that_do_not_open(self):
+        plugin = self.use(FakePlugin())
+        plugin.app["versions"][-1]["widgets"] = [{"id": "a", "opens": False}]
+        self.assertIs(json.loads(apps.relay_app_list({}))["apps"][0]["can_hide_icon"], False)
+        plugin.app["versions"][-1] = {"id": "v2", "page": False, "widgets": [{"id": "a", "opens": False}]}
+        self.assertIs(json.loads(apps.relay_app_list({}))["apps"][0]["can_hide_icon"], False)
+        plugin.app["versions"][-1] = {"id": "v2", "widgets": []}
+        self.assertIs(json.loads(apps.relay_app_list({}))["apps"][0]["can_hide_icon"], False)
+
+    def test_only_an_explicit_null_or_default_resets(self):
+        plugin = self.use(FakePlugin())
+        plugin.app["show_icon"] = False
+        # An absent key and an empty string leave it.
+        out = json.loads(apps.relay_app_update({"app": "notes", "name": "Notes 2"}))
+        self.assertTrue(out["ok"], out)
+        out = json.loads(apps.relay_app_update({"app": "notes", "name": "Notes 3", "show_icon": ""}))
+        self.assertTrue(out["ok"], out)
+        self.assertEqual(plugin.patches, [{"name": "Notes 2"}, {"name": "Notes 3"}])
+        self.assertIs(plugin.app["show_icon"], False)
+        # An empty string alone is no update at all.
+        self.assertEqual(json.loads(apps.relay_app_update({"app": "notes", "show_icon": ""}))["error"], "bad_args")
+        # null resets.
+        self.assertTrue(json.loads(apps.relay_app_update({"app": "notes", "show_icon": None}))["ok"])
+        self.assertEqual(plugin.patches[-1], {"show_icon": None})
+
+    def test_an_old_plugin_with_a_rename_says_what_applied(self):
+        plugin = self.use(FakePlugin(legacy=True))
+        out = json.loads(apps.relay_app_update({"app": "notes", "name": "Renamed", "show_icon": False}))
+        self.assertFalse(out["ok"])
+        self.assertEqual(out["error"], "not_supported")
+        self.assertEqual(out["applied"], ["name"])
+        self.assertEqual(out["not_applied"], ["show_icon"])
+        self.assertEqual(out["app"]["name"], "Renamed")
+        self.assertEqual(plugin.patches, [{"name": "Renamed", "show_icon": False}])
+
+
 class GuidanceTests(unittest.TestCase):
+    def test_the_schema_allows_null(self):
+        prop = apps.SCHEMAS["relay_app_update"]["parameters"]["properties"]["show_icon"]
+        self.assertEqual(prop["type"], ["boolean", "null"])
+        self.assertIn("null", prop["description"])
+
     def test_the_push_and_update_descriptions_explain_hidden_icons(self):
         push = apps.SCHEMAS["relay_app_push"]["description"]
         for needle in ("show_icon: false", '"show_icon": false', "its widgets", "Hide Icon", "Show Icon",
-                       "all your apps that have widgets", 'not "page": false'):
+                       "all your apps that have widgets", 'not "page": false', "can_hide_icon: true",
+                       'without "opens": false', "the push warns"):
             self.assertIn(needle, push)
         update = apps.SCHEMAS["relay_app_update"]
         self.assertIn("show_icon", update["parameters"]["properties"])

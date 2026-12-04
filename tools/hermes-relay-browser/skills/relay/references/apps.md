@@ -70,11 +70,14 @@ description. This is how to work with them.
   and colour: that control now exists, and you can drive it.
 - **An existing app:** `relay_app_update(app, show_icon: false)`. No new version, no reload; the phone hides the icon
   tile at once. The app keeps its page: a tap on any of its widgets opens it, and the widget's long-press menu has
-  **Open <app>**. `show_icon: true` shows the icon again; `"default"` goes back to `relay.json`.
+  **Open <app>**. `show_icon: true` shows the icon again; `null` (or `"default"`) goes back to `relay.json`. It needs
+  a widget that opens the app (one without `"opens": false`), else `no_widgets`; a later version without one turns
+  it off again (the push warns).
 - **A new app (or with the next push anyway):** `"show_icon": false` at the top of `relay.json`.
 - **"Hide the shortcuts of all my apps that have widgets":** `relay_app_list`, then `relay_app_update(app,
-  show_icon: false)` for each app whose summary has `widgets` (an app without a widget answers `no_widgets`: leave its
-  icon, it is the only way in). Say which apps you changed and which you left.
+  show_icon: false)` for each app whose summary says `can_hide_icon: true`. Skip the others: a widget-only app
+  (`page: false`) has no icon anyway, and an app with no widget that opens it needs its icon (it is the only way in).
+  Say which apps you changed and which you left.
 - Not `"page": false`: that is a widget-only app, with no page at all (nothing opens). Use it only when there is
   nothing to open.
 - The person decides on their own phone too: touch and hold an icon → **Hide Icon**; on a widget of an app without an

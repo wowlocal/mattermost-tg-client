@@ -295,7 +295,24 @@ func parseManifest(files map[string][]byte) ([]widgetInfo, string) {
 	if !showIcon && len(out) == 0 {
 		return nil, "show_icon: false needs at least one widget in widgets (they are how the person opens the app)"
 	}
+	if !showIcon && page && !opensTheApp(out, true) {
+		return nil, "show_icon: false needs at least one widget that opens the app (every widget says \"opens\": false)"
+	}
 	return out, ""
+}
+
+// opensTheApp: one of the widgets opens the app (it has a page and the widget does not say "opens": false), so the
+// app stays reachable from the Apps tab without its icon.
+func opensTheApp(widgets []widgetInfo, page bool) bool {
+	if !page {
+		return false
+	}
+	for _, w := range widgets {
+		if w.opensApp() {
+			return true
+		}
+	}
+	return false
 }
 
 // opensApp: a tap on the widget opens its app.
