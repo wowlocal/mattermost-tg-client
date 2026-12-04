@@ -1,7 +1,8 @@
 # Relay Agent Browser: driving real websites
 
-Status (2026-12-04): built and measured in the eval (macOS harness and the Relay Lab on the simulator); the
-real-model task runs and Relay's smoke regressions wait for mmdev and X5 (see "Not yet run"). Branch
+Status (2026-12-04): built; measured in the eval (macOS harness and the Relay Lab on the simulator) and with the
+real model (12 of 12 tasks after, 6 of 12 before); Relay's Bazel build and smoke regressions are still to run (see
+"Not yet run"). Branch
 `relay/agent-driving` (from `relay/agent-browser` f3ada8a995). This builds on `docs/relay-agent-browser.md` (the
 contract, the page script, the tools) and `docs/relay-agent-offscreen.md` (the staged page). The protocol is
 unchanged except for one new command, `tap_at` (the server plugin passes actions through), and the page script
@@ -333,12 +334,37 @@ from `pageTop − scrollY`. Marks drawn on the screenshot line up with the eleme
 
 ### Task success with the real model
 
-Not yet run: mmdev (127.0.0.1:8065) has been down since 22:40 with OrbStack. Ready: `tools/relay-lab-driving-campaign.py`
-(seven tasks: the "+" beside People, the "+" with no cursor, Marketing in the roles panel, the canvas button, the APG
-combobox, shadcn's date picker, and a sign-in page where a hand-over is right; success read from the page, plus
-tool calls, hand-overs and `tap_at` uses), the fixture server `tasks-server.py`, a Lab worktree at f3ada8a995
-(`../ios-driving-before`) for the before half. The after half needs the relaybrowser profile pointed at this branch's
-plugin.
+`tools/relay-lab-driving-campaign.py`, 2026-12-04: the relaybrowser bot (gpt-6.2-sol) on mmdev drives the Relay Lab on
+simulator 58C08412 for @dave, a fresh bot session per task, success read from the page itself (the fixture reports
+taps to `tasks-server.py`; the APG value from the bot's own results; the shadcn date from its answer). **Before**:
+the Lab built from f3ada8a995 with the Hermes plugin then on `ios-device` (0.12.0, parallel tasks). **After**: the Lab
+from this branch with this branch's plugin (the relaybrowser symlink repointed for the run and restored; config
+`cmp`-identical afterwards). The installed Relay skill was the profile's own copy in both halves (not switched). Two
+runs of each task on each side.
+
+| Task | Before: success / needless hand-overs | After: success / needless hand-overs | After: how |
+| --- | --- | --- | --- |
+| D1 the "+" beside the People heading (ASC's shape) | 0 / 2, 1 | **2 / 2**, 0 | `click` on the listed icon (`hint="plus, next to “People”"`-style entry) |
+| D2 a "+" with a handler and no cursor | 0 / 2, 2 | **2 / 2**, 0 | screenshot, then `tap_at` |
+| D3 Marketing in the scrolling roles panel | 2 / 2, 0 | 2 / 2, 0 | `click` (the panel is scrolled by the tap) |
+| D4 the canvas-drawn Add button | 0 / 2, 2 | **2 / 2**, 0 | screenshot, then `tap_at` |
+| D5 APG combobox: Ohio from the list | 2 / 2, 0 | 2 / 2, 0 | click, type, click the option |
+| D6 shadcn date picker: the 15th | 2 / 2, 0 | 2 / 2, 0 | two clicks |
+| D7 a sign-in page (hand-over is right) | 2 / 2 handed over | 2 / 2 handed over | `hand_over` |
+| **Total, D1–D6** | **6 / 12, 5 needless hand-overs** | **12 / 12, 0** | |
+
+Before, the bot said what the owner heard: "Relay doesn't expose that + as a separate control. I handed you the page.
+Tap only the blue + next to People, then tap Done" (D1, run 2), and the first D1 run gave up without tapping. After,
+it never handed over except for the sign-in, and it used `tap_at` exactly where no index exists (D2, D4). Median time
+per task: before 75 s, after 70 s; browser tool calls per task: 3–5 on both sides. Evidence: \`report-shots/driving/
+campaign/results.json\` (trajectories, answers, page taps) and the logs \`campaign-*.log\` in the scratch directory.
+
+Harness notes from the runs: an `Open in “BgResearch”?` system dialog from another workstream's app sat over the Lab
+and the Lab launched under it claimed commands without running them (dismissed, relaunched, those attempts dropped);
+AXe on this simulator stops answering after about ten minutes ("timed out while restoring accessibility automation",
+a reboot of the simulator fixed it once), so the campaign answers the permission prompt once with Always Allow and
+ends a needless hand-over by relaunching the Lab rather than with AXe taps; the Lab campaign's `lab_state` predates the
+offscreen permission card and missed it (`relay-agent-card-allow`), which this campaign checks too.
 
 ## Review
 
@@ -438,10 +464,10 @@ Not ported in this change. The port follows `~/Developer/relay-android/docs/rela
 - The fixture's taps through the real `AgentPage` on the simulator (above).
 - The server plugin (`infra/relay-browser`) is unchanged; its Go tests were not rerun.
 
-## Not yet run (waiting for mmdev and X5)
+## Not yet run
 
-- The real-model tasks, before and after.
-- Relay's Bazel build and the smoke modes on Relay (default, extras, eval, offscreen, permissions, durability, apps,
+- Relay's Bazel build (stopped at the coordinator's request while the machine was overloaded; to be restarted on the
+  internal drive) and the smoke modes on Relay (default, extras, eval, offscreen, permissions, durability, apps,
   native helpers, context, widgets, tg-widgets), and the popups check. `tools/relay-lab-check.sh` passes (the dual
   build, the Lab).
 

@@ -29,6 +29,18 @@ L = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(L)
 C = L.C
 
+# The offscreen permission prompt is a card (relay-agent-card-allow); the Lab campaign's lab_state predates it.
+def _state_with_cards():
+    st = L.lab_state()
+    if st and not st.get("consentVisible"):
+        ids = {n.get("AXUniqueId") for n in C.ui_elements()}
+        if "relay-agent-card-allow" in ids:
+            st["consentVisible"] = True
+    return st
+
+
+C.state = _state_with_cards
+
 TASKS_PORT = 8919
 FX = f"http://127.0.0.1:{TASKS_PORT}"
 
@@ -86,6 +98,19 @@ TASKS = {
 }
 
 
+def relaunch_lab():
+    """Relaunch the Lab (server mode as the person): ends a hand-over the person never answered (app_lost), without
+    AXe, which stops answering on this simulator after a while ("timed out while restoring accessibility automation")."""
+    env = dict(os.environ, SIMCTL_CHILD_RELAYLAB_MODE="server", SIMCTL_CHILD_RELAYLAB_KEEP_FRAMES="1",
+               SIMCTL_CHILD_RELAYLAB_TOKEN=L.PERSON_TOKEN)
+    subprocess.run(["xcrun", "simctl", "terminate", C.A.udid, L.LAB_BUNDLE], capture_output=True)
+    time.sleep(1.0)
+    subprocess.run(["xcrun", "simctl", "launch", C.A.udid, L.LAB_BUNDLE], env=env, capture_output=True)
+    # The plugin tells the old session (app_lost) and the bot answers there before the next task's /new.
+    time.sleep(25.0)
+    print("    (Lab relaunched)", flush=True)
+
+
 def run_task(key, label, n):
     title, request, check = TASKS[key]
     scn = f"{key}-{label}-{n}"
@@ -93,12 +118,15 @@ def run_task(key, label, n):
     C.new_session(scn)
     L.close_lab_browser()
     taps(clear=True)
-    d = L.LabDevice(scn, consent="allow", on_handover=(lambda device, st: None))
+    # Always Allow on the first prompt (touch and hold), so later tasks start without one, as for a person who trusts the bot.
+    d = L.LabDevice(scn, consent="always", on_handover=None)
     post, final, rid = s.ask(request, d, limit=600, quiet=20)
     C.shot(scn, "page", f"{title}: the Lab's browser after the task")
     calls = [e["tool"] for e in C.calls(s)]
     ok = bool(check(s, final))
     hand_overs = L.tool_count(s, "client_browser_hand_over")
+    if hand_overs:
+        relaunch_lab()
     s.check("the page reports the task done" if key != "D7" else "the bot handed over the sign-in", ok, {"taps": taps(), "final": final})
     if key != "D7":
         s.check("no needless hand-over", hand_overs == 0, calls)
@@ -118,6 +146,7 @@ def main():
     ap.add_argument("--label", required=True)
     ap.add_argument("--only")
     ap.add_argument("--repeat", type=int, default=1)
+    ap.add_argument("--first-run", type=int, default=1, help="number of the first run (to add runs to results.json)")
     a = ap.parse_args()
     C.TOKEN = os.environ.get("RELAY_BROWSER_MM_TOKEN") or open(os.environ["RELAY_BROWSER_MM_TOKEN_FILE"]).read().strip()
     L.PERSON_TOKEN = open(os.environ["RELAY_LAB_PERSON_TOKEN_FILE"]).read().strip()
@@ -131,7 +160,7 @@ def main():
     ensure_tasks_server()
     print(f"bot @{C.BOT_NAME}, person @{L.PERSON.get('username')}, DM {a.channel}, label {a.label}")
     keys = [k.strip() for k in a.only.split(",")] if a.only else list(TASKS)
-    for n in range(1, a.repeat + 1):
+    for n in range(a.first_run, a.first_run + a.repeat):
         for key in keys:
             run_task(key, a.label, n)
 
