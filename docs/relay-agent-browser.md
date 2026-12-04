@@ -1493,6 +1493,54 @@ way (see docs/relay/AGENT-BROWSER.md in relay-android).
   each debug-remote call took 20–90 s; `tools/relay-remote.py` now caches the app's data container per simulator,
   which halves it. The full `--widgets` run took about 50 minutes.
 
+## Hidden app icons (2026-12-04; server plugin 0.9.3, Hermes plugin 0.16.0)
+
+The owner asked a bot to remove the app shortcuts (icon tiles) from the Apps tab and keep the widgets, with a tap on a
+widget still opening the app. `"page": false` cannot do that: it removes the page too. Now an app can keep its page
+and drop only its icon tile.
+
+### Who decides, first match wins
+
+1. **The person, per device** (`RelayAppsLayoutState.iconChoice`, in `layout.json` like the rest of the tab): touch and
+   hold an icon → **Hide Icon** (offered only while one of the app's widgets is on the tab); on a widget of an app
+   whose icon is hidden → **Show Icon** (and **Open <app>**, which opens the app at its start, as the icon would).
+2. **The bot, on the app's record, without a new version**: `PATCH /v1/apps/{id} {"show_icon": false|true|null}`
+   (`relay_app_update(app, show_icon: …)`). The plugin keeps it on the record (`show_icon`, absent when null), sends
+   `app_changed kind=meta`, and the app list carries it (`RelayAppSummary.showIcon`); the device applies it at its
+   next pull (the meta event pulls at once). `false` needs a widget in the head (`400 no_widgets`), as the widgets are
+   then the way in.
+3. **The manifest**: `"show_icon": false` at the top of `relay.json` (a JSON boolean; `bad_manifest` otherwise, and
+   with no widget). The version's info carries `show_icon: false`. Parser revision 4.
+
+`RelayAppsLayoutState.iconHidden(app)`: always for a widget-only app (`page: false`, whose rules do not change: the
+person's Show Icon does not apply to it); else the person's choice, else the bot's, else the manifest's.
+
+### The tab
+
+- An app whose icon is hidden has only its widgets on the tab; a tap on one opens the app as usual (the morph, the
+  route), `"opens": false` widgets still open nothing.
+- **Safety, as for widget-only apps:** while none of the app's widgets is on the tab (the person removed them all, or
+  the head has none) its icon shows, whatever the choices say; it takes the last widget's place. For an app with a
+  page it is its ordinary icon (a tap opens the app); Show Widget puts the widget back where the icon was.
+- An icon shown again (Show Icon, the bot's `true`, its setting cleared) goes right after the app's last widget on the
+  tab; a hidden one is simply taken out (`fixIcons`, which replaced widget-only's `fixWidgetOnlyIcons`).
+- A deleted app's choice is forgotten. Older devices ignore `show_icon` (manifest and record) and keep the icon; an
+  older plugin ignores the PATCH field (Hermes reports `not_supported` when the answer lacks it).
+
+### Testing
+
+- Unit tests (`submodules/RelayApps/Tests/RelayAppsCoreTests/IconHiddenTests.swift`, Mac Catalyst): the manifest
+  (absent / true / false / bad / no widgets), the summary's `show_icon`, the precedence (person > bot > manifest),
+  Show Icon's place, Hide / Show / default, removing every widget, widget-only unaffected, a deleted app's choice, a
+  layout file from before.
+- Go: `TestShowIconInTheManifest`, `TestShowIconOnTheRecord` (`widgets_test.go`). Hermes:
+  `tests/test_apps_icon_hidden.py`. The Lab: `RelayLab/MockApps/shortcut-free`.
+- Smoke: `--widgets` cases 18–22 (alone: `--icon-hidden`): the manifest hides the icon and the widget opens the app
+  (real tap); the real menus (Show Icon, Open <app>, then Hide Icon on the icon); the bot's PATCH hides and shows
+  another app's icon without a version; every widget removed brings the icon back and it opens the app; delete. DEBUG
+  remote: `apps do=icon app= value=hide|show|default`; `state.manifests.<app>` has `showIcon`, `botShowIcon`,
+  `iconChoice`, `iconHidden`.
+
 ## End-to-end campaign (2026-12-01)
 
 The smoke suites drive the plugin with scripted commands. The campaign goes through the real chain instead: the

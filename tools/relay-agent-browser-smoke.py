@@ -83,7 +83,8 @@ app_report with each widget's readiness, overflow, background, errors and the co
 or a reload, the interactive widget, the morph into the app and the agent's tools on it, Size / Remove / Show Widget,
 snapshots and a killed web process, the snapshotOnly policy, a version without a widget, rollback and delete
 (widgets_cases lists the steps), then widget-only apps (relay.json "page": false) and "opens": false (cases 11-17,
-widget_only_cases; --widget-only runs them alone). Screenshots go to --out (widget-only: --shots/widget-only with an
+widget_only_cases; --widget-only runs them alone), then hidden app icons (cases 18-22, icon_hidden_cases;
+--icon-hidden runs them alone). Screenshots go to --out (widget-only: --shots/widget-only with an
 index.json).
 
 --agent (needs --udid; --state-db for the tell turns; the bot's Hermes worker must run: the relaybrowser profile's
@@ -252,6 +253,7 @@ def main():
     ap.add_argument("--person", default="carol", help="--context: the person's username (their own posts are read with their session)")
     ap.add_argument("--widgets", action="store_true", help="the Apps tab's widgets: manifest, reports, data, taps, morph, sizes, snapshots, rollback, delete (no model)")
     ap.add_argument("--widget-only", action="store_true", help="--widgets cases 11-17 alone: widget-only apps (relay.json page: false) and opens: false (needs --axe)")
+    ap.add_argument("--icon-hidden", action="store_true", help="--widgets cases 18-22 alone: hidden app icons (show_icon, the person's Hide Icon / Show Icon; needs --axe)")
     ap.add_argument("--tg-widgets", action="store_true", help="Telegram-format widgets in chat: corpus boot, render, live state, requests, refusals, report, kill switch, relaunch (no model; needs --axe)")
     ap.add_argument("--tg-bot-token-file", default=os.environ.get("RELAY_TGW_BOT_TOKEN_FILE"), help="--tg-widgets: a file with the token of the bot that posts and answers (not one a Hermes worker serves); default $RELAY_TGW_BOT_TOKEN_FILE")
     ap.add_argument("--person-session-file", default=os.environ.get("RELAY_PERSON_SESSION_FILE"), help="--tg-widgets: a file with the person's session token (a person's own post); default $RELAY_PERSON_SESSION_FILE")
@@ -271,7 +273,7 @@ def main():
     a = ap.parse_args()
     global USE_V1
     USE_V1 = a.v1
-    if (a.extras or a.permissions or a.durability or a.apps or a.native_helpers or a.context or a.agent or a.widgets or a.widget_only or a.tg_widgets) and not a.udid:
+    if (a.extras or a.permissions or a.durability or a.apps or a.native_helpers or a.context or a.agent or a.widgets or a.widget_only or a.icon_hidden or a.tg_widgets) and not a.udid:
         ap.error("--extras, --permissions, --durability, --apps, --native-helpers, --context and --agent need --udid")
     if (a.native_helpers or a.context) and not a.axe:
         ap.error("--native-helpers and --context need --axe (real touches)")
@@ -317,6 +319,8 @@ def main():
         return widgets_cases(a, base, token, step, log)
     if a.widget_only:
         return report(a, log, widget_only_cases(a, base, token, step, log), "widget-only")
+    if a.icon_hidden:
+        return report(a, log, icon_hidden_cases(a, base, token, step, log), "icon-hidden")
     if a.tg_widgets:
         return tg_widgets_cases(a, base, token, step, log)
     if a.tasks_cases:
@@ -717,6 +721,8 @@ def widgets_cases(a, base, token, step, log):
     check("10. delete: every tile and widget entry of the app is gone", status == 200 and gone and not any(e["key"].startswith(app_id) for e in st.get("widgets", {}).get("entries", [])))
     # 11-17: widget-only apps and "opens": false.
     checks += widget_only_cases(a, base, token, step, log)
+    # 18-22: hidden app icons (show_icon).
+    checks += icon_hidden_cases(a, base, token, step, log)
     report(a, log, checks, "widgets")
 
 
@@ -963,6 +969,193 @@ def widget_only_cases(a, base, token, step, log):
     check("17. delete: no tile of either app left", gone)
     shot("17-deleted.png", "both smoke apps deleted")
     json.dump({"mode": "widget-only", "checks": [{"check": l, "ok": ok} for l, ok in checks], "shots": shots},
+              open(os.path.join(out, "index.json"), "w"), indent=1, ensure_ascii=False)
+    print("index:", os.path.join(out, "index.json"))
+    return checks
+
+
+def icon_hidden_cases(a, base, token, step, log):
+    """--widgets 18-22 (also alone: --icon-hidden): hidden app icons (docs/relay-agent-browser.md, "Hidden app icons").
+     18. an app with a page and relay.json "show_icon": false: its two widgets, no icon tile (the device reads it)
+     19. a real tap (AXe) on its widget morphs the app open at the widget's route; close
+     20. the widget's real long-press menu has Show Icon and Open <app>; tapping Show Icon puts the icon right after
+         the app's widgets; the icon's real menu has Hide Icon, and tapping it hides the icon again
+     21. the bot hides another app's icon on its record (PATCH show_icon: false, no new version) and shows it again
+         (null); a hide without a widget is refused (no_widgets)
+     22. every widget removed: the icon comes back and a real tap opens the app; delete both apps
+    Screenshots and index.json go to --shots/icon-hidden (default --out)."""
+    root = a.shots or a.out
+    out = root if root.rstrip("/").endswith("icon-hidden") else os.path.join(root, "icon-hidden")
+    os.makedirs(out, exist_ok=True)
+    tools = os.path.dirname(os.path.abspath(__file__))
+    checks, shots = [], []
+
+    def check(label, ok, detail=""):
+        checks.append((label, bool(ok)))
+        print(("PASS " if ok else "FAIL ") + label + (f" — {detail}" if detail and not ok else ""))
+        return ok
+
+    def api(method, path, body=None):
+        return http(base, token, method, PLUGIN + "/v1/apps" + path, body, timeout=60)
+
+    def apps_remote(*args):
+        r = subprocess.run([sys.executable, os.path.join(tools, "relay-remote.py"), a.udid, "apps"] + list(args),
+                           capture_output=True, text=True, env=dict(os.environ, RELAY_REMOTE_TIMEOUT="40"))
+        try:
+            result = json.loads(r.stdout)
+        except ValueError:
+            return {"error": r.stderr.strip() or r.stdout.strip()}
+        extra = result.get("extra", {})
+        if not result.get("ok"):
+            extra["error"] = result.get("error")
+        return extra
+
+    def wait_for(fn, timeout=8.0, every=0.4):
+        end = time.time() + timeout
+        value = fn()
+        while not value and time.time() < end:
+            time.sleep(every)
+            value = fn()
+        return value
+
+    def shot(name, note):
+        path = os.path.join(out, name)
+        subprocess.run(["xcrun", "simctl", "io", a.udid, "screenshot", path], capture_output=True)
+        shots.append({"file": name, "note": note})
+        print("  screenshot:", path)
+
+    def axe(*args):
+        return subprocess.run([a.axe, *[str(x) for x in args], "--udid", a.udid], capture_output=True, text=True)
+
+    def axe_tap_label(label):
+        return subprocess.run([sys.executable, os.path.join(tools, "relay-axe.py"), a.udid, "tap", label, "--exact"],
+                              capture_output=True, text=True, env=dict(os.environ, AXE=a.axe)).returncode == 0
+
+    def tiles():
+        return {t["item"]: t["frame"] for t in apps_remote("do=widgets").get("tiles", [])}
+
+    def layout():
+        return apps_remote("do=state").get("layout", [])
+
+    def long_press(frame):
+        axe("touch", "-x", int(frame[0] + frame[2] / 2), "-y", int(frame[1] + min(frame[3], 120) / 2), "--down", "--up", "--delay", "1.2")
+        time.sleep(1.2)
+
+    def dismiss_menu():
+        axe("tap", "-x", 30, "-y", 120)
+        time.sleep(1.0)
+
+    def close_app(app_id):
+        apps_remote("do=close", "app=" + app_id)
+        wait_for(lambda: (lambda s: s.get("top") != "RelayAppScreen" and "close_done" in s.get("morph", {}).get("last", {}))(apps_remote("do=state")), 12)
+        time.sleep(0.8)
+
+    def files(manifest, index=True):
+        out_files = {"w.css": WIDGET_CSS, "relay.json": json.dumps(manifest),
+                     "a.html": "<!doctype html><link rel=stylesheet href=w.css><div>quiet a</div><div class=n>A</div><script>relay.widget.ready()</script>",
+                     "b.html": "<!doctype html><link rel=stylesheet href=w.css><div>quiet b</div><div class=n>B</div><script>relay.widget.ready()</script>"}
+        if index:
+            out_files["index.html"] = "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'><h1 style='margin:90px 20px'>Quiet</h1><p id=route style='margin:20px'></p><script>document.getElementById('route').textContent='route '+location.hash</script>"
+        return {k: base64.b64encode(v.encode()).decode() for k, v in out_files.items()}
+
+    if not a.axe:
+        print("  (icon-hidden cases need --axe: real taps)")
+        return checks
+    apps_remote("do=tab")
+    # 18
+    status, app = api("POST", "", {"user_id": a.user, "channel_id": a.channel, "slug": "smoke-quiet", "name": "Smoke Quiet", "icon": "🤫", "color": "#af52de"})
+    check("18. create the app", status == 201, str(status))
+    app_id = app.get("id", "smoke-quiet")
+    manifest = {"show_icon": False, "widgets": [{"id": "a", "name": "A", "entry": "a.html", "sizes": ["s"], "open": "/#a"},
+                                                {"id": "b", "name": "B", "entry": "b.html", "sizes": ["s"]}]}
+    status, pushed = api("POST", f"/{app_id}/versions", {"files": files(manifest), "message": "show_icon false"})
+    check("18. pushed with show_icon false: stored, the version says so, the page stays", status == 200 and (pushed.get("version") or {}).get("show_icon") is False and (pushed.get("version") or {}).get("page") is None, str(status))
+    apps_remote("do=pull")
+    lay = wait_for(lambda: (lambda l: l if f"widget:{app_id}/a:s" in l and f"widget:{app_id}/b:s" in l else None)(layout()), 10) or []
+    m = (apps_remote("do=state").get("manifests") or {}).get(app_id, {})
+    check("18. the tab: both widgets, no icon tile", bool(lay) and f"app:{app_id}" not in lay, str([i for i in lay if app_id in i]))
+    check("18. the device read it (page true, showIcon false, iconHidden)", m.get("page") is True and m.get("showIcon") is False and m.get("iconHidden") is True, str(m))
+    apps_remote("do=tab-scroll", "y=-1000")
+    time.sleep(2.0)
+    shot("18-tab.png", "Smoke Quiet: its two widgets (quiet a, quiet b), no icon tile")
+    # 19
+    frame = tiles().get(f"widget:{app_id}/a:s")
+    if frame:
+        axe("tap", "-x", int(frame[0] + frame[2] / 2), "-y", int(frame[1] + frame[3] / 2))
+        st = wait_for(lambda: (lambda s: s if s.get("top") == "RelayAppScreen" else None)(apps_remote("do=state")), 8)
+        check("19. AXe: a tap on the widget opens the app at its route (#a)", st and str(st.get("url", "")).endswith("#a"), str((st or {}).get("url")))
+        time.sleep(0.8)
+        shot("19-opened.png", "the app opened from its widget (route #a)")
+        close_app(app_id)
+    else:
+        check("19. the widget has a frame", False)
+    # 20
+    menu = apps_remote("do=widget-menu", "app=" + app_id, "widget=b").get("menu") or []
+    check("20. the widget's menu: Open Smoke Quiet and Show Icon", "Open Smoke Quiet" in menu and "Show Icon" in menu, str(menu))
+    frame = tiles().get(f"widget:{app_id}/b:s")
+    if frame:
+        long_press(frame)
+        shot("20-widget-menu.png", "the long-press menu of a widget of an app without an icon: Open Smoke Quiet, Show Icon")
+        tapped = axe_tap_label("Show Icon")
+        time.sleep(1.5)
+        lay = layout()
+        mine = [i for i in lay if app_id in i]
+        check("20. AXe: Show Icon puts the icon right after the app's widgets", tapped and mine[-1:] == [f"app:{app_id}"] and lay.index(f"app:{app_id}") == lay.index(mine[-2]) + 1, str(mine))
+        shot("20-icon-shown.png", "after Show Icon: the icon right after the app's widgets")
+        icon_menu = apps_remote("do=widget-menu", "app=" + app_id).get("menu") or []
+        check("20. the icon's menu has Hide Icon", "Hide Icon" in icon_menu, str(icon_menu))
+        iframe = tiles().get(f"app:{app_id}")
+        if iframe:
+            long_press(iframe)
+            shot("20-icon-menu.png", "the icon's long-press menu: Hide Icon")
+            tapped = axe_tap_label("Hide Icon")
+            time.sleep(1.5)
+            check("20. AXe: Hide Icon removes it again", tapped and f"app:{app_id}" not in layout())
+        else:
+            check("20. the icon has a frame", False)
+        if any("Show Icon" in l or "Hide Icon" in l for l in [axe("describe-ui").stdout]):
+            dismiss_menu()
+    else:
+        check("20. the widget has a frame", False)
+    # 21: the bot's setting on another app
+    status, other = api("POST", "", {"user_id": a.user, "channel_id": a.channel, "slug": "smoke-loud", "name": "Smoke Loud", "icon": "📣", "color": "#ff9500"})
+    other_id = other.get("id", "smoke-loud")
+    status, res = api("PATCH", f"/{other_id}", {"show_icon": False})
+    check("21. hiding the icon of an app without a version is refused (no_widgets)", status == 400 and res.get("error") == "no_widgets", f"{status} {res.get('error')}")
+    api("POST", f"/{other_id}/versions", {"files": files({"widgets": [{"id": "a", "name": "A", "entry": "a.html", "sizes": ["s"]}]}), "message": "v1"})
+    apps_remote("do=pull")
+    wait_for(lambda: f"app:{other_id}" in layout() and f"widget:{other_id}/a:s" in layout(), 10)
+    status, res = api("PATCH", f"/{other_id}", {"show_icon": False})
+    gone = wait_for(lambda: f"app:{other_id}" not in layout(), 10)
+    st = apps_remote("do=state")
+    head = next((x.get("head") for x in st.get("apps", []) if x.get("id") == other_id), None)
+    check("21. PATCH show_icon false: the icon goes, no new version (v1 stays)", status == 200 and res.get("show_icon") is False and gone and head == "v1", f"{status} head {head}")
+    shot("21-bot-hid.png", "Smoke Loud's icon hidden by the bot (its widget stays)")
+    status, res = api("PATCH", f"/{other_id}", {"show_icon": None})
+    back = wait_for(lambda: f"app:{other_id}" in layout(), 10)
+    check("21. PATCH show_icon null: the icon is back", status == 200 and "show_icon" not in res and back)
+    # 22
+    for w in ("a", "b"):
+        apps_remote("do=widget-remove", "app=" + app_id, "widget=" + w)
+    lay = layout()
+    check("22. every widget removed: the icon comes back", f"app:{app_id}" in lay and not any(i.startswith(f"widget:{app_id}") for i in lay), str([i for i in lay if app_id in i]))
+    apps_remote("do=tab-scroll", "y=-1000")
+    time.sleep(1.5)
+    iframe = tiles().get(f"app:{app_id}")
+    if iframe:
+        axe("tap", "-x", int(iframe[0] + iframe[2] / 2), "-y", int(iframe[1] + 30))
+        st = wait_for(lambda: (lambda s: s if s.get("top") == "RelayAppScreen" else None)(apps_remote("do=state")), 8)
+        check("22. AXe: a tap on that icon opens the app (it has a page)", bool(st))
+        time.sleep(0.8)
+        shot("22-icon-opens.png", "the icon that came back opens the app")
+        close_app(app_id)
+    else:
+        check("22. the icon has a frame", False)
+    for victim in (app_id, other_id):
+        api("DELETE", f"/{victim}")
+    gone = wait_for(lambda: not any(app_id in i or other_id in i for i in layout()), 10)
+    check("22. delete: no tile of either app left", gone)
+    json.dump({"mode": "icon-hidden", "checks": [{"check": l, "ok": ok} for l, ok in checks], "shots": shots},
               open(os.path.join(out, "index.json"), "w"), indent=1, ensure_ascii=False)
     print("index:", os.path.join(out, "index.json"))
     return checks
