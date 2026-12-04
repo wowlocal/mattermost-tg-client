@@ -19,6 +19,13 @@ The person's posts go through Relay's composer with real touches (AXe), so the s
   flatanswer  the thread is open and the bot answers in the DM: "<bot> replied in the chat"
 
 Screenshots of each step go to --out with index.json; the checks to checks.json. Exit status 1 when a check fails.
+
+--serve thread|flat plays the bot only, for any client (Relay Android on an emulator, by hand or with adb): it answers
+each new top-level post the person makes in the bot's DM, as above, until --serve-for seconds pass (--udid and --axe
+are not needed then):
+
+    tools/relay_thread_follow_smoke.py --serve thread --bot-token-file <file> --person bob --serve-for 600
+    tools/relay_thread_follow_smoke.py --preflight --bot-token-file <file> --person carol   # read-only checks
 """
 import argparse
 import json
@@ -86,8 +93,11 @@ class ScriptedAgent:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--udid", required=True)
-    ap.add_argument("--axe", required=True)
+    ap.add_argument("--udid")
+    ap.add_argument("--axe")
+    ap.add_argument("--serve", choices=["thread", "flat"], help="play the bot only: answer the person's new posts")
+    ap.add_argument("--serve-for", type=int, default=600, help="--serve: seconds")
+    ap.add_argument("--preflight", action="store_true", help="read-only: the bot, the person, their DM, CRT")
     ap.add_argument("--bot-token-file", required=True, help="a bot no Hermes worker serves (never printed)")
     ap.add_argument("--person-session-file", help="the person's session token, to read their posts (default: the bot reads the DM)")
     ap.add_argument("--base", default="http://127.0.0.1:8065")
@@ -95,12 +105,22 @@ def main():
     ap.add_argument("--out", default=".")
     ap.add_argument("--cases", default="flat,first,known,away,flatanswer")
     a = ap.parse_args()
+    if not (a.serve or a.preflight) and not (a.udid and a.axe):
+        ap.error("the cases need --udid and --axe (--serve and --preflight don't)")
     os.makedirs(a.out, exist_ok=True)
     token = open(os.path.expanduser(a.bot_token_file)).read().strip()
     bot = http(a.base, token, "GET", "/users/me")
     person = http(a.base, token, "GET", f"/users/username/{a.person}")
+    if a.preflight:
+        config = http(a.base, token, "GET", "/config/client?format=old")
+        print(json.dumps({"bot": bot["username"], "bot_is_bot": bot.get("is_bot"), "person": person["username"],
+                          "collapsed_threads": config.get("CollapsedThreads"), "server": config.get("Version")}))
+        ok = bot.get("is_bot") and config.get("CollapsedThreads") in ("default_on", "always_on")
+        sys.exit(0 if ok else 1)
     channel = http(a.base, token, "POST", "/channels/direct", [bot["id"], person["id"]])["id"]
     agent = ScriptedAgent(a.base, token, bot["id"], channel)
+    if a.serve:
+        return serve(a, token, person, channel, agent)
     env = dict(os.environ, AXE=a.axe)
     shots, checks = [], []
 
@@ -264,6 +284,29 @@ def main():
     failed = [c for c in checks if not c["ok"]]
     print(f"\n{len(checks) - len(failed)}/{len(checks)} checks passed; screenshots in {a.out}")
     sys.exit(1 if failed else 0)
+
+
+def serve(a, token, person, channel, agent):
+    """Answers each new top-level post of the person in the DM (one turn at a time), for --serve-for seconds."""
+    since = int(time.time() * 1000)
+    seen = set()
+    end = time.time() + a.serve_for
+    print(f"serving {a.serve} turns in the DM with {a.person} for {a.serve_for} s")
+    while time.time() < end:
+        try:
+            posts = http(a.base, token, "GET", f"/channels/{channel}/posts?since={since}")
+        except Exception as e:  # noqa: BLE001 - keep serving
+            print("  poll:", e)
+            time.sleep(1)
+            continue
+        roots = sorted((p for p in posts.get("posts", {}).values()
+                        if p["user_id"] == person["id"] and not p["root_id"] and not p.get("type") and p["id"] not in seen
+                        and not p["message"].startswith("/")), key=lambda p: p["create_at"])
+        for p in roots:
+            seen.add(p["id"])
+            print(f"  turn on {p['id']} ({p['message'][:40]!r}), {a.serve}")
+            print("   ", agent.turn(p["id"], thread=(a.serve == "thread")))
+        time.sleep(0.3)
 
 
 def background(fn):

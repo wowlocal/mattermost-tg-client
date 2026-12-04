@@ -125,7 +125,22 @@ answer, silence, connection loss, older roots, deleted roots, the footer per sty
 
 ## Verification
 
-(See the results section below.)
+On mmdev with carol (simulator) and bob (Android emulator), CRT on for both (server `default_on`, no override).
+The thread case uses the scripted `tgw-smoke` bot (Hermes on the wire, no model); the flat case uses it and the real
+dev bot `relaybrowser`, which answers flat (no profile change, no gateway restart).
+
+```sh
+# preflight (read-only)
+tools/relay_thread_follow_smoke.py --preflight --bot-token-file <tgw-smoke token> --person carol
+# iOS: install over the existing Relay (data kept), then the five cases with screenshots
+../install-threadfollow-sim.sh <carol's simulator>
+tools/relay-agent-browser-smoke.py --thread-follow --udid <carol's simulator> --axe <AXe> \
+    --bot-token-file <tgw-smoke token> --person carol --out <dir>
+# Android: adb install -r <APK> (data kept), then the bot alone while bob sends from the app
+tools/relay_thread_follow_smoke.py --serve thread --bot-token-file <tgw-smoke token> --person bob --serve-for 600
+```
+
+Results: pending the devices (booked by another workstream on 2026-12-04).
 
 ## Proposed Hermes change (not made: Hermes is read-only here)
 
@@ -154,12 +169,17 @@ async def send_typing(self, chat_id, metadata=None):
 
 ## Owner decisions
 
-1. **The dev bot answers flat.** To verify against the real dev bot in thread mode, `MATTERMOST_REPLY_MODE=thread` must
-   be set in the `relaybrowser` profile and its gateway restarted (not done: no gateway restarts in this work).
-2. **Progress-post pushes.** The progress post is a reply in the thread: it can push "📖 client_browser_page_text…"
-   before the answer pushes again. Accept, filter in the notification extension, or mark it in Hermes.
-3. **Wording.** "working" for every bot's typing (chat list, DM title), as implemented, or only in threads.
-4. **No setting.** Auto-open ships without a switch.
-5. **Mental model.** The DM becomes a list of conversation starters and each thread a conversation. Turning thread
-   mode off for DMs in Hermes would remove the problem with no client work.
-6. **Hermes typing `parent_id`** (above): worth upstreaming.
+Settled (2026-12-04, through the coordinator):
+
+- "working" for every bot's typing (chat list and DM title too), as implemented.
+- Auto-open without a setting.
+- No Hermes change now; the proposal above stays for later.
+- Thread mode stays in Hermes: the owner wants threads.
+- The dev bot (`relaybrowser`) keeps its flat replies: no profile change, no gateway restart. The thread case is
+  verified with the scripted `tgw-smoke` bot, the flat case with both.
+
+Open:
+
+- **Progress-post pushes.** The progress post is a reply in the thread: it can push "📖 client_browser_page_text…"
+  before the answer pushes again. Left as is until the owner decides (accept, filter in the notification extension,
+  or mark it in Hermes).
