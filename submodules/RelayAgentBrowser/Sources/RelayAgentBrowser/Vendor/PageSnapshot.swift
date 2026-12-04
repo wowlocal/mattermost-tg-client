@@ -110,10 +110,18 @@ public struct PageSnapshot: Sendable, Equatable {
             // Relay (docs/relay-agent-driving.md): a full snapshot's element out of view (below the fold, or in a
             // panel that has to scroll); a tap on it scrolls it into view first.
             if !inView { attrs.append("offscreen") }
-            if let h = hint, !h.isEmpty, text.isEmpty { attrs.append("hint=\"\(h)\"") }
+            if let h = hint, !h.isEmpty, text.isEmpty { attrs.append("hint=\"\(Element.attributeText(h))\"") }
             let open = attrs.isEmpty ? kind : "\(kind) \(attrs.joined(separator: " "))"
             let label = text.isEmpty ? (placeholder ?? "") : text
             return "[\(index)]<\(open)>\(label)</\(kind)>"
+        }
+
+        /// Page text inside an attribute (a hint comes from the words beside the control): its quotes and angle
+        /// brackets escaped and whitespace folded, so a page cannot close the attribute and write a line of its own.
+        static func attributeText(_ text: String) -> String {
+            return text.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
+                .replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "\"", with: "&quot;")
+                .replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
         }
 
         /// Keep hrefs readable: same-site links become paths, long query
@@ -207,12 +215,13 @@ public struct PageSnapshot: Sendable, Equatable {
     /// The observation block the model reads each step. Elements whose
     /// `ref` is not in `previousRefs` are marked `*`: new since the last step,
     /// which is usually where the model should look after an action.
-    public func modelDescription(maxTextChars: Int = 1200, maxElements: Int = 60, previousRefs: Set<String>? = nil) -> String {
+    /// `alwaysShow`: refs listed even past `maxElements` (Relay: what a result names by index, such as tap_at's field).
+    public func modelDescription(maxTextChars: Int = 1200, maxElements: Int = 60, previousRefs: Set<String>? = nil, alwaysShow: Set<String> = []) -> String {
         var lines: [String] = []
         lines.append("URL: \(url)")
         lines.append("TITLE: \(title.isEmpty ? "(none)" : title)")
         lines.append("SCROLL: \(scrollDescription)")
-        let shown = elements.prefix(maxElements)
+        let shown = Array(elements.prefix(maxElements)) + elements.dropFirst(maxElements).filter { alwaysShow.contains($0.ref) }
         // Only say "loading" when the document says so. A finished page with
         // few controls in view (a product description, an article) needs a
         // scroll, and small models take a loading hint as a reason to wait.

@@ -103,7 +103,7 @@ final class LabDrivingProbe {
 
     /// tap_at's coordinates, end to end (docs/relay-agent-driving.md, "Coordinates"): optionally scroll and zoom the
     /// page as a person would, take the agent's screenshot, find each coloured square in the JPEG, tap its centre with
-    /// `AgentPage.tapAt` (the executor's path below the stale-screenshot check), and read which square the page saw.
+    /// `AgentPage.tapAt` (the executor's path, with the screenshot's mapping), and read which square the page saw.
     private func calibrate(page: AgentPage, webView: WKWebView, entry: [String: Any]) async -> [String: Any] {
         var out: [String: Any] = [:]
         if let zoom = (entry["zoom"] as? NSNumber)?.doubleValue {
@@ -144,7 +144,12 @@ final class LabDrivingProbe {
                 let cx = Double(blob.map(\.0).reduce(0, +)) / Double(blob.count) + 0.5
                 let cy = Double(blob.map(\.1).reduce(0, +)) / Double(blob.count) + 0.5
                 _ = try? await webView.evaluateJavaScript("window.__hits = []; true", in: nil, contentWorld: .page)
-                let r = await page.tapAt(x: cx, y: cy)
+                // The screenshot's own mapping; the state is taken again before each tap, since each tap counts as an
+                // action and makes the screenshot stale for the next (what is calibrated here is the mapping).
+                guard let state = await page.viewState() else { continue }
+                let binding = AgentPage.ScreenshotBinding(width: shot.width, height: shot.height, origin: shot.origin, scaleX: shot.scaleX,
+                                                          scaleY: shot.scaleY, state: state)
+                let r = await page.tapAt(x: cx, y: cy, shot: binding)
                 try? await Task.sleep(nanoseconds: 150_000_000)
                 let hits = (try? await webView.evaluateJavaScript("window.__hits.join(',')", in: nil, contentWorld: .page)) as? String ?? ""
                 taps.append(["color": name, "x": cx, "y": cy, "pixels": blob.count, "tapOk": r.ok, "what": r.what, "code": r.code ?? "",

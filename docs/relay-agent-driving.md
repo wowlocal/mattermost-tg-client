@@ -194,7 +194,8 @@ the element before the page (review #6).
 (review #8): no letters or digits of its own, 16–64 px with an aspect between 1:2 and 2:1, at most 40% of the region,
 the region has text outside it, and an action signal of its own (a label, title, tooltip, role or tabindex; a
 background or border the region does not have; or an action icon word, not a decorative one such as chevron or
-caret). At most two per region and twelve per snapshot; the outermost such node wins. Gepetto's wrapper rule now runs
+caret). At most two per region and twelve per snapshot, counted only for icons the snapshot lists (a covered or
+hidden icon does not use up the budget); the outermost such node wins. Gepetto's wrapper rule now runs
 second (review #2): a control wrapping other controls is listed when nothing inside it was.
 
 ### D3. What a finger can and cannot use
@@ -228,16 +229,25 @@ lists the hidden controls too, marked `offscreen` like elements below the fold.
 
 `client_browser_tap_at {x, y}`: a tap at a pixel of the latest screenshot. Screenshots are one image pixel per
 web-view point (402 wide on an iPhone 18 Pro), mapped onto the page through the visual viewport, so a zoomed-out
-desktop layout or a pinch is handled by the device, not the model. The executor keeps the page's state at the
-screenshot (URL, document, scroll, visual viewport) and refuses `no_screenshot` or `stale_screenshot`; any other page
-action clears it (review #14). The device finds the deepest element at the point (open shadow roots, same-origin
-frames), snaps to a listed element within 12 px when the point is on nothing tappable, rings the target, and taps it
-with the same finger sequence as `click` at that point. It answers what it tapped and its index:
-`tapped <div> (icon: plus) at (122, 304) = [7]`. A field it taps is given an index, so `client_browser_type` with that
-index types there under every typing guard (review #17; there is no typing into "whatever has the focus"). Refused,
-with nothing dispatched: a point in a frame of another site or a closed shadow root (`not_reachable`), the page's
-background (`nothing_there`, with the nearest indexes), a `<select>` (use `select` with the index it gives), a file
-input (`file_input_blocked`: hand over), a disabled control.
+desktop layout or a pinch is handled by the device, not the model. The screenshot records its mapping (the visual
+viewport's origin and the x and y scales the marks were drawn with) and the page's state (URL, document token,
+scroll, visual viewport, and the page script's count of the agent's actions and the person's pointer, key and wheel
+input). `tap_at` maps back with exactly that mapping and checks the state in the same JavaScript call as the tap;
+it refuses `no_screenshot`, or `stale_screenshot` when the page moved, anything acted on it, the screenshot is over
+60 s old, or the person had the page since (Take over, Give back, a hand-over). `eval` and every other page action
+clear the screenshot (reviews #14 and second #2, #3, #9). The device finds the deepest element at the point (open
+shadow roots, same-origin frames). On a bare spot within 12 px of a listed element it snaps to it, but never from a
+point on something drawn (an image, an icon, text, a filled or bordered box) and never onto a control that deletes,
+pays, sends or invites. It rings the target and taps it with the same finger sequence as `click` at that point. It
+answers what it tapped and its index in the observation returned with the result (the element is named by ref and
+kept listed there, so the index is the one the agent reads next): `tapped <div> (icon: plus) at (122, 304) = [7]`. A
+field it taps gets an index that way, so `client_browser_type` with it types there under every typing guard (review
+#17; there is no typing into "whatever has the focus"). Refused, with nothing dispatched: a point in a frame of
+another site or a closed shadow root (`not_reachable`), the page's background or a landmark root (`nothing_there`,
+with the nearest indexes), a `<select>` (use `select` with the index the failure names), a file input
+(`file_input_blocked`: hand over), a control with a real `disabled` (an `aria-disabled` one is tapped: pages handle
+such taps to explain what is missing). The device advertises `tap_at` in its claim's features; plugin 0.14.0 turns an
+older app's `unknown_action` into `tap_at_unsupported` with "hand the page over for this step".
 
 ### D7. Set-of-marks screenshots (browser-use's highlights, drawn natively)
 
@@ -359,6 +369,10 @@ it never handed over except for the sign-in, and it used `tap_at` exactly where 
 per task (D1–D6): before 79 s, after 70 s; browser tool calls per task: 3–5 on both sides. Evidence: `report-shots/driving/
 campaign/results.json` (trajectories, answers, page taps) and the logs `campaign-*.log` in the scratch directory.
 
+After the second review's fixes (plugin 0.14.0 with them, the Lab with the fixed driver), D1, D2 and D4 once each:
+3/3, no hand-overs; D1 by `click` on the listed "+", D2 and D4 by `screenshot` then `tap_at` (D4 after a `scroll`),
+39–45 s each (`results.json`, label `after-review`).
+
 Harness notes from the runs: an `Open in “BgResearch”?` system dialog from another workstream's app sat over the Lab
 and the Lab launched under it claimed commands without running them (dismissed, relaunched, those attempts dropped);
 AXe on this simulator stops answering after about ten minutes ("timed out while restoring accessibility automation",
@@ -405,6 +419,26 @@ draft of the code, and returned 30 corrections (21 MUST). What changed because o
 | 30 | Dialog scoping line, wait_for, swipe, batch fill, WebKit AX tree | Open. |
 
 
+### Second review (independent, of the code at 900d178fb3)
+
+Verdict "merge after fixes". Each fix has a test that fails without it (`DrivingTapTests`, a real WKWebView through
+the real executor; the plugin's `test_driving.py`); the snapping and icon-budget tests were checked by reverting their fix
+(see "Regressions run so far").
+
+| # | Finding | Fix | Test |
+| --- | --- | --- | --- |
+| 1 (MUST) | `tap_at` reported an index from `giveIndex`, but the observation returned with the result replaced the list, so `type {index}` could hit another field | `NS.tapAt` names the element by ref; the next observation keeps it listed (`keep`, shown even past the first 60) and the outcome reports its index there; the same for `use_select` and the nearest-listed indexes | `testTapAtReportsTheFieldsIndexInTheObservationAfterTheTap` (focus adds three buttons above the field, then `type` with the reported index), `testAFieldTheSnapshotDoesNotListIsKeptListedAfterTheTap` |
+| 2 (MUST) | A screenshot from before a take-over stayed valid after Give back | The session forgets the executor's screenshot and observation on Take over and whenever the person's control ends (Give back, Done, I can't); `tap_at` is refused `stale_screenshot` while a give-back note is pending | `testTapAtAfterGiveBackIsStaleAndTakeOverForgetsTheScreenshot` (session), `testForgetPageDropsTheScreenshot` |
+| 3 | `eval` did not make the screenshot stale | Cleared before `eval` runs | `testEvalMakesTheScreenshotStale` |
+| 4 | Marks used `sy = sx` as a fallback, taps used `v.h / sh` | The screenshot records origin and both scales; `tap_at` and its ring map back with them (`NS.toCss` is gone) | `testTapAtMapsWithTheScreenshotsOwnScales` |
+| 5 | Older apps answer `unknown_action` | Claim features carry `tap_at`; the plugin maps `unknown_action` to `tap_at_unsupported` ("hand the page over for this step") and adds `tap_at_note` to an older app's screenshot. The static guidance still mentions `tap_at` (the schema is not per device) | `TapAtSupportTests`, `testTheClaimSaysTheDeviceRunsTasks` |
+| 6 | An icon counted against the cap of 12 before `consider` accepted it | Counted only once listed | `testCoveredIconsDoNotUseUpTheIconBudget` (14 covered icons, then 2 shown) |
+| 7 | Snapping from a drawn point, onto brake controls, and `[role]`/`[tabindex]` roots counted as tappable | No snap from a painted element; never onto delete/remove/×/pay/buy/send/submit/post/invite/transfer/confirm/sign out; `TAPPABLE` lists control roles only, `tabindex ≥ 0`, and a page-sized box with `cursor: pointer` is not a target, so `nothing_there` fires on a landmark root | `testAPointOnSomethingDrawnIsNotMovedOntoAControlNearby`, `testAPointIsNeverMovedOntoADeleteButton`, `testABarePointOnALandmarkRootIsNothingThereWithTheNearestListed` |
+| 8 | `use_select`'s index was not in the failure text and could go stale | In the text ("… and index [N]"), kept listed as in 1 | `testUseSelectNamesTheDropdownsIndexInTheFailureAndKeepsItListed` |
+| 9 | Staleness: an action counter, a maximum age, the check inside `NS.tapAt` | `viewState.actions` counts the agent's page-script actions and the person's trusted pointer/key/wheel input; 60 s maximum age; the check runs in the tap's own JS call | `testAnActionTheExecutorDidNotSeeMakesTheScreenshotStaleInTheTapCall`, `testAnOldScreenshotIsStale` |
+| 10 | No time budget: a `cursor:pointer`-everywhere page could reach the 10 s watchdog | A 1.5 s `performance.now()` deadline; past it one probe per element and no icon, hint or hoverable passes; the result says `degraded`. Fixture `fixtures/pointer-everywhere.html` | `testPastItsTimeBudgetTheSnapshotDegradesAndStillLists`, `testAPointerEverywherePageSnapshotsWellWithinTheWatchdog` |
+| nits | `giveIndex` leftover; binding a failed capture; SKILL numbering; unescaped hints; cookie guidance; X5 default paths; `click` refusing `aria-disabled` | `giveIndex` replaced by `giveRef`; no binding without a picture and a still page; steps 1–11 in order; hints escape quotes and angle brackets; cookies: Reject, Decline or Necessary only, or close, never Accept all; `~/relay-builds/relay-driving`; only a real `disabled` is refused | `testAFailedScreenshotBindsNothing`, `test_skill_steps_are_in_order`, `testHintsAreEscaped`, `CookieGuidanceTests`, `testClickTapsAnAriaDisabledControlButNotADisabledOne` |
+
 ## Android
 
 Not ported in this change. The port follows `~/Developer/relay-android/docs/relay/AGENT-BROWSER.md` §3.1 and §4:
@@ -443,11 +477,12 @@ Not ported in this change. The port follows `~/Developer/relay-android/docs/rela
 | the eval (harness, reference, scorer, corpus, fixtures, calibration pages, device probe server, agreement) | `tools/relay-agent-driving-eval/` |
 | the Lab probe (`RELAYLAB_PROBE=driving`) | `RelayLab/Sources/LabDrivingProbe.swift` |
 | the real-model campaign | `tools/relay-lab-driving-campaign.py` |
-| tests | `submodules/RelayAgentSession/Tests/RelayAgentSessionTests/DrivingSnapshotTests.swift`, `tools/hermes-relay-browser/tests/test_driving.py` |
+| tests | `submodules/RelayAgentSession/Tests/RelayAgentSessionTests/DrivingSnapshotTests.swift`, `DrivingTapTests.swift` (the real executor on a WKWebView), the give-back case in `TaskTests.swift`, `tools/hermes-relay-browser/tests/test_driving.py`; fixture `tools/relay-agent-driving-eval/fixtures/pointer-everywhere.html` |
 
 ## Testing
 
-- Eval: `OUT=<dir> tools/relay-agent-driving-eval/run.sh <run dir>` (about 12 minutes for 107 entries; `--only` takes
+- Eval: `tools/relay-agent-driving-eval/run.sh <run dir>` (binaries in `OUT`, default `~/relay-builds/relay-driving`;
+  about 12 minutes for 107 entries; `--only` takes
   ids or categories). The scorer prints the gates and any page that loses a target.
 - On the simulator: `tools/relay-lab-run.sh --udid <sim> --no-launch`, then `probe-server.py <dir> --only …` and
   `SIMCTL_CHILD_RELAYLAB_PROBE=driving SIMCTL_CHILD_RELAYLAB_PROBE_URL=http://127.0.0.1:8918 xcrun simctl launch
@@ -458,47 +493,46 @@ Not ported in this change. The port follows `~/Developer/relay-android/docs/rela
 
 ## Regressions run so far
 
-All on the branch rebased onto `relay/agent-browser` 3f840958e7.
+All on the branch rebased onto `relay/agent-browser` 3f840958e7. Smoke counts are unique checks (the smoke prints each
+check twice, live and in its summary).
+
+After the second review's fixes:
+
+- `RelayAgentSessionTests` on simulator 58C08412: 85 of 85, 0 failures (`DrivingTapTests` 16 and `DrivingSnapshotTests`
+  7 of them; `TaskTests` gained the give-back case). Each new test was checked against its fix reverted (the fix
+  undone in the worktree, only that test run, then restored): the icon budget, the drawn-point and brake snapping rules and the
+  narrowed `TAPPABLE` each fail their test when reverted. The time budget's test (`budgetMs: 1`) fails without the
+  deadline (no `degraded`); the pointer-everywhere fixture is a guard, not a reproduction: it snapshots in about 1.0 s
+  on the simulator with or without the budget, so on this Mac it never reaches the deadline (a phone is slower; the
+  deadline is what keeps it under the watchdog there). The index tests (1, 8) fail against the old code by
+  construction: the field moves by three places after the tap, and the old `giveIndex` index then names a button.
+- Hermes plugin tests: 79 of 79 (5 new: `tap_at_unsupported`, the older app's screenshot note, cookies, step order).
+- The snapshot eval again (Mac, the same corpus, a new page load of the live sites, run-after5): recall 90% / 93%
+  after against 87% / 90% before, custom 32% (26%), icon-only named or hinted 98%, named when the page names it 100%,
+  precision 90% (90%), tokens +1.8%; all three gates pass. Within noise of run-after4: the fixes change tapping and
+  staleness, the snapshot only through the icon budget (more icons can be listed on pages with covered ones) and the
+  time budget (not reached on the corpus).
+- Relay's Bazel build of the fixed branch, installed over the widget-only build on 50C89706 (data kept); the binary
+  carries `snap.degraded`, `NS.noteAction`, the give-back refusal and the plugin's word `tap_at_unsupported`. The claim
+  now says `features: ["tasks", "tap_at"]`.
+- Smoke modes on it (50C89706): default pass; extras 30/30 (the first run, under load from the eval, the Lab build and
+  the campaign, failed 2: "the bar counts the refused command", whose screenshot shows the bar saying "it asked 1
+  time" a moment after the state was read, and "the next command after Give back carries the note"; two reruns right
+  after, 30/30 each); permissions 13/13; offscreen 57/57; tasks (basic) 48/48; popups check 33/33.
+- The real model: D1, D2, D4 3/3 (above).
+
+Before the second review (900d178fb3, same rebase):
 
 - `tools/relay-lab-check.sh`: pass (imports, one directory per target, `swift build` of the three packages, the Lab).
-- `RelayAgentSessionTests` on simulator 58C08412: 67 of 67, 0 failures (6 new in `DrivingSnapshotTests`). Two
-  earlier attempts died with "Failed to establish communication with the test runner" while every simctl call took
-  about 22 s; the third, once the simulators were fast again, passed.
-- Hermes plugin tests: 74 of 74 (4 new in `test_driving.py`; `test_plugin_yaml` expects 0.14.0).
-- The fixture's taps through the real `AgentPage` on the simulator (above).
-- Relay's Bazel build on the internal drive (`~/relay-builds/driving-bazel`): built, installed over Relay on
-  50C89706 with its data kept (whole `.app` copy; the binary carries the new driver).
-- Smoke modes on that Relay (50C89706, carol), `tools/relay-agent-browser-smoke.py`:
-
-  | Mode | Result |
-  |---|---|
-  | default | pass (the annotated screenshot returns the marked observation) |
-  | eval | all cases as expected |
-  | extras | 60/60 |
-  | permissions | 26/26 on the rerun (see below) |
-  | durability | 54/54 |
-  | apps | 32/32 |
-  | native helpers | 74/74 |
-  | context | 46/46 |
-  | widgets | 84/88: fails "6. close morphs back to the tab" and its minimized-browser twin (see below) |
-  | tg-widgets | 50/50 |
-  | offscreen | 57/57 |
-  | tasks (basic) | 96/96 |
-  | off: default, extras, permissions | pass, 60/60, 26/26 on the rerun |
-  | popups check | 33/33 |
-
-  - permissions failed once ("5. Stop and Forget empties the saved list") because the device's data still had a
-    second bot (tasks-two, from the tasks workstream) saved as Always Allow; Stop and Forget only forgets the bot in
-    front. After the debug remote's `forget` emptied the list, both permissions modes passed 26/26.
-  - widgets failed "6. close morphs back to the tab" in both runs. The check waits until `top` leaves
-    `RelayAppScreen` and then requires `close_done` in the morph marks at that moment; the state afterwards shows the
-    close did finish (`close_start` 1506 ms, `close_done` 1878 ms, no violations), so it reads as a race in the
-    check. The rerun (after tg-widgets had put its widgets at the top of the tab) also failed "7. Show Widget: back
-    at the top" (the layout's second slot is a tg-widgets tile) and "8. the page comes back ready" (8 s wait). This
-    branch changes no apps, widgets or morph code (`git diff 3f840958e7` touches only the agent browser driver, its
-    executor, the Lab, the Hermes plugin, the eval tools and this doc), so these belong to the widgets workstream;
-    not checked against a build of the base.
-- The server plugin (`infra/relay-browser`) is unchanged; its Go tests were not rerun.
+- `RelayAgentSessionTests` on 58C08412: 67 of 67.
+- Hermes plugin tests: 74 of 74.
+- Smoke modes on 50C89706 (carol): default pass, eval pass, extras 30/30, permissions 13/13 (after clearing a second
+  bot's stale Always Allow that Stop and Forget does not forget), durability 27/27, apps 16/16, native helpers 37/37,
+  context 23/23, widgets 42/44 then 41/44 (the widgets workstream's racy checks, fixed there in 058d6a42a4: 72/72 with
+  that smoke), tg-widgets 25/25, offscreen 57/57, tasks (basic) 48/48, off-default pass, off-extras 30/30,
+  off-permissions 13/13, popups 33/33.
+- The server plugin (`infra/relay-browser`) is unchanged; its Go tests were not rerun (it passes the new `tap_at`
+  feature through: lowercase, under 32 characters).
 
 ## Unverified
 

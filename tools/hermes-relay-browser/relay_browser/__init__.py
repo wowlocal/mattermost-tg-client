@@ -84,7 +84,8 @@ GUIDANCE = (
     "you continue after (and the index of the field or button, if one), never ask for passwords or codes in chat; "
     "it returns at once, so end your turn and wait: a message comes in "
     "this chat when they are done. A popup or banner in the way (cookies, promotions, app banners): close it first "
-    "(its close control, Escape with client_browser_press, or client_browser_tap_at); a dialog that asks about the "
+    "(its close control, Escape with client_browser_press, or client_browser_tap_at); for cookies choose Reject, "
+    "Decline or Necessary only, or close it, never Accept all (the person's privacy is theirs to give); a dialog that asks about the "
     "task itself is not in the way: read it and act on it, or ask the person. The "
     "person can take the page over at any time; your commands then answer person_in_control: end "
     "your turn and wait for the message that they gave it back. Other errors: file_input_blocked (the page wants a "
@@ -368,6 +369,22 @@ def _finished(view: dict) -> dict:
     return result
 
 
+# Relay apps before tap_at (plugin 0.14.0) answer it unknown_action, and advertise no tap_at feature.
+TAP_AT_OLDER = ("This person's Relay app is older and cannot tap at a point (client_browser_tap_at): for a control "
+                "that has no index, hand the page over for this step (client_browser_hand_over, saying exactly what "
+                "to tap and that you carry on after).")
+
+
+def _note_tap_at_support(action: str, result: dict) -> None:
+    """tap_at on an app that lacks it: an answer the agent can act on. A screenshot from such an app says so."""
+    features = result.get("client_features")
+    if action == "tap_at" and result.get("error") == "unknown_action":
+        result["error"] = "tap_at_unsupported"
+        result["detail"] = TAP_AT_OLDER
+    elif action == "screenshot" and result.get("ok") and features is not None and "tap_at" not in features:
+        result["tap_at_note"] = TAP_AT_OLDER
+
+
 def _command(action: str, args: dict, timeout_s: float = DEFAULT_TIMEOUT_S, caller_task_id: str | None = None):
     result = _command_result(action, args, timeout_s, caller_task_id)
     return _format(action, result)
@@ -459,6 +476,7 @@ def _command_result(action: str, args: dict, timeout_s: float = DEFAULT_TIMEOUT_
         result = result or {"ok": False, "error": "request_failed"}
     if previous:
         result["previous_command"] = previous
+    _note_tap_at_support(action, result)
     _note_task_support(user, task, result, scope)
     handover_id = result.get("handover_id")
     # A hand-over, a command refused while the person has the page, or one they took the page over during (the
@@ -743,7 +761,8 @@ SCHEMAS = {
         "image (its size is in the screenshot result); take the screenshot right before, since any other action makes "
         "it stale (stale_screenshot). The result names what was tapped and its [index]; a field tapped this way gets an "
         "index for client_browser_type. not_reachable (a frame of another site, a closed component) or nothing_there: "
-        "do not retry the same point more than twice. Prefer client_browser_click when the element has an index.",
+        "do not retry the same point more than twice. tap_at_unsupported (an older Relay app): hand the page over for "
+        "this step. Prefer client_browser_click when the element has an index.",
         {"x": {"type": "number", "description": "Pixels from the left edge of the latest screenshot"},
          "y": {"type": "number", "description": "Pixels from the top edge of the latest screenshot"}}, ["x", "y"]),
     "client_browser_hover": _schema(

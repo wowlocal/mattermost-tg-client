@@ -81,14 +81,22 @@ public final class AgentPage {
 
     /// `forAgent`: this observation goes to the agent, so its element numbers become the ones actions resolve
     /// (`PageScriptExtras`); the executor's own looks at the page leave them alone.
-    public func observe(full: Bool = false, forAgent: Bool = false) async -> PageSnapshot {
-        let options: [String: Any] = [
+    /// `keep`: refs that must be listed (when still in the page) whatever else is: what tap_at reported by ref.
+    /// `budgetMs`: the snapshot's time budget (past it, one probe per element and no icon or hint passes).
+    public func observe(full: Bool = false, forAgent: Bool = false, keep: [String] = [], budgetMs: Int? = nil) async -> PageSnapshot {
+        var options: [String: Any] = [
             "viewportOnly": !full,
             "maxElements": full ? 150 : 80,
             "textMax": full ? 8000 : 2000,
             "includeText": true,
             "forAgent": forAgent
         ]
+        if !keep.isEmpty {
+            options["keep"] = keep
+        }
+        if let budgetMs {
+            options["budgetMs"] = budgetMs
+        }
         if let snapshot = PageSnapshot.from(json: await self.call("snapshot", [options])) {
             return snapshot
         }
@@ -165,26 +173,77 @@ public final class AgentPage {
         public let ok: Bool
         /// `<button> “Add”`, `<div> (icon: plus)`.
         public let what: String
-        /// The agent index of the element hit or the listed element it is in (a field hit is given one), else nil.
-        public let index: Int?
+        /// The element tapped when it is a field or a listed control, or the dropdown of a use_select: by ref, since
+        /// the observation after the tap renumbers (the executor reports the index it has there).
+        public let ref: String?
+        /// nothing_there: the nearest listed elements, by ref.
+        public let nearRefs: [String]
         /// How far the point was moved onto a listed element (px), 0 when it was on one.
         public let snapped: Int
-        /// A text field or editor: `type` with `index` types there.
+        /// A text field or editor: `type` with its index types there.
         public let field: Bool
         public let note: String
-        /// Why nothing was tapped: not_reachable, nothing_there, use_select, file_input_blocked, disabled, bad_args.
+        /// Why nothing was tapped: stale_screenshot, no_screenshot, not_reachable, nothing_there, use_select,
+        /// file_input_blocked, disabled, bad_args.
         public let code: String?
         public let error: String?
     }
 
-    /// A finger's tap at (`x`, `y`), pixels of `screenshotForAgent`'s image.
-    public func tapAt(x: Double, y: Double) async -> PointTap {
-        let size = self.webView.bounds.size
-        guard let r = await self.call("tapAt", [x, y, Double(size.width), Double(size.height)]) as? [String: Any] else {
-            return PointTap(ok: false, what: "", index: nil, snapped: 0, field: false, note: "", code: nil, error: "no result from the page")
+    /// What a screenshot for the agent was taken in: the page's state and how its pixels map onto CSS pixels (the
+    /// marks' mapping; tap_at maps back with exactly these numbers).
+    public struct Screenshot {
+        public let jpeg: Data
+        public let width: Int
+        public let height: Int
+        /// The visual viewport's origin in client CSS pixels.
+        public let origin: CGPoint
+        /// Image pixels per CSS pixel.
+        public let scaleX: CGFloat
+        public let scaleY: CGFloat
+    }
+
+    /// A screenshot tap_at can take points of: its mapping, the page's state when it was taken, and when.
+    public struct ScreenshotBinding {
+        public let width: Int
+        public let height: Int
+        public let origin: CGPoint
+        public let scaleX: CGFloat
+        public let scaleY: CGFloat
+        public let state: ViewState
+        public let takenAt: Date
+
+        public init(width: Int, height: Int, origin: CGPoint, scaleX: CGFloat, scaleY: CGFloat, state: ViewState, takenAt: Date = Date()) {
+            self.width = width
+            self.height = height
+            self.origin = origin
+            self.scaleX = scaleX
+            self.scaleY = scaleY
+            self.state = state
+            self.takenAt = takenAt
         }
-        let index = (r["index"] as? NSNumber)?.intValue ?? -1
-        return PointTap(ok: r["ok"] as? Bool ?? false, what: r["what"] as? String ?? "", index: index >= 0 ? index : nil,
+
+        var mapping: [String: Any] {
+            return ["ox": Double(self.origin.x), "oy": Double(self.origin.y), "sx": Double(self.scaleX), "sy": Double(self.scaleY)]
+        }
+
+        var json: [String: Any] {
+            var m = self.mapping
+            m["w"] = self.width
+            m["h"] = self.height
+            m["state"] = ["url": self.state.url, "token": self.state.token, "sx": Double(self.state.scroll.x), "sy": Double(self.state.scroll.y),
+                          "vx": Double(self.state.visual.minX), "vy": Double(self.state.visual.minY), "vw": Double(self.state.visual.width),
+                          "vh": Double(self.state.visual.height), "actions": self.state.actions] as [String: Any]
+            return m
+        }
+    }
+
+    /// A finger's tap at (`x`, `y`), pixels of the screenshot `shot` describes. The page checks in the same call that
+    /// it is still as the screenshot showed it (stale_screenshot otherwise).
+    public func tapAt(x: Double, y: Double, shot: ScreenshotBinding) async -> PointTap {
+        guard let r = await self.call("tapAt", [x, y, shot.json]) as? [String: Any] else {
+            return PointTap(ok: false, what: "", ref: nil, nearRefs: [], snapped: 0, field: false, note: "", code: nil, error: "no result from the page")
+        }
+        return PointTap(ok: r["ok"] as? Bool ?? false, what: r["what"] as? String ?? "", ref: r["ref"] as? String, nearRefs: r["nearRefs"] as? [String] ?? [],
                         snapped: (r["snapped"] as? NSNumber)?.intValue ?? 0, field: r["field"] as? Bool ?? false,
                         note: r["note"] as? String ?? "", code: r["code"] as? String, error: r["error"] as? String)
     }
@@ -195,8 +254,20 @@ public final class AgentPage {
         public let token: String
         public let scroll: CGPoint
         public let visual: CGRect
+        /// The page script's count of the agent's actions and the person's input (pointer, keys, wheel).
+        public let actions: Int
+
+        public init(url: String, token: String, scroll: CGPoint, visual: CGRect, actions: Int = 0) {
+            self.url = url
+            self.token = token
+            self.scroll = scroll
+            self.visual = visual
+            self.actions = actions
+        }
+
         public func matches(_ other: ViewState) -> Bool {
-            return self.url == other.url && self.token == other.token && abs(self.scroll.x - other.scroll.x) <= 2 && abs(self.scroll.y - other.scroll.y) <= 2
+            return self.url == other.url && self.token == other.token && self.actions == other.actions
+                && abs(self.scroll.x - other.scroll.x) <= 2 && abs(self.scroll.y - other.scroll.y) <= 2
                 && abs(self.visual.minX - other.visual.minX) <= 2 && abs(self.visual.minY - other.visual.minY) <= 2
                 && abs(self.visual.width - other.visual.width) <= 2 && abs(self.visual.height - other.visual.height) <= 2
         }
@@ -208,13 +279,12 @@ public final class AgentPage {
         }
         func num(_ key: String) -> CGFloat { CGFloat((r[key] as? NSNumber)?.doubleValue ?? 0) }
         return ViewState(url: r["url"] as? String ?? "", token: r["token"] as? String ?? "", scroll: CGPoint(x: num("sx"), y: num("sy")),
-                         visual: CGRect(x: num("vx"), y: num("vy"), width: num("vw"), height: num("vh")))
+                         visual: CGRect(x: num("vx"), y: num("vy"), width: num("vw"), height: num("vh")), actions: (r["actions"] as? NSNumber)?.intValue ?? 0)
     }
 
     /// Rings the element at a point (before a `tap_at`, as before a tap by index).
-    public func highlightAt(x: Double, y: Double) async {
-        let size = self.webView.bounds.size
-        _ = await self.call("highlightAt", [x, y, Double(size.width), Double(size.height), "#2AABEE"])
+    public func highlightAt(x: Double, y: Double, shot: ScreenshotBinding) async {
+        _ = await self.call("highlightAt", [x, y, shot.mapping, "#2AABEE"])
     }
     public func hover(_ index: Int) async -> ActionResult { self.result(await self.call("hover", [index]), ["text"]) }
     public func select(_ index: Int, value: String) async -> ActionResult { self.result(await self.call("select", [index, value]), ["selected"]) }
@@ -359,7 +429,7 @@ public final class AgentPage {
     /// The visible page for the agent (docs/relay-agent-driving.md, D6–D7): exactly the viewport's CSS pixels (one
     /// image pixel = one CSS pixel, the space `tap_at` takes), as JPEG; with `marks`, a thin box and an index badge
     /// for each element of that observation that is on screen, drawn on the bitmap (the page never sees them).
-    public func screenshotForAgent(marks: [PageSnapshot.Element]? = nil, quality: CGFloat = 0.85) async -> (jpeg: Data, width: Int, height: Int)? {
+    public func screenshotForAgent(marks: [PageSnapshot.Element]? = nil, quality: CGFloat = 0.85) async -> Screenshot? {
         #if canImport(UIKit)
         let configuration = WKSnapshotConfiguration()
         configuration.afterScreenUpdates = true
@@ -415,7 +485,7 @@ public final class AgentPage {
             }
         }
         guard let data = image.jpegData(compressionQuality: quality) else { return nil }
-        return (data, Int(size.width), Int(size.height))
+        return Screenshot(jpeg: data, width: Int(size.width), height: Int(size.height), origin: visual.origin, scaleX: sx, scaleY: sy)
         #else
         return nil
         #endif

@@ -46,3 +46,45 @@ class DrivingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TapAtSupportTests(unittest.TestCase):
+    """Relay apps before tap_at answer unknown_action and advertise no tap_at feature (the review's item 5)."""
+
+    def test_unknown_action_on_an_older_app_says_to_hand_over(self):
+        result = {"ok": False, "error": "unknown_action", "detail": "unknown action tap_at", "client_features": ["tasks"]}
+        relay_browser._note_tap_at_support("tap_at", result)
+        self.assertEqual(result["error"], "tap_at_unsupported")
+        self.assertIn("hand the page over for this step", result["detail"])
+
+    def test_a_screenshot_from_an_app_without_tap_at_says_so(self):
+        older = {"ok": True, "client_features": ["tasks"]}
+        relay_browser._note_tap_at_support("screenshot", older)
+        self.assertIn("cannot tap at a point", older["tap_at_note"])
+        newer = {"ok": True, "client_features": ["tasks", "tap_at"]}
+        relay_browser._note_tap_at_support("screenshot", newer)
+        self.assertNotIn("tap_at_note", newer)
+        unknown = {"ok": True}
+        relay_browser._note_tap_at_support("screenshot", unknown)
+        self.assertNotIn("tap_at_note", unknown)
+
+    def test_other_errors_are_left_alone(self):
+        result = {"ok": False, "error": "stale_screenshot", "detail": "moved"}
+        relay_browser._note_tap_at_support("tap_at", result)
+        self.assertEqual(result["error"], "stale_screenshot")
+        self.assertIn("tap_at_unsupported", relay_browser.SCHEMAS["client_browser_tap_at"]["description"])
+
+
+class CookieGuidanceTests(unittest.TestCase):
+    def test_cookies_are_declined_never_accepted(self):
+        g = relay_browser.GUIDANCE
+        self.assertIn("for cookies choose Reject, Decline or Necessary only, or close it, never Accept all", g)
+        skill = (Path(relay_browser.__file__).resolve().parents[1] / "skills" / "relay" / "SKILL.md").read_text()
+        self.assertIn("never Accept\n  all", skill)
+
+    def test_skill_steps_are_in_order(self):
+        import re
+        skill = (Path(relay_browser.__file__).resolve().parents[1] / "skills" / "relay" / "SKILL.md").read_text()
+        section = skill.split("## 2. Driving their browser", 1)[1].split("### Handing over", 1)[0]
+        numbers = [int(n) for n in re.findall(r"^(\d+)\. \*\*", section, re.M)]
+        self.assertEqual(numbers, list(range(1, len(numbers) + 1)))

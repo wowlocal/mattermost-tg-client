@@ -1,11 +1,11 @@
 #!/bin/bash
-# Builds the eval's binaries into $OUT (default /Volumes/X5/relay-driving, else the scratch dir): the harness, the
+# Builds the eval's binaries into $OUT (default ~/relay-builds/relay-driving): the harness, the
 # "before" driver (BEFORE_REV, default f3ada8a995, relay/agent-browser before docs/relay-agent-driving.md) and the
 # working tree's driver as JS, and a renderer for each.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
-out="${OUT:-${RELAY_DRIVING_OUT:-/Volumes/X5/relay-driving}}"
+out="${OUT:-${RELAY_DRIVING_OUT:-$HOME/relay-builds/relay-driving}}"
 rev="${BEFORE_REV:-f3ada8a995}"
 mkdir -p "$out"
 xcrun swiftc -O -parse-as-library "$here/harness.swift" -o "$out/harness"

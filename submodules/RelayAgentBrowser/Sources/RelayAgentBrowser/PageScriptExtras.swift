@@ -372,9 +372,10 @@ enum PageScriptExtras {
       NS.click = function (target) {
         var el = resolve(target);
         if (!el) return { ok: false, error: 'no element for ' + target };
-        // A finger cannot use a disabled control, and a synthetic click would still run the page's listeners.
-        var off = el.closest ? el.closest('[disabled], [aria-disabled=true]') : null;
-        if (el.disabled === true || (off && off.matches('button, input, select, textarea, fieldset, [aria-disabled=true]'))) {
+        // A finger cannot use a disabled control, and a synthetic click would still run the page's listeners. Only a
+        // real `disabled` (the browser ignores a person's tap on it too): aria-disabled is a page's own word, and some
+        // pages handle a tap on it (explaining what is missing), so the tap goes through.
+        if (reallyDisabled(el)) {
           return { ok: false, error: 'it is disabled (the page does not accept it yet: fill in what the form needs first)' };
         }
         var before = location.href, r;
@@ -382,14 +383,16 @@ enum PageScriptExtras {
         return { ok: true, text: label(el), urlBefore: before, handled: r.handled };
       };
 
-      // A tap at a point of the latest screenshot (docs/relay-agent-driving.md, D6, with the review's changes). `sw`×`sh`
-      // is the screenshot's size, which (x, y) are pixels of (NS.toCss maps them onto the page). The deepest element
-      // there that the page script can see (open shadow roots, same-origin frames) gets the finger's events at that
-      // point, as for a tap by index. A point within 12 px of a listed element that hits nothing tappable snaps to it
-      // (iOS snaps a finger the same way). Refused, with nothing dispatched: a point in a frame of another site or in
-      // a closed component (not_reachable), on a page-sized container with nothing tappable near (nothing_there), on
-      // a <select> or a file input (the tool for it is named). A field hit gets an agent index (`index`), so
-      // client_browser_type with that index types there and every typing guard applies as usual.
+      // A tap at a point of the latest screenshot (docs/relay-agent-driving.md, D6, with both reviews' changes). (x, y)
+      // are pixels of that image, mapped onto the page with the mapping recorded when it was taken (the marks' own).
+      // The deepest element there that the page script can see (open shadow roots, same-origin frames) gets the
+      // finger's events at that point, as for a tap by index. A point on a bare spot within 12 px of a listed
+      // element snaps to it (iOS snaps a finger the same way), never onto one that deletes, pays, sends or invites.
+      // Refused, with nothing dispatched: a stale screenshot, a point in a frame of another site or in a closed
+      // component (not_reachable), on a page-sized container with nothing tappable (nothing_there), on a <select> or a
+      // file input (the tool for it is named), on a disabled control. The element tapped (a field, a listed control)
+      // and a dropdown come back by ref: the native side keeps them listed in the next observation and reports the
+      // index they have there, so client_browser_type with it types into that field with every typing guard.
       function agentElements() {
         var out = [];
         for (var i = 0; agentRefs && i < agentRefs.length; i++) { var e = NS.elementForRef(agentRefs[i]); out.push(e && e.isConnected ? e : null); }
@@ -408,35 +411,90 @@ enum PageScriptExtras {
         var r = el.getBoundingClientRect(), o = topPoint(el, { x: 0, y: 0 });
         return { left: r.left + o.x, top: r.top + o.y, right: r.right + o.x, bottom: r.bottom + o.y, width: r.width, height: r.height };
       }
-      var TAPPABLE = 'a[href], button, input:not([type=hidden]), select, textarea, summary, label, [role], [tabindex], [contenteditable], [onclick]';
+      function reallyDisabled(el) {
+        if (el.disabled === true) return true;
+        var off = el.closest ? el.closest('fieldset[disabled]') : null;
+        return !!off && el.matches('button, input, select, textarea') && !(off.querySelector('legend') && off.querySelector('legend').contains(el));
+      }
+      // What a finger can use. Landmark and container roles (main, dialog, region…) and tabindex=-1 roots are not
+      // targets, and neither is a page-sized box with cursor:pointer, so a tap on a page's empty background is
+      // nothing_there rather than a tap on its root (the review's item 7).
+      var TAPPABLE = 'a[href], button, input:not([type=hidden]), select, textarea, summary, label, [contenteditable]:not([contenteditable=false]), [onclick], ' +
+        '[tabindex]:not([tabindex^="-"]), [role=button], [role=link], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=menuitem], ' +
+        '[role=menuitemcheckbox], [role=menuitemradio], [role=option], [role=combobox], [role=textbox], [role=searchbox], [role=slider], ' +
+        '[role=spinbutton], [role=treeitem], [role=gridcell]';
+      function pageSized(n) {
+        var b = n.getBoundingClientRect(), w = win(n);
+        return b.width * b.height >= 0.5 * (w.innerWidth || 1) * (w.innerHeight || 1);
+      }
       function tappable(el) {
         for (var n = el, d = 0; n && n.nodeType === 1 && d < 8; n = flatParentElement(n), d++) {
-          if (n.matches(TAPPABLE) || win(n).getComputedStyle(n).cursor === 'pointer') return true;
+          if (n === n.ownerDocument.body || n === n.ownerDocument.documentElement) break;
+          if (n.matches(TAPPABLE)) return true;
+          if (!pageSized(n) && win(n).getComputedStyle(n).cursor === 'pointer') return true;
         }
         return false;
       }
+      // Something drawn at the point (an image, an icon, text, a filled or bordered box smaller than the page): a
+      // point there is meant for that, so it is tapped as it is and never moved onto a control nearby.
+      function painted(el) {
+        for (var n = el, d = 0; n && n.nodeType === 1 && d < 4; n = flatParentElement(n), d++) {
+          if (pageSized(n)) return false;
+          if (n.matches('img, svg, canvas, video, picture, iframe, input, textarea, select, button')) return true;
+          var cs = win(n).getComputedStyle(n);
+          if (cs.backgroundImage && cs.backgroundImage !== 'none') return true;
+          if (cs.backgroundColor && cs.backgroundColor !== 'transparent' && !/rgba\([^)]*,\s*0(\.0+)?\)$/.test(cs.backgroundColor)) return true;
+          if (parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none') return true;
+          for (var c = n.firstChild; c; c = c.nextSibling) { if (c.nodeType === 3 && /\S/.test(c.nodeValue)) return true; }
+        }
+        return false;
+      }
+      // A point is never moved onto a control that deletes, pays, sends or invites (the hand-over brakes' words).
+      var BRAKE = /(^|\b)(delete|remove|erase|discard|destroy|trash|unsubscribe|cancel (my )?(account|subscription|order)|pay|purchase|buy|checkout|place order|order now|send|submit|post|publish|invite|transfer|confirm|sign out|log ?out)(\b|$)|^\s*[×✕✖x]\s*$/i;
       function indexOf(el, list) {
         for (var n = el; n; n = flatParentElement(n)) { var i = list.indexOf(n); if (i >= 0) return i; }
         return -1;
       }
-      function giveIndex(el) {
+      // The element's stable ref: the native side keeps it listed in the observation after the tap and reports the
+      // index it has there (the agent's list is replaced by that observation, so an index given now would be stale).
+      function giveRef(el) {
+        if (NS.refFor) return NS.refFor(el);
         var ref = el.getAttribute('data-gep-ref');
         if (!ref || NS.elementForRef(ref) !== el) {
           ref = 'f' + Date.now().toString(36) + '-' + (focusRefCount++);
           el.setAttribute('data-gep-ref', ref);
           focusRefs.set(ref, el);
         }
-        if (!agentRefs) agentRefs = [];
-        var i = agentRefs.indexOf(ref);
-        if (i < 0) { agentRefs.push(ref); i = agentRefs.length - 1; }
-        return i;
+        return ref;
       }
-      NS.tapAt = function (x, y, sw, sh) {
+      // The agent's actions and the person's input: a screenshot is stale once either acted after it.
+      var actionCount = 0;
+      NS.noteAction = function () { actionCount++; return actionCount; };
+      ['pointerdown', 'keydown', 'wheel'].forEach(function (t) {
+        document.addEventListener(t, function (e) { if (e.isTrusted) actionCount++; }, true);
+      });
+      // An image point -> CSS client coordinates, through the mapping recorded when the screenshot was taken
+      // (`m`: origin ox, oy and scales sx, sy, image pixels per CSS pixel), the inverse of the marks' mapping.
+      function fromShot(x, y, m) {
+        return { x: m.ox + x / (m.sx || 1), y: m.oy + y / (m.sy || 1) };
+      }
+      function sameView(a, b) {
+        function near(p, q) { return Math.abs((p || 0) - (q || 0)) <= 2; }
+        return a.url === b.url && a.token === b.token && a.actions === b.actions && near(a.sx, b.sx) && near(a.sy, b.sy) &&
+          near(a.vx, b.vx) && near(a.vy, b.vy) && near(a.vw, b.vw) && near(a.vh, b.vh);
+      }
+      // `shot`: { w, h, ox, oy, sx, sy, state }, what the screenshot was taken in. The staleness check runs here, in the
+      // same call as the tap, so nothing can move the page between the check and the tap (the review's item 9).
+      NS.tapAt = function (x, y, shot) {
         x = Number(x); y = Number(y);
-        if (!(x >= 0 && y >= 0 && x < sw && y < sh)) {
-          return { ok: false, code: 'bad_args', error: 'the point (' + x + ', ' + y + ') is outside the screenshot (' + sw + '×' + sh + ' px)' };
+        if (!shot || !shot.state) return { ok: false, code: 'no_screenshot', error: 'no screenshot to take the point from' };
+        if (!sameView(shot.state, NS.viewState())) {
+          return { ok: false, code: 'stale_screenshot', error: 'the page moved or changed since the screenshot (scroll, navigation, zoom, or something acted on it)' };
         }
-        var c = NS.toCss(x, y, sw, sh);
+        if (!(x >= 0 && y >= 0 && x < shot.w && y < shot.h)) {
+          return { ok: false, code: 'bad_args', error: 'the point (' + x + ', ' + y + ') is outside the screenshot (' + shot.w + '×' + shot.h + ' px)' };
+        }
+        var c = fromShot(x, y, shot);
         var at = NS.elementAt ? NS.elementAt(c.x, c.y) : null;
         if (!at || !at.el) return { ok: false, code: 'nothing_there', error: 'nothing at (' + x + ', ' + y + ')' };
         if (at.crossOrigin) {
@@ -449,42 +507,43 @@ enum PageScriptExtras {
         }
         var index = indexOf(el, listed);
         if (index < 0 && !tappable(el)) {
-          // Snap to the nearest listed element within 12 px (top document coordinates).
-          var best = -1, bestD = 13, tp = { x: c.x, y: c.y };
-          for (var i = 0; i < listed.length; i++) {
-            if (!listed[i]) continue;
-            var dd = distance(tp, topRect(listed[i]));
-            if (dd < bestD) { best = i; bestD = dd; }
+          var tp = { x: c.x, y: c.y };
+          // Snap to the nearest listed element within 12 px (top document coordinates): only from a bare spot (never
+          // from something drawn there) and never onto a control that deletes, pays, sends or invites.
+          var best = -1, bestD = 13;
+          if (!painted(el)) {
+            for (var i = 0; i < listed.length; i++) {
+              if (!listed[i]) continue;
+              var dd = distance(tp, topRect(listed[i]));
+              if (dd < bestD && !BRAKE.test(label(listed[i]))) { best = i; bestD = dd; }
+            }
           }
           if (best >= 0) {
             el = listed[best]; index = best; snapped = Math.round(bestD);
             point = (NS.tapPoint && NS.tapPoint(el)) || null;
-          } else {
-            var b = el.getBoundingClientRect(), vw = win(el).innerWidth, vh = win(el).innerHeight;
-            if (b.width * b.height >= 0.5 * vw * vh) {
-              var near = listed.map(function (e, k) { return e ? { k: k, d: distance(tp, topRect(e)) } : null; }).filter(Boolean)
-                .sort(function (p, q) { return p.d - q.d; }).slice(0, 3).map(function (n) { return n.k; });
-              return { ok: false, code: 'nothing_there', what: NS.describeElement ? NS.describeElement(el) : tag, near: near,
-                       error: 'nothing tappable at (' + x + ', ' + y + '): only the page\'s background' + (near.length ? '; nearest listed: ' + near.map(function (k) { return '[' + k + ']'; }).join(', ') : '') };
-            }
+          } else if (pageSized(el) || el === el.ownerDocument.body || el === el.ownerDocument.documentElement) {
+            var near = listed.map(function (e, k) { return e ? { e: e, d: distance(tp, topRect(e)) } : null; }).filter(Boolean)
+              .sort(function (p, q) { return p.d - q.d; }).slice(0, 3).map(function (n) { return giveRef(n.e); });
+            return { ok: false, code: 'nothing_there', what: NS.describeElement ? NS.describeElement(el) : tag, nearRefs: near,
+                     error: 'nothing tappable at (' + x + ', ' + y + '): only the page\'s background' };
           }
         }
         if (el.matches('select')) {
-          return { ok: false, code: 'use_select', index: giveIndex(el), error: 'a dropdown (<select>): choose with client_browser_select and this index' };
+          return { ok: false, code: 'use_select', ref: giveRef(el), error: 'a dropdown (<select>): choose with client_browser_select' };
         }
         if (el.matches('input[type=file]') || (el.closest && el.closest('label') && el.closest('label').control && el.closest('label').control.type === 'file')) {
           return { ok: false, code: 'file_input_blocked', error: 'it opens a file picker on the person\'s phone: hand the page over saying which file to choose' };
         }
-        var off = el.closest ? el.closest('[disabled], [aria-disabled=true]') : null;
-        if (el.disabled === true || (off && off.matches('button, input, select, textarea, fieldset, [aria-disabled=true]'))) {
+        if (reallyDisabled(el)) {
           return { ok: false, code: 'disabled', what: NS.describeElement ? NS.describeElement(el) : tag, error: 'it is disabled (the page does not accept it yet)' };
         }
         var before = location.href;
         var field = editable(el) || !!el.isContentEditable;
         if (field && editable(el)) keyboardOff(el);
+        actionCount++;
         try { tap(el, point); } catch (e) { return { ok: false, error: String(e) }; }
-        if (field) index = giveIndex(editable(el) ? el : el);
-        return { ok: true, what: NS.describeElement ? NS.describeElement(el) : tag, index: index, snapped: snapped, field: field,
+        var ref = field || index >= 0 ? giveRef(el) : null;
+        return { ok: true, what: NS.describeElement ? NS.describeElement(el) : tag, ref: ref, snapped: snapped, field: field,
                  urlBefore: before, note: el.matches('canvas') ? 'a canvas: the page reads the tap\'s position' : '' };
       };
       var focusRefs = new Map(), focusRefCount = 0;
@@ -497,7 +556,8 @@ enum PageScriptExtras {
       // The page's state a screenshot was taken in: a tap_at on a page that moved since is refused (review item 14).
       NS.viewState = function () {
         var v = NS.viewport ? NS.viewport() : { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight };
-        return { url: location.href, token: NS.docToken || '', sx: window.scrollX, sy: window.scrollY, vx: v.x, vy: v.y, vw: v.w, vh: v.h };
+        return { url: location.href, token: NS.docToken || '', sx: window.scrollX, sy: window.scrollY, vx: v.x, vy: v.y, vw: v.w, vh: v.h,
+                 actions: actionCount };
       };
 
       // The pointer rests on `el` without pressing: menus that open on mouseenter / pointerenter. Always a mouse
@@ -646,7 +706,9 @@ enum PageScriptExtras {
       NS.snapshot = function (opts) {
         var snap = baseSnapshot(opts);
         // Elements that reveal something only on CSS :hover get an index too (kind "hoverable"), in reading order.
+        // Not past the snapshot's time budget (snap.degraded).
         try {
+          if (snap.degraded) throw 0;
           var listedEls = snap.elements.map(function (e) { return NS.elementForRef(e.ref); });
           var room = Math.max(0, ((opts && opts.maxElements) || 60) + 15 - snap.elements.length);
           var extra = room ? hoverables(listedEls, !opts || opts.viewportOnly !== false, Math.min(room, 15)) : [];
@@ -866,6 +928,15 @@ enum PageScriptExtras {
         var matches = host.matches('input, textarea, select') ? shown === String(value) : shown === norm(value);
         return { matches: matches, shown: isSecretField(host) ? '' : shown.slice(0, 80) };
       };
+      // Every action of the agent's counts for the screenshot's staleness (NS.viewState's `actions`).
+      ['click', 'type', 'select', 'setChecked', 'pressKey', 'hover', 'scrollBy', 'scrollIntoView', 'reveal', 'scrollElement', 'scrollX',
+       'dismissConsent', 'typeRichFinish'].forEach(function (name) {
+        var f = NS[name];
+        if (typeof f !== 'function' || f.__counted) return;
+        var counted = function () { actionCount++; return f.apply(this, arguments); };
+        counted.__counted = true;
+        NS[name] = counted;
+      });
       NS.extras = true;
     })();
     """#

@@ -4,12 +4,13 @@ names, unsupported entries, size and time, per site and per category; the fixtur
 screenshots with the reference drawn on (green: listed by the last driver, red: missed by it, amber: missed by the
 first and listed by the last).
 
-    score.py RUN_DIR [--bin /Volumes/X5/relay-driving] [--draw] [--md OUT.md] [--json OUT.json]
+    score.py RUN_DIR [--bin ~/relay-builds/relay-driving] [--draw] [--md OUT.md] [--json OUT.json]
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 from collections import defaultdict
 from pathlib import Path
@@ -119,7 +120,7 @@ def score_site(rec: dict, name: str, gt_by_id: dict, groups: list, rendered: str
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("run")
-    ap.add_argument("--bin", default="/Volumes/X5/relay-driving")
+    ap.add_argument("--bin", default=os.path.expanduser("~/relay-builds/relay-driving"))
     ap.add_argument("--draw", action="store_true")
     ap.add_argument("--md")
     ap.add_argument("--json")

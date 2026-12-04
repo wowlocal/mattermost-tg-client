@@ -116,11 +116,11 @@ final class TaskTests: XCTestCase {
         self.plugin.send("status", id: "c1", task: "a")
         _ = await self.result("c1")
         let ack = try XCTUnwrap(self.plugin.bodies("commands/c1/ack").first)
-        XCTAssertEqual(ack["features"] as? [String], ["tasks"])
+        XCTAssertEqual(ack["features"] as? [String], ["tasks", "tap_at"])
         self.session.offscreenEnabled = false
         self.plugin.send("status", id: "c2", task: "a")
         _ = await self.result("c2")
-        XCTAssertEqual(self.plugin.bodies("commands/c2/ack").first?["features"] as? [String], [], "offscreen off: one page, no tasks")
+        XCTAssertEqual(self.plugin.bodies("commands/c2/ack").first?["features"] as? [String], ["tap_at"], "offscreen off: one page, no tasks")
     }
 
     func testOffscreenOffEveryCommandSharesTheAccountTask() async throws {
@@ -603,6 +603,22 @@ final class TaskTests: XCTestCase {
         XCTAssertEqual(r8["error"] as? String, "person_in_control")
         let r9 = try await self.must("sb")
         XCTAssertEqual(r9["ok"] as? Bool, true)
+    }
+
+    func testTapAtAfterGiveBackIsStaleAndTakeOverForgetsTheScreenshot() async throws {
+        // docs/relay-agent-driving.md, second review #2: a screenshot from before the person had the page is never
+        // tapped from (a dialog they opened could take the bot's old-coordinate tap).
+        let (a, _) = await self.page("bot1", "a")
+        self.plugin.send("screenshot", id: "s1", task: "a")
+        let shot = try await self.must("s1")
+        XCTAssertEqual(shot["ok"] as? Bool, true, "\(shot)")
+        XCTAssertNotNil(a.executor.lastScreenshot)
+        XCTAssertTrue(self.session.takeOver(task: "bot1/a"))
+        XCTAssertNil(a.executor.lastScreenshot, "Take over forgets the screenshot")
+        XCTAssertTrue(self.session.giveBackPage(task: "bot1/a"))
+        self.plugin.send("tap_at", id: "t1", args: ["x": 20, "y": 20], task: "a")
+        let tap = try await self.must("t1")
+        XCTAssertEqual(tap["error"] as? String, "stale_screenshot", "\(tap)")
     }
 
     // MARK: close {all}, status, unknown tasks

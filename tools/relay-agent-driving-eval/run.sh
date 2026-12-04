@@ -5,7 +5,7 @@
 #
 #   tools/relay-agent-driving-eval/run.sh OUT_DIR [--only ids-or-categories] [--concurrency 4]
 #
-# OUT (binaries) defaults to /Volumes/X5/relay-driving, else set OUT=… ; BEFORE_REV as build.sh.
+# OUT (binaries) defaults to ~/relay-builds/relay-driving, else set OUT=… ; BEFORE_REV as build.sh.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 dest="$1"; shift
@@ -17,7 +17,7 @@ while [ $# -gt 0 ]; do
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
 done
-bin="${OUT:-/Volumes/X5/relay-driving}"
+bin="${OUT:-$HOME/relay-builds/relay-driving}"
 OUT="$bin" "$here/build.sh" >/dev/null
 if ! curl -s -o /dev/null http://127.0.0.1:8917/asc-people.html; then
   (cd "$here/fixtures" && nohup python3 -m http.server 8917 --bind 127.0.0.1 >/dev/null 2>&1 &)

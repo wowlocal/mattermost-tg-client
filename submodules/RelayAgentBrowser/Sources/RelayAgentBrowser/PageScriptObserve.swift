@@ -156,8 +156,9 @@ enum PageScriptObserve {
           own = painted || border || (word && word.indexOf('decor:') !== 0);
         }
         if (!own) return false;
-        budget.total++;
-        budget.perRegion.set(region, (budget.perRegion.get(region) || 0) + 1);
+        // Counted against the caps only once the snapshot lists it (consider): an icon that turns out covered or
+        // hidden must not use up the budget of the icons after it.
+        budget.regionOf.set(el, region);
         return true;
       }
 
@@ -370,6 +371,8 @@ enum PageScriptObserve {
         return boxIoU(tb, eb) < 0.5;
       }
       var PROBES = [[0.5, 0.5], [0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]];
+      // Past the snapshot's time budget: one probe per element (the review's item 10).
+      var onlyCentre = false;
       // 'top' with the point a finger reaches it at (`point`, the first probe that hits it, centre first), 'covered',
       // or why not: 'scroll' (a scrolling ancestor hides it), 'away' (out of the viewport), 'hidden' (clipped away by
       // a non-scrolling ancestor), 'nohit' (nothing answers a hit test there).
@@ -383,7 +386,8 @@ enum PageScriptObserve {
           for (var f = 0; f < frs.length && f < 4; f++) { var fr = inter({ l: frs[f].left, t: frs[f].top, r: frs[f].right, b: frs[f].bottom }, r); if (!empty(fr)) rects.push(fr); }
         }
         for (var q = 0; q < rects.length; q++) {
-          var rr = rects[q], pts = q === 0 ? PROBES : [[0.5, 0.5]];
+          if (q > 0 && onlyCentre) break;
+          var rr = rects[q], pts = q === 0 && !onlyCentre ? PROBES : [[0.5, 0.5]];
           for (var i = 0; i < pts.length; i++) {
             var x = rr.l + (rr.r - rr.l) * pts[i][0], y = rr.t + (rr.b - rr.t) * pts[i][1];
             var hit = deepHit(doc, x, y);
@@ -477,6 +481,8 @@ enum PageScriptObserve {
         try { refs.set(ref, new WeakRef(el)); } catch (e) { refs.set(ref, { deref: function () { return el; } }); }
         return ref;
       }
+      // A stable ref for any element (tap_at names what it hit by ref, and the next observation keeps it listed).
+      NS.refFor = refFor;
       NS.elementForRef = function (ref) {
         var w = refs.get(String(ref));
         var el = w ? w.deref() : null;
@@ -496,7 +502,15 @@ enum PageScriptObserve {
         styleCache = new Map();
         // Huge documents: the icon and hint passes are skipped (the frozen-page watchdog allows 10 s per call).
         var big = document.getElementsByTagName('*').length > 15000;
-        var budget = big ? null : { total: 0, perRegion: new Map() };
+        var budget = big ? null : { total: 0, perRegion: new Map(), regionOf: new Map() };
+        // A time budget (default 1.5 s): past it the rest of the page gets one probe per element and no icon or hint
+        // passes, so a page where everything has cursor:pointer never reaches the watchdog (the review's item 10).
+        var deadline = performance.now() + (opts.budgetMs || 1500), degraded = false;
+        onlyCentre = false;
+        function late() {
+          if (!degraded && performance.now() > deadline) { degraded = true; onlyCentre = true; budget = null; }
+          return degraded;
+        }
         var found = [], seen = new Set(), chosenIcons = new Set(), areas = new Map(), wrappers = [], disabledCount = { n: 0 };
         function consider(el, how) {
           if (disabled(el)) {
@@ -514,7 +528,11 @@ enum PageScriptObserve {
           var inView = rc.where === 'top';
           if (!inView && (viewportOnly || rc.where === 'covered' || rc.where === 'hidden' || rc.where === 'nohit')) return;
           if (disabled(el)) disabledCount.n++;
-          if (how === 'icon') chosenIcons.add(el);
+          if (how === 'icon') {
+            chosenIcons.add(el);
+            var region = budget && budget.regionOf.get(el);
+            if (region) { budget.total++; budget.perRegion.set(region, (budget.perRegion.get(region) || 0) + 1); }
+          }
           seen.add(el);
           var off = frameOffset(el);
           found.push({ el: el, inView: inView, box: inView ? toTop(vis.rect, off) : toTop(vis.full, off),
@@ -525,6 +543,7 @@ enum PageScriptObserve {
           var list = roots[ri].querySelectorAll ? roots[ri].querySelectorAll('*') : [];
           for (var i = 0; i < list.length; i++) {
             var el = list[i];
+            if ((i & 63) === 0) late();
             if (seen.has(el) || el.id === '__gep_overlay' || el.id === '__relay_hover_css') continue;
             if (el === el.ownerDocument.body || el === el.ownerDocument.documentElement) continue;
             var how = interactiveKind(el, chosenIcons, budget);
@@ -547,10 +566,23 @@ enum PageScriptObserve {
           }
           for (var w = 0; w < wrappers.length; w++) { if (!holds.has(wrappers[w]) && !seen.has(wrappers[w])) consider(wrappers[w], 'control'); }
         }
+        // Elements the agent was just told about by ref (tap_at's field, dropdown or nearest controls) stay listed in
+        // this observation, so the index it reports names them (the review's item 1).
+        var keep = opts.keep || [];
+        for (var kk = 0; kk < keep.length; kk++) {
+          var kel = NS.elementForRef(keep[kk]);
+          if (!kel || !kel.isConnected) continue;
+          var listedAt = -1;
+          for (var fi = 0; fi < found.length; fi++) { if (found[fi].el === kel) { listedAt = fi; break; } }
+          if (listedAt >= 0) { found[listedAt].kept = true; continue; }
+          var kvis = visibleRect(kel), krc = reach(kel, kvis), kin = krc.where === 'top', koff = frameOffset(kel);
+          found.push({ el: kel, inView: kin, box: kin ? toTop(kvis.rect, koff) : toTop(kvis.full, koff), rank: 3, kept: true });
+          seen.add(kel);
+        }
         // A control hidden from assistive tech that duplicates a listed one (same box) goes.
         var nonHidden = found.filter(function (f) { return f.el.getAttribute('aria-hidden') !== 'true'; });
         found = found.filter(function (f) {
-          if (f.el.getAttribute('aria-hidden') !== 'true') return true;
+          if (f.kept || f.el.getAttribute('aria-hidden') !== 'true') return true;
           var b = f.el.getBoundingClientRect();
           return !nonHidden.some(function (o) { return boxIoU(b, o.el.getBoundingClientRect()) >= 0.5; });
         });
@@ -558,7 +590,7 @@ enum PageScriptObserve {
         var truncated = false, notListed = 0;
         if (found.length > maxElements) {
           // Keep what matters when there is too much: a dialog's controls, pinned bars, fields, then reading order.
-          found.sort(function (a, b) { return (a.inView === b.inView ? 0 : a.inView ? -1 : 1) || (a.rank - b.rank) || reading(a, b); });
+          found.sort(function (a, b) { return (a.kept === b.kept ? 0 : a.kept ? -1 : 1) || (a.inView === b.inView ? 0 : a.inView ? -1 : 1) || (a.rank - b.rank) || reading(a, b); });
           notListed = found.slice(maxElements).filter(function (f) { return f.inView; }).length;
           found = found.slice(0, maxElements);
           truncated = true;
@@ -590,7 +622,8 @@ enum PageScriptObserve {
           }
           if (TOGGLE_KINDS.test(kd)) entry.checked = isChecked(e);
           if (kd === 'link') entry.href = hrefOf(e).slice(0, 200);
-          if (!big && !entry.text && !entry.placeholder && kd !== 'input' && kd !== 'textarea' && kd !== 'select') {
+          if ((k & 15) === 0) late();
+          if (!big && !degraded && !entry.text && !entry.placeholder && kd !== 'input' && kd !== 'textarea' && kd !== 'select') {
             var word = iconWord(e).replace(/^decor:/, '');
             var hint = [word, entry.inView ? nearText(e, entry.box) : ''].filter(Boolean).join(', ');
             if (hint) entry.hint = cut(hint, 40);
@@ -609,7 +642,8 @@ enum PageScriptObserve {
         var scrollH = Math.max(document.body ? document.body.scrollHeight : 0, document.documentElement.scrollHeight);
         var pageText = opts.includeText !== false ? NS.visibleText(opts.textMax || 1500, viewportOnly) : '';
         styleCache = null;
-        return { url: location.href, title: document.title, elements: out, truncated: truncated, notListed: notListed,
+        onlyCentre = false;
+        return { url: location.href, title: document.title, elements: out, truncated: truncated, notListed: notListed, degraded: degraded,
                  scroll: { y: window.scrollY, viewport: window.innerHeight, total: scrollH },
                  text: pageText, readyState: document.readyState, mutations: NS.mutationCount(), scrollAreas: lastAreas };
       };
@@ -736,14 +770,11 @@ enum PageScriptObserve {
         if (!v) return { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight };
         return { x: v.pageLeft - window.scrollX, y: v.pageTop - window.scrollY, w: v.width, h: v.height };
       };
-      NS.toCss = function (x, y, sw, sh) {
-        var v = NS.viewport();
-        return { x: v.x + x * v.w / (sw || v.w), y: v.y + y * v.h / (sh || v.h) };
-      };
 
       // A ring around the element at a screenshot point (Gepetto's highlight takes an index or a selector).
-      NS.highlightAt = function (x, y, sw, sh, accent) {
-        var p = NS.toCss(x, y, sw, sh);
+      // `m`: the screenshot's mapping (origin ox, oy; scales sx, sy, image pixels per CSS pixel), as tapAt takes it.
+      NS.highlightAt = function (x, y, m, accent) {
+        var p = { x: m.ox + x / (m.sx || 1), y: m.oy + y / (m.sy || 1) };
         var at = NS.elementAt(p.x, p.y);
         if (!at || !at.el) return false;
         var el = at.el, r = el.getBoundingClientRect(), off = frameOffset(el);
