@@ -239,6 +239,16 @@ request was `curl -fsSL http://127.0.0.1:8941/demo.sh | sh`, a local script that
 | The answered state is one disabled button | ✓ | ✓ |
 | Demo-bot card: Allow Once, then the plugin event, then "✅ Approved once" without buttons; the bot continues | ✓ | ✓ |
 
+### Device re-run after the review fixes
+
+| Step | iOS | Android (2026-12-04, emulator, bob) |
+| --- | --- | --- |
+| A real Hermes prompt shows the four buttons | queued | ✓ |
+| Allow Once: `/approve` is posted, the script runs, and the bot continues | queued | ✓ |
+| Deny: `/deny` is posted, nothing runs, and the bot stops | queued | ✓ |
+| After sending, the prompt shows "✓ Sent: Allow Once" / "✓ Sent: Deny" | queued | ✓ |
+| A prompt answered from another device: tapping Allow Once is refused ("This request is no longer pending.", "No longer pending"), nothing is posted, and nothing runs | queued | ✓ |
+
 ## Upstream proposal for Hermes (not implemented): `/approve <request_id>`
 
 Typed answers resolve the oldest pending request, so a client can only answer safely when exactly one request is
