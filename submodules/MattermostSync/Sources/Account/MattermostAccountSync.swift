@@ -728,7 +728,7 @@ public final class MattermostAccountSync: @unchecked Sendable {
             return nil
         }
         let store = self.store
-        return PostConversionContext(
+        var context = PostConversionContext(
             ownUserId: self.ownUserId,
             showsMentionBadge: channelState.showsMentionBadge,
             ownUsername: self.ownUsername.lowercased(),
@@ -775,6 +775,10 @@ public final class MattermostAccountSync: @unchecked Sendable {
                 return MessageId(peerId: channelState.peerId, namespace: Namespaces.Message.Cloud, id: entry.localId)
             }
         )
+        context.answeredApproval = { postId in
+            return store.cursor(AgentApprovalAnswers.key(postId: postId))
+        }
+        return context
     }
 }
 

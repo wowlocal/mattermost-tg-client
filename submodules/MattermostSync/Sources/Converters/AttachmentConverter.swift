@@ -131,6 +131,33 @@ public struct MattermostPostActionData: Codable, Equatable {
     }
 }
 
+/// What an agent approval button carries (`AgentApprovalPrompt`, docs/relay-post-actions.md): the command the
+/// prompt asks for, posted as the user's message in the prompt's channel and thread.
+public struct MattermostApprovalReplyData: Codable, Equatable {
+    /// Marks our data among other callback data.
+    public var kind: String = "mm-reply"
+    public var command: String
+    /// `AgentApprovalChoice.rawValue`.
+    public var choice: String
+
+    public init(command: String, choice: String) {
+        self.command = command
+        self.choice = choice
+    }
+
+    func encoded() -> MemoryBuffer {
+        let data = (try? JSONEncoder().encode(self)) ?? Data()
+        return MemoryBuffer(data: data)
+    }
+
+    public static func decode(_ buffer: MemoryBuffer?) -> MattermostApprovalReplyData? {
+        guard let buffer = buffer, let value = try? JSONDecoder().decode(MattermostApprovalReplyData.self, from: buffer.makeData()), value.kind == "mm-reply", AgentApprovalChoice(rawValue: value.choice) != nil else {
+            return nil
+        }
+        return value
+    }
+}
+
 /// Slack-style message attachments (`props.attachments`, from bots and webhooks) → formatted text, buttons
 /// and an image (design: rendering gaps, 2C).
 ///
@@ -261,69 +288,48 @@ enum AttachmentConverter {
         return result
     }
 
-    /// Buttons two to a row in their order; every menu on its own row.
+    /// Buttons two to a row in their order; every menu on its own row (`PostActionLayout`).
     private static func buttonRows(_ actions: [JSONValue]) -> [ReplyMarkupRow] {
-        var rows: [ReplyMarkupRow] = []
-        var pending: [ReplyMarkupButton] = []
-        func flush() {
-            if !pending.isEmpty {
-                rows.append(ReplyMarkupRow(buttons: pending))
-                pending = []
-            }
+        return self.rows(PostActionLayout.rows(actions: JSONValue.array(actions).foundationObject))
+    }
+
+    /// Core's buttons as Telegram's inline keyboard rows.
+    static func rows(_ rows: [[PostActionButton]]) -> [ReplyMarkupRow] {
+        return rows.map { row in
+            ReplyMarkupRow(buttons: row.map(self.button))
         }
-        for action in actions {
-            guard let action = action.objectValue else {
-                continue
-            }
-            let id = action["id"]?.scalarString ?? ""
-            let name = action["name"]?.scalarString ?? ""
-            if id.isEmpty || name.isEmpty {
-                continue
-            }
-            let isSelect = action["type"]?.scalarString == "select"
-            let options = (action["options"]?.arrayValue ?? []).compactMap { option -> MattermostPostActionData.Option? in
-                guard let option = option.objectValue, let text = option["text"]?.scalarString, let value = option["value"]?.scalarString else {
-                    return nil
-                }
-                return MattermostPostActionData.Option(text: text, value: value)
-            }
+    }
+
+    static func button(_ button: PostActionButton) -> ReplyMarkupButton {
+        var style: ReplyMarkupButton.Style?
+        switch button.style {
+        case .success:
+            style = ReplyMarkupButton.Style(color: .success, iconFileId: nil)
+        case .danger:
+            style = ReplyMarkupButton.Style(color: .danger, iconFileId: nil)
+        case .primary:
+            style = ReplyMarkupButton.Style(color: .primary, iconFileId: nil)
+        case .plain:
+            break
+        }
+        let action: ReplyMarkupButtonAction
+        switch button.kind {
+        case let .integration(integration):
             let data = MattermostPostActionData(
-                actionId: id,
-                name: name,
-                isSelect: isSelect,
-                options: options,
-                dataSource: action["data_source"]?.scalarString ?? "",
-                cookie: action["cookie"]?.scalarString ?? ""
+                actionId: integration.id,
+                name: integration.name,
+                isSelect: integration.isSelect,
+                options: integration.options.map { MattermostPostActionData.Option(text: $0.text, value: $0.value) },
+                dataSource: integration.dataSource,
+                cookie: integration.cookie
             )
-            let isDisabled = action["disabled"]?.boolValue == true
-            var style: ReplyMarkupButton.Style?
-            switch action["style"]?.scalarString ?? "" {
-            case "good", "success":
-                style = ReplyMarkupButton.Style(color: .success, iconFileId: nil)
-            case "danger":
-                style = ReplyMarkupButton.Style(color: .danger, iconFileId: nil)
-            case "primary":
-                style = ReplyMarkupButton.Style(color: .primary, iconFileId: nil)
-            default:
-                break
-            }
-            let button = ReplyMarkupButton(
-                title: isSelect ? name + " ▾" : name,
-                titleWhenForwarded: nil,
-                action: isDisabled ? .disabled : .callback(requiresPassword: false, data: data.encoded()),
-                style: style
-            )
-            if isSelect {
-                flush()
-                rows.append(ReplyMarkupRow(buttons: [button]))
-            } else {
-                pending.append(button)
-                if pending.count == 2 {
-                    flush()
-                }
-            }
+            action = button.isDisabled ? .disabled : .callback(requiresPassword: false, data: data.encoded())
+        case let .reply(command, choice):
+            let data = MattermostApprovalReplyData(command: command, choice: choice.rawValue)
+            action = button.isDisabled ? .disabled : .callback(requiresPassword: false, data: data.encoded())
+        case .answered:
+            action = .disabled
         }
-        flush()
-        return rows
+        return ReplyMarkupButton(title: button.title, titleWhenForwarded: nil, action: action, style: style)
     }
 }

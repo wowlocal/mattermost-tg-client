@@ -48,6 +48,32 @@ public enum MattermostPostActions {
         }
     }
 
+    /// The approval answer of a callback button's data (`AgentApprovalPrompt`), or nil for any other button.
+    public static func approvalReply(data: MemoryBuffer?) -> MattermostApprovalReplyData? {
+        return MattermostApprovalReplyData.decode(data)
+    }
+
+    /// Answers an agent's typed approval prompt (docs/relay-post-actions.md): posts the command as the user's
+    /// message in the prompt's channel and thread (its own `root_id`, so the agent's session sees it), then
+    /// shows the prompt as answered.
+    public static func sendApprovalReply(accountId: AccountRecordId, messageId: MessageId, reply: MattermostApprovalReplyData) -> Signal<MattermostPostActionResult, NoError> {
+        return Signal { subscriber in
+            let task = Task {
+                guard let sync = MattermostSync.sync(accountId: accountId) else {
+                    subscriber.putNext(.failed("Not connected to a Mattermost server."))
+                    subscriber.putCompletion()
+                    return
+                }
+                let result = await sync.sendApprovalReply(messageId: messageId, reply: reply)
+                subscriber.putNext(result)
+                subscriber.putCompletion()
+            }
+            return ActionDisposable {
+                task.cancel()
+            }
+        }
+    }
+
     /// `POST /posts/{post}/actions/{action}` for the post of `messageId` (with the chosen menu option).
     /// Waits briefly for the integration's ephemeral answer so it can be shown with the result; a later one
     /// is shown as a notice.
@@ -146,6 +172,34 @@ extension MattermostAccountSync {
             }
             return .message(author: author ?? self.ephemeralAuthorName(post), text: MattermostMarkdown.parse(post.message).text)
         }
+        return .done
+    }
+
+    func sendApprovalReply(messageId: MessageId, reply: MattermostApprovalReplyData) async -> MattermostPostActionResult {
+        guard let reference = self.postReference(for: messageId) else {
+            return .failed("This message isn't on the server yet.")
+        }
+        // Only the exact commands a prompt can name, and only under a bot's prompt that still names this one.
+        let prompt: Post
+        do {
+            prompt = try await self.client.post(id: reference.postId)
+        } catch {
+            MMLog.log("approval: \(reference.postId) unavailable: \(error)")
+            return .failed(describeError(error))
+        }
+        guard prompt.deleteAt == 0, let parsed = AgentApprovalPrompt.parse(message: prompt.message, attachments: prompt.props["attachments"]?.foundationObject), let choice = AgentApprovalChoice(rawValue: reply.choice), parsed.choices.contains(choice), parsed.command(choice) == reply.command else {
+            return .failed("This request has changed. Scroll to the latest one.")
+        }
+        do {
+            let draft = PostDraft(channelId: prompt.channelId, message: reply.command, rootId: prompt.rootId, pendingPostId: "\(self.ownUserId):\(Int64(Date().timeIntervalSince1970 * 1000))")
+            let posted = try await self.client.createPost(draft)
+            MMLog.log("approval: \(choice.rawValue) for \(prompt.id) → \(posted.id)\(prompt.rootId.isEmpty ? "" : " (thread \(prompt.rootId))")")
+        } catch {
+            MMLog.log("approval: \(choice.rawValue) for \(prompt.id) failed: \(error)")
+            return .failed(describeError(error))
+        }
+        self.store.setCursor(AgentApprovalAnswers.key(postId: prompt.id), choice.rawValue)
+        await self.applyEdited(prompt)
         return .done
     }
 
