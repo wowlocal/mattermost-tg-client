@@ -6,6 +6,11 @@ package main
 // copies a summary of the widgets into the version's info, and answers non-fatal warnings (backdrop-filter, CDN
 // scripts and styles, a large entry). The device reads relay.json from the version itself.
 //
+// A widget-only app (docs/relay-agent-browser.md, "Widget-only apps") says "page": false at the top of relay.json:
+// it has no page (its versions need no index.html), no icon on the Apps tab, and its widgets open nothing; it must
+// declare at least one widget. One widget of an app with a page may say "opens": false: a tap on it opens nothing.
+// Devices before this ignore both keys (a widget-only app shows an icon whose page is "not found: index.html").
+//
 // A widget may also carry a Telegram-format entry (docs/relay-telegram-widgets.md §4.1): tg_entry (an HTML file
 // beside entry, Telegram's widget profile 1), renderer (web | telegram: telegram needs tg_entry), data (the app data
 // key its publicData shows) and queries (the handler of its TelegramWidget.request: widgetposts.go).
@@ -49,6 +54,8 @@ type widgetInfo struct {
 	Default     string   `json:"default"`
 	Open        string   `json:"open"`
 	Interactive bool     `json:"interactive,omitempty"`
+	// Opens: false when a tap on the widget opens nothing ("opens": false, or a widget-only app); absent otherwise.
+	Opens *bool `json:"opens,omitempty"`
 	// TgEntry, Renderer, Data, Queries: the Telegram-format widget (docs/relay-telegram-widgets.md §4.1).
 	TgEntry  string         `json:"tg_entry,omitempty"`
 	Renderer string         `json:"renderer,omitempty"`
@@ -72,8 +79,21 @@ func checkWidgetEntry(files map[string][]byte, at, raw string) (string, string) 
 	return entry, ""
 }
 
+// manifestHasPage: whether the version's app has a page ("page" is not false in relay.json). Lenient: a version
+// whose relay.json cannot be read has one (the push checks it first, with parseManifest).
+func manifestHasPage(files map[string][]byte) bool {
+	var doc struct {
+		Page *bool `json:"page"`
+	}
+	if raw, ok := files[manifestFile]; ok && json.Unmarshal(raw, &doc) == nil && doc.Page != nil {
+		return *doc.Page
+	}
+	return true
+}
+
 // parseManifest reads relay.json from a version's files. No relay.json: no widgets and no error. A problem is the
-// first one found, worded for the bot ("widgets[0].entry widget.html is not in the files").
+// first one found, worded for the bot ("widgets[0].entry widget.html is not in the files"). A widget-only app's
+// ("page": false) widgets all come back with Opens false.
 func parseManifest(files map[string][]byte) ([]widgetInfo, string) {
 	raw, ok := files[manifestFile]
 	if !ok {
@@ -83,8 +103,17 @@ func parseManifest(files map[string][]byte) ([]widgetInfo, string) {
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return nil, "relay.json is not a JSON object: " + err.Error()
 	}
+	page := true
+	if rawPage, ok := doc["page"]; ok {
+		if err := json.Unmarshal(rawPage, &page); err != nil {
+			return nil, "page must be true or false (false: a widget-only app, with no page to open)"
+		}
+	}
 	list, ok := doc["widgets"]
 	if !ok {
+		if !page {
+			return nil, "page: false (a widget-only app) needs at least one widget in widgets"
+		}
 		return nil, ""
 	}
 	var items []json.RawMessage
@@ -106,6 +135,7 @@ func parseManifest(files map[string][]byte) ([]widgetInfo, string) {
 			Default     *string          `json:"default"`
 			Open        *string          `json:"open"`
 			Interactive *json.RawMessage `json:"interactive"`
+			Opens       *json.RawMessage `json:"opens"`
 			TgEntry     *string          `json:"tg_entry"`
 			Renderer    *string          `json:"renderer"`
 			Data        *string          `json:"data"`
@@ -172,6 +202,20 @@ func parseManifest(files map[string][]byte) ([]widgetInfo, string) {
 				return nil, at + ".interactive must be true or false"
 			}
 		}
+		var opens *bool
+		if w.Opens != nil {
+			var flag bool
+			if err := json.Unmarshal(*w.Opens, &flag); err != nil {
+				return nil, at + ".opens must be true or false (false: a tap on the widget opens nothing)"
+			}
+			if !flag {
+				opens = &flag
+			}
+		}
+		if !page {
+			no := false
+			opens = &no
+		}
 		tgEntry := ""
 		if w.TgEntry != nil {
 			if strings.TrimSpace(*w.TgEntry) == "" {
@@ -217,15 +261,26 @@ func parseManifest(files map[string][]byte) ([]widgetInfo, string) {
 			}
 		}
 		out = append(out, widgetInfo{ID: *w.ID, Name: name, Entry: entry, Sizes: ordered, Default: def, Open: open, Interactive: interactive,
-			TgEntry: tgEntry, Renderer: renderer, Data: dataKey, Queries: queries})
+			Opens: opens, TgEntry: tgEntry, Renderer: renderer, Data: dataKey, Queries: queries})
+	}
+	if !page && len(out) == 0 {
+		return nil, "page: false (a widget-only app) needs at least one widget in widgets"
 	}
 	return out, ""
+}
+
+// opensApp: a tap on the widget opens its app.
+func (w widgetInfo) opensApp() bool {
+	return w.Opens == nil || *w.Opens
 }
 
 // widgetWarnings: what works but will look or behave badly on the phone.
 func widgetWarnings(files map[string][]byte, widgets []widgetInfo) []string {
 	var out []string
 	for _, w := range widgets {
+		if !w.opensApp() && w.Open != "/" {
+			out = append(out, fmt.Sprintf("widget %s: open %s is ignored, a tap on this widget opens nothing (relay.json page: false or opens: false)", w.ID, w.Open))
+		}
 		html := string(files[w.Entry])
 		if len(files[w.Entry]) > widgetEntryWarnKB<<10 {
 			out = append(out, fmt.Sprintf("widget %s: its entry %s is %d KB; widgets load on every visit to the Apps tab, keep them small (under %d KB)", w.ID, w.Entry, len(files[w.Entry])>>10, widgetEntryWarnKB))

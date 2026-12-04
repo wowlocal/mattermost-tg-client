@@ -62,7 +62,12 @@ public final class RelayAppsGridView: UIView {
             self?.openWidget(app: key.app, widget: key.widget, path: path)
         }
         manager.widgets.onUsed = { [weak self] app in
-            self?.manager.onWidgetUsed?(app)
+            guard let self else { return }
+            self.manager.onWidgetUsed?(app)
+            // Its controls are the only use a widget-only app gets: its NEW badges go.
+            if !self.manager.hasPage(app) {
+                self.manager.markSeen(app)
+            }
         }
 
         self.gridLayout.items = self.items
@@ -466,6 +471,20 @@ public final class RelayAppsGridView: UIView {
     /// (the app view asks its host to keep the tab under it) while the tile itself is hidden.
     private func open(_ item: RelayAppsGridItem, path: String?) {
         guard let appId = item.appId, self.manager.app(appId) != nil, let host = self.host else { return }
+        guard self.opens(item) else {
+            // A widget-only app, or a widget that says `"opens": false`: nothing to open (the press's bounce was
+            // the feedback). A widget-only app's icon (shown while none of its widgets is on the tab) brings them back.
+            switch item {
+            case let .app(id):
+                self.manager.showAllWidgets(app: id)
+                self.manager.markSeen(id)
+            case let .widget(app, widget, _):
+                self.manager.widgetSeen(app: app, widget: widget)
+            case .browser:
+                break
+            }
+            return
+        }
         let source = self.tileSource(for: item, picture: .current)
         let appView: RelayAppView
         if let prewarmed = self.prewarmed, prewarmed.appId == appId, prewarmed.path == path, Date().timeIntervalSince(prewarmed.at) < 3.0 {
@@ -492,6 +511,19 @@ public final class RelayAppsGridView: UIView {
         }
     }
 
+    /// Whether a tap on the tile opens its app: not for a widget-only app (`"page": false`) or a widget that says
+    /// `"opens": false` (docs/relay-agent-browser.md, "Widget-only apps").
+    private func opens(_ item: RelayAppsGridItem) -> Bool {
+        switch item {
+        case .browser:
+            return true
+        case let .app(id):
+            return self.manager.hasPage(id)
+        case let .widget(app, widget, _):
+            return self.manager.hasPage(app) && self.spec(app, widget)?.opensApp != false
+        }
+    }
+
     /// A widget's page asked to open the app (a link, a tap outside an interactive widget's controls).
     private func openWidget(app: String, widget: String, path: String) {
         guard let item = self.items.first(where: { $0.widgetKey == "\(app)/\(widget)" }) else {
@@ -501,7 +533,7 @@ public final class RelayAppsGridView: UIView {
     }
 
     private func prewarm(_ item: RelayAppsGridItem) {
-        guard let appId = item.appId, self.manager.app(appId) != nil, let window = self.window else { return }
+        guard let appId = item.appId, self.manager.app(appId) != nil, self.opens(item), let window = self.window else { return }
         var path: String?
         if case let .widget(app, widget, _) = item {
             path = self.manager.layout.widget(app, widget)?.open
@@ -580,7 +612,7 @@ public final class RelayAppsGridView: UIView {
             }))
         }
         let native = self.manager.usesNativeWidget(app: app.id, spec: spec)
-        if native, spec.interactive {
+        if native, spec.interactive, self.opens(.widget(app: app.id, widget: spec.id, size: size)) {
             // An interactive native widget takes its taps: the app opens from here (and from its name below).
             children.append(UIAction(title: "Open \(app.name)", image: UIImage(systemName: "arrow.up.forward.app")) { [weak self] _ in
                 self?.openWidget(app: app.id, widget: spec.id, path: spec.open)
@@ -608,14 +640,14 @@ public final class RelayAppsGridView: UIView {
             (cell as? RelayAppCell)?.configureBrowser(theme: theme)
         case let .app(id):
             guard let cell = cell as? RelayAppCell, let app = self.manager.app(id) else { return }
-            cell.configure(app: app, badge: self.manager.badge(app.id), theme: theme)
+            cell.configure(app: app, badge: self.manager.badge(app.id), theme: theme, widgetOnly: !self.manager.hasPage(app.id))
             cell.menuProvider = { [weak self] in
                 return self?.menu(for: app)
             }
         case let .widget(appId, widget, size):
             guard let cell = cell as? RelayWidgetCell, let app = self.manager.app(appId), let spec = self.manager.layout.widget(appId, widget) ?? self.benchSpec(appId, widget) else { return }
             let glassSize = self.gridLayout.metrics.glassSize(size)
-            cell.configure(app: app, spec: spec, size: size, glassSize: glassSize, fresh: self.manager.layout.fresh.contains("\(appId)/\(widget)"), glass: self.glass, theme: theme)
+            cell.configure(app: app, spec: spec, size: size, glassSize: glassSize, fresh: self.manager.layout.fresh.contains("\(appId)/\(widget)"), glass: self.glass, theme: theme, opens: self.opens(item))
             cell.menuProvider = { [weak self] in
                 return self?.widgetMenu(app: app, spec: spec, size: size)
             }
@@ -677,6 +709,32 @@ public final class RelayAppsGridView: UIView {
 
     public var debugCollectionView: UICollectionView? {
         return self.collectionView
+    }
+
+    /// The long-press menu of a tile (an icon, or a widget with `widget`), as titles: a submenu as "Size ▸ Small|Medium",
+    /// an inline section's items in place. Nil when the tab has no such tile.
+    public func debugMenu(appId: String, widget: String?) -> [String]? {
+        guard let app = self.manager.app(appId) else { return nil }
+        let menu: UIMenu
+        if let widget {
+            guard let item = self.items.first(where: { $0.widgetKey == "\(appId)/\(widget)" }), case let .widget(_, _, size) = item, let spec = self.spec(appId, widget) else { return nil }
+            menu = self.widgetMenu(app: app, spec: spec, size: size)
+        } else {
+            guard self.items.contains(.app(appId)) else { return nil }
+            menu = self.menu(for: app)
+        }
+        func titles(_ elements: [UIMenuElement]) -> [String] {
+            return elements.flatMap { element -> [String] in
+                if let sub = element as? UIMenu {
+                    if sub.options.contains(.displayInline) || sub.title.isEmpty {
+                        return titles(sub.children)
+                    }
+                    return ["\(sub.title) ▸ " + sub.children.compactMap { ($0 as? UIAction)?.title ?? ($0 as? UIMenu)?.title }.joined(separator: "|")]
+                }
+                return [(element as? UIAction)?.title ?? ""]
+            }
+        }
+        return titles(menu.children)
     }
 
     /// The layout's frame of the part of a tile the morph flies (a widget's glass, an app's icon), in the collection

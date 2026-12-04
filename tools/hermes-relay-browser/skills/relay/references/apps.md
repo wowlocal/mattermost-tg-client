@@ -46,6 +46,23 @@ description. This is how to work with them.
   its failure separately. `maxAge: 0` when the person wants a fresh refresh. `agent_unavailable` means your Hermes is
   down: say so in the app.
 
+## Widget-only apps or a full app
+
+- **Widget-only** (`{"page": false, "widgets": [...]}` in `relay.json`, no `index.html` needed): when everything the
+  person needs fits on a tile and there is nothing to open: a server status light, a build badge, a counter or
+  streak with a "+1" button, today's step count, the next train. The Apps tab shows its widgets only (no icon, no
+  page), a tap on them does nothing, `"interactive": true` buttons still work, data pushes and refreshes work as
+  for any widget. `relay_app_open` answers `no_page`; check it with the push's `phone.widgets` and `widget_sheet`.
+- **A full app** (an `index.html`) when there is more than a tile: a list, history, a form, settings, a detail view.
+  One widget of a full app that should not open it (a tile whose only job is its button): `"opens": false` on that
+  widget; the app's icon still opens the app.
+- Switching later is a push: add `index.html` and drop `"page": false` (the icon appears and taps open the app), or
+  the reverse. Storage and data stay (same id, same origin).
+- Older Relay builds ignore `"page": false`: they show an icon whose page says "not found: index.html". A one-line
+  `index.html` ("Pulse is a widget") avoids that and is ignored by newer builds.
+- The person can remove every widget of a widget-only app; its icon then comes back on the tab (a tap brings the
+  widgets back). Do not treat that as a bug report.
+
 ## Widgets in an app
 
 - `relay_app_list(app)` shows the head's widgets: keep existing ids, add to `relay.json`.

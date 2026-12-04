@@ -1344,6 +1344,108 @@ window, live, LRU, every entry's readiness, overflow, snapshot; the tiles' frame
 (Telegram-rendered widgets: docs/relay-telegram-widgets.md §4.4);
 `state` has `layout`, `widgetsRemoved`, `widgetsFresh`, `manifests`, `widgets`, `nativeWidgets`, `bench`, `morph`.
 
+## Widget-only apps (2026-12-03; server plugin 0.9.2, Hermes plugin 0.13.0)
+
+The owner: "On the apps page, a link to a website is tied to a widget. I want to have the ability to have a widget
+without a website link." Until now every widget belonged to an app with a page (`index.html`), and a tap on a widget
+morphed into it. Now an app can be only widgets, and one widget of an app with a page can open nothing.
+
+### Manifest
+
+```json
+{"page": false,
+ "widgets": [{"id": "status", "name": "Server", "entry": "status.html", "sizes": ["s", "m"]},
+             {"id": "streak", "name": "Streak", "entry": "streak.html", "sizes": ["s"], "interactive": true}]}
+```
+
+- **`"page": false`** at the top of `relay.json` (a JSON boolean; default `true`): a widget-only app. Its versions need
+  no `index.html` (the plugin's `no_index` check is skipped; one may still be there, see Older devices), it must
+  declare at least one widget (`bad_manifest` "page: false (a widget-only app) needs at least one widget"), and every
+  widget opens nothing (`opens: false` in the version's info, `open` ignored with a push warning when set).
+- **`"opens": false`** on one widget (a JSON boolean; default `true`): a tap on that widget opens nothing while the
+  app's icon still opens the app. On a widget-only app `"opens": true` changes nothing.
+- A non-boolean `page` or `opens` is `bad_manifest` on push; the device parser notes the problem and keeps the
+  default (it skips what it cannot use). The version's info carries `page: false` (widget-only only) and each
+  widget's `opens: false`; `relay_app_list` and the push result show them.
+
+Why a top-level flag and not "no `entry`": an app has no `entry` key today (its page is the implicit `index.html`),
+and inferring "no page" from a missing `index.html` would turn a forgotten file into a silent behaviour change. An
+explicit flag keeps the plugin's `no_index` check for real apps and reads as what it means.
+
+### Device (RelayAppsCore)
+
+- **Parsing** (`RelayAppManifest`, `parserRevision` 3 so layouts cached by revision 2 are read again): `page` on the
+  manifest, `RelayWidgetSpec.opens` (`Bool?`, nil = opens; optional so older `layout.json` files decode), and
+  `opensApp` = not `false`. A widget-only app's widgets all get `opens: false`, so every tap path checks one flag.
+- **The tab** (`RelayAppsLayoutState`): `AppWidgets.page` (nil = has a page). A widget-only app has no icon item;
+  `fixWidgetOnlyIcons` keeps it out while one of its widgets is on the tab and puts it in (where its last widget was)
+  when the person removed them all, so they can get them back: a tap on that icon brings every widget back
+  (`showAllWidgets`), its menu is the icon's (Show Widget ▸, Ask <bot>, Reset Data, Delete). A head not read yet
+  counts as having a page (the icon goes when the head arrives). An app whose new version drops `"page": false`
+  gets its icon back at the top.
+- **Taps** (`RelayAppsGridView.opens`): a tile that does not open keeps the press's 0.96 bounce, is not prewarmed and
+  opens nothing (no morph, no screen). Its accessibility trait is static text instead of button.
+- **Badges**: a widget-only app never has New / Updated and never counts in the tab's badge (it cannot be opened to
+  clear one). Its new widgets show NEW on their tiles until the person taps one, uses its controls or taps its icon;
+  a tap on an `"opens": false` widget of an app with a page clears that widget's NEW.
+- **The widget page** (`RelayAppPage`): `relay.widget.opens` (bool); an interactive widget's click outside its
+  controls posts nothing; `relay.widget.open(path)`, a link or a form to another page of the app is cancelled and
+  logs `warn: … this widget does not open its app (relay.json "page": false or "opens": false)` in the widget's
+  console (the agent's report shows it). Controls inside interactive widgets work as before; external links open
+  outside as before.
+- **Menus**: "Open <app>" (interactive Telegram-rendered widgets) is dropped for a widget that does not open; Size,
+  Render with Telegram/Web, Remove Widget, Ask <bot>, Reset Data and Delete stay.
+- **The agent**: `app_open` on a widget-only app answers `no_page` (`AgentBrowserSession`); `app_report` works as
+  before (widgets render with the app closed) and says `page: false`; each widget report has `opens: false` when it
+  does not open. Hermes's `relay_app_open` answers `no_page` itself from the version info, without asking the phone.
+- DEBUG remote: `apps do=tap` answers `opens` (false: the tap opened nothing, as a real tap), `apps do=widget-menu app=
+  [widget=]` the tile's menu as titles, `apps do=open` refuses a widget-only app; `state.manifests.<app>` has `page`
+  and `noOpen`.
+
+### Older devices
+
+A build before this ignores both keys. For a widget-only app it shows an icon tile beside the widgets, and a tap on the
+icon or a widget opens the app screen at `relayapp://<id>/`, whose handler answers `404 not found: index.html is not
+in version vN` as plain text (`RelayAppPage.respond`): an empty-looking screen with that line, no crash; ✕ closes it.
+`"opens": false` is ignored (the widget opens the app as before). The guidance tells bots that a one-line
+`index.html` gives older builds something to show; new builds ignore it. Android before this change behaves the same
+way (see docs/relay/AGENT-BROWSER.md in relay-android).
+
+### Testing
+
+- Unit tests (`submodules/RelayApps/Tests/RelayAppsCoreTests/WidgetOnlyTests.swift`, the package's first test
+  target; Mac Catalyst, no simulator: `xcodebuild test -scheme RelayApps -destination 'platform=macOS,variant=Mac
+  Catalyst'` in `submodules/RelayApps`): parsing (`page` absent / true / false, `opens`, non-booleans, no widgets, a
+  snapshot without `index.html`), old `layout.json` decoding, and the layout (no icon, the fallback icon and its
+  place, Show Widget, `showAllWidgets`, page true ↔ false, a head not read yet, delete).
+- Go: `TestWidgetOnlyApp`, `TestWidgetOpensFalse`, `TestWidgetOnlyRejected` (`widgets_test.go`).
+- Hermes: `tests/test_apps_widget_only.py` (no `index.html` with `"page": false`, the refusal's hint, `page` in the
+  push and list, `no_page` without a phone round trip, the guidance).
+- The Lab: `RelayLab/MockApps/pulse` (widget-only: a data-driven status widget and an interactive streak counter).
+- Smoke: `tools/relay-agent-browser-smoke.py --widgets` cases 11–16 (also alone with `--widget-only`): push a
+  widget-only app (no icon tile, `opens: false`); a real tap does not morph; the interactive button counts and a tap
+  beside it opens nothing; the menu has no Open; a data push refreshes it; Remove Widget brings the fallback icon,
+  whose tap brings the widgets back; `app_open` is `no_page`; delete removes everything. Screenshots and `index.json`
+  go to `--shots`.
+
+### Run (iOS 27 simulator 50C89706, Relay debug build of this branch, mmdev with plugin 0.9.2, 2026-12-04)
+
+- `--widget-only`: 28/28 checks, 10 screenshots (the tab without an icon tile, after a real tap, the interactive
+  button at 2, the long-press menu without Open, a data push, the fallback icon, the widgets back, `opens: false` in
+  an app with a page, its icon opening the app, delete).
+- `--widgets` in full (cases 1–17): 72/72; `--apps`: 16/16 (each check is printed twice, once live and once in the
+  summary: count the lines that start with PASS). `--tg-widgets` did not complete that day: after cases 1–3 the
+  simulator stopped taking AXe taps.
+- Re-run the same afternoon, simulator healthy again, after fixing three racy `--widgets` checks the browser-driving
+  workstream hit (case 6 read the morph's `close_done` once, as soon as the screen left the top, but the completion
+  writes it later; case 7 wanted the shown widget at index 1 when another mode's app had put a tile there; case 8
+  waited 8 s for a killed page that only comes back in the live window): `--widgets` 72/72, `--tg-widgets` 25/25,
+  then `--widgets` again after it 72/72.
+- Android (emulator-5554, bob, the relay-widget-only APK): `--widget-only` 24/24 (docs/relay/AGENT-BROWSER.md §20).
+- CoreSimulator answered every `simctl` call in about 21 s that day (a dead external volume was still mounted), so
+  each debug-remote call took 20–90 s; `tools/relay-remote.py` now caches the app's data container per simulator,
+  which halves it. The full `--widgets` run took about 50 minutes.
+
 ## End-to-end campaign (2026-12-01)
 
 The smoke suites drive the plugin with scripted commands. The campaign goes through the real chain instead: the

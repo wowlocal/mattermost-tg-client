@@ -1,6 +1,7 @@
 """relay_apps — bot apps: small web apps you write for the person you chat with, in their Relay app's Apps tab.
 
-The app is a folder of files (index.html at the top) in your workspace; ``relay_app_push`` uploads the whole folder
+The app is a folder of files (index.html at the top; a widget-only app, ``"page": false`` in relay.json, needs none)
+in your workspace; ``relay_app_push`` uploads the whole folder
 as a new version to the ``org.relaychat.browser`` plugin (``POST /v1/apps/{id}/versions``), the person's phone
 fetches it from the WebSocket hint and an open app reloads within about a second, and the tool then waits up to
 ~3 s for the phone's load report (the version shown, load time, errors, console tail) through a v2 command
@@ -32,6 +33,20 @@ def current_app(target: tuple[str, str]) -> str | None:
     return _current_app.get(target)
 
 
+WIDGET_ONLY_GUIDANCE = (
+    "Widget-only apps: when the person wants just a tile on their Apps tab, with nothing to open (a dashboard tile, "
+    "a status light, a counter, a streak, today's number), make the app only widgets: \"page\": false at the top "
+    "of relay.json, e.g. {\"page\": false, \"widgets\": [{\"id\": \"status\", \"name\": \"Server\", "
+    "\"entry\": \"status.html\", \"sizes\": [\"s\", \"m\"]}]}. Then the folder needs no index.html, the app "
+    "has no icon and no page on the tab (only its widgets; its icon comes back only if the person removes every "
+    "widget, as the way to get them back), a tap on its widgets opens nothing (\"open\" is ignored, "
+    "relay.widget.open only warns) and relay_app_open answers no_page; everything else is the same: sizes, "
+    "relay_app_data_put with relay.onData, relay.fetch / relay.agent, \"interactive\": true buttons that count in "
+    "localStorage, the phone's widget reports. At least one widget. Make a full app (index.html, no \"page\": "
+    "false) when there is more to see or do than fits a tile: a list, a form, history, settings; you can always add "
+    "a page later by adding index.html and dropping \"page\": false (the icon appears). Older Relay builds ignore "
+    "\"page\": false and show an icon whose page is a 'not found' text; add a one-line index.html if that matters. ")
+
 WIDGET_GUIDANCE = (
     "Widgets: an app can also show up to 4 widgets inline in the person's Apps tab, beside its icon (like iOS home-"
     "screen widgets, over Relay's own glass), live while the tab is open. Declare them in relay.json at the top of the "
@@ -55,7 +70,8 @@ WIDGET_GUIDANCE = (
     "block ready() on them; no timers faster than 1 s. Tapping a widget opens the app; \"interactive\": true makes "
     "its own controls work on the tile (a <button>, link, input or an element with data-relay-action; any other tap "
     "still opens the app), e.g. a '+1 glass' button that writes the same localStorage key as the app; keep tap "
-    "targets at least 44 px. relay.widget.open(path) opens the app at a route. relay_app_push's phone report then has "
+    "targets at least 44 px. relay.widget.open(path) opens the app at a route. A widget that should not open the "
+    "app: \"opens\": false on it (the app's icon still opens the app). " + WIDGET_ONLY_GUIDANCE + "relay_app_push's phone report then has "
     "widgets: each one's ready (signal|auto|timeout), errors, console, overflow (content bigger than the tile) and "
     "background (opaque means the glass is hidden): fix what it reports, and use widget_sheet: true to get one image "
     "of every widget in light and dark. Telegram renderer (optional, per widget): \"tg_entry\": \"poll.tg.html\" "
@@ -74,6 +90,7 @@ WIDGET_GUIDANCE = (
 APP_GUIDANCE = (
     "Bot apps are small web apps (plain HTML/CSS/JS, no build step) that live in the person's Relay app, in its "
     "Apps tab, and that you tune with them day to day. Keep each app in its own folder with index.html at the top "
+    "(a widget-only app needs none, see Widget-only apps below) "
     "(default folder: $HERMES_HOME/relay_apps/<app>/); edit the files with your file tools, then call "
     "relay_app_push: it uploads the whole folder as a new version, the open app on their phone reloads within about "
     "a second, and the result has the phone's load report (version shown, load time, errors, console). Fix errors it "
@@ -180,9 +197,31 @@ def _read_folder(folder: Path) -> tuple[dict[str, str], int, str | None]:
         if total > MAX_APP_BYTES:
             return {}, total, f"the folder holds more than {MAX_APP_BYTES >> 10} KB; apps are at most 2 MB"
         files[rel.as_posix()] = base64.b64encode(data).decode()
-    if "index.html" not in files:
-        return {}, total, f"{folder} has no index.html at its top"
+    if "index.html" not in files and _manifest_page(folder):
+        return {}, total, (f"{folder} has no index.html at its top (an app that is only widgets says \"page\": false "
+                           "in its relay.json)")
     return files, total, None
+
+
+def _manifest_page(folder: Path) -> bool:
+    """Whether the folder's relay.json leaves the app its page (false: ``"page": false``, a widget-only app). A
+    relay.json that cannot be read keeps the page: the plugin reports its problems on push."""
+    try:
+        manifest = json.loads((folder / "relay.json").read_text())
+    except (OSError, ValueError):
+        return True
+    return not (isinstance(manifest, dict) and manifest.get("page") is False)
+
+
+def _head_info(a: dict) -> dict | None:
+    versions = a.get("versions") or []
+    return next((v for v in versions if v.get("id") == a.get("head")), None)
+
+
+def _widget_only(a: dict) -> bool:
+    """The app's head is widget-only (relay.json ``"page": false``)."""
+    head = _head_info(a)
+    return bool(head) and head.get("page") is False
 
 
 def _my_apps(user: str) -> list[dict]:
@@ -224,6 +263,8 @@ def _summary(a: dict) -> dict:
     versions = a.get("versions") or []
     out["versions"] = len(versions)
     out["folder"] = str(_app_folder(a))
+    if _widget_only(a):
+        out["page"] = False
     return out
 
 
@@ -312,7 +353,11 @@ def relay_app_push(args: dict, **_kw):
     if created and app_id != app_arg.lower():
         result["note"] = f"the app's id is {app_id}; use it from now on (the folder stays {folder})"
     if widgets:
-        result["widgets"] = [{k: w.get(k) for k in ("id", "name", "sizes", "default", "open", "interactive") if w.get(k) not in (None, "")} for w in widgets]
+        result["widgets"] = [{k: w.get(k) for k in ("id", "name", "sizes", "default", "open", "interactive", "opens") if w.get(k) not in (None, "")} for w in widgets]
+    if pushed["version"].get("page") is False:
+        result["page"] = False
+        result["note"] = ((result.get("note", "") + "; ") if result.get("note") else "") + (
+            "a widget-only app: its widgets show on the person's Apps tab with no icon, and tapping them opens nothing")
     if pushed.get("warnings"):
         result["warnings"] = pushed["warnings"]
     guidance = []
@@ -443,6 +488,11 @@ def relay_app_open(args: dict, **_kw):
     app = _resolve(str(args.get("app") or ""), user)
     if app is None:
         return json.dumps({"ok": False, "error": "app_not_found"})
+    if _widget_only(app):
+        return json.dumps({"ok": False, "error": "no_page", "app": app["id"],
+                           "detail": f"{app['id']} is a widget-only app (relay.json \"page\": false): it has no page to "
+                                     "open. relay_app_push's report (widget_sheet: true for a picture) shows its widgets; "
+                                     "add an index.html and drop \"page\": false to give it a page."})
     _current_app[(user, channel)] = app["id"]
     result = _command_result("app_open", {"app": app["id"]}, timeout_s=30)
     if result.get("observation"):
@@ -488,7 +538,8 @@ SCHEMAS = {
          "value": {"description": "Any JSON value (an object, list, number, string)"}}, ["app", "key", "value"]),
     "relay_app_open": _schema(
         "relay_app_open", "Open the app on the person's phone so the client_browser_* tools (snapshot, screenshot, "
-        "click, type, console, eval) act on it; no permission prompt for your own app.", {"app": _APP}, ["app"]),
+        "click, type, console, eval) act on it; no permission prompt for your own app. A widget-only app (\"page\": "
+        "false) has no page: no_page.", {"app": _APP}, ["app"]),
 }
 
 TOOLS = (

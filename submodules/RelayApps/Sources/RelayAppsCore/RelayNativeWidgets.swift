@@ -466,6 +466,10 @@ public final class RelayNativeWidgetHost {
             let size = placed[spec.id]?.0 ?? spec.defaultSize
             let key = RelayWidgetHost.Key(app: app, widget: spec.id, size: size)
             var item: [String: Any] = ["id": spec.id, "name": spec.name, "size": size.rawValue, "sizes": spec.sizes.map(\.rawValue), "interactive": spec.interactive, "shown_in_tab": placed[spec.id]?.1 ?? false, "rendered_by": "telegram", "tg_entry": spec.tgEntry ?? ""]
+            if !spec.opensApp {
+                // A widget-only app's widget, or `"opens": false`: a tap opens nothing.
+                item["opens"] = false
+            }
             var view: RelayNativeWidgetView?
             var shownVersion: String?
             if let entry = self.entries[key], version == nil || entry.version == version {

@@ -12,7 +12,7 @@ metadata:
 
 # Relay
 
-Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.14.0) gives you three toolsets:
+Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.15.0) gives you three toolsets:
 `client_browser_*` (their in-app browser), `relay_app_*` (apps in their Apps tab, with home-screen-style widgets) and
 `relay_widget_*` (Telegram-format widgets inside chat messages). Each tool's description holds the rules. This skill
 holds the playbooks that worked in practice and the failures to expect.
@@ -114,6 +114,8 @@ without asking. `client_browser_console` shows an app's console without eval; we
 - **Apps-tab apps** (`relay_app_*`): full playbook in `references/apps.md`: the folder and its real id, `relay.json`
   widgets, `relay.data` and cron pushes, `relay.fetch`/`relay.browse`/`relay.agent`, testing and phone checks.
   Adding a widget to an app the person already uses is welcome: it shares the app's storage and data.
+  Just a tile with nothing to open (a status light, a counter, today's number)? A **widget-only app**
+  (`"page": false` in `relay.json`, no `index.html`): see `references/apps.md`.
 - **Chat widgets** (`relay_widget_*`): the next section.
 
 ### Telegram-format chat widgets

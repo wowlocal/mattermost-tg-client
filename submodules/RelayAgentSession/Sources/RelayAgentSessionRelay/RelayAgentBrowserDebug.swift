@@ -298,7 +298,9 @@ extension RelayAgentBrowserCoordinator {
                     }
                 }
             case "open":
-                if let context = self.context, let root = self.rootController, manager.app(appId) != nil {
+                if manager.app(appId) != nil, !manager.hasPage(appId) {
+                    error = "\(appId) is a widget-only app (relay.json page: false): no page to open"
+                } else if let context = self.context, let root = self.rootController, manager.app(appId) != nil {
                     let screen = RelayAppScreen(context: context, appId: appId)
                     root.pushViewController(screen)
                     let report = await screen.loadReport(version: manager.app(appId)?.headVersion ?? "", timeout: 8.0)
@@ -347,6 +349,14 @@ extension RelayAgentBrowserCoordinator {
             // state's `nativeWidgets` has the Telegram-rendered ones (problem, first frame ms).
             case "widgets":
                 extra["tiles"] = self.appsTab()?.debugTiles() ?? []
+            // `widget-menu app= [widget=]`: the tile's long-press menu as titles (widget-only apps: no Open).
+            case "widget-menu":
+                let widget = (command["widget"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                if let titles = self.appsTab()?.debugMenu(appId: appId, widget: widget) {
+                    extra["menu"] = titles
+                } else {
+                    error = "no such tile"
+                }
             // `renderer value=manifest|web|telegram` (docs/relay-telegram-widgets.md §4.2): which renderer draws the
             // widgets that have both entries; `manifest` follows the person's menu choice and then `relay.json`.
             // `renderer-choice app= widget= value=web|telegram|manifest`: the menu's switch, as the person does it.
@@ -369,9 +379,12 @@ extension RelayAgentBrowserCoordinator {
                 }
             case "tap":
                 if let tab = self.appsTab() {
-                    if !tab.debugOpen(appId: appId, widget: (command["widget"] as? String).flatMap { $0.isEmpty ? nil : $0 }) {
+                    let widget = (command["widget"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                    if !tab.debugOpen(appId: appId, widget: widget) {
                         error = "no such tile"
                     } else {
+                        // A widget-only app's tile, or a widget that says "opens": false: the tap opened nothing.
+                        extra["opens"] = manager.hasPage(appId) && (widget.flatMap { manager.layout.widget(appId, $0)?.opensApp } ?? true)
                         try? await Task.sleep(nanoseconds: 50_000_000)
                     }
                 } else {

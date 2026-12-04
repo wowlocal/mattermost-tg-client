@@ -131,6 +131,9 @@ public struct RelayWidgetSpec: Codable, Equatable {
     public var open: String
     /// Taps go to the widget's page (a button that logs a glass); other taps still open the app.
     public var interactive: Bool
+    /// False: a tap on the widget opens nothing (`"opens": false`, or every widget of a widget-only app, `"page":
+    /// false`); nil or true: it opens the app at `open`. Optional, as the four below, for `layout.json`.
+    public var opens: Bool?
     /// A Telegram-format widget file (profile 1, SDK v1) beside `entry` (docs/relay-telegram-widgets.md, §4): what
     /// Telegram's native widget runtime draws when the widget runs natively (`RelayNativeWidgets.usesNative`).
     /// Optional, as the next three: `layout.json` keeps specs with synthesized Codable, and older files lack them.
@@ -142,8 +145,9 @@ public struct RelayWidgetSpec: Codable, Equatable {
     /// The widget declares a `queries` handler: its `TelegramWidget.request` may reach the bot (`canQuery`).
     public var hasQueries: Bool?
 
-    public init(id: String, name: String, entry: String, sizes: [RelayWidgetSize], defaultSize: RelayWidgetSize, open: String, interactive: Bool, tgEntry: String? = nil, renderer: String? = nil, dataKey: String? = nil, hasQueries: Bool? = nil) {
+    public init(id: String, name: String, entry: String, sizes: [RelayWidgetSize], defaultSize: RelayWidgetSize, open: String, interactive: Bool, opens: Bool? = nil, tgEntry: String? = nil, renderer: String? = nil, dataKey: String? = nil, hasQueries: Bool? = nil) {
         self.id = id
+        self.opens = opens
         self.name = name
         self.entry = entry
         self.sizes = sizes
@@ -155,22 +159,35 @@ public struct RelayWidgetSpec: Codable, Equatable {
         self.dataKey = dataKey
         self.hasQueries = hasQueries
     }
+
+    /// A tap (on the tile, outside an interactive widget's controls, `relay.widget.open`, a link to another page of
+    /// the app) opens the app. False for `"opens": false` and for every widget of a widget-only app (`"page": false`).
+    public var opensApp: Bool {
+        return self.opens != false
+    }
 }
 
 /// `relay.json` at the top of an app's folder. The plugin validates it on push (400 bad_manifest) with the same rules;
 /// the device skips what it cannot use instead of failing, so an old or hand-made version still opens.
+///
+/// A widget-only app (docs/relay-agent-browser.md, "Widget-only apps") says `"page": false`: it has no page (its
+/// versions need no `index.html`), no icon on the Apps tab, and its widgets open nothing. One widget of an app with a
+/// page may say `"opens": false` instead: a tap on it opens nothing, the app's icon still opens the app.
 public struct RelayAppManifest: Equatable {
     public static let fileName = "relay.json"
     public static let maxWidgets = 4
     /// Bumped when `parse` reads more of a widget: the layout file's manifests read with an older parser are read
     /// again (`RelayAppsLayoutState.AppWidgets.parser`), so a head cached before keeps no stale spec. 2: `tg_entry`,
-    /// `renderer`, `data`, `queries`.
-    public static let parserRevision = 2
+    /// `renderer`, `data`, `queries`. 3: `page`, `opens`.
+    public static let parserRevision = 3
 
     public var widgets: [RelayWidgetSpec]
+    /// False: a widget-only app (`"page": false`), with no page to open.
+    public var page: Bool
 
-    public init(widgets: [RelayWidgetSpec]) {
+    public init(widgets: [RelayWidgetSpec], page: Bool = true) {
         self.widgets = widgets
+        self.page = page
     }
 
     public func widget(_ id: String) -> RelayWidgetSpec? {
@@ -190,13 +207,22 @@ public struct RelayAppManifest: Equatable {
         guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
             return (RelayAppManifest(widgets: []), ["relay.json is not a JSON object"])
         }
+        var problems: [String] = []
+        // `page`: a JSON boolean (NSNumber from a bool literal); anything else keeps the page.
+        var page = true
+        if let raw = object["page"] {
+            if let flag = RelayAppManifest.jsonBool(raw) {
+                page = flag
+            } else {
+                problems.append("page must be true or false")
+            }
+        }
         guard let raw = object["widgets"] else {
-            return (RelayAppManifest(widgets: []), [])
+            return (RelayAppManifest(widgets: [], page: page), problems + (page ? [] : ["page: false needs at least one widget"]))
         }
         guard let list = raw as? [Any] else {
-            return (RelayAppManifest(widgets: []), ["widgets must be a list"])
+            return (RelayAppManifest(widgets: [], page: page), problems + ["widgets must be a list"])
         }
-        var problems: [String] = []
         var widgets: [RelayWidgetSpec] = []
         for (index, item) in list.enumerated() {
             let at = "widgets[\(index)]"
@@ -273,13 +299,35 @@ public struct RelayAppManifest: Equatable {
             }
             let dataKey = (w["data"] as? String).flatMap { $0.isEmpty ? nil : $0 }
             let hasQueries = (w["queries"] as? [String: Any]) != nil
-            widgets.append(RelayWidgetSpec(id: id, name: String((name.isEmpty ? id : name).prefix(40)), entry: entry, sizes: sizes.sorted(), defaultSize: defaultSize, open: String(open.prefix(200)), interactive: (w["interactive"] as? Bool) ?? false, tgEntry: tgEntry, renderer: renderer, dataKey: dataKey, hasQueries: tgEntry == nil ? nil : hasQueries))
+            // `opens`: false, or a widget-only app, and a tap opens nothing (nil: it opens the app, as before).
+            var opens: Bool? = page ? nil : false
+            if let raw = w["opens"] {
+                if let flag = RelayAppManifest.jsonBool(raw) {
+                    if !flag {
+                        opens = false
+                    }
+                } else {
+                    problems.append("\(at).opens must be true or false")
+                }
+            }
+            widgets.append(RelayWidgetSpec(id: id, name: String((name.isEmpty ? id : name).prefix(40)), entry: entry, sizes: sizes.sorted(), defaultSize: defaultSize, open: String(open.prefix(200)), interactive: (w["interactive"] as? Bool) ?? false, opens: opens, tgEntry: tgEntry, renderer: renderer, dataKey: dataKey, hasQueries: tgEntry == nil ? nil : hasQueries))
             if widgets.count == RelayAppManifest.maxWidgets, index < list.count - 1 {
                 problems.append("an app has at most \(RelayAppManifest.maxWidgets) widgets")
                 break
             }
         }
-        return (RelayAppManifest(widgets: widgets), problems)
+        if !page, widgets.isEmpty {
+            problems.append("page: false needs at least one widget")
+        }
+        return (RelayAppManifest(widgets: widgets, page: page), problems)
+    }
+
+    /// A JSON `true` / `false` (JSONSerialization gives NSNumber for both bools and numbers: only a bool counts).
+    static func jsonBool(_ value: Any) -> Bool? {
+        guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else {
+            return nil
+        }
+        return number.boolValue
     }
 }
 

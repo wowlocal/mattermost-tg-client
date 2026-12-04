@@ -444,18 +444,29 @@ final class RelayAppPage: NSObject {
             self.widgetReady = ready
             self.onWidgetReady?(ready)
         case "widget-tap":
-            self.onWidgetOpen?(self.widgetSpec?.spec.open ?? "/")
+            self.widgetAskedToOpen(self.widgetSpec?.spec.open ?? "/", how: "a tap outside its controls")
         case "widget-open":
             var path = object["path"] as? String ?? (self.widgetSpec?.spec.open ?? "/")
             if !path.hasPrefix("/") {
                 path = "/" + path
             }
-            self.onWidgetOpen?(path)
+            self.widgetAskedToOpen(path, how: "relay.widget.open")
         case "widget-used":
             self.onWidgetUsed?()
         default:
             break
         }
+    }
+
+    /// A widget asked to open its app (a tap outside an interactive widget's controls, `relay.widget.open`, a link to
+    /// another page of the app). A widget that opens nothing (a widget-only app, `"opens": false`) notes it in its
+    /// console instead, for the bot's report.
+    private func widgetAskedToOpen(_ path: String, how: String) {
+        if let spec = self.widgetSpec?.spec, !spec.opensApp {
+            self.appendConsole("warn: \(how) \(path): this widget does not open its app (relay.json \"page\": false or \"opens\": false)")
+            return
+        }
+        self.onWidgetOpen?(path)
     }
 
     private func appendConsole(_ line: String) {
@@ -709,7 +720,8 @@ final class RelayAppPage: NSObject {
     /// - `<html class="relay-widget relay-s|m|l">` (and `relay-interactive`), zero-specificity defaults (transparent
     ///   background, no margin, nothing scrolls or selects), Relay's theme as CSS variables (`--relay-text`,
     ///   `--relay-secondary`, `--relay-accent`, `--relay-good`, `--relay-warn`, `--relay-bad`);
-    /// - `relay.widget = {id, size, interactive, ready(), onRefresh(fn), onSize(fn), open(path)}`;
+    /// - `relay.widget = {id, size, interactive, opens, ready(), onRefresh(fn), onSize(fn), open(path)}` (`opens`
+    ///   false: a widget-only app's widget or `"opens": false`, and `open` only warns in the console);
     /// - the ready gate: `relay.widget.ready()`, or else the load, `document.fonts.ready`, two frames and no `/__data`
     ///   or `/__relay/*` request (the native helpers; never `/__relay/agent`: an ask takes seconds) for 50 ms; at most
     ///   5 s (`timeout`). A `ready()` after an automatic one is reported again (the native side snapshots it anew).
@@ -719,9 +731,9 @@ final class RelayAppPage: NSObject {
     ///   `timeout`;
     /// - `relay:data` listeners are counted, so the native side knows whether to send the event or reload;
     /// - an interactive widget: a click that the page handled (a control, `[data-relay-action]`, a default prevented)
-    ///   stays in the widget, any other click opens the app.
+    ///   stays in the widget, any other click opens the app (unless the widget opens nothing).
     static func widgetScript(spec: RelayWidgetSpec, size: RelayWidgetSize, theme: RelayWidgetTheme?) -> String {
-        let config: [String: Any] = ["id": spec.id, "size": size.rawValue, "interactive": spec.interactive, "open": spec.open]
+        let config: [String: Any] = ["id": spec.id, "size": size.rawValue, "interactive": spec.interactive, "open": spec.open, "opens": spec.opensApp]
         let configJSON = (try? JSONSerialization.data(withJSONObject: config)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
         let themeJSON = theme?.cssJSON ?? "{}"
         let isDark = theme?.isDark ?? false
@@ -829,11 +841,14 @@ final class RelayAppPage: NSObject {
           });
           const relay = window.relay || {};
           relay.widget = {
-            id: W.id, size: W.size, interactive: !!W.interactive,
+            id: W.id, size: W.size, interactive: !!W.interactive, opens: W.opens !== false,
             ready: () => { requestAnimationFrame(() => requestAnimationFrame(() => report('signal'))); },
             onRefresh: (fn) => { if (typeof fn === 'function') window.__relayRefresh.push(fn); },
             onSize: (fn) => { if (typeof fn === 'function') addListener.call(window, 'resize', () => fn({width: window.innerWidth, height: window.innerHeight, size: W.size})); },
-            open: (path) => post({type: 'widget-open', path: path == null ? W.open : String(path)})
+            open: (path) => {
+              if (W.opens === false) { console.warn('relay.widget.open: this widget does not open its app (relay.json "page": false or "opens": false)'); return; }
+              post({type: 'widget-open', path: path == null ? W.open : String(path)});
+            }
           };
           if (W.interactive) {
             // iOS WebKit sends a tap's click only to an element that looks clickable (a click listener on it or an
@@ -842,7 +857,8 @@ final class RelayAppPage: NSObject {
             const onClick = (e) => {
               const t = e.target && e.target.closest ? e.target.closest(controls) : null;
               if (t || e.defaultPrevented) { post({type: 'widget-used'}); return; }
-              post({type: 'widget-tap'});
+              // A widget that opens nothing: a tap beside its controls is just a tap.
+              if (W.opens !== false) post({type: 'widget-tap'});
             };
             const attach = () => document.documentElement.addEventListener('click', onClick);
             if (document.documentElement) attach(); else document.addEventListener('readystatechange', attach, {once: true});
@@ -924,7 +940,7 @@ extension RelayAppPage: WKNavigationDelegate {
                 if let fragment = url.fragment {
                     path += "#" + fragment
                 }
-                self.onWidgetOpen?(path)
+                self.widgetAskedToOpen(path, how: "a link to")
             }
             return
         }

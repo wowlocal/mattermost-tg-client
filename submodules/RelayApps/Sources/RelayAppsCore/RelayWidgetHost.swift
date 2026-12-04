@@ -1001,6 +1001,10 @@ public final class RelayWidgetHost {
             let spec = job.spec
             await self.waitReady(entry, version: version, until: started.addingTimeInterval(timeout))
             var item: [String: Any] = ["id": spec.id, "name": spec.name, "size": job.size.rawValue, "sizes": spec.sizes.map(\.rawValue), "interactive": spec.interactive, "shown_in_tab": placed[spec.id]?.1 ?? false, "rendered_by": job.rendered]
+            if !spec.opensApp {
+                // A widget-only app's widget, or `"opens": false`: a tap opens nothing.
+                item["opens"] = false
+            }
             if let page = entry.page, let ready = entry.ready {
                 item["rendered"] = true
                 item["version"] = page.pinned?.version ?? ""
