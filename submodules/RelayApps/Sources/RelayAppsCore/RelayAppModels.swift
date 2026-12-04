@@ -28,6 +28,9 @@ public struct RelayAppSummary: Codable, Equatable {
     public var updatedAt: Int64
     public var dataEtag: String?
     public var dataUpdatedAt: Int64?
+    /// The bot's setting for the app's icon tile (`PATCH /v1/apps/{id} {show_icon}`, plugin 0.9.3): false hides it
+    /// (the app keeps its page and its widgets open it), true shows it whatever the manifest says, nil: the manifest.
+    public var showIcon: Bool?
 
     public var botName: String {
         if let name = self.botDisplayName, !name.isEmpty {
@@ -178,16 +181,20 @@ public struct RelayAppManifest: Equatable {
     public static let maxWidgets = 4
     /// Bumped when `parse` reads more of a widget: the layout file's manifests read with an older parser are read
     /// again (`RelayAppsLayoutState.AppWidgets.parser`), so a head cached before keeps no stale spec. 2: `tg_entry`,
-    /// `renderer`, `data`, `queries`. 3: `page`, `opens`.
-    public static let parserRevision = 3
+    /// `renderer`, `data`, `queries`. 3: `page`, `opens`. 4: `show_icon`.
+    public static let parserRevision = 4
 
     public var widgets: [RelayWidgetSpec]
     /// False: a widget-only app (`"page": false`), with no page to open.
     public var page: Bool
+    /// False (`"show_icon": false`): the app has no icon tile on the Apps tab while one of its widgets is there; it
+    /// keeps its page, and its widgets open it (docs/relay-agent-browser.md, "Hidden app icons").
+    public var showIcon: Bool
 
-    public init(widgets: [RelayWidgetSpec], page: Bool = true) {
+    public init(widgets: [RelayWidgetSpec], page: Bool = true, showIcon: Bool = true) {
         self.widgets = widgets
         self.page = page
+        self.showIcon = showIcon
     }
 
     public func widget(_ id: String) -> RelayWidgetSpec? {
@@ -217,11 +224,21 @@ public struct RelayAppManifest: Equatable {
                 problems.append("page must be true or false")
             }
         }
+        // `show_icon`: a JSON boolean; anything else keeps the icon.
+        var showIcon = true
+        if let raw = object["show_icon"] {
+            if let flag = RelayAppManifest.jsonBool(raw) {
+                showIcon = flag
+            } else {
+                problems.append("show_icon must be true or false")
+            }
+        }
+        let needsWidget = (page ? [] : ["page: false needs at least one widget"]) + (showIcon ? [] : ["show_icon: false needs at least one widget"])
         guard let raw = object["widgets"] else {
-            return (RelayAppManifest(widgets: [], page: page), problems + (page ? [] : ["page: false needs at least one widget"]))
+            return (RelayAppManifest(widgets: [], page: page, showIcon: showIcon), problems + needsWidget)
         }
         guard let list = raw as? [Any] else {
-            return (RelayAppManifest(widgets: [], page: page), problems + ["widgets must be a list"])
+            return (RelayAppManifest(widgets: [], page: page, showIcon: showIcon), problems + ["widgets must be a list"])
         }
         var widgets: [RelayWidgetSpec] = []
         for (index, item) in list.enumerated() {
@@ -316,10 +333,10 @@ public struct RelayAppManifest: Equatable {
                 break
             }
         }
-        if !page, widgets.isEmpty {
-            problems.append("page: false needs at least one widget")
+        if widgets.isEmpty {
+            problems.append(contentsOf: needsWidget)
         }
-        return (RelayAppManifest(widgets: widgets, page: page), problems)
+        return (RelayAppManifest(widgets: widgets, page: page, showIcon: showIcon), problems)
     }
 
     /// A JSON `true` / `false` (JSONSerialization gives NSNumber for both bools and numbers: only a bool counts).

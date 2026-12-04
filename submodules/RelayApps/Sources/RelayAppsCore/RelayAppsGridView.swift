@@ -485,6 +485,11 @@ public final class RelayAppsGridView: UIView {
             }
             return
         }
+        self.present(appId, from: item, path: path, host: host)
+    }
+
+    /// Pushes the app screen morphing out of `item`'s tile (without a morph when the tile is not on screen).
+    private func present(_ appId: String, from item: RelayAppsGridItem, path: String?, host: RelayAppsGridHost) {
         let source = self.tileSource(for: item, picture: .current)
         let appView: RelayAppView
         if let prewarmed = self.prewarmed, prewarmed.appId == appId, prewarmed.path == path, Date().timeIntervalSince(prewarmed.at) < 3.0 {
@@ -522,6 +527,13 @@ public final class RelayAppsGridView: UIView {
         case let .widget(app, widget, _):
             return self.manager.hasPage(app) && self.spec(app, widget)?.opensApp != false
         }
+    }
+
+    /// "Open <app>" in a widget's menu when the app's icon is hidden: the app at its start, morphing out of the tile
+    /// (also for a widget that says `"opens": false`: the menu item is the person asking for the app).
+    private func openApp(_ app: String, from item: RelayAppsGridItem) {
+        guard self.manager.hasPage(app), let host = self.host, self.manager.app(app) != nil else { return }
+        self.present(app, from: item, path: nil, host: host)
     }
 
     /// A widget's page asked to open the app (a link, a tap outside an interactive widget's controls).
@@ -598,6 +610,13 @@ public final class RelayAppsGridView: UIView {
                 }
             }))
         }
+        // Hide Icon (docs/relay-agent-browser.md, "Hidden app icons"): only while a widget of the app that opens it
+        // is on the tab; without one the icon would come straight back.
+        if self.manager.hasPage(app.id), !self.manager.iconHidden(app.id), self.manager.layout.hasIconStandIn(app.id) {
+            children.append(UIAction(title: "Hide Icon", image: UIImage(systemName: "eye.slash")) { [weak self] _ in
+                self?.manager.setIconChoice(app: app.id, shown: false)
+            })
+        }
         children.append(contentsOf: self.appMenuChildren(app))
         return UIMenu(title: title, children: children)
     }
@@ -612,10 +631,21 @@ public final class RelayAppsGridView: UIView {
             }))
         }
         let native = self.manager.usesNativeWidget(app: app.id, spec: spec)
+        let iconHidden = self.manager.hasPage(app.id) && self.manager.iconHidden(app.id)
         if native, spec.interactive, self.opens(.widget(app: app.id, widget: spec.id, size: size)) {
             // An interactive native widget takes its taps: the app opens from here (and from its name below).
             children.append(UIAction(title: "Open \(app.name)", image: UIImage(systemName: "arrow.up.forward.app")) { [weak self] _ in
                 self?.openWidget(app: app.id, widget: spec.id, path: spec.open)
+            })
+        } else if iconHidden {
+            // No icon on the tab: the app opens from here too (at its start, as the icon would).
+            children.append(UIAction(title: "Open \(app.name)", image: UIImage(systemName: "arrow.up.forward.app")) { [weak self] _ in
+                self?.openApp(app.id, from: .widget(app: app.id, widget: spec.id, size: size))
+            })
+        }
+        if iconHidden {
+            children.append(UIAction(title: "Show Icon", image: UIImage(systemName: "app.badge")) { [weak self] _ in
+                self?.manager.setIconChoice(app: app.id, shown: true)
             })
         }
         if RelayNativeWidgets.canSwitch(spec) {

@@ -1,0 +1,2 @@
+{"show_icon": false,
+ "widgets": [{"id": "today", "name": "Today", "entry": "widget.html", "sizes": ["s", "m"], "open": "/#today"}]}

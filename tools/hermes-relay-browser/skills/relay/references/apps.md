@@ -63,6 +63,28 @@ description. This is how to work with them.
 - The person can remove every widget of a widget-only app; its icon then comes back on the tab (a tap brings the
   widgets back). Do not treat that as a bug report.
 
+## Hiding app icons (shortcuts), keeping the widgets and the page
+
+- Supported since server plugin 0.9.3 / Hermes plugin 0.16.0 (2026-12-04). This replaces any older note that hiding
+  the Apps-tab shortcuts needs "a separate native layout control" or that `relay_app_update` only changes name, icon
+  and colour: that control now exists, and you can drive it.
+- **An existing app:** `relay_app_update(app, show_icon: false)`. No new version, no reload; the phone hides the icon
+  tile at once. The app keeps its page: a tap on any of its widgets opens it, and the widget's long-press menu has
+  **Open <app>**. `show_icon: true` shows the icon again; `null` (or `"default"`) goes back to `relay.json`. It needs
+  a widget that opens the app (one without `"opens": false`), else `no_widgets`; a later version without one turns
+  it off again (the push warns).
+- **A new app (or with the next push anyway):** `"show_icon": false` at the top of `relay.json`.
+- **"Hide the shortcuts of all my apps that have widgets":** `relay_app_list`, then `relay_app_update(app,
+  show_icon: false)` for each app whose summary says `can_hide_icon: true`. Skip the others: a widget-only app
+  (`page: false`) has no icon anyway, and an app with no widget that opens it needs its icon (it is the only way in).
+  Say which apps you changed and which you left.
+- Not `"page": false`: that is a widget-only app, with no page at all (nothing opens). Use it only when there is
+  nothing to open.
+- The person decides on their own phone too: touch and hold an icon → **Hide Icon**; on a widget of an app without an
+  icon → **Show Icon**. Their choice wins over yours on that phone, so if they show an icon again, do not hide it
+  again unasked. If they remove every widget of such an app, its icon comes back by itself.
+- Older Relay builds ignore `show_icon` and keep the icon.
+
 ## Widgets in an app
 
 - `relay_app_list(app)` shows the head's widgets: keep existing ids, add to `relay.json`.

@@ -11,6 +11,11 @@ package main
 // declare at least one widget. One widget of an app with a page may say "opens": false: a tap on it opens nothing.
 // Devices before this ignore both keys (a widget-only app shows an icon whose page is "not found: index.html").
 //
+// An app with a page may hide its icon tile on the Apps tab with "show_icon": false (docs/relay-agent-browser.md,
+// "Hidden app icons"): its widgets still open it; it must declare at least one widget. The bot can also set it on the
+// app's record without a new version (PATCH /v1/apps/{id} {"show_icon": …}, apps.go), which wins over the manifest.
+// Devices before this ignore both and keep the icon.
+//
 // A widget may also carry a Telegram-format entry (docs/relay-telegram-widgets.md §4.1): tg_entry (an HTML file
 // beside entry, Telegram's widget profile 1), renderer (web | telegram: telegram needs tg_entry), data (the app data
 // key its publicData shows) and queries (the handler of its TelegramWidget.request: widgetposts.go).
@@ -79,6 +84,18 @@ func checkWidgetEntry(files map[string][]byte, at, raw string) (string, string) 
 	return entry, ""
 }
 
+// manifestShowsIcon: whether the version's relay.json leaves the app its icon tile ("show_icon" is not false).
+// Lenient, as manifestHasPage.
+func manifestShowsIcon(files map[string][]byte) bool {
+	var doc struct {
+		ShowIcon *bool `json:"show_icon"`
+	}
+	if raw, ok := files[manifestFile]; ok && json.Unmarshal(raw, &doc) == nil && doc.ShowIcon != nil {
+		return *doc.ShowIcon
+	}
+	return true
+}
+
 // manifestHasPage: whether the version's app has a page ("page" is not false in relay.json). Lenient: a version
 // whose relay.json cannot be read has one (the push checks it first, with parseManifest).
 func manifestHasPage(files map[string][]byte) bool {
@@ -109,10 +126,19 @@ func parseManifest(files map[string][]byte) ([]widgetInfo, string) {
 			return nil, "page must be true or false (false: a widget-only app, with no page to open)"
 		}
 	}
+	showIcon := true
+	if rawShow, ok := doc["show_icon"]; ok {
+		if err := json.Unmarshal(rawShow, &showIcon); err != nil {
+			return nil, "show_icon must be true or false (false: no icon tile on the Apps tab; the widgets open the app)"
+		}
+	}
 	list, ok := doc["widgets"]
 	if !ok {
 		if !page {
 			return nil, "page: false (a widget-only app) needs at least one widget in widgets"
+		}
+		if !showIcon {
+			return nil, "show_icon: false needs at least one widget in widgets (they are how the person opens the app)"
 		}
 		return nil, ""
 	}
@@ -266,7 +292,27 @@ func parseManifest(files map[string][]byte) ([]widgetInfo, string) {
 	if !page && len(out) == 0 {
 		return nil, "page: false (a widget-only app) needs at least one widget in widgets"
 	}
+	if !showIcon && len(out) == 0 {
+		return nil, "show_icon: false needs at least one widget in widgets (they are how the person opens the app)"
+	}
+	if !showIcon && page && !opensTheApp(out, true) {
+		return nil, "show_icon: false needs at least one widget that opens the app (every widget says \"opens\": false)"
+	}
 	return out, ""
+}
+
+// opensTheApp: one of the widgets opens the app (it has a page and the widget does not say "opens": false), so the
+// app stays reachable from the Apps tab without its icon.
+func opensTheApp(widgets []widgetInfo, page bool) bool {
+	if !page {
+		return false
+	}
+	for _, w := range widgets {
+		if w.opensApp() {
+			return true
+		}
+	}
+	return false
 }
 
 // opensApp: a tap on the widget opens its app.

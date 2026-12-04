@@ -1,0 +1,7 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>body { font: 17px -apple-system, system-ui; margin: 0; padding: 90px 20px; } h1 { font-size: 28px; }</style>
+<h1>📝 Quiet Notes</h1>
+<p id="route"></p>
+<p>This app has no icon on the Apps tab (relay.json "show_icon": false): its widget opens it.</p>
+<script>document.getElementById('route').textContent = 'route ' + (location.hash || '/');</script>

@@ -248,6 +248,184 @@ func TestWidgetOnlyRejected(t *testing.T) {
 	}
 }
 
+// Hidden app icons (docs/relay-agent-browser.md, "Hidden app icons"): relay.json "show_icon": false keeps the page and
+// needs a widget; PATCH {"show_icon": …} sets it on the record without a version.
+func TestShowIconInTheManifest(t *testing.T) {
+	p, _ := appsPlugin()
+	createApp(t, p, "Notes", "notes")
+	code, out := pushFiles(t, p, "notes", map[string]string{"index.html": "<p>app", "w.html": widgetHTML,
+		"relay.json": `{"show_icon": false, "widgets": [{"id": "today", "entry": "w.html", "sizes": ["s"], "open": "/#today"}]}`})
+	if code != http.StatusOK {
+		t.Fatalf("push: %d %v", code, out)
+	}
+	version := out["version"].(map[string]any)
+	if version["show_icon"] != false || version["page"] != nil || version["widgets"].([]any)[0].(map[string]any)["opens"] != nil {
+		t.Fatalf("version: %v", version)
+	}
+	if _, ok := out["warnings"]; ok {
+		t.Fatalf("no warnings expected: %v", out["warnings"])
+	}
+	cases := []struct {
+		files  map[string]string
+		code   string
+		detail string
+	}{
+		{map[string]string{"index.html": "<p>", "relay.json": `{"show_icon": false}`}, "bad_manifest", "show_icon: false needs at least one widget"},
+		{map[string]string{"index.html": "<p>", "relay.json": `{"show_icon": false, "widgets": []}`}, "bad_manifest", "show_icon: false needs at least one widget"},
+		{map[string]string{"index.html": "<p>", "w.html": widgetHTML, "relay.json": `{"show_icon": "no", "widgets": [{"id": "a", "entry": "w.html", "sizes": ["s"]}]}`}, "bad_manifest", "show_icon must be true or false"},
+		// It keeps the page: an index.html is still needed.
+		{map[string]string{"w.html": widgetHTML, "relay.json": `{"show_icon": false, "widgets": [{"id": "a", "entry": "w.html", "sizes": ["s"]}]}`}, "no_index", "index.html"},
+	}
+	for i, c := range cases {
+		code, out := pushFiles(t, p, "notes", c.files)
+		if code != http.StatusBadRequest || out["error"] != c.code || !strings.Contains(fmt.Sprint(out["detail"]), c.detail) {
+			t.Fatalf("case %d: %d %v", i, code, out)
+		}
+	}
+}
+
+func TestShowIconOnTheRecord(t *testing.T) {
+	p, api := appsPlugin()
+	createApp(t, p, "Notes", "notes")
+	// No version yet, then one without widgets: hiding the icon would leave no way in.
+	w := do(p, botID, http.MethodPatch, "/v1/apps/notes", `{"show_icon": false}`)
+	if out := decodeApp(t, w.Body.String()); w.Code != http.StatusBadRequest || out["error"] != "no_widgets" {
+		t.Fatalf("no version: %d %v", w.Code, out)
+	}
+	pushFiles(t, p, "notes", map[string]string{"index.html": "<p>1"})
+	if w := do(p, botID, http.MethodPatch, "/v1/apps/notes", `{"show_icon": false}`); w.Code != http.StatusBadRequest {
+		t.Fatalf("no widgets: %d %s", w.Code, w.Body.String())
+	}
+	pushFiles(t, p, "notes", map[string]string{"index.html": "<p>2", "w.html": widgetHTML, "relay.json": `{"widgets": [{"id": "today", "entry": "w.html", "sizes": ["s"]}]}`})
+	sent := len(api.payloads)
+	w = do(p, botID, http.MethodPatch, "/v1/apps/notes", `{"show_icon": false}`)
+	out := decodeApp(t, w.Body.String())
+	if w.Code != http.StatusOK || out["show_icon"] != false || out["head"] != "v2" {
+		t.Fatalf("hide: %d %v", w.Code, out)
+	}
+	// The devices hear of it as a meta change (no new version).
+	if len(api.payloads) <= sent || api.payloads[len(api.payloads)-1]["kind"] != "meta" {
+		t.Fatalf("meta event: %v", api.payloads[sent:])
+	}
+	// The person's list carries it.
+	if w := do(p, personID, http.MethodGet, "/v1/apps", ""); !strings.Contains(w.Body.String(), `"show_icon":false`) {
+		t.Fatalf("list: %s", w.Body.String())
+	}
+	// A rename leaves it; null clears it; a bad value is refused.
+	w = do(p, botID, http.MethodPatch, "/v1/apps/notes", `{"name": "Notes 2"}`)
+	if out := decodeApp(t, w.Body.String()); out["show_icon"] != false {
+		t.Fatalf("rename kept it: %v", out)
+	}
+	w = do(p, botID, http.MethodPatch, "/v1/apps/notes", `{"show_icon": null}`)
+	if out := decodeApp(t, w.Body.String()); w.Code != http.StatusOK || out["show_icon"] != nil {
+		t.Fatalf("clear: %d %v", w.Code, out)
+	}
+	w = do(p, botID, http.MethodPatch, "/v1/apps/notes", `{"show_icon": "hide"}`)
+	if out := decodeApp(t, w.Body.String()); w.Code != http.StatusBadRequest || out["error"] != "bad_request" {
+		t.Fatalf("bad value: %d %v", w.Code, out)
+	}
+	// true is allowed with or without widgets (it shows the icon).
+	if w := do(p, botID, http.MethodPatch, "/v1/apps/notes", `{"show_icon": true}`); w.Code != http.StatusOK || decodeApp(t, w.Body.String())["show_icon"] != true {
+		t.Fatalf("show: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// S1: every widget "opens": false leaves no way into the app without its icon.
+func TestShowIconNeedsAWidgetThatOpens(t *testing.T) {
+	p, _ := appsPlugin()
+	createApp(t, p, "Notes", "notes")
+	noOpen := `{"widgets": [{"id": "a", "entry": "w.html", "sizes": ["s"], "opens": false}, {"id": "b", "entry": "w.html", "sizes": ["s"], "opens": false}]}`
+	code, out := pushFiles(t, p, "notes", map[string]string{"index.html": "<p>", "w.html": widgetHTML,
+		"relay.json": `{"show_icon": false, ` + noOpen[1:]})
+	if code != http.StatusBadRequest || out["error"] != "bad_manifest" || !strings.Contains(fmt.Sprint(out["detail"]), "at least one widget that opens the app") {
+		t.Fatalf("manifest: %d %v", code, out)
+	}
+	// With one that opens: fine.
+	if code, out := pushFiles(t, p, "notes", map[string]string{"index.html": "<p>", "w.html": widgetHTML,
+		"relay.json": `{"show_icon": false, "widgets": [{"id": "a", "entry": "w.html", "sizes": ["s"], "opens": false}, {"id": "b", "entry": "w.html", "sizes": ["s"]}]}`}); code != http.StatusOK {
+		t.Fatalf("one opens: %d %v", code, out)
+	}
+	// The record: a head whose widgets all say opens: false is refused.
+	pushFiles(t, p, "notes", map[string]string{"index.html": "<p>", "w.html": widgetHTML, "relay.json": noOpen})
+	w := do(p, botID, http.MethodPatch, "/v1/apps/notes", `{"show_icon": false}`)
+	if out := decodeApp(t, w.Body.String()); w.Code != http.StatusBadRequest || out["error"] != "no_widgets" || !strings.Contains(fmt.Sprint(out["detail"]), "opens") {
+		t.Fatalf("record: %d %v", w.Code, out)
+	}
+	// page: false and show_icon: false together: the app has no page and no icon already; accepted.
+	if code, out := pushFiles(t, p, "notes", map[string]string{"w.html": widgetHTML,
+		"relay.json": `{"page": false, "show_icon": false, "widgets": [{"id": "a", "entry": "w.html", "sizes": ["s"]}]}`}); code != http.StatusOK {
+		t.Fatalf("widget-only with show_icon false: %d %v", code, out)
+	}
+}
+
+// S2: a push that leaves no widget opening the app clears the record's show_icon false and says so.
+func TestAPushWithoutOpeningWidgetsClearsTheRecordsHiddenIcon(t *testing.T) {
+	p, _ := appsPlugin()
+	createApp(t, p, "Notes", "notes")
+	pushFiles(t, p, "notes", map[string]string{"index.html": "<p>1", "w.html": widgetHTML, "relay.json": `{"widgets": [{"id": "a", "entry": "w.html", "sizes": ["s"]}]}`})
+	if w := do(p, botID, http.MethodPatch, "/v1/apps/notes", `{"show_icon": false}`); w.Code != http.StatusOK {
+		t.Fatalf("hide: %d %s", w.Code, w.Body.String())
+	}
+	// A version that still has an opening widget keeps it.
+	code, out := pushFiles(t, p, "notes", map[string]string{"index.html": "<p>2", "w.html": widgetHTML, "relay.json": `{"widgets": [{"id": "a", "entry": "w.html", "sizes": ["s"]}]}`})
+	if code != http.StatusOK || out["app"].(map[string]any)["show_icon"] != false || out["warnings"] != nil {
+		t.Fatalf("kept: %d %v", code, out)
+	}
+	// A version without widgets: cleared, with a warning.
+	code, out = pushFiles(t, p, "notes", map[string]string{"index.html": "<p>3"})
+	if code != http.StatusOK || out["app"].(map[string]any)["show_icon"] != nil || !strings.Contains(fmt.Sprint(out["warnings"]), "show_icon: false on the app was cleared") {
+		t.Fatalf("cleared: %d %v", code, out)
+	}
+	// The same for a rollback to a version whose widgets do not open the app.
+	if w := do(p, botID, http.MethodPatch, "/v1/apps/notes", `{"show_icon": false}`); w.Code != http.StatusBadRequest {
+		t.Fatalf("no widget now: %d %s", w.Code, w.Body.String())
+	}
+	pushFiles(t, p, "notes", map[string]string{"index.html": "<p>4", "w.html": widgetHTML, "relay.json": `{"widgets": [{"id": "a", "entry": "w.html", "sizes": ["s"]}]}`})
+	do(p, botID, http.MethodPatch, "/v1/apps/notes", `{"show_icon": false}`)
+	w := do(p, botID, http.MethodPost, "/v1/apps/notes/rollback", `{"version": "v3"}`)
+	if out := decodeApp(t, w.Body.String()); w.Code != http.StatusOK || out["app"].(map[string]any)["show_icon"] != nil || !strings.Contains(fmt.Sprint(out["warnings"]), "cleared") {
+		t.Fatalf("rollback: %d %v", w.Code, out)
+	}
+}
+
+func TestShowIconWhoMaySetIt(t *testing.T) {
+	p, _ := appsPlugin()
+	createApp(t, p, "Notes", "notes")
+	pushFiles(t, p, "notes", map[string]string{"index.html": "<p>", "w.html": widgetHTML, "relay.json": `{"widgets": [{"id": "a", "entry": "w.html", "sizes": ["s"]}]}`})
+	// The person the app is for may (the same PATCH as a rename).
+	w := do(p, personID, http.MethodPatch, "/v1/apps/notes", `{"show_icon": false}`)
+	if out := decodeApp(t, w.Body.String()); w.Code != http.StatusOK || out["show_icon"] != false {
+		t.Fatalf("person: %d %v", w.Code, out)
+	}
+	// Anyone else gets 404, and nothing changes.
+	if w := do(p, otherID, http.MethodPatch, "/v1/apps/notes", `{"show_icon": true}`); w.Code != http.StatusNotFound {
+		t.Fatalf("other: %d %s", w.Code, w.Body.String())
+	}
+	if w := do(p, botID, http.MethodGet, "/v1/apps/notes", ""); !strings.Contains(w.Body.String(), `"show_icon":false`) {
+		t.Fatalf("unchanged: %s", w.Body.String())
+	}
+}
+
+func TestAnOldRecordHasNoShowIcon(t *testing.T) {
+	// A record as plugin 0.9.2 stored it: no show_icon.
+	raw := `{"id":"notes","slug":"notes","scope":"user:` + personID + `","user":"` + personID + `","bot":"` + botID + `","channel":"` + channelID + `","name":"Notes","seq":1,"head":"v1","versions":[{"id":"v1","created_at":1,"size":1,"files":1,"key":"k","widgets":[{"id":"a","name":"a","entry":"w.html","sizes":["s"],"default":"s","open":"/"}]}],"created_at":1,"updated_at":1}`
+	var rec appRecord
+	if err := json.Unmarshal([]byte(raw), &rec); err != nil {
+		t.Fatal(err)
+	}
+	if rec.ShowIcon != nil || rec.Versions[0].ShowIcon != nil {
+		t.Fatalf("decoded %v", rec)
+	}
+	p, _ := appsPlugin()
+	if _, ok := p.appView(&rec, map[string]*model.User{})["show_icon"]; ok {
+		t.Fatal("an old record's view has show_icon")
+	}
+	again, _ := json.Marshal(rec)
+	if strings.Contains(string(again), "show_icon") || strings.Contains(string(again), "iconReset") {
+		t.Fatalf("re-encoded: %s", again)
+	}
+}
+
 func TestBenchReports(t *testing.T) {
 	p, _ := appsPlugin()
 	other := strings.Repeat("o", 26)
