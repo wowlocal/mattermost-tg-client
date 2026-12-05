@@ -181,6 +181,7 @@ extension MattermostAccountSync {
         guard var context = self.conversionContext(channelId: channelId, entries: entries) else {
             return 0
         }
+        self.applyForumContext(&context, channelId: channelId, posts: unique)
         let overrides = self.writeOverridePeers(unique, transaction: transaction)
         context.authorOverride = { post in
             return overrides[post.id]
@@ -245,6 +246,7 @@ extension MattermostAccountSync {
         }
         let _ = transaction.addMessages(messages, location: .Random)
         self.noteVoiceMessagesWithoutWaveform(messages, channelId: channelId)
+        self.noteForumTopics(channelId: channelId, posts: unique.filter { $0.deleteAt == 0 }, transaction: transaction)
         return messages.count
     }
 
@@ -412,6 +414,13 @@ extension MattermostAccountSync {
             }
         }
 
+        // Bot topics: a topic's id is its root's local id; its record (local pin, mute, close, icon) moves with it.
+        var movedTopics: [(from: Int64, to: Int64, data: MessageHistoryThreadData)] = []
+        for move in plan.moves where move.from != move.to {
+            if let data = mattermostForumTopic(transaction: transaction, peerId: peerId, threadId: Int64(move.from)) {
+                movedTopics.append((Int64(move.from), Int64(move.to), data))
+            }
+        }
         transaction.deleteMessages(moved.map { $0.message.id }, forEachMedia: nil)
         let reinserted = moved.map { item -> StoreMessage in
             return StoreMessage.mmCopy(of: item.message, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: item.newId), threadId: remapThreadId(item.message.threadId), attributes: remapAttributes(item.message.attributes))
@@ -421,6 +430,37 @@ extension MattermostAccountSync {
             transaction.updateMessage(id, update: { current in
                 return .update(StoreMessage.mmCopy(of: current, id: current.id, threadId: remapThreadId(current.threadId), attributes: remapAttributes(current.attributes)))
             })
+        }
+        // Unsent messages in a moved thread (a reply waiting to go out) follow their root, or they would be posted
+        // under another post.
+        var localIds: [MessageId] = []
+        transaction.withAllMessages(peerId: peerId, namespace: Namespaces.Message.Local, { message in
+            if let threadId = message.threadId, let id = Int32(exactly: threadId), newIdByOldId[id] != nil {
+                localIds.append(message.id)
+            } else if message.attributes.contains(where: { ($0 as? ReplyMessageAttribute).map { $0.messageId.namespace == Namespaces.Message.Cloud && newIdByOldId[$0.messageId.id] != nil } ?? false }) {
+                localIds.append(message.id)
+            }
+            return true
+        })
+        for id in localIds {
+            transaction.updateMessage(id, update: { current in
+                return .update(StoreMessage.mmCopy(of: current, id: current.id, threadId: remapThreadId(current.threadId), attributes: remapAttributes(current.attributes)))
+            })
+        }
+        if !movedTopics.isEmpty {
+            for topic in movedTopics {
+                mattermostSetForumTopic(transaction: transaction, peerId: peerId, threadId: topic.from, data: nil)
+            }
+            for topic in movedTopics {
+                mattermostSetForumTopic(transaction: transaction, peerId: peerId, threadId: topic.to, data: topic.data)
+            }
+            let pinned = transaction.getPeerPinnedThreads(peerId: peerId)
+            let remappedPinned = pinned.map { threadId -> Int64 in
+                return movedTopics.first(where: { $0.from == threadId })?.to ?? threadId
+            }
+            if remappedPinned != pinned {
+                transaction.setPeerPinnedThreads(peerId: peerId, threadIds: remappedPinned)
+            }
         }
 
         if let readStates = readStates {
@@ -435,6 +475,8 @@ extension MattermostAccountSync {
             transaction.resetIncomingReadStates([peerId: remapped])
         }
         self.applyMentionCount(self.channelState(channelId)?.mentionCount ?? channelState.mentionCount, peerId: peerId, transaction: transaction)
+        // Bot topics: topic ids are their roots' local ids; the records follow them.
+        self.forumDMRenumbered(channelId: channelId, transaction: transaction)
         MMLog.log("renumbered \(plan.moves.count) posts in \(channelId) (\(moved.count) stored, \(dependentIds.count) replies remapped), range \(plan.affectedRange)")
     }
 }

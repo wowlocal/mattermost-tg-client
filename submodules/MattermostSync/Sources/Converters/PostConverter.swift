@@ -59,6 +59,11 @@ struct PostConversionContext {
     /// Whether a bot's typed prompts get buttons: the partner of this DM, or (in channels and groups) a bot the
     /// person has a DM with, i.e. one of their agents.
     var approvalBotAllowed: (String) -> Bool = { _ in false }
+    /// Bot topics (docs/relay-bot-topics.md): the DM is shown as the bot's forum. Its topic roots carry their own local
+    /// id as thread id, and roots have no "N replies" button (the topic shows the replies).
+    var forumTopics: Bool = false
+    /// Bot topics: whether a top-level post is a topic root (the person's, or one with replies).
+    var isTopicRoot: (Post) -> Bool = { _ in false }
 }
 
 /// The messages of one post (one per mapped part, in part order) and the custom emoji files their text
@@ -98,6 +103,10 @@ enum PostConverter {
         if DirectMessageReadReceipt.isEligible(isDirect: context.kind == .direct, rootId: post.rootId, type: post.type, silent: post.props["silent_notification"]?.boolValue == true, forceNotification: post.props["force_notification"]?.boolValue == true) {
             commonAttributes.append(MattermostReadReceiptEligibleAttribute())
         }
+        if context.forumTopics, context.kind == .direct, post.rootId.isEmpty, let ownLocalId = localIds[0] ?? localIds.values.min(), context.isTopicRoot(post) {
+            // Bot topics: a topic root is in its own topic (Telegram's forum topics list their first message too).
+            threadId = BotTopics.threadId(rootLocalId: nil, ownLocalId: ownLocalId, isTopicRoot: true)
+        }
         if !post.rootId.isEmpty, let rootLocalId = context.localId(post.rootId) {
             let rootMessageId = MessageId(peerId: context.chatPeerId, namespace: Namespaces.Message.Cloud, id: rootLocalId)
             if context.kind != .saved {
@@ -112,7 +121,7 @@ enum PostConverter {
         // The primary message's extras: reply count, reactions, pinned flag.
         var primaryAttributes: [MessageAttribute] = []
         var primaryTags: MessageTags = []
-        if post.rootId.isEmpty {
+        if post.rootId.isEmpty && !context.forumTopics {
             let existing = localIds[0].flatMap { context.existingReplyThread($0) }
             if post.replyCount > 0 {
                 var latestUsers = Array((post.participants ?? []).reversed().prefix(3).compactMap { context.userPeerId($0.id) })

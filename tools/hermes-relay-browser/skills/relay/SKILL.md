@@ -1,7 +1,7 @@
 ---
 name: relay
 description: "Relay: their phone browser, Apps-tab apps, chat widgets."
-version: 0.2.0
+version: 0.3.0
 author: Relay
 platforms: [macos, linux]
 metadata:
@@ -12,7 +12,7 @@ metadata:
 
 # Relay
 
-Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.15.0) gives you three toolsets:
+Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.17.0) gives you three toolsets:
 `client_browser_*` (their in-app browser), `relay_app_*` (apps in their Apps tab, with home-screen-style widgets) and
 `relay_widget_*` (Telegram-format widgets inside chat messages). Each tool's description holds the rules. This skill
 holds the playbooks that worked in practice and the failures to expect.
@@ -145,7 +145,14 @@ without asking. `client_browser_console` shows an app's console without eval; we
 - **Taps in `chat` mode** arrive as a `[relay_widget]` message with the current state: update with the tool it names,
   then answer exactly `[SILENT]` unless the person needs a message.
 
-## 4. Common failures
+## 4. Topics (threads as tabs)
+
+In Relay your DM with the person can show each Mattermost thread as a **topic**: a tab with a title. Each new
+top-level message of theirs is a new topic and its own conversation with you. A new topic is named automatically from
+their first message. Rename it with `relay_topic_title` only when the subject has clearly changed or they ask
+("call this thread …"): 2 to 5 words, in their language. Do not announce the rename in the chat.
+
+## 5. Common failures
 
 | Result | What to do |
 |---|---|

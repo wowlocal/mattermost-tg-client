@@ -915,6 +915,9 @@ def register(ctx) -> None:
     # note on the turn of a DM message that carries it.
     from . import context
     context.register(ctx, _profile_home())
+    # Bot topics (docs/relay-bot-topics.md): topic titles (automatic, and the relay_topic_title tool).
+    from . import topics
+    topics.register(ctx)
     # relay.agent (docs/relay-agent-browser.md, "relay.agent"): the app-call worker and the ask task.
     from . import agent_bridge
     home = getattr(getattr(ctx, "_manager", None), "home_path", None) or _profile_home()

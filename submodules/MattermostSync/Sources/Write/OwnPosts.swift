@@ -296,6 +296,7 @@ extension MattermostAccountSync {
                 MMLog.log("send: own post \(post.id) is not mapped")
                 return
             }
+            self.applyForumContext(&context, channelId: post.channelId, posts: [post])
             let overrides = self.writeOverridePeers([post], transaction: transaction)
             context.authorOverride = { item in
                 return overrides[item.id]
@@ -391,6 +392,13 @@ extension MattermostAccountSync {
                 let _ = transaction.addMessages(remaining, location: .Random)
             }
             self.bumpThreadRoot(of: post, transaction: transaction)
+            self.noteForumTopics(channelId: post.channelId, posts: [post], transaction: transaction)
+            // Bot topics: a new topic's root is on the server. The messages sent from "New Thread" after it move into
+            // the topic in this same transaction, so a kill before PendingMessageManager moves them can't make one of
+            // them another root after a relaunch.
+            if localMessages.contains(where: { $0.threadId == Message.newTopicThreadId }), let topicId = rewritten.first.flatMap({ transaction.getMessage($0)?.threadId }), topicId != Message.newTopicThreadId {
+                self.moveNewTopicWaiters(peerId: channelState.peerId, topicId: topicId, except: Set(localMessages.map(\.id)), transaction: transaction)
+            }
             self.syncHoles(channelId: post.channelId, channelState: channelState, ranges: touched, transaction: transaction)
             MMLog.log("send: \(localMessages.map { $0.id }) rewritten to \(rewritten) (post \(post.id), \(layout.count) part(s))")
             onRewritten?(rewritten)
@@ -427,6 +435,10 @@ extension MattermostAccountSync {
 
     /// A new reply: one more on the root's reply counter, with the author first among the latest repliers.
     func bumpThreadRoot(of post: Post, transaction: Transaction) {
+        // Bot topics: a forum DM's roots have no "N replies" button (the topic shows its replies).
+        if self.isForumChannel(post.channelId) {
+            return
+        }
         let marker: PeerId? = self.isCollapsedThreads ? self.channelState(post.channelId)?.peerId : nil
         guard !post.rootId.isEmpty, let channelState = self.channelState(post.channelId), let rootEntry = self.store.entries(channelId: post.channelId, postIds: [post.rootId])[post.rootId], !rootEntry.isDeleted else {
             return
@@ -553,6 +565,32 @@ private func moveUploadedMedia(from localMessage: Message, to media: [Media], up
             } else {
                 mediaBox.copyResourceData(from: source.id, to: target.id)
             }
+        }
+    }
+
+}
+
+extension MattermostAccountSync {
+    /// Bot topics: pending messages aimed at "New Thread" become replies in the topic just created.
+    func moveNewTopicWaiters(peerId: PeerId, topicId: Int64, except: Set<MessageId>, transaction: Transaction) {
+        var waiting: [MessageId] = []
+        transaction.withAllMessages(peerId: peerId, namespace: Namespaces.Message.Local, { message in
+            if message.threadId == Message.newTopicThreadId, !except.contains(message.id), message.flags.contains(.Unsent), !message.flags.contains(.Failed) {
+                waiting.append(message.id)
+            }
+            return true
+        })
+        for id in waiting {
+            transaction.updateMessage(id, update: { current in
+                var attributes = current.attributes
+                if !attributes.contains(where: { $0 is ReplyMessageAttribute }) {
+                    attributes.append(ReplyMessageAttribute(messageId: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: Int32(clamping: topicId)), threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil))
+                }
+                return .update(StoreMessage.mmCopy(of: current, id: current.id, threadId: topicId, attributes: attributes))
+            })
+        }
+        if !waiting.isEmpty {
+            MMLog.log("send: \(waiting.count) message(s) from New Thread moved into topic \(topicId)")
         }
     }
 }

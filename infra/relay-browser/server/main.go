@@ -286,6 +286,8 @@ func (p *Plugin) ServeHTTP(_ *plugin.Context, w http.ResponseWriter, r *http.Req
 		p.serveWidgetPosts(w, r, actor, path)
 	case path == "/v2/widget-queries" || strings.HasPrefix(path, "/v2/widget-queries/"):
 		p.serveWidgetQueries(w, r, actor, path)
+	case path == "/v2/topics" || strings.HasPrefix(path, "/v2/topics/"):
+		p.serveTopics(w, r, actor, path)
 
 	case path == "/v1/commands" && r.Method == http.MethodPost:
 		p.handleCommandV1(w, r, actor)

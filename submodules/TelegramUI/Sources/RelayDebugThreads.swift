@@ -154,6 +154,70 @@ extension TelegramRootController {
             after(1.5) {
                 completion(true, nil, [:])
             }
+        case "bot-topics":
+            // Bot topics (docs/relay-bot-topics.md): `mode` auto|on|off for every bot DM, or one `bot` (username).
+            let mode = command["mode"] as? String ?? "auto"
+            let bot = command["bot"] as? String
+            Task {
+                let ok = await MattermostSync.setBotTopicsOverride(accountId: accountId, mode: mode, bot: bot)
+                let state = await MattermostSync.botTopicsState(accountId: accountId)
+                Queue.mainQueue().async {
+                    completion(ok, ok ? nil : "bad mode or bot", state)
+                }
+            }
+        case "chat-list-rows":
+            // The chat list view's rows as Postbox renders them: top message, its thread, the forum topic line's data.
+            let _ = (context.account.viewTracker.tailChatListView(groupId: .root, count: 20)
+            |> take(1)
+            |> deliverOnMainQueue).startStandalone(next: { view, _ in
+                var rows: [[String: Any]] = []
+                for entry in view.entries {
+                    if case let .MessageEntry(data) = entry {
+                        rows.append([
+                            "peer": data.index.messageIndex.id.peerId.toInt64(),
+                            "top": Int(data.index.messageIndex.id.id),
+                            "thread": data.messages.first?.threadId.map { Int($0) } ?? 0,
+                            "forumTopic": data.forumTopicData.flatMap { $0.info.data.get(MessageHistoryThreadData.self)?.info.title } ?? "",
+                            "forumTopicId": data.forumTopicData.map { Int($0.id) } ?? 0
+                        ])
+                    }
+                }
+                completion(true, nil, ["rows": rows])
+            })
+        case "bot-topics-state":
+            Task {
+                let state = await MattermostSync.botTopicsState(accountId: accountId)
+                Queue.mainQueue().async {
+                    completion(true, nil, state)
+                }
+            }
+        case "topic":
+            // Opens a topic of the visible bot forum DM in place (as tapping its tab): `thread` (a topic id) or
+            // `index` (0 = the newest), or "New Chat" with `thread=0`.
+            guard let chat = self.relayTopChat, let peerId = chat.chatLocation.peerId else {
+                completion(false, "no chat", [:])
+                return true
+            }
+            let threadValue = (command["thread"] as? Int).map(Int64.init) ?? (command["thread"] as? String).flatMap { Int64($0) }
+            let index = command["index"] as? Int ?? (command["index"] as? String).flatMap { Int($0) }
+            let _ = (context.account.postbox.transaction { transaction -> [Int64] in
+                return transaction.getMessageHistoryThreadIndex(peerId: peerId, limit: 100).map(\.threadId)
+            }
+            |> deliverOnMainQueue).startStandalone(next: { threadIds in
+                var target: Int64?
+                if let threadValue {
+                    target = threadValue == 0 ? nil : threadValue
+                } else if let index, index < threadIds.count {
+                    target = threadIds[index]
+                } else {
+                    completion(false, "no such topic", ["topics": threadIds])
+                    return
+                }
+                chat.updateChatLocationThread(threadId: target, animationDirection: nil)
+                after(0.8) {
+                    completion(true, nil, ["thread": target ?? 0, "topics": threadIds])
+                }
+            })
         case "visible":
             guard let chat = self.relayTopChat else {
                 completion(false, "no chat", [:])
@@ -182,6 +246,7 @@ extension TelegramRootController {
             }
             messages.sort(by: { ($0["id"] as? Int ?? 0) < ($1["id"] as? Int ?? 0) })
             var chatInfo: [String: Any] = ["messages": messages, "collapsedThreads": MattermostSync.isCollapsedThreads(accountId: accountId)]
+            chatInfo["location"] = chat.chatLocation.threadId.map { Int($0) } ?? 0
             if case let .replyThread(thread) = chat.chatLocation {
                 chatInfo["threadId"] = thread.threadId
                 chatInfo["following"] = (MattermostSync.isFollowingThread(accountId: accountId, peerId: thread.peerId, threadId: thread.threadId).map { $0 ? "yes" : "no" } ?? "unknown")

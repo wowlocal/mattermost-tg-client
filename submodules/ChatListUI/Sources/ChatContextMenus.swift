@@ -642,6 +642,11 @@ public func chatForumTopicMenuItems(context: AccountContext, peerId: EnginePeer.
             canManageTopics = true
             canDeleteMessages = true
         }
+        // MATTERMOST: bot topics. A topic is deleted by deleting its root post: only the person's own (the server
+        // refuses a bot's post).
+        if MattermostBackend.isEnabled, case .user = peer {
+            canDeleteMessages = threadData.isOwnedByMe
+        }
         
         if let isClosed, isClosed && threadId != 1 {
         } else {
@@ -706,7 +711,10 @@ public func chatForumTopicMenuItems(context: AccountContext, peerId: EnginePeer.
             }
         }
         
-        if threadId != 1, canOpenClose, let customEdit {
+        // MATTERMOST: bot topics. Renaming a topic of a bot's forum DM (the title goes to the server plugin); closing
+        // stays upstream's (channels only).
+        let canEdit = canOpenClose || (MattermostBackend.isEnabled && { if case .user = peer { return true } else { return false } }())
+        if threadId != 1, canEdit, let customEdit {
             items.append(.action(ContextMenuActionItem(text: presentationData.strings.Chat_InlineTopicMenu_Edit, icon: { theme in generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Edit"), color: theme.contextMenu.primaryColor) }, action: { c, f in
                 if let c = c as? ContextController {
                     customEdit(c)

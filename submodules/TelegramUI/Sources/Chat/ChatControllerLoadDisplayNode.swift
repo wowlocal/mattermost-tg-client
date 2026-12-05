@@ -218,6 +218,10 @@ extension ChatControllerImpl {
                     }
                     if chatLocation.peerId != peerId {
                         self.updateInitialChatBotForumLocationThread(linkedForumId: peerId, threadId: threadId)
+                    } else if threadId == EngineMessage.newTopicThreadId {
+                        // MATTERMOST: bot topics. The new topic's root failed: back to the "New Chat" feed, where the
+                        // failed message shows (the "New Thread" list froze when the root went out).
+                        self.updateChatLocationThread(threadId: nil, animationDirection: nil, replaceInline: true, transferInputState: true)
                     } else {
                         self.updateChatLocationThread(threadId: threadId, animationDirection: nil, replaceInline: true, transferInputState: true)
                     }

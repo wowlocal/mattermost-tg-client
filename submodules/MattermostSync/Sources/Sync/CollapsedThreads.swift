@@ -136,6 +136,8 @@ extension MattermostAccountSync {
         } else {
             self.clearThreads()
         }
+        // Bot topics need collapsed reply threads.
+        await self.refreshBotTopics(reason: "collapsed threads \(isOn ? "on" : "off")")
         MMLog.log("crt: switched \(isOn ? "on" : "off") in \(Int((CFAbsoluteTimeGetCurrent() - started) * 1000)) ms")
     }
 
