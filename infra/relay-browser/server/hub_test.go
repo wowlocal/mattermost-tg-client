@@ -1,0 +1,550 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+// docs/relay-nav-activity-hub.md §5.2, §5.3, §5.5: the Hub's widgets, the person's remove and mute, limits, the data
+// coalescing, the events, the html route and the hub_snapshot command.
+
+type hubClock struct{ t time.Time }
+
+func (c *hubClock) now() time.Time          { return c.t }
+func (c *hubClock) advance(d time.Duration) { c.t = c.t.Add(d) }
+
+func hubPlugin(t *testing.T) (*Plugin, *fakeAPI, *hubClock) {
+	t.Helper()
+	api := onlineAPI()
+	p := newV2(api)
+	clock := &hubClock{t: time.Now()}
+	p.now = clock.now
+	return p, api, clock
+}
+
+const hubHTML = `<div id=o></div><script>const TW=window.TelegramWidget;function r(){}r();TW&&TW.ready()</script>`
+
+func hubRequest(fields map[string]any) string {
+	body := map[string]any{"user_id": personID, "channel_id": channelID}
+	for k, v := range fields {
+		body[k] = v
+	}
+	b, _ := json.Marshal(body)
+	return string(b)
+}
+
+func hubPost(p *Plugin, actor string, fields map[string]any) *responseView {
+	base := map[string]any{"slug": "build", "title": "Build", "html": hubHTML, "template": "stat",
+		"fields": map[string]any{"title": "Build", "value": 42}}
+	for k, v := range fields {
+		if v == nil {
+			delete(base, k)
+		} else {
+			base[k] = v
+		}
+	}
+	return decode(do(p, actor, http.MethodPost, "/v1/hub/widgets", hubRequest(base)))
+}
+
+func hubPatch(p *Plugin, slug string, fields map[string]any) *responseView {
+	return decode(do(p, botID, http.MethodPatch, "/v1/hub/widgets/"+slug, hubRequest(fields)))
+}
+
+func (a *fakeAPI) hubEvents() []map[string]any {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var out []map[string]any
+	for i, e := range a.events {
+		if strings.HasPrefix(e, "hub_changed>") {
+			out = append(out, a.payloads[i])
+		}
+	}
+	return out
+}
+
+func personHub(t *testing.T, p *Plugin) map[string]any {
+	t.Helper()
+	v := decode(do(p, personID, http.MethodGet, "/v1/hub", ""))
+	if v.code != 200 {
+		t.Fatalf("person's hub: %d %s", v.code, v.raw)
+	}
+	return v.body
+}
+
+func TestHubPostListHTMLAndTheEvent(t *testing.T) {
+	p, api, _ := hubPlugin(t)
+	v := hubPost(p, botID, map[string]any{"link": map[string]any{"url": "https://ci.example.com/run/7"}, "stale_after": 600,
+		"relevance": json.RawMessage(`{"topic": "ci",  "weight": 0.5}`)})
+	if v.code != 200 || v.body["created"] != true || v.body["visible"] != true || v.body["muted"] != false {
+		t.Fatalf("post: %d %s", v.code, v.raw)
+	}
+	widget := v.body["widget"].(map[string]any)
+	if widget["id"] != botID+".build" || widget["html_rev"] != 1.0 || widget["data_rev"] != 1.0 || widget["size"] != "s" {
+		t.Fatalf("widget %v", widget)
+	}
+	// A template widget's data mirrors its fields; the relevance comes back as sent (compacted).
+	if fmt.Sprint(widget["data"]) != fmt.Sprint(widget["fields"]) || !strings.Contains(v.raw, `"relevance":{"topic":"ci","weight":0.5}`) {
+		t.Fatalf("data/fields/relevance: %s", v.raw)
+	}
+	events := api.hubEvents()
+	if len(events) != 1 || events[0]["kind"] != "post" || events[0]["rev"] != int64(1) || events[0]["slug"] != "build" ||
+		events[0]["bot"] != botID || events[0]["html_rev"] != 1 || events[0]["data_rev"] != 1 || events[0]["created"] != true {
+		t.Fatalf("events %v", events)
+	}
+	if api.eventNames()[0] != "hub_changed>"+personID {
+		t.Fatalf("event to %v", api.eventNames())
+	}
+	hub := personHub(t, p)
+	list := hub["widgets"].([]any)
+	if len(list) != 1 || hub["rev"] != 1.0 || len(hub["muted_bots"].([]any)) != 0 {
+		t.Fatalf("hub %v", hub)
+	}
+	w := list[0].(map[string]any)
+	if w["html"] != nil || w["bot_username"] != "u"+botID[:3] || w["template"] != "stat" || w["stale_after"] != 600.0 ||
+		w["link"].(map[string]any)["url"] != "https://ci.example.com/run/7" || w["fields"].(map[string]any)["value"] != 42.0 {
+		t.Fatalf("listed %v", w)
+	}
+	// The html: the person, or that bot with user_id; ETag = html_rev.
+	r := do(p, personID, http.MethodGet, "/v1/hub/widgets/"+botID+"/build/html", "")
+	if r.Code != 200 || r.Body.String() != hubHTML || r.Header().Get("ETag") != `"1"` || !strings.HasPrefix(r.Header().Get("Content-Type"), "text/html") {
+		t.Fatalf("html: %d %v %s", r.Code, r.Header(), r.Body.String())
+	}
+	cond := httpGetWith(p, personID, "/v1/hub/widgets/"+botID+"/build/html", map[string]string{"If-None-Match": `"1"`})
+	if cond.Code != http.StatusNotModified {
+		t.Fatalf("conditional: %d", cond.Code)
+	}
+	if r := do(p, botID, http.MethodGet, "/v1/hub/widgets/"+botID+"/build/html?user_id="+personID, ""); r.Code != 200 {
+		t.Fatalf("bot html: %d", r.Code)
+	}
+	if r := do(p, otherID, http.MethodGet, "/v1/hub/widgets/"+botID+"/build/html", ""); r.Code != 404 {
+		t.Fatalf("someone else read it: %d", r.Code)
+	}
+}
+
+func httpGetWith(p *Plugin, actor, path string, headers map[string]string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(http.MethodGet, path, nil)
+	r.Header.Set("Mattermost-User-Id", actor)
+	for k, v := range headers {
+		r.Header.Set(k, v)
+	}
+	w := httptest.NewRecorder()
+	p.ServeHTTP(nil, w, r)
+	return w
+}
+
+func TestHubReplaceKeepsIdAndRevs(t *testing.T) {
+	p, api, clock := hubPlugin(t)
+	first := hubPost(p, botID, nil).body["widget"].(map[string]any)
+	clock.advance(3 * time.Second)
+	// The same html and fields: nothing moves but updated_at.
+	v := hubPost(p, botID, map[string]any{"title": "Build #2"})
+	w := v.body["widget"].(map[string]any)
+	if v.body["created"] != false || w["created_at"] != first["created_at"] || w["html_rev"] != 1.0 || w["data_rev"] != 1.0 || w["title"] != "Build #2" {
+		t.Fatalf("replace: %s", v.raw)
+	}
+	// New html and fields: both revs move.
+	v = hubPost(p, botID, map[string]any{"html": hubHTML + " ", "fields": map[string]any{"title": "Build", "value": 43}})
+	w = v.body["widget"].(map[string]any)
+	if w["html_rev"] != 2.0 || w["data_rev"] != 2.0 {
+		t.Fatalf("revs: %s", v.raw)
+	}
+	if n := len(api.hubEvents()); n != 3 {
+		t.Fatalf("events %d", n)
+	}
+	if r := do(p, personID, http.MethodGet, "/v1/hub/widgets/"+botID+"/build/html", ""); r.Header().Get("ETag") != `"2"` {
+		t.Fatalf("etag %v", r.Header())
+	}
+}
+
+func TestHubDataTicksCoalesceAndCarryTheData(t *testing.T) {
+	p, api, clock := hubPlugin(t)
+	hubPost(p, botID, nil)
+	index := string(api.kv[hubKey(personID)].value)
+	// Within 2 s of the last data write: 429 with retry_after.
+	v := hubPatch(p, "build", map[string]any{"fields": map[string]any{"title": "Build", "value": 50}})
+	if v.code != http.StatusTooManyRequests || v.str("error") != "rate_limited" || v.body["retry_after"].(float64) <= 0 || v.body["retry_after"].(float64) > 2 {
+		t.Fatalf("too soon: %d %s", v.code, v.raw)
+	}
+	clock.advance(2 * time.Second)
+	v = hubPatch(p, "build", map[string]any{"fields": map[string]any{"title": "Build", "value": 50, "trend": "up", "spark": []int{1, 2, 3}}})
+	if v.code != 200 || v.body["widget"].(map[string]any)["data_rev"] != 2.0 || v.body["visible"] != true {
+		t.Fatalf("tick: %d %s", v.code, v.raw)
+	}
+	// A data tick leaves the index alone.
+	if string(api.kv[hubKey(personID)].value) != index {
+		t.Fatalf("the index changed on a data tick")
+	}
+	events := api.hubEvents()
+	last := events[len(events)-1]
+	data, _ := last["data"].(map[string]any)
+	fields, _ := last["fields"].(map[string]any)
+	if last["kind"] != "update" || last["rev"] != int64(2) || last["data_rev"] != 2 || data["value"] != 50.0 || fields["trend"] != "up" || last["meta"] != nil {
+		t.Fatalf("update event %v", last)
+	}
+	// if_data_rev: a stale precondition is refused with the current rev.
+	clock.advance(3 * time.Second)
+	v = hubPatch(p, "build", map[string]any{"fields": map[string]any{"value": 51}, "if_data_rev": 1})
+	if v.code != 409 || v.str("error") != "stale" || v.body["data_rev"] != 2.0 {
+		t.Fatalf("stale: %d %s", v.code, v.raw)
+	}
+	// The same value again: not modified, no event.
+	before := len(api.hubEvents())
+	v = hubPatch(p, "build", map[string]any{"fields": map[string]any{"title": "Build", "value": 50, "trend": "up", "spark": []int{1, 2, 3}}})
+	if v.code != 200 || v.body["not_modified"] != true || len(api.hubEvents()) != before {
+		t.Fatalf("same value: %d %s", v.code, v.raw)
+	}
+	// A meta change goes to the index; the event says meta, without data. Not rate limited.
+	v = hubPatch(p, "build", map[string]any{"title": "CI", "size": "m", "sizes": []string{"s", "m"}})
+	if v.code != 200 || v.body["widget"].(map[string]any)["size"] != "m" {
+		t.Fatalf("meta: %d %s", v.code, v.raw)
+	}
+	last = api.hubEvents()[len(api.hubEvents())-1]
+	if last["meta"] != true || last["data"] != nil {
+		t.Fatalf("meta event %v", last)
+	}
+	// New html through PATCH moves html_rev.
+	v = hubPatch(p, "build", map[string]any{"html": "<b>x</b>"})
+	if v.body["widget"].(map[string]any)["html_rev"] != 2.0 {
+		t.Fatalf("html: %s", v.raw)
+	}
+	// Unknown widget.
+	if v := hubPatch(p, "nope", map[string]any{"title": "x"}); v.code != 404 || v.str("error") != "hub_widget_not_found" {
+		t.Fatalf("unknown: %d %s", v.code, v.raw)
+	}
+}
+
+func TestHubRawHTMLWidgetData(t *testing.T) {
+	p, _, clock := hubPlugin(t)
+	v := hubPost(p, botID, map[string]any{"slug": "weather", "template": nil, "fields": nil, "data": map[string]any{"t": 21}})
+	if v.code != 200 || v.body["widget"].(map[string]any)["fields"] != nil || v.body["widget"].(map[string]any)["template"] != nil {
+		t.Fatalf("raw post: %d %s", v.code, v.raw)
+	}
+	clock.advance(2 * time.Second)
+	if v := hubPatch(p, "weather", map[string]any{"fields": map[string]any{"value": 1}}); v.code != 400 {
+		t.Fatalf("fields on raw: %d %s", v.code, v.raw)
+	}
+	if v := hubPatch(p, "weather", map[string]any{"data": "22°"}); v.code != 200 || v.body["widget"].(map[string]any)["data"] != "22°" {
+		t.Fatalf("data: %d %s", v.code, v.raw)
+	}
+}
+
+func TestHubValidation(t *testing.T) {
+	p, _, _ := hubPlugin(t)
+	big := strings.Repeat("x", 1100)
+	cases := map[string]map[string]any{
+		"bad slug":            {"slug": "Build!"},
+		"no title":            {"title": nil},
+		"no html":             {"html": nil},
+		"big html":            {"html": strings.Repeat("a", hubMaxHTML+1)},
+		"bad template":        {"template": "chart"},
+		"template, no fields": {"fields": nil},
+		"fields, no template": {"template": nil},
+		"no value":            {"fields": map[string]any{"title": "x"}},
+		"big fields":          {"fields": map[string]any{"value": big}},
+		"big data":            {"template": nil, "fields": nil, "data": big},
+		"spark":               {"fields": map[string]any{"value": 1, "spark": []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13}}},
+		"spark type":          {"fields": map[string]any{"value": 1, "spark": []any{1, "x"}}},
+		"tone":                {"fields": map[string]any{"value": 1, "tone": "pink"}},
+		"trend":               {"fields": map[string]any{"value": 1, "trend": "sideways"}},
+		"steps":               {"template": "progress", "fields": map[string]any{"steps": []string{"a", "b", "c", "d", "e", "f", "g"}}},
+		"current":             {"template": "progress", "fields": map[string]any{"steps": []string{"a", "b"}, "current": 2}},
+		"percent":             {"template": "progress", "fields": map[string]any{"percent": 120}},
+		"rows":                {"template": "list", "fields": map[string]any{"rows": []any{map[string]any{"label": "a"}, map[string]any{"label": "b"}, map[string]any{"label": "c"}, map[string]any{"label": "d"}, map[string]any{"label": "e"}}}},
+		"no rows":             {"template": "list", "fields": map[string]any{"title": "x"}},
+		"row state":           {"template": "list", "fields": map[string]any{"rows": []any{map[string]any{"label": "a", "state": "great"}}}},
+		"row label":           {"template": "list", "fields": map[string]any{"rows": []any{map[string]any{"value": "a"}}}},
+		"size":                {"size": "l"},
+		"size not in sizes":   {"size": "m", "sizes": []string{"s"}},
+		"link two kinds":      {"link": map[string]any{"chat": true, "url": "https://x.y"}},
+		"link url":            {"link": map[string]any{"url": "javascript:alert(1)"}},
+		"link post":           {"link": map[string]any{"post": "nope"}},
+		"relevance array":     {"relevance": []int{1}},
+		"relevance big":       {"relevance": map[string]any{"x": strings.Repeat("y", 2100)}},
+		"expired":             {"expires_at": time.Now().Add(-time.Hour).UnixMilli()},
+		"both expiries":       {"expires_in": 60, "expires_at": time.Now().Add(time.Hour).UnixMilli()},
+		"stale_after":         {"stale_after": -1},
+	}
+	for name, fields := range cases {
+		if v := hubPost(p, botID, fields); v.code != 400 || v.str("error") != "bad_widget" {
+			t.Errorf("%s: %d %s", name, v.code, v.raw)
+		}
+	}
+	// The good forms of the other templates.
+	ok := map[string]map[string]any{
+		"progress": {"slug": "p", "template": "progress", "fields": map[string]any{"title": "Deploy", "steps": []string{"build", "test", "ship"}, "current": 1, "percent": 40, "eta": "5 min", "tone": "info"}},
+		"list":     {"slug": "l", "template": "list", "size": "m", "fields": map[string]any{"title": "Services", "rows": []any{map[string]any{"label": "api", "value": "ok", "state": "ok"}, map[string]any{"label": "db", "value": 3}}}},
+		"links":    {"slug": "k", "link": map[string]any{"app": "notes", "path": "/#x"}},
+		"post":     {"slug": "q", "link": map[string]any{"post": strings.Repeat("z", 26)}},
+	}
+	for name, fields := range ok {
+		if v := hubPost(p, botID, fields); v.code != 200 {
+			t.Errorf("%s: %d %s", name, v.code, v.raw)
+		}
+	}
+	// Only bots in the channel, only for an active person.
+	if v := hubPost(p, otherID, nil); v.code != 403 {
+		t.Errorf("a person posted: %d %s", v.code, v.raw)
+	}
+	if r := do(p, "", http.MethodGet, "/v1/hub", ""); r.Code != 401 {
+		t.Errorf("no session: %d", r.Code)
+	}
+}
+
+func TestHubLimits(t *testing.T) {
+	p, _, _ := hubPlugin(t)
+	for i := 0; i < hubMaxPerBot; i++ {
+		if v := hubPost(p, botID, map[string]any{"slug": fmt.Sprintf("w%d", i)}); v.code != 200 {
+			t.Fatalf("post %d: %d %s", i, v.code, v.raw)
+		}
+	}
+	v := hubPost(p, botID, map[string]any{"slug": "seventh"})
+	if v.code != 409 || v.str("error") != "hub_full" || fmt.Sprint(v.body["slugs"]) != "[w0 w1 w2 w3 w4 w5]" {
+		t.Fatalf("seventh: %d %s", v.code, v.raw)
+	}
+	// Replacing one of its six is fine.
+	if v := hubPost(p, botID, map[string]any{"slug": "w0", "title": "again"}); v.code != 200 {
+		t.Fatalf("replace at the limit: %d %s", v.code, v.raw)
+	}
+	// 24 per person, all bots together: other bots' widgets seeded in the index.
+	p2, _, _ := hubPlugin(t)
+	_, err := p2.updateHub(personID, func(x *hubIndex) error {
+		x.Widgets = map[string]map[string]*hubMeta{}
+		for b := 0; b < 4; b++ {
+			bot := strings.Repeat(string(rune('d'+b)), 26)
+			x.Widgets[bot] = map[string]*hubMeta{}
+			for i := 0; i < 6; i++ {
+				slug := fmt.Sprintf("x%d", i)
+				x.Widgets[bot][slug] = &hubMeta{ID: hubWidgetID(bot, slug), Bot: bot, Slug: slug, Title: "x", Size: "s", Sizes: []string{"s"}}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := hubPost(p2, botID, nil); v.code != 409 || v.str("error") != "hub_full" || !strings.Contains(v.str("detail"), "24") {
+		t.Fatalf("25th: %d %s", v.code, v.raw)
+	}
+}
+
+func TestHubPersonRemoveAndTombstone(t *testing.T) {
+	p, api, clock := hubPlugin(t)
+	hubPost(p, botID, nil)
+	// Someone else cannot remove it from the person's Hub (it is not in theirs).
+	if r := do(p, otherID, http.MethodDelete, "/v1/hub/widgets/"+botID+"/build", ""); r.Code != 404 {
+		t.Fatalf("other: %d", r.Code)
+	}
+	v := decode(do(p, personID, http.MethodDelete, "/v1/hub/widgets/"+botID+"/build", ""))
+	if v.code != 200 || v.body["removed_until"] == nil {
+		t.Fatalf("remove: %d %s", v.code, v.raw)
+	}
+	last := api.hubEvents()[len(api.hubEvents())-1]
+	if last["kind"] != "remove" || last["by"] != "person" || last["slug"] != "build" {
+		t.Fatalf("event %v", last)
+	}
+	if _, ok := api.kv[hubBodyKey(personID, botID, "build")]; ok {
+		t.Fatalf("the body stayed")
+	}
+	// The bot's re-post and update are refused; its list shows the removed slug.
+	if v := hubPost(p, botID, nil); v.code != 409 || v.str("error") != "removed_by_person" || v.body["removed_until"] == nil {
+		t.Fatalf("re-post: %d %s", v.code, v.raw)
+	}
+	if v := hubPatch(p, "build", map[string]any{"title": "x"}); v.code != 409 || v.str("error") != "removed_by_person" {
+		t.Fatalf("update: %d %s", v.code, v.raw)
+	}
+	mine := decode(do(p, botID, http.MethodGet, "/v1/hub?user_id="+personID, ""))
+	if removed := mine.body["removed"].([]any); len(removed) != 1 || removed[0] != "build" || mine.body["removed_until"].(map[string]any)["build"] == nil {
+		t.Fatalf("bot's list: %s", mine.raw)
+	}
+	// The person asked again: after_removal.
+	if v := hubPost(p, botID, map[string]any{"after_removal": true}); v.code != 200 || v.body["created"] != true {
+		t.Fatalf("after_removal: %d %s", v.code, v.raw)
+	}
+	// Removed again; after 7 days the tombstone is gone.
+	do(p, personID, http.MethodDelete, "/v1/hub/widgets/"+botID+"/build", "")
+	clock.advance(hubTombstone + time.Minute)
+	if v := hubPost(p, botID, nil); v.code != 200 {
+		t.Fatalf("after 7 days: %d %s", v.code, v.raw)
+	}
+	if r := do(p, personID, http.MethodDelete, "/v1/hub/widgets/"+botID+"/nope", ""); r.Code != 404 {
+		t.Fatalf("unknown: %d", r.Code)
+	}
+}
+
+func TestHubMute(t *testing.T) {
+	p, api, clock := hubPlugin(t)
+	hubPost(p, botID, nil)
+	v := decode(do(p, personID, http.MethodPut, "/v1/hub/mute", `{"bot":"`+botID+`","muted":true}`))
+	if v.code != 200 || fmt.Sprint(v.body["muted_bots"]) != "["+botID+"]" {
+		t.Fatalf("mute: %d %s", v.code, v.raw)
+	}
+	last := api.hubEvents()[len(api.hubEvents())-1]
+	if last["kind"] != "mute" || last["muted"] != true || last["bot"] != botID {
+		t.Fatalf("event %v", last)
+	}
+	rev := last["rev"]
+	before := len(api.hubEvents())
+	// Writes are stored and answer muted; no events, no rev.
+	clock.advance(3 * time.Second)
+	v = hubPatch(p, "build", map[string]any{"fields": map[string]any{"value": 7}})
+	if v.code != 200 || v.body["muted"] != true || v.body["visible"] != false {
+		t.Fatalf("muted patch: %d %s", v.code, v.raw)
+	}
+	if w := hubPost(p, botID, map[string]any{"slug": "other"}); w.body["muted"] != true || w.body["visible"] != false {
+		t.Fatalf("muted post: %s", w.raw)
+	}
+	if len(api.hubEvents()) != before {
+		t.Fatalf("events while muted: %v", api.hubEvents()[before:])
+	}
+	hub := personHub(t, p)
+	if hub["rev"] != float64(rev.(int64)) {
+		t.Fatalf("rev moved: %v vs %v", hub["rev"], rev)
+	}
+	for _, w := range hub["widgets"].([]any) {
+		if w.(map[string]any)["muted"] != true {
+			t.Fatalf("not flagged: %v", w)
+		}
+	}
+	if mine := decode(do(p, botID, http.MethodGet, "/v1/hub?user_id="+personID, "")); mine.body["muted"] != true {
+		t.Fatalf("bot's view: %s", mine.raw)
+	}
+	// Unmute; the same mute twice changes nothing.
+	decode(do(p, personID, http.MethodPut, "/v1/hub/mute", `{"bot":"`+botID+`","muted":false}`))
+	n := len(api.hubEvents())
+	decode(do(p, personID, http.MethodPut, "/v1/hub/mute", `{"bot":"`+botID+`","muted":false}`))
+	if len(api.hubEvents()) != n || api.hubEvents()[n-1]["muted"] != false {
+		t.Fatalf("unmute events %v", api.hubEvents())
+	}
+	if r := do(p, personID, http.MethodPut, "/v1/hub/mute", `{"bot":"x"}`); r.Code != 400 {
+		t.Fatalf("bad mute: %d", r.Code)
+	}
+}
+
+func TestHubExpiryAndBotDelete(t *testing.T) {
+	p, api, clock := hubPlugin(t)
+	hubPost(p, botID, map[string]any{"slug": "soon", "expires_in": 60})
+	hubPost(p, botID, map[string]any{"slug": "stays"})
+	if n := len(personHub(t, p)["widgets"].([]any)); n != 2 {
+		t.Fatalf("before: %d", n)
+	}
+	clock.advance(61 * time.Second)
+	hub := personHub(t, p)
+	if list := hub["widgets"].([]any); len(list) != 1 || list[0].(map[string]any)["slug"] != "stays" {
+		t.Fatalf("after: %v", hub)
+	}
+	// Purged lazily: the index and the body are gone.
+	x, _, _ := p.readHub(personID)
+	if x.get(botID, "soon") != nil {
+		t.Fatalf("not purged")
+	}
+	if _, ok := api.kv[hubBodyKey(personID, botID, "soon")]; ok {
+		t.Fatalf("body not purged")
+	}
+	// The bot removes its own: an event; a second time is a no-op.
+	r := decode(do(p, botID, http.MethodDelete, "/v1/hub/widgets/stays?user_id="+personID+"&channel_id="+channelID, ""))
+	if r.code != 200 || r.body["removed"] != true {
+		t.Fatalf("delete: %d %s", r.code, r.raw)
+	}
+	last := api.hubEvents()[len(api.hubEvents())-1]
+	if last["kind"] != "remove" || last["by"] != "bot" {
+		t.Fatalf("event %v", last)
+	}
+	if r := decode(do(p, botID, http.MethodDelete, "/v1/hub/widgets/stays?user_id="+personID+"&channel_id="+channelID, "")); r.body["removed"] != false {
+		t.Fatalf("again: %s", r.raw)
+	}
+	// No tombstone after the bot's own remove.
+	if v := hubPost(p, botID, map[string]any{"slug": "stays"}); v.code != 200 {
+		t.Fatalf("re-post: %d %s", v.code, v.raw)
+	}
+	// expires_in 0 clears an end.
+	clock.advance(3 * time.Second)
+	hubPatch(p, "stays", map[string]any{"expires_in": 3600})
+	if v := hubPatch(p, "stays", map[string]any{"expires_in": 0}); v.body["widget"].(map[string]any)["expires_at"] != nil {
+		t.Fatalf("cleared: %s", v.raw)
+	}
+}
+
+func TestHubBotSeesOnlyItsOwn(t *testing.T) {
+	p, api, _ := hubPlugin(t)
+	api.config.AllowHumanCallers = true // otherID acts as a second bot
+	hubPost(p, botID, nil)
+	if v := hubPost(p, otherID, map[string]any{"slug": "theirs"}); v.code != 200 {
+		t.Fatalf("second bot: %d %s", v.code, v.raw)
+	}
+	mine := decode(do(p, botID, http.MethodGet, "/v1/hub?user_id="+personID, ""))
+	list := mine.body["widgets"].([]any)
+	if len(list) != 1 || list[0].(map[string]any)["slug"] != "build" || mine.body["muted"] != false {
+		t.Fatalf("bot's view: %s", mine.raw)
+	}
+	limits := mine.body["limits"].(map[string]any)
+	if limits["per_bot"] != 6.0 || limits["used"] != 2.0 || limits["used_by_you"] != 1.0 {
+		t.Fatalf("limits %v", limits)
+	}
+	// A bot cannot read another bot's html, nor change its widget (a PATCH addresses its own slugs only).
+	if r := do(p, botID, http.MethodGet, "/v1/hub/widgets/"+otherID+"/theirs/html?user_id="+personID, ""); r.Code != 404 {
+		t.Fatalf("other bot's html: %d", r.Code)
+	}
+	if v := hubPatch(p, "theirs", map[string]any{"title": "mine now"}); v.code != 404 {
+		t.Fatalf("other bot's widget: %d", v.code)
+	}
+	if n := len(personHub(t, p)["widgets"].([]any)); n != 2 {
+		t.Fatalf("person sees %d", n)
+	}
+}
+
+func TestHubWidgetBotsAllowlist(t *testing.T) {
+	p, api, _ := hubPlugin(t)
+	hubPost(p, botID, nil)
+	api.config.WidgetBots = "@someoneelse"
+	if v := hubPost(p, botID, map[string]any{"slug": "two"}); v.code != 403 || v.str("error") != "bot_not_allowed" {
+		t.Fatalf("not allowed: %d %s", v.code, v.raw)
+	}
+	if n := len(personHub(t, p)["widgets"].([]any)); n != 0 {
+		t.Fatalf("a disallowed bot's widget listed: %d", n)
+	}
+}
+
+func TestHubFeaturesAndSnapshotCommand(t *testing.T) {
+	p, _, _ := hubPlugin(t)
+	cfg := decode(do(p, botID, http.MethodGet, "/v2/config", ""))
+	if f := fmt.Sprint(cfg.body["features"]); !strings.Contains(f, "hub ") || !strings.Contains(f, "hub_snapshot") {
+		t.Fatalf("features %v", f)
+	}
+	send := func(id string, args map[string]any) *responseView {
+		b, _ := json.Marshal(map[string]any{"id": id, "user_id": personID, "channel_id": channelID, "action": "hub_snapshot",
+			"args": args, "timeout_ms": 5000})
+		return decode(do(p, botID, "POST", "/v2/commands?wait=0", string(b)))
+	}
+	if v := send("hhhhhhhh-0000-4000-8000-000000000001", map[string]any{}); v.code != 404 || v.str("error") != "no_hub_widgets" {
+		t.Fatalf("no widgets: %d %s", v.code, v.raw)
+	}
+	hubPost(p, botID, nil)
+	if v := send("hhhhhhhh-0000-4000-8000-000000000002", map[string]any{"slug": "nope"}); v.code != 404 || v.str("error") != "hub_widget_not_found" {
+		t.Fatalf("unknown slug: %d %s", v.code, v.raw)
+	}
+	if v := send("hhhhhhhh-0000-4000-8000-000000000003", map[string]any{"slug": "Bad!"}); v.code != 400 {
+		t.Fatalf("bad slug: %d %s", v.code, v.raw)
+	}
+	id := "hhhhhhhh-0000-4000-8000-000000000004"
+	if v := send(id, map[string]any{"slug": "build", "theme": "both"}); v.code != 202 {
+		t.Fatalf("send: %d %s", v.code, v.raw)
+	}
+	// A device without the feature is refused the claim; one with it takes it.
+	if a := ackWith(p, id, deviceA, `["widget_snapshot","app_snapshot"]`); a.code != 409 || a.str("error") != "unsupported" {
+		t.Fatalf("old device: %d %s", a.code, a.raw)
+	}
+	if a := ackWith(p, id, deviceB, `["widget_snapshot","hub_snapshot"]`); a.code != 200 {
+		t.Fatalf("new device: %d %s", a.code, a.raw)
+	}
+	if code := result(p, id, deviceB, `{"ok":true,"outcome":"snapshot"}`); code != 204 {
+		t.Fatalf("result %d", code)
+	}
+	if v := send("hhhhhhhh-0000-4000-8000-000000000005", map[string]any{"slug": "all"}); v.code != 202 {
+		t.Fatalf("all: %d %s", v.code, v.raw)
+	}
+}

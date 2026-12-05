@@ -280,6 +280,8 @@ func (p *Plugin) ServeHTTP(_ *plugin.Context, w http.ResponseWriter, r *http.Req
 		p.serveApps(w, r, actor, path)
 	case path == "/v1/layout" || path == "/v1/layout/device":
 		p.serveLayout(w, r, actor, path)
+	case path == "/v1/hub" || strings.HasPrefix(path, "/v1/hub/"):
+		p.serveHub(w, r, actor, path)
 
 	case path == "/v2/app-calls" || strings.HasPrefix(path, "/v2/app-calls/"):
 		p.serveAppCalls(w, r, actor, path)
@@ -435,6 +437,12 @@ func (p *Plugin) checkCommand(w http.ResponseWriter, r *http.Request, actor stri
 	for _, uid := range []string{actor, in.UserID} {
 		if m, err := p.API.GetChannelMember(in.ChannelID, uid); err != nil || m == nil {
 			return nil, &apiError{http.StatusForbidden, "forbidden", "caller and target must both be members of channel_id"}
+		}
+	}
+	if in.Action == "hub_snapshot" {
+		// The bot's own Hub widgets only (hub.go); the device renders them.
+		if apiErr := p.checkHubSnapshot(actor, in.UserID, probe); apiErr != nil {
+			return nil, apiErr
 		}
 	}
 	if st, err := p.API.GetUserStatus(in.UserID); err == nil && st != nil && st.Status == model.StatusOffline {
