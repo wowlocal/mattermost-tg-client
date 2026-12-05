@@ -221,9 +221,17 @@ def ios(a):
 
     def send(text):
         since = int(time.time() * 1000) - 2000
-        # By accessibility label only (no screen coordinates: any device size).
-        if axe("tap", "Message", "--exact").returncode != 0:
-            raise SystemExit("no composer (\"Message\") on screen")
+        # Found by the labelled buttons around it (no fixed coordinates: any device size): the text field lies between
+        # "Send media" and "Stickers" on their row.
+        def frame(label):
+            import re
+            out = axe("find", label, "--exact").stdout
+            m = re.search(r"@(-?\d+),(-?\d+) (\d+)x(\d+)", out)
+            return tuple(int(v) for v in m.groups()) if m else None
+        left, right = frame("Send media"), frame("Stickers")
+        if not left or not right:
+            raise SystemExit("no composer on screen (Send media / Stickers not found)")
+        axe("tap-xy", (left[0] + left[2] + right[0]) // 2, left[1] + left[3] // 2)
         time.sleep(0.6)
         axe("type", text)
         time.sleep(0.4)
