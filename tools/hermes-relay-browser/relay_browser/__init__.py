@@ -410,7 +410,7 @@ def _note_task_support(user: str, task: str, result: dict, scope: str = "") -> N
 
 
 # Offscreen snapshots (snapshots.py): no task page, no wake (the Mac renders instead when the phone is away).
-SNAPSHOT_ACTIONS = ("widget_snapshot", "chat_widget_snapshot", "app_snapshot", "hub_snapshot")
+SNAPSHOT_ACTIONS = ("widget_snapshot", "chat_widget_snapshot", "app_snapshot", "hub_snapshot", "relevance_explain", "relevance_snapshot")
 
 
 # busy (the phone runs as many pages as it allows): the tool waits inside the call and tries again, since the model

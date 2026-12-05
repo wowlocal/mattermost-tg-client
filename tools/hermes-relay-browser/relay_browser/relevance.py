@@ -174,13 +174,17 @@ def _apps():
     return apps
 
 
-def _folder_snapshot(app: str, task_id=None):
-    """(app record or None, folder, files) for an app id or slug."""
+def _folder_snapshot(app: str, task_id=None, folder=None):
+    """(app record or None, folder, files) for an app id or slug (folder: the app's folder when it is not the
+    workspace's <app>)."""
     from . import app_workspace
     apps = _apps()
     user, _, _ = _target()
     record = apps._resolve(app, user) if user else None
-    folder = apps._app_folder(record, task_id) if record else apps._folder(app, None)
+    if folder:
+        folder = apps._folder(app, folder)
+    else:
+        folder = apps._app_folder(record, task_id) if record else apps._folder(app, None)
     snap = app_workspace.execute("read", str(folder), task_id=task_id)
     if snap.get("error"):
         return record, folder, None, snap["error"]
@@ -260,7 +264,7 @@ def _check(args, ctx, task_id):
         return out
     if not app:
         return {"ok": False, "error": "bad_args", "detail": "app is required (or spec to check a spec on its own)"}
-    record, folder, files, problem = _folder_snapshot(app, task_id)
+    record, folder, files, problem = _folder_snapshot(app, task_id, args.get("dir"))
     if problem:
         return {"ok": False, "error": "bad_folder", "detail": problem}
     raw = _decode(files, "relevance.json")
@@ -360,7 +364,7 @@ def _set(args, ctx, task_id):
         return {"ok": True, "target": "hub:" + app, "compiled": _summary(compiled)}
     if kind not in ("widget", "icon") or not app:
         return {"ok": False, "error": "bad_args", "detail": "name the target: app + widget, app + icon: true, target: \"widget:<app>/<widget>\", \"hub:<slug>\" or \"hub\""}
-    record, folder, files, problem = _folder_snapshot(app, task_id)
+    record, folder, files, problem = _folder_snapshot(app, task_id, args.get("dir"))
     if problem:
         return {"ok": False, "error": "bad_folder", "detail": problem}
     data = _app_inputs(ctx, record["id"])["data"] if record else None
@@ -493,7 +497,7 @@ def _resolve_spec(args, ctx, task_id):
     else:
         if kind not in ("widget", "icon") or not app:
             return None, None, {"ok": False, "error": "bad_args", "detail": "name the target (app + widget, \"widget:<app>/<widget>\", \"hub:<slug>\") or give spec"}
-        record, folder, files, problem = _folder_snapshot(app, task_id)
+        record, folder, files, problem = _folder_snapshot(app, task_id, args.get("dir"))
         if problem:
             return None, None, {"ok": False, "error": "bad_folder", "detail": problem}
         raw = _decode(files, "relevance.json")
@@ -519,7 +523,94 @@ def _resolve_spec(args, ctx, task_id):
     return compiled, base, label
 
 
+def _bot_target(args, ctx):
+    """The target as the plugin takes it from the bot (widget:<app id>/<widget>, app:<app id>, hub:<slug>) and the app id."""
+    kind, app, widget = _parse_target(args)
+    if kind == "hub_widget":
+        return "hub:" + app, None
+    if kind in ("widget", "icon") and app:
+        user = ctx[2] if ctx else ""
+        record = _apps()._resolve(app, user) if user else None
+        app_id = record["id"] if record else app
+        return ("widget:%s/%s" % (app_id, widget) if kind == "widget" else "app:" + app_id), app_id
+    return None, None
+
+
+def _with_arg(args, app_id, start, zone):
+    """SPEC §8 `with` from the tool's arguments: `with` as given (times turned into ms), or events / data / state in
+    simulate's form (\"+10m\" times) for the target's app."""
+    raw = args.get("with")
+    out = {}
+    if isinstance(raw, dict):
+        for key in ("events", "data", "state"):
+            items = []
+            for x in raw.get(key) or []:
+                if isinstance(x, dict):
+                    y = dict(x)
+                    if y.get("at") is not None:
+                        y["at"] = parse_at(y["at"], start, zone)
+                    if app_id and not y.get("app") and not y.get("hub"):
+                        y["app"] = app_id
+                    items.append(y)
+            if items:
+                out[key] = items
+        return out or None
+    for key in ("events", "data", "state"):
+        items = []
+        for x in args.get(key) or []:
+            if not isinstance(x, dict):
+                continue
+            y = {k: v for k, v in x.items() if k != "at"}
+            if x.get("at") is not None:
+                y["at"] = parse_at(x["at"], start, zone)
+            if key == "events" and isinstance(y.get("props"), dict):
+                y["props"] = _relative_values(y["props"], start, zone)
+            if key == "data" and "value" in y:
+                y["value"] = _relative_values(y["value"], start, zone)
+            if app_id and not y.get("app") and not y.get("hub"):
+                y["app"] = app_id
+            items.append(y)
+        if items:
+            out[key] = items
+    return out or None
+
+
+def _device_explain(args, ctx, task_id):
+    """(result, None) from the person's device, or (None, why) to compute it here."""
+    from . import snapshots
+    target, app_id = _bot_target(args, ctx)
+    if not target:
+        return None, "no target the device can explain"
+    zone = Zone({"tz": "Europe/Moscow"})
+    now = int(time.time() * 1000)
+    at = parse_at(args.get("at"), now, zone) if args.get("at") is not None else None
+    dev = {"target": target}
+    if at is not None:
+        dev["at"] = at
+    if args.get("surface") in ("apps", "hub"):
+        dev["surface"] = args["surface"]
+    with_ = _with_arg(args, app_id, at or now, zone)
+    if with_:
+        dev["with"] = with_
+    return snapshots._phone("relevance_explain", dev, ctx[2], task_id, renders=1, older="0.13.1")
+
+
 def _explain(args, ctx, task_id):
+    if args.get("device") is True and ctx:
+        result, why = _device_explain(args, ctx, task_id)
+        if result is not None:
+            if result.get("ok"):
+                result["computed"] = "on the person's device (%s), with its pins and everything it has synced" % ((result.get("device") or {}).get("name") or "?")
+            return result
+        args = dict(args, device=None)
+        out = _explain_local(args, ctx, task_id)
+        if isinstance(out, dict):
+            out["device_fallback"] = why
+        return out
+    return _explain_local(dict(args, device=None) if args.get("device") is True else args, ctx, task_id)
+
+
+def _explain_local(args, ctx, task_id):
     compiled, base, label = _resolve_spec(args, ctx, task_id)
     if compiled is None:
         return label
@@ -686,7 +777,7 @@ def _clear(args, ctx, task_id):
         return {"ok": True, "target": "hub:" + app, "cleared": True} if status == 200 else _http_error(status, body)
     if kind not in ("widget", "icon") or not app:
         return {"ok": False, "error": "bad_args", "detail": "name the target to clear"}
-    record, folder, files, problem = _folder_snapshot(app, task_id)
+    record, folder, files, problem = _folder_snapshot(app, task_id, args.get("dir"))
     if problem:
         return {"ok": False, "error": "bad_folder", "detail": problem}
     source = _source(files)
@@ -705,8 +796,180 @@ def _clear(args, ctx, task_id):
     return {"ok": bool(pushed.get("ok")), "cleared": widget or "icon", "push": {k: pushed.get(k) for k in ("ok", "version", "error", "detail") if pushed.get(k) is not None}}
 
 
+# ---------- the composed surface (relay_relevance snapshot) ----------
+
+UNITS = {"s": 1, "m": 2, "l": 4}
+
+
+def _apply_with(inputs, with_, app_id=None, hub=None):
+    """Hypothetical inputs (SPEC §8 `with`) over one app's (or Hub widget's) real ones."""
+    out = {k: (dict(v) if isinstance(v, dict) else list(v) if isinstance(v, list) else v) for k, v in inputs.items()}
+    for e in (with_ or {}).get("events") or []:
+        if app_id and e.get("app") == app_id:
+            ev = {"id": "with:%s:%s" % (e.get("at"), e.get("type")), "t": e.get("at") or out.get("_at"), "type": e.get("type")}
+            for k in ("widget", "props"):
+                if e.get(k) is not None:
+                    ev[k] = e[k]
+            out["events"] = list(out.get("events") or []) + [ev]
+    for d in (with_ or {}).get("data") or []:
+        if app_id and d.get("app") == app_id and d.get("key"):
+            out["data"][d["key"]] = d.get("value")
+            out["dataUpdated"][d["key"]] = d.get("at") or out.get("_at")
+        if hub and d.get("hub") == hub:
+            out["data"] = d.get("value") if isinstance(d.get("value"), dict) else {}
+    for st in (with_ or {}).get("state") or []:
+        if app_id and st.get("app") == app_id and st.get("key"):
+            out["state"][st["key"]] = st.get("value")
+    return out
+
+
+def _compose_text(ctx, task_id, surface, at, with_, device):
+    """The bot's own tiles on that surface at that time, composed here from the server's inputs (no picture)."""
+    from .relex.evaluator import evaluate_scenes
+    base_ctx = {"surface": surface, "device": device["device"], "tz": device.get("tz") or "Europe/Moscow", "now": at}
+    tablet = device["device"].get("form") == "tablet"
+    verdicts = {}
+    order = []
+    if surface == "apps":
+        for a in _apps()._my_apps(ctx[2]):
+            app_id = a["id"]
+            head = next((v for v in a.get("versions") or [] if v.get("id") == a.get("head")), {}) or {}
+            widgets = [w.get("id") for w in head.get("widgets") or []]
+            lock = None
+            try:
+                _, _, files, problem = _folder_snapshot(app_id, task_id)
+                raw = _decode(files or {}, "relevance.json") if not problem else None
+                lock = build_lock(raw, None)["lock"] if raw is not None else None
+            except Exception:
+                lock = None
+            inputs = _apply_with(dict(_app_inputs(ctx, app_id), _at=at), with_, app_id=app_id)
+            inputs.pop("notes", None)
+            inputs.pop("_at", None)
+            for wid in widgets:
+                spec = ((lock or {}).get("widgets") or {}).get(wid, {}).get("spec")
+                v = evaluate(spec, dict(base_ctx, app=app_id, widget=wid, **inputs))
+                key = "widget:%s/%s" % (app_id, wid)
+                verdicts[key] = v
+                order.append(key)
+            if head.get("page") is not False and a.get("show_icon") is not False:
+                spec = ((lock or {}).get("icon") or {}).get("spec")
+                key = "app:" + app_id
+                verdicts[key] = evaluate(spec, dict(base_ctx, app=app_id, **inputs))
+                order.append(key)
+        visible = [k for k in order if verdicts[k]["show"]]
+        promoted = sorted([k for k in visible if verdicts[k]["priority"] >= 70], key=lambda k: -verdicts[k]["priority"])[:4 if tablet else 2]
+        demoted = [k for k in visible if verdicts[k]["priority"] <= 30 and k not in promoted]
+        normal = [k for k in visible if k not in promoted and k not in demoted]
+        tiles = [{"target": k, "section": sec, "priority": verdicts[k]["priority"], "size": verdicts[k]["size"], "reason": verdicts[k]["reason"]}
+                 for sec, keys in (("promoted", promoted), ("normal", normal), ("demoted", demoted)) for k in keys]
+        more = []
+    else:
+        b, token, user, channel = ctx
+        hub, _ = _get(b, token, f"/v1/hub?user_id={urllib.parse.quote(user)}&channel_id={urllib.parse.quote(channel)}")
+        widgets = (hub or {}).get("widgets") or []
+        scene = None
+        if (hub or {}).get("scenes"):
+            sdata = {w["slug"]: (w.get("data") if isinstance(w.get("data"), dict) else {}) for w in widgets}
+            scene = evaluate_scenes(hub["scenes"], dict(base_ctx, data=sdata))
+        sizes = {}
+        for w in widgets:
+            slug = w["slug"]
+            data = w.get("data") if isinstance(w.get("data"), dict) else {}
+            inputs = _apply_with({"data": data, "dataUpdated": {k: w.get("updated_at") for k in data}, "state": {}, "events": []}, with_, hub=slug)
+            spec = w.get("relevance") if isinstance(w.get("relevance"), dict) and w["relevance"].get("v") == 1 else None
+            v = evaluate(spec, dict(base_ctx, **inputs))
+            key = "hub:" + slug
+            if scene and scene.get("scene") and isinstance(scene.get("slots"), list):
+                slots = {sl["widget"]: sl for sl in scene["slots"]}
+                if slug not in slots and v["show"] and v["priority"] < 90:
+                    v = dict(v, show=False, by="scene", reason="Not part of %s" % scene.get("name"))
+                elif slug in slots:
+                    v = dict(v, priority=slots[slug].get("priority", scene.get("priority", v["priority"])), size=slots[slug].get("size") or v["size"])
+            verdicts[key] = v
+            sizes[key] = (w.get("sizes") or [w.get("size") or "s"], w.get("size") or "s")
+            order.append(key)
+        cands = sorted([k for k in order if verdicts[k]["show"]], key=lambda k: (-verdicts[k]["priority"], order.index(k)))
+        capacity, used, tiles, more = (8 if tablet else 6), 0, [], []
+        for k in cands:
+            allowed, default = sizes[k]
+            want = verdicts[k]["size"] if verdicts[k]["size"] in allowed else default
+            options = [x for x in ("l", "m", "s") if x in allowed and UNITS[x] <= UNITS.get(want, 1)] or [want]
+            fit = next((x for x in options if used + UNITS.get(x, 1) <= capacity), None)
+            if fit:
+                used += UNITS.get(fit, 1)
+                tiles.append({"target": k, "section": "smart", "priority": verdicts[k]["priority"], "size": fit, "reason": verdicts[k]["reason"]})
+            else:
+                more.append({"target": k, "priority": verdicts[k]["priority"], "size": options[-1]})
+    hidden = [{"target": k, "by": verdicts[k]["by"], "reason": verdicts[k]["reason"], "until": verdicts[k]["until"]} for k in order if not verdicts[k]["show"]]
+    return {"tiles": tiles, "more": more, "hidden": hidden}
+
+
+def relevance_snapshot(args, **kw):
+    from . import snapshots
+    ctx, error = _ctx()
+    if error:
+        return json.dumps(error)
+    surface = args.get("surface") or "apps"
+    if surface not in ("apps", "hub"):
+        return json.dumps({"ok": False, "error": "bad_args", "detail": "surface is apps or hub"})
+    zone = Zone({"tz": "Europe/Moscow"})
+    now = int(time.time() * 1000)
+    at = parse_at(args.get("at"), now, zone) if args.get("at") not in (None, "") else None
+    if args.get("at") not in (None, "") and at is None:
+        return json.dumps({"ok": False, "error": "bad_args", "detail": "at is \"+2d\", an ISO time or ms"})
+    app_id = None
+    if args.get("app"):
+        record = _apps()._resolve(str(args["app"]), ctx[2])
+        app_id = record["id"] if record else str(args["app"])
+    with_ = _with_arg(args, app_id, at or now, zone)
+    dev = {"surface": surface}
+    if at is not None:
+        dev["at"] = at
+    if args.get("theme") in ("light", "dark"):
+        dev["theme"] = args["theme"]
+    if with_:
+        dev["with"] = with_
+    result, why = snapshots._phone("relevance_snapshot", dev, ctx[2], kw.get("task_id"), renders=2, older="0.13.1")
+    if result is not None:
+        image = result.pop("image_base64", None)
+        mime = result.pop("image_mime", "image/png")
+        if result.get("ok"):
+            result["guidance"] = ("Your tiles are drawn, other tiles are grey placeholders. Check that what should show at "
+                                  "that time shows, in the right order and size, and that hidden ones say when they return. "
+                                  "Do not open the tab or the Hub on the person's phone to look.")
+        text = json.dumps(jsonable(result), ensure_ascii=False)
+        if image:
+            return {"_multimodal": True, "text_summary": text,
+                    "content": [{"type": "text", "text": text + "\n\nThe composed %s (rendered offscreen on the person's device) is attached." % ("Apps tab" if surface == "apps" else "Hub")},
+                                {"type": "image_url", "image_url": {"url": "data:%s;base64,%s" % (mime, image)}}]}
+        return text
+    device = _device_ctx(ctx, None)
+    try:
+        composed = _compose_text(ctx, kw.get("task_id"), surface, at or now, with_, device)
+    except Exception as e:
+        return json.dumps({"ok": False, "error": "internal", "detail": "%s: %s" % (type(e).__name__, str(e)[:300]), "fallback_reason": why})
+    lines = []
+    for i, t in enumerate(composed["tiles"]):
+        lines.append("%d. %s  %s  %s  %s  %s" % (i + 1, t["target"], t["section"], t["size"] or "-", t["priority"], t["reason"] or ""))
+    for t in composed["more"]:
+        lines.append("more: %s  %s" % (t["target"], t["priority"]))
+    for t in composed["hidden"]:
+        lines.append("hidden: %s  (%s) %s%s" % (t["target"], t["by"], t["reason"] or "", ("  · back " + fmt_time(t["until"], Zone({"tz": device.get("tz") or "Europe/Moscow"}))) if t["until"] else ""))
+    out = {"ok": True, "picture": None, "computed": "in Hermes from the server's inputs (no device answered: %s)" % why,
+           "surface": surface, "at": fmt_time(at or now, Zone({"tz": device.get("tz") or "Europe/Moscow"})),
+           "device": device["device"], "lineup": "\n".join(lines) or "(none of your tiles)", **composed,
+           "note": "No picture: Hermes does not draw the composed tab or Hub on the Mac. This is the order of your own "
+                   "tiles only (other tiles and the person's arrangement are not known here; pins are per device)."}
+    return json.dumps(jsonable(out), ensure_ascii=False)
+
+
+def _snapshot(args, ctx, task_id):
+    raw = relevance_snapshot(args, task_id=task_id)
+    return raw
+
+
 ACTIONS = {"check": _check, "set": _set, "get": _get_action, "explain": _explain, "simulate": _simulate,
-           "event": _event, "state": _state, "clear": _clear}
+           "event": _event, "state": _state, "clear": _clear, "snapshot": _snapshot}
 # Actions that work without a person's client or the server (on the app folder and given inputs).
 OFFLINE = {"check", "explain", "simulate"}
 
@@ -723,7 +986,26 @@ def relay_relevance(args: dict, **kw):
         out = fn(args, ctx, kw.get("task_id"))
     except Exception as e:  # a bug here must not take the turn down
         out = {"ok": False, "error": "internal", "detail": "%s: %s" % (type(e).__name__, str(e)[:300])}
+    if isinstance(out, str) or (isinstance(out, dict) and out.get("_multimodal")):
+        return out
+    _log_call(action, args, out)
     return json.dumps(jsonable(out), ensure_ascii=False)
+
+
+def _log_call(action, args, out):
+    """RELAY_RELEVANCE_LOG=<file>: one JSON line per call (the campaign counts checker rounds from it)."""
+    import os
+    path = os.getenv("RELAY_RELEVANCE_LOG")
+    if not path:
+        return
+    try:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"t": int(time.time() * 1000), "action": action, "app": args.get("app"), "widget": args.get("widget"),
+                                "target": args.get("target"), "ok": bool(isinstance(out, dict) and out.get("ok")),
+                                "errors": sum(1 for d in (out.get("diagnostics") or []) if str(d).startswith("error")) if isinstance(out, dict) else 0,
+                                "expectations": out.get("expectations") if isinstance(out, dict) else None}) + "\n")
+    except OSError:
+        pass
 
 
 _DUR = {"type": ["string", "number"], "description": "a duration: \"4d\", \"90m\" (or ms)"}
@@ -733,7 +1015,7 @@ SCHEMAS = {
     "relay_relevance": _schema(
         "relay_relevance",
         "When each of your widgets shows on the person's devices and how high it ranks (rules every device evaluates "
-        "itself). check: the app folder's relevance.json (or a spec) through the checker; nothing is sent. set: write a "
+        "itself). snapshot (surface apps | hub, at?, with?): a picture of the person's Apps tab or Hub as composed at that time, your tiles drawn and others grey, rendered offscreen on their device (a text line-up when no device answers). check: the app folder's relevance.json (or a spec) through the checker; nothing is sent. set: write a "
         "widget's spec (rules or a recipe) into relevance.json, check it and push; target \"hub\" with scenes sets your "
         "Hub scenes; target \"hub:<slug>\" a Hub widget's spec. get: each device's live verdict per target, what the "
         "person pinned, snoozed, asked to see less, and 14 days of views and uses. explain: why a target shows or "
@@ -742,6 +1024,7 @@ SCHEMAS = {
         "job: <name>.started|needs_you|done|failed). state: write the app's synced state. clear: remove a spec. "
         + GUIDANCE,
         {"action": {"type": "string", "enum": list(ACTIONS)},
+         "dir": {"type": "string", "description": "check / set / simulate / explain: the app folder, when it is not the workspace's <app>"},
          "app": {"type": "string", "description": "your app's id or slug"},
          "widget": {"type": "string", "description": "the widget id from relay.json (\"icon\" for the app's icon tile)"},
          "target": {"type": "string", "description": "instead of app + widget: \"widget:<app>/<widget>\", \"app:<app>\" (the icon), \"hub:<slug>\" (a Hub widget), \"hub\" (your Hub scenes)"},
@@ -759,7 +1042,9 @@ SCHEMAS = {
          "state": {"description": "simulate: [{at, key, value}] state writes; state action: unused"},
          "expect": dict(_TIMED, description="simulate: [{at, show?, rule?, priority?, size?, by?, surface?}]: the run becomes a test"),
          "surface": {"type": "string", "enum": ["apps", "hub"], "description": "explain / simulate: where (default apps)"},
-         "device": {"type": "string", "description": "explain / simulate: a device's name or id from get, or phone / tablet"},
+         "device": {"type": ["boolean", "string"], "description": "explain: true asks the person's device (its pins, everything it synced; falls back to computing here); explain / simulate: a device's name or id from get, or phone / tablet, to compute here as that device"},
+         "theme": {"type": "string", "enum": ["light", "dark"], "description": "snapshot: the theme (default the device's)"},
+         "with": {"type": "object", "description": "explain (device) / snapshot: hypothetical inputs {events: [{app?, type, props?, at}], data: [{app?, key, value, at?} | {hub: slug, value}], state: [{app?, key, value}]}; nothing is written to the real log"},
          "empty": {"type": "boolean", "description": "simulate / explain: start from no inputs instead of the app's real ones"},
          "type": {"type": "string", "description": "event: its type"},
          "props": {"type": "object", "description": "event: its props (at most 256 bytes)"},

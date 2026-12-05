@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from relay_browser import apps, hub, relevance  # noqa: E402
-from relay_browser.relex import compile_spec, docs  # noqa: E402
+from relay_browser.relex import compile_scenes, compile_spec, docs  # noqa: E402
 from relay_browser.relex.recipes import RECIPES  # noqa: E402
 from relay_browser.relex.simulator import simulate  # noqa: E402
 
@@ -206,6 +206,7 @@ class FakePlugin:
             manifest = json.loads(files.get("relay.json", b"{}"))
             version = {"id": "v%d" % len(self.pushes), "widgets": [{"id": w["id"], "sizes": w["sizes"]} for w in manifest.get("widgets", [])]}
             self.app["head"] = version["id"]
+            self.app["versions"] = self.app["versions"] + [version]
             return 200, {"app": self.app, "version": version}
         if method == "GET" and path == "/v1/apps/coffee/data":
             return 200, {"items": self.data}
@@ -222,7 +223,7 @@ class FakePlugin:
         if method == "GET" and path.startswith("/v1/relevance?user_id="):
             return 200, self.reports
         if method == "GET" and path.startswith("/v1/hub?user_id="):
-            return 200, {"widgets": self.hub_widgets}
+            return 200, {"widgets": self.hub_widgets, "scenes": getattr(self, "scenes", None)}
         if method == "PUT" and path == "/v1/hub/scenes":
             return 200, {"ok": True, "scenes": body["scenes"], "muted": False}
         if method == "PATCH" and path.startswith("/v1/hub/widgets/"):
@@ -433,6 +434,87 @@ class ToolTests(unittest.TestCase):
     def test_group_limits(self):
         self.assertTrue(any("1 to 20" in m for m in msgs({"rules": [], "group": {"id": "g", "max": 21, "order": 1}})))
         self.assertTrue(any("order is a number" in m for m in msgs({"rules": [], "group": {"id": "g", "pick": "best", "order": "x"}})))
+
+    def test_explain_on_the_device_and_its_fallback(self):
+        from relay_browser import snapshots
+        self.write_relevance({"widgets": {"buy": COFFEE_SPEC}})
+        answer = {"ok": True, "target": "widget:coffee/buy", "device": {"name": "iPhone 18 Pro"}, "verdict": {"show": True, "rule": "low"}, "rules": []}
+        with mock.patch.object(snapshots, "_phone", return_value=(dict(answer), None)) as phone:
+            out = self.call(action="explain", app="coffee", widget="buy", device=True, at="+1d",
+                            events=[{"at": "+1h", "type": "buy-beans.started"}])
+        action, dev = phone.call_args[0][0], phone.call_args[0][1]
+        self.assertEqual(action, "relevance_explain")
+        self.assertEqual(dev["target"], "widget:coffee/buy")
+        self.assertGreater(dev["at"], NOW)
+        self.assertEqual(dev["with"]["events"][0]["app"], "coffee")
+        self.assertIn("iPhone 18 Pro", out["computed"])
+        with mock.patch.object(snapshots, "_phone", return_value=(None, "the person's Relay app is older")):
+            out = self.call(action="explain", app="coffee", widget="buy", device=True)
+        self.assertEqual(out["device_fallback"], "the person's Relay app is older")
+        self.assertEqual(out["verdict"]["rule"], "low")
+        with mock.patch.object(snapshots, "_phone", return_value=(None, "x")):
+            hub_target = relevance._bot_target({"target": "hub:weather"}, ("b", "t", USER, CHANNEL))
+        self.assertEqual(hub_target, ("hub:weather", None))
+
+    def test_snapshot_picture_and_text_fallback(self):
+        from relay_browser import snapshots
+        self.write_relevance({"widgets": {"buy": COFFEE_SPEC}})
+        json.loads(apps.relay_app_push({"app": "coffee"}))
+        picture = {"ok": True, "image_base64": "UE5H", "image_mime": "image/png", "tiles": [{"target": "widget:coffee/buy", "mine": True}]}
+        with mock.patch.object(snapshots, "_phone", return_value=(dict(picture), None)) as phone:
+            out = relevance.relay_relevance({"action": "snapshot", "surface": "apps", "at": "+2d", "theme": "dark"})
+        self.assertTrue(out["_multimodal"])
+        self.assertEqual(phone.call_args[0][0], "relevance_snapshot")
+        self.assertEqual(phone.call_args[0][1]["theme"], "dark")
+        self.assertIn("image/png", out["content"][1]["image_url"]["url"])
+        with mock.patch.object(snapshots, "_phone", return_value=(None, "no device answered")):
+            text = json.loads(relevance.relay_relevance({"action": "snapshot", "surface": "apps", "at": "+1d"}))
+            later = json.loads(relevance.relay_relevance({"action": "snapshot", "surface": "apps", "at": "+10d"}))
+        self.assertIsNone(text["picture"])
+        self.assertEqual(text["tiles"][0]["target"], "widget:coffee/buy")   # under 2 days of beans by then: low, promoted
+        self.assertEqual(text["tiles"][0]["section"], "promoted")
+        self.assertIn("widget:coffee/stock", text["lineup"])               # no spec: always shown
+        self.assertIn("no device answered", text["computed"])
+        self.assertEqual(later["tiles"][0]["priority"], 90)                 # empty by then
+        # The Hub: a scene keeps only its slots.
+        self.plugin.hub_widgets = [{"slug": "weather", "data": {"rain": 0.7}, "size": "s", "sizes": ["s", "m"], "updated_at": NOW},
+                                   {"slug": "news", "data": {}, "size": "m", "sizes": ["m"], "updated_at": NOW}]
+        with mock.patch.object(snapshots, "_phone", return_value=(None, "no device")), \
+             mock.patch.object(self.plugin, "route", wraps=self.plugin.route) as route:
+            self.plugin.scenes = compile_scenes({"scenes": [{"id": "rainy", "name": "Rainy", "when": "data.weather.rain > 0.5", "slots": [{"widget": "weather", "size": "m"}]}]})["compiled"]
+            hub_out = json.loads(relevance.relay_relevance({"action": "snapshot", "surface": "hub"}))
+        self.assertEqual([t["target"] for t in hub_out["tiles"]], ["hub:weather"])
+        self.assertEqual(hub_out["tiles"][0]["size"], "m")
+        self.assertEqual(hub_out["hidden"][0]["reason"], "Not part of Rainy")
+
+    def test_widget_snapshot_relevance_at_delegates(self):
+        from relay_browser import snapshots
+        with mock.patch.object(snapshots, "_context", return_value=(("https://mm", "t", USER, CHANNEL), None)), \
+             mock.patch.object(relevance, "relevance_snapshot", return_value="{}") as snap:
+            snapshots.relay_widget_snapshot({"relevance_at": "+1d", "surface": "hub"})
+        self.assertEqual(snap.call_args[0][0]["surface"], "hub")
+        self.assertEqual(snap.call_args[0][0]["at"], "+1d")
+
+    def test_call_log_for_the_campaign(self):
+        log = self.ws / "calls.jsonl"
+        self.write_relevance({"widgets": {"buy": {"rules": [{"id": "a", "when": "weekday == 'Monday'"}]}}})
+        with mock.patch.dict("os.environ", {"RELAY_RELEVANCE_LOG": str(log)}):
+            self.call(action="check", app="coffee")
+            self.call(action="simulate", spec={"rules": [{"id": "a", "when": "true"}]}, days=1, expect=[{"at": "+1h", "show": True}])
+        rows = [json.loads(x) for x in log.read_text().splitlines()]
+        self.assertEqual([r["action"] for r in rows], ["check", "simulate"])
+        self.assertEqual(rows[0]["errors"], 1)
+        self.assertEqual(rows[1]["expectations"], "1/1")
+
+    def test_dir_names_the_folder(self):
+        other = self.ws / "elsewhere"
+        other.mkdir()
+        (other / "relay.json").write_text(MANIFEST)
+        (other / "index.html").write_text("<p>")
+        (other / "relevance.json").write_text(json.dumps({"widgets": {"buy": {"rules": [{"id": "a", "when": "true"}]}}}))
+        out = self.call(action="check", app="coffee", dir=str(other))
+        self.assertEqual(out["folder"], str(other.resolve()))
+        self.assertEqual(out["targets"]["buy"]["rules"], ["a"])
 
     def test_old_plugin(self):
         with mock.patch.object(relevance, "_request", return_value=(404, {"error": "not_found", "detail": "unknown route"})):

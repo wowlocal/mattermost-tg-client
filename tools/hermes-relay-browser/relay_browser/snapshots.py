@@ -392,6 +392,12 @@ def relay_widget_snapshot(args: dict, **kw):
     theme, problem = normalize_theme(args.get("theme"))
     if problem:
         return json.dumps({"ok": False, "error": "bad_args", "detail": problem})
+    if args.get("relevance_at") not in (None, "") or args.get("surface") in ("apps", "hub"):
+        # The Apps tab or the Hub as the relevance engine composes it at that time (infra/relay-browser/relevance
+        # SPEC §8): relay_relevance(action: "snapshot").
+        from .relevance import relevance_snapshot
+        return relevance_snapshot({"surface": args.get("surface") or ("hub" if args.get("hub") else "apps"),
+                                   "at": args.get("relevance_at"), "theme": args.get("theme"), "app": args.get("app")}, **kw)
     post_id = str(args.get("post_id") or "").strip()
     app_arg = str(args.get("app") or "").strip()
     hub_arg = args.get("hub")
@@ -418,6 +424,10 @@ def relay_widget_snapshot(args: dict, **kw):
         device_args["widget"] = chosen[0]["id"]
     if size:
         device_args["size"] = size
+    face = str(args.get("face") or "").strip()
+    if face:
+        # One face of the widget (relevance: a rule's id or face): only a device with widget_snapshot_face takes it.
+        device_args["face"] = face
     result, why = _phone("widget_snapshot", device_args, user, kw.get("task_id"), renders=len(chosen) * len(themes_list(theme)))
     if result is None:
         files, data, problem = _app_material(app)
@@ -429,6 +439,8 @@ def relay_widget_snapshot(args: dict, **kw):
                             "interactive": bool(w.get("interactive")), "opens": w.get("opens") is not False} for w in chosen]}
         report = run_mac_render(job)
         result = _mac_result(report, why)
+        if face:
+            result["face_note"] = "the Mac render draws the widget without a face (relay.widget.relevance is not set there)"
         if report.get("ok"):
             result["widgets"] = report.get("items") or []
             _attach_stubbed(result, result["widgets"])
@@ -576,7 +588,10 @@ SCHEMAS = {
          "theme": dict(_THEME, description="light, dark, or both side by side (default both)"),
          "post_id": {"type": "string", "description": "A chat widget's post id (from relay_widget_post), instead of app"},
          "hub": {"type": "string", "description": "Your Hub widget's slug, or \"all\" for all of yours (instead of app or post_id)"},
-         "width": {"type": "integer", "description": "Chat widgets only: the bubble width in px (default the phone's)"}}),
+         "width": {"type": "integer", "description": "Chat widgets only: the bubble width in px (default the phone's)"},
+         "face": {"type": "string", "description": "App widgets: draw the widget in this relevance face (a rule's id or face from relevance.json), e.g. \"ordering\", to check each state's look"},
+         "relevance_at": {"type": ["string", "number"], "description": "Instead of a widget: the whole Apps tab (surface apps) or Hub (surface hub) as the relevance engine composes it at that time (\"+2d\", ISO, ms); your tiles drawn, others grey. Same as relay_relevance(action: snapshot)"},
+         "surface": {"type": "string", "enum": ["apps", "hub"], "description": "With relevance_at: which surface"}}),
     "relay_app_snapshot": _schema(
         "relay_app_snapshot",
         "See your app's page as it loads on the person's phone, without opening it there: a fresh offscreen page at the "
