@@ -104,7 +104,8 @@ description. This is how to work with them.
   baseline and `tiles` (the top-level list) to check what can be placed (a saved layout can hold stale tiles). Keep
   unrelated tiles and their sizes as they are; hide an app's icon only when a widget of it that stays visible has
   `opens: true`. After a set, `get` again and check each device's `applied_rev`, its tiles and its `open_modes`,
-  not just your saved layout.
+  not just your saved layout; a phone that has not synced yet: say the change is pending there. Old revisions can
+  name apps that were deleted since. Leave `open_modes` out unless the person asked about taps.
 - **The grid:** 4 columns. S is 2×2 (two S side by side, or an S beside four icons fill a row pair), M 4×2 and L 4×4
   span the width. Widgets have no name under them, so a widget must say what it is. Put the most used first; pair S
   widgets; hide icons of apps whose widgets open them.
