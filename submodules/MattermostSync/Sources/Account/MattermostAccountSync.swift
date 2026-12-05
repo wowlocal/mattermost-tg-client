@@ -37,7 +37,7 @@ public final class MattermostAccountSync: @unchecked Sendable {
         /// The "@" mention badge: channels only. Mattermost counts every DM and GM message as a mention, so
         /// DMs and GMs show the unread count alone (product decision, docs/PROGRESS.md 2D).
         var showsMentionBadge: Bool {
-            return self.kind == .channel && self.channel.type != .groupMessage
+            return MentionTotals.showsMentionBadge(isChannel: self.kind == .channel, isGroupMessage: self.channel.type == .groupMessage)
         }
 
         /// The server counters; with collapsed reply threads the `_root` ones (replies count in their threads).
@@ -152,6 +152,10 @@ public final class MattermostAccountSync: @unchecked Sendable {
     /// Changes of the followed threads (`Threads.swift`), for the threads list and its badge.
     let threadsVersion = MMLocked<Int>(0)
     let threadsVersionPromise = ValuePromise<Int>(0, ignoreRepeated: true)
+    /// Changes of the channels' mention counts (`applyMentionCount`), for the Activity tab's Mentions counter
+    /// (`MattermostMentionsAPI.swift`).
+    let mentionsVersion = MMLocked<Int>(0)
+    let mentionsVersionPromise = ValuePromise<Int>(0, ignoreRepeated: true)
     /// Changes of the saved posts (`SavedPosts.swift`), for the saved posts list and the message menu.
     let savedPostsVersion = MMLocked<Int>(0)
     let savedPostsVersionPromise = ValuePromise<Int>(0, ignoreRepeated: true)
@@ -724,6 +728,11 @@ public final class MattermostAccountSync: @unchecked Sendable {
         // `maxId` at the top of the id space: tagged messages added later don't count themselves again; live
         // mentions update the count explicitly.
         transaction.replaceMessageTagSummary(peerId: peerId, threadId: nil, tagMask: .unseenPersonalMessage, namespace: Namespaces.Message.Cloud, customTag: nil, count: showsBadge ? max(0, count) : 0, maxId: Int32.max - 1)
+        // Every change of a channel's count lands here, after the state has it: the Mentions counter reads again.
+        self.mentionsVersionPromise.set(self.mentionsVersion.with { value -> Int in
+            value += 1
+            return value
+        })
     }
 
     /// Read mentions stop being mentions. Telegram drops the tag when a mention is consumed

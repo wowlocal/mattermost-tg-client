@@ -24,30 +24,31 @@ import MattermostUI
 // Mentions tab of the root tab bar (`isTab`, TelegramRootController), made at launch and kept for the session.
 
 private enum MattermostPostListEntry: Comparable, Identifiable {
-    case message(index: Int, message: EngineMessage, presentationData: ChatListPresentationData)
+    /// `isUnread`: a Recent Mentions row newer than its channel's `last_viewed_at` (the "@" badge; listed first).
+    case message(index: Int, message: EngineMessage, isUnread: Bool, presentationData: ChatListPresentationData)
 
     var stableId: EngineMessage.Id {
         switch self {
-        case let .message(_, message, _):
+        case let .message(_, message, _, _):
             return message.id
         }
     }
 
     static func ==(lhs: MattermostPostListEntry, rhs: MattermostPostListEntry) -> Bool {
         switch lhs {
-        case let .message(lhsIndex, lhsMessage, lhsPresentationData):
-            guard case let .message(rhsIndex, rhsMessage, rhsPresentationData) = rhs else {
+        case let .message(lhsIndex, lhsMessage, lhsIsUnread, lhsPresentationData):
+            guard case let .message(rhsIndex, rhsMessage, rhsIsUnread, rhsPresentationData) = rhs else {
                 return false
             }
-            return lhsIndex == rhsIndex && lhsMessage.id == rhsMessage.id && lhsMessage.stableVersion == rhsMessage.stableVersion && lhsPresentationData === rhsPresentationData
+            return lhsIndex == rhsIndex && lhsMessage.id == rhsMessage.id && lhsMessage.stableVersion == rhsMessage.stableVersion && lhsIsUnread == rhsIsUnread && lhsPresentationData === rhsPresentationData
         }
     }
 
     static func <(lhs: MattermostPostListEntry, rhs: MattermostPostListEntry) -> Bool {
         switch lhs {
-        case let .message(lhsIndex, _, _):
+        case let .message(lhsIndex, _, _, _):
             switch rhs {
-            case let .message(rhsIndex, _, _):
+            case let .message(rhsIndex, _, _, _):
                 return lhsIndex < rhsIndex
             }
         }
@@ -55,7 +56,7 @@ private enum MattermostPostListEntry: Comparable, Identifiable {
 
     func item(context: AccountContext, interaction: ChatListNodeInteraction) -> ListViewItem {
         switch self {
-        case let .message(_, message, presentationData):
+        case let .message(_, message, isUnread, presentationData):
             return ChatListItem(
                 presentationData: presentationData,
                 context: context,
@@ -69,7 +70,7 @@ private enum MattermostPostListEntry: Comparable, Identifiable {
                     combinedReadState: nil,
                     isRemovedFromTotalUnreadCount: false,
                     presence: nil,
-                    hasUnseenMentions: false,
+                    hasUnseenMentions: isUnread,
                     hasUnseenReactions: false,
                     hasUnseenPollVotes: false,
                     draftState: nil,
@@ -208,6 +209,11 @@ public final class MattermostPostListController: ViewController {
         return self.isNodeLoaded ? self.controllerNode.currentMessages : []
     }
 
+    /// Debug: the rows marked unread (Recent Mentions), as post order indices of `debugMessages`.
+    public var debugUnreadCount: Int {
+        return self.isNodeLoaded ? self.controllerNode.unreadMessageIds.count : 0
+    }
+
     public var debugIsLoading: Bool {
         return self.isNodeLoaded ? self.controllerNode.isLoading : true
     }
@@ -241,6 +247,8 @@ private final class MattermostPostListControllerNode: ASDisplayNode {
     private let disposable = MetaDisposable()
 
     private(set) var currentMessages: [EngineMessage] = []
+    /// Recent Mentions: the rows newer than their channel's `last_viewed_at` (debug: `nav do=state`).
+    private(set) var unreadMessageIds = Set<EngineMessage.Id>()
     private(set) var isLoading = true
     private var listState: MattermostPostListState?
 
@@ -289,12 +297,26 @@ private final class MattermostPostListControllerNode: ASDisplayNode {
                 return (state, state.messageIds.compactMap { messages[$0] ?? nil })
             }
         }
-        self.disposable.set((combineLatest(messages, self.presentationDataPromise.get())
-        |> deliverOnMainQueue).startStrict(next: { [weak self] value, presentationData in
+        // Recent Mentions (the Activity tab, docs/relay-nav-activity-hub.md §2): unread rows first, marked; read again
+        // when a channel's mention count changes (a new mention, a read here or elsewhere).
+        let isMentions = controller.kind == .mentions
+        let accountId = context.account.id
+        let mentionsChanged: Signal<Int, NoError> = isMentions ? MattermostSync.mentionsChanged(accountId: accountId) : .single(0)
+        self.disposable.set((combineLatest(messages, self.presentationDataPromise.get(), mentionsChanged)
+        |> deliverOnMainQueue).startStrict(next: { [weak self] value, presentationData, _ in
             guard let self else {
                 return
             }
-            let (state, messages) = value
+            let state = value.0
+            var messages = value.1
+            var unread = Set<EngineMessage.Id>()
+            if isMentions {
+                let ordered = MattermostSync.mentionsUnreadFirst(accountId: accountId, messageIds: messages.map(\.id))
+                unread = ordered.unread
+                let byId = Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                messages = ordered.ordered.compactMap { byId[$0] }
+            }
+            self.unreadMessageIds = unread
             self.update(state: state, messages: messages, presentationData: presentationData)
         }))
 
@@ -334,7 +356,7 @@ private final class MattermostPostListControllerNode: ASDisplayNode {
         }
         var entries: [MattermostPostListEntry] = []
         for (index, message) in messages.enumerated() {
-            entries.append(.message(index: index, message: message, presentationData: presentationData))
+            entries.append(.message(index: index, message: message, isUnread: self.unreadMessageIds.contains(message.id), presentationData: presentationData))
         }
         let previous = self.previousEntries ?? []
         self.previousEntries = entries
