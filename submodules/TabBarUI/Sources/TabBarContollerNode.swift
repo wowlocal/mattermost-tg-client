@@ -321,7 +321,10 @@ final class TabBarControllerNode: ASDisplayNode {
                 selectedId: selectedId,
                 outerInsets: UIEdgeInsets(top: 0.0, left: sideInset, bottom: tabBarBottomInset, right: sideInset),
                 axis: sidePlacement == nil ? .horizontal : .vertical,
-                isCompact: tabBarIsCompact(layout: params.layout, sidePlacement: sidePlacement)
+                isCompact: tabBarIsCompact(layout: params.layout, sidePlacement: sidePlacement),
+                // MATTERMOST: Relay's Apps tab is drawn as the round button right of a horizontal bar
+                // (docs/relay-nav-activity-hub.md §1); an ordinary item on the side bar.
+                accessoryItemId: self.tabBarItems.first(where: { $0.item.tabBarIsAccessory }).map { AnyHashable(ObjectIdentifier($0.item)) }
             )),
             environment: {},
             containerSize: sidePlacement?.frame.size ?? CGSize(width: params.layout.size.width - sideInset * 2.0, height: 100.0)
