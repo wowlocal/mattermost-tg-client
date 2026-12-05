@@ -298,7 +298,8 @@ public final class RelayAppsManager {
 
     private func pullOnce(reason: String) async {
         let started = Date()
-        guard let response = await self.request("GET", "v1/apps"), response.status == 200, let decoded = RelayAppSummary.decodeListAndLayout(response.body) else {
+        // layout_targets=1: this build applies the most specific of per-device revisions (plugin 0.12.1).
+        guard let response = await self.request("GET", "v1/apps?layout_targets=1"), response.status == 200, let decoded = RelayAppSummary.decodeListAndLayout(response.body) else {
             self.lastSyncFailed = true
             self.note("pull (\(reason)) failed: the plugin could not be reached; showing the cache")
             self.notify()
@@ -306,6 +307,12 @@ public final class RelayAppsManager {
         }
         let list = decoded.apps
         self.botLayouts = decoded.layouts
+        if !self.reportedThisLaunch {
+            // Once per launch: the plugin learns this device's form and screen (a new tablet gets its generated
+            // screen from it) even when nothing on the tab changed.
+            self.reportedThisLaunch = true
+            self.scheduleLayoutReport()
+        }
         self.lastSyncFailed = false
         self.lastSync = Date()
         let removed = Set(self.apps.map(\.id)).subtracting(list.map(\.id))
@@ -566,14 +573,14 @@ public final class RelayAppsManager {
                 heads[app.id] = head
             }
         }
-        let ready = self.layout.applicable(self.botLayouts, heads: heads)
+        let ready = self.layout.applicable(self.botLayouts, heads: heads, device: RelayAppsManager.deviceId, form: RelayAppsManager.deviceForm)
         guard !ready.isEmpty else {
             return false
         }
         let ids = Set(self.apps.map(\.id))
         for layout in ready {
             self.layout.apply(layout, apps: ids)
-            self.note("layout \(layout.bot.prefix(6)) rev \(layout.rev) applied (\(layout.tiles.count) shown, \(layout.hidden.count) hidden)")
+            self.note("layout \(layout.bot.prefix(6)) rev \(layout.rev) (\(layout.target ?? "all")\(layout.generated == true ? ", generated" : "")) applied (\(layout.tiles.count) shown, \(layout.hidden.count) hidden)")
         }
         self.saveLayout()
         self.notify()
@@ -615,6 +622,23 @@ public final class RelayAppsManager {
         return id
     }
 
+    /// This device's form for per-device screens (docs/relay-apps-layout.md "2b"): an iPad, and the iOS app on a Mac,
+    /// are tablets.
+    public static var deviceForm: String {
+        return UIDevice.current.userInterfaceIdiom == .pad || ProcessInfo.processInfo.isiOSAppOnMac ? "tablet" : "phone"
+    }
+
+    private var reportedThisLaunch = false
+
+    /// The Apps tab's width class now (the grid view says): reported, so the bot knows a narrow iPad window.
+    public var tabWidthClass: String = "compact" {
+        didSet {
+            if oldValue != self.tabWidthClass {
+                self.scheduleLayoutReport()
+            }
+        }
+    }
+
     /// Tells the plugin what this device's tab shows now (2 s after the last change), so the bot can read it back.
     private func scheduleLayoutReport() {
         guard !self.reportUnsupported, self.localApps.isEmpty else {
@@ -645,7 +669,11 @@ public final class RelayAppsManager {
             out["size"] = tile.size
             return out
         }
-        return ["device": RelayAppsManager.deviceId, "platform": "ios", "applied_revs": self.layout.appliedLayoutRevs ?? [:], "changed": self.layout.changedSinceLayout, "changed_by": self.layout.changedSinceLayouts ?? [:], "tiles": tiles, "open_modes": modes]
+        let screen = UIScreen.main.bounds.size
+        let model = ProcessInfo.processInfo.isiOSAppOnMac ? "Mac" : UIDevice.current.model
+        return ["device": RelayAppsManager.deviceId, "platform": "ios", "form": RelayAppsManager.deviceForm, "size_class": self.tabWidthClass,
+                "screen": ["w": min(screen.width, screen.height), "h": max(screen.width, screen.height)], "model": model,
+                "applied_revs": self.layout.appliedLayoutRevs ?? [:], "changed": self.layout.changedSinceLayout, "changed_by": self.layout.changedSinceLayouts ?? [:], "tiles": tiles, "open_modes": modes]
     }
 
     private func reportLayout() async {
@@ -874,7 +902,8 @@ public final class RelayAppsManager {
             "layout": self.layout.items.map(\.debugName),
             "widgetsRemoved": Array(self.layout.removed).sorted(),
             "widgetsFresh": Array(self.layout.fresh).sorted(),
-            "botLayouts": self.botLayouts.map { ["bot": $0.bot, "rev": $0.rev, "applied": self.layout.appliedLayoutRevs?[$0.bot] ?? 0, "tiles": $0.tiles.count, "hidden": $0.hidden.count] as [String: Any] },
+            "botLayouts": self.botLayouts.map { ["bot": $0.bot, "rev": $0.rev, "target": $0.target ?? "all", "generated": $0.generated ?? false, "widgetsFirst": $0.widgetsFirst as Any, "applied": self.layout.appliedLayoutRevs?[$0.bot] ?? 0, "tiles": $0.tiles.count, "hidden": $0.hidden.count] as [String: Any] },
+            "device": ["id": RelayAppsManager.deviceId, "form": RelayAppsManager.deviceForm, "sizeClass": self.tabWidthClass, "widgetsFirst": self.layout.widgetsFirst as Any, "layoutOpenModes": self.layout.layoutOpenMode ?? [:]] as [String: Any],
             "layoutChanged": self.layout.changedSinceLayout,
             "layoutChangedBy": self.layout.changedSinceLayouts ?? [:],
             "layoutDeferred": self.layoutApplyDeferred,

@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import WebKit
 
 /// The Apps tab's content (docs/relay-agent-browser.md, "Bot apps" and "Widgets"): the Browser, the bot apps' icons
 /// and their widgets inline on a 4-column grid, in a stable order the person keeps (`RelayAppsLayoutState`). Widgets
@@ -45,6 +46,10 @@ public final class RelayAppsGridView: UIView {
             self.updateLayoutDeferral()
         }
     }
+    private var resizeReload: DispatchWorkItem?
+    private var reloadedGridWidth: CGFloat?
+    private let bottomEdge = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterial))
+    private let bottomEdgeMask = CAGradientLayer()
     /// A tile's long-press menu is up.
     private var menuShown = false {
         didSet {
@@ -116,6 +121,11 @@ public final class RelayAppsGridView: UIView {
         self.statusLabel.textAlignment = .center
         self.statusLabel.accessibilityIdentifier = "relay-apps-status"
         self.addSubview(self.statusLabel)
+        self.bottomEdge.isUserInteractionEnabled = false
+        self.bottomEdgeMask.colors = [UIColor.clear.cgColor, UIColor.black.withAlphaComponent(0.85).cgColor, UIColor.black.cgColor]
+        self.bottomEdgeMask.locations = [0.0, 0.55, 1.0]
+        self.bottomEdge.layer.mask = self.bottomEdgeMask
+        self.insertSubview(self.bottomEdge, aboveSubview: self.collectionView)
         self.applyTheme()
         self.reload()
     }
@@ -219,7 +229,7 @@ public final class RelayAppsGridView: UIView {
             return bench
         }
         let layout = self.manager.layout
-        return layout.items.filter { item in
+        let items = layout.items.filter { item in
             switch item {
             case .browser:
                 return true
@@ -229,6 +239,12 @@ public final class RelayAppsGridView: UIView {
                 return self.manager.app(app) != nil && layout.widget(app, widget) != nil
             }
         }
+        // The dashboard order a bot's layout asked for on this device (`widgets_first`): the widgets first, then the
+        // icons and the Browser, each in its order, at every width.
+        if layout.widgetsFirst == true {
+            return items.filter { $0.widgetKey != nil } + items.filter { $0.widgetKey == nil }
+        }
+        return items
     }
 
     func reload() {
@@ -284,16 +300,40 @@ public final class RelayAppsGridView: UIView {
         setFrame(self.statusLabel, CGRect(x: 0.0, y: top + 4.0, width: layout.size.width, height: statusHeight))
         self.backdropView.frame = bounds
         let collectionView = self.collectionView
-        setFrame(collectionView, bounds)
+        let gridFrame = bounds
+        setFrame(collectionView, gridFrame)
+        // The same rule as the window's (Display: wider than 690 and taller than 650 is regular).
+        self.manager.tabWidthClass = layout.size.width > 690.0 && layout.size.height > 650.0 ? "regular" : "compact"
+        // Under the floating tab bar the tiles fade into a soft blur instead of running into it.
+        let edgeHeight = layout.bottom + 28.0
+        setFrame(self.bottomEdge, CGRect(x: 0.0, y: layout.size.height - edgeHeight, width: layout.size.width, height: edgeHeight))
+        self.bottomEdgeMask.frame = CGRect(origin: .zero, size: CGSize(width: layout.size.width, height: edgeHeight))
         let bottom = layout.bottom
         let sideInset = RelayAppsGridMetrics.gutter + max(layout.safeInsets.left, layout.safeInsets.right)
         self.gridLayout.sideInset = sideInset
         // The tiles' sizes follow the grid's width, and a cell is configured with its tile's size: on a new width
         // (a rotation) the cells are made again, or the tiles keep their old size until something else reloads them.
-        let gridWidth = layout.size.width - sideInset * 2.0
+        let gridWidth = gridFrame.width - sideInset * 2.0
         if let previous = self.lastGridWidth, previous != gridWidth {
+            // A live resize (Stage Manager, a Mac window) changes the width every frame: the frames follow at once,
+            // the cells (whose tiles are configured with their size) are made again once it settles.
             self.gridLayout.invalidateLayout()
-            collectionView.reloadData()
+            if self.resizeReload == nil {
+                // One change (a rotation): at once. A live resize keeps changing: once more when it settles.
+                collectionView.reloadData()
+                self.reloadedGridWidth = gridWidth
+            }
+            self.resizeReload?.cancel()
+            let work = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.resizeReload = nil
+                if self.reloadedGridWidth != self.lastGridWidth {
+                    self.reloadedGridWidth = self.lastGridWidth
+                    self.collectionView.reloadData()
+                }
+            }
+            self.resizeReload = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
         }
         self.lastGridWidth = gridWidth
         // The insets are set by hand (`contentInsetAdjustmentBehavior = .never`), so a grid resting at the top
@@ -881,6 +921,11 @@ public final class RelayAppsGridView: UIView {
     }
 
     /// The card (docs/relay-apps-layout.md): its state, rects (window coordinates), marks and the last frame probes.
+    /// The card's page, for the debug remote's `card-js` (and its scroll view's offset and insets).
+    public var debugCardWebView: WKWebView? {
+        return self.card?.appView.page.webView
+    }
+
     public func debugCardState() -> [String: Any] {
         var out: [String: Any] = ["up": self.card != nil, "lastMarks": RelayAppCardView.lastMarks, "probe": RelayAppCardView.lastProbe, "slowFactor": RelayAppCardView.slowFactor, "scrollEnabled": self.collectionView.isScrollEnabled]
         if let card = self.card {

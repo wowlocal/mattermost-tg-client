@@ -416,6 +416,8 @@ final class RelayWidgetCell: UICollectionViewCell, UIContextMenuInteractionDeleg
         self.contentView.addSubview(self.tile)
         self.contentView.addSubview(self.badgeLabel)
         self.addInteraction(UIContextMenuInteraction(delegate: self))
+        // A pointer (iPad trackpad, the app on a Mac) lifts the tile a little.
+        self.addGestureRecognizer(UIHoverGestureRecognizer(target: self, action: #selector(self.hovered(_:))))
     }
 
     required init?(coder: NSCoder) {
@@ -428,6 +430,14 @@ final class RelayWidgetCell: UICollectionViewCell, UIContextMenuInteractionDeleg
             UIView.animate(withDuration: self.isHighlighted ? 0.08 : 0.22) {
                 self.tile.transform = self.isHighlighted ? CGAffineTransform(scaleX: 0.96, y: 0.96) : .identity
             }
+        }
+    }
+
+    @objc private func hovered(_ recognizer: UIHoverGestureRecognizer) {
+        guard !self.isHighlighted else { return }
+        let inside = recognizer.state == .began || recognizer.state == .changed
+        UIView.animate(withDuration: 0.15) {
+            self.tile.transform = inside ? CGAffineTransform(scaleX: 1.02, y: 1.02) : .identity
         }
     }
 

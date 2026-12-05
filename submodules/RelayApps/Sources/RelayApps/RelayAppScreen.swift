@@ -154,6 +154,11 @@ public final class RelayAppScreen: ViewController, AgentPageHost, RelayAppViewHo
         guard self.isNodeLoaded, let layout = self.validLayout, let container = self.displayNode.supernode, let navigationController = self.navigationController as? NavigationController else {
             return false
         }
+        if navigationController.fillingMaster, self.coversFullWidthMaster {
+            // iPad, the Apps tab filling the window: this screen covers the master, which stays live under it (the
+            // controller below on the stack may be a hidden chat, never to be put here).
+            return self.view.window != nil
+        }
         let controllers = navigationController.viewControllers
         guard controllers.count >= 2, controllers[controllers.count - 1] === self, let below = controllers[controllers.count - 2] as? ViewController else {
             return false

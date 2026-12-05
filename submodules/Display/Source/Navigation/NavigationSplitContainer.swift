@@ -28,6 +28,8 @@ final class NavigationSplitContainer: ASDisplayNode {
     
     private(set) var masterControllers: [ViewController] = []
     private(set) var detailControllers: [ViewController] = []
+    /// The master takes the whole width (`ViewController.prefersFullWidthMaster`).
+    private(set) var fillMaster = false
     
     var canHaveKeyboardFocus: Bool = false {
         didSet {
@@ -91,7 +93,7 @@ final class NavigationSplitContainer: ASDisplayNode {
     }
 
     func scrollToTopProxyFrames(layout: ContainerViewLayout) -> (master: CGRect, detail: CGRect) {
-        let masterWidth = splitMasterWidth(containerSize: layout.size, division: layout.division)
+        let masterWidth = self.fillMaster ? layout.size.width : splitMasterWidth(containerSize: layout.size, division: layout.division)
         let detailWidth = layout.size.width - masterWidth
         let scrollToTopHeight = max(layout.statusBarHeight ?? layout.safeInsets.top, 1.0)
         
@@ -101,7 +103,16 @@ final class NavigationSplitContainer: ASDisplayNode {
         )
     }
 
-    func update(layout: ContainerViewLayout, masterControllers: [ViewController], detailControllers: [ViewController], detailsPlaceholderNode: NavigationDetailsPlaceholderNode?, transition: ContainedViewLayoutTransition) {
+    func update(layout: ContainerViewLayout, masterControllers: [ViewController], detailControllers: [ViewController], fillMaster: Bool = false, detailsPlaceholderNode: NavigationDetailsPlaceholderNode?, transition: ContainedViewLayoutTransition) {
+        self.fillMaster = fillMaster
+        if fillMaster {
+            self.updateFilling(layout: layout, masterControllers: masterControllers, detailControllers: detailControllers, detailsPlaceholderNode: detailsPlaceholderNode, transition: transition)
+            return
+        }
+        self.detailContainer.isHidden = false
+        self.detailContainer.canHaveKeyboardFocus = self.canHaveKeyboardFocus
+        self.separator.isHidden = false
+        detailsPlaceholderNode?.isHidden = false
         let masterWidth = splitMasterWidth(containerSize: layout.size, division: layout.division)
         let detailWidth = layout.size.width - masterWidth
         
@@ -150,5 +161,29 @@ final class NavigationSplitContainer: ASDisplayNode {
                 controller.updateNavigationCustomData(data, progress: 1.0, transition: transition)
             }
         }
+    }
+
+    /// The master fills the width (Relay's Apps tab on iPad): the detail container shows only the covers on top of
+    /// the detail stack (an app opened full screen, its browser), full width over the master; without one it is
+    /// hidden and holds nothing (the chat stays on the navigation stack and comes back with the split).
+    private func updateFilling(layout: ContainerViewLayout, masterControllers: [ViewController], detailControllers: [ViewController], detailsPlaceholderNode: NavigationDetailsPlaceholderNode?, transition: ContainedViewLayoutTransition) {
+        let size = layout.size
+        var covers: [ViewController] = []
+        for controller in detailControllers.reversed() {
+            if !controller.coversFullWidthMaster {
+                break
+            }
+            covers.insert(controller, at: 0)
+        }
+        transition.updateFrame(node: self.masterContainer, frame: CGRect(origin: CGPoint(), size: size))
+        self.separator.isHidden = true
+        detailsPlaceholderNode?.isHidden = true
+        self.masterContainer.update(layout: layout, canBeClosed: false, controllers: masterControllers, transition: transition)
+        self.detailContainer.isHidden = covers.isEmpty
+        self.detailContainer.canHaveKeyboardFocus = !covers.isEmpty && self.canHaveKeyboardFocus
+        transition.updateFrame(node: self.detailContainer, frame: CGRect(origin: CGPoint(), size: size))
+        self.detailContainer.update(layout: layout, canBeClosed: true, controllers: covers, transition: transition)
+        self.masterControllers = masterControllers
+        self.detailControllers = detailControllers
     }
 }

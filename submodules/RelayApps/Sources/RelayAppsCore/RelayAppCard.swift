@@ -14,10 +14,20 @@ public enum RelayAppCardGeometry {
     /// `bounds`: the card container's; `top`/`bottom`: what the bars (and the keyboard) cover there; `sideInset`: the
     /// grid's; `cardHeight`: the manifest's.
     public static func restRect(bounds: CGRect, top: CGFloat, bottom: CGFloat, sideInset: CGFloat, cardHeight: Double?) -> CGRect {
-        let width = max(100.0, min(self.maxWidth, bounds.width - sideInset * 2.0))
         let minY = top + self.margin
         let maxY = bounds.height - bottom - self.margin
         let space = max(120.0, maxY - minY)
+        if bounds.width >= 700.0 {
+            // A wide window (iPad, the app on a Mac; docs/relay-apps-layout.md, "iPad"): centred, at most 640 pt
+            // wide (560 below 1060) and 800 tall; centred vertically when there is room, else pinned as on a phone.
+            // A narrow Stage Manager window gets the phone card.
+            let width = min(bounds.width >= 1060.0 ? 640.0 : 560.0, bounds.width - sideInset * 2.0)
+            let wanted = cardHeight.map { CGFloat($0) } ?? (space * self.defaultShare).rounded()
+            let height = min(space, 800.0, max(min(200.0, space), wanted))
+            let y = space >= 700.0 ? minY + floor((space - height) / 2.0) : maxY - height
+            return CGRect(x: floor((bounds.width - width) / 2.0), y: y, width: width, height: height)
+        }
+        let width = max(100.0, min(self.maxWidth, bounds.width - sideInset * 2.0))
         let wanted = cardHeight.map { CGFloat($0) } ?? (space * self.defaultShare).rounded()
         let height = min(space, max(min(200.0, space), wanted))
         return CGRect(x: floor((bounds.width - width) / 2.0), y: max(min(minY, maxY - height), maxY - height), width: width, height: height)
@@ -312,10 +322,42 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         animator.startAnimation()
     }
 
+    /// A wide window: the card rests away from its tile, so the tile shows again (dimmed) under it rather than leave
+    /// a hole in the grid; it hides again while the card flies back into it.
+    private var restsAwayFromTile: Bool {
+        return self.bounds.width >= 700.0 && RelayAppCardView.isTabletLike
+    }
+
+    /// An iPad, or the app on a Mac (a Plus/Max iPhone in landscape is regular too, but stays a phone here).
+    static var isTabletLike: Bool {
+        return UIDevice.current.userInterfaceIdiom == .pad || ProcessInfo.processInfo.isiOSAppOnMac
+    }
+
+    /// The page starts at its top in the card (a page laid out first at another size can come up scrolled, seen on
+    /// the iPad's centred card); once more a moment later, for a page that settles after its first draw. Never while
+    /// the person scrolls.
+    private func scrollPageToTop(again: Bool = true) {
+        let scroll = self.appView.cardScrollView
+        let top = -scroll.adjustedContentInset.top
+        if !scroll.isTracking, !scroll.isDragging, !scroll.isDecelerating, scroll.contentOffset.y > top + 0.5 {
+            scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: top), animated: false)
+        }
+        if again {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                guard let self, self.state == .open else { return }
+                self.scrollPageToTop(again: false)
+            }
+        }
+    }
+
     private func finishOpen() {
         self.animator = nil
         self.state = .open
         self.mark("open_done")
+        self.scrollPageToTop()
+        if self.restsAwayFromTile {
+            self.owner?.cardSetTileHidden(self.item, false)
+        }
         // A rotation or the keyboard during the open: the card moves to where it rests now.
         if let layout = self.hostLayout {
             let rest = self.computeRestRect(layout)
@@ -339,9 +381,27 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         #if DEBUG
         self.endProbe("open")
         #endif
+        // Esc (a hardware keyboard: iPad, Mac) needs the card in the responder chain; not on a phone, and never
+        // taking the focus from a field of the page.
+        if self.window != nil, RelayAppCardView.isTabletLike, !self.appView.isFirstResponderInside {
+            self.becomeFirstResponder()
+        }
         // The widget pages behind the dim rest (their snapshots show) while the card is up.
         self.appView.manager.widgets.tabWillLeaveWindow()
         UIAccessibility.post(notification: .screenChanged, argument: self.appView)
+    }
+
+    // Esc on a hardware keyboard (iPad, the app on a Mac) collapses the card.
+    override var canBecomeFirstResponder: Bool {
+        return self.state == .open || self.state == .opening
+    }
+
+    override var keyCommands: [UIKeyCommand]? {
+        return [UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(self.escapePressed))]
+    }
+
+    @objc private func escapePressed() {
+        self.collapse()
     }
 
     override func accessibilityPerformEscape() -> Bool {
@@ -359,6 +419,7 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
 
     private func revealApp() {
         self.revealOnLoad = false
+        self.scrollPageToTop()
         let picture = self.picture
         UIView.animate(withDuration: 0.2, animations: {
             self.appView.alpha = 1.0
@@ -459,6 +520,9 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         self.state = .closing
         self.revealOnLoad = false
         self.mark("close_start")
+        if self.restsAwayFromTile {
+            self.owner?.cardSetTileHidden(self.item, true)
+        }
         self.endEditing(true)
         let target = self.owner?.cardTileTarget(self.item).map { target -> RelayAppMorph.Source in
             var local = target
@@ -510,6 +574,9 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
             } else {
                 // The swipe went back: the card stays.
                 self.state = .open
+                if self.restsAwayFromTile {
+                    self.owner?.cardSetTileHidden(self.item, false)
+                }
                 self.picture?.removeFromSuperview()
                 self.picture = nil
                 self.appView.alpha = 1.0

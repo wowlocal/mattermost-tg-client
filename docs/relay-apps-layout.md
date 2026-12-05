@@ -137,6 +137,139 @@ next to `changed_by_person`. A device keeps at most 8 reports, newest first.
   - `open_modes` patches each app's record.
 - **Guidance:** in the tool description, `skills/relay/SKILL.md` and `references/apps.md` ("Arranging the Apps tab").
 
+## 2b. A screen per device (plugin 0.12.1, Hermes 0.19.1)
+
+The owner: "we need to store a screen config for each device, and regenerate for the iPad screen". A phone and an
+iPad of the same person each get their own arrangement.
+
+### Targets
+
+- **A revision has a target:** `"all"` (the default; stored as the bot's plain key, as before), `"phone"`, `"tablet"`
+  or `"device:<id>"` (one device, by the id it reports).
+- **Stored per (bot, target):** `layouts["<bot>"]` for all, `layouts["<bot>|phone"]`, `layouts["<bot>|tablet"]`,
+  `layouts["<bot>|device:<id>"]`.
+- **Revision numbers:** one counter per bot across its targets (the next rev is the bot's highest + 1), so a device's
+  `applied_revs[bot]` still tells what it applied.
+- **The newest wins:** setting a target removes that bot's narrower revisions it covers.
+  - `all` removes the bot's `phone`, `tablet` and `device:*` revisions.
+  - `phone` or `tablet` removes the `device:*` revisions of devices that reported that form.
+- **On a device:** for each bot, the effective revision is the most specific one that applies to it (`device:<own id>`,
+  then its form, then `all`). The device applies it once, if its rev is above `applied_revs[bot]`.
+- **What else stays the same:** the person's own changes after that stay on that device only, and the rules for
+  deferral, coverage and kept icons are unchanged.
+
+### What a revision carries now
+
+`{rev, bot, set_at, target, tiles, hidden, apps, open_modes?, widgets_first?, generated?, tiles_kept?}`
+
+- **`open_modes`** `{app: "expand"|"fullscreen"}`: the open mode on the devices this revision applies to.
+  - Precedence: the person's long-press choice > the effective revision's `open_modes` > the app record's
+    `open_mode` (PATCH) > the manifest > by tile.
+  - When an applied revision changes an app's mode, the person's choice for that app is dropped (as with the record
+    rule).
+- **`widgets_first`** (true/false; absent means unchanged): the dashboard order. On that device, widgets come first
+  and then the icons, each group in the revision's order.
+- **`generated`:** the plugin made it (see below), not the bot.
+- **`tiles_kept`:** an open-modes-only revision. It never drops a narrower revision.
+  - At its own target it carries the tiles of the revision it replaces, with `base_rev` set to that revision's rev. A
+    device whose `applied_revs[bot]` is at least `base_rev` applies only `open_modes` and `widgets_first` and keeps its
+    arrangement. A device below it applies the tiles too.
+  - Each narrower revision it covers (the devices of that form, or every other target for `all`) becomes a new kept
+    revision of its own. That revision's modes are overlaid with the new ones and it gets the new `widgets_first`, so
+    the change reaches devices that have their own revision.
+- **Which builds get them:** `GET /v1/apps` and the person's `GET /v1/layout` send the targeted and kept revisions only
+  with `?layout_targets=1` (iOS and Android from this version). An older build gets only everyone's full revisions,
+  because it applies every newer revision of a bot in turn.
+- **Cleanup:** a device that drops out of the newest 8 reports takes its `device:<id>` revisions with it.
+
+### Devices report their screen
+
+`PUT /v1/layout/device` adds:
+- `form`: `"phone"` or `"tablet"`. An iPad and the iOS app on a Mac count as tablet; on Android, smallest width ≥ 600 dp.
+- `size_class`: `"compact"` or `"regular"`, the Apps tab's width class now.
+- `screen`: `{w, h}` in points/dp, portrait.
+- `model`: a short device model, for the bot to name it.
+
+The bot's GET lists each device with these, plus `effective_rev` (the revision that applies to it).
+
+### A generated screen for a new tablet
+
+- **When a tablet first reports** (a device id the record hasn't seen), the plugin makes a `device:<id>` revision for
+  each bot with apps for the person, unless that bot already has a `tablet` or `device:<id>` revision. Each one has
+  `generated: true` and `widgets_first: true`.
+- **Its order comes from the phone:** the newest phone report's order of that bot's tiles. Without one, the bot's
+  effective phone revision is used, and failing that the placeable order. Tiles the phone hid stay hidden. Tiles the
+  phone has never seen go after the others.
+- **Its sizes are chosen for the width:**
+  - the first widget takes its biggest size;
+  - widgets 2–4 go one size up (S→M, M→L) where the widget allows it;
+  - the rest keep the phone's size.
+  - On a tablet narrower than 900 pt, only the first widget goes one size up.
+- **The bot can regenerate:** `POST /v1/layout/generate {user_id, channel_id, target: "tablet"|"device:<id>"}` makes a
+  new generated revision for that target, by the same rule. This is how "redo the iPad screen" works.
+
+### Hermes
+
+- `relay_apps_layout(action="get")` lists devices: id, form, size class, screen, model, effective rev, and whether the
+  person changed it.
+- `action="set"` takes `target` ("all"|"phone"|"tablet"|device id), `widgets_first`, and `open_modes`.
+  - With target `all`, `open_modes` patches the app records as before, and also goes out as an open-modes-only
+    revision, so it overrides the bot's narrower revisions (newest wins).
+  - With any other target, they go in the revision. `null` clears an app's mode there and in the narrower revisions it
+    covers.
+  - `tiles` may be left out with a target and `open_modes`, which makes an open-modes-only revision.
+- `action="generate"` takes `target`.
+- **Guidance:** design per form factor (bigger widgets, more columns and widgets first on tablets). Use the card for
+  glanceable or interactive widgets and small apps, and full screen for readers, long documents, maps, games and
+  editors.
+
+### iPad presentation
+
+- **The Apps tab fills the window** (`prefersFullWidthMaster`), and Chats bring the split back.
+- **The grid:** on windows of 700 pt or more it is the dashboard grid, made of blocks of 4 columns up to 600 pt each,
+  so widgets grow to fill the width.
+- **The order:** the revision's order, unless `widgets_first`.
+- **The card:** a tap on a widget opens the centred card (B), at most 640 × 800.
+- **Narrow windows** (compact, under 690 pt) get the phone layout, with the same order rule (`widgets_first` applies at
+  every width).
+
+### iPad implementation
+
+- **Fill mode (Display):**
+  - `ViewController.prefersFullWidthMaster` is forwarded by `TabBarControllerImpl` from its current tab;
+    `RelayAppsTabController` returns true.
+  - `makeNavigationLayout` gives `.split(master, detail, fillMaster:)`. A Duo hinge split keeps its two panes.
+  - `NavigationSplitContainer.updateFilling` lays the master over the whole window, hides the separator and the
+    placeholder, and shows only the detail stack's top run of `coversFullWidthMaster` controllers. Those are the app
+    screen and the browser opened from Apps, which go full window over the master.
+  - The chat that was open stays on the stack, out of the window, and comes back with the split.
+  - `RelayAppScreen`'s morph underlay is the live master while filling.
+- **Chats come back:**
+  - A tap on Chats ends the fill. The tab bar lays out the navigation first, so the new tab's first layout already has
+    its final width, then fades it in over 0.15 s.
+  - A non-cover controller pushed to the hidden detail while filling (Ask <bot>, a notification) calls
+    `fullWidthMasterInterrupted`, and the tab bar selects the first tab that doesn't fill (Chats), so the chat shows.
+  - On a phone nothing changes width, and tab switches lay out as before. This was a regression caught on the
+    simulator: the phone's Apps tab got no layout when only the navigation was asked.
+- **Grid and card:**
+  - `RelayAppsGridMetrics`: blocks of 4 columns, each up to 600 pt (8 / 12 / 16 columns), centred.
+  - Live resizes reload the cells 0.15 s after the width settles.
+  - `RelayAppCardGeometry.restRect` keeps the card at most 640 (560 under 1060 pt) × 800, centred vertically when there
+    is room.
+  - On a wide window the tapped tile stays visible, dimmed, under the card, and hides again only while the card flies
+    back into it.
+  - The card's page is put at its top when it opens, and again 0.35 s later, unless the person is scrolling. The water
+    tracker came up scrolled 60–150 pt in the iPad card.
+  - A soft blur under the floating tab bar fades the tiles instead of running them into it.
+- **Pointer and keyboard (iPad, Mac):** a hover lifts a widget 2%. Esc collapses the card (a key command while it is
+  open).
+- **Debug remote** (`apps do=`):
+  - `window-frame w= h= [rotated=1]` lays the app out at a Split View or Stage Manager size, or landscape, through the
+    window's transition path. The headless simulator can't rotate, and iPadOS keeps a resizable app's orientation the
+    person's.
+  - `chats-tab`, `ask app=` and `nav-state` cover the Chats checks.
+  - `card-js code=` runs code in the card's page.
+
 ## 3. No labels under widgets
 
 - **Widget tiles.** The name under them is gone and the glass fills the whole slot:

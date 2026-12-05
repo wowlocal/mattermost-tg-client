@@ -2,7 +2,7 @@
   "id": "org.relaychat.browser",
   "name": "Relay Agent Browser",
   "description": "Lets a bot (a Hermes agent) drive the in-app browser of the Relay client of a person it shares a channel with, after that person allows it on the device, keeps the small web apps bots make for a person and their widgets (the Apps tab), lets those apps call their bot (relay.agent: its tools, a model completion, events that wake it), and posts Telegram-format widgets for bots, whose state they change live and whose requests reach them.",
-  "version": "0.12.0",
+  "version": "0.12.1",
   "min_server_version": "11.7.0",
   "server": {"executables": {"linux-amd64": "server/dist/plugin-linux-amd64", "linux-arm64": "server/dist/plugin-linux-arm64"}},
   "settings_schema": {
