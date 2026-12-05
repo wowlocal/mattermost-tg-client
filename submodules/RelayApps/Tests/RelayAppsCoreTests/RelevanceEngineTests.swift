@@ -339,6 +339,60 @@ final class RelevanceEngineTests: XCTestCase {
         XCTAssertEqual(result.tiles.map(\.key), ["browser", "app:a", "widget:a/w"])
         XCTAssertTrue(result.tiles[2].promoted)
     }
+
+    // MARK: A bot's look ahead (SPEC §8)
+
+    func testVerdictsAtAnotherInstantWithHypotheticalInputs() throws {
+        let engine = self.engine()
+        let target = RelevanceTarget.widget(app: "coffee", widget: "buy")
+        engine.setApp(RelevanceApp(id: "coffee", bot: "barista", widgets: [.init(id: "buy", name: "Buy beans")], lock: self.lock(["buy": try self.spec("coffee-restock")]), lockVersion: "v1"))
+        let real = engine.verdict(target, surface: .apps)
+        XCTAssertEqual(real.rule, "otherwise")
+        // As if the task had started a minute ago: "Ordering…", and nothing of it is kept.
+        let at = Date(timeIntervalSince1970: (self.clock + 60_000) / 1000)
+        let overlay = RelevanceEngine.Overlay(events: ["coffee": [RelexEvent(id: "with-0", t: self.clock, type: "buy-beans.started", props: .map(["title": .string("Beans")]))]])
+        let ahead = engine.verdictsAt(at, surface: .apps, overlay: overlay)
+        XCTAssertEqual(ahead[target]?.rule, "ordering")
+        XCTAssertEqual(engine.verdict(target, surface: .apps), real)
+        XCTAssertTrue(engine.store(app: "coffee").events(widget: "buy", timeZone: self.moscow).isEmpty)
+        // Without inputs, only the instant moves.
+        XCTAssertEqual(engine.verdictsAt(at, surface: .apps)[target]?.rule, "otherwise")
+    }
+
+    func testExplainAsSpecEightWritesIt() throws {
+        let engine = self.engine()
+        let target = RelevanceTarget.widget(app: "a", widget: "w")
+        engine.setApp(RelevanceApp(id: "a", bot: "b", widgets: [.init(id: "w", name: "Water")], lock: self.lock(["w": try self.spec("water-cooldown")])))
+        try engine.store(app: "a").append(type: "drank", at: self.clock - 60_000)
+        let now = engine.explain(target, surface: .apps)
+        XCTAssertEqual(now["at"] as? Int64, Int64(self.clock))
+        XCTAssertEqual((now["verdict"] as? [String: Any])?["rule"] as? String, "just_drank")
+        let rules = now["rules"] as? [[String: Any]] ?? []
+        // The trace stops at the rule that matched.
+        XCTAssertEqual(rules.last?["rule"] as? String, "just_drank")
+        XCTAssertEqual(rules.last?["matched"] as? Bool, true)
+        XCTAssertNotNil((now["person"] as? [String: Any])?["pinned"])
+        let inputs = now["inputs"] as? [String: Any] ?? [:]
+        XCTAssertEqual(inputs["events"] as? Int, 1)
+        XCTAssertEqual(inputs["tz"] as? String, "Europe/Moscow")
+        XCTAssertEqual((inputs["last_events"] as? [[String: Any]])?.first?["type"] as? String, "drank")
+        // Two hours later the cooldown is over.
+        let later = engine.explain(target, surface: .apps, at: Date(timeIntervalSince1970: (self.clock + 2 * 3_600_000) / 1000))
+        XCTAssertEqual((later["verdict"] as? [String: Any])?["rule"] as? String, "thirsty")
+        XCTAssertTrue(JSONSerialization.isValidJSONObject(later))
+    }
+
+    func testFaceVerdict() throws {
+        let engine = self.engine()
+        let target = RelevanceTarget.widget(app: "coffee", widget: "buy")
+        engine.setApp(RelevanceApp(id: "coffee", bot: "barista", widgets: [.init(id: "buy", name: "Buy beans")], lock: self.lock(["buy": try self.spec("coffee-restock")]), lockVersion: "v1"))
+        let face = engine.faceVerdict(target, face: "ordering")
+        XCTAssertEqual(face?.rule, "ordering")
+        XCTAssertEqual(face?.show, true)
+        XCTAssertEqual(face?.priority, 80)
+        XCTAssertNotNil(engine.faceVerdict(target, face: "otherwise"))
+        XCTAssertNil(engine.faceVerdict(target, face: "no-such-face"))
+    }
 }
 
 /// The Hub's `RelayWidgetRelevance` seam answers from the engine.

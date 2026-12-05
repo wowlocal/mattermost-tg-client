@@ -223,6 +223,26 @@ public final class RelevanceEngine {
     public var onChange: ((Set<RelevanceTarget>) -> Void)?
 
     public private(set) var scheduledAt: Date?
+
+    /// Hypothetical inputs for `relevance_snapshot` / `relevance_explain` (design §6.5): evaluated as if they were in
+    /// the apps' logs, data and state and the Hub widgets' data; nothing is written, nothing cached.
+    public struct Overlay {
+        public var events: [String: [RelexEvent]]
+        public var data: [String: [String: RelexValue]]
+        public var state: [String: [String: RelexValue]]
+        /// A Hub widget's data, by its id.
+        public var hubData: [String: RelexValue]
+
+        public init(events: [String: [RelexEvent]] = [:], data: [String: [String: RelexValue]] = [:], state: [String: [String: RelexValue]] = [:], hubData: [String: RelexValue] = [:]) {
+            self.events = events
+            self.data = data
+            self.state = state
+            self.hubData = hubData
+        }
+    }
+
+    /// Set only while `verdictsAt` / `explain` run (synchronously, on the main thread).
+    private var overlay: Overlay?
     /// When the timer last fired (ms): the next fire is at least a minute after it (§4.4), whatever refreshed since.
     private var lastFireMs: Double?
     /// Verdicts never say "until" further than this ahead (a far horizon, a tiny consumption rate).
@@ -480,6 +500,66 @@ public final class RelevanceEngine {
         // Only keys the plugin accepts: one it refuses would refuse the whole report (SPEC §7).
         let ok = RelevanceTarget.isSyncable
         return RelevanceDeviceReport(device: device, engine: .init(ir: Relex.irVersion, version: RelevanceEngine.version), verdicts: verdicts.filter { ok($0.key) }, pins: self.person.state.pins.filter(ok), shownNow: self.person.state.shownNow.filter { $0.value > now && ok($0.key) }, flapping: flapping.sorted().filter(ok), counters: counters.filter { ok($0.key) })
+    }
+
+    /// Every verdict of a surface as at `date`, with `overlay`'s hypothetical inputs: fresh, uncached, nothing kept
+    /// (`relevance_snapshot`, `relevance_explain at=`). The person's choices apply as at that instant.
+    public func verdictsAt(_ date: Date, surface: RelevanceSurface, overlay: Overlay? = nil) -> [RelevanceTarget: RelevanceVerdict] {
+        return self.batchesAt(date, surface: surface, overlay: overlay).verdicts
+    }
+
+    /// Each bot's active Hub scene as at `date`.
+    public func activeScenesAt(_ date: Date, overlay: Overlay? = nil) -> [String: RelevanceActiveScene] {
+        return self.batchesAt(date, surface: .hub, overlay: overlay).scenes
+    }
+
+    private func batchesAt(_ date: Date, surface: RelevanceSurface, overlay: Overlay?) -> (verdicts: [RelevanceTarget: RelevanceVerdict], scenes: [String: RelevanceActiveScene]) {
+        let saved = self.overlay
+        self.overlay = overlay ?? saved
+        defer { self.overlay = saved }
+        let now = (date.timeIntervalSince1970 * 1000).rounded(.down)
+        let offsetMin = Double(self.timeZone().secondsFromGMT(for: date)) / 60
+        let horizon = now + RelevanceEngine.maxHorizonMs
+        var verdicts: [RelevanceTarget: RelevanceVerdict] = [:]
+        var scenes: [String: RelevanceActiveScene] = [:]
+        for bot in self.bots {
+            let batch = self.evaluate(bot: bot, surface: surface, now: now, offsetMin: offsetMin)
+            for (target, var v) in batch.verdicts {
+                if let u = v.until, u > horizon {
+                    v.until = horizon
+                }
+                verdicts[target] = v
+            }
+            if let scene = batch.scene, !scene.id.isEmpty {
+                scenes[bot] = scene
+            }
+        }
+        return (verdicts, scenes)
+    }
+
+    /// A widget drawn in one of its faces (`widget_snapshot face=`, design §6.5): the rule whose face (or id) is
+    /// `face`, as if it matched now (its priority, size and reason evaluated with the current inputs). nil: no such
+    /// face; "otherwise" names the otherwise outcome.
+    public func faceVerdict(_ target: RelevanceTarget, face: String) -> RelevanceVerdict? {
+        guard case let .widget(appId, widget) = target, let app = self.apps[appId], case let .success(lock)? = app.lock, case let .success(spec)? = lock.widgets[widget] else {
+            return nil
+        }
+        let program = spec.program
+        var rule: RelexRule?
+        if face == "otherwise" || (program.otherwise.face ?? program.otherwise.id) == face {
+            rule = program.otherwise
+        } else {
+            rule = program.rules.first { ($0.face ?? $0.id) == face } ?? program.rules.first { $0.id == face }
+        }
+        guard var chosen = rule else { return nil }
+        chosen.when = .literal(.bool(true))
+        let now = self.nowMs
+        let entry = Entry(target: target, spec: .success(spec), app: app, hub: nil, dependencies: [])
+        let inputs = self.inputs(entry, surface: .apps, now: now, offsetMin: Double(self.timeZone().secondsFromGMT(for: self.now)) / 60, visible: [:])
+        let outcome = RelexEvaluator.evaluate(RelexProgram(lets: program.lets, track: program.track, rules: [chosen], otherwise: program.otherwise), inputs)
+        var verdict = RelevanceVerdict(outcome: outcome)
+        verdict.show = true
+        return verdict
     }
 
     func knowsHubWidget(_ id: String) -> Bool {
@@ -832,9 +912,33 @@ public final class RelevanceEngine {
             state = store.state.value
             data = app.data
             updated = app.dataUpdated
+            if let overlay = self.overlay {
+                events += overlay.events[app.id] ?? []
+                if let extra = overlay.data[app.id], !extra.isEmpty, case var .map(map) = data {
+                    for (key, value) in extra {
+                        map[key] = value
+                        updated[key] = now
+                    }
+                    data = .map(map)
+                }
+                if let extra = overlay.state[app.id], !extra.isEmpty, case var .map(map) = state {
+                    for (key, value) in extra {
+                        map[key] = value.isNull ? nil : value
+                    }
+                    state = .map(map)
+                }
+            }
         } else if let hub = entry.hub {
             data = hub.data
             updated = hub.dataUpdated
+            if let value = self.overlay?.hubData[hub.id] {
+                data = value
+                if case let .map(map) = value {
+                    for key in map.keys {
+                        updated[key] = now
+                    }
+                }
+            }
         }
         var selfInfo: [String: RelexValue] = ["pinned": .bool(personState.isPinned(key))]
         if let widgetId, let app = entry.app, let shown = self.stores[app.id]?.engagement.local[widgetId]?.last(where: { $0.kind == "shown" }) {
@@ -845,9 +949,15 @@ public final class RelevanceEngine {
 
     /// `explain` (design §6.2; the debug remote): each rule's `when` on this device now, its value and horizon (or its
     /// error), the `let`s, the matched rule and the verdict. Other widgets' `visible()` read the current verdicts.
-    public func explain(_ target: RelevanceTarget, surface: RelevanceSurface) -> [String: Any] {
-        let now = self.nowMs
-        let offsetMin = Double(self.timeZone().secondsFromGMT(for: self.now)) / 60
+    public func explain(_ target: RelevanceTarget, surface: RelevanceSurface, at: Date? = nil, overlay: Overlay? = nil) -> [String: Any] {
+        let date = at ?? self.now
+        let now = (date.timeIntervalSince1970 * 1000).rounded(.down)
+        let offsetMin = Double(self.timeZone().secondsFromGMT(for: date)) / 60
+        let saved = self.overlay
+        self.overlay = overlay
+        defer { self.overlay = saved }
+        let hypothetical = at != nil || overlay != nil
+        let all = hypothetical ? self.verdictsAt(date, surface: surface, overlay: overlay) : self.allVerdicts(surface: surface)
         var entry = Entry(target: target, spec: nil, app: nil, hub: nil, dependencies: [])
         switch target {
         case let .widget(app, widget):
@@ -870,9 +980,27 @@ public final class RelevanceEngine {
             entry.hub = self.hubWidgets[id]
             entry.spec = entry.hub?.spec
         }
-        var out: [String: Any] = ["target": target.key, "surface": surface.rawValue, "now": Relex.int64(now)]
-        let verdict = self.verdict(target, surface: surface)
-        out["verdict"] = ["show": verdict.show, "by": verdict.by.rawValue, "rule": verdict.rule ?? NSNull(), "priority": verdict.priority, "size": verdict.size ?? NSNull(), "reason": verdict.reason ?? NSNull(), "until": verdict.until.map { Relex.int64($0) as Any } ?? NSNull(), "error": verdict.error ?? NSNull()] as [String: Any]
+        // SPEC.md §8 (`relevance_explain`); the device, its name, the state etag and the composition are the caller's.
+        var out: [String: Any] = ["target": target.key, "surface": surface.rawValue, "at": Relex.int64(now)]
+        let verdict = hypothetical ? (all[target] ?? self.person.state.apply(.noSpec, key: target.key, now: now)) : self.verdict(target, surface: surface)
+        out["verdict"] = RelevanceEngine.verdictObject(verdict)
+        let choice = self.person.state.choice(target.key)
+        out["person"] = ["pinned": choice.pinned, "hidden": choice.hidden, "less": choice.less, "snoozed_until": choice.snoozedUntil.flatMap { $0 > now ? Relex.int64($0) as Any : nil } ?? NSNull(), "shown_now_until": choice.shownNowUntil.flatMap { $0 > now ? Relex.int64($0) as Any : nil } ?? NSNull()] as [String: Any]
+        var visible: [String: Bool] = [:]
+        for (other, v) in all {
+            if let name = other.widgetKey {
+                visible[name] = v.show
+            }
+        }
+        let inputs = self.inputs(entry, surface: surface, now: now, offsetMin: offsetMin, visible: visible)
+        var inputsOut: [String: Any] = ["events": inputs.events.filter { $0.t <= now }.count, "last_events": inputs.events.filter { $0.t <= now }.suffix(10).map { ["t": Relex.int64($0.t), "type": $0.type] as [String: Any] }, "data_keys": Array((inputs.data.jsonObject as? [String: Any] ?? [:]).keys).sorted(), "state": inputs.state.jsonObject, "tz": self.timeZone().identifier]
+        if let app = entry.app {
+            inputsOut["events_seq"] = self.stores[app.id]?.log.serverSeq ?? 0
+            inputsOut["data_etag"] = app.dataEtag
+        } else if let hub = entry.hub {
+            inputsOut["data_etag"] = hub.dataEtag
+        }
+        out["inputs"] = inputsOut
         guard let specResult = entry.spec else {
             out["spec"] = "none"
             return out
@@ -883,34 +1011,43 @@ public final class RelevanceEngine {
             }
             return out
         }
-        var visible: [String: Bool] = [:]
-        for (other, v) in self.allVerdicts(surface: surface) {
-            if let name = other.widgetKey {
-                visible[name] = v.show
-            }
-        }
-        let inputs = self.inputs(entry, surface: surface, now: now, offsetMin: offsetMin, visible: visible)
         func describe(_ node: RelexNode) -> [String: Any] {
             switch RelexEvaluator.valueOrError(of: node, lets: spec.program.lets, track: spec.program.track, inputs: inputs) {
             case let .success(result):
                 return ["value": result.value.jsonObject, "until": result.until.map { Relex.int64($0) as Any } ?? NSNull()]
             case let .failure(error):
-                return ["error": "\(error.kind.rawValue): \(error.message)"]
+                return ["error": error.message, "code": error.kind.rawValue]
             }
         }
         out["spec"] = spec.hash
         out["lets"] = spec.program.lets.mapValues { describe($0) }
+        // The trace (SPEC §4 step 1): every rule looked at, up to the one that matched.
         var rules: [[String: Any]] = []
         for rule in spec.program.rules {
-            var item: [String: Any] = ["id": rule.id, "do": rule.hide ? "hide" : "show"]
+            var item: [String: Any] = ["rule": rule.id, "do": rule.hide ? "hide" : "show"]
+            var matched = false
             if let when = rule.when {
-                item.merge(describe(when)) { _, new in new }
+                let result = describe(when)
+                item.merge(result) { _, new in new }
+                if result["error"] == nil {
+                    matched = (result["value"] as? Bool) == true
+                    item["matched"] = matched
+                }
+            } else {
+                item["matched"] = false
             }
             rules.append(item)
+            if matched {
+                break
+            }
         }
         out["rules"] = rules
-        out["inputs"] = ["events": inputs.events.count, "last_events": inputs.events.suffix(8).map { "\($0.type)@\(Relex.int64($0.t))" }, "data": Array((inputs.data.jsonObject as? [String: Any] ?? [:]).keys).sorted(), "state": inputs.state.jsonObject, "tzOffsetMin": inputs.tzOffsetMin] as [String: Any]
         return out
+    }
+
+    /// A verdict as SPEC §8 writes it.
+    public static func verdictObject(_ v: RelevanceVerdict) -> [String: Any] {
+        return ["show": v.show, "by": v.by.rawValue, "rule": v.rule ?? NSNull(), "face": v.face ?? NSNull(), "priority": v.priority, "size": v.size ?? NSNull(), "reason": v.reason ?? NSNull(), "until": v.until.map { Relex.int64($0) as Any } ?? NSNull(), "reason_until": v.reasonUntil.map { Relex.int64($0) as Any } ?? NSNull(), "error": v.error ?? NSNull()]
     }
 
     /// Groups (§2.3): among one bot's visible widgets sharing a group id, only `max` stay; pinned and Show Now ones

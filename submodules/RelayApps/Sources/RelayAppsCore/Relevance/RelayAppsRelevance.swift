@@ -1,6 +1,15 @@
 import Foundation
 import UIKit
 
+/// A problem with a bot's request, in words it can act on.
+public struct RelevanceSpecProblem: Error {
+    public let message: String
+
+    public init(_ message: String) {
+        self.message = message
+    }
+}
+
 /// The relevance engine of one account, wired to its apps (design §7.1 P3; SPEC.md §7):
 ///
 /// - Inputs: every app's widgets (the layout's manifests), its `relevance.lock.json` from the cached head, and its
@@ -380,7 +389,7 @@ public final class RelayAppsRelevance {
                 guard let widgetId else {
                     return ["ok": true, "value": NSNull()]
                 }
-                return ["ok": true, "value": self.pageVerdict(app: appId, widget: widgetId)]
+                return ["ok": true, "value": self.pageVerdict(app: appId, widget: widgetId, snapshot: snapshot)]
             case "snooze":
                 guard let widgetId else {
                     return ["ok": false, "error": "not_a_widget", "message": "relay.widget.snooze is for widgets"]
@@ -419,10 +428,114 @@ public final class RelayAppsRelevance {
         }
     }
 
-    /// What `relay.widget.relevance` shows a widget's page: `{show, rule, face, priority, reason, by}`.
-    func pageVerdict(app: String, widget: String) -> [String: Any] {
-        let v = self.engine.verdict(.widget(app: app, widget: widget), surface: .apps)
-        return ["show": v.show, "rule": v.rule ?? NSNull(), "face": v.face ?? NSNull(), "priority": v.priority, "reason": v.reason ?? NSNull(), "by": v.by.rawValue]
+    /// What `relay.widget.relevance` shows a widget's page: `{show, rule, face, priority, reason, by}`. `snapshot`: a
+    /// bot's offscreen render (design §6.5), which may draw another face (`snapshotFaces`).
+    func pageVerdict(app: String, widget: String, snapshot: Bool = false) -> [String: Any] {
+        if snapshot, let face = self.snapshotFaces["\(app)/\(widget)"] {
+            return face
+        }
+        return RelayAppsRelevance.faceJSON(self.engine.verdict(.widget(app: app, widget: widget), surface: .apps), by: nil)
+    }
+
+    public static func faceJSON(_ v: RelevanceVerdict, by: String?) -> [String: Any] {
+        return ["show": v.show, "rule": v.rule ?? NSNull(), "face": v.face ?? NSNull(), "priority": v.priority, "reason": v.reason ?? NSNull(), "by": by ?? v.by.rawValue]
+    }
+
+    /// The faces offscreen renders draw (`relevance_snapshot` as of another instant, `widget_snapshot face=`), by
+    /// `<app>/<widget>`; only snapshot pages read them, so nothing on the person's screen changes.
+    public var snapshotFaces: [String: [String: Any]] = [:]
+
+    // MARK: A bot's look ahead (design §6.5): `at` and `with`
+
+    /// `at`: ms since the epoch, ISO 8601, or relative to now (`+3d`, `-2h`).
+    public static func instant(_ text: String?, now: Date) -> Date? {
+        guard let text = text?.trimmingCharacters(in: .whitespaces), !text.isEmpty else { return nil }
+        if let ms = Double(text), ms.isFinite {
+            return Date(timeIntervalSince1970: ms / 1000)
+        }
+        if text.hasPrefix("+") || text.hasPrefix("-"), let ms = RelevanceSpec.duration(String(text.dropFirst())) {
+            return now.addingTimeInterval((text.hasPrefix("-") ? -ms : ms) / 1000)
+        }
+        let iso = ISO8601DateFormatter()
+        if let date = iso.date(from: text) {
+            return date
+        }
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return iso.date(from: text)
+    }
+
+    /// `with: {events: [{app, type, widget?, props?, at?}], data: [{app, key, value} | {hub: <slug>, value}],
+    /// state: [{app, key, value}]}` (JSON text) → hypothetical inputs, only for `bot`'s own apps and Hub widgets.
+    public func overlay(_ json: String?, bot: String, at: Date) -> Result<RelevanceEngine.Overlay?, RelevanceSpecProblem> {
+        guard let json, !json.isEmpty else { return .success(nil) }
+        guard let value = try? RelexValue(json: Data(json.utf8)), case .map = value else {
+            return .failure(RelevanceSpecProblem("with is a JSON object: {events?, data?, state?}"))
+        }
+        guard let manager = self.manager else { return .success(nil) }
+        func ownApp(_ id: String?) -> String? {
+            guard let id = id?.lowercased(), let app = manager.app(id), app.botUserId == bot else { return nil }
+            return id
+        }
+        var overlay = RelevanceEngine.Overlay()
+        let atMs = (at.timeIntervalSince1970 * 1000).rounded(.down)
+        if case let .list(items) = value["events"] {
+            for (i, item) in items.enumerated() {
+                guard let app = ownApp(item["app"].string), let type = item["type"].string, !type.isEmpty else {
+                    return .failure(RelevanceSpecProblem("with.events[\(i)]: {app (one of yours), type, widget?, props?, at?}"))
+                }
+                let t = RelayAppsRelevance.instant(item["at"].string ?? item["at"].number.map { Relex.numberText($0) }, now: at).map { ($0.timeIntervalSince1970 * 1000).rounded(.down) } ?? atMs
+                overlay.events[app, default: []].append(RelexEvent(id: "with-\(i)", t: t, type: type, widget: item["widget"].string, props: item["props"]))
+            }
+        }
+        if case let .list(items) = value["data"] {
+            for (i, item) in items.enumerated() {
+                if let slug = item["hub"].string {
+                    guard let widget = RelayHubStore.store(for: manager).widgets.first(where: { $0.bot == bot && $0.slug == slug }) else {
+                        return .failure(RelevanceSpecProblem("with.data[\(i)]: you have no Hub widget \(slug)"))
+                    }
+                    overlay.hubData[widget.id] = item["value"]
+                    continue
+                }
+                guard let app = ownApp(item["app"].string), let key = item["key"].string else {
+                    return .failure(RelevanceSpecProblem("with.data[\(i)]: {app (one of yours), key, value} or {hub: <slug>, value}"))
+                }
+                overlay.data[app, default: [:]][key] = item["value"]
+            }
+        }
+        if case let .list(items) = value["state"] {
+            for (i, item) in items.enumerated() {
+                guard let app = ownApp(item["app"].string), let key = item["key"].string else {
+                    return .failure(RelevanceSpecProblem("with.state[\(i)]: {app (one of yours), key, value}"))
+                }
+                overlay.state[app, default: [:]][key] = item["value"]
+            }
+        }
+        return .success(overlay)
+    }
+
+    /// The app's state etag as the last pull saw it (`relevance_explain`'s inputs).
+    public func stateEtag(_ app: String) -> String? {
+        return self.stateEtags[app]
+    }
+
+    /// The tab's items as the grid shows them (the layout's, of apps and widgets that exist; `widgets_first`).
+    public func appsItems() -> [RelayAppsGridItem] {
+        guard let manager = self.manager else { return [] }
+        let layout = manager.layout
+        let items = layout.items.filter { item in
+            switch item {
+            case .browser:
+                return true
+            case let .app(id):
+                return manager.app(id) != nil
+            case let .widget(app, widget, _):
+                return manager.app(app) != nil && layout.widget(app, widget) != nil
+            }
+        }
+        if layout.widgetsFirst == true {
+            return items.filter { $0.widgetKey != nil } + items.filter { $0.widgetKey == nil }
+        }
+        return items
     }
 
     private func personActed(app: String, widget: String) {

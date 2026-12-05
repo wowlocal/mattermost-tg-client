@@ -232,7 +232,7 @@ final class RelayAppPage: NSObject {
         guard self.loads > 0, let spec = self.widgetSpec?.spec, let manager = self.manager, let relevance = RelayAppsRelevance.existing(account: manager.account) else {
             return
         }
-        let verdict = relevance.pageVerdict(app: self.appId, widget: spec.id)
+        let verdict = relevance.pageVerdict(app: self.appId, widget: spec.id, snapshot: self.snapshotMode)
         guard let data = try? JSONSerialization.data(withJSONObject: verdict), let json = String(data: data, encoding: .utf8) else {
             return
         }
