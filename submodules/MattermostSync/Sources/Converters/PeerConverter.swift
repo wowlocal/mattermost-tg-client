@@ -8,7 +8,9 @@ import MattermostSyncCore
 enum PeerConverter {
     /// `names`: the peer's first and last name (4H: the user's display setting, `DisplayNames.swift`); without
     /// them the full name, else the username.
-    static func user(_ user: User, peerId: PeerId, names: (first: String, last: String?)? = nil) -> TelegramUser {
+    /// `forumBot`: bot topics (docs/relay-bot-topics.md): the DM with this bot is shown as its forum, topics managed by
+    /// the person (`hasForum` + `forumManagedByUser`, which every forum check in Telegram's code reads).
+    static func user(_ user: User, peerId: PeerId, names: (first: String, last: String?)? = nil, forumBot: Bool = false) -> TelegramUser {
         let names = names ?? UserDisplayName.peerNames(username: user.username, firstName: user.firstName, lastName: user.lastName, nickname: "", format: UserDisplayName.fullNameFormat, isBot: user.isBot)
         let firstName = names.first
         let lastName = names.last ?? ""
@@ -33,7 +35,7 @@ enum PeerConverter {
             phone: nil,
             photo: photo,
             // Mattermost bots read their channels: member lists say "has access to messages" (Phase 3D).
-            botInfo: user.isBot ? BotUserInfo(flags: [.hasAccessToChatHistory], inlinePlaceholder: nil) : nil,
+            botInfo: user.isBot ? BotUserInfo(flags: forumBot ? [.hasAccessToChatHistory, .hasForum, .forumManagedByUser] : [.hasAccessToChatHistory], inlinePlaceholder: nil) : nil,
             restrictionInfo: nil,
             flags: [],
             emojiStatus: PeerConverter.customStatusEmoji(user),

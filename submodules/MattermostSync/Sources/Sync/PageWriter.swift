@@ -181,6 +181,7 @@ extension MattermostAccountSync {
         guard var context = self.conversionContext(channelId: channelId, entries: entries) else {
             return 0
         }
+        self.applyForumContext(&context, channelId: channelId, posts: unique)
         let overrides = self.writeOverridePeers(unique, transaction: transaction)
         context.authorOverride = { post in
             return overrides[post.id]
@@ -245,6 +246,7 @@ extension MattermostAccountSync {
         }
         let _ = transaction.addMessages(messages, location: .Random)
         self.noteVoiceMessagesWithoutWaveform(messages, channelId: channelId)
+        self.noteForumTopics(channelId: channelId, posts: unique.filter { $0.deleteAt == 0 }, transaction: transaction)
         return messages.count
     }
 
@@ -435,6 +437,8 @@ extension MattermostAccountSync {
             transaction.resetIncomingReadStates([peerId: remapped])
         }
         self.applyMentionCount(self.channelState(channelId)?.mentionCount ?? channelState.mentionCount, peerId: peerId, transaction: transaction)
+        // Bot topics: topic ids are their roots' local ids; the records follow them.
+        self.forumDMRenumbered(channelId: channelId, transaction: transaction)
         MMLog.log("renumbered \(plan.moves.count) posts in \(channelId) (\(moved.count) stored, \(dependentIds.count) replies remapped), range \(plan.affectedRange)")
     }
 }

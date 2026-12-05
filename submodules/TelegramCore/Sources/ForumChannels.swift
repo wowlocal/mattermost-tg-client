@@ -319,6 +319,24 @@ public enum EditForumChannelTopicError {
 }
 
 func _internal_editForumChannelTopic(account: Account, peerId: PeerId, threadId: Int64, title: String, iconFileId: Int64?) -> Signal<Never, EditForumChannelTopicError> {
+    // MATTERMOST: bot topics. The title goes to the org.relaychat.browser plugin (MattermostSync), which tells every
+    // device; the icon stays on this device.
+    if MattermostBackend.isEnabled {
+        let accountPeerId = account.peerId
+        return account.postbox.transaction { transaction -> Void in
+            if var data = transaction.getMessageHistoryThreadInfo(peerId: peerId, threadId: threadId)?.data.get(MessageHistoryThreadData.self) {
+                data.info = EngineMessageHistoryThread.Info(title: title, icon: iconFileId == 0 ? nil : iconFileId, iconColor: data.info.iconColor)
+                if let entry = StoredMessageHistoryThreadInfo(data) {
+                    transaction.setMessageHistoryThreadInfo(peerId: peerId, threadId: threadId, info: entry)
+                }
+            }
+        }
+        |> afterCompleted {
+            mattermostForumTopicRenamed(accountPeerId: accountPeerId, peerId: peerId, threadId: threadId, title: title)
+        }
+        |> ignoreValues
+        |> castError(EditForumChannelTopicError.self)
+    }
     return account.postbox.transaction { transaction -> Api.InputPeer? in
         return transaction.getPeer(peerId).flatMap(apiInputPeer)
     }
@@ -368,6 +386,19 @@ func _internal_editForumChannelTopic(account: Account, peerId: PeerId, threadId:
 }
 
 func _internal_setForumChannelTopicClosed(account: Account, id: EnginePeer.Id, threadId: Int64, isClosed: Bool) -> Signal<Never, EditForumChannelTopicError> {
+    // MATTERMOST: bot topics. Closing is this device's (Mattermost threads don't close).
+    if MattermostBackend.isEnabled {
+        return account.postbox.transaction { transaction -> Void in
+            if var data = transaction.getMessageHistoryThreadInfo(peerId: id, threadId: threadId)?.data.get(MessageHistoryThreadData.self) {
+                data.isClosed = isClosed
+                if let entry = StoredMessageHistoryThreadInfo(data) {
+                    transaction.setMessageHistoryThreadInfo(peerId: id, threadId: threadId, info: entry)
+                }
+            }
+        }
+        |> ignoreValues
+        |> castError(EditForumChannelTopicError.self)
+    }
     return account.postbox.transaction { transaction -> Api.InputPeer? in
         return transaction.getPeer(id).flatMap(apiInputPeer)
     }

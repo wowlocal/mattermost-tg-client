@@ -316,7 +316,10 @@ extension MattermostAccountSync {
         }
         let _ = channelState
         let deletedCount: Int = await self.postbox.mmTransaction { transaction in
-            return self.removePostsLocally([post.id], channelId: post.channelId, transaction: transaction)
+            let count = self.removePostsLocally([post.id], channelId: post.channelId, transaction: transaction)
+            // Bot topics: a deleted root takes its topic's record; a deleted reply changes its topic's counts.
+            self.noteForumTopics(channelId: post.channelId, posts: [post], transaction: transaction)
+            return count
         }
         MMLog.log("live: deleted \(post.id) → \(deletedCount) message(s) removed \(Int((CFAbsoluteTimeGetCurrent() - received) * 1000)) ms after the event")
         await self.agentDeleted(post)

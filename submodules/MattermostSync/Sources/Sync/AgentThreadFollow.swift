@@ -181,6 +181,11 @@ extension MattermostAccountSync {
 
     // MARK: Effects and the footer state
 
+    /// The learned reply style of a bot (nil: not known yet).
+    func agentStyle(botUserId: String) -> AgentReplyStyle? {
+        return self.agentRuntime.turns.with { $0.style(botUserId: botUserId) }
+    }
+
     private func saveAgentStyles(_ runtime: AgentTurnsRuntime) {
         let styles = runtime.turns.with { $0.styles }
         if let data = try? JSONEncoder().encode(styles), let raw = String(data: data, encoding: .utf8) {
@@ -196,7 +201,17 @@ extension MattermostAccountSync {
             case let .styleLearned(botUserId, style):
                 MMLog.log("agent: \(botUserId) answers in \(style.rawValue)")
                 self.saveAgentStyles(runtime)
+                // Bot topics: a bot learned to answer in threads gets its DM shown as its forum.
+                if style == .thread {
+                    self.addTask(Task { [weak self] in
+                        await self?.refreshBotTopics(reason: "style learned")
+                    })
+                }
             case let .openThread(_, rootPostId, trigger):
+                // Bot topics: in a forum DM the person is already in the topic (or "New Thread" moves into it).
+                if self.isForumChannel(channelId) {
+                    continue
+                }
                 guard let root = self.rootMessageId(channelId: channelId, peerId: peerId, rootPostId: rootPostId) else {
                     continue
                 }
@@ -310,7 +325,8 @@ extension MattermostAccountSync {
                 if let previous = previous, previous.root != root {
                     MattermostAccountSync.setAgentTurnState(nil, messageId: previous.root, transaction: transaction)
                 }
-                let state: RelayAgentTurnAttribute.State? = footer.map { $0 == .replying ? .replying : .noReply }
+                // Bot topics: no "replying…" footer in a forum DM (the topic's tab and title show the work).
+                let state: RelayAgentTurnAttribute.State? = self.isForumChannel(turn.channelId) ? nil : footer.map { $0 == .replying ? .replying : .noReply }
                 // Compared with what the root carries: a rewrite of the root (an edit) drops attributes.
                 MattermostAccountSync.setAgentTurnState(state, messageId: root, transaction: transaction)
                 runtime.shown.with { $0[turn.channelId] = (root, state, phase) }
@@ -353,7 +369,7 @@ extension MattermostAccountSync {
     }
 
     /// A bot's style from the stored DM: a reply of the bot in the thread of the person's own post.
-    private func inferAgentStyle(peerId: PeerId) async -> AgentReplyStyle? {
+    func inferAgentStyle(peerId: PeerId) async -> AgentReplyStyle? {
         return await self.postbox.mmTransaction { transaction -> AgentReplyStyle? in
             var found: AgentReplyStyle?
             transaction.scanTopMessages(peerId: peerId, namespace: Namespaces.Message.Cloud, limit: 100, { message in

@@ -63,11 +63,50 @@ public enum MattermostBackend {
     }
 
     /// The tag a chat's main history is filtered by: root posts only while collapsed reply threads are on, for
-    /// channels, group messages and DMs (Saved Messages keep their replies inline).
+    /// channels, group messages and DMs (Saved Messages keep their replies inline). A bot's DM shown as its forum
+    /// (bot topics) shows every message: Telegram's "New Chat" feed, each topic's messages under its header.
     public static func mainHistoryTag(accountPeerId: PeerId, peerId: PeerId) -> MessageTags? {
         guard self.isEnabled, peerId != accountPeerId, peerId.namespace == Namespaces.Peer.CloudChannel || peerId.namespace == Namespaces.Peer.CloudUser else {
             return nil
         }
+        if self.isForumPeer(accountPeerId: accountPeerId, peerId: peerId) {
+            return nil
+        }
         return self.isCollapsedThreads(accountPeerId: accountPeerId) ? .mattermostRootPost : nil
+    }
+
+    // MARK: Bot topics (docs/relay-bot-topics.md)
+
+    private static let forumPeersLock = NSLock()
+    private static var forumPeers: [PeerId: Set<PeerId>] = [:]
+    private static let forumPeersPromise = ValuePromise<[PeerId: Set<PeerId>]>([:], ignoreRepeated: true)
+
+    /// The bot DMs of an account shown as the bot's forum (set by MattermostSync, with the bots' `hasForum` flags).
+    public static func setForumPeers(_ peerIds: Set<PeerId>, accountPeerId: PeerId) {
+        self.forumPeersLock.lock()
+        self.forumPeers[accountPeerId] = peerIds
+        let value = self.forumPeers
+        self.forumPeersLock.unlock()
+        self.forumPeersPromise.set(value)
+    }
+
+    public static func isForumPeer(accountPeerId: PeerId, peerId: PeerId) -> Bool {
+        if !self.isEnabled {
+            return false
+        }
+        self.forumPeersLock.lock()
+        defer {
+            self.forumPeersLock.unlock()
+        }
+        return self.forumPeers[accountPeerId]?.contains(peerId) ?? false
+    }
+
+    /// The main history's tag of a chat, as it changes (collapsed reply threads switched, the DM became a forum).
+    public static func mainHistoryTagUpdates(accountPeerId: PeerId, peerId: PeerId) -> Signal<MessageTags?, NoError> {
+        return combineLatest(self.collapsedThreadsPromise.get(), self.forumPeersPromise.get())
+        |> map { _, _ -> MessageTags? in
+            return self.mainHistoryTag(accountPeerId: accountPeerId, peerId: peerId)
+        }
+        |> distinctUntilChanged
     }
 }

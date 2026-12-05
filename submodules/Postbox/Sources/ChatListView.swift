@@ -1,5 +1,10 @@
 import Foundation
 
+// MATTERMOST: a chat that counts like a regular chat (not thread-based) keeps the forum topic of its top message (bot
+// topics: a bot's DM shown as its forum counts like a DM, and its chat list row still shows its latest topic's line;
+// the row draws it only for bot forums). Set by TelegramCore's seed configuration.
+public var chatListKeepsTopicLineOfRegularChats = false
+
 public struct ChatListEntryMessageTagSummaryKey: Hashable {
     public var tag: MessageTags
     public var actionType: PendingMessageActionType
@@ -1052,7 +1057,7 @@ public final class ChatListView {
                 let index = entryData.index
                 let messages = entryData.messages
                 let readState = entryData.readState
-                let forumTopicData = entryData.displayAsRegularChat ? nil : entryData.forumTopicData
+                let forumTopicData = (entryData.displayAsRegularChat && !chatListKeepsTopicLineOfRegularChats) ? nil : entryData.forumTopicData
                 
                 entries.append(.MessageEntry(ChatListEntry.MessageEntryData(
                     index: index,
@@ -1099,7 +1104,7 @@ public final class ChatListView {
                         renderedPeer: entryData.renderedPeer,
                         presence: entryData.presence,
                         summaryInfo: entryData.tagSummaryInfo,
-                        forumTopicData: entryData.displayAsRegularChat ? nil : entryData.forumTopicData,
+                        forumTopicData: (entryData.displayAsRegularChat && !chatListKeepsTopicLineOfRegularChats) ? nil : entryData.forumTopicData,
                         topForumTopics: entryData.displayAsRegularChat ? [] : entryData.topForumTopics,
                         hasFailed: entryData.hasFailedMessages,
                         isContact: entryData.isContact,

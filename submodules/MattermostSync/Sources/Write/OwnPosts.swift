@@ -296,6 +296,7 @@ extension MattermostAccountSync {
                 MMLog.log("send: own post \(post.id) is not mapped")
                 return
             }
+            self.applyForumContext(&context, channelId: post.channelId, posts: [post])
             let overrides = self.writeOverridePeers([post], transaction: transaction)
             context.authorOverride = { item in
                 return overrides[item.id]
@@ -391,6 +392,7 @@ extension MattermostAccountSync {
                 let _ = transaction.addMessages(remaining, location: .Random)
             }
             self.bumpThreadRoot(of: post, transaction: transaction)
+            self.noteForumTopics(channelId: post.channelId, posts: [post], transaction: transaction)
             self.syncHoles(channelId: post.channelId, channelState: channelState, ranges: touched, transaction: transaction)
             MMLog.log("send: \(localMessages.map { $0.id }) rewritten to \(rewritten) (post \(post.id), \(layout.count) part(s))")
             onRewritten?(rewritten)
@@ -427,6 +429,10 @@ extension MattermostAccountSync {
 
     /// A new reply: one more on the root's reply counter, with the author first among the latest repliers.
     func bumpThreadRoot(of post: Post, transaction: Transaction) {
+        // Bot topics: a forum DM's roots have no "N replies" button (the topic shows its replies).
+        if self.isForumChannel(post.channelId) {
+            return
+        }
         let marker: PeerId? = self.isCollapsedThreads ? self.channelState(post.channelId)?.peerId : nil
         guard !post.rootId.isEmpty, let channelState = self.channelState(post.channelId), let rootEntry = self.store.entries(channelId: post.channelId, postIds: [post.rootId])[post.rootId], !rootEntry.isDeleted else {
             return

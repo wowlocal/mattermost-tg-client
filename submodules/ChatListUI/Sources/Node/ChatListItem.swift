@@ -2405,6 +2405,11 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     hasUnseenPollVotes = hasUnseenPollVotesValue
                     forumTopicData = forumTopicDataValue
                     topForumTopicItems = topForumTopicItemsValue
+                    // MATTERMOST: a bot's DM shown as its forum (bot topics) shows its latest topic's line rather than
+                    // the chat's folder tags (Relay's team folders tag every chat; tags would hide the topic line).
+                    if MattermostBackend.isEnabled, forumTopicDataValue != nil, case let .user(user) = peerValue.chatMainPeer, let botInfo = user.botInfo, botInfo.flags.contains(.hasForum) {
+                        itemTags = []
+                    }
                 
                     if item.interaction.searchTextHighightState != nil, threadInfo == nil, topForumTopicItems.isEmpty, let message = messagesValue.first, let threadId = message.threadId, let associatedThreadInfo = message.associatedThreadInfo {
                         var threadPeer: EnginePeer?

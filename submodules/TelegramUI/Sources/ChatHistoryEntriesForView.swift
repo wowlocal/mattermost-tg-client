@@ -462,7 +462,8 @@ func chatHistoryEntriesForView(
     
     var addedThreadHead = false
     // MATTERMOST: a Mattermost thread (a forum-post thread view of its root's id) shows its root post on top too.
-    if case let .replyThread(replyThreadMessage) = location, !replyThreadMessage.isForumPost || MattermostBackend.isEnabled, view.earlierId == nil, !view.holeEarlier, !view.isLoading, !isMusicPlaylist {
+    // MATTERMOST: not in a bot's DM shown as its forum (bot topics): a topic root is in its own topic already.
+    if case let .replyThread(replyThreadMessage) = location, !replyThreadMessage.isForumPost || (MattermostBackend.isEnabled && !MattermostBackend.isForumPeer(accountPeerId: context.account.peerId, peerId: replyThreadMessage.peerId)), view.earlierId == nil, !view.holeEarlier, !view.isLoading, !isMusicPlaylist {
         loop: for entry in view.additionalData {
             switch entry {
             case let .message(id, messages) where id == replyThreadMessage.effectiveTopId:

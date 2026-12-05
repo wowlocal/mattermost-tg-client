@@ -255,6 +255,9 @@ public final class PendingMessageManager {
 
     // MATTERMOST: the network part of sending while `MattermostBackend.isEnabled` (MattermostMessageSender.swift).
     private let mattermostSender = Promise<MattermostMessageSender?>(nil)
+    // MATTERMOST: bot topics (docs/relay-bot-topics.md). The message whose post creates a new topic, per chat: the
+    // topic is that post itself, so it goes out first and the messages typed after it wait for it (queue only).
+    private var mattermostNewTopicRoots: [PeerId: (id: MessageId, groupingKey: Int64?)] = [:]
 
     init(network: Network, postbox: Postbox, accountPeerId: PeerId, auxiliaryMethods: AccountAuxiliaryMethods, stateManager: AccountStateManager, localInputActivityManager: PeerInputActivityManager, messageMediaPreuploadManager: MessageMediaPreuploadManager, revalidationContext: MediaReferenceRevalidationContext) {
         Logger.shared.log("PendingMessageManager", "create instance")
@@ -426,6 +429,15 @@ public final class PendingMessageManager {
             
             if !removedMessageIds.isEmpty {
                 Logger.shared.log("PendingMessageManager", "removed messages: \(removedMessageIds)")
+            }
+            
+            // MATTERMOST: bot topics. A new topic's root that left the pending set without being delivered (deleted or
+            // cancelled before it went out) frees the chat's "new topic" slot; delivery clears it itself, so look a
+            // moment later.
+            for id in removedMessageIds where MattermostBackend.isEnabled && self.mattermostNewTopicRoots[id.peerId]?.id == id {
+                self.queue.after(2.0) { [weak self] in
+                    self?.mattermostNewTopicRootGone(id: id)
+                }
             }
             
             var updateUploadingPeerIds = Set<PeerId>()
@@ -648,7 +660,18 @@ public final class PendingMessageManager {
                     messageContext.threadId = message.threadId
                     
                     if messageContext.threadId == Message.newTopicThreadId {
-                        strongSelf.createNewTopic(messageContext: messageContext, message: message)
+                        // MATTERMOST: a Mattermost thread is rooted at a post and has no "create" of its own: the
+                        // first message sent from "New Chat" is posted as a new top-level post and becomes the topic
+                        // (its local id); the next ones wait for it and move into it (`mattermostNewTopicDelivered`).
+                        if MattermostBackend.isEnabled && strongSelf.mattermostNewTopicRoots[message.id.peerId] == nil {
+                            strongSelf.mattermostNewTopicRoots[message.id.peerId] = (message.id, message.groupingKey)
+                            strongSelf.collectUploadingInfo(messageContext: messageContext, message: message)
+                        } else if MattermostBackend.isEnabled, let root = strongSelf.mattermostNewTopicRoots[message.id.peerId], let groupingKey = root.groupingKey, message.groupingKey == groupingKey {
+                            // The rest of an album: one post with the root.
+                            strongSelf.collectUploadingInfo(messageContext: messageContext, message: message)
+                        } else {
+                            strongSelf.createNewTopic(messageContext: messageContext, message: message)
+                        }
                     } else {
                         strongSelf.collectUploadingInfo(messageContext: messageContext, message: message)
                     }
@@ -670,6 +693,11 @@ public final class PendingMessageManager {
                 }) {
                     if case let .waitingForNewTopic(message) = messageContext.state {
                         let messagePeerId = message.id.peerId
+                        // MATTERMOST: no `messages.createForumTopic`: the waiting messages move when the root post of
+                        // the new topic is delivered (`mattermostNewTopicDelivered`).
+                        if MattermostBackend.isEnabled {
+                            continue
+                        }
                         if strongSelf.newTopicDisposables[messagePeerId] == nil {
                             let disposable = MetaDisposable()
                             strongSelf.newTopicDisposables[messagePeerId] = disposable
@@ -2587,9 +2615,14 @@ extension PendingMessageManager {
             }
         }
         // A failed upload fails the message here: the queued-upload path does not handle upload errors.
+        let queue = self.queue
         let result: Signal<PendingMessageUploadedContentResult, PendingMessageUploadError> = (upload
         |> then(Signal<PendingMessageUploadedContentResult, MattermostSendError>.single(.content(content)))
-        |> `catch` { _ -> Signal<PendingMessageUploadedContentResult, NoError> in
+        |> `catch` { [weak self] _ -> Signal<PendingMessageUploadedContentResult, NoError> in
+            // Bot topics: a new topic's root that failed to upload frees the chat's "new topic" slot.
+            queue.async {
+                self?.mattermostNewTopicFailed(sentIds: [messageId])
+            }
             return failMessages(postbox: postbox, ids: [messageId])
             |> mapToSignal { _ -> Signal<PendingMessageUploadedContentResult, NoError> in
                 return .complete()
@@ -2608,20 +2641,161 @@ extension PendingMessageManager {
         let postbox = self.postbox
         return self.mattermostInstalledSender
         |> castError(MattermostSendError.self)
-        |> mapToSignal { sender -> Signal<[MessageId], MattermostSendError> in
+        |> deliverOn(queue)
+        |> mapToSignal { [weak self] sender -> Signal<[MessageId], MattermostSendError> in
+            self?.mattermostNewTopicWillSend(ids: ids)
             return sender.sendMessageGroup(messageIds: ids)
         }
         |> deliverOn(queue)
         |> map { [weak self] deliveredIds -> Void in
-            guard let self, let context = self.peerSummaryContexts[ids[0].peerId] else {
+            guard let self else {
+                return
+            }
+            self.mattermostNewTopicDelivered(sentIds: ids, deliveredIds: deliveredIds)
+            guard let context = self.peerSummaryContexts[ids[0].peerId] else {
                 return
             }
             for subscriber in context.messageDeliveredSubscribers.copyItems() {
                 subscriber(deliveredIds.map { PeerPendingMessageDelivered(id: $0, isSilent: false, isPendingProcessing: false) })
             }
         }
-        |> `catch` { _ -> Signal<Void, NoError> in
+        |> `catch` { [weak self] _ -> Signal<Void, NoError> in
+            self?.mattermostNewTopicFailed(sentIds: ids)
             return failMessages(postbox: postbox, ids: ids)
+        }
+    }
+
+    /// Bot topics: the root post of a new topic was delivered. Its Cloud message carries the topic (its own local id
+    /// as thread id, MattermostSync's forum layout); the open "New Thread" view follows Telegram's own move events,
+    /// and messages typed meanwhile move into the topic as replies to the root, then go out.
+    fileprivate func mattermostNewTopicDelivered(sentIds: [MessageId], deliveredIds: [MessageId]) {
+        guard let first = sentIds.first, let root = self.mattermostNewTopicRoots[first.peerId], sentIds.contains(root.id) else {
+            return
+        }
+        let peerId = first.peerId
+        let postbox = self.postbox
+        let _ = (postbox.transaction { transaction -> Int64? in
+            var topicId: Int64?
+            for id in deliveredIds {
+                if let threadId = transaction.getMessage(id)?.threadId {
+                    topicId = threadId
+                    break
+                }
+            }
+            if topicId == nil {
+                topicId = deliveredIds.first.flatMap { Int64($0.id) }
+            }
+            if let topicId, topicId != Message.newTopicThreadId {
+                // A new topic has no earlier history (upstream clears it after creating a topic).
+                transaction.removeHole(peerId: peerId, threadId: topicId, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... (Int32.max - 1))
+            }
+            return topicId
+        }
+        |> deliverOn(self.queue)).startStandalone(next: { [weak self] topicId in
+            guard let self else {
+                return
+            }
+            self.mattermostNewTopicRoots[peerId] = nil
+            guard let topicId, topicId != Message.newTopicThreadId else {
+                return
+            }
+            var moveIds: [MessageId] = []
+            for (_, context) in self.messageContexts {
+                if case let .waitingForNewTopic(message) = context.state, message.id.peerId == peerId {
+                    moveIds.append(message.id)
+                }
+            }
+            moveIds.sort()
+            let _ = (postbox.transaction { transaction -> [Message] in
+                var result: [Message] = []
+                for id in moveIds {
+                    transaction.updateMessage(id, update: { current in
+                        var attributes = current.attributes
+                        if !attributes.contains(where: { $0 is ReplyMessageAttribute }) {
+                            attributes.append(ReplyMessageAttribute(messageId: MessageId(peerId: id.peerId, namespace: Namespaces.Message.Cloud, id: Int32(clamping: topicId)), threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil))
+                        }
+                        return .update(StoreMessage(id: id, customStableId: nil, globallyUniqueId: current.globallyUniqueId, groupingKey: current.groupingKey, threadId: topicId, timestamp: current.timestamp, flags: StoreMessageFlags(current.flags), tags: current.tags, globalTags: current.globalTags, localTags: current.localTags, forwardInfo: current.forwardInfo.flatMap(StoreMessageForwardInfo.init), authorId: current.author?.id, text: current.text, attributes: attributes, media: current.media))
+                    })
+                    if let message = transaction.getMessage(id) {
+                        result.append(message)
+                    }
+                }
+                return result
+            }
+            |> deliverOn(self.queue)).startStandalone(next: { [weak self] messages in
+                guard let self else {
+                    return
+                }
+                for message in messages {
+                    if let context = self.messageContexts[message.id], case .waitingForNewTopic = context.state {
+                        context.state = .none
+                    }
+                }
+                if !messages.isEmpty {
+                    self.beginSendingMessages(messages.map(\.id))
+                }
+                for subscriber in self.peerSummaryContexts[peerId]?.newTopicEvents.copyItems() ?? [] {
+                    subscriber(.didMove(fromThreadId: Message.newTopicThreadId, toThreadId: topicId))
+                }
+            })
+        })
+    }
+
+    /// Bot topics: the root post of a new topic failed. The messages waiting for the topic fail with it (upstream's
+    /// create path leaves this case unhandled).
+    fileprivate func mattermostNewTopicFailed(sentIds: [MessageId]) {
+        guard let first = sentIds.first, let root = self.mattermostNewTopicRoots[first.peerId], sentIds.contains(root.id) else {
+            return
+        }
+        self.mattermostNewTopicRoots[first.peerId] = nil
+        var waiting: [MessageId] = []
+        for (_, context) in self.messageContexts {
+            if case let .waitingForNewTopic(message) = context.state, message.id.peerId == first.peerId {
+                waiting.append(message.id)
+            }
+        }
+        if !waiting.isEmpty {
+            let _ = failMessages(postbox: self.postbox, ids: waiting).startStandalone()
+        }
+        // The "New Thread" view froze when the root went out (`mattermostNewTopicWillSend`): back to it, unfrozen,
+        // with the failed message.
+        for subscriber in self.peerSummaryContexts[first.peerId]?.newTopicEvents.copyItems() ?? [] {
+            subscriber(.didMove(fromThreadId: Message.newTopicThreadId, toThreadId: Message.newTopicThreadId))
+        }
+    }
+
+    /// Bot topics: the root of a new topic was removed before it was posted. The oldest message waiting for the topic
+    /// becomes its root instead.
+    fileprivate func mattermostNewTopicRootGone(id: MessageId) {
+        guard self.mattermostNewTopicRoots[id.peerId]?.id == id else {
+            return
+        }
+        self.mattermostNewTopicRoots[id.peerId] = nil
+        var waiting: [Message] = []
+        for (_, context) in self.messageContexts {
+            if case let .waitingForNewTopic(message) = context.state, message.id.peerId == id.peerId {
+                waiting.append(message)
+            }
+        }
+        if waiting.isEmpty {
+            return
+        }
+        for message in waiting {
+            self.messageContexts[message.id]?.state = .none
+        }
+        // The oldest goes first (`beginSendingMessages` sorts by id) and takes the free slot.
+        self.beginSendingMessages(waiting.map(\.id))
+    }
+
+    /// Bot topics: the root of a new topic is about to be posted. Telegram freezes the "New Thread" list on
+    /// `willMove` (upstream moves the message into the created topic before it sends it); here the post itself
+    /// moves the message, so the list freezes first and `didMove` follows the rewrite.
+    fileprivate func mattermostNewTopicWillSend(ids: [MessageId]) {
+        guard let first = ids.first, let root = self.mattermostNewTopicRoots[first.peerId], ids.contains(root.id) else {
+            return
+        }
+        for subscriber in self.peerSummaryContexts[first.peerId]?.newTopicEvents.copyItems() ?? [] {
+            subscriber(.willMove(fromThreadId: Message.newTopicThreadId, toThreadId: Message.newTopicThreadId))
         }
     }
 
@@ -2634,19 +2808,26 @@ extension PendingMessageManager {
         for id in ids {
             let send: Signal<Void, NoError> = sender
             |> castError(MattermostSendError.self)
-            |> mapToSignal { sender -> Signal<MessageId, MattermostSendError> in
+            |> deliverOn(queue)
+            |> mapToSignal { [weak self] sender -> Signal<MessageId, MattermostSendError> in
+                self?.mattermostNewTopicWillSend(ids: [id])
                 return sender.sendMessage(messageId: id)
             }
             |> deliverOn(queue)
             |> map { [weak self] deliveredId -> Void in
-                guard let self, let context = self.peerSummaryContexts[id.peerId] else {
+                guard let self else {
+                    return
+                }
+                self.mattermostNewTopicDelivered(sentIds: [id], deliveredIds: [deliveredId])
+                guard let context = self.peerSummaryContexts[id.peerId] else {
                     return
                 }
                 for subscriber in context.messageDeliveredSubscribers.copyItems() {
                     subscriber([PeerPendingMessageDelivered(id: deliveredId, isSilent: false, isPendingProcessing: false)])
                 }
             }
-            |> `catch` { _ -> Signal<Void, NoError> in
+            |> `catch` { [weak self] _ -> Signal<Void, NoError> in
+                self?.mattermostNewTopicFailed(sentIds: [id])
                 return failMessages(postbox: postbox, ids: [id])
             }
             result = result |> then(send)

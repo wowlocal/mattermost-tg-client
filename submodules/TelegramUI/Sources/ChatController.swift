@@ -2552,6 +2552,9 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                                     if let replyMessage = strongSelf.presentationInterfaceState.replyMessage {
                                         targetThreadId = replyMessage.threadId
                                     }
+                                } else if MattermostBackend.isEnabled, case let .message(text, _, _, _, _, _, _, _, _, _) = message, text.hasPrefix("/") {
+                                    // MATTERMOST: a slash command is no topic (bot topics): it goes out top-level.
+                                    targetThreadId = nil
                                 } else {
                                     targetThreadId = EngineMessage.newTopicThreadId
                                 }

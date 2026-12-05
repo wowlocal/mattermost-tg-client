@@ -43,7 +43,9 @@ func _internal_applyMaxReadMessageIdInteractively(postbox: Postbox, stateManager
 func _internal_applyMaxReadIndexInteractively(transaction: Transaction, stateManager: AccountStateManager, index: MessageIndex) {
     let messageIds = transaction.applyInteractiveReadMaxIndex(index)
     
-    if let peer = transaction.getPeer(index.id.peerId), peer.isForumOrMonoForum {
+    // MATTERMOST: reading a bot's forum DM's "New Chat" feed reads the DM, not its topics (bot topics): their unread
+    // replies stay until the topic is read, as on the Mattermost server.
+    if let peer = transaction.getPeer(index.id.peerId), peer.isForumOrMonoForum, !MattermostBackend.isEnabled {
         if let combinedPeerReadState = transaction.getCombinedPeerReadState(peer.id), combinedPeerReadState.count == 0 {
             for item in transaction.getMessageHistoryThreadIndex(peerId: peer.id, limit: 100) {
                 guard var data = transaction.getMessageHistoryThreadInfo(peerId: index.id.peerId, threadId: item.threadId)?.data.get(MessageHistoryThreadData.self) else {
@@ -244,6 +246,11 @@ func _internal_markForumThreadAsReadInteractively(transaction: Transaction, netw
             transaction.setMessageHistoryThreadInfo(peerId: peerId, threadId: threadId, info: entry)
         }
         
+        // MATTERMOST: the topic's Mattermost thread is marked read (bot topics).
+        if MattermostBackend.isEnabled {
+            if let accountPeerId = viewTracker.account?.peerId { mattermostForumTopicMarkedRead(accountPeerId: accountPeerId, peerId: peerId, threadId: threadId) }
+            return
+        }
         if peer.isForum {
             if let inputPeer = apiInputPeer(peer) {
                 let _ = network.request(Api.functions.messages.readDiscussion(peer: inputPeer, msgId: Int32(clamping: threadId), readMaxId: messageIndex.id.id)).start()
@@ -268,6 +275,19 @@ func _internal_togglePeerUnreadMarkInteractively(transaction: Transaction, netwo
         displayAsRegularChat = cachedData.viewForumAsMessages.knownValue ?? false
     }
     
+    // MATTERMOST: a bot's forum DM (bot topics) reads like a DM (its count is its flat posts and its topics'
+    // replies): "Mark as Read" also marks its unread topics' Mattermost threads read.
+    if MattermostBackend.isEnabled, peer.isForum, peer is TelegramUser {
+        if setToValue == nil || setToValue == false, let accountPeerId = viewTracker.account?.peerId {
+            for item in transaction.getMessageHistoryThreadIndex(peerId: peerId, limit: 100) {
+                if let data = transaction.getMessageHistoryThreadInfo(peerId: peerId, threadId: item.threadId)?.data.get(MessageHistoryThreadData.self), data.incomingUnreadCount > 0 || data.isMarkedUnread {
+                    mattermostForumTopicMarkedRead(accountPeerId: accountPeerId, peerId: peerId, threadId: item.threadId)
+                }
+            }
+        }
+        displayAsRegularChat = true
+    }
+
     if peer.isForumOrMonoForum, !displayAsRegularChat {
         for item in transaction.getMessageHistoryThreadIndex(peerId: peerId, limit: 20) {
             guard var data = transaction.getMessageHistoryThreadInfo(peerId: peerId, threadId: item.threadId)?.data.get(MessageHistoryThreadData.self) else {
@@ -286,7 +306,10 @@ func _internal_togglePeerUnreadMarkInteractively(transaction: Transaction, netwo
                     transaction.setMessageHistoryThreadInfo(peerId: peerId, threadId: item.threadId, info: entry)
                 }
                 
-                if peer.isForum {
+                if MattermostBackend.isEnabled {
+                    // MATTERMOST: the topic's Mattermost thread is marked read (bot topics).
+                    if let accountPeerId = viewTracker.account?.peerId { mattermostForumTopicMarkedRead(accountPeerId: accountPeerId, peerId: peerId, threadId: item.threadId) }
+                } else if peer.isForum {
                     if let inputPeer = apiInputPeer(peer) {
                         let _ = network.request(Api.functions.messages.readDiscussion(peer: inputPeer, msgId: Int32(clamping: item.threadId), readMaxId: messageIndex.id.id)).start()
                     }

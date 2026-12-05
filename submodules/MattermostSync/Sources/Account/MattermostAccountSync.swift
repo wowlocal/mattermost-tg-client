@@ -104,6 +104,10 @@ public final class MattermostAccountSync: @unchecked Sendable {
         /// The members each public or private channel's picture shows, and when they were chosen (`ChannelPictures.swift`).
         var channelPictureUserIds: [String: [String]] = [:]
         var channelPicturesCheckedAt: [String: Int64] = [:]
+        /// Bot topics (`BotTopicsSync.swift`): the bot DMs shown as the bot's forum, and their topic titles (channel →
+        /// root post id → title) from the org.relaychat.browser plugin.
+        var forumChannels: Set<String> = []
+        var topicTitles: [String: [String: String]] = [:]
     }
 
     let state = MMLocked(SyncState())
@@ -206,6 +210,8 @@ public final class MattermostAccountSync: @unchecked Sendable {
         MattermostResourceClients.shared.register(postbox: self.postbox, client: self.client)
         // Collapsed reply threads as last known, before any chat opens (the bootstrap checks the server).
         self.restoreCollapsedThreads()
+        // Bot topics: the forum DMs as last known (BotTopicsSync.swift).
+        self.restoreBotTopics()
         self.restoreRichContent()
         // 4H: users named as last known.
         self.restoreNameFormat()
@@ -369,6 +375,11 @@ public final class MattermostAccountSync: @unchecked Sendable {
             self.account.network.mattermostSetConnectionState(isConnected: true, isNetworkAvailable: true)
             // Agent turns (AgentThreadFollow.swift): back on the indicators after a reconnect.
             self.addTask(Task { [weak self] in await self?.agentResume() })
+            // Bot topics: the forum DMs, and their titles (the plugin's events are not replayed).
+            self.addTask(Task { [weak self] in
+                await self?.refreshBotTopics(reason: "connected")
+                await self?.reloadAllTopicTitles()
+            })
             // Relay calls: the plugin's events are not replayed, so every (re)connect reloads the live calls.
             self.addTask(Task { [weak self] in
                 await self?.refreshRelayCalls(reason: info.resumed ? "resumed connection" : "new connection")
@@ -539,7 +550,7 @@ public final class MattermostAccountSync: @unchecked Sendable {
                 continue
             }
             // 4H: named as the user's display setting has them (`DisplayNames.swift`).
-            peers.append(PeerConverter.user(user, peerId: peerId, names: self.peerNames(for: user)))
+            peers.append(PeerConverter.user(user, peerId: peerId, names: self.peerNames(for: user), forumBot: user.isBot && self.isForumBot(userId: user.id)))
             usersByPeerId[peerId] = user
             // Phase 3F: the custom status emoji (the name's emoji status) needs its file stored to render.
             if let file = PeerConverter.customStatusEmojiFile(user) {
@@ -690,7 +701,8 @@ public final class MattermostAccountSync: @unchecked Sendable {
             maxIncomingReadId: readState.maxIncomingReadId,
             maxOutgoingReadId: channelState.kind == .direct ? self.outgoingReadMaxId(channelId: channelId) : 0,
             maxKnownId: readState.maxKnownId,
-            count: readState.unreadCount,
+            // Bot topics: a forum DM also counts its topics' unread replies (`BotTopicsSync.swift`).
+            count: readState.unreadCount + self.forumUnreadReplies(channelId: channelId),
             markedUnread: false
         )]])
         // Before the count: removing a tag lowers the stored count.

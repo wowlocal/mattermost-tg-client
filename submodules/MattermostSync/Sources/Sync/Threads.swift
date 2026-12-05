@@ -147,6 +147,8 @@ extension MattermostAccountSync {
                 state.threads[teamId] = teamThreads
             }
             self.threadsChanged()
+            // Bot topics: the forum DMs' topic records and counts follow the threads.
+            await self.forumThreadsChanged()
             MMLog.log("threads: \(threads.count) followed in team \(teamId), \(threads.filter { $0.unreadReplies > 0 }.count) unread")
         } catch {
             MMLog.log("threads: team \(teamId) not loaded: \(error)")
@@ -305,6 +307,9 @@ extension MattermostAccountSync {
             return
         }
         self.threadsChanged()
+        // Bot topics: the topic of the changed thread (all of them when a whole channel was read).
+        let changedRoot = event.updatedThread?.id ?? event.data["thread_id"]?.stringValue
+        await self.forumThreadsChanged(rootPostIds: (changedRoot?.isEmpty ?? true) ? nil : [changedRoot!])
     }
 
     /// The root's reply count and latest repliers from the server's thread (`thread_updated`, the threads list).
@@ -381,6 +386,10 @@ extension MattermostAccountSync {
     /// participants, so these come from loaded threads and the threads list. `mergingStoredUsers`: the given
     /// users go in front of the stored latest repliers (they are only some of the thread's).
     func updateThreadRootSummary(channelId: String, rootPostId: String, replyCount: Int64, latestUserIds: [String], mergingStoredUsers: Bool = false, transaction: Transaction) {
+        // Bot topics: a forum DM's roots have no "N replies" button (the topic shows its replies).
+        if self.isForumChannel(channelId) {
+            return
+        }
         guard let channelState = self.channelState(channelId), let entry = self.store.entries(channelId: channelId, postIds: [rootPostId])[rootPostId], !entry.isDeleted else {
             return
         }
@@ -536,6 +545,7 @@ extension MattermostAccountSync {
                     }
                 }
                 self.threadsChanged()
+                await self.forumThreadsChanged(rootPostIds: [reference.rootPostId])
                 MattermostSync.removeDeliveredNotifications(channelId: reference.channelId, rootId: reference.rootPostId, isCRTEnabled: true, serverId: self.server.diagnosticId, accountId: self.account.id.int64)
             }
             MMLog.log("threads: marked \(reference.rootPostId) read up to \(timestamp)")
