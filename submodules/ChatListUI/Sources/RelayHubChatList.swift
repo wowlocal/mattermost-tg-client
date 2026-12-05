@@ -19,6 +19,8 @@ final class RelayHubChatListGlue {
     private let isEligible: () -> Bool
     private var pullController: RelayHubPullController?
     private var hint: RelayHubTitleHintView?
+    /// A needs-you widget's reason under the title (priority 90 or more).
+    private var hintLabel: RelayHubHintLabelView?
     private var observer: NSObjectProtocol?
     var theme: PresentationTheme?
 
@@ -150,6 +152,7 @@ final class RelayHubChatListGlue {
         guard let anchor = self.titleAnchor(node) else {
             RelayHubDebugLog.note("hint: no title")
             self.hint?.removeFromSuperview()
+            self.hintLabel?.removeFromSuperview()
             return
         }
         let titleView = anchor.container
@@ -157,6 +160,7 @@ final class RelayHubChatListGlue {
         guard !bots.isEmpty else {
             RelayHubDebugLog.note("hint: hidden (eligible \(self.isEligible()), available \(RelayHubBridge.isAvailable()))")
             self.hint?.isHidden = true
+            self.hintLabel?.isHidden = true
             return
         }
         let hint: RelayHubTitleHintView
@@ -178,7 +182,31 @@ final class RelayHubChatListGlue {
         let height = RelayHubTitleHintView.avatarSize
         let midY = titleFrame.height > 1.0 ? titleFrame.midY : titleView.bounds.midY
         hint.frame = CGRect(x: titleFrame.minX - 8.0 - width, y: floor(midY - height / 2.0), width: width, height: height)
+        self.placeLabel(in: titleView, under: titleFrame)
         RelayHubDebugLog.note("hint: \(bots.count) bots at \(Int(hint.frame.minX)),\(Int(hint.frame.minY)) in a title \(Int(titleView.bounds.width)) wide (text at \(Int(titleFrame.minX)), window \(titleView.window != nil))")
+    }
+
+    @MainActor
+    private func placeLabel(in container: UIView, under titleFrame: CGRect) {
+        guard let text = RelayHubPresenter.hintLabel?(), !text.isEmpty else {
+            self.hintLabel?.isHidden = true
+            return
+        }
+        let label: RelayHubHintLabelView
+        if let current = self.hintLabel {
+            label = current
+        } else {
+            label = RelayHubHintLabelView(frame: .zero)
+            label.addTarget(self, action: #selector(self.hintTapped), for: .touchUpInside)
+            self.hintLabel = label
+        }
+        if label.superview !== container {
+            container.addSubview(label)
+        }
+        label.isHidden = false
+        label.update(text: text, color: self.theme?.list.itemAccentColor ?? .systemBlue)
+        let width = label.fittingWidth(limit: max(80.0, container.bounds.width - 48.0))
+        label.frame = CGRect(x: floor(titleFrame.midX - width / 2.0), y: titleFrame.maxY + 1.0, width: width, height: 14.0)
     }
 
     /// Where the title's text is, in the header's coordinates: Telegram's status title view when the header has one

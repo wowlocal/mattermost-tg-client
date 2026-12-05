@@ -147,6 +147,9 @@ public enum RelayHubPresenter {
     public static var openAt: ((_ source: UIView, _ top: CGFloat, _ column: CGRect) -> Void)?
     /// The panel is up.
     public static var isOpen: () -> Bool = { false }
+    /// The hint's short label (relevance owner decision 4): the reason of the most urgent visible widget with
+    /// priority 90 or more, nil when none.
+    public static var hintLabel: (() -> String?)?
     /// The chat list's panel geometry (its column, under its bar), for an open from elsewhere while it is on screen.
     public static var chatListGeometry: (() -> (top: CGFloat, column: CGRect)?)?
     /// Bot avatars (the title hint, the tiles' corners): the image of a bot user, round, at `size` points.

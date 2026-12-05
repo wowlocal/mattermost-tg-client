@@ -105,6 +105,7 @@ public final class RelayHubStore {
             try? FileManager.default.removeItem(at: htmlFolder.appendingPathComponent(name))
         }
         self.load()
+        self.capacity = RelayHubComposer.deviceCapacity
         if observeApp {
             self.foregroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
@@ -159,12 +160,68 @@ public final class RelayHubStore {
 
     // MARK: Reading
 
+    /// The relevance engine for the Hub: a test's, else the account's (`RelayAppsRelevance`, made at the agent
+    /// coordinator's start). Nil: the static Hub.
+    public var relevanceSource: RelayHubRelevanceSource?
+    private var accountSource: RelayAppsRelevanceHubSource?
+
+    var hubSource: RelayHubRelevanceSource? {
+        if let source = self.relevanceSource {
+            return source
+        }
+        if let source = self.accountSource {
+            return source
+        }
+        guard let relevance = RelayAppsRelevance.existing(account: self.account) else {
+            return nil
+        }
+        let source = RelayAppsRelevanceHubSource(relevance: relevance)
+        self.accountSource = source
+        return source
+    }
+
+    /// The slot budget in half-row units (6 on a phone, 8 on a tablet).
+    public var capacity: Int = 6
+
+    /// The person's Smart Hub switch (relevance design §2.6), per device; on by default. Off: every widget shows in
+    /// the person's order and nothing is hidden or resized by rules or scenes.
+    public var smartHub: Bool {
+        get {
+            return self.layout.smart ?? true
+        }
+        set {
+            self.layout.smart = newValue
+            self.saveLayout()
+            self.notify()
+        }
+    }
+
+    /// The panel as it would appear now: the engine's composition (pins, priority into the budget, More, Hidden for
+    /// now) when an engine runs, else the static Hub.
+    public func compose() -> RelayHubComposed {
+        guard self.featureEnabled == true else {
+            return .empty
+        }
+        let now = self.now()
+        guard let source = self.hubSource else {
+            return RelayHubComposer.arranged(widgets: self.widgets, layout: self.layout, relevance: self.effectiveRelevance, now: now)
+        }
+        let smart = self.smartHub
+        return RelayHubComposer.compose(widgets: self.widgets, layout: self.layout, pins: source.hubPins, verdicts: smart ? source.hubVerdicts(for: self.widgets.map(\.id)) : [:], scenes: smart ? source.hubScenes() : [:], capacity: self.capacity, smart: smart, previous: self.layout.lastShown ?? [], now: now)
+    }
+
+    /// The panel appeared with these tiles: at the next appearance they get the stickiness bonus.
+    public func noteShown(_ ids: [String]) {
+        guard self.layout.lastShown != ids else {
+            return
+        }
+        self.layout.lastShown = ids
+        self.saveLayout()
+    }
+
     /// The panel's tiles now, in order.
     public func tiles() -> [RelayHubTile] {
-        guard self.featureEnabled == true else {
-            return []
-        }
-        return RelayHubArrangement.tiles(widgets: self.widgets, layout: self.layout, relevance: self.effectiveRelevance, now: self.now())
+        return self.compose().tiles
     }
 
     public func widget(_ id: String) -> RelayHubWidget? {
@@ -173,7 +230,7 @@ public final class RelayHubStore {
 
     /// The feature is on and at least one widget shows: the pull, the hint and the menu row exist.
     public var isAvailable: Bool {
-        return !self.tiles().isEmpty
+        return !self.compose().isEmpty
     }
 
     /// A widget changed since the person last opened the Hub (the hint's dot).
@@ -181,16 +238,14 @@ public final class RelayHubStore {
         return self.isAvailable && self.rev > self.seenRev
     }
 
-    /// Up to three bots for the title hint, the newest change first.
+    /// Up to three bots for the title hint: the first three tiles' (with an engine), else the newest change first.
     public var hintBotIds: [String] {
-        var bots: [String] = []
-        for tile in self.tiles().sorted(by: { $0.widget.updatedAt > $1.widget.updatedAt }) where !bots.contains(tile.widget.bot) {
-            bots.append(tile.widget.bot)
-            if bots.count == 3 {
-                break
-            }
-        }
-        return bots
+        return self.compose().hintBots
+    }
+
+    /// The hint's short label: the reason of the most urgent visible widget with priority 90 or more.
+    public var hintLabel: String? {
+        return self.compose().hintLabel
     }
 
     /// The launcher's peek of the Hub (§5.4): the kept picture of the top tile in this theme, nil when there is none.
@@ -487,9 +542,59 @@ public final class RelayHubStore {
 
     // MARK: The person's controls
 
+    /// Move to Top: with an engine, "pin at the top" (the person's manual order is the pinned list).
     public func moveToTop(_ id: String) {
         self.layout.moveToTop(id, now: self.now())
         self.saveLayout()
+        self.hubSource?.hubPin(id, at: 0)
+        self.notify()
+    }
+
+    // MARK: The person's relevance choices (relevance design §5.2)
+
+    public var hasRelevance: Bool {
+        return self.hubSource != nil
+    }
+
+    public func isPinned(_ id: String) -> Bool {
+        return self.hubSource?.hubPins.contains(id) ?? false
+    }
+
+    /// Always Show (pinned at the end of the pins) / Stop Always Showing.
+    public func setAlwaysShow(_ id: String, _ on: Bool) {
+        guard let source = self.hubSource else {
+            return
+        }
+        if on {
+            source.hubPin(id, at: nil)
+        } else {
+            source.hubUnpin(id)
+            self.layout.order.removeAll { $0 == id }
+            self.saveLayout()
+        }
+        self.notify()
+    }
+
+    /// Hide for Now ▸ 1 Hour / Until Tomorrow / A Week (synced).
+    public func hideForNow(_ id: String, _ option: RelevancePerson.SnoozeOption) {
+        self.hubSource?.hubSnooze(id, option)
+        self.notify()
+    }
+
+    public func endSnooze(_ id: String) {
+        self.hubSource?.hubEndSnooze(id)
+        self.notify()
+    }
+
+    /// Show Less Like This (one level; the bot sees it in its report).
+    public func showLess(_ id: String) {
+        self.hubSource?.hubShowLess(id)
+        self.notify()
+    }
+
+    /// Show Now: back until midnight on this device.
+    public func showNow(_ id: String) {
+        self.hubSource?.hubShowNow(id)
         self.notify()
     }
 
@@ -654,6 +759,9 @@ public final class RelayHubStore {
             "unseen": self.hasUnseenChanges,
             "hint_bots": self.hintBotIds,
             "order": tiles.map(\.id),
+            "relevance": self.hubSource != nil,
+            "smart_hub": self.smartHub,
+            "capacity": self.capacity,
             "tile_sizes": tiles.map(\.size.rawValue),
             "layout": ["order": self.layout.order, "sizes": self.layout.sizes.mapValues(\.rawValue)] as [String: Any],
             "muted_bots": self.mutedBots.map { ["bot": $0.bot, "name": $0.name] },

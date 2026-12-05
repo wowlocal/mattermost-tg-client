@@ -119,6 +119,9 @@ public final class RelayHubRelayHost: RelayHubPanelHost {
         RelayHubPresenter.isOpen = { [weak self] in
             return self?.panel != nil
         }
+        RelayHubPresenter.hintLabel = { [weak self] in
+            return self?.store.hintLabel
+        }
         RelayHubPresenter.avatar = { [weak self] bot, size, completion in
             guard let self else {
                 completion(nil)

@@ -127,7 +127,7 @@ class Bot:
         return http(self.base, self.token, "DELETE", PLUGIN + f"/v1/hub/widgets/{slug}?user_id={self.user}&channel_id={self.channel}")
 
     def hub(self):
-        return http(self.base, self.token, "GET", PLUGIN + f"/v1/hub?user_id={self.user}")
+        return http(self.base, self.token, "GET", PLUGIN + f"/v1/hub?user_id={self.user}&channel_id={self.channel}")
 
     def config(self):
         return http(self.base, self.token, "GET", PLUGIN + "/v2/config")
@@ -284,6 +284,7 @@ def main():
     ap.add_argument("--channel", default=os.environ.get("RELAY_HUB_CHANNEL"), help="the bot's DM with the person")
     ap.add_argument("--axe", default=os.environ.get("AXE"), help="AXe binary (real touches)")
     ap.add_argument("--keep", action="store_true", help="leave the smoke widgets in the person's Hub")
+    ap.add_argument("--relevance-hub", action="store_true", help="the relevance case set on the Hub (catalog scenario 25, the Hub day, with the engine's set-now); runs instead of cases 1-12")
     a = ap.parse_args()
     if not (a.user and a.channel):
         ap.error("--user and --channel are needed (or RELAY_HUB_PERSON_ID / RELAY_HUB_CHANNEL)")
@@ -295,6 +296,11 @@ def main():
     hub_bot = Path("/Users/michael/Developer/relay-calls-integration/ios-nav/tools/relay-hub-bot.py")
     if hub_bot.exists():
         note(f"the server agent's scripted bot exists ({hub_bot}); this smoke posts through the REST routes itself")
+
+    if a.relevance_hub:
+        relevance_hub_cases(a, bot, dev)
+        finish(a)
+        return
 
     # 1. The feature.
     status, config = bot.config()
@@ -501,10 +507,222 @@ def main():
     if not a.keep:
         for slug in SLUGS:
             bot.delete(slug)
+    finish(a)
+
+
+def finish(a):
     passed = sum(1 for c in checks if c["ok"])
     (Path(a.shots) / "checks.json").write_text(json.dumps({"passed": passed, "total": len(checks), "checks": checks}, indent=2))
     print(f"{passed}/{len(checks)} passed; {Path(a.shots) / 'checks.json'}")
     sys.exit(0 if passed == len(checks) else 1)
+
+
+# MARK: relevance on the Hub (relevance design §2.6, catalog scenario 25)
+
+REPO = TOOLS.parent
+RH = {"notes": "rh-notes", "weather": "rh-weather", "commute": "rh-commute", "meeting": "rh-meeting", "water": "rh-water", "extra": "rh-extra"}
+
+PLAIN_HTML = """<!doctype html><style>body{margin:0;padding:12px 14px;font:600 14px -apple-system,system-ui;
+color:var(--tg-theme-text-color)}small{display:block;color:var(--tg-theme-hint-color);font-weight:400;margin-top:4px}</style>
+<div id=t></div><small id=s></small><script>const TW=window.TelegramWidget;function st(){try{return JSON.parse(TW&&TW.publicData)||{}}catch(e){return{}}}
+function render(){const s=st();document.getElementById('t').textContent=s.title||'';document.getElementById('s').textContent=s.line||''}
+if(TW){TW.onEvent('publicDataChanged',render)}render();TW&&TW.ready()</script>"""
+
+
+def relevance(dev, what, **kw):
+    """`relevance do=<what>` (the relevance agent's debug ops: set-now, state, explain)."""
+    argv = [sys.executable, str(TOOLS / "relay-remote.py"), dev.udid, "relevance", "do=" + what] + [f"{k}={v}" for k, v in kw.items()]
+    out = subprocess.run(argv, capture_output=True, text=True, env=dict(os.environ, RELAY_REMOTE_TIMEOUT="30"))
+    try:
+        result = json.loads(out.stdout)
+    except ValueError:
+        return False, {}, (out.stderr.strip() or out.stdout.strip())[:300]
+    return bool(result.get("ok")), result.get("extra", {}) or {}, result.get("error")
+
+
+def composed(dev):
+    return (dev.hub("compose")[1].get("compose")) or {}
+
+
+def slugs(items):
+    return [t.get("slug") for t in items or []]
+
+
+def relevance_hub_cases(a, bot, dev):
+    """Catalog scenario 25 (one weekday in the Hub, a phone's six half-row units) on the device, with the engine's
+    clock moved by `relevance do=set-now`. The widgets the device can drive from Hub data and the clock are the
+    catalog's own (rain-soon, commute, hub-meeting, water-cooldown, a pinned notes tile); the event-driven research
+    task and pill stock (Hub widgets carry data, not an event log) are stood in for by one spec-less tile, so at 11:00
+    that tile, not the water, waits behind "1 more". Times are the scenario's local times in the device's zone."""
+    import datetime
+    catalog = json.loads((REPO / "infra/relay-browser/relevance/catalog.json").read_text())
+    specs = json.loads((REPO / "infra/relay-browser/relevance/vectors/scenarios.json").read_text())["specs"]
+    day = datetime.datetime.fromtimestamp(catalog["hub_day"]["from"] / 1000, datetime.timezone(datetime.timedelta(hours=3))).date()
+    local_zone = datetime.datetime.now().astimezone().tzinfo
+
+    def L(hhmm):
+        h, m = (int(x) for x in hhmm.split(":"))
+        return int(datetime.datetime(day.year, day.month, day.day, h, m, tzinfo=local_zone).timestamp() * 1000)
+
+    def set_now(hhmm):
+        ok, _, err = relevance(dev, "set-now", value=L(hhmm))
+        if not ok:
+            note(f"set-now {hhmm}: {err}")
+        time.sleep(1.0)
+
+    ids = {k: f"{bot.id}.{v}" for k, v in RH.items()}
+    ok, state, err = relevance(dev, "state")
+    if not check("R1. the device runs the relevance engine (relevance do=state)", ok, err):
+        return
+    dev.hub("pull")
+    check("R1. the device sees the hub feature", (dev.state().get("store") or {}).get("feature") == "on")
+    dev.hub("smart", value="on")
+    dev.hub("capacity", value=6)
+
+    # R2. The bot places the day's widgets (each with its catalog spec and data).
+    for slug in RH.values():
+        bot.delete(slug)
+        # Every choice of an earlier run goes (pins, snoozes, Show Less).
+        relevance(dev, "forget", target=f"hub:{bot.id}.{slug}")
+    meeting = {"next": {"start": L("11:00"), "end": L("11:45"), "title": "Design review"}}
+    posts = [
+        bot.post(RH["notes"], title="Notes", html=PLAIN_HTML, data={"title": "Notes", "line": "pinned by you"}, size="s", sizes=["s"]),
+        bot.post(RH["weather"], title="Weather", html=PLAIN_HTML, data={"weather": {"rain_3h": 0.1}, "title": "Weather", "line": "rain 10%"}, size="s", sizes=["s", "m"], relevance=specs["rain-soon"]),
+        bot.post(RH["commute"], title="Commute", html=PLAIN_HTML, data={"title": "Commute", "line": "22 min to work"}, size="m", sizes=["s", "m"], relevance=specs["commute"]),
+        bot.post(RH["meeting"], title="Meeting", html=PLAIN_HTML, data=dict(meeting, title="Design review", line="11:00"), size="s", sizes=["s", "m"], relevance=specs["hub-meeting"]),
+        bot.post(RH["water"], title="Water", html=PLAIN_HTML, data={"title": "Water", "line": "a glass"}, size="s", sizes=["s"], relevance=specs["water-cooldown"]),
+        bot.post(RH["extra"], title="Extra", html=PLAIN_HTML, data={"title": "Extra", "line": "no spec"}, size="s", sizes=["s"]),
+    ]
+    check("R2. the bot's six Hub widgets (catalog specs) are accepted", all(s == 200 for s, _ in posts), [(s, b.get("error"), b.get("detail")) for s, b in posts if s != 200])
+    listed = wait(lambda: all(widget_of(dev.hub("pull")[1], s) for s in RH.values()), timeout=20)
+    check("R2. the device lists them", listed)
+
+    # R3. Always Show on the notes tile (the real menu), at 06:55.
+    set_now("06:55")
+    dev.hub("tab", value="chats")
+    dev.hub("open")
+    wait(lambda: (dev.state().get("panel") or {}).get("phase") == "open", timeout=4)
+    tile = tile_of(dev.state(), ids["notes"]) or {}
+    used_menu = dev.menu(tile, "Always Show")
+    if not used_menu:
+        dev.hub("pin", id=ids["notes"])
+    c = composed(dev)
+    check("R3. Always Show pins the notes tile first" + ("" if used_menu else " (debug op)"), (c.get("tiles") or [{}])[0].get("slug") == RH["notes"] and c["tiles"][0].get("pinned"), slugs(c.get("tiles")))
+    dev.shot("rh-0655")
+    dev.hub("close")
+
+    # R4. 06:55 / 07:00: the commute enters at medium.
+    c = composed(dev)
+    check("R4. 06:55: no commute yet", RH["commute"] not in slugs(c.get("tiles")) and RH["commute"] in slugs(c.get("hidden")), (slugs(c.get("tiles")), c.get("hidden")))
+    set_now("07:00")
+    c = composed(dev)
+    commute = next((t for t in c.get("tiles") or [] if t.get("slug") == RH["commute"]), None)
+    check("R4. 07:00: the commute enters at medium", commute is not None and commute.get("size") == "m", c.get("tiles"))
+
+    # R5. 10:55: the meeting grows to medium and takes the top, after the pin; the hint carries its reason.
+    set_now("10:55")
+    c = composed(dev)
+    tiles = c.get("tiles") or []
+    check("R5. 10:55: the meeting is first after the pin, medium", len(tiles) > 1 and tiles[1].get("slug") == RH["meeting"] and tiles[1].get("size") == "m", [(t.get("slug"), t.get("size"), t.get("priority")) for t in tiles])
+    check("R5. the hint's label is the meeting's reason (priority 93)", c.get("hint_label") == "Design review", c.get("hint_label"))
+    label = wait(lambda: isinstance(dev.state().get("hint_label"), dict), timeout=6)
+    check("R5. the label shows under the chat list's title", label and dev.state()["hint_label"].get("text") == "Design review", dev.state().get("hint_label"))
+    dev.shot("rh-1055-hint")
+
+    # R6. 11:00: rain (the bot's data update) makes the weather medium; one tile waits behind "1 more".
+    set_now("11:00")
+    status, body = bot.patch(RH["weather"], data={"weather": {"rain_3h": 0.7}, "title": "Weather", "line": "rain 70%"})
+    check("R6. the bot's rain update is accepted", status == 200, (status, body))
+    wait(lambda: '"rain_3h":0.7' in ((widget_of(dev.state(), RH["weather"]) or {}).get("data") or ""), timeout=10)
+    c = wait(lambda: (lambda c: c if next((t for t in c.get("tiles") or [] if t.get("slug") == RH["weather"] and t.get("size") == "m"), None) else None)(composed(dev)), timeout=8) or composed(dev)
+    check("R6. 11:00: the weather is medium", any(t.get("slug") == RH["weather"] and t.get("size") == "m" for t in c.get("tiles") or []), c.get("tiles"))
+    check("R6. the budget holds (at most 6 units) and one tile waits behind more", c.get("units", 99) <= 6 and slugs(c.get("more")) == [RH["extra"]], (c.get("units"), slugs(c.get("more"))))
+    dev.hub("open")
+    wait(lambda: (dev.state().get("panel") or {}).get("phase") == "open", timeout=4)
+    panel = dev.state().get("panel") or {}
+    check('R6. the panel says "1 more"', ((panel.get("more_row") or {}).get("title") or "") == "1 more", panel.get("more_row"))
+    dev.shot("rh-1100-more")
+    more = panel.get("more_row") or {}
+    if dev.axe and more.get("center"):
+        dev.tap_xy(more["center"]["x"], more["center"]["y"])
+    else:
+        dev.hub("expand")
+    expanded = wait(lambda: tile_of(dev.state(), ids["extra"]), timeout=4)
+    check("R6. a tap on it brings the tile in", expanded)
+    dev.shot("rh-1100-expanded")
+
+    # R7. Hide for Now ▸ 1 Hour on the water (the real menu); End Snooze from Hidden for Now brings it back.
+    tile = tile_of(dev.state(), ids["water"]) or {}
+    used_menu = dev.menu(tile, "Hide for Now", "1 Hour")
+    if not used_menu:
+        dev.hub("snooze", id=ids["water"], value="hour")
+    hidden = wait(lambda: any(h.get("slug") == RH["water"] and h.get("by") == "snooze" for h in composed(dev).get("hidden") or []), timeout=6)
+    check("R7. Hide for Now ▸ 1 Hour hides it with the person's reason" + ("" if used_menu else " (debug op)"), hidden, composed(dev).get("hidden"))
+    panel = dev.state().get("panel") or {}
+    check('R7. the panel offers "hidden for now"', "hidden for now" in ((panel.get("hidden_row") or {}).get("title") or ""), panel.get("hidden_row"))
+    ok, _, err = dev.hub("hidden-action", id=ids["water"], value="end-snooze")
+    back = wait(lambda: RH["water"] in slugs(composed(dev).get("tiles")) + slugs(composed(dev).get("more")), timeout=6)
+    check("R7. End Snooze (Hidden for Now) brings it back", ok and back, err)
+
+    # R8. Show Less Like This (the real menu) reaches the engine.
+    tile = tile_of(dev.state(), ids["extra"]) or {}
+    used_menu = dev.menu(tile, "Show Less Like This")
+    if not used_menu:
+        dev.hub("show-less", id=ids["extra"])
+    _, rstate, _ = relevance(dev, "explain", target="hub:" + ids["extra"], surface="hub")
+    explain = rstate.get("explain") or {}
+    check("R8. Show Less Like This reaches the engine (one level)" + ("" if used_menu else " (debug op)"), (explain.get("person") or {}).get("less", 0) >= 1, (explain.get("person"), explain.get("verdict")))
+    dev.hub("close")
+
+    # R9. 21:00: three small tiles, a panel one and a half rows tall.
+    status, _ = bot.patch(RH["weather"], data={"weather": {"rain_3h": 0.2}, "title": "Weather", "line": "rain 20%"})
+    time.sleep(2.5)
+    set_now("21:00")
+    c = composed(dev)
+    check("R9. 21:00: three small tiles, three units", len(c.get("tiles") or []) == 3 and all(t.get("size") == "s" for t in c["tiles"]) and c.get("units") == 3, [(t.get("slug"), t.get("size")) for t in c.get("tiles") or []])
+    check("R9. the water is hidden for the night with its reason", any(h.get("slug") == RH["water"] and "09:00" in (h.get("reason") or "") for h in c.get("hidden") or []), c.get("hidden"))
+    dev.hub("open")
+    wait(lambda: (dev.state().get("panel") or {}).get("phase") == "open", timeout=4)
+    dev.shot("rh-2100")
+    dev.hub("close")
+
+    # R10. Smart Hub off: every widget in the person's order, nothing hidden; on again.
+    dev.hub("smart", value="off")
+    c = composed(dev)
+    check("R10. Smart Hub off: all six widgets, nothing hidden, no budget", len(c.get("tiles") or []) == 6 and not c.get("hidden") and not c.get("more") and c.get("smart") is False, (slugs(c.get("tiles")), c.get("hidden")))
+    dev.hub("smart", value="on")
+    check("R10. Smart Hub on again", composed(dev).get("smart") is True)
+
+    # R11. A scene: the bot composes its morning.
+    scenes_src = {"scenes": [{"id": "morning", "name": "Morning", "when": "daypart == 'morning' && !is_weekend", "priority": 72, "slots": [{"widget": RH["weather"], "size": "m"}, {"widget": RH["commute"], "size": "m"}]}]}
+    compiled = None
+    try:
+        sys.path.insert(0, str(REPO / "tools/hermes-relay-browser"))
+        from relay_browser.relex.checker import compile_scenes  # noqa: E402
+        result = compile_scenes(scenes_src)
+        compiled = result.get("compiled")
+    except Exception as e:  # noqa: BLE001
+        note(f"compile_scenes: {e}")
+    if compiled:
+        status, body = http(bot.base, bot.token, "PUT", PLUGIN + "/v1/hub/scenes", {"user_id": bot.user, "channel_id": bot.channel, "scenes": compiled})
+        check("R11. the bot's scenes are accepted", status == 200, (status, body))
+        set_now("07:30")
+        scene = wait(lambda: ((dev.hub("scene-state")[1].get("scenes") or {}).get(bot.id) or {}).get("id") == "morning", timeout=12)
+        check("R11. 07:30: the morning scene is active", scene, dev.hub("scene-state")[1].get("scenes"))
+        c = composed(dev)
+        tiles = slugs(c.get("tiles"))
+        check("R11. the scene's slots in its order, the pin untouched", tiles[:3] == [RH["notes"], RH["weather"], RH["commute"]], tiles)
+        check("R11. the bot's other widgets: Not part of Morning", any((h.get("reason") or "") == "Not part of Morning" for h in c.get("hidden") or []), c.get("hidden"))
+        http(bot.base, bot.token, "PUT", PLUGIN + "/v1/hub/scenes", {"user_id": bot.user, "channel_id": bot.channel, "scenes": None})
+    else:
+        check("R11. the scenes compile (tools/hermes-relay-browser)", False, "compile_scenes unavailable")
+
+    relevance(dev, "set-now", reset=1)
+    for slug in RH.values():
+        relevance(dev, "forget", target=f"hub:{bot.id}.{slug}")
+    if not a.keep:
+        for slug in RH.values():
+            bot.delete(slug)
 
 
 if __name__ == "__main__":

@@ -23,6 +23,9 @@ import RelayAppsCore
 //   snapshot [bot=] [theme=]    the widgets rendered offscreen (as hub_snapshot), the PNG in Documents/relay-debug
 //   relevance hide=a,b scores=id:n,id:n | reset=1   a test relevance provider (reset: the engine's again)
 //   seen                        marks the Hub seen (the hint's dot goes)
+//   compose | smart value=on|off | scene-state | capacity value=   relevance on the Hub (P4)
+//   pin|unpin|show-less|show-now|end-snooze id= / snooze id= value=hour|tomorrow|week   the tile menu's choices
+//   expand | hidden-action id= value=show-now|always-show|end-snooze                    "N more", Hidden for Now
 extension RelayAgentBrowserCoordinator {
     func installHubDebugCommands() {
         let previous = MattermostDebugChatCommands.handler
@@ -198,6 +201,72 @@ extension RelayAgentBrowserCoordinator {
                 }
             case "seen":
                 store.markSeen()
+            // Relevance on the Hub (relevance design §2.6, P4): `compose` (the panel as it would appear now: tiles with
+            // section, priority, reason; more; hidden with reasons; units of the budget; the hint's bots and label;
+            // the active scenes), `smart value=on|off`, `scene-state` (each bot's active scene and its slots), the
+            // person's choices as the tile menu makes them (`pin|unpin|show-less|show-now|end-snooze id=`,
+            // `snooze id= value=hour|tomorrow|week`), `expand` ("N more"), `hidden-action id= value=show-now|
+            // always-show|end-snooze` (the Hidden for Now sheet's row), `capacity value=4|6|8|10`.
+            case "compose":
+                extra["compose"] = store.compose().debugJSON
+            case "smart":
+                let value = (command["value"] as? String ?? "").lowercased()
+                if value == "on" || value == "off" {
+                    if let panel = host.panel, panel.phase == .open {
+                        panel.setSmart(value == "on")
+                    } else {
+                        store.smartHub = value == "on"
+                    }
+                } else {
+                    extra["smart"] = store.smartHub
+                }
+            case "scene-state":
+                let engine = RelayAppsRelevance.relevance(for: self.apps).engine
+                extra["scenes"] = engine.activeScenes().mapValues { scene -> [String: Any] in
+                    return ["id": scene.id, "name": scene.name, "priority": scene.priority, "until": scene.until.map { Int64($0) } ?? NSNull(), "slots": scene.slots.map { slots in slots.map { ["widget": $0.widget, "size": $0.size ?? NSNull(), "priority": $0.priority ?? NSNull()] as [String: Any] } } ?? NSNull()] as [String: Any]
+                }
+                extra["compose"] = store.compose().debugJSON
+            case "pin", "unpin", "show-less", "show-now", "end-snooze", "snooze":
+                if store.widget(id) == nil {
+                    error = "no widget \(id)"
+                } else if !store.hasRelevance {
+                    error = "no relevance engine for this account"
+                } else {
+                    switch what {
+                    case "pin":
+                        store.setAlwaysShow(id, true)
+                    case "unpin":
+                        store.setAlwaysShow(id, false)
+                    case "show-less":
+                        store.showLess(id)
+                    case "show-now":
+                        store.showNow(id)
+                    case "end-snooze":
+                        store.endSnooze(id)
+                    default:
+                        if let option = RelevancePerson.SnoozeOption(rawValue: (command["value"] as? String ?? "hour").lowercased()) {
+                            store.hideForNow(id, option)
+                        } else {
+                            error = "value is hour, tomorrow or week"
+                        }
+                    }
+                    try? await Task.sleep(nanoseconds: 300_000_000)
+                    extra["compose"] = store.compose().debugJSON
+                }
+            case "expand":
+                if !(host.panel?.debugExpand() ?? false) {
+                    error = "no open panel with tiles behind \"more\""
+                }
+            case "hidden-action":
+                if !(host.panel?.debugHiddenAction(id, (command["value"] as? String ?? "").lowercased()) ?? false) {
+                    error = "no hidden tile \(id) in an open panel, or value is not show-now, always-show or end-snooze"
+                }
+            case "capacity":
+                if let value = Int(command["value"] as? String ?? ""), (1 ... 20).contains(value) {
+                    store.capacity = value
+                } else {
+                    extra["capacity"] = store.capacity
+                }
             default:
                 error = "unknown hub op \(what)"
             }
@@ -207,6 +276,12 @@ extension RelayAgentBrowserCoordinator {
                 state["hint"] = ["frame": ["x": frame.minX, "y": frame.minY, "width": frame.width, "height": frame.height], "center": ["x": frame.midX, "y": frame.midY]]
             } else {
                 state["hint"] = NSNull()
+            }
+            if let label = self.findHubView("relay-hub-hint-label") as? RelayHubHintLabelView, !label.isHidden, label.window != nil {
+                let frame = label.convert(label.bounds, to: nil)
+                state["hint_label"] = ["text": label.text ?? "", "center": ["x": frame.midX, "y": frame.midY]] as [String: Any]
+            } else {
+                state["hint_label"] = NSNull()
             }
             let window = self.mainWindow?.hostView.containerView.bounds.size ?? .zero
             state["window"] = ["width": window.width, "height": window.height]

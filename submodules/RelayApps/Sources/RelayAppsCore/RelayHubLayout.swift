@@ -11,6 +11,10 @@ public struct RelayHubLayoutState: Codable, Equatable {
     public var orderedAt: Date?
     /// The person's size overrides (used only while the bot allows that size).
     public var sizes: [String: RelayHubSize] = [:]
+    /// The person's Smart Hub switch (nil: on).
+    public var smart: Bool?
+    /// The tiles shown at the last appearance (relevance stickiness).
+    public var lastShown: [String]?
 
     public init(order: [String] = [], orderedAt: Date? = nil, sizes: [String: RelayHubSize] = [:]) {
         self.order = order
@@ -45,6 +49,12 @@ public struct RelayHubTile: Equatable {
     /// The person moved it (its place is theirs, not the relevance score's).
     public var moved: Bool
     public var verdict: RelayWidgetRelevanceVerdict
+    /// Always Show (the relevance engine's pin on this device): first, never squeezed out; a pin glyph in the corner.
+    public var pinned: Bool = false
+    /// The verdict's reason when a rule placed the tile (the menu's title line).
+    public var reason: String?
+    /// `pinned`, `smart`, `manual` (Smart Hub off), or `static` (no engine).
+    public var section: String = "static"
 
     public var id: String {
         return self.widget.id
