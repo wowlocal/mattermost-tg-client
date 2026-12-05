@@ -1,7 +1,7 @@
 ---
 name: relay
 description: "Relay: their phone browser, Apps-tab apps, chat widgets."
-version: 0.5.0
+version: 0.6.0
 author: Relay
 platforms: [macos, linux]
 metadata:
@@ -131,6 +131,7 @@ exact fonts, the glass, Telegram's native runtime or data behind their sign-ins;
   Arrange the person's Apps tab (order, sizes, which widgets and icons show, tap = card or full screen):
   `relay_apps_layout` (get first, then set every tile of yours in `tiles` or `hidden`; `references/apps.md`,
   "Arranging the Apps tab"). Widgets have no name under them now; a widget tap expands it into a card by default.
+- **Hub widgets** (`relay_hub_post`, `relay_hub_update`, `relay_hub_remove`, `relay_hub_list`): small glanceable tiles in the person's pull-down Hub, kept current, with an end; when to use them and the templates: `references/hub.md`.
 - **Chat widgets** (`relay_widget_*`): the next section.
 
 ### Telegram-format chat widgets

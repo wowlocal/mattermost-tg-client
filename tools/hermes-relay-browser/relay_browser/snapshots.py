@@ -4,6 +4,8 @@ person's phone.
 - ``relay_widget_snapshot(app, widget?, size?, theme?)``: the app's widget(s) at their real tile size, light and dark,
   rendered offscreen on the phone (v2 command ``widget_snapshot``); ``relay_widget_snapshot(post_id, theme?)``: a
   Telegram-format chat widget post booted offscreen (``chat_widget_snapshot``).
+- ``relay_widget_snapshot(hub=<slug>|"all", theme?)``: your Hub widgets (docs/relay-nav-activity-hub.md §5) at the Hub's
+  tile sizes (171×96, 362×96), rendered offscreen on the phone (``hub_snapshot``, server plugin 0.13.0).
 - ``relay_app_snapshot(app, path?, theme?, full?)``: the app's page in a fresh offscreen page at the phone's size
   (``app_snapshot``), with its console, errors and visible text.
 
@@ -171,8 +173,9 @@ def _guidance(result: dict, kind: str) -> str:
     found = problems(result)
     parts = []
     if found:
-        fix = ("fix the file and post a new widget (the HTML of a posted widget never changes)" if kind == "chat"
-               else "fix the files and relay_app_push, then snapshot again")
+        fix = {"chat": "fix the file and post a new widget (the HTML of a posted widget never changes)",
+               "hub": "fix it with relay_hub_update (fields; html only for a raw-html widget), then snapshot again"
+               }.get(kind, "fix the files and relay_app_push, then snapshot again")
         parts.append("Problems: " + " | ".join(found) + f". {fix.capitalize()}.")
     else:
         parts.append("No errors reported. Look at the picture: check it matches what the person asked for before "
@@ -183,7 +186,8 @@ def _guidance(result: dict, kind: str) -> str:
                      + "): fonts, the glass and Telegram's native runtime differ, and relay.browse / relay.agent do not "
                      "run here" + (f" (the page called {', '.join(stub)}: their part shows an error state here)" if stub else "")
                      + ". Do not 'fix' what only the Mac render shows; check on the phone with a snapshot later.")
-    parts.append("Do not open the app on the person's phone to look at it.")
+    parts.append("Do not open the Hub on the person's phone to look at it." if kind == "hub"
+                 else "Do not open the app on the person's phone to look at it.")
     return " ".join(parts)
 
 
@@ -216,7 +220,7 @@ SERVER_FEATURES_TTL_S = 300.0
 _server_features: dict[str, tuple[float, list | None]] = {}
 
 
-def _server_supports(action: str) -> tuple[bool, str]:
+def _server_supports(action: str, older: str = "0.11.0") -> tuple[bool, str]:
     base, token = _credentials()
     cached = _server_features.get(base)
     if cached is None or time.monotonic() - cached[0] > SERVER_FEATURES_TTL_S:
@@ -228,7 +232,7 @@ def _server_supports(action: str) -> tuple[bool, str]:
         _server_features[base] = cached
     features = cached[1]
     if features is None or action not in features:
-        return False, "the server's org.relaychat.browser plugin is older than 0.11.0 (it cannot route snapshots safely)"
+        return False, f"the server's org.relaychat.browser plugin is older than {older} (it cannot route snapshots safely)"
     return True, ""
 
 
@@ -237,12 +241,13 @@ def snapshot_timeout_s(renders: int) -> float:
     return float(min(120, max(SNAPSHOT_TIMEOUT_S, 10 + 6 * max(1, renders))))
 
 
-def _phone(action: str, args: dict, user: str, caller_task_id: str | None, renders: int = 2) -> tuple[dict | None, str | None]:
+def _phone(action: str, args: dict, user: str, caller_task_id: str | None, renders: int = 2,
+           older: str = "0.11.0") -> tuple[dict | None, str | None]:
     """(result, None) when the phone answered with a picture or a real error; (None, why) to render on the Mac."""
     recent = _recently_unavailable(user)
     if recent:
         return None, f"{recent} (within the last minute; not asked again)"
-    supported, why = _server_supports(action)
+    supported, why = _server_supports(action, older)
     if not supported:
         return None, why
     result = _command_result(action, args, timeout_s=snapshot_timeout_s(renders), caller_task_id=caller_task_id)
@@ -257,7 +262,7 @@ def _phone(action: str, args: dict, user: str, caller_task_id: str | None, rende
     if error in ("unknown_action", "unsupported"):
         why = "the person's Relay app is older and cannot render offscreen" if error == "unknown_action" else (result.get("detail") or "unsupported")
     elif error in ("plugin_missing", "http_404"):
-        why = "the server's org.relaychat.browser plugin is older than 0.11.0"
+        why = f"the server's org.relaychat.browser plugin is older than {older}"
     # Only a phone that never answered is skipped for a minute: a timeout or expiry after a claim was a slow render.
     if error in ("client_unavailable", "request_failed"):
         _note_unavailable(user, why)
@@ -388,8 +393,13 @@ def relay_widget_snapshot(args: dict, **kw):
         return json.dumps({"ok": False, "error": "bad_args", "detail": problem})
     post_id = str(args.get("post_id") or "").strip()
     app_arg = str(args.get("app") or "").strip()
+    hub_arg = args.get("hub")
+    if hub_arg not in (None, "", False):
+        if post_id or app_arg:
+            return json.dumps({"ok": False, "error": "bad_args", "detail": "give one of app, post_id or hub"})
+        return _hub_snapshot("all" if hub_arg is True else str(hub_arg), theme, user, kw.get("task_id"))
     if bool(post_id) == bool(app_arg):
-        return json.dumps({"ok": False, "error": "bad_args", "detail": "give app (and optionally widget, size) for an app's widgets, or post_id for a chat widget"})
+        return json.dumps({"ok": False, "error": "bad_args", "detail": "give app (and optionally widget, size) for an app's widgets, post_id for a chat widget, or hub (a slug or \"all\") for your Hub widgets"})
     if post_id:
         return _chat_widget_snapshot(post_id, theme, args, user, kw.get("task_id"))
     size, problem = normalize_size(args.get("size"))
@@ -462,6 +472,50 @@ def _chat_widget_snapshot(post_id: str, theme: str, args: dict, user: str, task_
     return _format(result, "chat")
 
 
+def _hub_snapshot(hub_arg: str, theme: str, user: str, task_id):
+    """Your Hub widgets (one slug, or all) at the Hub's tile sizes: on the phone (hub_snapshot), else on this Mac."""
+    from . import hub as hub_mod
+    slug = hub_arg.strip().lower()
+    every = slug in ("all", "*", "true", "1", "yes")
+    if not every and not hub_mod.SLUG_RE.match(slug):
+        return json.dumps({"ok": False, "error": "bad_args", "detail": "hub is one of your Hub widgets' slugs, or \"all\""})
+    started = time.monotonic()
+    base, token = _credentials()
+    status, body = _request("GET", f"{base}{PLUGIN_ROOT}/v1/hub?user_id={user}", token, None, 30)
+    if status != 200:
+        return json.dumps(hub_mod._error(status, body, None if every else slug))
+    widgets = [w for w in body.get("widgets") or [] if every or w.get("slug") == slug]
+    if not widgets:
+        error = "no_hub_widgets" if every else "hub_widget_not_found"
+        return json.dumps({"ok": False, "error": error, "detail": "you have no Hub widgets for this person" if every
+                           else f"you have no Hub widget {slug} (relay_hub_list shows yours)"})
+    device_args = {"theme": theme}
+    if not every:
+        device_args["slug"] = slug
+    result, why = _phone("hub_snapshot", device_args, user, task_id, renders=len(widgets) * len(themes_list(theme)),
+                         older="0.13.0")
+    if result is None:
+        items = []
+        for w in widgets:
+            html, problem = hub_mod.fetch_html(base, token, w.get("bot") or "", w["slug"], user)
+            if problem:
+                return json.dumps({"ok": False, "error": "no_html", "detail": problem, "fallback_reason": why})
+            size = w.get("size") if w.get("size") in hub_mod.TILE_POINTS else "s"
+            data = w.get("data")
+            items.append({"id": w["slug"], "title": w.get("title") or w["slug"], "size": size,
+                          "width": hub_mod.TILE_POINTS[size][0], "height": hub_mod.TILE_POINTS[size][1], "html": html,
+                          "public_data": None if data is None else hub_mod.compact(data)})
+        report = run_mac_render({"kind": "hub", "themes": themes_list(theme), "scale": 2, "hub": items})
+        result = _mac_result(report, why)
+        if report.get("ok"):
+            result["widgets"] = report.get("items") or []
+            if any(not w.get("template") for w in widgets):
+                result["note"] = "Android shows a raw-html Hub widget as its title only; templates are drawn natively there"
+    result.setdefault("hub", "all" if every else slug)
+    result["tool_ms"] = int((time.monotonic() - started) * 1000)
+    return _format(result, "hub")
+
+
 def relay_app_snapshot(args: dict, **kw):
     ctx, error = _context()
     if error:
@@ -509,8 +563,9 @@ SCHEMAS = {
     "relay_widget_snapshot": _schema(
         "relay_widget_snapshot",
         "See a widget as the person sees it, without showing anything on their phone: an app's widget(s) at their real "
-        "tile size (app, optional widget and size), or a Telegram-format chat widget you posted (post_id), rendered "
-        "offscreen on the person's phone, light and dark. Returns the picture plus each widget's report (ready, errors, "
+        "tile size (app, optional widget and size), a Telegram-format chat widget you posted (post_id), or your Hub "
+        "widgets (hub: a slug or \"all\", at the Hub's 171×96 / 362×96 tiles), rendered offscreen on the person's "
+        "phone, light and dark. Returns the picture plus each widget's report (ready, errors, "
         "console, overflow, background, timings). Use it after every relay_app_push that touches a widget and after "
         "relay_widget_post, and iterate from the picture; never open the app or a page on the person's phone to look. "
         + SNAPSHOT_GUIDANCE,
@@ -519,6 +574,7 @@ SCHEMAS = {
          "size": {"type": "string", "enum": list(SIZES), "description": "Render at this size (default: the size it has on the person's tab, else its default)"},
          "theme": dict(_THEME, description="light, dark, or both side by side (default both)"),
          "post_id": {"type": "string", "description": "A chat widget's post id (from relay_widget_post), instead of app"},
+         "hub": {"type": "string", "description": "Your Hub widget's slug, or \"all\" for all of yours (instead of app or post_id)"},
          "width": {"type": "integer", "description": "Chat widgets only: the bubble width in px (default the phone's)"}}),
     "relay_app_snapshot": _schema(
         "relay_app_snapshot",

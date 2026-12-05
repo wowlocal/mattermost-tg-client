@@ -170,9 +170,10 @@ features: `hub` in /v2/config and the command features
 - Widget meta in the list: `{id: "<bot_id>.<slug>", bot, bot_username, bot_display_name, channel_id, slug, title, size,
   sizes, link, template?, fields?, data, data_rev, html_rev, stale_after?, expires_at?, relevance?, created_at,
   updated_at}`. The list never carries html.
-- Storage: `hub:<user>` = `{rev, widgets: {<bot>: {<slug>: meta-without-data}}, muted: [bots], removed:
+- Storage: `hub:<user>` = `{widgets: {<bot>: {<slug>: meta-without-data}}, muted: [bots], removed:
   {<bot>/<slug>: until}}` (CAS, 20 retries); `hubw:<user>:<bot>:<slug>` = `{html, html_rev, data, fields, data_rev,
-  updated_at}`, so a data tick does not CAS the index.
+  data_at, updated_at}`, so a data tick does not CAS the index. *As built:* the person's `rev` is its own small counter
+  key `hubrev:<user>` (not in the index), so a data tick moves it too without touching the index.
 - Auth as apps: `checkBotAndPerson`; bots only touch their own widgets; the `WidgetBots` allowlist applies. Slug
   `^[a-z0-9-]{1,30}$`. html ≤ 32 KB, data/fields ≤ 1024 bytes JSON each, relevance ≤ 2 KB.
 
@@ -222,3 +223,49 @@ unused stories overscroll path drives the Hub panel; templates drawn natively; t
 - **Cut for this build:** `format: app`, size `l`, interactive Hub widgets, device reports and bot-side Hub ordering,
   the Edit sheet, Reactions, Android `hub_snapshot`.
 - **NICE, later:** Reactions at 0.13.x, a scale-from-button transition into Apps, a Hub pull on Activity, drag reorder.
+
+## Server and Hermes: as built (2026-12-05)
+
+Server plugin 0.13.0 (`infra/relay-browser/server/hub.go`, `hub_test.go`; one case in `main.go`, the `hub_snapshot`
+check in `checkCommand`, `hub` + `hub_snapshot` in `pluginFeatures`, `featureFor[hub_snapshot]`). Routes exactly as
+§5.5. Details the clients rely on:
+
+- **Lists.** Person: `{widgets: [meta…], muted_bots: [bot ids], rev}`; a muted bot's widgets carry `muted: true`;
+  widgets of bots outside `WidgetBots` (or deleted) are left out; expired widgets and tombstones are purged on read.
+  Bot: `{widgets, muted: bool, removed: [slugs], removed_until: {slug: ms}, rev, limits: {per_bot, per_person,
+  used_by_you, used}}`. Meta as §5.5, `data` = the stored JSON value or `null`, `fields` only on template widgets,
+  newest `created_at` first. Never html.
+- **html.** `GET …/{bot}/{slug}/html` → `text/html; charset=utf-8`, `ETag: "<html_rev>"`, `X-Relay-Html-Rev`,
+  `If-None-Match` (quoted or bare) → 304.
+- **Writes** answer `{ok, widget, visible, muted}` (+ `created` on POST, `not_modified` on a PATCH that changed
+  nothing). Errors: 400 `bad_widget`, 403 `bot_not_allowed` / `forbidden`, 404 `hub_widget_not_found`, 409
+  `removed_by_person {removed_until}`, 409 `hub_full {slugs, limits}`, 409 `stale {data_rev}` (`if_data_rev`), 429
+  `rate_limited {retry_after (s), retry_after_ms}` (a data/fields change within 2 s of the last; meta and html are not
+  limited). A template widget's `data` mirrors `fields` when only fields are sent. `expires_in: 0` / `expires_at: 0`
+  clears the end; `template: ""` turns a widget into raw html. Default size `s`, `sizes` `[size]`.
+- **`hub_changed`** (to the person): `post {bot, slug, id, kind, rev, data_rev, html_rev, created}` (pull the list,
+  fetch html by `html_rev`); `update {…, data_rev, html_rev, data?, fields?, meta?}`: `data`/`fields` inline when the
+  data changed, `meta: true` when title/size/sizes/link/expiry/staleness/relevance/template changed (pull the list),
+  a new `html_rev` means fetch the html; `remove {bot, slug, id, rev, by: bot|person}`; `mute {bot, rev, muted}`. A
+  muted bot's writes are stored but send no event and do not move `rev`.
+- **`hub_snapshot {slug?|"all", theme?}`**: the plugin refuses it unless the bot has that widget (404
+  `hub_widget_not_found`) or any widget (404 `no_hub_widgets`); a device must list `hub_snapshot` in its ack. Expected
+  result, as `widget_snapshot`: `{ok, rendered_on: "phone", image_base64, image_mime, widgets: [{id: <slug>, size,
+  theme, rendered, ready, errors, overflow?, blank?}], device, total_ms}`.
+
+Hermes 0.20.0 (`relay_browser/hub.py`, toolset `relay_apps`): the four tools of §5.6 plus `relay_hub_update` merging
+`fields` into the current ones (read first, sent with `if_data_rev`, merged again once on `stale`), and waiting once on
+a 429 of at most 2.5 s. **Template html contract:** each template's html is the same for every widget (values never
+baked in), so a fields update never sends html; it reads `TelegramWidget.publicData` = the compact JSON text of the
+widget's `data` (string, or an already-parsed object), redraws on `publicDataChanged` (and `themeChanged`), takes
+colours from `--tg-theme-text-color` / `--tg-theme-hint-color` and `TelegramWidget.colorScheme` (`html.dark` /
+`html.light`, `prefers-color-scheme` as fallback), keeps `html`/`body` transparent with `body{margin:0}`, fills the
+tile's height (`html,body{height:100%}`), switches to the wide layout at `min-width: 300px`, and calls
+`TelegramWidget.ready()`. Raw-html widgets get the same `publicData`. `relay_widget_snapshot(hub=<slug>|"all")` sends
+`hub_snapshot` (server feature `hub_snapshot`, else the Mac) and falls back to `mac-render/render.mjs` kind `hub` at
+171×96 / 362×96. Skill 0.6.0: `skills/relay/references/hub.md` and one line in `SKILL.md`. Smoke bot:
+`tools/relay-hub-bot.py` (post / update / remove / list / html through the Hermes tools themselves; `--user` takes a
+username, `--channel dm` opens the bot's DM).
+
+Tests: Go 117 (12 new in `hub_test.go`), `go test -race ./server` green; Hermes 211 (40 new in `tests/test_hub.py`,
+including the smoke bot and 12 real WebKit renders of the templates, which run when playwright-core is available).

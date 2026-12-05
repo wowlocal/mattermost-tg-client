@@ -1,0 +1,869 @@
+"""relay_hub_* — small glanceable widgets in the person's Relay Hub (docs/relay-nav-activity-hub.md §5, server plugin
+0.13.0).
+
+The Hub is a pull-down panel of read-only tiles (half width × 96 pt, or full width × 96 pt) that bots place for a
+person: a build's status, a delivery, the weather, the agent's current task. Each tile is Telegram-format widget HTML
+whose values come from ``data`` (the runtime's ``publicData``, JSON ≤ 1024 bytes). The three templates (``stat``,
+``progress``, ``list``) are rendered here to HTML that reads its values from ``publicData`` (which mirrors ``fields``),
+so an update sends new ``fields`` only and the tile redraws without new HTML; Android draws the templates natively from
+``fields``.
+
+Tools (toolset ``relay_apps``):
+
+- ``relay_hub_post(slug, title, template? + fields? | html? + data?, size?, sizes?, link?, expires_in?, stale_after?,
+  relevance?, after_removal?)``: ``POST /v1/hub/widgets`` (create, or replace the same slug).
+- ``relay_hub_update(slug, fields? | data?, html?, template?, title?, size?, sizes?, link?, expires_in?, stale_after?,
+  relevance?)``: ``PATCH /v1/hub/widgets/{slug}``; ``fields`` are merged into the current ones (null drops a key).
+- ``relay_hub_remove(slug)``: ``DELETE /v1/hub/widgets/{slug}``.
+- ``relay_hub_list()``: ``GET /v1/hub?user_id=``: your widgets, whether the person muted you, the slugs they removed.
+
+The picture: ``relay_widget_snapshot(hub=<slug>|"all")`` (snapshots.py).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import time
+import urllib.parse
+
+from . import PLUGIN_ROOT, _credentials, _request, _schema, _target
+
+TOOLSET = "relay_apps"
+
+TEMPLATES = ("stat", "progress", "list")
+TONES = ("neutral", "ok", "warn", "bad", "info")
+STATES = ("ok", "warn", "bad", "info")
+TRENDS = ("up", "down", "flat")
+SIZES = ("s", "m")
+# The Hub's tiles on a 402 pt phone (§5.2): s = half width, m = full width; both 96 pt high.
+TILE_POINTS = {"s": (171, 96), "m": (362, 96)}
+MAX_HTML_BYTES = 32 * 1024
+MAX_DATA_BYTES = 1024
+MAX_RELEVANCE_BYTES = 2048
+MAX_SPARK = 12
+MAX_STEPS = 6
+MAX_ROWS = 4
+MAX_TITLE = 60
+SLUG_RE = re.compile(r"^[a-z0-9-]{1,30}$")
+# A data update within 2 s of the last one is refused (429): the tool waits once when the wait is this short.
+RATE_WAIT_MAX_S = 2.5
+OLD_PLUGIN = "the server's Relay plugin is older than 0.13.0 (no Hub): tell the person, or use an Apps widget"
+
+HUB_GUIDANCE = (
+    "The Hub is a pull-down panel in Relay of small read-only tiles you place for the person: s = half width × 96 pt, "
+    "m = full width × 96 pt (a title and one to four short lines). Use it for something read at a glance, kept current "
+    "by your updates, that has an end: a build or deploy status, a number that moves, a task's or a delivery's "
+    "progress, the weather today, what you are working on now. Not for anything taller or interactive (that is an "
+    "Apps widget, relay_app_push) or for the answer to this message (that is a chat widget or text). Never mirror an "
+    "Apps widget into the Hub. The Hub never notifies: if the person must act, send a message as well. One widget per "
+    "topic (its slug): update it (relay_hub_update) instead of posting again, and end it when it is over "
+    "(expires_in, or relay_hub_remove when done). At most 2-3 widgets of yours unless the person asks for more "
+    "(6 per bot is the hard limit). Prefer a template: stat {title, value, unit?, caption?, delta?, trend? up|down|flat, "
+    "spark? (<= 12 numbers), tone?}, progress {title, steps? (<= 6 labels), current? (index), percent? 0-100, eta?, "
+    "caption?, tone?}, list {title, rows: <= 4 of {label, value?, state? ok|warn|bad|info}}; tone is neutral, ok, warn, "
+    "bad or info. Templates draw well in light and dark at both sizes, Android draws them natively, and an update sends "
+    "only the changed fields. Raw html (Telegram-format widget HTML, values read from TelegramWidget.publicData = your "
+    "data) only when no template fits; Android shows a raw-html widget as its title only. If a write answers muted: "
+    "the person muted your Hub widgets (stored, not shown): do not post more or mention it unless they ask. "
+    "removed_by_person: they removed that widget; do not bring it back unless they ask for it again (then "
+    "after_removal: true). A tap opens link: your chat (default), {post}, {app, path?} or {url}. To look at it, "
+    "relay_widget_snapshot(hub=<slug>); never open anything on the phone to check it. ")
+
+
+# MARK: the templates' HTML (Telegram widget profile 1; values from publicData, which mirrors fields)
+
+_CSS = (
+    ":root{--t:var(--tg-theme-text-color,#000);--h:var(--tg-theme-hint-color,#8a8a8e);--ok:#248a3d;--warn:#d68100;"
+    "--bad:#d70015;--info:#007aff;--neutral:var(--h);--tr:rgba(128,128,128,.25)}"
+    "@media(prefers-color-scheme:dark){html:not(.light){--t:var(--tg-theme-text-color,#fff);--h:var(--tg-theme-hint-color,#98989f);"
+    "--ok:#30d158;--warn:#ff9f0a;--bad:#ff453a;--info:#0a84ff}}"
+    "html.dark{--t:var(--tg-theme-text-color,#fff);--h:var(--tg-theme-hint-color,#98989f);--ok:#30d158;--warn:#ff9f0a;"
+    "--bad:#ff453a;--info:#0a84ff}"
+    "html,body{height:100%}"
+    "body{margin:0;padding:9px 12px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;"
+    "overflow:hidden;font:13px/1.25 system-ui,sans-serif;color:var(--t);-webkit-user-select:none;user-select:none;"
+    "font-variant-numeric:tabular-nums}"
+    ".r{display:flex;align-items:center;gap:5px;min-width:0}"
+    ".x{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}"
+    ".h{color:var(--h);font-size:12px;font-weight:600}"
+    ".c{color:var(--h);font-size:12px;min-height:15px}"
+    ".a{margin-left:auto;flex:none;color:var(--h);font-size:12px;font-weight:600}"
+    "i{flex:none;width:7px;height:7px;border-radius:4px;background:var(--neutral)}"
+    "b{font:700 26px/1.1 ui-rounded,system-ui,sans-serif;letter-spacing:-.3px}"
+    "[hidden]{display:none!important}"
+)
+
+_JS_COMMON = (
+    "const TW=window.TelegramWidget,$=i=>document.getElementById(i);"
+    "function st(){try{const d=TW&&TW.publicData;return(typeof d=='string'?JSON.parse(d):d)||{}}catch(e){return{}}}"
+    "function T(id,v){const e=$(id);e.textContent=v==null?'':String(v);e.hidden=v==null||v===''}"
+    "function tone(e,t){e.style.background=t&&t!='neutral'?'var(--'+t+')':'';e.hidden=!t||t=='neutral'}"
+    "function fit(e,max,min){e.style.fontSize=max+'px';for(let s=max;s>min&&e.scrollWidth>e.clientWidth;s-=2)e.style.fontSize=(s-2)+'px'}"
+    "function R(){const c=document.documentElement.classList,m=TW&&TW.colorScheme;c.toggle('dark',m=='dark');"
+    "c.toggle('light',m=='light');draw(st())}"
+)
+
+_JS_BOOT = "if(TW){TW.onEvent('publicDataChanged',R);TW.onEvent('themeChanged',R)}R();TW&&TW.ready&&TW.ready()"
+
+_STAT = (
+    "<style>" + _CSS +
+    ".m{display:flex;align-items:flex-end;gap:8px;min-width:0}.v{flex:1;align-items:baseline}"
+    "#u{color:var(--h);font-size:14px;font-weight:600;flex:none}"
+    "#d{margin-left:auto;flex:none;font-size:12px;font-weight:600}"
+    "svg{flex:none;width:34%;height:26px;overflow:visible}"
+    "@media(min-width:300px){b{font-size:30px}svg{width:42%;height:38px}}"
+    "polyline{fill:none;stroke:var(--sc,var(--info));stroke-width:2;stroke-linejoin:round;stroke-linecap:round;"
+    "vector-effect:non-scaling-stroke}"
+    "</style>"
+    "<div class='r h'><i id=k></i><span id=t class=x></span><span id=d></span></div>"
+    "<div class=m><div class='r v'><b id=v class=x></b><span id=u></span></div>"
+    "<svg id=s viewBox='0 0 100 30' preserveAspectRatio=none><polyline id=p /></svg></div>"
+    "<div id=c class='c x'></div>"
+    "<script>" + _JS_COMMON +
+    "function draw(f){T('t',f.title);tone($('k'),f.tone);T('v',f.value);T('u',f.unit);T('c',f.caption);$('c').hidden=false;"
+    "const d=$('d'),tr={up:'\\u25B2 ',down:'\\u25BC ',flat:'\\u25B6 '}[f.trend]||'';"
+    "T('d',f.delta==null&&!tr?null:tr+(f.delta==null?'':f.delta));"
+    "d.style.color=f.tone&&f.tone!='neutral'?'var(--'+f.tone+')':'var(--h)';"
+    "const n=(Array.isArray(f.spark)?f.spark:[]).map(Number).filter(x=>isFinite(x)).slice(-12),s=$('s');"
+    "s.hidden=n.length<2;if(n.length>1){const lo=Math.min(...n),hi=Math.max(...n),k=hi-lo||1;"
+    "$('p').setAttribute('points',n.map((x,i)=>(i*100/(n.length-1)).toFixed(1)+','+(28-(x-lo)*26/k).toFixed(1)).join(' '))}"
+    "s.style.setProperty('--sc',f.tone&&f.tone!='neutral'?'var(--'+f.tone+')':'var(--info)');"
+    "fit($('v'),innerWidth>300?30:26,16)}" + _JS_BOOT + "</script>"
+)
+
+_PROGRESS = (
+    "<style>" + _CSS +
+    "#v{font-size:18px;font-weight:700;flex:1}"
+    ".g{display:flex;gap:3px;height:6px}.g span{flex:1;border-radius:3px;background:var(--tr)}"
+    ".g span.f{background:var(--pc,var(--info))}"
+    "@media(min-width:300px){#v{font-size:20px}}"
+    "</style>"
+    "<div class='r h'><i id=k></i><span id=t class=x></span><span id=e class=a></span></div>"
+    "<div class=r><span id=v class=x></span><span id=n class=a></span></div>"
+    "<div id=g class=g></div>"
+    "<div id=c class='c x'></div>"
+    "<script>" + _JS_COMMON +
+    "function draw(f){T('t',f.title);tone($('k'),f.tone);T('e',f.eta);T('c',f.caption);$('c').hidden=false;"
+    "const g=$('g'),steps=Array.isArray(f.steps)?f.steps.slice(0,6):[],p=Number(f.percent),hasP=f.percent!=null&&isFinite(p);"
+    "g.textContent='';g.style.setProperty('--pc',f.tone&&f.tone!='neutral'?'var(--'+f.tone+')':'var(--info)');"
+    "if(steps.length){const c=Math.max(0,Math.min(steps.length-1,Number(f.current)||0));"
+    "T('v',steps[c]);T('n',hasP?Math.round(p)+'%':(c+1)+'/'+steps.length);"
+    "steps.forEach((_,i)=>{const s=document.createElement('span');if(i<=c)s.className='f';g.appendChild(s)})}"
+    "else{T('v',hasP?Math.round(p)+'%':null);T('n',null);const s=document.createElement('span'),b=document.createElement('span');"
+    "s.style.position='relative';s.style.overflow='hidden';b.className='f';b.style.cssText='position:absolute;left:0;top:0;bottom:0;"
+    "border-radius:3px;width:'+Math.max(0,Math.min(100,hasP?p:0))+'%';s.appendChild(b);g.appendChild(s)}"
+    "g.hidden=!steps.length&&!hasP}" + _JS_BOOT + "</script>"
+)
+
+_LIST = (
+    "<style>" + _CSS +
+    "body{padding:8px 12px;justify-content:flex-start;gap:2px}"
+    ".l{display:flex;flex-direction:column;gap:1px}"
+    ".l div{display:flex;align-items:center;gap:6px;font-size:12.5px;line-height:15px;min-width:0}"
+    ".l i{width:6px;height:6px;border-radius:3px}"
+    ".l .w{margin-left:auto;flex:none;color:var(--h);font-weight:600;max-width:55%}"
+    "@media(min-width:300px){.l div{font-size:13px}}"
+    "</style>"
+    "<div class='r h'><i id=k></i><span id=t class=x></span></div>"
+    "<div id=l class=l></div>"
+    "<script>" + _JS_COMMON +
+    "function draw(f){T('t',f.title);tone($('k'),f.tone);const l=$('l');l.textContent='';"
+    "(Array.isArray(f.rows)?f.rows:[]).slice(0,4).forEach(r=>{r=r||{};const d=document.createElement('div'),"
+    "i=document.createElement('i'),a=document.createElement('span'),w=document.createElement('span');"
+    "i.style.background=r.state?'var(--'+r.state+')':'transparent';a.className='x';a.textContent=r.label==null?'':r.label;"
+    "w.className='w x';w.textContent=r.value==null?'':r.value;d.append(i,a,w);l.appendChild(d)})}" + _JS_BOOT + "</script>"
+)
+
+TEMPLATE_HTML = {"stat": _STAT, "progress": _PROGRESS, "list": _LIST}
+
+
+def render_template(template: str) -> str:
+    """The template's widget HTML. It is the same for every widget of that template (the values come from
+    publicData), so a fields update never needs new HTML; only a change of template does."""
+    if template not in TEMPLATE_HTML:
+        raise ValueError(f"template is one of {', '.join(TEMPLATES)}")
+    return TEMPLATE_HTML[template]
+
+
+# MARK: lenient arguments
+
+
+def _json_arg(value):
+    """A JSON object/list passed as a string is decoded; anything else is returned as is."""
+    if isinstance(value, str):
+        text = value.strip()
+        if text[:1] in ("{", "["):
+            try:
+                return json.loads(text)
+            except ValueError:
+                return value
+    return value
+
+
+def compact(value) -> str:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def utf8_len(text: str) -> int:
+    return len(text.encode("utf-8", "surrogatepass"))
+
+
+_DURATION = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(s|sec|secs|seconds?|m|min|mins|minutes?|h|hr|hrs|hours?|d|days?|w|weeks?)?\s*$", re.I)
+_UNIT_S = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}
+
+
+def parse_duration(value, name: str) -> tuple[int | None, str | None]:
+    """Seconds from a number or a string like "90", "45m", "2h", "1d"; None when absent."""
+    if value is None or value == "":
+        return None, None
+    if isinstance(value, bool):
+        return None, f"{name} is seconds (or like 30m, 2h, 1d)"
+    if isinstance(value, (int, float)):
+        seconds = int(value)
+    else:
+        match = _DURATION.match(str(value))
+        if not match:
+            return None, f"{name} is seconds (or like 30m, 2h, 1d), not {value!r}"
+        unit = (match.group(2) or "s").lower()[0]
+        seconds = int(float(match.group(1)) * _UNIT_S[unit])
+    if seconds < 0:
+        return None, f"{name} cannot be negative"
+    return seconds, None
+
+
+def parse_size(value) -> tuple[str | None, str | None]:
+    if value in (None, ""):
+        return None, None
+    size = str(value).strip().lower()
+    size = {"small": "s", "half": "s", "medium": "m", "wide": "m", "full": "m", "large": "m", "l": "m"}.get(size, size)
+    if size not in SIZES:
+        return None, "size is s (half width) or m (full width)"
+    return size, None
+
+
+def parse_sizes(value) -> tuple[list | None, str | None]:
+    if value in (None, ""):
+        return None, None
+    value = _json_arg(value)
+    items = value if isinstance(value, list) else str(value).replace(",", " ").split()
+    out = []
+    for item in items:
+        size, problem = parse_size(item)
+        if problem:
+            return None, "sizes are s and/or m"
+        if size and size not in out:
+            out.append(size)
+    return out or None, None
+
+
+def parse_link(value) -> tuple[dict | None, str | None]:
+    """{chat: true} | {post} | {app, path?} | {url}; also "chat", an http(s) URL, "post:<id>", "app:<id>[/path]"."""
+    if value in (None, ""):
+        return None, None
+    value = _json_arg(value)
+    if isinstance(value, dict):
+        out = {k: value[k] for k in ("chat", "post", "app", "path", "url") if value.get(k) not in (None, "", False)}
+        return out or {"chat": True}, None
+    text = str(value).strip()
+    if text.lower() in ("chat", "dm", "this chat"):
+        return {"chat": True}, None
+    if re.match(r"^https?://", text, re.I):
+        return {"url": text}, None
+    kind, _, rest = text.partition(":")
+    if kind == "post" and rest:
+        return {"post": rest.strip()}, None
+    if kind == "app" and rest:
+        app, slash, path = rest.strip().partition("/")
+        return ({"app": app, "path": "/" + path} if slash else {"app": app}), None
+    return None, "link is chat (default), an http(s) URL, post:<post id>, app:<app id>[/path], or {chat|post|app,path|url}"
+
+
+def _number(value):
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return value
+    try:
+        text = str(value).strip().replace(",", ".")
+        return float(text) if "." in text else int(text)
+    except (TypeError, ValueError):
+        return None
+
+
+def infer_template(fields: dict) -> str | None:
+    if not isinstance(fields, dict):
+        return None
+    if "rows" in fields:
+        return "list"
+    if "steps" in fields or "percent" in fields or "current" in fields or "eta" in fields:
+        return "progress"
+    if "value" in fields:
+        return "stat"
+    return None
+
+
+def _row(item) -> dict | None:
+    if isinstance(item, dict):
+        out = {k: item[k] for k in ("label", "value", "state") if item.get(k) not in (None, "")}
+        return out if out.get("label") not in (None, "") else None
+    if isinstance(item, (list, tuple)) and item:
+        out = {"label": str(item[0])}
+        if len(item) > 1 and item[1] not in (None, ""):
+            out["value"] = item[1]
+        if len(item) > 2 and item[2]:
+            out["state"] = str(item[2])
+        return out
+    if isinstance(item, str) and item.strip():
+        label, sep, value = item.partition(":")
+        return {"label": label.strip(), "value": value.strip()} if sep and value.strip() else {"label": item.strip()}
+    return None
+
+
+def normalize_fields(template: str, fields, title: str | None = None) -> tuple[dict | None, str | None]:
+    """The template's fields, cleaned (numbers from numeric strings, the title filled in from the widget's) and
+    checked against the caps (spark <= 12, steps <= 6, rows <= 4, <= 1024 bytes as JSON); or the problem."""
+    fields = _json_arg(fields)
+    if not isinstance(fields, dict):
+        return None, "fields is an object (the template's values)"
+    f = {k: v for k, v in fields.items() if v is not None}
+    if title and not f.get("title"):
+        f["title"] = title
+    tone = f.get("tone")
+    if tone is not None:
+        tone = str(tone).strip().lower()
+        if tone not in TONES:
+            return None, "tone is " + ", ".join(TONES)
+        f["tone"] = tone
+    for key in ("title", "unit", "caption", "eta"):
+        if key in f and not isinstance(f[key], str):
+            f[key] = str(f[key])
+    if template == "stat":
+        if f.get("value") in (None, ""):
+            return None, "a stat needs fields.value (the number or short text shown big)"
+        if not isinstance(f["value"], (str, int, float)) or isinstance(f["value"], bool):
+            f["value"] = str(f["value"])
+        if "delta" in f and not isinstance(f["delta"], (str, int, float)):
+            f["delta"] = str(f["delta"])
+        if "trend" in f:
+            trend = str(f["trend"]).strip().lower()
+            if trend not in TRENDS:
+                return None, "trend is up, down or flat"
+            f["trend"] = trend
+        if "spark" in f:
+            spark = _json_arg(f["spark"])
+            if isinstance(spark, str):
+                spark = spark.replace(",", " ").split()
+            if not isinstance(spark, list):
+                return None, "spark is a list of up to 12 numbers"
+            numbers = [_number(x) for x in spark]
+            if any(n is None for n in numbers):
+                return None, "spark is a list of numbers"
+            if len(numbers) > MAX_SPARK:
+                return None, f"spark has {len(numbers)} numbers; at most {MAX_SPARK} (keep the newest)"
+            f["spark"] = numbers
+    elif template == "progress":
+        if "steps" in f:
+            steps = _json_arg(f["steps"])
+            if isinstance(steps, str):
+                steps = [s.strip() for s in re.split(r"[,>→|]", steps) if s.strip()]
+            if not isinstance(steps, list):
+                return None, "steps is a list of up to 6 short labels"
+            if len(steps) > MAX_STEPS:
+                return None, f"steps has {len(steps)} labels; at most {MAX_STEPS}"
+            f["steps"] = [str(s) for s in steps]
+        if "current" in f:
+            current = _number(f["current"])
+            if not isinstance(current, int) and not (isinstance(current, float) and current.is_integer()):
+                return None, "current is the index of the current step (0 for the first)"
+            current = int(current)
+            if current < 0 or (f.get("steps") and current >= len(f["steps"])):
+                return None, f"current is 0 to {len(f.get('steps') or [1]) - 1} (an index into steps)"
+            f["current"] = current
+        if "percent" in f:
+            percent = f["percent"]
+            if isinstance(percent, str):
+                percent = percent.strip().rstrip("%")
+            percent = _number(percent)
+            if percent is None or not 0 <= percent <= 100:
+                return None, "percent is a number from 0 to 100"
+            f["percent"] = percent
+    elif template == "list":
+        rows = _json_arg(f.get("rows"))
+        if isinstance(rows, dict):
+            rows = [{"label": k, "value": v} for k, v in rows.items()]
+        if not isinstance(rows, list) or not rows:
+            return None, "a list needs fields.rows: up to 4 of {label, value?, state? ok|warn|bad|info}"
+        if len(rows) > MAX_ROWS:
+            return None, f"rows has {len(rows)} rows; at most {MAX_ROWS} (show the most important, or a stat with a caption)"
+        out = []
+        for index, item in enumerate(rows):
+            row = _row(item)
+            if row is None:
+                return None, f"rows[{index}] needs a label"
+            row["label"] = str(row["label"])
+            if "value" in row and not isinstance(row["value"], (str, int, float)):
+                row["value"] = str(row["value"])
+            if "state" in row:
+                state = str(row["state"]).strip().lower()
+                if state not in STATES:
+                    return None, f"rows[{index}].state is ok, warn, bad or info"
+                row["state"] = state
+            out.append(row)
+        f["rows"] = out
+    else:
+        return None, "template is stat, progress or list"
+    size = utf8_len(compact(f))
+    if size > MAX_DATA_BYTES:
+        return None, f"fields are {size} bytes as JSON; at most {MAX_DATA_BYTES} (shorten labels and captions)"
+    return f, None
+
+
+def _data_arg(value) -> tuple[object, str | None]:
+    value = _json_arg(value)
+    size = utf8_len(compact(value))
+    if size > MAX_DATA_BYTES:
+        return None, f"data is {size} bytes as JSON; at most {MAX_DATA_BYTES}"
+    return value, None
+
+
+def _relevance_arg(value) -> tuple[dict | None, str | None]:
+    value = _json_arg(value)
+    if not isinstance(value, dict):
+        return None, "relevance is an object (kept and returned unchanged; for the relevance engine)"
+    if utf8_len(compact(value)) > MAX_RELEVANCE_BYTES:
+        return None, f"relevance is at most {MAX_RELEVANCE_BYTES} bytes as JSON"
+    return value, None
+
+
+def _meta_args(args: dict, payload: dict) -> str | None:
+    """title, size, sizes, link, stale_after, expires_in / expires_at, relevance into the payload; the problem."""
+    if args.get("title") not in (None, ""):
+        title = " ".join(str(args["title"]).split())
+        if len(title) > MAX_TITLE:
+            return f"title is at most {MAX_TITLE} characters"
+        payload["title"] = title
+    size, problem = parse_size(args.get("size"))
+    if problem:
+        return problem
+    if size:
+        payload["size"] = size
+    sizes, problem = parse_sizes(args.get("sizes"))
+    if problem:
+        return problem
+    if sizes:
+        payload["sizes"] = sizes
+        if size and size not in sizes:
+            return "size must be one of sizes"
+    link, problem = parse_link(args.get("link"))
+    if problem:
+        return problem
+    if link:
+        payload["link"] = link
+    stale, problem = parse_duration(args.get("stale_after"), "stale_after")
+    if problem:
+        return problem
+    if stale is not None:
+        payload["stale_after"] = stale
+    expires, problem = parse_duration(args.get("expires_in"), "expires_in")
+    if problem:
+        return problem
+    if expires is not None:
+        payload["expires_in"] = expires
+    if args.get("expires_at") not in (None, ""):
+        at = _number(args["expires_at"])
+        if at is None:
+            return "expires_at is ms since 1970 (prefer expires_in)"
+        payload["expires_at"] = int(at if at > 1e11 else at * 1000)
+    if args.get("relevance") not in (None, ""):
+        relevance, problem = _relevance_arg(args["relevance"])
+        if problem:
+            return problem
+        payload["relevance"] = relevance
+    return None
+
+
+def _slug(args: dict) -> tuple[str | None, str | None]:
+    raw = str(args.get("slug") or "").strip().lower()
+    slug = re.sub(r"[^a-z0-9-]+", "-", raw).strip("-")[:30]
+    if not slug or not SLUG_RE.match(slug):
+        return None, "slug is the widget's id for its topic (1-30 of a-z, 0-9, -), e.g. build, delivery, weather"
+    return slug, None
+
+
+def build_post(args: dict) -> tuple[dict | None, str | None]:
+    """The POST /v1/hub/widgets body (without user_id / channel_id) from the tool's arguments, or the problem."""
+    args = dict(args or {})
+    slug, problem = _slug(args)
+    if problem:
+        return None, problem
+    title = " ".join(str(args.get("title") or "").split())
+    if not title:
+        return None, "title is required: what the widget is about (also what Android shows for raw html)"
+    payload: dict = {"slug": slug, "title": title}
+    template = str(args.get("template") or "").strip().lower() or None
+    fields = _json_arg(args.get("fields"))
+    html = args.get("html")
+    if html and template:
+        return None, "give a template with fields, or raw html with data, not both"
+    if not html and not template and fields is not None:
+        template = infer_template(fields)
+        if not template:
+            return None, "fields need a template: stat, progress or list"
+    if template:
+        if template not in TEMPLATES:
+            return None, "template is stat, progress or list"
+        if fields is None:
+            return None, f"the {template} template needs fields"
+        fields, problem = normalize_fields(template, fields, title)
+        if problem:
+            return None, problem
+        payload.update({"template": template, "fields": fields, "html": render_template(template)})
+    elif html:
+        html = str(html)
+        if utf8_len(html) > MAX_HTML_BYTES:
+            return None, f"html is {utf8_len(html)} bytes; at most {MAX_HTML_BYTES}"
+        payload["html"] = html
+        if args.get("data") is not None:
+            data, problem = _data_arg(args["data"])
+            if problem:
+                return None, problem
+            payload["data"] = data
+    else:
+        return None, "give template + fields (preferred: stat, progress or list) or html + data"
+    problem = _meta_args(args, payload)
+    if problem:
+        return None, problem
+    if "size" not in payload and "sizes" not in payload:
+        payload["size"] = "m" if template == "list" else "s"
+        payload["sizes"] = ["s", "m"]
+    if args.get("after_removal"):
+        payload["after_removal"] = True
+    return payload, None
+
+
+def build_update(args: dict, current: dict | None) -> tuple[dict | None, str | None]:
+    """The PATCH body (without user_id / channel_id): fields merged into the widget's current ones (a key set to null
+    is dropped), new html only when the template changes; or the problem."""
+    args = dict(args or {})
+    current = current or {}
+    payload: dict = {}
+    template = str(args.get("template") or "").strip().lower() or None
+    current_template = current.get("template") or None
+    fields = _json_arg(args.get("fields"))
+    if template and template not in TEMPLATES:
+        return None, "template is stat, progress or list"
+    if args.get("html"):
+        if template:
+            return None, "give a template with fields, or raw html, not both"
+        html = str(args["html"])
+        if utf8_len(html) > MAX_HTML_BYTES:
+            return None, f"html is {utf8_len(html)} bytes; at most {MAX_HTML_BYTES}"
+        payload["html"] = html
+        if current_template:
+            payload["template"] = ""  # raw html from now on
+            current_template = None
+    if fields is not None:
+        if not isinstance(fields, dict):
+            return None, "fields is an object (only the keys you change; null drops one)"
+        use = template or current_template or infer_template(fields)
+        if not use:
+            return None, "this widget has no template (raw html): send data instead of fields, or a template"
+        base = dict(current.get("fields") or {}) if use == current_template else {}
+        for key, value in fields.items():
+            if value is None:
+                base.pop(key, None)
+            else:
+                base[key] = value
+        merged, problem = normalize_fields(use, base, args.get("title") or current.get("title"))
+        if problem:
+            return None, problem
+        payload["fields"] = merged
+        if use != current_template:
+            payload["template"] = use
+            payload["html"] = render_template(use)
+    elif template and template != current_template:
+        return None, f"changing to the {template} template needs its fields"
+    if args.get("data") is not None:
+        if fields is not None:
+            return None, "give fields (template widgets) or data (raw html widgets), not both"
+        data, problem = _data_arg(args["data"])
+        if problem:
+            return None, problem
+        payload["data"] = data
+    problem = _meta_args(args, payload)
+    if problem:
+        return None, problem
+    if not payload:
+        return None, "nothing to change: give fields (or data), or title, size, link, expires_in, stale_after"
+    return payload, None
+
+
+# MARK: the plugin
+
+
+def _ctx():
+    user, channel, error = _target()
+    if error:
+        return None, {"ok": False, "error": "no_client", "detail": error}
+    base, token = _credentials()
+    if not base or not token:
+        return None, {"ok": False, "error": "not_configured", "detail": "MATTERMOST_URL / MATTERMOST_TOKEN are not set"}
+    return (base, token, user, channel), None
+
+
+def _error(status: int, body: dict, slug: str | None = None) -> dict:
+    """A refusal as the model should read it."""
+    body = body if isinstance(body, dict) else {}
+    code = body.get("error") or (f"http_{status}" if status else "request_failed")
+    out = {"ok": False, "status": status, "error": code, "detail": body.get("detail", "")}
+    if status == 404 and body.get("detail") in (None, "", "unknown route"):
+        return {"ok": False, "error": "not_supported", "detail": OLD_PLUGIN}
+    if code == "removed_by_person":
+        out["removed_until"] = body.get("removed_until")
+        out["detail"] = ("The person removed this widget from their Hub. Do not post it again or mention it unless they "
+                         "ask for it; if they did ask, call relay_hub_post again with after_removal: true.")
+    elif code == "hub_full":
+        out["your_slugs"] = body.get("slugs") or []
+        out["detail"] = (body.get("detail") or "the Hub is full") + (
+            ". Update one of your widgets (relay_hub_update) or remove one that is over (relay_hub_remove); "
+            "keep to 2-3 widgets unless the person asks for more.")
+    elif code == "rate_limited":
+        out["retry_after"] = body.get("retry_after")
+        out["detail"] = ("At most one data update per 2 s per widget: send only the newest value, after retry_after "
+                         "seconds (the Hub is read at a glance; skip intermediate values).")
+    elif code == "stale":
+        out["data_rev"] = body.get("data_rev")
+    elif code == "hub_widget_not_found":
+        out["detail"] = f"you have no Hub widget {slug or ''} for this person: relay_hub_post it first (relay_hub_list shows yours)"
+    elif code == "bot_not_allowed":
+        out["detail"] = "this server does not let you place widgets (its WidgetBots setting); tell the person"
+    return out
+
+
+def _with_rate_retry(send) -> tuple[int, dict]:
+    """send() once more after a short 429 (the 2 s coalescing): the newest value goes through."""
+    status, body = send()
+    if status == 429 and isinstance(body, dict):
+        wait = body.get("retry_after")
+        try:
+            wait = float(wait)
+        except (TypeError, ValueError):
+            wait = None
+        if wait is not None and 0 <= wait <= RATE_WAIT_MAX_S:
+            time.sleep(wait + 0.05)
+            status, body = send()
+    return status, body
+
+
+def _written(body: dict, extra: dict | None = None) -> dict:
+    widget = body.get("widget") or {}
+    out = {"ok": True, "id": widget.get("id"), "slug": widget.get("slug"), "visible": body.get("visible"),
+           "muted": body.get("muted"), "data_rev": widget.get("data_rev"), "html_rev": widget.get("html_rev"),
+           "size": widget.get("size")}
+    if widget.get("template"):
+        out["template"] = widget["template"]
+    if widget.get("expires_at"):
+        out["expires_at"] = widget["expires_at"]
+    if extra:
+        out.update(extra)
+    if body.get("muted"):
+        out["note"] = ("The person muted your Hub widgets: this is stored but not shown. Do not post more or mention it "
+                       "unless they ask.")
+    elif body.get("not_modified"):
+        out["note"] = "nothing changed (the same values)"
+    return out
+
+
+def fetch_html(base: str, token: str, bot: str, slug: str, user: str) -> tuple[str | None, str | None]:
+    """A Hub widget's html (GET /v1/hub/widgets/{bot}/{slug}/html, text/html): (html, None) or (None, problem)."""
+    import urllib.error
+    import urllib.request
+    url = f"{base}{PLUGIN_ROOT}/v1/hub/widgets/{bot}/{slug}/html?user_id={urllib.parse.quote(user)}"
+    request = urllib.request.Request(url, method="GET", headers={"Authorization": f"Bearer {token}", "X-Requested-With": "XMLHttpRequest"})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return response.read().decode("utf-8", "replace"), None
+    except urllib.error.HTTPError as e:
+        return None, f"cannot read the widget's html (HTTP {e.code})"
+    except Exception as e:  # network, timeout
+        return None, f"cannot read the widget's html ({str(e)[:120]})"
+
+
+def _bot_hub(base: str, token: str, user: str) -> tuple[int, dict]:
+    return _request("GET", f"{base}{PLUGIN_ROOT}/v1/hub?user_id={urllib.parse.quote(user)}", token, None, 30)
+
+
+def relay_hub_post(args: dict, **_kw):
+    ctx, error = _ctx()
+    if error:
+        return json.dumps(error)
+    base, token, user, channel = ctx
+    payload, problem = build_post(args)
+    if problem:
+        return json.dumps({"ok": False, "error": "bad_args", "detail": problem})
+    payload.update({"user_id": user, "channel_id": channel})
+    status, body = _with_rate_retry(lambda: _request("POST", f"{base}{PLUGIN_ROOT}/v1/hub/widgets", token, payload, 30))
+    if status != 200:
+        return json.dumps(_error(status, body, payload["slug"]))
+    out = _written(body, {"created": body.get("created")})
+    if body.get("created") is False:
+        out["replaced"] = True
+    out["check"] = f"relay_widget_snapshot(hub=\"{payload['slug']}\") shows it; update it with relay_hub_update(slug=\"{payload['slug']}\", fields=...)"
+    return json.dumps(out)
+
+
+def relay_hub_update(args: dict, **_kw):
+    ctx, error = _ctx()
+    if error:
+        return json.dumps(error)
+    base, token, user, channel = ctx
+    slug, problem = _slug(args or {})
+    if problem:
+        return json.dumps({"ok": False, "error": "bad_args", "detail": problem})
+    current = None
+    needs_current = (args or {}).get("fields") is not None or (args or {}).get("template") or (args or {}).get("html")
+    if needs_current:
+        status, body = _bot_hub(base, token, user)
+        if status != 200:
+            return json.dumps(_error(status, body, slug))
+        current = next((w for w in body.get("widgets") or [] if w.get("slug") == slug), None)
+        if current is None:
+            removed = list(body.get("removed") or [])
+            if slug in removed:
+                return json.dumps(_error(409, {"error": "removed_by_person"}, slug))
+            return json.dumps(_error(404, {"error": "hub_widget_not_found", "detail": "x"}, slug))
+    payload, problem = build_update(args, current)
+    if problem:
+        return json.dumps({"ok": False, "error": "bad_args", "detail": problem})
+    payload.update({"user_id": user, "channel_id": channel})
+    if current is not None and "fields" in payload:
+        payload["if_data_rev"] = current.get("data_rev")
+    url = f"{base}{PLUGIN_ROOT}/v1/hub/widgets/{slug}"
+    status, body = _with_rate_retry(lambda: _request("PATCH", url, token, payload, 30))
+    if status == 409 and (body or {}).get("error") == "stale" and current is not None:
+        # Another write came first: merge onto the newest fields once more.
+        status, fresh = _bot_hub(base, token, user)
+        current = next((w for w in (fresh.get("widgets") or []) if w.get("slug") == slug), None) if status == 200 else None
+        payload2, problem = build_update(args, current)
+        if problem or current is None:
+            return json.dumps({"ok": False, "error": "stale", "detail": problem or "the widget changed meanwhile"})
+        payload2.update({"user_id": user, "channel_id": channel, "if_data_rev": current.get("data_rev")})
+        status, body = _with_rate_retry(lambda: _request("PATCH", url, token, payload2, 30))
+    if status != 200:
+        return json.dumps(_error(status, body, slug))
+    out = _written(body)
+    if "fields" in payload:
+        out["fields"] = (body.get("widget") or {}).get("fields")
+    return json.dumps(out)
+
+
+def relay_hub_remove(args: dict, **_kw):
+    ctx, error = _ctx()
+    if error:
+        return json.dumps(error)
+    base, token, user, channel = ctx
+    slug, problem = _slug(args or {})
+    if problem:
+        return json.dumps({"ok": False, "error": "bad_args", "detail": problem})
+    query = urllib.parse.urlencode({"user_id": user, "channel_id": channel})
+    status, body = _request("DELETE", f"{base}{PLUGIN_ROOT}/v1/hub/widgets/{slug}?{query}", token, None, 30)
+    if status != 200:
+        return json.dumps(_error(status, body, slug))
+    out = {"ok": True, "slug": slug, "removed": bool(body.get("removed"))}
+    if not out["removed"]:
+        out["note"] = "it was not in the Hub (already removed, expired, or never posted)"
+    return json.dumps(out)
+
+
+def relay_hub_list(args: dict | None = None, **_kw):
+    ctx, error = _ctx()
+    if error:
+        return json.dumps(error)
+    base, token, user, _ = ctx
+    status, body = _bot_hub(base, token, user)
+    if status != 200:
+        return json.dumps(_error(status, body))
+    widgets = []
+    for w in body.get("widgets") or []:
+        item = {k: w[k] for k in ("slug", "title", "template", "size", "sizes", "link", "data_rev", "html_rev",
+                                  "updated_at", "expires_at", "stale_after") if w.get(k) not in (None, "", [])}
+        if w.get("template"):
+            item["fields"] = w.get("fields")
+        else:
+            item["data"] = w.get("data")
+        widgets.append(item)
+    out = {"ok": True, "widgets": widgets, "muted": bool(body.get("muted")),
+           "removed_by_person": list(body.get("removed") or []), "limits": body.get("limits")}
+    if out["muted"]:
+        out["note"] = "The person muted your Hub widgets: they are stored but not shown. Do not post more unless they ask."
+    return json.dumps(out)
+
+
+# MARK: schemas
+
+_FIELDS = {"type": ["object", "string"], "description": (
+    "The template's values. stat: {title, value, unit?, caption?, delta?, trend?: up|down|flat, spark?: [<= 12 "
+    "numbers], tone?}. progress: {title, steps?: [<= 6 labels], current?: index, percent?: 0-100, eta?, caption?, "
+    "tone?}. list: {title, rows: [<= 4 {label, value?, state?: ok|warn|bad|info}]}. tone: neutral|ok|warn|bad|info. "
+    "At most 1024 bytes as JSON; title defaults to the widget's title.")}
+_COMMON = {
+    "slug": {"type": "string", "description": "The widget's id, one per topic (a-z, 0-9, -; e.g. build, delivery, weather). Posting the same slug replaces it."},
+    "title": {"type": "string", "description": "What the widget is about, short (at most 60 characters)."},
+    "size": {"type": "string", "enum": list(SIZES), "description": "s = half width × 96 pt (default; list: m), m = full width × 96 pt"},
+    "sizes": {"type": "array", "items": {"type": "string", "enum": list(SIZES)}, "description": "The sizes the person may switch it to (default both)"},
+    "link": {"type": ["object", "string"], "description": "What a tap opens: \"chat\" (your chat with them, default), an https URL, \"post:<post id>\", \"app:<app id>[/path]\", or {chat|post|app,path|url}"},
+    "expires_in": {"type": ["integer", "string"], "description": "Seconds (or 30m, 6h, 2d) until it disappears by itself: give every widget an end that is not removed when its topic is over"},
+    "stale_after": {"type": ["integer", "string"], "description": "Seconds (or 15m, 1h) without an update after which the tile dims (it shows the data may be old)"},
+    "relevance": {"type": "object", "description": "Optional hints for the person's relevance engine (opaque, at most 2 KB), e.g. {topic, until, places}"},
+}
+
+SCHEMAS = {
+    "relay_hub_post": _schema(
+        "relay_hub_post",
+        "Place a small glanceable widget in the person's Relay Hub (a pull-down panel of read-only tiles), or replace "
+        "yours with the same slug. Prefer a template (stat, progress, list) with fields; raw Telegram-format html with "
+        "data only when no template fits. " + HUB_GUIDANCE,
+        dict(_COMMON, **{
+            "template": {"type": "string", "enum": list(TEMPLATES), "description": "stat (a number), progress (steps or a percent), list (up to 4 rows)"},
+            "fields": _FIELDS,
+            "html": {"type": "string", "description": "Raw Telegram-format widget HTML (<= 32 KB) instead of a template; read values from TelegramWidget.publicData (your data) and redraw on publicDataChanged"},
+            "data": {"description": "Raw html only: the JSON value its publicData carries (<= 1024 bytes)"},
+            "after_removal": {"type": "boolean", "description": "Only when the person removed this widget and has now asked for it again"}}),
+        ["slug", "title"]),
+    "relay_hub_update": _schema(
+        "relay_hub_update",
+        "Update one of your Hub widgets in place: new fields (merged into the current ones; null drops a key) or data, "
+        "and/or its title, size, link, expiry or staleness. At most one data update per 2 s per widget: send the "
+        "newest value only. The tile redraws without new html. " + "Keep it current while its topic lasts; remove it "
+        "(relay_hub_remove) or let expires_in end it when it is over.",
+        dict(_COMMON, **{
+            "fields": dict(_FIELDS, description="Only the keys that change (merged); null drops a key. " + _FIELDS["description"]),
+            "data": {"description": "Raw html widgets: the new data (replaces it)"},
+            "template": {"type": "string", "enum": list(TEMPLATES), "description": "Switch to another template (give its fields)"},
+            "html": {"type": "string", "description": "Replace the raw html (rarely needed: values belong in data)"}}),
+        ["slug"]),
+    "relay_hub_remove": _schema(
+        "relay_hub_remove",
+        "Remove one of your widgets from the person's Hub, e.g. when its topic is over (the build finished and was "
+        "seen, the delivery arrived). Every widget should end: remove it or give it expires_in.",
+        {"slug": _COMMON["slug"]}, ["slug"]),
+    "relay_hub_list": _schema(
+        "relay_hub_list",
+        "Your widgets in the person's Hub (slug, template, fields or data, size, expiry), whether the person muted "
+        "your Hub widgets, and the slugs they removed (do not bring those back unless they ask). Check it before "
+        "posting a new topic: update an existing widget instead of adding another.",
+        {}),
+}
+
+TOOLS = (
+    ("relay_hub_post", relay_hub_post, "📌"),
+    ("relay_hub_update", relay_hub_update, "🔄"),
+    ("relay_hub_remove", relay_hub_remove, "🧹"),
+    ("relay_hub_list", relay_hub_list, "📋"),
+)
+
+
+def register(ctx) -> None:
+    for name, handler, emoji in TOOLS:
+        ctx.register_tool(name=name, toolset=TOOLSET, schema=SCHEMAS[name], handler=handler, emoji=emoji)

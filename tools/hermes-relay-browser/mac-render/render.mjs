@@ -5,8 +5,9 @@
 //
 //   node render.mjs < job.json > report.json
 //
-// job: {kind: "app_widget"|"app_page"|"tg_widget", app, files: {path: base64}, widgets: [{id, name, entry, size,
+// job: {kind: "app_widget"|"app_page"|"tg_widget"|"hub", app, files: {path: base64}, widgets: [{id, name, entry, size,
 //   width, height, interactive}], page: {path, width, height, full}, tg: {html, public_data, chat_data, width},
+//   hub: [{id, title, size, width, height, html, public_data}] (Hub tiles: Telegram-format html at a fixed size),
 //   data: {key: {value, updated_at}}, themes: ["light","dark"], out: "/abs/out.png", timeout_ms, scale, network}
 // report: {ok, image, width, height, items: [...], total_ms} or {ok: false, error, detail}.
 
@@ -353,6 +354,38 @@ async function renderTgWidget(browser, job, theme, scale) {
   }
 }
 
+// A Hub tile (docs/relay-nav-activity-hub.md §5.2): Telegram-format widget html with its data as publicData, at the
+// tile's fixed size (171×96 or 362×96 on a 402 pt phone); what does not fit is cut off on the phone.
+async function renderHubWidget(browser, job, widget, theme, scale) {
+  const width = Math.round(widget.width || 171), height = Math.round(widget.height || 96);
+  const collected = { console: [], ready: null };
+  const started = Date.now();
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, colorScheme: theme, javaScriptEnabled: true });
+  try {
+    await context.exposeBinding('__relayMacPost', (_s, m) => {
+      if (m && m.type === 'console') collected.console.push(`${m.level}: ${m.text}`);
+      if (m && m.type === 'ready' && !collected.ready) collected.ready = { how: 'signal', ms: Date.now() - started };
+    });
+    await context.route((url) => !url.href.startsWith('data:') && !url.href.startsWith('about:'), (route) => {
+      collected.console.push(`error: blocked ${route.request().url()} (a widget has no network)`);
+      return route.abort('blockedbyclient');
+    });
+    await context.addInitScript(telegramStub({ public_data: widget.public_data ?? null, chat_data: null }, theme));
+    const page = await context.newPage();
+    await page.setContent(String(widget.html || ''), { waitUntil: 'load', timeout: job.timeout_ms || 8000 });
+    const deadline = started + 2500;
+    while (!collected.ready && Date.now() < deadline) await new Promise((r) => setTimeout(r, 40));
+    await new Promise((r) => setTimeout(r, 120));
+    const box = await withTimeout(page.evaluate(() => ({ w: Math.ceil(document.documentElement.scrollWidth), h: Math.ceil(Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0)) })), 1500, { w: width, h: height });
+    const png = await page.screenshot({ type: 'png', omitBackground: true, clip: { x: 0, y: 0, width, height } });
+    const item = { id: widget.id, title: widget.title, size: widget.size, theme, rendered: true, rendered_by: 'mac', ready: collected.ready ? 'signal' : 'none', boot_ms: Date.now() - started, errors: collected.console.filter(errorLine).slice(-10), console: collected.console.slice(-12) };
+    if (box.w > width + 1 || box.h > height + 1) item.overflow = { x: box.w > width + 1, y: box.h > height + 1, content: [box.w, box.h], viewport: [width, height] };
+    return { item, png };
+  } finally {
+    await context.close();
+  }
+}
+
 // One sheet: a column per theme over Relay-like backdrops, each picture on its card (the Apps tab's glass, or a chat
 // bubble), labelled; a banner says it is approximate.
 async function compose(browser, job, shots, scale) {
@@ -364,6 +397,9 @@ async function compose(browser, job, shots, scale) {
     if (kind === 'app_widget') {
       const radius = s.item.size === 's' ? 22 : 24;
       return `<figure><div class="glass ${dark ? 'd' : 'l'}" style="width:${s.w}px;height:${s.h}px;border-radius:${radius}px"><img src="${uri}" style="width:${s.w}px;height:${s.h}px"></div><figcaption>${escapeHtml(s.item.name || s.item.id)} · ${String(s.item.size).toUpperCase()}</figcaption></figure>`;
+    }
+    if (kind === 'hub') {
+      return `<figure><div class="glass ${dark ? 'd' : 'l'}" style="width:${s.w}px;height:${s.h}px;border-radius:20px"><img src="${uri}" style="width:${s.w}px;height:${s.h}px"></div><figcaption>Hub · ${escapeHtml(s.item.title || s.item.id)} · ${String(s.item.size).toUpperCase()}</figcaption></figure>`;
     }
     if (kind === 'tg_widget') {
       return `<figure><div class="bubble ${dark ? 'd' : 'l'}" style="width:${s.w}px"><img src="${uri}" style="width:${s.w}px;height:${s.h}px;display:block"></div><figcaption>chat widget · ${s.w}×${s.h}</figcaption></figure>`;
@@ -449,11 +485,16 @@ async function main() {
       } else if (job.kind === 'app_page') {
         const r = await renderAppPage(browser, job, theme, scale);
         shots.push({ ...r, w: (job.page && job.page.width) || 402 });
+      } else if (job.kind === 'hub') {
+        for (const widget of job.hub || []) {
+          const r = await renderHubWidget(browser, job, widget, theme, scale);
+          shots.push({ ...r, w: Math.round(widget.width || 171), h: Math.round(widget.height || 96) });
+        }
       } else if (job.kind === 'tg_widget') {
         const r = await renderTgWidget(browser, job, theme, scale);
         shots.push({ ...r, w: r.item.width, h: r.item.height });
       } else {
-        return { ok: false, error: 'bad_job', detail: 'kind must be app_widget, app_page or tg_widget' };
+        return { ok: false, error: 'bad_job', detail: 'kind must be app_widget, app_page, tg_widget or hub' };
       }
     }
     if (!shots.length) return { ok: false, error: 'bad_job', detail: 'nothing to render' };
