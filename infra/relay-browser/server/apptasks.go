@@ -225,7 +225,7 @@ func (t *appTaskRecord) view(withBrief bool) map[string]any {
 	if t.Page != "" {
 		v["page_task"] = t.Page
 	}
-	if t.Asked != "" && t.State == taskNeedsYou {
+	if t.Asked != "" && t.State == taskNeedsYou && t.Handover != "" {
 		v["asked"] = t.Asked
 	}
 	if withBrief {

@@ -56,7 +56,7 @@ async function render(task) {
     actions.appendChild(button('Buy beans', '', buy));
     if (task && task.root_id) actions.appendChild(button('Topic', 'secondary', () => relay.agent.task.open(task.id)));
   } else {
-    const progress = state === 'needs_you' ? (task.asked || task.progress || 'Tap to open the page') : (task.progress || 'The agent is on it');
+    const progress = state === 'needs_you' ? ((task.handover && task.asked) || task.progress || 'Tap to open') : (task.progress || 'The agent is on it');
     $('line').textContent = progress;
     actions.appendChild(button(state === 'needs_you' ? 'Open' : 'Watch', '', () => relay.agent.task.open(task.id)));
     actions.appendChild(button('Cancel', 'secondary', () => relay.agent.task.cancel(task.id).then(render).catch(showError)));
