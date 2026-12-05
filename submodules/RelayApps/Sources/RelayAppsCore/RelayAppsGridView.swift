@@ -57,6 +57,8 @@ public final class RelayAppsGridView: UIView {
     var glass: RelayTileGlass = .liquid
     /// The benchmark's grid while it runs (the real one comes back after).
     var benchItems: [RelayAppsGridItem]?
+    /// The Hub's pull on this grid (docs/relay-nav-activity-hub.md §5.1), set by the host.
+    public var hubPull: RelayHubPullController?
     #if DEBUG
     var benchmark: RelayScrollBenchmark?
     #endif
@@ -1122,15 +1124,20 @@ extension RelayAppsGridView: UICollectionViewDataSource, UICollectionViewDelegat
 
     public func scrollViewDidScroll(_ scrollView: UIScrollView) {
         self.updateWidgetWindow()
+        if let pull = self.hubPull, pull.dragging {
+            pull.dragChanged(distance: -(scrollView.contentOffset.y + scrollView.adjustedContentInset.top))
+        }
     }
 
     public func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        self.hubPull?.dragBegan()
         self.prewarmed = nil
         self.manager.widgets.scrollingChanged(true)
         self.manager.nativeWidgets.scrollingChanged(true)
     }
 
     public func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        self.hubPull?.dragEnded()
         if !decelerate {
             self.manager.widgets.scrollingChanged(false)
             self.manager.nativeWidgets.scrollingChanged(false)

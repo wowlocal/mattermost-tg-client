@@ -9,13 +9,16 @@ import RelayAppsCore
 /// no permission (only the app's own bot, or the post's author) and render fresh pages in the widget host's holder,
 /// never the person's tiles or app screens. Each answers one PNG and the render's report.
 extension AgentBrowserSession {
-    static let snapshotActions: Set<String> = ["widget_snapshot", "chat_widget_snapshot", "app_snapshot"]
+    static let snapshotActions: Set<String> = ["widget_snapshot", "chat_widget_snapshot", "app_snapshot", "hub_snapshot"]
 
     /// What this device runs, for its claims' `features`: the server refuses it a snapshot it does not list.
     var snapshotFeatures: [String] {
         var features = ["widget_snapshot", "app_snapshot"]
         if self.screens?.runsChatWidgetSnapshots ?? false {
             features.append("chat_widget_snapshot")
+        }
+        if self.runsHubSnapshots {
+            features.append("hub_snapshot")
         }
         return features
     }
@@ -42,6 +45,8 @@ extension AgentBrowserSession {
             result = await self.screens?.chatWidgetSnapshot(command) ?? .failure("unavailable", "no screens")
         case "widget_snapshot", "app_snapshot":
             result = await self.appSnapshot(command)
+        case "hub_snapshot":
+            result = await self.hubSnapshot(command)
         default:
             result = .failure("unknown_action", "unknown snapshot \(command.action)")
         }
