@@ -211,7 +211,7 @@ because of an error.
 shared by the rules, the priority and the reason. Over it: the expression raises `budget`.
 
 **Group** (`group`) and **scenes** are composition (per device, after verdicts): among a bot's visible widgets with
-the same group id only `max` stay, lowest `order` (pick first) or highest priority (pick best); the others are hidden
+the same group id only `max` (a whole number, 1–20) stay, lowest `order` (pick first) or highest priority (pick best); the others are hidden
 with `by: "group"`, reason "After: <the winner's name>".
 
 ### Hub scenes (target `hub`, one per bot)
@@ -333,7 +333,7 @@ won. A deleted key stays as a null for a week, then goes. `WS app_changed {app, 
 **The person's synced choices** (KV `relp:<user>`):
 
 ```
-PUT /v1/relevance/person {device, targets: {"<target>": {snoozed_until?: ms|null, show_less?: 0..3, t}}}
+PUT /v1/relevance/person {device (required), targets: {"<target>": {snoozed_until?: ms|null, show_less?: 0..3, t}}}
   → {ok, person: {rev, targets: {"<target>": {snoozed_until?, show_less?, t, device}}}}
 ```
 
@@ -352,10 +352,13 @@ PUT /v1/relevance/device
   "verdicts": {"<target>": {"show", "by", "rule", "priority", "size", "reason", "until", "error"}},
   "pins": ["<target>"], "shown_now": {"<target>": until}, "flapping": ["<target>"],
   "counters": {"<target>": {"days": {"2026-12-05": {"seen": 3, "used": 1}}, "last_seen": ms, "last_used": ms}} }
-→ {ok, server_time}
+→ {ok, server_time, rejected: [{target, error}]}
 ```
 
-Days are the device's local dates. A changed counter set sends `WS relevance_changed {kind: "counters", device}`.
+A bad target (not a target key, a verdict that is not `{show: boolean, …}`) is left out and named in `rejected`; the
+rest is kept (`ok: false` then). Numbers are clamped: `priority` to 0–100, instants (`until`, `shown_now`,
+`last_seen`, `last_used`) to whole ms in [0, 2^53], counts to [0, 10^6]; floats are accepted. Days are the device's
+local dates. A changed counter set sends `WS relevance_changed {kind: "counters", device}`.
 `GET /v1/relevance` (the person) → `{apps: {<app>: {events_seq, state_etag}}, person, devices: [{device, reported_at,
 pins, counters}], server_time}`: a device compares `events_seq` / `state_etag` with its own to pull, and adds the
 other devices' counters to its own impressions (as `shown`/`tap` events at each day's last instant) for
