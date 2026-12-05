@@ -1,7 +1,7 @@
 ---
 name: relay
 description: "Relay: their phone browser, Apps-tab apps, chat widgets."
-version: 0.4.0
+version: 0.6.0
 author: Relay
 platforms: [macos, linux]
 metadata:
@@ -12,7 +12,7 @@ metadata:
 
 # Relay
 
-Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.18.0) gives you three toolsets:
+Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.21.0) gives you three toolsets:
 `client_browser_*` (their in-app browser), `relay_app_*` (apps in their Apps tab, with home-screen-style widgets) and
 `relay_widget_*` (Telegram-format widgets inside chat messages). Each tool's description holds the rules. This skill
 holds the playbooks that worked in practice and the failures to expect.
@@ -155,6 +155,17 @@ exact fonts, the glass, Telegram's native runtime or data behind their sign-ins;
   now and whether votes carried over. The old one stays as is.
 - **Taps in `chat` mode** arrive as a `[relay_widget]` message with the current state: update with the tool it names,
   then answer exactly `[SILENT]` unless the person needs a message.
+
+### Inline widgets: show what you mean
+
+Default to text. Post a **template** filled with your data (`relay_widget_template(name, data, caption)`, no HTML)
+only when the person asks to see or compare something, you report a change you just made, you give a multi-step guide
+they will follow, a task runs across turns, or you need an answer from a short list. Templates: `before_after`,
+`diff` (code, settings or files), `steps`, `details`, `table`, `chart` (bar or line), `progress` (live), `flow`,
+`sequence`, `annotated`, `choice` (live), `code`; `relay_widget_templates(name)` gives one's schema and example. The
+caption is your conclusion in one sentence; your reply never repeats it or the rows (`[SILENT]` when there is nothing
+to add). Check the returned picture. Custom HTML (`relay_widget_post`) only when no template fits. Playbook, which
+template fits which explanation, and data examples: `references/inline-widgets.md`.
 
 ## 4. Topics (threads as tabs)
 

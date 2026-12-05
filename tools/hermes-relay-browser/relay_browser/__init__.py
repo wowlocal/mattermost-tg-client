@@ -925,6 +925,9 @@ def register(ctx) -> None:
     # Bot topics (docs/relay-bot-topics.md): topic titles (automatic, and the relay_topic_title tool).
     from . import topics
     topics.register(ctx)
+    # Inline widget templates (docs/relay-inline-widgets.md; toolset relay_widgets): common shapes filled with data.
+    from . import widget_templates
+    widget_templates.register(ctx)
     # relay.agent (docs/relay-agent-browser.md, "relay.agent"): the app-call worker and the ask task.
     from . import agent_bridge
     home = getattr(getattr(ctx, "_manager", None), "home_path", None) or _profile_home()
