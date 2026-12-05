@@ -2,7 +2,7 @@
 """App tasks on mmdev (docs/relay-widget-tasks.md): set up and watch a run of the Coffee demo app.
 
     tools/relay-widget-tasks-run.py push   --bot-token-file F --person carol [--channel <DM id>] [--confirm before_payment|none]
-    tools/relay-widget-tasks-run.py watch  --bot-token-file F --app coffee [--for 900]
+    tools/relay-widget-tasks-run.py watch  --bot-token-file F --app coffee-<person> [--for 900]
     tools/relay-widget-tasks-run.py orders [--shop http://127.0.0.1:8931]
 
 push: creates (or updates) the app "Coffee" for the person in the bot's DM with them, pushes
@@ -50,10 +50,11 @@ def push(args):
     if not channel:
         status, dm = call(base, token, "POST", "/api/v4/channels/direct", [me["id"], person["id"]])
         channel = dm["id"]
-    status, app = call(base, token, "GET", PLUGIN + "/v1/apps/coffee")
+    slug = f"coffee-{args.person}"
+    status, app = call(base, token, "GET", PLUGIN + f"/v1/apps/{slug}")
     if status != 200 or app.get("deleted"):
         status, app = call(base, token, "POST", PLUGIN + "/v1/apps", {"user_id": person["id"], "channel_id": channel,
-                                                                    "name": "Coffee", "slug": "coffee", "icon": "☕",
+                                                                    "name": "Coffee", "slug": slug, "icon": "☕",
                                                                     "color": "#7a4b2a"})
         print("create", status, app.get("id"), app.get("error"))
     files = {p.name: base64.b64encode(p.read_bytes()).decode() for p in DEMO.iterdir() if p.is_file()}
@@ -103,7 +104,7 @@ def main():
     ap.add_argument("--channel", default="")
     ap.add_argument("--confirm", default="before_payment")
     ap.add_argument("--shop", default="http://127.0.0.1:8931")
-    ap.add_argument("--app", default="coffee")
+    ap.add_argument("--app", default="coffee-carol")
     ap.add_argument("--for", dest="for_s", type=int, default=900)
     ap.add_argument("--until-end", action="store_true")
     args = ap.parse_args()
