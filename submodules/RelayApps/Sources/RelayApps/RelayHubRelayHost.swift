@@ -154,7 +154,80 @@ public final class RelayHubRelayHost: RelayHubPanelHost {
         container.addSubview(controller.view)
         self.panelController = controller
         self.panel = panel
+        self.startWatching()
         return panel
+    }
+
+    // MARK: Closing with the screen
+
+    /// What the screen was when the panel came: the navigation's stack and the selected tab.
+    private struct ScreenState: Equatable {
+        var stack: [ObjectIdentifier]
+        var tab: Int?
+        var tabController: ObjectIdentifier?
+    }
+
+    private var watchTimer: Foundation.Timer?
+    private var watchedState: ScreenState?
+    /// The selected tab's re-tap while the panel is up (the Apps button on Apps, Chats on Chats): it closes the Hub
+    /// first. Restored when the panel goes.
+    private var wrappedRetap: (controller: ViewController, original: (() -> Void)?)?
+
+    private var tabs: TabBarController? {
+        return self.rootController?.viewControllers.lazy.compactMap { $0 as? TabBarController }.first
+    }
+
+    private func screenState() -> ScreenState {
+        let tabs = self.tabs
+        return ScreenState(stack: (self.rootController?.viewControllers ?? []).map { ObjectIdentifier($0) }, tab: tabs?.selectedIndex, tabController: tabs?.currentController.map { ObjectIdentifier($0) })
+    }
+
+    /// While the panel is up, a tab change, a push (a chat opened elsewhere, the agent's app) or a re-tap of the
+    /// selected tab closes it (animated), so a tab tap never leaves it over another screen. The tab bar sits above
+    /// the panel's dim on a phone, so its taps are not the panel's to catch.
+    private func startWatching() {
+        self.stopWatching()
+        self.watchedState = self.screenState()
+        if let current = self.tabs?.currentController {
+            let original = current.scrollToTopWithTabBar
+            self.wrappedRetap = (current, original)
+            current.scrollToTopWithTabBar = { [weak self] in
+                if let self, let panel = self.panel, panel.phase != .closing, panel.phase != .closed {
+                    RelayHubDebugLog.note("closed: the selected tab was tapped again")
+                    self.close(animated: true)
+                    return
+                }
+                original?()
+            }
+        }
+        let timer = Foundation.Timer(timeInterval: 0.15, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.checkScreen()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        self.watchTimer = timer
+    }
+
+    private func checkScreen() {
+        guard let panel = self.panel, panel.phase != .closing, panel.phase != .closed, let watched = self.watchedState else {
+            return
+        }
+        let now = self.screenState()
+        if now != watched {
+            RelayHubDebugLog.note(now.stack != watched.stack ? "closed: a screen was pushed or popped" : "closed: the tab changed")
+            self.close(animated: true)
+        }
+    }
+
+    private func stopWatching() {
+        self.watchTimer?.invalidate()
+        self.watchTimer = nil
+        self.watchedState = nil
+        if let wrapped = self.wrappedRetap {
+            wrapped.controller.scrollToTopWithTabBar = wrapped.original
+            self.wrappedRetap = nil
+        }
     }
 
     func beginPull(source: UIView, top: CGFloat, column: CGRect) -> RelayHubPullSession? {
@@ -259,6 +332,7 @@ public final class RelayHubRelayHost: RelayHubPanelHost {
             self.panel = nil
             self.panelController?.view.removeFromSuperview()
             self.panelController = nil
+            self.stopWatching()
         }
         RelayHubBridge.notifyChanged()
     }

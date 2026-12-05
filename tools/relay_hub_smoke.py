@@ -25,6 +25,7 @@ Cases:
      them back
  10. a tile tap opens the bot's chat (link {chat: true}); the panel is gone
  11. hub_snapshot (the bot's command): one PNG of its widgets, rendered offscreen
+ 12. a tab change while the Hub is open closes it (runs before 11)
 Screenshots, the snapshot PNG and checks.json go to --shots. The bot's smoke widgets are removed at the end
 (--keep leaves them).
 """
@@ -477,6 +478,14 @@ def main():
     check("10. a tile tap closes the Hub and opens the bot's chat", opened, dev.state().get("last_action"))
     time.sleep(1.0)
     dev.shot("tile-opened-chat")
+    dev.hub("tab", value="chats")
+
+    # 12. A tab change closes the Hub (the tab bar is above the dim on a phone): open, then select Apps.
+    dev.hub("open")
+    wait(lambda: (dev.state().get("panel") or {}).get("phase") == "open", timeout=4)
+    dev.hub("tab", value="apps")
+    closed = wait(lambda: not dev.state().get("open"), timeout=4)
+    check("12. a tab change closes the Hub", closed, (dev.state().get("surfaces") or [])[-3:])
     dev.hub("tab", value="chats")
 
     # 11. hub_snapshot.
