@@ -734,7 +734,7 @@ final class RelayHubTileView: UIView, UIContextMenuInteractionDelegate {
         self.titleLabel.text = tile.widget.title.isEmpty ? tile.widget.slug : tile.widget.title
         self.titleLabel.textColor = theme.primaryText
         self.contentView.alpha = tile.stale ? 0.45 : 1.0
-        if let previous, previous.widget.htmlRev != tile.widget.htmlRev || previous.size != tile.size, self.liveView != nil {
+        if let previous, previous.widget.revisionKey != tile.widget.revisionKey || previous.size != tile.size, self.liveView != nil {
             // A new html or size: the live view is made again (the host drops the old one).
             self.freeze()
             if let panel = self.panel {

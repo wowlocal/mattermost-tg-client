@@ -335,9 +335,18 @@ def main():
     window = state.get("window") or {}
     sheet = (state.get("panel") or {}).get("sheet") or {}
     if dev.axe:
-        # The dim below the sheet, in the middle of the window.
-        below = (sheet.get("y", 0) + sheet.get("height", 300)) if sheet else 500
-        dev.tap_xy((window.get("width") or 402) / 2, min(below + 200, (window.get("height") or 874) - 200))
+        # The dim, clear of the sheet and of the tab bar (a phone's floating bar is drawn over the dim): below the
+        # sheet when there is room above the bar, else above the sheet (over the dimmed folder tabs).
+        height = window.get("height") or 874
+        sheet_top = sheet.get("y", 200) if sheet else 200
+        sheet_bottom = (sheet_top + sheet.get("height", 300)) if sheet else 500
+        bar_top = height - 130
+        if bar_top - sheet_bottom >= 80:
+            y = (sheet_bottom + bar_top) / 2
+        else:
+            y = max(60, sheet_top - 40)
+        note(f"dim tap at y {int(y)} (sheet {int(sheet_top)}-{int(sheet_bottom)}, window {int(height)})")
+        dev.tap_xy((window.get("width") or 402) / 2, y)
     else:
         dev.hub("close")
     closed = wait(lambda: not dev.state().get("open"), timeout=4)

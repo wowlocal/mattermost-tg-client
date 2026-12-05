@@ -210,7 +210,7 @@ public final class RelayHubStore {
 
     /// The widget's html at its current revision, from disk; nil before it was fetched.
     public func html(for widget: RelayHubWidget) -> String? {
-        guard let raw = try? Data(contentsOf: self.htmlFile(widget.id, widget.htmlRev)) else {
+        guard let raw = try? Data(contentsOf: self.htmlFile(widget.id, widget.revisionKey)) else {
             return nil
         }
         return String(data: raw, encoding: .utf8)
@@ -221,7 +221,7 @@ public final class RelayHubStore {
         if let html = self.html(for: widget) {
             return html
         }
-        let key = "\(widget.id)#\(widget.htmlRev)"
+        let key = "\(widget.id)#\(widget.revisionKey)"
         if let running = self.htmlFetches[key] {
             return await running.value
         }
@@ -233,8 +233,8 @@ public final class RelayHubStore {
                 self.note("html \(widget.id)@\(widget.htmlRev): not fetched")
                 return nil
             }
-            try? response.body.write(to: self.htmlFile(widget.id, widget.htmlRev), options: .atomic)
-            self.dropOtherHTML(widget.id, keep: widget.htmlRev)
+            try? response.body.write(to: self.htmlFile(widget.id, widget.revisionKey), options: .atomic)
+            self.dropOtherHTML(widget.id, keep: widget.revisionKey)
             self.note("html \(widget.id)@\(widget.htmlRev): \(response.body.count) bytes")
             return html
         }
@@ -345,6 +345,13 @@ public final class RelayHubStore {
         let previous = Dictionary(self.widgets.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var widgets = list.widgets
         for index in widgets.indices {
+            if let old = previous[widgets[index].id], old.createdAt != widgets[index].createdAt {
+                // Removed and posted again: a new widget under the same id (its revisions start over). Nothing of the
+                // old one is reused: html, live view, pictures.
+                self.host.forget(old.id)
+                self.dropOtherHTML(old.id, keep: widgets[index].revisionKey)
+                continue
+            }
             // An event's newer data that the list (read before it) does not have yet stays.
             if let old = previous[widgets[index].id], old.dataRev > widgets[index].dataRev {
                 widgets[index].data = old.data

@@ -172,6 +172,13 @@ public struct RelayHubWidget: Equatable, Codable {
         return value
     }
 
+    /// What identifies the widget's html: its `html_rev` within this incarnation. A removed widget's slug posted
+    /// again starts `html_rev` (and `data_rev`) over, with a new `created_at`, so the html cache, the live view and
+    /// the pictures key on both.
+    public var revisionKey: String {
+        return "\(Int64((self.createdAt.timeIntervalSince1970 * 1000.0).rounded()))-\(self.htmlRev)"
+    }
+
     /// The person may pick another size.
     public var canResize: Bool {
         return Set(self.sizes).count > 1

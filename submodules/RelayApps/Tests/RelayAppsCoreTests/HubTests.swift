@@ -398,6 +398,27 @@ final class HubTests: XCTestCase {
     }
 
     @MainActor
+    func testRepostAfterRemovalIsANewWidget() async {
+        // The server starts html_rev and data_rev over for a slug posted again after a removal; created_at tells.
+        let transport = FakeTransport()
+        transport.set("GET", "v2/config", json: ["features": ["hub"]])
+        transport.set("GET", "v1/hub", json: ["rev": 1, "widgets": [self.meta("a", createdMs: 1_800_000_000_000, dataRev: 5, data: ["n": 5])]])
+        transport.set("GET", "v1/hub/widgets/bot1/a/html", text: "<div>old</div>")
+        let store = self.makeStore(transport)
+        await store.pullNow(reason: "launch")
+        XCTAssertEqual(store.html(for: store.widget("bot1.a")!), "<div>old</div>")
+        transport.set("GET", "v1/hub", json: ["rev": 3, "widgets": [self.meta("a", createdMs: 1_800_000_050_000, dataRev: 1, data: ["n": 1])]])
+        transport.set("GET", "v1/hub/widgets/bot1/a/html", text: "<div>new</div>")
+        await store.pullNow(reason: "event post")
+        let again = store.widget("bot1.a")!
+        XCTAssertEqual(again.htmlRev, "7", "the same html_rev as before")
+        XCTAssertEqual(store.html(for: again), "<div>new</div>", "not the old incarnation's cached html")
+        XCTAssertEqual(again.dataRev, 1)
+        XCTAssertEqual(again.data, "{\"n\":1}", "not the old incarnation's newer data_rev")
+        XCTAssertEqual(transport.count("GET", "v1/hub/widgets/bot1/a/html"), 2)
+    }
+
+    @MainActor
     func testExpiredWidgetsHideByTheClock() async {
         let transport = FakeTransport()
         transport.set("GET", "v2/config", json: ["features": ["hub"]])

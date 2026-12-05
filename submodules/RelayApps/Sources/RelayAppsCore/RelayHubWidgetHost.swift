@@ -15,6 +15,7 @@ public final class RelayHubWidgetHost {
 
     final class Entry {
         let id: String
+        /// The html's identity (`RelayHubWidget.revisionKey`).
         let htmlRev: String
         let view: RelayNativeWidgetView
         let size: CGSize
@@ -118,7 +119,7 @@ public final class RelayHubWidgetHost {
     /// The live view for a tile, made when needed (at most `maxLive` kept: the least recently used idle one goes).
     /// Nil when the widget cannot run natively: the tile shows its picture or its title instead.
     public func display(_ widget: RelayHubWidget, size: CGSize) -> UIView? {
-        if let entry = self.entries[widget.id], entry.htmlRev != widget.htmlRev || entry.size != size {
+        if let entry = self.entries[widget.id], entry.htmlRev != widget.revisionKey || entry.size != size {
             self.drop(entry)
         }
         let entry: Entry
@@ -128,7 +129,7 @@ public final class RelayHubWidgetHost {
             guard let view = self.makeView(widget, size: size, theme: self.theme) else {
                 return nil
             }
-            entry = Entry(id: widget.id, htmlRev: widget.htmlRev, view: view, size: size, publicData: widget.publicData, dataRev: widget.dataRev)
+            entry = Entry(id: widget.id, htmlRev: widget.revisionKey, view: view, size: size, publicData: widget.publicData, dataRev: widget.dataRev)
             self.entries[widget.id] = entry
             self.note("\(widget.id): live (\(self.entries.count) kept)")
         }
@@ -207,7 +208,7 @@ public final class RelayHubWidgetHost {
                 self.drop(entry)
                 continue
             }
-            if widget.htmlRev != entry.htmlRev {
+            if widget.revisionKey != entry.htmlRev {
                 if !entry.displayed {
                     self.drop(entry)
                 }
@@ -262,7 +263,7 @@ public final class RelayHubWidgetHost {
     /// The best picture of the widget in this theme: of its current state when there is one, else the newest older
     /// one (a picture a tick old beats an empty tile during the pull).
     public func picture(for widget: RelayHubWidget, dark: Bool) -> UIImage? {
-        let exact = self.pictureName(widget.id, htmlRev: widget.htmlRev, dataRev: widget.dataRev, dark: dark)
+        let exact = self.pictureName(widget.id, htmlRev: widget.revisionKey, dataRev: widget.dataRev, dark: dark)
         if let image = self.pictures[exact] {
             return image
         }
@@ -288,7 +289,7 @@ public final class RelayHubWidgetHost {
 
     /// Whether the widget's current state has a picture in this theme.
     public func hasCurrentPicture(_ widget: RelayHubWidget, dark: Bool) -> Bool {
-        let name = self.pictureName(widget.id, htmlRev: widget.htmlRev, dataRev: widget.dataRev, dark: dark)
+        let name = self.pictureName(widget.id, htmlRev: widget.revisionKey, dataRev: widget.dataRev, dark: dark)
         return self.pictures[name] != nil || FileManager.default.fileExists(atPath: self.directory.appendingPathComponent(name).path)
     }
 
@@ -400,7 +401,7 @@ public final class RelayHubWidgetHost {
             if RelaySnapshotSheet.looksBlank(image) {
                 report["blank"] = true
             } else if view.problem == nil {
-                self.savePicture(image, id: widget.id, htmlRev: widget.htmlRev, dataRev: widget.dataRev, dark: theme.isDark)
+                self.savePicture(image, id: widget.id, htmlRev: widget.revisionKey, dataRev: widget.dataRev, dark: theme.isDark)
             }
         }
         report["total_ms"] = Int(Date().timeIntervalSince(started) * 1000.0)
