@@ -17,6 +17,9 @@ public enum RelayComposerAppsMode: Equatable {
     case pill(title: String, dot: Bool)
 }
 
+/// Process-wide hooks, not per account: the root controller of the account last made installs them
+/// (`RelayAppsLauncher.install`) and they answer `.none` for a chat of another account, so with several accounts signed
+/// in only the active one's chats show the Apps entry (the root is made again when the account changes).
 public enum RelayComposerApps {
     /// What the slot shows for the chat with `peer` (nil: a chat without a single peer) in `chatController` (nil: a
     /// panel outside a chat screen, such as a media caption).

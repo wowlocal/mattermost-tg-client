@@ -298,24 +298,36 @@ private final class MattermostPostListControllerNode: ASDisplayNode {
             }
         }
         // Recent Mentions (the Activity tab, docs/relay-nav-activity-hub.md §2): unread rows first, marked; read again
-        // when a channel's mention count changes (a new mention, a read here or elsewhere).
+        // when a channel's mention count changes (a new mention, a read here or elsewhere). The bumps come in bursts
+        // (a catch-up applies every channel's count), so they settle for 250 ms, and the unread rows (an ID-map read per
+        // row) are worked out off the main queue.
         let isMentions = controller.kind == .mentions
         let accountId = context.account.id
-        let mentionsChanged: Signal<Int, NoError> = isMentions ? MattermostSync.mentionsChanged(accountId: accountId) : .single(0)
-        self.disposable.set((combineLatest(messages, self.presentationDataPromise.get(), mentionsChanged)
-        |> deliverOnMainQueue).startStrict(next: { [weak self] value, presentationData, _ in
+        let mentionsChanged: Signal<Int, NoError> = isMentions ? (MattermostSync.mentionsChanged(accountId: accountId)
+        |> mapToSignal { value -> Signal<Int, NoError> in
+            return .single(value) |> delay(0.25, queue: Queue.concurrentDefaultQueue())
+        }) : .single(0)
+        let ordered: Signal<(MattermostPostListState, [EngineMessage], Set<EngineMessage.Id>), NoError> = combineLatest(messages, mentionsChanged)
+        |> mapToSignal { value, _ -> Signal<(MattermostPostListState, [EngineMessage], Set<EngineMessage.Id>), NoError> in
+            let (state, messages) = value
+            guard isMentions, !messages.isEmpty else {
+                return .single((state, messages, Set()))
+            }
+            return Signal { subscriber in
+                let ordered = MattermostSync.mentionsUnreadFirst(accountId: accountId, messageIds: messages.map(\.id))
+                let byId = Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                subscriber.putNext((state, ordered.ordered.compactMap { byId[$0] }, ordered.unread))
+                subscriber.putCompletion()
+                return EmptyDisposable
+            }
+            |> runOn(Queue.concurrentDefaultQueue())
+        }
+        self.disposable.set((combineLatest(ordered, self.presentationDataPromise.get())
+        |> deliverOnMainQueue).startStrict(next: { [weak self] value, presentationData in
             guard let self else {
                 return
             }
-            let state = value.0
-            var messages = value.1
-            var unread = Set<EngineMessage.Id>()
-            if isMentions {
-                let ordered = MattermostSync.mentionsUnreadFirst(accountId: accountId, messageIds: messages.map(\.id))
-                unread = ordered.unread
-                let byId = Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-                messages = ordered.ordered.compactMap { byId[$0] }
-            }
+            let (state, messages, unread) = value
             self.unreadMessageIds = unread
             self.update(state: state, messages: messages, presentationData: presentationData)
         }))

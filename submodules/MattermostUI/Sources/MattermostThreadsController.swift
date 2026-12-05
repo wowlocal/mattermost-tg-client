@@ -245,6 +245,8 @@ private func makeThreadsController(context: AccountContext, initialTeamId: Strin
         presentControllerImpl?(actionSheet)
     }, unfollow: unfollowThread)
 
+    // The Activity tab's team menu: the team the person picked and the chat list's folder then.
+    var manualTeamPick: (teamId: String, folderId: Int32?)?
     let selectTeam: (String) -> Void = { teamId in
         selectedTeamValue = teamId
         selectedTeam.set(teamId)
@@ -259,6 +261,8 @@ private func makeThreadsController(context: AccountContext, initialTeamId: Strin
             return selectedTeamValue
         }
         teamSwitch.select = { teamId in
+            // The person's pick holds until the chat list's team folder changes.
+            manualTeamPick = (teamId, selectedFolderId?())
             selectTeam(teamId)
         }
     }
@@ -363,8 +367,13 @@ private func makeThreadsController(context: AccountContext, initialTeamId: Strin
                 teamSwitch?.updated?()
             }
             var teamId = selectedTeamValue.flatMap { id in teamsValue.contains(where: { $0.id == id }) ? id : nil } ?? teamsValue.first?.id
-            if let folderId = selectedFolderId(), let folderTeamId = MattermostSync.teamId(accountId: accountId, chatListFilterId: folderId) {
-                teamId = folderTeamId
+            if let pick = manualTeamPick, pick.folderId == selectedFolderId(), teamsValue.contains(where: { $0.id == pick.teamId }) {
+                teamId = pick.teamId
+            } else {
+                manualTeamPick = nil
+                if let folderId = selectedFolderId(), let folderTeamId = MattermostSync.teamId(accountId: accountId, chatListFilterId: folderId) {
+                    teamId = folderTeamId
+                }
             }
             if let teamId = teamId {
                 selectTeam(teamId)

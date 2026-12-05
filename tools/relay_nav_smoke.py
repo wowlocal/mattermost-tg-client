@@ -69,9 +69,9 @@ class Smoke:
         result.setdefault("extra", {})
         return result
 
-    def nav(self, op, **kw):
-        result = self.remote("nav", "do=" + op, *["%s=%s" % (k, v) for k, v in kw.items()])
-        return result
+    def nav(self, what, **kw):
+        """`nav do=<what>` with arguments (`op=` is the card's own argument, so not this parameter's name)."""
+        return self.remote("nav", "do=" + what, *["%s=%s" % (k, v) for k, v in kw.items()])
 
     def state(self):
         return self.nav("state").get("extra", {})

@@ -25,9 +25,17 @@ public enum RelayAppsOpening {
             let presentationData = context.sharedContext.currentPresentationData.with { $0 }
             let theme = RelayAppsTheme(presentationTheme: presentationData.theme)
             let presented = RelayAppCardPresenter.present(manager: manager, appId: appId, path: path, theme: theme, container: controller.view, sourceView: sourceView, layout: { [weak controller] size in
-                let top = controller?.navigationBar?.frame.maxY ?? controller?.view.safeAreaInsets.top ?? 0.0
-                let bottom = controller?.view.safeAreaInsets.bottom ?? 0.0
-                return RelayAppsHostLayout(size: size, safeInsets: controller?.view.safeAreaInsets ?? .zero, top: top, bottom: bottom, topCornerRadius: 0.0, bottomCornerRadius: 0.0)
+                // The controller's own layout, as the Apps tab reads it: under its navigation bar, above what covers
+                // its bottom (a floating tab bar's inset over Chats or Activity; the home indicator in a chat).
+                guard let controller else {
+                    return RelayAppsHostLayout(size: size, safeInsets: .zero, top: 0.0, bottom: 0.0, topCornerRadius: 0.0, bottomCornerRadius: 0.0)
+                }
+                if let layout = controller.currentlyAppliedLayout {
+                    let top = controller.navigationLayout(layout: layout).navigationFrame.maxY
+                    return RelayAppsHostLayout(size: size, safeInsets: layout.safeInsets, top: top, bottom: layout.intrinsicInsets.bottom + layout.safeInsets.bottom, topCornerRadius: 0.0, bottomCornerRadius: 0.0)
+                }
+                let top = controller.navigationBar?.frame.maxY ?? controller.view.safeAreaInsets.top
+                return RelayAppsHostLayout(size: size, safeInsets: controller.view.safeAreaInsets, top: top, bottom: controller.view.safeAreaInsets.bottom, topCornerRadius: 0.0, bottomCornerRadius: 0.0)
             }, presentFullScreen: { [weak navigationController] appView in
                 // ⤢ in the card: the same app view (no reload) on the root stack.
                 navigationController?.pushViewController(RelayAppScreen(context: context, appView: appView), animated: false, completion: {})

@@ -32,6 +32,8 @@ public final class RelayAppCardPresenter {
             return nil
         }
         self.current?.collapseNow()
+        // One view of the app: its card up in the Apps tab collapses first (docs/relay-nav-activity-hub.md §4.2).
+        RelayAppsGridView.collapseCard(manager: manager, appId: appId)
         let presenter = RelayAppCardPresenter(manager: manager, appId: appId, theme: theme, container: container, sourceView: sourceView, layout: layout, presentFullScreen: presentFullScreen)
         guard presenter.begin(path: path) else {
             return nil
@@ -73,6 +75,17 @@ public final class RelayAppCardPresenter {
             guard let self, let card = self.card else { return }
             card.update(layout: self.layoutProvider(self.host.bounds.size))
         }
+        // The chat went away (popped, its tab switched, the app closed it): the card goes with it, or the presenter,
+        // the card and its web view stayed alive and `current` still said up.
+        self.host.onLeftWindow = { [weak self] in
+            // After the hierarchy change that took it out, and only if it did not come straight back.
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, self.host.window == nil else { return }
+                    self.collapseNow()
+                }
+            }
+        }
         card.begin(layout: layout)
         return true
     }
@@ -110,6 +123,7 @@ public final class RelayAppCardPresenter {
     private func finished() {
         self.card = nil
         self.host.onLayout = nil
+        self.host.onLeftWindow = nil
         self.host.removeFromSuperview()
         if RelayAppCardPresenter.current === self {
             RelayAppCardPresenter.current = nil
@@ -162,6 +176,7 @@ extension RelayAppCardPresenter: RelayAppCardOwner {
 /// The card's container over the host view: follows the host's size and tells the presenter (rotation, split view).
 private final class RelayAppCardHostView: UIView {
     var onLayout: (() -> Void)?
+    var onLeftWindow: (() -> Void)?
     private var lastSize: CGSize = .zero
 
     override func layoutSubviews() {
@@ -172,9 +187,35 @@ private final class RelayAppCardHostView: UIView {
         }
     }
 
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if self.window == nil {
+            self.onLeftWindow?()
+        }
+    }
+
     /// Touches outside the card's views go through to the chat (the card's dim covers the host while it is up).
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let view = super.hitTest(point, with: event)
         return view === self ? nil : view
+    }
+}
+
+extension RelayAppsGridView {
+    /// The Apps tabs' grids (normally one per account), for a card opened elsewhere to collapse the tab's card of the
+    /// same app first.
+    static let instances = NSHashTable<RelayAppsGridView>.weakObjects()
+
+    /// Collapses at once the card of `appId` that `manager`'s Apps tab has up, if any.
+    @discardableResult
+    static func collapseCard(manager: RelayAppsManager, appId: String) -> Bool {
+        var collapsed = false
+        for grid in self.instances.allObjects where grid.manager === manager {
+            if let card = grid.card, card.appView.appId == appId {
+                card.collapseNow()
+                collapsed = true
+            }
+        }
+        return collapsed
     }
 }

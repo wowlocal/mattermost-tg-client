@@ -29,6 +29,13 @@ enum RelayAppsLauncher {
         var actionsPosition: ContextControllerReferenceViewInfo.ActionsPosition
     }
 
+    private struct ComposerObserver {
+        weak var manager: RelayAppsManager?
+        var token: Int
+    }
+    /// The manager observer that re-lays out the composers, per account (a new root replaces its account's).
+    private static var composerObservers: [AccountRecordId: ComposerObserver] = [:]
+
     #if DEBUG
     /// Debug remote (`nav do=state`): what the last menu listed, as titles, and whether one is up.
     static var lastItems: [String] = []
@@ -39,7 +46,25 @@ enum RelayAppsLauncher {
     static func install(root: TelegramRootController, context: AccountContext, appsController: RelayAppsTabController) {
         appsController.tabBarItemContextActionType = .always
         // The recents hook onto the manager now, so every app used from here on counts.
-        let _ = RelayAppsRecents.recents(for: RelayAppsManager.manager(accountId: context.account.id))
+        let manager = RelayAppsManager.manager(accountId: context.account.id)
+        let _ = RelayAppsRecents.recents(for: manager)
+        // The composer decides icon or pill when it lays out: when the apps or their badges change (the list loads after
+        // the chat opened, a bot's app gets a badge), the chats on the stack lay out again.
+        if let previous = self.composerObservers[context.account.id] {
+            self.composerObservers[context.account.id] = nil
+            previous.manager?.removeObserver(previous.token)
+        }
+        var lastKey = ""
+        let token = manager.addObserver { [weak root, weak manager] in
+            guard let root, let manager else { return }
+            let key = manager.apps.map { "\($0.id):\($0.botUserId):\(manager.badge($0.id) ?? "")" }.joined(separator: ",")
+            guard key != lastKey else { return }
+            lastKey = key
+            for case let chat as ChatControllerImpl in root.viewControllers where chat.isViewLoaded {
+                chat.requestLayout(transition: .immediate)
+            }
+        }
+        self.composerObservers[context.account.id] = ComposerObserver(manager: manager, token: token)
         appsController.tabBarContextActionImpl = { [weak root] sourceView, gesture in
             MainActor.assumeIsolated {
                 guard let root else { return }

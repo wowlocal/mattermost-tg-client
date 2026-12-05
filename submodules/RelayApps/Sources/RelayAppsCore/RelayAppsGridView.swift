@@ -87,6 +87,7 @@ public final class RelayAppsGridView: UIView {
         self.collectionView = UICollectionView(frame: .zero, collectionViewLayout: gridLayout)
         super.init(frame: .zero)
         self.items = self.currentItems()
+        RelayAppsGridView.instances.add(self) // Navigation: a card over a chat collapses this tab's card of the app first.
         self.observer = manager.addObserver { [weak self] in
             self?.reload()
         }

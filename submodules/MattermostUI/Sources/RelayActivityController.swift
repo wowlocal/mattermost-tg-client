@@ -299,13 +299,23 @@ public final class RelayActivityController: ViewController {
         return teamSwitch.teams().first(where: { $0.id == teamSwitch.selectedTeamId() })?.name
     }
 
+    /// The tab bar made this the selected tab (it moves the tab's controller into itself only then; a pop of a pushed
+    /// screen does not). Opened from its badge: the segment that has unread, when the one last used has none. Only
+    /// here, not on every appearance, or coming back from a mention's chat would land on Threads.
+    override public func didMove(toParent parent: UIViewController?) {
+        super.didMove(toParent: parent)
+        guard parent != nil else {
+            return
+        }
+        if (self.badges[self.selectedSegmentId]?.count ?? 0) == 0, let unread = self.segments.first(where: { (self.badges[$0.id]?.count ?? 0) > 0 }) {
+            // `setChild` gives the new child its appearance calls itself when the tab is already visible.
+            self.selectSegment(id: unread.id, animated: false)
+        }
+    }
+
     override public func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         self.isVisible = true
-        // Opened from its badge: the segment that has unread, if the one last used has none.
-        if (self.badges[self.selectedSegmentId]?.count ?? 0) == 0, let unread = self.segments.first(where: { (self.badges[$0.id]?.count ?? 0) > 0 }) {
-            self.selectSegment(id: unread.id, animated: false)
-        }
         self.currentChild?.viewWillAppear(animated)
     }
 
