@@ -269,3 +269,11 @@ username, `--channel dm` opens the bot's DM).
 
 Tests: Go 117 (12 new in `hub_test.go`), `go test -race ./server` green; Hermes 211 (40 new in `tests/test_hub.py`,
 including the smoke bot and 12 real WebKit renders of the templates, which run when playwright-core is available).
+
+**Revs never repeat (2026-12-06, `a7b898b1f5`).** Every `html_rev` and `data_rev` is drawn from the person's counter
+`hubseq:<user>` (one number per write, so a write that changes both gives both the same number; the counter starts
+above the person's `hubrev`, which every rev the first 0.13.0 code handed out also moved). Both are therefore monotonic
+per person across a remove and a re-post of the same slug (by the bot, by the person, by expiry; muted bots too), so a
+device's html cache keyed by id and `html_rev` never serves a removed widget's html. Revs are not consecutive per
+widget: compare them for equality or order only. Go: `TestHubRevsNeverRepeatAcrossRecreation`,
+`TestHubSeqStartsAboveTheHubRev`.
