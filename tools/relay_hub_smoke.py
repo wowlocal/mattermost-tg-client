@@ -211,6 +211,10 @@ class Device:
         center = (tile or {}).get("center")
         if not (self.axe and center):
             return False
+        # Let the panel settle (a rebuild after a data tick moves tiles), then read the tile's place again.
+        time.sleep(1.0)
+        fresh = tile_of(self.state(), tile.get("id")) if tile.get("id") else None
+        center = (fresh or tile).get("center") or center
         if not self.hold_xy(center["x"], center["y"]):
             return False
         for item in items:
@@ -306,6 +310,9 @@ def main():
     status, config = bot.config()
     check("1. the plugin lists the hub feature in /v2/config", status == 200 and "hub" in (config.get("features") or []), config.get("features"))
     dev.hub("unmute", bot=bot.id)
+    # The person's Hub may hold other widgets of the bot: a budget roomy enough that every smoke tile shows (relevance
+    # composes into 6 units on a phone; the device's own budget comes back with the next launch).
+    dev.hub("capacity", value=12)
     ok, state, err = dev.hub("pull")
     check("1. the device sees the hub feature", (state.get("store") or {}).get("feature") == "on", err or (state.get("store") or {}).get("feature"))
 
@@ -313,8 +320,9 @@ def main():
     for slug in SLUGS:
         bot.delete(slug)
     posted = [
+        # A template widget sends fields only: the plugin mirrors them into its data (publicData).
         bot.post("smoke-stat", title="Build", template="stat", fields={"title": "Build", "value": "42", "unit": "%", "caption": "smoke"},
-                 data={"title": "Build", "value": "42", "unit": "%", "caption": "smoke"}, html=STAT_HTML, size="s", sizes=["s", "m"], stale_after=3600),
+                 html=STAT_HTML, size="s", sizes=["s", "m"], stale_after=3600),
         bot.post("smoke-count", title="Count", html=COUNT_HTML, data={"n": 1, "label": "Count"}, size="s", sizes=["s", "m"], link={"chat": True}),
         bot.post("smoke-wide", title="Delivery", html=WIDE_HTML, data={"step": "packed"}, size="m", sizes=["m"], link={"url": "https://example.com"}, expires_in=3600),
     ]
@@ -548,7 +556,58 @@ def slugs(items):
     return [t.get("slug") for t in items or []]
 
 
+def set_aside(bot, dev):
+    """The scenario wants the Hub to itself: the bot's own other widgets are kept (meta, data, html) and removed (at
+    most 6 per bot), other bots are muted for the run. `restore` puts both back."""
+    status, theirs = bot.hub()
+    kept = []
+    for w in (theirs.get("widgets") or []) if status == 200 else []:
+        if w.get("slug") in RH.values():
+            continue
+        hs, html = 0, ""
+        try:
+            req = urllib.request.Request(bot.base.rstrip("/") + PLUGIN + f"/v1/hub/widgets/{bot.id}/{w['slug']}/html?user_id={bot.user}&channel_id={bot.channel}", headers={"Authorization": "Bearer " + bot.token})
+            with urllib.request.urlopen(req, timeout=20) as r:
+                hs, html = r.status, r.read().decode()
+        except Exception as e:  # noqa: BLE001
+            note(f"html of {w.get('slug')}: {e}")
+        if hs != 200:
+            note(f"{w.get('slug')}: no html, left in place")
+            continue
+        kept.append((w, html))
+    # Kept on disk first: a run that dies still leaves what to put back.
+    Path(dev.shots / "set-aside.json").write_text(json.dumps([{"meta": w, "html": html} for w, html in kept]))
+    for w, _ in kept:
+        bot.delete(w["slug"])
+    others = sorted({w.get("bot") for w in ((dev.hub("pull")[1].get("store") or {}).get("widgets") or []) if w.get("bot") and w.get("bot") != bot.id})
+    for other in others:
+        dev.hub("mute", bot=other)
+    note(f"set aside {len(kept)} of the bot's own widgets, muted {len(others)} other bots")
+    return kept, others
+
+
+def restore(bot, dev, kept, others):
+    for w, html in kept:
+        fields = {k: w[k] for k in ("title", "data", "size", "sizes", "link", "template", "fields", "stale_after", "expires_at", "relevance") if w.get(k) is not None}
+        if fields.get("template"):
+            # A template widget's data is its fields (the plugin refuses data beside a template).
+            fields.pop("data", None)
+        status, body = bot.post(w["slug"], html=html, **fields)
+        if status != 200:
+            note(f"restore {w['slug']}: {status} {body.get('error')} {body.get('detail')} (kept in set-aside.json)")
+    for other in others:
+        dev.hub("unmute", bot=other)
+
+
 def relevance_hub_cases(a, bot, dev):
+    kept, others = set_aside(bot, dev)
+    try:
+        relevance_hub_run(a, bot, dev)
+    finally:
+        restore(bot, dev, kept, others)
+
+
+def relevance_hub_run(a, bot, dev):
     """Catalog scenario 25 (one weekday in the Hub, a phone's six half-row units) on the device, with the engine's
     clock moved by `relevance do=set-now`. The widgets the device can drive from Hub data and the clock are the
     catalog's own (rain-soon, commute, hub-meeting, water-cooldown, a pinned notes tile); the event-driven research

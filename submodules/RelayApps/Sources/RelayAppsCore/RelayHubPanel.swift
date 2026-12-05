@@ -797,6 +797,8 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
         self.menuUp = false
         if self.rebuildPending {
             self.rebuildPending = false
+            // What changed under the menu (a mute, a removal, data) applies now.
+            self.refreshFromStore()
             self.rebuild(animated: true)
         }
     }
@@ -1051,8 +1053,16 @@ final class RelayHubTileView: UIView, UIContextMenuInteractionDelegate {
         self.pinView.frame = CGRect(x: bounds.width - 16.0 - 8.0, y: 8.0, width: 16.0, height: 16.0)
     }
 
+    /// When the touch went down: a hold the menu did not take (it was still animating, a moving tile) is not a tap.
+    private var touchBegan: CFTimeInterval = 0.0
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        self.touchBegan = CACurrentMediaTime()
+        super.touchesBegan(touches, with: event)
+    }
+
     @objc private func tapped() {
-        guard let tile = self.tile else {
+        guard let tile = self.tile, CACurrentMediaTime() - self.touchBegan < 0.45 else {
             return
         }
         self.panel?.tileTapped(tile)
