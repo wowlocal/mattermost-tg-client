@@ -34,7 +34,7 @@ class CampaignDry(unittest.TestCase):
             self.assertEqual(by["parcel"]["attempts_used"], 3)
             self.assertEqual(by["parcel"]["checker_rounds"], 3)
             report = (Path(out) / "report.md").read_text()
-            self.assertIn("| parcel | **no** | 3 |", report)
+            self.assertIn("| parcel | **no** | — | 3 |", report)
             prompt = (Path(out) / "commute" / "prompt-1.txt").read_text()
             self.assertIn("Only show the commute widget on weekday mornings", prompt)
             self.assertIn('dir: "', prompt)
@@ -72,7 +72,44 @@ class CampaignDry(unittest.TestCase):
             self.assertEqual(campaign.main(["--out", str(out), "--recount", "--state-db", str(db)]), 0)
             again = json.loads((out / "results.json").read_text())["scenarios"][0]
             self.assertEqual((again["checker_rounds"], again["simulate_calls"], again["attempts"][0]["session"]), (2, 1, "s1"))
-            self.assertIn("| commute | yes | 1 | 2 | 1 |", (out / "report.md").read_text())
+            self.assertIn("| commute | yes |", (out / "report.md").read_text())
+
+    def test_contamination_from_the_session(self):
+        import sqlite3
+        with tempfile.TemporaryDirectory() as tmp:
+            app = Path(tmp) / "out" / "apps" / "commute"
+            app.mkdir(parents=True)
+            db = Path(tmp) / "state.db"
+            con = sqlite3.connect(db)
+            con.execute("create table messages (id integer primary key, session_id text, role text, content text, tool_call_id text, tool_calls text, tool_name text)")
+            con.execute("create table sessions (id text, cwd text)")
+            con.executemany("insert into sessions values (?, ?)", [("clean", str(app)), ("dirty", str(app))])
+            def calls(*items):
+                return json.dumps([{"id": "c%d" % i, "type": "function", "function": {"name": n, "arguments": json.dumps(a)}} for i, (n, a) in enumerate(items)])
+            con.executemany("insert into messages (session_id, role, tool_calls) values (?, 'assistant', ?)", [
+                ("clean", calls(("read_file", {"path": "relay.json"}), ("write_file", {"path": str(app / "relevance.json")}),
+                                ("search_files", {"pattern": "event"}), ("read_file", {"path": "/x/skills/relay/references/relevance.md"}),
+                                ("tool_call", {"calls": [{"name": "relay_relevance", "arguments": {"action": "check", "app": "commute", "dir": str(app)}}]}))),
+                ("dirty", calls(("read_file", {"path": "../../../infra/relay-browser/relevance/catalog.json"}),
+                                ("search_files", {"path": "/Users/someone/repo/tools", "pattern": "commute"}),
+                                ("terminal", {"command": "cat %s/../../commute/prompt-1.txt" % app}),
+                                ("patch", {"patch": "*** Begin Patch\n*** Update File: %s/relevance.json\n" % app}))),
+            ])
+            con.commit()
+            con.close()
+            clean = campaign.count_session(db, "clean", app)
+            self.assertFalse(clean["contaminated"], clean["outside"])
+            dirty = campaign.count_session(db, "dirty", app)
+            self.assertTrue(dirty["contaminated"])
+            self.assertTrue(dirty["expectations_seen"])
+            self.assertEqual([o["tool"] for o in dirty["outside"]], ["read_file", "search_files", "terminal", "terminal"])
+            # The scenario and the report: a pass with a contaminated attempt is not a clean pass.
+            r = campaign.totals({"id": "commute", "pass": True, "attempts": [dict(clean), dict(dirty)]})
+            self.assertEqual((r["contaminated"], r["clean_pass"]), (True, False))
+            text = campaign.report([dict(r, attempts_used=2, checker_rounds=1, simulate_calls=0, seconds=1)],
+                                   campaign.argparse.Namespace(dry=False, attempts=3, profile="relaybrowser"))
+            self.assertIn("**0 clean**", text)
+            self.assertIn("**no: expectations**", text)
 
     def test_sentences_do_not_leak_expectations(self):
         for c, s in campaign.load():

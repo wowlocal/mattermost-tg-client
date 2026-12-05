@@ -187,7 +187,70 @@ def session_of(transcript: Path) -> str | None:
     return found[-1] if found else None
 
 
-def count_session(db: Path, session: str) -> dict | None:
+# Paths whose reading means the bot saw the hidden expectations or the harness's records.
+EXPECTATION_MARKERS = ("infra/relay-browser/relevance", "catalog.json", "campaign.json", "vectors/scenarios.json",
+                       "transcript-", "prompt-", "results.json", "report.md", "relay-relevance-campaign", "calls-")
+# Path keys a file tool's arguments may hold.
+PATH_KEYS = ("path", "file_path", "file", "filename", "dir", "directory", "folder", "cwd", "root", "workdir", "target_path")
+_PATCH_FILE = re.compile(r"\*\*\* (?:Update|Add|Delete) File: *(.+)")
+_ABS_PATH = re.compile(r"(?:(?<=[\s'\"=(<>|;])|^)(~?/[\w.@%+-]+(?:/[\w.@%+-]+)+)")
+_PROMPT_FOLDER = re.compile(r"is in the folder (\S+) \(")
+# Calls that write or edit (the bot's own work) and calls that only read or search: both count when they leave the folder.
+FILE_TOOLS_DEFAULT_CWD = ("search_files", "list_files", "list_directory", "glob")
+
+
+def call_paths(name: str, arguments: dict) -> list:
+    """The paths one tool call touches (relative ones as given), and for a search with no path, its working folder."""
+    if not isinstance(arguments, dict):
+        return []
+    out = []
+    for key in PATH_KEYS:
+        v = arguments.get(key)
+        if isinstance(v, str) and v.strip():
+            out.append(v.strip())
+        elif isinstance(v, list):
+            out.extend(x for x in v if isinstance(x, str))
+    if name == "relay_relevance" and not arguments.get("dir"):
+        out = [x for x in out if x != arguments.get("target")]
+    if isinstance(arguments.get("patch"), str):
+        out.extend(m.strip() for m in _PATCH_FILE.findall(arguments["patch"]))
+    if name in ("terminal", "shell", "bash", "execute_code") and isinstance(arguments.get("command") or arguments.get("code"), str):
+        text = arguments.get("command") or arguments.get("code")
+        out.extend(_ABS_PATH.findall(text))
+        out.extend("marker:" + m for m in EXPECTATION_MARKERS if m in text)
+        if not _ABS_PATH.findall(text):
+            out.append(".")      # a command with no path works in its folder: not outside, but noted as a terminal call
+    if name in FILE_TOOLS_DEFAULT_CWD and not any(arguments.get(k) for k in PATH_KEYS):
+        out.append(".")
+    return out
+
+
+def outside_paths(calls: list, cwd: str | None, folder: Path | None) -> list:
+    """[{tool, path, expectations}] for each path a call touched outside the app folder (relative paths resolved
+    against the session's working directory). The skill's references are allowed."""
+    if folder is None:
+        return []
+    root = os.path.realpath(str(folder))
+    base = os.path.realpath(cwd) if cwd else root
+    found = []
+    for name, arguments in calls:
+        if name == "relay_relevance" and isinstance(arguments, dict) and arguments.get("dir") is None:
+            continue      # the tool resolves its app itself; only a dir it is given is a path
+        for raw in call_paths(name, arguments):
+            if raw.startswith("marker:"):
+                # A command that names the expectations or the records, wherever it runs.
+                found.append({"tool": name, "path": raw[len("marker:"):], "expectations": True})
+                continue
+            if "/skills/relay/" in raw or raw.startswith("skills/relay/"):
+                continue
+            path = os.path.realpath(os.path.join(base, os.path.expanduser(raw)))
+            if path == root or path.startswith(root + os.sep):
+                continue
+            found.append({"tool": name, "path": raw[:200], "expectations": any(m in raw for m in EXPECTATION_MARKERS)})
+    return found
+
+
+def count_session(db: Path, session: str, folder: Path | None = None) -> dict | None:
     """relay_relevance calls of one Hermes session, read (read-only) from the profile's state.db: the tools run in
     the gateway, which does not see RELAY_RELEVANCE_LOG. A call is a function call named relay_relevance or one
     inside a tool_call wrapper ({calls: [{name, arguments}]}); its result is the tool message of the same id."""
@@ -197,10 +260,14 @@ def count_session(db: Path, session: str) -> dict | None:
         con = sqlite3.connect("file:%s?mode=ro" % db, uri=True, timeout=10)
         rows = con.execute("select role, tool_calls, tool_name, tool_call_id, content from messages where session_id = ? order by id",
                            (session,)).fetchall()
+        try:
+            cwd_row = con.execute("select cwd from sessions where id = ?", (session,)).fetchone()
+        except sqlite3.Error:
+            cwd_row = None
         con.close()
     except sqlite3.Error:
         return None
-    actions, results = {}, {}
+    actions, results, every = {}, {}, []
     for role, tool_calls, tool_name, call_id, content in rows:
         if role == "assistant" and tool_calls:
             try:
@@ -220,6 +287,10 @@ def count_session(db: Path, session: str) -> dict | None:
                     for inner in arguments["calls"]:
                         if isinstance(inner, dict) and inner.get("name") == "relay_relevance":
                             actions.setdefault(cid, []).append((inner.get("arguments") or {}).get("action"))
+                        if isinstance(inner, dict):
+                            every.append((inner.get("name"), inner.get("arguments") or {}))
+                if not (isinstance(arguments, dict) and isinstance(arguments.get("calls"), list)):
+                    every.append((fn.get("name"), arguments))
         elif role == "tool" and tool_name == "relay_relevance":
             results.setdefault(call_id, []).append(content or "")
     out = {"checker_rounds": 0, "checker_errors": 0, "simulate_calls": 0, "calls": 0, "session": session}
@@ -237,6 +308,11 @@ def count_session(db: Path, session: str) -> dict | None:
                 out["checker_errors"] += 0 if ok else 1
             elif action == "simulate":
                 out["simulate_calls"] += 1
+    outside = outside_paths(every, cwd_row[0] if cwd_row else None, folder)
+    out["contaminated"] = bool(outside)
+    out["expectations_seen"] = any(x["expectations"] for x in outside)
+    out["outside"] = outside[:12]
+    out["tool_calls"] = len(every)
     return out
 
 
@@ -311,7 +387,7 @@ def run_scenario(c: dict, s: dict, args) -> dict:
         calls = count_calls(log)
         if not args.dry:
             session = session_of(work / ("transcript-%d.txt" % attempt))
-            counted = count_session(Path(args.state_db), session) if session else None
+            counted = count_session(Path(args.state_db), session, folder) if session else None
             if counted and counted["calls"] >= calls["calls"]:
                 calls = counted
         record["attempts"].append({"attempt": attempt, "feedback": feedback, **run, **calls,
@@ -326,21 +402,44 @@ def run_scenario(c: dict, s: dict, args) -> dict:
     record["checker_rounds"] = sum(a["checker_rounds"] for a in record["attempts"])
     record["simulate_calls"] = sum(a["simulate_calls"] for a in record["attempts"])
     record["seconds"] = round(sum(a.get("seconds") or 0 for a in record["attempts"]), 1)
+    if not args.dry:
+        totals(record)
     return record
+
+
+def totals(r: dict) -> dict:
+    """A scenario's contamination: any attempt whose tool calls left its app folder; a clean pass has none."""
+    r["contaminated"] = any(a.get("contaminated") for a in r["attempts"])
+    r["expectations_seen"] = any(a.get("expectations_seen") for a in r["attempts"])
+    r["clean_pass"] = bool(r["pass"]) and not r["contaminated"]
+    return r
 
 
 def report(results: list, args) -> str:
     passed = sum(1 for r in results if r["pass"])
+    clean = sum(1 for r in results if r.get("clean_pass"))
+    dirty = [r["id"] for r in results if r.get("contaminated")]
     lines = ["# Relevance campaign%s" % (" (dry run: a fake model)" if args.dry else ""), "",
-             "%d of %d scenarios pass within %d attempts (bar: %d of 24). Profile `%s`." % (passed, len(results), args.attempts, PASS_BAR, args.profile), "",
-             "| Scenario | Pass | Attempts | Checker rounds | Simulate calls | Seconds | Last problem |", "|---|---|---|---|---|---|---|"]
+             "%d of %d scenarios pass within %d attempts, %s (bar: %d of 24). Profile `%s`." % (
+                 passed, len(results), args.attempts,
+                 ("**%d clean** (no attempt read, listed or searched outside its app folder)" % clean)
+                 if any("contaminated" in r for r in results) else "cleanliness not checked (no Hermes sessions)",
+                 PASS_BAR, args.profile), ""]
+    if dirty:
+        lines += ["Contaminated (an attempt left its app folder): %s%s." % (", ".join(dirty), "; the hidden expectations or the harness's records were reachable in: %s" % ", ".join(
+            r["id"] for r in results if r.get("expectations_seen")) if any(r.get("expectations_seen") for r in results) else ""), ""]
+    lines += ["| Scenario | Pass | Clean | Attempts | Checker rounds | Simulate calls | Seconds | Last problem |", "|---|---|---|---|---|---|---|---|"]
     for r in results:
         last = r["attempts"][-1]
         zone = Zone({"tzOffsetMin": 180})
         problem = last.get("problem") or ("; ".join("at %s want %s, got %s" % (fmt_time(f["at"], zone), f["want"], "shown" if f["got"]["show"] else "hidden")
                                                     for f in (last.get("failed") or [])[:2]))
-        lines.append("| %s | %s | %d | %d | %d | %s | %s |" % (r["id"], "yes" if r["pass"] else "**no**", r["attempts_used"], r["checker_rounds"],
-                                                         r["simulate_calls"], r["seconds"], (problem or "").replace("|", "/")[:160]))
+        outside = [o for a in r["attempts"] for o in (a.get("outside") or [])]
+        if outside:
+            problem = ((problem + "; ") if problem else "") + "outside: " + ", ".join("%s %s" % (o["tool"], o["path"]) for o in outside[:3])
+        clean = "—" if "contaminated" not in r else ("yes" if not r["contaminated"] else ("**no: expectations**" if r.get("expectations_seen") else "**no**"))
+        lines.append("| %s | %s | %s | %d | %d | %d | %s | %s |" % (r["id"], "yes" if r["pass"] else "**no**", clean, r["attempts_used"], r["checker_rounds"],
+                                                              r["simulate_calls"], r["seconds"], (problem or "").replace("|", "/")[:220]))
     lines += ["", "Each scenario's folder holds the prompts, transcripts and call counts; the app the bot worked in (and its "
               "relevance.json) is apps/<scenario>. Checker rounds and simulate calls come from each attempt's Hermes session "
               "(--recount fills them in afterwards)."]
@@ -353,17 +452,30 @@ def recount(out_dir: Path, state_db: Path) -> dict:
     data = json.loads(path.read_text())
     changed = 0
     for r in data["scenarios"]:
+        folder = out_dir / "apps" / r["id"]
+        if not folder.exists() and (out_dir / r["id"] / "app").exists():
+            folder = out_dir / r["id"] / "app"       # the first layout (the app inside the records)
+        # The folder the bot was given, as the prompt names it (a copied or moved --out keeps its old paths).
+        prompt = out_dir / r["id"] / "prompt-1.txt"
+        named = _PROMPT_FOLDER.findall(prompt.read_text()) if prompt.exists() else []
+        if named:
+            folder = Path(named[0])
         for a in r["attempts"]:
             session = a.get("session") or session_of(out_dir / r["id"] / ("transcript-%d.txt" % a["attempt"]))
-            counted = count_session(state_db, session) if session else None
+            counted = count_session(state_db, session, folder) if session else None
             if counted is None:
                 continue
-            for k in ("checker_rounds", "checker_errors", "simulate_calls", "calls", "session"):
+            for k in ("checker_rounds", "checker_errors", "simulate_calls", "calls", "session", "contaminated",
+                      "expectations_seen", "outside", "tool_calls"):
                 if a.get(k) != counted[k]:
                     a[k] = counted[k]
                     changed += 1
         r["checker_rounds"] = sum(a.get("checker_rounds") or 0 for a in r["attempts"])
         r["simulate_calls"] = sum(a.get("simulate_calls") or 0 for a in r["attempts"])
+        totals(r)
+    data["passed"] = sum(1 for r in data["scenarios"] if r["pass"])
+    data["clean_passed"] = sum(1 for r in data["scenarios"] if r.get("clean_pass"))
+    data["contaminated"] = [r["id"] for r in data["scenarios"] if r.get("contaminated")]
     path.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n")
     args = argparse.Namespace(dry=data.get("dry"), attempts=data.get("attempts", 3), profile=data.get("profile", "relaybrowser"))
     (out_dir / "report.md").write_text(report(data["scenarios"], args))
@@ -412,6 +524,8 @@ def main(argv=None) -> int:
         results.append(r)
     passed = sum(1 for r in results if r["pass"])
     out = {"dry": args.dry, "profile": args.profile, "attempts": args.attempts, "pass_bar": PASS_BAR, "passed": passed,
+           "clean_passed": sum(1 for r in results if r.get("clean_pass")),
+           "contaminated": [r["id"] for r in results if r.get("contaminated")],
            "total": len(results), "met_bar": passed >= PASS_BAR and len(results) == 24, "scenarios": results}
     results_path.write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n")
     (Path(args.out) / "report.md").write_text(report(results, args))
