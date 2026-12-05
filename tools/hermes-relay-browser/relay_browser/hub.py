@@ -68,7 +68,11 @@ HUB_GUIDANCE = (
     "the person muted your Hub widgets (stored, not shown): do not post more or mention it unless they ask. "
     "removed_by_person: they removed that widget; do not bring it back unless they ask for it again (then "
     "after_removal: true). A tap opens link: your chat (default), {post}, {app, path?} or {url}. To look at it, "
-    "relay_widget_snapshot(hub=<slug>); never open anything on the phone to check it. ")
+    "relay_widget_snapshot(hub=<slug>); never open anything on the phone to check it. "
+    "Keep it true: update the same tile from verified status (the CI, the tracker, the person), never from your own "
+    "estimate (an ETA that passed is not completion); while the template still fits, relay_hub_update its fields, and "
+    "post the same slug again only when the template must change; remove it once the topic is done and the person "
+    "knows. ")
 
 
 # MARK: the templates' HTML (Telegram widget profile 1; values from publicData, which mirrors fields)
@@ -858,8 +862,10 @@ SCHEMAS = {
         "relay_hub_update",
         "Update one of your Hub widgets in place: new fields (merged into the current ones; null drops a key) or data, "
         "and/or its title, size, link, expiry or staleness. At most one data update per 2 s per widget: send the "
-        "newest value only. The tile redraws without new html. " + "Keep it current while its topic lasts; remove it "
-        "(relay_hub_remove) or let expires_in end it when it is over.",
+        "newest value only. The tile redraws without new html. " + "Keep it current while its topic lasts, from "
+        "verified status only (an ETA that passed is not completion); use this, not relay_hub_post, whenever the new "
+        "status fits the same template (re-post the slug only to change the template). Remove it (relay_hub_remove) "
+        "once the topic is done and the person knows, or let expires_in end it.",
         dict(_COMMON, **{
             "fields": dict(_FIELDS, description="Only the keys that change (merged); null drops a key. " + _FIELDS["description"]),
             "data": {"description": "Raw html widgets: the new data (replaces it)"},
@@ -869,7 +875,8 @@ SCHEMAS = {
     "relay_hub_remove": _schema(
         "relay_hub_remove",
         "Remove one of your widgets from the person's Hub, e.g. when its topic is over (the build finished and was "
-        "seen, the delivery arrived). Every widget should end: remove it or give it expires_in.",
+        "seen, the delivery arrived). Every widget should end: remove it once the topic is done and the person "
+        "knows (they saw it or you told them), or give it expires_in.",
         {"slug": _COMMON["slug"]}, ["slug"]),
     "relay_hub_list": _schema(
         "relay_hub_list",

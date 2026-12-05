@@ -575,6 +575,13 @@ class GuidanceTests(unittest.TestCase):
                       "after_removal", "expires_in", "Prefer a template", "Raw html", "relay_widget_snapshot(hub="):
             self.assertIn(words, g)
         self.assertIn("newest value", hub.SCHEMAS["relay_hub_update"]["description"])
+        # The real run's lesson: verified status only, update in place, re-post only for a new template, remove when
+        # done and known.
+        for words in ("verified status", "an ETA that passed is not completion", "only when the template must change",
+                      "the topic is done and the person knows"):
+            self.assertIn(words, g)
+        self.assertIn("only to change the template", hub.SCHEMAS["relay_hub_update"]["description"])
+        self.assertIn("the person knows", hub.SCHEMAS["relay_hub_remove"]["description"])
         self.assertIn("removed", hub.SCHEMAS["relay_hub_list"]["description"])
 
     def test_skill(self):
@@ -582,10 +589,12 @@ class GuidanceTests(unittest.TestCase):
         ref = (skill / "references" / "hub.md").read_text()
         for words in ("96 pt", "glanceable", "never notifies", "Never mirror", "One widget per topic", "2–3",
                       "muted", "removed_by_person", "stat", "progress", "list", "raw html", "build", "delivery",
-                      "weather", "current task", "Apps widget", "chat widget"):
+                      "weather", "current task", "Apps widget", "chat widget", "never from your own estimate",
+                      "an ETA that has passed is not completion", "only when the template must change",
+                      "once the topic is done and the person knows"):
             self.assertIn(words, ref)
         main = (skill / "SKILL.md").read_text()
-        self.assertRegex(main, r"(?m)^version: 0\.6\.1$")
+        self.assertRegex(main, r"(?m)^version: 0\.6\.2$")
         self.assertIn("references/hub.md", main)
         for name in ("relay_hub_post", "relay_hub_update", "relay_hub_remove", "relay_hub_list"):
             self.assertIn(name, main)

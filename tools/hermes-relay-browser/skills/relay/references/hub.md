@@ -35,6 +35,16 @@ the weather today, what you (the agent) are working on now.
 - **Showing only when it matters.** A widget that is useful only at certain times (a meeting soon, rain likely, a
   task that needs the person) takes `relevance` (rules) in `relay_hub_post`, or scenes for a set of your widgets:
   `references/relevance.md`, "The Hub". Without it the widget is always a candidate.
+- **Temporary, glanceable status, kept true.** The Hub is for status that matters for a while and is read at a
+  glance. Update the same tile from what you verified (the CI's answer, the tracking page, the person's own update),
+  never from your own estimate: an ETA that has passed is not completion. Say "done" only once it is done.
+- **Update in place; re-post only for a new shape.** When the new status still fits the tile's template (a percent
+  that moved, a step that advanced, a new caption), `relay_hub_update(slug, fields=…)`. Post the same slug again
+  (`relay_hub_post`) only when the template must change, e.g. a `progress` that ends as a `stat` "passed": that sends
+  new html.
+- **Remove it once the topic is done and the person knows.** When the build is shipped, the parcel delivered, the
+  task reported, and the person has seen it (they said so, or you told them), `relay_hub_remove`. Do not leave a
+  finished tile behind for `expires_in` to clear.
 - **Updates are cheap but not a stream.** At most one data update per 2 s per widget (the tool waits once for a short
   limit). Send the newest value only; a glance does not need every tick.
 

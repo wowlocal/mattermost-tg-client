@@ -1,7 +1,7 @@
 ---
 name: relay
 description: "Relay: their phone browser, Apps-tab apps, chat widgets."
-version: 0.6.1
+version: 0.6.2
 author: Relay
 platforms: [macos, linux]
 metadata:
