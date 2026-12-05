@@ -52,6 +52,14 @@ final class SnapshotSheetTests: XCTestCase {
         XCTAssertNil(RelaySnapshotSheet.compose([]))
     }
 
+    /// The stale-band mitigation: a snapshot right after the device switched the app's version captures twice (the
+    /// last kept), every capture after two animation frames and 150 ms.
+    func testCapturePlanAfterAVersionSwitch() {
+        XCTAssertEqual(RelaySnapshotSheet.captures(versionSwitched: true), 2)
+        XCTAssertEqual(RelaySnapshotSheet.captures(versionSwitched: false), 1)
+        XCTAssertEqual(RelaySnapshotSheet.settleBeforeCapture, 0.15, accuracy: 0.001)
+    }
+
     func testSnapshotPagesRefuseActingHelpers() {
         let body = { (op: String) in try! JSONSerialization.data(withJSONObject: ["op": op]) }
         XCTAssertTrue(RelayAppSchemeHandler.refusedInSnapshot(path: "/__relay/browse", body: nil))

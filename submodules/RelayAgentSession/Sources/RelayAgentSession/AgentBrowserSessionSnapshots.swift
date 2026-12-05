@@ -74,6 +74,7 @@ extension AgentBrowserSession {
         guard app.botUserId == command.botUserId else {
             return .failure("not_your_app", "\(appId) was made by another bot")
         }
+        let before = manager.headSnapshot(appId)?.version
         if let version = command.string("version"), !version.isEmpty {
             await manager.ensureVersion(appId, version)
         }
@@ -85,11 +86,13 @@ extension AgentBrowserSession {
         guard let darks = AgentBrowserSession.snapshotThemes(command.string("theme")) else {
             return .failure("bad_args", "theme is light, dark or both")
         }
+        // The device just changed the app's version: capture twice (RelaySnapshotSheet.captures).
+        let switched = before != cached
         var result: AgentBrowserResult
         if command.action == "app_snapshot" {
-            result = await self.pageSnapshot(command, appId: appId, darks: darks)
+            result = await self.pageSnapshot(command, appId: appId, darks: darks, versionSwitched: switched)
         } else {
-            result = await self.widgetsSnapshot(command, appId: appId, darks: darks)
+            result = await self.widgetsSnapshot(command, appId: appId, darks: darks, versionSwitched: switched)
         }
         result.extra["app"] = appId
         result.extra["version"] = cached
@@ -106,7 +109,7 @@ extension AgentBrowserSession {
         return RelayAppsTheme.system(dark: dark)
     }
 
-    private func widgetsSnapshot(_ command: AgentBrowserCommand, appId: String, darks: [Bool]) async -> AgentBrowserResult {
+    private func widgetsSnapshot(_ command: AgentBrowserCommand, appId: String, darks: [Bool], versionSwitched: Bool) async -> AgentBrowserResult {
         let manager = self.apps
         guard var specs = manager.headSnapshot(appId)?.manifest.widgets, !specs.isEmpty else {
             return .failure("no_widgets", "\(appId) declares no widgets (relay.json \"widgets\")")
@@ -152,7 +155,7 @@ extension AgentBrowserSession {
                 } else if manager.usesNativeWidget(app: appId, spec: spec) {
                     shot = await manager.nativeWidgets.offscreenSnapshot(app: appId, spec: spec, size: chosen, frameSize: frame, theme: theme, version: nil, timeout: share)
                 } else {
-                    shot = await manager.widgets.offscreenSnapshot(app: appId, spec: spec, size: chosen, frameSize: frame, theme: theme.widgetTheme, timeout: share)
+                    shot = await manager.widgets.offscreenSnapshot(app: appId, spec: spec, size: chosen, frameSize: frame, theme: theme.widgetTheme, timeout: share, versionSwitched: versionSwitched)
                 }
                 shot.report["shown_in_tab"] = placed[spec.id]?.1 ?? false
                 if let placedSize = placed[spec.id]?.0 {
@@ -175,7 +178,7 @@ extension AgentBrowserSession {
         return result
     }
 
-    private func pageSnapshot(_ command: AgentBrowserCommand, appId: String, darks: [Bool]) async -> AgentBrowserResult {
+    private func pageSnapshot(_ command: AgentBrowserCommand, appId: String, darks: [Bool], versionSwitched: Bool) async -> AgentBrowserResult {
         let manager = self.apps
         guard manager.hasPage(appId) else {
             return .failure("no_page", "\(appId) is a widget-only app (relay.json \"page\": false): widget_snapshot shows its widgets")
@@ -191,7 +194,7 @@ extension AgentBrowserSession {
         var columns: [RelaySnapshotSheet.Column] = []
         var reports: [[String: Any]] = []
         for dark in darks {
-            let shot = await manager.widgets.offscreenPageSnapshot(app: appId, path: path, frameSize: frame, dark: dark, full: full, timeout: timeout)
+            let shot = await manager.widgets.offscreenPageSnapshot(app: appId, path: path, frameSize: frame, dark: dark, full: full, timeout: timeout, versionSwitched: versionSwitched)
             reports.append(shot.report)
             columns.append(RelaySnapshotSheet.Column(dark: dark, cells: [RelaySnapshotSheet.Cell(image: shot.image, size: shot.size, label: "\(appId)\(path)", card: .phone)]))
         }

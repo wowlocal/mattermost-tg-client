@@ -171,6 +171,28 @@ public enum RelaySnapshotSheet {
         return true
     }
 
+    /// How many captures a snapshot takes (the last one is kept): two right after the device switched the app's
+    /// version (its first render then came out with a band of stale tiles over the top on the simulator,
+    /// 2026-12-05), else one. Every capture waits `settleBeforeCapture` first.
+    public static func captures(versionSwitched: Bool) -> Int {
+        return versionSwitched ? 2 : 1
+    }
+
+    /// The wait before each capture: two animation frames and 150 ms, so WebKit has committed the page's layers.
+    public static let settleBeforeCapture: TimeInterval = 0.15
+
+    /// Two animation frames, then `settleBeforeCapture`, then `takeSnapshot`; `count` times, the last kept.
+    @MainActor
+    public static func capture(_ webView: WKWebView, count: Int) async -> UIImage? {
+        var image: UIImage?
+        for _ in 0 ..< max(1, count) {
+            _ = try? await webView.callAsyncJavaScript("await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return 1;", arguments: [:], in: nil, contentWorld: .page)
+            try? await Task.sleep(nanoseconds: UInt64(RelaySnapshotSheet.settleBeforeCapture * 1_000_000_000))
+            image = await RelaySnapshotSheet.snapshot(webView)
+        }
+        return image
+    }
+
     /// `takeSnapshot` of a web view as it lays out now (WebKit paints it in its own process, offscreen included:
     /// docs/relay-agent-offscreen.md, the placement table).
     @MainActor
@@ -189,7 +211,7 @@ extension RelayWidgetHost {
     /// One of the app's widgets for a bot to look at (`widget_snapshot`): a fresh page of its entry at `frameSize`
     /// in `theme`, in the holder, in snapshot mode; waits for ready (the widget's signal, else auto) and for it to
     /// settle, at most `timeout`, then `takeSnapshot`. The tab's own tile and its page are left alone.
-    public func offscreenSnapshot(app: String, spec: RelayWidgetSpec, size: RelayWidgetSize, frameSize: CGSize, theme: RelayWidgetTheme, timeout: TimeInterval) async -> RelayOffscreenShot {
+    public func offscreenSnapshot(app: String, spec: RelayWidgetSpec, size: RelayWidgetSize, frameSize: CGSize, theme: RelayWidgetTheme, timeout: TimeInterval, versionSwitched: Bool = false) async -> RelayOffscreenShot {
         let started = Date()
         var report: [String: Any] = ["id": spec.id, "name": spec.name, "size": size.rawValue, "theme": theme.name, "rendered_by": "offscreen", "viewport": [Int(frameSize.width), Int(frameSize.height)]]
         guard let manager = self.snapshotManager, let snapshot = manager.headSnapshot(app) else {
@@ -224,7 +246,9 @@ extension RelayWidgetHost {
         }
         let settled = ready != nil ? await page.widgetSettled(timeout: 1.0) : false
         let shotStarted = Date()
-        let image = await RelaySnapshotSheet.snapshot(page.webView)
+        let captures = RelaySnapshotSheet.captures(versionSwitched: versionSwitched)
+        let image = await RelaySnapshotSheet.capture(page.webView, count: captures)
+        report["captures"] = captures
         report["snapshot_ms"] = Int(Date().timeIntervalSince(shotStarted) * 1000.0)
         if let load {
             report["load_ms"] = load.durationMs
@@ -255,7 +279,7 @@ extension RelayWidgetHost {
     /// The app's page for a bot to look at (`app_snapshot`): a fresh page (never the person's open app screen) at
     /// `frameSize`, `path`, in the theme, in snapshot mode; waits for the load and a short settle, then
     /// `takeSnapshot` of the first screen, or with `full` of the page up to `maxFullHeight` points.
-    public func offscreenPageSnapshot(app: String, path: String, frameSize: CGSize, dark: Bool, full: Bool, timeout: TimeInterval, maxFullHeight: CGFloat = 2400.0) async -> RelayOffscreenShot {
+    public func offscreenPageSnapshot(app: String, path: String, frameSize: CGSize, dark: Bool, full: Bool, timeout: TimeInterval, maxFullHeight: CGFloat = 2400.0, versionSwitched: Bool = false) async -> RelayOffscreenShot {
         let started = Date()
         var report: [String: Any] = ["theme": dark ? "dark" : "light", "path": path, "viewport": [Int(frameSize.width), Int(frameSize.height)], "rendered_by": "offscreen"]
         guard let manager = self.snapshotManager, let snapshot = manager.headSnapshot(app) else {
@@ -289,7 +313,9 @@ extension RelayWidgetHost {
             report["truncated"] = CGFloat(contentHeight) > maxFullHeight
         }
         let shotStarted = Date()
-        let image = await RelaySnapshotSheet.snapshot(page.webView)
+        let captures = RelaySnapshotSheet.captures(versionSwitched: versionSwitched)
+        let image = await RelaySnapshotSheet.capture(page.webView, count: captures)
+        report["captures"] = captures
         report["snapshot_ms"] = Int(Date().timeIntervalSince(shotStarted) * 1000.0)
         report["rendered"] = image != nil
         if let load {

@@ -123,3 +123,13 @@ any URL through `relay.fetch` (from the Mac, without the person's cookies): the 
   the claim's features, refusals, themes).
 - Smoke (no model): `tools/relay-widget-snapshot-smoke.py --user <person> --channel <bot DM> --out DIR --udid <sim>`
   (or `--serial emulator-5554 --android`), `--hermes` for the tools and the forced Mac fallback.
+
+## Known issue: a stale band after a version switch (2026-12-05)
+
+On the simulator, the first dark render of an app widget right after the device switched the app's cached version
+(v2 → v1, by `version`) came out with a band of stale tiles over the widget's top; a second render was clean, and it
+happened again in the same place on the full-window stage. Mitigation (not yet verified on a device): every capture
+waits two animation frames and 150 ms, and a snapshot that follows a version switch captures twice and keeps the
+second (`RelaySnapshotSheet.captures`, `capture`; the result's `captures`). Hermes passes the server's head as
+`version`, so a switch happens only when the device was behind. Repro: snapshot an app's older version, then the head,
+then the older one again, both themes.
