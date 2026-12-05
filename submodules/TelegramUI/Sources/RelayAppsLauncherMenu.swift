@@ -168,9 +168,12 @@ enum RelayAppsLauncher {
         let hubAvailable = RelayHubBridge.isAvailable()
         if bot == nil && hubAvailable {
             titles.append("hub")
+            // The Hub's top tile as a peek (its kept picture), else a symbol.
+            let isDark = context.sharedContext.currentPresentationData.with { $0 }.theme.overallDarkAppearance
+            let hubPicture = RelayHubRelayHost.active?.store.peekPicture(dark: isDark)
             items.append(.action(ContextMenuActionItem(text: "Hub", icon: { theme in
-                return generateTintedImage(image: UIImage(systemName: "rectangle.stack"), color: theme.contextMenu.primaryColor)
-            }, action: { _, f in
+                return hubPicture == nil ? generateTintedImage(image: UIImage(systemName: "rectangle.stack"), color: theme.contextMenu.primaryColor) : nil
+            }, iconSource: hubPicture.map { ContextMenuActionItemIconSource(size: CGSize(width: 64.0, height: 36.0), contentMode: .scaleAspectFill, cornerRadius: 9.0, signal: .single($0)) }, iconPosition: hubPicture == nil ? .right : .left, action: { _, f in
                 f(.dismissWithoutContent)
                 MainActor.assumeIsolated {
                     RelayHubBridge.open(openOrigin.sourceView)
