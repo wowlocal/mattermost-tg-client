@@ -40,7 +40,7 @@ SIZES = ("s", "m")
 TILE_POINTS = {"s": (171, 96), "m": (362, 96)}
 MAX_HTML_BYTES = 32 * 1024
 MAX_DATA_BYTES = 1024
-MAX_RELEVANCE_BYTES = 2048
+MAX_RELEVANCE_BYTES = 8192  # a compiled relevance spec (plugin 0.13.1; 0.13.0 kept 2 KB of opaque hints)
 MAX_SPARK = 12
 MAX_STEPS = 6
 MAX_ROWS = 4
@@ -428,12 +428,18 @@ def _data_arg(value) -> tuple[object, str | None]:
 
 
 def _relevance_arg(value) -> tuple[dict | None, str | None]:
+    """A relevance spec (rules or a recipe, as in relay_relevance; skills/relay/references/relevance.md), compiled here:
+    the Hub record carries the compiled spec, which every device evaluates. An already compiled spec passes."""
     value = _json_arg(value)
     if not isinstance(value, dict):
-        return None, "relevance is an object (kept and returned unchanged; for the relevance engine)"
-    if utf8_len(compact(value)) > MAX_RELEVANCE_BYTES:
-        return None, f"relevance is at most {MAX_RELEVANCE_BYTES} bytes as JSON"
-    return value, None
+        return None, "relevance is a spec object: {\"rules\": [...], \"otherwise\": {...}} or {\"recipe\": ...}"
+    from .relevance import compile_for_hub
+    compiled, problem = compile_for_hub(value)
+    if problem:
+        return None, problem
+    if utf8_len(compact(compiled)) > MAX_RELEVANCE_BYTES:
+        return None, f"the compiled relevance is over {MAX_RELEVANCE_BYTES} bytes: fewer or shorter rules"
+    return compiled, None
 
 
 def _meta_args(args: dict, payload: dict) -> str | None:
@@ -815,7 +821,7 @@ _COMMON = {
     "link": {"type": ["object", "string"], "description": "What a tap opens: \"chat\" (your chat with them, default), an https URL, \"post:<post id>\", \"app:<app id>[/path]\", or {chat|post|app,path|url}"},
     "expires_in": {"type": ["integer", "string"], "description": "Seconds (or 30m, 6h, 2d) until it disappears by itself: give every widget an end that is not removed when its topic is over"},
     "stale_after": {"type": ["integer", "string"], "description": "Seconds (or 15m, 1h) without an update after which the tile dims (it shows the data may be old)"},
-    "relevance": {"type": "object", "description": "Optional hints for the person's relevance engine (opaque, at most 2 KB), e.g. {topic, until, places}"},
+    "relevance": {"type": "object", "description": "Optional relevance spec: when the widget shows and how high it ranks in the Hub ({\"rules\": [{id, when, do?, priority?, size?, reason?}], \"otherwise\"} or {\"recipe\": ...}; see relay_relevance and the relevance reference). Compiled here; errors come back to fix. Leave it out for a widget that is always useful."},
 }
 
 SCHEMAS = {

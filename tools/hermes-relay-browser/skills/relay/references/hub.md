@@ -32,6 +32,9 @@ the weather today, what you (the agent) are working on now.
 - **Respect the person's controls.** `muted: true` on a write: they muted your Hub widgets; it is stored, not shown;
   do not post more and do not mention it unless they ask. `removed_by_person`: they removed that widget; do not bring
   it back unless they ask for it again (then `after_removal: true`).
+- **Showing only when it matters.** A widget that is useful only at certain times (a meeting soon, rain likely, a
+  task that needs the person) takes `relevance` (rules) in `relay_hub_post`, or scenes for a set of your widgets:
+  `references/relevance.md`, "The Hub". Without it the widget is always a candidate.
 - **Updates are cheap but not a stream.** At most one data update per 2 s per widget (the tool waits once for a short
   limit). Send the newest value only; a glance does not need every tick.
 

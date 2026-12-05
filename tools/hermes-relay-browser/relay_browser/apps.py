@@ -315,6 +315,17 @@ def relay_app_push(args: dict, **_kw):
         return json.dumps({"ok": False, "error": "bad_folder", "detail": problem})
     folder, files, total = Path(snapshot["folder"]), snapshot["files"], snapshot["bytes"]
     app = app or _resolve(app_arg, user)
+    # relevance.json (docs: infra/relay-browser/relevance/SPEC.md): compiled into relevance.lock.json here; errors
+    # refuse the push before anything is created or stored.
+    from . import relevance as _relevance
+    data_sample = None
+    if app is not None and "relevance.json" in files:
+        status, data = _api("GET", f"/{app['id']}/data")
+        if status == 200:
+            data_sample = {k: item.get("value") for k, item in (data.get("items") or {}).items()}
+    relevance_info, refusal = _relevance.prepare_push(files, data_sample)
+    if refusal:
+        return json.dumps(dict(refusal, app=(app or {}).get("id") or app_arg))
     created = False
     if app is None:
         status, app = _api("POST", "", {"user_id": user, "channel_id": channel, "slug": app_arg,
@@ -337,6 +348,8 @@ def relay_app_push(args: dict, **_kw):
         out = {"ok": False, "error": pushed.get("error", f"http_{status}"), "detail": pushed.get("detail", ""), "app": app_id}
         if out["error"] == "bad_manifest":
             out["guidance"] = "relay.json (the widgets) is not valid: fix what detail says and push again; nothing was stored."
+        elif out["error"] == "bad_relevance":
+            out["guidance"] = "the compiled relevance was refused by the server: relay_relevance(action: check) and fix relevance.json; nothing was stored."
         return json.dumps(out)
     push_ms = int((time.monotonic() - started) * 1000)
     version = pushed["version"]["id"]
@@ -358,6 +371,8 @@ def relay_app_push(args: dict, **_kw):
             "a widget-only app: its widgets show on the person's Apps tab with no icon, and tapping them opens nothing")
     if pushed.get("warnings"):
         result["warnings"] = pushed["warnings"]
+    if relevance_info:
+        result["relevance"] = relevance_info
     guidance = []
     if phone.get("errors"):
         guidance.append("The app logged errors while loading on the phone: fix them and push again.")

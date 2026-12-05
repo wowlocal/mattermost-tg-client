@@ -918,6 +918,9 @@ def register(ctx) -> None:
     # The Hub's small glanceable widgets (toolset relay_apps): docs/relay-nav-activity-hub.md §5.6.
     from . import hub
     hub.register(ctx)
+    # The relevance engine (toolset relay_apps): when each widget shows (infra/relay-browser/relevance/SPEC.md).
+    from . import relevance
+    relevance.register(ctx)
     # Telegram-format widgets in the chat (toolset relay_widgets): docs/relay-telegram-widgets.md §5.
     from . import widgets
     widgets.register(ctx)
