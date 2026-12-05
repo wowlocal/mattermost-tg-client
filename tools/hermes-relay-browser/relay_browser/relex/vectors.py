@@ -302,7 +302,7 @@ SPEC_CASES = [
     ("error-rule-skipped", {"rules": [{"id": "boom", "when": "((1 + 2) + 3) + 4 > 0", "do": "hide", "reason": "x"}, {"id": "ok", "when": "true"}]}, {"maxSteps": 3}, {"show": True, "rule": "ok"}),
     ("priority-expression", {"rules": [{"id": "p", "when": "true", "priority": "scale(since('a'), 0, 10h, 40, 90)"}]}, {"events": [ev(T0 - 2 * H, "a")]}, {"priority": 50, "until": T0 + H}),
     ("priority-rounded", {"rules": [{"id": "p", "when": "true", "priority": "72.5"}]}, {}, {"priority": 73}),
-    ("priority-clamped", {"rules": [{"id": "p", "when": "true", "priority": "140"}]}, {}, {"priority": 100}),
+    ("priority-clamped", {"rules": [{"id": "p", "when": "true", "priority": "data.p"}]}, {"data": {"p": 140}}, {"priority": 100}),
     ("recheck", {"rules": [{"id": "p", "when": "true", "recheck": "15m"}]}, {}, {"until": T0 + 15 * M}),
     ("reason-numbers", {"rules": [{"id": "r", "when": "true", "reason": "{2.25} {-0.04} {-2.25} {3} {0.05} {100000000000000000000} {true} {null} {'s'} {[1]}"}]}, {}, {"reason": "2.3 0 -2.2 3 0.1 100000000000000000000 true ? s ?"}),
     ("reason-horizon", {"rules": [{"id": "r", "when": "true", "reason": "{floor(since('a') / 1h)} h"}]}, {"events": [ev(T0 - 90 * M, "a")]}, {"reason": "1 h", "until": None, "reason_until": T0 + 30 * M + 1}),

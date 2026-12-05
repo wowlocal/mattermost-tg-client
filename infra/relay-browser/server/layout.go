@@ -643,6 +643,17 @@ func (p *Plugin) handleSetLayout(w http.ResponseWriter, r *http.Request, actor s
 			warnings = append(warnings, "app:"+a.ID+" stays on the tab: its icon is hidden but no widget of it in tiles opens it (the person needs a way in)")
 		}
 	}
+	// A pin ("Always Show" on a device) is the person's standing instruction: it survives this revision.
+	hiddenKeys := make([]string, 0, len(in.Hidden))
+	for _, t := range in.Hidden {
+		hiddenKeys = append(hiddenKeys, t.key())
+	}
+	pinned := p.pinnedOnDevices(in.UserID, hiddenKeys)
+	for _, k := range hiddenKeys {
+		if names := pinned[k]; len(names) > 0 {
+			warnings = append(warnings, k+" stays shown on "+strings.Join(names, ", ")+": the person pinned it there (Always Show), and a pin beats your layout")
+		}
+	}
 	hidden := in.Hidden
 	if hidden == nil {
 		hidden = []layoutTile{}

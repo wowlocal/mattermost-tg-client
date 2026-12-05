@@ -1,0 +1,454 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+)
+
+// relevance.go and the relevance parts of apps.go, hub.go, layout.go (relevance/SPEC.md §7): the app's event log
+// and state, the person's choices, devices' reports filtered per bot, the lock on push, Hub relevance and scenes.
+
+func relevanceApp(t *testing.T) (*Plugin, *fakeAPI, *hubClock) {
+	t.Helper()
+	p, api := appsPlugin()
+	clock := &hubClock{t: time.UnixMilli(1796450400000)}
+	p.now = clock.now
+	createApp(t, p, "Coffee", "coffee")
+	pushFiles(t, p, "coffee", map[string]string{"index.html": "<p>", "w.html": widgetHTML,
+		"relay.json": `{"widgets": [{"id": "buy", "entry": "w.html", "sizes": ["s", "m"]}, {"id": "stock", "entry": "w.html", "sizes": ["s"]}]}`})
+	return p, api, clock
+}
+
+func postEvents(p *Plugin, actor, app, body string) *responseView {
+	return decode(do(p, actor, http.MethodPost, "/v1/apps/"+app+"/events", body))
+}
+
+func (a *fakeAPI) eventsNamed(name string) []map[string]any {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var out []map[string]any
+	for i, e := range a.events {
+		if strings.HasPrefix(e, name+">") {
+			out = append(out, a.payloads[i])
+		}
+	}
+	return out
+}
+
+func TestAppEventsLog(t *testing.T) {
+	p, api, clock := relevanceApp(t)
+	now := clock.now().UnixMilli()
+	body := fmt.Sprintf(`{"device": "iphone", "events": [
+		{"id": "e1", "t": %d, "type": "brewed"},
+		{"id": "e2", "t": %d, "type": "snooze", "widget": "buy", "props": {"until": %d}},
+		{"id": "e3", "t": %d, "type": "from-the-future"},
+		{"id": "bad id!", "t": %d, "type": "x"},
+		{"id": "e4", "t": %d, "type": "big", "props": {"s": "%s"}},
+		{"id": "e5", "t": %d, "type": "ancient"}]}`,
+		now-1000, now-500, now+3600_000, now+24*3600_000, now, now, strings.Repeat("x", 300), now-100*24*3600_000)
+	v := postEvents(p, personID, "coffee", body)
+	if v.code != 200 || v.body["seq"] != 3.0 || fmt.Sprint(v.body["accepted"]) != "[e1 e2 e3]" {
+		t.Fatalf("post: %d %s", v.code, v.raw)
+	}
+	rejected := v.body["rejected"].([]any)
+	if len(rejected) != 3 || v.body["ok"] != false {
+		t.Fatalf("rejected: %s", v.raw)
+	}
+	for i, want := range []string{"bad_id", "bad_props", "too_old"} {
+		if rejected[i].(map[string]any)["error"] != want {
+			t.Fatalf("rejected[%d]: %v", i, rejected[i])
+		}
+	}
+	// Idempotent by id; the bot's events are the bot's.
+	v = postEvents(p, botID, "coffee", fmt.Sprintf(`{"device": "anything", "events": [{"id": "e1", "t": %d, "type": "brewed"}, {"id": "b1", "type": "parcel_delivered"}]}`, now))
+	if fmt.Sprint(v.body["duplicates"]) != "[e1]" || fmt.Sprint(v.body["accepted"]) != "[b1]" || v.body["seq"] != 4.0 {
+		t.Fatalf("again: %s", v.raw)
+	}
+	changed := api.eventsNamed("app_changed")
+	last := changed[len(changed)-1]
+	if last["kind"] != "events" || last["seq"] != int64(4) || last["app"] != "coffee" {
+		t.Fatalf("event: %v", last)
+	}
+	// The log: oldest first, after a seq; the future time clamped to the server's; the device recorded.
+	g := decode(do(p, personID, http.MethodGet, "/v1/apps/coffee/events?after=1", ""))
+	events := g.body["events"].([]any)
+	if g.code != 200 || len(events) != 3 || g.body["reset"] != false || g.body["seq"] != 4.0 {
+		t.Fatalf("get: %s", g.raw)
+	}
+	e2, e3, b1 := events[0].(map[string]any), events[1].(map[string]any), events[2].(map[string]any)
+	if e2["widget"] != "buy" || e2["props"].(map[string]any)["until"] != float64(now+3600_000) || e2["device"] != "iphone" {
+		t.Fatalf("e2: %v", e2)
+	}
+	if e3["t"] != float64(now) || b1["device"] != "bot" || b1["t"] != float64(now) {
+		t.Fatalf("clamp / bot: %v %v", e3, b1)
+	}
+	// A device ahead of the log (a restarted log) is told to reset.
+	if g := decode(do(p, personID, http.MethodGet, "/v1/apps/coffee/events?after=99", "")); g.body["reset"] != true || len(g.body["events"].([]any)) != 4 {
+		t.Fatalf("reset: %s", g.raw)
+	}
+	// Only the person and the app's bot.
+	if w := do(p, otherID, http.MethodGet, "/v1/apps/coffee/events", ""); w.Code != http.StatusNotFound {
+		t.Fatalf("other user: %d", w.Code)
+	}
+	if w := do(p, personID, http.MethodPost, "/v1/apps/coffee/events", `{"device": "", "events": [{"id": "x1", "type": "a"}]}`); w.Code != http.StatusBadRequest {
+		t.Fatalf("no device: %d", w.Code)
+	}
+}
+
+func TestAppEventsRingAndTaskEvents(t *testing.T) {
+	p, _, clock := relevanceApp(t)
+	for batch := 0; batch < 11; batch++ {
+		var list []string
+		for i := 0; i < 50; i++ {
+			list = append(list, fmt.Sprintf(`{"id": "r%d-%d", "type": "tick"}`, batch, i))
+		}
+		if v := postEvents(p, personID, "coffee", `{"device": "d", "events": [`+strings.Join(list, ",")+`]}`); v.code != 200 {
+			t.Fatalf("batch %d: %s", batch, v.raw)
+		}
+	}
+	// The plugin's own (apptasks.go: task lifecycle) go through appendAppEvent into the same log.
+	props, _ := json.Marshal(map[string]any{"task_id": "t1", "title": "Buy beans", "grams": 1000})
+	if err := p.appendAppEvent("coffee", appEvent{ID: "t1:3", T: clock.now().UnixMilli(), Type: "buy-beans.done", Props: props, Device: appEventDevice}); err != nil {
+		t.Fatal(err)
+	}
+	_ = p.appendAppEvent("coffee", appEvent{ID: "t1:3", T: clock.now().UnixMilli(), Type: "buy-beans.done", Device: appEventDevice})
+	events, _, _ := p.readAppEvents("coffee")
+	if len(events) != maxAppEvents || events[0].ID != "r1-1" || events[len(events)-1].Type != "buy-beans.done" || events[len(events)-1].Seq != 551 {
+		t.Fatalf("ring: %d first %s last %+v", len(events), events[0].ID, events[len(events)-1])
+	}
+	// 90 days on, the old ones go with the next write.
+	clock.advance(91 * 24 * time.Hour)
+	postEvents(p, personID, "coffee", `{"device": "d", "events": [{"id": "late", "type": "tick"}]}`)
+	if events, _, _ = p.readAppEvents("coffee"); len(events) != 1 || events[0].Seq != 552 {
+		t.Fatalf("after 90 days: %+v", events)
+	}
+	// Deleting the app deletes its log and state.
+	do(p, botID, http.MethodDelete, "/v1/apps/coffee", "")
+	if raw, _ := p.kvGet(appEventsKey("coffee")); raw != nil {
+		t.Fatal("the log outlived the app")
+	}
+}
+
+func TestAppState(t *testing.T) {
+	p, api, clock := relevanceApp(t)
+	now := clock.now().UnixMilli()
+	put := func(actor, key, body string) *responseView {
+		return decode(do(p, actor, http.MethodPut, "/v1/apps/coffee/state/"+key, body))
+	}
+	v := put(personID, "workout", fmt.Sprintf(`{"value": {"active": true}, "t": %d, "device": "iphone"}`, now))
+	if v.code != 200 || v.body["applied"] != true {
+		t.Fatalf("put: %s", v.raw)
+	}
+	etag := v.body["etag"]
+	// An older write from another device loses; a tie goes to the larger device id.
+	if v = put(personID, "workout", fmt.Sprintf(`{"value": {"active": false}, "t": %d, "device": "ipad"}`, now-1)); v.body["applied"] != false {
+		t.Fatalf("older write applied: %s", v.raw)
+	}
+	if v = put(personID, "workout", fmt.Sprintf(`{"value": 1, "t": %d, "device": "aaa"}`, now)); v.body["applied"] != false {
+		t.Fatalf("tie: %s", v.raw)
+	}
+	if v = put(personID, "workout", fmt.Sprintf(`{"value": 2, "t": %d, "device": "zzz"}`, now)); v.body["applied"] != true || v.body["etag"] == etag {
+		t.Fatalf("tie to the larger id: %s", v.raw)
+	}
+	// A delete is a tombstone: an older write cannot bring the key back.
+	if w := do(p, personID, http.MethodDelete, fmt.Sprintf("/v1/apps/coffee/state/workout?t=%d&device=iphone", now+5), ""); w.Code != 200 {
+		t.Fatalf("delete: %d %s", w.Code, w.Body.String())
+	}
+	if v = put(personID, "workout", fmt.Sprintf(`{"value": 3, "t": %d, "device": "zzz"}`, now+1)); v.body["applied"] != false {
+		t.Fatalf("resurrected: %s", v.raw)
+	}
+	g := decode(do(p, botID, http.MethodGet, "/v1/apps/coffee/state", ""))
+	item := g.body["items"].(map[string]any)["workout"].(map[string]any)
+	if item["value"] != nil || item["device"] != "iphone" {
+		t.Fatalf("state: %s", g.raw)
+	}
+	// The bot writes as "bot"; limits.
+	if v = put(botID, "list_count", `{"value": 6}`); v.body["item"].(map[string]any)["device"] != "bot" {
+		t.Fatalf("bot: %s", v.raw)
+	}
+	if v = put(personID, "big", fmt.Sprintf(`{"value": "%s", "device": "d"}`, strings.Repeat("x", 5000))); v.code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("4 KB: %s", v.raw)
+	}
+	for i := 0; i < 9; i++ {
+		v = put(personID, fmt.Sprintf("k%d", i), fmt.Sprintf(`{"value": "%s", "device": "d"}`, strings.Repeat("x", 4000)))
+	}
+	if v.code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("32 KB: %s", v.raw)
+	}
+	if v = put(personID, "bad%20key", `{"value": 1, "device": "d"}`); v.code != http.StatusBadRequest {
+		t.Fatalf("key: %s", v.raw)
+	}
+	ev := api.eventsNamed("app_changed")
+	if last := ev[len(ev)-1]; last["kind"] != "state" || last["state_etag"] == nil {
+		t.Fatalf("event: %v", last)
+	}
+}
+
+func report(device, name string, verdicts map[string]any, pins []string, counters map[string]any) string {
+	b, _ := json.Marshal(map[string]any{"device": map[string]any{"id": device, "name": name, "form": "phone", "platform": "ios", "tz": "Europe/Moscow"},
+		"engine": map[string]any{"ir": 1, "version": "1.0"}, "verdicts": verdicts, "pins": pins, "counters": counters,
+		"flapping": []string{}, "shown_now": map[string]any{}})
+	return string(b)
+}
+
+func TestRelevanceReportsAndTheBotsView(t *testing.T) {
+	p, api, clock := relevanceApp(t)
+	now := clock.now()
+	today := now.Format("2006-01-02")
+	old := now.AddDate(0, 0, -20).Format("2006-01-02")
+	ancient := now.AddDate(0, 0, -40).Format("2006-01-02")
+	hubMine, hubTheirs := "hub:"+botID+".weather", "hub:"+otherID+".news"
+	verdicts := map[string]any{
+		"widget:coffee/buy": map[string]any{"show": false, "by": "rule", "rule": "stocked", "priority": 50, "reason": "About 19 days of beans left", "until": now.UnixMilli() + 86400000},
+		"widget:foreign/x":  map[string]any{"show": true, "by": "rule", "rule": "r", "priority": 50},
+		hubMine:             map[string]any{"show": true, "by": "rule", "rule": "rain", "priority": 84, "size": "m"},
+		hubTheirs:           map[string]any{"show": true, "by": "none", "priority": 50},
+	}
+	counters := map[string]any{"widget:coffee/buy": map[string]any{"days": map[string]any{today: map[string]any{"seen": 3, "used": 1}, old: map[string]any{"seen": 9, "used": 0}, ancient: map[string]any{"seen": 50, "used": 50}}}}
+	if w := do(p, personID, http.MethodPut, "/v1/relevance/device", report("iphone", "iPhone 18 Pro", verdicts, []string{}, counters)); w.Code != 200 {
+		t.Fatalf("report: %d %s", w.Code, w.Body.String())
+	}
+	ipad := map[string]any{"widget:coffee/stock": map[string]any{"show": true, "by": "pin", "rule": "fine", "priority": 50}}
+	ipadCounters := map[string]any{"widget:coffee/buy": map[string]any{"days": map[string]any{today: map[string]any{"seen": 2, "used": 2}}}}
+	clock.advance(time.Second)
+	do(p, personID, http.MethodPut, "/v1/relevance/device", report("ipad", "iPad", ipad, []string{"widget:coffee/stock", "widget:coffee/buy"}, ipadCounters))
+	if len(api.eventsNamed("relevance_changed")) != 2 {
+		t.Fatalf("counters events: %v", api.eventsNamed("relevance_changed"))
+	}
+	// Bad reports.
+	for _, body := range []string{`{"device": {"id": ""}}`, report("d", "", map[string]any{"nonsense": map[string]any{}}, nil, nil), `nope`} {
+		if w := do(p, personID, http.MethodPut, "/v1/relevance/device", body); w.Code != http.StatusBadRequest {
+			t.Fatalf("bad report %s: %d", body, w.Code)
+		}
+	}
+	if w := do(p, botID, http.MethodPut, "/v1/relevance/device", report("x", "", nil, nil, nil)); w.Code != http.StatusForbidden {
+		t.Fatalf("a bot reported: %d", w.Code)
+	}
+	// The bot sees its own targets only, the Hub's as hub:<slug>, per device, with 14 days of engagement.
+	v := decode(do(p, botID, http.MethodGet, "/v1/relevance?user_id="+personID, ""))
+	if v.code != 200 {
+		t.Fatalf("bot view: %s", v.raw)
+	}
+	byTarget := map[string]map[string]any{}
+	for _, x := range v.body["targets"].([]any) {
+		m := x.(map[string]any)
+		byTarget[m["target"].(string)] = m
+	}
+	if len(byTarget) != 3 || byTarget["widget:coffee/buy"] == nil || byTarget["widget:coffee/stock"] == nil || byTarget["hub:weather"] == nil {
+		t.Fatalf("targets: %s", v.raw)
+	}
+	buy := byTarget["widget:coffee/buy"]
+	devices := buy["devices"].([]any)
+	if len(devices) != 2 {
+		t.Fatalf("buy devices: %v", devices)
+	}
+	var phone, tablet map[string]any
+	for _, d := range devices {
+		m := d.(map[string]any)
+		if m["device"] == "iphone" {
+			phone = m
+		} else {
+			tablet = m
+		}
+	}
+	if phone["show"] != false || phone["rule"] != "stocked" || phone["reason"] != "About 19 days of beans left" || phone["pinned"] != false {
+		t.Fatalf("phone: %v", phone)
+	}
+	if tablet["pinned"] != true || tablet["show"] != nil {
+		t.Fatalf("tablet (pinned, no verdict): %v", tablet)
+	}
+	if eng := buy["engagement_14d"].(map[string]any); eng["seen"] != 5.0 || eng["used"] != 3.0 {
+		t.Fatalf("engagement: %v", eng)
+	}
+	if fmt.Sprint(byTarget["hub:weather"]["devices"].([]any)[0].(map[string]any)["size"]) != "m" {
+		t.Fatalf("hub: %v", byTarget["hub:weather"])
+	}
+	// The person's view: the apps' sequences and the devices' counters (40-day-old days dropped).
+	pv := decode(do(p, personID, http.MethodGet, "/v1/relevance", ""))
+	if pv.code != 200 || pv.body["apps"].(map[string]any)["coffee"] == nil || len(pv.body["devices"].([]any)) != 2 {
+		t.Fatalf("person view: %s", pv.raw)
+	}
+	if strings.Contains(pv.raw, ancient) || !strings.Contains(pv.raw, old) {
+		t.Fatalf("counters not pruned to 30 days: %s", pv.raw)
+	}
+	if w := do(p, otherID, http.MethodGet, "/v1/relevance?user_id="+personID, ""); w.Code != http.StatusForbidden {
+		t.Fatalf("a person read another's: %d", w.Code)
+	}
+	// Eight devices at most: the oldest report goes.
+	for i := 0; i < 8; i++ {
+		clock.advance(time.Second)
+		do(p, personID, http.MethodPut, "/v1/relevance/device", report(fmt.Sprintf("d%d", i), "", nil, nil, nil))
+	}
+	rr, _, _ := p.readRelReports(personID)
+	if len(rr.Devices) != 8 || rr.Devices["iphone"] != nil || rr.Devices["ipad"] != nil {
+		t.Fatalf("devices: %d", len(rr.Devices))
+	}
+}
+
+func TestPersonChoices(t *testing.T) {
+	p, api, clock := relevanceApp(t)
+	now := clock.now().UnixMilli()
+	put := func(body string) *responseView {
+		return decode(do(p, personID, http.MethodPut, "/v1/relevance/person", body))
+	}
+	v := put(fmt.Sprintf(`{"device": "iphone", "targets": {"widget:coffee/buy": {"snoozed_until": %d, "t": %d}, "app:coffee": {"show_less": 1, "t": %d}}}`, now+3600_000, now, now))
+	if v.code != 200 {
+		t.Fatalf("put: %s", v.raw)
+	}
+	// An older write (another device, offline) loses; a newer one merges into the target.
+	put(fmt.Sprintf(`{"device": "ipad", "targets": {"widget:coffee/buy": {"snoozed_until": null, "t": %d}}}`, now-10))
+	v = put(fmt.Sprintf(`{"device": "ipad", "targets": {"widget:coffee/buy": {"show_less": 2, "t": %d}}}`, now+1))
+	buy := v.body["person"].(map[string]any)["targets"].(map[string]any)["widget:coffee/buy"].(map[string]any)
+	if buy["snoozed_until"] != float64(now+3600_000) || buy["show_less"] != 2.0 || buy["device"] != "ipad" {
+		t.Fatalf("merge: %s", v.raw)
+	}
+	// The bot sees them; a snooze that ended is gone.
+	bv := decode(do(p, botID, http.MethodGet, "/v1/relevance?user_id="+personID, ""))
+	if !strings.Contains(bv.raw, `"show_less":2`) || !strings.Contains(bv.raw, fmt.Sprintf(`"snoozed_until":%d`, now+3600_000)) {
+		t.Fatalf("bot view: %s", bv.raw)
+	}
+	clock.advance(2 * time.Hour)
+	pv := decode(do(p, personID, http.MethodGet, "/v1/relevance", ""))
+	if strings.Contains(pv.raw, "snoozed_until") {
+		t.Fatalf("an ended snooze stays: %s", pv.raw)
+	}
+	// Clearing both clears the target; bad input.
+	v = put(fmt.Sprintf(`{"targets": {"app:coffee": {"show_less": 0, "t": %d}}}`, clock.now().UnixMilli()))
+	if _, has := v.body["person"].(map[string]any)["targets"].(map[string]any)["app:coffee"]; has {
+		t.Fatalf("cleared: %s", v.raw)
+	}
+	for _, body := range []string{`{"targets": {"nonsense": {"t": 1}}}`, `{"targets": {"app:coffee": {"show_less": 4}}}`, `{}`} {
+		if v := put(body); v.code != http.StatusBadRequest {
+			t.Fatalf("%s: %d", body, v.code)
+		}
+	}
+	if w := do(p, botID, http.MethodPut, "/v1/relevance/person", `{"targets": {"app:coffee": {"show_less": 1}}}`); w.Code != http.StatusForbidden {
+		t.Fatalf("a bot wrote the person's choices: %d", w.Code)
+	}
+	ev := api.eventsNamed("relevance_changed")
+	if len(ev) < 3 || ev[len(ev)-1]["kind"] != "person" {
+		t.Fatalf("events: %v", ev)
+	}
+}
+
+func lockFor(source string, widgetSpec string) string {
+	sum := sha256.Sum256([]byte(source))
+	return `{"v": 1, "ir": 1, "compiler": "relex-py/1.0.0", "source_sha256": "` + hex.EncodeToString(sum[:]) + `",
+		"widgets": {"buy": {"hash": "0123456789abcdef", "spec": ` + widgetSpec + `}}}`
+}
+
+const goodSpec = `{"v": 1, "track": {}, "lets": {"left": ["/", ["runout_in", "beans"], 86400000]},
+	"rules": [{"id": "low", "when": ["<=", ["var", "left"], 4], "do": "show", "priority": ["scale", ["var", "left"], 4, 0, 60, 90],
+	"reason": ["Beans for ", {"ir": ["ago", ["runout_in", "beans"]]}]}], "otherwise": {"id": "otherwise", "do": "hide", "reason": ["Plenty"]}, "group": null}`
+
+func TestPushChecksTheLock(t *testing.T) {
+	p, _, _ := relevanceApp(t)
+	source := `{"widgets": {"buy": {"rules": []}}}`
+	base := map[string]string{"index.html": "<p>", "w.html": widgetHTML,
+		"relay.json": `{"widgets": [{"id": "buy", "entry": "w.html", "sizes": ["s", "m"]}]}`}
+	with := func(extra map[string]string) map[string]string {
+		files := map[string]string{}
+		for k, v := range base {
+			files[k] = v
+		}
+		for k, v := range extra {
+			files[k] = v
+		}
+		return files
+	}
+	code, out := pushFiles(t, p, "coffee", with(map[string]string{"relevance.json": source, "relevance.lock.json": lockFor(source, goodSpec)}))
+	if code != 200 {
+		t.Fatalf("push: %d %v", code, out)
+	}
+	rel := out["version"].(map[string]any)["relevance"].(map[string]any)
+	if fmt.Sprint(rel["widgets"]) != "[buy]" || rel["compiler"] != "relex-py/1.0.0" {
+		t.Fatalf("version's relevance: %v", rel)
+	}
+	for name, files := range map[string]map[string]string{
+		"no lock":        with(map[string]string{"relevance.json": source}),
+		"stale lock":     with(map[string]string{"relevance.json": source + " ", "relevance.lock.json": lockFor(source, goodSpec)}),
+		"unknown widget": with(map[string]string{"relevance.json": source, "relevance.lock.json": strings.Replace(lockFor(source, goodSpec), `"buy"`, `"nope"`, 1)}),
+		"bad IR":         with(map[string]string{"relevance.json": source, "relevance.lock.json": lockFor(source, strings.Replace(goodSpec, `"scale"`, `"pow"`, 1))}),
+		"newer IR":       with(map[string]string{"relevance.json": source, "relevance.lock.json": strings.Replace(lockFor(source, goodSpec), `"ir": 1`, `"ir": 2`, 1)}),
+		"not JSON":       with(map[string]string{"relevance.json": source, "relevance.lock.json": "{"}),
+	} {
+		code, out := pushFiles(t, p, "coffee", files)
+		if code != http.StatusBadRequest || out["error"] != "bad_relevance" {
+			t.Fatalf("%s: %d %v", name, code, out)
+		}
+	}
+	// A rollback to the version with the lock keeps its relevance info.
+	w := do(p, botID, http.MethodPost, "/v1/apps/coffee/rollback", `{"version": "v2"}`)
+	if !strings.Contains(w.Body.String(), `"relevance":{"source_sha256"`) {
+		t.Fatalf("rollback: %s", w.Body.String())
+	}
+}
+
+func TestHubRelevanceAndScenes(t *testing.T) {
+	p, api, _ := hubPlugin(t)
+	// A compiled spec is checked; 0.13.0's opaque hints are kept as they were.
+	if v := hubPost(p, botID, map[string]any{"slug": "weather", "relevance": json.RawMessage(goodSpec)}); v.code != 200 {
+		t.Fatalf("spec: %s", v.raw)
+	}
+	if v := hubPost(p, botID, map[string]any{"slug": "news", "relevance": map[string]any{"topic": "news"}}); v.code != 200 {
+		t.Fatalf("hints: %s", v.raw)
+	}
+	bad := strings.Replace(goodSpec, `"scale"`, `"pow"`, 1)
+	if v := hubPost(p, botID, map[string]any{"slug": "weather", "relevance": json.RawMessage(bad)}); v.code != http.StatusBadRequest || !strings.Contains(v.raw, "unknown function pow()") {
+		t.Fatalf("bad spec: %s", v.raw)
+	}
+	if v := hubPatch(p, "weather", map[string]any{"relevance": map[string]any{"v": 2, "rules": []any{}}}); v.code != http.StatusBadRequest {
+		t.Fatalf("IR 2: %s", v.raw)
+	}
+	big := map[string]any{"v": 1, "rules": []any{}, "otherwise": map[string]any{"reason": []any{strings.Repeat("x", 6000)}}}
+	if v := hubPatch(p, "weather", map[string]any{"relevance": big}); v.code != 200 {
+		t.Fatalf("a 6 KB spec (the limit is 8 KB now): %s", v.raw)
+	}
+	// Scenes.
+	scenes := `{"v": 1, "lets": {}, "scenes": [{"id": "morning", "name": "Morning", "when": ["==", ["var", "daypart"], "morning"], "priority": 72,
+		"slots": [{"widget": "weather", "size": "m"}]}], "otherwise": {"slots": "all"}}`
+	put := func(actor, s string) *responseView {
+		return decode(do(p, actor, http.MethodPut, "/v1/hub/scenes", `{"user_id": "`+personID+`", "channel_id": "`+channelID+`", "scenes": `+s+`}`))
+	}
+	if v := put(botID, scenes); v.code != 200 || v.body["scenes"] == nil {
+		t.Fatalf("scenes: %s", v.raw)
+	}
+	ev := api.hubEvents()
+	if last := ev[len(ev)-1]; last["kind"] != "scenes" || last["bot"] != botID {
+		t.Fatalf("event: %v", last)
+	}
+	n := len(api.hubEvents())
+	if v := put(botID, scenes); v.code != 200 || len(api.hubEvents()) != n {
+		t.Fatalf("the same scenes again: %s", v.raw)
+	}
+	if !strings.Contains(decode(do(p, personID, http.MethodGet, "/v1/hub", "")).raw, `"scenes":{"`+botID+`":{"v":1`) {
+		t.Fatal("the person's hub has no scenes")
+	}
+	if !strings.Contains(decode(do(p, botID, http.MethodGet, "/v1/hub?user_id="+personID, "")).raw, `"scenes":{"v":1`) {
+		t.Fatal("the bot's hub has no scenes")
+	}
+	if v := put(botID, `{"v": 1, "scenes": [{"id": "a", "when": ["nope"], "slots": []}]}`); v.code != http.StatusBadRequest || v.body["error"] != "bad_relevance" {
+		t.Fatalf("bad scenes: %s", v.raw)
+	}
+	if v := put(personID, scenes); v.code != http.StatusForbidden {
+		t.Fatalf("a person set scenes: %s", v.raw)
+	}
+	if v := put(botID, "null"); v.code != 200 || strings.Contains(decode(do(p, personID, http.MethodGet, "/v1/hub", "")).raw, `"scenes"`) {
+		t.Fatalf("null: %s", v.raw)
+	}
+}
+
+func TestLayoutWarnsAboutPins(t *testing.T) {
+	p, _ := layoutApps(t)
+	do(p, personID, http.MethodPut, "/v1/relevance/device", report("iphone", "iPhone", nil, []string{"widget:notes/count"}, nil))
+	code, out := putLayout(p, layoutBody(`, "tiles": [{"tile": "widget", "app": "notes", "widget": "today"}, {"tile": "widget", "app": "board", "widget": "x"}, {"tile": "app", "app": "notes"}], "hidden": [{"tile": "widget", "app": "notes", "widget": "count"}]`))
+	if code != 200 || !strings.Contains(fmt.Sprint(out["warnings"]), "widget:notes/count stays shown on iPhone") {
+		t.Fatalf("%d %v", code, out)
+	}
+}

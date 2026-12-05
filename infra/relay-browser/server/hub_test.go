@@ -264,7 +264,7 @@ func TestHubValidation(t *testing.T) {
 		"link url":            {"link": map[string]any{"url": "javascript:alert(1)"}},
 		"link post":           {"link": map[string]any{"post": "nope"}},
 		"relevance array":     {"relevance": []int{1}},
-		"relevance big":       {"relevance": map[string]any{"x": strings.Repeat("y", 2100)}},
+		"relevance big":       {"relevance": map[string]any{"x": strings.Repeat("y", 8300)}},
 		"expired":             {"expires_at": time.Now().Add(-time.Hour).UnixMilli()},
 		"both expiries":       {"expires_in": 60, "expires_at": time.Now().Add(time.Hour).UnixMilli()},
 		"stale_after":         {"stale_after": -1},

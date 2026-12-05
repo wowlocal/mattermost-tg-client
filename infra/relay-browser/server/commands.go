@@ -206,7 +206,7 @@ func (p *Plugin) createCommand(cmd *newCommand, actor string) (*commandRecord, e
 // shows a choice only where the plugin can carry it: handover_declined, the hand-over end state for "I can't"
 // (plugin 0.8.2, docs/relay-agent-offscreen.md).
 // hub: the Hub's routes (/v1/hub, plugin 0.13.0); hub_snapshot: its offscreen picture command.
-var pluginFeatures = []string{"handover_declined", "widget_snapshot", "chat_widget_snapshot", "app_snapshot", "hub", "hub_snapshot"}
+var pluginFeatures = []string{"handover_declined", "widget_snapshot", "chat_widget_snapshot", "app_snapshot", "hub", "hub_snapshot", "relevance"}
 
 // featureFor names the device feature an action needs (docs/relay-widget-snapshot.md): a device whose ack does not
 // say it is refused the claim, so an older Relay never runs (or misreads) the command and another of the person's

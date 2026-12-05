@@ -8,6 +8,7 @@ This folder is shared by every implementation of the relevance engine:
 | `catalog.json` | the 24 catalog scenarios (design §1) as runnable cases: source spec, inputs, run, expectations; plus `hub_day` |
 | `vectors/scenarios.json` | 482 verdict vectors: every transition of every scenario, the millisecond before it, each expectation |
 | `vectors/operators.json` | 188 expression vectors (every operator and function, the pinned semantics below) and 19 verdict vectors |
+| `relex.go` | the Go IR validator (package `relevance`; the server plugin refuses what a device could not run) |
 
 The Python reference is `tools/hermes-relay-browser/relay_browser/relex/` (parser, checker, evaluator, simulator,
 recipes). The vectors are generated from it (`python3 -m relay_browser.relex.vectors --write`, run from
@@ -271,3 +272,89 @@ catalog's research task now sends `stale_after: 2h`, a bot's long job); `decay()
 function; maps compare structurally; strings compare by scalar value; `round(x, d)` is exact half-up; `tz` (IANA)
 with daylight-saving caps; `task()` gives `at` (not `t`); non-finite numbers are null; `get` on a list takes only an
 integral index (no `.length`).
+
+## 7. Sync: the server plugin (0.13.1) and the files
+
+All routes are under `/plugins/org.relaychat.browser`. Target keys everywhere: `widget:<app>/<widget>`,
+`app:<app>`, `hub:<bot user id>.<slug>` (a bot sees its own Hub targets as `hub:<slug>`).
+
+**Where a spec lives.** An app's `relevance.lock.json` (in each version, beside `relay.json` and the source
+`relevance.json`; the version's info in `GET /v1/apps` carries `relevance: {source_sha256, compiler, widgets: [ids],
+icon?}`):
+
+```json
+{ "v": 1, "ir": 1, "compiler": "relex-py/1.0.0", "source_sha256": "<sha256 of relevance.json's bytes>",
+  "widgets": { "<widget id>": { "hash": "<16 hex>", "spec": {compiled spec, §4} } },
+  "icon": { "hash": "…", "spec": {…} } }
+```
+
+The push is refused (`400 bad_relevance`) for a lock that is not valid, not compiled from the pushed
+`relevance.json`, names a widget `relay.json` does not declare, or a `relevance.json` without a lock. A Hub widget's
+`relevance` (≤ 8 KB) is a compiled spec (validated when it has `v` or `rules`; other objects are 0.13.0's opaque
+hints and devices treat them as no spec). A bot's scenes: `PUT /v1/hub/scenes {user_id, channel_id, scenes: compiled
+| null}`; `GET /v1/hub` (person) carries `scenes: {<bot>: compiled}`, the bot's `GET /v1/hub?user_id=` its own
+`scenes`; the event is `hub_changed {bot, kind: "scenes", rev}`.
+
+**The event log** (KV `appevents:<app>`, shared with the task lifecycle events of `relay/widget-tasks`):
+
+```
+POST /v1/apps/{id}/events  {device: "<device id>", events: [{id, t, type, widget?, props?}]}   (≤ 50)
+  → {ok, seq, accepted: [ids], duplicates: [ids], rejected: [{id, error: bad_id|bad_type|bad_widget|bad_props|too_old, detail}]}
+GET  /v1/apps/{id}/events?after=<seq>  → {app, seq, events: [{id, t, type, widget?, props?, device, seq}], reset, server_time}
+```
+
+Ids `[A-Za-z0-9_.:-]{1,80}` (a device mints `<device>:<uuid>`; idempotent: a known id is a duplicate); `type`
+`[A-Za-z0-9_.:-]{1,64}`; `props` an object ≤ 256 bytes; `t` the device's ms (absent: the server's), clamped to the
+server's time when more than 5 minutes ahead, refused when older than 90 days. The log keeps 500 events within 90
+days; `seq` is the server's arrival order. `reset: true`: the device's `after` is not in the log any more; it replaces
+its copy. The person (their device id) or the app's bot (recorded as device `"bot"`) may post and read; the plugin's
+own events (task lifecycle) are device `"server"`. Then `WS app_changed {app, kind: "events", seq}`.
+
+Devices write these types themselves: `relay.event` types from the page; `snooze` (`widget`, `props.until`) and
+`dismiss` (`widget`) for the person's choices about an app widget; never `shown`/`tap`/`open`/`action` (engagement
+travels as counters).
+
+**State** (KV `appstate:<app>`, 32 KB, 4 KB per value):
+
+```
+GET    /v1/apps/{id}/state              → {etag, items: {key: {value, t, device}}}
+PUT    /v1/apps/{id}/state/{key}  {value, t?, device}  → {ok, applied, key, etag, item}
+DELETE /v1/apps/{id}/state/{key}?t=&device=            (a tombstone: value null)
+```
+
+Last write wins per key by `(t, device)` (a tie goes to the larger device id); `applied: false` returns the item that
+won. `WS app_changed {app, kind: "state", state_etag, key}`. `ctx.state` is `{key: value}` without the nulls.
+
+**The person's synced choices** (KV `relp:<user>`):
+
+```
+PUT /v1/relevance/person {device, targets: {"<target>": {snoozed_until?: ms|null, show_less?: 0..3, t}}}
+  → {ok, person: {rev, targets: {"<target>": {snoozed_until?, show_less?, t, device}}}}
+```
+
+Merged per target, the later `t` wins (fields absent from a write keep their value); a target with neither left is
+removed; ended snoozes are dropped. `WS relevance_changed {kind: "person", rev}`. Pins and "show now" are per device
+(only reported). The device feeds `ctx.person = {pinned, hidden, less: show_less, snoozed_until}`.
+
+**A device's report** (debounced 5 s; KV `relrep:<user>` for eight devices, `relc:<user>:<device>` for 30 days of
+counters):
+
+```json
+PUT /v1/relevance/device
+{ "device": {"id": "…", "name": "iPhone 18 Pro", "form": "phone", "platform": "ios", "tz": "Europe/Moscow"},
+  "engine": {"ir": 1, "version": "1.0"},
+  "verdicts": {"<target>": {"show", "by", "rule", "priority", "size", "reason", "until", "error"}},
+  "pins": ["<target>"], "shown_now": {"<target>": until}, "flapping": ["<target>"],
+  "counters": {"<target>": {"days": {"2026-12-05": {"seen": 3, "used": 1}}, "last_seen": ms, "last_used": ms}} }
+→ {ok, server_time}
+```
+
+Days are the device's local dates. A changed counter set sends `WS relevance_changed {kind: "counters", device}`.
+`GET /v1/relevance` (the person) → `{apps: {<app>: {events_seq, state_etag}}, person, devices: [{device, reported_at,
+pins, counters}], server_time}`: a device compares `events_seq` / `state_etag` with its own to pull, and adds the
+other devices' counters to its own impressions (as `shown`/`tap` events at each day's last instant) for
+`seen_count()` and the rest. `GET /v1/relevance?user_id=` (a bot) → `{targets: [{target, devices: [{device, name,
+form, show, by, rule, priority, size, reason, until, pinned, shown_now_until?, flapping?, error?, reported_at}],
+person: {show_less, snoozed_until}, engagement_14d: {seen, used}}], devices: [{device, engine, reported_at}]}` with
+only that bot's targets. A layout revision (`PUT /v1/layout`) that hides a pinned tile answers a warning; the device
+keeps it shown.

@@ -1,0 +1,1006 @@
+package main
+
+// The relevance engine's server half (infra/relay-browser/relevance/SPEC.md §7, design §7.2, plugin 0.13.1). The
+// server never evaluates a spec: it keeps the inputs every device must agree on (each app's event log and synced
+// state, the person's synced choices), relays what devices report (verdicts, pins, counters) to the bots, and
+// refuses a compiled spec a device could not run (apps.go: relevance.lock.json; hub.go: a Hub widget's relevance and
+// a bot's scenes).
+//
+//	POST /v1/apps/{id}/events {device?, events: [{id, t, type, widget?, props?}]}   the person's device or the app's bot
+//	                                              → {ok, seq, accepted, duplicates, rejected}
+//	GET  /v1/apps/{id}/events?after=<seq>         → {app, seq, events (after seq, oldest first), reset}
+//	GET  /v1/apps/{id}/state                      → {etag, items: {key: {value, t, device}}}
+//	PUT  /v1/apps/{id}/state/{key} {value, t?, device?}   last write wins by (t, device) → {ok, applied, etag, item}
+//	DELETE /v1/apps/{id}/state/{key}?t=&device=   a tombstone (value null), by the same rule
+//	GET  /v1/relevance                            the person: {apps: {id: {events_seq, state_etag}}, person, devices}
+//	GET  /v1/relevance?user_id=                   a bot: its targets with each device's verdict, the person's choices
+//	PUT  /v1/relevance/device {device, engine, verdicts, pins, shown_now, flapping, counters}   a device's report
+//	PUT  /v1/relevance/person {targets: {target: {snoozed_until?, show_less?, t}}}   the person's synced choices
+//	plugin → WS app_changed {app, kind: events, seq} | {app, kind: state, state_etag}
+//	plugin → WS relevance_changed {kind: person, rev} | {kind: counters, device}
+//
+// Storage: appevents:<app> (the log: a JSON array, shared with apptasks.go's task lifecycle events on
+// relay/widget-tasks: the same key, record and appendAppEvent), appstate:<app>, relp:<user>, relrep:<user> (eight
+// devices), relc:<user>:<device> (30 days of counters).
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/mattermost/mattermost/server/public/model"
+)
+
+// MARK: the app's event log
+
+const (
+	maxAppEvents   = 500
+	appEventsKeep  = 90 * 24 * time.Hour
+	maxEventsRead  = 500
+	appEventDevice = "server"
+	// maxEventsPost: events in one POST; maxEventProps: one event's props as JSON (design §4.4).
+	maxEventsPost  = 50
+	maxEventProps  = 256
+	maxEventType   = 64
+	eventClockSkew = 5 * time.Minute
+	appBotDevice   = "bot"
+)
+
+// appEvent is one entry of an app's log (design §3.6). Seq is the order the server received it in (devices pull
+// "after seq"); Widget scopes the engagement events (snooze, dismiss) to one widget.
+type appEvent struct {
+	ID     string          `json:"id"`
+	T      int64           `json:"t"`
+	Type   string          `json:"type"`
+	Widget string          `json:"widget,omitempty"`
+	Props  json.RawMessage `json:"props,omitempty"`
+	Device string          `json:"device"`
+	Seq    int64           `json:"seq,omitempty"`
+}
+
+func appEventsKey(app string) string { return "appevents:" + app }
+func appStateKey(app string) string  { return "appstate:" + app }
+
+var (
+	eventIDPattern     = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,80}$`)
+	eventTypePattern   = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,64}$`)
+	deviceIDPattern    = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,64}$`)
+	eventWidgetPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
+	targetPattern      = regexp.MustCompile(`^(widget:[a-z0-9-]{1,40}/[A-Za-z0-9_-]{1,40}|app:[a-z0-9-]{1,40}|hub:[a-z0-9]{26}\.[a-z0-9-]{1,30})$`)
+)
+
+func (p *Plugin) readAppEvents(app string) ([]appEvent, []byte, error) {
+	raw, err := p.kvGet(appEventsKey(app))
+	if err != nil {
+		return nil, nil, err
+	}
+	var events []appEvent
+	if raw != nil {
+		_ = json.Unmarshal(raw, &events)
+	}
+	return events, raw, nil
+}
+
+func lastSeq(events []appEvent) int64 {
+	var seq int64
+	for _, e := range events {
+		if e.Seq > seq {
+			seq = e.Seq
+		}
+	}
+	return seq
+}
+
+// appendAppEvents adds events to the app's log by compare-and-set: an event whose id is there already is a
+// duplicate, each new one gets the next seq; the log keeps the newest maxAppEvents within appEventsKeep.
+func (p *Plugin) appendAppEvents(app string, incoming []appEvent) (seq int64, accepted, duplicates []string, err error) {
+	for range 20 {
+		events, raw, err := p.readAppEvents(app)
+		if err != nil {
+			return 0, nil, nil, err
+		}
+		have := make(map[string]bool, len(events))
+		for _, e := range events {
+			have[e.ID] = true
+		}
+		seq = lastSeq(events)
+		cutoff := p.clock().Add(-appEventsKeep).UnixMilli()
+		kept := make([]appEvent, 0, len(events)+len(incoming))
+		for _, e := range events {
+			if e.T >= cutoff {
+				kept = append(kept, e)
+			}
+		}
+		accepted, duplicates = nil, nil
+		for _, e := range incoming {
+			if have[e.ID] {
+				duplicates = append(duplicates, e.ID)
+				continue
+			}
+			have[e.ID] = true
+			seq++
+			e.Seq = seq
+			kept = append(kept, e)
+			accepted = append(accepted, e.ID)
+		}
+		if len(accepted) == 0 {
+			return seq, accepted, duplicates, nil
+		}
+		if len(kept) > maxAppEvents {
+			kept = kept[len(kept)-maxAppEvents:]
+		}
+		value, _ := json.Marshal(kept)
+		ok, err := p.kvSet(appEventsKey(app), raw, value, 0)
+		if err != nil {
+			return 0, nil, nil, err
+		}
+		if ok {
+			return seq, accepted, duplicates, nil
+		}
+	}
+	return 0, nil, nil, errContention
+}
+
+// appendAppEvent: one event (the plugin's own: task lifecycle), as apptasks.go calls it on relay/widget-tasks.
+func (p *Plugin) appendAppEvent(app string, e appEvent) error {
+	_, _, _, err := p.appendAppEvents(app, []appEvent{e})
+	return err
+}
+
+// appEventsChanged tells the person's devices that the app's log has new events (they pull after their seq).
+func (p *Plugin) appEventsChanged(rec *appRecord, seq int64) {
+	p.API.PublishWebSocketEvent("app_changed", map[string]any{
+		"app": rec.ID, "kind": "events", "seq": seq, "head": rec.Head, "data_etag": rec.DataEtag, "name": rec.Name,
+	}, &model.WebsocketBroadcast{UserId: rec.User})
+}
+
+// POST /v1/apps/{id}/events: the person's device (its own id in device) or the app's bot (device "bot").
+func (p *Plugin) handlePostAppEvents(w http.ResponseWriter, r *http.Request, actor string, rec *appRecord) {
+	var in struct {
+		Device string            `json:"device"`
+		Events []json.RawMessage `json:"events"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
+		fail(w, http.StatusBadRequest, "bad_request", "invalid JSON body: {device, events: [{id, t, type, widget?, props?}]}")
+		return
+	}
+	if len(in.Events) == 0 || len(in.Events) > maxEventsPost {
+		fail(w, http.StatusBadRequest, "bad_request", fmt.Sprintf("events holds 1 to %d events", maxEventsPost))
+		return
+	}
+	device := in.Device
+	if actor == rec.Bot && actor != rec.User {
+		device = appBotDevice
+	} else if !deviceIDPattern.MatchString(device) {
+		fail(w, http.StatusBadRequest, "bad_request", "device is this device's id (1 to 64 letters, digits, _ . : -)")
+		return
+	}
+	now := p.clock()
+	nowMs := now.UnixMilli()
+	oldest := now.Add(-appEventsKeep).UnixMilli()
+	var events []appEvent
+	rejected := []map[string]string{}
+	for _, raw := range in.Events {
+		var e struct {
+			ID     string          `json:"id"`
+			T      *int64          `json:"t"`
+			Type   string          `json:"type"`
+			Widget string          `json:"widget"`
+			Props  json.RawMessage `json:"props"`
+		}
+		if json.Unmarshal(raw, &e) != nil || !eventIDPattern.MatchString(e.ID) {
+			rejected = append(rejected, map[string]string{"id": e.ID, "error": "bad_id", "detail": "id is 1 to 80 letters, digits, _ . : -"})
+			continue
+		}
+		if !eventTypePattern.MatchString(e.Type) {
+			rejected = append(rejected, map[string]string{"id": e.ID, "error": "bad_type", "detail": fmt.Sprintf("type is 1 to %d letters, digits, _ . : -", maxEventType)})
+			continue
+		}
+		if e.Widget != "" && !eventWidgetPattern.MatchString(e.Widget) {
+			rejected = append(rejected, map[string]string{"id": e.ID, "error": "bad_widget", "detail": "widget is a widget id of the app"})
+			continue
+		}
+		props := json.RawMessage(nil)
+		if len(e.Props) > 0 && string(e.Props) != "null" {
+			compact, problem := compactJSON("props", e.Props, maxEventProps, true)
+			if problem != "" {
+				rejected = append(rejected, map[string]string{"id": e.ID, "error": "bad_props", "detail": problem})
+				continue
+			}
+			props = compact
+		}
+		t := nowMs
+		if e.T != nil {
+			t = *e.T
+		}
+		// A device clock ahead of the server's by more than a few minutes would post an event "from the future" that
+		// hides a tile for a month: the server's time instead.
+		if t > nowMs+eventClockSkew.Milliseconds() {
+			t = nowMs
+		}
+		if t < oldest {
+			rejected = append(rejected, map[string]string{"id": e.ID, "error": "too_old", "detail": "events older than 90 days are not kept"})
+			continue
+		}
+		events = append(events, appEvent{ID: e.ID, T: t, Type: e.Type, Widget: e.Widget, Props: props, Device: device})
+	}
+	accepted, duplicates := []string{}, []string{}
+	seq := int64(0)
+	if len(events) > 0 {
+		s, acc, dup, err := p.appendAppEvents(rec.ID, events)
+		if err != nil {
+			writeAppError(w, err)
+			return
+		}
+		seq, accepted, duplicates = s, append(accepted, acc...), append(duplicates, dup...)
+		if len(acc) > 0 {
+			p.appEventsChanged(rec, seq)
+		}
+	} else {
+		evs, _, _ := p.readAppEvents(rec.ID)
+		seq = lastSeq(evs)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": len(rejected) == 0, "seq": seq, "accepted": accepted,
+		"duplicates": duplicates, "rejected": rejected})
+}
+
+// GET /v1/apps/{id}/events?after=<seq>: the events after seq, oldest first. reset: the device's seq is not in the
+// log any more (older than the ring, or the log restarted): it replaces its copy with these.
+func (p *Plugin) handleGetAppEvents(w http.ResponseWriter, r *http.Request, rec *appRecord) {
+	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
+	events, _, err := p.readAppEvents(rec.ID)
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	seq := lastSeq(events)
+	reset := after > seq
+	if len(events) > 0 && after > 0 && events[0].Seq > after+1 {
+		reset = true
+	}
+	out := []appEvent{}
+	for _, e := range events {
+		if reset || e.Seq > after || (e.Seq == 0 && after == 0) {
+			out = append(out, e)
+		}
+	}
+	if len(out) > maxEventsRead {
+		out = out[len(out)-maxEventsRead:]
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"app": rec.ID, "seq": seq, "events": out, "reset": reset,
+		"server_time": p.clock().UnixMilli()})
+}
+
+// MARK: the app's synced state
+
+const (
+	maxStateBytes = 32 << 10
+	maxStateValue = 4 << 10
+)
+
+type appStateItem struct {
+	Value  json.RawMessage `json:"value"`
+	T      int64           `json:"t"`
+	Device string          `json:"device"`
+}
+
+type appState struct {
+	Etag  string                  `json:"etag"`
+	Items map[string]appStateItem `json:"items"`
+}
+
+func (p *Plugin) readAppState(app string) (*appState, []byte, error) {
+	raw, err := p.kvGet(appStateKey(app))
+	if err != nil {
+		return nil, nil, err
+	}
+	s := &appState{Items: map[string]appStateItem{}}
+	if raw != nil {
+		if err := json.Unmarshal(raw, s); err != nil {
+			return nil, nil, err
+		}
+		if s.Items == nil {
+			s.Items = map[string]appStateItem{}
+		}
+	}
+	return s, raw, nil
+}
+
+// newer: a write (t, device) beats the current item when it is later, ties broken by the device id.
+func newer(t int64, device string, cur appStateItem) bool {
+	if t != cur.T {
+		return t > cur.T
+	}
+	return device > cur.Device
+}
+
+// GET /v1/apps/{id}/state
+func (p *Plugin) handleGetAppState(w http.ResponseWriter, rec *appRecord) {
+	s, _, err := p.readAppState(rec.ID)
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, s)
+}
+
+// PUT /v1/apps/{id}/state/{key} {value, t?, device?}; DELETE writes a null (a tombstone, so an older write cannot
+// bring the key back). Last write wins per key by (t, device).
+func (p *Plugin) handlePutAppState(w http.ResponseWriter, r *http.Request, actor string, rec *appRecord, key string, remove bool) {
+	if !validDataKey(key) {
+		fail(w, http.StatusBadRequest, "bad_key", "a state key is 1 to 64 letters, digits, - _ or .")
+		return
+	}
+	var in struct {
+		Value  json.RawMessage `json:"value"`
+		T      *int64          `json:"t"`
+		Device string          `json:"device"`
+	}
+	if remove {
+		in.Device = r.URL.Query().Get("device")
+		if t, err := strconv.ParseInt(r.URL.Query().Get("t"), 10, 64); err == nil {
+			in.T = &t
+		}
+		in.Value = json.RawMessage("null")
+	} else {
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxStateValue+1024))
+		if err != nil {
+			fail(w, http.StatusRequestEntityTooLarge, "too_large", fmt.Sprintf("a state value is at most %d bytes", maxStateValue))
+			return
+		}
+		if json.Unmarshal(body, &in) != nil || len(in.Value) == 0 {
+			fail(w, http.StatusBadRequest, "bad_request", "the body is {value, t?, device?}")
+			return
+		}
+		if len(in.Value) > maxStateValue {
+			fail(w, http.StatusRequestEntityTooLarge, "too_large", fmt.Sprintf("a state value is at most %d bytes", maxStateValue))
+			return
+		}
+	}
+	device := in.Device
+	if actor == rec.Bot && actor != rec.User {
+		device = appBotDevice
+	} else if !deviceIDPattern.MatchString(device) {
+		fail(w, http.StatusBadRequest, "bad_request", "device is this device's id")
+		return
+	}
+	nowMs := p.clock().UnixMilli()
+	t := nowMs
+	if in.T != nil && *in.T <= nowMs+eventClockSkew.Milliseconds() {
+		t = *in.T
+	}
+	var out *appState
+	applied := false
+	for attempt := 0; ; attempt++ {
+		if attempt == 20 {
+			writeAppError(w, errContention)
+			return
+		}
+		cur, raw, err := p.readAppState(rec.ID)
+		if err != nil {
+			writeAppError(w, err)
+			return
+		}
+		old, had := cur.Items[key]
+		if had && !newer(t, device, old) {
+			out, applied = cur, false
+			break
+		}
+		cur.Items[key] = appStateItem{Value: in.Value, T: t, Device: device}
+		cur.Etag = "s" + strconv.FormatInt(nowMs, 36) + shortID()[:3]
+		next, _ := json.Marshal(cur)
+		if len(next) > maxStateBytes {
+			fail(w, http.StatusRequestEntityTooLarge, "too_large", fmt.Sprintf("the app's state would be %d bytes; at most %d", len(next), maxStateBytes))
+			return
+		}
+		ok, err := p.kvSet(appStateKey(rec.ID), raw, next, 0)
+		if err != nil {
+			writeAppError(w, err)
+			return
+		}
+		if ok {
+			out, applied = cur, true
+			break
+		}
+	}
+	if applied {
+		p.API.PublishWebSocketEvent("app_changed", map[string]any{"app": rec.ID, "kind": "state", "state_etag": out.Etag,
+			"key": key, "head": rec.Head, "data_etag": rec.DataEtag, "name": rec.Name}, &model.WebsocketBroadcast{UserId: rec.User})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "applied": applied, "key": key, "etag": out.Etag, "item": out.Items[key]})
+}
+
+// MARK: the person's choices, devices' reports
+
+const (
+	maxReportDevices = 8
+	maxReportBody    = 256 << 10
+	maxReportTargets = 200
+	maxReasonRunes   = 200
+	counterDays      = 30
+	engagementDays   = 14
+)
+
+func relPersonKey(user string) string           { return "relp:" + user }
+func relReportKey(user string) string           { return "relrep:" + user }
+func relCountersKey(user, device string) string { return "relc:" + user + ":" + device }
+
+// relChoice: the person's synced choice about one target: a snooze ("Hide for Now", a widget's "Later") and the
+// "Show Less Like This" level. T orders writes from several devices (last write wins per target).
+type relChoice struct {
+	SnoozedUntil int64  `json:"snoozed_until,omitempty"`
+	ShowLess     int    `json:"show_less,omitempty"`
+	T            int64  `json:"t"`
+	Device       string `json:"device,omitempty"`
+}
+
+type relPerson struct {
+	Rev     int64                `json:"rev"`
+	Targets map[string]relChoice `json:"targets"`
+}
+
+// relVerdict: a device's verdict for one target, as it reports it.
+type relVerdict struct {
+	Show     bool   `json:"show"`
+	By       string `json:"by,omitempty"`
+	Rule     string `json:"rule,omitempty"`
+	Priority int    `json:"priority"`
+	Size     string `json:"size,omitempty"`
+	Reason   string `json:"reason,omitempty"`
+	Until    int64  `json:"until,omitempty"`
+	Error    string `json:"error,omitempty"`
+}
+
+type relDeviceInfo struct {
+	ID       string `json:"id"`
+	Name     string `json:"name,omitempty"`
+	Form     string `json:"form,omitempty"`
+	Platform string `json:"platform,omitempty"`
+	TZ       string `json:"tz,omitempty"`
+}
+
+type relEngine struct {
+	IR      int    `json:"ir"`
+	Version string `json:"version,omitempty"`
+}
+
+type relReport struct {
+	Device     relDeviceInfo         `json:"device"`
+	Engine     relEngine             `json:"engine"`
+	Verdicts   map[string]relVerdict `json:"verdicts"`
+	Pins       []string              `json:"pins"`
+	ShownNow   map[string]int64      `json:"shown_now,omitempty"`
+	Flapping   []string              `json:"flapping,omitempty"`
+	ReportedAt int64                 `json:"reported_at"`
+}
+
+type relReports struct {
+	Devices map[string]*relReport `json:"devices"`
+}
+
+// relCounter: one target's engagement on one device: per local day, impressions and uses; the last of each.
+type relCounter struct {
+	Days     map[string]relDay `json:"days"`
+	LastSeen int64             `json:"last_seen,omitempty"`
+	LastUsed int64             `json:"last_used,omitempty"`
+}
+
+type relDay struct {
+	Seen int `json:"seen"`
+	Used int `json:"used"`
+}
+
+func (p *Plugin) serveRelevance(w http.ResponseWriter, r *http.Request, actor, path string) {
+	switch {
+	case path == "/v1/relevance" && r.Method == http.MethodGet:
+		if q := r.URL.Query().Get("user_id"); q != "" && q != actor {
+			p.handleBotRelevance(w, actor, q)
+			return
+		}
+		p.handlePersonRelevance(w, actor)
+	case path == "/v1/relevance/device" && r.Method == http.MethodPut:
+		p.handleDeviceReport(w, r, actor)
+	case path == "/v1/relevance/person" && r.Method == http.MethodPut:
+		p.handlePersonChoices(w, r, actor)
+	default:
+		fail(w, http.StatusNotFound, "not_found", "unknown route")
+	}
+}
+
+func (p *Plugin) readRelPerson(user string) (*relPerson, []byte, error) {
+	raw, err := p.kvGet(relPersonKey(user))
+	if err != nil {
+		return nil, nil, err
+	}
+	rp := &relPerson{Targets: map[string]relChoice{}}
+	if raw != nil {
+		_ = json.Unmarshal(raw, rp)
+		if rp.Targets == nil {
+			rp.Targets = map[string]relChoice{}
+		}
+	}
+	return rp, raw, nil
+}
+
+func (p *Plugin) readRelReports(user string) (*relReports, []byte, error) {
+	raw, err := p.kvGet(relReportKey(user))
+	if err != nil {
+		return nil, nil, err
+	}
+	rr := &relReports{Devices: map[string]*relReport{}}
+	if raw != nil {
+		_ = json.Unmarshal(raw, rr)
+		if rr.Devices == nil {
+			rr.Devices = map[string]*relReport{}
+		}
+	}
+	return rr, raw, nil
+}
+
+func (p *Plugin) readCounters(user, device string) map[string]relCounter {
+	raw, _ := p.kvGet(relCountersKey(user, device))
+	c := map[string]relCounter{}
+	if raw != nil {
+		_ = json.Unmarshal(raw, &c)
+	}
+	return c
+}
+
+// isPerson: an active, non-bot account (a person reads and writes their own relevance records).
+func (p *Plugin) isPerson(actor string) bool {
+	u, err := p.API.GetUser(actor)
+	return err == nil && u != nil && !u.IsBot && u.DeleteAt == 0
+}
+
+// GET /v1/relevance (the person): what a device needs to know it is current, the synced choices, and the other
+// devices' counters (a device adds them to its own for seen_count() and the rest).
+func (p *Plugin) handlePersonRelevance(w http.ResponseWriter, actor string) {
+	if !p.isPerson(actor) {
+		fail(w, http.StatusForbidden, "forbidden", "a person reads their own relevance; a bot names the person (?user_id=)")
+		return
+	}
+	apps := map[string]any{}
+	for _, id := range p.appIDs(actor) {
+		rec, _, err := p.readApp(id)
+		if err != nil || rec == nil || rec.Deleted {
+			continue
+		}
+		events, _, _ := p.readAppEvents(id)
+		st, _, _ := p.readAppState(id)
+		entry := map[string]any{"events_seq": lastSeq(events)}
+		if st != nil && st.Etag != "" {
+			entry["state_etag"] = st.Etag
+		}
+		apps[id] = entry
+	}
+	person, _, err := p.readRelPerson(actor)
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	person = pruneChoices(person, p.clock().UnixMilli())
+	reports, _, _ := p.readRelReports(actor)
+	devices := []map[string]any{}
+	for _, id := range sortedDeviceIDs(reports) {
+		rep := reports.Devices[id]
+		devices = append(devices, map[string]any{"device": rep.Device, "reported_at": rep.ReportedAt,
+			"pins": rep.Pins, "counters": p.readCounters(actor, id)})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"apps": apps, "person": person, "devices": devices,
+		"server_time": p.clock().UnixMilli()})
+}
+
+func sortedDeviceIDs(rr *relReports) []string {
+	ids := make([]string, 0, len(rr.Devices))
+	for id := range rr.Devices {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool {
+		a, b := rr.Devices[ids[i]], rr.Devices[ids[j]]
+		if a.ReportedAt != b.ReportedAt {
+			return a.ReportedAt > b.ReportedAt
+		}
+		return ids[i] < ids[j]
+	})
+	return ids
+}
+
+func pruneChoices(rp *relPerson, now int64) *relPerson {
+	out := &relPerson{Rev: rp.Rev, Targets: map[string]relChoice{}}
+	for k, c := range rp.Targets {
+		if c.SnoozedUntil <= now {
+			c.SnoozedUntil = 0
+		}
+		if c.SnoozedUntil != 0 || c.ShowLess != 0 {
+			out.Targets[k] = c
+		}
+	}
+	return out
+}
+
+// PUT /v1/relevance/person {device?, targets: {target: {snoozed_until?: ms|null, show_less?: 0..3, t}}}: the person's
+// synced choices, merged per target (the later t wins; a choice with neither field clears the target).
+func (p *Plugin) handlePersonChoices(w http.ResponseWriter, r *http.Request, actor string) {
+	if !p.isPerson(actor) {
+		fail(w, http.StatusForbidden, "forbidden", "only the person writes their choices")
+		return
+	}
+	var in struct {
+		Device  string `json:"device"`
+		Targets map[string]struct {
+			SnoozedUntil *int64 `json:"snoozed_until"`
+			ShowLess     *int   `json:"show_less"`
+			T            int64  `json:"t"`
+		} `json:"targets"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil || len(in.Targets) == 0 {
+		fail(w, http.StatusBadRequest, "bad_request", "the body is {device, targets: {<target>: {snoozed_until?, show_less?, t}}}")
+		return
+	}
+	if len(in.Targets) > maxReportTargets {
+		fail(w, http.StatusBadRequest, "bad_request", fmt.Sprintf("at most %d targets", maxReportTargets))
+		return
+	}
+	now := p.clock().UnixMilli()
+	for target, c := range in.Targets {
+		if !targetPattern.MatchString(target) {
+			fail(w, http.StatusBadRequest, "bad_target", fmt.Sprintf("%q is not a target (widget:<app>/<widget>, app:<app>, hub:<bot>.<slug>)", target))
+			return
+		}
+		if c.ShowLess != nil && (*c.ShowLess < 0 || *c.ShowLess > 3) {
+			fail(w, http.StatusBadRequest, "bad_request", "show_less is 0 to 3")
+			return
+		}
+	}
+	var out *relPerson
+	for attempt := 0; ; attempt++ {
+		if attempt == 20 {
+			writeAppError(w, errContention)
+			return
+		}
+		cur, raw, err := p.readRelPerson(actor)
+		if err != nil {
+			writeAppError(w, err)
+			return
+		}
+		cur = pruneChoices(cur, now)
+		for target, c := range in.Targets {
+			t := c.T
+			if t == 0 || t > now+eventClockSkew.Milliseconds() {
+				t = now
+			}
+			old, had := cur.Targets[target]
+			if had && t < old.T {
+				continue
+			}
+			next := old
+			if c.SnoozedUntil != nil {
+				next.SnoozedUntil = *c.SnoozedUntil
+				if next.SnoozedUntil <= now {
+					next.SnoozedUntil = 0
+				}
+			}
+			if c.ShowLess != nil {
+				next.ShowLess = *c.ShowLess
+			}
+			next.T, next.Device = t, in.Device
+			if next.SnoozedUntil == 0 && next.ShowLess == 0 {
+				delete(cur.Targets, target)
+			} else {
+				cur.Targets[target] = next
+			}
+		}
+		cur.Rev++
+		value, _ := json.Marshal(cur)
+		ok, err := p.kvSet(relPersonKey(actor), raw, value, 0)
+		if err != nil {
+			writeAppError(w, err)
+			return
+		}
+		if ok {
+			out = cur
+			break
+		}
+	}
+	p.API.PublishWebSocketEvent("relevance_changed", map[string]any{"kind": "person", "rev": out.Rev},
+		&model.WebsocketBroadcast{UserId: actor})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "person": out})
+}
+
+// PUT /v1/relevance/device: one device's report (debounced by the device, 5 s): its verdicts per target, its pins
+// and "show now"s, the targets that flap, and its engagement counters. Eight devices are kept, the oldest report
+// dropped.
+func (p *Plugin) handleDeviceReport(w http.ResponseWriter, r *http.Request, actor string) {
+	if !p.isPerson(actor) {
+		fail(w, http.StatusForbidden, "forbidden", "only the person's devices report")
+		return
+	}
+	var in struct {
+		relReport
+		Counters map[string]relCounter `json:"counters"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxReportBody)).Decode(&in); err != nil {
+		fail(w, http.StatusBadRequest, "bad_request", "invalid JSON body: {device: {id, name, form, platform, tz}, engine: {ir, version}, verdicts, pins, shown_now?, flapping?, counters?}")
+		return
+	}
+	if !deviceIDPattern.MatchString(in.Device.ID) {
+		fail(w, http.StatusBadRequest, "bad_request", "device.id is this device's id")
+		return
+	}
+	if len(in.Verdicts) > maxReportTargets || len(in.Counters) > maxReportTargets || len(in.Pins) > maxReportTargets {
+		fail(w, http.StatusBadRequest, "bad_request", fmt.Sprintf("at most %d targets", maxReportTargets))
+		return
+	}
+	check := func(target string) bool { return targetPattern.MatchString(target) }
+	for target, v := range in.Verdicts {
+		if !check(target) {
+			fail(w, http.StatusBadRequest, "bad_target", fmt.Sprintf("%q is not a target", target))
+			return
+		}
+		if utf8.RuneCountInString(v.Reason) > maxReasonRunes {
+			v.Reason = string([]rune(v.Reason)[:maxReasonRunes])
+			in.Verdicts[target] = v
+		}
+	}
+	for _, list := range [][]string{in.Pins, in.Flapping} {
+		for _, target := range list {
+			if !check(target) {
+				fail(w, http.StatusBadRequest, "bad_target", fmt.Sprintf("%q is not a target", target))
+				return
+			}
+		}
+	}
+	for target := range in.ShownNow {
+		if !check(target) {
+			fail(w, http.StatusBadRequest, "bad_target", fmt.Sprintf("%q is not a target", target))
+			return
+		}
+	}
+	now := p.clock()
+	rep := in.relReport
+	rep.ReportedAt = now.UnixMilli()
+	rep.Device.Name = trimRunes(rep.Device.Name, 60)
+	if rep.Verdicts == nil {
+		rep.Verdicts = map[string]relVerdict{}
+	}
+	if rep.Pins == nil {
+		rep.Pins = []string{}
+	}
+	for attempt := 0; ; attempt++ {
+		if attempt == 20 {
+			writeAppError(w, errContention)
+			return
+		}
+		cur, raw, err := p.readRelReports(actor)
+		if err != nil {
+			writeAppError(w, err)
+			return
+		}
+		cur.Devices[rep.Device.ID] = &rep
+		for len(cur.Devices) > maxReportDevices {
+			ids := sortedDeviceIDs(cur)
+			delete(cur.Devices, ids[len(ids)-1])
+		}
+		value, _ := json.Marshal(cur)
+		ok, err := p.kvSet(relReportKey(actor), raw, value, 0)
+		if err != nil {
+			writeAppError(w, err)
+			return
+		}
+		if ok {
+			break
+		}
+	}
+	if in.Counters != nil {
+		oldest := now.AddDate(0, 0, -counterDays).Format("2006-01-02")
+		kept := map[string]relCounter{}
+		for target, c := range in.Counters {
+			if !check(target) {
+				continue
+			}
+			days := map[string]relDay{}
+			for day, n := range c.Days {
+				if len(day) == 10 && day >= oldest {
+					days[day] = n
+				}
+			}
+			c.Days = days
+			kept[target] = c
+		}
+		before, _ := p.kvGet(relCountersKey(actor, rep.Device.ID))
+		value, _ := json.Marshal(kept)
+		if string(value) != string(before) {
+			// One writer per key (the device itself): a lost race only delays its counters to the next report.
+			_, _ = p.kvSet(relCountersKey(actor, rep.Device.ID), before, value, 0)
+			p.API.PublishWebSocketEvent("relevance_changed", map[string]any{"kind": "counters", "device": rep.Device.ID},
+				&model.WebsocketBroadcast{UserId: actor})
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "server_time": now.UnixMilli()})
+}
+
+// botTarget: the target as its bot names it (hub:<bot>.<slug> → hub:<slug>), or "" when it is not this bot's.
+func botTarget(target, bot string, apps map[string]bool) string {
+	switch {
+	case strings.HasPrefix(target, "hub:"):
+		if rest := strings.TrimPrefix(target, "hub:"); strings.HasPrefix(rest, bot+".") {
+			return "hub:" + strings.TrimPrefix(rest, bot+".")
+		}
+	case strings.HasPrefix(target, "app:"):
+		if apps[strings.TrimPrefix(target, "app:")] {
+			return target
+		}
+	case strings.HasPrefix(target, "widget:"):
+		app, _, _ := strings.Cut(strings.TrimPrefix(target, "widget:"), "/")
+		if apps[app] {
+			return target
+		}
+	}
+	return ""
+}
+
+// GET /v1/relevance?user_id= (a bot): every target of this bot for the person with each device's live verdict, the
+// person's choices and 14 days of engagement; only its own targets.
+func (p *Plugin) handleBotRelevance(w http.ResponseWriter, actor, user string) {
+	if !model.IsValidId(user) {
+		fail(w, http.StatusBadRequest, "bad_request", "invalid user_id")
+		return
+	}
+	caller, appErr := p.API.GetUser(actor)
+	if appErr != nil || caller == nil || (!caller.IsBot && !p.config().AllowHumanCallers) {
+		fail(w, http.StatusForbidden, "forbidden", "only bot accounts read a person's relevance")
+		return
+	}
+	apps := map[string]bool{}
+	for _, id := range p.appIDs(user) {
+		if rec, _, err := p.readApp(id); err == nil && rec != nil && !rec.Deleted && rec.Bot == actor {
+			apps[id] = true
+		}
+	}
+	reports, _, err := p.readRelReports(user)
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	person, _, _ := p.readRelPerson(user)
+	now := p.clock()
+	person = pruneChoices(person, now.UnixMilli())
+	since := now.AddDate(0, 0, -(engagementDays - 1)).Format("2006-01-02")
+	type agg struct {
+		devices []map[string]any
+		seen    int
+		used    int
+	}
+	targets := map[string]*agg{}
+	get := func(t string) *agg {
+		if targets[t] == nil {
+			targets[t] = &agg{devices: []map[string]any{}}
+		}
+		return targets[t]
+	}
+	devices := []map[string]any{}
+	for _, id := range sortedDeviceIDs(reports) {
+		rep := reports.Devices[id]
+		devices = append(devices, map[string]any{"device": rep.Device, "engine": rep.Engine, "reported_at": rep.ReportedAt})
+		pins := map[string]bool{}
+		for _, t := range rep.Pins {
+			pins[t] = true
+		}
+		flapping := map[string]bool{}
+		for _, t := range rep.Flapping {
+			flapping[t] = true
+		}
+		seenHere := map[string]bool{}
+		add := func(target string, v *relVerdict) {
+			bt := botTarget(target, actor, apps)
+			if bt == "" || seenHere[target] {
+				return
+			}
+			seenHere[target] = true
+			entry := map[string]any{"device": rep.Device.ID, "name": rep.Device.Name, "form": rep.Device.Form,
+				"pinned": pins[target], "reported_at": rep.ReportedAt}
+			if v != nil {
+				entry["show"], entry["by"], entry["rule"], entry["priority"] = v.Show, v.By, v.Rule, v.Priority
+				if v.Size != "" {
+					entry["size"] = v.Size
+				}
+				if v.Reason != "" {
+					entry["reason"] = v.Reason
+				}
+				if v.Until > 0 {
+					entry["until"] = v.Until
+				}
+				if v.Error != "" {
+					entry["error"] = v.Error
+				}
+			}
+			if until := rep.ShownNow[target]; until > now.UnixMilli() {
+				entry["shown_now_until"] = until
+			}
+			if flapping[target] {
+				entry["flapping"] = true
+			}
+			get(bt).devices = append(get(bt).devices, entry)
+		}
+		for target, v := range rep.Verdicts {
+			v := v
+			add(target, &v)
+		}
+		for _, target := range rep.Pins {
+			add(target, nil)
+		}
+		for target, c := range p.readCounters(user, id) {
+			bt := botTarget(target, actor, apps)
+			if bt == "" {
+				continue
+			}
+			a := get(bt)
+			for day, n := range c.Days {
+				if day >= since {
+					a.seen += n.Seen
+					a.used += n.Used
+				}
+			}
+		}
+	}
+	for target, c := range person.Targets {
+		if bt := botTarget(target, actor, apps); bt != "" {
+			get(bt)
+			_ = c
+		}
+	}
+	names := make([]string, 0, len(targets))
+	for t := range targets {
+		names = append(names, t)
+	}
+	sort.Strings(names)
+	list := []map[string]any{}
+	for _, bt := range names {
+		a := targets[bt]
+		full := bt
+		if strings.HasPrefix(bt, "hub:") {
+			full = "hub:" + actor + "." + strings.TrimPrefix(bt, "hub:")
+		}
+		choice := person.Targets[full]
+		pc := map[string]any{"show_less": choice.ShowLess, "snoozed_until": nil}
+		if choice.SnoozedUntil > 0 {
+			pc["snoozed_until"] = choice.SnoozedUntil
+		}
+		list = append(list, map[string]any{"target": bt, "devices": a.devices, "person": pc,
+			"engagement_14d": map[string]int{"seen": a.seen, "used": a.used}})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"targets": list, "devices": devices, "server_time": now.UnixMilli()})
+}
+
+// pinnedOnDevices: for each target of keys pinned on one of the person's devices, those devices' names.
+func (p *Plugin) pinnedOnDevices(user string, keys []string) map[string][]string {
+	reports, _, err := p.readRelReports(user)
+	if err != nil {
+		return nil
+	}
+	want := map[string]bool{}
+	for _, k := range keys {
+		want[k] = true
+	}
+	out := map[string][]string{}
+	for _, id := range sortedDeviceIDs(reports) {
+		rep := reports.Devices[id]
+		for _, t := range rep.Pins {
+			if want[t] {
+				name := rep.Device.Name
+				if name == "" {
+					name = rep.Device.ID
+				}
+				out[t] = append(out[t], name)
+			}
+		}
+	}
+	return out
+}

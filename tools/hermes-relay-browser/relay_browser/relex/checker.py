@@ -339,6 +339,8 @@ def _outcome(ck: Checker, r: dict, where: str, when_src) -> dict:
             o["priority"] = p
         else:
             o["priority"] = _expr(ck, p, where + ".priority")
+            if type(o["priority"]) in (int, float) and not 0 <= o["priority"] <= 100:
+                ck.say("error", where, "priority is 0 to 100 (got %s)" % o["priority"])
     if r.get("size") is not None:
         if r["size"] not in L.LIBRARY["sizes"]:
             ck.say("error", where, 'size is "s", "m" or "l" (got "%s")' % r["size"])

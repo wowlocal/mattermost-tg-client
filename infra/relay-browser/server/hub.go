@@ -38,6 +38,7 @@ import (
 	"time"
 
 	"github.com/mattermost/mattermost/server/public/model"
+	"github.com/wowlocal/mattermost-tg-client/relay-browser/relevance"
 )
 
 const (
@@ -45,7 +46,8 @@ const (
 	hubMaxPerPerson = 24
 	hubMaxHTML      = 32 << 10
 	hubMaxData      = 1024
-	hubMaxRelevance = 2048
+	// hubMaxRelevance: a widget's compiled relevance spec (relevance/SPEC.md; was 2 KB of opaque hints in 0.13.0).
+	hubMaxRelevance = 8 << 10
 	hubMaxBody      = 64 << 10
 	hubMaxTitle     = 60
 	hubMaxURL       = 2048
@@ -101,6 +103,8 @@ type hubIndex struct {
 	Muted   []string                       `json:"muted,omitempty"`
 	// Removed: "<bot>/<slug>" → until (ms): the person removed it; the bot's re-post is refused until then.
 	Removed map[string]int64 `json:"removed,omitempty"`
+	// Scenes: bot → its compiled Hub scenes (relevance/SPEC.md §4, PUT /v1/hub/scenes).
+	Scenes map[string]json.RawMessage `json:"scenes,omitempty"`
 }
 
 func (x *hubIndex) muted(bot string) bool {
@@ -333,6 +337,8 @@ func (p *Plugin) serveHub(w http.ResponseWriter, r *http.Request, actor, path st
 		p.handlePersonGetHub(w, actor)
 	case rest == "/mute" && r.Method == http.MethodPut:
 		p.handleHubMute(w, r, actor)
+	case rest == "/scenes" && r.Method == http.MethodPut:
+		p.handleHubScenes(w, r, actor)
 	case rest == "/widgets" && r.Method == http.MethodPost:
 		p.handleHubPost(w, r, actor)
 	case strings.HasPrefix(rest, "/widgets/"):
@@ -436,7 +442,11 @@ func (p *Plugin) handlePersonGetHub(w http.ResponseWriter, actor string) {
 		widgets = append(widgets, v)
 	}
 	muted := append([]string{}, x.Muted...)
-	writeJSON(w, http.StatusOK, map[string]any{"widgets": widgets, "muted_bots": muted, "rev": p.hubRev(actor)})
+	out := map[string]any{"widgets": widgets, "muted_bots": muted, "rev": p.hubRev(actor)}
+	if len(x.Scenes) > 0 {
+		out["scenes"] = x.Scenes
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // GET /v1/hub?user_id= (a bot): its own widgets for the person, whether it is muted, the slugs the person removed.
@@ -475,8 +485,12 @@ func (p *Plugin) handleBotGetHub(w http.ResponseWriter, actor, user string) {
 		}
 	}
 	sort.Strings(removed)
+	scenes := json.RawMessage("null")
+	if s := x.Scenes[actor]; len(s) > 0 {
+		scenes = s
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"widgets": widgets, "muted": x.muted(actor), "removed": removed,
-		"removed_until": until, "rev": p.hubRev(user), "limits": map[string]any{"per_bot": hubMaxPerBot, "per_person": hubMaxPerPerson,
+		"removed_until": until, "rev": p.hubRev(user), "scenes": scenes, "limits": map[string]any{"per_bot": hubMaxPerBot, "per_person": hubMaxPerPerson,
 			"used_by_you": len(list), "used": x.count()}})
 }
 
@@ -852,6 +866,13 @@ func (p *Plugin) hubMetaChange(in *hubInput, m *hubMeta) string {
 			rel, problem := compactJSON("relevance", in.Relevance, hubMaxRelevance, true)
 			if problem != "" {
 				return problem
+			}
+			// A compiled spec (relay_hub_post's relevance, compiled by Hermes) must be one a device can run; other
+			// objects are 0.13.0's opaque hints, kept as they were (devices show such a widget: fail open).
+			if looksLikeSpec(rel) {
+				if err := relevance.ValidateSpec(rel); err != nil {
+					return "relevance: " + err.Error()
+				}
 			}
 			m.Relevance = rel
 		}
@@ -1419,4 +1440,85 @@ func (p *Plugin) checkHubSnapshot(actor, user string, args map[string]any) *apiE
 		return &apiError{http.StatusNotFound, "no_hub_widgets", "you have no Hub widgets for this person"}
 	}
 	return nil
+}
+
+// looksLikeSpec: a relevance object that is a compiled spec ({v, rules, …}) rather than 0.13.0's opaque hints.
+func looksLikeSpec(raw json.RawMessage) bool {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(raw, &m) != nil {
+		return false
+	}
+	_, hasV := m["v"]
+	_, hasRules := m["rules"]
+	return hasV || hasRules
+}
+
+// PUT /v1/hub/scenes {user_id, channel_id, scenes: compiled | null} (a bot): the bot's Hub scenes for the person
+// (relevance/SPEC.md §4), checked as a device would need them; null removes them. Devices get hub_changed kind
+// scenes and read them in GET /v1/hub's scenes (bot → scenes).
+func (p *Plugin) handleHubScenes(w http.ResponseWriter, r *http.Request, actor string) {
+	var in struct {
+		UserID    string          `json:"user_id"`
+		ChannelID string          `json:"channel_id"`
+		Scenes    json.RawMessage `json:"scenes"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, hubMaxBody)).Decode(&in); err != nil {
+		fail(w, http.StatusBadRequest, "bad_request", "invalid JSON body: {user_id, channel_id, scenes}")
+		return
+	}
+	if !model.IsValidId(in.UserID) || !model.IsValidId(in.ChannelID) {
+		fail(w, http.StatusBadRequest, "bad_request", "user_id and channel_id are required")
+		return
+	}
+	if !p.checkHubBot(w, actor, in.UserID, in.ChannelID) {
+		return
+	}
+	var scenes json.RawMessage
+	if len(in.Scenes) > 0 && string(in.Scenes) != "null" {
+		compact, problem := compactJSON("scenes", in.Scenes, hubMaxRelevance, true)
+		if problem != "" {
+			fail(w, http.StatusBadRequest, "bad_relevance", problem)
+			return
+		}
+		if err := relevance.ValidateScenes(compact); err != nil {
+			fail(w, http.StatusBadRequest, "bad_relevance", err.Error())
+			return
+		}
+		scenes = compact
+	}
+	var muted, changed bool
+	_, err := p.updateHub(in.UserID, func(x *hubIndex) error {
+		muted, changed = x.muted(actor), false
+		if scenes == nil {
+			if _, had := x.Scenes[actor]; !had {
+				return errHubUnchanged
+			}
+			delete(x.Scenes, actor)
+			changed = true
+			return nil
+		}
+		if x.Scenes == nil {
+			x.Scenes = map[string]json.RawMessage{}
+		}
+		if bytes.Equal(x.Scenes[actor], scenes) {
+			return errHubUnchanged
+		}
+		x.Scenes[actor] = scenes
+		changed = true
+		return nil
+	})
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	rev := p.hubRev(in.UserID)
+	if changed && !muted {
+		rev = p.bumpHubRev(in.UserID)
+		p.hubChanged(in.UserID, map[string]any{"bot": actor, "kind": "scenes", "rev": rev})
+	}
+	out := map[string]any{"ok": true, "scenes": json.RawMessage("null"), "rev": rev, "muted": muted}
+	if scenes != nil {
+		out["scenes"] = scenes
+	}
+	writeJSON(w, http.StatusOK, out)
 }
