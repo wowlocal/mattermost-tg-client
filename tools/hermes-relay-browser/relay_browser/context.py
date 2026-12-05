@@ -233,6 +233,15 @@ def on_llm_call(session_id: str = "", platform: str = "", is_first_turn: bool = 
         message_id = _session("HERMES_SESSION_MESSAGE_ID")
         if not chat:
             return None
+        # An app task's topic (app_tasks.py): its brief is the context; no browsing note (the DM's last page is
+        # another conversation's) and no thread backfill (the topic's posts are the card and the start message).
+        try:
+            from .app_tasks import is_task_thread
+            if is_task_thread(_session("HERMES_SESSION_THREAD_ID")):
+                _take(chat, message_id)
+                return None
+        except Exception:
+            pass
         ctx, origin = _take(chat, message_id)
         session = session_id or chat
         with _lock:

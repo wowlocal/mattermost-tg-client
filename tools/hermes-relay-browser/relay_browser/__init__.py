@@ -448,6 +448,13 @@ def _command_result(action: str, args: dict, timeout_s: float = DEFAULT_TIMEOUT_
     title = args.pop("title", None)
     if not task_title and isinstance(title, str):
         task_title = " ".join(title.split())[:_TASK_NAME_MAX]
+    if not task_title:
+        # An app task's topic (docs/relay-widget-tasks.md): the page carries the task's title.
+        try:
+            from .app_tasks import task_title_for_session
+            task_title = task_title_for_session()
+        except Exception:
+            task_title = ""
     previous = _previous_outcome(base, token, (user, channel, task))
     label = f"waiting for the Relay client ({action})"
     busy_until = time.monotonic() + BUSY_RETRY_FOR_S
@@ -520,6 +527,9 @@ def _format(action: str, result: dict):
         result["guidance"] = ("The person's phone runs as many browser tasks as it allows, and none freed up within a "
                               "minute. Tell the person their phone is busy with other browser tasks and that you will "
                               "continue when they ask (or try once more later); end your turn.")
+    if result.get("error") == "task_ended":
+        result["guidance"] = ("This app task has ended (" + str(result.get("state") or "") + "): stop working on it and do "
+                              "not use the browser for it; tell the person in one line if they are waiting.")
     if result.get("error") == "task_required":
         result["guidance"] = "Call the tool again with task set to the job's name."
     if result.get("task_closed"):
@@ -925,6 +935,9 @@ def register(ctx) -> None:
     # Bot topics (docs/relay-bot-topics.md): topic titles (automatic, and the relay_topic_title tool).
     from . import topics
     topics.register(ctx)
+    # App tasks (docs/relay-widget-tasks.md): a widget sends the bot on a job in its own topic.
+    from . import app_tasks
+    app_tasks.register(ctx)
     # relay.agent (docs/relay-agent-browser.md, "relay.agent"): the app-call worker and the ask task.
     from . import agent_bridge
     home = getattr(getattr(ctx, "_manager", None), "home_path", None) or _profile_home()

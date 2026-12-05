@@ -97,6 +97,7 @@ public final class RelayAgentBrowserCoordinator {
         self.installOffscreen()
         self.installBrowsingContext()
         self.installWidgetConfig()
+        self.installAppTasks()
         #if DEBUG
         self.installDebugCommands()
         #endif

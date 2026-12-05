@@ -1,0 +1,1 @@
+{"widgets": [{"id": "beans", "name": "Coffee beans", "entry": "widget.html", "sizes": ["m", "s"], "default": "m", "open": "/", "interactive": true}]}

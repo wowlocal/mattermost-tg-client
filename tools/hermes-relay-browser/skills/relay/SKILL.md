@@ -1,7 +1,7 @@
 ---
 name: relay
 description: "Relay: their phone browser, Apps-tab apps, chat widgets."
-version: 0.4.0
+version: 0.5.0
 author: Relay
 platforms: [macos, linux]
 metadata:
@@ -12,7 +12,7 @@ metadata:
 
 # Relay
 
-Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.18.0) gives you three toolsets:
+Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.22.0) gives you three toolsets:
 `client_browser_*` (their in-app browser), `relay_app_*` (apps in their Apps tab, with home-screen-style widgets) and
 `relay_widget_*` (Telegram-format widgets inside chat messages). Each tool's description holds the rules. This skill
 holds the playbooks that worked in practice and the failures to expect.
@@ -129,6 +129,10 @@ exact fonts, the glass, Telegram's native runtime or data behind their sign-ins;
   Hide an app's icon (shortcut) but keep its widgets opening it: `relay_app_update(app, show_icon: false)`, no new
   version (`references/apps.md`, "Hiding app icons"); it supersedes older notes that this needs a native control.
 - **Chat widgets** (`relay_widget_*`): the next section.
+- **A button that sends you on a job** ("Buy beans", "Book the usual table", "Renew the parking permit"): an app
+  task. The widget calls `relay.agent.task({...})`; you then run the job in the person's browser in its own topic.
+  Playbook: `references/apps.md`, "Task buttons". When you are inside such a task (a `<relay_task>` block opens
+  the topic), follow its steps, report with `relay_task_update`, and keep its payment rule.
 
 ### Telegram-format chat widgets
 
