@@ -207,6 +207,7 @@ class TemplateTests(unittest.TestCase):
         self.assertEqual(hub.parse_size("wide"), ("m", None))
         self.assertEqual(hub.parse_size("small"), ("s", None))
         self.assertIsNotNone(hub.parse_size("l2")[1])
+        self.assertIsNotNone(hub.parse_size("l")[1])  # the Hub has no large tile
         self.assertEqual(hub.parse_sizes("s, m"), (["s", "m"], None))
         self.assertEqual(hub.parse_link("https://ci.example/run/7"), ({"url": "https://ci.example/run/7"}, None))
         self.assertEqual(hub.parse_link("chat"), ({"chat": True}, None))
@@ -268,7 +269,10 @@ class PostTests(Base):
                  {"slug": "x", "title": "x", "template": "stat", "fields": {"value": 1}, "size": "huge"},
                  {"slug": "x", "title": "x", "template": "stat", "fields": {"value": 1}, "link": "nowhere"},
                  {"slug": "x", "title": "x", "template": "stat", "fields": {"value": 1}, "relevance": [1]},
-                 {"slug": "x", "title": "x" * 61, "template": "stat", "fields": {"value": 1}}]
+                 {"slug": "x", "title": "x" * 61, "template": "stat", "fields": {"value": 1}},
+                 {"slug": "x", "title": "x", "html": "<b>", "fields": {"value": 1}},
+                 {"slug": "x", "title": "x", "template": "stat", "fields": {"value": 1}, "data": {"value": 1}},
+                 {"slug": "x", "title": "x", "template": "stat", "fields": {"value": 1}, "size": "l"}]
         for args in cases:
             out = self.call(hub.relay_hub_post, args)
             self.assertEqual(out.get("error"), "bad_args", (args, out))
@@ -354,11 +358,46 @@ class UpdateTests(Base):
         self.assertEqual(self.call(hub.relay_hub_update, {"slug": "deploy", "template": "list"})["error"], "bad_args")
 
     def test_meta_only_needs_no_read(self):
-        out = self.call(hub.relay_hub_update, {"slug": "deploy", "title": "Deploy relay", "expires_in": "1h", "size": "m"})
+        out = self.call(hub.relay_hub_update, {"slug": "deploy", "expires_in": "1h", "size": "m"})
         self.assertTrue(out["ok"])
         self.assertEqual(len(self.plugin.calls), 1)
-        self.assertEqual(self.plugin.calls[0][2], {"title": "Deploy relay", "expires_in": 3600, "size": "m", "user_id": USER, "channel_id": CHANNEL})
+        self.assertEqual(self.plugin.calls[0][2], {"expires_in": 3600, "size": "m", "user_id": USER, "channel_id": CHANNEL})
         self.assertEqual(self.call(hub.relay_hub_update, {"slug": "deploy"})["error"], "bad_args")
+
+    def test_title_changes_what_the_tile_shows(self):
+        # M2: a template tile draws fields.title, so a new title is sent there too (merged into the current fields).
+        out = self.call(hub.relay_hub_update, {"slug": "deploy", "title": "Deploy relay"})
+        self.assertTrue(out["ok"], out)
+        _, url, read_body = self.plugin.calls[0]
+        self.assertIn("channel_id=" + CHANNEL, url)  # the bot's read names the shared channel
+        body = self.sent("PATCH")[0][2]
+        self.assertEqual(body["title"], "Deploy relay")
+        self.assertEqual(body["fields"], {"steps": ["build", "test", "ship"], "current": 0, "eta": "9 min", "title": "Deploy relay"})
+        # An explicit fields.title wins.
+        self.call(hub.relay_hub_update, {"slug": "deploy", "title": "Deploy", "fields": {"title": "Shipping"}})
+        self.assertEqual(self.sent("PATCH")[-1][2]["fields"]["title"], "Shipping")
+        # A raw-html widget's title is meta only.
+        self.call(hub.relay_hub_post, {"slug": "w", "title": "Weather", "html": "<b>", "data": {"t": 1}})
+        self.call(hub.relay_hub_update, {"slug": "w", "title": "Weather now"})
+        self.assertNotIn("fields", self.sent("PATCH")[-1][2])
+
+    def test_data_on_a_template_widget_becomes_fields(self):
+        # S4: Android draws fields and iOS reads publicData (= fields): data alone would make them disagree.
+        out = self.call(hub.relay_hub_update, {"slug": "deploy", "data": '{"current": 2}'})
+        self.assertTrue(out["ok"], out)
+        body = self.sent("PATCH")[-1][2]
+        self.assertNotIn("data", body)
+        self.assertEqual(body["fields"]["current"], 2)
+        self.assertEqual(self.call(hub.relay_hub_update, {"slug": "deploy", "data": "2"})["error"], "bad_args")
+        self.assertEqual(self.call(hub.relay_hub_update, {"slug": "deploy", "data": {"a": 1}, "fields": {"b": 2}})["error"], "bad_args")
+
+    def test_relevance_null_drops_it(self):
+        out = self.call(hub.relay_hub_update, {"slug": "deploy", "relevance": None})
+        self.assertTrue(out["ok"], out)
+        self.assertIn("relevance", self.sent("PATCH")[-1][2])
+        self.assertIsNone(self.sent("PATCH")[-1][2]["relevance"])
+        self.call(hub.relay_hub_update, {"slug": "deploy", "relevance": "null", "size": "m"})
+        self.assertIsNone(self.sent("PATCH")[-1][2]["relevance"])
 
     def test_stale_is_merged_again(self):
         self.plugin.stale_next = 1
@@ -457,6 +496,8 @@ class HubSnapshotTests(unittest.TestCase):
         self.assertTrue(result["ok"])
         action, args = self.command.call_args[0][0], self.command.call_args[0][1]
         self.assertEqual((action, args), ("hub_snapshot", {"theme": "both", "slug": "build"}))
+        reads = [c for c in self.plugin.calls if c[0] == "GET" and "/v1/hub?" in c[1]]
+        self.assertIn(f"user_id={USER}&channel_id={CHANNEL}", reads[0][1])
         self.assertEqual(result["hub"], "build")
         self.assertIn("Do not open the Hub", result["guidance"])
         self.assertTrue(raw["_multimodal"])
@@ -575,6 +616,7 @@ class GuidanceTests(unittest.TestCase):
                       "after_removal", "expires_in", "Prefer a template", "Raw html", "relay_widget_snapshot(hub="):
             self.assertIn(words, g)
         self.assertIn("newest value", hub.SCHEMAS["relay_hub_update"]["description"])
+        self.assertIn("replaces the whole widget", hub.SCHEMAS["relay_hub_post"]["description"])
         # The real run's lesson: verified status only, update in place, re-post only for a new template, remove when
         # done and known.
         for words in ("verified status", "an ETA that passed is not completion", "only when the template must change",

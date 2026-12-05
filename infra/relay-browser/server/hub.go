@@ -5,7 +5,7 @@ package main
 // runtime's publicData, JSON ≤ 1024 bytes), optionally from a template (stat | progress | list) whose fields Android
 // draws natively. The person removes a widget (a tombstone for 7 days) or mutes a bot; order and size are per device.
 //
-//	GET    /v1/hub?user_id=                         bot: {widgets (its own), muted, removed, rev, limits}
+//	GET    /v1/hub?user_id=&channel_id=             bot: {widgets (its own), muted, removed, removed_until, scenes, limits}
 //	GET    /v1/hub                                  person: {widgets (all bots; muted ones flagged), muted_bots, rev}
 //	GET    /v1/hub/widgets/{bot}/{slug}/html        person or that bot (?user_id=): text/html, ETag = html_rev
 //	POST   /v1/hub/widgets {user_id, channel_id, slug, title, html, data?, template?, fields?, size?, sizes?, link?,
@@ -56,6 +56,7 @@ const (
 	hubDataEvery    = 2 * time.Second
 	hubTombstone    = 7 * 24 * time.Hour
 	hubMaxStale     = 30 * 24 * 3600
+	hubMaxExpiry    = 365 * 24 * 3600
 	hubMaxSpark     = 12
 	hubMaxSteps     = 6
 	hubMaxRows      = 4
@@ -94,6 +95,9 @@ type hubMeta struct {
 	Relevance  json.RawMessage `json:"relevance,omitempty"`
 	CreatedAt  int64           `json:"created_at"`
 	UpdatedAt  int64           `json:"updated_at"`
+	// Born: a number from the person's counter (hubseq) given when the slug is created, so a PATCH can tell a widget
+	// removed and posted again within the same millisecond from the one it read. 0 on widgets from before it.
+	Born int `json:"born,omitempty"`
 }
 
 func (m *hubMeta) expired(now int64) bool { return m.ExpiresAt > 0 && m.ExpiresAt <= now }
@@ -227,6 +231,9 @@ func (p *Plugin) updateHub(user string, change func(x *hubIndex) error) (*hubInd
 
 var errHubUnchanged = &appError{http.StatusOK, "unchanged", ""}
 
+// errHubGone: a widget's body is missing (removed meanwhile).
+var errHubGone = &appError{http.StatusNotFound, "hub_widget_not_found", "the widget was removed meanwhile"}
+
 func (p *Plugin) readHubBody(user, bot, slug string) (*hubBody, []byte, error) {
 	raw, err := p.kvGet(hubBodyKey(user, bot, slug))
 	if err != nil || raw == nil {
@@ -331,10 +338,35 @@ func (p *Plugin) hubRev(user string) int64 {
 	return n
 }
 
+// hubTestHook: tests run a concurrent write at a named point ("patch_meta", "body_delete"); nil in the plugin.
+var hubTestHook func(point string)
+
+func hubHook(point string) {
+	if hubTestHook != nil {
+		hubTestHook(point)
+	}
+}
+
 func (p *Plugin) deleteHubBodies(user string, gone []*hubMeta) {
 	for _, w := range gone {
-		_ = p.API.KVDelete(hubBodyKey(user, w.Bot, w.Slug))
+		p.deleteHubBody(user, w.Bot, w.Slug)
 	}
+}
+
+// deleteHubBody deletes a removed widget's body, unless the slug was posted again meanwhile: the body read first is
+// deleted by compare-and-set only while the index still lacks the slug (a re-post writes the index before its body,
+// so either the index shows it here or its body write changes the bytes and the delete does not happen).
+func (p *Plugin) deleteHubBody(user, bot, slug string) {
+	raw, err := p.kvGet(hubBodyKey(user, bot, slug))
+	if err != nil || raw == nil {
+		return
+	}
+	hubHook("body_delete")
+	x, _, err := p.readHub(user)
+	if err != nil || x.get(bot, slug) != nil {
+		return
+	}
+	_, _ = p.kvSet(hubBodyKey(user, bot, slug), raw, nil, 0)
 }
 
 // purgeHub drops expired widgets and tombstones lazily (on a read); nothing is sent: devices hide them by clock.
@@ -375,7 +407,7 @@ func (p *Plugin) serveHub(w http.ResponseWriter, r *http.Request, actor, path st
 	switch {
 	case rest == "" && r.Method == http.MethodGet:
 		if q := r.URL.Query().Get("user_id"); q != "" && q != actor {
-			p.handleBotGetHub(w, actor, q)
+			p.handleBotGetHub(w, r, actor, q)
 			return
 		}
 		p.handlePersonGetHub(w, actor)
@@ -463,16 +495,40 @@ func (p *Plugin) handlePersonGetHub(w http.ResponseWriter, actor string) {
 	cfg := p.config()
 	users := map[string]*model.User{}
 	var list []*hubMeta
+	var dropped []string
 	for bot, m := range x.Widgets {
 		u, appErr := p.API.GetUser(bot)
-		if appErr != nil || u == nil || u.DeleteAt != 0 || !cfg.widgetBotAllowed(u) {
+		if appErr == nil && (u == nil || u.DeleteAt != 0 || !cfg.widgetBotAllowed(u)) {
+			// A deleted bot, or one the server no longer lets place widgets: its widgets go.
+			dropped = append(dropped, bot)
 			continue
+		}
+		if appErr != nil {
+			continue // not readable now: left alone, not shown
 		}
 		users[bot] = u
 		for _, wd := range m {
 			if !wd.expired(now) {
 				list = append(list, wd)
 			}
+		}
+	}
+	if len(dropped) > 0 {
+		var gone []*hubMeta
+		if _, err := p.updateHub(actor, func(y *hubIndex) error {
+			gone = nil
+			for _, bot := range dropped {
+				for _, m := range y.Widgets[bot] {
+					gone = append(gone, m)
+				}
+				delete(y.Widgets, bot)
+			}
+			if len(gone) == 0 {
+				return errHubUnchanged
+			}
+			return nil
+		}); err == nil {
+			p.deleteHubBodies(actor, gone)
 		}
 	}
 	sortedHubWidgets(list)
@@ -493,17 +549,14 @@ func (p *Plugin) handlePersonGetHub(w http.ResponseWriter, actor string) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// GET /v1/hub?user_id= (a bot): its own widgets for the person, whether it is muted, the slugs the person removed.
-func (p *Plugin) handleBotGetHub(w http.ResponseWriter, actor, user string) {
-	if !model.IsValidId(user) {
-		fail(w, http.StatusBadRequest, "bad_request", "invalid user_id")
+// GET /v1/hub?user_id=&channel_id= (a bot, allowed to place widgets, sharing the channel with the person): its own
+// widgets for the person, whether it is muted, the slugs the person removed, its scenes. A bot with nothing of its own
+// there learns nothing about the person's Hub.
+func (p *Plugin) handleBotGetHub(w http.ResponseWriter, r *http.Request, actor, user string) {
+	if !p.checkHubBot(w, actor, user, r.URL.Query().Get("channel_id")) {
 		return
 	}
-	caller, appErr := p.API.GetUser(actor)
-	if appErr != nil || caller == nil || (!caller.IsBot && !p.config().AllowHumanCallers) {
-		fail(w, http.StatusForbidden, "forbidden", "only bot accounts read a person's Hub")
-		return
-	}
+	caller, _ := p.API.GetUser(actor)
 	x, _, err := p.readHub(user)
 	if err != nil {
 		writeAppError(w, err)
@@ -533,9 +586,10 @@ func (p *Plugin) handleBotGetHub(w http.ResponseWriter, actor, user string) {
 	if s := x.Scenes[actor]; len(s) > 0 {
 		scenes = s
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"widgets": widgets, "muted": x.muted(actor), "removed": removed,
-		"removed_until": until, "rev": p.hubRev(user), "scenes": scenes, "limits": map[string]any{"per_bot": hubMaxPerBot, "per_person": hubMaxPerPerson,
-			"used_by_you": len(list), "used": x.count()}})
+	mine := len(list) > 0 || len(removed) > 0 || len(x.Scenes[actor]) > 0
+	writeJSON(w, http.StatusOK, map[string]any{"widgets": widgets, "muted": mine && x.muted(actor), "removed": removed,
+		"removed_until": until, "scenes": scenes,
+		"limits": map[string]any{"per_bot": hubMaxPerBot, "per_person": hubMaxPerPerson, "used_by_you": len(list)}})
 }
 
 // GET /v1/hub/widgets/{bot}/{slug}/html: the person (their Hub) or that bot (?user_id=).
@@ -809,8 +863,8 @@ func (p *Plugin) hubExpiry(in *hubInput) (*int64, string) {
 	now := p.clock().UnixMilli()
 	switch {
 	case in.ExpiresIn != nil:
-		if *in.ExpiresIn < 0 {
-			return nil, "expires_in is seconds from now (0: no end)"
+		if *in.ExpiresIn < 0 || *in.ExpiresIn > hubMaxExpiry {
+			return nil, "expires_in is seconds from now, at most a year (0: no end)"
 		}
 		v := int64(0)
 		if *in.ExpiresIn > 0 {
@@ -821,6 +875,9 @@ func (p *Plugin) hubExpiry(in *hubInput) (*int64, string) {
 		v := *in.ExpiresAt
 		if v != 0 && v <= now {
 			return nil, "expires_at (ms since 1970) is already past"
+		}
+		if v > now+hubMaxExpiry*1000 {
+			return nil, "expires_at is at most a year from now"
 		}
 		return &v, ""
 	}
@@ -942,6 +999,9 @@ func hubDataChange(in *hubInput, template string) (data, fields json.RawMessage,
 		}
 		fields = f
 	}
+	if present(in.Data) && template != "" {
+		return nil, nil, "a template widget's data is its fields: send fields (data is for raw-html widgets)"
+	}
 	if present(in.Data) {
 		if string(in.Data) == "null" {
 			data = json.RawMessage("null")
@@ -1048,7 +1108,27 @@ func (p *Plugin) handleHubPost(w http.ResponseWriter, r *http.Request, actor str
 		bad(problem)
 		return
 	}
-	created, muted := false, false
+	// A replace that changes the data counts as a data update (at most one per 2 s per widget).
+	if old, _, _ := p.readHubBody(in.UserID, actor, in.Slug); old != nil && old.DataRev > 0 {
+		nextData := data
+		if string(nextData) == "null" {
+			nextData = nil
+		}
+		nextFields := fields
+		if next.Template == "" {
+			nextFields = nil
+		}
+		if x, _, _ := p.readHub(in.UserID); x != nil && x.get(actor, in.Slug) != nil &&
+			(string(nextData) != string(old.Data) || string(nextFields) != string(old.Fields)) {
+			if wait := old.DataAt + hubDataEvery.Milliseconds() - now; wait > 0 {
+				writeJSON(w, http.StatusTooManyRequests, map[string]any{"ok": false, "error": "rate_limited",
+					"retry_after": float64(wait) / 1000, "retry_after_ms": wait,
+					"detail": "at most one data update per 2 s per widget (a re-post counts): send the newest value after retry_after"})
+				return
+			}
+		}
+	}
+	created, muted, born := false, false, 0
 	var gone []*hubMeta
 	var refusal *appError
 	_, err := p.updateHub(in.UserID, func(x *hubIndex) error {
@@ -1074,10 +1154,14 @@ func (p *Plugin) handleHubPost(w http.ResponseWriter, r *http.Request, actor str
 				refusal = &appError{http.StatusConflict, "hub_full", fmt.Sprintf("this person's Hub is full (%d widgets from all bots): update or remove one of yours", hubMaxPerPerson)}
 				return refusal
 			}
+			var err error
+			if born, err = p.nextHubSeq(in.UserID); err != nil {
+				return err
+			}
 			created = true
-			next.CreatedAt = now
+			next.CreatedAt, next.Born = now, born
 		} else {
-			next.CreatedAt = old.CreatedAt
+			next.CreatedAt, next.Born = old.CreatedAt, old.Born
 		}
 		next.UpdatedAt = now
 		if x.Widgets == nil {
@@ -1111,6 +1195,10 @@ func (p *Plugin) handleHubPost(w http.ResponseWriter, r *http.Request, actor str
 	p.deleteHubBodies(in.UserID, gone)
 	body, err := p.updateHubBody(in.UserID, actor, in.Slug, func(b *hubBody) error {
 		seq := p.hubSeqDraw(in.UserID)
+		if created && b.HTMLRev == 0 {
+			// A new widget's first revs are its creation number.
+			seq = func() (int, error) { return born, nil }
+		}
 		if b.HTML != *in.HTML || b.HTMLRev == 0 {
 			n, err := seq()
 			if err != nil {
@@ -1234,6 +1322,9 @@ func (p *Plugin) handleHubPatch(w http.ResponseWriter, r *http.Request, actor, s
 	changedData, changedHTML := false, false
 	body, err := p.updateHubBody(in.UserID, actor, slug, func(b *hubBody) error {
 		refusal, refusalStatus, changedData, changedHTML = nil, 0, false, false
+		if b.HTMLRev == 0 {
+			return errHubGone // no body: the widget was removed meanwhile (never write an orphan body)
+		}
 		seq := p.hubSeqDraw(in.UserID)
 		if in.IfDataRev != nil && *in.IfDataRev != b.DataRev {
 			refusal, refusalStatus = map[string]any{"ok": false, "error": "stale", "data_rev": b.DataRev,
@@ -1298,26 +1389,55 @@ func (p *Plugin) handleHubPatch(w http.ResponseWriter, r *http.Request, actor, s
 	}
 	muted := x.muted(actor)
 	if metaChanged {
-		next.UpdatedAt = now
-		var vanished bool
+		// The meta is computed again from the stored one inside the compare-and-set, so a concurrent change of
+		// another field is kept, and a widget removed or posted again meanwhile is not overwritten.
+		hubHook("patch_meta")
+		var gone, replaced bool
+		var problem string
 		idx, err := p.updateHub(in.UserID, func(y *hubIndex) error {
-			vanished = false
+			gone, replaced, problem, metaChanged = false, false, "", false
 			old := y.get(actor, slug)
-			if old == nil {
-				vanished = true
+			if old == nil || old.expired(now) {
+				gone = true
 				return errHubUnchanged
 			}
-			n := next
-			n.CreatedAt = old.CreatedAt
+			if old.CreatedAt != current.CreatedAt || old.Born != current.Born {
+				replaced = true
+				return errHubUnchanged
+			}
+			n := *old
+			n.Sizes = append([]string(nil), old.Sizes...)
+			if problem = p.hubMetaChange(in, &n); problem != "" {
+				return errHubUnchanged
+			}
+			if n.Template != "" && n.Template != old.Template && !present(in.Fields) {
+				problem = "changing the template needs its fields"
+				return errHubUnchanged
+			}
+			if !metaDiffers(old, &n) {
+				next = n
+				return errHubUnchanged
+			}
+			metaChanged = true
+			n.UpdatedAt = now
+			next = n
 			y.Widgets[actor][slug] = &n
 			return nil
 		})
-		if err != nil {
+		switch {
+		case err != nil:
 			writeAppError(w, err)
 			return
-		}
-		if vanished {
+		case gone:
+			// Removed meanwhile: a body this PATCH wrote must not outlive it.
+			p.deleteHubBody(in.UserID, actor, slug)
 			fail(w, http.StatusNotFound, "hub_widget_not_found", "the widget was removed meanwhile")
+			return
+		case replaced:
+			fail(w, http.StatusConflict, "replaced", "the widget was removed and posted again meanwhile: read it again (relay_hub_list)")
+			return
+		case problem != "":
+			bad(problem)
 			return
 		}
 		muted = idx.muted(actor)
@@ -1387,7 +1507,7 @@ func (p *Plugin) handleHubBotDelete(w http.ResponseWriter, r *http.Request, acto
 		return
 	}
 	if removed {
-		_ = p.API.KVDelete(hubBodyKey(user, actor, slug))
+		p.deleteHubBody(user, actor, slug)
 		if !muted {
 			rev := p.bumpHubRev(user)
 			p.hubChanged(user, map[string]any{"bot": actor, "slug": slug, "id": hubWidgetID(actor, slug), "kind": "remove",
@@ -1426,7 +1546,7 @@ func (p *Plugin) handleHubPersonRemove(w http.ResponseWriter, actor, bot, slug s
 		fail(w, http.StatusNotFound, "hub_widget_not_found", "no such Hub widget")
 		return
 	}
-	_ = p.API.KVDelete(hubBodyKey(actor, bot, slug))
+	p.deleteHubBody(actor, bot, slug)
 	rev := p.bumpHubRev(actor)
 	p.hubChanged(actor, map[string]any{"bot": bot, "slug": slug, "id": hubWidgetID(bot, slug), "kind": "remove", "rev": rev,
 		"by": "person"})

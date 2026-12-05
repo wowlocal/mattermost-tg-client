@@ -15,7 +15,7 @@ Tools (toolset ``relay_apps``):
 - ``relay_hub_update(slug, fields? | data?, html?, template?, title?, size?, sizes?, link?, expires_in?, stale_after?,
   relevance?)``: ``PATCH /v1/hub/widgets/{slug}``; ``fields`` are merged into the current ones (null drops a key).
 - ``relay_hub_remove(slug)``: ``DELETE /v1/hub/widgets/{slug}``.
-- ``relay_hub_list()``: ``GET /v1/hub?user_id=``: your widgets, whether the person muted you, the slugs they removed.
+- ``relay_hub_list()``: ``GET /v1/hub?user_id=&channel_id=``: your widgets, whether the person muted you, the slugs they removed.
 
 The picture: ``relay_widget_snapshot(hub=<slug>|"all")`` (snapshots.py).
 """
@@ -257,7 +257,7 @@ def parse_size(value) -> tuple[str | None, str | None]:
     if value in (None, ""):
         return None, None
     size = str(value).strip().lower()
-    size = {"small": "s", "half": "s", "medium": "m", "wide": "m", "full": "m", "large": "m", "l": "m"}.get(size, size)
+    size = {"small": "s", "half": "s", "medium": "m", "wide": "m", "full": "m"}.get(size, size)
     if size not in SIZES:
         return None, "size is s (half width) or m (full width)"
     return size, None
@@ -533,6 +533,10 @@ def build_post(args: dict) -> tuple[dict | None, str | None]:
     html = args.get("html")
     if html and template:
         return None, "give a template with fields, or raw html with data, not both"
+    if html and fields is not None:
+        return None, "fields go with a template (stat, progress or list); raw html takes data"
+    if template and args.get("data") is not None:
+        return None, "a template widget's values are its fields (data is for raw html): send fields"
     if not html and not template and fields is not None:
         template = infer_template(fields)
         if not template:
@@ -580,6 +584,22 @@ def build_update(args: dict, current: dict | None) -> tuple[dict | None, str | N
     fields = _json_arg(args.get("fields"))
     if template and template not in TEMPLATES:
         return None, "template is stat, progress or list"
+    if args.get("html") and fields is not None and not template:
+        return None, "fields go with a template; raw html takes data"
+    if args.get("data") is not None and not args.get("html") and (template or current_template):
+        # A template widget's values are its fields (Android draws them; iOS reads them as publicData).
+        if fields is not None:
+            return None, "give fields (template widgets) or data (raw html widgets), not both"
+        data = _json_arg(args.get("data"))
+        if not isinstance(data, dict):
+            return None, "this is a template widget: send fields (an object of the keys that change), not data"
+        fields = data
+        args.pop("data")
+    title_arg = " ".join(str(args.get("title") or "").split())
+    if title_arg and (template or current_template) and not args.get("html"):
+        # The tile draws fields.title: a new title changes it too, unless fields.title is given.
+        fields = dict(fields or {})
+        fields.setdefault("title", title_arg)
     if args.get("html"):
         if template:
             return None, "give a template with fields, or raw html, not both"
@@ -621,6 +641,8 @@ def build_update(args: dict, current: dict | None) -> tuple[dict | None, str | N
     problem = _meta_args(args, payload)
     if problem:
         return None, problem
+    if "relevance" in args and (args["relevance"] is None or str(args["relevance"]).strip().lower() in ("null", "none")):
+        payload["relevance"] = None  # drop the widget's relevance: always a candidate again
     if not payload:
         return None, "nothing to change: give fields (or data), or title, size, link, expires_in, stale_after"
     return payload, None
@@ -717,8 +739,9 @@ def fetch_html(base: str, token: str, bot: str, slug: str, user: str) -> tuple[s
         return None, f"cannot read the widget's html ({str(e)[:120]})"
 
 
-def _bot_hub(base: str, token: str, user: str) -> tuple[int, dict]:
-    return _request("GET", f"{base}{PLUGIN_ROOT}/v1/hub?user_id={urllib.parse.quote(user)}", token, None, 30)
+def _bot_hub(base: str, token: str, user: str, channel: str) -> tuple[int, dict]:
+    query = urllib.parse.urlencode({"user_id": user, "channel_id": channel})
+    return _request("GET", f"{base}{PLUGIN_ROOT}/v1/hub?{query}", token, None, 30)
 
 
 def relay_hub_post(args: dict, **_kw):
@@ -749,9 +772,9 @@ def relay_hub_update(args: dict, **_kw):
     if problem:
         return json.dumps({"ok": False, "error": "bad_args", "detail": problem})
     current = None
-    needs_current = (args or {}).get("fields") is not None or (args or {}).get("template") or (args or {}).get("html")
+    needs_current = any((args or {}).get(k) not in (None, "") for k in ("fields", "template", "html", "title", "data"))
     if needs_current:
-        status, body = _bot_hub(base, token, user)
+        status, body = _bot_hub(base, token, user, channel)
         if status != 200:
             return json.dumps(_error(status, body, slug))
         current = next((w for w in body.get("widgets") or [] if w.get("slug") == slug), None)
@@ -770,7 +793,7 @@ def relay_hub_update(args: dict, **_kw):
     status, body = _with_rate_retry(lambda: _request("PATCH", url, token, payload, 30))
     if status == 409 and (body or {}).get("error") == "stale" and current is not None:
         # Another write came first: merge onto the newest fields once more.
-        status, fresh = _bot_hub(base, token, user)
+        status, fresh = _bot_hub(base, token, user, channel)
         current = next((w for w in (fresh.get("widgets") or []) if w.get("slug") == slug), None) if status == 200 else None
         payload2, problem = build_update(args, current)
         if problem or current is None:
@@ -807,8 +830,8 @@ def relay_hub_list(args: dict | None = None, **_kw):
     ctx, error = _ctx()
     if error:
         return json.dumps(error)
-    base, token, user, _ = ctx
-    status, body = _bot_hub(base, token, user)
+    base, token, user, channel = ctx
+    status, body = _bot_hub(base, token, user, channel)
     if status != 200:
         return json.dumps(_error(status, body))
     widgets = []
@@ -850,7 +873,9 @@ SCHEMAS = {
         "relay_hub_post",
         "Place a small glanceable widget in the person's Relay Hub (a pull-down panel of read-only tiles), or replace "
         "yours with the same slug. Prefer a template (stat, progress, list) with fields; raw Telegram-format html with "
-        "data only when no template fits. " + HUB_GUIDANCE,
+        "data only when no template fits. Posting a slug that exists replaces the whole widget: its link, expiry "
+        "(expires_in), staleness (stale_after), size and relevance go back to what this call gives (defaults when left "
+        "out), so to change values use relay_hub_update. " + HUB_GUIDANCE,
         dict(_COMMON, **{
             "template": {"type": "string", "enum": list(TEMPLATES), "description": "stat (a number), progress (steps or a percent), list (up to 4 rows)"},
             "fields": _FIELDS,

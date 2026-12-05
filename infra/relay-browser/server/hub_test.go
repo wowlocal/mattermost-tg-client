@@ -357,7 +357,7 @@ func TestHubPersonRemoveAndTombstone(t *testing.T) {
 	if v := hubPatch(p, "build", map[string]any{"title": "x"}); v.code != 409 || v.str("error") != "removed_by_person" {
 		t.Fatalf("update: %d %s", v.code, v.raw)
 	}
-	mine := decode(do(p, botID, http.MethodGet, "/v1/hub?user_id="+personID, ""))
+	mine := decode(do(p, botID, http.MethodGet, "/v1/hub?user_id="+personID+"&channel_id="+channelID, ""))
 	if removed := mine.body["removed"].([]any); len(removed) != 1 || removed[0] != "build" || mine.body["removed_until"].(map[string]any)["build"] == nil {
 		t.Fatalf("bot's list: %s", mine.raw)
 	}
@@ -410,7 +410,7 @@ func TestHubMute(t *testing.T) {
 			t.Fatalf("not flagged: %v", w)
 		}
 	}
-	if mine := decode(do(p, botID, http.MethodGet, "/v1/hub?user_id="+personID, "")); mine.body["muted"] != true {
+	if mine := decode(do(p, botID, http.MethodGet, "/v1/hub?user_id="+personID+"&channel_id="+channelID, "")); mine.body["muted"] != true {
 		t.Fatalf("bot's view: %s", mine.raw)
 	}
 	// Unmute; the same mute twice changes nothing.
@@ -476,13 +476,13 @@ func TestHubBotSeesOnlyItsOwn(t *testing.T) {
 	if v := hubPost(p, otherID, map[string]any{"slug": "theirs"}); v.code != 200 {
 		t.Fatalf("second bot: %d %s", v.code, v.raw)
 	}
-	mine := decode(do(p, botID, http.MethodGet, "/v1/hub?user_id="+personID, ""))
+	mine := decode(do(p, botID, http.MethodGet, "/v1/hub?user_id="+personID+"&channel_id="+channelID, ""))
 	list := mine.body["widgets"].([]any)
 	if len(list) != 1 || list[0].(map[string]any)["slug"] != "build" || mine.body["muted"] != false {
 		t.Fatalf("bot's view: %s", mine.raw)
 	}
 	limits := mine.body["limits"].(map[string]any)
-	if limits["per_bot"] != 6.0 || limits["used"] != 2.0 || limits["used_by_you"] != 1.0 {
+	if limits["per_bot"] != 6.0 || limits["used_by_you"] != 1.0 || limits["used"] != nil || mine.body["rev"] != nil {
 		t.Fatalf("limits %v", limits)
 	}
 	// A bot cannot read another bot's html, nor change its widget (a PATCH addresses its own slugs only).
@@ -611,5 +611,190 @@ func TestHubSeqStartsAboveTheHubRev(t *testing.T) {
 	h, d := hubPost(p, botID, nil).body["widget"].(map[string]any)["html_rev"], hubPost(p, botID, map[string]any{"slug": "two"}).body["widget"].(map[string]any)["data_rev"]
 	if h != 42.0 || d != 43.0 {
 		t.Fatalf("seeded revs: %v %v", h, d)
+	}
+}
+
+// M1: a PATCH computes the new meta from the stored one inside the compare-and-set: another write's change of a
+// different field in between is kept, and a widget removed and posted again meanwhile is not overwritten.
+func TestHubPatchMetaKeepsAConcurrentChange(t *testing.T) {
+	p, _, _ := hubPlugin(t)
+	hubPost(p, botID, nil)
+	t.Cleanup(func() { hubTestHook = nil })
+	fired := false
+	hubTestHook = func(point string) {
+		if point == "patch_meta" && !fired {
+			fired = true
+			if v := hubPatch(p, "build", map[string]any{"link": map[string]any{"url": "https://ci.example/7"}}); v.code != 200 {
+				t.Errorf("the concurrent PATCH: %d %s", v.code, v.raw)
+			}
+		}
+	}
+	if v := hubPatch(p, "build", map[string]any{"title": "CI main"}); v.code != 200 {
+		t.Fatalf("patch: %d %s", v.code, v.raw)
+	}
+	hubTestHook = nil
+	w := personHub(t, p)["widgets"].([]any)[0].(map[string]any)
+	if w["title"] != "CI main" || w["link"].(map[string]any)["url"] != "https://ci.example/7" {
+		t.Fatalf("a change was lost: %v", w)
+	}
+	// Removed and posted again between the read and the write: 409 replaced, the new one is left alone.
+	fired = false
+	hubTestHook = func(point string) {
+		if point == "patch_meta" && !fired {
+			fired = true
+			do(p, botID, http.MethodDelete, "/v1/hub/widgets/build?user_id="+personID+"&channel_id="+channelID, "")
+			hubPost(p, botID, map[string]any{"title": "Fresh"})
+		}
+	}
+	clockless := hubPatch(p, "build", map[string]any{"size": "m"})
+	hubTestHook = nil
+	if clockless.code != 409 || clockless.str("error") != "replaced" {
+		t.Fatalf("replaced meanwhile: %d %s", clockless.code, clockless.raw)
+	}
+	w = personHub(t, p)["widgets"].([]any)[0].(map[string]any)
+	if w["title"] != "Fresh" || w["size"] != "s" {
+		t.Fatalf("the re-posted widget was overwritten: %v", w)
+	}
+	// Removed meanwhile: 404, and no orphan body.
+	fired = false
+	hubTestHook = func(point string) {
+		if point == "patch_meta" && !fired {
+			fired = true
+			do(p, botID, http.MethodDelete, "/v1/hub/widgets/build?user_id="+personID+"&channel_id="+channelID, "")
+		}
+	}
+	v := hubPatch(p, "build", map[string]any{"title": "late"})
+	hubTestHook = nil
+	if v.code != 404 {
+		t.Fatalf("removed meanwhile: %d %s", v.code, v.raw)
+	}
+	if b, _, _ := p.readHubBody(personID, botID, "build"); b != nil {
+		t.Fatalf("orphan body: %+v", b)
+	}
+}
+
+// S3: deleting a removed widget's body never deletes the body of the same slug posted again meanwhile.
+func TestHubBodyDeleteSparesARepost(t *testing.T) {
+	p, _, _ := hubPlugin(t)
+	hubPost(p, botID, nil)
+	t.Cleanup(func() { hubTestHook = nil })
+	for _, remove := range []func(){
+		func() {
+			do(p, botID, http.MethodDelete, "/v1/hub/widgets/build?user_id="+personID+"&channel_id="+channelID, "")
+		},
+		func() { do(p, personID, http.MethodDelete, "/v1/hub/widgets/"+botID+"/build", "") },
+	} {
+		fired := false
+		hubTestHook = func(point string) {
+			if point == "body_delete" && !fired {
+				fired = true
+				if v := hubPost(p, botID, map[string]any{"html": "<b>new</b>", "after_removal": true}); v.code != 200 {
+					t.Errorf("re-post: %d %s", v.code, v.raw)
+				}
+			}
+		}
+		remove()
+		hubTestHook = nil
+		if !fired {
+			t.Fatal("the hook did not run")
+		}
+		r := do(p, personID, http.MethodGet, "/v1/hub/widgets/"+botID+"/build/html", "")
+		if r.Code != 200 || r.Body.String() != "<b>new</b>" {
+			t.Fatalf("the re-posted body went: %d %s", r.Code, r.Body.String())
+		}
+	}
+	// Without a re-post the body goes.
+	do(p, botID, http.MethodDelete, "/v1/hub/widgets/build?user_id="+personID+"&channel_id="+channelID, "")
+	if b, _, _ := p.readHubBody(personID, botID, "build"); b != nil {
+		t.Fatalf("body kept: %+v", b)
+	}
+}
+
+// S4: a template widget's data is its fields; data alone (or with fields) is refused there, kept for raw html.
+func TestHubTemplateWidgetsTakeFieldsNotData(t *testing.T) {
+	p, _, clock := hubPlugin(t)
+	if v := hubPost(p, botID, map[string]any{"data": map[string]any{"value": 1}}); v.code != 400 || !strings.Contains(v.str("detail"), "fields") {
+		t.Fatalf("post with data: %d %s", v.code, v.raw)
+	}
+	hubPost(p, botID, nil)
+	clock.advance(3 * time.Second)
+	if v := hubPatch(p, "build", map[string]any{"data": map[string]any{"value": 2}}); v.code != 400 {
+		t.Fatalf("patch with data: %d %s", v.code, v.raw)
+	}
+	// Turning it into raw html takes data.
+	if v := hubPatch(p, "build", map[string]any{"template": "", "html": "<b>x</b>", "data": "raw"}); v.code != 200 || v.body["widget"].(map[string]any)["data"] != "raw" {
+		t.Fatalf("to raw html: %d %s", v.code, v.raw)
+	}
+}
+
+// S5: the bot's read needs the allowlist and a channel shared with the person; a bot with nothing there learns nothing.
+func TestHubBotReadNeedsTheChannel(t *testing.T) {
+	p, api, _ := hubPlugin(t)
+	if r := do(p, botID, http.MethodGet, "/v1/hub?user_id="+personID, ""); r.Code != 400 {
+		t.Fatalf("no channel: %d", r.Code)
+	}
+	empty := decode(do(p, botID, http.MethodGet, "/v1/hub?user_id="+personID+"&channel_id="+channelID, ""))
+	if empty.code != 200 || len(empty.body["widgets"].([]any)) != 0 || empty.body["muted"] != false {
+		t.Fatalf("empty: %d %s", empty.code, empty.raw)
+	}
+	do(p, personID, http.MethodPut, "/v1/hub/mute", `{"bot":"`+botID+`","muted":true}`)
+	if v := decode(do(p, botID, http.MethodGet, "/v1/hub?user_id="+personID+"&channel_id="+channelID, "")); v.body["muted"] != false {
+		t.Fatalf("a bot with nothing there learnt it is muted: %s", v.raw)
+	}
+	api.members[botID] = false
+	if r := do(p, botID, http.MethodGet, "/v1/hub?user_id="+personID+"&channel_id="+channelID, ""); r.Code != 403 {
+		t.Fatalf("not a member: %d", r.Code)
+	}
+	api.members[botID] = true
+	api.config.WidgetBots = "@someoneelse"
+	if r := decode(do(p, botID, http.MethodGet, "/v1/hub?user_id="+personID+"&channel_id="+channelID, "")); r.code != 403 || r.str("error") != "bot_not_allowed" {
+		t.Fatalf("not allowed: %d %s", r.code, r.raw)
+	}
+}
+
+// S7: a re-post that changes the data counts against the 2 s limit; the same data does not.
+func TestHubRepostCountsAsADataUpdate(t *testing.T) {
+	p, _, clock := hubPlugin(t)
+	hubPost(p, botID, nil)
+	if v := hubPost(p, botID, map[string]any{"title": "same data"}); v.code != 200 {
+		t.Fatalf("same data: %d %s", v.code, v.raw)
+	}
+	v := hubPost(p, botID, map[string]any{"fields": map[string]any{"value": 43}})
+	if v.code != 429 || v.str("error") != "rate_limited" {
+		t.Fatalf("new data too soon: %d %s", v.code, v.raw)
+	}
+	clock.advance(2 * time.Second)
+	if v := hubPost(p, botID, map[string]any{"fields": map[string]any{"value": 43}}); v.code != 200 {
+		t.Fatalf("after 2 s: %d %s", v.code, v.raw)
+	}
+}
+
+func TestHubExpiryIsAtMostAYear(t *testing.T) {
+	p, _, _ := hubPlugin(t)
+	if v := hubPost(p, botID, map[string]any{"expires_in": 366 * 24 * 3600}); v.code != 400 {
+		t.Fatalf("expires_in: %d %s", v.code, v.raw)
+	}
+	if v := hubPost(p, botID, map[string]any{"expires_at": time.Now().Add(400 * 24 * time.Hour).UnixMilli()}); v.code != 400 {
+		t.Fatalf("expires_at: %d %s", v.code, v.raw)
+	}
+	if v := hubPost(p, botID, map[string]any{"expires_in": 364 * 24 * 3600}); v.code != 200 {
+		t.Fatalf("within a year: %d %s", v.code, v.raw)
+	}
+}
+
+// A bot the server no longer lets place widgets (or a deleted one) loses its widgets on the person's next read.
+func TestHubPersonReadPurgesDisallowedBots(t *testing.T) {
+	p, api, _ := hubPlugin(t)
+	hubPost(p, botID, nil)
+	api.config.WidgetBots = "@someoneelse"
+	if n := len(personHub(t, p)["widgets"].([]any)); n != 0 {
+		t.Fatalf("listed: %d", n)
+	}
+	x, _, _ := p.readHub(personID)
+	if x.get(botID, "build") != nil {
+		t.Fatalf("index kept it")
+	}
+	if b, _, _ := p.readHubBody(personID, botID, "build"); b != nil {
+		t.Fatalf("body kept")
 	}
 }

@@ -259,9 +259,10 @@ a 429 of at most 2.5 s. **Template html contract:** each template's html is the 
 baked in), so a fields update never sends html; it reads `TelegramWidget.publicData` = the compact JSON text of the
 widget's `data` (string, or an already-parsed object), redraws on `publicDataChanged` (and `themeChanged`), takes
 colours from `--tg-theme-text-color` / `--tg-theme-hint-color` and `TelegramWidget.colorScheme` (`html.dark` /
-`html.light`, `prefers-color-scheme` as fallback), keeps `html`/`body` transparent with `body{margin:0}`, fills the
-tile's height (`html,body{height:100%}`), switches to the wide layout at `min-width: 300px`, and calls
-`TelegramWidget.ready()`. Raw-html widgets get the same `publicData`. `relay_widget_snapshot(hub=<slug>|"all")` sends
+`html.light`, `prefers-color-scheme` as fallback), keeps `html`/`body` transparent with `body{margin:0}`, lays out in
+a fixed 96 px box (`.w{position:relative;height:96px;overflow:hidden}`, every line absolutely placed; never
+`height:100%`, which in twidget resolves to the content's height and with `box-sizing:border-box` clipped the
+captions), switches to the wide layout below/above a 300 px viewport, and calls `TelegramWidget.ready()`. Raw-html widgets get the same `publicData`. `relay_widget_snapshot(hub=<slug>|"all")` sends
 `hub_snapshot` (server feature `hub_snapshot`, else the Mac) and falls back to `mac-render/render.mjs` kind `hub` at
 171×96 / 362×96. Skill 0.6.0: `skills/relay/references/hub.md` and one line in `SKILL.md`. Smoke bot:
 `tools/relay-hub-bot.py` (post / update / remove / list / html through the Hermes tools themselves; `--user` takes a
@@ -277,3 +278,16 @@ per person across a remove and a re-post of the same slug (by the bot, by the pe
 device's html cache keyed by id and `html_rev` never serves a removed widget's html. Revs are not consecutive per
 widget: compare them for equality or order only. Go: `TestHubRevsNeverRepeatAcrossRecreation`,
 `TestHubSeqStartsAboveTheHubRev`.
+
+**Review fixes (2026-12-06).** Server: a PATCH computes the new meta from the stored one inside the index's
+compare-and-set (a concurrent change of another field is kept; a widget removed meanwhile answers 404 and leaves no
+body; one removed and posted again meanwhile answers 409 `replaced`, told apart by `born`, its creation number from
+`hubseq`); a removed widget's body is deleted by compare-and-set only while the index still lacks the slug (a re-post
+keeps its body); a template widget refuses `data` (its values are `fields`, which iOS reads as `publicData` and Android
+draws); a POST that replaces a widget with new data counts against the 2 s limit; `expires_in` / `expires_at` at most
+a year; the person's read drops the widgets of deleted bots and of bots no longer in `WidgetBots`. The bot's read is
+`GET /v1/hub?user_id=&channel_id=` (the bot must be allowed and share the channel with the person; `rev` and `used`
+are gone, and a bot with nothing of its own there sees `muted: false`). Hermes: `relay_hub_update(title=…)` on a
+template widget also sets `fields.title` (what the tile draws), `data` on a template widget becomes `fields`,
+`relevance: null` clears it, `html` + `fields` and `template` + `data` are refused, size `l` is refused, and
+`relay_hub_post` says a re-post resets link, expiry, staleness, size and relevance.

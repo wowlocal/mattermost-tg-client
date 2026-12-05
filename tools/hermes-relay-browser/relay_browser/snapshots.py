@@ -25,6 +25,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import urllib.parse
 from pathlib import Path
 
 from . import PLUGIN_ROOT, _command_result, _credentials, _interrupt_check, _request, _schema, _target
@@ -397,7 +398,7 @@ def relay_widget_snapshot(args: dict, **kw):
     if hub_arg not in (None, "", False):
         if post_id or app_arg:
             return json.dumps({"ok": False, "error": "bad_args", "detail": "give one of app, post_id or hub"})
-        return _hub_snapshot("all" if hub_arg is True else str(hub_arg), theme, user, kw.get("task_id"))
+        return _hub_snapshot("all" if hub_arg is True else str(hub_arg), theme, user, ctx[3], kw.get("task_id"))
     if bool(post_id) == bool(app_arg):
         return json.dumps({"ok": False, "error": "bad_args", "detail": "give app (and optionally widget, size) for an app's widgets, post_id for a chat widget, or hub (a slug or \"all\") for your Hub widgets"})
     if post_id:
@@ -472,7 +473,7 @@ def _chat_widget_snapshot(post_id: str, theme: str, args: dict, user: str, task_
     return _format(result, "chat")
 
 
-def _hub_snapshot(hub_arg: str, theme: str, user: str, task_id):
+def _hub_snapshot(hub_arg: str, theme: str, user: str, channel: str, task_id):
     """Your Hub widgets (one slug, or all) at the Hub's tile sizes: on the phone (hub_snapshot), else on this Mac."""
     from . import hub as hub_mod
     slug = hub_arg.strip().lower()
@@ -481,7 +482,7 @@ def _hub_snapshot(hub_arg: str, theme: str, user: str, task_id):
         return json.dumps({"ok": False, "error": "bad_args", "detail": "hub is one of your Hub widgets' slugs, or \"all\""})
     started = time.monotonic()
     base, token = _credentials()
-    status, body = _request("GET", f"{base}{PLUGIN_ROOT}/v1/hub?user_id={user}", token, None, 30)
+    status, body = _request("GET", f"{base}{PLUGIN_ROOT}/v1/hub?" + urllib.parse.urlencode({"user_id": user, "channel_id": channel}), token, None, 30)
     if status != 200:
         return json.dumps(hub_mod._error(status, body, None if every else slug))
     widgets = [w for w in body.get("widgets") or [] if every or w.get("slug") == slug]
