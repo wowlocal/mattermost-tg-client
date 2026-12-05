@@ -1,0 +1,283 @@
+import Foundation
+import UIKit
+import Display
+import SwiftSignalKit
+import TelegramCore
+import AccountContext
+import ContextUI
+import TabBarUI
+import TabBarLayout
+import ChatListUI
+import MattermostSync
+import MattermostUI
+import RelayApps
+import RelayAppsCore
+import ChatTextInputPanelNode
+
+// MATTERMOST: debug only. The navigation's debug remote (`tools/relay-remote.py <udid> nav do=<op>`,
+// docs/relay-nav-activity-hub.md §6), each op through the code a tap runs:
+// - `state`: the tab bar (titles, badges, selection, frames in the window; the Apps item drawn as the round button on a
+//   horizontal bar), the Activity tab (segment, per-segment badges and frames, team), the Mentions counter and list,
+//   the launcher (recents, what it would list, the last menu), the composer's Apps slot, a card over a chat, the Hub;
+// - `tab name=chats|activity|apps|settings`: selects that tab (over a popped stack);
+// - `segment id=threads|mentions`: the Activity tab on that segment;
+// - `team id=<team id>` (or `team menu=1`): the Threads segment's team (or its menu);
+// - `apps-button`: the Apps button's tap (selects the Apps tab);
+// - `launcher [bot=<bot user id>]`: the launcher menu as the button's long press (`bot`: the bot DM pill's menu);
+//   `launcher-dismiss` closes it;
+// - `composer-apps`: the tap on the composer's Apps icon / pill in the chat on top;
+// - `open-app app=<id> [widget=<id>]`: opens the app from the chat on top as the menu's row does (card or full screen);
+// - `card op=collapse|fullscreen|state`: the card over the chat;
+// - `hub-open`, `hub-state`: through `RelayHubBridge`; the Hub's own ops (`hub-close`, `hub-move`, `hub-size`,
+//   `hub-remove`, `hub-mute`, `hub-unmute`) go to `RelayDebugNav.hubHandler` once the Hub sets it.
+#if DEBUG
+public enum RelayDebugNav {
+    /// The Hub's debug ops (set by RelayHub*): returns false for an op it does not know.
+    public static var hubHandler: ((_ what: String, _ command: [String: Any], _ completion: @escaping (Bool, String?, [String: Any]) -> Void) -> Bool)?
+}
+
+extension TelegramRootController {
+    func relayDebugInstallNavCommands() {
+        let previous = MattermostDebugChatCommands.handler
+        MattermostDebugChatCommands.handler = { [weak self] action, command, completion in
+            guard action == "nav", let self else {
+                return previous?(action, command, completion) ?? false
+            }
+            self.relayDebugRunNavCommand(command["do"] as? String ?? "state", command: command, completion: completion)
+            return true
+        }
+    }
+
+    private var relayDebugTabs: TabBarControllerImpl? {
+        return self.rootTabController as? TabBarControllerImpl
+    }
+
+    private var relayDebugActivity: RelayActivityController? {
+        return self.rootTabController?.controllers.first(where: { $0 is RelayActivityController }) as? RelayActivityController
+    }
+
+    private var relayDebugTopChat: ChatControllerImpl? {
+        return self.viewControllers.last as? ChatControllerImpl
+    }
+
+    private func relayDebugTabName(_ controller: ViewController) -> String {
+        switch controller {
+        case is ChatListController:
+            return "chats"
+        case is RelayActivityController:
+            return "activity"
+        case is RelayAppsTabController:
+            return "apps"
+        default:
+            return controller.tabBarItem.title?.lowercased() ?? "\(type(of: controller))"
+        }
+    }
+
+    private func relayDebugSelectTab(_ name: String) -> Bool {
+        guard let tabs = self.rootTabController else {
+            return false
+        }
+        let index = tabs.controllers.firstIndex(where: { self.relayDebugTabName($0) == name }) ?? (name == "settings" ? tabs.controllers.indices.last : nil)
+        guard let index else {
+            return false
+        }
+        self.popToRoot(animated: false)
+        tabs.selectedIndex = index
+        return true
+    }
+
+    private func relayDebugFrame(_ rect: CGRect) -> [Double] {
+        return [rect.minX, rect.minY, rect.width, rect.height].map { Double($0) }
+    }
+
+    private func relayDebugNavState(context: AccountContext) -> [String: Any] {
+        let accountId = context.account.id
+        var state: [String: Any] = [:]
+        if let tabs = self.rootTabController, let tabsImpl = self.relayDebugTabs {
+            var items: [[String: Any]] = []
+            let accessoryIndex = tabs.controllers.firstIndex(where: { $0.tabBarItem.tabBarIsAccessory })
+            let isVertical = tabsImpl.currentlyAppliedLayout.map { tabsImpl.verticalTabBarFrame(for: $0) != nil } ?? false
+            for (index, controller) in tabs.controllers.enumerated() {
+                var item: [String: Any] = [
+                    "name": self.relayDebugTabName(controller),
+                    "title": controller.tabBarItem.title ?? "",
+                    "badge": controller.tabBarItem.badgeValue ?? "",
+                    "selected": index == tabs.selectedIndex,
+                    "roundButton": index == accessoryIndex && !isVertical
+                ]
+                if let frame = tabs.frameForControllerTab(controller: controller) {
+                    item["frame"] = self.relayDebugFrame(tabsImpl.view.convert(frame, to: nil))
+                }
+                items.append(item)
+            }
+            state["tabs"] = items
+            state["tabBar"] = isVertical ? "vertical" : "horizontal"
+            if tabs.selectedIndex < tabs.controllers.count {
+                state["selectedTab"] = self.relayDebugTabName(tabs.controllers[tabs.selectedIndex])
+            }
+        }
+        if let activity = self.relayDebugActivity {
+            var activityState: [String: Any] = [
+                "segment": activity.selectedSegmentId,
+                "segments": activity.debugSegments(),
+                "badge": activity.totalBadge?.text ?? ""
+            ]
+            if let team = activity.selectedTeamName {
+                activityState["team"] = team
+            }
+            if let mentions = activity.segments.first(where: { $0.id == "mentions" })?.controller as? MattermostPostListController {
+                activityState["mentionsRows"] = mentions.debugMessages.count
+                activityState["mentionsUnreadRows"] = mentions.debugUnreadCount
+                activityState["mentionsLoading"] = mentions.debugIsLoading
+            }
+            state["activity"] = activityState
+        }
+        state["mentionsTotal"] = MattermostSync.currentMentionsTotal(accountId: accountId)
+        state["teams"] = MattermostSync.teams(accountId: accountId).map { ["id": $0.id, "name": $0.name] }
+        let manager = RelayAppsManager.manager(accountId: accountId)
+        let recents = RelayAppsRecents.recents(for: manager)
+        let model = recents.launcher()
+        state["launcher"] = [
+            "apps": model.apps,
+            "peeks": model.widgetPeeks.map { "\($0.app)/\($0.widget)" },
+            "recents": recents.debugState(),
+            "lastItems": RelayAppsLauncher.lastItems,
+            "menuUp": RelayAppsLauncher.lastMenu != nil
+        ] as [String: Any]
+        state["apps"] = manager.apps.map { ["id": $0.id, "name": $0.name, "bot": $0.botUserId, "openMode": manager.openMode($0.id, icon: true).rawValue] }
+        var composer: [String: Any] = ["mode": "\(RelayComposerApps.visibleMode)"]
+        if let button = RelayComposerApps.visibleButton, let window = button.window {
+            composer["frame"] = self.relayDebugFrame(button.convert(button.bounds, to: window))
+            composer["visible"] = button.alpha > 0.01 && !button.isHidden
+        }
+        if let chat = self.relayDebugTopChat {
+            composer["chat"] = chat.presentationInterfaceState.renderedPeer?.peer.map { EnginePeer($0).compactDisplayTitle } ?? ""
+            composer["bot"] = RelayAppsLauncher.botUserId(context: context, peer: chat.presentationInterfaceState.renderedPeer?.peer.map { EnginePeer($0) }) ?? ""
+        }
+        state["composer"] = composer
+        state["card"] = RelayAppCardPresenter.current?.debugState() ?? ["up": false]
+        state["hub"] = ["available": RelayHubBridge.isAvailable(), "unseen": RelayHubBridge.hasUnseenChanges(), "hintBots": RelayHubBridge.hintBotIds()] as [String: Any]
+        if let top = self.viewControllers.last {
+            state["top"] = "\(type(of: top))"
+        }
+        return state
+    }
+
+    private func relayDebugRunNavCommand(_ what: String, command: [String: Any], completion: @escaping (Bool, String?, [String: Any]) -> Void) {
+        guard let context = self.chatListController?.context else {
+            completion(false, "no account", [:])
+            return
+        }
+        let after: (Double, @escaping () -> Void) -> Void = { delay, f in
+            Queue.mainQueue().after(delay, f)
+        }
+        let finish: (String?, Double) -> Void = { [weak self] error, delay in
+            after(delay) {
+                guard let self else { return }
+                completion(error == nil, error, self.relayDebugNavState(context: context))
+            }
+        }
+        switch what {
+        case "state":
+            finish(nil, 0.0)
+        case "tab":
+            let name = (command["name"] as? String ?? "").lowercased()
+            finish(self.relayDebugSelectTab(name) ? nil : "no tab \(name)", 0.6)
+        case "segment":
+            let id = command["id"] as? String ?? ""
+            guard self.relayDebugSelectTab("activity"), let activity = self.relayDebugActivity else {
+                finish("no Activity tab", 0.0)
+                return
+            }
+            finish(activity.selectSegment(id: id, animated: true) ? nil : "no segment \(id)", 0.8)
+        case "team":
+            guard let activity = self.relayDebugActivity else {
+                finish("no Activity tab", 0.0)
+                return
+            }
+            if command["menu"] as? String == "1" {
+                activity.presentTeamMenu()
+                finish(nil, 0.6)
+            } else {
+                let id = command["id"] as? String ?? ""
+                finish(activity.selectTeam(id: id) ? nil : "no team \(id)", 0.8)
+            }
+        case "apps-button":
+            finish(self.relayDebugSelectTab("apps") ? nil : "no Apps tab", 0.6)
+        case "launcher":
+            guard let tabs = self.rootTabController, let tabsImpl = self.relayDebugTabs, let apps = tabs.controllers.first(where: { $0 is RelayAppsTabController }), let frame = tabs.frameForControllerTab(controller: apps) else {
+                finish("no Apps button", 0.0)
+                return
+            }
+            // A stand-in for the button's view at its frame (the menu points at it); gone with the menu.
+            let anchor = UIView(frame: frame)
+            anchor.isUserInteractionEnabled = false
+            tabsImpl.view.addSubview(anchor)
+            after(30.0) {
+                anchor.removeFromSuperview()
+            }
+            let bot = command["bot"] as? String
+            let shown = RelayAppsLauncher.present(root: self, context: context, bot: bot, origin: RelayAppsLauncher.Origin(chatController: bot != nil ? self.relayDebugTopChat : tabs.currentController, sourceView: anchor, actionsPosition: .top), gesture: nil)
+            finish(shown ? nil : "nothing to show", 1.0)
+        case "launcher-dismiss":
+            RelayAppsLauncher.lastMenu?.dismiss(completion: nil)
+            finish(nil, 0.6)
+        case "composer-apps":
+            guard let chat = self.relayDebugTopChat else {
+                finish("no chat on top", 0.0)
+                return
+            }
+            guard RelayComposerApps.visibleMode != .none, let button = RelayComposerApps.visibleButton, button.window != nil else {
+                finish("no Apps entry in this chat's composer", 0.0)
+                return
+            }
+            RelayComposerApps.tapped(context, chat.presentationInterfaceState.renderedPeer?.peer.map { EnginePeer($0) }, button, chat)
+            finish(nil, 1.2)
+        case "open-app":
+            let appId = (command["app"] as? String ?? "").lowercased()
+            let chat = self.relayDebugTopChat
+            let source = chat != nil ? RelayComposerApps.visibleButton : nil
+            if let widget = command["widget"] as? String {
+                RelayAppsOpening.openWidget(context: context, appId: appId, widget: widget, over: chat, sourceView: source, navigationController: self)
+            } else {
+                RelayAppsOpening.open(context: context, appId: appId, over: chat, sourceView: source, navigationController: self)
+            }
+            finish(nil, 1.5)
+        case "card":
+            let op = command["op"] as? String ?? "state"
+            guard let presenter = RelayAppCardPresenter.current else {
+                finish(op == "state" ? nil : "no card", 0.0)
+                return
+            }
+            switch op {
+            case "collapse":
+                presenter.collapse()
+                finish(nil, 0.8)
+            case "fullscreen":
+                finish(presenter.goFullScreen() ? nil : "card cannot go full screen now", 1.2)
+            default:
+                finish(nil, 0.0)
+            }
+        case "hub-open":
+            guard RelayHubBridge.isAvailable() else {
+                finish("the Hub has nothing to show (or the server has no hub feature)", 0.0)
+                return
+            }
+            RelayHubBridge.open(nil)
+            finish(nil, 1.0)
+        case "hub-state":
+            finish(nil, 0.0)
+        default:
+            if what.hasPrefix("hub-"), let handler = RelayDebugNav.hubHandler, handler(what, command, { [weak self] ok, error, extra in
+                guard let self else { return }
+                var state = self.relayDebugNavState(context: context)
+                state["hubOp"] = extra
+                completion(ok, error, state)
+            }) {
+                return
+            }
+            finish("unknown nav op \(what)", 0.0)
+        }
+    }
+}
+#endif
