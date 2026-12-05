@@ -148,7 +148,16 @@ class TemplateTests(unittest.TestCase):
             self.assertIn("colorScheme", html)
             self.assertIn("prefers-color-scheme:dark", html)
             # The two tile widths.
-            self.assertIn("@media(min-width:300px)", html)
+            # The two tile widths: small below 300 px (171 on a phone, 290 on an iPad), wide above.
+            self.assertIn("innerWidth||171)<300", html)
+            # Telegram's native runtime (litehtml), as measured with hub_snapshot on the device: a fixed 96 px box
+            # with every line absolutely placed; height: 100% + border-box clipped the captions, floats draw over an
+            # ellipsis, script-set table widths are not applied, scrollWidth is not the text's width.
+            self.assertIn(".w{position:relative;height:96px;overflow:hidden", html)
+            for banned in ("height:100%", "box-sizing", "float:", "<table", "display:flex", "scrollWidth", " gap:"):
+                self.assertNotIn(banned, html, (template, banned))
+            # Every visible line ends in an ellipsis instead of wrapping.
+            self.assertIn("white-space:nowrap;overflow:hidden;text-overflow:ellipsis", html)
             # Values only as text (never innerHTML).
             self.assertNotIn("innerHTML", html)
         # The same html for every widget of a template: an update needs no new html.

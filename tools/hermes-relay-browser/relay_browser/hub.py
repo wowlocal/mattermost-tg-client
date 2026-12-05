@@ -72,107 +72,124 @@ HUB_GUIDANCE = (
 
 
 # MARK: the templates' HTML (Telegram widget profile 1; values from publicData, which mirrors fields)
+#
+# Laid out for Telegram's native runtime (twidget, litehtml), checked on the device with hub_snapshot (2026-12-06):
+# - every text is one absolutely placed line in a 96 px box (height: 100% resolves to the content's height there, and
+#   box-sizing: border-box then cut the last ~18 px off: captions were clipped);
+# - two texts on one line are two boxes whose widths the script sets from the texts' lengths (a float under
+#   text-overflow draws over the text; a table's column widths set from script are not applied, and its rows sit
+#   lower than placed);
+# - nothing is measured in script (scrollWidth there is the box's width, not the text's).
+# The same file renders the same in WebKit (the Mac fallback).
 
 _CSS = (
     ":root{--t:var(--tg-theme-text-color,#000);--h:var(--tg-theme-hint-color,#8a8a8e);--ok:#248a3d;--warn:#d68100;"
-    "--bad:#d70015;--info:#007aff;--neutral:var(--h);--tr:rgba(128,128,128,.25)}"
+    "--bad:#d70015;--info:#007aff;--tr:rgba(128,128,128,.25)}"
     "@media(prefers-color-scheme:dark){html:not(.light){--t:var(--tg-theme-text-color,#fff);--h:var(--tg-theme-hint-color,#98989f);"
     "--ok:#30d158;--warn:#ff9f0a;--bad:#ff453a;--info:#0a84ff}}"
     "html.dark{--t:var(--tg-theme-text-color,#fff);--h:var(--tg-theme-hint-color,#98989f);--ok:#30d158;--warn:#ff9f0a;"
     "--bad:#ff453a;--info:#0a84ff}"
-    "html,body{height:100%}"
-    "body{margin:0;padding:9px 12px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;"
-    "overflow:hidden;font:13px/1.25 system-ui,sans-serif;color:var(--t);-webkit-user-select:none;user-select:none;"
+    "body{margin:0;-webkit-user-select:none;user-select:none}"
+    ".w{position:relative;height:96px;overflow:hidden;font:13px/16px system-ui,sans-serif;color:var(--t);"
     "font-variant-numeric:tabular-nums}"
-    ".r{display:flex;align-items:center;gap:5px;min-width:0}"
-    ".x{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}"
-    ".h{color:var(--h);font-size:12px;font-weight:600}"
-    ".c{color:var(--h);font-size:12px;min-height:15px}"
-    ".a{margin-left:auto;flex:none;color:var(--h);font-size:12px;font-weight:600}"
-    "i{flex:none;width:7px;height:7px;border-radius:4px;background:var(--neutral)}"
-    "b{font:700 26px/1.1 ui-rounded,system-ui,sans-serif;letter-spacing:-.3px}"
-    "[hidden]{display:none!important}"
+    ".r,.q{position:absolute;left:12px;right:12px;height:16px;line-height:16px;white-space:nowrap;overflow:hidden;"
+    "text-overflow:ellipsis}"
+    ".q{left:auto;width:0;text-align:right;font-size:12px;font-weight:600;color:var(--h)}"
+    ".h{font-size:13px;font-weight:600;color:var(--h)}"
+    ".c{font-size:12px;color:var(--h)}"
+    "i{position:absolute;left:12px;display:none;width:7px;height:7px;border-radius:4px}"
 )
 
 _JS_COMMON = (
-    "const TW=window.TelegramWidget,$=i=>document.getElementById(i);"
+    "const TW=window.TelegramWidget,$=i=>document.getElementById(i),W=()=>Math.max(100,(innerWidth||171)-24),"
+    "S=()=>(innerWidth||171)<300,str=v=>v==null?'':String(v),"
+    "tn=t=>t=='ok'||t=='warn'||t=='bad'||t=='info'?t:'';"
     "function st(){try{const d=TW&&TW.publicData;return(typeof d=='string'?JSON.parse(d):d)||{}}catch(e){return{}}}"
-    "function T(id,v){const e=$(id);e.textContent=v==null?'':String(v);e.hidden=v==null||v===''}"
-    "function tone(e,t){e.style.background=t&&t!='neutral'?'var(--'+t+')':'';e.hidden=!t||t=='neutral'}"
-    "function fit(e,max,min){e.style.fontSize=max+'px';for(let s=max;s>min&&e.scrollWidth>e.clientWidth;s-=2)e.style.fontSize=(s-2)+'px'}"
+    "function T(id,v){$(id).textContent=str(v)}"
+    # A status dot before the line l (which then starts after it).
+    "function dot(d,t,l){t=tn(t);$(d).style.display=t?'block':'none';if(t)$(d).style.background='var(--'+t+')';"
+    "$(l).style.left=(t?24:12)+'px'}"
+    # A short text r at the right of the line l: its width from its length (at most max of the line), l ends before it.
+    "function pair(l,r,v,fs,max){const s=str(v),w=s?Math.min(Math.ceil(s.length*fs*.62)+4,Math.floor(W()*max)):0;"
+    "T(r,s);$(r).style.width=w+'px';$(l).style.right=(12+(w?w+6:0))+'px'}"
     "function R(){const c=document.documentElement.classList,m=TW&&TW.colorScheme;c.toggle('dark',m=='dark');"
     "c.toggle('light',m=='light');draw(st())}"
 )
 
 _JS_BOOT = "if(TW){TW.onEvent('publicDataChanged',R);TW.onEvent('themeChanged',R)}R();TW&&TW.ready&&TW.ready()"
 
+# stat: title (+ delta) | the value (+ the unit beside it when wide) and the spark | the caption (the unit first when
+# small).
 _STAT = (
     "<style>" + _CSS +
-    ".m{display:flex;align-items:flex-end;gap:8px;min-width:0}.v{flex:1;align-items:baseline}"
-    "#u{color:var(--h);font-size:14px;font-weight:600;flex:none}"
-    "#d{margin-left:auto;flex:none;font-size:12px;font-weight:600}"
-    "svg{flex:none;width:34%;height:26px;overflow:visible}"
-    "@media(min-width:300px){b{font-size:30px}svg{width:42%;height:38px}}"
+    "#k{top:13px}#t,#d{top:9px}"
+    "#v{top:29px;height:34px;line-height:34px;font-weight:700;font-family:ui-rounded,system-ui,sans-serif}"
+    "#u{font-size:14px;font-weight:600;color:var(--h)}#c{top:70px}"
+    "svg{position:absolute;right:12px;top:33px;width:34%;height:26px;overflow:visible}"
+    "@media(min-width:300px){svg{width:40%}}"
     "polyline{fill:none;stroke:var(--sc,var(--info));stroke-width:2;stroke-linejoin:round;stroke-linecap:round;"
     "vector-effect:non-scaling-stroke}"
     "</style>"
-    "<div class='r h'><i id=k></i><span id=t class=x></span><span id=d></span></div>"
-    "<div class=m><div class='r v'><b id=v class=x></b><span id=u></span></div>"
-    "<svg id=s viewBox='0 0 100 30' preserveAspectRatio=none><polyline id=p /></svg></div>"
-    "<div id=c class='c x'></div>"
+    "<div class=w><i id=k></i><div id=t class='r h'></div><div id=d class=q></div>"
+    "<div id=v class=r><span id=vv></span><span id=u></span></div>"
+    "<svg id=s viewBox='0 0 100 30' preserveAspectRatio=none><polyline id=p /></svg>"
+    "<div id=c class='r c'></div></div>"
     "<script>" + _JS_COMMON +
-    "function draw(f){T('t',f.title);tone($('k'),f.tone);T('v',f.value);T('u',f.unit);T('c',f.caption);$('c').hidden=false;"
-    "const d=$('d'),tr={up:'\\u25B2 ',down:'\\u25BC ',flat:'\\u25B6 '}[f.trend]||'';"
-    "T('d',f.delta==null&&!tr?null:tr+(f.delta==null?'':f.delta));"
-    "d.style.color=f.tone&&f.tone!='neutral'?'var(--'+f.tone+')':'var(--h)';"
-    "const n=(Array.isArray(f.spark)?f.spark:[]).map(Number).filter(x=>isFinite(x)).slice(-12),s=$('s');"
-    "s.hidden=n.length<2;if(n.length>1){const lo=Math.min(...n),hi=Math.max(...n),k=hi-lo||1;"
-    "$('p').setAttribute('points',n.map((x,i)=>(i*100/(n.length-1)).toFixed(1)+','+(28-(x-lo)*26/k).toFixed(1)).join(' '))}"
-    "s.style.setProperty('--sc',f.tone&&f.tone!='neutral'?'var(--'+f.tone+')':'var(--info)');"
-    "fit($('v'),innerWidth>300?30:26,16)}" + _JS_BOOT + "</script>"
+    "function draw(f){T('t',f.title);dot('k',f.tone,'t');const t=tn(f.tone),"
+    "tr={up:'\\u25B2 ',down:'\\u25BC ',flat:'\\u25B6 '}[f.trend]||'',dl=f.delta==null&&!tr?'':tr+str(f.delta);"
+    "pair('t','d',dl,12,.45);$('d').style.color=t?'var(--'+t+')':'var(--h)';"
+    "const n=(Array.isArray(f.spark)?f.spark:[]).map(Number).filter(x=>isFinite(x)).slice(-12),sp=n.length>1,"
+    "small=S(),v=str(f.value),u=str(f.unit),s=$('s');s.style.display=sp?'block':'none';"
+    "if(sp){const lo=Math.min(...n),hi=Math.max(...n),k=hi-lo||1;"
+    "$('p').setAttribute('points',n.map((x,i)=>(i*100/(n.length-1)).toFixed(1)+','+(28-(x-lo)*26/k).toFixed(1)).join(' '));"
+    "s.style.setProperty('--sc',t?'var(--'+t+')':'var(--info)')}"
+    "const wide=!small&&u,room=W()*(sp?(small?.62:.56):1)-(wide?u.length*8+6:0),"
+    "fs=Math.max(15,Math.min(28,Math.floor(room/Math.max(1,v.length*.62)))),e=$('v');"
+    "e.style.fontSize=fs+'px';e.style.right=(sp?Math.round(W()*(small?.38:.44))+12:12)+'px';"
+    "T('vv',v);T('u',wide?' '+u:'');"
+    "T('c',[small?u:'',str(f.caption)].filter(x=>x).join(' \\u00B7 '))}" + _JS_BOOT + "</script>"
 )
 
+# progress: title (+ eta when wide) | the step or the percent, and the eta (small) or the counter | the bar | caption.
 _PROGRESS = (
     "<style>" + _CSS +
-    "#v{font-size:18px;font-weight:700;flex:1}"
-    ".g{display:flex;gap:3px;height:6px}.g span{flex:1;border-radius:3px;background:var(--tr)}"
-    ".g span.f{background:var(--pc,var(--info))}"
-    "@media(min-width:300px){#v{font-size:20px}}"
+    "#k{top:13px}#t,#e{top:9px}#v{top:29px;height:24px;line-height:24px;font-size:20px;font-weight:700}"
+    "#n{top:33px}#c{top:70px}"
+    "#g{position:absolute;left:12px;right:12px;top:59px;height:5px}"
+    "#g span{position:absolute;top:0;height:5px;border-radius:3px;background:var(--tr)}"
+    "#g span.f{background:var(--pc,var(--info))}"
     "</style>"
-    "<div class='r h'><i id=k></i><span id=t class=x></span><span id=e class=a></span></div>"
-    "<div class=r><span id=v class=x></span><span id=n class=a></span></div>"
-    "<div id=g class=g></div>"
-    "<div id=c class='c x'></div>"
+    "<div class=w><i id=k></i><div id=t class='r h'></div><div id=e class=q></div>"
+    "<div id=v class=r></div><div id=n class=q></div>"
+    "<div id=g></div><div id=c class='r c'></div></div>"
     "<script>" + _JS_COMMON +
-    "function draw(f){T('t',f.title);tone($('k'),f.tone);T('e',f.eta);T('c',f.caption);$('c').hidden=false;"
-    "const g=$('g'),steps=Array.isArray(f.steps)?f.steps.slice(0,6):[],p=Number(f.percent),hasP=f.percent!=null&&isFinite(p);"
-    "g.textContent='';g.style.setProperty('--pc',f.tone&&f.tone!='neutral'?'var(--'+f.tone+')':'var(--info)');"
-    "if(steps.length){const c=Math.max(0,Math.min(steps.length-1,Number(f.current)||0));"
-    "T('v',steps[c]);T('n',hasP?Math.round(p)+'%':(c+1)+'/'+steps.length);"
-    "steps.forEach((_,i)=>{const s=document.createElement('span');if(i<=c)s.className='f';g.appendChild(s)})}"
-    "else{T('v',hasP?Math.round(p)+'%':null);T('n',null);const s=document.createElement('span'),b=document.createElement('span');"
-    "s.style.position='relative';s.style.overflow='hidden';b.className='f';b.style.cssText='position:absolute;left:0;top:0;bottom:0;"
-    "border-radius:3px;width:'+Math.max(0,Math.min(100,hasP?p:0))+'%';s.appendChild(b);g.appendChild(s)}"
-    "g.hidden=!steps.length&&!hasP}" + _JS_BOOT + "</script>"
+    "function bar(g,l,w,f){const s=document.createElement('span');s.style.left=l+'px';s.style.width=Math.max(0,w)+'px';"
+    "if(f)s.className='f';g.appendChild(s)}"
+    "function draw(f){T('t',f.title);dot('k',f.tone,'t');T('c',f.caption);const t=tn(f.tone),small=S(),g=$('g'),"
+    "steps=Array.isArray(f.steps)?f.steps.slice(0,6):[],p=Number(f.percent),hasP=f.percent!=null&&isFinite(p);"
+    "let v='',cnt='';if(steps.length){const c=Math.max(0,Math.min(steps.length-1,Number(f.current)||0));"
+    "v=steps[c];cnt=hasP?Math.round(p)+'%':(c+1)+'/'+steps.length}else if(hasP)v=Math.round(p)+'%';"
+    "T('v',v);pair('t','e',small?'':f.eta,12,.45);pair('v','n',small?(str(f.eta)||cnt):cnt,12,.55);"
+    "g.textContent='';g.style.setProperty('--pc',t?'var(--'+t+')':'var(--info)');g.style.display=steps.length||hasP?'block':'none';"
+    "const w=W();if(steps.length){const n=steps.length,sw=(w-3*(n-1))/n,c=Math.max(0,Math.min(n-1,Number(f.current)||0));"
+    "steps.forEach((_,i)=>bar(g,Math.round(i*(sw+3)),Math.round(sw),i<=c))}"
+    "else if(hasP){bar(g,0,w,false);bar(g,0,Math.round(w*Math.max(0,Math.min(100,p))/100),true)}}" + _JS_BOOT + "</script>"
 )
 
+# list: title | up to four rows of a status dot, a label and a value.
+_ROW_TOPS = (27, 43, 59, 75)
 _LIST = (
     "<style>" + _CSS +
-    "body{padding:8px 12px;justify-content:flex-start;gap:2px}"
-    ".l{display:flex;flex-direction:column;gap:1px}"
-    ".l div{display:flex;align-items:center;gap:6px;font-size:12.5px;line-height:15px;min-width:0}"
-    ".l i{width:6px;height:6px;border-radius:3px}"
-    ".l .w{margin-left:auto;flex:none;color:var(--h);font-weight:600;max-width:55%}"
-    "@media(min-width:300px){.l div{font-size:13px}}"
+    "#k{top:12px}#t{top:8px}.l{font-size:12.5px}.l~i{width:6px;height:6px;border-radius:3px}"
+    + "".join(f"#a{n},#b{n}{{top:{top}px}}#i{n}{{top:{top + 5}px}}" for n, top in enumerate(_ROW_TOPS)) +
     "</style>"
-    "<div class='r h'><i id=k></i><span id=t class=x></span></div>"
-    "<div id=l class=l></div>"
+    "<div class=w><i id=k></i><div id=t class='r h'></div>"
+    + "".join(f"<div id=a{n} class='r l'></div><i id=i{n}></i><div id=b{n} class=q></div>" for n in range(len(_ROW_TOPS))) +
+    "</div>"
     "<script>" + _JS_COMMON +
-    "function draw(f){T('t',f.title);tone($('k'),f.tone);const l=$('l');l.textContent='';"
-    "(Array.isArray(f.rows)?f.rows:[]).slice(0,4).forEach(r=>{r=r||{};const d=document.createElement('div'),"
-    "i=document.createElement('i'),a=document.createElement('span'),w=document.createElement('span');"
-    "i.style.background=r.state?'var(--'+r.state+')':'transparent';a.className='x';a.textContent=r.label==null?'':r.label;"
-    "w.className='w x';w.textContent=r.value==null?'':r.value;d.append(i,a,w);l.appendChild(d)})}" + _JS_BOOT + "</script>"
+    "function draw(f){T('t',f.title);dot('k',f.tone,'t');const rows=(Array.isArray(f.rows)?f.rows:[]).slice(0,4);"
+    "for(let n=0;n<4;n++){const r=rows[n]||{};T('a'+n,r.label);dot('i'+n,r.state,'a'+n);pair('a'+n,'b'+n,r.value,12,.45)}}"
+    + _JS_BOOT + "</script>"
 )
 
 TEMPLATE_HTML = {"stat": _STAT, "progress": _PROGRESS, "list": _LIST}
