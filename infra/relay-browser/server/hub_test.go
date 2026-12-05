@@ -209,7 +209,7 @@ func TestHubDataTicksCoalesceAndCarryTheData(t *testing.T) {
 	}
 	// New html through PATCH moves html_rev.
 	v = hubPatch(p, "build", map[string]any{"html": "<b>x</b>"})
-	if v.body["widget"].(map[string]any)["html_rev"] != 2.0 {
+	if v.body["widget"].(map[string]any)["html_rev"] != 3.0 { // the person's counter: 1 (post), 2 (data), 3
 		t.Fatalf("html: %s", v.raw)
 	}
 	// Unknown widget.
@@ -546,5 +546,70 @@ func TestHubFeaturesAndSnapshotCommand(t *testing.T) {
 	}
 	if v := send("hhhhhhhh-0000-4000-8000-000000000005", map[string]any{"slug": "all"}); v.code != 202 {
 		t.Fatalf("all: %d %s", v.code, v.raw)
+	}
+}
+
+// A rev is never given twice for a person: a widget removed (by the bot, by the person, by its expiry) and posted again
+// under the same slug gets an html_rev and a data_rev above every earlier one, so a device's html cache (keyed by id
+// and html_rev) never serves the old widget's html. Muted bots' writes draw from the same counter.
+func TestHubRevsNeverRepeatAcrossRecreation(t *testing.T) {
+	p, _, clock := hubPlugin(t)
+	revs := func(v *responseView) (float64, float64) {
+		t.Helper()
+		w, ok := v.body["widget"].(map[string]any)
+		if v.code != 200 || !ok {
+			t.Fatalf("write: %d %s", v.code, v.raw)
+		}
+		return w["html_rev"].(float64), w["data_rev"].(float64)
+	}
+	h, d := revs(hubPost(p, botID, nil))
+	clock.advance(3 * time.Second)
+	// Climb: a new html and new data on the first widget.
+	hubPatch(p, "build", map[string]any{"html": "<b>v2</b>"})
+	h1, d1 := revs(hubPatch(p, "build", map[string]any{"fields": map[string]any{"title": "Build", "value": 7}}))
+	if h1 <= h || d1 <= d {
+		t.Fatalf("not rising: %v %v -> %v %v", h, d, h1, d1)
+	}
+	seen := map[float64]bool{}
+	for _, r := range []float64{h, h1} {
+		seen[r] = true
+	}
+	check := func(name string, v *responseView) {
+		t.Helper()
+		hh, dd := revs(v)
+		if seen[hh] || hh <= h1 || dd <= d1 {
+			t.Fatalf("%s: html_rev %v / data_rev %v repeat or fall below %v / %v", name, hh, dd, h1, d1)
+		}
+		seen[hh] = true
+		h1, d1 = hh, dd
+	}
+	// The bot removes it and posts it again.
+	do(p, botID, http.MethodDelete, "/v1/hub/widgets/build?user_id="+personID+"&channel_id="+channelID, "")
+	check("after the bot's remove", hubPost(p, botID, nil))
+	// The person removes it; the bot posts it again when asked.
+	do(p, personID, http.MethodDelete, "/v1/hub/widgets/"+botID+"/build", "")
+	check("after the person's remove", hubPost(p, botID, map[string]any{"after_removal": true}))
+	// It expires and comes back.
+	clock.advance(3 * time.Second)
+	hubPatch(p, "build", map[string]any{"expires_in": 60})
+	clock.advance(2 * time.Minute)
+	personHub(t, p) // the lazy purge
+	check("after expiry", hubPost(p, botID, nil))
+	// Muted: the person's rev stays, the counter still moves.
+	do(p, personID, http.MethodPut, "/v1/hub/mute", `{"bot":"`+botID+`","muted":true}`)
+	do(p, botID, http.MethodDelete, "/v1/hub/widgets/build?user_id="+personID+"&channel_id="+channelID, "")
+	check("muted, posted again", hubPost(p, botID, nil))
+	// Another slug of the same person draws from the same counter too.
+	check("another slug", hubPost(p, botID, map[string]any{"slug": "other"}))
+}
+
+// A person whose widgets a 0.13.0 plugin numbered from 1 gets revs above the Hub rev it had reached (every such rev
+// moved the Hub rev too), so an old cached html_rev is not given again either.
+func TestHubSeqStartsAboveTheHubRev(t *testing.T) {
+	p, api, _ := hubPlugin(t)
+	api.kv = map[string]kvEntry{hubRevKey(personID): {value: []byte("41")}}
+	h, d := hubPost(p, botID, nil).body["widget"].(map[string]any)["html_rev"], hubPost(p, botID, map[string]any{"slug": "two"}).body["widget"].(map[string]any)["data_rev"]
+	if h != 42.0 || d != 43.0 {
+		t.Fatalf("seeded revs: %v %v", h, d)
 	}
 }

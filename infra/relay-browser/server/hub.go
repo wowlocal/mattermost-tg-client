@@ -23,7 +23,9 @@ package main
 //
 // Storage: hub:<user> (the index, compare-and-set) holds each widget's meta without html or data, the muted bots and
 // the tombstones; hubw:<user>:<bot>:<slug> holds {html, html_rev, data, fields, data_rev}, so a data tick never
-// touches the index; hubrev:<user> is the person's monotonic rev (every change the person can see moves it).
+// touches the index; hubrev:<user> is the person's monotonic rev (every change the person can see moves it);
+// hubseq:<user> gives every html_rev and data_rev, so neither repeats for a person, a widget posted again after a
+// remove included (devices cache html by id and html_rev).
 
 import (
 	"bytes"
@@ -263,6 +265,48 @@ func (p *Plugin) updateHubBody(user, bot, slug string, change func(b *hubBody) e
 		}
 	}
 	return nil, errContention
+}
+
+func hubSeqKey(user string) string { return "hubseq:" + user }
+
+// nextHubSeq draws the next number for a widget's html_rev or data_rev from the person's counter (hubseq:<user>), so
+// a rev is never given twice for a person: a widget removed and posted again under the same slug never repeats an
+// html_rev a device cached for the old one (devices key the html by id and html_rev). The counter starts above the
+// person's Hub rev, which moved with every rev a 0.13.0 plugin gave (those counted up from 1 per widget).
+func (p *Plugin) nextHubSeq(user string) (int, error) {
+	for range 20 {
+		raw, err := p.kvGet(hubSeqKey(user))
+		if err != nil {
+			return 0, err
+		}
+		n, _ := strconv.ParseInt(string(raw), 10, 64)
+		if raw == nil {
+			n = p.hubRev(user)
+		}
+		next := []byte(strconv.FormatInt(n+1, 10))
+		ok, err := p.kvSet(hubSeqKey(user), raw, next, 0)
+		if err != nil {
+			return 0, err
+		}
+		if ok {
+			return int(n + 1), nil
+		}
+	}
+	return 0, errContention
+}
+
+// hubSeqDraw: one number per write attempt, drawn on first use (an attempt that changes both revs gives both the
+// same number; a retried attempt draws again, leaving a gap).
+func (p *Plugin) hubSeqDraw(user string) func() (int, error) {
+	n := 0
+	return func() (int, error) {
+		if n > 0 {
+			return n, nil
+		}
+		var err error
+		n, err = p.nextHubSeq(user)
+		return n, err
+	}
 }
 
 // bumpHubRev moves the person's monotonic Hub rev; the new value.
@@ -1066,17 +1110,26 @@ func (p *Plugin) handleHubPost(w http.ResponseWriter, r *http.Request, actor str
 	}
 	p.deleteHubBodies(in.UserID, gone)
 	body, err := p.updateHubBody(in.UserID, actor, in.Slug, func(b *hubBody) error {
+		seq := p.hubSeqDraw(in.UserID)
 		if b.HTML != *in.HTML || b.HTMLRev == 0 {
+			n, err := seq()
+			if err != nil {
+				return err
+			}
 			b.HTML = *in.HTML
-			b.HTMLRev++
+			b.HTMLRev = n
 		}
 		nextData := data
 		if nextData == nil || string(nextData) == "null" {
 			nextData = nil
 		}
 		if string(b.Data) != string(nextData) || b.DataRev == 0 {
+			n, err := seq()
+			if err != nil {
+				return err
+			}
 			b.Data = nextData
-			b.DataRev++
+			b.DataRev = n
 			b.DataAt = now
 		}
 		if next.Template == "" {
@@ -1181,6 +1234,7 @@ func (p *Plugin) handleHubPatch(w http.ResponseWriter, r *http.Request, actor, s
 	changedData, changedHTML := false, false
 	body, err := p.updateHubBody(in.UserID, actor, slug, func(b *hubBody) error {
 		refusal, refusalStatus, changedData, changedHTML = nil, 0, false, false
+		seq := p.hubSeqDraw(in.UserID)
 		if in.IfDataRev != nil && *in.IfDataRev != b.DataRev {
 			refusal, refusalStatus = map[string]any{"ok": false, "error": "stale", "data_rev": b.DataRev,
 				"detail": "the widget's data changed since the data_rev you read"}, http.StatusConflict
@@ -1207,14 +1261,22 @@ func (p *Plugin) handleHubPatch(w http.ResponseWriter, r *http.Request, actor, s
 					"retry_after_ms": wait, "detail": "at most one data update per 2 s per widget: send the newest value after retry_after"}, http.StatusTooManyRequests
 				return errHubUnchanged
 			}
+			n, err := seq()
+			if err != nil {
+				return err
+			}
 			b.Data, b.Fields = nextData, nextFields
-			b.DataRev++
+			b.DataRev = n
 			b.DataAt = now
 			changedData = true
 		}
 		if in.HTML != nil && *in.HTML != b.HTML {
+			n, err := seq()
+			if err != nil {
+				return err
+			}
 			b.HTML = *in.HTML
-			b.HTMLRev++
+			b.HTMLRev = n
 			changedHTML = true
 		}
 		if !changedData && !changedHTML && !metaChanged {
