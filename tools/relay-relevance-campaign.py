@@ -1,0 +1,315 @@
+#!/usr/bin/env python3
+"""The relevance engine's real-model campaign (design §7.4, ~/prototypes/relay-relevance/design.md).
+
+For each of the 24 catalog scenarios the bot gets one sentence from "the owner" (infra/relay-browser/relevance/
+campaign.json: the sentence, the app and widget, and the app's facts: its events, data and state) and an app folder
+prepared here. It must write relevance.json for that widget with relay_relevance (check, simulate) and stop. The
+harness then runs the scenario's **hidden** expectations (catalog.json: inputs over days and what should show when;
+never shown to the bot) against the bot's spec in the Python reference simulator. A failed attempt gets one line of
+owner feedback ("At Mon 07 Dec 07:00 I expected it to be shown, but it was hidden") and another attempt, up to 3.
+
+    tools/relay-relevance-campaign.py --out <dir> [--only coffee-restock,commute] [--profile relaybrowser]
+                                      [--attempts 3] [--timeout 600] [--dry] [--dry-fail <id>,...]
+
+Recorded per scenario: pass/fail, attempts, checker rounds (relay_relevance check and set calls, from the tool's
+RELAY_RELEVANCE_LOG), simulate calls, the final spec, the failed expectations, time; <out>/results.json and
+<out>/report.md. Pass bar: 22 of 24 within three attempts.
+
+The bot runs as `hermes -p <profile> chat -Q --oneshot --query-file <prompt>`: no Mattermost chat and no person's
+device, so only check / simulate / explain work, which is the point (rules are written and verified before any push).
+--dry replaces the model with a fake that writes the catalog's own spec (a wrong one first for some scenarios, to
+exercise the retry path) and calls the tool in this process: it tests the harness, not a model.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+TOOLS = Path(__file__).resolve().parent
+ROOT = TOOLS.parent
+SHARED = ROOT / "infra" / "relay-browser" / "relevance"
+sys.path.insert(0, str(TOOLS / "hermes-relay-browser"))
+
+from relay_browser.relex import build_lock, compile_spec, evaluate  # noqa: E402
+from relay_browser.relex.evaluator import Zone  # noqa: E402
+from relay_browser.relex.simulator import context_at, fmt_time  # noqa: E402
+
+PASS_BAR = 22
+
+
+def load():
+    catalog = json.loads((SHARED / "catalog.json").read_text(encoding="utf-8"))
+    campaign = json.loads((SHARED / "campaign.json").read_text(encoding="utf-8"))
+    by_id = {s["id"]: s for s in catalog["scenarios"]}
+    return [(c, by_id[c["id"]]) for c in campaign["scenarios"]]
+
+
+# ---------- the app folder the bot works in ----------
+
+def prepare_folder(folder: Path, c: dict, s: dict) -> None:
+    """relay.json declaring the widget, an index.html whose code names the app's events and tasks (the checker reads
+    them), no relevance.json."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for old in ("relevance.json", "relevance.lock.json"):
+        (folder / old).unlink(missing_ok=True)
+    manifest = {"widgets": [{"id": c["widget"], "name": c["widget"].title(), "entry": "widget.html", "sizes": ["s", "m", "l"]}]}
+    (folder / "relay.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    known = s.get("known") or {}
+    lines = ["// The events this app logs and the tasks it starts (never run here)."]
+    for e in known.get("events") or []:
+        lines.append("relay.event(%s);" % json.dumps(e))
+    for t in known.get("tasks") or []:
+        lines.append("relay.agent.task({name: %s, title: %s, into: %s});" % (json.dumps(t), json.dumps(t.replace("-", " ").title()),
+                                                                            json.dumps("order" if t == "buy-beans" else t)))
+    (folder / "index.html").write_text("<!doctype html><title>%s</title><script>\nif (false) {\n%s\n}\n</script>\n" % (c["app"], "\n".join(lines)))
+    (folder / "widget.html").write_text("<!doctype html><div id=w></div>\n")
+
+
+def prompt(c: dict, s: dict, folder: Path, feedback: str | None) -> str:
+    surface = "the Hub" if s["surface"] == "hub" else "the Apps tab"
+    head = "[Relay relevance campaign, scenario %s]" % c["id"]
+    if feedback:
+        ask = 'The person checked your rules and says: "%s" Fix relevance.json so it does what they asked at first: "%s"' % (feedback, c["sentence"])
+    else:
+        ask = 'The person says: "%s"' % c["sentence"]
+    return (
+        f"{head} {ask}\n\n"
+        f"The app \"{c['app']}\" is in the folder {folder} (relay.json declares the widget \"{c['widget']}\"; it shows in {surface}). "
+        f"What the app has: {c['facts']}\n\n"
+        f"Write the rules for the widget \"{c['widget']}\" in {folder}/relevance.json, check them with "
+        f"relay_relevance(action: \"check\", app: \"{c['app']}\", dir: \"{folder}\") until clean, and simulate them "
+        f"(relay_relevance action \"simulate\" with app, widget, dir, events, data and expect) to make sure they do what the "
+        f"person asked. Do not push the app and do not message anyone: the person is not connected in this run. "
+        f"Reply with one line when relevance.json is done.")
+
+
+# ---------- the hidden expectations ----------
+
+def band(priority) -> str:
+    return "promoted" if priority >= 70 else ("demoted" if priority <= 30 else "normal")
+
+
+def judge(c: dict, s: dict, folder: Path) -> dict:
+    """The bot's relevance.json against the scenario's hidden expectations: show, and the priority band when the
+    reference promotes or demotes the widget."""
+    path = folder / "relevance.json"
+    if not path.exists():
+        return {"ok": False, "problem": "no relevance.json"}
+    raw = path.read_bytes()
+    from relay_browser.relevance import known_from_files
+    import base64
+    files = {p.name: base64.b64encode(p.read_bytes()).decode() for p in folder.iterdir() if p.is_file()}
+    res = build_lock(raw, known_from_files(files))
+    errors = [d for d in res["diagnostics"] if d["level"] == "error"]
+    if errors:
+        return {"ok": False, "problem": "checker errors: " + " | ".join("%s: %s" % (d["where"], d["msg"]) for d in errors[:3])}
+    entry = res["lock"]["widgets"].get(c["widget"])
+    if entry is None:
+        return {"ok": False, "problem": "relevance.json has no spec for the widget %s" % c["widget"]}
+    mine = entry["spec"]
+    reference = compile_spec(s["spec"], s["known"])["compiled"]
+    base = dict(s["base"], app=c["app"], widget=c["widget"])
+    failed, checked = [], 0
+    for e in s["expect"]:
+        if "show" not in e:
+            continue
+        surface = e.get("surface") or base["surface"]
+        ctx = context_at(base, s["run"], e["at"], surface)
+        got = evaluate(mine, ctx)
+        ref = evaluate(reference, ctx)
+        checked += 1
+        want = {"show": e["show"]}
+        if e["show"] and band(ref["priority"]) != "normal":
+            want["band"] = band(ref["priority"])
+        ok = got["show"] is e["show"] and ("band" not in want or band(got["priority"]) == want["band"])
+        if not ok:
+            failed.append({"at": e["at"], "surface": surface, "want": want,
+                           "got": {"show": got["show"], "priority": got["priority"], "rule": got["rule"], "reason": got["reason"]}})
+    return {"ok": not failed, "checked": checked, "failed": failed, "spec": json.loads(raw)["widgets"][c["widget"]] if isinstance(json.loads(raw).get("widgets"), dict) else None,
+            "warnings": [d["msg"] for d in res["diagnostics"] if d["level"] == "warning"]}
+
+
+def feedback_for(s: dict, failed: list) -> str:
+    """One line in the owner's words about the first failed expectation."""
+    f = failed[0]
+    when = fmt_time(f["at"], Zone(s["base"]))
+    where = " in the Hub" if f["surface"] == "hub" and s["surface"] != "hub" else (" in my Apps tab" if f["surface"] == "apps" and s["surface"] != "apps" else "")
+    want = "shown" if f["want"]["show"] else "hidden"
+    if f["want"].get("band") == "promoted":
+        want += " and near the top"
+    elif f["want"].get("band") == "demoted":
+        want += " but at the end"
+    got = "shown" if f["got"]["show"] else "hidden"
+    if f["got"]["show"] and f["want"]["show"]:
+        got = "shown with priority %s" % f["got"]["priority"]
+    return "At %s%s I expected the widget to be %s, but it was %s. %s" % (when, where, want, got, situation(s, f["at"]))
+
+
+def situation(s: dict, at: int) -> str:
+    """What had happened by that time (the inputs, never the expectations), in the owner's words."""
+    zone = Zone(s["base"])
+    events = [e for e in (s["base"].get("events") or []) + (s["run"].get("events") or []) if e["t"] <= at]
+    data = [d for d in s["run"].get("data") or [] if d["t"] <= at]
+    parts = []
+    if events:
+        shown = events[-6:]
+        parts.append("Events by then: " + ", ".join("%s at %s" % (e["type"], fmt_time(e["t"], zone)) for e in shown)
+                     + (" (and %d earlier)" % (len(events) - len(shown)) if len(events) > len(shown) else ""))
+    else:
+        parts.append("No events had happened by then")
+    if data:
+        parts.append("data pushed: " + ", ".join("%s at %s" % (d["key"], fmt_time(d["t"], zone)) for d in data[-3:]))
+    for key in ("data", "state", "place", "device"):
+        if s["base"].get(key):
+            parts.append("%s: %s" % (key, json.dumps(s["base"][key], ensure_ascii=False)[:160]))
+    return "(" + "; ".join(parts) + ".)"
+
+
+# ---------- the bot ----------
+
+def run_hermes(text: str, args, log: Path, transcript: Path) -> dict:
+    qfile = transcript.parent / transcript.name.replace("transcript", "prompt")
+    qfile.write_text(text)
+    env = dict(os.environ, RELAY_RELEVANCE_LOG=str(log))
+    for k in ("RELAY_BROWSER_USER_ID", "RELAY_BROWSER_CHANNEL_ID"):
+        env.pop(k, None)
+    cmd = [args.hermes, "-p", args.profile, "chat", "-Q", "--oneshot", "--query-file", str(qfile)]
+    if args.toolsets:
+        cmd += ["-t", args.toolsets]
+    began = time.monotonic()
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=args.timeout, env=env)
+        transcript.write_text(out.stdout + ("\n--- stderr ---\n" + out.stderr if out.stderr else ""))
+        return {"exit": out.returncode, "seconds": round(time.monotonic() - began, 1), "reply": out.stdout.strip()[-500:]}
+    except subprocess.TimeoutExpired as e:
+        transcript.write_text((e.stdout or "") if isinstance(e.stdout, str) else "")
+        return {"exit": None, "timeout": True, "seconds": round(time.monotonic() - began, 1)}
+
+
+def run_fake(c: dict, s: dict, folder: Path, attempt: int, args, log: Path) -> dict:
+    """--dry: a fake bot. It writes the catalog's own spec, except that a scenario in --dry-fail always gets a
+    wrong one and every fifth scenario gets a wrong one on its first attempt; it checks and simulates in process."""
+    os.environ["RELAY_RELEVANCE_LOG"] = str(log)
+    for k in ("RELAY_BROWSER_USER_ID", "RELAY_BROWSER_CHANNEL_ID", "MATTERMOST_URL", "MATTERMOST_TOKEN"):
+        os.environ.pop(k, None)
+    from relay_browser import relevance
+    index = [x[0]["id"] for x in load()].index(c["id"])
+    wrong = c["id"] in args.dry_fail or (attempt == 1 and index % 5 == 1)
+    spec = {"rules": [{"id": "always", "when": "true", "priority": 50}]} if wrong else s["spec"]
+    (folder / "relevance.json").write_text(json.dumps({"widgets": {c["widget"]: spec}}, indent=2) + "\n")
+    relevance.relay_relevance({"action": "check", "app": c["app"], "dir": str(folder)})
+    relevance.relay_relevance({"action": "simulate", "app": c["app"], "widget": c["widget"], "dir": str(folder), "days": 3, "empty": True})
+    return {"exit": 0, "seconds": 0.0, "reply": "fake: wrote %s" % ("a wrong spec" if wrong else "the catalog's spec")}
+
+
+def count_calls(log: Path) -> dict:
+    rows = []
+    if log.exists():
+        for line in log.read_text().splitlines():
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                pass
+    return {"checker_rounds": sum(1 for r in rows if r.get("action") in ("check", "set")),
+            "checker_errors": sum(1 for r in rows if r.get("action") in ("check", "set") and not r.get("ok")),
+            "simulate_calls": sum(1 for r in rows if r.get("action") == "simulate"),
+            "calls": len(rows)}
+
+
+def run_scenario(c: dict, s: dict, args) -> dict:
+    work = Path(args.out) / c["id"]
+    folder = work / "app"
+    prepare_folder(folder, c, s)
+    record = {"id": c["id"], "sentence": c["sentence"], "attempts": [], "pass": False}
+    feedback = None
+    for attempt in range(1, args.attempts + 1):
+        log = work / ("calls-%d.jsonl" % attempt)
+        log.unlink(missing_ok=True)
+        text = prompt(c, s, folder, feedback)
+        (work / ("prompt-%d.txt" % attempt)).write_text(text)
+        if args.dry:
+            run = run_fake(c, s, folder, attempt, args, log)
+        else:
+            run = run_hermes(text, args, log, work / ("transcript-%d.txt" % attempt))
+        verdict = judge(c, s, folder)
+        calls = count_calls(log)
+        record["attempts"].append({"attempt": attempt, "feedback": feedback, **run, **calls,
+                                   "ok": verdict["ok"], "problem": verdict.get("problem"), "failed": verdict.get("failed")})
+        record["final_spec"] = verdict.get("spec")
+        record["warnings"] = verdict.get("warnings")
+        if verdict["ok"]:
+            record["pass"] = True
+            break
+        feedback = verdict.get("problem") and ("Your rules did not work: %s." % verdict["problem"]) or feedback_for(s, verdict["failed"])
+    record["attempts_used"] = len(record["attempts"])
+    record["checker_rounds"] = sum(a["checker_rounds"] for a in record["attempts"])
+    record["simulate_calls"] = sum(a["simulate_calls"] for a in record["attempts"])
+    record["seconds"] = round(sum(a.get("seconds") or 0 for a in record["attempts"]), 1)
+    return record
+
+
+def report(results: list, args) -> str:
+    passed = sum(1 for r in results if r["pass"])
+    lines = ["# Relevance campaign%s" % (" (dry run: a fake model)" if args.dry else ""), "",
+             "%d of %d scenarios pass within %d attempts (bar: %d of 24). Profile `%s`." % (passed, len(results), args.attempts, PASS_BAR, args.profile), "",
+             "| Scenario | Pass | Attempts | Checker rounds | Simulate calls | Seconds | Last problem |", "|---|---|---|---|---|---|---|"]
+    for r in results:
+        last = r["attempts"][-1]
+        zone = Zone({"tzOffsetMin": 180})
+        problem = last.get("problem") or ("; ".join("at %s want %s, got %s" % (fmt_time(f["at"], zone), f["want"], "shown" if f["got"]["show"] else "hidden")
+                                                    for f in (last.get("failed") or [])[:2]))
+        lines.append("| %s | %s | %d | %d | %d | %s | %s |" % (r["id"], "yes" if r["pass"] else "**no**", r["attempts_used"], r["checker_rounds"],
+                                                         r["simulate_calls"], r["seconds"], (problem or "").replace("|", "/")[:160]))
+    lines += ["", "Each scenario's folder holds the app the bot worked in, its relevance.json, the prompts, transcripts and the tool's call log."]
+    return "\n".join(lines) + "\n"
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--only", default="")
+    ap.add_argument("--profile", default="relaybrowser")
+    ap.add_argument("--hermes", default="hermes")
+    ap.add_argument("--toolsets", default="")
+    ap.add_argument("--attempts", type=int, default=3)
+    ap.add_argument("--timeout", type=float, default=600)
+    ap.add_argument("--dry", action="store_true")
+    ap.add_argument("--dry-fail", default="")
+    args = ap.parse_args(argv)
+    args.dry_fail = [x for x in args.dry_fail.split(",") if x]
+    Path(args.out).mkdir(parents=True, exist_ok=True)
+    only = [x for x in args.only.split(",") if x]
+    results_path = Path(args.out) / "results.json"
+    previous = {}
+    if results_path.exists():
+        try:
+            previous = {r["id"]: r for r in json.loads(results_path.read_text())["scenarios"]}
+        except (ValueError, KeyError):
+            previous = {}
+    results = []
+    for c, s in load():
+        if only and c["id"] not in only:
+            if c["id"] in previous:
+                results.append(previous[c["id"]])
+            continue
+        print("…", c["id"], flush=True)
+        r = run_scenario(c, s, args)
+        print("  %s after %d attempt(s), %d checker round(s)" % ("PASS" if r["pass"] else "FAIL", r["attempts_used"], r["checker_rounds"]), flush=True)
+        results.append(r)
+    passed = sum(1 for r in results if r["pass"])
+    out = {"dry": args.dry, "profile": args.profile, "attempts": args.attempts, "pass_bar": PASS_BAR, "passed": passed,
+           "total": len(results), "met_bar": passed >= PASS_BAR and len(results) == 24, "scenarios": results}
+    results_path.write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n")
+    (Path(args.out) / "report.md").write_text(report(results, args))
+    print("%d/%d pass (bar %d/24): %s" % (passed, len(results), PASS_BAR, Path(args.out) / "report.md"))
+    return 0 if out["met_bar"] or (only and passed == len(results)) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -457,7 +457,8 @@ anyone else's content. Answer:
   "units": {"used": 5, "capacity": 6}, "total_ms": 812 }
 ```
 
-`tiles` in display order (Apps: `section` promoted | normal | demoted | pinned; Hub: pinned | smart). `more`, `scene`
+`tiles` in display order (Apps: `section` promoted | normal | demoted | pinned; Hub: pinned | smart). A placeholder
+for the Browser or an app icon of the person's has `size: "icon"`. `more`, `scene`
 and `units` are the Hub's. `more`, `hidden` and `verdicts` list only the bot's targets; `target` is the person-side
 key. Device errors: `{ok: false, error: "render_failed" | "bad_args", detail}`.
 
