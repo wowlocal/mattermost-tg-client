@@ -1,6 +1,6 @@
 ---
 name: relay
-description: "Relay: their phone browser, Apps-tab apps, chat widgets."
+description: "Relay: their phone browser, Apps-tab apps, chat widgets, showing things visually in chat."
 version: 0.6.0
 author: Relay
 platforms: [macos, linux]
@@ -165,7 +165,8 @@ they will follow, a task runs across turns, or you need an answer from a short l
 `sequence`, `annotated`, `choice` (live), `code`; `relay_widget_templates(name)` gives one's schema and example. The
 caption is your conclusion in one sentence; your reply never repeats it or the rows (`[SILENT]` when there is nothing
 to add). Check the returned picture. Custom HTML (`relay_widget_post`) only when no template fits. Playbook, which
-template fits which explanation, and data examples: `references/inline-widgets.md`.
+template fits which explanation, and data examples: `references/inline-widgets.md`. "Show me how X works" or "what
+changed" means a picture in the chat, not a live demo in their browser (open their browser only for a site).
 
 ## 4. Topics (threads as tabs)
 

@@ -60,6 +60,11 @@ dead-end-widget. Map and callout cards were left out (no tiles without network; 
   widget, in the chat list, in search and in clients without widgets. Live templates keep their title or question
   (a caption cannot change); a choice's caption lists its options.
 - **Text fallback**: every result carries `text_fallback`, the same content as text.
+- **Discovery**: plugin tools are deferred in Hermes (the model sees an 80-character catalog line), so the tool's
+  first sentence names the shapes, and a `pre_llm_call` hook adds one line to a turn that asks to see, show, draw or
+  compare something (English or Russian), naming the templates and that "how does X work" is a picture, not a live
+  browser demo. In the first real-model round without it, the bot answered in ASCII and once started a live
+  hand-off demo on the phone.
 - **Language**: the template's own words (Before/After, Done, …) follow most of the data's prose (English or
   Russian), or `lang`.
 
@@ -69,8 +74,8 @@ dead-end-widget. Map and callout cards were left out (no tiles without network; 
 - **Android**: Relay Android did not draw chat widgets at all (only the caption). Branch `relay-inline-widgets`
   (`~/Developer/relay-android-wt/inline-widgets`) maps a bot post's `props.relay_widget` to Telegram-Android's own
   `TL_messageMediaWidget` in `RelayConvert` (HTML zlib-compressed at level 9, anchors, both states), so the existing
-  twidget renderer draws it. Requests to the bot are not wired on Android yet (`can_query` false): a choice or a
-  button answers `NOT_ALLOWED` at once and the card says "answer in the chat".
+  twidget renderer draws it, and `RelayWidgetQueries` answers the runtime's `messages.getBotWidgetQueryAnswer` with
+  the plugin's `/v2/widget-queries` (as iOS does), so choices and buttons reach the bot. Checked on emulator-5554.
 - **Mac**: `mac-render/render.mjs` now serves the widget as a navigation instead of `setContent`, which had dropped
   the theme variables (every Mac render of a chat widget drew in light colours, also in dark).
 
@@ -100,8 +105,17 @@ deterministically.
 Not taken: `props.relay_widget.fallback` (it needs a server plugin change; Android now draws the widget instead), a
 separate `tree` template (it is `diff.files`), a callout card.
 
-## 6. Open
+## 6. Checked on devices (2026-12-05)
 
-- Device checks: all 12 on the iOS simulator (light, dark) and the Android emulator; then the real-model run with the
-  `relaybrowser` dev bot.
-- Android: wire `TelegramWidget.request` to the plugin's widget queries so choices and buttons work there too.
+- iOS simulator (carol): all 12 examples posted by the dev bot and rendered by the phone offscreen, light and dark.
+- Android emulator (bob): all 12 rendered natively, light and dark; a choice tap reached the bot and the card turned
+  "Answered".
+- Real-model run (`relaybrowser` dev bot, worktree plugin): "show me what changed in my app layout" → `before_after`
+  (first try); "how does the hand-off work … show me" → `sequence` (one gate correction: a label too long for its
+  lane); "compare … side by side" → `table` (one gate correction: too wide for a phone); "thanks" → text. Each posted
+  with a conclusion caption and `[SILENT]`.
+
+## 7. Open
+
+- The gate corrections cost one extra call in two of three runs; the examples could show shorter labels.
+- Mac render: the line spacing of the `code` template differs slightly from twidget (fonts).

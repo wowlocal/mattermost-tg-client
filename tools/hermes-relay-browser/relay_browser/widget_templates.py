@@ -1333,7 +1333,9 @@ TEMPLATE_GUIDANCE = (
 SCHEMAS = {
     "relay_widget_template": _schema(
         "relay_widget_template",
-        "Post an inline widget from a ready-made template filled with your data (no widget code). " + TEMPLATE_GUIDANCE,
+        "Show it visually in chat: before/after, diff, steps, table, chart, diagram, choice. Use it when the person "
+        "asks to see, show, draw or compare something: a ready-made widget filled with your data, no code. "
+        + TEMPLATE_GUIDANCE,
         {"name": {"type": "string", "enum": list(TEMPLATES), "description": "The template"},
          "data": {"type": "object", "description": "The template's data (relay_widget_templates(name) shows its "
                                                    "schema and an example)"},
@@ -1349,10 +1351,44 @@ SCHEMAS = {
         ["name", "data"]),
     "relay_widget_templates": _schema(
         "relay_widget_templates",
-        "The inline widget templates: without name, the list (what each shows, when to use it); with name, its data "
+        "The inline widget templates for showing things visually in chat: without name, the list (what each shows, "
+        "when to use it); with name, its data "
         "schema, example data and an example caption for relay_widget_template.",
         {"name": {"type": "string", "description": "One template's name for its schema and example"}}, []),
 }
+
+# MARK: the turn hint (pre_llm_call)
+
+# The template tools are deferred (only an 80-character catalog line is in view), so a request to see or compare
+# something gets one short line beside the turn that names them. Only for such requests, never for other turns.
+SHOW_RE = re.compile(
+    r"\b(show|draw|sketch|visuali[sz]e|visually|diagram|chart|graph|side by side|compare|comparison|before and after|"
+    r"what changed|what did you change|how does .{1,60} work|walk me through)\b|"
+    r"(покажи|показать|нарисуй|наглядно|визуально|схем|диаграмм|график|сравни|сравнение|что изменилось|"
+    r"что ты изменил|как работает|бок о бок)", re.I)
+
+SHOW_HINT = (
+    "[relay_widgets] If a picture explains this better than words, relay_widget_template posts a native chat widget "
+    "from your data (no code): before_after for what changed in a layout or list, diff for code or settings, table "
+    "for a side-by-side comparison, sequence or flow for how parts work together, steps for a guide, chart for "
+    "numbers. To explain how something works, show it in the chat; do not run a live demo in their browser unless "
+    "they ask for one. Its caption is your conclusion: then reply [SILENT] or with a next step only.")
+
+
+def on_llm_call(user_message=None, **_kw):
+    """``pre_llm_call``: the hint, for a turn that asks to see, show or compare something in a Relay chat."""
+    try:
+        text = user_message if isinstance(user_message, str) else ""
+        if not text or len(text) > 4000 or not SHOW_RE.search(text):
+            return None
+        from . import _target
+        _, _, problem = _target()
+        if problem:
+            return None
+        return {"context": SHOW_HINT}
+    except Exception:
+        return None
+
 
 TOOLS = (
     ("relay_widget_template", relay_widget_template, "🧱"),
@@ -1363,3 +1399,4 @@ TOOLS = (
 def register(ctx) -> None:
     for name, handler, emoji in TOOLS:
         ctx.register_tool(name=name, toolset=TOOLSET, schema=SCHEMAS[name], handler=handler, emoji=emoji)
+    ctx.register_hook("pre_llm_call", on_llm_call)

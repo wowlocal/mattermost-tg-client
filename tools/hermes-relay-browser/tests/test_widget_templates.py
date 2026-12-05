@@ -527,9 +527,13 @@ class ReviewRegressionTests(unittest.TestCase):
 class FakeCtx:
     def __init__(self):
         self.tools = {}
+        self.hooks = {}
 
     def register_tool(self, name, toolset, schema, handler, emoji=""):
         self.tools[name] = SimpleNamespace(toolset=toolset, schema=schema, handler=handler)
+
+    def register_hook(self, name, fn):
+        self.hooks.setdefault(name, []).append(fn)
 
 
 class ToolTests(unittest.TestCase):
@@ -545,6 +549,19 @@ class ToolTests(unittest.TestCase):
         for name in ctx.tools:
             self.assertIn(f"  - {name}\n", manifest)
         self.assertIn("widget_templates.register(ctx)", (PLUGIN_DIR / "__init__.py").read_text())
+        self.assertEqual(ctx.hooks["pre_llm_call"], [T.on_llm_call])
+
+    def test_the_turn_hint_only_for_requests_to_see(self):
+        target = mock.patch.object(widgets, "_target", lambda: ("u", "c", ""))
+        import relay_browser
+        with mock.patch.object(relay_browser, "_target", lambda: ("u", "c", "")), target:
+            for text in ("Show me what changed in my app layout", "compare push and polling side by side",
+                         "How does the hand-off work?", "Покажи, что изменилось", "сравни два варианта"):
+                self.assertEqual(T.on_llm_call(user_message=text), {"context": T.SHOW_HINT}, text)
+            for text in ("thanks!", "What time is it in Lisbon?", "open github.com", ""):
+                self.assertIsNone(T.on_llm_call(user_message=text), text)
+        with mock.patch.object(relay_browser, "_target", lambda: ("", "", "not in a Relay chat")):
+            self.assertIsNone(T.on_llm_call(user_message="show me the diff"))
 
     def test_post_goes_through_relay_widget_post(self):
         seen = {}
