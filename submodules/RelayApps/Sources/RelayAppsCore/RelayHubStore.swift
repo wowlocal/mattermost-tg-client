@@ -183,6 +183,14 @@ public final class RelayHubStore {
         return bots
     }
 
+    /// The launcher's peek of the Hub (§5.4): the kept picture of the top tile in this theme, nil when there is none.
+    public func peekPicture(dark: Bool) -> UIImage? {
+        guard let top = self.tiles().first else {
+            return nil
+        }
+        return self.host.picture(for: top.widget, dark: dark)
+    }
+
     /// The person opened the Hub: the dot goes.
     public func markSeen() {
         guard self.seenRev != self.rev else {
