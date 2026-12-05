@@ -1,0 +1,273 @@
+# Relex and the relevance engine: the normative specification (IR version 1)
+
+This folder is shared by every implementation of the relevance engine:
+
+| File | What |
+|---|---|
+| `library.json` | names, functions (arity, argument and result kinds), operators, limits, bands, task states |
+| `catalog.json` | the 24 catalog scenarios (design §1) as runnable cases: source spec, inputs, run, expectations; plus `hub_day` |
+| `vectors/scenarios.json` | 482 verdict vectors: every transition of every scenario, the millisecond before it, each expectation |
+| `vectors/operators.json` | 188 expression vectors (every operator and function, the pinned semantics below) and 19 verdict vectors |
+
+The Python reference is `tools/hermes-relay-browser/relay_browser/relex/` (parser, checker, evaluator, simulator,
+recipes). The vectors are generated from it (`python3 -m relay_browser.relex.vectors --write`, run from
+`tools/hermes-relay-browser`) and a Hermes test fails when they are not current. Device teams (iOS
+`RelayAppsCore/Relevance`, Android `relay-agent` `relevance`) read these files, copied with a hash check; never the
+design study's scratch folder. Design: `~/prototypes/relay-relevance/design.md` §2–§4.
+
+## 1. Values
+
+- **null, boolean, number, string, list, map.** One number type: an IEEE-754 double. Numbers are always finite: an
+  arithmetic result that is not finite (overflow, NaN) is **null**. JSON numbers are decoded from their text
+  (`Double(String)`, `Double.parseDouble`), never through a decimal type.
+- **Absent equals null.** A missing member, a missing function argument and an unknown name are null; there is no
+  third "undefined" state.
+- **Only `true` is true.** `&&`, `||`, `!`, `?:` and a rule's `when` treat anything but `true` as false. `!null` is
+  true. Booleans are not numbers: `true + 1` is null, `true == 1` is false, `1 < true` is false.
+- **Equality (`==`, `!=`, `in` over a list) is structural** on lists and maps (key order does not matter), numbers by
+  value, strings by Unicode scalar values (no canonical equivalence: `"é" != "é"`).
+- **Orderings (`<`, `<=`, `>`, `>=`)** compare two numbers or two strings (by Unicode scalar value, not UTF-16 code
+  units). Anything else (null, mixed types, booleans) is false.
+- **Names are plain keys.** `data.constructor` on `{}` is null; a `let` or track may be called `constructor`.
+
+## 2. The IR
+
+A scalar is a literal. An array is a node; its first element is a string:
+
+| Node | Meaning |
+|---|---|
+| `["var", name]` | a built-in name (`library.json` `names`) or a `let` |
+| `["get", obj, key]` | a member. A map: `key` a string, or an integral number as its decimal digits. A list: `key` an integral number `0 <= k < len`. Anything else: null |
+| `["list", …items]`, `["map", k1, v1, …]` | literals (map keys are strings) |
+| `[op, …args]` | an operator (`library.json` `operators`) |
+| `[function, …args]` | a function call (`library.json` `functions`, with `min`/`max` arity) |
+
+Operators: `&& || ! ?: ?? neg + - * / % == != < <= > >= in`. `+` adds numbers or joins two strings. `/` by zero
+is null. `%` is the floored remainder (sign of the divisor): `-7 % 3 == 2`; by zero null. `a ?? b` is `b` when `a`
+is null. `x in y`: y a list → any element `== x`; y a string and x a string → substring; y a map → x (a key) present.
+
+Limits per expression: 200 nodes, depth 16 (checked by the checker and by the Go validator).
+
+## 3. Evaluation: values, slopes, horizons
+
+Every value carries a **slope** (ms per ms: 1 for `now`, `since()`, `age()`, `since_used()`, `task(x).since`;
+the negative consumption rate per ms for `stock()`; -1 for a draining `runout_in()`; `-1/1d` for `days_until()`;
+`1/1m` for `minutes`; 0 otherwise) and a **horizon** `h`: the earliest instant at which it can change for a reason
+other than moving along its slope (∞: never).
+
+- **Literals:** slope 0, h ∞.
+- `+`/`-`: slopes add/subtract; `*`: `l.s*r.v + r.s*l.v` unless both move (then slope 0, `h = now + tick`);
+  `/` by a constant: `l.s/r.v`; a moving divisor: slope 0, `h = now + tick`; `%` of a moving value: `h = now + tick`.
+  `h` of a result is the minimum of its operands' unless stated.
+- **Comparisons of two numbers** with slope difference `ds = l.s - r.s ≠ 0` solve for the crossing
+  `cross = now - (l.v - r.v)/ds`: if `cross > now`, `h = min(h, floor(cross) + 1)`; if `cross == now`,
+  `h = min(h, now + 1)`. (The first whole millisecond after the crossing, for every comparison operator.)
+- `&&`: left not true → `(false, h_left)`; else `(right is true, min)`. `||` symmetric. `!`: `h` of its operand.
+  `?:`: the condition's `h` and the taken branch's. `??`: the left value when not null (with its slope), else the right
+  with `min(h)`.
+- A `list` or `map` literal holding a moving value: `h = min(h, now + tick)`; `in` with a moving left side the same.
+- `tick` is **5 minutes** while evaluating rules' `when` and `let`s first used there, and **30 minutes** (the rank tick)
+  while evaluating the matched rule's `priority` and `reason`. (`let` values are cached per verdict at first use.)
+- Functions: `h` is at least the minimum of the arguments' `h`, plus what each function says below.
+
+### Calendar (the device's zone)
+
+The zone is `ctx.tz` (an IANA name) or, when absent or unknown, `ctx.tzOffsetMin` (minutes east of UTC, default 0).
+Let `off = offset(now)`, `local = now + off`, `days = floor(local / 1d)`, `dayStart = days*1d - off` (the UTC instant
+of local midnight **with today's offset**), `ms = local - days*1d`.
+
+| Name / function | Value | h |
+|---|---|---|
+| `hour` | `floor(ms/1h)` | `dayStart + (hour+1)·1h` |
+| `minute` | `floor((ms mod 1h)/1m)` | `now - (local mod 1m) + 1m` |
+| `minutes` | `ms/1m`, slope `1/1m` | `dayStart + 1d` |
+| `weekday`, `is_weekend`, `today` (`YYYY-MM-DD`), `month`, `day_of_month` | from the local civil date | `dayStart + 1d` |
+| `daypart` | night [0,6) morning [6,12) afternoon [12,18) evening [18,24) | the next boundary from `dayStart` |
+| `time_between(a, b)` (`H:MM` or `HH:MM`, hours ≤ 24) | `a <= ms < b`, or when `a > b` `ms >= a \|\| ms < b` | the earlier of the two edges ahead (`dayStart + edge`, `+1d` when the edge is not after `ms`) |
+| `date_between(a, b)` | two `MM-DD`: `a <= md <= b` (wrapping the year when `a > b`); two `YYYY-MM-DD`: `a <= today <= b` | `dayStart + 1d` |
+| `days_until(d)` | `(localMidnight(d) - off - now)/1d`, slope `-1/1d` | the argument's |
+| `day(t)` | "today", "tomorrow", "yesterday", a weekday name ("Tue") within a week, else "Tue 15.12"; computed with `offset(t)` for t | `dayStart + 1d` |
+
+**Daylight saving.** Every calendar horizon above is computed with `offset(now)` and then capped at the first
+instant in `(now, h]` at which `offset` differs from `offset(now)`, found to the millisecond (the reference binary
+searches `offset(t)`). At that instant the next evaluation uses the new offset. A fixed `tzOffsetMin` has no
+transitions. Malformed times or dates give null.
+
+### Events
+
+`ctx.events` is the app's log: `{id?, t, type, widget?, props?}`. Events with a non-numeric `t` or a non-string `type`
+are ignored. The log is ordered by `(t, id)` (a missing id sorts as ""), a stable sort; **"last" means greatest in
+that order**. Only events with `t <= now` count anywhere, except a stock's future delivery (below).
+
+| Function | Value | h |
+|---|---|---|
+| `since(e)` | `now - last(e).t`, slope 1; null if none | — |
+| `happened(e, w?)`, `count(e, w?)`, `sum(e, prop, w?)` | over all such events, or those with `t > now - w` | the earliest `t + w` of the events counted |
+| `last(e)` | its `props` (a map) with `t` added; null if none | — |
+| `seen_count(w?)` | events `shown`; `used_count(w?)`: `tap`, `open`, `action`; `dismissed(w?)`: `dismiss` | as `count` |
+| `ignored_count()` | `shown` events after the last use | — |
+| `since_used()` | `now - last use`, slope 1 | — |
+| `snoozed()` | the last `snooze` event's `props.until > now`, or `ctx.person.snoozed_until > now` | the later `until` |
+
+The engagement events (`shown tap open action dismiss snooze`) are **widget-scoped**: an event counts for the widget
+being evaluated (`ctx.widget`) when its `widget` is absent, `ctx.widget` is absent, or they are equal. A device builds
+them from its impressions and the synced aggregates (§7).
+
+### Tasks
+
+`task(name)` reads the events `name.started|needs_you|done|failed|cancelled` (exactly that prefix: `tt.done` is not
+task `t`). The latest such event gives `{state, since, at, result}`: `state` is the suffix with `started` read as
+`running`, `at` its `t`, `since = now - at` **with slope 1**, `result` its props (a map). No event: all four null.
+
+**Liveness:** a `running` task whose latest event of any type starting with `name.` (e.g. `name.progress`) is at
+`live`, with `limit = props.stale_after` of the started event (a positive number of ms) or 30 minutes, reads as
+`{state: "failed", at: live + limit, since: now - at, result: {error: "stale"}}` once `now > live + limit`; while
+running, `task()` has `h = live + limit + 1`. `task_active(name)` is running or needs_you. `tasks` counts
+`{running, needs_you, failed}` over every task name in the log (h: the earliest liveness flip).
+
+### Stocks (`track`)
+
+`{kind: "stock", add?: {on, amount, default?, at?}, set?: {on, amount}, use?: {on, amount}, rate?: {per_day?, learn?}}`.
+`amount` is a number or the name of an event prop (then `default`, else 0, when the prop is not a number). Moves:
+`set` events (at `t`), `add` events (at `props[at]` when `at` names a numeric prop, else `t`), `use` events (at `t`),
+sorted by time (stable). Moves after `now` are ignored except that the earliest one is a horizon.
+
+- **Rate.** With `use`: the uses in the last 14 days; with three or more, `per_day = Σ amount / 14` (summed left to
+  right) and each counted use's `t + 14d` is a horizon; else `rate.per_day` (may be null). Without `use`: `rate.per_day`;
+  with `learn: true` and two or more adds, the implied rates `amount_i / ((t_{i+1} - t_i)/1d)` for consecutive adds at
+  least a day apart, the last three, sorted, and the median (the lower middle of an even count) replaces it.
+- **Level.** Fold the past moves from the first: `level = max(0, level - perMs·(t - at))`, then `set` replaces, `add`
+  adds, `use` subtracts (floored at 0). `perMs = per_day / 1d` without `use`, else 0 (a step function). No `set`/`add`
+  yet: the level is null. Now: `max(0, level - perMs·(now - at))`.
+- `stock(x)`: the level, slope `-perMs` while above 0, h = the earliest future move and, while draining, the instant
+  it reaches 0 (`now + level/perMs`). `rate(x)`: `per_day`. `runout_in(x)`: `level / (per_day/1d)`, slope -1 while
+  draining; null without a level or a rate. `runout_at(x)`: `now + runout_in`.
+
+### Numbers and lists
+
+| Function | Rule |
+|---|---|
+| `round(x, d?)` | **half up toward +∞, exact**: `f = floor(y); y - f >= 0.5 ? f+1 : f` (0.49999999999999994 → 0, -0.5 → 0). `d` an integer in [-15, 15] (else null): `d >= 0` rounds `x·10^d` and divides; `d < 0` rounds `x/10^-d` and multiplies. `10^d` by repeated multiplication. A moving x: h at its next step (the reference's `stepped`) |
+| `floor`, `ceil` | as usual; moving x: h at the next integer crossing |
+| `min`, `max` (2–8 args) | null unless all numbers; the chosen argument keeps its slope; h includes each comparison's crossing |
+| `abs` | moving x: h at its zero crossing |
+| `clamp(x, lo, hi)`, `scale(x, a, b, c, d)` | `c + (clamp(x, min(a,b), max(a,b)) - a)·(d-c)/(b-a)`; null when `a == b` or any is not a number; inside the range the slope is `x.s·k` and h is the crossing of the edge it moves toward; outside, the crossing into the range |
+| `between(x, lo, hi)` | `x >= lo && x <= hi` with both comparisons' horizons |
+| `avg`, `stddev` (sample, n-1), `zscore(x, list)`, `pct_change(a, b)` | over the numbers of a list (other items skipped); a list over 500 items is null; sums fold left to right from 0; `stddev` null under two numbers; `zscore` null when the deviation is 0; `pct_change = (a-b)/|b|·100`, null when b is 0. With a moving argument: h = now + tick |
+| `len(x)` | list items, map keys, string **Unicode scalars**; else null |
+| `score({urgency, value, habit, freshness})` | each part clamped to [0,1]; `Σ w·part / Σ w` over the parts given, summed **in that order** with weights 40, 25, 20, 15, times 100, rounded half up; null with no part |
+| `has(x)` | x is not null |
+| `age(k)` | `now - ctx.dataUpdated[k]`, slope 1; `stale(k, d)`: `now - u > d` (true when never pushed), h `u + d + 1` while fresh; `fresh` its negation |
+| `visible(w)` | `ctx.verdicts["<app>/<w>"].show` (or `w` as given when it has a "/"), true when unknown |
+| `at(p)` | `ctx.place == p` |
+| `ago(ms)` | `|ms|` as "N days" (≥ 2d, N rounded), "1 day", "N hours" (≥ 2h), "1 hour", "N min" (at least 1); h at its next wording step |
+
+There is no `pow` and no transcendental function. An unknown function is an error (the rule is skipped).
+
+## 4. A spec and its verdict
+
+The compiled spec (what `relevance.lock.json` and a Hub record carry):
+
+```json
+{ "v": 1,
+  "track": { "<name>": {stock config} },
+  "lets": { "<name>": IR },
+  "rules": [ { "id": "low", "when": IR, "do": "show" | "hide", "priority": number | IR, "size": "s"|"m"|"l",
+               "reason": ["text", {"ir": IR}, "…"], "face": "name", "recheck": ms } ],
+  "otherwise": { "id": "otherwise", "do": "show", … },
+  "group": null | { "id": "setup", "pick": "first" | "best", "max": 1, "order": 2 } }
+```
+
+`evaluate(spec, ctx)`:
+
+1. Rules top to bottom. A `when` that raises an error (step budget, a let cycle, an unknown function) is **skipped**;
+   its partial horizon is not used. Each evaluated `when` contributes its `h`; the first whose value is `true` wins.
+   None: `otherwise` (absent: `{do: show}`).
+2. The winner's `recheck` (ms) caps `h` at `now + max(1m, recheck)`.
+3. Priority (rank tick): a number, or an IR whose numeric value is used (non-numeric: 50); its `h` joins; a moving
+   priority adds `h = now + max(1m, |5 / slope|)`. Then rounded half up and clamped to [0, 100]. Default 50.
+4. Reason (rank tick): parts concatenated; an expression part prints as: null → `?`, `true`/`false`, a number with
+   **at most one decimal**: `n = roundHalfUp(x·10)`, the decimal digits of `|n| div 10`, then `.` and `|n| mod 10` when
+   that is not 0, with a `-` only when `n < 0` (so `-0.04` → `0`, `2.25` → `2.3`, `1e20` → `100000000000000000000`);
+   a string as is; anything else `?`; an error `?`. Its own horizon `reason_until` (a moving part adds `now + 1m`)
+   never schedules work.
+5. The person (`ctx.person`): `less` (1–3, larger is 3) multiplies the priority by 0.6 per level, left to right,
+   then rounds half up; an active snooze (§3) → `show: false, by: "snooze"`, `h = min(h, until)`, reason "You asked
+   to be reminded later"; `hidden: true` → `show: false, by: "person"`, "You hid it"; `pinned: true` →
+   `show: true, by: "pin"` (beats everything above).
+6. `until = ceil(h)` (whole ms, rounded up; null for ∞), `reason_until` likewise.
+
+Verdict: `{show, by, priority, size, rule, face (default: the rule id), reason, until, reason_until}`.
+
+**Fail open.** No spec: `{show: true, by: "none", priority: 50}`. A spec whose `v` is not 1, or that is not a
+compiled spec: `{show: true, by: "error", priority: 50}` and the device reports why. A device never hides a widget
+because of an error.
+
+**Step budget:** 2,000 nodes per verdict (every array node evaluated counts one; literals and cached lets do not),
+shared by the rules, the priority and the reason. Over it: the expression raises `budget`.
+
+**Group** (`group`) and **scenes** are composition (per device, after verdicts): among a bot's visible widgets with
+the same group id only `max` stay, lowest `order` (pick first) or highest priority (pick best); the others are hidden
+with `by: "group"`, reason "After: <the winner's name>".
+
+### Hub scenes (target `hub`, one per bot)
+
+```json
+{ "v": 1, "lets": {}, "scenes": [ { "id": "morning", "name": "Morning", "when": IR, "priority": 72 | IR,
+    "slots": [ { "widget": "<slug>", "size": "m", "priority": 80 } ] } ],
+  "otherwise": { "slots": "all" | [ … ] } }
+```
+
+The first scene whose `when` is true is active (its `h` and those before it are the scene's horizon). `data` in a
+scene is `{<slug>: that Hub widget's data}` for the bot's widgets. In the composition its slots are the bot's
+candidates in that order, at those sizes, with the scene's priority as their base (a slot may set its own); the bot's
+other Hub widgets are hidden (`by: "scene"`, "Not part of <name>") unless their own verdict hides them anyway or gives
+them priority 90 or more.
+
+## 5. Inputs (`ctx`)
+
+| Key | What |
+|---|---|
+| `now` | ms since the epoch (an integer) |
+| `tz` / `tzOffsetMin` | the device's IANA zone / a fixed offset |
+| `surface` | `"apps"` (default) or `"hub"` |
+| `device` | `{form: "phone"\|"tablet", platform, id, size_class}` |
+| `place` | a saved place name or null |
+| `online` | false when offline (default true) |
+| `data`, `dataUpdated` | the app's data by key and each key's `updated_at` (a Hub html widget: its data, each top-level key with the widget's `data_at`) |
+| `state` | the app's synced state (§7) |
+| `events` | the app's log (§7) plus this device's engagement events for the widget |
+| `app`, `widget` | the target's app id and widget id (engagement scoping, `visible()`) |
+| `verdicts` | `{"<app>/<widget>": {show}}` already computed this pass (dependency order) |
+| `self` | `{size, pinned, shown_at}` |
+| `person` | `{pinned, hidden, less, snoozed_until}` for this target |
+| `maxSteps` | tests only |
+
+## 6. Pinned semantics (design §3.7), and where they are tested
+
+| # | Rule | Vectors (`operators.json` group) |
+|---|---|---|
+| 1 | Rounding half up toward +∞, exact at 0.49999999999999994 | `rounding` |
+| 2 | Numbers in reasons: at most one decimal, no exponent, -0 as 0 | spec `reason-numbers` |
+| 3 | Booleans are not numbers | `types` |
+| 4 | Absent equals null, missing arguments too | `types` |
+| 5 | Event order (t, id); last = greatest | `events` |
+| 6 | Horizons are whole milliseconds, rounded up | `horizons`, spec `until-is-whole-ms` |
+| 7 | Strings compare by Unicode scalar value; length counts scalars | `strings` |
+| 8 | No `pow`; sums fold left to right | `lists`, `errors` |
+| 9 | A `let` may share a function's name; only built-in variable names are refused | `names` |
+| 10 | One step budget per verdict | `errors`, spec `error-rule-skipped` |
+| 11 | JSON numbers from their text | `arithmetic` `float-sum` |
+| 12 | Structural equality | `equality` |
+| 13 | `score()` adds its parts in a fixed order | `rank` |
+| 14 | Names are plain keys | `names` |
+| — | Non-finite results are null | `arithmetic` `overflow` |
+| — | Daylight saving caps calendar horizons | `zones` |
+| — | Task liveness (30 min, `stale_after`), `task().since` moves | `tasks` |
+
+**Changes from the design study's reference (relex.js):** horizons are `ceil`ed (36 meds-refill vectors moved by
+under a millisecond); `task()` has the liveness rule and a moving `since` (the coffee and task-progress vectors; the
+catalog's research task now sends `stale_after: 2h`, a bot's long job); `decay()` is gone; a `let` may be named like a
+function; maps compare structurally; strings compare by scalar value; `round(x, d)` is exact half-up; `tz` (IANA)
+with daylight-saving caps; `task()` gives `at` (not `t`); non-finite numbers are null; `get` on a list takes only an
+integral index (no `.length`).
