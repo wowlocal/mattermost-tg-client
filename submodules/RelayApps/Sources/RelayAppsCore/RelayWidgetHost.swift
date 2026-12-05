@@ -240,10 +240,31 @@ public final class RelayWidgetHost {
         return self.manager
     }
 
-    /// The holder, in the window when there is one: where offscreen snapshots render.
+    /// Where offscreen snapshots render (docs/relay-widget-snapshot.md): a window-sized view behind the root, alpha
+    /// 0.01, no touches, hidden from accessibility (the agent's stage, docs/relay-agent-offscreen.md). Not the 1 pt
+    /// holder: a snapshot taken there came out with a band of stale tiles over the widget's top (simulator,
+    /// 2026-12-05), as RelayWidgetHost's snapshot notes say for the tiles.
+    private var snapshotStage: UIView?
+
     func offscreenHolder() -> UIView {
-        self.hostHolder()
-        return self.holder
+        guard let host = self.manager?.native.environment?.hostView() else {
+            self.hostHolder()
+            return self.holder
+        }
+        if let stage = self.snapshotStage, stage.superview === host {
+            stage.frame = host.bounds
+            return stage
+        }
+        self.snapshotStage?.removeFromSuperview()
+        let stage = UIView(frame: host.bounds)
+        stage.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        stage.clipsToBounds = true
+        stage.isUserInteractionEnabled = false
+        stage.accessibilityElementsHidden = true
+        stage.alpha = 0.01
+        host.insertSubview(stage, at: 0)
+        self.snapshotStage = stage
+        return stage
     }
 
     private func hostHolder() {
