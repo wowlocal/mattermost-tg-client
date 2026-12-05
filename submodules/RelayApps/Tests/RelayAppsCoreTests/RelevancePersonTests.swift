@@ -1,0 +1,138 @@
+import XCTest
+@testable import RelayAppsCore
+
+/// The person's choices (design §2.4, §4.7, §5): pins, hides and Show Now per device; snoozes and Show Less synced,
+/// last write wins, with an outbox.
+final class RelevancePersonTests: XCTestCase {
+    private let now = 1_796_450_400_000.0
+    private let key = RelevanceTarget.widget(app: "coffee", widget: "buy").key
+
+    private func tempDirectory() -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("relevance-person-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        return url
+    }
+
+    func testPinsKeepThePersonsOrderAndClearHides() {
+        var state = RelevancePersonState()
+        state.hide("a")
+        state.showNow("b", until: now + 1)
+        state.pin("a")
+        state.pin("b")
+        state.pin("c", at: 0)
+        XCTAssertEqual(state.pins, ["c", "a", "b"])
+        XCTAssertTrue(state.hidden.isEmpty)
+        XCTAssertNil(state.shownNow["b"])
+        state.pin("b", at: 0) // "Move to Top" is pin at the top
+        XCTAssertEqual(state.pins, ["b", "c", "a"])
+        state.unpin("c")
+        XCTAssertEqual(state.pins, ["b", "a"])
+        // A hide unpins.
+        state.hide("a")
+        XCTAssertEqual(state.pins, ["b"])
+    }
+
+    func testShowNowEndsAtMidnight() {
+        let berlin = TimeZone(identifier: "Europe/Berlin")!
+        // 2026-12-05 22:40 Berlin.
+        let date = Date(timeIntervalSince1970: 1_796_506_800)
+        let midnight = RelevancePerson.nextMidnight(after: date, timeZone: berlin)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = berlin
+        XCTAssertEqual(calendar.dateComponents([.day, .hour, .minute], from: midnight), DateComponents(day: 6, hour: 0, minute: 0))
+        var state = RelevancePersonState()
+        state.showNow(key, until: midnight.timeIntervalSince1970 * 1000)
+        let hidden = RelevanceVerdict(show: false, by: .rule, rule: "stocked", reason: "Stocked")
+        XCTAssertTrue(state.apply(hidden, key: key, now: date.timeIntervalSince1970 * 1000).show)
+        XCTAssertFalse(state.apply(hidden, key: key, now: midnight.timeIntervalSince1970 * 1000).show)
+        state.prune(now: midnight.timeIntervalSince1970 * 1000 + 1)
+        XCTAssertTrue(state.shownNow.isEmpty)
+    }
+
+    func testSnoozeOptions() {
+        let berlin = TimeZone(identifier: "Europe/Berlin")!
+        let date = Date(timeIntervalSince1970: 1_796_506_800) // Sat 22:40
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = berlin
+        XCTAssertEqual(RelevancePerson.snoozeEnd(.hour, now: date, timeZone: berlin), date.addingTimeInterval(3600))
+        XCTAssertEqual(calendar.dateComponents([.day, .hour], from: RelevancePerson.snoozeEnd(.tomorrow, now: date, timeZone: berlin)), DateComponents(day: 6, hour: 8))
+        XCTAssertEqual(calendar.dateComponents([.day, .hour, .minute], from: RelevancePerson.snoozeEnd(.week, now: date, timeZone: berlin)), DateComponents(day: 12, hour: 22, minute: 40))
+    }
+
+    func testSnoozeAndShowLessSyncLastWriteWins() {
+        var phone = RelevancePersonState()
+        var ipad = RelevancePersonState()
+        phone.snooze(key, until: now + 3_600_000, now: now, device: "phone")
+        phone.showLess(key, now: now, device: "phone")
+        // The phone sends its outbox; the server hands it to the iPad.
+        let sent = phone.pendingSync()
+        XCTAssertEqual(sent.snoozes[key]?.value, now + 3_600_000)
+        XCTAssertEqual(sent.showLess[key]?.value, 1)
+        XCTAssertTrue(ipad.merge(sent))
+        XCTAssertEqual(ipad.snoozedUntil(key, now: now), now + 3_600_000)
+        XCTAssertEqual(ipad.showLessLevel(key), 1)
+        // Merged choices are not the iPad's to send.
+        XCTAssertTrue(ipad.outbox.isEmpty)
+        phone.acknowledge(sent)
+        XCTAssertTrue(phone.outbox.isEmpty)
+        // The iPad ends the snooze later: that wins on the phone; an older snooze does not come back.
+        ipad.endSnooze(key, now: now + 60_000, device: "ipad")
+        XCTAssertNil(ipad.snoozedUntil(key, now: now + 60_001))
+        phone.merge(ipad.pendingSync())
+        XCTAssertNil(phone.snoozedUntil(key, now: now + 60_001))
+        phone.merge(sent)
+        XCTAssertNil(phone.snoozedUntil(key, now: now + 60_001))
+    }
+
+    func testAcknowledgeKeepsAChoiceThatChangedSince() {
+        var state = RelevancePersonState()
+        state.showLess(key, now: now, device: "phone")
+        let sent = state.pendingSync()
+        state.showLess(key, now: now + 1, device: "phone")
+        state.acknowledge(sent)
+        XCTAssertEqual(state.outbox, [key])
+        XCTAssertEqual(state.pendingSync().showLess[key]?.value, 2)
+    }
+
+    func testShowLessHasThreeLevels() {
+        var state = RelevancePersonState()
+        for _ in 0 ..< 5 {
+            state.showLess(key, now: now, device: "d")
+        }
+        XCTAssertEqual(state.showLessLevel(key), 3)
+        state.showLess(key, level: 0, now: now, device: "d")
+        XCTAssertEqual(state.showLessLevel(key), 0)
+        let promoted = RelevanceVerdict(show: true, by: .rule, rule: "r", priority: 95)
+        state.showLess(key, level: 1, now: now, device: "d")
+        XCTAssertEqual(state.apply(promoted, key: key, now: now).priority, 57)
+        XCTAssertFalse(state.apply(promoted, key: key, now: now).isPromoted)
+    }
+
+    func testChoicesPersistPerAccount() {
+        let directory = self.tempDirectory()
+        let person = RelevancePerson(directory: directory, device: "phone")
+        var changes = 0
+        person.onChange = { changes += 1 }
+        let target = RelevanceTarget.widget(app: "coffee", widget: "buy")
+        person.pin(target)
+        person.snooze(.hub(id: "bot.weather"), until: Date(timeIntervalSince1970: (now + 3_600_000) / 1000), now: Date(timeIntervalSince1970: now / 1000))
+        person.pin(target) // no change, no notice
+        XCTAssertEqual(changes, 2)
+        XCTAssertEqual(person.revision, 2)
+        let relaunched = RelevancePerson(directory: directory, device: "phone")
+        XCTAssertEqual(relaunched.state.pins, [target.key])
+        XCTAssertEqual(relaunched.state.snoozedUntil("hub:bot.weather", now: now), now + 3_600_000)
+        XCTAssertEqual(relaunched.state.outbox, ["hub:bot.weather"])
+    }
+
+    /// Pins survive a bot's new layout revision (owner decision 1): they live in the person's own file, which a layout
+    /// revision never writes, and a pinned tile is never hidden by rules (see also RelevanceComposeTests).
+    func testPinsAreNotPartOfTheLayout() throws {
+        let directory = self.tempDirectory()
+        let person = RelevancePerson(directory: directory, device: "phone")
+        person.pin(.icon(app: "coffee"))
+        XCTAssertTrue(RelevancePerson(directory: directory, device: "phone").state.isPinned("app:coffee"))
+        let verdict = person.state.apply(RelevanceVerdict(show: false, by: .rule, rule: "r"), key: "app:coffee", now: now)
+        XCTAssertEqual(verdict.by, .pin)
+    }
+}

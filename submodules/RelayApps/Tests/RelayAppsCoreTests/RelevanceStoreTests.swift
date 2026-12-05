@@ -1,0 +1,175 @@
+import XCTest
+@testable import RelayAppsCore
+
+/// The replicated inputs (design §3.6, §4.7): the event log (ring, merge by id, clamped clocks, outbox replay), the
+/// state (last write wins, limits) and the engagement counters.
+final class RelevanceStoreTests: XCTestCase {
+    private let day = Relex.dayMs
+    private let now = 1_796_450_400_000.0
+
+    private func tempDirectory() -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("relevance-store-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        return url
+    }
+
+    func testAppendAssignsIdsAndKeepsLogOrder() throws {
+        var log = RelevanceEventLog()
+        try log.append(RelexEvent(t: now, type: "b"), now: now)
+        try log.append(RelexEvent(t: now - 1000, type: "a"), now: now)
+        XCTAssertEqual(log.events.map(\.type), ["a", "b"])
+        XCTAssertTrue(log.events.allSatisfy { $0.id?.isEmpty == false })
+        XCTAssertEqual(log.pending().count, 2)
+    }
+
+    func testPropsOverTheLimitAreRefused() {
+        var log = RelevanceEventLog()
+        let big = RelexValue.map(["text": .string(String(repeating: "x", count: 300))])
+        XCTAssertThrowsError(try log.append(RelexEvent(t: now, type: "a", props: big), now: now)) { error in
+            XCTAssertEqual(error as? RelevanceStoreError, .tooLarge)
+        }
+        XCTAssertThrowsError(try log.append(RelexEvent(t: now, type: ""), now: now))
+    }
+
+    func testMergeIsAUnionById() throws {
+        var log = RelevanceEventLog()
+        try log.append(RelexEvent(id: "local", t: now - 10, type: "x"), now: now)
+        let remote = [RelexEvent(id: "r1", t: now - 20, type: "y"), RelexEvent(id: "local", t: now - 10, type: "x"), RelexEvent(id: "r2", t: now - 5, type: "z")]
+        XCTAssertTrue(log.merge(remote, seq: 7, now: now))
+        XCTAssertEqual(log.events.map(\.id), ["r1", "local", "r2"])
+        XCTAssertEqual(log.serverSeq, 7)
+        // Merging the same again changes nothing.
+        XCTAssertFalse(log.merge(remote, seq: 7, now: now))
+        // An event without an id from the server is not merged (ids are the merge key).
+        XCTAssertFalse(log.merge([RelexEvent(t: now, type: "anon")], now: now))
+    }
+
+    func testClocksAreClamped() throws {
+        var log = RelevanceEventLog()
+        // A remote event "from the future" is clamped to the server's time; one within five minutes is kept.
+        log.merge([RelexEvent(id: "f", t: now + 30 * day, type: "bought"), RelexEvent(id: "ok", t: now + 60_000, type: "x")], now: now, serverNow: now)
+        XCTAssertEqual(log.events.first { $0.id == "f" }?.t, now)
+        XCTAssertEqual(log.events.first { $0.id == "ok" }?.t, now + 60_000)
+        // A local event ahead of the device's clock is written at now.
+        try log.append(RelexEvent(id: "l", t: now + day, type: "y"), now: now)
+        XCTAssertEqual(log.events.first { $0.id == "l" }?.t, now)
+    }
+
+    func testTheRingKeeps500EventsAnd90Days() throws {
+        var log = RelevanceEventLog()
+        let old = (0 ..< 10).map { RelexEvent(id: "old\($0)", t: now - 100 * day + Double($0), type: "x") }
+        let recent = (0 ..< 600).map { RelexEvent(id: String(format: "r%04d", $0), t: now - Double(600 - $0) * 1000, type: "x") }
+        log.merge(old + recent, now: now)
+        XCTAssertEqual(log.events.count, RelevanceLimits.eventsPerApp)
+        XCTAssertFalse(log.events.contains { $0.id?.hasPrefix("old") == true })
+        XCTAssertEqual(log.events.last?.id, "r0599")
+        XCTAssertEqual(log.events.first?.id, "r0100")
+    }
+
+    func testUnsentEventsSurviveTheRing() throws {
+        var log = RelevanceEventLog()
+        try log.append(RelexEvent(id: "mine", t: now - 91 * day, type: "x"), now: now - 91 * day)
+        log.merge((0 ..< 600).map { RelexEvent(id: "r\($0)", t: now - Double($0), type: "x") }, now: now)
+        XCTAssertTrue(log.events.contains { $0.id == "mine" })
+        log.acknowledge(["mine"], seq: 3)
+        log.merge([RelexEvent(id: "one-more", t: now, type: "x")], now: now)
+        XCTAssertFalse(log.events.contains { $0.id == "mine" })
+    }
+
+    func testOutboxIsReplayedAfterARelaunch() throws {
+        let directory = self.tempDirectory()
+        let store = RelevanceStore(app: "coffee", device: "phone", directory: directory)
+        try store.append(type: "buy-beans.started", props: .map(["title": .string("Beans")]), at: now)
+        try store.append(type: "brewed", widget: "buy", at: now + 1000)
+        try store.setState("list_count", .number(3), at: now)
+        let relaunched = RelevanceStore(app: "coffee", device: "phone", directory: directory)
+        XCTAssertEqual(relaunched.pendingEvents().map(\.type), ["buy-beans.started", "brewed"])
+        XCTAssertEqual(relaunched.pendingEvents().first?.props["title"], .string("Beans"))
+        XCTAssertEqual(relaunched.pendingState().keys.sorted(), ["list_count"])
+        relaunched.acknowledgeEvents(relaunched.pendingEvents().compactMap(\.id), seq: 12)
+        relaunched.acknowledgeState(relaunched.pendingState())
+        let third = RelevanceStore(app: "coffee", device: "phone", directory: directory)
+        XCTAssertTrue(third.pendingEvents().isEmpty)
+        XCTAssertTrue(third.pendingState().isEmpty)
+        XCTAssertEqual(third.log.serverSeq, 12)
+        XCTAssertEqual(third.log.events.count, 2)
+        XCTAssertEqual(third.state.value["list_count"], .number(3))
+    }
+
+    func testStateIsLastWriteWins() throws {
+        var state = RelevanceAppState()
+        try state.set("workout", .map(["active": .bool(true)]), t: 100, device: "phone")
+        // An older write from another device loses; a newer one wins; equal times go to the greater device id.
+        state.merge(["workout": .init(value: .map(["active": .bool(false)]), t: 50, device: "ipad")])
+        XCTAssertEqual(state.value["workout"]["active"], .bool(true))
+        state.merge(["workout": .init(value: .map(["active": .bool(false)]), t: 200, device: "ipad")])
+        XCTAssertEqual(state.value["workout"]["active"], .bool(false))
+        state.merge(["workout": .init(value: .number(1), t: 200, device: "aaa")])
+        XCTAssertEqual(state.value["workout"]["active"], .bool(false))
+        state.merge(["workout": .init(value: .number(2), t: 200, device: "zzz")])
+        XCTAssertEqual(state.value["workout"], .number(2))
+        // A delete is a null that wins like any write, and reads as absent.
+        try state.set("workout", .null, t: 300, device: "phone")
+        XCTAssertEqual(state.value["workout"], .null)
+        state.merge(["workout": .init(value: .number(9), t: 250, device: "ipad")])
+        XCTAssertEqual(state.value["workout"], .null)
+    }
+
+    func testStateLimits() throws {
+        var state = RelevanceAppState()
+        XCTAssertThrowsError(try state.set("big", .string(String(repeating: "x", count: 5000)), t: 1, device: "d"))
+        for index in 0 ..< 8 {
+            try state.set("k\(index)", .string(String(repeating: "x", count: 3900)), t: 1, device: "d")
+        }
+        XCTAssertThrowsError(try state.set("k9", .string(String(repeating: "x", count: 3900)), t: 1, device: "d")) { error in
+            XCTAssertEqual(error as? RelevanceStoreError, .tooLarge)
+        }
+    }
+
+    func testEngagementCountersFeedTheEvaluator() {
+        var engagement = RelevanceEngagement()
+        for index in 0 ..< 3 {
+            engagement.noteSeen(widget: "buy", at: now - Double(index) * 3_600_000)
+        }
+        engagement.noteUsed(widget: "buy", .tap, at: now - 7_200_000 + 1)
+        engagement.noteSeen(widget: "other", at: now)
+        let daily = engagement.dailyAggregates()
+        XCTAssertEqual(daily["buy"]?.days.values.reduce(0) { $0 + $1.seen }, 3)
+        XCTAssertEqual(daily["buy"]?.days.values.reduce(0) { $0 + $1.used }, 1)
+        // Another device's aggregates count too (seen_count reads the sum over devices).
+        let today = (now / day).rounded(.down) * day
+        engagement.mergeRemote(device: "ipad", ["buy": .init(days: [today: .init(seen: 2, used: 0)], lastSeen: today + 1000)])
+        let events = engagement.events(widget: "buy")
+        let inputs = RelexInputs(now: now, events: events, widget: "buy")
+        func value(_ ir: RelexValue) -> RelexValue? {
+            return RelexEvaluator.value(of: RelexNode(ir: ir), inputs: inputs)?.value
+        }
+        XCTAssertEqual(value(.list([.string("seen_count")])), .number(5))
+        XCTAssertEqual(value(.list([.string("used_count")])), .number(1))
+        // Shown after the last use: this device's two since then; the iPad's two sit at its last instant, before it.
+        XCTAssertEqual(value(.list([.string("ignored_count")])), .number(2))
+    }
+
+    func testResetClearsLogStateAndCounters() throws {
+        let store = RelevanceStore(app: "a", device: "d", directory: nil)
+        try store.append(type: "x", at: now)
+        try store.setState("k", .bool(true), at: now)
+        store.noteSeen(widget: "w", at: now)
+        store.reset()
+        XCTAssertTrue(store.log.events.isEmpty)
+        XCTAssertEqual(store.state.value, .emptyMap)
+        XCTAssertTrue(store.engagement.local.isEmpty)
+    }
+
+    func testChangesNotify() throws {
+        let store = RelevanceStore(app: "a", device: "d", directory: nil)
+        var count = 0
+        store.onChange = { count += 1 }
+        try store.append(type: "x", at: now)
+        try store.setState("k", .bool(true), at: now)
+        store.noteUsed(widget: "w", .open, at: now)
+        store.mergeEvents([RelexEvent(id: "r", t: now, type: "y")], seq: 1, now: now)
+        store.mergeEvents([RelexEvent(id: "r", t: now, type: "y")], seq: 1, now: now) // nothing new
+        XCTAssertEqual(count, 4)
+    }
+}

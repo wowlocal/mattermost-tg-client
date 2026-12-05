@@ -1,0 +1,356 @@
+import Foundation
+
+/// A choice synced across the person's devices: last write wins by (t, device).
+public struct RelevanceSyncedChoice<Value: Codable & Equatable>: Codable, Equatable {
+    public var value: Value
+    /// When it was made (ms).
+    public var t: Double
+    public var device: String
+
+    public init(value: Value, t: Double, device: String) {
+        self.value = value
+        self.t = t
+        self.device = device
+    }
+
+    /// Whether `self` wins over `other`.
+    func wins(over other: RelevanceSyncedChoice) -> Bool {
+        return self.t != other.t ? self.t > other.t : self.device > other.device
+    }
+}
+
+/// The person's relevance choices (design §2.4 rows 2–4, §4.7, §5). Pins, hides and "Show Now" are per device;
+/// snoozes and "Show Less Like This" are synced (owner decision 3). Keys are `RelevanceTarget.key`s.
+public struct RelevancePersonState: Codable, Equatable {
+    /// Pinned ("Always Show"), in the person's order (the Hub's Pinned section uses it). Per device.
+    public var pins: [String] = []
+    /// Hidden by the person until they show it again ("You hid it"). Per device.
+    public var hidden: [String] = []
+    /// "Show Now": shown until the instant (ms), the next local midnight. Per device.
+    public var shownNow: [String: Double] = [:]
+    /// Snoozes ("Hide for Now", a widget's "Later"): hidden until the instant (ms); an ended one stays as a past
+    /// instant so that the end syncs too.
+    public var snoozes: [String: RelevanceSyncedChoice<Double>] = [:]
+    /// "Show Less Like This": 0…3.
+    public var showLess: [String: RelevanceSyncedChoice<Int>] = [:]
+    /// Synced choices not yet sent (`PUT /v1/relevance/person`).
+    public var outbox: [String] = []
+
+    public init() {
+    }
+
+    public static let maxShowLess = 3
+    /// ×0.6 per level of "Show Less" (§2.4 row 4).
+    public static let showLessFactor = 0.6
+
+    public func isPinned(_ key: String) -> Bool {
+        return self.pins.contains(key)
+    }
+
+    public func snoozedUntil(_ key: String, now: Double) -> Double? {
+        guard let until = self.snoozes[key]?.value, until > now else { return nil }
+        return until
+    }
+
+    public func showLessLevel(_ key: String) -> Int {
+        return Swift.max(0, Swift.min(RelevancePersonState.maxShowLess, self.showLess[key]?.value ?? 0))
+    }
+
+    /// One target's choices, as `ctx.person` carries them (SPEC §5) plus this device's Show Now.
+    public struct Choice: Equatable {
+        public var pinned: Bool
+        public var hidden: Bool
+        /// Show Less level (1–3; larger reads as 3).
+        public var less: Int
+        public var snoozedUntil: Double?
+        public var shownNowUntil: Double?
+
+        public init(pinned: Bool = false, hidden: Bool = false, less: Int = 0, snoozedUntil: Double? = nil, shownNowUntil: Double? = nil) {
+            self.pinned = pinned
+            self.hidden = hidden
+            self.less = less
+            self.snoozedUntil = snoozedUntil
+            self.shownNowUntil = shownNowUntil
+        }
+    }
+
+    public func choice(_ key: String) -> Choice {
+        return Choice(pinned: self.isPinned(key), hidden: self.hidden.contains(key), less: self.showLessLevel(key), snoozedUntil: self.snoozes[key]?.value, shownNowUntil: self.shownNow[key])
+    }
+
+    /// The person's choices over a verdict (§2.4; SPEC §4 step 5), each later step winning: Show Less (×0.6 per
+    /// level, left to right, then rounded half up), an active snooze, hidden by the person, Show Now, pin.
+    public func apply(_ verdict: RelevanceVerdict, key: String, now: Double) -> RelevanceVerdict {
+        return RelevancePersonState.apply(self.choice(key), to: verdict, now: now)
+    }
+
+    public static func apply(_ choice: Choice, to verdict: RelevanceVerdict, now: Double) -> RelevanceVerdict {
+        var v = verdict
+        let less = Swift.min(RelevancePersonState.maxShowLess, choice.less)
+        if less > 0 {
+            var priority = Double(v.priority)
+            for _ in 0 ..< less {
+                priority *= RelevancePersonState.showLessFactor
+            }
+            v.priority = Int(Relex.round(priority))
+        }
+        if let until = choice.snoozedUntil, until > now {
+            v.show = false
+            v.by = .snooze
+            v.reason = "You asked to be reminded later"
+            v.until = Relex.mn(v.until ?? .infinity, until.rounded(.up))
+        }
+        if choice.hidden {
+            v.show = false
+            v.by = .person
+            v.reason = "You hid it"
+        }
+        if let until = choice.shownNowUntil, until > now {
+            v.show = true
+            v.by = .showNow
+            v.until = Relex.mn(v.until ?? .infinity, until.rounded(.up))
+        }
+        if choice.pinned {
+            v.show = true
+            v.by = .pin
+        }
+        if v.until == .infinity {
+            v.until = nil
+        }
+        return v
+    }
+
+    // MARK: Changes
+
+    /// Pins (at `index` of the pinned order, or last). A pin clears a hide and a Show Now.
+    public mutating func pin(_ key: String, at index: Int? = nil) {
+        self.pins.removeAll { $0 == key }
+        self.pins.insert(key, at: Swift.max(0, Swift.min(index ?? self.pins.count, self.pins.count)))
+        self.hidden.removeAll { $0 == key }
+        self.shownNow[key] = nil
+    }
+
+    public mutating func unpin(_ key: String) {
+        self.pins.removeAll { $0 == key }
+    }
+
+    /// Hides until shown again; clears a pin and a Show Now.
+    public mutating func hide(_ key: String) {
+        if !self.hidden.contains(key) {
+            self.hidden.append(key)
+        }
+        self.pins.removeAll { $0 == key }
+        self.shownNow[key] = nil
+    }
+
+    public mutating func unhide(_ key: String) {
+        self.hidden.removeAll { $0 == key }
+    }
+
+    /// Shown until `until` (the next local midnight) without a pin; clears a hide.
+    public mutating func showNow(_ key: String, until: Double) {
+        self.shownNow[key] = until
+        self.hidden.removeAll { $0 == key }
+    }
+
+    public mutating func snooze(_ key: String, until: Double, now: Double, device: String) {
+        self.snoozes[key] = RelevanceSyncedChoice(value: until, t: now, device: device)
+        self.markOutbox(key)
+    }
+
+    /// "End Snooze".
+    public mutating func endSnooze(_ key: String, now: Double, device: String) {
+        guard self.snoozes[key] != nil else { return }
+        self.snoozes[key] = RelevanceSyncedChoice(value: now, t: now, device: device)
+        self.markOutbox(key)
+    }
+
+    /// One more level of Show Less (at most three); `level` sets it outright (0 clears).
+    public mutating func showLess(_ key: String, level: Int? = nil, now: Double, device: String) {
+        let next = Swift.max(0, Swift.min(RelevancePersonState.maxShowLess, level ?? self.showLessLevel(key) + 1))
+        self.showLess[key] = RelevanceSyncedChoice(value: next, t: now, device: device)
+        self.markOutbox(key)
+    }
+
+    /// Drops what has ended: Show Now and snoozes past for a day.
+    public mutating func prune(now: Double) {
+        self.shownNow = self.shownNow.filter { $0.value > now }
+        let outbox = self.outbox
+        self.snoozes = self.snoozes.filter { $0.value.value > now - Relex.dayMs || outbox.contains($0.key) }
+    }
+
+    private mutating func markOutbox(_ key: String) {
+        if !self.outbox.contains(key) {
+            self.outbox.append(key)
+        }
+    }
+
+    // MARK: Sync
+
+    /// The synced choices another device (through the server) knows; merged last-write-wins per key.
+    public struct Synced: Codable, Equatable {
+        public var snoozes: [String: RelevanceSyncedChoice<Double>]
+        public var showLess: [String: RelevanceSyncedChoice<Int>]
+
+        public init(snoozes: [String: RelevanceSyncedChoice<Double>] = [:], showLess: [String: RelevanceSyncedChoice<Int>] = [:]) {
+            self.snoozes = snoozes
+            self.showLess = showLess
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case snoozes
+            case showLess = "show_less"
+        }
+    }
+
+    /// What to send: the outbox's choices.
+    public func pendingSync() -> Synced {
+        var out = Synced()
+        for key in self.outbox {
+            out.snoozes[key] = self.snoozes[key]
+            out.showLess[key] = self.showLess[key]
+        }
+        return out
+    }
+
+    /// The server accepted `sent`: those keys leave the outbox unless they changed since.
+    public mutating func acknowledge(_ sent: Synced) {
+        let snoozes = self.snoozes, showLess = self.showLess
+        self.outbox.removeAll { key in
+            snoozes[key] == sent.snoozes[key] && showLess[key] == sent.showLess[key]
+        }
+    }
+
+    /// Merges the server's view. True when anything changed.
+    @discardableResult
+    public mutating func merge(_ remote: Synced) -> Bool {
+        let before = self
+        for (key, choice) in remote.snoozes {
+            if let mine = self.snoozes[key], !choice.wins(over: mine) {
+                continue
+            }
+            self.snoozes[key] = choice
+        }
+        for (key, choice) in remote.showLess {
+            if let mine = self.showLess[key], !choice.wins(over: mine) {
+                continue
+            }
+            self.showLess[key] = choice
+        }
+        return self != before
+    }
+}
+
+/// The person's choices of one account on this device, kept in `relay-apps/<account>/relevance/person.json`.
+public final class RelevancePerson {
+    public private(set) var state: RelevancePersonState
+    /// Moves on every change (part of the engine's cache key).
+    public private(set) var revision = 0
+    public let device: String
+    private let file: URL?
+    /// Called after every change.
+    public var onChange: (() -> Void)?
+
+    /// `directory`: `relay-apps/<account>/relevance/` (nil: in memory only).
+    public init(directory: URL?, device: String) {
+        self.device = device
+        self.file = directory?.appendingPathComponent("person.json")
+        if let file = self.file, let data = try? Data(contentsOf: file), let state = try? JSONDecoder().decode(RelevancePersonState.self, from: data) {
+            self.state = state
+        } else {
+            self.state = RelevancePersonState()
+        }
+    }
+
+    public func update(_ change: (inout RelevancePersonState) -> Void) {
+        var next = self.state
+        change(&next)
+        guard next != self.state else { return }
+        self.state = next
+        self.revision += 1
+        self.save()
+        self.onChange?()
+    }
+
+    private func save() {
+        guard let file = self.file else { return }
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(self.state) {
+            try? data.write(to: file, options: .atomic)
+        }
+    }
+
+    // MARK: The tile menu (§5.2) and "Hidden for now" (§5.1)
+
+    public enum SnoozeOption: String, CaseIterable {
+        case hour
+        case tomorrow
+        case week
+    }
+
+    /// When a snooze ends: in an hour; tomorrow at 08:00; in a week.
+    public static func snoozeEnd(_ option: SnoozeOption, now: Date, timeZone: TimeZone) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        switch option {
+        case .hour:
+            return now.addingTimeInterval(3600)
+        case .tomorrow:
+            let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now.addingTimeInterval(86400)
+            return calendar.date(bySettingHour: 8, minute: 0, second: 0, of: tomorrow) ?? tomorrow
+        case .week:
+            return calendar.date(byAdding: .day, value: 7, to: now) ?? now.addingTimeInterval(7 * 86400)
+        }
+    }
+
+    /// The next local midnight: where Show Now ends.
+    public static func nextMidnight(after now: Date, timeZone: TimeZone) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now.addingTimeInterval(86400)
+    }
+
+    public func pin(_ target: RelevanceTarget, at index: Int? = nil) {
+        self.update { $0.pin(target.key, at: index) }
+    }
+
+    public func unpin(_ target: RelevanceTarget) {
+        self.update { $0.unpin(target.key) }
+    }
+
+    public func hide(_ target: RelevanceTarget) {
+        self.update { $0.hide(target.key) }
+    }
+
+    public func unhide(_ target: RelevanceTarget) {
+        self.update { $0.unhide(target.key) }
+    }
+
+    public func showNow(_ target: RelevanceTarget, now: Date, timeZone: TimeZone) {
+        let until = RelevancePerson.nextMidnight(after: now, timeZone: timeZone).timeIntervalSince1970 * 1000
+        self.update { $0.showNow(target.key, until: until) }
+    }
+
+    public func snooze(_ target: RelevanceTarget, until: Date, now: Date) {
+        let device = self.device
+        self.update { $0.snooze(target.key, until: until.timeIntervalSince1970 * 1000, now: now.timeIntervalSince1970 * 1000, device: device) }
+    }
+
+    public func endSnooze(_ target: RelevanceTarget, now: Date) {
+        let device = self.device
+        self.update { $0.endSnooze(target.key, now: now.timeIntervalSince1970 * 1000, device: device) }
+    }
+
+    public func showLess(_ target: RelevanceTarget, level: Int? = nil, now: Date) {
+        let device = self.device
+        self.update { $0.showLess(target.key, level: level, now: now.timeIntervalSince1970 * 1000, device: device) }
+    }
+
+    public func merge(_ remote: RelevancePersonState.Synced) {
+        self.update { $0.merge(remote) }
+    }
+
+    public func acknowledge(_ sent: RelevancePersonState.Synced) {
+        self.update { $0.acknowledge(sent) }
+    }
+}
