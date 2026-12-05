@@ -154,7 +154,7 @@ private func threadsEntries(list: MattermostThreadList?, strings: PresentationSt
 
 /// The threads screen for a team (`teamId`), with tabs for the account's other teams.
 public func mattermostThreadsController(context: AccountContext, teamId: String) -> ViewController {
-    return makeThreadsController(context: context, initialTeamId: teamId, selectedFolderId: nil)
+    return makeThreadsController(context: context, initialTeamId: teamId, selectedFolderId: nil, teamSwitch: nil)
 }
 
 /// The Threads tab of the root tab bar (TelegramRootController; it replaced the chat list's threads button). It is
@@ -162,10 +162,32 @@ public func mattermostThreadsController(context: AccountContext, teamId: String)
 /// switches to the team of the chat list's selected team folder (`selectedFolderId`; "All" keeps the team). Its
 /// badge counts the unread followed threads of all teams, with "@" in front when one of them mentions the user.
 public func mattermostThreadsTabController(context: AccountContext, selectedFolderId: @escaping () -> Int32?) -> ViewController {
-    return makeThreadsController(context: context, initialTeamId: nil, selectedFolderId: selectedFolderId)
+    return makeThreadsController(context: context, initialTeamId: nil, selectedFolderId: selectedFolderId, teamSwitch: nil)
 }
 
-private func makeThreadsController(context: AccountContext, initialTeamId: String?, selectedFolderId: (() -> Int32?)?) -> ViewController {
+/// The team switch of the Activity tab's Threads segment (docs/relay-nav-activity-hub.md §2): a menu button in the
+/// Activity's navigation bar instead of the screen's own team tabs, for any team count.
+public final class MattermostThreadsTeamSwitch {
+    /// The account's teams, in the server's order.
+    public fileprivate(set) var teams: () -> [MattermostTeamInfo] = { [] }
+    /// The team the segment shows.
+    public fileprivate(set) var selectedTeamId: () -> String? = { nil }
+    /// Shows `teamId`'s threads.
+    public fileprivate(set) var select: (String) -> Void = { _ in }
+    /// The teams or the selected team changed (the menu button's title follows).
+    public var updated: (() -> Void)?
+
+    public init() {
+    }
+}
+
+/// The Threads segment of the Activity tab: the Threads tab's screen (it follows the chat list's team folder each
+/// time it appears) without its own title tabs and tab bar item; `teamSwitch` drives its team.
+public func mattermostThreadsSegmentController(context: AccountContext, selectedFolderId: @escaping () -> Int32?, teamSwitch: MattermostThreadsTeamSwitch) -> ViewController {
+    return makeThreadsController(context: context, initialTeamId: nil, selectedFolderId: selectedFolderId, teamSwitch: teamSwitch)
+}
+
+private func makeThreadsController(context: AccountContext, initialTeamId: String?, selectedFolderId: (() -> Int32?)?, teamSwitch: MattermostThreadsTeamSwitch?) -> ViewController {
     let accountId = context.account.id
     let actionsDisposable = DisposableSet()
     var teamsValue = MattermostSync.teams(accountId: accountId)
@@ -227,6 +249,18 @@ private func makeThreadsController(context: AccountContext, initialTeamId: Strin
         selectedTeamValue = teamId
         selectedTeam.set(teamId)
         MattermostSync.reloadThreads(accountId: accountId, teamId: teamId)
+        teamSwitch?.updated?()
+    }
+    if let teamSwitch {
+        teamSwitch.teams = {
+            return teamsValue
+        }
+        teamSwitch.selectedTeamId = {
+            return selectedTeamValue
+        }
+        teamSwitch.select = { teamId in
+            selectTeam(teamId)
+        }
     }
     // The Threads tab, made before the account synced: pick the first team once it has. Started with the
     // controller's state (below): `actionsDisposable` is disposed only when that ends, and a tab bar whose
@@ -244,6 +278,7 @@ private func makeThreadsController(context: AccountContext, initialTeamId: Strin
             if selectedTeamValue == nil, let first = value.first {
                 selectTeam(first.id)
             }
+            teamSwitch?.updated?()
         }))
     }
 
@@ -260,7 +295,7 @@ private func makeThreadsController(context: AccountContext, initialTeamId: Strin
     |> map { presentationData, list, teamId, teams, teamsReady -> (ItemListControllerState, (ItemListNodeState, Any)) in
         let strings = presentationData.strings
         let title: ItemListControllerTitle
-        if teams.count > 1 && teams.count <= 4 {
+        if teamSwitch == nil && teams.count > 1 && teams.count <= 4 {
             title = .textWithTabs(strings.Relay_Threads_Title, teams.map { $0.name }, teams.firstIndex(where: { $0.id == teamId }) ?? 0)
         } else {
             title = .text(strings.Relay_Threads_Title)
@@ -283,7 +318,7 @@ private func makeThreadsController(context: AccountContext, initialTeamId: Strin
     }
 
     var tabBarItem: Signal<ItemListControllerTabBarItem, NoError>?
-    if selectedFolderId != nil {
+    if selectedFolderId != nil && teamSwitch == nil {
         tabBarItem = combineLatest(context.sharedContext.presentationData, MattermostSync.totalThreadsBadge(accountId: accountId))
         |> map { presentationData, badge -> ItemListControllerTabBarItem in
             return threadsTabBarItem(presentationData: presentationData, badge: badge)
@@ -291,7 +326,7 @@ private func makeThreadsController(context: AccountContext, initialTeamId: Strin
     }
 
     let controller = ItemListController(context: context, state: signal, tabBarItem: tabBarItem)
-    if selectedFolderId != nil {
+    if selectedFolderId != nil && teamSwitch == nil {
         // The tab bar reads the item when the tabs are set up, before the signal's first value arrives.
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
         let icons = relayTabBarIcons(.threads, theme: presentationData.theme)
@@ -325,6 +360,7 @@ private func makeThreadsController(context: AccountContext, initialTeamId: Strin
                 teamsValue = value
                 teams.set(value)
                 teamsReady.set(true)
+                teamSwitch?.updated?()
             }
             var teamId = selectedTeamValue.flatMap { id in teamsValue.contains(where: { $0.id == id }) ? id : nil } ?? teamsValue.first?.id
             if let folderId = selectedFolderId(), let folderTeamId = MattermostSync.teamId(accountId: accountId, chatListFilterId: folderId) {
