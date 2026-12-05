@@ -26,6 +26,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
+import sqlite3
 import subprocess
 import sys
 import time
@@ -85,7 +87,8 @@ def prompt(c: dict, s: dict, folder: Path, feedback: str | None) -> str:
         f"Write the rules for the widget \"{c['widget']}\" in {folder}/relevance.json, check them with "
         f"relay_relevance(action: \"check\", app: \"{c['app']}\", dir: \"{folder}\") until clean, and simulate them "
         f"(relay_relevance action \"simulate\" with app, widget, dir, events, data and expect) to make sure they do what the "
-        f"person asked. Do not push the app and do not message anyone: the person is not connected in this run. "
+        f"person asked. Work only in that folder: the rules come from what the person said and what the app has, not from "
+        f"other files on this machine. Do not push the app and do not message anyone: the person is not connected in this run. "
         f"Reply with one line when relevance.json is done.")
 
 
@@ -173,13 +176,78 @@ def situation(s: dict, at: int) -> str:
 
 # ---------- the bot ----------
 
-def run_hermes(text: str, args, log: Path, transcript: Path) -> dict:
+SESSION_ID = re.compile(r"session_id:\s*(\S+)")
+
+
+def session_of(transcript: Path) -> str | None:
+    """The Hermes session id a oneshot run prints (`session_id: local-…`)."""
+    if not transcript.exists():
+        return None
+    found = SESSION_ID.findall(transcript.read_text(errors="replace"))
+    return found[-1] if found else None
+
+
+def count_session(db: Path, session: str) -> dict | None:
+    """relay_relevance calls of one Hermes session, read (read-only) from the profile's state.db: the tools run in
+    the gateway, which does not see RELAY_RELEVANCE_LOG. A call is a function call named relay_relevance or one
+    inside a tool_call wrapper ({calls: [{name, arguments}]}); its result is the tool message of the same id."""
+    if not db.exists() or not session:
+        return None
+    try:
+        con = sqlite3.connect("file:%s?mode=ro" % db, uri=True, timeout=10)
+        rows = con.execute("select role, tool_calls, tool_name, tool_call_id, content from messages where session_id = ? order by id",
+                           (session,)).fetchall()
+        con.close()
+    except sqlite3.Error:
+        return None
+    actions, results = {}, {}
+    for role, tool_calls, tool_name, call_id, content in rows:
+        if role == "assistant" and tool_calls:
+            try:
+                calls = json.loads(tool_calls)
+            except ValueError:
+                continue
+            for call in calls if isinstance(calls, list) else []:
+                fn = call.get("function") or {}
+                cid = call.get("id") or call.get("call_id")
+                try:
+                    arguments = json.loads(fn.get("arguments") or "{}")
+                except ValueError:
+                    arguments = {}
+                if fn.get("name") == "relay_relevance":
+                    actions.setdefault(cid, []).append(arguments.get("action"))
+                elif isinstance(arguments, dict) and isinstance(arguments.get("calls"), list):
+                    for inner in arguments["calls"]:
+                        if isinstance(inner, dict) and inner.get("name") == "relay_relevance":
+                            actions.setdefault(cid, []).append((inner.get("arguments") or {}).get("action"))
+        elif role == "tool" and tool_name == "relay_relevance":
+            results.setdefault(call_id, []).append(content or "")
+    out = {"checker_rounds": 0, "checker_errors": 0, "simulate_calls": 0, "calls": 0, "session": session}
+    for cid, acts in actions.items():
+        replies = results.get(cid, [])
+        for i, action in enumerate(acts):
+            out["calls"] += 1
+            reply = replies[i] if i < len(replies) else (replies[-1] if replies else "")
+            try:
+                ok = bool(json.loads(reply).get("ok"))
+            except (ValueError, AttributeError):
+                ok = '"ok": true' in reply
+            if action in ("check", "set"):
+                out["checker_rounds"] += 1
+                out["checker_errors"] += 0 if ok else 1
+            elif action == "simulate":
+                out["simulate_calls"] += 1
+    return out
+
+
+def run_hermes(text: str, args, log: Path, transcript: Path, folder: Path) -> dict:
     qfile = transcript.parent / transcript.name.replace("transcript", "prompt")
     qfile.write_text(text)
     env = dict(os.environ, RELAY_RELEVANCE_LOG=str(log))
     for k in ("RELAY_BROWSER_USER_ID", "RELAY_BROWSER_CHANNEL_ID"):
         env.pop(k, None)
-    cmd = [args.hermes, "-p", args.profile, "chat", "-Q", "--oneshot", "--query-file", str(qfile)]
+    # --in: the bot works in the app's folder, not in this repository (whose catalog holds the hidden expectations).
+    cmd = [args.hermes, "-p", args.profile, "chat", "-Q", "--oneshot", "--in", str(folder), "--query-file", str(qfile)]
     if args.toolsets:
         cmd += ["-t", args.toolsets]
     began = time.monotonic()
@@ -224,7 +292,9 @@ def count_calls(log: Path) -> dict:
 
 def run_scenario(c: dict, s: dict, args) -> dict:
     work = Path(args.out) / c["id"]
-    folder = work / "app"
+    # The app folder the bot sees is apart from the records (prompts, transcripts, feedback): out/apps/<id>.
+    folder = Path(args.out) / "apps" / c["id"]
+    work.mkdir(parents=True, exist_ok=True)
     prepare_folder(folder, c, s)
     record = {"id": c["id"], "sentence": c["sentence"], "attempts": [], "pass": False}
     feedback = None
@@ -236,9 +306,14 @@ def run_scenario(c: dict, s: dict, args) -> dict:
         if args.dry:
             run = run_fake(c, s, folder, attempt, args, log)
         else:
-            run = run_hermes(text, args, log, work / ("transcript-%d.txt" % attempt))
+            run = run_hermes(text, args, log, work / ("transcript-%d.txt" % attempt), folder)
         verdict = judge(c, s, folder)
         calls = count_calls(log)
+        if not args.dry:
+            session = session_of(work / ("transcript-%d.txt" % attempt))
+            counted = count_session(Path(args.state_db), session) if session else None
+            if counted and counted["calls"] >= calls["calls"]:
+                calls = counted
         record["attempts"].append({"attempt": attempt, "feedback": feedback, **run, **calls,
                                    "ok": verdict["ok"], "problem": verdict.get("problem"), "failed": verdict.get("failed")})
         record["final_spec"] = verdict.get("spec")
@@ -266,8 +341,33 @@ def report(results: list, args) -> str:
                                                     for f in (last.get("failed") or [])[:2]))
         lines.append("| %s | %s | %d | %d | %d | %s | %s |" % (r["id"], "yes" if r["pass"] else "**no**", r["attempts_used"], r["checker_rounds"],
                                                          r["simulate_calls"], r["seconds"], (problem or "").replace("|", "/")[:160]))
-    lines += ["", "Each scenario's folder holds the app the bot worked in, its relevance.json, the prompts, transcripts and the tool's call log."]
+    lines += ["", "Each scenario's folder holds the prompts, transcripts and call counts; the app the bot worked in (and its "
+              "relevance.json) is apps/<scenario>. Checker rounds and simulate calls come from each attempt's Hermes session "
+              "(--recount fills them in afterwards)."]
     return "\n".join(lines) + "\n"
+
+
+def recount(out_dir: Path, state_db: Path) -> dict:
+    """--recount: fill each attempt's checker rounds and simulate calls from its Hermes session, post hoc."""
+    path = out_dir / "results.json"
+    data = json.loads(path.read_text())
+    changed = 0
+    for r in data["scenarios"]:
+        for a in r["attempts"]:
+            session = a.get("session") or session_of(out_dir / r["id"] / ("transcript-%d.txt" % a["attempt"]))
+            counted = count_session(state_db, session) if session else None
+            if counted is None:
+                continue
+            for k in ("checker_rounds", "checker_errors", "simulate_calls", "calls", "session"):
+                if a.get(k) != counted[k]:
+                    a[k] = counted[k]
+                    changed += 1
+        r["checker_rounds"] = sum(a.get("checker_rounds") or 0 for a in r["attempts"])
+        r["simulate_calls"] = sum(a.get("simulate_calls") or 0 for a in r["attempts"])
+    path.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n")
+    args = argparse.Namespace(dry=data.get("dry"), attempts=data.get("attempts", 3), profile=data.get("profile", "relaybrowser"))
+    (out_dir / "report.md").write_text(report(data["scenarios"], args))
+    return {"scenarios": len(data["scenarios"]), "fields_changed": changed}
 
 
 def main(argv=None) -> int:
@@ -281,7 +381,15 @@ def main(argv=None) -> int:
     ap.add_argument("--timeout", type=float, default=600)
     ap.add_argument("--dry", action="store_true")
     ap.add_argument("--dry-fail", default="")
+    ap.add_argument("--state-db", default=None,
+                    help="the profile's Hermes state.db (read only): tool calls are counted from each attempt's session")
+    ap.add_argument("--recount", action="store_true", help="only recount checker rounds in an existing --out from the sessions")
     args = ap.parse_args(argv)
+    if args.state_db is None:
+        args.state_db = str(Path.home() / ".hermes" / "profiles" / args.profile / "state.db")
+    if args.recount:
+        print(json.dumps(recount(Path(args.out), Path(args.state_db))))
+        return 0
     args.dry_fail = [x for x in args.dry_fail.split(",") if x]
     Path(args.out).mkdir(parents=True, exist_ok=True)
     only = [x for x in args.only.split(",") if x]
