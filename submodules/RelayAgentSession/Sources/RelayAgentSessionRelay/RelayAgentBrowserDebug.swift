@@ -466,6 +466,41 @@ extension RelayAgentBrowserCoordinator {
                 extra["slowFactor"] = RelayAppMorph.slowFactor
             case "morph-state":
                 break
+            // The expanded card (docs/relay-apps-layout.md): `card-state` (state, rects, marks, frame probes),
+            // `card-collapse`, `card-fullscreen`, `card-swipe fraction= release=0|1`, `card-slow factor=`,
+            // `open-mode app= value=card|fullscreen|default` (the menu's Tap Opens), `move app= [widget=] to=`
+            // (Move to Top is to=1), `layout-report` (what the device tells the bots).
+            case "card-state":
+                extra["card"] = self.appsTab()?.debugCardState() ?? [:]
+            case "card-collapse", "card-fullscreen", "card-swipe":
+                let fraction = CGFloat(Double(command["fraction"] as? String ?? "0.5") ?? 0.5)
+                let release = (command["release"] as? String ?? "1") != "0"
+                if !(self.appsTab()?.debugCard(String(what.dropFirst(5)), fraction: fraction, release: release) ?? false) {
+                    error = "no card"
+                }
+                try? await Task.sleep(nanoseconds: 50_000_000)
+                extra["card"] = self.appsTab()?.debugCardState() ?? [:]
+            case "card-slow":
+                RelayAppsGridView.debugSetCardSlow(Double(command["factor"] as? String ?? "1") ?? 1.0)
+            case "open-mode":
+                switch command["value"] as? String ?? "" {
+                case "card":
+                    manager.setOpenMode(app: appId, mode: .expand)
+                case "fullscreen":
+                    manager.setOpenMode(app: appId, mode: .fullscreen)
+                case "default":
+                    manager.setOpenMode(app: appId, mode: nil)
+                default:
+                    error = "value: card, fullscreen or default"
+                }
+                extra["openMode"] = ["widget": manager.openMode(appId, icon: false).rawValue, "icon": manager.openMode(appId, icon: true).rawValue]
+            case "move":
+                let widget = (command["widget"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                if !(self.appsTab()?.debugMove(appId: appId, widget: widget, to: Int(command["to"] as? String ?? "1") ?? 1) ?? false) {
+                    error = "no such tile"
+                }
+            case "layout-report":
+                extra["report"] = manager.layoutReportBody()
             // `rotate to=portrait|landscape`: asks the scene for that orientation (the morph's rotation checks).
             case "rotate":
                 if #available(iOS 16.0, *), let scene = self.mainWindow?.hostView.containerView.window?.windowScene {

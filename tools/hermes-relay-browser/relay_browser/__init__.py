@@ -912,6 +912,9 @@ def register(ctx) -> None:
     # Bot apps (toolset relay_apps): docs/relay-agent-browser.md, "Bot apps".
     from . import apps
     apps.register(ctx)
+    # The Apps tab's arrangement (toolset relay_apps): docs/relay-apps-layout.md.
+    from . import layout
+    layout.register(ctx)
     # Telegram-format widgets in the chat (toolset relay_widgets): docs/relay-telegram-widgets.md §5.
     from . import widgets
     widgets.register(ctx)

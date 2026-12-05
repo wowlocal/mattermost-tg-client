@@ -438,6 +438,10 @@ extension RelayAgentBrowserCoordinator: AgentSessionScreens {
         if let open = self.apps.openRelayScreens(appId: appId).first, open.navigationController != nil {
             return open
         }
+        // The app's card is up on the Apps tab: it goes full screen (the same page), not a second screen.
+        if self.apps.promoteCard?(appId) == true, let open = self.apps.openRelayScreens(appId: appId).first, open.navigationController != nil {
+            return open
+        }
         guard let context = self.context, let navigationController = self.rootController else {
             return nil
         }

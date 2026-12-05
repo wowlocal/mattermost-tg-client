@@ -1,0 +1,803 @@
+import Foundation
+import UIKit
+
+/// Where the expanded card rests (docs/relay-apps-layout.md, after the HybridGlassDemo's rich rect): as wide as the
+/// grid (at most 560 pt, centred), its bottom 12 pt above the tab bar, its top at least 12 pt below the navigation
+/// bar, its height the app's `card_height` or 72% of the space between the bars. A pure function of the host layout.
+public enum RelayAppCardGeometry {
+    public static let margin: CGFloat = 12.0
+    public static let maxWidth: CGFloat = 560.0
+    public static let cornerRadius: CGFloat = 28.0
+    /// The default height: this share of the space between the bars.
+    public static let defaultShare: CGFloat = 0.72
+
+    /// `bounds`: the card container's; `top`/`bottom`: what the bars (and the keyboard) cover there; `sideInset`: the
+    /// grid's; `cardHeight`: the manifest's.
+    public static func restRect(bounds: CGRect, top: CGFloat, bottom: CGFloat, sideInset: CGFloat, cardHeight: Double?) -> CGRect {
+        let width = max(100.0, min(self.maxWidth, bounds.width - sideInset * 2.0))
+        let minY = top + self.margin
+        let maxY = bounds.height - bottom - self.margin
+        let space = max(120.0, maxY - minY)
+        let wanted = cardHeight.map { CGFloat($0) } ?? (space * self.defaultShare).rounded()
+        let height = min(space, max(min(200.0, space), wanted))
+        return CGRect(x: floor((bounds.width - width) / 2.0), y: max(min(minY, maxY - height), maxY - height), width: width, height: height)
+    }
+}
+
+/// What the card asks of the Apps tab that expanded it.
+@MainActor
+protocol RelayAppCardOwner: AnyObject {
+    /// The tile now (window coordinates and its picture), for the way back; nil when it is off screen.
+    /// Item-based, not card-based: a full-screen morph that came from a card outlives the card.
+    func cardTileTarget(_ item: RelayAppsGridItem) -> RelayAppMorph.Source?
+    func cardSetTileHidden(_ item: RelayAppsGridItem, _ hidden: Bool)
+    /// The card went (collapsed into the tile, or handed its app to the full screen).
+    func cardDidFinish(_ card: RelayAppCardView)
+    /// Full screen from the card: present `appView` with `morph` (the existing screen and its morph).
+    func cardPresentFullScreen(_ card: RelayAppCardView, appView: RelayAppView, morph: RelayAppMorph?)
+    func cardTheme() -> RelayAppsTheme
+}
+
+/// The expanded card (docs/relay-apps-layout.md): a tile of the Apps tab grows in place into a card over the dimmed
+/// tab, showing an ordinary `RelayAppView` (the app's page, its capsule with Full Screen) laid out at the card's size.
+/// One `UIViewPropertyAnimator` moves the glass, the scale and mask of the app and the tile's picture; the dim follows
+/// on the same clock. Only layer properties move: the app is laid out at the card's size before the first frame.
+/// Tap outside, ✕ or a swipe down collapse it back into the tile's current rect; ⤢ hands the same app view (no
+/// reload) to the full-screen screen with the existing morph, from the card's rect.
+@MainActor
+final class RelayAppCardView: UIView, RelayAppViewHost {
+    enum State: String {
+        /// Set up on the tile, waiting for the app's first load (the ready gate).
+        case waiting
+        case opening
+        case open
+        case closing
+        /// Handed over (collapsed, or gone full screen).
+        case closed
+    }
+
+    static let openDuration: TimeInterval = 0.40
+    static let closeDuration: TimeInterval = 0.36
+    /// DEBUG: slows the card down (`apps do=card-slow factor=`).
+    static var slowFactor: Double = 1.0
+
+    /// A spring with a little overshoot, like the demo's DivKit curve (it peaks at 1.01).
+    static func openTiming() -> UITimingCurveProvider {
+        return UISpringTimingParameters(dampingRatio: 0.82, initialVelocity: CGVector(dx: 0.0, dy: 0.0))
+    }
+
+    static func closeTiming() -> UITimingCurveProvider {
+        return UICubicTimingParameters(controlPoint1: CGPoint(x: 0.2, y: 0.0), controlPoint2: CGPoint(x: 0.0, y: 1.0))
+    }
+
+    let appView: RelayAppView
+    let item: RelayAppsGridItem
+    private weak var owner: RelayAppCardOwner?
+    private(set) var state: State = .waiting
+    private let source: RelayAppMorph.Source
+    private let cardHeight: Double?
+    private let canGoFullScreen: Bool
+    private let dim = UIView()
+    private let holder = UIView()
+    /// The grabber at the card's top (the swipe's band).
+    private let grabber = UIView()
+    /// The card's picture while its app goes full screen, until the morph's own picture is in place.
+    private var handoffPicture: UIView?
+    private let sideInset: CGFloat
+    private let clipMask = RelayMorphMaskView()
+    private var glass: RelayGlassSurface?
+    private var picture: UIView?
+    private var animator: UIViewPropertyAnimator?
+    /// In this view's coordinates.
+    private var sourceRect: CGRect = .zero
+    private(set) var restRect: CGRect = .zero
+    private var closeTarget: RelayAppMorph.Source?
+    private var revealOnLoad = false
+    private var hostLayout: RelayAppsHostLayout?
+    private var keyboardTop: CGFloat?
+    private var pan: UIPanGestureRecognizer?
+    private let tappedAt = Date()
+    /// ms since the tap: `start`, `first_load`, `open_done`, `close_start`, `close_done`, `fullscreen`.
+    private(set) var marks: [String: Int] = [:]
+    #if DEBUG
+    static var lastMarks: [String: Int] = [:]
+    static var lastProbe: [String: [String: Any]] = [:]
+    private var probe: RelayCardFrameProbe?
+    #endif
+
+    init(appView: RelayAppView, item: RelayAppsGridItem, source: RelayAppMorph.Source, cardHeight: Double?, sideInset: CGFloat, canGoFullScreen: Bool, owner: RelayAppCardOwner) {
+        self.appView = appView
+        self.sideInset = sideInset
+        self.item = item
+        self.source = source
+        self.cardHeight = cardHeight
+        self.canGoFullScreen = canGoFullScreen
+        self.owner = owner
+        super.init(frame: .zero)
+        self.accessibilityViewIsModal = true
+        self.dim.backgroundColor = UIColor.black
+        self.dim.alpha = 0.0
+        self.dim.accessibilityLabel = "Close"
+        self.dim.accessibilityTraits = .button
+        self.dim.isAccessibilityElement = true
+        self.dim.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.dimTapped)))
+        self.addSubview(self.dim)
+        self.holder.clipsToBounds = false
+        self.holder.mask = self.clipMask
+        self.holder.accessibilityIdentifier = "relay-app-card"
+        self.addSubview(self.holder)
+        self.grabber.backgroundColor = UIColor(white: 0.5, alpha: 0.45)
+        self.grabber.layer.cornerRadius = 2.5
+        self.grabber.isUserInteractionEnabled = false
+        self.grabber.isAccessibilityElement = false
+        NotificationCenter.default.addObserver(self, selector: #selector(self.keyboardChanged(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(self.keyboardChanged(_:)), name: UIResponder.keyboardWillHideNotification, object: nil)
+    }
+
+    required init?(coder: NSCoder) {
+        preconditionFailure()
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
+
+    private func mark(_ name: String) {
+        if self.marks[name] == nil {
+            self.marks[name] = Int(Date().timeIntervalSince(self.tappedAt) * 1000.0)
+        }
+    }
+
+    private var isDark: Bool {
+        return self.owner?.cardTheme().isDark ?? false
+    }
+
+    // MARK: Opening
+
+    /// The card is in its container (laid out by `update(layout:)`): the first frame on the tile, then the open.
+    func begin(layout: RelayAppsHostLayout) {
+        self.hostLayout = layout
+        let bounds = CGRect(origin: .zero, size: layout.size)
+        self.frame = bounds
+        self.restRect = self.computeRestRect(layout)
+        self.sourceRect = self.convert(self.source.rect, from: nil)
+        self.dim.frame = bounds
+        if self.source.glass {
+            let glass = RelayGlass.make()
+            glass.isUserInteractionEnabled = false
+            self.insertSubview(glass, belowSubview: self.holder)
+            self.glass = glass
+        }
+        // The app at the card's size before anything shows; its page is not told about the scale.
+        self.appView.host = self
+        self.holder.addSubview(self.appView)
+        self.appView.attach()
+        self.appView.cardFullScreen = { [weak self] in self?.goFullScreen() }
+        self.appView.onCardLoad = { [weak self] in self?.appDidLoad() }
+        self.holder.addSubview(self.grabber)
+        // The swipe down (and up, to full screen) on the page's scroll view: WebKit's own touch handling comes first.
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(self.panned(_:)))
+        pan.delegate = self
+        self.appView.cardScrollView.addGestureRecognizer(pan)
+        self.pan = pan
+        self.layoutApp(size: self.restRect.size)
+        self.appView.holdCardSafeArea(true)
+        self.place(in: self.sourceRect, radius: self.source.cornerRadius)
+        self.appView.alpha = 0.0
+        if let content = self.source.content {
+            content.frame = self.sourceRect
+            content.isUserInteractionEnabled = false
+            self.addSubview(content)
+            self.picture = content
+        }
+        self.owner?.cardSetTileHidden(self.item, true)
+        self.mark("start")
+        Task { @MainActor [weak self] in
+            await self?.startWhenReady()
+        }
+    }
+
+    private func computeRestRect(_ layout: RelayAppsHostLayout) -> CGRect {
+        var bottom = layout.bottom
+        if let keyboardTop = self.keyboardTop {
+            bottom = max(bottom, layout.size.height - keyboardTop)
+        }
+        return RelayAppCardGeometry.restRect(bounds: CGRect(origin: .zero, size: layout.size), top: layout.top, bottom: bottom, sideInset: self.sideInset, cardHeight: self.cardHeight)
+    }
+
+    private func layoutApp(size: CGSize) {
+        self.appView.frame = CGRect(origin: .zero, size: size)
+        let hostLayout = RelayAppsHostLayout(size: size, safeInsets: .zero, top: 4.0, bottom: 0.0, topCornerRadius: RelayAppCardGeometry.cornerRadius, bottomCornerRadius: RelayAppCardGeometry.cornerRadius)
+        self.appView.update(layout: hostLayout, setFrame: { $0.frame = $1 })
+        self.appView.layoutIfNeeded()
+        self.grabber.frame = CGRect(x: floor((size.width - 36.0) / 2.0), y: 6.0, width: 36.0, height: 5.0)
+    }
+
+    /// The app (laid out at the card's size) scaled to `rect`'s width, its top-left on `rect`'s, the mask cut to `rect`;
+    /// the glass on `rect`. Animatable.
+    private func place(in rect: CGRect, radius: CGFloat) {
+        let size = self.restRect.size
+        let scale = max(0.01, rect.width / max(1.0, size.width))
+        self.holder.bounds = CGRect(origin: .zero, size: size)
+        self.holder.transform = CGAffineTransform(scaleX: scale, y: scale)
+        self.holder.center = CGPoint(x: rect.minX + size.width * scale / 2.0, y: rect.minY + size.height * scale / 2.0)
+        let maskSize = CGSize(width: size.width, height: rect.height / scale)
+        self.clipMask.frame = CGRect(origin: .zero, size: maskSize)
+        self.clipMask.update(size: maskSize, topRadius: radius / scale, bottomRadius: radius / scale)
+        if let glass = self.glass {
+            glass.frame = rect
+            glass.updateGlass(size: rect.size, cornerRadius: radius, isDark: self.isDark)
+        }
+    }
+
+    /// The tile's picture at the card's width, at its top.
+    private func pictureRect(from tile: CGRect, in card: CGRect) -> CGRect {
+        let scale = card.width / max(1.0, tile.width)
+        return CGRect(x: card.minX, y: card.minY, width: card.width, height: tile.height * scale)
+    }
+
+    /// The demo's dim (0.6 there over a busy feed); a little lighter over the soft Apps backdrop.
+    private var dimAlpha: CGFloat {
+        return self.isDark ? 0.55 : 0.4
+    }
+
+    private func startWhenReady() async {
+        let started = Date()
+        while self.appView.hasLoadedOnce == false, Date().timeIntervalSince(started) < RelayAppMorph.readyGate {
+            try? await Task.sleep(nanoseconds: 8_000_000)
+        }
+        guard self.state == .waiting else {
+            return
+        }
+        self.runOpen()
+    }
+
+    private func runOpen() {
+        self.state = .opening
+        let ready = self.appView.hasLoadedOnce
+        if UIAccessibility.isReduceMotionEnabled {
+            self.runOpenWithoutMotion(ready: ready)
+            return
+        }
+        RelayHighFrameRate.hold(for: RelayAppCardView.openDuration * RelayAppCardView.slowFactor + 0.15)
+        self.revealOnLoad = !ready
+        let rest = self.restRect
+        let tile = self.sourceRect
+        let pictureEnd = self.pictureRect(from: tile, in: rest)
+        #if DEBUG
+        self.probe = RelayCardFrameProbe(name: "open")
+        #endif
+        let animator = UIViewPropertyAnimator(duration: RelayAppCardView.openDuration * RelayAppCardView.slowFactor, timingParameters: RelayAppCardView.openTiming())
+        animator.addAnimations {
+            self.place(in: rest, radius: RelayAppCardGeometry.cornerRadius)
+            self.dim.alpha = self.dimAlpha
+            self.picture?.frame = pictureEnd
+            if ready {
+                UIView.animateKeyframes(withDuration: 0.0, delay: 0.0, options: [.allowUserInteraction]) {
+                    UIView.addKeyframe(withRelativeStartTime: 0.0, relativeDuration: 0.35) {
+                        self.appView.alpha = 1.0
+                        self.picture?.alpha = 0.0
+                    }
+                }
+            }
+        }
+        animator.addCompletion { [weak self] position in
+            guard let self, position == .end else { return }
+            self.finishOpen()
+        }
+        self.animator = animator
+        animator.startAnimation()
+    }
+
+    /// Reduce Motion: the card fades in where it rests.
+    private func runOpenWithoutMotion(ready: Bool) {
+        self.revealOnLoad = !ready
+        self.place(in: self.restRect, radius: RelayAppCardGeometry.cornerRadius)
+        self.picture?.frame = self.pictureRect(from: self.sourceRect, in: self.restRect)
+        self.holder.alpha = 0.0
+        self.glass?.alpha = 0.0
+        self.appView.alpha = ready ? 1.0 : 0.0
+        let animator = UIViewPropertyAnimator(duration: 0.25, curve: .easeOut) {
+            self.dim.alpha = self.dimAlpha
+            self.holder.alpha = 1.0
+            self.glass?.alpha = 1.0
+            if ready {
+                self.picture?.alpha = 0.0
+            }
+        }
+        animator.addCompletion { [weak self] _ in
+            self?.finishOpen()
+        }
+        self.animator = animator
+        animator.startAnimation()
+    }
+
+    private func finishOpen() {
+        self.animator = nil
+        self.state = .open
+        self.mark("open_done")
+        // A rotation or the keyboard during the open: the card moves to where it rests now.
+        if let layout = self.hostLayout {
+            let rest = self.computeRestRect(layout)
+            if rest != self.restRect {
+                self.restRect = rest
+                UIView.animate(withDuration: 0.25) {
+                    self.layoutApp(size: rest.size)
+                    self.place(in: rest, radius: RelayAppCardGeometry.cornerRadius)
+                }
+            }
+        }
+        if !self.revealOnLoad {
+            self.picture?.removeFromSuperview()
+            self.picture = nil
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) { [weak self] in
+                guard let self, self.revealOnLoad, self.state == .open else { return }
+                self.revealApp()
+            }
+        }
+        #if DEBUG
+        self.endProbe("open")
+        #endif
+        // The widget pages behind the dim rest (their snapshots show) while the card is up.
+        self.appView.manager.widgets.tabWillLeaveWindow()
+        UIAccessibility.post(notification: .screenChanged, argument: self.appView)
+    }
+
+    override func accessibilityPerformEscape() -> Bool {
+        self.collapse()
+        return true
+    }
+
+    /// The app drew for the first time after the open started without it.
+    func appDidLoad() {
+        self.mark("first_load")
+        if self.revealOnLoad, self.state == .opening || self.state == .open {
+            self.revealApp()
+        }
+    }
+
+    private func revealApp() {
+        self.revealOnLoad = false
+        let picture = self.picture
+        UIView.animate(withDuration: 0.2, animations: {
+            self.appView.alpha = 1.0
+            picture?.alpha = 0.0
+        }, completion: { [weak self] _ in
+            guard let self, self.state == .open, self.picture === picture else { return }
+            self.picture?.removeFromSuperview()
+            self.picture = nil
+        })
+    }
+
+    // MARK: Layout while it is up
+
+    /// The tab was laid out again (a rotation, the bars): the card moves to its new place at rest.
+    func update(layout: RelayAppsHostLayout) {
+        self.hostLayout = layout
+        let bounds = CGRect(origin: .zero, size: layout.size)
+        self.frame = bounds
+        self.dim.frame = bounds
+        guard self.state == .open else {
+            return
+        }
+        let rest = self.computeRestRect(layout)
+        guard rest != self.restRect else {
+            return
+        }
+        self.restRect = rest
+        self.layoutApp(size: rest.size)
+        self.place(in: rest, radius: RelayAppCardGeometry.cornerRadius)
+    }
+
+    @objc private func keyboardChanged(_ notification: Notification) {
+        guard let layout = self.hostLayout, self.window != nil else {
+            return
+        }
+        if notification.name == UIResponder.keyboardWillHideNotification {
+            self.keyboardTop = nil
+        } else if let end = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue {
+            let local = self.convert(end, from: nil)
+            self.keyboardTop = local.minY < self.bounds.height ? local.minY : nil
+        }
+        guard self.state == .open else {
+            return
+        }
+        let rest = self.computeRestRect(layout)
+        guard rest != self.restRect else {
+            return
+        }
+        self.restRect = rest
+        let duration = (notification.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? NSNumber)?.doubleValue ?? 0.25
+        UIView.animate(withDuration: duration, delay: 0.0, options: [.beginFromCurrentState]) {
+            self.layoutApp(size: rest.size)
+            self.place(in: rest, radius: RelayAppCardGeometry.cornerRadius)
+        }
+    }
+
+    // MARK: Collapsing
+
+    @objc private func dimTapped() {
+        self.collapse()
+    }
+
+    /// Back into the tile (its rect now), the picture fading in over the last 35%; or, when it is off screen, a scale
+    /// down and fade. Also stops an open on its way out.
+    func collapse() {
+        switch self.state {
+        case .waiting:
+            self.handOver()
+        case .opening:
+            self.animator?.stopAnimation(true)
+            self.animator = nil
+            self.makeCloseAnimator()?.startAnimation()
+        case .open:
+            self.makeCloseAnimator()?.startAnimation()
+        case .closing, .closed:
+            break
+        }
+    }
+
+    /// Instantly, no animation (the tab went away, the app was deleted).
+    func collapseNow() {
+        guard self.state != .closed else { return }
+        self.animator?.stopAnimation(true)
+        self.animator = nil
+        self.handOver()
+    }
+
+    private func makeCloseAnimator() -> UIViewPropertyAnimator? {
+        guard self.state == .open || self.state == .opening else {
+            return nil
+        }
+        // Where things are now (an open stopped half way): the presentation values become the model's.
+        for view in [self.holder, self.picture, self.glass, self.dim, self.appView].compactMap({ $0 }) {
+            if let presentation = view.layer.presentation() {
+                view.layer.opacity = presentation.opacity
+            }
+        }
+        self.state = .closing
+        self.revealOnLoad = false
+        self.mark("close_start")
+        self.endEditing(true)
+        let target = self.owner?.cardTileTarget(self.item).map { target -> RelayAppMorph.Source in
+            var local = target
+            local.rect = self.convert(target.rect, from: nil)
+            return local
+        }
+        self.closeTarget = target
+        if let target, let content = target.content, self.picture == nil {
+            content.frame = self.pictureRect(from: target.rect, in: self.restRect)
+            content.alpha = 0.0
+            content.isUserInteractionEnabled = false
+            self.addSubview(content)
+            self.picture = content
+        }
+        #if DEBUG
+        self.probe = RelayCardFrameProbe(name: "close")
+        #endif
+        RelayHighFrameRate.hold(for: RelayAppCardView.closeDuration * RelayAppCardView.slowFactor + 0.6)
+        let reduce = UIAccessibility.isReduceMotionEnabled
+        let animator = UIViewPropertyAnimator(duration: RelayAppCardView.closeDuration * RelayAppCardView.slowFactor, timingParameters: RelayAppCardView.closeTiming())
+        animator.addAnimations {
+            self.dim.alpha = 0.0
+            if reduce {
+                self.holder.alpha = 0.0
+                self.glass?.alpha = 0.0
+                self.picture?.alpha = 0.0
+            } else if let target {
+                self.place(in: target.rect, radius: target.cornerRadius)
+                self.picture?.frame = target.rect
+                UIView.animateKeyframes(withDuration: 0.0, delay: 0.0, options: [.allowUserInteraction]) {
+                    UIView.addKeyframe(withRelativeStartTime: 0.6, relativeDuration: 0.4) {
+                        self.appView.alpha = 0.0
+                        self.picture?.alpha = 1.0
+                    }
+                }
+            } else {
+                let rest = self.restRect
+                let small = rest.insetBy(dx: rest.width * 0.08, dy: rest.height * 0.08)
+                self.place(in: small, radius: RelayAppCardGeometry.cornerRadius)
+                self.holder.alpha = 0.0
+                self.glass?.alpha = 0.0
+            }
+        }
+        animator.addCompletion { [weak self] position in
+            guard let self else { return }
+            self.animator = nil
+            if position == .end {
+                self.handOver()
+            } else {
+                // The swipe went back: the card stays.
+                self.state = .open
+                self.picture?.removeFromSuperview()
+                self.picture = nil
+                self.appView.alpha = 1.0
+                self.holder.alpha = 1.0
+                self.glass?.alpha = 1.0
+                #if DEBUG
+                self.endProbe("close")
+                #endif
+            }
+        }
+        self.animator = animator
+        return animator
+    }
+
+    /// The end of the way back: the real tile shows, the card and its app go, in one turn of the run loop.
+    private func handOver() {
+        self.state = .closed
+        self.mark("close_done")
+        #if DEBUG
+        self.endProbe("close")
+        RelayAppCardView.lastMarks = self.marks
+        #endif
+        self.owner?.cardSetTileHidden(self.item, false)
+        self.removePan()
+        self.appView.closeFromCard()
+        self.removeFromSuperview()
+        // The pages come back (and those loaded over a minute ago refresh, as when the tab comes back).
+        self.appView.manager.widgets.tabAppeared()
+        self.owner?.cardDidFinish(self)
+    }
+
+    // MARK: Swipe down
+
+    private func removePan() {
+        if let pan = self.pan {
+            pan.view?.removeGestureRecognizer(pan)
+            self.pan = nil
+        }
+    }
+
+    @objc private func panned(_ recognizer: UIPanGestureRecognizer) {
+        let translation = recognizer.translation(in: self).y
+        let distance = max(200.0, self.restRect.height * 0.7)
+        switch recognizer.state {
+        case .began:
+            if recognizer.velocity(in: self).y < 0.0 {
+                // Up from the grabber's band: full screen.
+                self.goFullScreen()
+                return
+            }
+            if self.state == .open, let animator = self.makeCloseAnimator() {
+                animator.pauseAnimation()
+            }
+        case .changed:
+            guard self.state == .closing, let animator = self.animator else { return }
+            RelayHighFrameRate.hold(for: 0.3)
+            // Never exactly 1: a paused animator scrubbed to its end may never run its completion when continued.
+            animator.fractionComplete = max(0.0, min(0.99, translation / distance))
+        case .ended, .cancelled, .failed:
+            guard self.state == .closing, let animator = self.animator else { return }
+            let velocity = recognizer.velocity(in: self).y
+            let fraction = animator.fractionComplete
+            let finish = recognizer.state == .ended && (velocity > 500.0 || (fraction > 0.3 && velocity > -150.0))
+            self.appView.manager.note("card swipe \(recognizer.state == .ended ? "ended" : "cancelled") at \(Int(fraction * 100))% v=\(Int(velocity)) → \(finish ? "collapse" : "stay")")
+            animator.isReversed = !finish
+            animator.continueAnimation(withTimingParameters: nil, durationFactor: max(0.25, finish ? 1.0 - fraction : fraction))
+        default:
+            break
+        }
+    }
+
+    // MARK: Full screen
+
+    /// ⤢ (or a swipe up on the grabber, or the agent's app_open): the same app view (no reload) goes full screen
+    /// with the existing morph, from the card's rect and picture; its way back lands on the tile. The card's picture
+    /// stays until the morph's own is in place, and its dim until the app covers the tab. Without a window (the tab
+    /// is not shown) the screen comes without a morph.
+    @discardableResult
+    func goFullScreen() -> Bool {
+        guard let owner = self.owner else {
+            return false
+        }
+        switch self.state {
+        case .waiting, .opening:
+            // The agent's app_open while the card is still opening: it lands at rest at once, then goes.
+            self.animator?.stopAnimation(true)
+            self.animator = nil
+            self.place(in: self.restRect, radius: RelayAppCardGeometry.cornerRadius)
+            self.dim.alpha = self.dimAlpha
+            self.appView.alpha = 1.0
+            self.revealOnLoad = false
+            self.finishOpen()
+        case .open:
+            break
+        case .closing, .closed:
+            return false
+        }
+        self.mark("fullscreen")
+        self.endEditing(true)
+        // The page's scroll view goes with the app: the card's swipe stays here.
+        self.removePan()
+        guard let window = self.window else {
+            self.state = .closed
+            self.owner?.cardSetTileHidden(self.item, false)
+            self.appView.removeFromSuperview()
+            self.appView.prepareForFullScreen(morph: nil)
+            owner.cardPresentFullScreen(self, appView: self.appView, morph: nil)
+            self.removeFromSuperview()
+            owner.cardDidFinish(self)
+            return true
+        }
+        let cardInWindow = self.convert(self.restRect, to: window)
+        let picture = self.holder.snapshotView(afterScreenUpdates: false)
+        if let handoff = self.holder.snapshotView(afterScreenUpdates: false) {
+            handoff.frame = self.holder.frame
+            handoff.transform = self.holder.transform
+            handoff.center = self.holder.center
+            self.insertSubview(handoff, aboveSubview: self.holder)
+            self.handoffPicture = handoff
+        }
+        // The morph outlives the card (the way back, much later, lands on the tile): its closures hold the grid and the
+        // item, never the card.
+        let item = self.item
+        let morph = RelayAppMorph(source: RelayAppMorph.Source(rect: cardInWindow, content: picture, cornerRadius: RelayAppCardGeometry.cornerRadius, glass: self.glass != nil), target: { [weak owner] in
+            return owner?.cardTileTarget(item)
+        }, setTileHidden: { [weak owner, weak self] hidden in
+            if hidden, let self, let handoff = self.handoffPicture {
+                // The morph's picture is in place: the card's goes in the same turn of the run loop.
+                handoff.removeFromSuperview()
+                self.handoffPicture = nil
+                self.glass?.removeFromSuperview()
+            }
+            owner?.cardSetTileHidden(item, hidden)
+        })
+        morph.onOpened = { [weak self] in
+            guard let self else { return }
+            self.handoffPicture?.removeFromSuperview()
+            self.removeFromSuperview()
+            self.owner?.cardDidFinish(self)
+        }
+        self.state = .closed
+        self.appView.removeFromSuperview()
+        self.appView.prepareForFullScreen(morph: morph)
+        self.holder.isHidden = true
+        owner.cardPresentFullScreen(self, appView: self.appView, morph: morph)
+        // A screen that never shows (the navigation refused it): the card does not stay over the tab.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+            guard let self, self.superview != nil else { return }
+            self.handoffPicture?.removeFromSuperview()
+            self.owner?.cardSetTileHidden(self.item, false)
+            self.removeFromSuperview()
+            self.owner?.cardDidFinish(self)
+        }
+        #if DEBUG
+        RelayAppCardView.lastMarks = self.marks
+        #endif
+        return true
+    }
+
+    // MARK: RelayAppViewHost (the card is the app view's host while it is in the card)
+
+    func relayAppViewDismiss(_ appView: RelayAppView, animated: Bool) {
+        // ✕, Delete App, the agent's close.
+        if animated {
+            self.collapse()
+        } else {
+            self.collapseNow()
+        }
+    }
+
+    func relayAppViewShowUnderlay(_ appView: RelayAppView) -> Bool {
+        return false
+    }
+
+    func relayAppViewHideUnderlay(_ appView: RelayAppView) {
+    }
+
+    func relayAppsAskBot(_ app: RelayAppSummary) {
+        self.collapseNow()
+        (self.owner as? RelayAppsGridView)?.host?.relayAppsAskBot(app)
+    }
+
+    func relayAppsConfirm(title: String, message: String, action: String, perform: @escaping () -> Void) {
+        (self.owner as? RelayAppsGridView)?.host?.relayAppsConfirm(title: title, message: message, action: action, perform: perform)
+    }
+
+    // MARK: DEBUG
+
+    var debugState: [String: Any] {
+        func list(_ rect: CGRect) -> [Int] {
+            return [Int(rect.minX), Int(rect.minY), Int(rect.width), Int(rect.height)]
+        }
+        return ["state": self.state.rawValue, "item": self.item.debugName, "rest": list(self.window.map { self.convert(self.restRect, to: $0) } ?? self.restRect), "tile": list(self.window.map { self.convert(self.sourceRect, to: $0) } ?? self.sourceRect), "marks": self.marks, "fullScreen": self.canGoFullScreen]
+    }
+
+    #if DEBUG
+    private func endProbe(_ name: String) {
+        if let probe = self.probe {
+            RelayAppCardView.lastProbe[name] = probe.finish()
+            self.probe = nil
+        }
+    }
+
+    /// DEBUG: a swipe down on the card, as the pan does it (`apps do=card-swipe`).
+    func debugSwipe(fraction: CGFloat, release: Bool) {
+        guard self.state == .open, let animator = self.makeCloseAnimator() else { return }
+        animator.pauseAnimation()
+        animator.fractionComplete = fraction
+        if release {
+            animator.continueAnimation(withTimingParameters: nil, durationFactor: 1.0 - fraction)
+        }
+    }
+    #endif
+}
+
+extension RelayAppCardView: UIGestureRecognizerDelegate {
+    /// The swipe starts on the card's top band (the grabber; down collapses, up goes full screen), or anywhere on the
+    /// page going down while its scroll view rests at the top; the page's own scrolling keeps working otherwise.
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard let pan = gestureRecognizer as? UIPanGestureRecognizer, pan === self.pan else {
+            return super.gestureRecognizerShouldBegin(gestureRecognizer)
+        }
+        guard self.state == .open else { return false }
+        let velocity = pan.velocity(in: self)
+        guard abs(velocity.y) > abs(velocity.x) else { return false }
+        if pan.location(in: self.appView).y < 56.0 {
+            return true
+        }
+        let scroll = self.appView.cardScrollView
+        return velocity.y > 0.0 && scroll.contentOffset.y <= -scroll.adjustedContentInset.top + 1.0
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        return gestureRecognizer === self.pan && other === self.appView.cardScrollView.panGestureRecognizer
+    }
+}
+
+#if DEBUG
+/// DEBUG: frame times of one card animation (a `CADisplayLink` on the main run loop): frames, the longest, and those
+/// over 1.5× the display's frame duration (a dropped frame at 120 Hz or 60 Hz alike).
+@MainActor
+final class RelayCardFrameProbe: NSObject {
+    private let name: String
+    private var link: CADisplayLink?
+    private var last: CFTimeInterval?
+    private var frames = 0
+    private var maxMs = 0.0
+    private var long = 0
+    private var durations: [Double] = []
+    private var expected = 0.0
+    private let started = CACurrentMediaTime()
+
+    init(name: String) {
+        self.name = name
+        super.init()
+        let link = CADisplayLink(target: self, selector: #selector(self.tick(_:)))
+        if #available(iOS 15.0, *) {
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: 80.0, maximum: 120.0, preferred: 120.0)
+        }
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        let now = link.timestamp
+        let frame = link.targetTimestamp - link.timestamp
+        if frame > 0.0 {
+            self.expected = frame * 1000.0
+        }
+        if let last = self.last {
+            let ms = (now - last) * 1000.0
+            self.durations.append(ms)
+            self.maxMs = max(self.maxMs, ms)
+            if ms > max(1.0, self.expected) * 1.5 {
+                self.long += 1
+            }
+        }
+        self.last = now
+        self.frames += 1
+    }
+
+    func finish() -> [String: Any] {
+        self.link?.invalidate()
+        self.link = nil
+        let sorted = self.durations.sorted()
+        let p95 = sorted.isEmpty ? 0.0 : sorted[min(sorted.count - 1, Int(Double(sorted.count) * 0.95))]
+        let total = (CACurrentMediaTime() - self.started) * 1000.0
+        return ["frames": self.frames, "ms": Int(total.rounded()), "fps": total > 0 ? (Double(self.frames) * 1000.0 / total * 10.0).rounded() / 10.0 : 0.0, "frameMs": (self.expected * 100.0).rounded() / 100.0, "maxFrameMs": (self.maxMs * 100.0).rounded() / 100.0, "p95FrameMs": (p95 * 100.0).rounded() / 100.0, "longFrames": self.long]
+    }
+}
+#endif

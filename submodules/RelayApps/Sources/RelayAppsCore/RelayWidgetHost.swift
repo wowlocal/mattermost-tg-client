@@ -104,7 +104,8 @@ public final class RelayWidgetHost {
     }
 
     /// 2: taken in the window, after the page settled.
-    static let snapshotRevision = 2
+    /// 3: widgets fill their slot (no name under them), so pictures of the square tiles are not shown.
+    static let snapshotRevision = 3
 
     final class Entry {
         let key: Key

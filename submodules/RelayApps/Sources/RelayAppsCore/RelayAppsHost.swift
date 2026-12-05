@@ -117,6 +117,15 @@ public protocol RelayAppsGridHost: RelayAppsUIHost {
     func relayAppsOpenBrowser()
     /// Shows an app screen. `animated` is false when the screen morphs out of its tile itself (`appView.morph`).
     func relayAppsPresent(_ appView: RelayAppView, animated: Bool)
+    /// Where an expanded card goes (docs/relay-apps-layout.md): a view over the whole tab, the bars' area included
+    /// (Relay: the tab controller's view, above its navigation bar). The same size as the grid view. Nil: the grid.
+    func relayAppsCardContainer() -> UIView?
+}
+
+public extension RelayAppsGridHost {
+    func relayAppsCardContainer() -> UIView? {
+        return nil
+    }
 }
 
 /// An app screen's host (Relay: `RelayAppScreen`, a view controller whose view the app view fills).

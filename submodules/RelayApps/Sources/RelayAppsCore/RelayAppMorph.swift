@@ -54,6 +54,9 @@ public final class RelayAppMorph {
     /// Hides the real tile's glass and picture (not its name) while its picture flies, and shows them again.
     public let setTileHidden: (Bool) -> Void
     let tappedAt: Date
+    /// Called once when the app covers the tab (the open finished, or the morph was abandoned): a card that went
+    /// full screen removes its dim then (docs/relay-apps-layout.md).
+    public var onOpened: (() -> Void)?
     /// Timing marks (ms since the tap): `push`, `morph_start`, `first_load`, `open_done`, `close_start`, `close_done`.
     public private(set) var marks: [String: Int] = [:]
     #if DEBUG
@@ -85,6 +88,40 @@ public final class RelayAppMorph {
     /// DEBUG: the last morph's hand-over probes (`RelayMorphProbe`), `open` and `close`.
     public static var lastProbe: [String: [String: Any]] = [:]
     #endif
+}
+
+/// Asks for the display's highest frame rate (ProMotion: 120 Hz) while a card or a morph moves
+/// (docs/relay-apps-layout.md). A `UIViewPropertyAnimator` carries no frame-rate hint (Telegram's own animations set
+/// one on their CAAnimations), so a `CADisplayLink` with an 80–120 Hz range is held for the animation's length; in
+/// release builds too.
+@MainActor
+public final class RelayHighFrameRate: NSObject {
+    private static let shared = RelayHighFrameRate()
+    private var link: CADisplayLink?
+    private var until: CFTimeInterval = 0.0
+
+    /// Holds the high rate for `seconds` from now (a later call extends it).
+    public static func hold(for seconds: TimeInterval) {
+        self.shared.hold(seconds)
+    }
+
+    private func hold(_ seconds: TimeInterval) {
+        self.until = max(self.until, CACurrentMediaTime() + seconds)
+        guard self.link == nil else { return }
+        let link = CADisplayLink(target: self, selector: #selector(self.tick(_:)))
+        if #available(iOS 15.0, *) {
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: 80.0, maximum: 120.0, preferred: 120.0)
+        }
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        if link.timestamp > self.until {
+            link.invalidate()
+            self.link = nil
+        }
+    }
 }
 
 /// The morph's mask: a rounded rect whose top and bottom corners have their own radii (at full size the top corners

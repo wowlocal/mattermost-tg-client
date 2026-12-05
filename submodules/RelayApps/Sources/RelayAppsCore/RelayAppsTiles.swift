@@ -229,6 +229,7 @@ final class RelayWidgetTileView: UIView {
 /// An app's icon (emoji on its colour), or the Browser: icon, name, and one status line (the data's age).
 final class RelayAppCell: UICollectionViewCell, UIContextMenuInteractionDelegate {
     var menuProvider: (() -> UIMenu?)?
+    var onMenu: ((Bool) -> Void)?
     let iconView = UIView()
     private let emojiLabel = UILabel()
     private let symbolView = UIImageView()
@@ -354,6 +355,14 @@ final class RelayAppCell: UICollectionViewCell, UIContextMenuInteractionDelegate
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in menu }
     }
 
+    func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willDisplayMenuFor configuration: UIContextMenuConfiguration, animator: UIContextMenuInteractionAnimating?) {
+        self.onMenu?(true)
+    }
+
+    func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration, animator: UIContextMenuInteractionAnimating?) {
+        self.onMenu?(false)
+    }
+
     func contextMenuInteraction(_ interaction: UIContextMenuInteraction, previewForHighlightingMenuWithConfiguration configuration: UIContextMenuConfiguration) -> UITargetedPreview? {
         let parameters = UIPreviewParameters()
         parameters.visiblePath = UIBezierPath(roundedRect: self.iconView.bounds, cornerRadius: self.iconView.layer.cornerRadius)
@@ -385,19 +394,18 @@ final class RelayAppCell: UICollectionViewCell, UIContextMenuInteractionDelegate
     }
 }
 
-/// A widget: its glass tile at the top of its 2- or 4-row slot and the app's name below, as on iOS.
+/// A widget: its glass tile filling its 2- or 4-row slot, with no name under it (docs/relay-apps-layout.md: the
+/// space goes to the widget; VoiceOver still reads its name and its app's).
 final class RelayWidgetCell: UICollectionViewCell, UIContextMenuInteractionDelegate {
     var menuProvider: (() -> UIMenu?)?
+    var onMenu: ((Bool) -> Void)?
     let tile = RelayWidgetTileView()
-    private let nameLabel = UILabel()
     private let badgeLabel = PaddedLabel()
     private(set) var glassSize: CGSize = .zero
     private(set) var interactive = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        self.nameLabel.font = .systemFont(ofSize: 12.0, weight: .medium)
-        self.nameLabel.textAlignment = .center
         self.badgeLabel.font = .systemFont(ofSize: 9.0, weight: .bold)
         self.badgeLabel.textColor = .white
         self.badgeLabel.backgroundColor = .systemGreen
@@ -406,7 +414,6 @@ final class RelayWidgetCell: UICollectionViewCell, UIContextMenuInteractionDeleg
         self.badgeLabel.textAlignment = .center
         self.badgeLabel.text = "NEW"
         self.contentView.addSubview(self.tile)
-        self.contentView.addSubview(self.nameLabel)
         self.contentView.addSubview(self.badgeLabel)
         self.addInteraction(UIContextMenuInteraction(delegate: self))
     }
@@ -431,8 +438,6 @@ final class RelayWidgetCell: UICollectionViewCell, UIContextMenuInteractionDeleg
         self.tile.cornerRadius = RelayAppsGridMetrics.cornerRadius(size)
         self.tile.setGlass(glass, isDark: theme.isDark)
         self.tile.setPlaceholder((app.icon?.isEmpty == false ? app.icon : nil) ?? String(app.name.prefix(1)).uppercased())
-        self.nameLabel.text = app.name
-        self.nameLabel.textColor = theme.primaryText
         self.badgeLabel.isHidden = !fresh
         self.accessibilityIdentifier = "relay-widget-\(app.id)-\(spec.id)"
         // A plain widget is one button (it opens the app), or one element that opens nothing; an interactive one
@@ -451,12 +456,11 @@ final class RelayWidgetCell: UICollectionViewCell, UIContextMenuInteractionDeleg
         // Centred on whole points, as `RelayAppsGridLayout.glassFrame` places it (bounds and centre, not the frame:
         // the highlight scales the tile).
         self.tile.center = CGPoint(x: floor((width - size.width) / 2.0) + size.width / 2.0, y: size.height / 2.0)
-        self.nameLabel.frame = CGRect(x: 0.0, y: size.height + 5.0, width: width, height: 15.0)
         let badgeWidth = max(16.0, self.badgeLabel.sizeThatFits(CGSize(width: width, height: 16.0)).width)
         self.badgeLabel.frame = CGRect(x: floor((width + size.width) / 2.0) - badgeWidth + 6.0, y: -6.0, width: badgeWidth, height: 16.0)
     }
 
-    /// The morph flies this tile's picture: the tile (glass and widget) is hidden meanwhile; the name stays.
+    /// The morph or the card flies this tile's picture: the tile (glass and widget) is hidden meanwhile.
     func setMorphHidden(_ hidden: Bool) {
         self.tile.isHidden = hidden
     }
@@ -466,6 +470,14 @@ final class RelayWidgetCell: UICollectionViewCell, UIContextMenuInteractionDeleg
             return nil
         }
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in menu }
+    }
+
+    func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willDisplayMenuFor configuration: UIContextMenuConfiguration, animator: UIContextMenuInteractionAnimating?) {
+        self.onMenu?(true)
+    }
+
+    func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration, animator: UIContextMenuInteractionAnimating?) {
+        self.onMenu?(false)
     }
 
     func contextMenuInteraction(_ interaction: UIContextMenuInteraction, previewForHighlightingMenuWithConfiguration configuration: UIContextMenuConfiguration) -> UITargetedPreview? {

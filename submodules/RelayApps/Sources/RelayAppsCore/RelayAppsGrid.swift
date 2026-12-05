@@ -77,18 +77,12 @@ public struct RelayAppsGridMetrics: Equatable {
         return RelayAppsGridMetrics.iconRowHeight * CGFloat(rows) + RelayAppsGridMetrics.rowGap * CGFloat(rows - 1)
     }
 
-    /// The glass of a widget: S is square (2c+g), M as wide as the grid and as tall as S, L square at full width;
-    /// the name sits below it.
+    /// The glass of a widget: its whole slot, with no name under it (docs/relay-apps-layout.md): S 2 columns × 2 rows
+    /// (171×210 on a 402 pt phone), M 4×2 (362×210), L 4×4 (362×436). The rows stay the icons' rows, so widgets and
+    /// icons still pack together ("S + four icons").
     public func glassSize(_ size: RelayWidgetSize) -> CGSize {
-        let small = self.spanWidth(2)
-        switch size {
-        case .s:
-            return CGSize(width: small, height: small)
-        case .m:
-            return CGSize(width: self.spanWidth(4), height: small)
-        case .l:
-            return CGSize(width: self.spanWidth(4), height: small * 2.0 + RelayAppsGridMetrics.gutter)
-        }
+        let span = size.span
+        return CGSize(width: self.spanWidth(span.columns), height: self.rowsHeight(span.rows))
     }
 
     public static func cornerRadius(_ size: RelayWidgetSize) -> CGFloat {
@@ -172,13 +166,19 @@ public struct RelayAppsLayoutState: Codable, Equatable {
         public var page: Bool?
         /// False: the manifest hides the app's icon tile (`"show_icon": false`); nil or true: it shows it.
         public var showIcon: Bool?
+        /// The manifest's `"open_mode"` (docs/relay-apps-layout.md): `fullscreen`, or nil (`expand`, the default).
+        public var openMode: RelayAppOpenMode?
+        /// The manifest's `"card_height"` in points (240…900), nil: the default card.
+        public var cardHeight: Double?
 
-        public init(version: String, widgets: [RelayWidgetSpec], parser: Int?, page: Bool? = nil, showIcon: Bool? = nil) {
+        public init(version: String, widgets: [RelayWidgetSpec], parser: Int?, page: Bool? = nil, showIcon: Bool? = nil, openMode: RelayAppOpenMode? = nil, cardHeight: Double? = nil) {
             self.version = version
             self.widgets = widgets
             self.parser = parser
             self.page = page
             self.showIcon = showIcon
+            self.openMode = openMode
+            self.cardHeight = cardHeight
         }
     }
 
@@ -194,6 +194,30 @@ public struct RelayAppsLayoutState: Codable, Equatable {
     public var iconChoice: [String: Bool]?
     /// The bot's `show_icon` from the app's record (`PATCH /v1/apps/{id}`), as the last pull saw it.
     public var botShowIcon: [String: Bool]?
+    /// Open mode per app on this device (docs/relay-apps-layout.md): the person's Tap Opens. Absent: the bot's,
+    /// the manifest's, the tile's default.
+    public var openModeChoice: [String: RelayAppOpenMode]?
+    /// The bot's `open_mode` from the app's record, as the last pull saw it (a change drops the person's choice).
+    public var botOpenMode: [String: String]?
+    /// Per bot, the layout revision this device applied last (`RelayAppsBotLayout.rev`).
+    public var appliedLayoutRevs: [String: Int]?
+    /// Per bot: the person changed the tab after that bot's last revision was applied (reported to the bots).
+    public var changedSinceLayouts: [String: Bool]?
+
+    /// The person changed the tab after some bot's layout.
+    public var changedSinceLayout: Bool {
+        return self.changedSinceLayouts?.values.contains(true) ?? false
+    }
+
+    /// A change the person made: every bot whose layout this device applied hears of it.
+    public mutating func personChanged() {
+        guard let revs = self.appliedLayoutRevs, !revs.isEmpty else { return }
+        var changed = self.changedSinceLayouts ?? [:]
+        for bot in revs.keys {
+            changed[bot] = true
+        }
+        self.changedSinceLayouts = changed
+    }
 
     public init() {
     }
@@ -298,7 +322,7 @@ public struct RelayAppsLayoutState: Codable, Equatable {
             }
         }
         if !inserted.isEmpty {
-            let at = (self.items.firstIndex(of: .browser) ?? -1) + 1
+            let at = self.topIndex
             self.items.insert(contentsOf: inserted, at: at)
         }
         self.fixIcons()
@@ -315,7 +339,7 @@ public struct RelayAppsLayoutState: Codable, Equatable {
             if hasIcon, !wantsIcon {
                 self.items.removeAll { $0 == .app(app) }
             } else if !hasIcon, wantsIcon {
-                let top = (self.items.firstIndex(of: .browser) ?? -1) + 1
+                let top = self.topIndex
                 let afterWidgets = self.items.lastIndex { $0.appId == app && $0.widgetKey != nil }.map { $0 + 1 }
                 let at = min(max(top, preferred[app] ?? afterWidgets ?? top), self.items.count)
                 self.items.insert(.app(app), at: at)
@@ -335,8 +359,24 @@ public struct RelayAppsLayoutState: Codable, Equatable {
     public mutating func setBotShowIcon(_ values: [String: Bool]) {
         let next = values.isEmpty ? nil : values
         if next != self.botShowIcon {
+            // A value that changed is the bot's newer instruction: the choice on this device (the person's, or a
+            // layout's) for that app goes (docs/relay-apps-layout.md), so a layout never shadows show_icon.
+            let before = self.botShowIcon ?? [:]
+            if var choice = self.iconChoice {
+                for app in Set(before.keys).union(values.keys) where before[app] != values[app] {
+                    choice[app] = nil
+                }
+                self.iconChoice = choice.isEmpty ? nil : choice
+            }
             self.botShowIcon = next
+            self.fixIcons()
         }
+    }
+
+    /// The top of the tab, where new tiles go: right after the Browser while it is first (where it stays unless a
+    /// bot's layout placed it elsewhere), else the very first place (docs/relay-apps-layout.md).
+    public var topIndex: Int {
+        return self.items.first == .browser ? 1 : 0
     }
 
     /// The widgets of an app as its head declares them.
@@ -375,13 +415,13 @@ public struct RelayAppsLayoutState: Codable, Equatable {
         }
         // The widget of an app whose icon is hidden comes back where its icon was (the icon goes); any other at the top.
         let at = self.iconHidden(app) ? self.items.firstIndex(of: .app(app)) : nil
-        self.items.insert(.widget(app: app, widget: widget, size: spec.defaultSize), at: at ?? (self.items.firstIndex(of: .browser) ?? -1) + 1)
+        self.items.insert(.widget(app: app, widget: widget, size: spec.defaultSize), at: at ?? self.topIndex)
         self.fixIcons()
     }
 
     /// A tap on a widget-only app's icon (shown because none of its widgets is on the tab): all of them come back.
     public mutating func showAllWidgets(app: String) {
-        var at = self.items.firstIndex(of: .app(app)) ?? (self.items.firstIndex(of: .browser) ?? -1) + 1
+        var at = self.items.firstIndex(of: .app(app)) ?? self.topIndex
         for spec in self.widgets(app) {
             let key = "\(app)/\(spec.id)"
             self.removed.remove(key)
@@ -396,5 +436,226 @@ public struct RelayAppsLayoutState: Codable, Equatable {
 
     public mutating func markSeen(app: String) {
         self.fresh = self.fresh.filter { !$0.hasPrefix("\(app)/") }
+    }
+
+    // MARK: Open mode and the bot's layout (docs/relay-apps-layout.md)
+
+    /// What a tap on one of the app's tiles does: the choice on this device (the person's "Tap Opens"), else the bot's
+    /// on the app's record (`open_mode`), else the manifest's `open_mode`, else by the tile: a widget expands in
+    /// place, an icon opens the app full screen.
+    public func openMode(_ app: String, icon: Bool) -> RelayAppOpenMode {
+        if let choice = self.openModeChoice?[app] {
+            return choice
+        }
+        if let bot = self.botOpenMode?[app].flatMap({ RelayAppOpenMode(rawValue: $0) }) {
+            return bot
+        }
+        if let manifest = self.manifests[app]?.openMode {
+            return manifest
+        }
+        return icon ? .fullscreen : .expand
+    }
+
+    /// The person's Tap Opens ▸ Card / Full Screen (nil: the bot's and the manifest's again).
+    public mutating func setOpenModeChoice(app: String, mode: RelayAppOpenMode?) {
+        var choice = self.openModeChoice ?? [:]
+        choice[app] = mode
+        self.openModeChoice = choice.isEmpty ? nil : choice
+    }
+
+    /// The bot's `open_mode` per app from the app list (absent: not set). A value that changed since the last pull
+    /// is the bot's newer instruction: the person's choice for that app goes (docs/relay-apps-layout.md).
+    public mutating func setBotOpenMode(_ values: [String: String]) {
+        let next = values.isEmpty ? nil : values
+        guard next != self.botOpenMode else {
+            return
+        }
+        let before = self.botOpenMode ?? [:]
+        for app in Set(before.keys).union(values.keys) where before[app] != values[app] {
+            self.setOpenModeChoice(app: app, mode: nil)
+        }
+        self.botOpenMode = next
+    }
+
+    /// Moves the tile at `from` to `to` (indices of `items`): Move to Top, VoiceOver's Move Earlier / Later.
+    public mutating func move(from: Int, to: Int) {
+        guard from != to, self.items.indices.contains(from), self.items.indices.contains(to) else {
+            return
+        }
+        let item = self.items.remove(at: from)
+        self.items.insert(item, at: to)
+    }
+
+    /// The bots' layout revisions this device has not applied yet and can apply now, oldest `set_at` first: newer
+    /// than the one applied for that bot, and every app of it that is on this device has its head's manifest read
+    /// (else its widgets would be unknown and skipped).
+    public func applicable(_ layouts: [RelayAppsBotLayout], heads: [String: String]) -> [RelayAppsBotLayout] {
+        return layouts.filter { layout in
+            guard layout.rev > (self.appliedLayoutRevs?[layout.bot] ?? 0) else {
+                return false
+            }
+            for app in layout.apps {
+                if let head = heads[app], self.manifests[app]?.version != head {
+                    return false
+                }
+            }
+            return true
+        }.sorted { ($0.setAt ?? 0, $0.bot) < ($1.setAt ?? 0, $1.bot) }
+    }
+
+    /// Applies a bot's layout revision as if the person had arranged the tab that way (last writer wins): its
+    /// `tiles` in its order first, then the other bots' tiles in their order; its `hidden` widgets are removed and its
+    /// hidden icons hidden (an app with a page none of whose shown widgets opens it keeps its icon: `fixIcons`). A
+    /// tile of its apps that it names in neither (a widget added since) is left where it is. Tiles that are not on this
+    /// device (an app not pulled yet, a widget a newer version dropped) are skipped. `apps`: the apps on the device.
+    public mutating func apply(_ layout: RelayAppsBotLayout, apps: Set<String>) {
+        let ruled = Set(layout.apps)
+        var named: [RelayAppsGridItem] = []
+        for tile in layout.tiles {
+            guard let item = self.gridItem(tile, apps: apps), !named.contains(where: { $0 == item || ($0.widgetKey != nil && $0.widgetKey == item.widgetKey) }) else {
+                continue
+            }
+            named.append(item)
+            switch item {
+            case let .app(id):
+                var choice = self.iconChoice ?? [:]
+                choice[id] = true
+                self.iconChoice = choice
+            case let .widget(app, widget, _):
+                self.removed.remove("\(app)/\(widget)")
+            case .browser:
+                break
+            }
+        }
+        var hiddenKeys = Set<String>()
+        for tile in layout.hidden {
+            guard let app = tile.app, apps.contains(app) else { continue }
+            switch tile.tile {
+            case "app":
+                if self.hasPage(app) {
+                    var choice = self.iconChoice ?? [:]
+                    choice[app] = false
+                    self.iconChoice = choice
+                    hiddenKeys.insert("app:\(app)")
+                }
+            case "widget":
+                if let widget = tile.widget, self.widget(app, widget) != nil {
+                    let key = "\(app)/\(widget)"
+                    self.removed.insert(key)
+                    self.fresh.remove(key)
+                    hiddenKeys.insert(key)
+                }
+            default:
+                break
+            }
+        }
+        // Everything else stays in its order after the named tiles: other bots' tiles, and this bot's tiles it named
+        // in neither list.
+        let rest = self.items.filter { item in
+            if named.contains(item) {
+                return false
+            }
+            switch item {
+            case .browser:
+                return true
+            case let .app(id):
+                return !hiddenKeys.contains("app:\(id)")
+            case let .widget(app, widget, _):
+                return !hiddenKeys.contains("\(app)/\(widget)") && !named.contains(where: { $0.widgetKey == "\(app)/\(widget)" })
+            }
+        }
+        // The Browser stays first unless the bot placed it.
+        if named.contains(.browser) {
+            self.items = named + rest
+        } else {
+            self.items = [.browser] + named + rest.filter { $0 != .browser }
+        }
+        // An app of the layout's whose icon must stay (nothing shown opens it) goes right after the named tiles.
+        let afterNamed = named.count + (named.contains(.browser) ? 0 : 1)
+        var preferred: [String: Int] = [:]
+        for app in ruled {
+            preferred[app] = afterNamed
+        }
+        self.fixIcons(at: preferred)
+        var revs = self.appliedLayoutRevs ?? [:]
+        revs[layout.bot] = layout.rev
+        self.appliedLayoutRevs = revs
+        var changed = self.changedSinceLayouts ?? [:]
+        changed[layout.bot] = false
+        self.changedSinceLayouts = changed
+    }
+
+    private func gridItem(_ tile: RelayAppsBotLayout.Tile, apps: Set<String>) -> RelayAppsGridItem? {
+        switch tile.tile {
+        case "browser":
+            return .browser
+        case "app":
+            guard let app = tile.app, apps.contains(app), self.hasPage(app) else { return nil }
+            return .app(app)
+        case "widget":
+            guard let app = tile.app, let widget = tile.widget, apps.contains(app), let spec = self.widget(app, widget) else { return nil }
+            let size = tile.size.flatMap { RelayWidgetSize(rawValue: $0) }.flatMap { spec.sizes.contains($0) ? $0 : nil } ?? spec.defaultSize
+            return .widget(app: app, widget: widget, size: size)
+        default:
+            return nil
+        }
+    }
+
+    /// The tab as the device reports it to the bots (`PUT /v1/layout/device`).
+    public func reportTiles() -> [RelayAppsBotLayout.Tile] {
+        return self.items.map { item in
+            switch item {
+            case .browser:
+                return RelayAppsBotLayout.Tile(tile: "browser")
+            case let .app(id):
+                return RelayAppsBotLayout.Tile(tile: "app", app: id)
+            case let .widget(app, widget, size):
+                return RelayAppsBotLayout.Tile(tile: "widget", app: app, widget: widget, size: size.rawValue)
+            }
+        }
+    }
+}
+
+/// What a tap on an app's tiles does (docs/relay-apps-layout.md): expand in place into a card over the Apps tab, or
+/// the app full screen.
+public enum RelayAppOpenMode: String, Codable, CaseIterable {
+    case expand
+    case fullscreen
+}
+
+/// One bot's layout of the person's Apps tab, as the plugin keeps it (`GET /v1/apps` → `layouts`, plugin 0.12.0).
+public struct RelayAppsBotLayout: Codable, Equatable {
+    public struct Tile: Codable, Equatable, Hashable {
+        /// `browser`, `app` or `widget`.
+        public var tile: String
+        public var app: String?
+        public var widget: String?
+        public var size: String?
+
+        public init(tile: String, app: String? = nil, widget: String? = nil, size: String? = nil) {
+            self.tile = tile
+            self.app = app
+            self.widget = widget
+            self.size = size
+        }
+    }
+
+    public var rev: Int
+    public var bot: String
+    public var setAt: Int64?
+    /// Its tiles shown, in order.
+    public var tiles: [Tile]
+    /// Its other tiles, hidden.
+    public var hidden: [Tile]
+    /// Its apps when it was set.
+    public var apps: [String]
+
+    public init(rev: Int, bot: String, setAt: Int64? = nil, tiles: [Tile], hidden: [Tile] = [], apps: [String]) {
+        self.rev = rev
+        self.bot = bot
+        self.setAt = setAt
+        self.tiles = tiles
+        self.hidden = hidden
+        self.apps = apps
     }
 }

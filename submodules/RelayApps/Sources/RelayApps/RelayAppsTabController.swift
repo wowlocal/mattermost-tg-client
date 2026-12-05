@@ -162,6 +162,11 @@ public final class RelayAppsTabController: ViewController, RelayAppsGridHost {
         }
     }
 
+    /// The expanded card covers the whole tab, the navigation bar included (docs/relay-apps-layout.md).
+    public func relayAppsCardContainer() -> UIView? {
+        return self.isViewLoaded ? self.view : nil
+    }
+
     public func relayAppsAskBot(_ app: RelayAppSummary) {
         guard let navigationController = self.navigationController as? NavigationController else { return }
         RelayAppsNavigation.openChat(context: self.context, app: app, navigationController: navigationController)
@@ -186,6 +191,18 @@ public final class RelayAppsTabController: ViewController, RelayAppsGridHost {
     }
 
     /// The long-press menu of a tile, as titles (submenus "Size ▸ Small|Medium"); nil when there is no such tile.
+    public func debugCardState() -> [String: Any] {
+        return self.gridView?.debugCardState() ?? [:]
+    }
+
+    public func debugCard(_ action: String, fraction: CGFloat, release: Bool) -> Bool {
+        return self.gridView?.debugCard(action, fraction: fraction, release: release) ?? false
+    }
+
+    public func debugMove(appId: String, widget: String?, to: Int) -> Bool {
+        return self.gridView?.debugMove(appId: appId, widget: widget, to: to) ?? false
+    }
+
     public func debugMenu(appId: String, widget: String?) -> [String]? {
         return self.gridView?.debugMenu(appId: appId, widget: widget)
     }

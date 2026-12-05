@@ -12,7 +12,8 @@ package main
 //	GET    /v1/apps[?user_id=]                    the caller's apps (a person), or the apps a bot made for user_id
 //	POST   /v1/apps {user_id, channel_id, slug?, name, icon?, color?}     a new app (bot)
 //	GET    /v1/apps/{id}                          the app and its versions
-//	PATCH  /v1/apps/{id} {name?, icon?, color?, show_icon?}   rename (the id stays); show_icon: hide/show the icon tile
+//	PATCH  /v1/apps/{id} {name?, icon?, color?, show_icon?, open_mode?}   rename (the id stays); show_icon: hide/show
+//	                                              the icon tile; open_mode: expand | fullscreen | null (layout.go)
 //	DELETE /v1/apps/{id}                          delete (tombstone)
 //	POST   /v1/apps/{id}/versions {files: {path: base64}, base_version?, message?}   a new head
 //	GET    /v1/apps/{id}/versions/{ver}           one snapshot (files base64)
@@ -67,6 +68,8 @@ type appVersionInfo struct {
 	Page *bool `json:"page,omitempty"`
 	// ShowIcon: false when the version's relay.json hides the icon tile ("show_icon": false); absent otherwise.
 	ShowIcon *bool `json:"show_icon,omitempty"`
+	// OpenMode: the version's relay.json "open_mode" (expand | fullscreen; absent: expand), docs/relay-apps-layout.md.
+	OpenMode string `json:"open_mode,omitempty"`
 	// iconReset: storing this version cleared the record's show_icon false (no widget of it opens the app).
 	iconReset bool
 }
@@ -94,6 +97,10 @@ type appRecord struct {
 	// ShowIcon: the bot's choice for the app's icon tile (false hides it, true shows it whatever the manifest says);
 	// nil follows the head's relay.json "show_icon" (docs/relay-agent-browser.md, "Hidden app icons").
 	ShowIcon *bool `json:"show_icon,omitempty"`
+	// OpenMode: the bot's choice of what a tap on the app's tiles does ("expand": a card over the Apps tab,
+	// "fullscreen"); "" follows the head's relay.json "open_mode" (docs/relay-apps-layout.md). A device drops the
+	// person's own choice when this changes.
+	OpenMode string `json:"open_mode,omitempty"`
 }
 
 type appSnapshot struct {
@@ -333,6 +340,9 @@ func (p *Plugin) appView(r *appRecord, users map[string]*model.User) map[string]
 	if r.ShowIcon != nil {
 		view["show_icon"] = *r.ShowIcon
 	}
+	if r.OpenMode != "" {
+		view["open_mode"] = r.OpenMode
+	}
 	if bot != nil {
 		view["bot_username"] = bot.Username
 		view["bot_display_name"] = displayName(bot)
@@ -412,7 +422,14 @@ func (p *Plugin) handleListApps(w http.ResponseWriter, r *http.Request, actor st
 		}
 		apps = append(apps, p.appView(rec, users))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"apps": apps, "server_time": p.clock().UnixMilli()})
+	out := map[string]any{"apps": apps, "server_time": p.clock().UnixMilli()}
+	if !asBot {
+		// The bot's layout of the person's tab (layout.go): a pull sees a new revision without a request of its own.
+		if rec, _, err := p.readLayout(user); err == nil && len(rec.Layouts) > 0 {
+			out["layouts"] = rec.sortedLayouts()
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // POST /v1/apps: a bot makes an app for a person it shares channel_id with. The id is the slug (or the name made
@@ -526,6 +543,7 @@ func (p *Plugin) handleUpdateApp(w http.ResponseWriter, r *http.Request, rec *ap
 		Icon     *string         `json:"icon"`
 		Color    *string         `json:"color"`
 		ShowIcon json.RawMessage `json:"show_icon"`
+		OpenMode json.RawMessage `json:"open_mode"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&in); err != nil {
 		fail(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
@@ -543,6 +561,17 @@ func (p *Plugin) handleUpdateApp(w http.ResponseWriter, r *http.Request, rec *ap
 				return
 			}
 			setShowIcon = &flag
+		}
+	}
+	// open_mode (docs/relay-apps-layout.md): absent leaves it, null clears it (relay.json's again), else expand or
+	// fullscreen.
+	setOpenMode, clearOpenMode := "", false
+	if len(in.OpenMode) > 0 {
+		if string(in.OpenMode) == "null" {
+			clearOpenMode = true
+		} else if err := json.Unmarshal(in.OpenMode, &setOpenMode); err != nil || (setOpenMode != openModeExpand && setOpenMode != openModeFull) {
+			fail(w, http.StatusBadRequest, "bad_request", "open_mode must be \"expand\", \"fullscreen\" or null (null: follow relay.json again)")
+			return
 		}
 	}
 	if in.Name != nil && (strings.TrimSpace(*in.Name) == "" || len(*in.Name) > 60) {
@@ -572,6 +601,11 @@ func (p *Plugin) handleUpdateApp(w http.ResponseWriter, r *http.Request, rec *ap
 				}
 			}
 			a.ShowIcon = setShowIcon
+		}
+		if clearOpenMode {
+			a.OpenMode = ""
+		} else if setOpenMode != "" {
+			a.OpenMode = setOpenMode
 		}
 		a.Updated = now
 		return nil
@@ -652,7 +686,7 @@ func (p *Plugin) storeVersion(id, actor, base, message, from string, files map[s
 		if base != "" && base != a.Head {
 			return &appError{http.StatusConflict, "head_moved", fmt.Sprintf("the app's head is %s, not %s (base_version); pull it first", a.Head, base)}
 		}
-		info = appVersionInfo{ID: "v" + strconv.Itoa(a.Seq+1), Created: now, Size: size, Files: len(files), Message: trimRunes(message, 200), From: from, By: actor, Key: key, Widgets: widgets, Page: page, ShowIcon: showIcon}
+		info = appVersionInfo{ID: "v" + strconv.Itoa(a.Seq+1), Created: now, Size: size, Files: len(files), Message: trimRunes(message, 200), From: from, By: actor, Key: key, Widgets: widgets, Page: page, ShowIcon: showIcon, OpenMode: manifestOpenMode(files)}
 		// The bot hid the icon on the record, and this version has no widget that opens the app: without the icon the
 		// app would be out of reach, so the record follows relay.json again (the push says so).
 		if a.ShowIcon != nil && !*a.ShowIcon && !opensTheApp(widgets, page == nil) {
