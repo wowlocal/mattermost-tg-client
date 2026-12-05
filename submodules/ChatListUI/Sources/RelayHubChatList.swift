@@ -25,7 +25,10 @@ final class RelayHubChatListGlue {
     init(node: ChatListControllerNode, isEligible: @escaping () -> Bool) {
         self.node = node
         self.isEligible = isEligible
-        self.observer = NotificationCenter.default.addObserver(forName: RelayHubBridge.didChange, object: nil, queue: .main) { [weak self] _ in
+        let name = MainActor.assumeIsolated {
+            return RelayHubBridge.didChange
+        }
+        self.observer = NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
             self?.updateHint()
         }
     }
