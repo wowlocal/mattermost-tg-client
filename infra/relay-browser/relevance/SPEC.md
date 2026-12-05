@@ -368,3 +368,83 @@ person: {show_less, snoozed_until}, engagement_14d: {seen, used}}], devices: [{d
 engine, reported_at}]}` with only that bot's targets; a bot with no app and no Hub widget for the person gets empty
 lists. A layout revision (`PUT /v1/layout`) that hides a pinned tile answers a warning; the device
 keeps it shown.
+
+## 8. Verification commands (plugin 0.13.1, design §6.5)
+
+Two v2 commands (`POST /v2/commands`, the same records, ack, result and claim rules as `widget_snapshot`). Each
+needs a device feature of the same name in the ack (`features` lists `relevance_explain` / `relevance_snapshot`): a
+device without it is refused the claim, and with no device that has it the command ends `unsupported`. Both are
+**bot-only and about the bot's own targets**; the plugin checks that before sending, rewrites the target to the
+person-side key and adds `bot` (the bot's user id) to `args`. Nothing either command does is written to the real
+log, state, counters or report: hypothetical inputs are evaluated in memory and thrown away.
+
+### `relevance_explain`
+
+```
+args (from the bot)   {target: "widget:<app>/<widget>" | "app:<app>" | "hub:<slug>", at?: ms, surface?: "apps" | "hub"}
+args (to the device)  {target: "widget:<app>/<widget>" | "app:<app>" | "hub:<bot>.<slug>", at?, surface?, bot}
+```
+
+Refused by the plugin: `400 bad_args` (no target, a surface other than apps/hub, `at` not a number),
+`404 unknown_target` (not one of the bot's apps for this person, or not one of its Hub widgets).
+
+The device evaluates the target as it would now (or at `at`, default now; `surface` default: `hub` for a Hub
+widget, else `apps`), with its real inputs, the person's choices and its own pins, and answers:
+
+```json
+{ "ok": true, "target": "widget:coffee/buy", "at": 1796450400000, "surface": "apps",
+  "device": {"id": "…", "name": "iPhone 18 Pro", "form": "phone", "platform": "ios", "tz": "Europe/Moscow"},
+  "engine": {"ir": 1, "version": "1.0"},
+  "verdict": {"show": false, "by": "rule", "rule": "stocked", "face": "stocked", "priority": 50, "size": null,
+              "reason": "About 19 days of beans left", "until": 1798900800000, "reason_until": null},
+  "rules": [ {"rule": "confirm", "matched": false, "value": false, "until": null},
+             {"rule": "stocked", "matched": true, "value": true, "until": 1798900800000},
+             {"rule": "boom", "error": "the expression is too expensive (step budget)", "code": "budget"} ],
+  "person": {"pinned": false, "hidden": false, "less": 0, "snoozed_until": null, "shown_now_until": null},
+  "inputs": {"events_seq": 41, "state_etag": "s…", "data_etag": "d…", "events": 37},
+  "composition": {"surface": "apps", "section": "hidden" | "pinned" | "promoted" | "normal" | "demoted" | "smart" | "more", "position": 3} }
+```
+
+`rules` is the evaluation trace (SPEC §4 step 1: every rule looked at, up to the one that matched; an error row has
+`error` and `code`). `composition` is where the target sits on that surface after composition (position counted from
+0 among the visible tiles; absent when hidden). Device errors: `{ok: false, error: "no_spec" | "unknown_target" |
+"bad_args", detail}`; a spec the device cannot run answers `ok: true` with `verdict.by: "error"` and `verdict.error`.
+
+### `relevance_snapshot`
+
+```
+args (from the bot)   {surface: "apps" | "hub", at?: ms, theme?: "light" | "dark",
+                       with?: {app: "<one of the bot's apps>", events?: [{t, type, widget?, props?}],
+                               data?: {"<key>": value}, state?: {"<key>": value}}}
+args (to the device)  the same, plus bot
+```
+
+Refused by the plugin: `400 bad_args` (surface, `at`, `with` not an object, more than 50 events),
+`404 unknown_target` (`with.app` not one of the bot's apps for this person), `404 no_targets` (the bot has no app and
+no Hub widget for this person).
+
+The device composes the surface offscreen **as it would be at `at`** (default now) with its real inputs plus `with`
+(events appended, data keys and state keys replaced, for that app only), its pins and the person's choices, at its
+own size, and renders it (the Apps grid, or the Hub panel as it opens). **Only the bot's own tiles are drawn**:
+every other tile (another bot's, the Browser, an app of the person) is a neutral placeholder of its size, so the
+picture shows positions without anyone else's content. Answer:
+
+```json
+{ "ok": true, "rendered_on": "phone" | "tablet", "image_base64": "…", "image_mime": "image/png",
+  "surface": "apps", "at": 1796450400000, "theme": "light", "device": {…as above…},
+  "tiles": [ {"target": "widget:coffee/buy", "mine": true, "section": "promoted", "position": 0, "size": "m",
+              "priority": 72, "reason": "Beans run out in about 3 days"},
+             {"target": null, "mine": false, "position": 1, "size": "s"} ],
+  "more": [ {"target": "hub:<bot>.weather", "priority": 55, "size": "s"} ],
+  "hidden": [ {"target": "widget:coffee/stock", "by": "rule", "reason": "…", "until": 1798900800000} ],
+  "verdicts": {"widget:coffee/buy": {…verdict…}},
+  "units": {"used": 5, "capacity": 6}, "total_ms": 812 }
+```
+
+`tiles` in display order (Hub: pinned then smart; `units` only for the Hub). `more` (Hub only), `hidden` and
+`verdicts` list only the bot's targets; `target` is the person-side key (`hub:<bot>.<slug>`). Device errors:
+`{ok: false, error: "render_failed" | "bad_args", detail}`.
+
+Hermes (`relay_relevance(action: "explain", device: true)` and `relay_relevance(action: "snapshot")` /
+`relay_widget_snapshot(relevance_at, surface)`) falls back when no device answers: explain runs the Python reference
+on the server's inputs; snapshot answers the composed line-up of the bot's own tiles as text (no Mac picture).
