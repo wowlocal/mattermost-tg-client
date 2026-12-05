@@ -200,6 +200,14 @@ public final class RelayAppsRelevance {
         self.engine.person.showNow(target, now: self.engine.now, timeZone: .current)
     }
 
+    /// Every choice about the target goes (tests and the debug remote).
+    public func forget(_ target: RelevanceTarget) {
+        let device = self.engine.device.id
+        let now = self.nowMs
+        self.engine.person.update { $0.forget(target.key, now: now, device: device) }
+        self.engine.endSnooze(target)
+    }
+
     public func isPinned(_ target: RelevanceTarget) -> Bool {
         return self.engine.person.state.isPinned(target.key)
     }
@@ -635,7 +643,8 @@ public final class RelayAppsRelevance {
             "hub": verdicts(.hub),
             "stores": stores,
             "person": ["pins": self.engine.person.state.pins, "hidden": self.engine.person.state.hidden, "outbox": self.engine.person.state.outbox, "snoozes": self.engine.person.state.snoozes.mapValues { Int64($0.value) }, "showLess": self.engine.person.state.showLess.mapValues { $0.value }] as [String: Any],
-            "log": self.log.suffix(30)
+            // An Array, not a slice: the debug remote writes this with JSONSerialization, which raises on a slice.
+            "log": Array(self.log.suffix(30))
         ]
     }
 }

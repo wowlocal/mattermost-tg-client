@@ -132,6 +132,18 @@ final class RelevanceEngineTests: XCTestCase {
         XCTAssertEqual(engine.verdict(target, surface: .apps).rule, "thirsty")
     }
 
+    /// A clock that goes back (a manual change, the debug remote's set-now) never reads a verdict computed later.
+    func testTheCacheFollowsAClockThatGoesBack() throws {
+        let engine = self.engine()
+        let target = RelevanceTarget.widget(app: "a", widget: "w")
+        engine.setApp(RelevanceApp(id: "a", bot: "b", widgets: [.init(id: "w", name: "W")], lock: self.lock(["w": self.rules([self.rule("later", .list([.string(">"), .list([.string("var"), .string("now")]), .number(self.clock + 3_600_000)]), hide: true, reason: "later")])])))
+        XCTAssertTrue(engine.verdict(target, surface: .apps).show)
+        self.clock += 2 * 3_600_000
+        XCTAssertFalse(engine.verdict(target, surface: .apps).show)
+        self.clock -= 2 * 3_600_000
+        XCTAssertTrue(engine.verdict(target, surface: .apps).show)
+    }
+
     func testFailOpen() throws {
         let engine = self.engine()
         engine.setApp(RelevanceApp(id: "a", bot: "b", widgets: [.init(id: "x", name: "X"), .init(id: "y", name: "Y")], lock: RelevanceLock.decode(json: Data("{\"v\": 2}".utf8))))

@@ -174,6 +174,19 @@ public struct RelevancePersonState: Codable, Equatable {
         self.markOutbox(key)
     }
 
+    /// Every choice about a target goes: pin, hide and Show Now here; the snooze ends and Show Less is 0 everywhere.
+    public mutating func forget(_ key: String, now: Double, device: String) {
+        self.unpin(key)
+        self.unhide(key)
+        self.shownNow[key] = nil
+        if self.snoozes[key] != nil {
+            self.endSnooze(key, now: now, device: device)
+        }
+        if self.showLess[key] != nil {
+            self.showLess(key, level: 0, now: now, device: device)
+        }
+    }
+
     /// Drops what has ended: Show Now and snoozes past for a day.
     public mutating func prune(now: Double) {
         self.shownNow = self.shownNow.filter { $0.value > now }

@@ -74,9 +74,9 @@ def http(base, token, method, path, body=None, timeout=30, raw_body=None):
         return 0, {"error": "request_failed", "detail": str(e)[:200]}
 
 
-def remote(udid, action, **kw):
-    """`<action> do=…` on the debug remote: (ok, extra, error)."""
-    argv = [sys.executable, str(TOOLS / "relay-remote.py"), udid, action] + [f"{k}={v}" for k, v in kw.items()]
+def remote(udid, remote_action, **kw):
+    """`<remote_action> do=…` on the debug remote: (ok, extra, error)."""
+    argv = [sys.executable, str(TOOLS / "relay-remote.py"), udid, remote_action] + [f"{k}={v}" for k, v in kw.items()]
     env = dict(os.environ, RELAY_REMOTE_TIMEOUT=os.environ.get("RELAY_REMOTE_TIMEOUT", "40"))
     out = subprocess.run(argv, capture_output=True, text=True, env=env)
     try:
@@ -167,12 +167,24 @@ def main():
         return rel("apply", **kw)
 
     # 1
-    status, app = api("POST", "/v1/apps", {"user_id": a.user, "channel_id": a.channel, "slug": "smoke-coffee", "name": "Smoke Coffee", "icon": "☕", "color": "#8b5a2b"})
-    if status == 409:
-        status, listed = api("GET", "/v1/apps?user_id=" + a.user)
-        app = next((x for x in listed.get("apps", []) if x.get("slug") == "smoke-coffee" or x.get("id", "").startswith("smoke-coffee")), {})
+    # One smoke app: an earlier run's is reused (the plugin gives a slug that exists a new id, smoke-coffee-2, …),
+    # and extra ones are deleted.
+    status, listed = api("GET", "/v1/apps?user_id=" + a.user)
+    existing = [x for x in (listed.get("apps", []) if status == 200 else []) if x.get("slug") == "smoke-coffee"]
+    if existing:
+        app = existing[0]
+        for extra in existing[1:]:
+            api("DELETE", f"/v1/apps/{extra['id']}")
+    else:
+        status, app = api("POST", "/v1/apps", {"user_id": a.user, "channel_id": a.channel, "slug": "smoke-coffee", "name": "Smoke Coffee", "icon": "☕", "color": "#8b5a2b"})
     app_id = app.get("id", "smoke-coffee")
+    # The run starts as the catalog's does: none of its data yet (an earlier run's order would read as on its way).
+    for change in coffee["run"].get("data", []):
+        api("DELETE", f"/v1/apps/{app_id}/data/{change['key']}")
     target = f"widget:{app_id}/buy"
+    # A clean person: no choice about the tile left from an earlier run (here and on the server).
+    rel("forget", target=target)
+    rel("sync")
     files, info, refusal = coffee_files(coffee["spec"])
     check("1. the catalog's coffee spec compiles (Hermes)", refusal is None and info and info.get("widgets") == ["buy"], refusal or info)
     status, pushed = api("POST", f"/v1/apps/{app_id}/versions", {"files": files, "message": "coffee with relevance"})
@@ -189,7 +201,9 @@ def main():
     # 2
     check("2. empty: shown, 90", v.get("show") is True and v.get("rule") == "empty" and v.get("priority") == 90, v)
     tiles = (state.get("tab") or {}).get("tiles") or []
-    check("2. promoted to the front (right after the Browser)", len(tiles) > 1 and tiles[0] == "browser" and tiles[1].startswith(target.replace("widget:", "widget:")), tiles[:4])
+    # The front: right after the Browser, or first on a dashboard layout (an iPad's widgets_first has no Browser first).
+    front = [t for t in tiles if t != "browser"][:1]
+    check("2. promoted to the front", bool(front) and front[0].startswith(target + ":") and (tiles[0] == "browser" or tiles[0].startswith(target + ":")), tiles[:4])
     shot("empty-promoted")
 
     # 3
@@ -261,7 +275,7 @@ def main():
     rel("show-less", target=target)
     state = rel("show-less", target=target)
     state = at(coffee["expect"][5]["at"])
-    state = rel("hidden", action="showNow", key=target)
+    state = rel("hidden", act="showNow", key=target)
     v = verdict(state)
     check("8. Show Now from Hidden for now", v.get("show") is True and v.get("by") == "show_now", v)
 
@@ -289,6 +303,8 @@ def main():
 
     if a.axe:
         note("--axe: the real long-press menu is not driven yet (the debug remote runs the same actions)")
+    rel("forget", target=target)
+    rel("sync")
     rel("set-now", reset="1")
     if not a.keep:
         api("DELETE", f"/v1/apps/{app_id}")

@@ -21,8 +21,10 @@ extension RelayAgentBrowserCoordinator {
 //   event app= type= [widget=] [props=<json>] [at=<ms|+rel>]   appends to the app's log (sent to the server)
 //   state-set app= key= value=<json>             the app's synced state
 //   pin|unpin|show-now|show-less|end-snooze target=   the tile menu's and Hidden for now's actions
+//   forget target=                 every choice about the target goes (pin, hide, Show Now, snooze, Show Less)
 //   snooze target= option=hour|tomorrow|week      Hide for Now
-//   hidden action=present|showNow|alwaysShow|endSnooze [key=]   Hidden for now (the sheet, or a row's action)
+//   hidden act=present|showNow|alwaysShow|endSnooze [key=]   Hidden for now (the sheet, or a row's action; `act`,
+//                                  since `action` names the debug command itself)
 //   apply                          the tab takes the verdicts again, as when it appears
 //   suggestions value=on|off       Suggestions on top
 //   sync | report                  pull and push now / send the device report now
@@ -130,12 +132,14 @@ extension RelayAgentBrowserCoordinator {
                 if let target = needTarget() { relevance.showLess(target) }
             case "end-snooze":
                 if let target = needTarget() { relevance.endSnooze(target) }
+            case "forget":
+                if let target = needTarget() { relevance.forget(target) }
             case "snooze":
                 if let target = needTarget() {
                     relevance.snooze(target, RelevancePerson.SnoozeOption(rawValue: command["option"] as? String ?? "hour") ?? .hour)
                 }
             case "hidden":
-                let action = command["action"] as? String ?? "present"
+                let action = command["act"] as? String ?? "present"
                 if let grid = self.relevanceGrid {
                     if !grid.debugHidden(key: command["key"] as? String ?? "", action: action) {
                         error = "no hidden tile \(command["key"] as? String ?? "") for \(action)"
@@ -154,7 +158,7 @@ extension RelayAgentBrowserCoordinator {
             default:
                 error = "unknown relevance do=\(what)"
             }
-            if ["pin", "unpin", "show-now", "show-less", "end-snooze", "snooze", "set-now", "event", "state-set", "suggestions"].contains(what) {
+            if ["pin", "unpin", "show-now", "show-less", "end-snooze", "forget", "snooze", "set-now", "event", "state-set", "suggestions"].contains(what) {
                 // The tile menu's actions apply at once (the person's own action); time and events as a reappearance.
                 self.relevanceGrid?.debugApplyRelevance()
             }

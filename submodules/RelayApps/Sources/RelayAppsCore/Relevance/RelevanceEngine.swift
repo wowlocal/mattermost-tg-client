@@ -240,6 +240,8 @@ public final class RelevanceEngine {
 
     private struct Batch {
         var key: String
+        /// When it was evaluated: a clock that went back before it (a manual change, `set-now`) evaluates again.
+        var at: Double = 0
         var verdicts: [RelevanceTarget: RelevanceVerdict]
         var scene: RelevanceActiveScene?
         var sceneError: String?
@@ -624,11 +626,12 @@ public final class RelevanceEngine {
         let offsetMin = Double(zone.secondsFromGMT(for: date)) / 60
         let key = self.cacheKey(bot: bot, surface: surface, offsetMin: offsetMin)
         let batchKey = BatchKey(bot: bot, surface: surface)
-        if let cached = self.batches[batchKey], cached.key == key, now < (cached.until ?? .infinity) {
+        if let cached = self.batches[batchKey], cached.key == key, cached.at <= now, now < (cached.until ?? .infinity) {
             return cached
         }
         var batch = self.evaluate(bot: bot, surface: surface, now: now, offsetMin: offsetMin)
         batch.key = key
+        batch.at = now
         // (The evaluator caps calendar horizons at the zone's next offset change itself.)
         var until = Double.infinity
         for v in batch.verdicts.values {
