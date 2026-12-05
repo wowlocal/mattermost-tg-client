@@ -770,6 +770,14 @@ public final class RelevanceEngine {
         case let .failure(failure):
             return personState.apply(.failOpen(failure.description), key: key, now: now)
         }
+        let inputs = self.inputs(entry, surface: surface, now: now, offsetMin: offsetMin, visible: visible)
+        let outcome = RelexEvaluator.evaluate(spec.program, inputs)
+        return personState.apply(RelevanceVerdict(outcome: outcome), key: key, now: now, snoozedUntil: outcome.snoozeUntil)
+    }
+
+    private func inputs(_ entry: Entry, surface: RelevanceSurface, now: Double, offsetMin: Double, visible: [String: Bool]) -> RelexInputs {
+        let key = entry.target.key
+        let personState = self.person.state
         var widgetId: String?
         if case let .widget(_, widget) = entry.target {
             widgetId = widget
@@ -792,9 +800,77 @@ public final class RelevanceEngine {
         if let widgetId, let app = entry.app, let shown = self.stores[app.id]?.engagement.local[widgetId]?.last(where: { $0.kind == "shown" }) {
             selfInfo["shown_at"] = .number(shown.t)
         }
-        let inputs = RelexInputs(now: now, tz: self.timeZone(), tzOffsetMin: offsetMin, data: data, dataUpdated: updated, state: state, events: events, device: self.device.value, surface: surface.rawValue, place: self.device.place, widget: widgetId, app: entry.app?.id, verdicts: visible, selfInfo: .map(selfInfo), online: self.device.online, snoozedUntil: personState.snoozedUntil(key, now: now), maxSteps: RelevanceLimits.steps)
-        let outcome = RelexEvaluator.evaluate(spec.program, inputs)
-        return personState.apply(RelevanceVerdict(outcome: outcome), key: key, now: now, snoozedUntil: outcome.snoozeUntil)
+        return RelexInputs(now: now, tz: self.timeZone(), tzOffsetMin: offsetMin, data: data, dataUpdated: updated, state: state, events: events, device: self.device.value, surface: surface.rawValue, place: self.device.place, widget: widgetId, app: entry.app?.id, verdicts: visible, selfInfo: .map(selfInfo), online: self.device.online, snoozedUntil: personState.snoozedUntil(key, now: now), maxSteps: RelevanceLimits.steps)
+    }
+
+    /// `explain` (design §6.2; the debug remote): each rule's `when` on this device now, its value and horizon (or its
+    /// error), the `let`s, the matched rule and the verdict. Other widgets' `visible()` read the current verdicts.
+    public func explain(_ target: RelevanceTarget, surface: RelevanceSurface) -> [String: Any] {
+        let now = self.nowMs
+        let offsetMin = Double(self.timeZone().secondsFromGMT(for: self.now)) / 60
+        var entry = Entry(target: target, spec: nil, app: nil, hub: nil, dependencies: [])
+        switch target {
+        case let .widget(app, widget):
+            entry.app = self.apps[app]
+            if let lock = entry.app?.lock {
+                switch lock {
+                case let .success(value): entry.spec = value.widgets[widget]
+                case let .failure(failure): entry.spec = .failure(failure)
+                }
+            }
+        case let .icon(app):
+            entry.app = self.apps[app]
+            if let lock = entry.app?.lock {
+                switch lock {
+                case let .success(value): entry.spec = value.icon
+                case let .failure(failure): entry.spec = .failure(failure)
+                }
+            }
+        case let .hub(id):
+            entry.hub = self.hubWidgets[id]
+            entry.spec = entry.hub?.spec
+        }
+        var out: [String: Any] = ["target": target.key, "surface": surface.rawValue, "now": Int64(now)]
+        let verdict = self.verdict(target, surface: surface)
+        out["verdict"] = ["show": verdict.show, "by": verdict.by.rawValue, "rule": verdict.rule ?? NSNull(), "priority": verdict.priority, "size": verdict.size ?? NSNull(), "reason": verdict.reason ?? NSNull(), "until": verdict.until.map { Int64($0) as Any } ?? NSNull(), "error": verdict.error ?? NSNull()] as [String: Any]
+        guard let specResult = entry.spec else {
+            out["spec"] = "none"
+            return out
+        }
+        guard case let .success(spec) = specResult else {
+            if case let .failure(failure) = specResult {
+                out["spec"] = "fails open: \(failure)"
+            }
+            return out
+        }
+        var visible: [String: Bool] = [:]
+        for (other, v) in self.allVerdicts(surface: surface) {
+            if let name = other.widgetKey {
+                visible[name] = v.show
+            }
+        }
+        let inputs = self.inputs(entry, surface: surface, now: now, offsetMin: offsetMin, visible: visible)
+        func describe(_ node: RelexNode) -> [String: Any] {
+            switch RelexEvaluator.valueOrError(of: node, lets: spec.program.lets, track: spec.program.track, inputs: inputs) {
+            case let .success(result):
+                return ["value": result.value.jsonObject, "until": result.until.map { Int64($0) as Any } ?? NSNull()]
+            case let .failure(error):
+                return ["error": "\(error.kind.rawValue): \(error.message)"]
+            }
+        }
+        out["spec"] = spec.hash
+        out["lets"] = spec.program.lets.mapValues { describe($0) }
+        var rules: [[String: Any]] = []
+        for rule in spec.program.rules {
+            var item: [String: Any] = ["id": rule.id, "do": rule.hide ? "hide" : "show"]
+            if let when = rule.when {
+                item.merge(describe(when)) { _, new in new }
+            }
+            rules.append(item)
+        }
+        out["rules"] = rules
+        out["inputs"] = ["events": inputs.events.count, "last_events": inputs.events.suffix(8).map { "\($0.type)@\(Int64($0.t))" }, "data": Array((inputs.data.jsonObject as? [String: Any] ?? [:]).keys).sorted(), "state": inputs.state.jsonObject, "tzOffsetMin": inputs.tzOffsetMin] as [String: Any]
+        return out
     }
 
     /// Groups (§2.3): among one bot's visible widgets sharing a group id, only `max` stay; pinned and Show Now ones

@@ -236,6 +236,8 @@ final class RelayAppCell: UICollectionViewCell, UIContextMenuInteractionDelegate
     private let badgeLabel = PaddedLabel()
     private let nameLabel = UILabel()
     private let ageLabel = UILabel()
+    /// "Always Show" (relevance, design §5.2): a small pin in the corner.
+    private let pinView = RelayTilePin()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -260,6 +262,7 @@ final class RelayAppCell: UICollectionViewCell, UIContextMenuInteractionDelegate
         self.symbolView.tintColor = .white
         self.symbolView.isHidden = true
         self.iconView.addSubview(self.symbolView)
+        self.contentView.addSubview(self.pinView)
         self.contentView.addSubview(self.badgeLabel)
         self.contentView.addSubview(self.nameLabel)
         self.contentView.addSubview(self.ageLabel)
@@ -282,6 +285,10 @@ final class RelayAppCell: UICollectionViewCell, UIContextMenuInteractionDelegate
     }
 
     /// The Browser tile: a globe on a neutral colour; no bot, badge, age or menu.
+    func setPinned(_ pinned: Bool) {
+        self.pinView.isHidden = !pinned
+    }
+
     func configureBrowser(theme: RelayAppsTheme) {
         self.menuProvider = nil
         self.iconView.backgroundColor = UIColor(red: 0.46, green: 0.49, blue: 0.54, alpha: 1.0)
@@ -344,6 +351,7 @@ final class RelayAppCell: UICollectionViewCell, UIContextMenuInteractionDelegate
         let badgeSize = self.badgeLabel.sizeThatFits(CGSize(width: width, height: 16.0))
         let badgeWidth = max(16.0, badgeSize.width)
         self.badgeLabel.frame = CGRect(x: min(width - badgeWidth, self.iconView.frame.maxX - badgeWidth + 8.0), y: -6.0, width: badgeWidth, height: 16.0)
+        self.pinView.frame = CGRect(x: self.iconView.frame.minX - 6.0, y: -6.0, width: RelayTilePin.size, height: RelayTilePin.size)
         self.nameLabel.frame = CGRect(x: -6.0, y: self.iconView.frame.maxY + 6.0, width: width + 12.0, height: 15.0)
         self.ageLabel.frame = CGRect(x: -8.0, y: self.nameLabel.frame.maxY + 2.0, width: width + 16.0, height: 13.0)
     }
@@ -401,6 +409,8 @@ final class RelayWidgetCell: UICollectionViewCell, UIContextMenuInteractionDeleg
     var onMenu: ((Bool) -> Void)?
     let tile = RelayWidgetTileView()
     private let badgeLabel = PaddedLabel()
+    /// "Always Show" (relevance, design §5.2): a small pin in the corner.
+    private let pinView = RelayTilePin()
     private(set) var glassSize: CGSize = .zero
     private(set) var interactive = false
 
@@ -415,6 +425,7 @@ final class RelayWidgetCell: UICollectionViewCell, UIContextMenuInteractionDeleg
         self.badgeLabel.text = "NEW"
         self.contentView.addSubview(self.tile)
         self.contentView.addSubview(self.badgeLabel)
+        self.contentView.addSubview(self.pinView)
         self.addInteraction(UIContextMenuInteraction(delegate: self))
         // A pointer (iPad trackpad, the app on a Mac) lifts the tile a little.
         self.addGestureRecognizer(UIHoverGestureRecognizer(target: self, action: #selector(self.hovered(_:))))
@@ -468,6 +479,11 @@ final class RelayWidgetCell: UICollectionViewCell, UIContextMenuInteractionDeleg
         self.tile.center = CGPoint(x: floor((width - size.width) / 2.0) + size.width / 2.0, y: size.height / 2.0)
         let badgeWidth = max(16.0, self.badgeLabel.sizeThatFits(CGSize(width: width, height: 16.0)).width)
         self.badgeLabel.frame = CGRect(x: floor((width + size.width) / 2.0) - badgeWidth + 6.0, y: -6.0, width: badgeWidth, height: 16.0)
+        self.pinView.frame = CGRect(x: floor((width - size.width) / 2.0) - 6.0, y: -6.0, width: RelayTilePin.size, height: RelayTilePin.size)
+    }
+
+    func setPinned(_ pinned: Bool) {
+        self.pinView.isHidden = !pinned
     }
 
     /// The morph or the card flies this tile's picture: the tile (glass and widget) is hidden meanwhile.
@@ -495,6 +511,26 @@ final class RelayWidgetCell: UICollectionViewCell, UIContextMenuInteractionDeleg
         parameters.visiblePath = UIBezierPath(roundedRect: self.tile.bounds, cornerRadius: self.tile.cornerRadius)
         parameters.backgroundColor = .clear
         return UITargetedPreview(view: self.tile, parameters: parameters)
+    }
+}
+
+/// The pin glyph of a tile the person asked to always show.
+final class RelayTilePin: UIImageView {
+    static let size: CGFloat = 18.0
+
+    init() {
+        super.init(image: UIImage(systemName: "pin.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 9.0, weight: .bold)))
+        self.contentMode = .center
+        self.tintColor = .white
+        self.backgroundColor = .systemOrange
+        self.layer.cornerRadius = RelayTilePin.size / 2.0
+        self.clipsToBounds = true
+        self.isHidden = true
+        self.accessibilityIdentifier = "relay-tile-pin"
+    }
+
+    required init?(coder: NSCoder) {
+        preconditionFailure()
     }
 }
 

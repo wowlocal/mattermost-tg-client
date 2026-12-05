@@ -99,9 +99,11 @@ public final class RelayAgentBrowserCoordinator {
         self.installBrowsingContext()
         self.installWidgetConfig()
         self.installHub()
+        self.installRelevance()
         #if DEBUG
         self.installDebugCommands()
         self.installHubDebugCommands()
+        self.installRelevanceDebugCommands()
         #endif
     }
 

@@ -204,6 +204,17 @@ final class RelevanceVectorsTests: XCTestCase {
         XCTAssertNil(eval(.list([.string("decay"), .number(1), .number(2)])))
     }
 
+    /// Relex reads JSON itself: strict, numbers from their text, escapes and surrogate pairs, errors with an offset.
+    func testJSONReader() throws {
+        let value = try RelexValue(json: Data(#"{"a": [1, 2.5e3, -0, true, null, "x\u00e9\ud83d\ude00\n"], "b": {}}"#.utf8))
+        XCTAssertEqual(value["a"], .list([.number(1), .number(2500), .number(0), .bool(true), .null, .string("x\u{e9}\u{1f600}\n")]))
+        XCTAssertEqual(value["b"], .emptyMap)
+        XCTAssertEqual(try RelexValue(json: Data("0.1".utf8)), .number(0.1))
+        for bad in ["{", "[1,]", "01", "{\"a\" 1}", "tru", "\"\u{01}\"", "1 2", "[1.]"] {
+            XCTAssertThrowsError(try RelexValue(json: Data(bad.utf8)), bad)
+        }
+    }
+
     /// Events are ordered by (t, id) whatever order they arrive in: "last" is the greatest.
     func testEventOrder() {
         let events = [

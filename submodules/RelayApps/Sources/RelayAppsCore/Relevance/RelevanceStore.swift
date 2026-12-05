@@ -96,6 +96,18 @@ public struct RelevanceEventLog: Codable, Equatable {
         return changed
     }
 
+    /// The server's `reset: true` (this device's seq is not in its log any more): its events replace the copy, the
+    /// events not sent yet stay.
+    public mutating func replace(with remote: [RelexEvent], seq: Int, now: Double, serverNow: Double? = nil) {
+        let unsent = Set(self.outbox)
+        let kept = self.events.filter { unsent.contains($0.id ?? "") }
+        self.events = kept
+        self.serverSeq = 0
+        self.merge(remote, seq: seq, now: now, serverNow: serverNow)
+        self.serverSeq = seq
+        self.revision += 1
+    }
+
     /// The events to send (`POST /v1/apps/{id}/events`), in log order.
     public func pending() -> [RelexEvent] {
         let ids = Set(self.outbox)
@@ -452,6 +464,11 @@ public final class RelevanceStore {
         if self.log.merge(events, seq: seq, now: now, serverNow: serverNow) {
             self.save(log: true)
         }
+    }
+
+    public func replaceEvents(_ events: [RelexEvent], seq: Int, now: Double, serverNow: Double? = nil) {
+        self.log.replace(with: events, seq: seq, now: now, serverNow: serverNow)
+        self.save(log: true)
     }
 
     public func pendingEvents() -> [RelexEvent] {

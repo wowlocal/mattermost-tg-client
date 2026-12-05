@@ -163,6 +163,17 @@ final class RelevanceStoreTests: XCTestCase {
         XCTAssertTrue(json.contains("\"last_seen\"") && json.contains("\"2026-12-05\""))
     }
 
+    /// The server's `reset: true`: its events replace the copy; this device's unsent ones stay.
+    func testReplaceKeepsUnsentEvents() throws {
+        var log = RelevanceEventLog()
+        log.merge([RelexEvent(id: "old", t: now - 10, type: "x")], seq: 40, now: now)
+        try log.append(RelexEvent(id: "mine", t: now - 5, type: "y"), now: now)
+        log.replace(with: [RelexEvent(id: "s1", t: now - 20, type: "z")], seq: 3, now: now)
+        XCTAssertEqual(log.events.map(\.id), ["s1", "mine"])
+        XCTAssertEqual(log.serverSeq, 3)
+        XCTAssertEqual(log.pending().map(\.id), ["mine"])
+    }
+
     func testResetClearsLogStateAndCounters() throws {
         let store = RelevanceStore(app: "a", device: "d", directory: nil)
         try store.append(type: "x", at: now)

@@ -336,6 +336,12 @@ public final class AgentBrowserSession: AgentBrowserHost {
     private func handle(_ event: AgentPluginEvent) {
         if event.name == RelayAppsManager.changedEvent {
             self.apps.handleEvent(data: event.data)
+            // Widget relevance (SPEC.md §7): kind=events and kind=state pull that app's log or state.
+            RelayAppsRelevance.relevance(for: self.apps).handleEvent(name: event.name, data: event.data)
+            return
+        }
+        if event.name == RelayAppsRelevance.changedEvent {
+            RelayAppsRelevance.relevance(for: self.apps).handleEvent(name: event.name, data: event.data)
             return
         }
         if event.name == RelayHubStore.changedEvent {
@@ -345,6 +351,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
         }
         if event.name == "hello" {
             self.apps.pull(reason: "connected")
+            RelayAppsRelevance.relevance(for: self.apps).sync(reason: "connected")
             RelayHubStore.store(for: self.apps).pull(reason: "connected")
             return
         }
