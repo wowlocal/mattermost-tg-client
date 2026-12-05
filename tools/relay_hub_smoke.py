@@ -197,11 +197,27 @@ class Device:
     def tap_xy(self, x, y):
         return self.axe_cmd("tap-xy", int(x), int(y))
 
-    def hold(self, label, seconds=0.9):
-        return self.axe_cmd("tap", label, "--hold", seconds)
+    def hold_xy(self, x, y, seconds=1.2):
+        ok = self.axe_cmd("tap-xy", int(x), int(y), "--hold", seconds)
+        time.sleep(1.0)
+        return ok
 
-    def tap_text(self, text):
-        return self.axe_cmd("tap-text", text)
+    def tap_text(self, text, timeout=4):
+        return self.axe_cmd("wait-text", text, "--timeout", timeout) and self.axe_cmd("tap-text", text)
+
+    def menu(self, tile, *items):
+        """A tile's real long-press menu, then its items in turn (a submenu's title, then its item)."""
+        center = (tile or {}).get("center")
+        if not (self.axe and center):
+            return False
+        if not self.hold_xy(center["x"], center["y"]):
+            return False
+        for item in items:
+            if not self.tap_text(item):
+                self.axe_cmd("key", "escape")
+                return False
+            time.sleep(0.6)
+        return True
 
 
 def wait(fn, timeout=12.0, step=0.5):
@@ -244,9 +260,19 @@ def pull_open(dev, surface):
         note(f"no AXe: the {surface} pull is replaced by hub do=open")
         dev.hub("open")
         return dev.state(), False
-    dev.swipe(width / 2, start_y, width / 2, start_y + 260, duration=1.0)
-    opened = wait(lambda: ((dev.state().get("panel") or {}).get("phase") == "open"), timeout=4.0)
-    return dev.state(), bool(opened)
+    x = width / 2
+    chat_list = state.get("chat_list") or {}
+    if surface == "chat list" and chat_list.get("column"):
+        # The chat list's column (iPad: the list beside the chat): pull inside it, below its bar.
+        column = chat_list["column"]
+        x = column["x"] + column["width"] / 2
+        start_y = chat_list["top"] + 120
+    dev.swipe(x, start_y, x, start_y + 260, duration=1.0)
+    wait(lambda: ((dev.state().get("panel") or {}).get("phase") == "open"), timeout=4.0)
+    state = dev.state()
+    if (state.get("panel") or {}).get("phase") != "open":
+        note("pull did not open; surfaces: " + json.dumps((state.get("surfaces") or [])[-6:]))
+    return state, True
 
 
 def main():
@@ -294,21 +320,24 @@ def main():
     check("2. the stat widget's publicData is its fields", ((widget_of(state, "smoke-stat") or {}).get("public_data_bytes") or -1) > 0)
     dev.hub("tab", value="chats")
     hint = wait(lambda: isinstance(dev.state().get("hint"), dict), timeout=8)
-    check("2. the chat list's title hint shows", hint, dev.state().get("hint"))
+    check("2. the chat list's title hint shows", hint, (dev.state().get("surfaces") or [])[-6:])
     dev.shot("chat-list-hint")
 
     # 3. Pull on the chat list.
     state, real = pull_open(dev, "chat list")
     dev.shot("chat-list-pulled")
     panel = state.get("panel") or {}
-    check("3. a pull past 70 pt opens the Hub on the chat list" + ("" if real else " (debug open: no AXe)"), panel.get("phase") == "open", panel.get("phase"))
+    check("3. a pull past 70 pt opens the Hub on the chat list" + ("" if real else " (debug open: no AXe)"), panel.get("phase") == "open", (panel.get("phase"), (state.get("surfaces") or [])[-6:]))
     live = wait(lambda: all((tile_of(dev.state(), ids[s]) or {}).get("live_drawn") for s in SLUGS), timeout=6)
     state = dev.state()
     check("3. the settled panel runs the tiles live (≤ 8)", live and len((state.get("widget_host") or {}).get("live", [])) <= 8, [(t.get("id"), t.get("live"), t.get("live_drawn"), t.get("fallback")) for t in (state.get("panel") or {}).get("tiles", [])])
     dev.shot("chat-list-open-live")
     window = state.get("window") or {}
+    sheet = (state.get("panel") or {}).get("sheet") or {}
     if dev.axe:
-        dev.tap_xy((window.get("width") or 402) / 2, (window.get("height") or 874) - 60)
+        # The dim below the sheet, in the middle of the window.
+        below = (sheet.get("y", 0) + sheet.get("height", 300)) if sheet else 500
+        dev.tap_xy((window.get("width") or 402) / 2, min(below + 200, (window.get("height") or 874) - 200))
     else:
         dev.hub("close")
     closed = wait(lambda: not dev.state().get("open"), timeout=4)
@@ -360,7 +389,7 @@ def main():
     used_menu = False
     tile = tile_of(dev.state(), target) or {}
     if dev.axe and tile:
-        used_menu = dev.hold(f"{tile.get('title')},") and dev.tap_text("Move to Top")
+        used_menu = dev.menu(tile, "Move to Top")
     if not used_menu:
         dev.hub("move", id=target)
     moved = wait(lambda: ((dev.state().get("store") or {}).get("order") or [None])[0] == target, timeout=4)
@@ -373,13 +402,14 @@ def main():
     used_menu = False
     tile = tile_of(dev.state(), target) or {}
     if dev.axe and tile:
-        used_menu = dev.hold(f"{tile.get('title')},") and dev.tap_text("Size") and dev.tap_text("Wide")
+        used_menu = dev.menu(tile, "Size", "Wide")
     if not used_menu:
         dev.hub("size", id=target, value="m")
     wide = wait(lambda: (tile_of(dev.state(), target) or {}).get("size") == "m", timeout=4)
     tile = tile_of(dev.state(), target) or {}
     check("7. Size ▸ Wide makes the tile m" + ("" if used_menu else " (debug op)"), wide, tile)
-    check("7. a wide tile spans the panel", (tile.get("frame") or {}).get("width", 0) > (window.get("width") or 402) * 0.8, tile.get("frame"))
+    panel_width = (((dev.state().get("panel") or {}).get("column") or {}).get("width") or (window.get("width") or 402))
+    check("7. a wide tile spans the panel (its width less the 20 pt insets)", (tile.get("frame") or {}).get("width", 0) >= panel_width - 40 - 1, (tile.get("frame"), panel_width))
     dev.shot("wide")
 
     # 8. Remove.
@@ -387,10 +417,10 @@ def main():
     used_menu = False
     tile = tile_of(dev.state(), target) or {}
     if dev.axe and tile:
-        used_menu = dev.hold(f"{tile.get('title')},") and dev.tap_text("Remove")
+        used_menu = dev.menu(tile, "Remove")
     if not used_menu:
         dev.hub("remove", id=target)
-    gone = wait(lambda: widget_of(dev.state(), "smoke-wide") is None, timeout=6)
+    gone = wait(lambda: (lambda st: bool(st.get("store")) and widget_of(st, "smoke-wide") is None)(dev.state()), timeout=6)
     check("8. Remove takes the widget off the device" + ("" if used_menu else " (debug op)"), gone)
     status, theirs = bot.hub()
     removed = theirs.get("removed") or []
@@ -404,7 +434,7 @@ def main():
     used_menu = False
     tile = tile_of(dev.state(), target) or {}
     if dev.axe and tile:
-        used_menu = dev.hold(f"{tile.get('title')},") and dev.tap_text("Mute")
+        used_menu = dev.menu(tile, "Mute")
     if not used_menu:
         dev.hub("mute", bot=bot.id)
     muted = wait(lambda: any(m.get("bot") == bot.id for m in (dev.state().get("store") or {}).get("muted_bots", [])), timeout=6)

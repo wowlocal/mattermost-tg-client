@@ -50,6 +50,7 @@ public final class RelayHubPullController {
 
     /// The finger started dragging the list.
     public func dragBegan() {
+        RelayHubDebugLog.note("pull: drag began")
         self.dragging = true
         self.distance = 0.0
         self.locked = false
@@ -68,17 +69,24 @@ public final class RelayHubPullController {
         let distance = max(0.0, rawDistance)
         self.distance = distance
         if self.session == nil {
-            guard distance > 0.5, self.isAvailable() else {
+            guard distance > 0.5 else {
+                return
+            }
+            guard self.isAvailable() else {
+                RelayHubDebugLog.note("pull: not available")
                 return
             }
             if self.onEvent == nil {
                 guard let source = self.source, let geometry = self.geometry(), let begin = RelayHubPresenter.beginPull else {
+                    RelayHubDebugLog.note("pull: no source, geometry or presenter")
                     return
                 }
                 self.session = begin(source, geometry.top, geometry.column)
                 if self.session == nil {
+                    RelayHubDebugLog.note("pull: the presenter refused")
                     return
                 }
+                RelayHubDebugLog.note("pull: began (top \(Int(geometry.top)), column \(Int(geometry.column.minX))+\(Int(geometry.column.width)))")
             } else {
                 self.session = RelayHubPullSession()
             }
@@ -105,6 +113,9 @@ public final class RelayHubPullController {
         }
         self.dragging = false
         let open = self.locked && self.session != nil
+        if self.session != nil {
+            RelayHubDebugLog.note("pull: ended at \(Int(self.distance)) pt, \(open ? "opens" : "springs back")")
+        }
         self.session?.end?(open)
         self.session = nil
         self.locked = false
@@ -136,6 +147,53 @@ public enum RelayHubPresenter {
     public static var openAt: ((_ source: UIView, _ top: CGFloat, _ column: CGRect) -> Void)?
     /// The panel is up.
     public static var isOpen: () -> Bool = { false }
+    /// The chat list's panel geometry (its column, under its bar), for an open from elsewhere while it is on screen.
+    public static var chatListGeometry: (() -> (top: CGFloat, column: CGRect)?)?
     /// Bot avatars (the title hint, the tiles' corners): the image of a bot user, round, at `size` points.
     public static var avatar: ((_ bot: String, _ size: CGFloat, _ completion: @escaping @MainActor (UIImage?) -> Void) -> Void)?
+}
+
+/// Hosts the Hub's panel: a detached controller whose view goes over the screen (Relay: on the root navigation's
+/// view). UIKit presents a view's context menus and button menus from the nearest controller that owns a view above
+/// it; Relay's `NavigationController` refuses `present` (it traps), so the panel needs a controller of its own, which
+/// hands presentations to the window's root as Display's `ViewController` does. Its view lets touches through where
+/// the panel has none (it covers the screen only while the panel is up anyway).
+public final class RelayHubPanelHostController: UIViewController {
+    public override func loadView() {
+        self.view = RelayHubPassthroughView()
+    }
+
+    public override func present(_ viewControllerToPresent: UIViewController, animated flag: Bool, completion: (() -> Void)? = nil) {
+        if let root = self.view.window?.rootViewController, root !== self {
+            root.present(viewControllerToPresent, animated: flag, completion: completion)
+        } else {
+            super.present(viewControllerToPresent, animated: flag, completion: completion)
+        }
+    }
+}
+
+final class RelayHubPassthroughView: UIView {
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let result = super.hitTest(point, with: event)
+        return result === self ? nil : result
+    }
+}
+
+/// What the Hub's surfaces did lately (the debug remote's `hub do=state` `surfaces`): the pulls, the hint.
+@MainActor
+public enum RelayHubDebugLog {
+    public private(set) static var notes: [String] = []
+    private static var last: String?
+
+    public static func note(_ text: String) {
+        guard text != self.last else {
+            return
+        }
+        self.last = text
+        let stamp = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withTime, .withColonSeparatorInTime, .withFractionalSeconds])
+        self.notes.append("\(stamp) \(text)")
+        if self.notes.count > 40 {
+            self.notes.removeFirst(self.notes.count - 40)
+        }
+    }
 }

@@ -52,6 +52,7 @@ public final class RelayHubRelayHost: RelayHubPanelHost {
     private weak var rootController: NavigationController?
     public let store: RelayHubStore
     public private(set) var panel: RelayHubPanel?
+    private var panelController: RelayHubPanelHostController?
     private var theme: RelayAppsTheme
     private var presentationDisposable: Disposable?
     private var observer: Int?
@@ -142,10 +143,16 @@ public final class RelayHubRelayHost: RelayHubPanelHost {
             return nil
         }
         self.panel?.close(animated: false)
-        let panel = RelayHubPanel(store: self.store, theme: self.theme, top: top, column: column, frame: container.bounds)
+        // The panel's own controller: its menus present through it (the root navigation refuses `present`).
+        let controller = RelayHubPanelHostController()
+        controller.view.frame = container.bounds
+        controller.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        let panel = RelayHubPanel(store: self.store, theme: self.theme, top: top, column: column, frame: controller.view.bounds)
         panel.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         panel.host = self
-        container.addSubview(panel)
+        controller.view.addSubview(panel)
+        container.addSubview(controller.view)
+        self.panelController = controller
         self.panel = panel
         return panel
     }
@@ -208,6 +215,10 @@ public final class RelayHubRelayHost: RelayHubPanelHost {
         var screen = self.rootController?.topViewController as? ViewController
         if let tabs = screen as? TabBarController {
             screen = tabs.currentController
+            // The chat list on screen: its column (iPad: the list's column), under its own bar.
+            if let screen, String(describing: type(of: screen)).contains("ChatList"), let geometry = RelayHubPresenter.chatListGeometry?() {
+                return geometry
+            }
         }
         if let bar = screen?.navigationBar, bar.view.window != nil, !bar.view.isHidden {
             top = bar.view.convert(bar.view.bounds, to: nil).maxY
@@ -246,6 +257,8 @@ public final class RelayHubRelayHost: RelayHubPanelHost {
     public func relayHubPanelDidClose(_ panel: RelayHubPanel) {
         if self.panel === panel {
             self.panel = nil
+            self.panelController?.view.removeFromSuperview()
+            self.panelController = nil
         }
         RelayHubBridge.notifyChanged()
     }
@@ -325,9 +338,13 @@ public final class RelayHubRelayHost: RelayHubPanelHost {
             "widget_host": self.store.host.debugState(),
             "bridge": ["available": RelayHubBridge.isAvailable(), "unseen": RelayHubBridge.hasUnseenChanges(), "hint_bots": RelayHubBridge.hintBotIds()] as [String: Any],
             "last_action": self.lastAction,
+            "surfaces": RelayHubDebugLog.notes,
         ]
         if let panel = self.panel {
             out["panel"] = panel.debugState()
+        }
+        if let geometry = RelayHubPresenter.chatListGeometry?() {
+            out["chat_list"] = ["top": geometry.top, "column": ["x": geometry.column.minX, "y": geometry.column.minY, "width": geometry.column.width, "height": geometry.column.height]] as [String: Any]
         }
         return out
     }

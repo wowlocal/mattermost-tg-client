@@ -35,8 +35,9 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
     private var top: CGFloat
     private var column: CGRect
 
-    private let dimView = UIControl()
-    private let clipView = UIView()
+    private let dimView = UIView()
+    /// Clips the sheet under the bar; touches outside the sheet go through it to the dim.
+    private let clipView = RelayHubPassthroughView()
     private let sheetView = UIView()
     private let backgroundView = UIVisualEffectView(effect: nil)
     private let tintView = UIView()
@@ -65,7 +66,11 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
         self.dimView.alpha = 0.0
         self.dimView.accessibilityIdentifier = "relay-hub-dim"
         self.dimView.accessibilityLabel = "Close Hub"
-        self.dimView.addTarget(self, action: #selector(self.dimTapped), for: .touchUpInside)
+        // Gesture recognizers, not control events: Relay's window cancels a control's tracking (measured on the iPad
+        // simulator: a tap on a UIControl dim never closed the panel, a tile's tap recognizer always fired).
+        self.dimView.isAccessibilityElement = true
+        self.dimView.accessibilityTraits = .button
+        self.dimView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.dimTapped)))
         self.addSubview(self.dimView)
 
         self.clipView.clipsToBounds = true
@@ -87,7 +92,7 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
 
         self.footerButton.titleLabel?.font = .systemFont(ofSize: 13.0, weight: .regular)
         self.footerButton.accessibilityIdentifier = "relay-hub-unmute"
-        self.footerButton.showsMenuAsPrimaryAction = true
+        self.footerButton.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.footerTapped)))
         self.scrollView.addSubview(self.footerButton)
 
         self.handleView.layer.cornerRadius = 2.5
@@ -269,24 +274,33 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
     private func updateFooter() {
         let muted = self.store.mutedBots
         guard !muted.isEmpty else {
-            self.footerButton.menu = nil
             return
         }
         let text = "\(muted.count) bot\(muted.count == 1 ? "" : "s") muted · Unmute"
         self.footerButton.setTitle(text, for: .normal)
         self.footerButton.accessibilityLabel = text
-        var actions: [UIMenuElement] = muted.map { bot in
-            return UIAction(title: "Unmute \(bot.name)", image: UIImage(systemName: "speaker.wave.2")) { [weak self] _ in
+    }
+
+    /// The footer's Unmute: a sheet listing the muted bots (and Unmute All for several), presented through the
+    /// panel's controller.
+    @objc private func footerTapped() {
+        let muted = self.store.mutedBots
+        guard !muted.isEmpty, let presenter = self.presentingController else {
+            return
+        }
+        let sheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
+        for bot in muted {
+            sheet.addAction(UIAlertAction(title: "Unmute \(bot.name)", style: .default) { [weak self] _ in
                 guard let self else {
                     return
                 }
                 Task { @MainActor in
                     await self.store.setMuted(bot: bot.bot, muted: false)
                 }
-            }
+            })
         }
         if muted.count > 1 {
-            actions.append(UIAction(title: "Unmute All", image: UIImage(systemName: "speaker.wave.3")) { [weak self] _ in
+            sheet.addAction(UIAlertAction(title: "Unmute All", style: .default) { [weak self] _ in
                 guard let self else {
                     return
                 }
@@ -297,7 +311,40 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
                 }
             })
         }
-        self.footerButton.menu = UIMenu(title: "", children: actions)
+        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        if let popover = sheet.popoverPresentationController {
+            popover.sourceView = self.footerButton
+            popover.sourceRect = self.footerButton.bounds
+        }
+        self.menuWillShow()
+        presenter.present(sheet, animated: true)
+        self.menuDidHideAfter(sheet)
+    }
+
+    /// The controller that owns a view above the panel (Relay: `RelayHubPanelHostController`).
+    private var presentingController: UIViewController? {
+        var responder: UIResponder? = self.next
+        while let current = responder {
+            if let controller = current as? UIViewController {
+                return controller
+            }
+            responder = current.next
+        }
+        return nil
+    }
+
+    private func menuDidHideAfter(_ sheet: UIAlertController) {
+        // The tiles are not rebuilt under the sheet; once it goes (any action), they are.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self, weak sheet] in
+            guard let self else {
+                return
+            }
+            if sheet?.presentingViewController != nil {
+                self.menuDidHideAfter(sheet!)
+            } else {
+                self.menuDidHide()
+            }
+        }
     }
 
     private func applyTheme() {
