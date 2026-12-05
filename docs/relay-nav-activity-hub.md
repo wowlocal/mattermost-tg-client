@@ -1,0 +1,224 @@
+# Navigation: Activity tab, Apps button, apps in agent chats, the Hub (2026-12-05)
+
+Owner (verbatim): "OPTION 3 is cool and having option to show the apps even when we chat with an agent from OPTION 5 is
+also needed. Pull-down hub is a new entity that I want to have alongside "apps" so agents could place some small
+informative widget to. Implement"
+
+Options page: `~/prototypes/relay-navigation/index.html` (mock model `~/relay-builds/navigation-mockups/nav.js`).
+Option 3: tabs **Chats · Activity · Settings** and a round **Apps** button beside the bar; long-press = recent apps and
+widget peeks. Option 5 (the part taken): in a bot's DM an **Apps** pill left of the composer lists that bot's apps and
+widgets. Option 6's pull-down panel becomes the **Hub**, a new surface *beside* Apps for small bot-placed widgets.
+
+Versions: server plugin **0.13.0**, Hermes plugin **0.20.0**, skill **0.6.0**. Branches: iOS `relay/nav-activity-hub`
+(worktree `ios-nav`, from `relay/apps-ipad` 9bfc678a10), Android `relay-nav-activity-hub` (from `relay-apps-layout`
+5f3ccbbe4). Design reviewed by Fable 5.2 before coding; its decisions are folded in (summary at the end).
+
+**Coordination.** The apps-layout iPad / per-device work (plugin 0.12.1, Hermes 0.19.1) is still uncommitted in
+`ios-appslayout` and `relay-android-wt/apps-layout`. Until it lands, nav work stays in new files where it can
+(`hub.go`, `hub.py`, `RelayHub*.swift`, `RelayActivity*.swift`, Android `relay/hub/*`), and edits to shared files
+(`RelayAppsTabController`, `RelayAppCard`, `RelayAppsManager`, `RelayAgentBrowserDebug`, `main.go`, `plugin.json`,
+`plugin.yaml`, `SKILL.md`) are small and additive, so the merge stays mechanical.
+
+## 1. Tab bar
+
+| | Today | After |
+|---|---|---|
+| iPhone | Chats · Threads · Mentions · Apps · Settings | Chats · Activity · Settings + round Apps button |
+| iPad (side bar) | same five | Chats · Activity · Apps · Settings (Apps drawn as a normal side item) |
+| Android | Chats · Threads · Mentions · Apps · Settings · Profile | Chats · Activity · Settings · Profile + round Apps button |
+
+- **Apps stays a tab controller on every device.** On a horizontal (phone) bar TabBarComponent draws that one item as
+  the round 64 pt glass button right of the bar (the never-used search accessory's slot and geometry); on the iPad
+  side bar it is an ordinary item. The controller list is the same everywhere, so the card host, "the tab bar stays",
+  reselect-collapses-card, the agent's `app_open` and the debug lookups are unchanged.
+- **Tap** selects the Apps tab (a full screen, as today). Badge on the button = today's Apps badge. **Long-press** =
+  the launcher menu (§3).
+- **Activity badge** = unread threads + unread channel mentions (§2.1).
+
+## 2. Activity tab
+
+`RelayActivityController` (MattermostUI), title "Activity", a segment control under the title (HorizontalTabsComponent,
+per-segment `Tab.Badge`): **Threads · Mentions**. Segments are data-driven (a list of `{id, title, badge, content}`),
+so a Reactions segment can be added later (plugin 0.13.x) without restructuring.
+- **Threads**: the existing threads list content, following the chat list's team folder as the tab does now. The
+  team switch is a menu button in the navigation bar, shown on the Threads segment only, for any team count.
+- **Mentions**: the existing mentions list. Rows newer than their channel's `last_viewed_at` are marked unread (dot,
+  bold) and sorted first, so the badge's N is visible.
+- Opens on the last segment used; selecting the tab from its badge opens the segment that has unread.
+- Re-tap of the tab scrolls the visible segment to top. Pushed debug screens stay.
+
+### 2.1 Badges
+- **Threads** = `MattermostSync.totalThreadsBadge` (unread followed threads).
+- **Mentions** (new) = sum of server mention counts over channels that show a mention badge
+  (`showsMentionBadge`; `mention_count_root` with CRT; DMs and GMs excluded because Mattermost counts every DM
+  message). Clears when the channel is read on any device. The summing is a pure function in MattermostSyncCore.
+  A channel mention also counts in the Chats badge (as today); that double count is accepted.
+- **Tab** = Threads + Mentions; shown as "@N"-accented when any mention is unread.
+
+## 3. The launcher menu (recents)
+- `RelayAppsRecents` (RelayAppsCore, `relay-apps/<account>/recents.json`): last 8 apps, last 4 widgets used, fed by
+  screen appearance, card open, widget tap (chained onto `onScreenAppearance` / `onWidgetUsed`).
+- Menu (Telegram context menu): two widget peeks (their snapshots; tap opens per open mode), up to 4 recent apps,
+  **Hub** (opens the Hub panel over the current root screen when the Hub has widgets), **All Apps**. Empty recents:
+  the bots' apps, newest first.
+- Shown from: long-press of the Apps button (phone) / Apps side item (iPad); tap of the composer Apps icon in an
+  ordinary chat (§4.1).
+
+## 4. Apps in chats
+
+### 4.1 Ordinary chats: an Apps icon at the composer's left
+- Telegram's bot-menu slot (`menuButton` in `ChatTextInputPanelNode`) shows a small Apps icon when the person has any
+  apps. It hides while the keyboard is up. Tap = the launcher menu (§3). Nothing floats over the history.
+- Not shown in selection/search mode or when no apps exist.
+
+### 4.2 Bot DMs (and bot-topic forums): the Apps pill
+- In a DM with a bot that has apps for this person (`manager.apps.filter { $0.botUserId == botId }`), the same slot
+  shows a labelled **Apps** pill (option 5's mock), in every topic of a bot forum DM and in its "All" view. It stays
+  with the keyboard up (it is part of the composer). A dot when one of the bot's apps has a badge.
+- Tap: a menu anchored to the pill: up to 2 of the bot's widgets as peeks (snapshots, last used first), its apps (icon,
+  name, updated time), "All Apps". One app and no widgets: the tap opens it directly.
+- Open mode per `manager.openMode`:
+  - **card**: the expand-in-place card hosted over the chat (`RelayAppCardPresenter`, a small public API in
+    RelayAppsCore over the existing card; container = the chat controller's view; source = the pill's rect). The
+    keyboard is dismissed; the card rests on the bottom safe area over the composer and collapses into the pill; ⤢
+    pushes `RelayAppScreen`. If that app's card is up in the Apps tab, that one collapses first.
+  - **fullscreen**: push `RelayAppScreen`.
+
+## 5. The Hub
+
+A pull-down panel of small, glanceable, read-only widgets that bots place for a person. Distinct from Apps: no pages,
+no interaction, small, kept current, and each one has an end. A tap opens its link.
+
+### 5.1 Where and how it opens
+- **Pull** on the chat list (all folders) and on the Apps grid. A shared pull controller: the panel drops from under the
+  navigation bar following the finger (rubber band), dim behind; past **70 pt** it locks with one haptic and opens
+  (snap), otherwise springs back. On the chat list the same threshold also reveals the hidden archive behind it
+  (`canExpandHiddenItems`): one threshold, one haptic. Closed by a tap on the dim, a swipe up, or back.
+- **Tap:** the chat list title hint (up to three stacked bot avatars left of the title, a dot when a widget changed
+  since the Hub was last opened, from the person's monotonic Hub `rev`), and the launcher menu's **Hub** row.
+- **During the pull the panel shows pictures, not live widgets** (§5.4); live views boot after it settles, visible
+  tiles only.
+- No widgets, or a server without the `hub` feature: no pull, no hint, no menu row.
+- iPad: the panel is as wide as the chat list column; in the Apps tab centred, at most 640 pt.
+
+### 5.2 Widgets
+- **Sizes:** `s` = half width × 96 pt (2 per row), `m` = full width × 96 pt. 402 pt phone: 171×96 and 362×96. Glass
+  tiles like Apps, no labels; a small bot avatar in the corner.
+- **Format (client):** `html`: inline Telegram-format widget HTML (≤ 32 KB) with `data` (= the runtime's `publicData`,
+  JSON ≤ **1024 bytes**, the limit Relay's native runtime accepts), rendered on iOS by Telegram's native widget
+  runtime (twidget) through a small Hub host on `RelayNativeWidgetRendering`. Not interactive (tap-through).
+- **Templates (server record + Hermes):** a widget may carry `template` (`stat` | `progress` | `list`) and `fields`.
+  Hermes renders the template to `html` and posts both. iOS draws the html. **Android draws the three templates
+  natively from `fields`** (it has no twidget glue yet); a raw-html widget without a template shows a title-only tile
+  on Android.
+  - `stat` fields: `title, value, unit?, caption?, delta?, trend? (up|down|flat), spark? (≤ 12 numbers), tone?`
+  - `progress` fields: `title, steps? (≤ 6 labels), current? (index), percent? (0-100), eta?, caption?, tone?`
+  - `list` fields: `title, rows (≤ 4 of {label, value?, state? (ok|warn|bad|info)})`
+  - `tone`: `neutral | ok | warn | bad | info`. Fields ≤ 1024 bytes as JSON.
+  - A data update on a template widget sends new `fields` (and Hermes re-renders the html only if the shape changed;
+    otherwise the html reads `publicData`, which mirrors `fields`).
+- **Link (tap):** `{chat: true}` (the bot's DM; the default), `{post: <id>}`, `{app: <id>, path?}` (close the Hub, then
+  open the app full screen), `{url}` (in-app browser).
+- **End:** `expires_at` (optional; the server purges lazily on read, the client hides by clock); `stale_after` (seconds;
+  the tile dims when `updated_at` is older).
+- **Limits:** 6 widgets per bot per person, 24 per person (`hub_full` lists the bot's slugs).
+- **Relevance (hook for the relevance engine, not built here):** the record carries an optional opaque
+  `relevance` object (≤ 2 KB, stored and returned unchanged). The client asks a `RelayWidgetRelevance` provider per
+  widget for `{visible, score?, recheck_at?, reason?}`; the default provider says visible, no score. Hidden-by-relevance
+  widgets are skipped in the panel; ordering uses the score only for widgets the person has not moved (§5.3). The same
+  provider protocol is used by the Apps grid later.
+
+### 5.3 Layout and the person's controls
+- **Order and size are per device, local** (`relay-hub/<account>/layout.json`): `order` (widget ids the person moved,
+  in order), `sizes` (the person's overrides). New widgets go on top; unmoved widgets follow by relevance score, then
+  newest `created_at`. A bot's replace keeps the id, the position and the person's size.
+- **Tile long-press menu:** Move to Top, Size ▸ Small / Wide (when the bot allows both; default: the bot's size),
+  Open Chat with <bot>, **Remove**, **Mute <bot>**.
+- **Remove** (server, all devices): the widget is deleted and a tombstone kept 7 days; the bot's re-post of that slug
+  answers 409 `removed_by_person` unless it sends `after_removal: true` (the person asked again).
+- **Mute <bot>** (server, all devices): the bot's widgets are hidden everywhere; its posts are stored; writes answer
+  `muted: true`. Unmute: a footer line in the panel ("2 bots muted · Unmute").
+- Reorder gesture in v1 is Move to Top (as apps-layout v1). A drag Edit sheet is a later nicety.
+
+### 5.4 iOS rendering and pictures
+- `RelayHubStore` (RelayAppsCore): pulls `GET /v1/hub` on launch, on the `hub_changed` event, on panel open; fetches
+  html by `html_rev`; persists `relay-hub/<account>/hub.json` and `html/<id>-<rev>.html`; observers.
+- `RelayHubWidgetHost`: native views per widget id on `RelayNativeWidgetRendering`, at most 8 live; pictures persisted
+  per (id, html_rev, data_rev, theme) in `relay-hub/<account>/pictures/`; a picture is taken after each live render
+  settles and used for the pull, the launcher peek, and the agent's `hub_snapshot`.
+
+### 5.5 Server plugin 0.13.0 (`server/hub.go`)
+```
+GET    /v1/hub?user_id=                       bot: {widgets (its own), muted, removed: [slugs], rev}
+GET    /v1/hub                                person: {widgets (all bots; muted ones flagged), muted_bots, rev}
+GET    /v1/hub/widgets/{bot}/{slug}/html      person or that bot: text/html, ETag = html_rev
+POST   /v1/hub/widgets {user_id, channel_id, slug, title, html, data?, template?, fields?, size?, sizes?, link?,
+                        stale_after?, expires_at?|expires_in?, relevance?, after_removal?}
+                                              bot: create or replace → {ok, widget, created, visible, muted}
+PATCH  /v1/hub/widgets/{slug} {user_id, channel_id, data?, fields?, html?, template?, title?, size?, sizes?, link?,
+                        stale_after?, expires_at?|expires_in?, relevance?, if_data_rev?}
+                                              bot → {ok, widget, visible, muted}; 429 {retry_after} for data faster
+                                              than one update per 2 s per widget
+DELETE /v1/hub/widgets/{slug}?user_id=&channel_id=          bot
+DELETE /v1/hub/widgets/{bot}/{slug}                         person: remove (tombstone 7 d)
+PUT    /v1/hub/mute {bot, muted}                            person
+WS     hub_changed {bot, slug, kind: post|update|remove|mute, rev, data_rev?, data?, fields?, html_rev?}
+v2 command  hub_snapshot {slug?, theme?}  (feature `hub_snapshot`, iOS): the device renders the bot's Hub widgets
+            offscreen and returns one PNG (Mac render fallback in Hermes)
+features: `hub` in /v2/config and the command features
+```
+- Widget meta in the list: `{id: "<bot_id>.<slug>", bot, bot_username, bot_display_name, channel_id, slug, title, size,
+  sizes, link, template?, fields?, data, data_rev, html_rev, stale_after?, expires_at?, relevance?, created_at,
+  updated_at}`. The list never carries html.
+- Storage: `hub:<user>` = `{rev, widgets: {<bot>: {<slug>: meta-without-data}}, muted: [bots], removed:
+  {<bot>/<slug>: until}}` (CAS, 20 retries); `hubw:<user>:<bot>:<slug>` = `{html, html_rev, data, fields, data_rev,
+  updated_at}`, so a data tick does not CAS the index.
+- Auth as apps: `checkBotAndPerson`; bots only touch their own widgets; the `WidgetBots` allowlist applies. Slug
+  `^[a-z0-9-]{1,30}$`. html ≤ 32 KB, data/fields ≤ 1024 bytes JSON each, relevance ≤ 2 KB.
+
+### 5.6 Hermes 0.20.0 (`relay_browser/hub.py`, toolset `relay_apps`)
+- `relay_hub_post(slug, title, template?+fields? | html?+data?, size?, link?, expires_in?, stale_after?, after_removal?)`
+- `relay_hub_update(slug, fields? | data?, html?, title?, size?, link?, expires_in?, stale_after?)`
+- `relay_hub_remove(slug)`, `relay_hub_list()` (its widgets, muted, removed slugs)
+- `relay_widget_snapshot(hub=<slug>|"all")` → `hub_snapshot`, Mac fallback with the Hub tile sizes (171×96, 362×96).
+- Templates rendered to Telegram-format HTML (light/dark via the runtime's theme vars), reading `publicData` so a
+  `fields` update re-renders without new html.
+- Guidance (tool descriptions + skill `references/hub.md`, one additive line in SKILL.md): **Hub** = fits 96 pt, read
+  at a glance, no interaction, kept current by updates, has an end (`expires_in` or remove when done): status, a
+  number, a task's or a delivery's progress, the weather. **Apps widget** = taller, interactive, or part of an app.
+  **Chat widget** = the answer to this message. Never mirror an Apps widget into the Hub. The Hub never notifies: if
+  the person must act, send a message. One widget per topic; update instead of re-posting; at most 2–3 per bot unless
+  asked; respect `muted` and `removed_by_person`.
+
+## 6. Debug remote, smoke, tests
+- iOS debug remote `nav do=state|tab|segment|apps-button|launcher|composer-apps|hub-open|hub-close|hub-state|hub-move|
+  hub-size|hub-remove|hub-mute|hub-unmute` (`RelayDebugNav.swift`); Android `DEBUG_NAV` broadcast with the same ops.
+- Smoke `tools/relay-agent-browser-smoke.py --nav` (iOS `--udid --axe`; Android `Tools/relay-agent-browser-smoke.py
+  --nav`): tab bar, segment badges after a seeded thread reply and channel mention, Apps button tap and long-press,
+  composer Apps icon in an ordinary chat, bot DM pill and card, Hub via a scripted bot (template post, data update,
+  remove), Move to Top and Remove by the person, mute and unmute, pull gesture.
+- Unit tests: MattermostSyncCore (mention totals), RelayAppsCore (recents; Hub layout: order, new on top, relevance
+  order for unmoved, size overrides, expiry, stale; store merge of `hub_changed` inline data), TabBarLayout (the round
+  item), Go `hub_test.go`, Hermes `test_hub.py` (tools, templates, errors, old plugin), Android JVM (`HubLayoutTest`,
+  template rendering model, totals).
+- Real-model run: the dev bot (relaybrowser) posts a template widget, updates it, removes it; checked on both platforms.
+
+## 7. Android
+Same protocol and behaviour. MainTabsActivity: TABS_COUNT 6 → 5 positions (Chats, Activity, Apps, Settings, Profile)
+with Apps drawn as a 56 dp round button at the end of `tabsViewWrapper` (bar width = min(328 dp, screen − button −
+margins)); long-press = `ItemOptions` launcher (the `openFoldersSelector` pattern). Activity = a fragment with a
+segment strip hosting the Threads and Mentions views. Composer: Apps icon / bot pill in ChatActivityEnterView's bot-menu
+slot (`RelayThreadFollow.isBot`); the card host generalized off `RelayAppsTab` for ChatActivity. Hub: DialogsActivity's
+unused stories overscroll path drives the Hub panel; templates drawn natively; title-only tile for raw html.
+
+## Review decisions (Fable 5.2)
+- **Changed from the draft:** Apps stays a tab controller everywhere, drawn as the round button on phone bars (no
+  `.modal` presentation: later pushes would land in the sheet); no floating button in chats (the composer's bot-menu
+  slot instead: the column sits over the last outgoing bubble's ticks); no conditional history inset; Activity =
+  Threads · Mentions (no "All": new merge code; Reactions: a separate feature, segments made data-driven); Mentions
+  rows get an unread state; Hub data ≤ 1024 bytes; the pull drags pictures; html never in the list; data inline in the
+  event; 2 s coalescing; templates stored server-side and drawn natively on Android; one pull threshold shared with
+  the archive reveal; feature gating.
+- **Cut for this build:** `format: app`, size `l`, interactive Hub widgets, device reports and bot-side Hub ordering,
+  the Edit sheet, Reactions, Android `hub_snapshot`.
+- **NICE, later:** Reactions at 0.13.x, a scale-from-button transition into Apps, a Hub pull on Activity, drag reorder.
