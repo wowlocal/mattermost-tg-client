@@ -132,6 +132,9 @@ func parseManifest(files map[string][]byte) ([]widgetInfo, string) {
 			return nil, "show_icon must be true or false (false: no icon tile on the Apps tab; the widgets open the app)"
 		}
 	}
+	if problem := checkOpenModeAndCard(doc); problem != "" {
+		return nil, problem
+	}
 	list, ok := doc["widgets"]
 	if !ok {
 		if !page {
@@ -357,4 +360,33 @@ func widgetWarnings(files map[string][]byte, widgets []widgetInfo) []string {
 		}
 	}
 	return out
+}
+
+// checkOpenModeAndCard checks relay.json's "open_mode" ("expand" | "fullscreen": what a tap on the app's tiles does by
+// default) and "card_height" (points, 240 to 900: the expanded card's height); docs/relay-apps-layout.md.
+func checkOpenModeAndCard(doc map[string]json.RawMessage) string {
+	if raw, ok := doc["open_mode"]; ok {
+		var mode string
+		if err := json.Unmarshal(raw, &mode); err != nil || (mode != openModeExpand && mode != openModeFull) {
+			return "open_mode must be \"expand\" (a tap expands the tile in place into a card, the default) or \"fullscreen\" (a tap opens the app full screen)"
+		}
+	}
+	if raw, ok := doc["card_height"]; ok {
+		var height float64
+		if err := json.Unmarshal(raw, &height); err != nil || height < 240 || height > 900 {
+			return "card_height must be a number of points from 240 to 900 (the expanded card's height)"
+		}
+	}
+	return ""
+}
+
+// manifestOpenMode: the version's relay.json "open_mode" ("" when absent or unreadable).
+func manifestOpenMode(files map[string][]byte) string {
+	var doc struct {
+		OpenMode string `json:"open_mode"`
+	}
+	if raw, ok := files[manifestFile]; ok && json.Unmarshal(raw, &doc) == nil {
+		return doc.OpenMode
+	}
+	return ""
 }

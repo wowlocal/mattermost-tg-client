@@ -31,8 +31,8 @@ TOOLSET = "relay_apps"
 
 SIZES = ("s", "m", "l")
 THEMES = ("light", "dark", "both")
-# The phone's tile sizes in points on a 402 pt wide phone (RelayAppsGridMetrics.glassSize); the Mac uses them.
-TILE_POINTS = {"s": (171, 171), "m": (362, 171), "l": (362, 362)}
+# The phone's tile sizes in points on a 402 pt wide phone (RelayAppsGridMetrics.glassSize: a widget fills its slot, no name under it since Relay apps-layout; older builds draw it square); the Mac uses them.
+TILE_POINTS = {"s": (171, 210), "m": (362, 210), "l": (362, 436)}
 PHONE_POINTS = (402, 874)
 CHAT_BUBBLE_WIDTH = 347
 SNAPSHOT_TIMEOUT_S = 40

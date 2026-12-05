@@ -505,3 +505,9 @@ public func nativeWindowHostView() -> (UIWindow & WindowHost, WindowHostView) {
     
     return (window, hostView)
 }
+
+/// DEBUG screenshots of other window sizes (a Split View width, landscape where the simulator cannot rotate): lays
+/// the window's content out at `size`, as a multitasking resize or a rotation does.
+public func debugLayoutWindowContent(_ window: UIWindow, size: CGSize, orientation: UIInterfaceOrientation) {
+    (window.rootViewController as? WindowRootViewController)?.transitionToSize?(size, 0.0, orientation)
+}

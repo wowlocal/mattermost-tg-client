@@ -165,7 +165,7 @@ class FallbackTests(Base):
         self.assertEqual(job["kind"], "app_widget")
         self.assertEqual(job["themes"], ["dark"])
         self.assertEqual([(w["id"], w["size"], w["width"], w["height"]) for w in job["widgets"]],
-                         [("today", "s", 171, 171), ("week", "m", 362, 171)])
+                         [("today", "s", 171, 210), ("week", "m", 362, 210)])
         self.assertIn("widget.html", job["files"])
         self.assertEqual(job["data"]["water"]["value"], {"glasses": 3})
         # A second call within the minute does not ask the phone again.

@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import WebKit
 
 /// The Apps tab's content (docs/relay-agent-browser.md, "Bot apps" and "Widgets"): the Browser, the bot apps' icons
 /// and their widgets inline on a 4-column grid, in a stable order the person keeps (`RelayAppsLayoutState`). Widgets
@@ -33,7 +34,28 @@ public final class RelayAppsGridView: UIView {
     private var lastGridWidth: CGFloat?
     private var prewarmed: (appId: String, path: String?, view: RelayAppView, at: Date)?
     /// The tile whose picture a morph flies: its glass and widget (or its icon) are hidden in the grid meanwhile.
-    private var morphHiddenItem: RelayAppsGridItem?
+    private var morphHiddenItem: RelayAppsGridItem? {
+        didSet {
+            self.updateLayoutDeferral()
+        }
+    }
+    /// The expanded card (docs/relay-apps-layout.md), while one is up.
+    private(set) var card: RelayAppCardView? {
+        didSet {
+            self.collectionView.isScrollEnabled = self.card == nil
+            self.updateLayoutDeferral()
+        }
+    }
+    private var resizeReload: DispatchWorkItem?
+    private var reloadedGridWidth: CGFloat?
+    private let bottomEdge = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterial))
+    private let bottomEdgeMask = CAGradientLayer()
+    /// A tile's long-press menu is up.
+    private var menuShown = false {
+        didSet {
+            self.updateLayoutDeferral()
+        }
+    }
     /// The manager's `rendererGeneration` the cells were made with: a change makes them again.
     private var seenRendererGeneration = 0
     /// What sits behind widgets (the benchmark switches it).
@@ -60,6 +82,11 @@ public final class RelayAppsGridView: UIView {
         self.seenRendererGeneration = manager.rendererGeneration
         manager.widgets.onOpen = { [weak self] key, path in
             self?.openWidget(app: key.app, widget: key.widget, path: path)
+        }
+        // The agent's app_open on an app whose card is up: the card goes full screen (one view of the app).
+        manager.promoteCard = { [weak self] appId in
+            guard let card = self?.card, card.appView.appId == appId else { return false }
+            return card.goFullScreen()
         }
         manager.widgets.onUsed = { [weak self] app in
             guard let self else { return }
@@ -94,6 +121,11 @@ public final class RelayAppsGridView: UIView {
         self.statusLabel.textAlignment = .center
         self.statusLabel.accessibilityIdentifier = "relay-apps-status"
         self.addSubview(self.statusLabel)
+        self.bottomEdge.isUserInteractionEnabled = false
+        self.bottomEdgeMask.colors = [UIColor.clear.cgColor, UIColor.black.withAlphaComponent(0.85).cgColor, UIColor.black.cgColor]
+        self.bottomEdgeMask.locations = [0.0, 0.55, 1.0]
+        self.bottomEdge.layer.mask = self.bottomEdgeMask
+        self.insertSubview(self.bottomEdge, aboveSubview: self.collectionView)
         self.applyTheme()
         self.reload()
     }
@@ -139,7 +171,10 @@ public final class RelayAppsGridView: UIView {
     public func willAppear() {
         self.manager.pull(reason: "tab")
         self.manager.widgets.tabVisible = true
-        self.manager.widgets.tabAppeared()
+        // A card that stayed up across a tab switch keeps the pages behind its dim resting.
+        if self.card == nil {
+            self.manager.widgets.tabAppeared()
+        }
         self.manager.nativeWidgets.setTabVisible(true)
         self.ageTimer?.invalidate()
         self.ageTimer = Foundation.Timer.scheduledTimer(withTimeInterval: 20.0, repeats: true) { [weak self] _ in
@@ -173,11 +208,18 @@ public final class RelayAppsGridView: UIView {
         self.manager.nativeWidgets.setInWindow(self.window != nil)
         if self.window != nil {
             // After `willAppear`, when the host announced the appearance before the view was in the window.
-            self.manager.widgets.bringPagesBack()
+            if self.card == nil {
+                self.manager.widgets.bringPagesBack()
+            }
         }
     }
 
     public func scrollToTop() {
+        // The Apps tab's item tapped again: a card collapses first.
+        if let card = self.card {
+            card.collapse()
+            return
+        }
         self.collectionView.setContentOffset(CGPoint(x: 0.0, y: -self.collectionView.adjustedContentInset.top), animated: true)
     }
 
@@ -187,7 +229,7 @@ public final class RelayAppsGridView: UIView {
             return bench
         }
         let layout = self.manager.layout
-        return layout.items.filter { item in
+        let items = layout.items.filter { item in
             switch item {
             case .browser:
                 return true
@@ -197,6 +239,12 @@ public final class RelayAppsGridView: UIView {
                 return self.manager.app(app) != nil && layout.widget(app, widget) != nil
             }
         }
+        // The dashboard order a bot's layout asked for on this device (`widgets_first`): the widgets first, then the
+        // icons and the Browser, each in its order, at every width.
+        if layout.widgetsFirst == true {
+            return items.filter { $0.widgetKey != nil } + items.filter { $0.widgetKey == nil }
+        }
+        return items
     }
 
     func reload() {
@@ -205,6 +253,10 @@ public final class RelayAppsGridView: UIView {
             return
         }
         #endif
+        // The card's app was deleted (here, elsewhere, by the bot): it goes.
+        if let card = self.card, self.manager.app(card.appView.appId) == nil {
+            card.collapseNow()
+        }
         let items = self.currentItems()
         // A widget changed renderer (the menu, the DEBUG override, a new head): its cell is made again.
         let changed = items != self.items || self.seenRendererGeneration != self.manager.rendererGeneration
@@ -248,16 +300,40 @@ public final class RelayAppsGridView: UIView {
         setFrame(self.statusLabel, CGRect(x: 0.0, y: top + 4.0, width: layout.size.width, height: statusHeight))
         self.backdropView.frame = bounds
         let collectionView = self.collectionView
-        setFrame(collectionView, bounds)
+        let gridFrame = bounds
+        setFrame(collectionView, gridFrame)
+        // The same rule as the window's (Display: wider than 690 and taller than 650 is regular).
+        self.manager.tabWidthClass = layout.size.width > 690.0 && layout.size.height > 650.0 ? "regular" : "compact"
+        // Under the floating tab bar the tiles fade into a soft blur instead of running into it.
+        let edgeHeight = layout.bottom + 28.0
+        setFrame(self.bottomEdge, CGRect(x: 0.0, y: layout.size.height - edgeHeight, width: layout.size.width, height: edgeHeight))
+        self.bottomEdgeMask.frame = CGRect(origin: .zero, size: CGSize(width: layout.size.width, height: edgeHeight))
         let bottom = layout.bottom
         let sideInset = RelayAppsGridMetrics.gutter + max(layout.safeInsets.left, layout.safeInsets.right)
         self.gridLayout.sideInset = sideInset
         // The tiles' sizes follow the grid's width, and a cell is configured with its tile's size: on a new width
         // (a rotation) the cells are made again, or the tiles keep their old size until something else reloads them.
-        let gridWidth = layout.size.width - sideInset * 2.0
+        let gridWidth = gridFrame.width - sideInset * 2.0
         if let previous = self.lastGridWidth, previous != gridWidth {
+            // A live resize (Stage Manager, a Mac window) changes the width every frame: the frames follow at once,
+            // the cells (whose tiles are configured with their size) are made again once it settles.
             self.gridLayout.invalidateLayout()
-            collectionView.reloadData()
+            if self.resizeReload == nil {
+                // One change (a rotation): at once. A live resize keeps changing: once more when it settles.
+                collectionView.reloadData()
+                self.reloadedGridWidth = gridWidth
+            }
+            self.resizeReload?.cancel()
+            let work = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.resizeReload = nil
+                if self.reloadedGridWidth != self.lastGridWidth {
+                    self.reloadedGridWidth = self.lastGridWidth
+                    self.collectionView.reloadData()
+                }
+            }
+            self.resizeReload = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
         }
         self.lastGridWidth = gridWidth
         // The insets are set by hand (`contentInsetAdjustmentBehavior = .never`), so a grid resting at the top
@@ -270,6 +346,7 @@ public final class RelayAppsGridView: UIView {
             collectionView.contentOffset = CGPoint(x: 0.0, y: -newTop)
         }
         collectionView.scrollIndicatorInsets = UIEdgeInsets(top: top, left: 0.0, bottom: bottom, right: 0.0)
+        self.card?.update(layout: layout)
         let side = layout.safeInsets.left + 32.0
         let size = self.emptyLabel.sizeThatFits(CGSize(width: layout.size.width - side * 2.0, height: .greatestFiniteMagnitude))
         setFrame(self.emptyLabel, CGRect(x: side, y: floor((layout.size.height - size.height) / 2.0), width: layout.size.width - side * 2.0, height: size.height))
@@ -485,7 +562,60 @@ public final class RelayAppsGridView: UIView {
             }
             return
         }
+        let icon: Bool
+        if case .app = item {
+            icon = true
+        } else {
+            icon = false
+        }
+        if self.manager.openMode(appId, icon: icon) == .expand, self.expand(item, appId: appId, path: path) {
+            return
+        }
         self.present(appId, from: item, path: path, host: host)
+    }
+
+    // MARK: The expanded card (docs/relay-apps-layout.md)
+
+    private var cardContainer: UIView {
+        return self.host?.relayAppsCardContainer() ?? self
+    }
+
+    /// The card's rect at rest for this layout (a pure function of it), for the prewarm.
+    private func cardRestSize(_ appId: String) -> CGSize? {
+        guard let layout = self.validLayout else { return nil }
+        return RelayAppCardGeometry.restRect(bounds: CGRect(origin: .zero, size: layout.size), top: layout.top, bottom: layout.bottom, sideInset: self.gridLayout.sideInset, cardHeight: self.manager.layout.manifests[appId]?.cardHeight).size
+    }
+
+    /// Expands `item` in place into a card over the tab. False when it cannot (its tile is not on screen, no
+    /// layout yet, a card is up for another tile): the app then opens full screen.
+    private func expand(_ item: RelayAppsGridItem, appId: String, path: String?) -> Bool {
+        guard self.card == nil, let layout = self.validLayout, let source = self.tileSource(for: item, picture: .current) else {
+            if let card = self.card, card.item == item {
+                return true
+            }
+            return false
+        }
+        let appView: RelayAppView
+        if let prewarmed = self.prewarmed, prewarmed.appId == appId, prewarmed.path == path, Date().timeIntervalSince(prewarmed.at) < 3.0 {
+            appView = prewarmed.view
+        } else {
+            appView = RelayAppView(manager: self.manager, appId: appId, path: path, theme: self.theme)
+            if let size = self.cardRestSize(appId), let window = self.window {
+                appView.prewarm(in: window, size: size)
+            }
+        }
+        self.prewarmed = nil
+        let card = RelayAppCardView(appView: appView, item: item, source: source, cardHeight: self.manager.layout.manifests[appId]?.cardHeight, sideInset: self.gridLayout.sideInset, canGoFullScreen: true, owner: self)
+        let container = self.cardContainer
+        container.addSubview(card)
+        self.card = card
+        card.begin(layout: layout)
+        return true
+    }
+
+    /// Defers a bot's new layout while something on the tab is up (docs/relay-apps-layout.md).
+    private func updateLayoutDeferral() {
+        self.manager.layoutApplyDeferred = self.card != nil || self.morphHiddenItem != nil || self.menuShown
     }
 
     /// Pushes the app screen morphing out of `item`'s tile (without a morph when the tile is not on screen).
@@ -554,7 +684,14 @@ public final class RelayAppsGridView: UIView {
             return
         }
         let appView = RelayAppView(manager: self.manager, appId: appId, path: path, theme: self.theme)
-        appView.prewarm(in: window)
+        let icon: Bool
+        if case .app = item {
+            icon = true
+        } else {
+            icon = false
+        }
+        // An app that will expand in place is laid out at the card's size from the start.
+        appView.prewarm(in: window, size: self.manager.openMode(appId, icon: icon) == .expand ? self.cardRestSize(appId) : nil)
         self.prewarmed = (appId, path, appView, Date())
         // A touch-down that never became a tap (a long press's menu) lets it go.
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self, weak appView] in
@@ -617,8 +754,44 @@ public final class RelayAppsGridView: UIView {
                 self?.manager.setIconChoice(app: app.id, shown: false)
             })
         }
+        if self.manager.hasPage(app.id) {
+            children.append(self.tapOpensMenu(app.id, icon: true))
+        }
+        children.append(contentsOf: self.moveMenu(.app(app.id)))
         children.append(contentsOf: self.appMenuChildren(app))
         return UIMenu(title: title, children: children)
+    }
+
+    /// Tap Opens ▸ Card / Full Screen: the person's choice for the app's tiles on this device (docs/relay-apps-layout.md).
+    private func tapOpensMenu(_ app: String, icon: Bool) -> UIMenu {
+        let mode = self.manager.openMode(app, icon: icon)
+        return UIMenu(title: "Tap Opens", image: UIImage(systemName: "rectangle.expand.vertical"), children: [
+            UIAction(title: "Card", image: UIImage(systemName: "rectangle.inset.filled"), state: mode == .expand ? .on : .off) { [weak self] _ in
+                self?.manager.setOpenMode(app: app, mode: .expand)
+            },
+            UIAction(title: "Full Screen", image: UIImage(systemName: "arrow.up.left.and.arrow.down.right"), state: mode == .fullscreen ? .on : .off) { [weak self] _ in
+                self?.manager.setOpenMode(app: app, mode: .fullscreen)
+            }
+        ])
+    }
+
+    /// Move to Top: the person's way to reorder (a bot's layout arranges the rest).
+    private func moveMenu(_ item: RelayAppsGridItem) -> [UIMenuElement] {
+        func position(_ items: [RelayAppsGridItem]) -> (index: Int, top: Int)? {
+            let top = items.first == .browser ? 1 : 0
+            guard let index = items.firstIndex(where: { $0 == item || ($0.widgetKey != nil && $0.widgetKey == item.widgetKey) }), index > top else {
+                return nil
+            }
+            return (index, top)
+        }
+        guard position(self.manager.layout.items) != nil else {
+            return []
+        }
+        return [UIAction(title: "Move to Top", image: UIImage(systemName: "arrow.up.to.line")) { [weak self] _ in
+            // Where the tile is now (a pull may have moved things while the menu was up).
+            guard let self, let at = position(self.manager.layout.items) else { return }
+            self.manager.moveTile(from: at.index, to: at.top)
+        }]
     }
 
     private func widgetMenu(app: RelayAppSummary, spec: RelayWidgetSpec, size: RelayWidgetSize) -> UIMenu {
@@ -655,6 +828,10 @@ public final class RelayAppsGridView: UIView {
                 self?.manager.setWidgetRenderer(app: app.id, widget: spec.id, renderer: target)
             })
         }
+        if self.opens(.widget(app: app.id, widget: spec.id, size: size)) {
+            children.append(self.tapOpensMenu(app.id, icon: false))
+        }
+        children.append(contentsOf: self.moveMenu(.widget(app: app.id, widget: spec.id, size: size)))
         children.append(UIAction(title: "Remove Widget", image: UIImage(systemName: "minus.circle")) { [weak self] _ in
             self?.manager.removeWidget(app: app.id, widget: spec.id)
         })
@@ -674,12 +851,18 @@ public final class RelayAppsGridView: UIView {
             cell.menuProvider = { [weak self] in
                 return self?.menu(for: app)
             }
+            cell.onMenu = { [weak self] shown in
+                self?.menuShown = shown
+            }
         case let .widget(appId, widget, size):
             guard let cell = cell as? RelayWidgetCell, let app = self.manager.app(appId), let spec = self.manager.layout.widget(appId, widget) ?? self.benchSpec(appId, widget) else { return }
             let glassSize = self.gridLayout.metrics.glassSize(size)
             cell.configure(app: app, spec: spec, size: size, glassSize: glassSize, fresh: self.manager.layout.fresh.contains("\(appId)/\(widget)"), glass: self.glass, theme: theme, opens: self.opens(item))
             cell.menuProvider = { [weak self] in
                 return self?.widgetMenu(app: app, spec: spec, size: size)
+            }
+            cell.onMenu = { [weak self] shown in
+                self?.menuShown = shown
             }
             if display {
                 let key = RelayWidgetHost.Key(app: appId, widget: widget, size: size)
@@ -734,6 +917,48 @@ public final class RelayAppsGridView: UIView {
             path = self.manager.layout.widget(app, widget)?.open
         }
         self.open(item, path: path)
+        return true
+    }
+
+    /// The card (docs/relay-apps-layout.md): its state, rects (window coordinates), marks and the last frame probes.
+    /// The card's page, for the debug remote's `card-js` (and its scroll view's offset and insets).
+    public var debugCardWebView: WKWebView? {
+        return self.card?.appView.page.webView
+    }
+
+    public func debugCardState() -> [String: Any] {
+        var out: [String: Any] = ["up": self.card != nil, "lastMarks": RelayAppCardView.lastMarks, "probe": RelayAppCardView.lastProbe, "slowFactor": RelayAppCardView.slowFactor, "scrollEnabled": self.collectionView.isScrollEnabled]
+        if let card = self.card {
+            out["card"] = card.debugState
+        }
+        return out
+    }
+
+    /// `card-collapse` (as a tap on the dim), `card-fullscreen` (⤢), `card-swipe fraction= release=`.
+    public func debugCard(_ action: String, fraction: CGFloat = 0.5, release: Bool = true) -> Bool {
+        guard let card = self.card else { return false }
+        switch action {
+        case "collapse":
+            card.collapse()
+        case "fullscreen":
+            return card.goFullScreen()
+        case "swipe":
+            card.debugSwipe(fraction: fraction, release: release)
+        default:
+            return false
+        }
+        return true
+    }
+
+    public static func debugSetCardSlow(_ factor: Double) {
+        RelayAppCardView.slowFactor = max(0.1, min(40.0, factor))
+    }
+
+    /// The person's Move to Top / a move by index, as the menu does it.
+    public func debugMove(appId: String, widget: String?, to: Int) -> Bool {
+        let items = self.manager.layout.items
+        guard let from = items.firstIndex(where: { widget != nil ? $0.widgetKey == "\(appId)/\(widget!)" : $0 == .app(appId) }) else { return false }
+        self.manager.moveTile(from: from, to: max(0, min(items.count - 1, to)))
         return true
     }
 
@@ -968,5 +1193,38 @@ extension RelayAppsGridView: UICollectionViewDataSource, UICollectionViewDelegat
         self.manager.widgets.scrollingChanged(false)
         self.manager.nativeWidgets.scrollingChanged(false)
         self.updateWidgetWindow(force: true)
+    }
+}
+
+extension RelayAppsGridView: RelayAppCardOwner {
+    func cardTileTarget(_ item: RelayAppsGridItem) -> RelayAppMorph.Source? {
+        return self.tileSource(for: item, picture: .landing)
+    }
+
+    func cardSetTileHidden(_ item: RelayAppsGridItem, _ hidden: Bool) {
+        self.setMorphHidden(item, hidden)
+    }
+
+    func cardDidFinish(_ card: RelayAppCardView) {
+        if self.card === card {
+            self.card = nil
+        }
+    }
+
+    func cardPresentFullScreen(_ card: RelayAppCardView, appView: RelayAppView, morph: RelayAppMorph?) {
+        guard let host = self.host else { return }
+        #if DEBUG
+        if let morph {
+            let item = card.item
+            morph.debugTile = { [weak self] in
+                return self?.debugMorphTile(item) ?? [:]
+            }
+        }
+        #endif
+        host.relayAppsPresent(appView, animated: morph == nil)
+    }
+
+    func cardTheme() -> RelayAppsTheme {
+        return self.theme
     }
 }

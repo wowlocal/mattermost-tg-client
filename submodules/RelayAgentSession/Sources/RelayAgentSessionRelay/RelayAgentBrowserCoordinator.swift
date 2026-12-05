@@ -438,10 +438,16 @@ extension RelayAgentBrowserCoordinator: AgentSessionScreens {
         if let open = self.apps.openRelayScreens(appId: appId).first, open.navigationController != nil {
             return open
         }
+        // The app's card is up on the Apps tab: it goes full screen (the same page), not a second screen.
+        if self.apps.promoteCard?(appId) == true, let open = self.apps.openRelayScreens(appId: appId).first, open.navigationController != nil {
+            return open
+        }
         guard let context = self.context, let navigationController = self.rootController else {
             return nil
         }
         let screen = RelayAppScreen(context: context, appId: appId)
+        // iPad: over the Apps tab when it fills the window now (an app the agent opens from a chat stays in the split).
+        screen.coversFullWidthMaster = self.rootController?.fillingMaster == true
         navigationController.pushViewController(screen)
         return screen
     }

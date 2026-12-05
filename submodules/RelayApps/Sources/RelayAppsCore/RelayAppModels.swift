@@ -31,6 +31,9 @@ public struct RelayAppSummary: Codable, Equatable {
     /// The bot's setting for the app's icon tile (`PATCH /v1/apps/{id} {show_icon}`, plugin 0.9.3): false hides it
     /// (the app keeps its page and its widgets open it), true shows it whatever the manifest says, nil: the manifest.
     public var showIcon: Bool?
+    /// The bot's open mode for the app's tiles (`PATCH /v1/apps/{id} {open_mode}`, plugin 0.12.0): `expand` or
+    /// `fullscreen`; nil: the manifest's (docs/relay-apps-layout.md).
+    public var openMode: String?
 
     public var botName: String {
         if let name = self.botDisplayName, !name.isEmpty {
@@ -47,12 +50,25 @@ public struct RelayAppSummary: Codable, Equatable {
     }
 
     static func decodeList(_ data: Data) -> [RelayAppSummary]? {
+        return self.decodeListAndLayout(data)?.apps
+    }
+
+    /// The list and the bots' layouts of the tab that come with it (plugin 0.12.0; none before, or when no bot set
+    /// one).
+    static func decodeListAndLayout(_ data: Data) -> (apps: [RelayAppSummary], layouts: [RelayAppsBotLayout])? {
         struct List: Decodable {
             var apps: [RelayAppSummary]
         }
+        struct WithLayouts: Decodable {
+            var layouts: [RelayAppsBotLayout]?
+        }
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
-        return (try? decoder.decode(List.self, from: data))?.apps
+        guard let list = try? decoder.decode(List.self, from: data) else {
+            return nil
+        }
+        // Layouts this build cannot read leave the list alone.
+        return (list.apps, (try? decoder.decode(WithLayouts.self, from: data))?.layouts ?? [])
     }
 }
 
@@ -181,8 +197,8 @@ public struct RelayAppManifest: Equatable {
     public static let maxWidgets = 4
     /// Bumped when `parse` reads more of a widget: the layout file's manifests read with an older parser are read
     /// again (`RelayAppsLayoutState.AppWidgets.parser`), so a head cached before keeps no stale spec. 2: `tg_entry`,
-    /// `renderer`, `data`, `queries`. 3: `page`, `opens`. 4: `show_icon`.
-    public static let parserRevision = 4
+    /// `renderer`, `data`, `queries`. 3: `page`, `opens`. 4: `show_icon`. 5: `open_mode`, `card_height`.
+    public static let parserRevision = 5
 
     public var widgets: [RelayWidgetSpec]
     /// False: a widget-only app (`"page": false`), with no page to open.
@@ -190,11 +206,18 @@ public struct RelayAppManifest: Equatable {
     /// False (`"show_icon": false`): the app has no icon tile on the Apps tab while one of its widgets is there; it
     /// keeps its page, and its widgets open it (docs/relay-agent-browser.md, "Hidden app icons").
     public var showIcon: Bool
+    /// `"open_mode"`: what a tap on the app's tiles does (docs/relay-apps-layout.md); nil: by the tile (a widget
+    /// expands, an icon opens full screen).
+    public var openMode: RelayAppOpenMode?
+    /// `"card_height"`: the expanded card's height in points (240…900); nil: the default.
+    public var cardHeight: Double?
 
-    public init(widgets: [RelayWidgetSpec], page: Bool = true, showIcon: Bool = true) {
+    public init(widgets: [RelayWidgetSpec], page: Bool = true, showIcon: Bool = true, openMode: RelayAppOpenMode? = nil, cardHeight: Double? = nil) {
         self.widgets = widgets
         self.page = page
         self.showIcon = showIcon
+        self.openMode = openMode
+        self.cardHeight = cardHeight
     }
 
     public func widget(_ id: String) -> RelayWidgetSpec? {
@@ -233,12 +256,29 @@ public struct RelayAppManifest: Equatable {
                 problems.append("show_icon must be true or false")
             }
         }
+        // `open_mode`: "expand" or "fullscreen"; anything else: by the tile.
+        var openMode: RelayAppOpenMode?
+        if let raw = object["open_mode"] {
+            if let text = raw as? String, let mode = RelayAppOpenMode(rawValue: text) {
+                openMode = mode
+            } else {
+                problems.append("open_mode must be \"expand\" or \"fullscreen\"")
+            }
+        }
+        var cardHeight: Double?
+        if let raw = object["card_height"] {
+            if let number = raw as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(), (240.0 ... 900.0).contains(number.doubleValue) {
+                cardHeight = number.doubleValue
+            } else {
+                problems.append("card_height must be a number of points from 240 to 900")
+            }
+        }
         let needsWidget = (page ? [] : ["page: false needs at least one widget"]) + (showIcon ? [] : ["show_icon: false needs at least one widget"])
         guard let raw = object["widgets"] else {
-            return (RelayAppManifest(widgets: [], page: page, showIcon: showIcon), problems + needsWidget)
+            return (RelayAppManifest(widgets: [], page: page, showIcon: showIcon, openMode: openMode, cardHeight: cardHeight), problems + needsWidget)
         }
         guard let list = raw as? [Any] else {
-            return (RelayAppManifest(widgets: [], page: page, showIcon: showIcon), problems + ["widgets must be a list"])
+            return (RelayAppManifest(widgets: [], page: page, showIcon: showIcon, openMode: openMode, cardHeight: cardHeight), problems + ["widgets must be a list"])
         }
         var widgets: [RelayWidgetSpec] = []
         for (index, item) in list.enumerated() {
@@ -336,7 +376,7 @@ public struct RelayAppManifest: Equatable {
         if widgets.isEmpty {
             problems.append(contentsOf: needsWidget)
         }
-        return (RelayAppManifest(widgets: widgets, page: page, showIcon: showIcon), problems)
+        return (RelayAppManifest(widgets: widgets, page: page, showIcon: showIcon, openMode: openMode, cardHeight: cardHeight), problems)
     }
 
     /// A JSON `true` / `false` (JSONSerialization gives NSNumber for both bools and numbers: only a bool counts).

@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import WebKit
 import AsyncDisplayKit
 import Display
 import SwiftSignalKit
@@ -88,6 +89,12 @@ public final class RelayAppsTabController: ViewController, RelayAppsGridHost {
         self.tabBarItem.badgeValue = badges > 0 ? "\(badges)" : nil
     }
 
+    /// iPad and the app on a Mac: the Apps tab takes the whole window, not the split's narrow master column
+    /// (docs/relay-apps-layout.md, "iPad"). Chats bring the split back.
+    override public var prefersFullWidthMaster: Bool {
+        return true
+    }
+
     override public func loadDisplayNode() {
         self.displayNode = ASDisplayNode()
         self.displayNodeDidLoad()
@@ -146,6 +153,8 @@ public final class RelayAppsTabController: ViewController, RelayAppsGridHost {
     public func relayAppsOpenBrowser() {
         guard let navigationController = self.navigationController as? NavigationController else { return }
         let browser = BrowserScreen(context: self.context, subject: .webPage(url: "about:blank"))
+        // iPad: over the Apps tab while it fills the window.
+        browser.coversFullWidthMaster = true
         browser.relayFocusAddressOnAppear = true
         navigationController.pushViewController(browser)
     }
@@ -155,11 +164,18 @@ public final class RelayAppsTabController: ViewController, RelayAppsGridHost {
     public func relayAppsPresent(_ appView: RelayAppView, animated: Bool) {
         guard let navigationController = self.navigationController as? NavigationController else { return }
         let screen = RelayAppScreen(context: self.context, appView: appView)
+        // iPad: over the Apps tab while it fills the window, full width (docs/relay-apps-layout.md, "iPad").
+        screen.coversFullWidthMaster = true
         if animated {
             navigationController.pushViewController(screen)
         } else {
             navigationController.pushViewController(screen, animated: false, completion: {})
         }
+    }
+
+    /// The expanded card covers the whole tab, the navigation bar included (docs/relay-apps-layout.md).
+    public func relayAppsCardContainer() -> UIView? {
+        return self.isViewLoaded ? self.view : nil
     }
 
     public func relayAppsAskBot(_ app: RelayAppSummary) {
@@ -186,6 +202,22 @@ public final class RelayAppsTabController: ViewController, RelayAppsGridHost {
     }
 
     /// The long-press menu of a tile, as titles (submenus "Size ▸ Small|Medium"); nil when there is no such tile.
+    public var debugCardWebView: WKWebView? {
+        return self.gridView?.debugCardWebView
+    }
+
+    public func debugCardState() -> [String: Any] {
+        return self.gridView?.debugCardState() ?? [:]
+    }
+
+    public func debugCard(_ action: String, fraction: CGFloat, release: Bool) -> Bool {
+        return self.gridView?.debugCard(action, fraction: fraction, release: release) ?? false
+    }
+
+    public func debugMove(appId: String, widget: String?, to: Int) -> Bool {
+        return self.gridView?.debugMove(appId: appId, widget: widget, to: to) ?? false
+    }
+
     public func debugMenu(appId: String, widget: String?) -> [String]? {
         return self.gridView?.debugMenu(appId: appId, widget: widget)
     }

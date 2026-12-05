@@ -278,6 +278,8 @@ func (p *Plugin) ServeHTTP(_ *plugin.Context, w http.ResponseWriter, r *http.Req
 
 	case path == "/v1/apps" || strings.HasPrefix(path, "/v1/apps/"):
 		p.serveApps(w, r, actor, path)
+	case path == "/v1/layout" || path == "/v1/layout/device" || path == "/v1/layout/generate":
+		p.serveLayout(w, r, actor, path)
 
 	case path == "/v2/app-calls" || strings.HasPrefix(path, "/v2/app-calls/"):
 		p.serveAppCalls(w, r, actor, path)

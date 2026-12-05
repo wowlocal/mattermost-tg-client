@@ -47,6 +47,14 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
     private var closeNotified = false
     /// The host's view loaded with this view in it (Relay: the screen's `isViewLoaded`).
     public private(set) var isAttached = false
+    /// In an expanded card on the Apps tab (docs/relay-apps-layout.md): ⤢ goes full screen (nil: not in a card).
+    var cardFullScreen: (() -> Void)? {
+        didSet {
+            self.applyPresentation()
+        }
+    }
+    /// The card hosting this view hears of the page's first load.
+    var onCardLoad: (() -> Void)?
 
     private enum MorphState {
         case none
@@ -75,6 +83,8 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         self.page.onLoad = { [weak self] _ in
             guard let self else { return }
             self.morph?.mark("first_load")
+            self.onCardLoad?()
+            self.sendPresentation()
             if self.revealOnLoad, self.morphState == .opening || self.morphState == .open {
                 self.revealApp()
             }
@@ -142,8 +152,9 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
     }
 
     /// Starts loading the app off screen before it is shown (touch-down on its tile), so the morph usually starts on
-    /// a loaded page. `host`: a view in the window (WebKit throttles pages outside one).
-    public func prewarm(in host: UIView) {
+    /// a loaded page. `host`: a view in the window (WebKit throttles pages outside one). `size`: the page's size when
+    /// shown (an expanded card's), else the window's.
+    public func prewarm(in host: UIView, size: CGSize? = nil) {
         guard !self.page.loadRequested, !self.isAttached else {
             return
         }
@@ -153,7 +164,7 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         holder.isUserInteractionEnabled = false
         holder.accessibilityElementsHidden = true
         host.insertSubview(holder, at: 0)
-        self.page.webView.frame = host.window?.bounds ?? host.bounds
+        self.page.webView.frame = size.map { CGRect(origin: .zero, size: $0) } ?? host.window?.bounds ?? host.bounds
         holder.addSubview(self.page.webView)
         self.prewarmHolder = holder
         self.page.load()
@@ -187,6 +198,9 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         }
         self.capsule.onClose = { [weak self] in
             self?.close()
+        }
+        self.capsule.onFullScreen = { [weak self] in
+            self?.cardFullScreen?()
         }
         self.capsule.menuProvider = { [weak self] in
             return self?.makeMenu()
@@ -240,6 +254,90 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         }
     }
 
+    // MARK: The expanded card (docs/relay-apps-layout.md)
+
+    /// The page drew at least once.
+    var hasLoadedOnce: Bool {
+        return self.page.lastLoad != nil
+    }
+
+    /// Something in the page has the keyboard focus (a field).
+    var isFirstResponderInside: Bool {
+        return self.page.webView.findFirstResponderView() != nil
+    }
+
+    /// The page's scroll view (the card's swipe down starts only when it rests at the top).
+    var cardScrollView: UIScrollView {
+        return self.page.webView.scrollView
+    }
+
+    /// In the card: no safe area (the card never reaches the display's edges, and a scaled view gets none).
+    func holdCardSafeArea(_ hold: Bool) {
+        (self.page.webView as? RelayAppWebView)?.heldSafeAreaInsets = hold ? .zero : nil
+    }
+
+    /// The card's look (the page on the card's glass, ⤢ in the capsule) or the screen's.
+    private func applyPresentation() {
+        let card = self.cardFullScreen != nil
+        self.capsule.setCard(card)
+        if self.isAttached, self.morph == nil || self.morphState == .open {
+            let background = card ? UIColor.clear : self.theme.background
+            self.backgroundColor = background
+            self.contentContainer.backgroundColor = background
+            self.page.webView.backgroundColor = background
+        }
+        self.sendPresentation()
+    }
+
+    /// Tells the page whether it is in a card (`relay.presentation`, `<html class="relay-card">`, a
+    /// `relay:presentation` event): the same page goes full screen later.
+    private func sendPresentation() {
+        let value = self.cardFullScreen != nil ? "card" : "screen"
+        let script = "(function(p){var r=window.relay||{};r.presentation=p;try{document.documentElement.classList.toggle('relay-card',p==='card')}catch(e){};try{window.dispatchEvent(new CustomEvent('relay:presentation',{detail:{presentation:p}}))}catch(e){}})('\(value)')"
+        self.page.webView.evaluateJavaScript(script, completionHandler: nil)
+    }
+
+    /// The card collapsed into its tile: the app is closed (no host left to dismiss).
+    func closeFromCard() {
+        self.cardFullScreen = nil
+        self.onCardLoad = nil
+        if !self.closeNotified {
+            self.closeNotified = true
+            self.manager.screenClosed(self.appId)
+        }
+        self.removeFromSuperview()
+        self.host = nil
+    }
+
+    /// The card hands this view (attached, its page loaded) to the full-screen screen, which morphs it out of the
+    /// card: as `attach()` sets up a morphing screen, for a view that is attached already. Nil `morph`: no morph (the
+    /// tab is off screen); the screen comes with the navigation's own transition.
+    func prepareForFullScreen(morph: RelayAppMorph?) {
+        self.cardFullScreen = nil
+        self.onCardLoad = nil
+        self.holdCardSafeArea(false)
+        self.transform = .identity
+        self.alpha = 1.0
+        self.morph = morph
+        self.contentContainer.backgroundColor = self.theme.background
+        self.page.webView.backgroundColor = self.theme.background
+        guard morph != nil else {
+            self.morphState = .none
+            self.backgroundColor = self.theme.background
+            self.contentContainer.alpha = 1.0
+            return
+        }
+        self.backgroundColor = .clear
+        self.morphState = .pending
+        self.hasAppeared = false
+        self.contentContainer.alpha = 0.0
+        if !(self.gestureRecognizers ?? []).contains(where: { $0 is UIScreenEdgePanGestureRecognizer }) {
+            let pan = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(self.edgePan(_:)))
+            pan.edges = .left
+            self.addGestureRecognizer(pan)
+        }
+    }
+
     // MARK: Morph (RelayAppMorph)
 
     private var isDark: Bool {
@@ -264,6 +362,8 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
             self.morphState = .open
             self.contentContainer.alpha = 1.0
             self.backgroundColor = self.theme.background
+            morph.onOpened?()
+            morph.onOpened = nil
             return
         }
         self.morphState = .waiting
@@ -374,6 +474,7 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         }
         self.morphState = .opening
         morph.mark("morph_start")
+        RelayHighFrameRate.hold(for: RelayAppMorph.duration * RelayAppMorph.slowFactor + 0.1)
         let ready = self.page.lastLoad != nil
         self.revealOnLoad = !ready
         let bounds = self.bounds
@@ -463,6 +564,8 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         self.morph?.setTileHidden(false)
         self.host?.relayAppViewHideUnderlay(self)
         self.morph?.mark("open_done")
+        self.morph?.onOpened?()
+        self.morph?.onOpened = nil
         if let morph = self.morph {
             RelayAppMorph.lastMarks = morph.marks
         }
@@ -540,6 +643,7 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         }
         self.morphState = .closing
         morph.mark("close_start")
+        RelayHighFrameRate.hold(for: RelayAppMorph.duration * RelayAppMorph.slowFactor + 0.6)
         // An app that never drew still has the open's picture over it (`finishOpen`).
         self.revealOnLoad = false
         self.removeMorphLayers()
@@ -693,6 +797,8 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         self.backgroundColor = self.theme.background
         self.morph?.setTileHidden(false)
         self.host?.relayAppViewHideUnderlay(self)
+        self.morph?.onOpened?()
+        self.morph?.onOpened = nil
         #if DEBUG
         RelayMorphProbe.end("open", after: 30)
         RelayMorphProbe.end("close", after: 90)
@@ -973,9 +1079,12 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
     }
 }
 
-/// The corner capsule: ⋯ (the menu) and ✕.
+/// The corner capsule: ⋯ (the menu) and ✕; in an expanded card ⋯ and ⤢ (full screen) in ✕'s place (the card
+/// closes with a tap beside it or a swipe down).
 final class RelayAppCapsule: UIView {
     var onClose: (() -> Void)?
+    var onFullScreen: (() -> Void)?
+    private(set) var isCard = false
     var menuProvider: (() -> UIMenu?)?
     private let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
     private let moreButton = UIButton(type: .system)
@@ -1005,7 +1114,14 @@ final class RelayAppCapsule: UIView {
         self.closeButton.tintColor = .label
         self.closeButton.accessibilityIdentifier = "relay-app-close"
         self.closeButton.accessibilityLabel = "Close"
-        self.closeButton.addAction(UIAction { [weak self] _ in self?.onClose?() }, for: .touchUpInside)
+        self.closeButton.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            if self.isCard {
+                self.onFullScreen?()
+            } else {
+                self.onClose?()
+            }
+        }, for: .touchUpInside)
         self.divider.backgroundColor = UIColor(white: 0.5, alpha: 0.35)
         self.addSubview(self.moreButton)
         self.addSubview(self.divider)
@@ -1014,6 +1130,16 @@ final class RelayAppCapsule: UIView {
 
     required init?(coder: NSCoder) {
         preconditionFailure()
+    }
+
+    /// In a card: ⤢ instead of ✕.
+    func setCard(_ card: Bool) {
+        guard card != self.isCard else { return }
+        self.isCard = card
+        let configuration = UIImage.SymbolConfiguration(pointSize: 15.0, weight: .semibold)
+        self.closeButton.setImage(UIImage(systemName: card ? "arrow.up.left.and.arrow.down.right" : "xmark", withConfiguration: configuration), for: .normal)
+        self.closeButton.accessibilityIdentifier = card ? "relay-app-fullscreen" : "relay-app-close"
+        self.closeButton.accessibilityLabel = card ? "Full Screen" : "Close"
     }
 
     func update(app: RelayAppSummary?, version: String?) {
@@ -1033,5 +1159,19 @@ final class RelayAppCapsule: UIView {
         self.moreButton.frame = CGRect(x: 0.0, y: 0.0, width: half, height: self.bounds.height)
         self.closeButton.frame = CGRect(x: half, y: 0.0, width: self.bounds.width - half, height: self.bounds.height)
         self.divider.frame = CGRect(x: half - 0.25, y: 8.0, width: 0.5, height: self.bounds.height - 16.0)
+    }
+}
+
+private extension UIView {
+    func findFirstResponderView() -> UIView? {
+        if self.isFirstResponder {
+            return self
+        }
+        for subview in self.subviews {
+            if let found = subview.findFirstResponderView() {
+                return found
+            }
+        }
+        return nil
     }
 }

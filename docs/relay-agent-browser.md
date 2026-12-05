@@ -1113,6 +1113,10 @@ the app. After the HybridGlassDemo (native glass behind transparent web islands,
 the design (kept outside the repo) had a lead review (interactive widgets opt-in in v1, a scroll
 benchmark the owner runs on the phone without Xcode).
 
+> **2026-12-05 (server plugin 0.12.0, Hermes 0.19.0):** widgets fill their slot with no name under them, a widget tap
+> expands it in place into a card (icons still open full screen by default), and bots arrange the tab with
+> `relay_apps_layout`: see [relay-apps-layout.md](relay-apps-layout.md). The sizes and the tap below predate that.
+
 ### Declaring a widget (`relay.json`, plugin `widgets.go`)
 
 ```json

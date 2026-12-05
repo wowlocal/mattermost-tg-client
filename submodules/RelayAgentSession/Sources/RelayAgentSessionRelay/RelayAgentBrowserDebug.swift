@@ -302,6 +302,7 @@ extension RelayAgentBrowserCoordinator {
                     error = "\(appId) is a widget-only app (relay.json page: false): no page to open"
                 } else if let context = self.context, let root = self.rootController, manager.app(appId) != nil {
                     let screen = RelayAppScreen(context: context, appId: appId)
+                    screen.coversFullWidthMaster = root.fillingMaster
                     root.pushViewController(screen)
                     let report = await screen.loadReport(version: manager.app(appId)?.headVersion ?? "", timeout: 8.0)
                     extra["load"] = report
@@ -466,6 +467,98 @@ extension RelayAgentBrowserCoordinator {
                 extra["slowFactor"] = RelayAppMorph.slowFactor
             case "morph-state":
                 break
+            // The expanded card (docs/relay-apps-layout.md): `card-state` (state, rects, marks, frame probes),
+            // `card-collapse`, `card-fullscreen`, `card-swipe fraction= release=0|1`, `card-slow factor=`,
+            // `open-mode app= value=card|fullscreen|default` (the menu's Tap Opens), `move app= [widget=] to=`
+            // (Move to Top is to=1), `layout-report` (what the device tells the bots).
+            case "card-state":
+                extra["card"] = self.appsTab()?.debugCardState() ?? [:]
+            case "card-collapse", "card-fullscreen", "card-swipe":
+                let fraction = CGFloat(Double(command["fraction"] as? String ?? "0.5") ?? 0.5)
+                let release = (command["release"] as? String ?? "1") != "0"
+                if !(self.appsTab()?.debugCard(String(what.dropFirst(5)), fraction: fraction, release: release) ?? false) {
+                    error = "no card"
+                }
+                try? await Task.sleep(nanoseconds: 50_000_000)
+                extra["card"] = self.appsTab()?.debugCardState() ?? [:]
+            // `card-js code=`: runs code in the card's page (and gives its scroll view's offset and insets).
+            case "card-js":
+                guard let webView = self.appsTab()?.debugCardWebView else {
+                    error = "no card"
+                    break
+                }
+                let scroll = webView.scrollView
+                extra["scroll"] = ["offsetY": scroll.contentOffset.y, "insetTop": scroll.adjustedContentInset.top, "contentHeight": scroll.contentSize.height, "height": scroll.bounds.height, "frame": NSCoder.string(for: webView.frame)]
+                do {
+                    let value = try await webView.callAsyncJavaScript(command["code"] as? String ?? "return null", arguments: [:], in: nil, contentWorld: .page)
+                    extra["value"] = value.map { "\($0)" } ?? NSNull()
+                } catch let e {
+                    error = "\(e)"
+                }
+            // `chats-tab`: the first tab (Chats), as a tap on it (iPad: the split comes back).
+            case "chats-tab":
+                if let tabs = self.rootTabController {
+                    tabs.selectedIndex = 0
+                    extra["selected"] = tabs.selectedIndex
+                }
+            // `ask app=`: the card's / menu's "Ask <bot>" (a chat pushed; iPad: Chats take over from the Apps tab).
+            case "ask":
+                if let tab = self.appsTab(), let app = manager.app(appId) {
+                    tab.relayAppsAskBot(app)
+                } else {
+                    error = "no such app"
+                }
+            // `nav-state`: what the navigation shows (iPad: the split filled by the Apps tab, or not).
+            case "nav-state":
+                if let root = self.rootController {
+                    extra["fillingMaster"] = root.fillingMaster
+                    extra["controllers"] = root.viewControllers.map { String(describing: type(of: $0)) }
+                    extra["selectedTab"] = self.rootTabController?.selectedIndex ?? -1
+                }
+            // `window-frame w= h=`: lays the app out at a Split View / Stage Manager size (the window's frame takes
+            // the size, as multitasking gives it; w=0 restores the screen's). For the iPad option screenshots.
+            case "window-frame":
+                if let window = self.rootTabController?.view.window {
+                    let w = (command["w"] as? NSNumber)?.doubleValue ?? Double(command["w"] as? String ?? "") ?? 0.0
+                    let h = (command["h"] as? NSNumber)?.doubleValue ?? Double(command["h"] as? String ?? "") ?? 0.0
+                    let screen = window.windowScene?.coordinateSpace.bounds ?? window.screen.bounds
+                    window.transform = .identity
+                    if (command["rotated"] as? String) == "1" {
+                        // Landscape where the simulator cannot rotate (headless, iPadOS keeps a resizable app's
+                        // orientation the person's): the window is laid out landscape and turned on the screen.
+                        window.bounds = CGRect(x: 0.0, y: 0.0, width: w, height: h)
+                        window.center = CGPoint(x: screen.midX, y: screen.midY)
+                        window.transform = CGAffineTransform(rotationAngle: -CGFloat.pi / 2.0)
+                    } else {
+                        window.frame = w > 0.0 ? CGRect(x: 0.0, y: 0.0, width: w, height: h > 0.0 ? h : screen.height) : screen
+                    }
+                    window.rootViewController?.view.frame = window.bounds
+                    let rotated = (command["rotated"] as? String) == "1"
+                    debugLayoutWindowContent(window, size: window.bounds.size, orientation: rotated ? .landscapeLeft : .portrait)
+                    extra["frame"] = NSCoder.string(for: window.frame)
+                    extra["bounds"] = NSCoder.string(for: window.bounds)
+                }
+            case "card-slow":
+                RelayAppsGridView.debugSetCardSlow(Double(command["factor"] as? String ?? "1") ?? 1.0)
+            case "open-mode":
+                switch command["value"] as? String ?? "" {
+                case "card":
+                    manager.setOpenMode(app: appId, mode: .expand)
+                case "fullscreen":
+                    manager.setOpenMode(app: appId, mode: .fullscreen)
+                case "default":
+                    manager.setOpenMode(app: appId, mode: nil)
+                default:
+                    error = "value: card, fullscreen or default"
+                }
+                extra["openMode"] = ["widget": manager.openMode(appId, icon: false).rawValue, "icon": manager.openMode(appId, icon: true).rawValue]
+            case "move":
+                let widget = (command["widget"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                if !(self.appsTab()?.debugMove(appId: appId, widget: widget, to: Int(command["to"] as? String ?? "1") ?? 1) ?? false) {
+                    error = "no such tile"
+                }
+            case "layout-report":
+                extra["report"] = manager.layoutReportBody()
             // `rotate to=portrait|landscape`: asks the scene for that orientation (the morph's rotation checks).
             case "rotate":
                 if #available(iOS 16.0, *), let scene = self.mainWindow?.hostView.containerView.window?.windowScene {

@@ -85,6 +85,65 @@ description. This is how to work with them.
   again unasked. If they remove every widget of such an app, its icon comes back by itself.
 - Older Relay builds ignore `show_icon` and keep the icon.
 
+## Arranging the Apps tab (`relay_apps_layout`)
+
+- Supported since server plugin 0.12.0 / Hermes plugin 0.19.0. When the person asks you to arrange, reorder, tidy or
+  "configure" their Apps tab (or right after you made or reworked several apps), do it with `relay_apps_layout`, not
+  by renaming or re-pushing apps.
+- **Get first:** `relay_apps_layout()` → `tiles` (every tile of yours you can place, each widget's `sizes`, each app's
+  `open_mode`), `layout` (your last one), `devices` (what each phone shows now; `changed_by_person: true` means the
+  person rearranged it after your layout: if they asked you for this change, just do it; if you act unasked, ask
+  before undoing their arrangement).
+- **Set the whole thing:** `relay_apps_layout(action: "set", tiles: [...], hidden: [...])`. `tiles` are your tiles in
+  order (left to right, top to bottom), e.g. `["widget:water/today:m", "widget:steps/today:s", "app:water",
+  "browser"]`; `hidden` is every other tile of yours (tiles + hidden must name all of them, else `bad_layout` lists the
+  missing ones). Hidden widgets leave the tab; a hidden icon goes too unless none of the app's shown widgets opens it
+  (the person needs a way in: the answer warns). Other bots' tiles follow yours; the Browser stays first unless you
+  place it.
+- **Build the set from what the phone shows:** take the device's current order (`devices[0].tiles`) as the
+  baseline and `tiles` (the top-level list) to check what can be placed (a saved layout can hold stale tiles). Keep
+  unrelated tiles and their sizes as they are; hide an app's icon only when a widget of it that stays visible has
+  `opens: true`. After a set, `get` again and check each device's `applied_rev`, its tiles and its `open_modes`,
+  not just your saved layout; a phone that has not synced yet: say the change is pending there. Old revisions can
+  name apps that were deleted since. Leave `open_modes` out unless the person asked about taps.
+- **The grid:** 4 columns on a phone. S is 2×2 (two S side by side, or an S beside four icons fill a row pair), M 4×2 and L 4×4
+  span the width. Widgets have no name under them, so a widget must say what it is. Put the most used first; pair S
+  widgets; hide icons of apps whose widgets open them.
+- **Tap: card or full screen** (`open_modes: {app: "expand" | "fullscreen" | null}`, on each app's record): a widget
+  tap expands it in place into a card over the tab (with a full-screen button) by default; an icon tap opens the app
+  full screen by default. `"expand"` makes the icon expand too; `"fullscreen"` makes widgets open full screen (editors,
+  maps, long lists). `null` goes back to `relay.json` `"open_mode"` and the defaults. `"card_height"` in `relay.json`
+  (240 to 900 points) sets the card's height.
+- **Who wins:** each phone applies your layout once, as if the person had arranged the tab that way. Their changes
+  after it (Move to Top, Remove Widget, Size, Hide Icon, Tap Opens) stay until you set a layout again. A changed
+  `open_mode` (or `show_icon`) on an app replaces the person's choice for that app on their phones.
+- **A screen per device** (server plugin 0.12.1 / Hermes 0.19.1). `get` lists the person's `devices`: `device` id,
+  `form` (`phone` | `tablet`), `size_class`, `screen` `{w, h}`, `model`, `effective_rev` (your layout that applies
+  there). `set` takes `target`:
+  - `"all"` (the default) replaces your phone, tablet and device layouts;
+  - `"phone"` or `"tablet"` applies to that form factor (and replaces your layouts for single devices of it);
+  - a device id applies to that one device.
+
+  Each device applies the most specific layout of yours for it (its own, then its form's, then all). After a set,
+  `get` again and check each device's `applied_rev` against its `effective_rev`, and read back its tiles, sizes and
+  open modes; a widget only takes the sizes `tiles` lists for it (one with only M stays M everywhere).
+- **Design per form factor.** Keep the phone compact: S widgets, most used first, icons of apps whose widgets open
+  them hidden. On a tablet (iPad: the tab fills the window, 8 columns portrait and 12 landscape, widgets grow wider)
+  use bigger widgets (M and L for the ones worth reading), the glanceable ones first, and `widgets_first: true`
+  (widgets, then a row of icons). Set both in one turn when the person asks for "the phone and the iPad".
+- **Generated tablet screens.** A tablet that has no layout of yours gets a generated one (`generated: true`) when it
+  first reports: the phone's order, the first widget at its biggest size, the next three one size up, widgets first.
+  When the person asks to "redo the iPad screen", call `relay_apps_layout(action: "generate", target: "tablet")` (or
+  a device id), then adjust it with `set` and the same target if they asked for more.
+- **Tap: card or full screen, case by case.** The card is the default. Full screen suits readers, long documents,
+  maps, games and editors; the card suits glanceable or interactive widgets and small apps. Per device:
+  `set(target: "tablet", open_modes: {...})` (tiles may be left out: the arrangement stays). E.g. a reader opens full
+  screen on the phone but in the card on the iPad. The person's own long-press choice always wins.
+- In a card the page is narrower and shorter than the screen and gets `<html class="relay-card">`,
+  `relay.presentation === "card"` and a `relay:presentation` event when the person takes it full screen: keep the
+  page usable at card size (no fixed full-screen layouts).
+- Older Relay builds ignore layouts (`devices` stays empty) and open everything full screen.
+
 ## Widgets in an app
 
 - `relay_app_list(app)` shows the head's widgets: keep existing ids, add to `relay.json`.

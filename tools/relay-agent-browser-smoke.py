@@ -254,6 +254,7 @@ def main():
     ap.add_argument("--widgets", action="store_true", help="the Apps tab's widgets: manifest, reports, data, taps, morph, sizes, snapshots, rollback, delete (no model)")
     ap.add_argument("--widget-only", action="store_true", help="--widgets cases 11-17 alone: widget-only apps (relay.json page: false) and opens: false (needs --axe)")
     ap.add_argument("--icon-hidden", action="store_true", help="--widgets cases 18-22 alone: hidden app icons (show_icon, the person's Hide Icon / Show Icon; needs --axe)")
+    ap.add_argument("--layout", action="store_true", help="the Apps tab's layout (docs/relay-apps-layout.md): no widget labels, a widget tap expands in place (card), collapse by dim and swipe, full screen from the card, the bot's layout, the person's override, open_mode (needs --axe)")
     ap.add_argument("--tg-widgets", action="store_true", help="Telegram-format widgets in chat: corpus boot, render, live state, requests, refusals, report, kill switch, relaunch (no model; needs --axe)")
     ap.add_argument("--tg-bot-token-file", default=os.environ.get("RELAY_TGW_BOT_TOKEN_FILE"), help="--tg-widgets: a file with the token of the bot that posts and answers (not one a Hermes worker serves); default $RELAY_TGW_BOT_TOKEN_FILE")
     ap.add_argument("--person-session-file", default=os.environ.get("RELAY_PERSON_SESSION_FILE"), help="--tg-widgets: a file with the person's session token (a person's own post); default $RELAY_PERSON_SESSION_FILE")
@@ -273,7 +274,7 @@ def main():
     a = ap.parse_args()
     global USE_V1
     USE_V1 = a.v1
-    if (a.extras or a.permissions or a.durability or a.apps or a.native_helpers or a.context or a.agent or a.widgets or a.widget_only or a.icon_hidden or a.tg_widgets) and not a.udid:
+    if (a.extras or a.permissions or a.durability or a.apps or a.native_helpers or a.context or a.agent or a.widgets or a.widget_only or a.icon_hidden or a.tg_widgets or a.layout) and not a.udid:
         ap.error("--extras, --permissions, --durability, --apps, --native-helpers, --context and --agent need --udid")
     if (a.native_helpers or a.context) and not a.axe:
         ap.error("--native-helpers and --context need --axe (real touches)")
@@ -323,6 +324,8 @@ def main():
         return report(a, log, icon_hidden_cases(a, base, token, step, log), "icon-hidden")
     if a.tg_widgets:
         return tg_widgets_cases(a, base, token, step, log)
+    if a.layout:
+        return report(a, log, layout_cases(a, base, token, step, log), "layout")
     if a.tasks_cases:
         if not a.udid:
             ap.error("--tasks-cases needs --udid")
@@ -469,6 +472,14 @@ WIDGET_MANIFEST = {"widgets": [
 ]}
 
 
+def tapped_full_screen(manifest):
+    """The --widgets, --widget-only and --icon-hidden cases predate expand-in-place (docs/relay-apps-layout.md): their
+    apps open full screen on a tap, as they did then; --layout tests the card."""
+    if isinstance(manifest, dict) and "open_mode" not in manifest:
+        return dict(manifest, open_mode="fullscreen")
+    return manifest
+
+
 def widgets_cases(a, base, token, step, log):
     """--widgets: the Apps tab's widgets (docs/relay-agent-browser.md, "Widgets") through the plugin and the device, no
     model; real touches with --axe.
@@ -525,7 +536,7 @@ def widgets_cases(a, base, token, step, log):
                "w.css": WIDGET_CSS}
         out.update(pages)
         if manifest is not None:
-            out["relay.json"] = json.dumps(manifest)
+            out["relay.json"] = json.dumps(tapped_full_screen(manifest))
         return {k: base64.b64encode(v.encode()).decode() for k, v in out.items()}
 
     def wait_for(fn, timeout=8.0, every=0.4):
@@ -806,7 +817,7 @@ def widget_only_cases(a, base, token, step, log):
         return apps_remote("do=state").get("layout", [])
 
     def files(manifest, pages, index=False):
-        out_files = {"w.css": WIDGET_CSS, "relay.json": json.dumps(manifest)}
+        out_files = {"w.css": WIDGET_CSS, "relay.json": json.dumps(tapped_full_screen(manifest))}
         out_files.update(pages)
         if index:
             out_files["index.html"] = "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'><h1 style='margin:90px 20px'>Smoke Opens</h1><p id=route style='margin:20px'></p><script>document.getElementById('route').textContent='route '+location.hash</script>"
@@ -1052,7 +1063,7 @@ def icon_hidden_cases(a, base, token, step, log):
         time.sleep(0.8)
 
     def files(manifest, index=True):
-        out_files = {"w.css": WIDGET_CSS, "relay.json": json.dumps(manifest),
+        out_files = {"w.css": WIDGET_CSS, "relay.json": json.dumps(tapped_full_screen(manifest)),
                      "a.html": "<!doctype html><link rel=stylesheet href=w.css><div>quiet a</div><div class=n>A</div><script>relay.widget.ready()</script>",
                      "b.html": "<!doctype html><link rel=stylesheet href=w.css><div>quiet b</div><div class=n>B</div><script>relay.widget.ready()</script>"}
         if index:
@@ -1161,6 +1172,359 @@ def icon_hidden_cases(a, base, token, step, log):
     gone = wait_for(lambda: not any(app_id in i or other_id in i for i in layout()), 10)
     check("22. delete: no tile of either app left", gone)
     json.dump({"mode": "icon-hidden", "checks": [{"check": l, "ok": ok} for l, ok in checks], "shots": shots},
+              open(os.path.join(out, "index.json"), "w"), indent=1, ensure_ascii=False)
+    print("index:", os.path.join(out, "index.json"))
+    return checks
+
+
+def layout_cases(a, base, token, step, log):
+    """--layout (docs/relay-apps-layout.md): the Apps tab's card, open modes and the bot's layout.
+      1. two apps (smoke-cards: a page, widgets a s|m and b s; smoke-pulse: widget-only, widget x): widgets fill their
+         slot, no name under them (S taller than wide), icons keep theirs
+      2. default open modes: widgets expand, icons open full screen
+      3. AXe: a tap on widget a expands it in place (a card over the tab, no app screen); the frame probe
+      4. AXe: a tap on the dim collapses it back into the tile
+      5. AXe: a swipe down on the card collapses it
+      6. AXe: the card's Full Screen button opens the same app full screen; ✕ morphs it back into the tile
+      7. AXe: a tap on the icon opens the app full screen (an icon's default)
+      8. the bot's layout (PUT /v1/layout): order, sizes, hidden tiles; the device applies it once and reports back
+      9. the person's Move to Top after it stays (also through a pull); the bot sees changed_by_person
+     10. the bot's next revision wins again
+     11. open_mode on the record (PATCH): fullscreen turns the widget tap into a full-screen open; the person's Tap
+         Opens ▸ Card wins on the device; a changed record value drops it
+     12. the device reports form / size class / screen / model; a revision for the other form is not applied
+     13. a device:<own id> revision is applied
+     14. per-device open_modes without tiles: full screen here, the arrangement stays
+     15. widgets_first: widgets before icons
+     16. POST /v1/layout/generate for this device: applied; then one plain layout for all, delete both apps
+    Screenshots and index.json go to --shots/layout (default --out)."""
+    root = a.shots or a.out
+    out = root if root.rstrip("/").endswith("layout") else os.path.join(root, "layout")
+    os.makedirs(out, exist_ok=True)
+    tools = os.path.dirname(os.path.abspath(__file__))
+    checks, shots, probes = [], [], {}
+
+    def check(label, ok, detail=""):
+        checks.append((label, bool(ok)))
+        print(("PASS " if ok else "FAIL ") + label + (f" — {detail}" if detail and not ok else ""))
+        return ok
+
+    def api(method, path, body=None):
+        return http(base, token, method, PLUGIN + path, body, timeout=60)
+
+    def apps_remote(*args):
+        r = subprocess.run([sys.executable, os.path.join(tools, "relay-remote.py"), a.udid, "apps"] + list(args),
+                           capture_output=True, text=True, env=dict(os.environ, RELAY_REMOTE_TIMEOUT="40"))
+        try:
+            result = json.loads(r.stdout)
+        except ValueError:
+            return {"error": r.stderr.strip() or r.stdout.strip()}
+        extra = result.get("extra", {})
+        if not result.get("ok"):
+            extra["error"] = result.get("error")
+        return extra
+
+    def wait_for(fn, timeout=8.0, every=0.4):
+        end = time.time() + timeout
+        value = fn()
+        while not value and time.time() < end:
+            time.sleep(every)
+            value = fn()
+        return value
+
+    def shot(name, note):
+        path = os.path.join(out, name)
+        subprocess.run(["xcrun", "simctl", "io", a.udid, "screenshot", path], capture_output=True)
+        shots.append({"file": name, "note": note})
+        print("  screenshot:", path)
+
+    def axe(*args):
+        return subprocess.run([a.axe, *[str(x) for x in args], "--udid", a.udid], capture_output=True, text=True)
+
+    def axe_tap_label(label):
+        return subprocess.run([sys.executable, os.path.join(tools, "relay-axe.py"), a.udid, "tap", label, "--exact"],
+                              capture_output=True, text=True, env=dict(os.environ, AXE=a.axe)).returncode == 0
+
+    def tiles():
+        return {t["item"]: t["frame"] for t in apps_remote("do=widgets").get("tiles", [])}
+
+    def layout():
+        return apps_remote("do=state").get("layout", [])
+
+    def card():
+        return apps_remote("do=card-state").get("card", {})
+
+    def card_state():
+        return (card().get("card") or {}).get("state")
+
+    def tap_tile(item):
+        frame = tiles().get(item)
+        if not frame:
+            return False
+        axe("tap", "-x", int(frame[0] + frame[2] / 2), "-y", int(frame[1] + min(frame[3], 150) / 2))
+        return True
+
+    def close_app():
+        apps_remote("do=close", "app=" + app_id)
+        wait_for(lambda: (lambda s: s.get("top") != "RelayAppScreen" and "close_done" in s.get("morph", {}).get("last", {}))(apps_remote("do=state")), 12)
+        time.sleep(0.8)
+
+    def files(manifest, index=True):
+        out_files = {"w.css": WIDGET_CSS, "relay.json": json.dumps(manifest),
+                     "a.html": "<!doctype html><link rel=stylesheet href=w.css><div>cards a</div><div class=n>A</div><script>relay.widget.ready()</script>",
+                     "b.html": "<!doctype html><link rel=stylesheet href=w.css><div>cards b</div><div class=n>B</div><script>relay.widget.ready()</script>",
+                     "x.html": "<!doctype html><link rel=stylesheet href=w.css><div>pulse</div><div class=n>X</div><script>relay.widget.ready()</script>"}
+        if index:
+            out_files["index.html"] = ("<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'>"
+                                       "<style>body{font:17px -apple-system;margin:0;padding:56px 20px;background:linear-gradient(#e0f0ff,#fff)}"
+                                       "html.relay-card body{background:linear-gradient(#ffe9d6,#fff)}li{padding:14px 0;border-bottom:1px solid #0001}</style>"
+                                       "<h1>Cards</h1><p id=route></p><p id=pres></p><ul>" + "".join(f"<li>Row {i}</li>" for i in range(1, 40)) + "</ul>"
+                                       "<script>document.getElementById('route').textContent='route '+location.hash;"
+                                       "function p(){document.getElementById('pres').textContent='presentation '+(window.relay&&relay.presentation)}"
+                                       "addEventListener('relay:presentation',p);p()</script>")
+        return {k: base64.b64encode(v.encode()).decode() for k, v in out_files.items()}
+
+    if not a.axe:
+        print("  (layout cases need --axe: real taps)")
+        return checks
+    apps_remote("do=tab")
+    # 1
+    status, app = api("POST", "/v1/apps", {"user_id": a.user, "channel_id": a.channel, "slug": "smoke-cards", "name": "Smoke Cards", "icon": "🃏", "color": "#2a9df4"})
+    check("1. create smoke-cards", status == 201, str(status))
+    app_id = app.get("id", "smoke-cards")
+    manifest = {"widgets": [{"id": "a", "name": "A", "entry": "a.html", "sizes": ["s", "m"], "open": "/#a"},
+                            {"id": "b", "name": "B", "entry": "b.html", "sizes": ["s"], "open": "/#b"}]}
+    status, pushed = api("POST", f"/v1/apps/{app_id}/versions", {"files": files(manifest), "message": "cards v1"})
+    check("1. pushed smoke-cards", status == 200, str(status))
+    status, pulse = api("POST", "/v1/apps", {"user_id": a.user, "channel_id": a.channel, "slug": "smoke-pulse", "name": "Smoke Pulse", "icon": "💓", "color": "#ff2d55"})
+    pulse_id = pulse.get("id", "smoke-pulse")
+    status, _ = api("POST", f"/v1/apps/{pulse_id}/versions", {"files": files({"page": False, "widgets": [{"id": "x", "name": "X", "entry": "x.html", "sizes": ["s"]}]}, index=False), "message": "pulse v1"})
+    check("1. pushed smoke-pulse (widget-only)", status == 200, str(status))
+    apps_remote("do=pull")
+    wait_for(lambda: all(k in layout() for k in (f"widget:{app_id}/a:s", f"widget:{app_id}/b:s", f"app:{app_id}", f"widget:{pulse_id}/x:s")), 12)
+    apps_remote("do=tab-scroll", "y=-1000")
+    time.sleep(2.0)
+    t = tiles()
+    fa = t.get(f"widget:{app_id}/a:s") or [0, 0, 0, 0]
+    wide = (apps_remote("do=state").get("device") or {}).get("sizeClass") == "regular"
+    # A phone's S is taller than wide; the iPad's dashboard grid widens it (blocks up to 600 pt), the height stays.
+    check("1. a widget fills its slot: S is taller than wide (no name under it)" if not wide else "1. a widget fills its slot: S is 210 tall, wider on the iPad's dashboard grid (no name under it)",
+          (fa[3] > fa[2] > 0) if not wide else (fa[3] == 210 and fa[2] >= 171), str(fa))
+    ui = axe("describe-ui").stdout
+    # No element saying "Smoke Cards" just below a widget's glass (the icon keeps its own name, elsewhere).
+    def nodes(tree):
+        for n in tree if isinstance(tree, list) else [tree]:
+            yield n
+            yield from nodes(n.get("children") or [])
+    try:
+        found = [n for n in nodes(json.loads(ui)) if n.get("AXLabel") == "Smoke Cards"]
+    except ValueError:
+        found = []
+    below = []
+    for item, f in t.items():
+        if item.startswith(f"widget:{app_id}/"):
+            for n in found:
+                fr = n.get("frame") or {}
+                cx, cy = fr.get("x", 0) + fr.get("width", 0) / 2, fr.get("y", 0) + fr.get("height", 0) / 2
+                if f[0] <= cx <= f[0] + f[2] and f[1] + f[3] - 4 <= cy <= f[1] + f[3] + 40:
+                    below.append((item, fr))
+    check("1. no app name under the widgets; VoiceOver keeps the widget's label", "A, Smoke Cards widget" in ui and not below, str(below)[:200])
+    shot("01-tab.png", "the tab: widgets fill their slots (no names under them), icons keep theirs")
+    # 2
+    m = (apps_remote("do=state").get("manifests") or {}).get(app_id, {})
+    check("2. defaults: a widget expands, an icon opens full screen", m.get("openMode") == "expand" and m.get("iconOpenMode") == "fullscreen", str(m))
+    # 3
+    tap_tile(f"widget:{app_id}/a:s")
+    st = wait_for(lambda: card_state() == "open", 6)
+    c = card()
+    top = apps_remote("do=state").get("top")
+    check("3. AXe: a widget tap expands it in place (card open, no app screen)", st and top != "RelayAppScreen", f"{c} top={top}")
+    rest = (c.get("card") or {}).get("rest") or [0, 0, 0, 0]
+    check("3. the card rests as wide as the grid, above the tab bar", rest[2] >= fa[2] * 2 and rest[3] > 300, str(rest))
+    time.sleep(0.6)
+    shot("03-card.png", "widget a expanded in place: the card over the dimmed tab")
+    probes["open"] = (card().get("probe") or {}).get("open")
+    print("  open probe:", probes["open"])
+    js = apps_remote("do=js", "app=" + app_id, "code=return [location.hash, window.relay && relay.presentation, document.documentElement.className]")
+    # 4
+    axe("tap", "-x", 200, "-y", max(80, rest[1] - 60))
+    gone = wait_for(lambda: not apps_remote("do=card-state").get("card", {}).get("up"), 6)
+    check("4. AXe: a tap on the dim collapses the card into the tile", gone)
+    probes["close"] = (card().get("probe") or {}).get("close")
+    print("  close probe:", probes["close"])
+    time.sleep(0.8)
+    shot("04-collapsed.png", "collapsed back into the tile")
+    # 5
+    tap_tile(f"widget:{app_id}/a:s")
+    wait_for(lambda: card_state() == "open", 6)
+    rest = (card().get("card") or {}).get("rest") or rest
+    axe("swipe", "--start-x", int(rest[0] + rest[2] / 2), "--start-y", int(rest[1] + 20), "--end-x", int(rest[0] + rest[2] / 2), "--end-y", int(rest[1] + rest[3] * 0.8), "--duration", "0.35")
+    gone = wait_for(lambda: not apps_remote("do=card-state").get("card", {}).get("up"), 6)
+    if not gone:
+        apps_remote("do=card-swipe", "fraction=0.6")
+        gone = wait_for(lambda: not apps_remote("do=card-state").get("card", {}).get("up"), 6)
+        check("5. a swipe down collapses the card (debug remote's swipe; AXe's synthesized swipe did not start the pan)", gone)
+    else:
+        check("5. AXe: a swipe down on the card collapses it", gone)
+    time.sleep(0.8)
+    # 6
+    tap_tile(f"widget:{app_id}/a:s")
+    wait_for(lambda: card_state() == "open", 6)
+    time.sleep(0.4)
+    tapped = axe_tap_label("Full Screen")
+    st = wait_for(lambda: (lambda s: s if s.get("top") == "RelayAppScreen" else None)(apps_remote("do=state")), 8)
+    time.sleep(0.8)
+    check("6. AXe: Full Screen moves the card's app full screen (same page, route #a)", tapped and st and str(st.get("url", "")).endswith("#a"), str((st or {}).get("url")))
+    check("6. no card left over the tab", not apps_remote("do=card-state").get("card", {}).get("up"))
+    loads = (st or {}).get("loads")
+    shot("06-fullscreen.png", "full screen from the card")
+    close_app()
+    check("6. closing it morphs back into the tile", "close_done" in apps_remote("do=state").get("morph", {}).get("last", {}))
+    # 7
+    apps_remote("do=tab-scroll", "y=-1000")
+    time.sleep(1.0)
+    tap_tile(f"app:{app_id}")
+    st = wait_for(lambda: (lambda s: s if s.get("top") == "RelayAppScreen" else None)(apps_remote("do=state")), 8)
+    check("7. AXe: an icon tap opens the app full screen", bool(st) and not apps_remote("do=card-state").get("card", {}).get("up"))
+    close_app()
+    # 8
+    time.sleep(3.0)
+    status, got = api("GET", f"/v1/layout?user_id={a.user}")
+    check("8. the bot's GET lists the tiles it can place", status == 200 and any(t.get("widget") == "a" for t in got.get("tiles", [])), str(status))
+    body = {"user_id": a.user, "channel_id": a.channel,
+            "tiles": [{"tile": "widget", "app": app_id, "widget": "b"}, {"tile": "widget", "app": app_id, "widget": "a", "size": "m"}, {"tile": "browser"}],
+            "hidden": [{"tile": "app", "app": app_id}, {"tile": "widget", "app": pulse_id, "widget": "x"}]}
+    # Every other tile of this bot (the account's other apps) keeps what the device shows now: shown ones stay shown
+    # in their order after ours, the others hidden (tiles + hidden must name them all).
+    named = {(t.get("tile"), t.get("app"), t.get("widget")) for t in body["tiles"] + body["hidden"]}
+    shown_now = [t for t in ((got.get("devices") or [{}])[0].get("tiles") or []) if t.get("tile") != "browser"]
+    for t in shown_now:
+        key = (t.get("tile"), t.get("app"), t.get("widget"))
+        if key not in named:
+            body["tiles"].append({k: t[k] for k in ("tile", "app", "widget", "size") if t.get(k)})
+            named.add(key)
+    for t in got.get("tiles", []):
+        if t.get("tile") != "browser" and (t.get("tile"), t.get("app"), t.get("widget")) not in named:
+            body["hidden"].append({k: t[k] for k in ("tile", "app", "widget") if t.get(k)})
+            named.add((t.get("tile"), t.get("app"), t.get("widget")))
+    rest_tiles = body["tiles"][3:]
+    status, res = api("PUT", "/v1/layout", body)
+    check("8. PUT /v1/layout: a new revision", status == 200 and (res.get("layout") or {}).get("rev"), f"{status} {res.get('error')} {res.get('detail')}")
+    rev = (res.get("layout") or {}).get("rev")
+    want = [f"widget:{app_id}/b:s", f"widget:{app_id}/a:m", "browser"]
+    lay = wait_for(lambda: (lambda l: l if l[:3] == want else None)(layout()), 12) or layout()
+    check("8. the device applied it: its order, M size, the Browser where it was placed", lay[:3] == want, str(lay[:5]))
+    check("8. hidden: the icon and the widget-only app's widget are gone", f"app:{app_id}" not in lay and f"widget:{pulse_id}/x:s" not in lay, str(lay))
+    st = apps_remote("do=state")
+    applied = [x for x in st.get("botLayouts", []) if x.get("rev") == rev]
+    check("8. applied once (state botLayouts)", applied and applied[0].get("applied") == rev and st.get("layoutChanged") is False, str(st.get("botLayouts")))
+    apps_remote("do=tab-scroll", "y=-1000")
+    time.sleep(1.5)
+    shot("08-bot-layout.png", "after the bot's layout: B, A (medium), the Browser; icon hidden")
+    time.sleep(3.0)
+    status, got = api("GET", f"/v1/layout?user_id={a.user}")
+    dev = (got.get("devices") or [{}])[0]
+    check("8. the device reported its tab (the bot reads it back)", dev.get("applied_rev") == rev and [f"{t.get('tile')}:{t.get('app', '')}/{t.get('widget', '')}" for t in dev.get("tiles", [])][:2] == [f"widget:{app_id}/b", f"widget:{app_id}/a"], str(dev)[:300])
+    # 9
+    tapped = False
+    apps_remote("do=tab-scroll", "y=-1000")
+    time.sleep(1.0)
+    frame = tiles().get(f"widget:{app_id}/a:m")
+    if frame:
+        axe("touch", "-x", int(frame[0] + frame[2] / 2), "-y", int(frame[1] + 60), "--down", "--up", "--delay", "1.2")
+        time.sleep(1.2)
+        shot("09-widget-menu.png", "the widget's menu: Tap Opens, Move to Top, Remove Widget, …")
+        tapped = axe_tap_label("Move to Top")
+        time.sleep(1.5)
+    lay = layout()
+    check("9. AXe: the person's Move to Top puts A first", tapped and lay[:1] == [f"widget:{app_id}/a:m"], str(lay[:4]))
+    apps_remote("do=pull")
+    time.sleep(1.0)
+    lay = layout()
+    st = apps_remote("do=state")
+    check("9. it stays through a pull; layoutChanged", lay[:1] == [f"widget:{app_id}/a:m"] and st.get("layoutChanged") is True, str(lay[:3]))
+    time.sleep(3.0)
+    status, got = api("GET", f"/v1/layout?user_id={a.user}")
+    check("9. the bot sees changed_by_person", (got.get("devices") or [{}])[0].get("changed_by_person") is True)
+    shot("09-person-moved.png", "the person moved A to the top after the bot's layout")
+    # 10
+    body["tiles"] = [{"tile": "browser"}, {"tile": "widget", "app": app_id, "widget": "b"}, {"tile": "app", "app": app_id}, {"tile": "widget", "app": app_id, "widget": "a", "size": "s"}] + rest_tiles
+    body["hidden"] = [h for h in body["hidden"] if not (h.get("tile") == "app" and h.get("app") == app_id)]
+    status, res = api("PUT", "/v1/layout", body)
+    want = ["browser", f"widget:{app_id}/b:s", f"app:{app_id}", f"widget:{app_id}/a:s"]
+    lay = wait_for(lambda: (lambda l: l if l[:4] == want else None)(layout()), 12) or layout()
+    check("10. the bot's next revision wins again", status == 200 and lay[:4] == want, str(lay[:5]))
+    # 11
+    status, res = api("PATCH", f"/v1/apps/{app_id}", {"open_mode": "fullscreen"})
+    ok = wait_for(lambda: ((apps_remote("do=state").get("manifests") or {}).get(app_id, {}).get("openMode") == "fullscreen"), 10)
+    check("11. PATCH open_mode fullscreen: the device follows (no new version)", status == 200 and res.get("open_mode") == "fullscreen" and ok, str(status))
+    apps_remote("do=tab-scroll", "y=-1000")
+    time.sleep(1.0)
+    tap_tile(f"widget:{app_id}/b:s")
+    st = wait_for(lambda: (lambda s: s if s.get("top") == "RelayAppScreen" else None)(apps_remote("do=state")), 8)
+    check("11. AXe: the widget tap now opens full screen", bool(st) and not apps_remote("do=card-state").get("card", {}).get("up"))
+    close_app()
+    menu = apps_remote("do=widget-menu", "app=" + app_id, "widget=b").get("menu") or []
+    check("11. the widget's menu has Tap Opens ▸ Card|Full Screen", any(x.startswith("Tap Opens ▸ Card|Full Screen") for x in menu), str(menu))
+    apps_remote("do=open-mode", "app=" + app_id, "value=card")
+    m = (apps_remote("do=state").get("manifests") or {}).get(app_id, {})
+    check("11. the person's Tap Opens ▸ Card wins on this device", m.get("openMode") == "expand" and m.get("openModeChoice") == "expand", str(m))
+    # Change the record's value and let the device see the change (a value changed between two pulls counts).
+    status, res = api("PATCH", f"/v1/apps/{app_id}", {"open_mode": "expand"})
+    ok = wait_for(lambda: (lambda m: m.get("botOpenMode") == "expand" and not m.get("openModeChoice") and m.get("openMode") == "expand")((apps_remote("do=state").get("manifests") or {}).get(app_id, {})), 10)
+    check("11. a changed record value drops the person's choice", ok)
+    # 12-16: a screen per device (plugin 0.12.1, docs/relay-apps-layout.md "2b").
+    me = apps_remote("do=state").get("device") or {}
+    my_id, my_form = me.get("id", ""), me.get("form", "phone")
+    other_form = "phone" if my_form == "tablet" else "tablet"
+    time.sleep(3.0)
+    status, got = api("GET", f"/v1/layout?user_id={a.user}")
+    dev = next((d for d in got.get("devices") or [] if d.get("device") == my_id), {})
+    check("12. the device reports its form, size class, screen and model", dev.get("form") == my_form and dev.get("size_class") in ("compact", "regular") and (dev.get("screen") or {}).get("w", 0) > 0 and dev.get("model"), str(dev)[:300])
+    base_tiles = [{"tile": "widget", "app": app_id, "widget": "b"}, {"tile": "app", "app": app_id}, {"tile": "widget", "app": app_id, "widget": "a", "size": "s"}] + rest_tiles
+    before = layout()
+    other = dict(body, target=other_form, tiles=[{"tile": "widget", "app": app_id, "widget": "a", "size": "m"}] + [t for t in base_tiles if t.get("widget") != "a"])
+    status, res = api("PUT", "/v1/layout", other)
+    other_rev = (res.get("layout") or {}).get("rev")
+    time.sleep(4.0)
+    st = apps_remote("do=state")
+    check(f"12. a revision for the other form ({other_form}) is not applied here", status == 200 and layout()[:4] == before[:4] and all(x.get("applied") != other_rev for x in st.get("botLayouts", [])), f"{status} {layout()[:4]}")
+    mine = dict(body, target="device:" + my_id, tiles=[{"tile": "app", "app": app_id}, {"tile": "widget", "app": app_id, "widget": "a", "size": "m"}, {"tile": "widget", "app": app_id, "widget": "b"}, {"tile": "browser"}] + rest_tiles)
+    status, res = api("PUT", "/v1/layout", mine)
+    want = [f"app:{app_id}", f"widget:{app_id}/a:m", f"widget:{app_id}/b:s", "browser"]
+    lay = wait_for(lambda: (lambda l: l if l[:4] == want else None)(layout()), 12) or layout()
+    check("13. a revision for this device (device:<id>) is applied", status == 200 and (res.get("layout") or {}).get("target") == "device:" + my_id and lay[:4] == want, f"{status} {lay[:4]}")
+    status, res = api("PUT", "/v1/layout", {"user_id": a.user, "channel_id": a.channel, "target": "device:" + my_id, "open_modes": {app_id: "fullscreen"}})
+    ok = wait_for(lambda: (lambda m: m.get("openMode") == "fullscreen")((apps_remote("do=state").get("manifests") or {}).get(app_id, {})), 12)
+    check("14. per-device open_modes without tiles: the widget opens full screen here, the arrangement stays", status == 200 and (res.get("layout") or {}).get("tiles_kept") is True and ok and layout()[:4] == want, f"{status} {layout()[:4]}")
+    apps_remote("do=tab-scroll", "y=-1000")
+    time.sleep(1.0)
+    tap_tile(f"widget:{app_id}/a:m")
+    st = wait_for(lambda: (lambda s: s if s.get("top") == "RelayAppScreen" else None)(apps_remote("do=state")), 8)
+    check("14. AXe: the widget tap opens full screen", bool(st) and not apps_remote("do=card-state").get("card", {}).get("up"))
+    close_app()
+    status, res = api("PUT", "/v1/layout", {"user_id": a.user, "channel_id": a.channel, "target": "device:" + my_id, "widgets_first": True, "open_modes": {app_id: "expand"}})
+    def widgets_first_now():
+        order = [t["item"] for t in apps_remote("do=widgets").get("tiles", [])]
+        kinds = ["w" if i.startswith("widget:") else "i" for i in order]
+        if not kinds or "i" not in kinds:
+            return None
+        return order if "w" not in kinds[kinds.index("i"):] else None
+    order = wait_for(widgets_first_now, 12)
+    check("15. widgets_first: every widget before any icon", status == 200 and bool(order), str([t["item"] for t in apps_remote("do=widgets").get("tiles", [])][:8]))
+    shot("15-widgets-first.png", "widgets_first on this device: widgets, then the icons")
+    status, res = api("POST", "/v1/layout/generate", {"user_id": a.user, "channel_id": a.channel, "target": "device:" + my_id})
+    rev = (res.get("layout") or {}).get("rev")
+    ok = wait_for(lambda: any(x.get("applied") == rev and x.get("generated") for x in apps_remote("do=state").get("botLayouts", [])), 12)
+    check("16. generate for this device: a generated revision, applied", status == 200 and (res.get("layout") or {}).get("generated") is True and ok, f"{status} {res.get('error')} {res.get('detail')}")
+    shot("16-generated.png", "a generated screen for this device")
+    # Back to one layout for every device, plain order.
+    api("PUT", "/v1/layout", dict(body, tiles=base_tiles, widgets_first=False))
+    for victim in (app_id, pulse_id):
+        api("DELETE", f"/v1/apps/{victim}")
+    gone = wait_for(lambda: not any(app_id in i or pulse_id in i for i in layout()), 10)
+    check("11. delete: no tile of either app left", gone)
+    json.dump({"mode": "layout", "checks": [{"check": l, "ok": ok} for l, ok in checks], "shots": shots, "probes": probes},
               open(os.path.join(out, "index.json"), "w"), indent=1, ensure_ascii=False)
     print("index:", os.path.join(out, "index.json"))
     return checks
