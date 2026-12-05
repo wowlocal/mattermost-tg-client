@@ -34,6 +34,7 @@ final class RelevanceStoreTests: XCTestCase {
             XCTAssertEqual(error as? RelevanceStoreError, .tooLarge)
         }
         XCTAssertThrowsError(try log.append(RelexEvent(t: now, type: ""), now: now))
+        XCTAssertThrowsError(try log.append(RelexEvent(t: now, type: "tap", widget: "w"), now: now))
     }
 
     func testMergeIsAUnionById() throws {

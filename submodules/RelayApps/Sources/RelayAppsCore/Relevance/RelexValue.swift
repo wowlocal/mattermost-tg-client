@@ -105,9 +105,11 @@ public enum RelexValue: Equatable {
 // MARK: - JSON
 
 public extension RelexValue {
-    /// Decodes JSON text. Numbers are read from their text (§3.7 #11), so they are what `JSON.parse` gives.
+    /// Decodes JSON text with Relex's own reader: numbers from their text (§3.7 #11), and a number too large for a
+    /// double is null (SPEC §3), where JSONSerialization would refuse the whole document.
     init(json data: Data) throws {
-        self = RelexValue(any: try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]))
+        var reader = RelexJSONReader(bytes: [UInt8](data))
+        self = try reader.document()
     }
 
     /// From a `JSONSerialization` object.
@@ -119,11 +121,11 @@ public extension RelexValue {
         } else if let number = any as? NSNumber {
             if CFGetTypeID(number) == CFBooleanGetTypeID() {
                 self = .bool(number.boolValue)
-            } else if number is NSDecimalNumber, let exact = Double(number.stringValue) {
-                // NSDecimalNumber.doubleValue is off by 1–3 ulp for some literals; Double(String) rounds correctly.
-                self = .number(exact)
             } else {
-                self = .number(number.doubleValue)
+                // NSDecimalNumber.doubleValue is off by 1–3 ulp for some literals; Double(String) rounds correctly.
+                let value = number is NSDecimalNumber ? (Double(number.stringValue) ?? .nan) : number.doubleValue
+                // Numbers are always finite: an integer too large for a double is null (SPEC §3).
+                self = value.isFinite ? .number(value) : .null
             }
         } else if let array = any as? [Any] {
             self = .list(array.map { RelexValue(any: $0) })
@@ -165,6 +167,238 @@ public extension RelexValue {
     /// The size of the value as JSON, in bytes.
     var jsonSize: Int {
         return self.jsonData().count
+    }
+}
+
+public struct RelexJSONError: Error, Equatable {
+    public let offset: Int
+    public let message: String
+}
+
+/// A strict JSON reader (RFC 8259) producing `RelexValue`s.
+struct RelexJSONReader {
+    let bytes: [UInt8]
+    var i = 0
+    var depth = 0
+
+    init(bytes: [UInt8]) {
+        self.bytes = bytes
+    }
+
+    mutating func document() throws -> RelexValue {
+        self.skipSpace()
+        let value = try self.value()
+        self.skipSpace()
+        if self.i != self.bytes.count {
+            throw self.fail("text after the value")
+        }
+        return value
+    }
+
+    private func fail(_ message: String) -> RelexJSONError {
+        return RelexJSONError(offset: self.i, message: message)
+    }
+
+    private mutating func skipSpace() {
+        while self.i < self.bytes.count, [0x20, 0x0A, 0x0D, 0x09].contains(self.bytes[self.i]) {
+            self.i += 1
+        }
+    }
+
+    private mutating func literal(_ word: String, _ value: RelexValue) throws -> RelexValue {
+        let w = Array(word.utf8)
+        guard self.i + w.count <= self.bytes.count, Array(self.bytes[self.i ..< self.i + w.count]) == w else {
+            throw self.fail("unexpected character")
+        }
+        self.i += w.count
+        return value
+    }
+
+    private mutating func value() throws -> RelexValue {
+        guard self.i < self.bytes.count else { throw self.fail("unexpected end") }
+        switch self.bytes[self.i] {
+        case UInt8(ascii: "{"):
+            return try self.object()
+        case UInt8(ascii: "["):
+            return try self.array()
+        case UInt8(ascii: "\""):
+            return .string(try self.string())
+        case UInt8(ascii: "t"):
+            return try self.literal("true", .bool(true))
+        case UInt8(ascii: "f"):
+            return try self.literal("false", .bool(false))
+        case UInt8(ascii: "n"):
+            return try self.literal("null", .null)
+        default:
+            return try self.number()
+        }
+    }
+
+    private mutating func nest() throws {
+        self.depth += 1
+        if self.depth > 512 {
+            throw self.fail("nested too deeply")
+        }
+    }
+
+    private mutating func object() throws -> RelexValue {
+        try self.nest()
+        defer { self.depth -= 1 }
+        self.i += 1
+        var map: [String: RelexValue] = [:]
+        self.skipSpace()
+        if self.i < self.bytes.count, self.bytes[self.i] == UInt8(ascii: "}") {
+            self.i += 1
+            return .map(map)
+        }
+        while true {
+            self.skipSpace()
+            guard self.i < self.bytes.count, self.bytes[self.i] == UInt8(ascii: "\"") else { throw self.fail("expected a key") }
+            let key = try self.string()
+            self.skipSpace()
+            guard self.i < self.bytes.count, self.bytes[self.i] == UInt8(ascii: ":") else { throw self.fail("expected ':'") }
+            self.i += 1
+            self.skipSpace()
+            map[key] = try self.value()
+            self.skipSpace()
+            guard self.i < self.bytes.count else { throw self.fail("unexpected end") }
+            if self.bytes[self.i] == UInt8(ascii: ",") {
+                self.i += 1
+                continue
+            }
+            if self.bytes[self.i] == UInt8(ascii: "}") {
+                self.i += 1
+                return .map(map)
+            }
+            throw self.fail("expected ',' or '}'")
+        }
+    }
+
+    private mutating func array() throws -> RelexValue {
+        try self.nest()
+        defer { self.depth -= 1 }
+        self.i += 1
+        var items: [RelexValue] = []
+        self.skipSpace()
+        if self.i < self.bytes.count, self.bytes[self.i] == UInt8(ascii: "]") {
+            self.i += 1
+            return .list(items)
+        }
+        while true {
+            self.skipSpace()
+            items.append(try self.value())
+            self.skipSpace()
+            guard self.i < self.bytes.count else { throw self.fail("unexpected end") }
+            if self.bytes[self.i] == UInt8(ascii: ",") {
+                self.i += 1
+                continue
+            }
+            if self.bytes[self.i] == UInt8(ascii: "]") {
+                self.i += 1
+                return .list(items)
+            }
+            throw self.fail("expected ',' or ']'")
+        }
+    }
+
+    private mutating func hex4() throws -> UInt32 {
+        guard self.i + 4 <= self.bytes.count else { throw self.fail("a short \\u escape") }
+        var n: UInt32 = 0
+        for _ in 0 ..< 4 {
+            let c = self.bytes[self.i]
+            let d: UInt32
+            switch c {
+            case 48 ... 57: d = UInt32(c - 48)
+            case 65 ... 70: d = UInt32(c - 55)
+            case 97 ... 102: d = UInt32(c - 87)
+            default: throw self.fail("a bad \\u escape")
+            }
+            n = n * 16 + d
+            self.i += 1
+        }
+        return n
+    }
+
+    private mutating func string() throws -> String {
+        self.i += 1
+        var out: [UInt8] = []
+        while true {
+            guard self.i < self.bytes.count else { throw self.fail("an unterminated string") }
+            let c = self.bytes[self.i]
+            self.i += 1
+            if c == UInt8(ascii: "\"") {
+                break
+            }
+            if c < 0x20 {
+                throw self.fail("a control character in a string")
+            }
+            if c != UInt8(ascii: "\\") {
+                out.append(c)
+                continue
+            }
+            guard self.i < self.bytes.count else { throw self.fail("an unterminated escape") }
+            let e = self.bytes[self.i]
+            self.i += 1
+            switch e {
+            case UInt8(ascii: "\""), UInt8(ascii: "\\"), UInt8(ascii: "/"): out.append(e)
+            case UInt8(ascii: "b"): out.append(0x08)
+            case UInt8(ascii: "f"): out.append(0x0C)
+            case UInt8(ascii: "n"): out.append(0x0A)
+            case UInt8(ascii: "r"): out.append(0x0D)
+            case UInt8(ascii: "t"): out.append(0x09)
+            case UInt8(ascii: "u"):
+                var scalar = try self.hex4()
+                if scalar >= 0xD800 && scalar < 0xDC00, self.i + 1 < self.bytes.count, self.bytes[self.i] == UInt8(ascii: "\\"), self.bytes[self.i + 1] == UInt8(ascii: "u") {
+                    let save = self.i
+                    self.i += 2
+                    let low = try self.hex4()
+                    if low >= 0xDC00 && low < 0xE000 {
+                        scalar = 0x10000 + ((scalar - 0xD800) << 10) + (low - 0xDC00)
+                    } else {
+                        self.i = save
+                    }
+                }
+                // A lone surrogate becomes U+FFFD (Swift strings are valid Unicode).
+                out.append(contentsOf: Array(String(Character(Unicode.Scalar(scalar) ?? "\u{FFFD}")).utf8))
+            default:
+                throw self.fail("a bad escape")
+            }
+        }
+        guard let text = String(bytes: out, encoding: .utf8) else { throw self.fail("not UTF-8") }
+        return text
+    }
+
+    private mutating func number() throws -> RelexValue {
+        let start = self.i
+        func digits() -> Int {
+            let from = self.i
+            while self.i < self.bytes.count, self.bytes[self.i] >= 48, self.bytes[self.i] <= 57 {
+                self.i += 1
+            }
+            return self.i - from
+        }
+        if self.i < self.bytes.count, self.bytes[self.i] == UInt8(ascii: "-") {
+            self.i += 1
+        }
+        let whole = digits()
+        guard whole > 0 else { throw self.fail("unexpected character") }
+        if whole > 1, self.bytes[self.i - whole] == 48 {
+            throw self.fail("a leading zero")
+        }
+        if self.i < self.bytes.count, self.bytes[self.i] == UInt8(ascii: ".") {
+            self.i += 1
+            guard digits() > 0 else { throw self.fail("a bad fraction") }
+        }
+        if self.i < self.bytes.count, self.bytes[self.i] == UInt8(ascii: "e") || self.bytes[self.i] == UInt8(ascii: "E") {
+            self.i += 1
+            if self.i < self.bytes.count, self.bytes[self.i] == UInt8(ascii: "+") || self.bytes[self.i] == UInt8(ascii: "-") {
+                self.i += 1
+            }
+            guard digits() > 0 else { throw self.fail("a bad exponent") }
+        }
+        let text = String(decoding: self.bytes[start ..< self.i], as: UTF8.self)
+        guard let value = Double(text), value.isFinite else { return .null }
+        return .number(value)
     }
 }
 

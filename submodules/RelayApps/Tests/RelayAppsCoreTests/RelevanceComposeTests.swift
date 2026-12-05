@@ -327,7 +327,8 @@ final class RelevanceComposeTests: XCTestCase {
             ctx["data"] = .map(data)
             ctx["dataUpdated"] = .map(updated)
             ctx["events"] = .list(events)
-            out[id] = V(outcome: RelexEvaluator.evaluate(spec.program, RelexInputs(context: .map(ctx))))
+            let outcome = RelexEvaluator.evaluate(spec.program, RelexInputs(context: .map(ctx)))
+            out[id] = RelevancePersonState.apply(.init(snoozedUntil: outcome.snoozeUntil), to: V(outcome: outcome), now: t)
         }
         return out
     }

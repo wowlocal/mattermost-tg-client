@@ -47,8 +47,11 @@ final class RelevanceVectorsTests: XCTestCase {
         case let .failure(failure):
             return .failOpen(failure.description)
         case let .success(spec):
-            let v = RelevanceVerdict(outcome: RelexEvaluator.evaluate(spec.program, inputs))
-            return inputs.person.map { RelevancePersonState.apply($0, to: v, now: inputs.now) } ?? v
+            let outcome = RelexEvaluator.evaluate(spec.program, inputs)
+            var choice = inputs.person ?? RelevancePersonState.Choice()
+            // The evaluator's snooze already merges ctx.person.snoozed_until with the log's.
+            choice.snoozedUntil = outcome.snoozeUntil
+            return RelevancePersonState.apply(choice, to: RelevanceVerdict(outcome: outcome), now: inputs.now)
         }
     }
 
@@ -220,21 +223,29 @@ final class RelevanceVectorsTests: XCTestCase {
         guard case .failure(.corrupt) = RelevanceSpec.decode(.string("rules")) else {
             return XCTFail("a corrupt spec runs")
         }
+        // `v` must be the integer 1.
+        for version: RelexValue in [.null, .number(1.5), .string("1")] {
+            guard case .failure = RelevanceSpec.decode(.map(["v": version, "rules": .list([])])) else {
+                return XCTFail("v \(Relex.text(version)) runs")
+            }
+        }
+        // An integer too large for a double is null.
+        XCTAssertEqual(try RelexValue(json: Data("[1\(String(repeating: "0", count: 400))]".utf8)), .list([.null]))
         let rules = (0 ..< 13).map { RelexValue.map(["id": .string("r\($0)"), "when": .bool(false)]) }
-        guard case .failure(.overLimit) = RelevanceSpec.decode(.map(["rules": .list(rules)])) else {
+        guard case .failure(.overLimit) = RelevanceSpec.decode(.map(["v": .number(1), "rules": .list(rules)])) else {
             return XCTFail("13 rules run")
         }
         var deep: RelexValue = .number(1)
         for _ in 0 ..< 20 {
             deep = .list([.string("+"), deep, .number(1)])
         }
-        guard case .failure(.overLimit) = RelevanceSpec.decode(.map(["rules": .list([.map(["id": .string("x"), "when": deep])])])) else {
+        guard case .failure(.overLimit) = RelevanceSpec.decode(.map(["v": .number(1), "rules": .list([.map(["id": .string("x"), "when": deep])])])) else {
             return XCTFail("an expression 21 deep runs")
         }
         guard case .failure = RelevanceLock.decode(json: Data("{not json".utf8)) else {
             return XCTFail("a corrupt lock reads")
         }
-        guard case let .success(lock) = RelevanceLock.decode(.map(["v": .number(1), "widgets": .map(["a": .map(["v": .number(9), "rules": .list([])]), "b": .map(["rules": .list([]), "otherwise": .map(["do": .string("hide")])])])])) else {
+        guard case let .success(lock) = RelevanceLock.decode(.map(["v": .number(1), "widgets": .map(["a": .map(["v": .number(9), "rules": .list([])]), "b": .map(["v": .number(1), "rules": .list([]), "otherwise": .map(["do": .string("hide")])])])])) else {
             return XCTFail("a lock with one bad spec does not read")
         }
         guard case .failure = lock.widgets["a"], case .success = lock.widgets["b"] else {

@@ -298,8 +298,9 @@ public struct RelexProgram: Equatable {
 /// The rules' answer for one target on one surface (the verdict before the person, groups and scenes, §2.4).
 public struct RelexOutcome: Equatable {
     public var show: Bool
-    /// A snooze (the log's `snooze` events or the person's synced one) hid it.
-    public var snoozed: Bool
+    /// An active snooze (the log's `snooze` events or the person's synced one) until this instant; the person layer
+    /// applies it (`RelevancePersonState.apply`: a pin and the person's hide come first, SPEC §4 step 5).
+    public var snoozeUntil: Double?
     /// The matched rule's id, or "otherwise".
     public var rule: String
     public var face: String
@@ -399,13 +400,11 @@ public enum RelexEvaluator {
             }
             reason = text
         }
-        var show = !rule.hide
-        if snooze.v.isTrue {
-            show = false
-            h = Relex.mn(h, snooze.h)
-            reason = "You asked to be reminded later"
+        // An event already in the log but after now (a device clock a little ahead) counts from its t.
+        for event in env.events where event.t > env.now {
+            h = Relex.mn(h, event.t)
         }
-        return RelexOutcome(show: show, snoozed: snooze.v.isTrue, rule: rule.id, face: (rule.face?.isEmpty == false ? rule.face : nil) ?? rule.id, priority: Int(priority.isNaN ? 50 : priority), size: rule.size?.isEmpty == false ? rule.size : nil, reason: reason, until: h.isFinite ? h.rounded(.up) : nil, reasonUntil: rh.isFinite ? rh.rounded(.up) : nil, steps: env.steps, errors: errors)
+        return RelexOutcome(show: !rule.hide, snoozeUntil: snooze.v.isTrue ? snooze.h : nil, rule: rule.id, face: (rule.face?.isEmpty == false ? rule.face : nil) ?? rule.id, priority: Int(priority.isNaN ? 50 : priority), size: rule.size?.isEmpty == false ? rule.size : nil, reason: reason, until: h.isFinite ? h.rounded(.up) : nil, reasonUntil: rh.isFinite ? rh.rounded(.up) : nil, steps: env.steps, errors: errors)
     }
 
     /// One expression's value and horizon (the Hub scenes' `when`, `explain`).
@@ -1080,7 +1079,9 @@ final class RelexEnv {
             return K(.bool(A.k <= B.k ? (cur >= A.k && cur <= B.k) : (cur >= A.k || cur <= B.k)), h)
         case .days_until:
             guard let s = v(0).string, let t = self.parseDate(s) else { return K(.null) }
-            return RelexRes(v: .number((t - now) / D), s: -1 / D, h: INF)
+            // Computed with today's offset: a daylight-saving change before the next local midnight moves it.
+            let nextDay = self.local.dayStartUtc + D
+            return RelexRes(v: .number((t - now) / D), s: -1 / D, h: Relex.mn(hAll, self.transition <= nextDay ? self.transition : INF))
         case .since:
             guard let e = self.eventsOf(v(0)).last else { return K(.null) }
             return RelexRes(v: .number(now - e.t), s: 1, h: INF)
@@ -1147,7 +1148,9 @@ final class RelexEnv {
             let t = self.stock(v(0))
             guard let t, let lv = t.level, let pd = t.perDay, pd != 0, !pd.isNaN else { return K(.null, t?.h ?? INF) }
             let ms = lv / (pd / D)
-            return op == .runout_in ? RelexRes(v: .number(ms), s: moves(t.slope) ? -1 : 0, h: t.h) : K(.number(now + ms), t.h)
+            let slopeIn: Double = moves(t.slope) ? -1 : 0
+            // runout_at = now + runout_in: fixed while the stock drains at its rate, moving with now under `use`.
+            return op == .runout_in ? RelexRes(v: .number(ms), s: slopeIn, h: t.h) : RelexRes(v: .number(now + ms), s: 1 + slopeIn, h: t.h)
         case .age:
             guard let key = v(0).string, let u = self.inputs.dataUpdated[key] else { return K(.null) }
             return RelexRes(v: .number(now - u), s: 1, h: INF)
@@ -1195,7 +1198,9 @@ final class RelexEnv {
         case .abs:
             guard let x = num(0) else { return K(.null, hAll) }
             let s = args[0].s
-            return RelexRes(v: .number(Swift.abs(x)), s: x >= 0 ? s : -s, h: moves(s) ? Relex.mn(hAll, self.crossing(x, s, 0)) : hAll)
+            // At 0 it leaves upward whichever way x moves.
+            let up = x > 0 || (x == 0 && s >= 0)
+            return RelexRes(v: .number(Swift.abs(x)), s: up ? s : -s, h: moves(s) && x != 0 ? Relex.mn(hAll, self.crossing(x, s, 0)) : hAll)
         case .round:
             guard let x = num(0) else { return K(.null, hAll) }
             guard !v(1).isNull else { return self.stepped(x, args[0].s, 1, 0.5, hAll) }
@@ -1310,12 +1315,16 @@ final class RelexEnv {
         return (xs.reduce(0) { $0 + ($1 - m) * ($1 - m) } / Double(xs.count - 1)).squareRoot()
     }
 
+    /// The first whole ms after a moving x meets `level` (now + 1 when it meets it now); ∞ when it never will.
     private func crossing(_ xv: Double, _ xs: Double, _ level: Double) -> Double {
         if !moves(xs) {
             return INF
         }
         let t = now - (xv - level) / xs
-        return t > now ? t.rounded(.down) + 1 : INF
+        if t > now {
+            return t.rounded(.down) + 1
+        }
+        return t == now ? now + 1 : INF
     }
 
     private func scaleLike(_ x: RelexRes, _ a: Double?, _ b: Double?, _ c: Double?, _ d: Double?, _ hAll: Double) -> RelexRes {
@@ -1325,7 +1334,8 @@ final class RelexEnv {
         let cl = Relex.mn(hi, Relex.mx(lo, xv))
         var h = hAll, s = 0.0
         if moves(x.s) {
-            if xv > lo && xv < hi {
+            // Inside, or on an edge and moving into the range: it moves with x until the edge it moves toward.
+            if (xv > lo && xv < hi) || (xv == lo && x.s > 0) || (xv == hi && x.s < 0) {
                 s = x.s * k
                 h = Relex.mn(h, self.crossing(xv, x.s, x.s > 0 ? hi : lo))
             } else {

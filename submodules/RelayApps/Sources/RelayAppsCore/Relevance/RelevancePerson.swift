@@ -78,10 +78,15 @@ public struct RelevancePersonState: Codable, Equatable {
         return Choice(pinned: self.isPinned(key), hidden: self.hidden.contains(key), less: self.showLessLevel(key), snoozedUntil: self.snoozes[key]?.value, shownNowUntil: self.shownNow[key])
     }
 
-    /// The person's choices over a verdict (§2.4; SPEC §4 step 5), each later step winning: Show Less (×0.6 per
-    /// level, left to right, then rounded half up), an active snooze, hidden by the person, Show Now, pin.
-    public func apply(_ verdict: RelevanceVerdict, key: String, now: Double) -> RelevanceVerdict {
-        return RelevancePersonState.apply(self.choice(key), to: verdict, now: now)
+    /// The person's choices over a verdict (§2.4; SPEC §4 step 5): Show Less scales the priority (×0.6 per level,
+    /// left to right, then rounded half up); then the first that applies: pin (shown, the rule's reason kept), Show Now,
+    /// hidden by the person, an active snooze (the person's, or `snoozedUntil` from the log's `snooze` events).
+    public func apply(_ verdict: RelevanceVerdict, key: String, now: Double, snoozedUntil: Double? = nil) -> RelevanceVerdict {
+        var choice = self.choice(key)
+        if let extra = snoozedUntil, extra > (choice.snoozedUntil ?? -.infinity) {
+            choice.snoozedUntil = extra
+        }
+        return RelevancePersonState.apply(choice, to: verdict, now: now)
     }
 
     public static func apply(_ choice: Choice, to verdict: RelevanceVerdict, now: Double) -> RelevanceVerdict {
@@ -94,25 +99,22 @@ public struct RelevancePersonState: Codable, Equatable {
             }
             v.priority = Int(Relex.round(priority))
         }
-        if let until = choice.snoozedUntil, until > now {
+        if choice.pinned {
+            v.show = true
+            v.by = .pin
+        } else if let until = choice.shownNowUntil, until > now {
+            v.show = true
+            v.by = .showNow
+            v.until = Relex.mn(v.until ?? .infinity, until.rounded(.up))
+        } else if choice.hidden {
+            v.show = false
+            v.by = .person
+            v.reason = "You hid it"
+        } else if let until = choice.snoozedUntil, until > now {
             v.show = false
             v.by = .snooze
             v.reason = "You asked to be reminded later"
             v.until = Relex.mn(v.until ?? .infinity, until.rounded(.up))
-        }
-        if choice.hidden {
-            v.show = false
-            v.by = .person
-            v.reason = "You hid it"
-        }
-        if let until = choice.shownNowUntil, until > now {
-            v.show = true
-            v.by = .showNow
-            v.until = Relex.mn(v.until ?? .infinity, until.rounded(.up))
-        }
-        if choice.pinned {
-            v.show = true
-            v.by = .pin
         }
         if v.until == .infinity {
             v.until = nil

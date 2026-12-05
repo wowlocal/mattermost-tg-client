@@ -24,6 +24,7 @@ public struct RelevanceEventLog: Codable, Equatable {
     /// Numbers the ids of events written here.
     private var localSequence = 0
 
+    static let engagementTypes: Set<String> = ["shown", "tap", "open", "action"]
     static let idCharacters = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-")
 
     /// Clocks: an event more than five minutes ahead of the reference time is clamped to it (§4.7).
@@ -53,6 +54,10 @@ public struct RelevanceEventLog: Codable, Equatable {
         }
         if e.type.isEmpty {
             throw RelevanceStoreError.invalid("an event needs a type")
+        }
+        // Engagement travels as counters (`noteSeen` / `noteUsed`); the server refuses these as events (SPEC §7).
+        if RelevanceEventLog.engagementTypes.contains(e.type) {
+            throw RelevanceStoreError.invalid("\(e.type) is engagement, kept as counters")
         }
         guard !self.events.contains(where: { $0.id == e.id }) else { return }
         self.events.append(e)

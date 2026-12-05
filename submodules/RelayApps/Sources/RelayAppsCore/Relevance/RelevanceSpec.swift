@@ -144,8 +144,9 @@ public struct RelevanceVerdict: Equatable, Codable {
         return RelevanceVerdict(show: true, by: .error, error: why)
     }
 
+    /// The rules' verdict, before the person (whose layer also applies `outcome.snoozeUntil`).
     public init(outcome: RelexOutcome) {
-        self.init(show: outcome.show, by: outcome.snoozed ? .snooze : .rule, rule: outcome.rule, face: outcome.face, priority: outcome.priority, size: outcome.size, reason: outcome.reason, until: outcome.until, reasonUntil: outcome.reasonUntil, error: outcome.errors.isEmpty ? nil : outcome.errors.joined(separator: "; "))
+        self.init(show: outcome.show, by: .rule, rule: outcome.rule, face: outcome.face, priority: outcome.priority, size: outcome.size, reason: outcome.reason, until: outcome.until, reasonUntil: outcome.reasonUntil, error: outcome.errors.isEmpty ? nil : outcome.errors.joined(separator: "; "))
     }
 
     /// The priority used for ordering: rounded down to a multiple of 5, so a slowly climbing value does not reshuffle.
@@ -262,8 +263,13 @@ public struct RelevanceSpec: Equatable {
         guard case .map = spec else {
             return .failure(.corrupt("a spec is a JSON object"))
         }
-        if let v = spec["v"].number ?? value["v"].number, Int(v) > Relex.irVersion {
-            return .failure(.newerVersion(Int(v)))
+        // `v` must be the integer 1 (SPEC §4): absent, fractional or another version fails open.
+        let version = spec["v"].isNull ? value["v"] : spec["v"]
+        guard let v = version.number else {
+            return .failure(.corrupt("no IR version"))
+        }
+        if v != Double(Relex.irVersion) {
+            return v > Double(Relex.irVersion) && v == v.rounded() ? .failure(.newerVersion(Int(v))) : .failure(.corrupt("IR version \(Relex.numberText(v))"))
         }
         let size = spec.jsonSize
         if size > RelevanceLimits.compiledBytes {

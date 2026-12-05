@@ -472,7 +472,8 @@ public final class RelevanceEngine {
             return self.person.state.apply(.failOpen(failure.description), key: target.key, now: ms)
         case let .success(spec):
             let inputs = RelexInputs(now: ms, tz: self.timeZone(), tzOffsetMin: offset, device: self.device.value, surface: surface.rawValue, place: self.device.place, online: self.device.online, snoozedUntil: self.person.state.snoozedUntil(target.key, now: ms))
-            return self.person.state.apply(RelevanceVerdict(outcome: RelexEvaluator.evaluate(spec.program, inputs)), key: target.key, now: ms)
+            let outcome = RelexEvaluator.evaluate(spec.program, inputs)
+            return self.person.state.apply(RelevanceVerdict(outcome: outcome), key: target.key, now: ms, snoozedUntil: outcome.snoozeUntil)
         }
     }
 
@@ -793,7 +794,7 @@ public final class RelevanceEngine {
         }
         let inputs = RelexInputs(now: now, tz: self.timeZone(), tzOffsetMin: offsetMin, data: data, dataUpdated: updated, state: state, events: events, device: self.device.value, surface: surface.rawValue, place: self.device.place, widget: widgetId, app: entry.app?.id, verdicts: visible, selfInfo: .map(selfInfo), online: self.device.online, snoozedUntil: personState.snoozedUntil(key, now: now), maxSteps: RelevanceLimits.steps)
         let outcome = RelexEvaluator.evaluate(spec.program, inputs)
-        return personState.apply(RelevanceVerdict(outcome: outcome), key: key, now: now)
+        return personState.apply(RelevanceVerdict(outcome: outcome), key: key, now: now, snoozedUntil: outcome.snoozeUntil)
     }
 
     /// Groups (§2.3): among one bot's visible widgets sharing a group id, only `max` stay; pinned and Show Now ones
