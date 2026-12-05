@@ -496,16 +496,19 @@ public final class RelayAppsRelevance {
         }
     }
 
-    private func mergePerson(_ person: RelexValue) {
-        guard case let .map(targets) = person["targets"] else { return }
+    /// `full`: a full read (`GET /v1/relevance`): choices it no longer lists were cleared elsewhere.
+    private func mergePerson(_ person: RelexValue, full: Bool = false) {
         var wire: [String: RelevancePersonState.WireTarget] = [:]
-        for (key, value) in targets {
-            guard let t = value["t"].number else { continue }
-            wire[key] = RelevancePersonState.WireTarget(snoozedUntil: value["snoozed_until"].number, showLess: value["show_less"].number.map { Int($0) }, t: t, device: value["device"].string)
+        if case let .map(targets) = person["targets"] {
+            for (key, value) in targets {
+                guard let t = value["t"].number else { continue }
+                // 0 (or null) is no snooze.
+                wire[key] = RelevancePersonState.WireTarget(snoozedUntil: value["snoozed_until"].number.flatMap { $0 > 0 ? $0 : nil }, showLess: value["show_less"].number.map { Int($0) }, t: t, device: value["device"].string)
+            }
+        } else if !full {
+            return
         }
-        if !wire.isEmpty {
-            self.engine.person.merge(wire: wire)
-        }
+        self.engine.person.merge(wire: wire, full: full)
     }
 
     private func pullRelevance(reason: String) async {
@@ -525,7 +528,9 @@ public final class RelayAppsRelevance {
                 }
             }
         }
-        self.mergePerson(value["person"])
+        if case .map = value["person"] {
+            self.mergePerson(value["person"], full: true)
+        }
         if case let .list(devices) = value["devices"] {
             var byApp: [String: [String: [String: RelevanceEngagement.Counters]]] = [:]
             for entry in devices {

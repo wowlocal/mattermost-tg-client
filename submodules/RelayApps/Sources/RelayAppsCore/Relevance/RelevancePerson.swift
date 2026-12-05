@@ -230,29 +230,46 @@ public struct RelevancePersonState: Codable, Equatable {
     /// time.
     public func wireTargets() -> [String: WireTarget] {
         var out: [String: WireTarget] = [:]
-        for key in self.outbox {
+        for key in self.outbox where RelevanceTarget.isSyncable(key) {
             let snooze = self.snoozes[key], less = self.showLess[key]
             let t = Swift.max(snooze?.t ?? 0, less?.t ?? 0)
-            out[key] = WireTarget(snoozedUntil: snooze?.value, showLess: less?.value, t: t)
+            // An ended snooze (its end at or before the choice) is sent as null, which clears it (SPEC §7).
+            let until = snooze.flatMap { $0.value > $0.t ? $0.value : nil }
+            out[key] = WireTarget(snoozedUntil: until, showLess: less?.value, t: t)
         }
         return out
     }
 
-    /// The server's `person.targets` (the answer to the PUT, or `GET /v1/relevance`): a field it has wins over this
-    /// device's when its target's `t` is later; a field it lacks keeps this device's value.
+    /// The server's `person.targets` (the answer to the PUT, or `GET /v1/relevance`), each target as a whole: its
+    /// choices win over this device's when its `t` is later; a snooze it lacks (or 0) is no snooze, a show_less it
+    /// lacks is 0. `full`: a full read (`GET /v1/relevance`), which leaves cleared targets out, so a synced choice it no
+    /// longer lists is cleared here too, unless this device has a change for it waiting to be sent.
     @discardableResult
-    public mutating func merge(wire targets: [String: WireTarget]) -> Bool {
+    public mutating func merge(wire targets: [String: WireTarget], full: Bool = false) -> Bool {
+        let before = self
         var synced = Synced()
         for (key, target) in targets {
             let device = target.device ?? ""
-            if let until = target.snoozedUntil {
-                synced.snoozes[key] = RelevanceSyncedChoice(value: until, t: target.t, device: device)
+            let until = target.snoozedUntil.flatMap { $0 > 0 ? $0 : nil }
+            // No snooze: an ended one at the target's time (it wins only over an older choice).
+            synced.snoozes[key] = RelevanceSyncedChoice(value: until ?? 0, t: target.t, device: device)
+            synced.showLess[key] = RelevanceSyncedChoice(value: target.showLess ?? 0, t: target.t, device: device)
+        }
+        self.merge(synced)
+        if full {
+            let pending = Set(self.outbox)
+            for key in Array(self.snoozes.keys) where targets[key] == nil && !pending.contains(key) && RelevanceTarget.isSyncable(key) {
+                self.snoozes[key] = nil
             }
-            if let less = target.showLess {
-                synced.showLess[key] = RelevanceSyncedChoice(value: less, t: target.t, device: device)
+            for key in Array(self.showLess.keys) where targets[key] == nil && !pending.contains(key) && RelevanceTarget.isSyncable(key) {
+                self.showLess[key] = nil
             }
         }
-        return self.merge(synced)
+        // Choices that say nothing (no snooze, level 0) are not kept, unless waiting to be sent.
+        let outbox = self.outbox
+        self.snoozes = self.snoozes.filter { $0.value.value > 0 || outbox.contains($0.key) }
+        self.showLess = self.showLess.filter { $0.value.value > 0 || outbox.contains($0.key) }
+        return self != before
     }
 
     /// The server took the outbox's targets as sent: they leave the outbox unless they changed since.
@@ -412,9 +429,9 @@ public final class RelevancePerson {
         self.update { $0.acknowledge(sent) }
     }
 
-    /// The server's `person.targets` (SPEC §7).
-    public func merge(wire targets: [String: RelevancePersonState.WireTarget]) {
-        self.update { $0.merge(wire: targets) }
+    /// The server's `person.targets` (SPEC §7); `full`: from `GET /v1/relevance`.
+    public func merge(wire targets: [String: RelevancePersonState.WireTarget], full: Bool = false) {
+        self.update { $0.merge(wire: targets, full: full) }
     }
 
     public func acknowledge(wire sent: [String: RelevancePersonState.WireTarget]) {

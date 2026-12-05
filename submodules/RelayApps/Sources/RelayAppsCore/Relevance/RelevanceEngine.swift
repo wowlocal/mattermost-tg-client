@@ -456,7 +456,9 @@ public final class RelevanceEngine {
         }
         let now = self.nowMs
         let device = RelevanceDeviceReport.Device(id: self.device.id, name: deviceName, form: self.device.form, platform: self.device.platform, tz: zone.identifier)
-        return RelevanceDeviceReport(device: device, engine: .init(ir: Relex.irVersion, version: RelevanceEngine.version), verdicts: verdicts, pins: self.person.state.pins, shownNow: self.person.state.shownNow.filter { $0.value > now }, flapping: flapping.sorted(), counters: counters)
+        // Only keys the plugin accepts: one it refuses would refuse the whole report (SPEC §7).
+        let ok = RelevanceTarget.isSyncable
+        return RelevanceDeviceReport(device: device, engine: .init(ir: Relex.irVersion, version: RelevanceEngine.version), verdicts: verdicts.filter { ok($0.key) }, pins: self.person.state.pins.filter(ok), shownNow: self.person.state.shownNow.filter { $0.value > now && ok($0.key) }, flapping: flapping.sorted().filter(ok), counters: counters.filter { ok($0.key) })
     }
 
     func knowsHubWidget(_ id: String) -> Bool {

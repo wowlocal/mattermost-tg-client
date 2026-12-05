@@ -21,7 +21,7 @@ import RelayAppsCore
 //   hint                        a tap on the chat list's title hint
 //   tab value=chats|apps        selects the tab (the pull's surfaces)
 //   snapshot [bot=] [theme=]    the widgets rendered offscreen (as hub_snapshot), the PNG in Documents/relay-debug
-//   relevance hide=a,b scores=id:n,id:n | reset=1   a test relevance provider
+//   relevance hide=a,b scores=id:n,id:n | reset=1   a test relevance provider (reset: the engine's again)
 //   seen                        marks the Hub seen (the hint's dot goes)
 extension RelayAgentBrowserCoordinator {
     func installHubDebugCommands() {
@@ -181,7 +181,8 @@ extension RelayAgentBrowserCoordinator {
                 }
             case "relevance":
                 if (command["reset"] as? String) == "1" {
-                    RelayWidgetRelevanceProviders.provider = RelayDefaultWidgetRelevance()
+                    // Back to the relevance engine's provider (RelayAppsRelevance), not the default.
+                    RelayWidgetRelevanceProviders.provider = RelayAppsRelevance.relevance(for: self.apps).provider
                 } else {
                     let hidden = Set(((command["hide"] as? String) ?? "").split(separator: ",").map(String.init))
                     var scores: [String: Double] = [:]

@@ -49,6 +49,12 @@ public enum RelevanceTarget: Hashable, Codable, CustomStringConvertible {
         }
     }
 
+    /// Whether the plugin accepts this key (SPEC §7: `widget:<app>/<widget>`, `app:<app>`, `hub:<bot>.<slug>`); one key
+    /// it refuses makes it refuse the whole request, so anything else stays on the device.
+    public static func isSyncable(_ key: String) -> Bool {
+        return key.range(of: #"^(widget:[a-z0-9-]{1,40}/[A-Za-z0-9_-]{1,40}|app:[a-z0-9-]{1,40}|hub:[a-z0-9]{26}\.[a-z0-9-]{1,30})$"#, options: .regularExpression) != nil
+    }
+
     public var app: String? {
         switch self {
         case let .widget(app, _), let .icon(app):

@@ -95,12 +95,55 @@ final class RelevancePersonTests: XCTestCase {
         XCTAssertTrue(json.contains("\"snoozed_until\"") && json.contains("\"show_less\""))
         state.acknowledge(wire: sent)
         XCTAssertTrue(state.outbox.isEmpty)
-        // Another device ended the snooze later; its answer has no show_less, so this device's level stays.
-        XCTAssertTrue(state.merge(wire: [key: .init(snoozedUntil: now + 10, t: now + 10, device: "ipad")]))
-        XCTAssertNil(state.snoozedUntil(key, now: now + 11))
-        XCTAssertEqual(state.showLessLevel(key), 1)
         // An older answer changes nothing.
         XCTAssertFalse(state.merge(wire: [key: .init(snoozedUntil: now + 9_999_999, showLess: 3, t: now, device: "ipad")]))
+        // Another device ended the snooze later: a read without snoozed_until (or with 0) is no snooze, and without
+        // show_less is level 0 (the server keeps a target's fields; what it lacks it does not have).
+        XCTAssertTrue(state.merge(wire: [key: .init(snoozedUntil: 0, t: now + 10, device: "ipad")]))
+        XCTAssertNil(state.snoozedUntil(key, now: now + 1))
+        XCTAssertEqual(state.showLessLevel(key), 0)
+    }
+
+    /// An ended snooze is sent as null (SPEC §7: null clears it).
+    func testEndedSnoozeIsSentAsNull() throws {
+        var state = RelevancePersonState()
+        state.snooze(key, until: now + 3_600_000, now: now, device: "phone")
+        state.endSnooze(key, now: now + 60_000, device: "phone")
+        let sent = state.wireTargets()
+        XCTAssertNotNil(sent[key])
+        XCTAssertNil(sent[key]?.snoozedUntil)
+        XCTAssertEqual(sent[key]?.t, now + 60_000)
+    }
+
+    /// A full read (`GET /v1/relevance`) leaves cleared targets out: a synced choice it no longer lists is cleared here,
+    /// unless this device has a change for it waiting to be sent.
+    func testAFullReadClearsWhatTheServerNoLongerLists() {
+        var state = RelevancePersonState()
+        let other = RelevanceTarget.widget(app: "coffee", widget: "other").key
+        state.merge(wire: [key: .init(snoozedUntil: now + 3_600_000, t: now, device: "ipad"), other: .init(showLess: 2, t: now, device: "ipad")])
+        XCTAssertNotNil(state.snoozedUntil(key, now: now))
+        state.showLess(other, level: 3, now: now + 5, device: "phone") // waiting to be sent
+        state.merge(wire: [:], full: true)
+        XCTAssertNil(state.snoozedUntil(key, now: now), "the snooze another device ended is gone")
+        XCTAssertEqual(state.showLessLevel(other), 3, "a change waiting to be sent stays")
+        // A partial answer (a PUT's) never clears.
+        state.merge(wire: [key: .init(snoozedUntil: now + 3_600_000, t: now + 9, device: "ipad")])
+        state.merge(wire: [:])
+        XCTAssertNotNil(state.snoozedUntil(key, now: now))
+    }
+
+    /// Only keys the plugin accepts leave the device (one it refuses fails the whole request).
+    func testOnlySyncableTargetsAreSent() {
+        XCTAssertTrue(RelevanceTarget.isSyncable("widget:coffee/buy"))
+        XCTAssertTrue(RelevanceTarget.isSyncable("app:smoke-coffee"))
+        XCTAssertTrue(RelevanceTarget.isSyncable("hub:\(String(repeating: "a", count: 26)).weather"))
+        XCTAssertFalse(RelevanceTarget.isSyncable("hub:bot.weather"))
+        XCTAssertFalse(RelevanceTarget.isSyncable("widget:Coffee/buy"))
+        XCTAssertFalse(RelevanceTarget.isSyncable("browser"))
+        var state = RelevancePersonState()
+        state.snooze("hub:bot.weather", until: now + 1000, now: now, device: "phone")
+        state.snooze(key, until: now + 1000, now: now, device: "phone")
+        XCTAssertEqual(Array(state.wireTargets().keys), [key])
     }
 
     func testAcknowledgeKeepsAChoiceThatChangedSince() {
