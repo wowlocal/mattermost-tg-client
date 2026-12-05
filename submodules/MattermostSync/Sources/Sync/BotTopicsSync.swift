@@ -354,8 +354,7 @@ extension MattermostAccountSync {
             return
         }
         let peerId = channelState.peerId
-        let storedTitles = self.state.with { $0.topicTitles[channelId] }
-        let titles = storedTitles ?? [:]
+        let (titles, titlesLoaded) = self.state.with { ($0.topicTitles[channelId] ?? [:], $0.topicTitlesLoaded.contains(channelId)) }
         let rootEntries = self.store.entries(channelId: channelId, postIds: Array(rootPostIds))
         let repliesByRoot = self.store.threadReplies(rootPostIds: Array(rootPostIds), channelId: channelId)
         for rootPostId in rootPostIds {
@@ -364,6 +363,10 @@ extension MattermostAccountSync {
             }
             let threadId = Int64(rootEntry.localId)
             let rootMessageId = MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: rootEntry.localId)
+            // A reply is never a topic root (a renumber's scan may name one).
+            if let message = transaction.getMessage(rootMessageId), message.attributes.contains(where: { ($0 as? ReplyMessageAttribute)?.messageId.peerId == peerId }) {
+                continue
+            }
             guard !rootEntry.isDeleted, let rootMessage = transaction.getMessage(rootMessageId) else {
                 // The root was deleted (the topic was deleted): no record.
                 if rootEntry.isDeleted, mattermostForumTopic(transaction: transaction, peerId: peerId, threadId: threadId) != nil {
@@ -409,8 +412,9 @@ extension MattermostAccountSync {
                 }
             }
             var title = BotTopics.title(stored: titles[rootPostId], rootText: rootMessage.text, fileName: fileName)
-            // Until the channel's titles have loaded (start, plugin unreachable) a record keeps the title it has.
-            if storedTitles == nil, let existing, !existing.info.title.isEmpty {
+            // Until the channel's titles have loaded (start, plugin unreachable) a record keeps the title it has, unless
+            // a live event named this topic.
+            if !titlesLoaded, titles[rootPostId] == nil, let existing, !existing.info.title.isEmpty {
                 title = existing.info.title
             }
             let info = EngineMessageHistoryThread.Info(title: title, icon: existing?.info.icon, iconColor: existing?.info.iconColor ?? BotTopics.iconColor(rootPostId: rootPostId))
@@ -523,6 +527,7 @@ extension MattermostAccountSync {
         guard self.isForumChannel(channelId) else {
             return
         }
+        let started = CFAbsoluteTimeGetCurrent()
         guard let response = await MattermostSync.agentBrowserRequest(accountId: self.account.id, method: "GET", path: "v2/topics?channel_id=\(channelId)", body: nil), response.status == 200 else {
             MMLog.log("bot topics: titles of \(channelId) not loaded (plugin 0.10.0+ needed)")
             return
@@ -532,15 +537,24 @@ extension MattermostAccountSync {
         }
         let previous = self.state.with { state -> [String: String] in
             let previous = state.topicTitles[channelId] ?? [:]
-            state.topicTitles[channelId] = titles
+            // The loaded map, with the live events that arrived after the request went out on top.
+            var merged = titles
+            for (root, at) in state.topicTitleEventAt[channelId] ?? [:] where at >= started {
+                merged[root] = previous[root]
+            }
+            state.topicTitles[channelId] = merged
+            state.topicTitlesLoaded.insert(channelId)
             return previous
         }
-        let changed = Set(titles.keys).union(previous.keys).filter { titles[$0] != previous[$0] }
-        if changed.isEmpty {
+        let current = self.state.with { $0.topicTitles[channelId] ?? [:] }
+        let changed = Set(current.keys).union(previous.keys).filter { current[$0] != previous[$0] }
+        // The first load also settles records that kept their old title while the titles were unknown.
+        let roots = changed.isEmpty ? Set<String>() : changed
+        if roots.isEmpty {
             return
         }
         await self.postbox.mmTransaction { transaction in
-            self.writeTopicRecords(channelId: channelId, rootPostIds: changed, transaction: transaction)
+            self.writeTopicRecords(channelId: channelId, rootPostIds: roots, transaction: transaction)
         }
         MMLog.log("bot topics: \(titles.count) title(s) in \(channelId), \(changed.count) changed")
     }
@@ -560,6 +574,7 @@ extension MattermostAccountSync {
         let title = event.data["title"]?.stringValue ?? ""
         self.state.with { state in
             state.topicTitles[channelId, default: [:]][rootId] = title.isEmpty ? nil : title
+            state.topicTitleEventAt[channelId, default: [:]][rootId] = CFAbsoluteTimeGetCurrent()
         }
         guard self.isForumChannel(channelId) else {
             return
@@ -567,27 +582,33 @@ extension MattermostAccountSync {
         await self.postbox.mmTransaction { transaction in
             self.writeTopicRecords(channelId: channelId, rootPostIds: [rootId], transaction: transaction)
         }
-        MMLog.log("live: topic \(rootId) titled \"\(title)\"")
+        MMLog.log("live: topic \(rootId) titled (\(title.count) characters)")
     }
 
     /// Renames a topic (the topic menu's Edit): the plugin stores it and tells every device; the record follows here
     /// at once.
-    func renameForumTopic(peerId: PeerId, threadId: Int64, title: String) async -> Bool {
+    func renameForumTopic(peerId: PeerId, threadId: Int64, title: String, previousTitle: String?) async -> Bool {
         guard let reference = self.threadReference(peerId: peerId, threadId: threadId) else {
             return false
         }
         let body = try? JSONSerialization.data(withJSONObject: ["title": title])
         guard let response = await MattermostSync.agentBrowserRequest(accountId: self.account.id, method: "PUT", path: "v2/topics/\(reference.rootPostId)", body: body), response.status == 200 else {
             MMLog.log("bot topics: renaming \(reference.rootPostId) failed")
-            // The local title written by the menu goes back to the stored one.
+            // The local title written by the menu goes back to the one before the edit.
             await self.postbox.mmTransaction { transaction in
-                self.writeTopicRecords(channelId: reference.channelId, rootPostIds: [reference.rootPostId], transaction: transaction)
+                if let previousTitle, var data = mattermostForumTopic(transaction: transaction, peerId: peerId, threadId: threadId) {
+                    data.info = EngineMessageHistoryThread.Info(title: previousTitle, icon: data.info.icon, iconColor: data.info.iconColor)
+                    mattermostSetForumTopic(transaction: transaction, peerId: peerId, threadId: threadId, data: data)
+                } else {
+                    self.writeTopicRecords(channelId: reference.channelId, rootPostIds: [reference.rootPostId], transaction: transaction)
+                }
             }
             return false
         }
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         self.state.with { state in
             state.topicTitles[reference.channelId, default: [:]][reference.rootPostId] = trimmed.isEmpty ? nil : trimmed
+            state.topicTitleEventAt[reference.channelId, default: [:]][reference.rootPostId] = CFAbsoluteTimeGetCurrent()
         }
         await self.postbox.mmTransaction { transaction in
             self.writeTopicRecords(channelId: reference.channelId, rootPostIds: [reference.rootPostId], transaction: transaction)

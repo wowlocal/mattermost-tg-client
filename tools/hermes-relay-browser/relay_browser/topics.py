@@ -136,11 +136,11 @@ def _title_in_background(llm, base: str, token: str, root: str, text: str, reque
     def run():
         started = time.monotonic()
         try:
-            if _has_title(base, token, chat, root, request):
-                return
             title = make_title(llm, text)
-            if _has_title(base, token, chat, root, request):
-                return  # named meanwhile (the bot's tool during the completion)
+            # One check, after the completion: a title set meanwhile (the bot's tool, the person) or before (an
+            # earlier run) is kept.
+            if title and _has_title(base, token, chat, root, request):
+                return
             if not title:
                 logger.info("relay_browser: no automatic title for topic %s", root)
                 return

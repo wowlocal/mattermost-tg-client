@@ -47,12 +47,12 @@ final class ChatObserver: MattermostChatObserver {
         return self.sync?.threadReadState(peerId: peerId, threadId: threadId, transaction: transaction)
     }
 
-    func forumTopicRenamed(peerId: PeerId, threadId: Int64, title: String) {
+    func forumTopicRenamed(peerId: PeerId, threadId: Int64, title: String, previousTitle: String?) {
         guard let sync = self.sync else {
             return
         }
         sync.addTask(Task {
-            let _ = await sync.renameForumTopic(peerId: peerId, threadId: threadId, title: title)
+            let _ = await sync.renameForumTopic(peerId: peerId, threadId: threadId, title: title, previousTitle: previousTitle)
         })
     }
 

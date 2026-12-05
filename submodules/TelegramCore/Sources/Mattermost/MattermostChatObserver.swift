@@ -25,7 +25,7 @@ public protocol MattermostChatObserver: AnyObject {
     /// Mattermost thread is marked read on the server (Telegram would send `messages.readDiscussion`).
     func forumTopicMarkedRead(peerId: PeerId, threadId: Int64)
     /// Bot topics: the person renamed a topic (its menu's Edit).
-    func forumTopicRenamed(peerId: PeerId, threadId: Int64, title: String)
+    func forumTopicRenamed(peerId: PeerId, threadId: Int64, title: String, previousTitle: String?)
 }
 
 /// See `MattermostChatObserver.threadReadState`.
@@ -72,8 +72,8 @@ func mattermostChatHistoryOpened(accountPeerId: PeerId, peerId: PeerId) {
     mattermostChatObservers.with({ $0[accountPeerId]?.observer })?.chatHistoryOpened(peerId: peerId)
 }
 
-func mattermostForumTopicRenamed(accountPeerId: PeerId, peerId: PeerId, threadId: Int64, title: String) {
-    mattermostChatObservers.with({ $0[accountPeerId]?.observer })?.forumTopicRenamed(peerId: peerId, threadId: threadId, title: title)
+func mattermostForumTopicRenamed(accountPeerId: PeerId, peerId: PeerId, threadId: Int64, title: String, previousTitle: String?) {
+    mattermostChatObservers.with({ $0[accountPeerId]?.observer })?.forumTopicRenamed(peerId: peerId, threadId: threadId, title: title, previousTitle: previousTitle)
 }
 
 func mattermostForumTopicMarkedRead(accountPeerId: PeerId, peerId: PeerId, threadId: Int64) {

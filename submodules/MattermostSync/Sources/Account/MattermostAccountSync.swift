@@ -108,6 +108,10 @@ public final class MattermostAccountSync: @unchecked Sendable {
         /// root post id → title) from the org.relaychat.browser plugin.
         var forumChannels: Set<String> = []
         var topicTitles: [String: [String: String]] = [:]
+        /// Channels whose titles were loaded since the start (a live event alone doesn't make a channel's map whole),
+        /// and when each live title event arrived (a load that started earlier doesn't undo it).
+        var topicTitlesLoaded: Set<String> = []
+        var topicTitleEventAt: [String: [String: Double]] = [:]
     }
 
     let state = MMLocked(SyncState())

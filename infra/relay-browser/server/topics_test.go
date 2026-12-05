@@ -67,6 +67,7 @@ func TestTopicTitleRefusals(t *testing.T) {
 		err               string
 	}{
 		{otherID, "/v2/topics/" + root, `{"title":"x"}`, 403, "not_member"},
+		{otherID, "/v2/topics/" + reply, `{"title":"x"}`, 403, "not_member"}, // not told it is a reply
 		{botID, "/v2/topics/" + reply, `{"title":"x"}`, 400, "not_root"},
 		{botID, "/v2/topics/" + strings.Repeat("z", 26), `{"title":"x"}`, 404, "no_post"},
 		{botID, "/v2/topics/" + root, `{}`, 400, "bad_title"},
@@ -77,6 +78,9 @@ func TestTopicTitleRefusals(t *testing.T) {
 		w := do(p, c.actor, "PUT", c.path, c.body)
 		if w.Code != c.code || !strings.Contains(w.Body.String(), c.err) {
 			t.Errorf("%s %s: %d %s", c.path, c.body, w.Code, w.Body)
+		}
+		if strings.Contains(w.Body.String(), root) && c.code != 200 {
+			t.Errorf("an error names the root post id: %s", w.Body)
 		}
 	}
 	if w := do(p, otherID, "GET", "/v2/topics?channel_id="+channelID, ""); w.Code != 403 {

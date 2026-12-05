@@ -323,16 +323,19 @@ func _internal_editForumChannelTopic(account: Account, peerId: PeerId, threadId:
     // device; the icon stays on this device.
     if MattermostBackend.isEnabled {
         let accountPeerId = account.peerId
-        return account.postbox.transaction { transaction -> Void in
+        return account.postbox.transaction { transaction -> String? in
+            var previousTitle: String?
             if var data = transaction.getMessageHistoryThreadInfo(peerId: peerId, threadId: threadId)?.data.get(MessageHistoryThreadData.self) {
+                previousTitle = data.info.title
                 data.info = EngineMessageHistoryThread.Info(title: title, icon: iconFileId == 0 ? nil : iconFileId, iconColor: data.info.iconColor)
                 if let entry = StoredMessageHistoryThreadInfo(data) {
                     transaction.setMessageHistoryThreadInfo(peerId: peerId, threadId: threadId, info: entry)
                 }
             }
+            return previousTitle
         }
-        |> afterCompleted {
-            mattermostForumTopicRenamed(accountPeerId: accountPeerId, peerId: peerId, threadId: threadId, title: title)
+        |> map { previousTitle -> Void in
+            mattermostForumTopicRenamed(accountPeerId: accountPeerId, peerId: peerId, threadId: threadId, title: title, previousTitle: previousTitle)
         }
         |> ignoreValues
         |> castError(EditForumChannelTopicError.self)

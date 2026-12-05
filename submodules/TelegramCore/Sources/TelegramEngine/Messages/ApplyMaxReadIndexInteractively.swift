@@ -279,7 +279,7 @@ func _internal_togglePeerUnreadMarkInteractively(transaction: Transaction, netwo
     // replies): "Mark as Read" also marks its unread topics' Mattermost threads read.
     if MattermostBackend.isEnabled, peer.isForum, peer is TelegramUser {
         if setToValue == nil || setToValue == false, let accountPeerId = viewTracker.account?.peerId {
-            for item in transaction.getMessageHistoryThreadIndex(peerId: peerId, limit: 100) {
+            for item in transaction.getMessageHistoryThreadIndex(peerId: peerId, limit: 100_000) {
                 if let data = transaction.getMessageHistoryThreadInfo(peerId: peerId, threadId: item.threadId)?.data.get(MessageHistoryThreadData.self), data.incomingUnreadCount > 0 || data.isMarkedUnread {
                     mattermostForumTopicMarkedRead(accountPeerId: accountPeerId, peerId: peerId, threadId: item.threadId)
                 }

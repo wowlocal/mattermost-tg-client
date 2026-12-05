@@ -117,13 +117,14 @@ func (p *Plugin) handlePutTopic(w http.ResponseWriter, r *http.Request, actor, r
 		fail(w, http.StatusNotFound, "no_post", "no such post")
 		return
 	}
-	if post.RootId != "" {
-		fail(w, http.StatusBadRequest, "not_root", "the post is a reply; name its thread's root "+post.RootId)
-		return
-	}
+	// Membership first: nothing about a post (not even that it is a reply) is told to someone outside its channel.
 	channel := post.ChannelId
 	if !p.isChannelMember(channel, actor) {
 		fail(w, http.StatusForbidden, "not_member", "not a member of the post's channel")
+		return
+	}
+	if post.RootId != "" {
+		fail(w, http.StatusBadRequest, "not_root", "the post is a reply; name its thread's root post")
 		return
 	}
 	// Read, change, compare-and-set: two writers of the same channel never lose each other's titles.

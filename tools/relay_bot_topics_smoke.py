@@ -221,13 +221,14 @@ def ios(a):
 
     def send(text):
         since = int(time.time() * 1000) - 2000
+        # By accessibility label only (no screen coordinates: any device size).
         if axe("tap", "Message", "--exact").returncode != 0:
-            axe("tap-xy", 200, 826)
+            raise SystemExit("no composer (\"Message\") on screen")
         time.sleep(0.6)
         axe("type", text)
         time.sleep(0.4)
         if axe("tap", "Send", "--exact").returncode != 0:
-            axe("tap-xy", 353, 826)
+            raise SystemExit("no Send button on screen")
         tapped = time.time()
         squash = lambda t: "".join(t.lower().split())
         def found():
@@ -250,6 +251,29 @@ def ios(a):
     stamp = str(int(time.time()) % 100000)
     if a.force:
         remote("bot-topics", "mode=on", "bot=" + bot["username"])
+    try:
+        ios_cases(a, token, bot, person, channel, agent, remote, axe, shot, check, location, topic, wait, open_dm, send, background, stamp)
+    finally:
+        # The forced override never outlives the run (a failed check included).
+        if a.force:
+            remote("bot-topics", "mode=auto", "bot=" + bot["username"])
+    with open(os.path.join(a.out, "checks.json"), "w") as f:
+        json.dump(checks, f, indent=1)
+    with open(os.path.join(a.out, "index.json"), "w") as f:
+        json.dump(shots, f, indent=1)
+    failed = [c for c in checks if not c["ok"]]
+    print(f"\n{len(checks) - len(failed)}/{len(checks)} checks passed")
+    sys.exit(1 if failed else 0)
+
+
+def ios_cases(a, token, bot, person, channel, agent, remote, axe, shot, check, location, topic, wait, open_dm, send, background, stamp):
+    """The cases of `ios`, in order (they build on each other)."""
+    def forum_state():
+        state = remote("bot-topics-state")
+        for chat in state.get("forums", []):
+            if chat.get("channel") == channel:
+                return chat
+        return None
     open_dm(bot["username"])
     state = forum_state()
     check("the bot's DM is a forum", state is not None, json.dumps({"override": remote("bot-topics-state").get("override")}))
@@ -333,15 +357,6 @@ def ios(a):
         open_dm(a.human)
         time.sleep(1.0)
         shot("09-human-dm.png", f"{a.human}: a human DM, unchanged")
-    if a.force:
-        remote("bot-topics", "mode=auto", "bot=" + bot["username"])
-    with open(os.path.join(a.out, "checks.json"), "w") as f:
-        json.dump(checks, f, indent=1)
-    with open(os.path.join(a.out, "index.json"), "w") as f:
-        json.dump(shots, f, indent=1)
-    failed = [c for c in checks if not c["ok"]]
-    print(f"\n{len(checks) - len(failed)}/{len(checks)} checks passed")
-    sys.exit(1 if failed else 0)
 
 
 def main():

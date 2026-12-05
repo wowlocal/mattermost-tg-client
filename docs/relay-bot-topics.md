@@ -108,10 +108,10 @@ Hermes side (our plugin `tools/hermes-relay-browser/relay_browser`, never Hermes
   `PUT`s it. It runs beside the turn, so the title usually lands before the answer.
 - **Tool `relay_topic_title(title)`:** the bot renames the current topic (the current thread, else the turn's post)
   when the subject changes or the person asks. In toolset `relay_browser`.
-- **One topic, one session:** `pre_gateway_dispatch` sets `source.thread_id` = the post id on a person's top-level
-  DM post when the reply mode is `thread`, so the first turn already runs in `…:dm:<channel>:<root>` (today it runs in
-  the DM's shared session and the thread's later turns in a new one, with `thread_context.py` backfilling). Turned off
-  by `RELAY_BROWSER_TOPIC_SESSIONS=off`.
+- **Sessions (not changed):** a topic's first turn runs in the DM's shared session (the adapter makes a top-level DM
+  post no thread root), its later turns in the thread's session, told the earlier posts by `thread_context.py`. A plugin
+  can't change that: the adapter keys the session before any plugin hook runs (see the review below); the fix is the
+  adapter change proposed there.
 
 ## Android
 
@@ -166,9 +166,9 @@ Fable read the design against the code (no run). Adopted:
 - **Menu.** Rename → server plugin (a failed rename puts the stored title back); delete → the root post (the replies
   leave with the server's confirmation); pin, reorder, mute local. Close is answered locally (upstream asks the network
   first); the header's "New Topic" (no empty thread in Mattermost) is not offered.
-- **Hermes.** The adapter computes the session key before `pre_gateway_dispatch` runs (`gateway/platforms/base.py`),
-  so setting `thread_id` in the hook would register the turn's callbacks under one key and release them under
-  another. **Not done**: a topic's first turn stays in the DM's session, and `thread_context.py` keeps telling the
+- **Hermes.** The adapter computes the turn's session key when it hands the message to the gateway
+  (`gateway/platforms/base.py`), before the gateway runs `pre_gateway_dispatch`; setting `thread_id` in the hook would
+  register the turn's callbacks under one key and release them under another. **Not done**: a topic's first turn stays in the DM's session, and `thread_context.py` keeps telling the
   topic's later turns its earlier posts (today's behaviour). The real fix is one line in the adapter (make a top-level
   DM post its own thread root in thread mode, as it does for channels: `adapter.py` `_handle_ws_event`), proposed,
   not made. The automatic title runs in a thread that keeps the turn's context (profile scope).

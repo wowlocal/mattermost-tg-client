@@ -100,6 +100,7 @@ class TitleTests(unittest.TestCase):
 class ExistingTitleTests(unittest.TestCase):
     def test_a_titled_topic_is_left_alone(self):
         llm = mock.Mock()
+        llm.complete_structured.return_value = SimpleNamespace(parsed={"title": "Mine"}, text="")
         calls = []
 
         def request(method, url, token, body=None, timeout_s=0):
@@ -111,8 +112,8 @@ class ExistingTitleTests(unittest.TestCase):
                 break
             threading.Event().wait(0.02)
         threading.Event().wait(0.1)
+        # One GET (after the completion), no PUT over the existing title.
         self.assertEqual(calls, ["GET"])
-        llm.complete_structured.assert_not_called()
 
 
 class FlatBotTests(unittest.TestCase):
