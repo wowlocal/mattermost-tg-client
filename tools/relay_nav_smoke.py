@@ -140,8 +140,10 @@ class Smoke:
             frame = apps.get("frame") or [0, 0, 0, 0]
             others = [t for t in state.get("tabs", []) if t.get("name") != "apps" and t.get("frame")]
             right_of_row = all(frame[0] >= t["frame"][0] + t["frame"][2] for t in others)
-            self.check("tabs.apps-round-button", apps.get("roundButton") and abs(frame[2] - frame[3]) < 1.0 and frame[2] >= 60
-                       and right_of_row, "frame %s" % frame)
+            # As tall as the bar beside it: 64 pt next to a regular bar, 48 pt next to a compact one (iPad's split
+            # column, landscape phones).
+            self.check("tabs.apps-round-button", apps.get("roundButton") and abs(frame[2] - frame[3]) < 1.0
+                       and (abs(frame[2] - 64) < 1.0 or abs(frame[2] - 48) < 1.0) and right_of_row, "frame %s" % frame)
         self.shot("tabs", "the tab bar: Chats · Activity · Settings and the round Apps button")
 
     def seed(self):
