@@ -1191,7 +1191,12 @@ def layout_cases(a, base, token, step, log):
       9. the person's Move to Top after it stays (also through a pull); the bot sees changed_by_person
      10. the bot's next revision wins again
      11. open_mode on the record (PATCH): fullscreen turns the widget tap into a full-screen open; the person's Tap
-         Opens ▸ Card wins on the device; a changed record value drops it; delete both apps
+         Opens ▸ Card wins on the device; a changed record value drops it
+     12. the device reports form / size class / screen / model; a revision for the other form is not applied
+     13. a device:<own id> revision is applied
+     14. per-device open_modes without tiles: full screen here, the arrangement stays
+     15. widgets_first: widgets before icons
+     16. POST /v1/layout/generate for this device: applied; then one plain layout for all, delete both apps
     Screenshots and index.json go to --shots/layout (default --out)."""
     root = a.shots or a.out
     out = root if root.rstrip("/").endswith("layout") else os.path.join(root, "layout")
@@ -1301,7 +1306,10 @@ def layout_cases(a, base, token, step, log):
     time.sleep(2.0)
     t = tiles()
     fa = t.get(f"widget:{app_id}/a:s") or [0, 0, 0, 0]
-    check("1. a widget fills its slot: S is taller than wide (no name under it)", fa[3] > fa[2] > 0, str(fa))
+    wide = (apps_remote("do=state").get("device") or {}).get("sizeClass") == "regular"
+    # A phone's S is taller than wide; the iPad's dashboard grid widens it (blocks up to 600 pt), the height stays.
+    check("1. a widget fills its slot: S is taller than wide (no name under it)" if not wide else "1. a widget fills its slot: S is 210 tall, wider on the iPad's dashboard grid (no name under it)",
+          (fa[3] > fa[2] > 0) if not wide else (fa[3] == 210 and fa[2] >= 171), str(fa))
     ui = axe("describe-ui").stdout
     # No element saying "Smoke Cards" just below a widget's glass (the icon keeps its own name, elsewhere).
     def nodes(tree):
@@ -1465,6 +1473,53 @@ def layout_cases(a, base, token, step, log):
     status, res = api("PATCH", f"/v1/apps/{app_id}", {"open_mode": "expand"})
     ok = wait_for(lambda: (lambda m: m.get("botOpenMode") == "expand" and not m.get("openModeChoice") and m.get("openMode") == "expand")((apps_remote("do=state").get("manifests") or {}).get(app_id, {})), 10)
     check("11. a changed record value drops the person's choice", ok)
+    # 12-16: a screen per device (plugin 0.12.1, docs/relay-apps-layout.md "2b").
+    me = apps_remote("do=state").get("device") or {}
+    my_id, my_form = me.get("id", ""), me.get("form", "phone")
+    other_form = "phone" if my_form == "tablet" else "tablet"
+    time.sleep(3.0)
+    status, got = api("GET", f"/v1/layout?user_id={a.user}")
+    dev = next((d for d in got.get("devices") or [] if d.get("device") == my_id), {})
+    check("12. the device reports its form, size class, screen and model", dev.get("form") == my_form and dev.get("size_class") in ("compact", "regular") and (dev.get("screen") or {}).get("w", 0) > 0 and dev.get("model"), str(dev)[:300])
+    base_tiles = [{"tile": "widget", "app": app_id, "widget": "b"}, {"tile": "app", "app": app_id}, {"tile": "widget", "app": app_id, "widget": "a", "size": "s"}] + rest_tiles
+    before = layout()
+    other = dict(body, target=other_form, tiles=[{"tile": "widget", "app": app_id, "widget": "a", "size": "m"}] + [t for t in base_tiles if t.get("widget") != "a"])
+    status, res = api("PUT", "/v1/layout", other)
+    other_rev = (res.get("layout") or {}).get("rev")
+    time.sleep(4.0)
+    st = apps_remote("do=state")
+    check(f"12. a revision for the other form ({other_form}) is not applied here", status == 200 and layout()[:4] == before[:4] and all(x.get("applied") != other_rev for x in st.get("botLayouts", [])), f"{status} {layout()[:4]}")
+    mine = dict(body, target="device:" + my_id, tiles=[{"tile": "app", "app": app_id}, {"tile": "widget", "app": app_id, "widget": "a", "size": "m"}, {"tile": "widget", "app": app_id, "widget": "b"}, {"tile": "browser"}] + rest_tiles)
+    status, res = api("PUT", "/v1/layout", mine)
+    want = [f"app:{app_id}", f"widget:{app_id}/a:m", f"widget:{app_id}/b:s", "browser"]
+    lay = wait_for(lambda: (lambda l: l if l[:4] == want else None)(layout()), 12) or layout()
+    check("13. a revision for this device (device:<id>) is applied", status == 200 and (res.get("layout") or {}).get("target") == "device:" + my_id and lay[:4] == want, f"{status} {lay[:4]}")
+    status, res = api("PUT", "/v1/layout", {"user_id": a.user, "channel_id": a.channel, "target": "device:" + my_id, "open_modes": {app_id: "fullscreen"}})
+    ok = wait_for(lambda: (lambda m: m.get("openMode") == "fullscreen")((apps_remote("do=state").get("manifests") or {}).get(app_id, {})), 12)
+    check("14. per-device open_modes without tiles: the widget opens full screen here, the arrangement stays", status == 200 and (res.get("layout") or {}).get("tiles_kept") is True and ok and layout()[:4] == want, f"{status} {layout()[:4]}")
+    apps_remote("do=tab-scroll", "y=-1000")
+    time.sleep(1.0)
+    tap_tile(f"widget:{app_id}/a:m")
+    st = wait_for(lambda: (lambda s: s if s.get("top") == "RelayAppScreen" else None)(apps_remote("do=state")), 8)
+    check("14. AXe: the widget tap opens full screen", bool(st) and not apps_remote("do=card-state").get("card", {}).get("up"))
+    close_app()
+    status, res = api("PUT", "/v1/layout", {"user_id": a.user, "channel_id": a.channel, "target": "device:" + my_id, "widgets_first": True, "open_modes": {app_id: "expand"}})
+    def widgets_first_now():
+        order = [t["item"] for t in apps_remote("do=widgets").get("tiles", [])]
+        kinds = ["w" if i.startswith("widget:") else "i" for i in order]
+        if not kinds or "i" not in kinds:
+            return None
+        return order if "w" not in kinds[kinds.index("i"):] else None
+    order = wait_for(widgets_first_now, 12)
+    check("15. widgets_first: every widget before any icon", status == 200 and bool(order), str([t["item"] for t in apps_remote("do=widgets").get("tiles", [])][:8]))
+    shot("15-widgets-first.png", "widgets_first on this device: widgets, then the icons")
+    status, res = api("POST", "/v1/layout/generate", {"user_id": a.user, "channel_id": a.channel, "target": "device:" + my_id})
+    rev = (res.get("layout") or {}).get("rev")
+    ok = wait_for(lambda: any(x.get("applied") == rev and x.get("generated") for x in apps_remote("do=state").get("botLayouts", [])), 12)
+    check("16. generate for this device: a generated revision, applied", status == 200 and (res.get("layout") or {}).get("generated") is True and ok, f"{status} {res.get('error')} {res.get('detail')}")
+    shot("16-generated.png", "a generated screen for this device")
+    # Back to one layout for every device, plain order.
+    api("PUT", "/v1/layout", dict(body, tiles=base_tiles, widgets_first=False))
     for victim in (app_id, pulse_id):
         api("DELETE", f"/v1/apps/{victim}")
     gone = wait_for(lambda: not any(app_id in i or pulse_id in i for i in layout()), 10)

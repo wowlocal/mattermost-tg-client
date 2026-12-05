@@ -859,14 +859,7 @@ func (p *Plugin) hubMetaChange(in *hubInput, m *hubMeta) string {
 	return ""
 }
 
-func containsString(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
-}
+// containsString is layout.go's.
 
 // hubDataChange: the new data and fields the input asks for (nil: unchanged; "null" clears data), or the problem.
 // A template widget's data mirrors its fields when only fields come.

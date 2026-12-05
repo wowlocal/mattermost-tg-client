@@ -425,8 +425,10 @@ func (p *Plugin) handleListApps(w http.ResponseWriter, r *http.Request, actor st
 	out := map[string]any{"apps": apps, "server_time": p.clock().UnixMilli()}
 	if !asBot {
 		// The bot's layout of the person's tab (layout.go): a pull sees a new revision without a request of its own.
+		// Per-device revisions (0.12.1) only to a build that applies the most specific one (layout_targets=1):
+		// an older one applies every newer revision, so it gets everyone's only.
 		if rec, _, err := p.readLayout(user); err == nil && len(rec.Layouts) > 0 {
-			out["layouts"] = rec.sortedLayouts()
+			out["layouts"] = rec.layoutsFor(r.URL.Query().Get("layout_targets") == "1")
 		}
 	}
 	writeJSON(w, http.StatusOK, out)

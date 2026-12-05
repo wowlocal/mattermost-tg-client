@@ -610,6 +610,7 @@ open class NavigationController: UINavigationController, ContainableController, 
         }
         
         let navigationLayout = makeNavigationLayout(mode: self.mode, layout: layout, controllers: self._viewControllers)
+        self.checkFullWidthMasterInterruption(navigationLayout)
         
         var transition = transition
         var statusBarStyle: StatusBarStyle = .Ignore
@@ -1072,7 +1073,7 @@ open class NavigationController: UINavigationController, ContainableController, 
                 flatContainer.frame = CGRect(origin: CGPoint(), size: updatedSize)
                 flatContainer.update(layout: updatedLayout, canBeClosed: false, controllers: controllers, transition: .immediate)
             }
-        case let .split(masterControllers, detailControllers):
+        case let .split(masterControllers, detailControllers, fillMaster):
             if let rootContainer = self.rootContainer {
                 switch rootContainer {
                 case let .flat(flatContainer):
@@ -1091,7 +1092,7 @@ open class NavigationController: UINavigationController, ContainableController, 
                         splitContainer.canHaveKeyboardFocus = false
                     }
                     splitContainer.frame = CGRect(origin: CGPoint(), size: layout.size)
-                    splitContainer.update(layout: layout, masterControllers: masterControllers, detailControllers: detailControllers, detailsPlaceholderNode: self.detailsPlaceholderNode, transition: .immediate)
+                    splitContainer.update(layout: layout, masterControllers: masterControllers, detailControllers: detailControllers, fillMaster: fillMaster, detailsPlaceholderNode: self.detailsPlaceholderNode, transition: .immediate)
                     flatContainer.statusBarStyleUpdated = nil
                     flatContainer.removeFromSupernode()
                     
@@ -1106,7 +1107,7 @@ open class NavigationController: UINavigationController, ContainableController, 
                         splitContainer.canHaveKeyboardFocus = false
                     }
                     transition.updateFrame(node: splitContainer, frame: CGRect(origin: CGPoint(), size: layout.size))
-                    splitContainer.update(layout: layout, masterControllers: masterControllers, detailControllers: detailControllers, detailsPlaceholderNode: self.detailsPlaceholderNode, transition: transition)
+                    splitContainer.update(layout: layout, masterControllers: masterControllers, detailControllers: detailControllers, fillMaster: fillMaster, detailsPlaceholderNode: self.detailsPlaceholderNode, transition: transition)
                 }
             } else {
                 let splitContainer = NavigationSplitContainer(theme: self.theme, controllerRemoved: { [weak self] controller in
@@ -1124,7 +1125,7 @@ open class NavigationController: UINavigationController, ContainableController, 
                     splitContainer.canHaveKeyboardFocus = false
                 }
                 splitContainer.frame = CGRect(origin: CGPoint(), size: layout.size)
-                splitContainer.update(layout: layout, masterControllers: masterControllers, detailControllers: detailControllers, detailsPlaceholderNode: self.detailsPlaceholderNode, transition: .immediate)
+                splitContainer.update(layout: layout, masterControllers: masterControllers, detailControllers: detailControllers, fillMaster: fillMaster, detailsPlaceholderNode: self.detailsPlaceholderNode, transition: .immediate)
             }
         }
         
@@ -1599,7 +1600,7 @@ open class NavigationController: UINavigationController, ContainableController, 
             self.setViewControllers(controllers, animated: animated)
             completion()
         }
-        if let rootContainer = self.rootContainer, case let .split(container) = rootContainer, let topController = container.detailControllers.last {
+        if !self.fillingMaster, let rootContainer = self.rootContainer, case let .split(container) = rootContainer, let topController = container.detailControllers.last {
             if topController.attemptNavigation({
                 action()
             }) {
@@ -1932,6 +1933,45 @@ open class NavigationController: UINavigationController, ContainableController, 
         self.view.setNeedsLayout()
     }
     
+    /// While the master fills the width, the detail controller that was on top when it started (an open chat) stays
+    /// hidden; another non-cover controller pushed to the detail meanwhile (a chat from "Ask <bot>", a notification)
+    /// ends the full width, so it shows (`ViewController.fullWidthMasterInterrupted`).
+    public private(set) var fillingMaster = false
+    private weak var fillingMasterDetailTop: ViewController?
+
+    private func checkFullWidthMasterInterruption(_ navigationLayout: NavigationLayout) {
+        guard case let .split(masterControllers, detailControllers, fillMaster) = navigationLayout.root, fillMaster else {
+            self.fillingMaster = false
+            self.fillingMasterDetailTop = nil
+            return
+        }
+        let top = detailControllers.last(where: { !$0.coversFullWidthMaster })
+        if !self.fillingMaster {
+            self.fillingMaster = true
+            self.fillingMasterDetailTop = top
+            return
+        }
+        if let top, top !== self.fillingMasterDetailTop, detailControllers.last === top, let master = masterControllers.last {
+            self.fillingMasterDetailTop = top
+            // After this pass: the master's change of mind lays the navigation out again.
+            DispatchQueue.main.async {
+                master.fullWidthMasterInterrupted()
+            }
+        }
+    }
+
+    /// `requestLayout`, or on the next turn of the run loop when asked during a layout pass (a tab switch made while
+    /// the navigation lays out its controllers).
+    public func requestLayoutNonReentrant(transition: ContainedViewLayoutTransition) {
+        if self.isUpdatingContainers {
+            DispatchQueue.main.async { [weak self] in
+                self?.requestLayout(transition: transition)
+            }
+        } else {
+            self.requestLayout(transition: transition)
+        }
+    }
+
     public func requestLayout(transition: ContainedViewLayoutTransition) {
         if self.isViewLoaded, let validLayout = self.validLayout {
             self.containerLayoutUpdated(validLayout, transition: transition)

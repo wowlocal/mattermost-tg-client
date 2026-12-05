@@ -253,5 +253,92 @@ final class AppsLayoutStateTests: XCTestCase {
         let wide = RelayAppCardGeometry.restRect(bounds: CGRect(x: 0, y: 0, width: 1024, height: 768), top: 70, bottom: 60, sideInset: 20, cardHeight: nil)
         XCTAssertEqual(wide.width, 560)
         XCTAssertEqual(wide.midX, 512)
+        // iPad landscape (13"): 640 wide, centred both ways when the space is tall enough, capped at 800.
+        let pad = RelayAppCardGeometry.restRect(bounds: CGRect(x: 0, y: 0, width: 1376, height: 1032), top: 74, bottom: 80, sideInset: 20, cardHeight: nil)
+        XCTAssertEqual(pad.width, 640)
+        XCTAssertEqual(pad.midX, 688)
+        let space: CGFloat = 1032 - 80 - 12 - 74 - 12
+        XCTAssertEqual(pad.height, (space * 0.72).rounded())
+        XCTAssertEqual(pad.minY, 74 + 12 + floor((space - pad.height) / 2))
+        XCTAssertEqual(RelayAppCardGeometry.restRect(bounds: CGRect(x: 0, y: 0, width: 1376, height: 1600), top: 74, bottom: 80, sideInset: 20, cardHeight: 900).height, 800)
+    }
+
+    func testWideGridsAreBlocksOfFourColumnsCappedAndCentred() {
+        XCTAssertEqual(RelayAppsGridMetrics(width: 362).columns, 4)
+        XCTAssertEqual(RelayAppsGridMetrics(width: 362).columnWidth, 75.5)
+        XCTAssertEqual(RelayAppsGridMetrics(width: 699).columns, 4)
+        XCTAssertEqual(RelayAppsGridMetrics(width: 700).columns, 8)
+        XCTAssertEqual(RelayAppsGridMetrics(width: 1059).columns, 8)
+        XCTAssertEqual(RelayAppsGridMetrics(width: 1060).columns, 12)
+        XCTAssertEqual(RelayAppsGridMetrics(width: 1420).columns, 16)
+        XCTAssertEqual(RelayAppsGridMetrics(width: 3000).columns, 16)
+        // The dashboard grid: a 4-column block grows to 600 wide, then the grid is capped and centred.
+        let wide = RelayAppsGridMetrics(width: 3000)
+        XCTAssertEqual(wide.width, 4 * 600 + 3 * 20)
+        XCTAssertLessThanOrEqual(wide.spanWidth(2), 290)
+        // iPad 13" portrait (992 of content) and landscape (1336) fill the width.
+        XCTAssertEqual(RelayAppsGridMetrics(width: 992).width, 992)
+        XCTAssertEqual(RelayAppsGridMetrics(width: 1336).width, 1336)
+        XCTAssertGreaterThanOrEqual(RelayAppsGridMetrics(width: 1060).spanWidth(2), 160)
+    }
+
+    // MARK: A screen per device (docs/relay-apps-layout.md "2b")
+
+    func testTheMostSpecificRevisionForThisDevice() {
+        let all = RelayAppsBotLayout(rev: 1, bot: "b1", target: "all", tiles: [], apps: [])
+        let tablet = RelayAppsBotLayout(rev: 2, bot: "b1", target: "tablet", tiles: [], apps: [])
+        let mine = RelayAppsBotLayout(rev: 3, bot: "b1", target: "device:ipad", tiles: [], apps: [])
+        let theirs = RelayAppsBotLayout(rev: 4, bot: "b1", target: "device:other", tiles: [], apps: [])
+        let legacy = RelayAppsBotLayout(rev: 5, bot: "b2", tiles: [], apps: [])
+        func pick(_ layouts: [RelayAppsBotLayout], _ device: String, _ form: String) -> [String] {
+            return RelayAppsLayoutState.effective(layouts, device: device, form: form).map { "\($0.bot)@\($0.rev)" }.sorted()
+        }
+        XCTAssertEqual(pick([all, tablet, mine, theirs, legacy], "ipad", "tablet"), ["b1@3", "b2@5"])
+        XCTAssertEqual(pick([all, tablet, theirs], "ipad", "tablet"), ["b1@2"])
+        XCTAssertEqual(pick([all, tablet, mine, theirs], "phone-1", "phone"), ["b1@1"])
+        XCTAssertEqual(pick([tablet, theirs], "phone-1", "phone"), [])
+        // applicable: the effective one, once.
+        var state = self.state()
+        XCTAssertEqual(state.applicable([all, tablet], heads: [:], device: "ipad", form: "tablet").map(\.rev), [2])
+        state.appliedLayoutRevs = ["b1": 2]
+        XCTAssertTrue(state.applicable([all, tablet], heads: [:], device: "ipad", form: "tablet").isEmpty)
+    }
+
+    func testARevisionsOpenModesAndWidgetsFirst() {
+        var state = self.state()
+        // The record says full screen; the revision for this device says expand; the person's choice over both.
+        state.setBotOpenMode(["notes": "fullscreen"])
+        state.apply(RelayAppsBotLayout(rev: 1, bot: "b1", target: "tablet", tiles: [Tile(tile: "widget", app: "notes", widget: "today", size: "m")], apps: ["notes", "water"], openModes: ["notes": "expand", "water": "fullscreen"], widgetsFirst: true), apps: self.apps)
+        XCTAssertEqual(state.openMode("notes", icon: false), .expand)
+        XCTAssertEqual(state.openMode("water", icon: false), .fullscreen)
+        XCTAssertEqual(state.widgetsFirst, true)
+        state.setOpenModeChoice(app: "water", mode: .expand)
+        XCTAssertEqual(state.openMode("water", icon: false), .expand)
+        // An open-modes-only revision keeps the arrangement; a changed mode drops the person's choice.
+        let before = self.names(state)
+        state.apply(RelayAppsBotLayout(rev: 2, bot: "b1", target: "tablet", tiles: [], apps: ["notes", "water"], openModes: ["water": "expand", "notes": "expand"], tilesKept: true), apps: self.apps)
+        XCTAssertEqual(self.names(state), before)
+        XCTAssertNil(state.openModeChoice?["water"])
+        XCTAssertEqual(state.appliedLayoutRevs?["b1"], 2)
+        XCTAssertEqual(state.widgetsFirst, true)
+        // A modes-only revision that carries tiles this device has not applied (base_rev above its rev) applies them.
+        var fresh = self.state()
+        fresh.apply(RelayAppsBotLayout(rev: 9, bot: "b1", target: "tablet", tiles: [Tile(tile: "widget", app: "water", widget: "glass", size: "m")], apps: ["notes", "water"], openModes: ["water": "expand"], tilesKept: true, baseRev: 8), apps: self.apps)
+        XCTAssertEqual(self.names(fresh).prefix(2), ["browser", "widget:water/glass:m"])
+        XCTAssertEqual(fresh.appliedLayoutRevs?["b1"], 9)
+        // A revision without open modes for the bot's apps: the record's again.
+        state.apply(RelayAppsBotLayout(rev: 3, bot: "b1", tiles: [], apps: ["notes", "water"], widgetsFirst: false), apps: self.apps)
+        XCTAssertNil(state.layoutOpenMode)
+        XCTAssertEqual(state.openMode("notes", icon: false), .fullscreen)
+        XCTAssertEqual(state.widgetsFirst, false)
+        // A revision decodes from the plugin's JSON (snake case).
+        let json = #"{"rev":4,"bot":"b1","set_at":1,"target":"device:x","tiles":[],"hidden":[],"apps":["notes"],"open_modes":{"notes":"fullscreen"},"widgets_first":true,"generated":true,"tiles_kept":false}"#
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let decoded = try? decoder.decode(RelayAppsBotLayout.self, from: Data(json.utf8))
+        XCTAssertEqual(decoded?.target, "device:x")
+        XCTAssertEqual(decoded?.openModes?["notes"], "fullscreen")
+        XCTAssertEqual(decoded?.widgetsFirst, true)
+        XCTAssertEqual(decoded?.generated, true)
     }
 }

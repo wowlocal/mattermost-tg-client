@@ -261,6 +261,11 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         return self.page.lastLoad != nil
     }
 
+    /// Something in the page has the keyboard focus (a field).
+    var isFirstResponderInside: Bool {
+        return self.page.webView.findFirstResponderView() != nil
+    }
+
     /// The page's scroll view (the card's swipe down starts only when it rests at the top).
     var cardScrollView: UIScrollView {
         return self.page.webView.scrollView
@@ -1154,5 +1159,19 @@ final class RelayAppCapsule: UIView {
         self.moreButton.frame = CGRect(x: 0.0, y: 0.0, width: half, height: self.bounds.height)
         self.closeButton.frame = CGRect(x: half, y: 0.0, width: self.bounds.width - half, height: self.bounds.height)
         self.divider.frame = CGRect(x: half - 0.25, y: 8.0, width: 0.5, height: self.bounds.height - 16.0)
+    }
+}
+
+private extension UIView {
+    func findFirstResponderView() -> UIView? {
+        if self.isFirstResponder {
+            return self
+        }
+        for subview in self.subviews {
+            if let found = subview.findFirstResponderView() {
+                return found
+            }
+        }
+        return nil
     }
 }

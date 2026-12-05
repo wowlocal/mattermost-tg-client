@@ -229,3 +229,216 @@ func TestOpenModeAndCardHeightInTheManifest(t *testing.T) {
 		t.Fatalf("version info: %s", w.Body.String())
 	}
 }
+
+// docs/relay-apps-layout.md "2b. A screen per device": targets, the most specific revision, generated tablet screens.
+
+func deviceReport(p *Plugin, body string) map[string]any {
+	w := do(p, personID, http.MethodPut, "/v1/layout/device", body)
+	var out map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &out)
+	return out
+}
+
+func TestTargetsAndTheMostSpecificRevision(t *testing.T) {
+	p, api := layoutApps(t)
+	hidden := `"hidden": [{"tile": "widget", "app": "notes", "widget": "count"}]`
+	deviceReport(p, `{"device": "phone-1", "platform": "ios", "form": "phone", "size_class": "compact", "screen": {"w": 402, "h": 874}, "model": "iPhone", "tiles": []}`)
+	if code, out := putLayout(p, layoutBody(`, "tiles": [{"tile": "app", "app": "notes"}, {"tile": "widget", "app": "notes", "widget": "today", "size": "s"}, {"tile": "widget", "app": "board", "widget": "x"}], `+hidden)); code != http.StatusOK || out["layout"].(map[string]any)["target"] != "all" {
+		t.Fatalf("all: %d %v", code, out)
+	}
+	// A tablet reporting for the first time gets a generated screen (this bot has no tablet revision).
+	sent := len(api.payloads)
+	if out := deviceReport(p, `{"device": "ipad-1", "platform": "ios", "form": "tablet", "size_class": "regular", "screen": {"w": 1032, "h": 1376}, "model": "iPad Pro", "tiles": []}`); out["generated"] != 1.0 {
+		t.Fatalf("generated: %v", out)
+	}
+	if len(api.payloads) != sent+1 || api.payloads[sent]["kind"] != "layout" {
+		t.Fatalf("event %v", api.payloads[sent:])
+	}
+	rec, _, _ := p.readLayout(personID)
+	gen := rec.Layouts[revisionKey(botID, "device:ipad-1")]
+	if gen == nil || !gen.Generated || gen.WidgetsFirst == nil || !*gen.WidgetsFirst || gen.Rev != 2 {
+		t.Fatalf("generated %+v", gen)
+	}
+	// The phone's revision's order (no phone report tiles), its hidden tile stays hidden, bigger widgets.
+	var got []string
+	for _, tile := range gen.Tiles {
+		got = append(got, tile.key()+":"+tile.Size)
+	}
+	if strings.Join(got, " ") != "app:notes: widget:notes/today:m widget:board/x:m" || len(gen.Hidden) != 1 {
+		t.Fatalf("generated tiles %v hidden %v", got, gen.Hidden)
+	}
+	// A second report from the same tablet generates nothing.
+	if out := deviceReport(p, `{"device": "ipad-1", "form": "tablet", "tiles": []}`); out["generated"] != 0.0 {
+		t.Fatalf("again: %v", out)
+	}
+	// The bot's view: devices with their form, screen and effective revision.
+	w := do(p, botID, http.MethodGet, "/v1/layout?user_id="+personID, "")
+	var view struct {
+		Layouts []map[string]any `json:"layouts"`
+		Devices []map[string]any `json:"devices"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &view)
+	if len(view.Layouts) != 2 || len(view.Devices) != 2 {
+		t.Fatalf("view %s", w.Body.String())
+	}
+	for _, d := range view.Devices {
+		want := map[string]float64{"ipad-1": 2, "phone-1": 1}[d["device"].(string)]
+		if d["effective_rev"] != want || d["form"] == "unknown" || d["screen"] == nil {
+			t.Fatalf("device %v", d)
+		}
+	}
+	// A phone revision with per-device open modes; open-modes-only for the tablet keeps its arrangement.
+	if code, out := putLayout(p, layoutBody(`, "target": "phone", "tiles": [{"tile": "widget", "app": "board", "widget": "x"}, {"tile": "app", "app": "notes"}, {"tile": "widget", "app": "notes", "widget": "today"}], `+hidden+`, "open_modes": {"notes": "expand"}`)); code != http.StatusOK || out["layout"].(map[string]any)["rev"] != 3.0 {
+		t.Fatalf("phone: %d %v", code, out)
+	}
+	if code, out := putLayout(p, layoutBody(`, "target": "tablet", "open_modes": {"notes": "fullscreen"}, "widgets_first": false`)); code != http.StatusOK {
+		t.Fatalf("tablet modes: %d %v", code, out)
+	} else if l := out["layout"].(map[string]any); l["tiles_kept"] != true || l["rev"] != 4.0 || len(l["tiles"].([]any)) != 0 {
+		t.Fatalf("kept %v", l)
+	}
+	rec, _, _ = p.readLayout(personID)
+	// Open modes only for tablets: the tablet's own (generated) revision keeps its tiles and takes the modes, as a
+	// new revision (rev 5) with base_rev 2; the phone's and everyone's stay.
+	own := rec.Layouts[revisionKey(botID, "device:ipad-1")]
+	if own == nil || own.Rev != 5 || own.BaseRev != 2 || !own.TilesKept || len(own.Tiles) != 3 || own.OpenModes["notes"] != "fullscreen" || own.WidgetsFirst == nil || *own.WidgetsFirst {
+		t.Fatalf("own after tablet modes: %+v", own)
+	}
+	if rec.Layouts[revisionKey(botID, "phone")] == nil || rec.Layouts[botID] == nil {
+		t.Fatalf("after tablet: %v", rec.Layouts)
+	}
+	if l := rec.effective(botID, rec.device("ipad-1")); l == nil || l.Rev != 5 {
+		t.Fatalf("ipad effective %v", l)
+	}
+	if l := rec.effective(botID, rec.device("phone-1")); l == nil || l.Rev != 3 {
+		t.Fatalf("phone effective %v", l)
+	}
+	// Bad targets and modes.
+	if code, _ := putLayout(p, layoutBody(`, "target": "watch", "open_modes": {"notes": "expand"}`)); code != http.StatusBadRequest {
+		t.Fatalf("bad target: %d", code)
+	}
+	if code, _ := putLayout(p, layoutBody(`, "target": "tablet", "open_modes": {"notes": "sideways"}`)); code != http.StatusBadRequest {
+		t.Fatalf("bad mode: %d", code)
+	}
+	if code, _ := putLayout(p, layoutBody(`, "target": "tablet"`)); code != http.StatusBadRequest {
+		t.Fatalf("nothing: %d", code)
+	}
+	// A bare device id is a device target.
+	if code, out := putLayout(p, layoutBody(`, "target": "ipad-1", "open_modes": {"notes": "expand"}`)); code != http.StatusOK || out["layout"].(map[string]any)["target"] != "device:ipad-1" {
+		t.Fatalf("bare id: %d %v", code, out)
+	}
+	// Everyone's covers every narrower one.
+	putLayout(p, layoutBody(`, "tiles": [{"tile": "app", "app": "notes"}, {"tile": "widget", "app": "notes", "widget": "today"}, {"tile": "widget", "app": "board", "widget": "x"}], `+hidden))
+	rec, _, _ = p.readLayout(personID)
+	if len(rec.Layouts) != 1 || rec.Layouts[botID].Rev != 7 {
+		t.Fatalf("after all: %v", rec.Layouts)
+	}
+}
+
+func TestGenerateOnRequest(t *testing.T) {
+	p, _ := layoutApps(t)
+	gen := func(body string) (int, map[string]any) {
+		w := do(p, botID, http.MethodPost, "/v1/layout/generate", body)
+		var out map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		return w.Code, out
+	}
+	// The phone's report gives the order (its sizes, then bigger); a small tablet only bumps the first widget.
+	deviceReport(p, `{"device": "phone-1", "form": "phone", "tiles": [{"tile": "widget", "app": "board", "widget": "x", "size": "m"}, {"tile": "widget", "app": "notes", "widget": "count", "size": "s"}, {"tile": "browser"}, {"tile": "app", "app": "notes"}]}`)
+	deviceReport(p, `{"device": "mini", "form": "tablet", "screen": {"w": 744, "h": 1133}, "tiles": []}`)
+	rec, _, _ := p.readLayout(personID)
+	l := rec.Layouts[revisionKey(botID, "device:mini")]
+	var got []string
+	for _, tile := range l.Tiles {
+		got = append(got, tile.key()+":"+tile.Size)
+	}
+	// board/x has only m; count only s; today (never on the phone) goes last at its default.
+	if strings.Join(got, " ") != "widget:board/x:m widget:notes/count:s browser: app:notes: widget:notes/today:s" {
+		t.Fatalf("mini %v", got)
+	}
+	if code, out := gen(layoutBody(`, "target": "tablet"`)); code != http.StatusOK || out["layout"].(map[string]any)["generated"] != true || out["layout"].(map[string]any)["target"] != "tablet" {
+		t.Fatalf("generate: %d %v", code, out)
+	}
+	rec, _, _ = p.readLayout(personID)
+	if rec.Layouts[revisionKey(botID, "device:mini")] != nil {
+		t.Fatalf("the tablet target covers the device's: %v", rec.Layouts)
+	}
+	if code, _ := gen(layoutBody(`, "target": "phone"`)); code != http.StatusBadRequest {
+		t.Fatalf("phone: %d", code)
+	}
+	if code, _ := gen(layoutBody(`, "target": "nope"`)); code != http.StatusBadRequest {
+		t.Fatalf("unknown device: %d", code)
+	}
+	if code, out := gen(layoutBody(`, "target": "mini"`)); code != http.StatusOK || out["layout"].(map[string]any)["target"] != "device:mini" {
+		t.Fatalf("device: %d %v", code, out)
+	}
+}
+
+func TestKeptRevisionsCleanupAndOldBuilds(t *testing.T) {
+	p, _ := layoutApps(t)
+	hidden := `"hidden": [{"tile": "widget", "app": "notes", "widget": "count"}]`
+	deviceReport(p, `{"device": "ipad-1", "form": "tablet", "screen": {"w": 1032, "h": 1376}, "tiles": []}`)
+	putLayout(p, layoutBody(`, "target": "tablet", "tiles": [{"tile": "widget", "app": "board", "widget": "x"}, {"tile": "app", "app": "notes"}, {"tile": "widget", "app": "notes", "widget": "today"}], `+hidden))
+	rec, _, _ := p.readLayout(personID)
+	tabletRev := rec.Layouts[revisionKey(botID, "tablet")].Rev
+	// Open modes only for the tablet: its tiles come along (base_rev), nothing narrower is dropped.
+	putLayout(p, layoutBody(`, "target": "ipad-1", "open_modes": {"notes": "expand"}`))
+	if code, _ := putLayout(p, layoutBody(`, "target": "tablet", "open_modes": {"notes": "fullscreen"}`)); code != http.StatusOK {
+		t.Fatal(code)
+	}
+	rec, _, _ = p.readLayout(personID)
+	kept := rec.Layouts[revisionKey(botID, "tablet")]
+	if !kept.TilesKept || kept.BaseRev != tabletRev || len(kept.Tiles) != 3 || rec.Layouts[revisionKey(botID, "device:ipad-1")] == nil {
+		t.Fatalf("kept %+v / %v", kept, rec.Layouts)
+	}
+	// widgets_first alone for everyone does not wipe the tablet's.
+	putLayout(p, layoutBody(`, "widgets_first": true`))
+	rec, _, _ = p.readLayout(personID)
+	if rec.Layouts[revisionKey(botID, "tablet")] == nil {
+		t.Fatalf("all-kept dropped the tablet's: %v", rec.Layouts)
+	}
+	// An older build (no layout_targets) gets everyone's full revisions only.
+	w := do(p, personID, http.MethodGet, "/v1/apps", "")
+	if strings.Contains(w.Body.String(), `"target":"tablet"`) || strings.Contains(w.Body.String(), `"tiles_kept":true`) {
+		t.Fatalf("old build: %s", w.Body.String())
+	}
+	if w := do(p, personID, http.MethodGet, "/v1/apps?layout_targets=1", ""); !strings.Contains(w.Body.String(), `"target":"tablet"`) {
+		t.Fatalf("new build: %s", w.Body.String())
+	}
+	// A device that drops out of the newest 8 takes its revisions with it.
+	for i := range 9 {
+		deviceReport(p, fmt.Sprintf(`{"device": "d%d", "form": "phone", "tiles": []}`, i))
+	}
+	rec, _, _ = p.readLayout(personID)
+	if rec.Layouts[revisionKey(botID, "device:ipad-1")] != nil {
+		t.Fatalf("evicted device's revision kept: %v", rec.Layouts)
+	}
+}
+
+func TestNullClearsAPerTargetOpenMode(t *testing.T) {
+	p, _ := layoutApps(t)
+	deviceReport(p, `{"device": "ipad-1", "form": "tablet", "screen": {"w": 1032, "h": 1376}, "tiles": []}`)
+	putLayout(p, layoutBody(`, "target": "tablet", "open_modes": {"notes": "fullscreen"}`))
+	rec, _, _ := p.readLayout(personID)
+	if l := rec.effective(botID, rec.device("ipad-1")); l == nil || l.OpenModes["notes"] != "fullscreen" {
+		t.Fatalf("set: %+v", l)
+	}
+	// Everyone's kept revision with null: the tablet's (and the device's) mode goes.
+	if code, out := putLayout(p, layoutBody(`, "open_modes": {"notes": null}`)); code != http.StatusOK {
+		t.Fatalf("null: %d %v", code, out)
+	}
+	rec, _, _ = p.readLayout(personID)
+	for key, l := range rec.Layouts {
+		if l.OpenModes["notes"] != "" || l.Tiles == nil || l.Hidden == nil {
+			t.Fatalf("%s still has %+v", key, l)
+		}
+	}
+	// A bad value is still refused; a full revision never stores a null.
+	if code, _ := putLayout(p, layoutBody(`, "target": "tablet", "open_modes": {"notes": "sideways"}`)); code != http.StatusBadRequest {
+		t.Fatal(code)
+	}
+	putLayout(p, layoutBody(`, "target": "tablet", "tiles": [{"tile": "app", "app": "notes"}, {"tile": "widget", "app": "notes", "widget": "today"}, {"tile": "widget", "app": "notes", "widget": "count"}, {"tile": "widget", "app": "board", "widget": "x"}], "open_modes": {"notes": null}`))
+	rec, _, _ = p.readLayout(personID)
+	if l := rec.Layouts[revisionKey(botID, "tablet")]; l.OpenModes != nil {
+		t.Fatalf("full with null: %+v", l.OpenModes)
+	}
+}

@@ -131,6 +131,9 @@ exact fonts, the glass, Telegram's native runtime or data behind their sign-ins;
   Arrange the person's Apps tab (order, sizes, which widgets and icons show, tap = card or full screen):
   `relay_apps_layout` (get first, then set every tile of yours in `tiles` or `hidden`; `references/apps.md`,
   "Arranging the Apps tab"). Widgets have no name under them now; a widget tap expands it into a card by default.
+  Each device has its own screen: design the phone and the iPad separately (`target: "phone" | "tablet"`, bigger
+  widgets and `widgets_first` on tablets); "redo the iPad screen" is `action: "generate"`. Full screen per app case
+  by case (readers, documents, maps, games, editors), the card for glanceable widgets and small apps.
 - **Hub widgets** (`relay_hub_post`, `relay_hub_update`, `relay_hub_remove`, `relay_hub_list`): small glanceable tiles in the person's pull-down Hub, kept current, with an end; when to use them and the templates: `references/hub.md`.
 - **Chat widgets** (`relay_widget_*`): the next section.
 

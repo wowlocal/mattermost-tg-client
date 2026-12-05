@@ -454,6 +454,8 @@ extension RelayAgentBrowserCoordinator: AgentSessionScreens {
             return nil
         }
         let screen = RelayAppScreen(context: context, appId: appId)
+        // iPad: over the Apps tab when it fills the window now (an app the agent opens from a chat stays in the split).
+        screen.coversFullWidthMaster = self.rootController?.fillingMaster == true
         navigationController.pushViewController(screen)
         return screen
     }

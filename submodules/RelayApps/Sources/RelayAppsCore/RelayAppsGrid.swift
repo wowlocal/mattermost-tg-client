@@ -61,12 +61,29 @@ public struct RelayAppsGridMetrics: Equatable {
     public let columns: Int
     public let columnWidth: CGFloat
 
-    /// `width`: the content width (the view's width less the side insets and gutters).
+    /// The widest a block of four columns gets on a wide screen: the iPad dashboard grid (docs/relay-apps-layout.md
+    /// "iPad presentation"), whose widgets grow to fill the window.
+    public static let maxBlockWidth: CGFloat = 600.0
+
+    /// `width`: the content width (the view's width less the side insets). Wide screens (iPad, the app on a Mac) get
+    /// blocks of 4 columns side by side, one phone grid each, so S/M/L keep their proportions: 4 under 700 pt, 8 to
+    /// 1060, 12 to 1420, then 16; the grid is at most `blocks × 600` (plus gutters) wide and centred
+    /// (docs/relay-apps-layout.md, "iPad presentation").
     public init(width: CGFloat) {
-        self.width = width
-        // Wide screens (iPad, landscape) get 8 columns: two phone grids side by side, so S/M/L keep their shape.
-        self.columns = width > 700.0 ? 8 : 4
-        self.columnWidth = floor((width - RelayAppsGridMetrics.gutter * CGFloat(self.columns - 1)) / CGFloat(self.columns) * 2.0) / 2.0
+        let blocks = RelayAppsGridMetrics.blocks(width: width)
+        let gutter = RelayAppsGridMetrics.gutter
+        let used = min(width, CGFloat(blocks) * RelayAppsGridMetrics.maxBlockWidth + CGFloat(blocks - 1) * gutter)
+        self.width = used
+        self.columns = blocks * 4
+        self.columnWidth = floor((used - gutter * CGFloat(self.columns - 1)) / CGFloat(self.columns) * 2.0) / 2.0
+    }
+
+    /// Blocks of four columns for a content width: 1 below 700 pt, then one more per 360 pt, at most 4.
+    public static func blocks(width: CGFloat) -> Int {
+        if width < 700.0 {
+            return 1
+        }
+        return max(2, min(4, Int(floor((width + RelayAppsGridMetrics.gutter) / 360.0))))
     }
 
     public func spanWidth(_ columns: Int) -> CGFloat {
@@ -203,6 +220,11 @@ public struct RelayAppsLayoutState: Codable, Equatable {
     public var appliedLayoutRevs: [String: Int]?
     /// Per bot: the person changed the tab after that bot's last revision was applied (reported to the bots).
     public var changedSinceLayouts: [String: Bool]?
+    /// Open modes the bots' applied revisions set for this device (`open_modes`, docs/relay-apps-layout.md "2b"):
+    /// over the app record's, under the person's choice.
+    public var layoutOpenMode: [String: String]?
+    /// The dashboard order (widgets first, then icons) an applied revision asked for on this device.
+    public var widgetsFirst: Bool?
 
     /// The person changed the tab after some bot's layout.
     public var changedSinceLayout: Bool {
@@ -440,12 +462,15 @@ public struct RelayAppsLayoutState: Codable, Equatable {
 
     // MARK: Open mode and the bot's layout (docs/relay-apps-layout.md)
 
-    /// What a tap on one of the app's tiles does: the choice on this device (the person's "Tap Opens"), else the bot's
-    /// on the app's record (`open_mode`), else the manifest's `open_mode`, else by the tile: a widget expands in
-    /// place, an icon opens the app full screen.
+    /// What a tap on one of the app's tiles does: the choice on this device (the person's "Tap Opens"), else the
+    /// open mode a bot's revision set for this device, else the bot's on the app's record (`open_mode`), else the
+    /// manifest's `open_mode`, else by the tile: a widget expands in place, an icon opens the app full screen.
     public func openMode(_ app: String, icon: Bool) -> RelayAppOpenMode {
         if let choice = self.openModeChoice?[app] {
             return choice
+        }
+        if let device = self.layoutOpenMode?[app].flatMap({ RelayAppOpenMode(rawValue: $0) }) {
+            return device
         }
         if let bot = self.botOpenMode?[app].flatMap({ RelayAppOpenMode(rawValue: $0) }) {
             return bot
@@ -486,11 +511,35 @@ public struct RelayAppsLayoutState: Codable, Equatable {
         self.items.insert(item, at: to)
     }
 
-    /// The bots' layout revisions this device has not applied yet and can apply now, oldest `set_at` first: newer
-    /// than the one applied for that bot, and every app of it that is on this device has its head's manifest read
-    /// (else its widgets would be unknown and skipped).
-    public func applicable(_ layouts: [RelayAppsBotLayout], heads: [String: String]) -> [RelayAppsBotLayout] {
-        return layouts.filter { layout in
+    /// Each bot's revision for this device (docs/relay-apps-layout.md "2b"): the most specific of its revisions whose
+    /// target is this device (`device:<id>`), its form (`phone` / `tablet`) or everyone.
+    public static func effective(_ layouts: [RelayAppsBotLayout], device: String, form: String) -> [RelayAppsBotLayout] {
+        var best: [String: (Int, RelayAppsBotLayout)] = [:]
+        for layout in layouts {
+            let target = layout.target ?? "all"
+            let rank: Int
+            if target == "all" || target.isEmpty {
+                rank = 0
+            } else if target == form {
+                rank = 1
+            } else if target == "device:" + device {
+                rank = 2
+            } else {
+                continue
+            }
+            if let current = best[layout.bot], (current.0, current.1.rev) >= (rank, layout.rev) {
+                continue
+            }
+            best[layout.bot] = (rank, layout)
+        }
+        return best.values.map(\.1)
+    }
+
+    /// The bots' layout revisions for this device (`effective`) that it has not applied yet and can apply now, oldest
+    /// `set_at` first: newer than the one applied for that bot, and every app of it that is on this device has its
+    /// head's manifest read (else its widgets would be unknown and skipped).
+    public func applicable(_ layouts: [RelayAppsBotLayout], heads: [String: String], device: String = "", form: String = "phone") -> [RelayAppsBotLayout] {
+        return RelayAppsLayoutState.effective(layouts, device: device, form: form).filter { layout in
             guard layout.rev > (self.appliedLayoutRevs?[layout.bot] ?? 0) else {
                 return false
             }
@@ -510,6 +559,30 @@ public struct RelayAppsLayoutState: Codable, Equatable {
     /// device (an app not pulled yet, a widget a newer version dropped) are skipped. `apps`: the apps on the device.
     public mutating func apply(_ layout: RelayAppsBotLayout, apps: Set<String>) {
         let ruled = Set(layout.apps)
+        // The open modes it sets for this device replace that bot's earlier ones; a changed one drops the person's
+        // choice for that app (as a changed record does).
+        var modes = self.layoutOpenMode ?? [:]
+        for app in ruled.union((layout.openModes ?? [:]).keys) {
+            let next = layout.openModes?[app]
+            if modes[app] != next {
+                if next != nil {
+                    self.setOpenModeChoice(app: app, mode: nil)
+                }
+                modes[app] = next
+            }
+        }
+        self.layoutOpenMode = modes.isEmpty ? nil : modes
+        if let first = layout.widgetsFirst {
+            self.widgetsFirst = first
+        }
+        if layout.tilesKept == true, (self.appliedLayoutRevs?[layout.bot] ?? 0) >= (layout.baseRev ?? 0) {
+            // Open modes (and widgets_first) only: the arrangement stays the person's. (A device that has not applied
+            // the tiles it carries along, `baseRev`, applies them below.)
+            var revs = self.appliedLayoutRevs ?? [:]
+            revs[layout.bot] = layout.rev
+            self.appliedLayoutRevs = revs
+            return
+        }
         var named: [RelayAppsGridItem] = []
         for tile in layout.tiles {
             guard let item = self.gridItem(tile, apps: apps), !named.contains(where: { $0 == item || ($0.widgetKey != nil && $0.widgetKey == item.widgetKey) }) else {
@@ -643,19 +716,36 @@ public struct RelayAppsBotLayout: Codable, Equatable {
     public var rev: Int
     public var bot: String
     public var setAt: Int64?
+    /// Which devices it is for (plugin 0.12.1): `all` (or absent), `phone`, `tablet`, `device:<id>`.
+    public var target: String?
     /// Its tiles shown, in order.
     public var tiles: [Tile]
     /// Its other tiles, hidden.
     public var hidden: [Tile]
     /// Its apps when it was set.
     public var apps: [String]
+    /// Open modes on the devices it applies to.
+    public var openModes: [String: String]?
+    /// The dashboard order on those devices (nil: unchanged).
+    public var widgetsFirst: Bool?
+    /// The plugin made it (a new tablet; the bot's generate).
+    public var generated: Bool?
+    /// Open modes and widgets_first only: devices keep their arrangement.
+    public var tilesKept: Bool?
+    /// With `tilesKept`: the revision whose tiles it carries (a device below it applies them).
+    public var baseRev: Int?
 
-    public init(rev: Int, bot: String, setAt: Int64? = nil, tiles: [Tile], hidden: [Tile] = [], apps: [String]) {
+    public init(rev: Int, bot: String, setAt: Int64? = nil, target: String? = nil, tiles: [Tile], hidden: [Tile] = [], apps: [String], openModes: [String: String]? = nil, widgetsFirst: Bool? = nil, tilesKept: Bool? = nil, baseRev: Int? = nil) {
+        self.baseRev = baseRev
         self.rev = rev
         self.bot = bot
         self.setAt = setAt
+        self.target = target
         self.tiles = tiles
         self.hidden = hidden
         self.apps = apps
+        self.openModes = openModes
+        self.widgetsFirst = widgetsFirst
+        self.tilesKept = tilesKept
     }
 }

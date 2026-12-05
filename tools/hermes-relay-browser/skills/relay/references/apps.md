@@ -106,7 +106,7 @@ description. This is how to work with them.
   `opens: true`. After a set, `get` again and check each device's `applied_rev`, its tiles and its `open_modes`,
   not just your saved layout; a phone that has not synced yet: say the change is pending there. Old revisions can
   name apps that were deleted since. Leave `open_modes` out unless the person asked about taps.
-- **The grid:** 4 columns. S is 2×2 (two S side by side, or an S beside four icons fill a row pair), M 4×2 and L 4×4
+- **The grid:** 4 columns on a phone. S is 2×2 (two S side by side, or an S beside four icons fill a row pair), M 4×2 and L 4×4
   span the width. Widgets have no name under them, so a widget must say what it is. Put the most used first; pair S
   widgets; hide icons of apps whose widgets open them.
 - **Tap: card or full screen** (`open_modes: {app: "expand" | "fullscreen" | null}`, on each app's record): a widget
@@ -117,6 +117,28 @@ description. This is how to work with them.
 - **Who wins:** each phone applies your layout once, as if the person had arranged the tab that way. Their changes
   after it (Move to Top, Remove Widget, Size, Hide Icon, Tap Opens) stay until you set a layout again. A changed
   `open_mode` (or `show_icon`) on an app replaces the person's choice for that app on their phones.
+- **A screen per device** (server plugin 0.12.1 / Hermes 0.19.1). `get` lists the person's `devices`: `device` id,
+  `form` (`phone` | `tablet`), `size_class`, `screen` `{w, h}`, `model`, `effective_rev` (your layout that applies
+  there). `set` takes `target`:
+  - `"all"` (the default) replaces your phone, tablet and device layouts;
+  - `"phone"` or `"tablet"` applies to that form factor (and replaces your layouts for single devices of it);
+  - a device id applies to that one device.
+
+  Each device applies the most specific layout of yours for it (its own, then its form's, then all). After a set,
+  `get` again and check each device's `applied_rev` against its `effective_rev`, and read back its tiles, sizes and
+  open modes; a widget only takes the sizes `tiles` lists for it (one with only M stays M everywhere).
+- **Design per form factor.** Keep the phone compact: S widgets, most used first, icons of apps whose widgets open
+  them hidden. On a tablet (iPad: the tab fills the window, 8 columns portrait and 12 landscape, widgets grow wider)
+  use bigger widgets (M and L for the ones worth reading), the glanceable ones first, and `widgets_first: true`
+  (widgets, then a row of icons). Set both in one turn when the person asks for "the phone and the iPad".
+- **Generated tablet screens.** A tablet that has no layout of yours gets a generated one (`generated: true`) when it
+  first reports: the phone's order, the first widget at its biggest size, the next three one size up, widgets first.
+  When the person asks to "redo the iPad screen", call `relay_apps_layout(action: "generate", target: "tablet")` (or
+  a device id), then adjust it with `set` and the same target if they asked for more.
+- **Tap: card or full screen, case by case.** The card is the default. Full screen suits readers, long documents,
+  maps, games and editors; the card suits glanceable or interactive widgets and small apps. Per device:
+  `set(target: "tablet", open_modes: {...})` (tiles may be left out: the arrangement stays). E.g. a reader opens full
+  screen on the phone but in the card on the iPad. The person's own long-press choice always wins.
 - In a card the page is narrower and shorter than the screen and gets `<html class="relay-card">`,
   `relay.presentation === "card"` and a `relay:presentation` event when the person takes it full screen: keep the
   page usable at card size (no fixed full-screen layouts).

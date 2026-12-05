@@ -58,6 +58,7 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--udid")
     ap.add_argument("--serial")
+    ap.add_argument("--also-udid", help="a second simulator (the phone beside the iPad): screenshots and a recording too")
     ap.add_argument("--message", required=True)
     ap.add_argument("--new", action="store_true", help="post /new first (a fresh session: the new tools)")
     ap.add_argument("--quiet-s", type=int, default=150, help="done after the bot is quiet this long")
@@ -69,9 +70,10 @@ def main():
     db = os.path.expanduser(args.state_db)
 
     rec = []
-    if args.udid:
-        subprocess.run(["xcrun", "simctl", "io", args.udid, "screenshot", str(out / "screen-start.png")], capture_output=True)
-        rec.append(subprocess.Popen(["xcrun", "simctl", "io", args.udid, "recordVideo", "--codec=h264", "--force", str(out / "screen.mp4")],
+    sims = [(u, suffix) for u, suffix in ((args.udid, ""), (args.also_udid, "-2")) if u]
+    for udid, suffix in sims:
+        subprocess.run(["xcrun", "simctl", "io", udid, "screenshot", str(out / f"screen{suffix}-start.png")], capture_output=True)
+        rec.append(subprocess.Popen(["xcrun", "simctl", "io", udid, "recordVideo", "--codec=h264", "--force", str(out / f"screen{suffix}.mp4")],
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
     adb = None
     if args.serial:
@@ -120,8 +122,8 @@ def main():
     for p in rec:
         p.send_signal(signal.SIGINT)
         p.wait(30)
-    if args.udid:
-        subprocess.run(["xcrun", "simctl", "io", args.udid, "screenshot", str(out / "screen-end.png")], capture_output=True)
+    for udid, suffix in sims:
+        subprocess.run(["xcrun", "simctl", "io", udid, "screenshot", str(out / f"screen{suffix}-end.png")], capture_output=True)
     if adb:
         if android_rec and android_rec.poll() is None:
             subprocess.run([adb, "-s", args.serial, "shell", "pkill", "-INT", "screenrecord"], capture_output=True)
@@ -148,15 +150,26 @@ def main():
                 return "set" if '"action": "set"' in args or "'action': 'set'" in args else "get"
         return (args or {}).get("action") or "get"
     sets = [c for c in layout_calls if action(c) == "set"]
+    def target(c):
+        args = c.get("args")
+        if isinstance(args, str):
+            try:
+                args = json.loads(args)
+            except ValueError:
+                return "?"
+        return (args or {}).get("target") or "all"
+    generates = [c for c in layout_calls if action(c) == "generate"]
     after = layouts()
     (out / "layout-after.json").write_text(json.dumps(after, ensure_ascii=False, indent=1))
     rev = lambda ls: max([l.get("rev", 0) for l in ls if l.get("bot") == args.bot] or [0])
     checks = [
         {"name": "relay_apps_layout was called", "ok": bool(layout_calls)},
         {"name": "it read the layout first (get before set)", "ok": bool(layout_calls) and action(layout_calls[0]) == "get"},
-        {"name": "it set a layout", "ok": bool(sets), "detail": [str(c.get("args"))[:300] for c in sets]},
+        {"name": "it set or generated a layout", "ok": bool(sets) or bool(generates), "detail": [str(c.get("args"))[:300] for c in sets + generates]},
         {"name": "the bot's revision went up on the server", "ok": rev(after) > rev(before), "detail": [rev(before), rev(after)]},
         {"name": "the bot answered", "ok": any(b for _, b, _, _ in transcript)},
+        {"name": "targets it set (info)", "ok": True, "detail": [target(c) for c in sets]},
+        {"name": "generate calls (info)", "ok": True, "detail": [target(c) for c in generates]},
     ]
     (out / "checks.json").write_text(json.dumps(checks, ensure_ascii=False, indent=1))
     for c in checks:
