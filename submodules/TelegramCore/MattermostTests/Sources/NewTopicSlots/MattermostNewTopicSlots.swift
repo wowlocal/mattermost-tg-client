@@ -1,0 +1,1 @@
+../../../Sources/Mattermost/MattermostNewTopicSlots.swift

@@ -593,15 +593,19 @@ public final class ChatSideTopicsPanel: Component {
         let item: Item
         let isSelected: Bool
         let isReordering: Bool
+        // MATTERMOST: bot topics (docs/relay-bot-topics.md): the bot is working in this topic (its typing is
+        // attributed to it), shown in place of the topic's icon.
+        let isWorking: Bool
         let theme: PresentationTheme
         let action: (() -> Void)?
         let contextGesture: ((ContextGesture, ContextExtractedContentContainingNode) -> Void)?
         
-        init(context: AccountContext, item: Item, isSelected: Bool, isReordering: Bool, theme: PresentationTheme, strings: PresentationStrings, action: (() -> Void)?, contextGesture: ((ContextGesture, ContextExtractedContentContainingNode) -> Void)?) {
+        init(context: AccountContext, item: Item, isSelected: Bool, isReordering: Bool, isWorking: Bool = false, theme: PresentationTheme, strings: PresentationStrings, action: (() -> Void)?, contextGesture: ((ContextGesture, ContextExtractedContentContainingNode) -> Void)?) {
             self.context = context
             self.item = item
             self.isSelected = isSelected
             self.isReordering = isReordering
+            self.isWorking = isWorking
             self.theme = theme
             self.action = action
             self.contextGesture = contextGesture
@@ -621,6 +625,9 @@ public final class ChatSideTopicsPanel: Component {
                 return false
             }
             if lhs.isReordering != rhs.isReordering {
+                return false
+            }
+            if lhs.isWorking != rhs.isWorking {
                 return false
             }
             if lhs.theme !== rhs.theme {
@@ -648,6 +655,7 @@ public final class ChatSideTopicsPanel: Component {
             private var avatarNode: AvatarNode?
             private let title = ComponentView<Empty>()
             private var badge: ComponentView<Empty>?
+            private var workingIndicator: UIActivityIndicatorView?
             
             private var component: HorizontalItemComponent?
             
@@ -976,6 +984,32 @@ public final class ChatSideTopicsPanel: Component {
                             avatarNode.setPeer(context: component.context, theme: component.theme, peer: peer, overrideImage: nil, emptyColor: .gray, clipStyle: .round, synchronousLoad: false, displayDimensions: iconFrame.size)
                         }
                     }
+                }
+                
+                // MATTERMOST: the bot working in this topic (bot topics).
+                if component.isWorking {
+                    let indicator: UIActivityIndicatorView
+                    if let current = self.workingIndicator {
+                        indicator = current
+                    } else {
+                        indicator = UIActivityIndicatorView(style: .medium)
+                        indicator.isUserInteractionEnabled = false
+                        indicator.transform = CGAffineTransform(scaleX: 0.75, y: 0.75)
+                        self.workingIndicator = indicator
+                        self.containerButton.addSubview(indicator)
+                        indicator.startAnimating()
+                    }
+                    indicator.color = component.isSelected ? component.theme.rootController.navigationBar.accentTextColor : component.theme.chat.inputPanel.panelControlColor
+                    indicator.center = CGPoint(x: iconFrame.midX, y: iconFrame.midY)
+                    self.icon?.view?.isHidden = true
+                    self.avatarNode?.isHidden = true
+                } else {
+                    if let indicator = self.workingIndicator {
+                        self.workingIndicator = nil
+                        indicator.removeFromSuperview()
+                    }
+                    self.icon?.view?.isHidden = false
+                    self.avatarNode?.isHidden = false
                 }
                 
                 if let titleView = self.title.view {
@@ -1484,6 +1518,9 @@ public final class ChatSideTopicsPanel: Component {
         private var isReordering: Bool = false
         
         private var itemsDisposable: Disposable?
+        // MATTERMOST: bot topics: the topics the bot is working in (typing attributed to a thread of this chat).
+        private var workingThreadIds = Set<Int64>()
+        private var activitiesDisposable: Disposable?
         
         override public init(frame: CGRect) {
             self.selectedLineView = UIImageView()
@@ -1515,6 +1552,7 @@ public final class ChatSideTopicsPanel: Component {
         
         deinit {
             self.itemsDisposable?.dispose()
+            self.activitiesDisposable?.dispose()
         }
 
         public func updateGlobalOffset(globalOffset: CGFloat, transition: ComponentTransition) {
@@ -1722,6 +1760,30 @@ public final class ChatSideTopicsPanel: Component {
                     |> map { value in
                         return (defaultPeerId, value)
                     }
+                }
+                
+                if MattermostBackend.isEnabled, case .botForum = component.kind {
+                    let chatPeerId = component.peerId
+                    self.activitiesDisposable = (component.context.account.allPeerInputActivities()
+                    |> map { activities -> Set<Int64> in
+                        var result = Set<Int64>()
+                        for (space, items) in activities where space.peerId == chatPeerId && !items.isEmpty {
+                            if case let .thread(threadId) = space.category {
+                                result.insert(threadId)
+                            }
+                        }
+                        return result
+                    }
+                    |> distinctUntilChanged
+                    |> deliverOnMainQueue).startStrict(next: { [weak self] threadIds in
+                        guard let self else {
+                            return
+                        }
+                        self.workingThreadIds = threadIds
+                        if !self.isUpdating {
+                            self.state?.updated(transition: .immediate)
+                        }
+                    })
                 }
                 
                 self.itemsDisposable = (threadListSignal
@@ -2233,6 +2295,7 @@ public final class ChatSideTopicsPanel: Component {
                             item: item,
                             isSelected: component.topicId == topicId,
                             isReordering: isItemReordering,
+                            isWorking: self.workingThreadIds.contains(topicId),
                             theme: component.theme,
                             strings: component.strings,
                             action: itemAction,

@@ -36,6 +36,7 @@ provides_tools:
   - relay_widget_state
   - relay_widget_snapshot
   - relay_app_snapshot
+  - relay_topic_title
 provides_hooks:
   - pre_gateway_dispatch
   - pre_llm_call

@@ -107,6 +107,13 @@ extension MattermostAccountSync {
 
     /// Handled before the bootstrap guard of `handleEvent`, like the calls plugin's events.
     func handleAgentBrowserEvent(_ event: WebSocketEvent) {
+        if event.event == MattermostAccountSync.topicTitleEvent {
+            // Bot topics: a topic was named (BotTopicsSync.swift).
+            self.addTask(Task { [weak self] in
+                await self?.applyTopicTitleEvent(event)
+            })
+            return
+        }
         guard let data = try? JSONEncoder().encode(event.data) else {
             return
         }

@@ -396,6 +396,14 @@ public final class Transaction {
         assert(!self.disposed)
         self.postbox?.setChatListTopMessageTag(tag, exceptPeerId: exceptPeerId)
     }
+
+    // MATTERMOST: more peers whose chat list row shows their newest message whatever the tag (bot topics: a bot's DM
+    // shown as its forum previews its newest message of any topic). Not persisted: MattermostSync sets it at every
+    // start. A change recomputes the rows of the peers that changed.
+    public func setChatListTopMessageTagExceptions(_ peerIds: Set<PeerId>) {
+        assert(!self.disposed)
+        self.postbox?.setChatListTopMessageTagExceptions(peerIds)
+    }
     
     public func getChatListPeers(groupId: PeerGroupId, filterPredicate: ChatListFilterPredicate?, additionalFilter: ((Peer) -> Bool)?) -> [Peer] {
         assert(!self.disposed)
@@ -1643,6 +1651,7 @@ final class PostboxImpl {
     // MATTERMOST: chat list rows to recompute after `setChatListTopMessageTag`.
     private var currentRecomputedChatListPeerIds = Set<PeerId>()
     private var chatListTopMessageTag: (tag: MessageTags, exceptPeerId: PeerId?)?
+    private var chatListTopMessageTagExceptions = Set<PeerId>()
     private var currentUpdatedTotalUnreadStates: [PeerGroupId: ChatListTotalUnreadState] = [:]
     private var currentUpdatedGroupTotalUnreadSummaries: [PeerGroupId: PeerGroupUnreadCountersCombinedSummary] = [:]
     private var currentPeerMergedOperationLogOperations: [PeerMergedOperationLogOperation] = []
@@ -2927,10 +2936,20 @@ final class PostboxImpl {
         self.currentRecomputedChatListPeerIds.formUnion(self.chatListTable.getAllPeerIds())
     }
     
+    // MATTERMOST: see `Transaction.setChatListTopMessageTagExceptions`.
+    fileprivate func setChatListTopMessageTagExceptions(_ peerIds: Set<PeerId>) {
+        if self.chatListTopMessageTagExceptions == peerIds {
+            return
+        }
+        let changed = self.chatListTopMessageTagExceptions.symmetricDifference(peerIds)
+        self.chatListTopMessageTagExceptions = peerIds
+        self.currentRecomputedChatListPeerIds.formUnion(changed)
+    }
+
     // MATTERMOST: a chat list row's top message: the newest message, or the newest one carrying the chat list tag
     // (falling back to the newest message when no message carries it).
     func chatListTopIndex(peerId: PeerId) -> MessageIndex? {
-        if let (tag, exceptPeerId) = self.chatListTopMessageTag, peerId != exceptPeerId, let index = self.messageHistoryTable.topIndex(peerId: peerId, tag: tag) {
+        if let (tag, exceptPeerId) = self.chatListTopMessageTag, peerId != exceptPeerId, !self.chatListTopMessageTagExceptions.contains(peerId), let index = self.messageHistoryTable.topIndex(peerId: peerId, tag: tag) {
             return index
         }
         return self.messageHistoryTable.topIndex(peerId: peerId)

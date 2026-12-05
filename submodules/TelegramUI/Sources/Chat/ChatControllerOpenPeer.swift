@@ -423,7 +423,9 @@ extension ChatControllerImpl {
             })))
         } else {
             var canCreateTopics = false
-            if let peer = self.presentationInterfaceState.renderedPeer?.chatMainPeer as? TelegramUser, let botInfo = peer.botInfo, botInfo.flags.contains(.forumManagedByUser) {
+            // MATTERMOST: not for a bot's DM shown as its forum (bot topics): a Mattermost thread starts with a post,
+            // so a topic is created by sending from "New Chat".
+            if let peer = self.presentationInterfaceState.renderedPeer?.chatMainPeer as? TelegramUser, let botInfo = peer.botInfo, botInfo.flags.contains(.forumManagedByUser), !MattermostBackend.isEnabled {
                 canCreateTopics = true
             }
             if canCreateTopics {

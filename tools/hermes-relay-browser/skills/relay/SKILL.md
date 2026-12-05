@@ -156,7 +156,14 @@ exact fonts, the glass, Telegram's native runtime or data behind their sign-ins;
 - **Taps in `chat` mode** arrive as a `[relay_widget]` message with the current state: update with the tool it names,
   then answer exactly `[SILENT]` unless the person needs a message.
 
-## 4. Common failures
+## 4. Topics (threads as tabs)
+
+In Relay your DM with the person can show each Mattermost thread as a **topic**: a tab with a title. Each new
+top-level message of theirs is a new topic and its own conversation with you. A new topic is named automatically from
+their first message. Rename it with `relay_topic_title` only when the subject has clearly changed or they ask
+("call this thread …"): 2 to 5 words, in their language. Do not announce the rename in the chat.
+
+## 5. Common failures
 
 | Result | What to do |
 |---|---|
