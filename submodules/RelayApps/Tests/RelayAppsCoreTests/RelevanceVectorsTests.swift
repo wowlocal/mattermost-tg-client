@@ -240,5 +240,16 @@ final class RelevanceVectorsTests: XCTestCase {
         guard case .failure = lock.widgets["a"], case .success = lock.widgets["b"] else {
             return XCTFail("a bad spec in a lock should fail alone")
         }
+        // SPEC §7's lock entry: `{hash, spec}`.
+        guard case let .success(entry) = RelevanceSpec.decode(.map(["hash": .string("abc"), "spec": .map(["v": .number(1), "rules": .list([])])])) else {
+            return XCTFail("a lock entry does not read")
+        }
+        XCTAssertEqual(entry.hash, "abc")
+        // A Hub widget's opaque hint is no spec; a compiled spec reads; text that is not an object fails open.
+        XCTAssertNil(RelevanceSpec.decodeHub(json: "{\"score\": 80}"))
+        XCTAssertNil(RelevanceSpec.decodeHub(json: nil))
+        guard case .success? = RelevanceSpec.decodeHub(json: "{\"v\": 1, \"rules\": []}"), case .failure? = RelevanceSpec.decodeHub(json: "[1]") else {
+            return XCTFail("Hub relevance decoding")
+        }
     }
 }

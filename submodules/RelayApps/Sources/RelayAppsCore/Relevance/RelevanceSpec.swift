@@ -247,13 +247,17 @@ public struct RelevanceSpec: Equatable {
         self.dependencies = dependencies
     }
 
-    /// Decodes a compiled spec (`{v, track, lets, rules, otherwise, group}`, or one wrapped as `{ir, hash}`).
+    /// Decodes a compiled spec (`{v, track, lets, rules, otherwise, group}`), or a lock entry that wraps one
+    /// (`{hash, spec}`, SPEC §7; `{hash, ir}` is read too).
     public static func decode(_ value: RelexValue) -> Result<RelevanceSpec, Failure> {
         var spec = value
         var hash = value["hash"].string
-        if case .map = value["ir"] {
-            spec = value["ir"]
-            hash = hash ?? spec["hash"].string
+        for wrapper in ["spec", "ir"] {
+            if case .map = value[wrapper], value["rules"].isNull, value["otherwise"].isNull {
+                spec = value[wrapper]
+                hash = hash ?? spec["hash"].string
+                break
+            }
         }
         guard case .map = spec else {
             return .failure(.corrupt("a spec is a JSON object"))
@@ -313,10 +317,23 @@ public struct RelevanceSpec: Equatable {
         return .success(RelevanceSpec(program: program, group: RelevanceGroup(value: spec["group"]), hash: hash ?? RelevanceSpec.hash(of: spec), dependencies: dependencies))
     }
 
-    /// Decodes JSON text (a Hub widget's `relevance`).
+    /// Decodes JSON text.
     public static func decode(json: Data) -> Result<RelevanceSpec, Failure> {
         guard let value = try? RelexValue(json: json) else {
             return .failure(.corrupt("not JSON"))
+        }
+        return self.decode(value)
+    }
+
+    /// A Hub widget's `relevance` (SPEC §7): a compiled spec when it has `v` or `rules`; any other object is a 0.13.0
+    /// opaque hint, which is no spec (nil). Text that is not a JSON object fails open.
+    public static func decodeHub(json: String?) -> Result<RelevanceSpec, Failure>? {
+        guard let json else { return nil }
+        guard let value = try? RelexValue(json: Data(json.utf8)), case .map = value else {
+            return .failure(.corrupt("a Hub widget's relevance is not a JSON object"))
+        }
+        if value["v"].isNull && value["rules"].isNull {
+            return nil
         }
         return self.decode(value)
     }

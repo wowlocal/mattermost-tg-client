@@ -107,7 +107,7 @@ public struct RelevanceHubWidget {
 
     /// From the Hub record's `relevance` JSON text (nil: no spec).
     public init(id: String, bot: String, slug: String, relevanceJSON: String?, data: RelexValue = .emptyMap, dataUpdatedAt: Date? = nil, dataEtag: String = "") {
-        let spec = relevanceJSON.map { RelevanceSpec.decode(json: Data($0.utf8)) }
+        let spec = RelevanceSpec.decodeHub(json: relevanceJSON)
         var updated: [String: Double] = [:]
         if let at = dataUpdatedAt, case let .map(map) = data {
             for key in map.keys {
@@ -145,11 +145,23 @@ public final class RelevanceTimerScheduler: RelevanceScheduler {
     }
 }
 
-/// What a device reports (`PUT /v1/relevance/device`, debounced by the caller): its verdicts, pins and counters.
+/// What a device reports (`PUT /v1/relevance/device`, SPEC §7; the caller debounces it by 5 s): one verdict per
+/// target (a Hub widget's on the Hub, the others' on the Apps tab), pins, Show Now, flapping and the counters.
 public struct RelevanceDeviceReport: Encodable, Equatable {
-    public struct Entry: Encodable, Equatable {
-        public var target: String
-        public var surface: String
+    public struct Device: Encodable, Equatable {
+        public var id: String
+        public var name: String?
+        public var form: String
+        public var platform: String
+        public var tz: String
+    }
+
+    public struct Engine: Encodable, Equatable {
+        public var ir: Int
+        public var version: String
+    }
+
+    public struct Verdict: Encodable, Equatable {
         public var show: Bool
         public var by: String
         public var rule: String?
@@ -157,23 +169,23 @@ public struct RelevanceDeviceReport: Encodable, Equatable {
         public var size: String?
         public var reason: String?
         public var until: Double?
-        public var pinned: Bool
-        public var flapping: Bool
         public var error: String?
     }
 
-    public struct Engine: Encodable, Equatable {
-        public var ir: Int
-    }
-
-    public var device: String
-    public var form: String
-    public var tz: String
+    public var device: Device
     public var engine: Engine
-    public var verdicts: [Entry]
+    public var verdicts: [String: Verdict]
     public var pins: [String]
-    /// app → widget → daily aggregates.
-    public var counters: [String: [String: RelevanceEngagement.Remote]]
+    public var shownNow: [String: Double]
+    public var flapping: [String]
+    /// target → counters.
+    public var counters: [String: RelevanceEngagement.Counters]
+
+    enum CodingKeys: String, CodingKey {
+        case device, engine, verdicts, pins
+        case shownNow = "shown_now"
+        case flapping, counters
+    }
 }
 
 public final class RelevanceEngine {
@@ -413,21 +425,38 @@ public final class RelevanceEngine {
         return (self.flips[target] ?? []).filter { $0 > since }.count > RelevanceLimits.flipsPerDay
     }
 
-    public func report() -> RelevanceDeviceReport {
-        var entries: [RelevanceDeviceReport.Entry] = []
+    /// The engine's version in reports.
+    public static let version = "1.0"
+
+    /// `deviceName`: the device's name for the bot's report ("iPhone 18 Pro").
+    public func report(deviceName: String? = nil) -> RelevanceDeviceReport {
+        var verdicts: [String: RelevanceDeviceReport.Verdict] = [:]
+        var flapping: [String] = []
         for surface in RelevanceSurface.allCases {
-            for (target, v) in self.allVerdicts(surface: surface).sorted(by: { $0.key.key < $1.key.key }) {
-                entries.append(RelevanceDeviceReport.Entry(target: target.key, surface: surface.rawValue, show: v.show, by: v.by.rawValue, rule: v.rule, priority: v.priority, size: v.size, reason: v.reason, until: v.until, pinned: self.person.state.isPinned(target.key), flapping: self.isFlapping(target), error: v.error))
+            for (target, v) in self.allVerdicts(surface: surface) {
+                let isHub: Bool
+                if case .hub = target {
+                    isHub = true
+                } else {
+                    isHub = false
+                }
+                guard isHub == (surface == .hub) else { continue }
+                verdicts[target.key] = RelevanceDeviceReport.Verdict(show: v.show, by: v.by.rawValue, rule: v.rule, priority: v.priority, size: v.size, reason: v.reason, until: v.until, error: v.error)
+                if self.isFlapping(target) {
+                    flapping.append(target.key)
+                }
             }
         }
-        var counters: [String: [String: RelevanceEngagement.Remote]] = [:]
+        let zone = self.timeZone()
+        var counters: [String: RelevanceEngagement.Counters] = [:]
         for (app, store) in self.stores {
-            let daily = store.engagement.dailyAggregates()
-            if !daily.isEmpty {
-                counters[app] = daily
+            for (widget, value) in store.engagement.dailyAggregates(timeZone: zone) {
+                counters[RelevanceTarget.widget(app: app, widget: widget).key] = value
             }
         }
-        return RelevanceDeviceReport(device: self.device.id, form: self.device.form, tz: self.timeZone().identifier, engine: .init(ir: Relex.irVersion), verdicts: entries, pins: self.person.state.pins, counters: counters)
+        let now = self.nowMs
+        let device = RelevanceDeviceReport.Device(id: self.device.id, name: deviceName, form: self.device.form, platform: self.device.platform, tz: zone.identifier)
+        return RelevanceDeviceReport(device: device, engine: .init(ir: Relex.irVersion, version: RelevanceEngine.version), verdicts: verdicts, pins: self.person.state.pins, shownNow: self.person.state.shownNow.filter { $0.value > now }, flapping: flapping.sorted(), counters: counters)
     }
 
     func knowsHubWidget(_ id: String) -> Bool {
@@ -750,7 +779,7 @@ public final class RelevanceEngine {
         var updated: [String: Double] = [:]
         if let app = entry.app {
             let store = self.store(app: app.id)
-            events = store.events(widget: widgetId)
+            events = store.events(widget: widgetId, timeZone: self.timeZone())
             state = store.state.value
             data = app.data
             updated = app.dataUpdated
@@ -869,7 +898,7 @@ public struct RelevanceHubAnswer: Equatable {
 }
 
 /// Backs the Hub's `RelayWidgetRelevance` seam (branch relay/nav-hub, `RelayAppsCore/RelayWidgetRelevance.swift`)
-/// with the engine. The conformance itself is in `RelevanceHubProvider+Seam.swift` once that file is on this branch.
+/// with the engine (the conformance: `RelevanceHubProvider+Seam.swift`).
 public final class RelevanceHubProvider {
     public let engine: RelevanceEngine
 
@@ -883,8 +912,8 @@ public final class RelevanceHubProvider {
         var verdict: RelevanceVerdict
         if self.engine.knowsHubWidget(id) {
             verdict = self.engine.verdict(.hub(id: id), surface: .hub)
-        } else if let relevance {
-            verdict = self.engine.evaluateDetached(.hub(id: id), spec: RelevanceSpec.decode(json: Data(relevance.utf8)), surface: .hub, now: now)
+        } else if let spec = RelevanceSpec.decodeHub(json: relevance) {
+            verdict = self.engine.evaluateDetached(.hub(id: id), spec: spec, surface: .hub, now: now)
         } else {
             verdict = self.engine.person.state.apply(.noSpec, key: RelevanceTarget.hub(id: id).key, now: now.timeIntervalSince1970 * 1000)
         }

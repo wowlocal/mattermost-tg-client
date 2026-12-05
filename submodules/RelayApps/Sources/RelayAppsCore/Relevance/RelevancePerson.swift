@@ -203,6 +203,62 @@ public struct RelevancePersonState: Codable, Equatable {
         }
     }
 
+    /// One target's synced choices as the server keeps them (SPEC §7: `{snoozed_until?, show_less?, t, device?}`).
+    public struct WireTarget: Codable, Equatable {
+        public var snoozedUntil: Double?
+        public var showLess: Int?
+        public var t: Double
+        public var device: String?
+
+        public init(snoozedUntil: Double? = nil, showLess: Int? = nil, t: Double, device: String? = nil) {
+            self.snoozedUntil = snoozedUntil
+            self.showLess = showLess
+            self.t = t
+            self.device = device
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case snoozedUntil = "snoozed_until"
+            case showLess = "show_less"
+            case t, device
+        }
+    }
+
+    /// `PUT /v1/relevance/person {device, targets}`'s `targets`: the outbox's targets, each with its latest choice
+    /// time.
+    public func wireTargets() -> [String: WireTarget] {
+        var out: [String: WireTarget] = [:]
+        for key in self.outbox {
+            let snooze = self.snoozes[key], less = self.showLess[key]
+            let t = Swift.max(snooze?.t ?? 0, less?.t ?? 0)
+            out[key] = WireTarget(snoozedUntil: snooze?.value, showLess: less?.value, t: t)
+        }
+        return out
+    }
+
+    /// The server's `person.targets` (the answer to the PUT, or `GET /v1/relevance`): a field it has wins over this
+    /// device's when its target's `t` is later; a field it lacks keeps this device's value.
+    @discardableResult
+    public mutating func merge(wire targets: [String: WireTarget]) -> Bool {
+        var synced = Synced()
+        for (key, target) in targets {
+            let device = target.device ?? ""
+            if let until = target.snoozedUntil {
+                synced.snoozes[key] = RelevanceSyncedChoice(value: until, t: target.t, device: device)
+            }
+            if let less = target.showLess {
+                synced.showLess[key] = RelevanceSyncedChoice(value: less, t: target.t, device: device)
+            }
+        }
+        return self.merge(synced)
+    }
+
+    /// The server took the outbox's targets as sent: they leave the outbox unless they changed since.
+    public mutating func acknowledge(wire sent: [String: WireTarget]) {
+        let current = self.wireTargets()
+        self.outbox.removeAll { key in sent[key] != nil && current[key] == sent[key] }
+    }
+
     /// What to send: the outbox's choices.
     public func pendingSync() -> Synced {
         var out = Synced()
@@ -352,5 +408,14 @@ public final class RelevancePerson {
 
     public func acknowledge(_ sent: RelevancePersonState.Synced) {
         self.update { $0.acknowledge(sent) }
+    }
+
+    /// The server's `person.targets` (SPEC §7).
+    public func merge(wire targets: [String: RelevancePersonState.WireTarget]) {
+        self.update { $0.merge(wire: targets) }
+    }
+
+    public func acknowledge(wire sent: [String: RelevancePersonState.WireTarget]) {
+        self.update { $0.acknowledge(wire: sent) }
     }
 }

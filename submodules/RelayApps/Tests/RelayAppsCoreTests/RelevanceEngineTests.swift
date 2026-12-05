@@ -35,8 +35,9 @@ final class RelevanceEngineTests: XCTestCase {
         return try RelevanceFixtures.load("vectors/scenarios.json")["specs"][scenario]
     }
 
+    /// A lock as SPEC §7 writes it: each entry `{hash, spec}`.
     private func lock(_ widgets: [String: RelexValue], icon: RelexValue? = nil) -> Result<RelevanceLock, RelevanceSpec.Failure> {
-        var map: [String: RelexValue] = ["v": .number(1), "widgets": .map(widgets)]
+        var map: [String: RelexValue] = ["v": .number(1), "ir": .number(1), "compiler": .string("relex-py/1.0.0"), "widgets": .map(widgets.mapValues { .map(["hash": .string(RelevanceSpec.hash(of: $0)), "spec": $0]) })]
         if let icon {
             map["icon"] = icon
         }
@@ -221,6 +222,9 @@ final class RelevanceEngineTests: XCTestCase {
         XCTAssertEqual(answer.score, 90)
         XCTAssertEqual(answer.reason, "Boarding")
         XCTAssertEqual(answer.recheckAt, Date(timeIntervalSince1970: (self.clock + 600_001) / 1000))
+        // An opaque 0.13.0 hint is no spec; a compiled one is read.
+        XCTAssertNil(provider.answer(id: "b.h", bot: "b", relevance: "{\"score\": 80}", now: now).score)
+        XCTAssertEqual(provider.answer(id: "b.h", bot: "b", relevance: "{\"score\": 80}", now: now).verdict.by, RelevanceVerdict.By.none)
         // Garbage fails open.
         XCTAssertTrue(provider.answer(id: "b.z", bot: "b", relevance: "{oops", now: now).visible)
         XCTAssertEqual(provider.answer(id: "b.z", bot: "b", relevance: "{oops", now: now).verdict.by, .error)
@@ -265,13 +269,16 @@ final class RelevanceEngineTests: XCTestCase {
         let relaunched = self.engine(directory: directory)
         XCTAssertEqual(relaunched.verdict(target, surface: .apps).reason, "Hidden by rule")
         XCTAssertEqual(relaunched.person.state.pins, ["app:a"])
-        let report = engine.report()
+        let report = engine.report(deviceName: "iPhone")
         XCTAssertEqual(report.engine.ir, 1)
+        XCTAssertEqual(report.device.tz, "Europe/Moscow")
         XCTAssertEqual(report.pins, ["app:a"])
-        XCTAssertTrue(report.verdicts.contains { $0.target == target.key && $0.surface == "apps" && !$0.show && $0.rule == "h" })
-        XCTAssertTrue(report.verdicts.contains { $0.target == "app:a" && $0.by == "pin" && $0.pinned })
-        XCTAssertEqual(report.counters["a"]?["w"]?.days.values.first?.seen, 1)
-        XCTAssertNoThrow(try JSONEncoder().encode(report))
+        XCTAssertEqual(report.verdicts[target.key]?.show, false)
+        XCTAssertEqual(report.verdicts[target.key]?.rule, "h")
+        XCTAssertEqual(report.verdicts["app:a"]?.by, "pin")
+        XCTAssertEqual(report.counters[target.key]?.days["2026-12-05"]?.seen, 1)
+        let json = String(decoding: try JSONEncoder().encode(report), as: UTF8.self)
+        XCTAssertTrue(json.contains("\"shown_now\""))
     }
 
     func testFlappingIsReported() throws {
@@ -301,5 +308,22 @@ final class RelevanceEngineTests: XCTestCase {
         // The promoted widget goes after the Browser and the leading pinned icon.
         XCTAssertEqual(result.tiles.map(\.key), ["browser", "app:a", "widget:a/w"])
         XCTAssertTrue(result.tiles[2].promoted)
+    }
+}
+
+/// The Hub's `RelayWidgetRelevance` seam answers from the engine.
+final class RelevanceHubSeamTests: XCTestCase {
+    func testSeamMapsTheAnswer() {
+        let engine = RelevanceEngine(device: RelevanceDevice(id: "d", form: "phone"), directory: nil, scheduler: RelevanceTimerScheduler())
+        let provider: RelayWidgetRelevance = RelevanceHubProvider(engine: engine)
+        let now = Date()
+        let subject = RelayWidgetRelevanceSubject(surface: .hub, id: "b.x", bot: "b", title: "X", relevance: "{\"v\":1,\"rules\":[{\"id\":\"r\",\"when\":true,\"priority\":83,\"reason\":[\"Soon\"]}]}", createdAt: now, updatedAt: now)
+        let verdict = provider.relevance(of: subject, now: now)
+        XCTAssertTrue(verdict.visible)
+        XCTAssertEqual(verdict.score, 80)
+        XCTAssertEqual(verdict.reason, "Soon")
+        var opaque = subject
+        opaque.relevance = "{\"score\": 80}"
+        XCTAssertEqual(provider.relevance(of: opaque, now: now), .visible)
     }
 }

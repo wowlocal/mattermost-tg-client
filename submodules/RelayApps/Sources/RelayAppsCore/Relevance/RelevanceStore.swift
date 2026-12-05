@@ -24,6 +24,8 @@ public struct RelevanceEventLog: Codable, Equatable {
     /// Numbers the ids of events written here.
     private var localSequence = 0
 
+    static let idCharacters = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-")
+
     /// Clocks: an event more than five minutes ahead of the reference time is clamped to it (§4.7).
     public static let maxClockSkewMs: Double = 5 * 60 * 1000
 
@@ -39,9 +41,12 @@ public struct RelevanceEventLog: Codable, Equatable {
         if e.id == nil || e.id?.isEmpty == true {
             // Ids order the log among events of the same millisecond (SPEC: by (t, id)): a time-ordered local id
             // keeps this device's writes in the order they were made ("End Snooze" after the snooze it ends).
+            // SPEC §7: a device mints `<device>:<unique>` within `[A-Za-z0-9_.:-]{1,80}`.
             self.localSequence += 1
             let random = UUID().uuidString.lowercased().prefix(8)
-            e.id = String(format: "%013.0f-%06ld-", e.t, self.localSequence % 1_000_000) + random
+            let stamp = String(format: "%013.0f-%06ld-", e.t, self.localSequence % 1_000_000) + random
+            let device = String((e.device ?? "").unicodeScalars.filter { RelevanceEventLog.idCharacters.contains($0) }.prefix(40))
+            e.id = device.isEmpty ? stamp : "\(device):\(stamp)"
         }
         if !e.props.isNull, e.props.jsonSize > RelevanceLimits.propsBytes {
             throw RelevanceStoreError.tooLarge
@@ -239,7 +244,7 @@ public struct RelevanceEngagement: Codable, Equatable {
         public var kind: String
     }
 
-    /// A day's counts: the UTC day's start (ms) → seen, used.
+    /// A day's counts.
     public struct Day: Codable, Equatable {
         public var seen: Int
         public var used: Int
@@ -250,16 +255,23 @@ public struct RelevanceEngagement: Codable, Equatable {
         }
     }
 
-    /// Another device's aggregates for one widget.
-    public struct Remote: Codable, Equatable {
-        public var days: [Double: Day]
+    /// One widget's counters as devices exchange them (SPEC §7, the report's `counters`): per local date
+    /// (`"2026-12-05"`), and the last impression and use.
+    public struct Counters: Codable, Equatable {
+        public var days: [String: Day]
         public var lastSeen: Double?
         public var lastUsed: Double?
 
-        public init(days: [Double: Day] = [:], lastSeen: Double? = nil, lastUsed: Double? = nil) {
+        public init(days: [String: Day] = [:], lastSeen: Double? = nil, lastUsed: Double? = nil) {
             self.days = days
             self.lastSeen = lastSeen
             self.lastUsed = lastUsed
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case days
+            case lastSeen = "last_seen"
+            case lastUsed = "last_used"
         }
     }
 
@@ -268,8 +280,8 @@ public struct RelevanceEngagement: Codable, Equatable {
 
     /// This device: widget id → instants, oldest first.
     public private(set) var local: [String: [Instant]] = [:]
-    /// Other devices: device → widget id → aggregates.
-    public private(set) var remote: [String: [String: Remote]] = [:]
+    /// Other devices: device → widget id → counters.
+    public private(set) var remote: [String: [String: Counters]] = [:]
     public private(set) var revision = 0
 
     public init() {
@@ -296,55 +308,75 @@ public struct RelevanceEngagement: Codable, Equatable {
         self.revision += 1
     }
 
-    /// This device's daily aggregates per widget, to send.
-    public func dailyAggregates() -> [String: Remote] {
-        var out: [String: Remote] = [:]
+    /// This device's counters per widget, to send (days are local dates in `timeZone`).
+    public func dailyAggregates(timeZone: TimeZone) -> [String: Counters] {
+        let calendar = RelevanceEngagement.calendar(timeZone)
+        var out: [String: Counters] = [:]
         for (widget, list) in self.local {
-            var remote = Remote()
+            var counters = Counters()
             for instant in list {
-                let day = (instant.t / Relex.dayMs).rounded(.down) * Relex.dayMs
-                var counts = remote.days[day] ?? Day()
+                let day = RelevanceEngagement.dateKey(instant.t, calendar)
+                var counts = counters.days[day] ?? Day()
                 if instant.kind == "shown" {
                     counts.seen += 1
-                    remote.lastSeen = Swift.max(remote.lastSeen ?? 0, instant.t)
+                    counters.lastSeen = Swift.max(counters.lastSeen ?? 0, instant.t)
                 } else {
                     counts.used += 1
-                    remote.lastUsed = Swift.max(remote.lastUsed ?? 0, instant.t)
+                    counters.lastUsed = Swift.max(counters.lastUsed ?? 0, instant.t)
                 }
-                remote.days[day] = counts
+                counters.days[day] = counts
             }
-            out[widget] = remote
+            out[widget] = counters
         }
         return out
     }
 
-    /// Another device's aggregates (they replace what was known of that device).
-    public mutating func mergeRemote(device: String, _ counters: [String: Remote]) {
+    /// Another device's counters (they replace what was known of that device).
+    public mutating func mergeRemote(device: String, _ counters: [String: Counters]) {
         guard self.remote[device] != counters else { return }
         self.remote[device] = counters
         self.revision += 1
     }
 
-    /// The widget's engagement as events for the evaluator (`shown`, `tap`, … with the widget): this device's exactly,
-    /// other devices' from their daily counts, placed at midday UTC of their day (no later than their last instant).
-    /// Engagement rules are soft by nature (§4.7).
-    public func events(widget: String) -> [RelexEvent] {
+    /// The widget's engagement as events for the evaluator (`shown`, `tap`, … with the widget): this device's exactly;
+    /// other devices' counts at each day's last instant, or that device's last impression or use when it is earlier
+    /// (so today's count already). Engagement rules are soft by nature (§4.7).
+    public func events(widget: String, timeZone: TimeZone) -> [RelexEvent] {
         var out: [RelexEvent] = (self.local[widget] ?? []).map { RelexEvent(t: $0.t, type: $0.kind, widget: widget) }
+        let calendar = RelevanceEngagement.calendar(timeZone)
         for devices in self.remote.values {
-            guard let remote = devices[widget] else { continue }
-            for (day, counts) in remote.days {
-                let midday = day + Relex.dayMs / 2
-                let seenAt = Swift.min(midday, remote.lastSeen ?? midday)
-                let usedAt = Swift.min(midday, remote.lastUsed ?? midday)
+            guard let counters = devices[widget] else { continue }
+            for (day, counts) in counters.days {
+                guard let end = RelevanceEngagement.dayEnd(day, calendar) else { continue }
+                let seenAt = Swift.min(end, counters.lastSeen ?? end)
+                let usedAt = Swift.min(end, counters.lastUsed ?? end)
                 for _ in 0 ..< Swift.min(counts.seen, RelevanceEngagement.maxInstantsPerWidget) {
-                    out.append(RelexEvent(t: Swift.max(day, seenAt), type: "shown", widget: widget))
+                    out.append(RelexEvent(t: seenAt, type: "shown", widget: widget))
                 }
                 for _ in 0 ..< Swift.min(counts.used, RelevanceEngagement.maxInstantsPerWidget) {
-                    out.append(RelexEvent(t: Swift.max(day, usedAt), type: "tap", widget: widget))
+                    out.append(RelexEvent(t: usedAt, type: "tap", widget: widget))
                 }
             }
         }
         return out
+    }
+
+    static func calendar(_ timeZone: TimeZone) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar
+    }
+
+    static func dateKey(_ t: Double, _ calendar: Calendar) -> String {
+        let c = calendar.dateComponents([.year, .month, .day], from: Date(timeIntervalSince1970: t / 1000))
+        return String(format: "%04ld-%02ld-%02ld", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+
+    /// The last millisecond of a local date ("2026-12-05").
+    static func dayEnd(_ key: String, _ calendar: Calendar) -> Double? {
+        let parts = key.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3, let start = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])), let next = calendar.date(byAdding: .day, value: 1, to: start) else { return nil }
+        return next.timeIntervalSince1970 * 1000 - 1
     }
 
     public mutating func reset() {
@@ -441,7 +473,8 @@ public final class RelevanceStore {
         self.save(state: true, notify: false)
     }
 
-    public func mergeCounters(device: String, _ counters: [String: RelevanceEngagement.Remote]) {
+    /// Another device's counters for this app's widgets (from `GET /v1/relevance`'s `devices[].counters`).
+    public func mergeCounters(device: String, _ counters: [String: RelevanceEngagement.Counters]) {
         guard device != self.device else { return }
         let before = self.engagement.revision
         self.engagement.mergeRemote(device: device, counters)
@@ -461,9 +494,9 @@ public final class RelevanceStore {
     // MARK: Inputs
 
     /// The events a target's evaluation sees: the app's log plus that widget's engagement.
-    public func events(widget: String?) -> [RelexEvent] {
+    public func events(widget: String?, timeZone: TimeZone = .current) -> [RelexEvent] {
         guard let widget else { return self.log.events }
-        return self.log.events + self.engagement.events(widget: widget)
+        return self.log.events + self.engagement.events(widget: widget, timeZone: timeZone)
     }
 
     private func save(log: Bool = false, state: Bool = false, engagement: Bool = false, notify: Bool = true) {

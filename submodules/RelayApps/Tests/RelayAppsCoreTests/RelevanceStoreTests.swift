@@ -19,7 +19,12 @@ final class RelevanceStoreTests: XCTestCase {
         try log.append(RelexEvent(t: now - 1000, type: "a"), now: now)
         XCTAssertEqual(log.events.map(\.type), ["a", "b"])
         XCTAssertTrue(log.events.allSatisfy { $0.id?.isEmpty == false })
-        XCTAssertEqual(log.pending().count, 2)
+        // A device's ids: `<device>:<time-ordered>` (SPEC §7), so this device's writes of one millisecond keep their order.
+        try log.append(RelexEvent(t: now, type: "c", device: "phone-1"), now: now)
+        try log.append(RelexEvent(t: now, type: "d", device: "phone-1"), now: now)
+        XCTAssertEqual(log.events.suffix(2).map(\.type), ["c", "d"])
+        XCTAssertTrue(log.events.last?.id?.hasPrefix("phone-1:") == true)
+        XCTAssertEqual(log.pending().count, 4)
     }
 
     func testPropsOverTheLimitAreRefused() {
@@ -133,21 +138,28 @@ final class RelevanceStoreTests: XCTestCase {
         }
         engagement.noteUsed(widget: "buy", .tap, at: now - 7_200_000 + 1)
         engagement.noteSeen(widget: "other", at: now)
-        let daily = engagement.dailyAggregates()
-        XCTAssertEqual(daily["buy"]?.days.values.reduce(0) { $0 + $1.seen }, 3)
-        XCTAssertEqual(daily["buy"]?.days.values.reduce(0) { $0 + $1.used }, 1)
-        // Another device's aggregates count too (seen_count reads the sum over devices).
-        let today = (now / day).rounded(.down) * day
-        engagement.mergeRemote(device: "ipad", ["buy": .init(days: [today: .init(seen: 2, used: 0)], lastSeen: today + 1000)])
-        let events = engagement.events(widget: "buy")
+        let moscow = TimeZone(identifier: "Europe/Moscow")!
+        // `now` is 09:00 in Moscow: the three impressions are all on 2026-12-05 there.
+        let daily = engagement.dailyAggregates(timeZone: moscow)
+        XCTAssertEqual(daily["buy"]?.days, ["2026-12-05": .init(seen: 3, used: 1)])
+        XCTAssertEqual(daily["buy"]?.lastSeen, now)
+        // Another device's counters count too (seen_count reads the sum over devices): today's at its last impression,
+        // an earlier day's at that day's last instant.
+        engagement.mergeRemote(device: "ipad", ["buy": .init(days: ["2026-12-05": .init(seen: 2), "2026-12-01": .init(seen: 1, used: 1)], lastSeen: now - 3 * 3_600_000, lastUsed: now - 4 * day)])
+        let events = engagement.events(widget: "buy", timeZone: moscow)
+        XCTAssertEqual(events.filter { $0.type == "shown" && $0.t == now - 3 * 3_600_000 }.count, 2)
+        XCTAssertEqual(events.filter { $0.type == "tap" && $0.t == now - 4 * day }.count, 1)
         let inputs = RelexInputs(now: now, events: events, widget: "buy")
         func value(_ ir: RelexValue) -> RelexValue? {
             return RelexEvaluator.value(of: RelexNode(ir: ir), inputs: inputs)?.value
         }
-        XCTAssertEqual(value(.list([.string("seen_count")])), .number(5))
-        XCTAssertEqual(value(.list([.string("used_count")])), .number(1))
-        // Shown after the last use: this device's two since then; the iPad's two sit at its last instant, before it.
+        XCTAssertEqual(value(.list([.string("seen_count")])), .number(6))
+        XCTAssertEqual(value(.list([.string("used_count")])), .number(2))
+        // Shown after the last use (here, 2 h ago): this device's two since then and the iPad's two of 06:00 are not.
         XCTAssertEqual(value(.list([.string("ignored_count")])), .number(2))
+        // The wire shape (SPEC §7).
+        let json = String(decoding: try! JSONEncoder().encode(daily["buy"]!), as: UTF8.self)
+        XCTAssertTrue(json.contains("\"last_seen\"") && json.contains("\"2026-12-05\""))
     }
 
     func testResetClearsLogStateAndCounters() throws {

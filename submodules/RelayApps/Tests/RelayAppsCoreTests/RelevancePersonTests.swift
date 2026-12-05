@@ -84,6 +84,25 @@ final class RelevancePersonTests: XCTestCase {
         XCTAssertNil(phone.snoozedUntil(key, now: now + 60_001))
     }
 
+    /// `PUT /v1/relevance/person {device, targets}` and the server's `person.targets` (SPEC §7).
+    func testWireShape() throws {
+        var state = RelevancePersonState()
+        state.snooze(key, until: now + 3_600_000, now: now, device: "phone")
+        state.showLess(key, now: now + 5, device: "phone")
+        let sent = state.wireTargets()
+        XCTAssertEqual(sent[key], .init(snoozedUntil: now + 3_600_000, showLess: 1, t: now + 5))
+        let json = String(decoding: try JSONEncoder().encode(sent), as: UTF8.self)
+        XCTAssertTrue(json.contains("\"snoozed_until\"") && json.contains("\"show_less\""))
+        state.acknowledge(wire: sent)
+        XCTAssertTrue(state.outbox.isEmpty)
+        // Another device ended the snooze later; its answer has no show_less, so this device's level stays.
+        XCTAssertTrue(state.merge(wire: [key: .init(snoozedUntil: now + 10, t: now + 10, device: "ipad")]))
+        XCTAssertNil(state.snoozedUntil(key, now: now + 11))
+        XCTAssertEqual(state.showLessLevel(key), 1)
+        // An older answer changes nothing.
+        XCTAssertFalse(state.merge(wire: [key: .init(snoozedUntil: now + 9_999_999, showLess: 3, t: now, device: "ipad")]))
+    }
+
     func testAcknowledgeKeepsAChoiceThatChangedSince() {
         var state = RelevancePersonState()
         state.showLess(key, now: now, device: "phone")
