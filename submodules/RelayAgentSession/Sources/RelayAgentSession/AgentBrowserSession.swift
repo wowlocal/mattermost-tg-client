@@ -396,7 +396,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
             // A device that shows the app (or the Apps tab with one of its widgets) claims its load report first;
             // this one answers only if none does.
             try? await Task.sleep(nanoseconds: 500_000_000)
-        } else if !command.task.isEmpty, self.offscreenActive, !["open", "navigate", "page_text", "status", "widget_report"].contains(command.action), self.tasks[self.taskKey(for: command)]?.browser == nil {
+        } else if !command.task.isEmpty, self.offscreenActive, !["open", "navigate", "page_text", "status", "widget_report"].contains(command.action), !AgentBrowserSession.snapshotActions.contains(command.action), self.tasks[self.taskKey(for: command)]?.browser == nil {
             // Several devices of one person: the one that holds the task's page claims its later commands first.
             try? await Task.sleep(nanoseconds: 500_000_000)
         }
@@ -432,6 +432,14 @@ public final class AgentBrowserSession: AgentBrowserHost {
             self.deliver(result, for: command)
             return
         }
+        if AgentBrowserSession.snapshotActions.contains(command.action) {
+            // A bot's offscreen look at what it made (docs/relay-widget-snapshot.md): no prompt, no queue, no task
+            // page, nothing on screen changes; only the app's own bot or the post's author (checked in runSnapshot).
+            self.store.setPhase(.executing, for: command)
+            let result = await self.runSnapshot(command)
+            self.deliver(result, for: command)
+            return
+        }
         if command.action == "page_text" {
             // Reads only what the person already looked at (or the asking bot's own page): no permission, no queue,
             // no bar, and also while the person has a page.
@@ -463,7 +471,9 @@ public final class AgentBrowserSession: AgentBrowserHost {
     private func claim(_ command: AgentBrowserCommand) async -> (remaining: TimeInterval, cancelled: Bool)? {
         var body: [String: Any] = ["device_id": self.store.deviceId, "contract_version": 2]
         // tap_at: the device taps at a screenshot's point (plugin 0.14.0 hands over on apps without it).
-        body["features"] = (self.offscreenActive ? ["tasks"] : [String]()) + ["tap_at"]
+        // widget_snapshot, app_snapshot, chat_widget_snapshot: offscreen snapshots (plugin 0.11.0 refuses them to a device
+        // that does not list them).
+        body["features"] = (self.offscreenActive ? ["tasks"] : [String]()) + ["tap_at"] + self.snapshotFeatures
         let data = try? JSONSerialization.data(withJSONObject: body)
         let started = Date()
         var delay: UInt64 = 300_000_000
@@ -1017,13 +1027,13 @@ public final class AgentBrowserSession: AgentBrowserHost {
     }
 
     /// The grid's metrics on this screen (the tab's own when it was laid out).
-    private func widgetMetrics() -> RelayAppsGridMetrics {
+    func widgetMetrics() -> RelayAppsGridMetrics {
         let width = self.screens?.windowContainerView?.bounds.width ?? UIScreen.main.bounds.width
         return RelayAppsGridMetrics(width: max(320.0, width) - RelayAppsGridMetrics.gutter * 2.0)
     }
 
     /// Where the app's widgets are on the tab: their size and that they show.
-    private func placedWidgets(_ appId: String) -> [String: (RelayWidgetSize, Bool)] {
+    func placedWidgets(_ appId: String) -> [String: (RelayWidgetSize, Bool)] {
         var placed: [String: (RelayWidgetSize, Bool)] = [:]
         for item in self.apps.layout.items {
             if case let .widget(app, widget, size) = item, app == appId {

@@ -94,6 +94,14 @@ final class RelayAppPage: NSObject {
     private(set) var widgetReady: WidgetReady?
     /// The theme a widget page shows (its CSS variables and `prefers-color-scheme`).
     private(set) var widgetTheme: RelayWidgetTheme?
+    /// A bot's offscreen snapshot of the page (docs/relay-widget-snapshot.md): a load nobody sees, so it must not
+    /// act. `relay.agent` (except `status` and `tools`) and `relay.browse` answer `snapshot` instead of waking the bot,
+    /// spending model calls or showing the person a sign-in; `relay.fetch` and the app's data work.
+    var snapshotMode = false {
+        didSet {
+            (self.webView as? RelayAppWebView)?.refusesFirstResponder = self.snapshotMode
+        }
+    }
 
     var widgetSpec: (spec: RelayWidgetSpec, size: RelayWidgetSize)? {
         if case let .widget(spec, size) = self.purpose {
@@ -983,6 +991,10 @@ final class RelayAppSchemeHandler: NSObject, WKURLSchemeHandler {
                 urlSchemeTask.didFailWithError(URLError(.badURL))
                 return
             }
+            if let page = self.page, page.snapshotMode, url.host?.lowercased() == page.appId, RelayAppSchemeHandler.refusedInSnapshot(path: url.path, body: request.httpBody) {
+                RelayAppSchemeHandler.send(RelayAppSchemeHandler.snapshotRefusal(url.path), url: url, to: urlSchemeTask)
+                return
+            }
             if url.path == RelayAppSchemeHandler.agentPath, let page = self.page, url.host?.lowercased() == page.appId, let agent = page.agent {
                 // relay.agent: kept apart from the native helpers (a widget's ready gate never waits for it).
                 let key = ObjectIdentifier(urlSchemeTask)
@@ -1012,6 +1024,28 @@ final class RelayAppSchemeHandler: NSObject, WKURLSchemeHandler {
             let response = self.page?.respond(to: request) ?? RelayAppPage.text(404, "not found")
             RelayAppSchemeHandler.send(response, url: url, to: urlSchemeTask)
         }
+    }
+
+    /// What a snapshot page may not do: `relay.browse` (a hidden tab, maybe a sign-in shown to the person) and
+    /// `relay.agent` calls other than `status` and `tools` (`tell` wakes the bot, `call` and `ask` spend its tools and
+    /// model). The body is read from `httpBody` only (reading a body stream here would leave the helper an empty one):
+    /// a body WebKit sends as a stream is refused, which is the safe side.
+    static func refusedInSnapshot(path: String, body: Data?) -> Bool {
+        if path == "/__relay/browse" || path == "/__relay/browse/close" {
+            return true
+        }
+        guard path == RelayAppSchemeHandler.agentPath else {
+            return false
+        }
+        let op = (body.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any])?["op"] as? String ?? ""
+        return op != "status" && op != "tools"
+    }
+
+    static func snapshotRefusal(_ path: String) -> RelayAppPage.Response {
+        let what = path == RelayAppSchemeHandler.agentPath ? "relay.agent" : "relay.browse"
+        let object: [String: Any] = ["ok": false, "error": "snapshot", "message": "\(what) does not run in a snapshot (a bot's offscreen look at the app)", "detail": "\(what) does not run in a snapshot"]
+        let body = (try? JSONSerialization.data(withJSONObject: object)) ?? Data()
+        return RelayAppPage.Response(status: 200, headers: ["Content-Type": "application/json"], body: body)
     }
 
     static func send(_ response: RelayAppPage.Response, url: URL, to urlSchemeTask: any WKURLSchemeTask) {
@@ -1052,6 +1086,19 @@ final class RelayAppMessageProxy: NSObject, WKScriptMessageHandler {
 /// again 62 pt higher in the first frame, and back when the transform is gone. While held, WebKit (which reads this
 /// view's `safeAreaInsets`) keeps telling the page the insets of the view at full size.
 final class RelayAppWebView: WKWebView {
+    /// A bot's offscreen snapshot (docs/relay-widget-snapshot.md): never the first responder, so a page that focuses
+    /// an input on load starts no input session and the person's keys stay where they are (as the agent's staged
+    /// browser page, docs/relay-agent-offscreen.md, "Focus").
+    var refusesFirstResponder = false
+
+    override var canBecomeFirstResponder: Bool {
+        return self.refusesFirstResponder ? false : super.canBecomeFirstResponder
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        return self.refusesFirstResponder ? false : super.becomeFirstResponder()
+    }
+
     var heldSafeAreaInsets: UIEdgeInsets? {
         didSet {
             if self.heldSafeAreaInsets != oldValue {

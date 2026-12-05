@@ -1,7 +1,7 @@
 ---
 name: relay
 description: "Relay: their phone browser, Apps-tab apps, chat widgets."
-version: 0.2.0
+version: 0.4.0
 author: Relay
 platforms: [macos, linux]
 metadata:
@@ -12,7 +12,7 @@ metadata:
 
 # Relay
 
-Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.15.0) gives you three toolsets:
+Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.18.0) gives you three toolsets:
 `client_browser_*` (their in-app browser), `relay_app_*` (apps in their Apps tab, with home-screen-style widgets) and
 `relay_widget_*` (Telegram-format widgets inside chat messages). Each tool's description holds the rules. This skill
 holds the playbooks that worked in practice and the failures to expect.
@@ -111,6 +111,16 @@ without asking. `client_browser_console` shows an app's console without eval; we
 
 ## 3. Apps, widgets and chat widgets
 
+**Looking at what you made never opens anything on their phone.** After a push or a post, check the result with
+`relay_widget_snapshot(app, widget?, size?, theme?)` (an app's widgets at their real size, light and dark) or
+`relay_widget_snapshot(post_id)` (a chat widget), and `relay_app_snapshot(app, path?, full?)` (an app page, with its
+visible text, console and errors). They render offscreen on the person's phone and return the picture; iterate from
+it. Never `relay_app_open`, `client_browser_screenshot` or `client_browser_snapshot` to look at your own app or
+widget: that puts it full screen on their phone and interrupts them (a person once stopped a session with "all stop"
+after six such opens). Open an app only when they ask to see it or to use it with you. `rendered_on: mac,
+approximate: true` means the phone was away and the picture comes from your Mac: fine for layout and errors, not for
+exact fonts, the glass, Telegram's native runtime or data behind their sign-ins; do not "fix" what only it shows.
+
 - **Apps-tab apps** (`relay_app_*`): full playbook in `references/apps.md`: the folder and its real id, `relay.json`
   widgets, `relay.data` and cron pushes, `relay.fetch`/`relay.browse`/`relay.agent`, testing and phone checks.
   Adding a widget to an app the person already uses is welcome: it shares the app's storage and data.
@@ -138,7 +148,8 @@ without asking. `client_browser_console` shows an app's console without eval; we
   as `^vote:[a-z0-9]{1,12}$`) and instructions that state the full rule. For changeable votes, key ballots by the
   tapper's `tg_id` and derive tallies from the ballot map, so switching does not double count and repeating is a no-op.
   Mind the 1024-byte state limit; keep voter ids out of `public_data` (what a forward shows).
-- **Verify.** Read back with `relay_widget_state`. A missing phone report (`phone_note`) is not a failure: keep the post.
+- **Verify.** `relay_widget_post` attaches a picture of the widget (offscreen, light and dark): look at it;
+  `relay_widget_snapshot(post_id)` looks again later. Read the state back with `relay_widget_state`. A missing phone report (`phone_note`) is not a failure: keep the post.
   A report that says it is running proves rendering, not that a vote works. Do not cast votes on the person's behalf.
 - **New post only for new code.** Migrate the latest state (re-read just before), tell the person which widget to use
   now and whether votes carried over. The old one stays as is.
@@ -169,3 +180,5 @@ without asking. `client_browser_console` shows an app's console without eval; we
 | `stale` on widget update | Apply your change to `current`, retry with its `update_at`. |
 | `not_author` | Only the bot that posted a widget can change it. |
 | `diagnostics: bridge-ignored: ready` only, widget running | Benign: no repost needed. |
+| You want to see how an app or widget looks | `relay_app_snapshot` / `relay_widget_snapshot`; never `relay_app_open` + screenshot. |
+| `rendered_on: mac` / `approximate` in a snapshot | The phone was away: layout and errors are real, fonts and the glass are not; check on the phone later. |

@@ -93,11 +93,23 @@ public protocol AgentSessionScreens: AnyObject {
     /// `widget_report {post_id, wait_ms?}`: how a Telegram-format widget in a post runs on this device
     /// (docs/relay-telegram-widgets.md, §3.7). A host without the widget runtime answers `unknown_action`.
     func widgetReport(_ command: AgentBrowserCommand) async -> AgentBrowserResult
+    /// `chat_widget_snapshot {post_id, theme?, width?}`: a Telegram-format chat widget booted offscreen and drawn into
+    /// a picture (docs/relay-widget-snapshot.md). Only a host with the widget runtime says it runs them.
+    var runsChatWidgetSnapshots: Bool { get }
+    func chatWidgetSnapshot(_ command: AgentBrowserCommand) async -> AgentBrowserResult
 }
 
 extension AgentSessionScreens {
     public func widgetReport(_ command: AgentBrowserCommand) async -> AgentBrowserResult {
         return .failure("unknown_action", "this client does not run Telegram-format widgets")
+    }
+
+    public var runsChatWidgetSnapshots: Bool {
+        return false
+    }
+
+    public func chatWidgetSnapshot(_ command: AgentBrowserCommand) async -> AgentBrowserResult {
+        return .failure("unsupported", "this client does not run Telegram-format widgets")
     }
 }
 

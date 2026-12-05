@@ -196,6 +196,8 @@ public struct AgentBrowserResult {
     public var observation: String?
     public var blockers: [String] = []
     public var imageJPEG: Data?
+    /// The picture's type when it is not a JPEG (an offscreen snapshot's PNG).
+    public var imageMIME: String?
     public var note: String?
     /// Fields of one action's own (`eval`: value, type, console, origin, approval, …), merged into the JSON.
     public var extra: [String: Any] = [:]
@@ -219,7 +221,7 @@ public struct AgentBrowserResult {
         if !self.blockers.isEmpty { object["blockers"] = self.blockers }
         if let image = self.imageJPEG {
             object["image_base64"] = image.base64EncodedString()
-            object["image_mime"] = "image/jpeg"
+            object["image_mime"] = self.imageMIME ?? "image/jpeg"
         }
         if let note = self.note { object["note"] = note }
         for (key, value) in self.extra where object[key] == nil {

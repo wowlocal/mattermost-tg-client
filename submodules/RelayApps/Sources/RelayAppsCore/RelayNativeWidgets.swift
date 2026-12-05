@@ -214,7 +214,9 @@ public final class RelayNativeWidgetHost {
     }
 
     /// A native view for the widget at `version` (the head when nil), not shown anywhere.
-    private func makeView(app: String, spec: RelayWidgetSpec, size: CGSize, version: String?) -> (view: RelayNativeWidgetView, version: String, tgEntry: String)? {
+    /// `snapshot`: a bot's offscreen look (docs/relay-widget-snapshot.md): its requests never reach the bot and its
+    /// links never open (nobody sees it).
+    private func makeView(app: String, spec: RelayWidgetSpec, size: CGSize, version: String?, snapshot snapshotMode: Bool = false) -> (view: RelayNativeWidgetView, version: String, tgEntry: String)? {
         guard let manager = self.manager, let tgEntry = spec.tgEntry, let make = RelayNativeWidgets.make else {
             return nil
         }
@@ -235,7 +237,7 @@ public final class RelayNativeWidgetHost {
             interactive: spec.interactive,
             canQuery: spec.hasQueries ?? false,
             send: { [weak manager] data, completion in
-                guard let manager else {
+                guard let manager, !snapshotMode else {
                     completion(.failure(.failed))
                     return {}
                 }
@@ -250,6 +252,9 @@ public final class RelayNativeWidgetHost {
                 }
             },
             openLink: { [weak self] url, keepAlive in
+                guard !snapshotMode else {
+                    return
+                }
                 self?.confirmOpen(url, keepAlive: keepAlive)
             }
         )
@@ -514,6 +519,55 @@ public final class RelayNativeWidgetHost {
             out.append(item)
         }
         return out
+    }
+
+    // MARK: Offscreen snapshots (docs/relay-widget-snapshot.md)
+
+    /// A natively rendered widget for a bot to look at (`widget_snapshot`): a view made for it (never the tile's) in
+    /// `theme`, waited for its first frame at most `timeout`, drawn straight from Telegram's runtime (no window), then
+    /// let go. `rendered_by: telegram`.
+    public func offscreenSnapshot(app: String, spec: RelayWidgetSpec, size: RelayWidgetSize, frameSize: CGSize, theme: RelayAppsTheme, version: String?, timeout: TimeInterval) async -> RelayOffscreenShot {
+        let started = Date()
+        var report: [String: Any] = ["id": spec.id, "name": spec.name, "size": size.rawValue, "theme": theme.isDark ? "dark" : "light", "rendered_by": "telegram", "tg_entry": spec.tgEntry ?? "", "viewport": [Int(frameSize.width), Int(frameSize.height)]]
+        guard let made = self.makeView(app: app, spec: spec, size: frameSize, version: version, snapshot: true) else {
+            report["rendered"] = false
+            report["reason"] = "the Telegram-format widget did not start (\(spec.tgEntry ?? "no tg_entry"))"
+            return RelayOffscreenShot(image: nil, size: frameSize, report: report)
+        }
+        let view = made.view
+        view.frame = CGRect(origin: .zero, size: frameSize)
+        view.setTheme(theme)
+        view.setVisible(true)
+        defer {
+            view.setVisible(false)
+        }
+        let deadline = started.addingTimeInterval(min(timeout, 5.0))
+        while view.firstFrameMs == nil, view.problem == nil, Date() < deadline {
+            view.layoutIfNeeded()
+            try? await Task.sleep(nanoseconds: 40_000_000)
+        }
+        // A frame or two more: the first height report comes before the tiles' draw lands.
+        try? await Task.sleep(nanoseconds: 150_000_000)
+        view.layoutIfNeeded()
+        let image = view.snapshotImage()
+        report["version"] = made.version
+        report["errors"] = view.problem.map { [$0] } ?? []
+        if let problem = RelayNativeWidgetHost.publicDataProblem(self.manager?.data(app), key: spec.dataKey) {
+            report["warning"] = problem
+        }
+        if let ms = view.firstFrameMs, view.problem == nil {
+            report["rendered"] = image != nil
+            report["ready"] = "telegram"
+            report["ready_ms"] = Int(ms.rounded())
+        } else {
+            report["rendered"] = false
+            report["reason"] = view.problem ?? "no first frame within \(Int(min(timeout, 5.0) * 1000)) ms"
+        }
+        if image != nil, RelaySnapshotSheet.looksBlank(image) {
+            report["blank"] = true
+        }
+        report["total_ms"] = Int(Date().timeIntervalSince(started) * 1000.0)
+        return RelayOffscreenShot(image: image, size: frameSize, report: report)
     }
 
     // MARK: Debug

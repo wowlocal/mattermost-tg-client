@@ -409,6 +409,10 @@ def _note_task_support(user: str, task: str, result: dict, scope: str = "") -> N
                                     "older app): do not browse for two conversations or jobs at once.")
 
 
+# Offscreen snapshots (snapshots.py): no task page, no wake (the Mac renders instead when the phone is away).
+SNAPSHOT_ACTIONS = ("widget_snapshot", "chat_widget_snapshot", "app_snapshot")
+
+
 # busy (the phone runs as many pages as it allows): the tool waits inside the call and tries again, since the model
 # has no way to wait by itself.
 BUSY_RETRY_EVERY_S = 10
@@ -437,7 +441,7 @@ def _command_result(action: str, args: dict, timeout_s: float = DEFAULT_TIMEOUT_
     scope = _scope(caller_task_id)
     if scope:
         named = _named_tasks(scope, task_title if name else None)
-        if not name and named and action not in ("app_report", "app_open", "page_text"):
+        if not name and named and action not in ("app_report", "app_open", "page_text") + SNAPSHOT_ACTIONS:
             return {"ok": False, "error": "task_required", "detail": (
                 "you named your browser jobs in this conversation (" + ", ".join(named) + "): pass task with the "
                 "name of the job this call is for")}
@@ -486,7 +490,7 @@ def _command_result(action: str, args: dict, timeout_s: float = DEFAULT_TIMEOUT_
                         or result.get("taken_over")):
         result["waiting_for_person"] = _watch_hand_over(handover_id, base, token,
                                                         result.get("error") == "person_in_control" or bool(result.get("taken_over")))
-    if result.get("error") == "client_unavailable" and action not in ("app_report", "page_text"):
+    if result.get("error") == "client_unavailable" and action not in ("app_report", "page_text") + SNAPSHOT_ACTIONS:
         # Relay is not open on their phone: wake this session when it is (the next launch, foreground or reconnect).
         result["wake_registered"] = _register_wake(user, channel, base, token)
     return result
@@ -911,6 +915,9 @@ def register(ctx) -> None:
     # Telegram-format widgets in the chat (toolset relay_widgets): docs/relay-telegram-widgets.md §5.
     from . import widgets
     widgets.register(ctx)
+    # Offscreen snapshots of widgets and app pages (docs/relay-widget-snapshot.md; toolset relay_apps).
+    from . import snapshots
+    snapshots.register(ctx)
     # Browsing context (docs/relay-agent-browser.md, "Browsing context"): what the person was looking at, as a short
     # note on the turn of a DM message that carries it.
     from . import context

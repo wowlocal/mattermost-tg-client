@@ -235,6 +235,17 @@ public final class RelayWidgetHost {
         return entry
     }
 
+    /// The manager, for the offscreen snapshots (RelayOffscreenSnapshot.swift).
+    var snapshotManager: RelayAppsManager? {
+        return self.manager
+    }
+
+    /// The holder, in the window when there is one: where offscreen snapshots render.
+    func offscreenHolder() -> UIView {
+        self.hostHolder()
+        return self.holder
+    }
+
     private func hostHolder() {
         if self.holder.superview == nil, let host = self.manager?.native.environment?.hostView() {
             host.insertSubview(self.holder, at: 0)

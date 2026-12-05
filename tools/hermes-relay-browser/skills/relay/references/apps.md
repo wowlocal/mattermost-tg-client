@@ -52,7 +52,7 @@ description. This is how to work with them.
   person needs fits on a tile and there is nothing to open: a server status light, a build badge, a counter or
   streak with a "+1" button, today's step count, the next train. The Apps tab shows its widgets only (no icon, no
   page), a tap on them does nothing, `"interactive": true` buttons still work, data pushes and refreshes work as
-  for any widget. `relay_app_open` answers `no_page`; check it with the push's `phone.widgets` and `widget_sheet`.
+  for any widget. `relay_app_open` answers `no_page`; check it with the push's `phone.widgets` and `relay_widget_snapshot`.
 - **A full app** (an `index.html`) when there is more than a tile: a list, history, a form, settings, a detail view.
   One widget of a full app that should not open it (a tile whose only job is its button): `"opens": false` on that
   widget; the app's icon still opens the app.
@@ -93,18 +93,24 @@ description. This is how to work with them.
   entries. Re-read in `relay.widget.onRefresh`; handle midnight while it stays visible.
 - Small tile: `"default": "s"`; the main action gets the width.
 
-## Checking on the phone
+## Checking how it looks and runs (offscreen)
 
 - The push result is the phone's load report: fix `phone.errors` and the `guidance` line before saying you are done.
-  `open: false` means the app is not open (only cached): `relay_app_open`, then `client_browser_snapshot` (`full: true`
-  for content below the fold) after loading settles; a clean load can still show placeholders while fetches run.
-- Visual changes: `screenshot: true` on the push (with the app open). Widgets: `widget_sheet: true` (light and dark)
-  and each `phone.widgets` entry (`shown_in_tab`, `rendered`, `ready`, `overflow`, `background`). A good sheet is not
-  a live tile, and a live tile is not a working tap: report what you actually checked.
-- Pushed data: `relay_app_open`, then `client_browser_eval` with `world: "page"` and
-  `return await window.relay.data('<key>')` (no approval needed on your own app), compared with what is displayed.
-- `relay_app_open` on an app already on screen can return the existing view even with `reloaded: true`: to test "comes
-  back to the app", really leave and return.
+- **Look with snapshots, never by opening.** `relay_app_snapshot(app, path?, full?, theme?)` loads the page in a fresh
+  offscreen page at the phone's size and returns the picture, its visible text, title, load time, console and errors;
+  `relay_widget_snapshot(app, widget?, size?, theme?)` renders each widget at its real tile size in light and dark with
+  its report (`ready`, `overflow`, `background`, `errors`, timings). Nothing appears on the person's screen, and their
+  open app (if any) is left alone. Do this after every push that changes what they see, and iterate from the picture.
+- `relay_app_open` shows the app full screen on their phone, over whatever they are doing. Use it only when they ask
+  to see the app or to use it with you; never to check a layout, an error or a widget.
+- A snapshot is a fresh load: `relay.agent` calls and `relay.browse` are refused there (`code: "snapshot"`), so their
+  part of the page shows its error or loading state; `relay.fetch` works. Show the helpers' errors in the app anyway.
+- Pushed data: `relay_app_list(app)` shows the data keys and when they changed; the snapshot shows them drawn.
+- `rendered_on: mac, approximate: true`: the phone was away (Relay closed, offline, or an older Relay) and your Mac
+  rendered it with WebKit from the server's files and data. Layout and errors are meaningful; fonts, the glass,
+  `renderer: telegram` widgets (drawn from their web entry) and data behind the person's sign-ins are not. Do not
+  change working code because of what only the Mac render shows.
+- A good picture is not a working tap: report what you actually checked.
 - Local tests are optional and proportionate (a quick Node run with stubbed `localStorage`/`relay` for tricky logic
   such as dates or merges); terminal commands may need the person's approval in the chat, which slows the turn.
 

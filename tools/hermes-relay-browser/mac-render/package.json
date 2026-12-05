@@ -1,0 +1,10 @@
+{
+  "name": "relay-mac-render",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Headless WebKit render of Relay widgets and app pages on the bot's Mac (relay_widget_snapshot's offline fallback).",
+  "type": "module",
+  "dependencies": {
+    "playwright-core": "1.65.0"
+  }
+}

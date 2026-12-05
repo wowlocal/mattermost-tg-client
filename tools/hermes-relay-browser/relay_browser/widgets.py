@@ -102,7 +102,9 @@ TG_WIDGET_GUIDANCE = (
     "make, measure or post a widget (each needs the person's approval in the chat and slows the turn): the tool "
     "itself checks the size and the profile and answers zlib_bytes and warnings, so fix and post again if it says so. "
     "The result has the phone's "
-    "report when it answers (running, height, errors): fix what it reports by posting a corrected widget.")
+    "report when it answers (running, height, errors) and a picture of the widget rendered offscreen: check it, and "
+    "fix what it shows by posting a corrected widget. To look again later, relay_widget_snapshot(post_id); never open "
+    "anything on the person's phone to look at a widget.")
 
 
 # MARK: pure checks (mirroring the server)
@@ -454,7 +456,32 @@ def relay_widget_post(args: dict, **_kw):
         guidance = _report_guidance(phone)
         if guidance:
             result["guidance"] = guidance
+    if post_id and args.get("snapshot") is not False:
+        # How it looks (docs/relay-widget-snapshot.md): booted offscreen on the phone, or on this Mac; never opened.
+        return _with_snapshot(result, post_id)
     return json.dumps(result, ensure_ascii=False)
+
+
+def _with_snapshot(result: dict, post_id: str):
+    from . import snapshots
+    shot = snapshots.relay_widget_snapshot({"post_id": post_id, "theme": "both"})
+    if not isinstance(shot, dict):
+        try:
+            result["snapshot"] = {k: v for k, v in json.loads(shot).items() if k in ("ok", "error", "detail", "fallback_reason", "guidance")}
+        except ValueError:
+            pass
+        return json.dumps(result, ensure_ascii=False)
+    summary = json.loads(shot.get("text_summary") or "{}")
+    result["snapshot"] = {k: summary.get(k) for k in ("ok", "error", "rendered_on", "approximate", "fallback_reason", "widget", "image_size", "guidance")
+                          if summary.get(k) is not None}
+    text = json.dumps(result, ensure_ascii=False)
+    image = next((c for c in shot.get("content") or [] if c.get("type") == "image_url"), None)
+    content = [{"type": "text", "text": text + "\n\nHow the widget looks (rendered offscreen"
+                + (" on the bot's Mac, approximate" if summary.get("approximate") else " on the person's phone")
+                + ", light and dark) is attached: check it against what the person asked for."}]
+    if image:
+        content.append(image)
+    return {"_multimodal": True, "text_summary": text, "content": content}
 
 
 def relay_widget_update(args: dict, **_kw):
@@ -560,6 +587,8 @@ SCHEMAS = {
                                                   "Default: the thread this conversation is in, where your replies go"},
          "thread": {"type": "boolean", "description": "false: post in the chat itself even when this conversation is "
                                                  "in a thread (default true)"},
+         "snapshot": {"type": "boolean", "description": "Attach a picture of the posted widget, rendered offscreen in "
+                                                   "light and dark (default true)"},
          "queries": {"type": "object", "description": "The handler of the widget's requests",
                      "properties": {
                          "mode": {"type": "string", "enum": ["ask", "chat"],

@@ -499,6 +499,7 @@ unknown (WebKit takes its own process assertions). This is noted only: nothing l
 | `widget_report`, `page_text` | no UI | |
 | `app_open` | **visible**: it shows the bot's app | the bot opens the person's own tool for them on purpose |
 | `app_report` | not shown (reads an open app, or the widgets offscreen) | |
+| `widget_snapshot`, `app_snapshot`, `chat_widget_snapshot` | not shown: fresh pages in the widget host's holder, or Telegram's runtime with no view (docs/relay-widget-snapshot.md) | the bot's way to look at what it made, instead of `app_open` |
 | Commands on the bot's own app when the person has it open | on that app, visible, cover while running | the person is looking at their app |
 | Permission and code questions | cards (non-blocking); the code sheet only on Review | the person must see code before approving it |
 | `hand_over` | chip attention, then the page with the request card on the person's tap | needs the person, but only when they choose |

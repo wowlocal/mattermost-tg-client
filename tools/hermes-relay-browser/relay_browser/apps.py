@@ -86,8 +86,8 @@ WIDGET_GUIDANCE = (
     "targets at least 44 px. relay.widget.open(path) opens the app at a route. A widget that should not open the "
     "app: \"opens\": false on it (the app's icon still opens the app). " + WIDGET_ONLY_GUIDANCE + ICON_GUIDANCE + "relay_app_push's phone report then has "
     "widgets: each one's ready (signal|auto|timeout), errors, console, overflow (content bigger than the tile) and "
-    "background (opaque means the glass is hidden): fix what it reports, and use widget_sheet: true to get one image "
-    "of every widget in light and dark. Telegram renderer (optional, per widget): \"tg_entry\": \"poll.tg.html\" "
+    "background (opaque means the glass is hidden): fix what it reports, then look at it with relay_widget_snapshot "
+    "(every widget at its size, light and dark, rendered offscreen; or widget_sheet: true on the push). Telegram renderer (optional, per widget): \"tg_entry\": \"poll.tg.html\" "
     "adds a Telegram-format widget file beside the web entry (the rules of relay_widget_post's description: profile "
     "1, no relay.*, no network, no app storage, at most 32 KB and 4 KB zlib), and \"renderer\": \"telegram\" draws it "
     "natively instead of entry (keep entry: older Relay builds, Android and the Lab still run it). \"data\": \"<data "
@@ -158,8 +158,10 @@ APP_GUIDANCE = (
     "app, never fail silently), tool_not_allowed, unknown_tool, tool_error, timeout, rate_limited, not_json, "
     "bad_args; opts.detail: true returns the whole answer ({ok, value, ms, cached, …}). Versions and rollback: relay_app_list with "
     "app shows them; relay_app_rollback makes a new version from an old one. Rename with relay_app_update (the "
-    "app's data stays). To look at the app on the phone, relay_app_open, then the client_browser_* tools (snapshot, "
-    "screenshot, click, type, console, eval) act on it without asking. " + WIDGET_GUIDANCE)
+    "app's data stays). To see how the app or a widget looks, relay_app_snapshot / relay_widget_snapshot: rendered "
+    "offscreen on the person's phone, nothing shows there. relay_app_open puts the app full screen on their phone: "
+    "use it only when they ask to see it or to use it with you (then the client_browser_* tools act on it without "
+    "asking). " + WIDGET_GUIDANCE)
 
 
 def _base_and_target():
@@ -505,7 +507,7 @@ def relay_app_open(args: dict, **_kw):
     if _widget_only(app):
         return json.dumps({"ok": False, "error": "no_page", "app": app["id"],
                            "detail": f"{app['id']} is a widget-only app (relay.json \"page\": false): it has no page to "
-                                     "open. relay_app_push's report (widget_sheet: true for a picture) shows its widgets; "
+                                     "open. relay_widget_snapshot shows its widgets; "
                                      "add an index.html and drop \"page\": false to give it a page."})
     _current_app[(user, channel)] = app["id"]
     result = _command_result("app_open", {"app": app["id"]}, timeout_s=30)
@@ -527,7 +529,7 @@ SCHEMAS = {
          "icon": {"type": "string", "description": "One emoji"},
          "color": {"type": "string", "description": "Icon background, #rrggbb"},
          "message": {"type": "string", "description": "What changed, one line (shown in versions)"},
-         "screenshot": {"type": "boolean", "description": "Attach a screenshot of the app on the phone (when open; else of its widgets)"},
+         "screenshot": {"type": "boolean", "description": "Attach a screenshot of the app if it is already open on the phone (else of its widgets); to see a page that is not open use relay_app_snapshot"},
          "widget_sheet": {"type": "boolean", "description": "Attach one image of every widget the app declares, at its size, in light and dark"}},
         ["app"]),
     "relay_app_pull": _schema(
@@ -556,9 +558,11 @@ SCHEMAS = {
         {"app": _APP, "key": {"type": "string", "description": "letters, digits, - _ ."},
          "value": {"description": "Any JSON value (an object, list, number, string)"}}, ["app", "key", "value"]),
     "relay_app_open": _schema(
-        "relay_app_open", "Open the app on the person's phone so the client_browser_* tools (snapshot, screenshot, "
-        "click, type, console, eval) act on it; no permission prompt for your own app. A widget-only app (\"page\": "
-        "false) has no page: no_page.", {"app": _APP}, ["app"]),
+        "relay_app_open", "Show the app full screen on the person's phone, over whatever they are doing, so the "
+        "client_browser_* tools (snapshot, click, type, console, eval) act on it; no permission prompt for your own "
+        "app. Only when the person asks to see the app or to use it with you. Never to check how it looks or whether "
+        "it loads: relay_app_snapshot and relay_widget_snapshot do that offscreen, without interrupting them. A "
+        "widget-only app (\"page\": false) has no page: no_page.", {"app": _APP}, ["app"]),
 }
 
 TOOLS = (

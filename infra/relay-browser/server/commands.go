@@ -35,6 +35,9 @@ const (
 	reasonNoAck     = "no_ack"
 	reasonTimeout   = "timeout"
 	reasonAnswered  = "answered"
+	// reasonUnsupported: every device that saw the command lacked the feature it needs (featureFor), and none that
+	// has it claimed it within the ack window (docs/relay-widget-snapshot.md).
+	reasonUnsupported = "unsupported"
 	reasonCancelled = "cancelled"
 
 	// v1Device stands for every v1 client: they ack without saying who they are.
@@ -73,6 +76,8 @@ type commandRecord struct {
 	// ClientFeatures: what the claiming device said it supports in its ack (nil before a claim or from a device
 	// that said nothing).
 	ClientFeatures []string `json:"client_features,omitempty"`
+	// RefusedDevices: devices refused this command's claim because their ack lacked the feature it needs.
+	RefusedDevices []string `json:"refused_devices,omitempty"`
 }
 
 func (r *commandRecord) terminal() bool {
@@ -200,7 +205,22 @@ func (p *Plugin) createCommand(cmd *newCommand, actor string) (*commandRecord, e
 // pluginFeatures are what this plugin supports beyond contract v2's base, sent in every command event so a device
 // shows a choice only where the plugin can carry it: handover_declined, the hand-over end state for "I can't"
 // (plugin 0.8.2, docs/relay-agent-offscreen.md).
-var pluginFeatures = []string{"handover_declined"}
+var pluginFeatures = []string{"handover_declined", "widget_snapshot", "chat_widget_snapshot", "app_snapshot"}
+
+// featureFor names the device feature an action needs (docs/relay-widget-snapshot.md): a device whose ack does not
+// say it is refused the claim, so an older Relay never runs (or misreads) the command and another of the person's
+// devices that has it can still take it. Actions not listed need nothing beyond contract v2.
+var featureFor = map[string]string{
+	"widget_snapshot":      "widget_snapshot",
+	"chat_widget_snapshot": "chat_widget_snapshot",
+	"app_snapshot":         "app_snapshot",
+}
+
+// lacksFeature: the action needs a feature the device's ack did not list (a v1 client lists none).
+func lacksFeature(action string, features []string) bool {
+	need, ok := featureFor[action]
+	return ok && !hasFeature(features, need)
+}
 
 // settle ends a record whose time is up (no ack in the ack window, no result by the deadline) or whose result was
 // written but not yet recorded, and tells the person's other clients. It returns the record as it is now.
@@ -221,6 +241,9 @@ func (p *Plugin) settle(id string) (*commandRecord, error) {
 				r.State, r.Reason = stateExpired, reasonTimeout
 			} else if now >= r.AckBy {
 				r.State, r.Reason = stateExpired, reasonNoAck
+				if len(r.RefusedDevices) > 0 {
+					r.Reason = reasonUnsupported
+				}
 			} else {
 				return false
 			}
@@ -330,7 +353,11 @@ func (p *Plugin) view(w http.ResponseWriter, rec *commandRecord, result json.Raw
 		body["result"] = result
 	case stateExpired:
 		body["reason"] = rec.Reason
-		if rec.Reason == reasonNoAck {
+		if rec.Reason == reasonUnsupported {
+			body["error"] = "unsupported"
+			body["detail"] = "the person's Relay app is too old for " + rec.Action + " (no device that answered can run it)"
+			body["refused_devices"] = len(rec.RefusedDevices)
+		} else if rec.Reason == reasonNoAck {
 			body["error"] = "client_unavailable"
 			body["detail"] = "no Relay client of this person answered; ask them to open Relay"
 		} else {
@@ -505,8 +532,23 @@ func (p *Plugin) claim(actor, id, device string, contract int, features []string
 				r.State, r.Reason, r.Ended = stateExpired, reasonNoAck, now
 				if now >= r.Deadline {
 					r.Reason = reasonTimeout
+				} else if len(r.RefusedDevices) > 0 {
+					r.Reason = reasonUnsupported
 				}
 				answer = claimAnswer{status: http.StatusConflict, code: "expired", detail: "the ack came after the bot stopped waiting for one"}
+				return true
+			}
+			if lacksFeature(r.Action, features) {
+				// Left for another device of the person; noted so the record ends unsupported, not no_ack.
+				answer = claimAnswer{status: http.StatusConflict, code: "unsupported", detail: "this device does not run " + r.Action}
+				for _, d := range r.RefusedDevices {
+					if d == device {
+						return false
+					}
+				}
+				if len(r.RefusedDevices) < 8 {
+					r.RefusedDevices = append(r.RefusedDevices, device)
+				}
 				return true
 			}
 			r.State, r.Device, r.ClientContract, r.ClientFeatures = stateClaimed, device, contract, features
