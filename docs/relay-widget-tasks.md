@@ -299,3 +299,26 @@ Not adopted (for now): one standing topic per (app, name) or deleting ended task
 topic, which is its receipt; the person can hide topics in Relay); a WebSocket-driven `onUpdate` (the long poll is
 one request per task per page while it runs, rare enough; the `app_task` event is published for a later native
 listener); whether the bot's root post badges the DM (to be seen on the device run).
+
+## Device runs (2026-12-05)
+
+mmdev with the combined dev plugin (0.14.1-dev: navigation + apps-layout + this branch), the relaybrowser dev bot on
+this branch's Hermes plugin (merged with apps-layout), the real model, the fake shop on :8931. iOS simulator 50C89706
+(carol, debug build of this branch), Android emulator-5554 (bob, debug APK of `relay-widget-tasks`). GIFs and screenshots:
+`http://michaels-mac-mini.tail32baae.ts.net:8954/` (`~/prototypes/relay-widget-tasks`).
+
+| Run | Result |
+| --- | --- |
+| iOS before_payment | Buy beans → queued → running ("On 127.0.0.1:8931", the bot's progress lines) → needs_you with the request → Open shows the task's page with the hand-over card (Pay ringed) → Pay + Done → running → done, `last_order` = A-1045 (total, delivery date), widget "Ordered", outcome line in the topic. ~1 min of agent time. |
+| iOS confirm: none | The native question once → Allow Automatic Purchases (stored on the server) → the agent paid itself → A-1046; the app menu shows Automatic Purchases ✓. |
+| Android before_payment | The same → A-1043. |
+| Android confirm: none | The same → A-1044; the menu shows "Automatic Purchases: On". |
+| Cancel (Android) | Widget Cancel → cancelled; the worker closed the page and told the session; the topic says "Bob cancelled the task". |
+| Failure (both) | A browser permission left unanswered: the open timed out twice; the bot reported failed with the reason; the widget showed Failed and its text; Topic opened the thread. |
+
+Found on the device and fixed: the widget showed the old hand-over request while the bot waited for an answer in the
+topic (`asked` now only while a hand-over is up, a8be932bac; the demo widget prefers it only then). Open: once on
+Android the first purchase question answered nothing (the start ended `confirm_declined`, "nobody could be asked")
+when Buy beans was tapped seconds after the app's config changed; the second tap asked and worked. Not reproduced
+since. The dev bot answers flat, so its own messages land outside the topic (the plugin's outcome line is in it); a
+bot in thread mode answers in the topic.
