@@ -39,6 +39,17 @@ public struct RelevancePersonState: Codable, Equatable {
     public init() {
     }
 
+    /// Every key is optional: a file from an older build (or one missing a key) keeps what it has.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.pins = try c.decodeIfPresent([String].self, forKey: .pins) ?? []
+        self.hidden = try c.decodeIfPresent([String].self, forKey: .hidden) ?? []
+        self.shownNow = try c.decodeIfPresent([String: Double].self, forKey: .shownNow) ?? [:]
+        self.snoozes = try c.decodeIfPresent([String: RelevanceSyncedChoice<Double>].self, forKey: .snoozes) ?? [:]
+        self.showLess = try c.decodeIfPresent([String: RelevanceSyncedChoice<Int>].self, forKey: .showLess) ?? [:]
+        self.outbox = try c.decodeIfPresent([String].self, forKey: .outbox) ?? []
+    }
+
     public static let maxShowLess = 3
     /// ×0.6 per level of "Show Less" (§2.4 row 4).
     public static let showLessFactor = 0.6
@@ -97,7 +108,7 @@ public struct RelevancePersonState: Codable, Equatable {
             for _ in 0 ..< less {
                 priority *= RelevancePersonState.showLessFactor
             }
-            v.priority = Int(Relex.round(priority))
+            v.priority = Relex.int(Relex.round(priority)) ?? v.priority
         }
         if choice.pinned {
             v.show = true

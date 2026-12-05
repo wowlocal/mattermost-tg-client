@@ -174,6 +174,18 @@ final class RelevanceStoreTests: XCTestCase {
         XCTAssertEqual(log.pending().map(\.id), ["mine"])
     }
 
+    /// A file missing a key keeps what it has (no reset of the whole log or state).
+    func testFilesDecodeWithMissingKeys() throws {
+        let log = try JSONDecoder().decode(RelevanceEventLog.self, from: Data(#"{"events":[{"id":"a","t":1,"type":"x"}]}"#.utf8))
+        XCTAssertEqual(log.events.map(\.id), ["a"])
+        XCTAssertEqual(log.serverSeq, 0)
+        let state = try JSONDecoder().decode(RelevanceAppState.self, from: Data(#"{"entries":{"k":{"value":1,"t":2,"device":"d"}}}"#.utf8))
+        XCTAssertEqual(state.value["k"], .number(1))
+        XCTAssertNoThrow(try JSONDecoder().decode(RelevanceEngagement.self, from: Data("{}".utf8)))
+        let person = try JSONDecoder().decode(RelevancePersonState.self, from: Data(#"{"pins":["app:a"]}"#.utf8))
+        XCTAssertEqual(person.pins, ["app:a"])
+    }
+
     func testResetClearsLogStateAndCounters() throws {
         let store = RelevanceStore(app: "a", device: "d", directory: nil)
         try store.append(type: "x", at: now)

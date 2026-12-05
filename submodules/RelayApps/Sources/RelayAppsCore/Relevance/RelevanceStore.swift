@@ -33,6 +33,15 @@ public struct RelevanceEventLog: Codable, Equatable {
     public init() {
     }
 
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.events = try c.decodeIfPresent([RelexEvent].self, forKey: .events) ?? []
+        self.serverSeq = try c.decodeIfPresent(Int.self, forKey: .serverSeq) ?? 0
+        self.outbox = try c.decodeIfPresent([String].self, forKey: .outbox) ?? []
+        self.revision = try c.decodeIfPresent(Int.self, forKey: .revision) ?? 0
+        self.localSequence = try c.decodeIfPresent(Int.self, forKey: .localSequence) ?? 0
+    }
+
     /// Appends an event written on this device (a page's `relay.event`, a task's lifecycle, the person's dismiss).
     public mutating func append(_ event: RelexEvent, now: Double) throws {
         var e = event
@@ -178,6 +187,13 @@ public struct RelevanceAppState: Codable, Equatable {
     public init() {
     }
 
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.entries = try c.decodeIfPresent([String: Entry].self, forKey: .entries) ?? [:]
+        self.outbox = try c.decodeIfPresent([String].self, forKey: .outbox) ?? []
+        self.revision = try c.decodeIfPresent(Int.self, forKey: .revision) ?? 0
+    }
+
     /// What expressions read as `state`.
     public var value: RelexValue {
         var map: [String: RelexValue] = [:]
@@ -304,6 +320,13 @@ public struct RelevanceEngagement: Codable, Equatable {
     public init() {
     }
 
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.local = try c.decodeIfPresent([String: [Instant]].self, forKey: .local) ?? [:]
+        self.remote = try c.decodeIfPresent([String: [String: Counters]].self, forKey: .remote) ?? [:]
+        self.revision = try c.decodeIfPresent(Int.self, forKey: .revision) ?? 0
+    }
+
     public mutating func noteSeen(widget: String, at t: Double) {
         self.note(widget: widget, Instant(t: t, kind: "shown"), now: t)
     }
@@ -367,10 +390,11 @@ public struct RelevanceEngagement: Codable, Equatable {
                 guard let end = RelevanceEngagement.dayEnd(day, calendar) else { continue }
                 let seenAt = Swift.min(end, counters.lastSeen ?? end)
                 let usedAt = Swift.min(end, counters.lastUsed ?? end)
-                for _ in 0 ..< Swift.min(counts.seen, RelevanceEngagement.maxInstantsPerWidget) {
+                // Counts from another device are clamped: a negative one must not make an empty range trap.
+                for _ in 0 ..< Swift.max(0, Swift.min(counts.seen, RelevanceEngagement.maxInstantsPerWidget)) {
                     out.append(RelexEvent(t: seenAt, type: "shown", widget: widget))
                 }
-                for _ in 0 ..< Swift.min(counts.used, RelevanceEngagement.maxInstantsPerWidget) {
+                for _ in 0 ..< Swift.max(0, Swift.min(counts.used, RelevanceEngagement.maxInstantsPerWidget)) {
                     out.append(RelexEvent(t: usedAt, type: "tap", widget: widget))
                 }
             }

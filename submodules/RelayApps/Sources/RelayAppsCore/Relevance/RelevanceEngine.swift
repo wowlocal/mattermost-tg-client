@@ -223,6 +223,10 @@ public final class RelevanceEngine {
     public var onChange: ((Set<RelevanceTarget>) -> Void)?
 
     public private(set) var scheduledAt: Date?
+    /// When the timer last fired (ms): the next fire is at least a minute after it (§4.4), whatever refreshed since.
+    private var lastFireMs: Double?
+    /// Verdicts never say "until" further than this ahead (a far horizon, a tiny consumption rate).
+    public static let maxHorizonMs: Double = 10 * 365.25 * Relex.dayMs
 
     private let directory: URL?
     private let clock: () -> Date
@@ -261,12 +265,27 @@ public final class RelevanceEngine {
         self.clock = clock
         self.timeZone = timeZone
         self.scheduler = scheduler
-        self.person = RelevancePerson(directory: directory?.appendingPathComponent("relevance", isDirectory: true), device: device.id)
-        if let file = directory?.appendingPathComponent("relevance.json"), let data = try? Data(contentsOf: file), let mirrored = try? JSONDecoder().decode([String: [String: RelevanceVerdict]].self, from: data) {
+        // The account's own files under `_relevance/` (an app id never starts with "_", so no app's folder is it).
+        let own = directory?.appendingPathComponent("_relevance", isDirectory: true)
+        RelevanceEngine.migrate(directory)
+        self.person = RelevancePerson(directory: own, device: device.id)
+        if let file = own?.appendingPathComponent("verdicts.json"), let data = try? Data(contentsOf: file), let mirrored = try? JSONDecoder().decode([String: [String: RelevanceVerdict]].self, from: data) {
             self.mirrored = mirrored
         }
         self.person.onChange = { [weak self] in
             self?.refresh()
+        }
+    }
+
+    /// Before `_relevance/`: `relevance/person.json` and `relevance.json` in the account's folder.
+    private static func migrate(_ directory: URL?) {
+        guard let directory else { return }
+        let fm = FileManager.default
+        let own = directory.appendingPathComponent("_relevance", isDirectory: true)
+        let moves = [(directory.appendingPathComponent("relevance/person.json"), own.appendingPathComponent("person.json")), (directory.appendingPathComponent("relevance.json"), own.appendingPathComponent("verdicts.json"))]
+        for (from, to) in moves where fm.fileExists(atPath: from.path) && !fm.fileExists(atPath: to.path) {
+            try? fm.createDirectory(at: own, withIntermediateDirectories: true)
+            try? fm.moveItem(at: from, to: to)
         }
     }
 
@@ -561,8 +580,10 @@ public final class RelevanceEngine {
             self.scheduledAt = nil
             return
         }
-        // Not less than 60 s apart (§4.4).
-        let at = Date(timeIntervalSince1970: Swift.max(earliest, now + RelevanceLimits.recheckFloorMs) / 1000)
+        // Not less than 60 s after the last fire (§4.4); an overdue recheck runs now, however busy other bots keep
+        // the engine meanwhile.
+        let floor = (self.lastFireMs ?? -Double.infinity) + RelevanceLimits.recheckFloorMs
+        let at = Date(timeIntervalSince1970: Swift.max(earliest, floor, now) / 1000)
         if self.scheduledAt == at {
             return
         }
@@ -570,6 +591,7 @@ public final class RelevanceEngine {
         self.scheduler.schedule(at: at) { [weak self] in
             guard let self else { return }
             self.scheduledAt = nil
+            self.lastFireMs = self.nowMs
             self.refresh()
         }
     }
@@ -583,7 +605,7 @@ public final class RelevanceEngine {
     }
 
     private func saveMirror() {
-        guard let file = self.directory?.appendingPathComponent("relevance.json") else { return }
+        guard let file = self.directory?.appendingPathComponent("_relevance/verdicts.json") else { return }
         var out: [String: [String: RelevanceVerdict]] = [:]
         for (key, verdicts) in self.lastPublished {
             for (target, v) in verdicts {
@@ -632,7 +654,20 @@ public final class RelevanceEngine {
         var batch = self.evaluate(bot: bot, surface: surface, now: now, offsetMin: offsetMin)
         batch.key = key
         batch.at = now
-        // (The evaluator caps calendar horizons at the zone's next offset change itself.)
+        // (The evaluator caps calendar horizons at the zone's next offset change itself.) No verdict looks further
+        // ahead than ten years: a reported instant stays a sane integer.
+        let horizon = now + RelevanceEngine.maxHorizonMs
+        for (target, v) in batch.verdicts {
+            if let u = v.until, u > horizon {
+                batch.verdicts[target]?.until = horizon
+            }
+            if let u = v.reasonUntil, u > horizon {
+                batch.verdicts[target]?.reasonUntil = horizon
+            }
+        }
+        if let u = batch.scene?.until, u > horizon {
+            batch.scene?.until = horizon
+        }
         var until = Double.infinity
         for v in batch.verdicts.values {
             if let u = v.until {
@@ -835,9 +870,9 @@ public final class RelevanceEngine {
             entry.hub = self.hubWidgets[id]
             entry.spec = entry.hub?.spec
         }
-        var out: [String: Any] = ["target": target.key, "surface": surface.rawValue, "now": Int64(now)]
+        var out: [String: Any] = ["target": target.key, "surface": surface.rawValue, "now": Relex.int64(now)]
         let verdict = self.verdict(target, surface: surface)
-        out["verdict"] = ["show": verdict.show, "by": verdict.by.rawValue, "rule": verdict.rule ?? NSNull(), "priority": verdict.priority, "size": verdict.size ?? NSNull(), "reason": verdict.reason ?? NSNull(), "until": verdict.until.map { Int64($0) as Any } ?? NSNull(), "error": verdict.error ?? NSNull()] as [String: Any]
+        out["verdict"] = ["show": verdict.show, "by": verdict.by.rawValue, "rule": verdict.rule ?? NSNull(), "priority": verdict.priority, "size": verdict.size ?? NSNull(), "reason": verdict.reason ?? NSNull(), "until": verdict.until.map { Relex.int64($0) as Any } ?? NSNull(), "error": verdict.error ?? NSNull()] as [String: Any]
         guard let specResult = entry.spec else {
             out["spec"] = "none"
             return out
@@ -858,7 +893,7 @@ public final class RelevanceEngine {
         func describe(_ node: RelexNode) -> [String: Any] {
             switch RelexEvaluator.valueOrError(of: node, lets: spec.program.lets, track: spec.program.track, inputs: inputs) {
             case let .success(result):
-                return ["value": result.value.jsonObject, "until": result.until.map { Int64($0) as Any } ?? NSNull()]
+                return ["value": result.value.jsonObject, "until": result.until.map { Relex.int64($0) as Any } ?? NSNull()]
             case let .failure(error):
                 return ["error": "\(error.kind.rawValue): \(error.message)"]
             }
@@ -874,7 +909,7 @@ public final class RelevanceEngine {
             rules.append(item)
         }
         out["rules"] = rules
-        out["inputs"] = ["events": inputs.events.count, "last_events": inputs.events.suffix(8).map { "\($0.type)@\(Int64($0.t))" }, "data": Array((inputs.data.jsonObject as? [String: Any] ?? [:]).keys).sorted(), "state": inputs.state.jsonObject, "tzOffsetMin": inputs.tzOffsetMin] as [String: Any]
+        out["inputs"] = ["events": inputs.events.count, "last_events": inputs.events.suffix(8).map { "\($0.type)@\(Relex.int64($0.t))" }, "data": Array((inputs.data.jsonObject as? [String: Any] ?? [:]).keys).sorted(), "state": inputs.state.jsonObject, "tzOffsetMin": inputs.tzOffsetMin] as [String: Any]
         return out
     }
 
@@ -999,7 +1034,8 @@ public final class RelevanceHubProvider {
         } else {
             verdict = self.engine.person.state.apply(.noSpec, key: RelevanceTarget.hub(id: id).key, now: now.timeIntervalSince1970 * 1000)
         }
-        let score: Double? = verdict.by == .none ? nil : Double(verdict.orderPriority)
+        // A widget without a spec scores 50 (SPEC §4: no spec is priority 50), as one whose rules say so.
+        let score = Double(verdict.orderPriority)
         return RelevanceHubAnswer(visible: verdict.show, score: score, recheckAt: verdict.untilDate, reason: verdict.reason, verdict: verdict)
     }
 }

@@ -181,8 +181,9 @@ extension RelayAgentBrowserCoordinator {
                 }
             case "relevance":
                 if (command["reset"] as? String) == "1" {
-                    // Back to the relevance engine's provider (RelayAppsRelevance), not the default.
-                    RelayWidgetRelevanceProviders.provider = RelayAppsRelevance.relevance(for: self.apps).provider
+                    // Back to the account's relevance engine (RelayAppsRelevance), which this store asks.
+                    store.relevance = RelayAppsRelevance.relevance(for: self.apps).provider
+                    NotificationCenter.default.post(name: RelayWidgetRelevanceProviders.didChange, object: nil)
                 } else {
                     let hidden = Set(((command["hide"] as? String) ?? "").split(separator: ",").map(String.init))
                     var scores: [String: Double] = [:]
@@ -192,7 +193,8 @@ extension RelayAgentBrowserCoordinator {
                             scores[parts[0]] = value
                         }
                     }
-                    RelayWidgetRelevanceProviders.provider = RelayDebugHubRelevance(hidden: hidden, scores: scores)
+                    store.relevance = RelayDebugHubRelevance(hidden: hidden, scores: scores)
+                    NotificationCenter.default.post(name: RelayWidgetRelevanceProviders.didChange, object: nil)
                 }
             case "seen":
                 store.markSeen()

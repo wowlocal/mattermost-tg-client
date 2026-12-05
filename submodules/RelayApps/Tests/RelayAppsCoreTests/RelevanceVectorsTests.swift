@@ -204,6 +204,34 @@ final class RelevanceVectorsTests: XCTestCase {
         XCTAssertNil(eval(.list([.string("decay"), .number(1), .number(2)])))
     }
 
+    /// Numbers a bot or the server sends never trap a conversion (the review's M1): one helper clamps them.
+    func testHugeNumbersDoNotTrap() throws {
+        XCTAssertEqual(Relex.int(1e300), Int(Relex.maxSafeInteger))
+        XCTAssertEqual(Relex.int(-1e300), -Int(Relex.maxSafeInteger))
+        XCTAssertNil(Relex.int(.nan))
+        XCTAssertNil(Relex.int(.infinity))
+        XCTAssertEqual(Relex.int64(.nan), 0)
+        // A group max of 1e300, a slot priority of 1e300, a newer version of 1e300.
+        guard case let .success(spec) = RelevanceSpec.decode(.map(["v": .number(1), "rules": .list([]), "group": .map(["id": .string("g"), "max": .number(1e300)])])) else {
+            return XCTFail("decode")
+        }
+        XCTAssertEqual(spec.group?.max, 1000)
+        guard case let .success(scenes) = RelevanceScenes.decode(.map(["scenes": .list([.map(["id": .string("s"), "when": .bool(true), "slots": .list([.map(["widget": .string("w"), "priority": .number(-1e300)])])])])])) else {
+            return XCTFail("scenes")
+        }
+        XCTAssertEqual(scenes.scenes.first?.slots?.first?.priority, 0)
+        guard case .failure(.newerVersion) = RelevanceLock.decode(.map(["v": .number(1e300)])) else {
+            return XCTFail("a lock of version 1e300 fails open as newer")
+        }
+        // ctx.person.less of 1e300 reads as 3 levels.
+        let inputs = RelexInputs(context: .map(["now": .number(0), "person": .map(["less": .number(1e300)])]))
+        XCTAssertEqual(RelevancePersonState.apply(inputs.person!, to: RelevanceVerdict(show: true, by: .rule, priority: 100), now: 0).priority, 22)
+        // Negative counters from another device.
+        var engagement = RelevanceEngagement()
+        engagement.mergeRemote(device: "x", ["w": .init(days: ["2026-12-05": .init(seen: -5, used: -1)])])
+        XCTAssertTrue(engagement.events(widget: "w", timeZone: TimeZone(identifier: "UTC")!).isEmpty)
+    }
+
     /// Relex reads JSON itself: strict, numbers from their text, escapes and surrogate pairs, errors with an offset.
     func testJSONReader() throws {
         let value = try RelexValue(json: Data(#"{"a": [1, 2.5e3, -0, true, null, "x\u00e9\ud83d\ude00\n"], "b": {}}"#.utf8))

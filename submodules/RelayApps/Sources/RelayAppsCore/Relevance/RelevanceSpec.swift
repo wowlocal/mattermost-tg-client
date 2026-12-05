@@ -196,7 +196,7 @@ public struct RelevanceGroup: Equatable, Codable {
 
     init?(value: RelexValue) {
         guard case .map = value, let id = value["id"].string, !id.isEmpty else { return nil }
-        self.init(id: id, pick: value["pick"].string.flatMap(Pick.init(rawValue:)) ?? .first, max: Swift.max(1, Int(value["max"].number ?? 1)), order: value["order"].number ?? 0)
+        self.init(id: id, pick: value["pick"].string.flatMap(Pick.init(rawValue:)) ?? .first, max: Swift.max(1, Swift.min(1000, Relex.int(value["max"].number) ?? 1)), order: value["order"].number ?? 0)
     }
 }
 
@@ -275,7 +275,7 @@ public struct RelevanceSpec: Equatable {
             return .failure(.corrupt("no IR version"))
         }
         if v != Double(Relex.irVersion) {
-            return v > Double(Relex.irVersion) && v == v.rounded() ? .failure(.newerVersion(Int(v))) : .failure(.corrupt("IR version \(Relex.numberText(v))"))
+            return v > Double(Relex.irVersion) && v == v.rounded() ? .failure(.newerVersion(Relex.int(v) ?? 0)) : .failure(.corrupt("IR version \(Relex.numberText(v))"))
         }
         let size = spec.jsonSize
         if size > RelevanceLimits.compiledBytes {
@@ -459,8 +459,8 @@ public struct RelevanceLock: Equatable {
         guard case .map = value else {
             return .failure(.corrupt("relevance.lock.json is a JSON object"))
         }
-        if let v = value["v"].number, Int(v) > Relex.irVersion {
-            return .failure(.newerVersion(Int(v)))
+        if let v = value["v"].number, v > Double(Relex.irVersion) {
+            return .failure(.newerVersion(Relex.int(v) ?? 0))
         }
         var lock = RelevanceLock()
         if case let .map(widgets) = value["widgets"] {
@@ -522,8 +522,8 @@ public struct RelevanceScenes: Equatable {
     public var hash: String
 
     public static func decode(_ value: RelexValue) -> Result<RelevanceScenes, RelevanceSpec.Failure> {
-        if let v = value["v"].number, Int(v) > Relex.irVersion {
-            return .failure(.newerVersion(Int(v)))
+        if let v = value["v"].number, v > Double(Relex.irVersion) {
+            return .failure(.newerVersion(Relex.int(v) ?? 0))
         }
         guard case let .list(items) = value["scenes"] else {
             return .failure(.corrupt("\"scenes\" is a list"))
@@ -541,7 +541,7 @@ public struct RelevanceScenes: Equatable {
             if case let .list(slotItems) = item["slots"] {
                 slots = slotItems.compactMap { slot in
                     guard let widget = slot["widget"].string else { return nil }
-                    return Slot(widget: widget, size: slot["size"].string, priority: slot["priority"].number.map { Int(Relex.round($0)) })
+                    return Slot(widget: widget, size: slot["size"].string, priority: slot["priority"].number.flatMap { Relex.int(Swift.max(0, Swift.min(100, Relex.round($0)))) })
                 }
             }
             var priority = RelexPriority.none

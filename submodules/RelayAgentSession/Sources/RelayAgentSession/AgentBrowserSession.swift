@@ -347,6 +347,8 @@ public final class AgentBrowserSession: AgentBrowserHost {
         if event.name == RelayHubStore.changedEvent {
             // The Hub (docs/relay-nav-activity-hub.md §5.4): a data tick applies inline, anything else pulls.
             RelayHubStore.store(for: self.apps).handleEvent(data: event.data)
+            // Widget relevance: kind=scenes pulls the bots' Hub scenes.
+            RelayAppsRelevance.relevance(for: self.apps).handleHubEvent(data: event.data)
             return
         }
         if event.name == "hello" {

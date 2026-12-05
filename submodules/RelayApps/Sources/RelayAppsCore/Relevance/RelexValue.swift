@@ -612,6 +612,21 @@ public enum Relex {
         return x < 0 ? "-" + out : out
     }
 
+    /// The largest integer a double holds exactly (2^53).
+    public static let maxSafeInteger: Double = 9007199254740992
+
+    /// A decoded number as an integer: nil when it is not finite; truncated and clamped to ±2^53, so a value a bot or
+    /// the server sends (`1e300`) can never trap a conversion.
+    public static func int(_ x: Double?) -> Int? {
+        guard let x, x.isFinite else { return nil }
+        return Int(Swift.max(-maxSafeInteger, Swift.min(maxSafeInteger, x.rounded(.towardZero))))
+    }
+
+    /// The same as an `Int64` for JSON (0 when not finite).
+    public static func int64(_ x: Double) -> Int64 {
+        return Int64(Relex.int(x) ?? 0)
+    }
+
     /// 10^n for a whole n, by multiplication (no `pow`, #8): exact up to 10^22.
     static func powerOfTen(_ n: Int) -> Double {
         var p = 1.0

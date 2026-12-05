@@ -104,15 +104,23 @@ final class RelevanceEngineTests: XCTestCase {
         XCTAssertEqual(self.scheduler.at, Date(timeIntervalSince1970: until / 1000))
         // A second app with an earlier horizon moves the one timer.
         engine.setApp(RelevanceApp(id: "soon", bot: "v", widgets: [.init(id: "w", name: "Soon")], lock: self.lock(["w": self.rules([self.rule("r", .list([.string("<"), .list([.string("var"), .string("now")]), .number(self.clock + 10_000)]))])])))
-        // Not less than 60 s from now (§4.4).
-        XCTAssertEqual(self.scheduler.at, Date(timeIntervalSince1970: (self.clock + 60_000) / 1000))
+        // Before any fire, the earliest horizon itself.
+        XCTAssertEqual(self.scheduler.at, Date(timeIntervalSince1970: (self.clock + 10_001) / 1000))
         // It fires: the verdict that moved is published, and the timer moves on.
         var moved = Set<RelevanceTarget>()
         engine.onChange = { moved.formUnion($0) }
-        self.clock += 60_000
+        self.clock += 10_001
+        let fired = self.clock
         self.scheduler.fire?()
         XCTAssertEqual(moved, [.widget(app: "soon", widget: "w")])
         XCTAssertEqual(self.scheduler.at, Date(timeIntervalSince1970: until / 1000))
+        // Another horizon 40 s after the fire waits until a minute after it (§4.4), and a refresh meanwhile (another
+        // bot's inputs, 30 s after the fire) does not push it to a minute after that refresh.
+        engine.setApp(RelevanceApp(id: "again", bot: "x", widgets: [.init(id: "w", name: "W")], lock: self.lock(["w": self.rules([self.rule("r", .list([.string("<"), .list([.string("var"), .string("now")]), .number(fired + 40_000)]))])])))
+        XCTAssertEqual(self.scheduler.at, Date(timeIntervalSince1970: (fired + 60_000) / 1000))
+        self.clock += 30_000
+        try engine.store(app: "commute").setState("k", .number(1), at: self.clock)
+        XCTAssertEqual(self.scheduler.at, Date(timeIntervalSince1970: (fired + 60_000) / 1000))
         engine.foreground = false
         XCTAssertNil(self.scheduler.at)
     }
@@ -142,6 +150,15 @@ final class RelevanceEngineTests: XCTestCase {
         XCTAssertFalse(engine.verdict(target, surface: .apps).show)
         self.clock -= 2 * 3_600_000
         XCTAssertTrue(engine.verdict(target, surface: .apps).show)
+    }
+
+    /// A far horizon (a tiny rate, a far date) is reported at most ten years ahead.
+    func testUntilIsClampedToTenYears() throws {
+        let engine = self.engine()
+        engine.setApp(RelevanceApp(id: "a", bot: "b", widgets: [.init(id: "w", name: "W")], lock: self.lock(["w": self.rules([self.rule("far", .list([.string("<"), .list([.string("var"), .string("now")]), .number(1e300)]))])])))
+        let v = engine.verdict(.widget(app: "a", widget: "w"), surface: .apps)
+        XCTAssertEqual(v.until, self.clock + RelevanceEngine.maxHorizonMs)
+        XCTAssertNoThrow(try JSONEncoder().encode(engine.report()))
     }
 
     func testFailOpen() throws {
@@ -223,10 +240,10 @@ final class RelevanceEngineTests: XCTestCase {
         let engine = self.engine()
         let provider = RelevanceHubProvider(engine: engine)
         let now = Date(timeIntervalSince1970: self.clock / 1000)
-        // No spec: visible, no opinion (the Hub's default order).
+        // No spec: visible at 50 (SPEC §4).
         let plain = provider.answer(id: "b.x", bot: "b", relevance: nil, now: now)
         XCTAssertTrue(plain.visible)
-        XCTAssertNil(plain.score)
+        XCTAssertEqual(plain.score, 50)
         // A spec the engine was not given is evaluated from the record's text.
         let spec = "{\"v\":1,\"rules\":[{\"id\":\"hot\",\"when\":[\"<\",[\"var\",\"now\"],\(Int64(self.clock + 600_000))],\"priority\":93,\"reason\":[\"Boarding\"]}]}"
         let answer = provider.answer(id: "b.y", bot: "b", relevance: spec, now: now)
@@ -235,7 +252,7 @@ final class RelevanceEngineTests: XCTestCase {
         XCTAssertEqual(answer.reason, "Boarding")
         XCTAssertEqual(answer.recheckAt, Date(timeIntervalSince1970: (self.clock + 600_001) / 1000))
         // An opaque 0.13.0 hint is no spec; a compiled one is read.
-        XCTAssertNil(provider.answer(id: "b.h", bot: "b", relevance: "{\"score\": 80}", now: now).score)
+        XCTAssertEqual(provider.answer(id: "b.h", bot: "b", relevance: "{\"score\": 80}", now: now).score, 50)
         XCTAssertEqual(provider.answer(id: "b.h", bot: "b", relevance: "{\"score\": 80}", now: now).verdict.by, RelevanceVerdict.By.none)
         // Garbage fails open.
         XCTAssertTrue(provider.answer(id: "b.z", bot: "b", relevance: "{oops", now: now).visible)
@@ -276,7 +293,8 @@ final class RelevanceEngineTests: XCTestCase {
         engine.setApp(RelevanceApp(id: "a", bot: "b", widgets: [.init(id: "w", name: "W")], lock: self.lock(["w": self.rules([self.rule("h", .bool(true), hide: true, reason: "Hidden by rule")])])))
         engine.person.pin(.icon(app: "a"))
         engine.store(app: "a").noteSeen(widget: "w", at: self.clock)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: directory.appendingPathComponent("relevance.json").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: directory.appendingPathComponent("_relevance/verdicts.json").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: directory.appendingPathComponent("_relevance/person.json").path))
         // After a relaunch, before the manager has loaded the app, the last verdicts are there for the first frame.
         let relaunched = self.engine(directory: directory)
         XCTAssertEqual(relaunched.verdict(target, surface: .apps).reason, "Hidden by rule")
@@ -336,6 +354,7 @@ final class RelevanceHubSeamTests: XCTestCase {
         XCTAssertEqual(verdict.reason, "Soon")
         var opaque = subject
         opaque.relevance = "{\"score\": 80}"
-        XCTAssertEqual(provider.relevance(of: opaque, now: now), .visible)
+        // An opaque 0.13.0 hint is no spec: visible at 50.
+        XCTAssertEqual(provider.relevance(of: opaque, now: now), RelayWidgetRelevanceVerdict(visible: true, score: 50))
     }
 }

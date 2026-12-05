@@ -227,11 +227,11 @@ public struct RelexInputs {
         func mapOrEmpty(_ value: RelexValue) -> RelexValue {
             return value.isPresent ? value : .emptyMap
         }
-        let steps = ctx["maxSteps"].number.map { Int($0) } ?? 0
+        let steps = Relex.int(ctx["maxSteps"].number) ?? 0
         let person = ctx["person"]
         var choice: RelevancePersonState.Choice?
         if case .map = person {
-            choice = RelevancePersonState.Choice(pinned: person["pinned"].isTrue, hidden: person["hidden"].isTrue, less: Int(person["less"].number ?? 0), snoozedUntil: person["snoozed_until"].number)
+            choice = RelevancePersonState.Choice(pinned: person["pinned"].isTrue, hidden: person["hidden"].isTrue, less: Relex.int(person["less"].number) ?? 0, snoozedUntil: person["snoozed_until"].number)
         }
         self.init(now: ctx["now"].number ?? .nan, tz: ctx["tz"].string.flatMap(TimeZone.init(identifier:)), tzOffsetMin: ctx["tzOffsetMin"].number ?? 0, data: mapOrEmpty(ctx["data"]), dataUpdated: updated, state: mapOrEmpty(ctx["state"]), events: events, device: mapOrEmpty(ctx["device"]), surface: ctx["surface"].string.flatMap { $0.isEmpty ? nil : $0 } ?? "apps", place: ctx["place"].string, widget: ctx["widget"].string, app: ctx["app"].string, verdicts: verdicts, selfInfo: mapOrEmpty(ctx["self"]), online: ctx["online"] != .bool(false), snoozedUntil: choice?.snoozedUntil, person: choice, maxSteps: steps > 0 ? steps : 2000)
     }

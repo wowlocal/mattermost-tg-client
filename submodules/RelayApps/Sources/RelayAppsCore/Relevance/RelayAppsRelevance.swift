@@ -12,7 +12,8 @@ import UIKit
 /// - The page bridge (`relay.event`, `relay.state`, `relay.widget.relevance`, `snooze`, `dismiss`, `done`):
 ///   `bridge(appId:widget:body:snapshot:)`.
 /// - The Apps tab's composition: `composeApps`.
-/// - The Hub: `RelayWidgetRelevanceProviders.provider` is this engine's `RelevanceHubProvider`.
+/// - The Hub: this account's `RelayHubStore.relevance` is this engine's `RelevanceHubProvider`; the store's widgets
+///   (with their data) and the bots' scenes (`GET /v1/hub`, `hub_changed kind=scenes`) feed the engine.
 @MainActor
 public final class RelayAppsRelevance {
     private static var all: [RelayAppsAccountKey: RelayAppsRelevance] = [:]
@@ -51,6 +52,15 @@ public final class RelayAppsRelevance {
     private var stateEtags: [String: String] = [:]
     private var syncing = false
     private var syncAgain = false
+    /// A pull was asked for while a push-only sync ran: the next round pulls too.
+    private var pullAgain = false
+    private var hubObserver: Int?
+    private var hubSignature = ""
+    /// Page writes per app (relay.event, relay.state.set): times of the last minute's, by the real clock.
+    private var pageWrites: [String: [Date]] = [:]
+    /// A page may write this many times a minute, and no more while this many events wait to be sent (offline).
+    public static let pageWritesPerMinute = 60
+    public static let maxPendingEvents = 200
     private var lastSync: Date?
     private var pushWork: DispatchWorkItem?
     private var reportWork: DispatchWorkItem?
@@ -90,8 +100,14 @@ public final class RelayAppsRelevance {
             }
         })
         self.engine.foreground = UIApplication.shared.applicationState != .background
-        RelayWidgetRelevanceProviders.provider = self.provider
+        // The Hub of this account asks this engine (per account, not the process-wide provider).
+        let hub = RelayHubStore.store(for: manager)
+        hub.relevance = self.provider
+        self.hubObserver = hub.addObserver { [weak self] in
+            self?.hubChanged()
+        }
         self.appsChanged()
+        self.hubChanged()
     }
 
     /// This install's device id (`ios-<12 hex>`; never `bot` or `server`, which the plugin reserves).
@@ -158,6 +174,45 @@ public final class RelayAppsRelevance {
         // A pull of the apps is also the moment to pull the relevance inputs (at most every 20 s from here).
         if manager.lastSync != nil, (self.lastSync.map { Date().timeIntervalSince($0) > 20 } ?? true) {
             self.sync(reason: "apps")
+        }
+    }
+
+    /// The Hub store changed: its widgets (spec, data, data time) go to the engine.
+    private func hubChanged() {
+        guard let manager = self.manager else { return }
+        let widgets = RelayHubStore.store(for: manager).widgets
+        let signature = widgets.map { "\($0.id)|\($0.relevance?.hashValue ?? 0)|\($0.dataRev)|\($0.updatedAt.timeIntervalSince1970)" }.joined(separator: ",")
+        guard signature != self.hubSignature else { return }
+        self.hubSignature = signature
+        self.engine.setHubWidgets(widgets.map { widget in
+            let data = widget.data.flatMap { try? RelexValue(json: Data($0.utf8)) } ?? .emptyMap
+            return RelevanceHubWidget(id: widget.id, bot: widget.bot, slug: widget.slug, relevanceJSON: widget.relevance, data: data, dataUpdatedAt: widget.updatedAt, dataEtag: "\(widget.dataRev)")
+        })
+    }
+
+    /// The bots' Hub scenes (`GET /v1/hub`'s `scenes: {<bot>: compiled}`).
+    private var sceneBots: Set<String> = []
+
+    private func pullScenes() async {
+        guard let response = await self.request("GET", "v1/hub"), response.status == 200 else { return }
+        var seen = Set<String>()
+        if case let .map(scenes) = response.value["scenes"] {
+            for (bot, compiled) in scenes where !compiled.isNull {
+                seen.insert(bot)
+                self.engine.setHubScenes(bot: bot, scenes: compiled)
+            }
+        }
+        for bot in self.sceneBots.subtracting(seen) {
+            self.engine.setHubScenes(bot: bot, scenes: nil)
+        }
+        self.sceneBots = seen
+    }
+
+    /// The plugin's `hub_changed`: `kind=scenes` pulls the scenes (the store pulls the rest itself).
+    public func handleHubEvent(data: Data) {
+        guard let object = try? RelexValue(json: data), object["kind"].string == "scenes" else { return }
+        Task { @MainActor in
+            await self.pullScenes()
         }
     }
 
@@ -288,6 +343,19 @@ public final class RelayAppsRelevance {
             return ["ok": false, "error": "snapshot", "message": "relay.\(op) writes nothing in a snapshot (a bot's offscreen look at the app)"]
         }
         let widgetId = request["widget"].string ?? widget
+        // A page that writes in a loop, or a backlog while offline, is refused rather than flooding the log.
+        if op == "event" || op == "state.set" {
+            let now = Date()
+            var times = (self.pageWrites[appId] ?? []).filter { now.timeIntervalSince($0) < 60 }
+            if times.count >= RelayAppsRelevance.pageWritesPerMinute {
+                return ["ok": false, "error": "rate_limited", "message": "relay.\(op): at most \(RelayAppsRelevance.pageWritesPerMinute) writes a minute"]
+            }
+            if op == "event", store.pendingEvents().count >= RelayAppsRelevance.maxPendingEvents {
+                return ["ok": false, "error": "backlog", "message": "relay.event: \(RelayAppsRelevance.maxPendingEvents) events wait to be sent; try again when online"]
+            }
+            times.append(now)
+            self.pageWrites[appId] = times
+        }
         do {
             switch op {
             case "event":
@@ -405,17 +473,24 @@ public final class RelayAppsRelevance {
         guard !self.serverUnsupported, self.manager != nil else { return }
         if self.syncing {
             self.syncAgain = true
+            if pull {
+                self.pullAgain = true
+            }
             return
         }
         self.syncing = true
         defer { self.syncing = false }
+        var doPull = pull
         repeat {
             self.syncAgain = false
             await self.pushPending()
-            if pull {
+            if doPull {
                 await self.pullRelevance(reason: reason)
+                await self.pullScenes()
             }
-        } while self.syncAgain
+            doPull = self.pullAgain
+            self.pullAgain = false
+        } while self.syncAgain || doPull
     }
 
     private func request(_ method: String, _ path: String, _ body: Any? = nil) async -> (status: Int, value: RelexValue)? {
@@ -439,7 +514,7 @@ public final class RelayAppsRelevance {
             if !pending.isEmpty {
                 for chunk in stride(from: 0, to: pending.count, by: 50).map({ Array(pending[$0 ..< min($0 + 50, pending.count)]) }) {
                     let events: [[String: Any]] = chunk.map { e in
-                        var out: [String: Any] = ["id": e.id ?? "", "t": Int64(e.t), "type": e.type]
+                        var out: [String: Any] = ["id": e.id ?? "", "t": Relex.int64(e.t), "type": e.type]
                         if let widget = e.widget {
                             out["widget"] = widget
                         }
@@ -473,10 +548,10 @@ public final class RelayAppsRelevance {
                 let sent: (status: Int, value: RelexValue)?
                 if entry.value.isNull {
                     let escaped = key.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? key
-                    sent = await self.request("DELETE", "v1/apps/\(app)/state/\(escaped)?t=\(Int64(entry.t))&device=\(device)")
+                    sent = await self.request("DELETE", "v1/apps/\(app)/state/\(escaped)?t=\(Relex.int64(entry.t))&device=\(device)")
                 } else {
                     let escaped = key.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? key
-                    sent = await self.request("PUT", "v1/apps/\(app)/state/\(escaped)", ["value": entry.value.jsonObject, "t": Int64(entry.t), "device": device])
+                    sent = await self.request("PUT", "v1/apps/\(app)/state/\(escaped)", ["value": entry.value.jsonObject, "t": Relex.int64(entry.t), "device": device])
                 }
                 if let sent, sent.status == 200 {
                     store.acknowledgeState([key: entry])
@@ -490,8 +565,8 @@ public final class RelayAppsRelevance {
         if !targets.isEmpty {
             var body: [String: Any] = [:]
             for (key, target) in targets {
-                var entry: [String: Any] = ["t": Int64(target.t)]
-                entry["snoozed_until"] = target.snoozedUntil.map { Int64($0) as Any } ?? NSNull()
+                var entry: [String: Any] = ["t": Relex.int64(target.t)]
+                entry["snoozed_until"] = target.snoozedUntil.map { Relex.int64($0) as Any } ?? NSNull()
                 if let less = target.showLess {
                     entry["show_less"] = less
                 }
@@ -511,7 +586,7 @@ public final class RelayAppsRelevance {
             for (key, value) in targets {
                 guard let t = value["t"].number else { continue }
                 // 0 (or null) is no snooze.
-                wire[key] = RelevancePersonState.WireTarget(snoozedUntil: value["snoozed_until"].number.flatMap { $0 > 0 ? $0 : nil }, showLess: value["show_less"].number.map { Int($0) }, t: t, device: value["device"].string)
+                wire[key] = RelevancePersonState.WireTarget(snoozedUntil: value["snoozed_until"].number.flatMap { $0 > 0 ? $0 : nil }, showLess: Relex.int(value["show_less"].number).map { Swift.max(0, Swift.min(RelevancePersonState.maxShowLess, $0)) }, t: t, device: value["device"].string)
             }
         } else if !full {
             return
@@ -528,7 +603,7 @@ public final class RelayAppsRelevance {
         let value = response.value
         if case let .map(apps) = value["apps"] {
             for (app, info) in apps where self.appSignatures[app] != nil {
-                if let seq = info["events_seq"].number, Int(seq) != self.engine.store(app: app).log.serverSeq {
+                if let seq = Relex.int(info["events_seq"].number), seq != self.engine.store(app: app).log.serverSeq {
                     await self.pullEvents(app)
                 }
                 if let etag = info["state_etag"].string, etag != self.stateEtags[app] {
@@ -568,7 +643,7 @@ public final class RelayAppsRelevance {
         if case let .list(items) = value["events"] {
             events = items.compactMap { RelexEvent(value: $0) }
         }
-        let seq = Int(value["seq"].number ?? Double(store.log.serverSeq))
+        let seq = Relex.int(value["seq"].number) ?? store.log.serverSeq
         let serverNow = value["server_time"].number
         if value["reset"].isTrue {
             store.replaceEvents(events, seq: seq, now: self.nowMs, serverNow: serverNow)
@@ -622,27 +697,27 @@ public final class RelayAppsRelevance {
         func verdicts(_ surface: RelevanceSurface) -> [String: Any] {
             var out: [String: Any] = [:]
             for (target, v) in self.engine.allVerdicts(surface: surface) {
-                out[target.key] = ["show": v.show, "by": v.by.rawValue, "rule": v.rule ?? NSNull(), "face": v.face ?? NSNull(), "priority": v.priority, "size": v.size ?? NSNull(), "reason": v.reason ?? NSNull(), "until": v.until.map { Int64($0) as Any } ?? NSNull(), "error": v.error ?? NSNull()] as [String: Any]
+                out[target.key] = ["show": v.show, "by": v.by.rawValue, "rule": v.rule ?? NSNull(), "face": v.face ?? NSNull(), "priority": v.priority, "size": v.size ?? NSNull(), "reason": v.reason ?? NSNull(), "until": v.until.map { Relex.int64($0) as Any } ?? NSNull(), "error": v.error ?? NSNull()] as [String: Any]
             }
             return out
         }
         var stores: [String: Any] = [:]
         for app in self.appSignatures.keys.sorted() {
             let store = self.engine.store(app: app)
-            stores[app] = ["events": store.log.events.count, "serverSeq": store.log.serverSeq, "pendingEvents": store.pendingEvents().count, "state": store.state.value.jsonObject, "pendingState": store.pendingState().count, "last": store.log.events.suffix(5).map { "\($0.type)@\(Int64($0.t))" }] as [String: Any]
+            stores[app] = ["events": store.log.events.count, "serverSeq": store.log.serverSeq, "pendingEvents": store.pendingEvents().count, "state": store.state.value.jsonObject, "pendingState": store.pendingState().count, "last": store.log.events.suffix(5).map { "\($0.type)@\(Relex.int64($0.t))" }] as [String: Any]
         }
         return [
             "device": ["id": self.engine.device.id, "form": self.engine.device.form] as [String: Any],
-            "now": Int64(self.nowMs),
-            "clockOverride": self.engine.clockOverride.map { Int64($0.timeIntervalSince1970 * 1000) as Any } ?? NSNull(),
+            "now": Relex.int64(self.nowMs),
+            "clockOverride": self.engine.clockOverride.map { Relex.int64($0.timeIntervalSince1970 * 1000) as Any } ?? NSNull(),
             "foreground": self.engine.foreground,
-            "timer": self.engine.scheduledAt.map { Int64($0.timeIntervalSince1970 * 1000) as Any } ?? NSNull(),
+            "timer": self.engine.scheduledAt.map { Relex.int64($0.timeIntervalSince1970 * 1000) as Any } ?? NSNull(),
             "suggestionsOnTop": self.suggestionsOnTop,
             "serverUnsupported": self.serverUnsupported,
             "apps": verdicts(.apps),
             "hub": verdicts(.hub),
             "stores": stores,
-            "person": ["pins": self.engine.person.state.pins, "hidden": self.engine.person.state.hidden, "outbox": self.engine.person.state.outbox, "snoozes": self.engine.person.state.snoozes.mapValues { Int64($0.value) }, "showLess": self.engine.person.state.showLess.mapValues { $0.value }] as [String: Any],
+            "person": ["pins": self.engine.person.state.pins, "hidden": self.engine.person.state.hidden, "outbox": self.engine.person.state.outbox, "snoozes": self.engine.person.state.snoozes.mapValues { Relex.int64($0.value) }, "showLess": self.engine.person.state.showLess.mapValues { $0.value }] as [String: Any],
             // An Array, not a slice: the debug remote writes this with JSONSerialization, which raises on a slice.
             "log": Array(self.log.suffix(30))
         ]
