@@ -59,8 +59,12 @@ public enum RelayHubHiddenReason: String {
 }
 
 public enum RelayHubArrangement {
-    /// The visible tiles, in order: widgets new since the person's last move (newest first, by score when scored) on top,
-    /// then the moved ones in the person's order, then every other widget by relevance score, then newest `created_at`.
+    /// The score of a widget its provider did not score (the relevance spec: no spec = priority 50).
+    public static let defaultScore: Double = 50.0
+
+    /// The visible tiles, in order: widgets new since the person's last move (by score, then newest) on top, then the
+    /// moved ones in the person's order, then every other widget by relevance score (unscored = 50), then newest
+    /// `created_at`.
     /// Muted, expired and relevance-hidden widgets are left out.
     public static func tiles(widgets: [RelayHubWidget], layout: RelayHubLayoutState, relevance: RelayWidgetRelevance, now: Date) -> [RelayHubTile] {
         var verdicts: [String: RelayWidgetRelevanceVerdict] = [:]
@@ -80,19 +84,13 @@ public enum RelayHubArrangement {
             }
             return widget.createdAt > orderedAt
         }
+        // A widget without a score ranks as the relevance spec's default priority (50).
         let ranked: ([RelayHubWidget]) -> [RelayHubWidget] = { list in
             return list.sorted { a, b in
-                let sa = verdicts[a.id]?.score
-                let sb = verdicts[b.id]?.score
+                let sa = verdicts[a.id]?.score ?? RelayHubArrangement.defaultScore
+                let sb = verdicts[b.id]?.score ?? RelayHubArrangement.defaultScore
                 if sa != sb {
-                    switch (sa, sb) {
-                    case let (x?, y?):
-                        return x > y
-                    case (_?, nil):
-                        return true
-                    default:
-                        return false
-                    }
+                    return sa > sb
                 }
                 if a.createdAt != b.createdAt {
                     return a.createdAt > b.createdAt

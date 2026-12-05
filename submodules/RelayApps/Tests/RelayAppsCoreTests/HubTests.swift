@@ -185,9 +185,11 @@ final class HubTests: XCTestCase {
         // a is the person's (its low score does not move it); b outranks the newer c; d is hidden.
         XCTAssertEqual(self.ids(tiles), ["a", "b", "c"])
         XCTAssertEqual(tiles[1].verdict.score, 5.0)
-        // Unscored widgets follow the scored ones, newest first.
-        let partly = ScoreRelevance(scores: ["bot1.b": 1.0])
-        XCTAssertEqual(self.ids(RelayHubArrangement.tiles(widgets: widgets, layout: RelayHubLayoutState(), relevance: partly, now: self.t0)), ["b", "d", "c", "a"])
+        // Unscored widgets rank as 50 (the spec's default priority), newest first among equals.
+        let high = ScoreRelevance(scores: ["bot1.b": 60.0])
+        XCTAssertEqual(self.ids(RelayHubArrangement.tiles(widgets: widgets, layout: RelayHubLayoutState(), relevance: high, now: self.t0)), ["b", "d", "c", "a"])
+        let low = ScoreRelevance(scores: ["bot1.b": 1.0])
+        XCTAssertEqual(self.ids(RelayHubArrangement.tiles(widgets: widgets, layout: RelayHubLayoutState(), relevance: low, now: self.t0)), ["d", "c", "a", "b"])
     }
 
     func testSizeOverrides() {
@@ -416,6 +418,42 @@ final class HubTests: XCTestCase {
         XCTAssertEqual(again.dataRev, 1)
         XCTAssertEqual(again.data, "{\"n\":1}", "not the old incarnation's newer data_rev")
         XCTAssertEqual(transport.count("GET", "v1/hub/widgets/bot1/a/html"), 2)
+    }
+
+    @MainActor
+    func testHtmlCacheOfOneSlugLeavesAnotherThatStartsWithIt() async {
+        let transport = FakeTransport()
+        transport.set("GET", "v2/config", json: ["features": ["hub"]])
+        transport.set("GET", "v1/hub", json: ["rev": 1, "widgets": [self.meta("foo", createdMs: 1_800_000_000_000), self.meta("foo-bar", createdMs: 1_800_000_000_000)]])
+        transport.set("GET", "v1/hub/widgets/bot1/foo/html", text: "<div>foo</div>")
+        transport.set("GET", "v1/hub/widgets/bot1/foo-bar/html", text: "<div>foo-bar</div>")
+        let store = self.makeStore(transport)
+        await store.pullNow(reason: "launch")
+        // A new html revision of foo is fetched; foo-bar's file stays.
+        transport.set("GET", "v1/hub", json: ["rev": 2, "widgets": [self.meta("foo", createdMs: 1_800_000_000_000, extra: ["html_rev": 8]), self.meta("foo-bar", createdMs: 1_800_000_000_000)]])
+        transport.set("GET", "v1/hub/widgets/bot1/foo/html", text: "<div>foo 8</div>")
+        await store.pullNow(reason: "event update")
+        XCTAssertEqual(store.html(for: store.widget("bot1.foo")!), "<div>foo 8</div>")
+        XCTAssertEqual(store.html(for: store.widget("bot1.foo-bar")!), "<div>foo-bar</div>")
+        XCTAssertEqual(transport.count("GET", "v1/hub/widgets/bot1/foo-bar/html"), 1)
+    }
+
+    @MainActor
+    func testRemoveIsNotUndoneByAListReadBeforeIt() async {
+        let transport = FakeTransport()
+        transport.set("GET", "v2/config", json: ["features": ["hub"]])
+        transport.set("GET", "v1/hub", json: ["rev": 1, "widgets": [self.meta("a", createdMs: 1_800_000_000_000), self.meta("b", createdMs: 1_800_000_010_000)]])
+        transport.set("DELETE", "v1/hub/widgets/bot1/a", json: ["ok": true])
+        let store = self.makeStore(transport)
+        await store.pullNow(reason: "launch")
+        _ = await store.remove("bot1.a")
+        // A list read before the DELETE landed still has it: the tile stays away.
+        await store.pullNow(reason: "event update")
+        XCTAssertNil(store.widget("bot1.a"))
+        // The bot posts it again after the removal (after_removal): a new widget shows.
+        transport.set("GET", "v1/hub", json: ["rev": 3, "widgets": [self.meta("a", createdMs: 1_800_000_090_000), self.meta("b", createdMs: 1_800_000_010_000)]])
+        await store.pullNow(reason: "event post")
+        XCTAssertNotNil(store.widget("bot1.a"))
     }
 
     @MainActor

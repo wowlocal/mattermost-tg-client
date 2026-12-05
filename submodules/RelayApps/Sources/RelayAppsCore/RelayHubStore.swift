@@ -73,8 +73,13 @@ public final class RelayHubStore {
     private var nextObserver = 0
     private var pulling = false
     private var pullAgain = false
+    /// The reason the next coalesced pull runs with: a config reason (launch, hello, foreground) wins.
+    private var pullAgainReason: String?
     private var pullWaiters: [CheckedContinuation<Void, Never>] = []
     private var htmlFetches: [String: Task<String?, Never>] = [:]
+    /// The person's Removes not yet confirmed by a list without the widget (at most a minute): a list read before the
+    /// DELETE landed does not bring the tile back.
+    private var removedLocally: [String: Date] = [:]
     private var clockTimer: Foundation.Timer?
     private var foregroundObserver: NSObjectProtocol?
     private var relevanceObserver: NSObjectProtocol?
@@ -93,7 +98,12 @@ public final class RelayHubStore {
             let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             self.directory = base.appendingPathComponent("relay-hub/\(account.rawValue)", isDirectory: true)
         }
-        try? FileManager.default.createDirectory(at: self.directory.appendingPathComponent("html", isDirectory: true), withIntermediateDirectories: true)
+        let htmlFolder = self.directory.appendingPathComponent("html", isDirectory: true)
+        try? FileManager.default.createDirectory(at: htmlFolder, withIntermediateDirectories: true)
+        // Files of the first naming (`<id>-<rev>.html`, whose prefixes overlapped) are fetched again.
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: htmlFolder.path)) ?? [] where !name.contains("~") {
+            try? FileManager.default.removeItem(at: htmlFolder.appendingPathComponent(name))
+        }
         self.load()
         if observeApp {
             self.foregroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
@@ -203,9 +213,18 @@ public final class RelayHubStore {
 
     // MARK: The html
 
+    /// `html/<id>~<revision>.html`. `~` never occurs in an id (bot ids are alphanumeric, slugs `[a-z0-9-]`), so one
+    /// widget's prefix never matches another's (`bot.foo~` and `bot.foo-bar~`).
+    private static func safeName(_ text: String) -> String {
+        return String(text.map { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "." || $0 == "_" ? $0 : "_" })
+    }
+
+    private func htmlPrefix(_ id: String) -> String {
+        return RelayHubStore.safeName(id) + "~"
+    }
+
     private func htmlFile(_ id: String, _ rev: String) -> URL {
-        let safe = "\(id)-\(rev)".map { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "." || $0 == "_" ? $0 : "_" }
-        return self.directory.appendingPathComponent("html/\(String(safe)).html")
+        return self.directory.appendingPathComponent("html/\(self.htmlPrefix(id))\(RelayHubStore.safeName(rev)).html")
     }
 
     /// The widget's html at its current revision, from disk; nil before it was fetched.
@@ -250,7 +269,7 @@ public final class RelayHubStore {
     private func dropOtherHTML(_ id: String, keep: String) {
         let folder = self.directory.appendingPathComponent("html", isDirectory: true)
         let keepName = self.htmlFile(id, keep).lastPathComponent
-        let prefix = String(self.htmlFile(id, "").lastPathComponent.dropLast(".html".count))
+        let prefix = self.htmlPrefix(id)
         for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where name.hasPrefix(prefix) && name != keepName {
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
         }
@@ -270,15 +289,21 @@ public final class RelayHubStore {
     public func pullNow(reason: String) async {
         if self.pulling {
             self.pullAgain = true
+            if self.pullAgainReason.map({ !RelayHubStore.configReasons.contains($0) }) ?? true {
+                self.pullAgainReason = reason
+            }
             await withCheckedContinuation { continuation in
                 self.pullWaiters.append(continuation)
             }
             return
         }
         self.pulling = true
+        var current = reason
         repeat {
             self.pullAgain = false
-            await self.pullOnce(reason: reason)
+            await self.pullOnce(reason: current)
+            current = self.pullAgainReason ?? reason
+            self.pullAgainReason = nil
         } while self.pullAgain
         self.pulling = false
         let waiters = self.pullWaiters
@@ -343,7 +368,17 @@ public final class RelayHubStore {
     /// The list replaces what the device had (a bot's replace keeps its id, so the person's place and size stay).
     func apply(_ list: RelayHubList) {
         let previous = Dictionary(self.widgets.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        var widgets = list.widgets
+        let now = self.now()
+        let listed = Set(list.widgets.map(\.id))
+        // A tombstone goes once a list no longer has the widget, or after a minute.
+        self.removedLocally = self.removedLocally.filter { listed.contains($0.key) && now.timeIntervalSince($0.value) < 60.0 }
+        var widgets = list.widgets.filter { widget in
+            guard let removedAt = self.removedLocally[widget.id] else {
+                return true
+            }
+            // Posted again after the removal (the bot's after_removal): a new widget.
+            return widget.createdAt > removedAt
+        }
         for index in widgets.indices {
             if let old = previous[widgets[index].id], old.createdAt != widgets[index].createdAt {
                 // Removed and posted again: a new widget under the same id (its revisions start over). Nothing of the
@@ -476,6 +511,7 @@ public final class RelayHubStore {
             return false
         }
         self.widgets.removeAll { $0.id == id }
+        self.removedLocally[id] = self.now()
         self.host.forget(id)
         self.save()
         self.notify()
@@ -483,6 +519,7 @@ public final class RelayHubStore {
         let ok = response.map { (200 ..< 300).contains($0.status) || $0.status == 404 } ?? false
         self.note("remove \(id): \(response.map { "\($0.status)" } ?? "no answer")")
         if !ok {
+            self.removedLocally[id] = nil
             await self.pullNow(reason: "remove failed")
         }
         return ok

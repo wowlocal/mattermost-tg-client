@@ -142,7 +142,12 @@ public final class RelayHubRelayHost: RelayHubPanelHost {
         guard let container = self.container else {
             return nil
         }
+        // A panel still up (or still animating away) goes now, with its controller and its watch.
         self.panel?.close(animated: false)
+        self.panelController?.view.removeFromSuperview()
+        self.panelController = nil
+        self.panel = nil
+        self.stopWatching()
         // The panel's own controller: its menus present through it (the root navigation refuses `present`).
         let controller = RelayHubPanelHostController()
         controller.view.frame = container.bounds

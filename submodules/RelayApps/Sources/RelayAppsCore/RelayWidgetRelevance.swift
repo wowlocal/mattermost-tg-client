@@ -44,7 +44,8 @@ public struct RelayWidgetRelevanceSubject: Equatable {
 public struct RelayWidgetRelevanceVerdict: Equatable {
     /// False: the surface skips the widget (it stays in the store).
     public var visible: Bool
-    /// Higher first; used only for widgets the person has not moved. Nil: no opinion (after every scored widget).
+    /// Higher first; used only for widgets the person has not moved. Nil: no opinion, ranked as 50 (the relevance
+    /// spec's default priority).
     public var score: Double?
     /// Ask again then (the surface rearranges at the earliest one).
     public var recheckAt: Date?
