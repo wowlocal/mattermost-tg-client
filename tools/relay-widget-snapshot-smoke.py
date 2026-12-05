@@ -179,7 +179,8 @@ def main():
     if args.other_token_file:
         other = Path(args.other_token_file).read_text().strip()
         r = cmd("widget_snapshot", {"app": app_id}, tok=other)
-        check("another bot's app: not_your_app", r.get("error") in ("not_your_app", "app_not_found"), r.get("error"))
+        # The plugin refuses a bot outside the channel (forbidden); one inside it gets not_your_app from the device.
+        check("another bot's app: refused", r.get("error") in ("not_your_app", "app_not_found", "forbidden"), r.get("error"))
 
     # 6. A chat widget.
     html = ("<style>body{margin:0;padding:10px 12px}b{color:var(--tg-theme-accent-text-color)}</style><div id=o></div><script>"

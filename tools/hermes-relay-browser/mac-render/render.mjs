@@ -373,7 +373,7 @@ async function compose(browser, job, shots, scale) {
   const columns = themes.map((theme) => `<section class="${theme === 'dark' ? 'd' : 'l'}"><h1>${theme === 'dark' ? 'Dark' : 'Light'}</h1>${shots.filter((s) => s.item.theme === theme).map(cell).join('')}</section>`).join('');
   const html = `<!doctype html><meta charset="utf-8"><style>
     body { margin: 0; font: 12px -apple-system, system-ui, sans-serif; display: inline-block; }
-    .banner { background: #fff3cd; color: #5c4400; padding: 6px 12px; font-weight: 600; }
+    .banner { background: #fff3cd; color: #5c4400; padding: 6px 12px; font-weight: 600; width: 0; min-width: 100%; box-sizing: border-box; }
     .row { display: flex; }
     section { padding: 10px 16px 14px; }
     section.l { background: linear-gradient(135deg, #dbeaff, #fae0ed); color: #222; }
