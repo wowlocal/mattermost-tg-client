@@ -490,7 +490,11 @@ def compile_scenes(src, known: dict | None = None) -> dict:
     ck.out = diags
     widgets = ck.widgets
     out = {"v": L.IR_VERSION, "lets": {}, "scenes": [], "otherwise": {"slots": "all"}}
+    if len(lets) > L.LIMITS["lets"]:
+        ck.say("error", "let", "%d lets; at most %d" % (len(lets), L.LIMITS["lets"]))
     for name, e in lets.items():
+        if name in L.VARS:
+            ck.say("error", "let.%s" % name, '"%s" is a built-in name; pick another' % name)
         out["lets"][name] = _expr(ck, e, "let.%s" % name)
     if len(src["scenes"]) > L.LIMITS["scenes"]:
         ck.say("error", "scenes", "%d scenes; at most %d" % (len(src["scenes"]), L.LIMITS["scenes"]))
@@ -541,6 +545,8 @@ def compile_scenes(src, known: dict | None = None) -> dict:
         if sc.get("priority") is not None:
             p = sc["priority"]
             c["priority"] = p if type(p) in (int, float) else _expr(ck, p, where + ".priority")
+            if type(c["priority"]) in (int, float) and not 0 <= c["priority"] <= 100:
+                ck.say("error", where, "priority is 0 to 100")
         c["slots"] = slots_of(sc.get("slots"), where + ".slots")
         out["scenes"].append(c)
     if isinstance(src.get("otherwise"), dict) and "slots" in src["otherwise"]:

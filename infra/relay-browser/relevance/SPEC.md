@@ -7,7 +7,7 @@ This folder is shared by every implementation of the relevance engine:
 | `library.json` | names, functions (arity, argument and result kinds), operators, limits, bands, task states |
 | `catalog.json` | the 24 catalog scenarios (design §1) as runnable cases: source spec, inputs, run, expectations; plus `hub_day` |
 | `vectors/scenarios.json` | 482 verdict vectors: every transition of every scenario, the millisecond before it, each expectation |
-| `vectors/operators.json` | 188 expression vectors (every operator and function, the pinned semantics below) and 19 verdict vectors |
+| `vectors/operators.json` | 195 expression vectors (every operator and function, the pinned semantics below) and 25 verdict vectors |
 | `relex.go` | the Go IR validator (package `relevance`; the server plugin refuses what a device could not run) |
 
 The Python reference is `tools/hermes-relay-browser/relay_browser/relex/` (parser, checker, evaluator, simulator,
@@ -56,7 +56,9 @@ the negative consumption rate per ms for `stock()`; -1 for a draining `runout_in
 `1/1m` for `minutes`; 0 otherwise) and a **horizon** `h`: the earliest instant at which it can change for a reason
 other than moving along its slope (∞: never).
 
-- **Literals:** slope 0, h ∞.
+- **Literals:** slope 0, h ∞. An integer too large for a double is null.
+- **A crossing** of a moving value with a level is the first whole millisecond after it meets it: `floor(t) + 1` when
+  `t > now`, `now + 1` when `t == now`, never when `t < now` (the same rule as comparisons).
 - `+`/`-`: slopes add/subtract; `*`: `l.s*r.v + r.s*l.v` unless both move (then slope 0, `h = now + tick`);
   `/` by a constant: `l.s/r.v`; a moving divisor: slope 0, `h = now + tick`; `%` of a moving value: `h = now + tick`.
   `h` of a result is the minimum of its operands' unless stated.
@@ -86,7 +88,7 @@ of local midnight **with today's offset**), `ms = local - days*1d`.
 | `daypart` | night [0,6) morning [6,12) afternoon [12,18) evening [18,24) | the next boundary from `dayStart` |
 | `time_between(a, b)` (`H:MM` or `HH:MM`, hours ≤ 24) | `a <= ms < b`, or when `a > b` `ms >= a \|\| ms < b` | the earlier of the two edges ahead (`dayStart + edge`, `+1d` when the edge is not after `ms`) |
 | `date_between(a, b)` | two `MM-DD`: `a <= md <= b` (wrapping the year when `a > b`); two `YYYY-MM-DD`: `a <= today <= b` | `dayStart + 1d` |
-| `days_until(d)` | `(localMidnight(d) - off - now)/1d`, slope `-1/1d` | the argument's |
+| `days_until(d)` | `(localMidnight(d) - off - now)/1d`, slope `-1/1d` | the argument's; and a daylight-saving change before `dayStart + 1d` (where `offset` differs from today's) |
 | `day(t)` | "today", "tomorrow", "yesterday", a weekday name ("Tue") within a week, else "Tue 15.12"; computed with `offset(t)` for t | `dayStart + 1d` |
 
 **Daylight saving.** Every calendar horizon above is computed with `offset(now)` and then capped at the first
@@ -142,7 +144,7 @@ sorted by time (stable). Moves after `now` are ignored except that the earliest 
   yet: the level is null. Now: `max(0, level - perMs·(now - at))`.
 - `stock(x)`: the level, slope `-perMs` while above 0, h = the earliest future move and, while draining, the instant
   it reaches 0 (`now + level/perMs`). `rate(x)`: `per_day`. `runout_in(x)`: `level / (per_day/1d)`, slope -1 while
-  draining; null without a level or a rate. `runout_at(x)`: `now + runout_in`.
+  draining; null without a level or a rate. `runout_at(x)`: `now + runout_in`, slope `1 + runout_in's slope` (fixed while draining by rate; moving with now under `use`).
 
 ### Numbers and lists
 
@@ -151,12 +153,12 @@ sorted by time (stable). Moves after `now` are ignored except that the earliest 
 | `round(x, d?)` | **half up toward +∞, exact**: `f = floor(y); y - f >= 0.5 ? f+1 : f` (0.49999999999999994 → 0, -0.5 → 0). `d` an integer in [-15, 15] (else null): `d >= 0` rounds `x·10^d` and divides; `d < 0` rounds `x/10^-d` and multiplies. `10^d` by repeated multiplication. A moving x: h at its next step (the reference's `stepped`) |
 | `floor`, `ceil` | as usual; moving x: h at the next integer crossing |
 | `min`, `max` (2–8 args) | null unless all numbers; the chosen argument keeps its slope; h includes each comparison's crossing |
-| `abs` | moving x: h at its zero crossing |
-| `clamp(x, lo, hi)`, `scale(x, a, b, c, d)` | `c + (clamp(x, min(a,b), max(a,b)) - a)·(d-c)/(b-a)`; null when `a == b` or any is not a number; inside the range the slope is `x.s·k` and h is the crossing of the edge it moves toward; outside, the crossing into the range |
+| `abs` | moving x: h at its zero crossing; at 0 the slope is `|x.s|` |
+| `clamp(x, lo, hi)`, `scale(x, a, b, c, d)` | `c + (clamp(x, min(a,b), max(a,b)) - a)·(d-c)/(b-a)`; null when `a == b` or any is not a number; inside the range, or on an edge moving inward, the slope is `x.s·k` and h is the crossing of the edge it moves toward; outside, the crossing into the range |
 | `between(x, lo, hi)` | `x >= lo && x <= hi` with both comparisons' horizons |
 | `avg`, `stddev` (sample, n-1), `zscore(x, list)`, `pct_change(a, b)` | over the numbers of a list (other items skipped); a list over 500 items is null; sums fold left to right from 0; `stddev` null under two numbers; `zscore` null when the deviation is 0; `pct_change = (a-b)/|b|·100`, null when b is 0. With a moving argument: h = now + tick |
 | `len(x)` | list items, map keys, string **Unicode scalars**; else null |
-| `score({urgency, value, habit, freshness})` | each part clamped to [0,1]; `Σ w·part / Σ w` over the parts given, summed **in that order** with weights 40, 25, 20, 15, times 100, rounded half up; null with no part |
+| `score({urgency, value, habit, freshness})` | each part clamped to [0,1]; `sm = Σ w·part` and `ws = Σ w` over the parts given, each summed **in that order** (weights 40, 25, 20, 15) from 0; the result is `roundHalfUp(100·sm / ws)` (in that order of operations); null with no part |
 | `has(x)` | x is not null |
 | `age(k)` | `now - ctx.dataUpdated[k]`, slope 1; `stale(k, d)`: `now - u > d` (true when never pushed), h `u + d + 1` while fresh; `fresh` its negation |
 | `visible(w)` | `ctx.verdicts["<app>/<w>"].show` (or `w` as given when it has a "/"), true when unknown |
@@ -184,7 +186,8 @@ The compiled spec (what `relevance.lock.json` and a Hub record carry):
 1. Rules top to bottom. A `when` that raises an error (step budget, a let cycle, an unknown function) is **skipped**;
    its partial horizon is not used. Each evaluated `when` contributes its `h`; the first whose value is `true` wins.
    None: `otherwise` (absent: `{do: show}`).
-2. The winner's `recheck` (ms) caps `h` at `now + max(1m, recheck)`.
+2. The winner's `recheck` (ms, when positive) caps `h` at `now + max(1m, recheck)`. Every event in `ctx.events` with
+   `t > now` (a device clock a little ahead) is a horizon at its `t`.
 3. Priority (rank tick): a number, or an IR whose numeric value is used (non-numeric: 50); its `h` joins; a moving
    priority adds `h = now + max(1m, |5 / slope|)`. Then rounded half up and clamped to [0, 100]. Default 50.
 4. Reason (rank tick): parts concatenated; an expression part prints as: null → `?`, `true`/`false`, a number with
@@ -193,14 +196,14 @@ The compiled spec (what `relevance.lock.json` and a Hub record carry):
    a string as is; anything else `?`; an error `?`. Its own horizon `reason_until` (a moving part adds `now + 1m`)
    never schedules work.
 5. The person (`ctx.person`): `less` (1–3, larger is 3) multiplies the priority by 0.6 per level, left to right,
-   then rounds half up; an active snooze (§3) → `show: false, by: "snooze"`, `h = min(h, until)`, reason "You asked
-   to be reminded later"; `hidden: true` → `show: false, by: "person"`, "You hid it"; `pinned: true` →
-   `show: true, by: "pin"` (beats everything above).
+   then rounds half up. Then the first that applies: `pinned: true` → `show: true, by: "pin"` (the rule's reason
+   stays); `hidden: true` → `show: false, by: "person"`, reason "You hid it"; an active snooze (§3) →
+   `show: false, by: "snooze"`, `h = min(h, until)`, reason "You asked to be reminded later".
 6. `until = ceil(h)` (whole ms, rounded up; null for ∞), `reason_until` likewise.
 
 Verdict: `{show, by, priority, size, rule, face (default: the rule id), reason, until, reason_until}`.
 
-**Fail open.** No spec: `{show: true, by: "none", priority: 50}`. A spec whose `v` is not 1, or that is not a
+**Fail open.** No spec: `{show: true, by: "none", priority: 50}`. A spec whose `v` is not the integer 1, or that is not a
 compiled spec: `{show: true, by: "error", priority: 50}` and the device reports why. A device never hides a widget
 because of an error.
 
@@ -307,8 +310,10 @@ Ids `[A-Za-z0-9_.:-]{1,80}` (a device mints `<device>:<uuid>`; idempotent: a kno
 `[A-Za-z0-9_.:-]{1,64}`; `props` an object ≤ 256 bytes; `t` the device's ms (absent: the server's), clamped to the
 server's time when more than 5 minutes ahead, refused when older than 90 days. The log keeps 500 events within 90
 days; `seq` is the server's arrival order. `reset: true`: the device's `after` is not in the log any more; it replaces
-its copy. The person (their device id) or the app's bot (recorded as device `"bot"`) may post and read; the plugin's
-own events (task lifecycle) are device `"server"`. Then `WS app_changed {app, kind: "events", seq}`.
+its copy. The person (their device id; `"bot"` and `"server"` are reserved) or the app's bot (recorded as device
+`"bot"`) may post and read; the plugin's own events (task lifecycle) are device `"server"`. `shown`, `tap`, `open`,
+`action` are refused (engagement travels as counters), and a bot may not post `snooze` or `dismiss`. Events the
+plugin appends itself (task lifecycle) may carry props larger than 256 bytes. Then `WS app_changed {app, kind: "events", seq}`.
 
 Devices write these types themselves: `relay.event` types from the page; `snooze` (`widget`, `props.until`) and
 `dismiss` (`widget`) for the person's choices about an app widget; never `shown`/`tap`/`open`/`action` (engagement
@@ -323,7 +328,7 @@ DELETE /v1/apps/{id}/state/{key}?t=&device=            (a tombstone: value null)
 ```
 
 Last write wins per key by `(t, device)` (a tie goes to the larger device id); `applied: false` returns the item that
-won. `WS app_changed {app, kind: "state", state_etag, key}`. `ctx.state` is `{key: value}` without the nulls.
+won. A deleted key stays as a null for a week, then goes. `WS app_changed {app, kind: "state", state_etag, key}`. `ctx.state` is `{key: value}` without the nulls.
 
 **The person's synced choices** (KV `relp:<user>`):
 
@@ -332,8 +337,9 @@ PUT /v1/relevance/person {device, targets: {"<target>": {snoozed_until?: ms|null
   → {ok, person: {rev, targets: {"<target>": {snoozed_until?, show_less?, t, device}}}}
 ```
 
-Merged per target, the later `t` wins (fields absent from a write keep their value); a target with neither left is
-removed; ended snoozes are dropped. `WS relevance_changed {kind: "person", rev}`. Pins and "show now" are per device
+Merged per target, the later `t` wins (fields absent from a write keep their value, `null` clears one); a cleared
+target keeps its `t` for 30 days so a delayed older write cannot bring it back; reads leave out ended snoozes and
+cleared targets. `WS relevance_changed {kind: "person", rev}`. Pins and "show now" are per device
 (only reported). The device feeds `ctx.person = {pinned, hidden, less: show_less, snoozed_until}`.
 
 **A device's report** (debounced 5 s; KV `relrep:<user>` for eight devices, `relc:<user>:<device>` for 30 days of
@@ -355,6 +361,7 @@ pins, counters}], server_time}`: a device compares `events_seq` / `state_etag` w
 other devices' counters to its own impressions (as `shown`/`tap` events at each day's last instant) for
 `seen_count()` and the rest. `GET /v1/relevance?user_id=` (a bot) → `{targets: [{target, devices: [{device, name,
 form, show, by, rule, priority, size, reason, until, pinned, shown_now_until?, flapping?, error?, reported_at}],
-person: {show_less, snoozed_until}, engagement_14d: {seen, used}}], devices: [{device, engine, reported_at}]}` with
-only that bot's targets. A layout revision (`PUT /v1/layout`) that hides a pinned tile answers a warning; the device
+person: {show_less, snoozed_until}, engagement_14d: {seen, used}}], devices: [{device (id), name, form, platform, tz,
+engine, reported_at}]}` with only that bot's targets; a bot with no app and no Hub widget for the person gets empty
+lists. A layout revision (`PUT /v1/layout`) that hides a pinned tile answers a warning; the device
 keeps it shown.

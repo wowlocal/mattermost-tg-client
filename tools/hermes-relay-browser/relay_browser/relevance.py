@@ -156,7 +156,7 @@ def _device_ctx(ctx, wanted: str | None) -> dict:
     """{device, tz} for an evaluation: the named device (id, name or form) among the person's reporting devices,
     else the most recent; with none, a phone in the server's zone guess (UTC+3 if nothing else)."""
     for d in _devices(ctx) if ctx else []:
-        info = d.get("device") or {}
+        info = d.get("device") if isinstance(d.get("device"), dict) else dict(d, id=d.get("device"))
         if not wanted or wanted in (info.get("id"), info.get("name"), info.get("form")):
             out = {"device": {k: info.get(k) for k in ("form", "platform", "id") if info.get(k)}}
             if info.get("tz"):

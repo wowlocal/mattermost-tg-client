@@ -172,6 +172,10 @@ CASES = [
     ("min-null", "numbers", "min(3, null)", {}, {"expect": None}),
     ("max-moving", "numbers", "max(since('a'), 2h)", {"events": [ev(T0 - H, "a")]}, {"expect": 2 * H, "expect_until": T0 + H + 1}),
     ("abs-moving", "numbers", "abs(since('a') - 2h)", {"events": [ev(T0 - H, "a")]}, {"expect": H, "expect_until": T0 + H + 1}),
+    ("abs-at-zero", "numbers", "abs(since('a') - 2h) > 30m", {"events": [ev(T0 - 2 * H, "a")]}, {"expect": False, "expect_until": T0 + 30 * M + 1}),
+    ("abs-at-zero-falling", "numbers", "abs(days_until('2026-12-06') - 0.625) > 0.5", {}, {"expect": False, "expect_until": T0 + 12 * H + 1}),
+    ("scale-on-edge-moving-in", "numbers", "scale(since('a'), 1h, 3h, 0, 100) > 50", {"events": [ev(T0 - H, "a")]}, {"expect": False, "expect_until": T0 + H + 1}),
+    ("crossing-now", "numbers", "floor(since('a') / 1h) >= 1", {"events": [ev(T0 - H, "a")]}, {"expect": True}),
     ("clamp", "numbers", "clamp(15, 0, 10)", {}, {"expect": 10}),
     ("scale", "numbers", "scale(2, 4, 0, 60, 90)", {}, {"expect": 75}),
     ("scale-clamped", "numbers", "scale(10, 4, 0, 60, 90)", {}, {"expect": 60}),
@@ -217,6 +221,7 @@ CASES = [
     ("dst-autumn-hour", "zones", "hour", {"tz": "Europe/Berlin", "now": BERLIN_AUTUMN - 30 * M}, {"expect": 2, "expect_until": BERLIN_AUTUMN}),
     ("dst-autumn-again", "zones", "hour", {"tz": "Europe/Berlin", "now": BERLIN_AUTUMN}, {"expect": 2, "expect_until": BERLIN_AUTUMN + H}),
     ("dst-autumn-weekday", "zones", "weekday", {"tz": "Europe/Berlin", "now": BERLIN_AUTUMN - 2 * H}, {"expect": "sun", "expect_until": BERLIN_AUTUMN}),
+    ("dst-days-until", "zones", "days_until('2027-04-02') < 3.9", {"tz": "Europe/Berlin", "now": BERLIN_SPRING - 2 * H}, {"expect": False, "expect_until": BERLIN_SPRING}),
     ("zone-moscow", "zones", "[hour, weekday]", {"tz": "Europe/Moscow", "tzOffsetMin": 0}, {"expect": [9, "sat"]}),
     ("zone-unknown-falls-back", "zones", "hour", {"tz": "Nowhere/Else", "tzOffsetMin": 60}, {"expect": 7}),
     # --- events and order (5) ---
@@ -259,6 +264,8 @@ CASES = [
     ("stock-learn-median", "stocks", "rate('s')", {"events": [ev(T0 - 40 * D, "b", {"g": 1000}), ev(T0 - 30 * D, "b", {"g": 1000}), ev(T0 - 10 * D, "b", {"g": 1000}), ev(T0 - 5 * D, "b", {"g": 1000}), ev(T0 - 5 * D + H, "b", {"g": 1000})]}, {"track": {"s": {"kind": "stock", "add": {"on": "b", "amount": "g"}, "rate": {"per_day": 36, "learn": True}}}, "expect": 100}),
     ("stock-use-events", "stocks", "[stock('f'), rate('f')]", {"events": [ev(T0 - 10 * D, "new"), ev(T0 - 3 * D, "brewed"), ev(T0 - 2 * D, "brewed"), ev(T0 - D, "brewed")]}, {"track": {"f": {"kind": "stock", "set": {"on": "new", "amount": 60}, "use": {"on": "brewed", "amount": 2}}}, "expect": [54, 3 / 7]}),
     ("stock-unknown-track", "stocks", "stock('nope')", {}, {"expect": None}),
+    ("runout-at-use-moves", "stocks", "runout_at('f') < now + 33d", {"events": [ev(T0 - 10 * D, "new"), ev(T0 - 3 * D, "brewed"), ev(T0 - 2 * D, "brewed"), ev(T0 - D, "brewed")]}, {"track": {"f": {"kind": "stock", "set": {"on": "new", "amount": 60}, "use": {"on": "brewed", "amount": 2}}}, "expect": False}),
+    ("runout-at-rate-fixed", "stocks", "runout_at('s') - now", {"events": [ev(T0 - 10 * D, "bought", {"g": 1000})]}, {"track": {"s": {"kind": "stock", "add": {"on": "bought", "amount": "g"}, "rate": {"per_day": 50}}}, "expect": 10 * D}),
     # --- freshness ---
     ("age", "freshness", "age('k')", {"dataUpdated": {"k": T0 - H}}, {"expect": H}),
     ("stale-flip", "freshness", "stale('k', 6h)", {"dataUpdated": {"k": T0 - H}}, {"expect": False, "expect_until": T0 + 5 * H + 1}),
@@ -293,7 +300,11 @@ SPEC_CASES = [
     ("person-pin-beats-hide", {"rules": [{"id": "h", "when": "true", "do": "hide", "reason": "x"}]}, {"person": {"pinned": True}}, {"show": True, "by": "pin", "rule": "h"}),
     ("person-hidden", {"rules": [{"id": "s", "when": "true", "priority": 80}]}, {"person": {"hidden": True}}, {"show": False, "by": "person", "reason": "You hid it"}),
     ("snooze-beats-rule", {"rules": [{"id": "s", "when": "true", "priority": 80}]}, {"person": {"snoozed_until": T0 + H}}, {"show": False, "by": "snooze", "until": T0 + H, "reason": "You asked to be reminded later"}),
-    ("pin-beats-snooze", {"rules": [{"id": "s", "when": "true"}]}, {"person": {"pinned": True, "snoozed_until": T0 + H}}, {"show": True, "by": "pin"}),
+    ("pin-beats-snooze", {"rules": [{"id": "s", "when": "true", "reason": "Mine"}]}, {"person": {"pinned": True, "snoozed_until": T0 + H}}, {"show": True, "by": "pin", "reason": "Mine", "until": None}),
+    ("pin-beats-hidden", {"rules": [{"id": "s", "when": "true", "reason": "Mine"}]}, {"person": {"pinned": True, "hidden": True}}, {"show": True, "by": "pin", "reason": "Mine"}),
+    ("hidden-beats-snooze", {"rules": [{"id": "s", "when": "true"}]}, {"person": {"hidden": True, "snoozed_until": T0 + H}}, {"show": False, "by": "person"}),
+    ("future-event-horizon", {"rules": [{"id": "s", "when": "happened('e')"}]}, {"events": [ev(T0 + 2 * M, "e")]}, {"rule": "otherwise", "until": T0 + 2 * M}),
+    ("huge-integer-is-null", {"rules": [{"id": "big", "when": "has(data.n)"}]}, {"data": {"n": 10 ** 400}}, {"rule": "otherwise"}),
     ("show-less-1", {"rules": [{"id": "s", "when": "true", "priority": 85}]}, {"person": {"less": 1}}, {"priority": 51}),
     ("show-less-2", {"rules": [{"id": "s", "when": "true", "priority": 85}]}, {"person": {"less": 2}}, {"priority": 31}),
     ("show-less-capped", {"rules": [{"id": "s", "when": "true", "priority": 100}]}, {"person": {"less": 9}}, {"priority": 22}),
@@ -371,7 +382,8 @@ def operator_vectors() -> dict:
         specs.append({"id": sid, "group": "verdict", "source": src_spec, "compiled": res["compiled"], "ctx": ctx,
                       "want": {k: got[k] for k in VERDICT}})
     # A spec with another IR version, and a corrupt one, fail open.
-    for sid, compiled in (("fail-open-ir-version", {"v": 2, "rules": []}), ("fail-open-corrupt", {"v": 1, "rules": "x"})):
+    for sid, compiled in (("fail-open-ir-version", {"v": 2, "rules": []}), ("fail-open-corrupt", {"v": 1, "rules": "x"}),
+                          ("fail-open-no-version", {"rules": []}), ("fail-open-fractional-version", {"v": 1.5, "rules": []})):
         got = evaluate(compiled, _base())
         specs.append({"id": sid, "group": "fail_open", "compiled": compiled, "ctx": _base(),
                       "want": {k: got[k] for k in ("show", "by", "priority")}})

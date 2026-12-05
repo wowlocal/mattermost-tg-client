@@ -71,6 +71,14 @@ def num(x):
     return x if math.isfinite(x) else None
 
 
+def _float(n: int):
+    """An integer from JSON as a number; one too large for a double is null."""
+    try:
+        return float(n)
+    except OverflowError:
+        return None
+
+
 def floor(x: float) -> float:
     return float(math.floor(x))
 
@@ -481,7 +489,7 @@ def task_names(E):
 def eval_node(n, E):
     if type(n) is not list:
         if type(n) is int:
-            n = float(n)
+            n = _float(n)
         return (n, 0.0, INF)
     E.steps += 1
     if E.steps > E.max_steps:
@@ -502,12 +510,12 @@ def eval_node(n, E):
             if key is not None and key in ov:
                 v = ov[key]
                 s = ov.slopes.get(key, 0.0) if isinstance(ov, Moving) else 0.0
-                return (float(v) if type(v) is int else v, s, h)
+                return (_float(v) if type(v) is int else v, s, h)
         elif isinstance(ov, list):
             i = index_of(k[0], len(ov))
             if i is not None:
                 v = ov[i]
-                return (float(v) if type(v) is int else v, 0.0, h)
+                return (_float(v) if type(v) is int else v, 0.0, h)
         return (None, 0.0, h)
     if op == "list":
         xs = [eval_node(x, E) for x in a]
@@ -728,10 +736,13 @@ def _sd(xs):
 
 
 def crossing(x, level, E):
+    """The first whole ms after a moving x meets level (now + 1 when it meets it now); INF when it never will."""
     if not x[1]:
         return INF
     t = E.now - (x[0] - level) / x[1]
-    return floor(t) + 1 if t > E.now else INF
+    if t > E.now:
+        return floor(t) + 1
+    return E.now + 1 if t == E.now else INF
 
 
 def stepped(x, p, shift, hAll, E):
@@ -757,7 +768,8 @@ def scale_like(x, a, b, c, d, hAll, E):
     h = hAll
     s = 0.0
     if x[1]:
-        if lo < xv < hi:
+        # Inside, or on an edge and moving into the range: it moves with x until the edge it moves toward.
+        if lo < xv < hi or (xv == lo and x[1] > 0) or (xv == hi and x[1] < 0):
             s = x[1] * k
             h = min(h, crossing(x, hi if x[1] > 0 else lo, E))
         else:
@@ -818,7 +830,12 @@ def eval_call(op, a, E):
         L = parts(E)
         local = _days_from_civil(int(m.group(1)), int(m.group(2)), int(m.group(3))) * D + int(m.group(4) or 0) * H + int(m.group(5) or 0) * M
         t = local - L.off
-        return ((t - now) / D, -1 / D, hAll)
+        # Computed with today's offset: a daylight-saving change within the next day moves it, so it is a horizon.
+        nd = L.day_start + D
+        h = hAll
+        if E.zone.zone is not None and E.zone.offset(nd) != L.off:
+            h = min(h, E.zone.transition(now, nd))
+        return ((t - now) / D, -1 / D, h)
     if op == "since":
         es = events_of(E, v(0))
         return (now - es[-1]["t"], 1.0, hAll) if es else K(None, hAll)
@@ -881,9 +898,12 @@ def eval_call(op, a, E):
         if not t["per_day"]:
             return K(None, th)
         ms = t["level"] / (t["per_day"] / D)
+        slope_in = -1.0 if t["slope"] else 0.0
         if op == "runout_in":
-            return (num(ms), -1.0 if t["slope"] else 0.0, th)
-        return K(num(now + ms), th)
+            return (num(ms), slope_in, th)
+        # runout_at = now + runout_in: fixed while the stock drains at its rate, moving with now while it does not
+        # (use events: the level steps, so the run-out instant slides forward until the next use).
+        return (num(now + ms), 1.0 + slope_in, th)
     if op == "age":
         u = _obj("dataUpdated", E).get(v(0)) if type(v(0)) is str else None
         return (now - u, 1.0, hAll) if is_num(u) else K(None, hAll)
@@ -932,7 +952,11 @@ def eval_call(op, a, E):
         if not is_num(v(0)):
             return K(None, hAll)
         s0 = args[0][1]
-        return (abs(v(0)), s0 if v(0) >= 0 else -s0, min(hAll, crossing(args[0], 0, E)) if s0 else hAll)
+        up = v(0) > 0 or (v(0) == 0 and s0 >= 0)   # at 0 it leaves upward whichever way x moves
+        h = hAll
+        if s0 and v(0) != 0:
+            h = min(h, crossing(args[0], 0, E))
+        return (abs(v(0)), s0 if up else -s0, h)
     if op == "round":
         if not is_num(v(0)):
             return K(None, hAll)
@@ -1128,7 +1152,7 @@ def evaluate(compiled: dict | None, ctx: dict, opts: dict | None = None) -> dict
                 "until": None, "reason_until": None, "steps": 0}
     if not isinstance(compiled, dict) or not isinstance(compiled.get("rules"), list):
         return fail_open("the spec is not a compiled relevance spec", "bad_spec")
-    if compiled.get("v", IR_VERSION) != IR_VERSION:
+    if type(compiled.get("v")) is not int or compiled.get("v") != IR_VERSION:
         return fail_open("the spec is IR version %r; this evaluator runs %d" % (compiled.get("v"), IR_VERSION), "ir_version")
     try:
         E = make_env(compiled, ctx)
@@ -1169,19 +1193,23 @@ def evaluate(compiled: dict | None, ctx: dict, opts: dict | None = None) -> dict
         for _ in range(min(3, int(less))):
             priority = priority * 0.6
         priority = round_half_up(priority)
+    # An event already in the log but after now (a device clock a little ahead) counts from its t.
+    future = [e["t"] for e in E.events if e["t"] > E.now]
+    if future:
+        h = min(h, min(future))
     until = snooze_until(E)
-    if until is not None:
+    if person.get("pinned") is True:          # the pin beats the person's hide and a snooze; the rule's reason stays
+        show = True
+        by = "pin"
+    elif person.get("hidden") is True:
+        show = False
+        by = "person"
+        reason = "You hid it"
+    elif until is not None:
         show = False
         by = "snooze"
         h = min(h, until)
         reason = "You asked to be reminded later"
-    if person.get("hidden") is True:
-        show = False
-        by = "person"
-        reason = "You hid it"
-    if person.get("pinned") is True:
-        show = True
-        by = "pin"
     rid = r.get("id") if type(r.get("id")) is str else "otherwise"
     out = {"show": show, "by": by, "priority": jsonable(priority),
            "size": r.get("size") if r.get("size") in ("s", "m", "l") else None,

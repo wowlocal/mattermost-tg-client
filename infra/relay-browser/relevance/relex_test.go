@@ -100,6 +100,9 @@ func TestSpecProblems(t *testing.T) {
 		`{"v":1,"rules":[],"group":{"id":"g","pick":"worst"}}`:                                "pick",
 		`{"v":1,"rules":[],"track":{"s":{"kind":"flow"}}}`:                                    "stock",
 		`{"v":1,"rules":[{"id":"a","when":["get",["var","data"],"x"],"priority":["+",1,2]}]}`: "",
+		`{"v":1.5,"rules":[]}`:                                 "IR version",
+		`{"v":1,"lets":{"now":1},"rules":[]}`:                  "built-in name",
+		`{"v":1,"rules":[{"id":"a","when":true,"recheck":0}]}`: "recheck",
 	}
 	for src, want := range cases {
 		err := ValidateSpec([]byte(src))

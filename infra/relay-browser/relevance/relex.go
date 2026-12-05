@@ -132,6 +132,7 @@ func (c *ir) check(n any, depth int) *Error {
 				if _, ok := args[i].(string); !ok {
 					return fail(c.where, "a map key is a string")
 				}
+				c.nodes++ // a key counts as a node, as the checker counts it
 			}
 			for i := 1; i < len(args); i += 2 {
 				if err := c.check(args[i], depth+1); err != nil {
@@ -175,6 +176,25 @@ func builtins(lets map[string]any) map[string]bool {
 		vars[name] = true
 	}
 	return vars
+}
+
+// isVersion: v is exactly the whole number want (not 1.5, not "1", not true).
+func isVersion(v any, want int) bool {
+	f, ok := num(v)
+	return ok && f == float64(want)
+}
+
+// checkLets: a let may not take a built-in name (SPEC §6 #9); a device resolves those first.
+func checkLets(lets map[string]any, where string) *Error {
+	if len(lets) > Lib.Limits["lets"] {
+		return fail(where, "%d lets; at most %d", len(lets), Lib.Limits["lets"])
+	}
+	for name := range lets {
+		if _, builtin := Lib.Names[name]; builtin {
+			return fail(where+"."+name, "%q is a built-in name", name)
+		}
+	}
+	return nil
 }
 
 func num(v any) (float64, bool) {
@@ -238,8 +258,8 @@ func checkOutcome(o map[string]any, vars map[string]bool, where string) *Error {
 		}
 	}
 	if r, ok := o["recheck"]; ok && r != nil {
-		if f, isNum := num(r); !isNum || f < 0 {
-			return fail(where, "recheck is a number of ms")
+		if f, isNum := num(r); !isNum || f <= 0 {
+			return fail(where, "recheck is a positive number of ms")
 		}
 	}
 	return nil
@@ -276,15 +296,15 @@ func validateSpec(v any, where string) *Error {
 	if !ok {
 		return fail(where, "a compiled spec is an object {v, lets, rules, otherwise}")
 	}
-	if ver, ok := num(spec["v"]); !ok || int(ver) != Lib.IR {
+	if !isVersion(spec["v"], Lib.IR) {
 		return fail(where, "v (the IR version) must be %d", Lib.IR)
 	}
 	lets, e := objectOf(spec["lets"], where+".lets", "lets")
 	if e != nil {
 		return e
 	}
-	if len(lets) > Lib.Limits["lets"] {
-		return fail(where+".lets", "%d lets; at most %d", len(lets), Lib.Limits["lets"])
+	if e := checkLets(lets, where+".lets"); e != nil {
+		return e
 	}
 	vars := builtins(lets)
 	names := make([]string, 0, len(lets))
@@ -385,11 +405,14 @@ func ValidateScenes(raw []byte) error {
 	if !ok {
 		return fail("scenes", "compiled scenes are an object {v, lets, scenes, otherwise}")
 	}
-	if ver, ok := num(s["v"]); !ok || int(ver) != Lib.IR {
+	if !isVersion(s["v"], Lib.IR) {
 		return fail("scenes", "v (the IR version) must be %d", Lib.IR)
 	}
 	lets, e := objectOf(s["lets"], "scenes.lets", "lets")
 	if e != nil {
+		return e
+	}
+	if e := checkLets(lets, "scenes.lets"); e != nil {
 		return e
 	}
 	vars := builtins(lets)
@@ -427,6 +450,11 @@ func ValidateScenes(raw []byte) error {
 			if sz, has := m["size"]; has && sz != nil && !validSize(sz) {
 				return fail(fmt.Sprintf("%s[%d]", where, i), `size is "s", "m" or "l"`)
 			}
+			if pr, has := m["priority"]; has && pr != nil {
+				if f, ok := num(pr); !ok || f < 0 || f > 100 {
+					return fail(fmt.Sprintf("%s[%d]", where, i), "a slot's priority is a number from 0 to 100")
+				}
+			}
 		}
 		return nil
 	}
@@ -446,10 +474,12 @@ func ValidateScenes(raw []byte) error {
 			return err
 		}
 		if p, has := m["priority"]; has && p != nil {
-			if _, isNum := num(p); !isNum {
-				if err := checkExpr(p, vars, at+".priority"); err != nil {
-					return err
+			if f, isNum := num(p); isNum {
+				if f < 0 || f > 100 {
+					return fail(at, "priority is 0 to 100")
 				}
+			} else if err := checkExpr(p, vars, at+".priority"); err != nil {
+				return err
 			}
 		}
 		if err := checkSlots(m["slots"], at+".slots"); err != nil {
@@ -489,10 +519,10 @@ func ValidateLock(lock, source []byte, widgets []string) (*LockInfo, error) {
 	if !ok {
 		return nil, fail("relevance.lock.json", "is an object {v, ir, compiler, source_sha256, widgets, icon?}")
 	}
-	if ver, ok := num(m["v"]); !ok || int(ver) != 1 {
+	if !isVersion(m["v"], 1) {
 		return nil, fail("relevance.lock.json", "v must be 1")
 	}
-	if ver, ok := num(m["ir"]); !ok || int(ver) != Lib.IR {
+	if !isVersion(m["ir"], Lib.IR) {
 		return nil, fail("relevance.lock.json", "ir must be %d (this server knows IR %d)", Lib.IR, Lib.IR)
 	}
 	info := &LockInfo{Widgets: []string{}}

@@ -27,6 +27,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"regexp"
 	"sort"
@@ -175,11 +176,11 @@ func (p *Plugin) handlePostAppEvents(w http.ResponseWriter, r *http.Request, act
 		fail(w, http.StatusBadRequest, "bad_request", fmt.Sprintf("events holds 1 to %d events", maxEventsPost))
 		return
 	}
-	device := in.Device
-	if actor == rec.Bot && actor != rec.User {
+	device, isBot := in.Device, actor == rec.Bot && actor != rec.User
+	if isBot {
 		device = appBotDevice
-	} else if !deviceIDPattern.MatchString(device) {
-		fail(w, http.StatusBadRequest, "bad_request", "device is this device's id (1 to 64 letters, digits, _ . : -)")
+	} else if !validPersonDevice(device) {
+		fail(w, http.StatusBadRequest, "bad_request", "device is this device's id (1 to 64 letters, digits, _ . : -; not \"bot\" or \"server\")")
 		return
 	}
 	now := p.clock()
@@ -190,7 +191,7 @@ func (p *Plugin) handlePostAppEvents(w http.ResponseWriter, r *http.Request, act
 	for _, raw := range in.Events {
 		var e struct {
 			ID     string          `json:"id"`
-			T      *int64          `json:"t"`
+			T      json.Number     `json:"t"`
 			Type   string          `json:"type"`
 			Widget string          `json:"widget"`
 			Props  json.RawMessage `json:"props"`
@@ -201,6 +202,12 @@ func (p *Plugin) handlePostAppEvents(w http.ResponseWriter, r *http.Request, act
 		}
 		if !eventTypePattern.MatchString(e.Type) {
 			rejected = append(rejected, map[string]string{"id": e.ID, "error": "bad_type", "detail": fmt.Sprintf("type is 1 to %d letters, digits, _ . : -", maxEventType)})
+			continue
+		}
+		// Impressions and uses travel as counters (PUT /v1/relevance/device), never as events; snoozes and dismissals
+		// are the person's.
+		if engagementEvents[e.Type] || (isBot && (e.Type == "snooze" || e.Type == "dismiss")) {
+			rejected = append(rejected, map[string]string{"id": e.ID, "error": "bad_type", "detail": e.Type + " is not an event you can post (engagement is counted by the devices; snooze and dismiss are the person's)"})
 			continue
 		}
 		if e.Widget != "" && !eventWidgetPattern.MatchString(e.Widget) {
@@ -217,8 +224,13 @@ func (p *Plugin) handlePostAppEvents(w http.ResponseWriter, r *http.Request, act
 			props = compact
 		}
 		t := nowMs
-		if e.T != nil {
-			t = *e.T
+		if e.T != "" {
+			f, err := e.T.Float64()
+			if err != nil {
+				rejected = append(rejected, map[string]string{"id": e.ID, "error": "bad_time", "detail": "t is ms since 1970"})
+				continue
+			}
+			t = int64(math.Round(f))
 		}
 		// A device clock ahead of the server's by more than a few minutes would post an event "from the future" that
 		// hides a tile for a month: the server's time instead.
@@ -281,9 +293,20 @@ func (p *Plugin) handleGetAppEvents(w http.ResponseWriter, r *http.Request, rec 
 // MARK: the app's synced state
 
 const (
-	maxStateBytes = 32 << 10
-	maxStateValue = 4 << 10
+	maxStateBytes  = 32 << 10
+	maxStateValue  = 4 << 10
+	stateTombstone = 7 * 24 * time.Hour
+	// choiceTombstone: how long a cleared choice keeps its time, so a delayed older write cannot bring it back.
+	choiceTombstone = 30 * 24 * time.Hour
 )
+
+// engagementEvents: impressions and uses, which devices count and report as counters, never post.
+var engagementEvents = map[string]bool{"shown": true, "tap": true, "open": true, "action": true}
+
+// validPersonDevice: a device id a person's device may use ("bot" and "server" are the plugin's own).
+func validPersonDevice(id string) bool {
+	return deviceIDPattern.MatchString(id) && id != appBotDevice && id != appEventDevice
+}
 
 type appStateItem struct {
 	Value  json.RawMessage `json:"value"`
@@ -340,14 +363,12 @@ func (p *Plugin) handlePutAppState(w http.ResponseWriter, r *http.Request, actor
 	}
 	var in struct {
 		Value  json.RawMessage `json:"value"`
-		T      *int64          `json:"t"`
+		T      json.Number     `json:"t"`
 		Device string          `json:"device"`
 	}
 	if remove {
 		in.Device = r.URL.Query().Get("device")
-		if t, err := strconv.ParseInt(r.URL.Query().Get("t"), 10, 64); err == nil {
-			in.T = &t
-		}
+		in.T = json.Number(r.URL.Query().Get("t"))
 		in.Value = json.RawMessage("null")
 	} else {
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxStateValue+1024))
@@ -367,14 +388,14 @@ func (p *Plugin) handlePutAppState(w http.ResponseWriter, r *http.Request, actor
 	device := in.Device
 	if actor == rec.Bot && actor != rec.User {
 		device = appBotDevice
-	} else if !deviceIDPattern.MatchString(device) {
-		fail(w, http.StatusBadRequest, "bad_request", "device is this device's id")
+	} else if !validPersonDevice(device) {
+		fail(w, http.StatusBadRequest, "bad_request", "device is this device's id (not \"bot\" or \"server\")")
 		return
 	}
 	nowMs := p.clock().UnixMilli()
 	t := nowMs
-	if in.T != nil && *in.T <= nowMs+eventClockSkew.Milliseconds() {
-		t = *in.T
+	if f, err := in.T.Float64(); in.T != "" && err == nil && int64(f) <= nowMs+eventClockSkew.Milliseconds() {
+		t = int64(math.Round(f))
 	}
 	var out *appState
 	applied := false
@@ -394,6 +415,12 @@ func (p *Plugin) handlePutAppState(w http.ResponseWriter, r *http.Request, actor
 			break
 		}
 		cur.Items[key] = appStateItem{Value: in.Value, T: t, Device: device}
+		// A deleted key is kept as a null for a week (so an older write cannot bring it back), then dropped.
+		for k, item := range cur.Items {
+			if k != key && string(item.Value) == "null" && item.T < nowMs-stateTombstone.Milliseconds() {
+				delete(cur.Items, k)
+			}
+		}
 		cur.Etag = "s" + strconv.FormatInt(nowMs, 36) + shortID()[:3]
 		next, _ := json.Marshal(cur)
 		if len(next) > maxStateBytes {
@@ -612,6 +639,7 @@ func sortedDeviceIDs(rr *relReports) []string {
 	return ids
 }
 
+// pruneChoices: the choices in force (ended snoozes and cleared targets left out), as devices and bots read them.
 func pruneChoices(rp *relPerson, now int64) *relPerson {
 	out := &relPerson{Rev: rp.Rev, Targets: map[string]relChoice{}}
 	for k, c := range rp.Targets {
@@ -625,6 +653,19 @@ func pruneChoices(rp *relPerson, now int64) *relPerson {
 	return out
 }
 
+// compactChoices: the stored record: a cleared target keeps its time for choiceTombstone (last write wins needs it).
+func compactChoices(rp *relPerson, now int64) {
+	for k, c := range rp.Targets {
+		if c.SnoozedUntil != 0 && c.SnoozedUntil <= now {
+			c.SnoozedUntil = 0
+			rp.Targets[k] = c
+		}
+		if c.SnoozedUntil == 0 && c.ShowLess == 0 && c.T < now-choiceTombstone.Milliseconds() {
+			delete(rp.Targets, k)
+		}
+	}
+}
+
 // PUT /v1/relevance/person {device?, targets: {target: {snoozed_until?: ms|null, show_less?: 0..3, t}}}: the person's
 // synced choices, merged per target (the later t wins; a choice with neither field clears the target).
 func (p *Plugin) handlePersonChoices(w http.ResponseWriter, r *http.Request, actor string) {
@@ -633,11 +674,12 @@ func (p *Plugin) handlePersonChoices(w http.ResponseWriter, r *http.Request, act
 		return
 	}
 	var in struct {
-		Device  string `json:"device"`
+		Device string `json:"device"`
+		// Fields are raw so that null (clear it) differs from absent (keep it).
 		Targets map[string]struct {
-			SnoozedUntil *int64 `json:"snoozed_until"`
-			ShowLess     *int   `json:"show_less"`
-			T            int64  `json:"t"`
+			SnoozedUntil json.RawMessage `json:"snoozed_until"`
+			ShowLess     json.RawMessage `json:"show_less"`
+			T            json.Number     `json:"t"`
 		} `json:"targets"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil || len(in.Targets) == 0 {
@@ -654,8 +696,12 @@ func (p *Plugin) handlePersonChoices(w http.ResponseWriter, r *http.Request, act
 			fail(w, http.StatusBadRequest, "bad_target", fmt.Sprintf("%q is not a target (widget:<app>/<widget>, app:<app>, hub:<bot>.<slug>)", target))
 			return
 		}
-		if c.ShowLess != nil && (*c.ShowLess < 0 || *c.ShowLess > 3) {
-			fail(w, http.StatusBadRequest, "bad_request", "show_less is 0 to 3")
+		if n, ok := rawInt(c.ShowLess); !ok || n < 0 || n > 3 {
+			fail(w, http.StatusBadRequest, "bad_request", "show_less is 0 to 3, or null")
+			return
+		}
+		if _, ok := rawInt(c.SnoozedUntil); !ok {
+			fail(w, http.StatusBadRequest, "bad_request", "snoozed_until is ms since 1970, or null")
 			return
 		}
 	}
@@ -670,32 +716,30 @@ func (p *Plugin) handlePersonChoices(w http.ResponseWriter, r *http.Request, act
 			writeAppError(w, err)
 			return
 		}
-		cur = pruneChoices(cur, now)
+		compactChoices(cur, now)
 		for target, c := range in.Targets {
-			t := c.T
-			if t == 0 || t > now+eventClockSkew.Milliseconds() {
-				t = now
+			t := now
+			if f, err := c.T.Float64(); c.T != "" && err == nil && f > 0 && int64(f) <= now+eventClockSkew.Milliseconds() {
+				t = int64(math.Round(f))
 			}
 			old, had := cur.Targets[target]
 			if had && t < old.T {
 				continue
 			}
 			next := old
-			if c.SnoozedUntil != nil {
-				next.SnoozedUntil = *c.SnoozedUntil
+			if len(c.SnoozedUntil) > 0 {
+				until, _ := rawInt(c.SnoozedUntil) // null: 0, cleared
+				next.SnoozedUntil = until
 				if next.SnoozedUntil <= now {
 					next.SnoozedUntil = 0
 				}
 			}
-			if c.ShowLess != nil {
-				next.ShowLess = *c.ShowLess
+			if len(c.ShowLess) > 0 {
+				level, _ := rawInt(c.ShowLess)
+				next.ShowLess = int(level)
 			}
 			next.T, next.Device = t, in.Device
-			if next.SnoozedUntil == 0 && next.ShowLess == 0 {
-				delete(cur.Targets, target)
-			} else {
-				cur.Targets[target] = next
-			}
+			cur.Targets[target] = next
 		}
 		cur.Rev++
 		value, _ := json.Marshal(cur)
@@ -711,7 +755,7 @@ func (p *Plugin) handlePersonChoices(w http.ResponseWriter, r *http.Request, act
 	}
 	p.API.PublishWebSocketEvent("relevance_changed", map[string]any{"kind": "person", "rev": out.Rev},
 		&model.WebsocketBroadcast{UserId: actor})
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "person": out})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "person": pruneChoices(out, now)})
 }
 
 // PUT /v1/relevance/device: one device's report (debounced by the device, 5 s): its verdicts per target, its pins
@@ -818,7 +862,7 @@ func (p *Plugin) handleDeviceReport(w http.ResponseWriter, r *http.Request, acto
 		value, _ := json.Marshal(kept)
 		if string(value) != string(before) {
 			// One writer per key (the device itself): a lost race only delays its counters to the next report.
-			_, _ = p.kvSet(relCountersKey(actor, rep.Device.ID), before, value, 0)
+			_, _ = p.kvSet(relCountersKey(actor, rep.Device.ID), before, value, (counterDays+1)*24*time.Hour)
 			p.API.PublishWebSocketEvent("relevance_changed", map[string]any{"kind": "counters", "device": rep.Device.ID},
 				&model.WebsocketBroadcast{UserId: actor})
 		}
@@ -864,6 +908,15 @@ func (p *Plugin) handleBotRelevance(w http.ResponseWriter, actor, user string) {
 			apps[id] = true
 		}
 	}
+	// Only a bot with something on the person's devices (an app, a Hub widget) learns anything about them.
+	hubWidgets := 0
+	if x, _, err := p.readHub(user); err == nil && x != nil {
+		hubWidgets = len(x.Widgets[actor])
+	}
+	if len(apps) == 0 && hubWidgets == 0 {
+		writeJSON(w, http.StatusOK, map[string]any{"targets": []any{}, "devices": []any{}, "server_time": p.clock().UnixMilli()})
+		return
+	}
 	reports, _, err := p.readRelReports(user)
 	if err != nil {
 		writeAppError(w, err)
@@ -888,7 +941,8 @@ func (p *Plugin) handleBotRelevance(w http.ResponseWriter, actor, user string) {
 	devices := []map[string]any{}
 	for _, id := range sortedDeviceIDs(reports) {
 		rep := reports.Devices[id]
-		devices = append(devices, map[string]any{"device": rep.Device, "engine": rep.Engine, "reported_at": rep.ReportedAt})
+		devices = append(devices, map[string]any{"device": rep.Device.ID, "name": rep.Device.Name, "form": rep.Device.Form,
+			"platform": rep.Device.Platform, "tz": rep.Device.TZ, "engine": rep.Engine, "reported_at": rep.ReportedAt})
 		pins := map[string]bool{}
 		for _, t := range rep.Pins {
 			pins[t] = true
@@ -1003,4 +1057,16 @@ func (p *Plugin) pinnedOnDevices(user string, keys []string) map[string][]string
 		}
 	}
 	return out
+}
+
+// rawInt: a JSON number (or null, absent: 0) as an integer; false for anything else.
+func rawInt(raw json.RawMessage) (int64, bool) {
+	if len(raw) == 0 || string(raw) == "null" {
+		return 0, true
+	}
+	var f float64
+	if json.Unmarshal(raw, &f) != nil {
+		return 0, false
+	}
+	return int64(math.Round(f)), true
 }

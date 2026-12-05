@@ -99,6 +99,17 @@ func TestAppEventsLog(t *testing.T) {
 	if w := do(p, personID, http.MethodPost, "/v1/apps/coffee/events", `{"device": "", "events": [{"id": "x1", "type": "a"}]}`); w.Code != http.StatusBadRequest {
 		t.Fatalf("no device: %d", w.Code)
 	}
+	if w := do(p, personID, http.MethodPost, "/v1/apps/coffee/events", `{"device": "bot", "events": [{"id": "x1", "type": "a"}]}`); w.Code != http.StatusBadRequest {
+		t.Fatalf("a device called bot: %d", w.Code)
+	}
+	// Engagement is counted, not posted; snooze and dismiss are the person's; a float time (Android's JSON) is fine.
+	v = postEvents(p, personID, "coffee", fmt.Sprintf(`{"device": "pixel", "events": [{"id": "f1", "t": %d.0, "type": "brewed"}, {"id": "f2", "type": "shown"}]}`, now))
+	if fmt.Sprint(v.body["accepted"]) != "[f1]" || !strings.Contains(v.raw, "engagement") {
+		t.Fatalf("float t / shown: %s", v.raw)
+	}
+	if v = postEvents(p, botID, "coffee", `{"events": [{"id": "b9", "type": "snooze", "widget": "buy"}]}`); len(v.body["accepted"].([]any)) != 0 {
+		t.Fatalf("a bot snoozed: %s", v.raw)
+	}
 }
 
 func TestAppEventsRingAndTaskEvents(t *testing.T) {
@@ -183,6 +194,12 @@ func TestAppState(t *testing.T) {
 	}
 	if v = put(personID, "bad%20key", `{"value": 1, "device": "d"}`); v.code != http.StatusBadRequest {
 		t.Fatalf("key: %s", v.raw)
+	}
+	// A week on, the tombstone goes with the next write.
+	clock.advance(8 * 24 * time.Hour)
+	put(personID, "fresh", `{"value": 1, "device": "d"}`)
+	if st, _, _ := p.readAppState("coffee"); st.Items["workout"].Device != "" {
+		t.Fatalf("the tombstone stayed: %+v", st.Items["workout"])
 	}
 	ev := api.eventsNamed("app_changed")
 	if last := ev[len(ev)-1]; last["kind"] != "state" || last["state_etag"] == nil {
@@ -280,6 +297,14 @@ func TestRelevanceReportsAndTheBotsView(t *testing.T) {
 	if w := do(p, otherID, http.MethodGet, "/v1/relevance?user_id="+personID, ""); w.Code != http.StatusForbidden {
 		t.Fatalf("a person read another's: %d", w.Code)
 	}
+	if dev := v.body["devices"].([]any)[0].(map[string]any); dev["device"] != "ipad" || dev["name"] != "iPad" || dev["tz"] != "Europe/Moscow" {
+		t.Fatalf("devices: %v", dev)
+	}
+	// A bot with nothing on the person's devices learns nothing about them.
+	do(p, botID, http.MethodDelete, "/v1/apps/coffee", "")
+	if v := decode(do(p, botID, http.MethodGet, "/v1/relevance?user_id="+personID, "")); v.code != 200 || len(v.body["devices"].([]any)) != 0 {
+		t.Fatalf("a bot without apps: %s", v.raw)
+	}
 	// Eight devices at most: the oldest report goes.
 	for i := 0; i < 8; i++ {
 		clock.advance(time.Second)
@@ -327,6 +352,20 @@ func TestPersonChoices(t *testing.T) {
 		if v := put(body); v.code != http.StatusBadRequest {
 			t.Fatalf("%s: %d", body, v.code)
 		}
+	}
+	// null clears a field; a cleared target keeps its time, so a delayed older write cannot bring it back.
+	t0 := clock.now().UnixMilli()
+	put(fmt.Sprintf(`{"device": "iphone", "targets": {"widget:coffee/stock": {"snoozed_until": %d, "t": %d}}}`, t0+3600_000, t0-100))
+	v = put(fmt.Sprintf(`{"device": "ipad", "targets": {"widget:coffee/stock": {"snoozed_until": null, "t": %d}}}`, t0))
+	if strings.Contains(v.raw, "widget:coffee/stock") {
+		t.Fatalf("null did not clear: %s", v.raw)
+	}
+	v = put(fmt.Sprintf(`{"device": "iphone", "targets": {"widget:coffee/stock": {"snoozed_until": %d, "t": %d}}}`, t0+3600_000, t0-100))
+	if strings.Contains(v.raw, "widget:coffee/stock") {
+		t.Fatalf("a delayed older write brought it back: %s", v.raw)
+	}
+	if v = put(`{"targets": {"app:coffee": {"snoozed_until": "soon"}}}`); v.code != http.StatusBadRequest {
+		t.Fatalf("bad snoozed_until: %s", v.raw)
 	}
 	if w := do(p, botID, http.MethodPut, "/v1/relevance/person", `{"targets": {"app:coffee": {"show_less": 1}}}`); w.Code != http.StatusForbidden {
 		t.Fatalf("a bot wrote the person's choices: %d", w.Code)

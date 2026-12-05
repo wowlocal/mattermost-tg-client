@@ -1064,7 +1064,7 @@ func checkRelevanceFiles(files map[string][]byte, widgets []widgetInfo) (*releva
 		ids = append(ids, w.ID)
 	}
 	if !hasSource {
-		source = nil
+		return nil, fmt.Errorf("relevance.lock.json has no relevance.json beside it: push the app folder with relay_app_push")
 	}
 	return relevance.ValidateLock(lock, source, ids)
 }
