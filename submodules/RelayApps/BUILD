@@ -42,6 +42,7 @@ swift_library(
         "//submodules/TelegramPresentationData:TelegramPresentationData",
         "//submodules/AccountContext:AccountContext",
         "//submodules/PresentationDataUtils:PresentationDataUtils",
+        "//submodules/AvatarNode:AvatarNode",
         "//submodules/MattermostSync:MattermostSync",
         "//submodules/MattermostUI:MattermostUI",
         "//submodules/RelayAgentBrowser:RelayAgentBrowser",

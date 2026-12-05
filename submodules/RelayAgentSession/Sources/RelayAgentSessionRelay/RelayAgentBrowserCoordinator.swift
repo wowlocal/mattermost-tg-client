@@ -44,6 +44,7 @@ public final class RelayAgentBrowserCoordinator {
             existing.session.resumeOffscreen()
             // The process-wide hooks (the keep-awake's idle-timer extension) follow the account on screen.
             existing.installOffscreen()
+            existing.installHub()
             return
         }
         let coordinator = RelayAgentBrowserCoordinator(accountId: accountId)
@@ -97,8 +98,10 @@ public final class RelayAgentBrowserCoordinator {
         self.installOffscreen()
         self.installBrowsingContext()
         self.installWidgetConfig()
+        self.installHub()
         #if DEBUG
         self.installDebugCommands()
+        self.installHubDebugCommands()
         #endif
     }
 

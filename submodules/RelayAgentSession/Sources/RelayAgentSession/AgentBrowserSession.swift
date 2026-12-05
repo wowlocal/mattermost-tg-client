@@ -338,8 +338,14 @@ public final class AgentBrowserSession: AgentBrowserHost {
             self.apps.handleEvent(data: event.data)
             return
         }
+        if event.name == RelayHubStore.changedEvent {
+            // The Hub (docs/relay-nav-activity-hub.md §5.4): a data tick applies inline, anything else pulls.
+            RelayHubStore.store(for: self.apps).handleEvent(data: event.data)
+            return
+        }
         if event.name == "hello" {
             self.apps.pull(reason: "connected")
+            RelayHubStore.store(for: self.apps).pull(reason: "connected")
             return
         }
         if event.name == AgentBrowserCommand.resolvedEvent {

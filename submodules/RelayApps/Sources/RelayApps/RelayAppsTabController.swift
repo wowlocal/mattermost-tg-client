@@ -109,6 +109,7 @@ public final class RelayAppsTabController: ViewController, RelayAppsGridHost {
         // Below the navigation bar, which displayNodeDidLoad added.
         self.view.insertSubview(gridView, at: 0)
         self.gridView = gridView
+        gridView.hubPull = self.makeHubPull(source: gridView)
         // A layout that came before the view loaded (the tab bar lays out every tab).
         if let layout = self.validLayout {
             self.layoutGrid(layout, transition: .immediate)

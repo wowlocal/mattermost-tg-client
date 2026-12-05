@@ -1208,6 +1208,13 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
     private var currentOverscrollStoryExpansionTimestamp: Double?
     
     private var allowOverscrollItemExpansion: Bool = false
+    /// The Hub's pull and title hint on the main list (docs/relay-nav-activity-hub.md §5.1, RelayHubChatList.swift).
+    private(set) lazy var relayHub: RelayHubChatListGlue = RelayHubChatListGlue(node: self, isEligible: { [weak self] in
+        guard let self, let controller = self.controller else {
+            return false
+        }
+        return controller.location == .chatList(groupId: .root) && self.isSearchDisplayControllerActive == nil && self.inlineStackContainerNode == nil
+    })
     private var currentOverscrollItemExpansionTimestamp: Double?
     
     private var containerLayout: (layout: ContainerViewLayout, navigationBarHeight: CGFloat, visualNavigationHeight: CGFloat, cleanNavigationBarHeight: CGFloat, storiesInset: CGFloat)?
@@ -1452,6 +1459,10 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
     
     private func updateNavigationBar(layout: ContainerViewLayout, deferScrollApplication: Bool, transition: ComponentTransition) -> (navigationHeight: CGFloat, storiesInset: CGFloat) {
         let headerContent = self.controller?.updateHeaderContent()
+        defer {
+            self.relayHub.theme = self.presentationData.theme
+            self.relayHub.updateHint()
+        }
         
         var panels: [HeaderPanelContainerComponent.Panel] = []
         if let chatListNotice = self.controller?.globalControlPanelsContextState?.chatListNotice {
@@ -2223,6 +2234,11 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
         self.updateNavigationScrolling(navigationHeight: containerLayout.navigationBarHeight, transition: self.tempNavigationScrollingTransition ?? .immediate)
         
         if listView.isDragging {
+            if isPrimary, case let .known(value) = offset {
+                // The Hub's pull; the archive's reveal below plays the haptic when it fires at the same threshold.
+                let archivePending = (listView as? ChatListNode)?.hasItemsToBeRevealed() == true && self.allowOverscrollItemExpansion
+                self.relayHub.dragChanged(distance: -(value + listView.tempTopInset), archiveRevealPending: archivePending)
+            }
             var overscrollSelectedId: EnginePeer.Id?
             var overscrollHiddenChatItemsAllowed = false
             if let controller = self.controller, let componentView = controller.chatListHeaderView(), let storyPeerListView = componentView.storyPeerListView() {
@@ -2268,7 +2284,7 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
                             manuallyAllow = true
                         }
                         
-                        if manuallyAllow, case let .known(value) = offset, value + listView.tempTopInset <= -40.0 {
+                        if manuallyAllow, case let .known(value) = offset, value + listView.tempTopInset <= -self.relayHub.archiveThreshold {
                             overscrollHiddenChatItemsAllowed = true
                         }
                     }
@@ -2325,6 +2341,7 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
     
     private func didBeginInteractiveDragging(listView: ListView, isPrimary: Bool) {
         if isPrimary {
+            self.relayHub.dragBegan()
             if let chatListNode = listView as? ChatListNode, !chatListNode.hasItemsToBeRevealed() {
                 self.allowOverscrollStoryExpansion = true
             } else {
@@ -2336,6 +2353,7 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
     
     private func endedInteractiveDragging(listView: ListView, isPrimary: Bool) {
         if isPrimary {
+            self.relayHub.dragEnded()
             self.allowOverscrollStoryExpansion = false
             self.currentOverscrollStoryExpansionTimestamp = nil
         }
