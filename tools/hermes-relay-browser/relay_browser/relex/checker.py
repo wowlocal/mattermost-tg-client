@@ -466,8 +466,10 @@ def compile_spec(spec, known: dict | None = None) -> dict:
             if g.get("pick", "first") not in L.LIBRARY["spec"]["group_picks"]:
                 ck.say("error", "group", 'group.pick is "first" (lowest order: chains) or "best" (highest priority)')
             mx = g.get("max", 1)
-            if not (type(mx) is int and mx >= 1):
-                ck.say("error", "group", "group.max is a whole number, 1 or more")
+            if not (type(mx) is int and 1 <= mx <= L.LIMITS["group_max"]):
+                ck.say("error", "group", "group.max is a whole number from 1 to %d" % L.LIMITS["group_max"])
+            if g.get("order") is not None and (type(g.get("order")) not in (int, float) or abs(g["order"]) > 1e9):
+                ck.say("error", "group", "group.order is a number")
             if g.get("pick", "first") == "first" and type(g.get("order")) not in (int, float):
                 ck.say("error", "group", 'group.order (a number) decides who goes first when pick is "first"')
             out["group"] = {"id": g["id"], "pick": g.get("pick", "first"), "max": mx, "order": g.get("order", 0)}

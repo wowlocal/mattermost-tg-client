@@ -100,9 +100,19 @@ func TestSpecProblems(t *testing.T) {
 		`{"v":1,"rules":[],"group":{"id":"g","pick":"worst"}}`:                                "pick",
 		`{"v":1,"rules":[],"track":{"s":{"kind":"flow"}}}`:                                    "stock",
 		`{"v":1,"rules":[{"id":"a","when":["get",["var","data"],"x"],"priority":["+",1,2]}]}`: "",
-		`{"v":1.5,"rules":[]}`:                                 "IR version",
-		`{"v":1,"lets":{"now":1},"rules":[]}`:                  "built-in name",
-		`{"v":1,"rules":[{"id":"a","when":true,"recheck":0}]}`: "recheck",
+		`{"v":1.5,"rules":[]}`:                                    "IR version",
+		`{"v":1,"rules":[],"group":{"id":"g","max":1e300}}`:       "max is a whole number",
+		`{"v":1,"rules":[],"group":{"id":"g","max":2.5}}`:         "max is a whole number",
+		`{"v":1,"rules":[],"group":{"id":"g","pick":1}}`:          "pick",
+		`{"v":1,"rules":[],"group":{"id":"g","order":"first"}}`:   "order is a number",
+		`{"v":1,"rules":[],"group":{"id":"g","max":3,"order":2}}`: "",
+		`{"v":1,"rules":[],"otherwise":5}`:                        "otherwise is an object",
+		`{"v":1,"rules":[],"otherwise":null}`:                     "otherwise is an object",
+		`{"v":1,"rules":[]} {"v":2}`:                              "not JSON",
+		`{"v":1,"rules":[],"v":2}`:                                "not JSON",
+		`{"v":1,"rules":[{"id":"a","when":{"x":1,"x":2}}]}`:       "not JSON",
+		`{"v":1,"lets":{"now":1},"rules":[]}`:                     "built-in name",
+		`{"v":1,"rules":[{"id":"a","when":true,"recheck":0}]}`:    "recheck",
 	}
 	for src, want := range cases {
 		err := ValidateSpec([]byte(src))
@@ -183,5 +193,21 @@ func TestLock(t *testing.T) {
 func TestLibraryIsComplete(t *testing.T) {
 	if Lib.IR != 1 || len(Lib.Functions) < 40 || len(Lib.Operators) != 18 || Lib.Limits["ir_nodes"] != 200 {
 		t.Fatalf("%+v", Lib)
+	}
+}
+
+func TestDecodeDuplicateKeys(t *testing.T) {
+	for src, ok := range map[string]bool{
+		`{"a":1,"b":{"a":1},"c":[{"a":1},{"a":2}]}`: true,
+		`{"a":{"x":1,"y":{"x":2}},"b":[]}`:          true,
+		`{"a":1,"a":1}`:                             false,
+		`{"a":{"x":1,"x":2}}`:                       false,
+		`[{"k":1},{"k":2,"k":3}]`:                   false,
+		`{"a":[1,2],"b":{},"a":0}`:                  false,
+		`1 2`:                                       false,
+	} {
+		if _, err := decode([]byte(src)); (err == nil) != ok {
+			t.Errorf("%s: %v", src, err)
+		}
 	}
 }

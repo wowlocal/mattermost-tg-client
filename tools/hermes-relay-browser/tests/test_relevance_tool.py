@@ -419,6 +419,21 @@ class ToolTests(unittest.TestCase):
         self.assertFalse(bad["ok"])
         self.assertIn("weekday is one of", bad["detail"])
 
+    def test_compile_for_hub_tells_source_from_ir(self):
+        # Source with v: 1 and a non-string when is still source: its reason text must be compiled.
+        compiled, problem = relevance.compile_for_hub({"v": 1, "rules": [{"id": "a", "when": True, "reason": "Hi {1 + 1}"}]})
+        self.assertIsNone(problem)
+        self.assertEqual(compiled["rules"][0]["reason"], ["Hi ", {"ir": ["+", 1, 1]}])
+        already = compile_spec({"let": {"x": "1"}, "rules": [{"id": "a", "when": "x > 0", "reason": "r"}]}, None)["compiled"]
+        same, _ = relevance.compile_for_hub(copy.deepcopy(already))
+        self.assertEqual(same, already)
+        _, problem = relevance.compile_for_hub({"v": 1, "lets": {}, "rules": [{"id": "a", "when": "hour >"}], "otherwise": {}})
+        self.assertIn("relevance:", problem)
+
+    def test_group_limits(self):
+        self.assertTrue(any("1 to 20" in m for m in msgs({"rules": [], "group": {"id": "g", "max": 21, "order": 1}})))
+        self.assertTrue(any("order is a number" in m for m in msgs({"rules": [], "group": {"id": "g", "pick": "best", "order": "x"}})))
+
     def test_old_plugin(self):
         with mock.patch.object(relevance, "_request", return_value=(404, {"error": "not_found", "detail": "unknown route"})):
             self.assertEqual(self.call(action="get")["error"], "not_supported")

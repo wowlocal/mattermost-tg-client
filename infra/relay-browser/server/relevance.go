@@ -84,7 +84,10 @@ func (p *Plugin) readAppEvents(app string) ([]appEvent, []byte, error) {
 	}
 	var events []appEvent
 	if raw != nil {
-		_ = json.Unmarshal(raw, &events)
+		// A log that does not parse is never overwritten: every write refuses until it is looked at.
+		if err := json.Unmarshal(raw, &events); err != nil {
+			return nil, nil, fmt.Errorf("appevents:%s does not parse: %w", app, err)
+		}
 	}
 	return events, raw, nil
 }
@@ -548,7 +551,9 @@ func (p *Plugin) readRelPerson(user string) (*relPerson, []byte, error) {
 	}
 	rp := &relPerson{Targets: map[string]relChoice{}}
 	if raw != nil {
-		_ = json.Unmarshal(raw, rp)
+		if err := json.Unmarshal(raw, rp); err != nil {
+			return nil, nil, fmt.Errorf("relp:%s does not parse: %w", user, err)
+		}
 		if rp.Targets == nil {
 			rp.Targets = map[string]relChoice{}
 		}
@@ -563,7 +568,9 @@ func (p *Plugin) readRelReports(user string) (*relReports, []byte, error) {
 	}
 	rr := &relReports{Devices: map[string]*relReport{}}
 	if raw != nil {
-		_ = json.Unmarshal(raw, rr)
+		if err := json.Unmarshal(raw, rr); err != nil {
+			return nil, nil, fmt.Errorf("relrep:%s does not parse: %w", user, err)
+		}
 		if rr.Devices == nil {
 			rr.Devices = map[string]*relReport{}
 		}
@@ -690,6 +697,10 @@ func (p *Plugin) handlePersonChoices(w http.ResponseWriter, r *http.Request, act
 		fail(w, http.StatusBadRequest, "bad_request", fmt.Sprintf("at most %d targets", maxReportTargets))
 		return
 	}
+	if !validPersonDevice(in.Device) {
+		fail(w, http.StatusBadRequest, "bad_request", "device is this device's id (1 to 64 letters, digits, _ . : -; not \"bot\" or \"server\")")
+		return
+	}
 	now := p.clock().UnixMilli()
 	for target, c := range in.Targets {
 		if !targetPattern.MatchString(target) {
@@ -767,48 +778,82 @@ func (p *Plugin) handleDeviceReport(w http.ResponseWriter, r *http.Request, acto
 		return
 	}
 	var in struct {
-		relReport
-		Counters map[string]relCounter `json:"counters"`
+		Device relDeviceInfo `json:"device"`
+		Engine struct {
+			IR      json.Number `json:"ir"`
+			Version string      `json:"version"`
+		} `json:"engine"`
+		Verdicts map[string]json.RawMessage `json:"verdicts"`
+		Pins     []string                   `json:"pins"`
+		ShownNow map[string]json.RawMessage `json:"shown_now"`
+		Flapping []string                   `json:"flapping"`
+		Counters map[string]json.RawMessage `json:"counters"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxReportBody)).Decode(&in); err != nil {
 		fail(w, http.StatusBadRequest, "bad_request", "invalid JSON body: {device: {id, name, form, platform, tz}, engine: {ir, version}, verdicts, pins, shown_now?, flapping?, counters?}")
 		return
 	}
-	if !deviceIDPattern.MatchString(in.Device.ID) {
-		fail(w, http.StatusBadRequest, "bad_request", "device.id is this device's id")
+	if !validPersonDevice(in.Device.ID) {
+		fail(w, http.StatusBadRequest, "bad_request", "device.id is this device's id (not \"bot\" or \"server\")")
 		return
 	}
-	if len(in.Verdicts) > maxReportTargets || len(in.Counters) > maxReportTargets || len(in.Pins) > maxReportTargets {
+	if len(in.Verdicts) > maxReportTargets || len(in.Counters) > maxReportTargets || len(in.Pins) > maxReportTargets ||
+		len(in.ShownNow) > maxReportTargets || len(in.Flapping) > maxReportTargets {
 		fail(w, http.StatusBadRequest, "bad_request", fmt.Sprintf("at most %d targets", maxReportTargets))
 		return
 	}
-	check := func(target string) bool { return targetPattern.MatchString(target) }
-	for target, v := range in.Verdicts {
-		if !check(target) {
-			fail(w, http.StatusBadRequest, "bad_target", fmt.Sprintf("%q is not a target", target))
-			return
-		}
-		if utf8.RuneCountInString(v.Reason) > maxReasonRunes {
-			v.Reason = string([]rune(v.Reason)[:maxReasonRunes])
-			in.Verdicts[target] = v
-		}
+	// A bad target is left out and named in rejected; the rest of the report is kept.
+	rejected := []map[string]string{}
+	reject := func(target, problem string) {
+		rejected = append(rejected, map[string]string{"target": target, "error": problem})
 	}
-	for _, list := range [][]string{in.Pins, in.Flapping} {
+	check := func(target string) bool { return targetPattern.MatchString(target) }
+	verdicts := map[string]relVerdict{}
+	for target, raw := range in.Verdicts {
+		if !check(target) {
+			reject(target, "not a target (widget:<app>/<widget>, app:<app>, hub:<bot>.<slug>)")
+			continue
+		}
+		v, problem := decodeVerdict(raw)
+		if problem != "" {
+			reject(target, problem)
+			continue
+		}
+		verdicts[target] = v
+	}
+	keep := func(list []string) []string {
+		out := []string{}
 		for _, target := range list {
-			if !check(target) {
-				fail(w, http.StatusBadRequest, "bad_target", fmt.Sprintf("%q is not a target", target))
-				return
+			if check(target) {
+				out = append(out, target)
+			} else {
+				reject(target, "not a target")
 			}
 		}
+		return out
 	}
-	for target := range in.ShownNow {
-		if !check(target) {
-			fail(w, http.StatusBadRequest, "bad_target", fmt.Sprintf("%q is not a target", target))
-			return
+	shownNow := map[string]int64{}
+	for target, raw := range in.ShownNow {
+		var n json.Number
+		if !check(target) || json.Unmarshal(raw, &n) != nil {
+			reject(target, "shown_now is {<target>: ms}")
+			continue
 		}
+		shownNow[target] = clampMs(n)
+	}
+	ir, _ := in.Engine.IR.Float64()
+	rep := relReport{Device: in.Device, Engine: relEngine{IR: int(clampCount(ir, 1000)), Version: trimRunes(in.Engine.Version, 40)},
+		Verdicts: verdicts, Pins: keep(in.Pins), ShownNow: shownNow, Flapping: keep(in.Flapping)}
+	counters := map[string]relCounter{}
+	for target, raw := range in.Counters {
+		c, problem := decodeCounter(raw)
+		if !check(target) || problem != "" {
+			reject(target, "counters: "+problem)
+			continue
+		}
+		counters[target] = c
 	}
 	now := p.clock()
-	rep := in.relReport
 	rep.ReportedAt = now.UnixMilli()
 	rep.Device.Name = trimRunes(rep.Device.Name, 60)
 	if rep.Verdicts == nil {
@@ -845,10 +890,7 @@ func (p *Plugin) handleDeviceReport(w http.ResponseWriter, r *http.Request, acto
 	if in.Counters != nil {
 		oldest := now.AddDate(0, 0, -counterDays).Format("2006-01-02")
 		kept := map[string]relCounter{}
-		for target, c := range in.Counters {
-			if !check(target) {
-				continue
-			}
+		for target, c := range counters {
 			days := map[string]relDay{}
 			for day, n := range c.Days {
 				if len(day) == 10 && day >= oldest {
@@ -867,7 +909,82 @@ func (p *Plugin) handleDeviceReport(w http.ResponseWriter, r *http.Request, acto
 				&model.WebsocketBroadcast{UserId: actor})
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "server_time": now.UnixMilli()})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": len(rejected) == 0, "server_time": now.UnixMilli(), "rejected": rejected})
+}
+
+// maxReportMs: the largest instant a report may carry (2^53 ms, far past any real date; every platform's number holds it).
+const maxReportMs = int64(1) << 53
+
+// clampMs: a reported instant as whole ms in [0, maxReportMs].
+func clampMs(n json.Number) int64 {
+	f, err := n.Float64()
+	if err != nil || math.IsNaN(f) || f <= 0 {
+		return 0
+	}
+	if f >= float64(maxReportMs) {
+		return maxReportMs
+	}
+	return int64(math.Round(f))
+}
+
+// clampCount: a reported count in [0, max].
+func clampCount(f, max float64) int64 {
+	if math.IsNaN(f) || f <= 0 {
+		return 0
+	}
+	if f >= max {
+		return int64(max)
+	}
+	return int64(math.Round(f))
+}
+
+// decodeVerdict: one reported verdict, numbers clamped (priority 0..100, until an instant), or the problem.
+func decodeVerdict(raw json.RawMessage) (relVerdict, string) {
+	var in struct {
+		Show     *bool       `json:"show"`
+		By       string      `json:"by"`
+		Rule     string      `json:"rule"`
+		Priority json.Number `json:"priority"`
+		Size     string      `json:"size"`
+		Reason   string      `json:"reason"`
+		Until    json.Number `json:"until"`
+		Error    string      `json:"error"`
+	}
+	if json.Unmarshal(raw, &in) != nil || in.Show == nil {
+		return relVerdict{}, "a verdict is {show, by, rule, priority, size?, reason?, until?, error?}"
+	}
+	pr, _ := in.Priority.Float64()
+	v := relVerdict{Show: *in.Show, By: trimRunes(in.By, 16), Rule: trimRunes(in.Rule, 64), Priority: int(clampCount(pr, 100)),
+		Size: trimRunes(in.Size, 2), Reason: in.Reason, Error: trimRunes(in.Error, 200)}
+	if in.Until != "" {
+		v.Until = clampMs(in.Until)
+	}
+	if utf8.RuneCountInString(v.Reason) > maxReasonRunes {
+		v.Reason = string([]rune(v.Reason)[:maxReasonRunes])
+	}
+	return v, ""
+}
+
+// decodeCounter: one target's counters, numbers clamped, or the problem.
+func decodeCounter(raw json.RawMessage) (relCounter, string) {
+	var in struct {
+		Days map[string]struct {
+			Seen json.Number `json:"seen"`
+			Used json.Number `json:"used"`
+		} `json:"days"`
+		LastSeen json.Number `json:"last_seen"`
+		LastUsed json.Number `json:"last_used"`
+	}
+	if json.Unmarshal(raw, &in) != nil {
+		return relCounter{}, "{days: {date: {seen, used}}, last_seen?, last_used?}"
+	}
+	c := relCounter{Days: map[string]relDay{}, LastSeen: clampMs(in.LastSeen), LastUsed: clampMs(in.LastUsed)}
+	for day, n := range in.Days {
+		seen, _ := n.Seen.Float64()
+		used, _ := n.Used.Float64()
+		c.Days[day] = relDay{Seen: int(clampCount(seen, 1e6)), Used: int(clampCount(used, 1e6))}
+	}
+	return c, ""
 }
 
 // botTarget: the target as its bot names it (hub:<bot>.<slug> → hub:<slug>), or "" when it is not this bot's.

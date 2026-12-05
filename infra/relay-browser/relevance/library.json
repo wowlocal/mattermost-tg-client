@@ -20,6 +20,7 @@
     "tracks": 4,
     "scenes": 8,
     "scene_slots": 8,
+    "group_max": 20,
     "ir_nodes": 200,
     "ir_depth": 16,
     "steps": 2000,

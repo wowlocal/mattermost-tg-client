@@ -10,7 +10,10 @@ import (
 	_ "embed"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"math"
 	"sort"
 )
 
@@ -69,14 +72,71 @@ func fail(where, format string, args ...any) *Error {
 	return &Error{Where: where, Msg: fmt.Sprintf(format, args...)}
 }
 
+// decode: one JSON value, numbers kept as text; trailing bytes and an object with a key twice are refused (a device's
+// decoder may keep the other copy).
 func decode(raw []byte) (any, error) {
+	if err := noDuplicateKeys(raw); err != nil {
+		return nil, err
+	}
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.UseNumber()
 	var v any
 	if err := d.Decode(&v); err != nil {
 		return nil, err
 	}
+	if _, err := d.Token(); err != io.EOF {
+		return nil, errors.New("trailing data after the JSON value")
+	}
 	return v, nil
+}
+
+// noDuplicateKeys walks the token stream: every object's keys must differ.
+func noDuplicateKeys(raw []byte) error {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	type frame struct {
+		object bool
+		keys   map[string]bool
+		expect bool // the next token in an object is a key
+	}
+	var stack []*frame
+	for {
+		tok, err := d.Token()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		var top *frame
+		if len(stack) > 0 {
+			top = stack[len(stack)-1]
+		}
+		if top != nil && top.object && top.expect {
+			if key, ok := tok.(string); ok {
+				if top.keys[key] {
+					return fmt.Errorf("the key %q appears twice in one object", key)
+				}
+				top.keys[key] = true
+				top.expect = false
+				continue
+			}
+		}
+		switch tok {
+		case json.Delim('{'):
+			stack = append(stack, &frame{object: true, keys: map[string]bool{}, expect: true})
+			continue
+		case json.Delim('['):
+			stack = append(stack, &frame{})
+			continue
+		case json.Delim('}'), json.Delim(']'):
+			stack = stack[:len(stack)-1]
+		}
+		// A value ended: an object's next token is a key again.
+		if len(stack) > 0 && stack[len(stack)-1].object {
+			stack[len(stack)-1].expect = true
+		}
+	}
 }
 
 // ir checks one expression tree.
@@ -189,7 +249,12 @@ func checkLets(lets map[string]any, where string) *Error {
 	if len(lets) > Lib.Limits["lets"] {
 		return fail(where, "%d lets; at most %d", len(lets), Lib.Limits["lets"])
 	}
+	names := make([]string, 0, len(lets))
 	for name := range lets {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
 		if _, builtin := Lib.Names[name]; builtin {
 			return fail(where+"."+name, "%q is a built-in name", name)
 		}
@@ -324,8 +389,13 @@ func validateSpec(v any, where string) *Error {
 	if len(track) > Lib.Limits["tracks"] {
 		return fail(where+".track", "%d tracks; at most %d", len(track), Lib.Limits["tracks"])
 	}
-	for name, t := range track {
-		tm, ok := t.(map[string]any)
+	trackNames := make([]string, 0, len(track))
+	for name := range track {
+		trackNames = append(trackNames, name)
+	}
+	sort.Strings(trackNames)
+	for _, name := range trackNames {
+		tm, ok := track[name].(map[string]any)
 		if !ok {
 			return fail(where+".track."+name, "a track is an object")
 		}
@@ -370,9 +440,12 @@ func validateSpec(v any, where string) *Error {
 			return err
 		}
 	}
-	other, e := objectOf(spec["otherwise"], where+".otherwise", "otherwise")
-	if e != nil {
-		return e
+	other, isObject := spec["otherwise"].(map[string]any)
+	if !isObject {
+		if _, present := spec["otherwise"]; present {
+			return fail(where+".otherwise", "otherwise is an object")
+		}
+		other = map[string]any{}
 	}
 	if err := checkOutcome(other, vars, where+".otherwise"); err != nil {
 		return err
@@ -385,8 +458,21 @@ func validateSpec(v any, where string) *Error {
 		if id, _ := gm["id"].(string); id == "" {
 			return fail(where+".group", "group needs an id")
 		}
-		if pick, has := gm["pick"]; has && pick != "first" && pick != "best" {
-			return fail(where+".group", `pick is "first" or "best"`)
+		if pick, has := gm["pick"]; has {
+			if ps, isStr := pick.(string); !isStr || (ps != "first" && ps != "best") {
+				return fail(where+".group", `pick is "first" or "best"`)
+			}
+		}
+		if mx, has := gm["max"]; has {
+			f, isNum := num(mx)
+			if !isNum || f != math.Trunc(f) || f < 1 || f > float64(Lib.Limits["group_max"]) {
+				return fail(where+".group", "max is a whole number from 1 to %d", Lib.Limits["group_max"])
+			}
+		}
+		if order, has := gm["order"]; has {
+			if f, isNum := num(order); !isNum || math.IsInf(f, 0) || math.Abs(f) > 1e9 {
+				return fail(where+".group", "order is a number")
+			}
 		}
 	}
 	return nil
@@ -416,8 +502,13 @@ func ValidateScenes(raw []byte) error {
 		return e
 	}
 	vars := builtins(lets)
-	for name, x := range lets {
-		if err := checkExpr(x, vars, "scenes.lets."+name); err != nil {
+	letNames := make([]string, 0, len(lets))
+	for name := range lets {
+		letNames = append(letNames, name)
+	}
+	sort.Strings(letNames)
+	for _, name := range letNames {
+		if err := checkExpr(lets[name], vars, "scenes.lets."+name); err != nil {
 			return err
 		}
 	}

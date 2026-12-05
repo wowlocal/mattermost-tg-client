@@ -298,9 +298,27 @@ def _check(args, ctx, task_id):
     return out
 
 
+def _is_compiled(spec: dict) -> bool:
+    """A spec already in compiled form (IR): v 1, "lets" (never the source's "let"), no recipe, and every expression a
+    literal or an IR node, every reason a list of parts. Anything else is source and is compiled."""
+    if type(spec.get("v")) is not int or spec.get("v") != 1 or "let" in spec or "recipe" in spec or not isinstance(spec.get("lets"), dict):
+        return False
+    if not isinstance(spec.get("rules"), list) or not isinstance(spec.get("otherwise"), dict):
+        return False
+    if any(isinstance(x, str) for x in spec["lets"].values()):
+        return False
+    for r in spec["rules"] + [spec["otherwise"]]:
+        if not isinstance(r, dict) or isinstance(r.get("when"), str) or isinstance(r.get("priority"), str):
+            return False
+        if r.get("reason") is not None and not isinstance(r.get("reason"), list):
+            return False
+    return True
+
+
 def compile_for_hub(spec: dict):
-    """A Hub widget's relevance: a source spec (or a recipe) compiled, or an already compiled spec checked."""
-    if spec.get("v") == 1 and isinstance(spec.get("rules"), list) and all(not isinstance(r.get("when"), str) for r in spec["rules"] if isinstance(r, dict)) and "let" not in spec:
+    """A Hub widget's relevance: a source spec (or a recipe) compiled, or an already compiled spec checked (the
+    server validates its IR)."""
+    if _is_compiled(spec):
         return spec, None
     res = compile_spec(spec, None)
     errors = [d for d in res["diagnostics"] if d["level"] == "error"]
@@ -313,7 +331,7 @@ def _set(args, ctx, task_id):
     base, token, user, channel = ctx
     kind, app, widget = _parse_target(args)
     if kind == "hub":
-        hub, _ = _get(base, token, f"/v1/hub?user_id={urllib.parse.quote(user)}")
+        hub, _ = _get(base, token, f"/v1/hub?user_id={urllib.parse.quote(user)}&channel_id={urllib.parse.quote(channel)}")
         slugs = [w.get("slug") for w in (hub or {}).get("widgets") or []]
         res = compile_scenes(args.get("scenes"), {"widgets": slugs})
         if not res["ok"]:
@@ -455,8 +473,8 @@ def _resolve_spec(args, ctx, task_id):
     if kind == "hub_widget" and spec_arg is None:
         if not ctx:
             return None, None, {"ok": False, "error": "no_client", "detail": "a Hub widget's spec is read from the server"}
-        b, token, user, _ = ctx
-        hub, _ = _get(b, token, f"/v1/hub?user_id={urllib.parse.quote(user)}")
+        b, token, user, channel = ctx
+        hub, _ = _get(b, token, f"/v1/hub?user_id={urllib.parse.quote(user)}&channel_id={urllib.parse.quote(channel)}")
         w = next((w for w in (hub or {}).get("widgets") or [] if w.get("slug") == app), None)
         if not w or not w.get("relevance"):
             return None, None, {"ok": False, "error": "no_spec", "detail": "your Hub widget %r has no relevance spec" % app}

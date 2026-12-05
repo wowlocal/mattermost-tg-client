@@ -2,9 +2,11 @@ package main
 
 import (
 	"crypto/sha256"
+
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/mattermost/mattermost/server/public/model"
 	"net/http"
 	"strings"
 	"testing"
@@ -139,6 +141,14 @@ func TestAppEventsRingAndTaskEvents(t *testing.T) {
 	if events, _, _ = p.readAppEvents("coffee"); len(events) != 1 || events[0].Seq != 552 {
 		t.Fatalf("after 90 days: %+v", events)
 	}
+	// A log that does not parse is never overwritten: writes refuse, the bytes stay for a look.
+	_, _ = p.API.KVSetWithOptions(appEventsKey("other-app"), []byte(`{not json`), model.PluginKVSetOptions{})
+	if err := p.appendAppEvent("other-app", appEvent{ID: "x", T: clock.now().UnixMilli(), Type: "t"}); err == nil {
+		t.Fatal("appended to a log that does not parse")
+	}
+	if raw, _ := p.kvGet(appEventsKey("other-app")); string(raw) != `{not json` {
+		t.Fatalf("the unparsable log was overwritten: %s", raw)
+	}
 	// Deleting the app deletes its log and state.
 	do(p, botID, http.MethodDelete, "/v1/apps/coffee", "")
 	if raw, _ := p.kvGet(appEventsKey("coffee")); raw != nil {
@@ -238,12 +248,28 @@ func TestRelevanceReportsAndTheBotsView(t *testing.T) {
 	if len(api.eventsNamed("relevance_changed")) != 2 {
 		t.Fatalf("counters events: %v", api.eventsNamed("relevance_changed"))
 	}
-	// Bad reports.
-	for _, body := range []string{`{"device": {"id": ""}}`, report("d", "", map[string]any{"nonsense": map[string]any{}}, nil, nil), `nope`} {
+	// Bad reports: a bad device or body is refused; a bad target is left out and named, the rest kept.
+	for _, body := range []string{`{"device": {"id": ""}}`, `{"device": {"id": "bot"}}`, `nope`} {
 		if w := do(p, personID, http.MethodPut, "/v1/relevance/device", body); w.Code != http.StatusBadRequest {
 			t.Fatalf("bad report %s: %d", body, w.Code)
 		}
 	}
+	clamped := decode(do(p, personID, http.MethodPut, "/v1/relevance/device", `{"device": {"id": "pixel", "form": "phone"}, "engine": {"ir": 1.0},
+		"verdicts": {"nonsense": {"show": true}, "widget:coffee/buy": {"show": true, "priority": 72.0, "until": 1e300},
+			"widget:coffee/stock": {"show": "yes"}}, "pins": ["widget:coffee/buy", "bogus"], "shown_now": {"app:coffee": -5},
+		"counters": {"widget:coffee/buy": {"days": {"`+today+`": {"seen": 1e9, "used": 2.0}}, "last_seen": 9e30}}}`))
+	if clamped.code != 200 || clamped.body["ok"] != false || len(clamped.body["rejected"].([]any)) != 3 {
+		t.Fatalf("clamped report: %s", clamped.raw)
+	}
+	got, _, _ := p.readRelReports(personID)
+	pixel := got.Devices["pixel"]
+	if v := pixel.Verdicts["widget:coffee/buy"]; v.Priority != 72 || v.Until != maxReportMs || len(pixel.Verdicts) != 1 || fmt.Sprint(pixel.Pins) != "[widget:coffee/buy]" || pixel.ShownNow["app:coffee"] != 0 || pixel.Engine.IR != 1 {
+		t.Fatalf("pixel: %+v", pixel)
+	}
+	if c := p.readCounters(personID, "pixel")["widget:coffee/buy"]; c.Days[today].Seen != 1e6 || c.Days[today].Used != 2 || c.LastSeen != maxReportMs {
+		t.Fatalf("pixel counters: %+v", c)
+	}
+	do(p, personID, http.MethodPut, "/v1/relevance/device", `{"device": {"id": "pixel"}, "pins": [], "counters": {}}`)
 	if w := do(p, botID, http.MethodPut, "/v1/relevance/device", report("x", "", nil, nil, nil)); w.Code != http.StatusForbidden {
 		t.Fatalf("a bot reported: %d", w.Code)
 	}
@@ -288,7 +314,7 @@ func TestRelevanceReportsAndTheBotsView(t *testing.T) {
 	}
 	// The person's view: the apps' sequences and the devices' counters (40-day-old days dropped).
 	pv := decode(do(p, personID, http.MethodGet, "/v1/relevance", ""))
-	if pv.code != 200 || pv.body["apps"].(map[string]any)["coffee"] == nil || len(pv.body["devices"].([]any)) != 2 {
+	if pv.code != 200 || pv.body["apps"].(map[string]any)["coffee"] == nil || len(pv.body["devices"].([]any)) != 3 {
 		t.Fatalf("person view: %s", pv.raw)
 	}
 	if strings.Contains(pv.raw, ancient) || !strings.Contains(pv.raw, old) {
@@ -344,11 +370,12 @@ func TestPersonChoices(t *testing.T) {
 		t.Fatalf("an ended snooze stays: %s", pv.raw)
 	}
 	// Clearing both clears the target; bad input.
-	v = put(fmt.Sprintf(`{"targets": {"app:coffee": {"show_less": 0, "t": %d}}}`, clock.now().UnixMilli()))
+	v = put(fmt.Sprintf(`{"device": "iphone", "targets": {"app:coffee": {"show_less": 0, "t": %d}}}`, clock.now().UnixMilli()))
 	if _, has := v.body["person"].(map[string]any)["targets"].(map[string]any)["app:coffee"]; has {
 		t.Fatalf("cleared: %s", v.raw)
 	}
-	for _, body := range []string{`{"targets": {"nonsense": {"t": 1}}}`, `{"targets": {"app:coffee": {"show_less": 4}}}`, `{}`} {
+	for _, body := range []string{`{"device": "d", "targets": {"nonsense": {"t": 1}}}`, `{"device": "d", "targets": {"app:coffee": {"show_less": 4}}}`, `{}`,
+		`{"targets": {"app:coffee": {"show_less": 1}}}`, `{"device": "server", "targets": {"app:coffee": {"show_less": 1}}}`} {
 		if v := put(body); v.code != http.StatusBadRequest {
 			t.Fatalf("%s: %d", body, v.code)
 		}
@@ -364,7 +391,7 @@ func TestPersonChoices(t *testing.T) {
 	if strings.Contains(v.raw, "widget:coffee/stock") {
 		t.Fatalf("a delayed older write brought it back: %s", v.raw)
 	}
-	if v = put(`{"targets": {"app:coffee": {"snoozed_until": "soon"}}}`); v.code != http.StatusBadRequest {
+	if v = put(`{"device": "d", "targets": {"app:coffee": {"snoozed_until": "soon"}}}`); v.code != http.StatusBadRequest {
 		t.Fatalf("bad snoozed_until: %s", v.raw)
 	}
 	if w := do(p, botID, http.MethodPut, "/v1/relevance/person", `{"targets": {"app:coffee": {"show_less": 1}}}`); w.Code != http.StatusForbidden {
@@ -469,7 +496,7 @@ func TestHubRelevanceAndScenes(t *testing.T) {
 	if !strings.Contains(decode(do(p, personID, http.MethodGet, "/v1/hub", "")).raw, `"scenes":{"`+botID+`":{"v":1`) {
 		t.Fatal("the person's hub has no scenes")
 	}
-	if !strings.Contains(decode(do(p, botID, http.MethodGet, "/v1/hub?user_id="+personID, "")).raw, `"scenes":{"v":1`) {
+	if !strings.Contains(decode(do(p, botID, http.MethodGet, "/v1/hub?user_id="+personID+"&channel_id="+channelID, "")).raw, `"scenes":{"v":1`) {
 		t.Fatal("the bot's hub has no scenes")
 	}
 	if v := put(botID, `{"v": 1, "scenes": [{"id": "a", "when": ["nope"], "slots": []}]}`); v.code != http.StatusBadRequest || v.body["error"] != "bad_relevance" {
