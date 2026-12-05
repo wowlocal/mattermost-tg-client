@@ -239,7 +239,10 @@ func (p *Plugin) ServeHTTP(_ *plugin.Context, w http.ResponseWriter, r *http.Req
 	switch {
 	case (path == "/v1/config" || path == "/v2/config") && r.Method == http.MethodGet:
 		cfg := map[string]any{"contract_version": contractVersion, "min_contract_version": 1,
-			"widgets_enabled": p.config().widgetsEnabled()}
+			"widgets_enabled": p.config().widgetsEnabled(),
+			// features: what this plugin supports beyond contract v2's base (bots check widget_snapshot before
+			// sending a snapshot: an older plugin forwards any action to every device, an older Relay included).
+			"features": pluginFeatures}
 		// widget_bots: only these bots' widgets are drawn (absent: every bot's).
 		if ids := p.widgetBotIDs(); ids != nil {
 			cfg["widget_bots"] = ids

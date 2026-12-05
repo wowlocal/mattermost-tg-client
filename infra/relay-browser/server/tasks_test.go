@@ -51,7 +51,7 @@ func TestTaskForwarded(t *testing.T) {
 	if payload["task"] != "s.3f2a9c00aa.flights" || payload["task_title"] != "flights" {
 		t.Fatalf("event: %v", payload)
 	}
-	if features, _ := payload["features"].([]string); len(features) != 1 || features[0] != "handover_declined" {
+	if features, _ := payload["features"].([]string); len(features) != len(pluginFeatures) || features[0] != "handover_declined" {
 		t.Fatalf("event features: %v", payload["features"])
 	}
 	if a := ackWith(p, id, deviceA, `["tasks","x-bad!"]`); a.code != 200 {

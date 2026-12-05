@@ -291,6 +291,11 @@ Profile 1 will trip the model. `relay_widget_post` waits briefly for the phone's
 like `app_report`): running, height, errors, the runtime's diagnostics (`MessageWidgetInstance.diagnostics`,
 `deadReason`), so the bot fixes what does not render.
 
+Since 2026-12-05 (plugin 0.11.0, Hermes 0.18.0) it also attaches a picture: `chat_widget_snapshot {post_id, theme?,
+width?}` boots the post's widget offscreen with its state and draws it straight from the runtime
+(`documentImage`), light and dark, on bubbles; `relay_widget_snapshot(post_id)` looks again later, and the bot's Mac
+renders an approximate one when the phone is away (docs/relay-widget-snapshot.md).
+
 ## 4. The Apps tab: `renderer: telegram`
 
 ### 4.1 Declaring it

@@ -743,6 +743,9 @@ browser" and closed nothing. New verbs:
 - `console {last?}`: the page's console and errors since it loaded (apps only; websites answer `not_captured`).
 - `app_open {app}`: shows the app (its cached head), waits for the load and answers the load report and an
   observation; the browser tools then act on it.
+- Offscreen snapshots (2026-12-05, plugin 0.11.0): `widget_snapshot`, `app_snapshot` and `chat_widget_snapshot` render
+  the bot's widgets, its app's page or a chat widget where nobody sees them and answer a PNG with the render's report;
+  the bot looks with them instead of `app_open` (docs/relay-widget-snapshot.md).
 - `app_report {app, version, wait_ms?, screenshot?}`: the load report after a push: with the app open, waits up to
   `wait_ms` (default 3000) for that version to finish loading and answers `{reloaded, version, load_ms,
   update_to_loaded_ms, errors, console, title}`; otherwise `{open: false, cached_version}`. A device that does not
