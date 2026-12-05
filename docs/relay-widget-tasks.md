@@ -113,7 +113,7 @@ the title as a slug) and may name an `into` data key for its result. The plugin 
 
 | Event | When | Props |
 | --- | --- | --- |
-| `<name>.started` | the task starts (queued), or runs again after it needed the person (Done, an answer in the topic) | `{task_id, title, stale_after_ms: 900000}` |
+| `<name>.started` | the task starts (queued), or runs again after it needed the person (Done, an answer in the topic) | `{task_id, title, stale_after: 900000}` |
 | `<name>.progress` | a heartbeat while the bot works (its commands or progress lines), at most every 5 minutes | `{task_id, title, progress}` |
 | `<name>.needs_you` | a hand-over or Take over in its topic, or the bot ended a turn waiting on an answer | `{task_id, title, what}` |
 | `<name>.done` | the bot reported done | `{task_id, title, …result}` (the result is also in `data[into]`) |
@@ -133,7 +133,7 @@ at merge the `appEvent` / `appendAppEvent` copies here give way to it and `recor
 the plugin fails a running task after 15 minutes without a command or update from its bot (`<name>.failed`, "The agent
 stopped reporting"), queued after 2 minutes, needs_you after a day; the engine's own rule (30 minutes without a
 `<name>.*` event) therefore never fires first for a live task, since a working bot emits `progress` every 5 minutes at
-most and a silent one is failed at 15; `stale_after_ms` on `started` says so to the engine.
+most and a silent one is failed at 15; `stale_after` (ms) on `started` says so to the engine.
 
 ## The confirm policy
 

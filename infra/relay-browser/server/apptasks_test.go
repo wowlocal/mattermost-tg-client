@@ -458,7 +458,7 @@ func TestAppTaskEvents(t *testing.T) {
 	}
 }
 
-// The relevance engine's needs: seq order (after=), stale_after_ms on started, a progress heartbeat at most every
+// The relevance engine's needs: seq order (after=), stale_after (ms) on started, a progress heartbeat at most every
 // taskProgressEvery while the bot works.
 func TestAppTaskEventSeqAndProgress(t *testing.T) {
 	p, _, app := taskPlugin(t)
@@ -487,7 +487,7 @@ func TestAppTaskEventSeqAndProgress(t *testing.T) {
 		t.Fatalf("seqs: %v", seqs)
 	}
 	started := list[0].(map[string]any)["props"].(map[string]any)
-	if started["stale_after_ms"] != float64(taskStallAfter/time.Millisecond) {
+	if started["stale_after"] != float64(taskStallAfter/time.Millisecond) {
 		t.Fatalf("started props: %+v", started)
 	}
 	if progress := list[1].(map[string]any)["props"].(map[string]any); progress["progress"] != "Checkout" {

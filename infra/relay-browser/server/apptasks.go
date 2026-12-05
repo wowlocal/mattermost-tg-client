@@ -1441,7 +1441,7 @@ func (p *Plugin) recordTaskEvent(t *appTaskRecord) {
 	switch event {
 	case "started":
 		// The engine's staleness for this task: the plugin ends a silent one after this, with <name>.failed.
-		props["stale_after_ms"] = int64(taskStallAfter / time.Millisecond)
+		props["stale_after"] = int64(taskStallAfter / time.Millisecond)
 	case "needs_you":
 		props["what"] = t.Progress
 	case "done":
