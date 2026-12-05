@@ -1362,10 +1362,12 @@ SCHEMAS = {
 # The template tools are deferred (only an 80-character catalog line is in view), so a request to see or compare
 # something gets one short line beside the turn that names them. Only for such requests, never for other turns.
 SHOW_RE = re.compile(
-    r"\b(show|draw|sketch|visuali[sz]e|visually|diagram|chart|graph|side by side|compare|comparison|before and after|"
-    r"what changed|what did you change|how does .{1,60} work|walk me through)\b|"
-    r"(покажи|показать|нарисуй|наглядно|визуально|схем|диаграмм|график|сравни|сравнение|что изменилось|"
-    r"что ты изменил|как работает|бок о бок)", re.I)
+    r"\b(show (me|us)\b(?! (the |a |an )?(pr|pull request|issue|page|site|website|link|url|file)s?\b)|draw (me|us|a "
+    r"(diagram|chart|picture|sketch))|sketch (it|this|that|out)|visuali[sz]e|visually|side by side|before and after|"
+    r"(compare|comparison of)\b.{0,80}\b(vs\.?|versus|and|with|or)\b|what (has )?changed|what did you change|"
+    r"how does .{1,60} work)|"
+    r"(?<![а-яё])(покажи(те)?|нарисуй(те)?|наглядно|визуально|сравни(те)?|что изменилось|что ты изменил|"
+    r"как работает|бок о бок)(?![а-яё])", re.I)
 
 SHOW_HINT = (
     "[relay_widgets] If a picture explains this better than words, relay_widget_template posts a native chat widget "
@@ -1375,9 +1377,16 @@ SHOW_HINT = (
     "they ask for one. Its caption is your conclusion: then reply [SILENT] or with a next step only.")
 
 
-def on_llm_call(user_message=None, **_kw):
-    """``pre_llm_call``: the hint, for a turn that asks to see, show or compare something in a Relay chat."""
+def on_llm_call(user_message=None, platform: str = "", parent_session_id=None, **_kw):
+    """``pre_llm_call``: the hint, for a turn that asks to see, show or compare something in a Relay chat (never in
+    a subagent, whose reply goes to its parent, not to the person)."""
     try:
+        from . import _session
+        where = platform or _session("HERMES_SESSION_PLATFORM")
+        if where == "subagent" or parent_session_id:
+            return None
+        if where not in ("mattermost", "", "cli"):
+            return None
         text = user_message if isinstance(user_message, str) else ""
         if not text or len(text) > 4000 or not SHOW_RE.search(text):
             return None

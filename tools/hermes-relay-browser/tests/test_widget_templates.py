@@ -558,8 +558,17 @@ class ToolTests(unittest.TestCase):
             for text in ("Show me what changed in my app layout", "compare push and polling side by side",
                          "How does the hand-off work?", "Покажи, что изменилось", "сравни два варианта"):
                 self.assertEqual(T.on_llm_call(user_message=text), {"context": T.SHOW_HINT}, text)
-            for text in ("thanks!", "What time is it in Lisbon?", "open github.com", ""):
+            for text in ("Compare these two options side by side: push vs polling", "Нарисуй схему, как это работает",
+                         "what changed in relay.json?"):
+                self.assertEqual(T.on_llm_call(user_message=text), {"context": T.SHOW_HINT}, text)
+            for text in ("thanks!", "What time is it in Lisbon?", "open github.com", "", "Can you show up at 5?",
+                         "I watched a TV show", "draw a conclusion", "remind me to draw cash",
+                         "Send me the chart of accounts csv", "GraphQL error", "open github and show me the PR",
+                         "Отправь график работы Ивану", "сравнительно недорого", "схема оплаты"):
                 self.assertIsNone(T.on_llm_call(user_message=text), text)
+            self.assertIsNone(T.on_llm_call(user_message="show me the diff", platform="subagent"))
+            self.assertIsNone(T.on_llm_call(user_message="show me the diff", parent_session_id="s1"))
+            self.assertIsNone(T.on_llm_call(user_message="show me the diff", platform="telegram"))
         with mock.patch.object(relay_browser, "_target", lambda: ("", "", "not in a Relay chat")):
             self.assertIsNone(T.on_llm_call(user_message="show me the diff"))
 
