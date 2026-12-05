@@ -457,3 +457,44 @@ func TestAppTaskEvents(t *testing.T) {
 		t.Fatalf("another user read the events: %d", w.Code)
 	}
 }
+
+// The relevance engine's needs: seq order (after=), stale_after_ms on started, a progress heartbeat at most every
+// taskProgressEvery while the bot works.
+func TestAppTaskEventSeqAndProgress(t *testing.T) {
+	p, _, app := taskPlugin(t)
+	base := time.Now()
+	clock := base
+	p.now = func() time.Time { return clock }
+	poll(p, "worker-tasks-1", 0, "0")
+	startTask(p, "task-hb-1", app, nil)
+	updateTask(p, botID, "task-hb-1", map[string]any{"state": "running", "progress": "On the shop"})
+	updateTask(p, botID, "task-hb-1", map[string]any{"progress": "Cart"}) // within 5 min: no heartbeat
+	clock = clock.Add(taskProgressEvery + time.Second)
+	updateTask(p, botID, "task-hb-1", map[string]any{"progress": "Checkout"})
+	updateTask(p, botID, "task-hb-1", map[string]any{"progress": "Payment page"}) // again within 5 min: none
+	ev := decode(do(p, personID, http.MethodGet, "/v2/app-tasks/events?app_id="+app, ""))
+	list, _ := ev.body["events"].([]any)
+	types, seqs := []string{}, []float64{}
+	for _, e := range list {
+		m := e.(map[string]any)
+		types = append(types, m["type"].(string))
+		seqs = append(seqs, m["seq"].(float64))
+	}
+	if strings.Join(types, " ") != "buy-beans.started buy-beans.progress" {
+		t.Fatalf("events: %v", types)
+	}
+	if seqs[0] != 1 || seqs[1] != 2 {
+		t.Fatalf("seqs: %v", seqs)
+	}
+	started := list[0].(map[string]any)["props"].(map[string]any)
+	if started["stale_after_ms"] != float64(taskStallAfter/time.Millisecond) {
+		t.Fatalf("started props: %+v", started)
+	}
+	if progress := list[1].(map[string]any)["props"].(map[string]any); progress["progress"] != "Checkout" {
+		t.Fatalf("progress props: %+v", progress)
+	}
+	after := decode(do(p, personID, http.MethodGet, "/v2/app-tasks/events?app_id="+app+"&after=1", ""))
+	if l, _ := after.body["events"].([]any); len(l) != 1 {
+		t.Fatalf("after=1: %s", after.raw)
+	}
+}

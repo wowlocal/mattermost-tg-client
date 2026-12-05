@@ -113,16 +113,27 @@ the title as a slug) and may name an `into` data key for its result. The plugin 
 
 | Event | When | Props |
 | --- | --- | --- |
-| `<name>.started` | the task starts (queued), or runs again after it needed the person (Done, an answer in the topic) | `{task_id, title}` |
+| `<name>.started` | the task starts (queued), or runs again after it needed the person (Done, an answer in the topic) | `{task_id, title, stale_after_ms: 900000}` |
+| `<name>.progress` | a heartbeat while the bot works (its commands or progress lines), at most every 5 minutes | `{task_id, title, progress}` |
 | `<name>.needs_you` | a hand-over or Take over in its topic, or the bot ended a turn waiting on an answer | `{task_id, title, what}` |
 | `<name>.done` | the bot reported done | `{task_id, title, …result}` (the result is also in `data[into]`) |
 | `<name>.failed` | the bot reported failed, the person stopped the agent, or the liveness rule | `{task_id, title, error}` |
 | `<name>.cancelled` | the person cancelled it | `{task_id, title}` |
 
-Each event's id is `<task id>:<record version>` (a repeat is never appended twice) and the same event is never appended
-twice in a row for one task. `GET /v2/app-tasks/events?app_id=&since=<ms>` (the person or the app's bot) returns the log
-oldest first. `task("buy-beans").state` in the engine is the latest of these (`started` reads as `running`). When the
-engine's own synced log lands, `appendAppEvent` (one function in `apptasks.go`) is where the plugin writes into it.
+Each event's id is `<task id>:<record version>` (`<task id>:p:<ms>` for progress; a repeat is never appended twice),
+every event gets the log's next `seq`, and the same lifecycle event is never appended twice in a row for one task.
+`GET /v2/app-tasks/events?app_id=&after=<seq>` (the person or the app's bot) returns the log oldest first; read by
+`seq`, not time (a late offline event carries an older time). `task("buy-beans").state` in the engine is the latest of
+these (`started` reads as `running`; `progress` keeps it running). Server events may carry props larger than the 256 B
+cap on device and bot posts (a `done` carries the result).
+
+**One log, one liveness.** The navigation workstream's event log is a superset of this one (same key `appevents:<app>`,
+same record plus `widget`, the same 500-event / 90-day ring, dedupe by id, `GET/POST /v1/apps/{id}/events?after=`):
+at merge the `appEvent` / `appendAppEvent` copies here give way to it and `recordTaskEvent` is unchanged. Staleness:
+the plugin fails a running task after 15 minutes without a command or update from its bot (`<name>.failed`, "The agent
+stopped reporting"), queued after 2 minutes, needs_you after a day; the engine's own rule (30 minutes without a
+`<name>.*` event) therefore never fires first for a live task, since a working bot emits `progress` every 5 minutes at
+most and a silent one is failed at 15; `stale_after_ms` on `started` says so to the engine.
 
 ## The confirm policy
 

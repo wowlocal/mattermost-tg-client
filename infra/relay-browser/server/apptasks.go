@@ -118,6 +118,8 @@ type appTaskRecord struct {
 	Activity int64 `json:"activity,omitempty"`
 	// LastEvent: the lifecycle event last appended to the app's event log for this task (no repeats).
 	LastEvent string `json:"last_event,omitempty"`
+	// EventAt: when the last event of this task (lifecycle or progress) went into the app's event log.
+	EventAt int64 `json:"event_at,omitempty"`
 
 	Created int64 `json:"created_at"`
 	Updated int64 `json:"updated_at"`
@@ -1104,6 +1106,9 @@ func (p *Plugin) handleUpdateAppTask(w http.ResponseWriter, r *http.Request, act
 	}
 	p.taskChanged(got, stateChanged)
 	p.refreshTaskCard(got, stateChanged)
+	if !stateChanged {
+		p.taskProgressEvent(got)
+	}
 	if stateChanged && got.terminal() {
 		p.postTaskOutcome(got)
 	}
@@ -1303,13 +1308,16 @@ func (p *Plugin) appTaskSawCommand(rec *commandRecord, args json.RawMessage) {
 		return true
 	}
 	if !visible {
-		_, _, _ = p.updateAppTaskQuiet(t.ID, change)
+		if got, changed, _ := p.updateAppTaskQuiet(t.ID, change); changed && got != nil {
+			p.taskProgressEvent(got)
+		}
 		return
 	}
 	got, changed, _ := p.updateAppTask(t.ID, change)
 	if changed && got != nil {
 		p.taskChanged(got, begins)
 		p.refreshTaskCard(got, begins)
+		p.taskProgressEvent(got)
 	}
 }
 
@@ -1382,12 +1390,20 @@ const (
 	appEventsKeep  = 90 * 24 * time.Hour
 	maxEventsRead  = 500
 	appEventDevice = "server"
+	// taskProgressEvery: a running task's `<name>.progress` heartbeat while the bot works (commands or progress
+	// lines), so the relevance engine's 30-minute staleness never fires on a task that is alive; the plugin's own
+	// liveness rule (taskStallAfter, 15 min) is the stricter one and ends a silent task first, with `<name>.failed`.
+	taskProgressEvery = 5 * time.Minute
 )
 
+// appEvent: one entry of the app's event log. The navigation workstream's log is a superset (same key, same fields,
+// widget and seq included); at merge these definitions give way to it and recordTaskEvent stays as it is.
 type appEvent struct {
 	ID     string          `json:"id"`
+	Seq    int64           `json:"seq"`
 	T      int64           `json:"t"`
 	Type   string          `json:"type"`
+	Widget string          `json:"widget,omitempty"`
 	Props  json.RawMessage `json:"props,omitempty"`
 	Device string          `json:"device"`
 }
@@ -1423,6 +1439,9 @@ func (p *Plugin) recordTaskEvent(t *appTaskRecord) {
 	}
 	props := map[string]any{"task_id": t.ID, "title": t.Title}
 	switch event {
+	case "started":
+		// The engine's staleness for this task: the plugin ends a silent one after this, with <name>.failed.
+		props["stale_after_ms"] = int64(taskStallAfter / time.Millisecond)
 	case "needs_you":
 		props["what"] = t.Progress
 	case "done":
@@ -1445,10 +1464,43 @@ func (p *Plugin) recordTaskEvent(t *appTaskRecord) {
 		p.API.LogWarn("relay browser: a task event was not recorded", "error", err.Error())
 		return
 	}
+	now := p.clock().UnixMilli()
 	_, _, _ = p.updateAppTaskQuiet(t.ID, func(r *appTaskRecord) bool {
-		r.LastEvent = event
+		r.LastEvent, r.EventAt = event, now
 		return true
 	})
+	if app, _, _ := p.readApp(t.App); app != nil {
+		p.appChanged(app, "events")
+	}
+}
+
+// taskProgressEvent: `<name>.progress` {task_id, title, progress} at most every taskProgressEvery while a running
+// task's bot works (its commands, its progress lines).
+func (p *Plugin) taskProgressEvent(t *appTaskRecord) {
+	now := p.clock().UnixMilli()
+	if t.State != taskRunning || now-t.EventAt < int64(taskProgressEvery/time.Millisecond) {
+		return
+	}
+	_, claimed, _ := p.updateAppTaskQuiet(t.ID, func(r *appTaskRecord) bool {
+		if r.State != taskRunning || now-r.EventAt < int64(taskProgressEvery/time.Millisecond) {
+			return false
+		}
+		r.EventAt = now
+		return true
+	})
+	if !claimed {
+		return
+	}
+	name := t.Name
+	if name == "" {
+		name = taskSlug(t.Title)
+	}
+	raw, _ := json.Marshal(map[string]any{"task_id": t.ID, "title": t.Title, "progress": t.Progress})
+	if err := p.appendAppEvent(t.App, appEvent{ID: t.ID + ":p:" + strconv.FormatInt(now, 10), T: now,
+		Type: name + ".progress", Props: raw, Device: appEventDevice}); err != nil {
+		p.API.LogWarn("relay browser: a task progress event was not recorded", "error", err.Error())
+		return
+	}
 	if app, _, _ := p.readApp(t.App); app != nil {
 		p.appChanged(app, "events")
 	}
@@ -1478,6 +1530,11 @@ func (p *Plugin) appendAppEvent(app string, e appEvent) error {
 				kept = append(kept, old)
 			}
 		}
+		// seq: the log's order for readers (after=<seq>), one past the highest kept.
+		e.Seq = 1
+		for _, old := range events {
+			e.Seq = max(e.Seq, old.Seq+1)
+		}
 		kept = append(kept, e)
 		if len(kept) > maxAppEvents {
 			kept = kept[len(kept)-maxAppEvents:]
@@ -1494,7 +1551,9 @@ func (p *Plugin) appendAppEvent(app string, e appEvent) error {
 	return errContention
 }
 
-// GET /v2/app-tasks/events?app_id=&since=<ms> (the person or the app's bot): the app's event log, oldest first.
+// GET /v2/app-tasks/events?app_id=&after=<seq> (the person or the app's bot): the app's event log, oldest first.
+// Read by seq: an event recorded late (a device that was offline) can carry an older time. (since=<ms> stays for
+// a reader of the first version.) The navigation workstream's GET /v1/apps/{id}/events?after= is the same log.
 func (p *Plugin) handleAppEvents(w http.ResponseWriter, r *http.Request, actor string) {
 	app, _, err := p.readApp(strings.ToLower(r.URL.Query().Get("app_id")))
 	if err != nil {
@@ -1505,6 +1564,7 @@ func (p *Plugin) handleAppEvents(w http.ResponseWriter, r *http.Request, actor s
 		writeAppError(w, errAppNotFound)
 		return
 	}
+	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
 	since, _ := strconv.ParseInt(r.URL.Query().Get("since"), 10, 64)
 	raw, _ := p.kvGet(appEventsKey(app.ID))
 	var events []appEvent
@@ -1513,7 +1573,7 @@ func (p *Plugin) handleAppEvents(w http.ResponseWriter, r *http.Request, actor s
 	}
 	out := []appEvent{}
 	for _, e := range events {
-		if e.T > since {
+		if e.Seq > after && e.T > since {
 			out = append(out, e)
 		}
 	}
