@@ -168,13 +168,18 @@ public final class RelayAgentBrowserCoordinator {
             }
             return RelayBrowsingContext.forAccount(accountId)?.descriptor(channelId: channelId, rootId: rootId, botUserId: botUserId)
         }
+        // Chained: the launcher's recents (`RelayAppsRecents`) may have hooked in first.
+        let previousAppearance = self.apps.onScreenAppearance
         self.apps.onScreenAppearance = { [weak self] appId, shown in
+            previousAppearance?(appId, shown)
             guard let self else { return }
             let app = self.apps.app(appId)
             self.browsing.recordApp(id: appId, name: app?.name ?? appId, bot: app?.botName, open: shown)
         }
         // Using an interactive widget (logging a glass on the tile) is using its app.
+        let previousWidgetUsed = self.apps.onWidgetUsed
         self.apps.onWidgetUsed = { [weak self] appId in
+            previousWidgetUsed?(appId)
             guard let self, let app = self.apps.app(appId) else { return }
             self.browsing.recordApp(id: appId, name: app.name, bot: app.botName, open: false)
         }

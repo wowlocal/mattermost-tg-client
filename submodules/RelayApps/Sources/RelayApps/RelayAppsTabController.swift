@@ -63,6 +63,18 @@ public final class RelayAppsTabController: ViewController, RelayAppsGridHost {
         preconditionFailure()
     }
 
+    /// The long press of the Apps button (docs/relay-nav-activity-hub.md §3): the launcher menu, set by
+    /// TelegramRootController (it has the context menus).
+    public var tabBarContextActionImpl: ((ContextExtractedContentContainingView, ContextGesture) -> Void)?
+
+    override public func tabBarItemContextAction(sourceView: ContextExtractedContentContainingView, gesture: ContextGesture) {
+        if let tabBarContextActionImpl = self.tabBarContextActionImpl {
+            tabBarContextActionImpl(sourceView, gesture)
+        } else {
+            super.tabBarItemContextAction(sourceView: sourceView, gesture: gesture)
+        }
+    }
+
     deinit {
         self.presentationDataDisposable?.dispose()
         if let observer = self.observer {
