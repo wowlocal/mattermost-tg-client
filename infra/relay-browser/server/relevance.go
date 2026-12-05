@@ -1187,3 +1187,146 @@ func rawInt(raw json.RawMessage) (int64, bool) {
 	}
 	return int64(math.Round(f)), true
 }
+
+// MARK: the verification commands (SPEC §8)
+
+const maxWithEvents = 50
+
+// checkRelevanceCommand: a relevance_explain or relevance_snapshot command is about the bot's own targets for the
+// person. It answers the args the device gets: the target as the person's devices name it, and the bot.
+func (p *Plugin) checkRelevanceCommand(actor, user, action string, args map[string]any) (json.RawMessage, *apiError) {
+	bad := func(detail string) *apiError { return &apiError{http.StatusBadRequest, "bad_args", detail} }
+	out := map[string]any{"bot": actor}
+	if at, has := args["at"]; has && at != nil {
+		f, ok := at.(float64)
+		if !ok || f < 0 || f > float64(maxReportMs) {
+			return nil, bad("at is ms since 1970")
+		}
+		out["at"] = int64(f)
+	}
+	ownApp := func(id string) bool {
+		rec, _, err := p.readApp(id)
+		return err == nil && rec != nil && !rec.Deleted && rec.Bot == actor && rec.User == user
+	}
+	ownHub := func(slug string) bool {
+		x, _, err := p.readHub(user)
+		return err == nil && x != nil && x.get(actor, slug) != nil
+	}
+	surface, _ := args["surface"].(string)
+	if action == "relevance_explain" {
+		target, _ := args["target"].(string)
+		if target == "" {
+			return nil, bad("target is widget:<app>/<widget>, app:<app> or hub:<slug>")
+		}
+		if surface != "" && surface != "apps" && surface != "hub" {
+			return nil, bad(`surface is "apps" or "hub"`)
+		}
+		notMine := &apiError{http.StatusNotFound, "unknown_target", target + " is not one of your targets for this person"}
+		switch {
+		case strings.HasPrefix(target, "hub:"):
+			slug := strings.TrimPrefix(target, "hub:")
+			if !widgetIDPattern.MatchString(slug) || !ownHub(slug) {
+				return nil, notMine
+			}
+			target = "hub:" + actor + "." + slug
+		case strings.HasPrefix(target, "app:"):
+			if id := strings.TrimPrefix(target, "app:"); !validAppID(id) || !ownApp(id) {
+				return nil, notMine
+			}
+		case strings.HasPrefix(target, "widget:"):
+			app, widget, ok := strings.Cut(strings.TrimPrefix(target, "widget:"), "/")
+			if !ok || !validAppID(app) || !eventWidgetPattern.MatchString(widget) || !ownApp(app) {
+				return nil, notMine
+			}
+		default:
+			return nil, bad("target is widget:<app>/<widget>, app:<app> or hub:<slug>")
+		}
+		out["target"] = target
+		if surface != "" {
+			out["surface"] = surface
+		}
+	} else {
+		if surface != "apps" && surface != "hub" {
+			return nil, bad(`surface is "apps" or "hub"`)
+		}
+		out["surface"] = surface
+		if theme, _ := args["theme"].(string); theme == "light" || theme == "dark" {
+			out["theme"] = theme
+		}
+		hasApps := false
+		for _, id := range p.appIDs(user) {
+			if ownApp(id) {
+				hasApps = true
+				break
+			}
+		}
+		x, _, _ := p.readHub(user)
+		if !hasApps && (x == nil || len(x.Widgets[actor]) == 0) {
+			return nil, &apiError{http.StatusNotFound, "no_targets", "you have no app and no Hub widget for this person"}
+		}
+	}
+	if w, has := args["with"]; has && w != nil {
+		with, problem := p.checkWith(w, ownApp, ownHub)
+		if problem != nil {
+			return nil, problem
+		}
+		out["with"] = with
+	}
+	raw, _ := json.Marshal(out)
+	return raw, nil
+}
+
+// checkWith: hypothetical inputs (SPEC §8) only for the bot's own apps and Hub widgets: {events, data, state}, lists
+// of at most maxWithEvents items.
+func (p *Plugin) checkWith(w any, ownApp, ownHub func(string) bool) (map[string]any, *apiError) {
+	bad := func(detail string) *apiError { return &apiError{http.StatusBadRequest, "bad_args", detail} }
+	with, ok := w.(map[string]any)
+	if !ok {
+		return nil, bad("with is {events?, data?, state?}: lists of {app, …}")
+	}
+	for key, v := range with {
+		if key != "events" && key != "data" && key != "state" {
+			return nil, bad("with has events, data and state only (got " + key + ")")
+		}
+		list, ok := v.([]any)
+		if !ok || len(list) > maxWithEvents {
+			return nil, bad(fmt.Sprintf("with.%s is a list of at most %d items", key, maxWithEvents))
+		}
+		for _, item := range list {
+			m, ok := item.(map[string]any)
+			if !ok {
+				return nil, bad("with." + key + " items are objects")
+			}
+			if at, has := m["at"]; has && at != nil {
+				if f, ok := at.(float64); !ok || f < 0 || f > float64(maxReportMs) {
+					return nil, bad("with." + key + "[].at is ms since 1970")
+				}
+			}
+			app, _ := m["app"].(string)
+			hub, _ := m["hub"].(string)
+			switch {
+			case key == "data" && hub != "":
+				if !widgetIDPattern.MatchString(hub) || !ownHub(hub) {
+					return nil, &apiError{http.StatusNotFound, "unknown_target", "with.data: " + hub + " is not one of your Hub widgets"}
+				}
+			case app != "":
+				if !validAppID(app) || !ownApp(app) {
+					return nil, &apiError{http.StatusNotFound, "unknown_target", "with." + key + ": " + app + " is not one of your apps for this person"}
+				}
+			default:
+				return nil, bad("with." + key + " items name their app (or, for data, a Hub widget: hub)")
+			}
+			if key == "events" {
+				if t, _ := m["type"].(string); !eventTypePattern.MatchString(t) {
+					return nil, bad("with.events[].type is an event type")
+				}
+			}
+			if key == "state" || (key == "data" && hub == "") {
+				if k, _ := m["key"].(string); !validDataKey(k) {
+					return nil, bad("with." + key + "[].key is a data or state key")
+				}
+			}
+		}
+	}
+	return with, nil
+}

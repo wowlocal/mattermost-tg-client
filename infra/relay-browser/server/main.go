@@ -362,6 +362,8 @@ type newCommand struct {
 	evalSites []string
 	evalLines int
 	timeout   time.Duration
+	// needs: a device feature this command's args need beyond its action's (widget_snapshot with face).
+	needs string
 }
 
 // apiError is a refusal of a command: HTTP status, error code, detail.
@@ -446,6 +448,17 @@ func (p *Plugin) checkCommand(w http.ResponseWriter, r *http.Request, actor stri
 		if apiErr := p.checkHubSnapshot(actor, in.UserID, probe); apiErr != nil {
 			return nil, apiErr
 		}
+	}
+	if in.Action == "relevance_explain" || in.Action == "relevance_snapshot" {
+		// The bot's own targets only (relevance.go); the args the device gets name the person-side target and the bot.
+		args, apiErr := p.checkRelevanceCommand(actor, in.UserID, in.Action, probe)
+		if apiErr != nil {
+			return nil, apiErr
+		}
+		cmd.in.Args = args
+	}
+	if face, _ := probe["face"].(string); in.Action == "widget_snapshot" && face != "" {
+		cmd.needs = "widget_snapshot_face"
 	}
 	if st, err := p.API.GetUserStatus(in.UserID); err == nil && st != nil && st.Status == model.StatusOffline {
 		return nil, &apiError{http.StatusConflict, "client_unavailable", "the person has no Relay client online"}

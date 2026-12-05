@@ -78,6 +78,8 @@ type commandRecord struct {
 	ClientFeatures []string `json:"client_features,omitempty"`
 	// RefusedDevices: devices refused this command's claim because their ack lacked the feature it needs.
 	RefusedDevices []string `json:"refused_devices,omitempty"`
+	// Needs: a feature the command's args need beyond its action's (widget_snapshot with face: widget_snapshot_face).
+	Needs string `json:"needs,omitempty"`
 }
 
 func (r *commandRecord) terminal() bool {
@@ -161,7 +163,7 @@ func (p *Plugin) createCommand(cmd *newCommand, actor string) (*commandRecord, e
 		ID: cmd.in.ID, State: stateSent, Bot: actor, User: cmd.in.UserID, Channel: cmd.in.ChannelID,
 		Action: cmd.in.Action, Created: now.UnixMilli(), AckBy: now.Add(min(p.ackWindow(), cmd.timeout)).UnixMilli(),
 		Deadline: now.Add(cmd.timeout).UnixMilli(), EvalLines: cmd.evalLines,
-		Task: cmd.in.Task, TaskTitle: cmd.in.TaskTitle, RootID: cmd.in.RootID,
+		Task: cmd.in.Task, TaskTitle: cmd.in.TaskTitle, RootID: cmd.in.RootID, Needs: cmd.needs,
 	}
 	value, err := json.Marshal(rec)
 	if err != nil {
@@ -206,7 +208,7 @@ func (p *Plugin) createCommand(cmd *newCommand, actor string) (*commandRecord, e
 // shows a choice only where the plugin can carry it: handover_declined, the hand-over end state for "I can't"
 // (plugin 0.8.2, docs/relay-agent-offscreen.md).
 // hub: the Hub's routes (/v1/hub, plugin 0.13.0); hub_snapshot: its offscreen picture command.
-var pluginFeatures = []string{"handover_declined", "widget_snapshot", "chat_widget_snapshot", "app_snapshot", "hub", "hub_snapshot", "relevance"}
+var pluginFeatures = []string{"handover_declined", "widget_snapshot", "chat_widget_snapshot", "app_snapshot", "hub", "hub_snapshot", "relevance", "relevance_explain", "relevance_snapshot", "widget_snapshot_face"}
 
 // featureFor names the device feature an action needs (docs/relay-widget-snapshot.md): a device whose ack does not
 // say it is refused the claim, so an older Relay never runs (or misreads) the command and another of the person's
@@ -216,6 +218,8 @@ var featureFor = map[string]string{
 	"chat_widget_snapshot": "chat_widget_snapshot",
 	"app_snapshot":         "app_snapshot",
 	"hub_snapshot":         "hub_snapshot",
+	"relevance_explain":    "relevance_explain",
+	"relevance_snapshot":   "relevance_snapshot",
 }
 
 // lacksFeature: the action needs a feature the device's ack did not list (a v1 client lists none).
@@ -540,7 +544,7 @@ func (p *Plugin) claim(actor, id, device string, contract int, features []string
 				answer = claimAnswer{status: http.StatusConflict, code: "expired", detail: "the ack came after the bot stopped waiting for one"}
 				return true
 			}
-			if lacksFeature(r.Action, features) {
+			if lacksFeature(r.Action, features) || (r.Needs != "" && !hasFeature(features, r.Needs)) {
 				// Left for another device of the person; noted so the record ends unsupported, not no_ack.
 				answer = claimAnswer{status: http.StatusConflict, code: "unsupported", detail: "this device does not run " + r.Action}
 				for _, d := range r.RefusedDevices {

@@ -518,3 +518,108 @@ func TestLayoutWarnsAboutPins(t *testing.T) {
 		t.Fatalf("%d %v", code, out)
 	}
 }
+
+func relCommand(id, action string, args map[string]any) string {
+	b, _ := json.Marshal(map[string]any{"id": id, "user_id": personID, "channel_id": channelID, "action": action,
+		"args": args, "timeout_ms": 5000})
+	return string(b)
+}
+
+// sentArgs: the args the device got with the last command event.
+func (a *fakeAPI) sentArgs(t *testing.T) map[string]any {
+	t.Helper()
+	ev := a.eventsNamed("command")
+	if len(ev) == 0 {
+		t.Fatal("no command event")
+	}
+	var args map[string]any
+	if err := json.Unmarshal([]byte(ev[len(ev)-1]["args"].(string)), &args); err != nil {
+		t.Fatal(err)
+	}
+	return args
+}
+
+func TestRelevanceCommands(t *testing.T) {
+	p, api := newV2(onlineAPI()), (*fakeAPI)(nil)
+	api = p.API.(*fakeAPI)
+	// No app and no Hub widget: a snapshot has nothing of the bot's to show.
+	if v := decode(do(p, botID, "POST", "/v2/commands?wait=0", relCommand("rrrrrrrr-aaaa-4bbb-8ccc-000000000001", "relevance_snapshot", map[string]any{"surface": "apps"}))); v.code != 404 || v.str("error") != "no_targets" {
+		t.Fatalf("no targets: %d %s", v.code, v.raw)
+	}
+	createApp(t, p, "Coffee", "coffee")
+	pushFiles(t, p, "coffee", map[string]string{"index.html": "<p>", "w.html": widgetHTML,
+		"relay.json": `{"widgets": [{"id": "buy", "entry": "w.html", "sizes": ["s"]}]}`})
+	n := 2
+	send := func(action string, args map[string]any) *responseView {
+		n++
+		return decode(do(p, botID, "POST", "/v2/commands?wait=0", relCommand(fmt.Sprintf("rrrrrrrr-aaaa-4bbb-8ccc-%012d", n), action, args)))
+	}
+	// explain: the bot's own target, the bot added; another's refused.
+	if v := send("relevance_explain", map[string]any{"target": "widget:coffee/buy", "at": 1796450400000, "surface": "hub"}); v.code >= 300 {
+		t.Fatalf("explain: %d %s", v.code, v.raw)
+	}
+	if args := api.sentArgs(t); args["target"] != "widget:coffee/buy" || args["bot"] != botID || args["at"] != 1796450400000.0 || args["surface"] != "hub" {
+		t.Fatalf("explain args: %v", args)
+	}
+	for _, target := range []string{"widget:tea/buy", "app:tea", "hub:build", "nonsense"} {
+		v := send("relevance_explain", map[string]any{"target": target})
+		if v.code != 404 && v.code != 400 {
+			t.Fatalf("%s: %d %s", target, v.code, v.raw)
+		}
+	}
+	if v := send("relevance_explain", map[string]any{"target": "app:coffee", "surface": "desk"}); v.code != 400 {
+		t.Fatalf("surface: %d", v.code)
+	}
+	// A Hub widget: the person-side key.
+	hubPost(p, botID, nil)
+	if v := send("relevance_explain", map[string]any{"target": "hub:build"}); v.code >= 300 {
+		t.Fatalf("hub explain: %s", v.raw)
+	}
+	if args := api.sentArgs(t); args["target"] != "hub:"+botID+".build" {
+		t.Fatalf("hub target: %v", args)
+	}
+	// snapshot: with only the bot's own apps and Hub widgets.
+	with := map[string]any{"events": []any{map[string]any{"app": "coffee", "type": "buy-beans.done", "props": map[string]any{"grams": 1000}}},
+		"data":  []any{map[string]any{"app": "coffee", "key": "order", "value": map[string]any{"id": "A1"}}, map[string]any{"hub": "build", "value": map[string]any{"v": 1}}},
+		"state": []any{map[string]any{"app": "coffee", "key": "n", "value": 6}}}
+	if v := send("relevance_snapshot", map[string]any{"surface": "hub", "theme": "dark", "with": with}); v.code >= 300 {
+		t.Fatalf("snapshot: %s", v.raw)
+	}
+	if args := api.sentArgs(t); args["surface"] != "hub" || args["theme"] != "dark" || args["bot"] != botID || args["with"] == nil {
+		t.Fatalf("snapshot args: %v", args)
+	}
+	for name, bad := range map[string]map[string]any{
+		"surface":       {"surface": "desk"},
+		"foreign app":   {"surface": "apps", "with": map[string]any{"events": []any{map[string]any{"app": "tea", "type": "x"}}}},
+		"foreign hub":   {"surface": "hub", "with": map[string]any{"data": []any{map[string]any{"hub": "news", "value": 1}}}},
+		"unknown list":  {"surface": "apps", "with": map[string]any{"pins": []any{}}},
+		"no app":        {"surface": "apps", "with": map[string]any{"state": []any{map[string]any{"key": "n", "value": 1}}}},
+		"bad event":     {"surface": "apps", "with": map[string]any{"events": []any{map[string]any{"app": "coffee", "type": "bad type!"}}}},
+		"bad state key": {"surface": "apps", "with": map[string]any{"state": []any{map[string]any{"app": "coffee", "key": "a b"}}}},
+	} {
+		if v := send("relevance_snapshot", bad); v.code != 400 && v.code != 404 {
+			t.Fatalf("%s: %d %s", name, v.code, v.raw)
+		}
+	}
+	// The device features: an older Relay is refused the claim.
+	id := fmt.Sprintf("rrrrrrrr-aaaa-4bbb-8ccc-%012d", n+1)
+	decode(do(p, botID, "POST", "/v2/commands?wait=0", relCommand(id, "relevance_snapshot", map[string]any{"surface": "apps"})))
+	if a := ackWith(p, id, deviceA, `["widget_snapshot","hub_snapshot"]`); a.code != 409 {
+		t.Fatalf("old device: %d %s", a.code, a.raw)
+	}
+	if a := ackWith(p, id, deviceB, `["relevance_snapshot"]`); a.code != 200 {
+		t.Fatalf("capable device: %d %s", a.code, a.raw)
+	}
+	// widget_snapshot with a face needs widget_snapshot_face.
+	id = fmt.Sprintf("rrrrrrrr-aaaa-4bbb-8ccc-%012d", n+2)
+	decode(do(p, botID, "POST", "/v2/commands?wait=0", relCommand(id, "widget_snapshot", map[string]any{"app": "coffee", "widget": "buy", "face": "ordering"})))
+	if a := ackWith(p, id, deviceA, `["widget_snapshot"]`); a.code != 409 {
+		t.Fatalf("face on an older device: %d %s", a.code, a.raw)
+	}
+	if a := ackWith(p, id, deviceB, `["widget_snapshot","widget_snapshot_face"]`); a.code != 200 {
+		t.Fatalf("face device: %d %s", a.code, a.raw)
+	}
+	if v := decode(do(p, botID, "GET", "/v2/config", "")); !strings.Contains(v.raw, "relevance_snapshot") || !strings.Contains(v.raw, "widget_snapshot_face") {
+		t.Fatalf("config: %s", v.raw)
+	}
+}
