@@ -201,13 +201,16 @@ public enum RelevanceCompose {
         public var sticky: Int
         /// Each bot's active scene (from `RelevanceEngine.activeScenes`).
         public var scenes: [String: RelevanceActiveScene]
+        /// Back-fill half-row holes (`backfill`); off only to show the order before it.
+        public var backfill: Bool
 
-        public init(capacity: Int = 6, smart: Bool = true, previous: [String] = [], sticky: Int = 10, scenes: [String: RelevanceActiveScene] = [:]) {
+        public init(capacity: Int = 6, smart: Bool = true, previous: [String] = [], sticky: Int = 10, scenes: [String: RelevanceActiveScene] = [:], backfill: Bool = true) {
             self.capacity = capacity
             self.smart = smart
             self.previous = previous
             self.sticky = sticky
             self.scenes = scenes
+            self.backfill = backfill
         }
 
         public static let phoneCapacity = 6
@@ -347,7 +350,47 @@ public enum RelevanceCompose {
                 more.append(HubPlaced(id: c.item.id, bot: c.item.bot, size: sizes.last ?? want, section: .smart, priority: c.priority, reason: c.reason))
             }
         }
-        return self.finish(tiles: tiles, more: more, hidden: hidden, verdicts: verdicts)
+        return self.finish(tiles: options.backfill ? self.backfill(tiles) : tiles, more: more, hidden: hidden, verdicts: verdicts)
+    }
+
+    /// Back-fill (SPEC §4, "Hub composition"; Smart Hub on only): the panel flows two `s` to a row and gives any other
+    /// size a row of its own, so an `s` at the start of a row followed by a wider tile leaves a half-row hole. The first
+    /// `s` after the hole that may move is pulled up into it: an unpinned tile never passes a pinned one (the pinned
+    /// section fills only from pinned `s` tiles, in their order), other sizes never move, and a tile moves at most once,
+    /// only into that one hole.
+    public static func backfill(_ tiles: [HubPlaced]) -> [HubPlaced] {
+        var out = tiles
+        var moved = Set<String>()
+        var i = 0
+        while i < out.count {
+            guard out[i].size == "s" else {
+                i += 1
+                continue
+            }
+            // An `s` starts a row here.
+            if i + 1 < out.count, out[i + 1].size != "s" {
+                var passedPinned = false
+                var j = i + 1
+                while j < out.count {
+                    let tile = out[j]
+                    if tile.size == "s", !moved.contains(tile.id), tile.section == .pinned || !passedPinned {
+                        break
+                    }
+                    if tile.section == .pinned {
+                        passedPinned = true
+                    }
+                    j += 1
+                }
+                if j < out.count {
+                    let tile = out.remove(at: j)
+                    out.insert(tile, at: i + 1)
+                    moved.insert(tile.id)
+                }
+            }
+            // Two `s` share the row; else the hole stays.
+            i += (i + 1 < out.count && out[i + 1].size == "s") ? 2 : 1
+        }
+        return out
     }
 
     private static func finish(tiles: [HubPlaced], more: [HubPlaced], hidden: [Hidden], verdicts: [String: RelevanceVerdict]) -> HubResult {

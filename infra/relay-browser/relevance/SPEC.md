@@ -214,6 +214,27 @@ shared by the rules, the priority and the reason. Over it: the expression raises
 the same group id only `max` (a whole number, 1–20) stay, lowest `order` (pick first) or highest priority (pick best); the others are hidden
 with `by: "group"`, reason "After: <the winner's name>".
 
+### Hub composition: back-fill (Smart Hub on)
+
+The Hub panel flows tiles in order: two `s` share a row, any other size (`m`, `l`, wide) takes a row of its own. An `s`
+that starts a row and is followed by a wider tile leaves a half-row hole. After the budget is filled (pins first, then
+candidates by rounded priority, stickiness, position, scene slots), the shown tiles are back-filled in one pass from the
+top:
+
+1. At each `s` that starts a row and is followed by a non-`s` tile, the **first `s` after it that may move** is moved
+   up into the hole, right after that `s`; the two share the row. No `s` that may move: the hole stays.
+2. **Pins:** an unpinned tile never moves above any pinned tile, so a hole in the pinned section fills only from a
+   pinned `s` (the first after the hole, which keeps the pins' `s` tiles in their order; it may pass a pinned `m`).
+3. **Only `s` moves.** Every other size counts as a full row and keeps its place.
+4. **Once, one hole:** a tile moves at most once, only into that one hole, so it never passes a higher-priority tile
+   by more than that hole; the tiles after it keep their order.
+5. **Smart Hub off:** no back-fill; the person's exact order.
+
+Units, the budget and "N more" do not change (the pass only reorders the shown tiles); "N more" stays after the last
+tile. `vectors/compose-hub.json` holds the shared cases, among them catalog `hub_day` at 11:00 (`notes s` pinned,
+then `meeting m`, `weather m`, `pills s` by priority → `notes s, pills s, meeting m, weather m`, 6 of 6 units,
+`water` behind "1 more").
+
 ### Hub scenes (target `hub`, one per bot)
 
 ```json

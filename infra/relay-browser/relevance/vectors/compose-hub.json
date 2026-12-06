@@ -1,0 +1,112 @@
+{
+  "about": "Hub composition with back-fill (SPEC.md §4, Hub composition). Each case: the Hub widgets in the person's order (items), each widget's verdict (verdicts; a widget without one has no spec: shown at 50), the capacity in units (s = 1, m = 2, l = 4) and Smart Hub on or off. expect: the shown tiles in display order as [id, size], the units they take, and the ids behind \"N more\" (the More row comes after the last tile). Read by iOS (RelevanceComposeTests) and Android (RelevanceComposeTest). No stickiness (previous is empty) unless a case says so.",
+  "cases": [
+    {
+      "name": "day 25 at 11:00 (catalog hub_day): the pill tile fills the hole beside the pinned notes",
+      "capacity": 6,
+      "smart": true,
+      "items": [
+        {"id": "notes", "bot": "b1", "sizes": ["s"], "size": "s", "pinned": true},
+        {"id": "commute", "bot": "b2", "sizes": ["s", "m"], "size": "m"},
+        {"id": "water", "bot": "b3", "sizes": ["s"], "size": "s"},
+        {"id": "pills", "bot": "b3", "sizes": ["s", "m"], "size": "s"},
+        {"id": "weather", "bot": "b4", "sizes": ["s", "m"], "size": "s"},
+        {"id": "meeting", "bot": "b5", "sizes": ["s", "m"], "size": "s"},
+        {"id": "research", "bot": "b6", "sizes": ["s", "m"], "size": "s"}
+      ],
+      "verdicts": {
+        "commute": {"show": false, "priority": 50, "reason": "Back on the next weekday at 07:00"},
+        "meeting": {"show": true, "priority": 93, "size": "m", "reason": "Design review"},
+        "pills": {"show": true, "priority": 62, "reason": "Pills for 5 more days: time to refill"},
+        "research": {"show": false, "priority": 50, "reason": "No research running"},
+        "water": {"show": true, "priority": 45, "reason": "Time for a glass of water"},
+        "weather": {"show": true, "priority": 84, "size": "m", "reason": "Rain is likely within three hours"}
+      },
+      "before_backfill": [["notes", "s"], ["meeting", "m"], ["weather", "m"], ["pills", "s"]],
+      "expect": {"tiles": [["notes", "s"], ["pills", "s"], ["meeting", "m"], ["weather", "m"]], "units": 6, "more": ["water"]}
+    },
+    {
+      "name": "pins: the pinned section fills its hole only from a pinned s, in the pins' order (it may pass a pinned m)",
+      "capacity": 8,
+      "smart": true,
+      "items": [
+        {"id": "p1", "bot": "b1", "sizes": ["s"], "size": "s", "pinned": true},
+        {"id": "p2", "bot": "b1", "sizes": ["m"], "size": "m", "pinned": true},
+        {"id": "p3", "bot": "b2", "sizes": ["s"], "size": "s", "pinned": true},
+        {"id": "p4", "bot": "b2", "sizes": ["s"], "size": "s", "pinned": true},
+        {"id": "a", "bot": "b3", "sizes": ["s"], "size": "s"}
+      ],
+      "verdicts": {"a": {"show": true, "priority": 90}},
+      "expect": {"tiles": [["p1", "s"], ["p3", "s"], ["p2", "m"], ["p4", "s"], ["a", "s"]], "units": 6, "more": []}
+    },
+    {
+      "name": "pins: an unpinned s never passes a pinned tile, so a hole in the pinned section can stay",
+      "capacity": 6,
+      "smart": true,
+      "items": [
+        {"id": "p1", "bot": "b1", "sizes": ["s"], "size": "s", "pinned": true},
+        {"id": "p2", "bot": "b1", "sizes": ["m"], "size": "m", "pinned": true},
+        {"id": "a", "bot": "b2", "sizes": ["s"], "size": "s"},
+        {"id": "b", "bot": "b3", "sizes": ["m"], "size": "m"}
+      ],
+      "verdicts": {"a": {"show": true, "priority": 90}, "b": {"show": true, "priority": 80}},
+      "expect": {"tiles": [["p1", "s"], ["p2", "m"], ["a", "s"], ["b", "m"]], "units": 6, "more": []}
+    },
+    {
+      "name": "no s to pull: the hole stays, wider tiles never move",
+      "capacity": 6,
+      "smart": true,
+      "items": [
+        {"id": "a", "bot": "b1", "sizes": ["s"], "size": "s"},
+        {"id": "b", "bot": "b2", "sizes": ["m"], "size": "m"},
+        {"id": "c", "bot": "b3", "sizes": ["m"], "size": "m"}
+      ],
+      "verdicts": {"a": {"show": true, "priority": 90}, "b": {"show": true, "priority": 80}, "c": {"show": true, "priority": 70}},
+      "expect": {"tiles": [["a", "s"], ["b", "m"], ["c", "m"]], "units": 5, "more": []}
+    },
+    {
+      "name": "one hole: only the first s after it moves (past two m), once; the s after it keeps its place",
+      "capacity": 8,
+      "smart": true,
+      "items": [
+        {"id": "a", "bot": "b1", "sizes": ["s"], "size": "s"},
+        {"id": "b", "bot": "b2", "sizes": ["m"], "size": "m"},
+        {"id": "c", "bot": "b3", "sizes": ["m"], "size": "m"},
+        {"id": "d", "bot": "b4", "sizes": ["s"], "size": "s"},
+        {"id": "e", "bot": "b5", "sizes": ["s"], "size": "s"},
+        {"id": "f", "bot": "b6", "sizes": ["s"], "size": "s"}
+      ],
+      "verdicts": {"a": {"show": true, "priority": 95}, "b": {"show": true, "priority": 90}, "c": {"show": true, "priority": 85},
+                   "d": {"show": true, "priority": 70}, "e": {"show": true, "priority": 60}, "f": {"show": true, "priority": 55}},
+      "expect": {"tiles": [["a", "s"], ["d", "s"], ["b", "m"], ["c", "m"], ["e", "s"], ["f", "s"]], "units": 8, "more": []}
+    },
+    {
+      "name": "a later hole is filled too, each from the first s after it",
+      "capacity": 8,
+      "smart": true,
+      "items": [
+        {"id": "a", "bot": "b1", "sizes": ["s"], "size": "s"},
+        {"id": "b", "bot": "b2", "sizes": ["m"], "size": "m"},
+        {"id": "c", "bot": "b3", "sizes": ["s"], "size": "s"},
+        {"id": "d", "bot": "b4", "sizes": ["s"], "size": "s"},
+        {"id": "e", "bot": "b5", "sizes": ["m"], "size": "m"},
+        {"id": "f", "bot": "b6", "sizes": ["s"], "size": "s"}
+      ],
+      "verdicts": {"a": {"show": true, "priority": 95}, "b": {"show": true, "priority": 90}, "c": {"show": true, "priority": 85},
+                   "d": {"show": true, "priority": 80}, "e": {"show": true, "priority": 75}, "f": {"show": true, "priority": 70}},
+      "expect": {"tiles": [["a", "s"], ["c", "s"], ["b", "m"], ["d", "s"], ["f", "s"], ["e", "m"]], "units": 8, "more": []}
+    },
+    {
+      "name": "Smart Hub off: the person's exact order, no back-fill",
+      "capacity": 6,
+      "smart": false,
+      "items": [
+        {"id": "a", "bot": "b1", "sizes": ["s"], "size": "s"},
+        {"id": "b", "bot": "b2", "sizes": ["m"], "size": "m"},
+        {"id": "c", "bot": "b3", "sizes": ["s"], "size": "s"}
+      ],
+      "verdicts": {"a": {"show": true, "priority": 90}, "b": {"show": true, "priority": 80}, "c": {"show": true, "priority": 70}},
+      "expect": {"tiles": [["a", "s"], ["b", "m"], ["c", "s"]], "units": 4, "more": []}
+    }
+  ]
+}

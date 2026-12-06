@@ -333,6 +333,55 @@ final class RelevanceComposeTests: XCTestCase {
         return out
     }
 
+    /// `["id", "size"]` → "id:size".
+    private static func pairText(_ pair: RelexValue) -> String {
+        guard case let .list(parts) = pair, parts.count == 2 else { return "?" }
+        return "\(parts[0].string ?? ""):\(parts[1].string ?? "")"
+    }
+
+    /// vectors/compose-hub.json: back-fill and the shared Hub cases (Android reads the same file).
+    func testComposeHubVectors() throws {
+        let root = try RelevanceFixtures.load("vectors/compose-hub.json")
+        guard case let .list(cases) = root["cases"], !cases.isEmpty else {
+            return XCTFail("compose-hub.json has no cases")
+        }
+        for c in cases {
+            let name = c["name"].string ?? "?"
+            guard case let .list(rawItems) = c["items"] else {
+                XCTFail("\(name): no items")
+                continue
+            }
+            let items = rawItems.compactMap { w -> Hub? in
+                guard let id = w["id"].string, let bot = w["bot"].string, case let .list(sizes) = w["sizes"], let size = w["size"].string else { return nil }
+                return Hub(id: id, bot: bot, slug: id, sizes: sizes.compactMap(\.string), size: size, pinned: w["pinned"].isTrue)
+            }
+            var verdicts: [String: V] = [:]
+            if case let .map(map) = c["verdicts"] {
+                for (id, v) in map {
+                    verdicts[id] = V(show: v["show"].isTrue, by: .rule, rule: "r", priority: Int(v["priority"].number ?? 50), size: v["size"].string, reason: v["reason"].string)
+                }
+            }
+            let result = RelevanceCompose.hub(items, verdicts: verdicts, options: .init(capacity: Int(c["capacity"].number ?? 6), smart: c["smart"] != .bool(false)))
+            let expect = c["expect"]
+            var tiles: [String] = []
+            if case let .list(list) = expect["tiles"] {
+                tiles = list.map { pair in RelevanceComposeTests.pairText(pair) }
+            }
+            var more: [String] = []
+            if case let .list(list) = expect["more"] {
+                more = list.compactMap(\.string)
+            }
+            XCTAssertEqual(result.tiles.map { "\($0.id):\($0.size)" }, tiles, name)
+            XCTAssertEqual(result.units, Int(expect["units"].number ?? -1), name)
+            XCTAssertEqual(result.more.map(\.id), more, name)
+            if case let .list(list) = c["before_backfill"] {
+                // Without back-fill the order is the plain priority order.
+                let raw = RelevanceCompose.hub(items, verdicts: verdicts, options: .init(capacity: Int(c["capacity"].number ?? 6), smart: true, backfill: false))
+                XCTAssertEqual(raw.tiles.map { "\($0.id):\($0.size)" }, list.map { pair in RelevanceComposeTests.pairText(pair) }, name + " (before back-fill)")
+            }
+        }
+    }
+
     func testScenario25HubDay() throws {
         let catalogRoot = try RelevanceFixtures.load("catalog.json")
         let specsRoot = try RelevanceFixtures.load("vectors/scenarios.json")
@@ -386,16 +435,20 @@ final class RelevanceComposeTests: XCTestCase {
         // 07:00: the commute enters at medium.
         XCTAssertNil(at("06:55").tiles.first { $0.id == "commute" })
         XCTAssertEqual(at("07:00").tiles.first { $0.id == "commute" }?.size, "m")
-        // 10:55: the meeting grows to medium and takes the top (after the pin).
-        XCTAssertEqual(at("10:55").tiles[1].id, "meeting")
-        XCTAssertEqual(at("10:55").tiles[1].size, "m")
-        // 11:00: rain makes the weather medium; the water tile no longer fits and waits behind "1 more".
+        // 10:55: the meeting grows to medium and takes the top row after the pin's, whose hole the pills fill
+        // (back-fill).
+        XCTAssertEqual(at("10:55").tiles.map(\.id).prefix(3), ["notes", "pills", "meeting"])
+        XCTAssertEqual(at("10:55").tiles[2].size, "m")
+        // 11:00: rain makes the weather medium; the water tile no longer fits and waits behind "1 more"
+        // (vectors/compose-hub.json holds this case).
+        XCTAssertEqual(at("11:00").tiles.map { "\($0.id):\($0.size)" }, ["notes:s", "pills:s", "meeting:m", "weather:m"])
         XCTAssertEqual(at("11:00").tiles.first { $0.id == "weather" }?.size, "m")
         XCTAssertEqual(at("11:00").more.map(\.id), ["water"])
         XCTAssertLessThanOrEqual(at("11:00").units, capacity)
-        // 13:40: the research task needs the person and jumps above everything but the pin.
-        XCTAssertEqual(at("13:40").tiles[1].id, "research")
-        XCTAssertEqual(at("13:40").tiles[1].priority, 97)
+        // 13:40: the research task needs the person and jumps above everything but the pin (and the pills beside
+        // it, back-filled into the pin's row).
+        XCTAssertEqual(at("13:40").tiles[2].id, "research")
+        XCTAssertEqual(at("13:40").tiles[2].priority, 97)
         // 21:00: three small tiles, a panel one and a half rows tall.
         XCTAssertEqual(at("21:00").tiles.count, 3)
         XCTAssertTrue(at("21:00").tiles.allSatisfy { $0.size == "s" })

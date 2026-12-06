@@ -139,6 +139,13 @@ no interaction, small, kept current, and each one has an end. A tap opens its li
 - **Mute <bot>** (server, all devices): the bot's widgets are hidden everywhere; its posts are stored; writes answer
   `muted: true`. Unmute: a footer line in the panel ("2 bots muted · Unmute").
 - Reorder gesture in v1 is Move to Top (as apps-layout v1). A drag Edit sheet is a later nicety.
+- **Back-fill (Smart Hub on, iOS and Android alike):** the panel flows two small tiles to a row and gives a wide one a
+  row of its own, so a small tile followed by a wide one would leave half a row empty. The composition pulls the first
+  small tile after that hole that may move up beside it: wide tiles never move, an unpinned tile never goes above a
+  pinned one (the pinned section fills its holes only from pinned small tiles, in their order), and a tile moves at
+  most once, into that one hole. The budget and "N more" are unchanged. With Smart Hub off the person's order is kept
+  exactly. The rule is SPEC.md §4 "Hub composition: back-fill"; both platforms test it against
+  `infra/relay-browser/relevance/vectors/compose-hub.json`.
 
 ### 5.4 iOS rendering and pictures
 - `RelayHubStore` (RelayAppsCore): pulls `GET /v1/hub` on launch, on the `hub_changed` event, on panel open; fetches
