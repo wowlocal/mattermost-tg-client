@@ -217,9 +217,10 @@ enum RelayAppsLauncher {
                 subtitle = age == "now" ? "updated just now" : "updated \(age) ago"
             }
             titles.append("app:\(appId)")
-            // With a badge the name is cut, never the badge (the row would push the badge past the menu's edge).
+            // With a badge the name is cut, never the badge (the row would push the badge past the menu's edge); 120 pt
+            // next to the narrower NEW.
             let badgeValue = manager.badge(appId)
-            let title = badgeValue == nil ? app.name : self.truncated(app.name, width: 100.0, fontSize: presentationData.listsFontSize.baseDisplaySize)
+            let title = badgeValue == nil ? app.name : self.truncated(app.name, width: 120.0, fontSize: presentationData.listsFontSize.baseDisplaySize)
             items.append(.action(ContextMenuActionItem(text: title, textLayout: .secondLineWithValue(subtitle), badge: badgeValue.map { ContextMenuActionBadge(value: $0, color: $0 == "New" ? .new : .accent) }, icon: { _ in nil }, iconSource: ContextMenuActionItemIconSource(size: CGSize(width: 30.0, height: 30.0), cornerRadius: 8.0, signal: .single(icon)), iconPosition: .left, action: { [weak root] _, f in
                 f(.dismissWithoutContent)
                 MainActor.assumeIsolated {
