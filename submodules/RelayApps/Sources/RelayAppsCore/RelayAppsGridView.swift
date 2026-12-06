@@ -551,6 +551,9 @@ public final class RelayAppsGridView: UIView {
             let distance = frame.intersects(visible) ? 0.0 : min(abs(frame.minY - visible.maxY), abs(frame.maxY - visible.minY))
             keyed.append((RelayWidgetHost.Key(app: app, widget: widget, size: size), distance))
         }
+        // A regular-width screen (the iPad dashboard) keeps every visible widget live, up to 12.
+        let visibleCount = keyed.filter { $0.1 == 0.0 }.count
+        self.manager.widgets.liveLimit = RelayWidgetHost.liveCap(visible: visibleCount, regular: self.traitCollection.horizontalSizeClass == .regular)
         self.manager.widgets.setWindow(keyed.sorted { $0.1 < $1.1 }.map(\.0))
     }
 
@@ -1383,7 +1386,13 @@ extension RelayAppsGridView: UICollectionViewDataSource, UICollectionViewDelegat
 
     public func collectionView(_ collectionView: UICollectionView, didHighlightItemAt indexPath: IndexPath) {
         guard indexPath.item < self.items.count else { return }
-        self.prewarm(self.items[indexPath.item])
+        let item = self.items[indexPath.item]
+        if case let .widget(app, widget, size) = item, self.spec(app, widget)?.interactive == true {
+            // An interactive widget shown as a picture (past the live cap) gets its page now: this tap opens the
+            // app as a picture's tap does, the next one reaches the widget.
+            self.manager.widgets.promote(RelayWidgetHost.Key(app: app, widget: widget, size: size))
+        }
+        self.prewarm(item)
     }
 
     public func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {

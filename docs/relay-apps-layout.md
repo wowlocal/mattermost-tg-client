@@ -254,6 +254,13 @@ The bot's GET lists each device with these, plus `effective_rev` (the revision t
 - **Grid and card:**
   - `RelayAppsGridMetrics`: blocks of 4 columns, each up to 600 pt (8 / 12 / 16 columns), centred.
   - Live resizes reload the cells 0.15 s after the width settles.
+  - **Live pages:** the dashboard shows a dozen widgets at once. The widget host keeps every visible widget live on a
+    regular-width screen, up to 12 (`RelayWidgetHost.liveCap`; 8 on a phone). Within the cap, tiles with no picture of
+    the theme get pages first (`liveOrder`), and a tile still past the cap without one is rendered offscreen (the
+    drawer's detached capture) and stored. Before (2026-12-06) Tap Counter 1's widget, 10th in the order, never got a
+    page and showed its fallback for good. A touch-down on an interactive widget makes it live first (`promote`): that
+    tap opens the app, the next reaches the widget. `apps do=state` → `widgets`: `liveLimit`, `window`, `live`, `lru`,
+    `promoted`, `offscreenQueue`.
   - `RelayAppCardGeometry.restRect` keeps the card at most 640 (560 under 1060 pt) × 800, centred vertically when there
     is room.
   - On a wide window the tapped tile stays visible, dimmed, under the card, and hides again only while the card flies

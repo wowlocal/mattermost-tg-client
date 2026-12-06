@@ -160,8 +160,43 @@ public final class RelayWidgetHost {
     /// Snapshot files are written in order, off the main thread.
     static let diskQueue = DispatchQueue(label: "relay.widgets.snapshots", qos: .utility)
 
-    public static let maxLive = 8
+    nonisolated public static let maxLive = 8
     public static let lruSize = 4
+    /// The most live pages a regular-width screen (the iPad dashboard) keeps: it shows a dozen widgets at once.
+    nonisolated public static let maxLiveRegular = 12
+
+    /// How many pages may be live: 8 on a phone; on a regular-width screen as many as are visible, up to 12 (an iPad
+    /// has the memory, and a visible interactive widget then stays usable).
+    nonisolated public static func liveCap(visible: Int, regular: Bool) -> Int {
+        return regular ? max(RelayWidgetHost.maxLive, min(visible, RelayWidgetHost.maxLiveRegular)) : RelayWidgetHost.maxLive
+    }
+
+    /// The order the window's keys get live pages in: the key touched last (`promote`), then the keys whose tile has
+    /// no picture of this theme, then the stale ones, each in the window's order (nearest first). A tile past the cap
+    /// that never got a page never got a picture and showed its fallback for good (the iPad dashboard, 12 widgets at
+    /// once, 2026-12-06); now it gets a page first, and an offscreen render when it is still past the cap.
+    nonisolated public static func liveOrder(_ window: [Key], promoted: Key?, needsPicture: (Key) -> Int) -> [Key] {
+        let ranked = window.enumerated().map { index, key -> (Int, Int, Key) in
+            let rank = key == promoted ? -1 : (2 - needsPicture(key))
+            return (rank, index, key)
+        }
+        return ranked.sorted { $0.0 != $1.0 ? $0.0 < $1.0 : $0.1 < $1.1 }.map(\.2)
+    }
+
+    /// The live cap now (`liveCap`, set by the grid from its visible widgets and size class).
+    public var liveLimit: Int = RelayWidgetHost.maxLive {
+        didSet {
+            if self.liveLimit != oldValue {
+                self.applyWindow()
+            }
+        }
+    }
+    /// The widget touched last (touch-down on its tile): live first, so an interactive widget shown as a picture
+    /// past the cap works from the next touch (this tap opens the app, as a picture's tap does).
+    private var promoted: Key?
+    /// Tiles past the cap with no picture: rendered offscreen, one at a time (the drawer's detached capture).
+    private var offscreenQueue: [Key] = []
+    private var offscreenRunning = false
 
     private weak var manager: RelayAppsManager?
     private let directory: URL
@@ -466,7 +501,10 @@ public final class RelayWidgetHost {
         }
         var live = 0
         var keep = Set<Key>()
-        for key in self.window {
+        let order = RelayWidgetHost.liveOrder(self.window, promoted: self.promoted, needsPicture: { key in
+            self.entries[key].map { self.needsPicture($0) } ?? 0
+        })
+        for key in order {
             guard let entry = self.entries[key] else {
                 continue
             }
@@ -479,7 +517,7 @@ public final class RelayWidgetHost {
             default:
                 needsPage = true
             }
-            if needsPage, live < RelayWidgetHost.maxLive {
+            if needsPage, live < self.liveLimit {
                 live += 1
                 keep.insert(key)
                 if let page = entry.page {
@@ -497,6 +535,14 @@ public final class RelayWidgetHost {
                 }
             }
         }
+        // Past the cap with no picture of this theme and no page: rendered offscreen (else the fallback stays).
+        let missing = self.window.filter { key in
+            guard !keep.contains(key), let entry = self.entries[key] else { return false }
+            return entry.page == nil && self.needsPicture(entry) == 2
+        }
+        if !missing.isEmpty {
+            self.queueOffscreen(missing)
+        }
         // Out of the window: detached (throttled), the most recent `lruSize` kept, the rest torn down.
         let others = self.entries.values.filter { $0.page != nil && !keep.contains($0.key) }.sorted { $0.lastUsed > $1.lastUsed }
         for (index, entry) in others.enumerated() {
@@ -507,6 +553,68 @@ public final class RelayWidgetHost {
             } else {
                 self.teardown(entry)
             }
+        }
+    }
+
+    /// 2: the tile has no picture of this theme (it shows its fallback); 1: its picture is stale; 0: it has one.
+    private func needsPicture(_ entry: Entry) -> Int {
+        if entry.snapshot == nil || entry.snapshotTheme != self.theme.name {
+            return 2
+        }
+        return entry.stale ? 1 : 0
+    }
+
+    /// Touch-down on a widget's tile: it gets a live page first (it may take another's place past the cap).
+    public func promote(_ key: Key) {
+        guard self.promoted != key else {
+            return
+        }
+        self.promoted = key
+        if self.window.contains(key), self.entries[key]?.page == nil {
+            self.applyWindow()
+        }
+    }
+
+    private func queueOffscreen(_ keys: [Key]) {
+        for key in keys where !self.offscreenQueue.contains(key) {
+            self.offscreenQueue.append(key)
+        }
+        self.runOffscreen()
+    }
+
+    private func runOffscreen() {
+        guard !self.offscreenRunning, !self.offscreenQueue.isEmpty else {
+            return
+        }
+        let key = self.offscreenQueue.removeFirst()
+        guard let entry = self.entries[key], entry.page == nil, self.needsPicture(entry) == 2, self.window.contains(key) else {
+            self.runOffscreen()
+            return
+        }
+        self.offscreenRunning = true
+        let theme = self.theme
+        let spec = entry.spec
+        let size = entry.size
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let shot = await self.offscreenSnapshot(app: key.app, spec: spec, size: key.size, frameSize: size, theme: theme, timeout: 6.0, stable: true)
+            self.offscreenRunning = false
+            self.count("offscreenRenders")
+            if let image = shot.image, (shot.report["rendered"] as? Bool) == true, !RelaySnapshotSheet.looksNearlyBlank(image), theme == self.theme, let entry = self.entries[key], entry.size == size, entry.ready == nil, self.needsPicture(entry) == 2 {
+                let version = shot.report["version"] as? String ?? ""
+                let dataEtag = self.manager?.app(key.app)?.dataEtag ?? ""
+                entry.snapshot = image
+                entry.snapshotTheme = theme.name
+                entry.snapshotMeta = SnapshotMeta(version: version, dataEtag: dataEtag, width: Double(size.width), height: Double(size.height), takenAt: Int64(Date().timeIntervalSince1970 * 1000.0), rev: RelayWidgetHost.snapshotRevision)
+                entry.snapshotFresh = false
+                entry.stale = false
+                entry.tile?.updateSnapshot(image)
+                self.storePicture(key, image: image, frame: size, version: version, dataEtag: dataEtag)
+                self.note("\(key): offscreen picture (past the live cap)")
+            } else {
+                self.note("\(key): offscreen picture not kept (\(shot.report["reason"] ?? shot.report["ready"] ?? "?"))")
+            }
+            self.runOffscreen()
         }
     }
 
@@ -655,6 +763,10 @@ public final class RelayWidgetHost {
         entry.stale = false
         entry.tile?.updateSnapshot(image)
         self.count("snapshots")
+        // Past the cap, tiles still without a picture take the slot this page no longer needs first.
+        if self.window.contains(entry.key), self.window.contains(where: { key in self.entries[key].map { $0.page == nil && self.needsPicture($0) == 2 } ?? false }) {
+            self.applyWindow()
+        }
         let base = self.snapshotBase(entry.key, theme: theme)
         let json = try? JSONEncoder().encode(meta)
         // Encoding an L tile's PNG (1086 px square at 3x) takes the main thread ~10–20 ms: off it.
@@ -1255,6 +1367,9 @@ public final class RelayWidgetHost {
         return [
             "policy": self.policy.rawValue,
             "theme": self.theme.name,
+            "liveLimit": self.liveLimit,
+            "promoted": self.promoted?.description ?? "",
+            "offscreenQueue": self.offscreenQueue.map(\.description),
             "tabVisible": self.tabVisible,
             "pagesAway": self.pagesAway,
             "tilesInWindow": self.entries.values.filter { $0.tile?.window != nil }.count,
