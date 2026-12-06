@@ -55,7 +55,7 @@ def results_section(groups):
     for g in groups:
         c = g["counts"]
         rows.append(
-            f"<tr><td>{esc(g['platform'])}</td><td>{esc(g['set'])}</td><td>{esc(g['dir'])}</td><td class=num>{g['total']}</td>"
+            f"<tr><td>{esc(g['platform'])}</td><td>{esc(g['set'])}</td><td>{esc(g['dir'])}</td><td><code>{esc(g.get('build', ''))}</code></td><td class=num>{g['total']}</td>"
             f"<td class='num pass'>{c.get('pass', 0)}</td><td class='num guarded'>{c.get('guarded', 0)}</td>"
             f"<td class='num na'>{c.get('n/a', 0)}</td><td class='num fail'>{c.get('fail', 0)}</td>"
             f"<td class=num>{esc(g['median_hide_to_commit_s'] if g['median_hide_to_commit_s'] is not None else '-')}</td>"
@@ -66,7 +66,7 @@ def results_section(groups):
                         for r in g["rows"])
         detail.append(f"<details><summary>{esc(g['platform'])} · {esc(g['set'])} · {esc(g['dir'])}: every case</summary>"
                       f"<div class=scroll><table><tr><th>Case</th><th>Outcome</th><th>Detail</th></tr>{lines}</table></div></details>")
-    return ("<div class='card scroll'><table><tr><th>Platform</th><th>Set</th><th>Direction</th><th class=num>Cases</th>"
+    return ("<div class='card scroll'><table><tr><th>Platform</th><th>Set</th><th>Direction</th><th>Build</th><th class=num>Cases</th>"
             "<th class=num>pass</th><th class=num>guarded</th><th class=num>n/a</th><th class=num>fail</th>"
             "<th class=num>hide→commit (median s)</th><th class=num>hide→cloud result (median s)</th></tr>" + "".join(rows) +
             "</table></div>" + "".join(detail))

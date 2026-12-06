@@ -9,10 +9,13 @@ import json
 from pathlib import Path
 
 RUNS = [
-    ("iOS", "lab", "pcp", "ios-pcp.json"), ("iOS", "lab", "cpc", "ios-cpc.json"), ("iOS", "beds", "both", "ios-real.json"),
-    ("Android", "lab", "pcp", "android-pcp.json"), ("Android", "lab", "cpc", "android-cpc.json"),
-    ("Android", "beds", "both", "android-real-both.json"),
-    ("iOS", "sites", "both", "ios-extra.json"), ("Android", "sites", "both", "android-extra.json"),
+    # (platform, set, direction, results file, build): the build each set last ran on; later fixes on the same
+    # branch are named in the report where they touch that set.
+    ("iOS", "lab", "pcp", "ios-pcp.json", "73e633ca13"), ("iOS", "lab", "cpc", "ios-cpc-fin.json", "afbbad5fae"),
+    ("iOS", "beds", "both", "ios-real-fin.json", "afbbad5fae"), ("iOS", "sites", "both", "ios-extra-fin.json", "afbbad5fae"),
+    ("Android", "lab", "pcp", "android-pcp.json", "7533665f3"), ("Android", "lab", "cpc", "android-cpc-fin.json", "d751018cf"),
+    ("Android", "beds", "both", "android-real-fin.json", "d751018cf"),
+    ("Android", "sites", "both", "android-extra-fin.json", "d751018cf"),
 ]
 
 
@@ -31,7 +34,7 @@ def main():
     a = ap.parse_args()
     base = Path(a.results)
     out = []
-    for plat, set_, direction, name in RUNS:
+    for plat, set_, direction, name, build in RUNS:
         rows = load(base / name)
         if not isinstance(rows, list):
             continue
@@ -43,16 +46,16 @@ def main():
             commit = [r["hide_to_commit_s"] for r in sel if isinstance(r.get("hide_to_commit_s"), (int, float))]
             cloud = [r["hide_to_first_cloud_result_s"] for r in sel if r.get("outcome") == "pass" and isinstance(r.get("hide_to_first_cloud_result_s"), (int, float))]
             med = lambda xs: sorted(xs)[len(xs) // 2] if xs else None
-            out.append({"platform": plat, "set": set_, "dir": d, "total": len(sel), "counts": counts,
+            out.append({"platform": plat, "set": set_, "dir": d, "build": build, "total": len(sel), "counts": counts,
                         "median_hide_to_commit_s": med(commit), "median_hide_to_cloud_result_s": med(cloud),
                         "rows": [{"case": r["case"], "outcome": r["outcome"], "detail": str(r.get("detail") or "")[:200]} for r in sel]})
     if a.json:
         Path(a.json).write_text(json.dumps(out, indent=1))
-    lines = ["| Platform | Set | Direction | Cases | pass | guarded | n/a | fail | median hide→commit | median hide→cloud result |",
-             "|---|---|---|---|---|---|---|---|---|---|"]
+    lines = ["| Platform | Set | Direction | Build | Cases | pass | guarded | n/a | fail | median hide→commit | median hide→cloud result |",
+             "|---|---|---|---|---|---|---|---|---|---|---|"]
     for g in out:
         c = g["counts"]
-        lines.append(f"| {g['platform']} | {g['set']} | {g['dir']} | {g['total']} | {c.get('pass', 0)} | {c.get('guarded', 0)} | "
+        lines.append(f"| {g['platform']} | {g['set']} | {g['dir']} | {g['build']} | {g['total']} | {c.get('pass', 0)} | {c.get('guarded', 0)} | "
                      f"{c.get('n/a', 0)} | {c.get('fail', 0)} | {g['median_hide_to_commit_s'] or '-'} s | {g['median_hide_to_cloud_result_s'] or '-'} s |")
     lines.append("")
     for g in out:
