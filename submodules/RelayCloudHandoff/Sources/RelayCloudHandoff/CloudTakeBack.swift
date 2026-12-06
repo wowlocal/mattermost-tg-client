@@ -11,10 +11,29 @@ public struct CloudPendingTakeBacks: Codable, Equatable {
         public var tasks: [CloudRouteTask]
         /// Unix ms when the site left the phone.
         public var since: Int64
+        /// The route's epoch when the site left the phone: a mailbox older than it is an earlier hand-off's (stale).
+        public var epoch: Int64
 
-        public init(tasks: [CloudRouteTask], since: Int64) {
+        public init(tasks: [CloudRouteTask], since: Int64, epoch: Int64 = 0) {
             self.tasks = tasks
             self.since = since
+            self.epoch = epoch
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case tasks, since, epoch
+        }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.tasks = c.value(.tasks, [])
+            self.since = c.value(.since, Int64(0))
+            self.epoch = c.value(.epoch, Int64(0))
+        }
+
+        /// The mailbox is this hand-off's (not an earlier one's left with the service).
+        public func accepts(mailboxEpoch: Int64) -> Bool {
+            return mailboxEpoch >= self.epoch
         }
     }
 
@@ -38,13 +57,13 @@ public struct CloudPendingTakeBacks: Codable, Equatable {
         let before = self.sites[route.site]
         switch route.state {
         case .moving, .cloud:
-            self.sites[route.site] = Entry(tasks: route.tasks, since: before?.since ?? now)
+            self.sites[route.site] = Entry(tasks: route.tasks, since: before?.since ?? now, epoch: before?.epoch ?? route.epoch)
         case .committed:
             guard route.device == deviceId || route.device.isEmpty else {
                 return false
             }
             if before == nil || !route.tasks.isEmpty {
-                self.sites[route.site] = Entry(tasks: route.tasks.isEmpty ? (before?.tasks ?? []) : route.tasks, since: before?.since ?? now)
+                self.sites[route.site] = Entry(tasks: route.tasks.isEmpty ? (before?.tasks ?? []) : route.tasks, since: before?.since ?? now, epoch: before?.epoch ?? route.epoch)
             }
         case .phone:
             return false
@@ -52,13 +71,12 @@ public struct CloudPendingTakeBacks: Codable, Equatable {
         return self.sites[route.site] != before
     }
 
-    /// The commit named these tasks for the site (before the plugin's answer has the route's own list).
-    public mutating func noteCommitted(site: String, tasks: [CloudRouteTask], now: Int64) {
+    /// This device committed the site at `epoch` with these tasks: a new hand-off (an earlier one's entry is replaced).
+    public mutating func noteCommitted(site: String, tasks: [CloudRouteTask], epoch: Int64, now: Int64) {
         guard !site.isEmpty else {
             return
         }
-        let before = self.sites[site]
-        self.sites[site] = Entry(tasks: tasks, since: before?.since ?? now)
+        self.sites[site] = Entry(tasks: tasks, since: now, epoch: epoch)
     }
 
     /// Pending sites this phone holds again (no route, or this device's `phone` route): their mailbox is applied. Read
