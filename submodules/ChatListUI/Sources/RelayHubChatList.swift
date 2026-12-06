@@ -3,6 +3,7 @@ import UIKit
 import Display
 import TelegramPresentationData
 import RelayAppsCore
+import ChatListHeaderComponent
 
 /// The Hub on the chat list (docs/relay-nav-activity-hub.md, §5.1): the pull and the title hint.
 ///
@@ -100,7 +101,14 @@ final class RelayHubChatListGlue {
         let column = node.view.convert(node.view.bounds, to: nil)
         var top = column.minY + node.view.safeAreaInsets.top + 44.0
         if let bar = node.navigationBarView.view, bar.window != nil {
-            top = bar.convert(bar.bounds, to: nil).maxY
+            // The header's visible bottom (title, search, filter tabs): when the list has scrolled the search field
+            // away the bar's view keeps its full height, so its bounds' bottom would leave a row of the list (the
+            // archive) showing above the panel (review MUST 24).
+            var height = bar.bounds.height
+            if let header = bar as? ChatListNavigationBar.View, let clipped = header.clippedScrollOffset {
+                height -= max(0.0, clipped)
+            }
+            top = bar.convert(CGPoint(x: 0.0, y: bar.bounds.minY + height), to: nil).y
         }
         return (top, column)
     }

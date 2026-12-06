@@ -57,6 +57,9 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
     public private(set) var composed: RelayHubComposed = .empty
     private var expanded = false
     private let handleView = UIView()
+    /// Over the sheet while a tile's menu is up, as dark as the dim beside it: the menu's glass then has one backdrop
+    /// (no seam at the sheet's bottom edge); the lifted tile stays bright above it.
+    private let menuShade = UIView()
     private var tileViews: [String: RelayHubTileView] = [:]
     private var observer: Int?
     private var visibleHeight: CGFloat = 0.0
@@ -123,6 +126,10 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
         self.handleView.layer.cornerRadius = 2.5
         self.handleView.isUserInteractionEnabled = false
         self.sheetView.addSubview(self.handleView)
+        self.menuShade.backgroundColor = .black
+        self.menuShade.alpha = 0.0
+        self.menuShade.isUserInteractionEnabled = false
+        self.sheetView.addSubview(self.menuShade)
 
         let swipe = UISwipeGestureRecognizer(target: self, action: #selector(self.swipedUp))
         swipe.direction = .up
@@ -196,7 +203,8 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
     /// The sheet's height when open: its tiles and footer, at most what fits above the bottom 15 % of the screen.
     private var fullHeight: CGFloat {
         let frames = self.metrics.frames(self.tiles.map(\.size))
-        let content = self.contentTop + frames.height + (self.tiles.isEmpty ? 0.0 : 16.0) + self.footerHeight + 14.0
+        // The bottom: the grabber (5 pt) with 10 pt below it.
+        let content = self.contentTop + frames.height + (self.tiles.isEmpty ? 0.0 : 16.0) + self.footerHeight + 22.0
         let available = max(120.0, self.bounds.height - self.localTop - self.bounds.height * 0.15)
         return min(content, available)
     }
@@ -233,8 +241,9 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
         self.sheetView.frame = CGRect(x: column.minX, y: visible - sheetHeight, width: column.width, height: sheetHeight)
         self.backgroundView.frame = self.sheetView.bounds
         self.tintView.frame = self.backgroundView.bounds
+        self.menuShade.frame = self.sheetView.bounds
         self.scrollView.frame = CGRect(x: 0.0, y: max(0.0, sheetHeight - full), width: column.width, height: full)
-        self.handleView.frame = CGRect(x: floor((column.width - 36.0) / 2.0), y: sheetHeight - 9.0, width: 36.0, height: 5.0)
+        self.handleView.frame = CGRect(x: floor((column.width - 36.0) / 2.0), y: sheetHeight - 10.0 - 5.0, width: 36.0, height: 5.0)
         let fraction = min(1.0, visible / max(1.0, min(full, RelayHubPullController.threshold * 2.0)))
         self.dimView.alpha = 0.32 * fraction
         self.layoutTiles()
@@ -750,21 +759,22 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
             self.close(animated: true)
             self.host?.relayHubOpenChat(widget)
         })
+        // One order on both platforms (X5): ... Open Chat, Mute <bot>, Remove; destructive last, only Remove red.
         let destructive = UIMenu(title: "", options: .displayInline, children: [
-            UIAction(title: "Remove", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
-                guard let self else {
-                    return
-                }
-                Task { @MainActor in
-                    await self.store.remove(widget.id)
-                }
-            },
             UIAction(title: "Mute \(widget.botName)", image: UIImage(systemName: "speaker.slash")) { [weak self] _ in
                 guard let self else {
                     return
                 }
                 Task { @MainActor in
                     await self.store.setMuted(bot: widget.bot, muted: true)
+                }
+            },
+            UIAction(title: "Remove", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
+                guard let self else {
+                    return
+                }
+                Task { @MainActor in
+                    await self.store.remove(widget.id)
                 }
             },
         ])
@@ -801,10 +811,17 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
 
     func menuWillShow() {
         self.menuUp = true
+        self.sheetView.bringSubviewToFront(self.menuShade)
+        UIView.animate(withDuration: 0.25) {
+            self.menuShade.alpha = self.dimView.alpha
+        }
     }
 
     func menuDidHide() {
         self.menuUp = false
+        UIView.animate(withDuration: 0.25) {
+            self.menuShade.alpha = 0.0
+        }
         if self.rebuildPending {
             self.rebuildPending = false
             // What changed under the menu (a mute, a removal, data) applies now.
@@ -1126,7 +1143,9 @@ public final class RelayHubTitleHintView: UIControl {
     public override init(frame: CGRect) {
         super.init(frame: frame)
         self.dotView.backgroundColor = .systemBlue
-        self.dotView.layer.cornerRadius = 4.0
+        // The unseen dot: 8 pt with a 1.5 pt ring in the bar's colour, separating it from the avatar (as on Android).
+        self.dotView.layer.cornerRadius = 5.5
+        self.dotView.layer.borderWidth = 1.5
         self.dotView.isUserInteractionEnabled = false
         self.addSubview(self.dotView)
         self.isAccessibilityElement = true
@@ -1150,6 +1169,7 @@ public final class RelayHubTitleHintView: UIControl {
     public func update(bots: [String], unseen: Bool, ringColor: UIColor, dotColor: UIColor) {
         self.ringColor = ringColor
         self.dotView.backgroundColor = dotColor
+        self.dotView.layer.borderColor = ringColor.cgColor
         self.dotView.isHidden = !unseen
         self.accessibilityValue = unseen ? "updated" : nil
         if bots != self.bots {
@@ -1188,7 +1208,7 @@ public final class RelayHubTitleHintView: UIControl {
             view.frame = CGRect(x: CGFloat(index) * (size - RelayHubTitleHintView.overlap), y: y, width: size, height: size)
         }
         let width = RelayHubTitleHintView.width(count: self.avatarViews.count)
-        self.dotView.frame = CGRect(x: width - 7.0, y: y - 1.0, width: 8.0, height: 8.0)
+        self.dotView.frame = CGRect(x: width - 8.5, y: y - 2.5, width: 11.0, height: 11.0)
     }
 
     public override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {

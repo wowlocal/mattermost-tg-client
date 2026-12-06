@@ -181,8 +181,8 @@ class TemplateTests(unittest.TestCase):
     def test_the_avatar_corner_is_kept_clear(self):
         self.assertEqual((hub.BADGE_INSET, hub.BADGE_TOP), (30, 70))
         list_html = hub.render_template("list")
-        self.assertIn("pair('a'+n,'b'+n,r.value,12,.45,n>1?30:12)", list_html)
-        # Rows 3 and 4 reach the avatar's rows, rows 1 and 2 do not.
+        # Every row's value ends 30 px in (one straight column); rows 3 and 4 reach the avatar's rows, 1 and 2 do not.
+        self.assertIn("pair('a'+n,'b'+n,r.value,12,.45,30)", list_html)
         self.assertEqual([t + 16 > hub.BADGE_TOP for t in hub._ROW_TOPS], [False, False, True, True])
         self.assertIn("bottom-right corner clear", hub.SCHEMAS["relay_hub_post"]["description"])
         ref = (ROOT / "skills" / "relay" / "references" / "hub.md").read_text()

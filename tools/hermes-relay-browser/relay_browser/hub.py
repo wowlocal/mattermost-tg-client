@@ -189,7 +189,8 @@ _PROGRESS = (
     "else if(hasP){bar(g,0,w,false);bar(g,0,Math.round(w*Math.max(0,Math.min(100,p))/100),true)}}" + _JS_BOOT + "</script>"
 )
 
-# list: title | up to four rows of a status dot, a label and a value.
+# list: title | up to four rows of a status dot, a label and a value. Every value ends BADGE_INSET px from the right
+# (rows 3-4 reach the avatar's rows; rows 1-2 follow so the value column stays one straight edge).
 _ROW_TOPS = (27, 43, 59, 75)
 _LIST = (
     "<style>" + _CSS +
@@ -201,7 +202,7 @@ _LIST = (
     "</div>"
     "<script>" + _JS_COMMON +
     "function draw(f){T('t',f.title);dot('k',f.tone,'t');const rows=(Array.isArray(f.rows)?f.rows:[]).slice(0,4);"
-    "for(let n=0;n<4;n++){const r=rows[n]||{};T('a'+n,r.label);dot('i'+n,r.state,'a'+n);pair('a'+n,'b'+n,r.value,12,.45,n>1?" + str(BADGE_INSET) + ":12)}}"
+    "for(let n=0;n<4;n++){const r=rows[n]||{};T('a'+n,r.label);dot('i'+n,r.state,'a'+n);pair('a'+n,'b'+n,r.value,12,.45," + str(BADGE_INSET) + ")}}"
     + _JS_BOOT + "</script>"
 )
 
