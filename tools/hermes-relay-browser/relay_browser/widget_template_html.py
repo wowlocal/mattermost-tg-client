@@ -51,7 +51,7 @@ WORDS = {
            "answered": "Answered", "vote": "votes", "eta": "left", "closed": "Closed",
            "failed_send": "Could not send: tap again or answer in the chat",
            "not_here": "Answer in the chat: taps do not reach the bot here", "of": "of", "lines": "lines",
-           "updated": "Updated", "files": "files"},
+           "updated": "Updated", "files": "files", "now": "you are here"},
     "ru": {"before": "Было", "after": "Стало", "added": "добавлено", "removed": "удалено", "changed": "изменено",
            "done": "Готово", "running": "Выполняется", "failed": "Ошибка", "waiting": "Ожидает", "paused": "Пауза",
            "todo": "Дальше", "skipped": "Пропущено", "target": "Цель", "total": "Итого",
@@ -59,7 +59,7 @@ WORDS = {
            "answered": "Ответ получен", "vote": "голосов", "eta": "осталось", "closed": "Закрыто",
            "failed_send": "Не отправилось: нажмите ещё раз или ответьте в чате",
            "not_here": "Ответьте в чате: здесь нажатия не доходят до бота", "of": "из", "lines": "строк",
-           "updated": "Обновлено", "files": "файлов"},
+           "updated": "Обновлено", "files": "файлов", "now": "вы здесь"},
 }
 
 # The words a template's own text is in: the data's prose fields (titles, labels, notes), not its code or file names.
@@ -543,6 +543,8 @@ STEP_CSS = (
     "font:700 12px/22px system-ui,sans-serif;text-align:center;font-style:normal}"
     ".done .ic{background:var(--ok);color:#fff}.failed .ic{background:var(--bad);color:#fff}"
     ".todo .ic,.skipped .ic{border:2px solid var(--sep);color:var(--hint);line-height:18px}"
+    ".current .ic{border:2px solid var(--acc);color:var(--acc);line-height:18px;font-size:16px}"
+    ".current .sw{color:var(--acc);font-weight:600}"
     ".info .ic{background:var(--fill);color:var(--fg)}"
     ".sh{display:flex;gap:8px;align-items:baseline}.sh b{font-weight:600;flex:1;min-width:0;overflow-wrap:break-word}"
     ".todo .sh b{font-weight:500}.skipped .sh b{color:var(--hint);text-decoration:line-through;font-weight:500}"
@@ -550,7 +552,7 @@ STEP_CSS = (
     ".sd{font-size:13px;color:var(--hint);margin-top:2px;overflow-wrap:break-word}.failed .sd{color:var(--bad)}"
 )
 
-STEP_ICON = {"done": "\u2713", "failed": "\u2715", "todo": "", "skipped": "\u2013"}
+STEP_ICON = {"done": "\u2713", "failed": "\u2715", "todo": "", "skipped": "\u2013", "current": "\u2022"}
 
 
 def render_steps(data, words):
@@ -558,7 +560,7 @@ def render_steps(data, words):
     for n, step in enumerate(data["steps"], 1):
         status = step.get("status") or "info"
         icon = STEP_ICON.get(status, str(n))
-        side = step.get("time") or (words["failed"] if status == "failed" else "")
+        side = step.get("time") or {"failed": words["failed"], "current": words["now"]}.get(status, "")
         side_html = f"<span class=sw>{esc(side)}</span>" if side else ""
         detail = f"<div class=sd>{esc(step['detail'])}</div>" if step.get("detail") else ""
         items.append(f"<li class={status}><i class=ic>{esc(icon)}</i><div class=sh><b>{esc(step['title'])}</b>"
@@ -571,7 +573,7 @@ def text_steps(data, words):
     lines = [data["title"]] if data.get("title") else []
     for n, step in enumerate(data["steps"], 1):
         status = step.get("status")
-        tag = f" [{words.get(status, status)}]" if status and status != "info" else ""
+        tag = f" [{words['now'] if status == 'current' else words.get(status, status)}]" if status and status != "info" else ""
         lines.append(f"{n}. {step['title']}{tag}" + (f" ({step['time']})" if step.get("time") else "")
                      + (f": {step['detail']}" if step.get("detail") else ""))
     return "\n".join(lines)
@@ -944,21 +946,26 @@ SEQ_CSS = (
     ".lh{fill:var(--fill);stroke:var(--sep)}.lt{fill:var(--fg);font-size:12px;font-weight:600}"
     ".ll{stroke:var(--sep);stroke-dasharray:3 3}.ma{stroke:var(--fg);stroke-width:1.5}"
     ".mr{stroke:var(--hint);stroke-width:1.5;stroke-dasharray:4 3}.mh{fill:var(--fg)}.mhr{fill:var(--hint)}"
-    ".mt{fill:var(--fg);font-size:11px}.nb{fill:var(--fill);stroke:var(--sep)}"
+    ".mt{fill:var(--fg);font-size:11px}.mt.mc{font-size:10px}.nb{fill:var(--fill);stroke:var(--sep)}"
 )
 SEQ_W = 320
 SEQ_MAX_LINES = 3
 
 
-def wrap_words(text: str, chars: int) -> list[str]:
+def wrap_words(text: str, chars: int, fill: bool = True) -> list[str]:
     words_, lines, cur = str(text).split(), [], ""
     for word in words_:
-        while len(word) > chars:  # a word longer than the line: split it
-            if cur:
-                lines.append(cur)
-                cur = ""
-            lines.append(word[:chars])
-            word = word[chars:]
+        while len(word) > chars:  # a word longer than the line: fill the current line with its start, then split
+            room = chars - len(cur) - 1 if cur else chars
+            if fill and room >= 4:
+                lines.append(f"{cur} {word[:room]}" if cur else word[:room])
+                word = word[room:]
+            else:
+                if cur:
+                    lines.append(cur)
+                lines.append(word[:chars])
+                word = word[chars:]
+            cur = ""
         if cur and len(cur) + 1 + len(word) > chars:
             lines.append(cur)
             cur = word
@@ -969,33 +976,44 @@ def wrap_words(text: str, chars: int) -> list[str]:
     return lines or [""]
 
 
-def seq_layout(data) -> tuple[list, list, float, float]:
+# The sequence's two densities: (label font px, line px, gap after a message, gap after a note, px per character).
+SEQ_NORMAL = (11, 14, 16, 10, 6.1)
+SEQ_COMPACT = (10, 12, 10, 6, 5.5)
+SEQ_MAX_PX = 340  # the SVG never scales past this width (text stays at its size on a wide bubble)
+
+
+def seq_layout(data, compact: bool | None = None) -> tuple[list, list, float, float]:
     """(rows, lane centres, lane width, height): each message's wrapped lines and its y. Pure, so the schema check and
-    the renderer agree on what fits."""
+    the renderer agree on what fits. ``compact`` (default: data's own ``_compact``) is the denser drawing the gate
+    falls back to when the normal one is taller than the bubble."""
+    compact = bool(data.get("_compact")) if compact is None else compact
+    _, line, gap_msg, gap_note, per_char = SEQ_COMPACT if compact else SEQ_NORMAL
     lanes = data["lanes"]
     lane_w = SEQ_W / len(lanes)
     cx = [lane_w * (i + 0.5) for i in range(len(lanes))]
     index = {name: i for i, name in enumerate(lanes)}
-    y = 34
+    y = 32 if compact else 34
     rows = []
     for m in data["messages"]:
         a, b = index[m["from"]], index[m["to"]]
         if a == b:
-            chars = max(int(min(lane_w * 1.6, SEQ_W - 8) / 6.2), 8)
+            chars = max(int(min(lane_w * 1.6, SEQ_W - 8) / (per_char + 0.1)), 8)
             lines = wrap_words(m["label"], chars)
-            hgt = 10 + 14 * len(lines)
+            hgt = (line - 4) + line * len(lines)
             rows.append(("note", a, b, lines, y, hgt, m, chars))
-            y += hgt + 10
+            y += hgt + gap_note
         else:
-            chars = max(int(abs(cx[b] - cx[a]) / 6.1), 6)
+            chars = max(int(abs(cx[b] - cx[a]) / per_char), 6)
             lines = wrap_words(m["label"], chars)
-            rows.append(("msg", a, b, lines, y, 14 * len(lines) + 14, m, chars))
-            y += 14 * len(lines) + 16
+            rows.append(("msg", a, b, lines, y, line * len(lines) + line, m, chars))
+            y += line * len(lines) + gap_msg
     return rows, cx, lane_w, y + 4
 
 
 def render_sequence(data, words):
     rows, cx, lane_w, h = seq_layout(data)
+    font, line = (SEQ_COMPACT if data.get("_compact") else SEQ_NORMAL)[:2]
+    mt = "\"mt mc\"" if data.get("_compact") else "mt"
     w = SEQ_W
     out = []
     for i, name in enumerate(data["lanes"]):
@@ -1008,11 +1026,11 @@ def render_sequence(data, words):
             x0 = min(max(cx[a] - nw / 2, 4), w - 4 - nw)
             out.append(f"<rect class=nb x=\"{x0:.1f}\" y=\"{y0:.1f}\" width=\"{nw:.1f}\" height={hgt} rx=6 />")
             for k, ln in enumerate(lines):
-                out.append(f"<text class=mt x=\"{x0 + nw / 2:.1f}\" y=\"{y0 + 16 + 14 * k:.1f}\" "
+                out.append(f"<text class={mt} x=\"{x0 + nw / 2:.1f}\" y=\"{y0 + line + 2 + line * k:.1f}\" "
                            f"text-anchor=middle>{esc(ln)}</text>")
             continue
         ret = m.get("style") == "return"
-        ly = y0 + 14 * len(lines) + 2
+        ly = y0 + line * len(lines) + 2
         x1, x2 = cx[a], cx[b]
         d = 1 if x2 > x1 else -1
         out.append(f"<line class={'mr' if ret else 'ma'} x1=\"{x1 + 2 * d:.1f}\" x2=\"{x2 - 7 * d:.1f}\" "
@@ -1021,8 +1039,9 @@ def render_sequence(data, words):
                    f"{ly - 4:.1f} {x2 - 8 * d:.1f},{ly + 4:.1f}\" />")
         mid = (x1 + x2) / 2
         for k, ln in enumerate(lines):
-            out.append(f"<text class=mt x=\"{mid:.1f}\" y=\"{y0 + 10 + 14 * k:.1f}\" text-anchor=middle>{esc(ln)}</text>")
-    svg = f"<svg viewBox=\"0 0 {w} {h:.0f}\">" + "".join(out) + "</svg>"
+            out.append(f"<text class={mt} x=\"{mid:.1f}\" y=\"{y0 + line - 4 + line * k:.1f}\" text-anchor=middle>{esc(ln)}</text>")
+    style = f" style=\"max-width:{SEQ_MAX_PX}px\""
+    svg = f"<svg viewBox=\"0 0 {w} {h:.0f}\"{style}>" + "".join(out) + "</svg>"
     return with_actions(header(data) + svg + footer(data), SEQ_CSS, None, data, words)
 
 

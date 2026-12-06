@@ -45,9 +45,9 @@ for text, give text. One widget per reply.
 | Which files a change touched | `diff` with `files` | `[{path, mark: added/modified/deleted/renamed, added, removed}]`. |
 | A change to a layout, a list or a text | `before_after` | Plain string lists are compared for you (only before = removed, only after = added); your own `mark` wins. A screen layout is `rows`: a wireframe, rows of blocks with labels and relative widths `w`. |
 | Where something is on a screen | `annotated` | An `image` with `callouts` (`x`, `y` as fractions 0..1), or a wireframe (`rows`) whose blocks carry a `note`. |
-| Who talks to whom, in order | `sequence` | 2-4 `lanes`, `messages` `{from, to, label, style: "return"}`; a message to the same lane is a note. |
+| Who talks to whom, in order | `sequence` | 2-4 `lanes`, `messages` `{from, to, label, style: "return"}`; a message to the same lane is a note. A long one is drawn compact by itself; if it still does not fit, the error says how many messages fit: merge, shorten or split and retry at once. |
 | Stages a thing goes through | `flow` | `nodes` top to bottom, `via` labels the arrow into a node. |
-| A guide or a history | `steps` | `status` done/todo/failed/skipped, or none for a numbered guide; `time` for a history. |
+| A guide or a history | `steps` | `status` done/current/todo/failed/skipped, or none for a numbered guide; `time` for a history. "How do I…", "set up…", "walk me through…": post the usual steps now (`current` on the step they are at), then ask what differs; do not ask first. |
 | Options compared | `table` | Options are columns (at most 4 columns, ~40 characters across); `recommended` marks yours with ✓. |
 | Magnitudes | `chart` (bar) | `labels` + `series[0].values`; `highlight` one bar (the others go grey), `target` draws a line; 2 series = before/after numbers. |
 | A trend | `chart` with `kind: "line"` | 1-3 named series over `labels` (dates). |

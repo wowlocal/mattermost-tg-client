@@ -785,6 +785,9 @@ def _with_own_tiles(out: dict, refusal: dict, base: str, token: str, user: str, 
                          "tell the person in one line instead of posting.")
 
 
+DEFAULT_EXPIRES_S = 24 * 3600
+
+
 def relay_hub_post(args: dict, **_kw):
     ctx, error = _ctx()
     if error:
@@ -793,6 +796,12 @@ def relay_hub_post(args: dict, **_kw):
     payload, problem = build_post(args)
     if problem:
         return json.dumps({"ok": False, "error": "bad_args", "detail": problem})
+    # Hub tiles are temporary: a post without an end gets one day (the eval saw tiles posted with none), unless the
+    # bot says it truly never ends.
+    defaulted_expiry = False
+    if "expires_in" not in payload and "expires_at" not in payload and not (args or {}).get("permanent"):
+        payload["expires_in"] = DEFAULT_EXPIRES_S
+        defaulted_expiry = True
     payload.update({"user_id": user, "channel_id": channel})
     status, body = _with_rate_retry(lambda: _request("POST", f"{base}{PLUGIN_ROOT}/v1/hub/widgets", token, payload, 30))
     if status != 200:
@@ -803,6 +812,16 @@ def relay_hub_post(args: dict, **_kw):
     out = _written(body, {"created": body.get("created")})
     if body.get("created") is False:
         out["replaced"] = True
+    if defaulted_expiry:
+        out["expiry"] = ("No expires_in was given, so it ends in 1 day (Hub tiles are temporary). If its topic ends "
+                         "at another time, relay_hub_update(slug, expires_in=...) now; permanent: true only for a "
+                         "tile that truly never ends.")
+        if body.get("created") is False:
+            out["expiry"] += (" Posting again replaced the whole tile, its earlier end included: give that end "
+                              "again if it was longer.")
+    if "stale_after" not in payload and not (args or {}).get("permanent"):
+        out["stale"] = ("If you will keep this tile updated, also give stale_after (e.g. 2h) so it dims when your "
+                        "updates stop.")
     out["check"] = f"relay_widget_snapshot(hub=\"{payload['slug']}\") shows it; update it with relay_hub_update(slug=\"{payload['slug']}\", fields=...)"
     return json.dumps(out)
 
@@ -925,7 +944,8 @@ SCHEMAS = {
             "fields": _FIELDS,
             "html": {"type": "string", "description": "Raw Telegram-format widget HTML (<= 32 KB) instead of a template; read values from TelegramWidget.publicData (your data) and redraw on publicDataChanged"},
             "data": {"description": "Raw html only: the JSON value its publicData carries (<= 1024 bytes)"},
-            "after_removal": {"type": "boolean", "description": "Only when the person removed this widget and has now asked for it again"}}),
+            "after_removal": {"type": "boolean", "description": "Only when the person removed this widget and has now asked for it again"},
+            "permanent": {"type": "boolean", "description": "No end at all (rare: a tile that truly never ends). Without it and without expires_in a tile ends in 1 day"}}),
         ["slug", "title"]),
     "relay_hub_update": _schema(
         "relay_hub_update",

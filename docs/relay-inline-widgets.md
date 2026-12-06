@@ -77,6 +77,14 @@ dead-end-widget. Map and callout cards were left out (no tiles without network; 
   subagent or a fork (the background review, delegated tasks) and never on other platforms. The tool's description
   now opens with "Relay does not render markdown tables:". Hermes has no plugin API to keep one tool eager (not
   deferred) for a platform: plugin toolsets always defer unless the profile turns tool search off.
+- **Eval follow-ups** (plugin 0.23.3, the final eval of 2026-12-06): a `sequence` taller than the bubble is first
+  drawn compact (10 px labels, tighter rows; long tokens fill the line before breaking); if it still does not fit,
+  the refusal names how many messages fit, the concrete fix and "retry now" (in INL-03 the bot gave up after a plain
+  "too tall"); every too-tall refusal now says how many steps, rows, boxes or bars fit. The sequence SVG stops
+  growing at 340 px, so its text keeps its size on a wide bubble. `steps` takes `current` again ("you are here")
+  for a walkthrough, and the turn hint fires on "how do I set up / install / configure …", "walk me through", "step
+  by step" (INL-07). A Hub tile posted without `expires_in` ends in 1 day and the result says so; `permanent: true`
+  for one that never ends (HUB-01).
 - **Language**: the template's own words (Before/After, Done, …) follow most of the data's prose (English or
   Russian), or `lang`.
 

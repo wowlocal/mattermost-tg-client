@@ -229,5 +229,63 @@ class HubFullTests(unittest.TestCase):
         self.assertIn("tell the person", out["detail"])
 
 
+class HubExpiryTests(unittest.TestCase):
+    """HUB-01: a Hub tile without an end gets one day, and the result says so."""
+
+    def post(self, args):
+        sent = []
+
+        def request(method, url, token, body=None, timeout_s=30):
+            if method == "POST" and url.endswith("/v1/hub/widgets"):
+                sent.append(body)
+                widget = {"slug": body["slug"], "title": body["title"], "data_rev": 1, "html_rev": 1}
+                if body.get("expires_in"):
+                    widget["expires_at"] = int(time.time() * 1000) + body["expires_in"] * 1000
+                return 200, {"ok": True, "widget": widget, "created": True, "visible": True, "muted": False}
+            return 404, {}
+        with mock.patch.object(hub, "_ctx", lambda: (("https://mm.example", "tok", PERSON, "c" * 26), None)), \
+                mock.patch.object(hub, "_request", request):
+            out = json.loads(hub.relay_hub_post(dict({"slug": "flight", "title": "RA 4821", "template": "stat",
+                                                      "fields": {"value": "Scheduled"}}, **args)))
+        return out, sent[0]
+
+    def test_no_end_given_means_one_day_and_the_result_says_so(self):
+        out, sent = self.post({})
+        self.assertTrue(out["ok"])
+        self.assertEqual(sent["expires_in"], 24 * 3600)
+        self.assertIn("ends in 1 day", out["expiry"])
+        self.assertIn("relay_hub_update", out["expiry"])
+        self.assertIn("stale_after", out["stale"])
+
+    def test_a_repost_with_the_default_says_the_old_end_is_gone(self):
+        sent = []
+
+        def request(method, url, token, body=None, timeout_s=30):
+            sent.append(body)
+            return 200, {"ok": True, "widget": {"slug": body["slug"], "title": body["title"]}, "created": False}
+        with mock.patch.object(hub, "_ctx", lambda: (("https://mm.example", "tok", PERSON, "c" * 26), None)), \
+                mock.patch.object(hub, "_request", request):
+            out = json.loads(hub.relay_hub_post({"slug": "flight", "title": "RA 4821", "template": "stat",
+                                                 "fields": {"value": "Boarding"}}))
+        self.assertIn("its earlier end included", out["expiry"])
+
+    def test_an_end_given_is_kept(self):
+        out, sent = self.post({"expires_in": "2d", "stale_after": "2h"})
+        self.assertEqual(sent["expires_in"], 2 * 86400)
+        self.assertNotIn("expiry", out)
+        self.assertNotIn("stale", out)
+        out, sent = self.post({"expires_at": int(time.time() * 1000) + 3600_000})
+        self.assertNotIn("expires_in", sent)
+        self.assertNotIn("expiry", out)
+
+    def test_permanent_has_no_end(self):
+        out, sent = self.post({"permanent": True})
+        self.assertNotIn("expires_in", sent)
+        self.assertNotIn("permanent", sent, "the flag stays in the plugin")
+        self.assertNotIn("expiry", out)
+        self.assertNotIn("stale", out, "no stale_after nudge for a tile that never ends")
+        self.assertIn("permanent", json.dumps(hub.SCHEMAS["relay_hub_post"]["parameters"]["properties"]))
+
+
 if __name__ == "__main__":
     unittest.main()

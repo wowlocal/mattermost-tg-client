@@ -137,8 +137,8 @@ class ValidationTests(unittest.TestCase):
     def test_types_limits_and_enums(self):
         self.assertIn("data.series[0].values[0]: expected null or number, got str",
                       errors_of("chart", {"labels": ["a"], "series": [{"values": ["12"]}]}))
-        self.assertTrue(any("'current' is not one of" in e for e in errors_of(
-            "steps", {"steps": [{"title": "x", "status": "current"}]})), "steps has no live 'current'")
+        self.assertTrue(any("'running' is not one of" in e for e in errors_of(
+            "steps", {"steps": [{"title": "x", "status": "running"}]})))
         self.assertTrue(any("at most 60" in e for e in errors_of("steps", {"steps": [{"title": "x" * 200}]})))
         self.assertTrue(any("at most 5 items" in e for e in errors_of(
             "choice", {"question": "?", "options": [{"label": str(i)} for i in range(7)]})))
@@ -524,6 +524,90 @@ class ReviewRegressionTests(unittest.TestCase):
         self.assertIn("text_fallback", out)
 
 
+class EvalFollowUpTests(unittest.TestCase):
+    """The final eval's standing failures (2026-12-06): INL-03 (a sequence too tall, no retry) and INL-07 (no steps
+    for a walkthrough)."""
+
+    PKCE = {"title": "OAuth code flow with PKCE", "lanes": ["App", "Browser", "Auth server"], "messages": [
+        {"from": "App", "to": "App", "label": "make code_verifier, hash it into code_challenge"},
+        {"from": "App", "to": "Browser", "label": "open /authorize with code_challenge"},
+        {"from": "Browser", "to": "Auth server", "label": "GET /authorize?code_challenge=…&method=S256"},
+        {"from": "Auth server", "to": "Auth server", "label": "person signs in and consents to the scopes"},
+        {"from": "Auth server", "to": "Browser", "label": "redirect with a one-time code", "style": "return"},
+        {"from": "Browser", "to": "App", "label": "code arrives at the redirect URI", "style": "return"},
+        {"from": "App", "to": "Auth server", "label": "POST /token with code + code_verifier"},
+        {"from": "Auth server", "to": "Auth server", "label": "hash the verifier, compare with the challenge"},
+        {"from": "Auth server", "to": "App", "label": "access token (+ refresh token)", "style": "return"},
+        {"from": "App", "to": "Auth server", "label": "API calls with the access token"},
+    ]}
+
+    def test_a_tall_sequence_is_drawn_compact_instead_of_refused(self):
+        # The eval's case (INL-03: OAuth with PKCE) now posts at the first try.
+        out = T.build("sequence", self.PKCE, "The app proves it started the flow by sending the verifier for the code.")
+        self.assertTrue(out["ok"], out)
+        self.assertLessEqual(out["estimated_height"], T.MAX_HEIGHT_PX)
+        # Labels too long for the normal drawing: drawn compact instead of refused.
+        label = "alpha beta gamma delta epsilon zeta eta theta iota"[:44]
+        data = {"title": "Flow", "lanes": ["A", "B", "C"],
+                "messages": [{"from": "A", "to": "B" if i % 2 == 0 else "C", "label": label} for i in range(10)]}
+        out = T.build("sequence", data, "Every request goes through B before C answers.")
+        self.assertTrue(out["ok"], out)
+        self.assertIn("drawn compact", out["fitted"])
+        self.assertIn("mt mc", out["html"])
+        self.assertLessEqual(out["estimated_height"], T.MAX_HEIGHT_PX)
+
+    def test_a_sequence_too_tall_even_compact_says_what_fits_and_to_retry(self):
+        label = "alpha beta gamma delta epsilon zeta e"[:36]
+        messages = [{"from": "A", "to": "B", "label": label} if i % 2 == 0 else
+                    {"from": "C", "to": "C", "label": (label + " iota kappa lambda mu nu xi")[:58]} for i in range(10)]
+        data = {"title": "A fairly long title for this diagram of the whole protocol here", "lanes": ["A", "B", "C", "D"],
+                "messages": messages, "note": "n " * 90, "actions": [{"id": "ok", "label": "OK"}]}
+        out = T.build("sequence", data, "The app proves it started the flow by sending the verifier for the code.")
+        self.assertFalse(out["ok"])
+        error = out["errors"][0]
+        self.assertRegex(error, r": \d+ of the 10 messages fit")
+        self.assertIn("even drawn compact", error)
+        self.assertIn("split it into two sequence posts", error)
+        self.assertIn("Retry now", error)
+        fit = int(error.split(": ", 2)[2].split(" of ")[0])
+        trimmed = dict(data, messages=data["messages"][:fit])
+        self.assertTrue(T.build("sequence", trimmed, "The first half of the flow, up to the token.")["ok"],
+                        "the number the error names really fits")
+
+    def test_other_templates_say_what_fits(self):
+        steps = {"steps": [{"title": f"Step {i}", "detail": "x " * 60} for i in range(8)]}
+        error = errors_of("steps", steps)[0]
+        self.assertRegex(error, r"\d+ of the 8 steps fit")
+        self.assertIn("Retry now", error)
+
+    def test_long_tokens_in_code_do_not_inflate_the_height(self):
+        self.assertEqual(H.wrap_words("x" * 100, 40, fill=False), ["x" * 40, "x" * 40, "x" * 20])
+        code = "\n".join(f'h{i} = "sha256=' + "0123456789abcdef" * 4 + '"' for i in range(7))
+        self.assertTrue(T.build("code", {"code": code, "language": "python"}, "Seven hashes, one per build.")["ok"])
+
+    def test_steps_mark_where_the_person_is(self):
+        out = built("steps", {"title": "WireGuard on your router", "steps": [
+            {"title": "Install the package", "status": "done"}, {"title": "Make the keys", "status": "done"},
+            {"title": "Add the interface", "status": "current"}, {"title": "Open the port", "status": "todo"}]})
+        self.assertIn("<li class=current><i class=ic>\u2022</i>", out["html"])
+        self.assertIn("you are here", out["html"])
+        self.assertIn("3. Add the interface [you are here]", out["text_fallback"])
+
+    def test_walkthrough_requests_trigger_the_hint(self):
+        import relay_browser
+        with mock.patch.object(relay_browser, "_target", lambda: ("u", "c", "")):
+            for text in ("Walk me through setting up WireGuard on my router, I'm on step 3 already",
+                         "How do I set up a VPN on my Mac?", "help me set up Tailscale", "step by step please",
+                         "Как настроить роутер?", "Объясни пошагово"):
+                self.assertEqual(T.on_llm_call(user_message=text), {"context": T.SHOW_HINT}, text)
+            for text in ("I set up the router yesterday", "how do I say hello in French", "how do I find the address",
+                         "how can I add a column to this SQL query", "how should we move forward",
+                         "I need to set up a meeting with Anna", "how do I fix this null pointer exception"):
+                self.assertIsNone(T.on_llm_call(user_message=text), text)
+        self.assertIn("walk me through", T.SHOW_HINT)
+        self.assertIn("walk me through", T.TEMPLATES["steps"].use)
+
+
 class FakeCtx:
     def __init__(self):
         self.tools = {}
@@ -545,7 +629,7 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(ctx.tools["relay_widget_template"].schema["parameters"]["properties"]["name"]["enum"],
                          list(T.TEMPLATES))
         manifest = (PLUGIN_DIR / "plugin.yaml").read_text()
-        self.assertIn("version: 0.23.1", manifest)
+        self.assertIn("version: 0.23.3", manifest)
         for name in ctx.tools:
             self.assertIn(f"  - {name}\n", manifest)
         self.assertIn("widget_templates.register(ctx)", (PLUGIN_DIR / "__init__.py").read_text())

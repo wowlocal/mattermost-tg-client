@@ -33,6 +33,8 @@ the weather today, what you (the agent) are working on now.
   remove another bot's tiles; if none of the tiles are yours, tell the person in one line.
 - **Give it an end.** `expires_in` (e.g. `"6h"` for a deploy, `"1d"` for today's weather) or `relay_hub_remove` when
   the topic is over (the delivery arrived and the person saw it). `stale_after` dims the tile when you stop updating.
+  A post without `expires_in` now ends in 1 day by itself (the result says so); `permanent: true` only for a tile
+  that truly never ends. Give `stale_after` too when you will keep it updated.
 - **Respect the person's controls.** `muted: true` on a write: they muted your Hub widgets; it is stored, not shown;
   do not post more and do not mention it unless they ask. `removed_by_person`: they removed that widget; do not bring
   it back unless they ask for it again (then `after_removal: true`).
