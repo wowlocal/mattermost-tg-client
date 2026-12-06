@@ -142,6 +142,9 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         self.holder.clipsToBounds = false
         self.holder.mask = self.clipMask
         self.holder.accessibilityIdentifier = "relay-app-card"
+        // One picture when it fades (Relay's group opacity is off: the page's layers blended one by one).
+        self.holder.layer.allowsGroupOpacity = true
+        self.appView.layer.allowsGroupOpacity = true
         self.addSubview(self.holder)
         self.grabber.backgroundColor = UIColor(white: 0.5, alpha: 0.45)
         self.grabber.layer.cornerRadius = 2.5
@@ -549,9 +552,9 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         case .opening:
             self.animator?.stopAnimation(true)
             self.animator = nil
-            self.makeCloseAnimator()?.startAnimation()
+            self.makeCloseAnimator(interactive: false)?.startAnimation()
         case .open:
-            self.makeCloseAnimator()?.startAnimation()
+            self.makeCloseAnimator(interactive: false)?.startAnimation()
         case .closing, .closed:
             break
         }
@@ -565,7 +568,9 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         self.handOver()
     }
 
-    private func makeCloseAnimator() -> UIViewPropertyAnimator? {
+    /// `interactive`: the swipe scrubs it (the fades follow the shrink's progress). Otherwise the fades run on their own
+    /// clock: as keyframes of the shrink's front-loaded curve the page vanished and the plate appeared within ~4 frames.
+    private func makeCloseAnimator(interactive: Bool = true) -> UIViewPropertyAnimator? {
         guard self.state == .open || self.state == .opening else {
             return nil
         }
@@ -611,14 +616,16 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
                 self.picture?.setPicture(target.rect)
                 // The live page (its controls with it) and the grabber fade out early in the shrink, then the tile's
                 // picture fades in: a crossfade late in the shrink showed both, the page's text through the picture's.
-                UIView.animateKeyframes(withDuration: 0.0, delay: 0.0, options: [.allowUserInteraction]) {
-                    UIView.addKeyframe(withRelativeStartTime: 0.0, relativeDuration: 0.25) {
-                        self.appView.alpha = 0.0
-                        self.grabber.alpha = 0.0
-                        self.titleLabel.alpha = 0.0
-                    }
-                    UIView.addKeyframe(withRelativeStartTime: 0.2, relativeDuration: 0.3) {
-                        self.picture?.alpha = 1.0
+                if interactive {
+                    UIView.animateKeyframes(withDuration: 0.0, delay: 0.0, options: [.allowUserInteraction]) {
+                        UIView.addKeyframe(withRelativeStartTime: 0.0, relativeDuration: 0.25) {
+                            self.appView.alpha = 0.0
+                            self.grabber.alpha = 0.0
+                            self.titleLabel.alpha = 0.0
+                        }
+                        UIView.addKeyframe(withRelativeStartTime: 0.2, relativeDuration: 0.3) {
+                            self.picture?.alpha = 1.0
+                        }
                     }
                 }
             } else {
@@ -650,6 +657,17 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
                 #if DEBUG
                 self.endProbe("close")
                 #endif
+            }
+        }
+        if !interactive, !reduce, target != nil {
+            let slow = RelayAppCardView.slowFactor
+            UIView.animate(withDuration: 0.12 * slow, delay: 0.0, options: [.curveEaseOut, .allowUserInteraction]) {
+                self.appView.alpha = 0.0
+                self.grabber.alpha = 0.0
+                self.titleLabel.alpha = 0.0
+            }
+            UIView.animate(withDuration: 0.14 * slow, delay: 0.06 * slow, options: [.curveEaseInOut, .allowUserInteraction]) {
+                self.picture?.alpha = 1.0
             }
         }
         self.animator = animator

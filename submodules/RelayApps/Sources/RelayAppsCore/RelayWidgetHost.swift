@@ -105,7 +105,8 @@ public final class RelayWidgetHost {
 
     /// 2: taken in the window, after the page settled.
     /// 3: widgets fill their slot (no name under them), so pictures of the square tiles are not shown.
-    static let snapshotRevision = 3
+    /// 4: pictures from before the drawer's detached capture and the theme check (a plate, the other theme) go.
+    static let snapshotRevision = 4
 
     final class Entry {
         let key: Key
@@ -130,6 +131,8 @@ public final class RelayWidgetHost {
         var snapshotFresh = false
         /// A snapshot was due while the page was outside the window: taken when it is back.
         var snapshotPending = false
+        /// Snapshots put off because the page had not taken the theme yet (at most 10 in a row).
+        var themeWaits = 0
         /// Counts the times something may have changed the page (`scheduleSnapshot`): a snapshot that was being
         /// taken across one is not fresh.
         var snapshotRequest = 0
@@ -616,6 +619,19 @@ public final class RelayWidgetHost {
             return
         }
         let theme = self.theme.name
+        // The page has taken the theme (its colour scheme matches) before it is drawn as this theme's picture: a theme
+        // switch reaches the page asynchronously, and a picture taken just before stored the other theme's colours.
+        let dark = self.theme.isDark
+        let pageDark = (try? await page.webView.callAsyncJavaScript("await new Promise((r) => requestAnimationFrame(r)); return matchMedia('(prefers-color-scheme: dark)').matches;", arguments: [:], in: nil, contentWorld: .page)) as? Bool
+        guard page.widgetTheme == self.theme, pageDark == nil || pageDark == dark, theme == self.theme.name else {
+            entry.snapshotPending = true
+            entry.themeWaits += 1
+            if entry.themeWaits <= 10 {
+                self.scheduleSnapshot(entry, delay: 0.3)
+            }
+            return
+        }
+        entry.themeWaits = 0
         let configuration = WKSnapshotConfiguration()
         configuration.afterScreenUpdates = true
         configuration.rect = CGRect(origin: .zero, size: entry.size)
@@ -1001,8 +1017,12 @@ public final class RelayWidgetHost {
     }
 
     /// The widget's current snapshot, for the morph's first frame.
+    /// Only a picture of the current theme (the launcher's peek showed a dark picture in light, 2026-12-06).
     public func snapshot(_ key: Key) -> UIImage? {
-        return self.entries[key]?.snapshot
+        guard let entry = self.entries[key], entry.snapshotTheme == self.theme.name else {
+            return nil
+        }
+        return entry.snapshot
     }
 
     func liveWebView(_ key: Key) -> WKWebView? {

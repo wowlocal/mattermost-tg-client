@@ -77,6 +77,8 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
     private var dragMode: DragMode = .none
     private var lastTranslation: CGFloat = 0.0
     private var card: RelayAppCardPresenter?
+    /// The drawer fades away under an app's morph (`fadeOutForMorph`).
+    private var fadingForMorph = false
     private var animator: UIViewPropertyAnimator?
     /// The detent the last settled position was (the "from" of a release).
     private var settledDetent: RelayAppsDrawerDetents.Detent = .closed
@@ -994,7 +996,11 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
             guard let source, source.window != nil else { return nil }
             return RelayAppMorph.Source(rect: source.convert(source.bounds, to: nil), content: RelayAppsDrawerView.flatPicture(source), cornerRadius: radius, glass: false)
         }, setTileHidden: { [weak source] hidden in
-            source?.alpha = hidden ? 0.0 : 1.0
+            // At the start the icon stays: the plate grows under the fading drawer, and a hidden icon left a hole in
+            // the drawer for a frame before the plate covered it. It fades with the sheet.
+            if !hidden {
+                source?.alpha = 1.0
+            }
         })
         morph.onOpened = { [weak self] in
             // The app covers the drawer: it goes without an animation; back returns to the screen under it.
@@ -1012,15 +1018,19 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.isUserInteractionEnabled = false
         // Over the morph's first 150 ms while it grows (a cut left the plate still for a moment; a later, slower fade
         // ghosted the drawer's tiles over the screen under it).
-        // The blur goes with it (a visual effect under a fading parent dropped in one frame).
+        // The blur's effect animates out on its own: under a fading parent (this view's alpha) a visual effect dropped
+        // in one frame and the drawer jumped to ~40 %. The sheet and the dim fade, as one picture each.
+        self.fadingForMorph = true
+        self.sheet.layer.allowsGroupOpacity = true
         UIView.animate(withDuration: 0.15 * RelayAppMorph.slowFactor, delay: 0.0, options: [.beginFromCurrentState, .curveEaseOut]) {
             self.blur.effect = nil
-            self.alpha = 0.0
+            self.dim.alpha = 0.0
+            self.sheet.alpha = 0.0
         }
         // The morph's `onOpened` removes it; should that never come (the screen did not appear, the morph never
         // started), an invisible drawer would keep the Apps button's tap and VoiceOver's modal until a relaunch.
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5 * max(1.0, RelayAppMorph.slowFactor)) { [weak self] in
-            guard let self, self.phase != .closed, self.alpha < 0.01 else { return }
+            guard let self, self.phase != .closed, self.fadingForMorph else { return }
             self.removeNow()
         }
     }

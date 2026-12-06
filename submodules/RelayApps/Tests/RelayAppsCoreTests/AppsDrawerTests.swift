@@ -79,24 +79,27 @@ final class AppsDrawerTests: XCTestCase {
         XCTAssertEqual(RelayAppsComposition.ordered(layout, appExists: { $0 == "a" }), [.widget(app: "a", widget: "w", size: .s), .app("a"), .browser])
     }
 
-    /// A picture taken mid-paint (the top third black over drawn rows) is never shown or kept; whole pictures are.
-    func testLooksPartial() {
-        func image(top: UIColor, rest: UIColor) -> UIImage {
+    /// The drawer's only check on a picture: nothing (or next to nothing) painted. Any design passes, a bold black
+    /// title over the top third included (Today's valid render, which the old band rule rejected).
+    func testLooksNearlyBlank() {
+        func image(top: UIColor, rest: UIColor, dot: Bool = false) -> UIImage {
             let size = CGSize(width: 180.0, height: 180.0)
             return UIGraphicsImageRenderer(size: size).image { context in
                 rest.setFill()
                 context.fill(CGRect(origin: .zero, size: size))
                 top.setFill()
                 context.fill(CGRect(x: 0.0, y: 0.0, width: size.width, height: size.height / 3.0))
+                if dot {
+                    UIColor.black.setFill()
+                    context.fill(CGRect(x: 90.0, y: 90.0, width: 2.0, height: 2.0))
+                }
             }
         }
-        XCTAssertTrue(RelayAppsDrawerPictures.looksPartial(image(top: .black, rest: .white), dark: false))
-        XCTAssertFalse(RelayAppsDrawerPictures.looksPartial(image(top: .white, rest: .white), dark: false))
-        XCTAssertFalse(RelayAppsDrawerPictures.looksPartial(image(top: .clear, rest: .white), dark: false))
-        XCTAssertFalse(RelayAppsDrawerPictures.looksPartial(image(top: UIColor(white: 0.12, alpha: 1.0), rest: UIColor(white: 0.12, alpha: 1.0)), dark: true))
-        XCTAssertTrue(RelayAppsDrawerPictures.looksPartial(image(top: .black, rest: UIColor(white: 0.35, alpha: 1.0)), dark: true))
-        // A glass widget's picture with an opaque plate over its top third and nothing below (the dark capture).
-        XCTAssertTrue(RelayAppsDrawerPictures.looksPartial(image(top: UIColor(white: 0.3, alpha: 1.0), rest: .clear), dark: true))
-        XCTAssertFalse(RelayAppsDrawerPictures.looksPartial(image(top: .clear, rest: .clear), dark: true))
+        XCTAssertTrue(RelaySnapshotSheet.looksNearlyBlank(nil))
+        XCTAssertTrue(RelaySnapshotSheet.looksNearlyBlank(image(top: .clear, rest: .clear)))
+        XCTAssertTrue(RelaySnapshotSheet.looksNearlyBlank(image(top: .white, rest: .white)))
+        XCTAssertTrue(RelaySnapshotSheet.looksNearlyBlank(image(top: .clear, rest: .clear, dot: true)))
+        XCTAssertFalse(RelaySnapshotSheet.looksNearlyBlank(image(top: .black, rest: .clear)))
+        XCTAssertFalse(RelaySnapshotSheet.looksNearlyBlank(image(top: .black, rest: .white)))
     }
 }

@@ -18,6 +18,9 @@ final class RelayMorphPicture: UIView {
         self.clipsToBounds = true
         self.layer.cornerCurve = .continuous
         self.layer.cornerRadius = radius
+        // Fades as one picture: with Relay's group opacity off (UIViewGroupOpacity NO) the icon's glyph, its own
+        // rounded square, blended over the fading plate on its own and showed as a lighter chip.
+        self.layer.allowsGroupOpacity = true
         self.isUserInteractionEnabled = false
         content.isUserInteractionEnabled = false
         content.layer.cornerRadius = 0.0
@@ -26,6 +29,10 @@ final class RelayMorphPicture: UIView {
         // left a seam over the glass on the card's way back).
         content.frame = content is RelayMorphIconField ? CGRect(origin: .zero, size: shape.size) : picture.offsetBy(dx: -shape.minX, dy: -shape.minY)
         self.addSubview(content)
+        // Laid out at the start shape now: an animation that began before the first layout moved the glyph from the
+        // field's top-left corner (pinned there on the card's way back, then a snap to the middle).
+        content.setNeedsLayout()
+        content.layoutIfNeeded()
     }
 
     required init?(coder: NSCoder) {
@@ -75,7 +82,8 @@ final class RelayMorphPicture: UIView {
 
 /// The content of an icon's picture (`RelayMorphPicture.iconField`): the icon's colour, its glyph in the middle (the
 /// icon's size at the start, up to 112 pt as the plate grows), and a spinner under it when the app takes longer than
-/// 0.6 s to draw (a flat plate held for seconds read as stuck).
+/// 1 s to draw (a flat plate held for seconds read as stuck; at 0.6 s it showed just as most pages arrived), never once
+/// the plate has started to fade.
 final class RelayMorphIconField: UIView {
     let glyphView = UIImageView()
     private let spinner = UIActivityIndicatorView(style: .medium)
@@ -95,6 +103,19 @@ final class RelayMorphIconField: UIView {
         preconditionFailure()
     }
 
+    /// Neither it nor any view above it is faded or fading (the plate→page fade started: no spinner then).
+    private var isFullyShown: Bool {
+        var view: UIView? = self
+        while let current = view {
+            let opacity = (current.layer.presentation() ?? current.layer).opacity
+            if current.isHidden || current.alpha < 0.99 || opacity < 0.99 {
+                return false
+            }
+            view = current.superview
+        }
+        return true
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         let bounds = self.bounds
@@ -110,8 +131,8 @@ final class RelayMorphIconField: UIView {
             self.spinner.stopAnimating()
             return
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
-            guard let self, self.window != nil, self.alpha > 0.01, self.bounds.width > 200.0 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+            guard let self, self.window != nil, self.bounds.width > 200.0, self.isFullyShown else { return }
             self.spinner.startAnimating()
         }
     }

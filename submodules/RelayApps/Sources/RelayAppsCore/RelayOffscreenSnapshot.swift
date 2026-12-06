@@ -171,6 +171,25 @@ public enum RelaySnapshotSheet {
         return true
     }
 
+    /// Nothing, or next to nothing, was painted: one flat colour (`looksBlank`), or fewer than 1 % of a 24 × 24 sample
+    /// with any ink (alpha over 24). The drawer's only check on a picture.
+    public static func looksNearlyBlank(_ image: UIImage?) -> Bool {
+        guard let image else {
+            return true
+        }
+        if RelaySnapshotSheet.looksBlank(image) {
+            return true
+        }
+        guard let pixels = RelaySnapshotSheet.sample(image) else {
+            return true
+        }
+        var inked = 0
+        for index in stride(from: 3, to: pixels.count, by: 4) where pixels[index] > 24 {
+            inked += 1
+        }
+        return Double(inked) / Double(pixels.count / 4) < 0.01
+    }
+
     /// How many captures a snapshot takes (the last one is kept): two right after the device switched the app's
     /// version (its first render then came out with a band of stale tiles over the top on the simulator,
     /// 2026-12-05), else one. Every capture waits `settleBeforeCapture` first.
@@ -202,6 +221,39 @@ public enum RelaySnapshotSheet {
             previous = sample
         }
         return (nil, max(2, maxCount))
+    }
+
+    /// The drawer's capture: the page's fonts and two frames in the window (so its script, timers and layout ran at
+    /// full rate), then the web view leaves the window and `takeSnapshot` paints it in the web process.
+    ///
+    /// Why: in a shown window WKWebView's `takeSnapshot` renders the live layer tree through the render server, with
+    /// whatever its tiles hold at that moment. After a cold launch those tiles could still be unpainted or stale
+    /// surfaces, so 7 of 118 drawer renders came out with a smeared, opaque plate over the top third, and two captures
+    /// in a row agreed on it (2026-12-05). Out of every window WebKit paints the requested rect itself, from the DOM, at
+    /// the page's device scale (docs/relay-agent-offscreen.md: the detached placement's snapshot was right, and a view
+    /// that `isHidden` in a window came out transparent, the render-server path). The page is thrown away afterwards.
+    @MainActor
+    public static func captureDetached(_ webView: WKWebView, timeout: TimeInterval = 3.0) async -> UIImage? {
+        _ = try? await webView.callAsyncJavaScript("try { await document.fonts.ready; } catch (e) {} await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return 1;", arguments: [:], in: nil, contentWorld: .page)
+        try? await Task.sleep(nanoseconds: UInt64(RelaySnapshotSheet.settleBeforeCapture * 1_000_000_000))
+        webView.removeFromSuperview()
+        let configuration = WKSnapshotConfiguration()
+        // The page is drawn now, in the web process: no presentation update to wait for (a detached view may never
+        // get one).
+        configuration.afterScreenUpdates = false
+        return await withCheckedContinuation { (continuation: CheckedContinuation<UIImage?, Never>) in
+            var resumed = false
+            webView.takeSnapshot(with: configuration) { image, _ in
+                guard !resumed else { return }
+                resumed = true
+                continuation.resume(returning: image)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + timeout) {
+                guard !resumed else { return }
+                resumed = true
+                continuation.resume(returning: nil)
+            }
+        }
     }
 
     /// A 24 × 24 RGBA sample of an image.
@@ -300,10 +352,14 @@ extension RelayWidgetHost {
         let captures: Int
         let image: UIImage?
         if stable {
-            let result = await RelaySnapshotSheet.captureStable(page.webView, maxCount: 5)
-            image = result.image
-            captures = result.captures
-            report["stable"] = result.image != nil
+            // Painted by the web process out of the window (`captureDetached`), not read from the live tiles.
+            image = await RelaySnapshotSheet.captureDetached(page.webView)
+            captures = 1
+            report["stable"] = image != nil
+            report["capture"] = "detached"
+            if let image {
+                report["pixels"] = [Int(image.size.width * image.scale), Int(image.size.height * image.scale)]
+            }
         } else {
             captures = RelaySnapshotSheet.captures(versionSwitched: versionSwitched)
             image = await RelaySnapshotSheet.capture(page.webView, count: captures)

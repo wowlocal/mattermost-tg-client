@@ -98,8 +98,11 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
                     self.morph?.mark("first_paint")
                 }
                 self.onCardLoad?()
-                if self.revealOnLoad, self.morphState == .opening || self.morphState == .open {
+                if self.revealOnLoad, self.morphState == .open {
                     self.revealApp()
+                } else if self.revealOnLoad, self.morphState == .opening {
+                    // Not inside the growing plate: from 80 % of the growth (`finishOpen` reveals it at the latest).
+                    self.revealWhenGrown()
                 }
             }
         }
@@ -193,6 +196,9 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         self.backgroundColor = self.morph == nil ? self.theme.background : .clear
         self.manager.register(self)
         self.contentContainer.backgroundColor = self.theme.background
+        // Relay's Info.plist turns group opacity off (UIViewGroupOpacity NO): a fading app then blended each layer on its
+        // own (the page's text ghosting over the tab). It fades as one picture.
+        self.contentContainer.layer.allowsGroupOpacity = true
         self.addSubview(self.contentContainer)
         self.contentContainer.addSubview(self.page.webView)
         self.prewarmHolder?.removeFromSuperview()
@@ -526,8 +532,10 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
             self.placeGlassFull(bounds: bounds)
             self.morphSourceView?.setPicture(RelayAppView.fullWidthRect(for: sourceRect, bounds: bounds))
             if ready {
+                // The page shows only once the plate has (nearly) grown: a crossfade while it grew showed the page's
+                // text inside a translucent plate over the tab and the drawer.
                 UIView.animateKeyframes(withDuration: 0.0, delay: 0.0, options: []) {
-                    UIView.addKeyframe(withRelativeStartTime: 0.0, relativeDuration: 0.35) {
+                    UIView.addKeyframe(withRelativeStartTime: 0.8, relativeDuration: 0.2) {
                         self.contentContainer.alpha = 1.0
                         self.morphSourceView?.alpha = 0.0
                     }
@@ -585,7 +593,11 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
     private func finishOpen() {
         self.morphAnimator = nil
         self.morphState = .open
-        if self.revealOnLoad {
+        if self.revealOnLoad, self.hasPainted {
+            // It drew during the growth and waited for the plate to grow (`revealWhenGrown`).
+            self.morphDim?.removeFromSuperview()
+            self.revealApp()
+        } else if self.revealOnLoad {
             // The app has not drawn yet: the tile's picture (and the glass behind it) stays on the app's background
             // until it has (`revealApp`), instead of an empty screen. A load that never ends does not keep it.
             self.morphDim?.removeFromSuperview()
@@ -620,6 +632,27 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         self.morphGlass = nil
         self.morphSourceView?.removeFromSuperview()
         self.morphSourceView = nil
+    }
+
+    /// The app drew while the plate grows: it fades in once the growth is at 80 % (or when the open finishes).
+    private func revealWhenGrown() {
+        guard self.revealOnLoad else {
+            return
+        }
+        if self.morphState == .open {
+            self.revealApp()
+            return
+        }
+        guard self.morphState == .opening, let animator = self.morphAnimator else {
+            return
+        }
+        if animator.fractionComplete >= 0.8 {
+            self.revealApp()
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.016) { [weak self] in
+                self?.revealWhenGrown()
+            }
+        }
     }
 
     /// The app drew for the first time after its morph started without it: it fades in over the tile's picture.
@@ -1024,7 +1057,13 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
             switch self.morphState {
             case .open:
                 if let animator = self.makeCloseAnimator() {
-                    animator.startAnimation()
+                    // The first frame at full size and opacity: the set-up (the tab laid out under the app) is
+                    // committed first, and the animation starts on the next turn (started in the same turn, its first
+                    // frame on screen was already ~40 % faded and at 90 % scale).
+                    CATransaction.flush()
+                    DispatchQueue.main.async {
+                        animator.startAnimation()
+                    }
                     return
                 }
             case .opening:
