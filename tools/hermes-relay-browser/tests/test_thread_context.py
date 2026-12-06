@@ -16,7 +16,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from relay_browser import context, thread_context  # noqa: E402
+from relay_browser import app_tasks, context, thread_context  # noqa: E402
 
 PERSON = "u" * 26
 BOT = "b" * 26
@@ -314,6 +314,9 @@ class HookTests(unittest.TestCase):
             "RELAY_BROWSER_MM_URL": BASE, "RELAY_BROWSER_MM_TOKEN": "token"})
         self.env.start()
         context._stash.clear(); context._told.clear(); context._last.clear(); thread_context._bot_ids.clear()
+        # ROOT is no app task's topic (context.on_llm_call skips those): known up front, so no test depends on an
+        # earlier one (or another module, test_tasks caches ROOT as a task) for that lookup.
+        app_tasks._tasks.clear(); app_tasks._not_task.clear(); app_tasks._not_task[ROOT] = __import__("time").time()
         self.request = FakeRequest()
         self.patch = mock.patch("relay_browser._request", self.request)
         self.patch.start()
