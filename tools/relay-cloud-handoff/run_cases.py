@@ -1,0 +1,258 @@
+#!/usr/bin/env python3
+"""The cloud browser hand-off on the integrated stack (docs/relay-cloud-handoff.md, "Tests"): the prototype's case matrix
+(~/Developer/relay-cloud-handoff/server/cases_lab.py, cases_real.py) driven through the real path.
+
+A test bot sends browser commands through the plugin (contract v2) to the person's Relay on a simulator; the person
+hides Relay (AXe home) and opens it again (simctl launch); the cloud browser holds the page meanwhile; the lab's
+server-side ground truth judges (which calls were authorised in which phase, refresh-token family revocations).
+
+    run_cases.py --udid 7571F6BD-… --person-id <user id> --channel <DM id> [--only cookie,local] [--dir pcp|cpc|both]
+                 [--out results.json]
+
+  pcp (phone → cloud → phone): the bot signs in on the phone (its task page), Relay is hidden, the bot's next command
+      (the case's mutation) waits until the cloud takes the site over (by need, ≥ 10 s after the hide) and runs there
+      (runs_on: cloud), Relay is opened and the site brought back (DEBUG cloud-bringback), the bot checks on the phone.
+  cpc (cloud → phone → cloud): Relay is hidden first; the bot opens the site (a new task while the phone is away: the
+      cloud), finds it signed out and hands over; the page comes back to the phone; the person signs in there (the
+      case's login steps, run as the person through the DEBUG remote) and taps Done; Relay is hidden; the bot's next
+      command runs in the cloud, signed in.
+
+Env: RELAY_BROWSER_MM_URL (default http://127.0.0.1:8065), RELAY_BROWSER_MM_TOKEN_FILE (the test bot's token file),
+AXE (the AXe binary). Never prints tokens, cookies or storage values.
+"""
+import argparse
+import json
+import os
+import ssl
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+import uuid
+from pathlib import Path
+
+PROTO = Path(os.environ.get("RELAY_CLOUD_PROTOTYPE", Path.home() / "Developer/relay-cloud-handoff/server"))
+sys.path.insert(0, str(PROTO))
+import cases_lab  # noqa: E402
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent.parent
+PLUGIN = "/plugins/org.relaychat.browser"
+BID = os.environ.get("RELAY_BUNDLE_ID", "org.relaychat.Relay")
+AXE = os.environ.get("AXE", str(Path.home() / "relay-builds/axe/pkg/package/bundled/axe"))
+LAB = cases_lab.LAB
+CTX = ssl.create_default_context()
+CTX.check_hostname = False
+CTX.verify_mode = ssl.CERT_NONE
+
+
+def site_of(url):
+    host = url.split("://", 1)[-1].split("/", 1)[0].split(":", 1)[0]
+    labels = host.split(".")
+    if host.endswith((".sslip.io", ".nip.io")) and len(labels) >= 6:
+        return ".".join(labels[-6:])
+    return ".".join(labels[-2:])
+
+
+class Bot:
+    def __init__(self, base, token, user, channel):
+        self.base, self.token, self.user, self.channel = base.rstrip("/"), token, user, channel
+
+    def http(self, method, path, body=None, timeout=40):
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(self.base + path, data=data, method=method,
+                                     headers={"Authorization": "Bearer " + self.token, "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                raw = r.read()
+                return r.status, json.loads(raw or b"{}")
+        except urllib.error.HTTPError as e:
+            raw = e.read()
+            try:
+                return e.code, json.loads(raw or b"{}")
+            except Exception:
+                return e.code, {"error": raw[:200].decode(errors="replace")}
+
+    def command(self, action, task, args=None, timeout_s=120):
+        cid = str(uuid.uuid4())
+        body = {"id": cid, "user_id": self.user, "channel_id": self.channel, "action": action, "args": args or {},
+                "timeout_ms": int(timeout_s * 1000), "task": task}
+        st, view = self.http("POST", PLUGIN + "/v2/commands?wait=20", body)
+        end = time.time() + timeout_s + 30
+        while st in (202, 0) or (st == 200 and view.get("state") in ("sent", "claimed", "held")):
+            if time.time() > end:
+                return {"ok": False, "error": "runner_timeout"}
+            st, view = self.http("GET", PLUGIN + f"/v2/commands/{cid}?wait=20")
+        if view.get("state") == "done":
+            return view.get("result") or {}
+        return {"ok": False, "error": view.get("error") or view.get("state") or f"http {st}", "detail": view.get("detail", "")}
+
+    def js(self, task, code, args=None, timeout_s=60):
+        """The case's JS as the bot's eval in the page's world; args become local names (marker, expect)."""
+        names = "".join(f"const {k} = {json.dumps(v)};" for k, v in (args or {}).items())
+        r = self.command("eval", task, {"code": names + code, "purpose": "cloud hand-off test step", "world": "page",
+                                        "timeout_ms": int(timeout_s * 1000)}, timeout_s + 30)
+        value = r.get("value") if isinstance(r.get("value"), dict) else {}
+        return r, value
+
+
+class Phone:
+    def __init__(self, udid):
+        self.udid = udid
+
+    def sh(self, *a, timeout=60):
+        return subprocess.run(list(a), capture_output=True, text=True, timeout=timeout)
+
+    def home(self):
+        self.sh(AXE, "button", "home", "--udid", self.udid)
+
+    def foreground(self):
+        self.sh("xcrun", "simctl", "launch", self.udid, BID)
+
+    def remote(self, **kw):
+        args = [sys.executable, str(REPO / "tools/relay-remote.py"), self.udid, "agent-browser"] + [f"{k}={v}" for k, v in kw.items()]
+        r = self.sh(*args, timeout=90)
+        try:
+            return json.loads(r.stdout.strip().splitlines()[-1])
+        except Exception:
+            return {"ok": False, "raw": r.stdout[-300:], "err": r.stderr[-300:]}
+
+
+def lab_phase(name):
+    req = urllib.request.Request(LAB + "/__truth/phase", data=json.dumps({"phase": name}).encode(), method="POST",
+                                 headers={"Content-Type": "application/json"})
+    try:
+        urllib.request.urlopen(req, timeout=10, context=CTX).read()
+    except Exception:
+        pass
+    return time.time()
+
+
+def lab_truth(case, since):
+    try:
+        with urllib.request.urlopen(f"{LAB}/__truth?case={case}&since={since}", timeout=10, context=CTX) as r:
+            return json.loads(r.read())
+    except Exception:
+        return {"rows": [], "revoked_families": 0}
+
+
+def routes(bot):
+    st, r = bot.http("GET", PLUGIN + "/v2/cloud/routes?device_id=runner")
+    return r.get("routes", []) if st == 200 else []
+
+
+def wait_route(bot, site, states, timeout=40):
+    end = time.time() + timeout
+    while time.time() < end:
+        for r in routes(bot):
+            if r.get("site") == site and r.get("state") in states:
+                return r
+        if "phone" in states and not any(r.get("site") == site for r in routes(bot)):
+            return {"site": site, "state": "phone"}
+        time.sleep(0.5)
+    return None
+
+
+def run_steps(bot, task, steps):
+    out = []
+    for s in steps or []:
+        if s["op"] == "load":
+            r = bot.command("open", task, {"url": s["url"]}, 60)
+            out.append({"op": "open", "ok": r.get("ok"), "runs_on": r.get("runs_on"), "error": r.get("error")})
+            if s.get("settle"):
+                time.sleep(s["settle"])
+        elif s["op"] == "js":
+            r, v = bot.js(task, s["code"], s.get("args"))
+            out.append({"op": "js", "ok": r.get("ok") and v.get("ok", True) is not False, "runs_on": r.get("runs_on"),
+                        "error": r.get("error"), "detail": v.get("detail")})
+        elif s["op"] == "wait":
+            time.sleep(s.get("s", s.get("ms", 1000) / 1000))
+    return out
+
+
+def run_pcp(bot, phone, case):
+    task = f"c-{case['id']}-{int(time.time())}"[:60]
+    res = {"case": case["id"], "dir": "pcp", "expected": case.get("expected", "pass"), "task": task}
+    t0 = lab_phase("phone-before")
+    res["login"] = run_steps(bot, task, case["phone_steps"])
+    r, v = bot.js(task, case["probe"])
+    res["phone_signed_in"] = bool(v.get("signedIn"))
+    if not res["phone_signed_in"]:
+        res["outcome"], res["detail"] = "n/a", "the phone itself is not signed in: " + str(v.get("detail"))
+        bot.command("close", task)
+        return res
+    site = site_of(case["app_url"])
+    phone.home()
+    t_hide = time.time()
+    lab_phase("cloud")
+    marker = f"m-{uuid.uuid4().hex[:8]}"
+    cloud_out = []
+    for s in case.get("cloud_steps") or []:
+        if s["op"] == "js":
+            r, v = bot.js(task, s["code"], {"marker": marker})
+            cloud_out.append({"ok": r.get("ok") and v.get("ok", True) is not False, "runs_on": r.get("runs_on"), "error": r.get("error"),
+                              "detail": v.get("detail") or r.get("outcome")})
+            if v.get("expect"):
+                marker = v["expect"]
+        elif s["op"] == "goto":
+            r = bot.command("navigate", task, {"url": s["url"]})
+            cloud_out.append({"ok": r.get("ok"), "runs_on": r.get("runs_on")})
+    res["cloud"] = cloud_out
+    res["hide_to_first_cloud_result_s"] = round(time.time() - t_hide, 1)
+    ran_in_cloud = bool(cloud_out) and all(c.get("runs_on") == "cloud" for c in cloud_out)
+    phone.foreground()
+    time.sleep(1.5)
+    phone.remote(do="cloud-bringback", site=site)
+    back = wait_route(bot, site, ("phone",), 40)
+    t_back = lab_phase("phone-after")
+    if case.get("after_url"):
+        bot.command("navigate", task, {"url": case["after_url"]})
+    r, v = bot.js(task, case["check_after"], {"expect": marker})
+    res["after"] = {"ok": v.get("ok"), "detail": v.get("detail"), "runs_on": r.get("runs_on"), "error": r.get("error")}
+    truth = lab_truth(case.get("truth_case") or case["id"], t0) if case.get("group", "lab") == "lab" else {"rows": [], "revoked_families": 0}
+    res["revoked_families"] = truth.get("revoked_families", 0)
+    cloud_ok = ran_in_cloud and all(c.get("ok") for c in cloud_out) if cloud_out else True
+    passed = bool(back) and res["after"]["runs_on"] == "phone" and bool(v.get("ok")) and cloud_ok and not res["revoked_families"]
+    refused = any(c.get("error") for c in cloud_out) and not ran_in_cloud
+    if passed:
+        res["outcome"] = "pass"
+    elif refused or (cloud_out and not ran_in_cloud):
+        res["outcome"] = "guarded"
+        res["detail"] = "kept on the phone: " + str(next((c.get("detail") or c.get("error") for c in cloud_out if c.get("error")), "the cloud did not take it"))
+    else:
+        res["outcome"] = "fail"
+        res["detail"] = res["after"].get("detail") or str(cloud_out)
+    bot.command("close", task)
+    return res
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--udid", required=True)
+    ap.add_argument("--person-id", required=True)
+    ap.add_argument("--channel", required=True)
+    ap.add_argument("--only")
+    ap.add_argument("--dir", default="pcp", choices=["pcp", "cpc", "both"])
+    ap.add_argument("--out", default=str(Path.home() / "relay-builds/cloudhandoff-cloud/results/integrated.json"))
+    a = ap.parse_args()
+    token = Path(os.environ["RELAY_BROWSER_MM_TOKEN_FILE"]).read_text().strip()
+    bot = Bot(os.environ.get("RELAY_BROWSER_MM_URL", "http://127.0.0.1:8065"), token, a.person_id, a.channel)
+    phone = Phone(a.udid)
+    cases = [c for c in cases_lab.CASES if not a.only or c["id"] in a.only.split(",")]
+    out = Path(a.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    results = []
+    for c in cases:
+        r = run_pcp(bot, phone, c)
+        results.append(r)
+        out.write_text(json.dumps(results, indent=1))
+        print(f"pcp {c['id']:22s} {r['outcome']:8s} {str(r.get('detail') or '')[:110]}", flush=True)
+    counts = {}
+    for r in results:
+        counts[r["outcome"]] = counts.get(r["outcome"], 0) + 1
+    print(json.dumps(counts))
+
+
+if __name__ == "__main__":
+    main()

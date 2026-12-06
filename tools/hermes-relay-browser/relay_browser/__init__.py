@@ -309,6 +309,10 @@ def _remember_unknown(target: tuple, command_id: str, action: str, why: str) -> 
         _unknown[target] = {"id": command_id, "action": action, "why": why}
 
 
+# The longest a tool call waits for a command the plugin holds while its page moves to the cloud.
+HELD_WAIT_MAX_S = 900
+
+
 def _run_v2(base: str, token: str, body: dict, timeout_s: float, label: str) -> dict:
     """Sends one command (v2) and waits for it in requests of at most ~25 s. On /stop it cancels the command and
     stops waiting. Returns the result (the client's object, or an error object)."""
@@ -337,6 +341,10 @@ def _run_v2(base: str, token: str, body: dict, timeout_s: float, label: str) -> 
             sent = True
             if status == 200:
                 return _finished(view)
+            if view.get("state") == "held" or view.get("held"):
+                # The cloud browser (plugin 0.16.0): the command waits while the page moves to the cloud; its deadline
+                # restarts when it is sent on, so wait out the hold too (the plugin bounds it by MaxTimeoutSeconds).
+                give_up = max(give_up, min(time.monotonic() + timeout_s + 15, activity["start"] + HELD_WAIT_MAX_S))
         elif status == 0 or status >= 500:
             pass  # the network or the server: ask again (the same id never sends the command twice)
         else:
@@ -544,7 +552,7 @@ def _format(action: str, result: dict):
     if result.get("error") == "needs_person":
         result["guidance"] = ("This step needs the person's answer and their phone is away: hand the page over "
                               "(client_browser_hand_over, saying exactly what they should do), or ask them in the chat; end your turn.")
-    if result.get("error") in ("cloud_full", "cloud_restarted", "app_backgrounded"):
+    if result.get("error") in ("cloud_full", "cloud_restarted", "app_backgrounded", "refused", "interrupted"):
         result["guidance"] = ("The page could not continue in the cloud right now (" + str(result.get("error")) +
                               "); it is back on the person's phone. Tell them briefly and continue when they open Relay; end your turn.")
     if result.get("error") == "client_unavailable":

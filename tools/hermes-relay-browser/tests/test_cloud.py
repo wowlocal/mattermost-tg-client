@@ -25,7 +25,7 @@ class CloudResults(unittest.TestCase):
         self.assertIn("client_browser_hand_over", out["guidance"])
 
     def test_back_on_phone(self):
-        for code in ("cloud_full", "cloud_restarted", "app_backgrounded"):
+        for code in ("cloud_full", "cloud_restarted", "app_backgrounded", "refused", "interrupted"):
             out = json.loads(rb._format("click", {"ok": False, "error": code}))
             self.assertIn("back on the person's phone", out["guidance"])
 
@@ -33,6 +33,22 @@ class CloudResults(unittest.TestCase):
         note = "The page moved to the cloud and was reopened at https://x/; read it again before acting."
         out = json.loads(rb._format("snapshot", {"ok": True, "observation": "URL: x", "note": note, "runs_on": "cloud"}))
         self.assertEqual(out["note"], note)
+
+    def test_held_waits_past_the_timeout(self):
+        """A command the plugin holds while the page moves is waited for beyond the tool's own timeout."""
+        from unittest import mock
+        views = [(202, {"state": "held", "held": True, "id": "x"})] * 3 + [(200, {"state": "done", "result": {"ok": True, "runs_on": "cloud"}})]
+        clock = {"t": 0.0}
+
+        def fake_request(method, url, token, body=None, timeout_s=30):
+            clock["t"] += 40.0          # each poll takes 40 s of the clock: three would exceed timeout + 15
+            return views.pop(0)
+        with mock.patch.object(rb, "_request", side_effect=fake_request), \
+                mock.patch.object(rb.time, "monotonic", side_effect=lambda: clock["t"]), \
+                mock.patch.object(rb, "_wait", side_effect=lambda f, label, activity: (f(), False)):
+            out = rb._run_v2("http://x", "t", {"id": "x", "user_id": "u", "channel_id": "c", "action": "snapshot"}, 30, "snap")
+        self.assertTrue(out.get("ok"), out)
+        self.assertEqual(out.get("runs_on"), "cloud")
 
     def test_versions(self):
         here = os.path.join(os.path.dirname(__file__), "..")

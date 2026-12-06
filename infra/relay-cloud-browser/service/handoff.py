@@ -85,9 +85,20 @@ def cookie_wire_key(c):
     return f"{c['name']}|{c['domain'].lstrip('.')}|{c.get('path') or '/'}".lower()
 
 
+def host_in_site(host, site):
+    """Whether a host belongs to the site the plugin named. The plugin owns the site rule (the public suffix list), so
+    this only asks "the site itself or a subdomain of it", which holds whatever the suffix rule was."""
+    h = (host or "").lstrip(".").lower()
+    s = (site or "").lower()
+    return bool(s) and (h == s or h.endswith("." + s))
+
+
 def in_site(c, site):
-    d = (c.get("domain") or "").lstrip(".").lower()
-    return site_of_host(d) == site
+    return host_in_site(c.get("domain"), site)
+
+
+def origin_in_site(origin, site):
+    return host_in_site(urlparse(origin or "").hostname, site)
 
 
 def generic_verdict(phone_sig, cloud_sig):
@@ -129,7 +140,7 @@ async def import_state(es, bundle, page_url, page_state=None, site=None):
     t_ck = time.time()
     seeded = {}
     for origin, data in (bundle.get("origins") or {}).items():
-        if not data or (site and site_of_url(origin) != site):
+        if not data or (site and not origin_in_site(origin, site)):
             continue
         try:
             seeded[origin] = await es.seed_origin(origin, data, replace=True)

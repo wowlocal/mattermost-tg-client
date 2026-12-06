@@ -204,7 +204,7 @@ class Shadow:
         for k in d.get("cookies_del") or []:
             self.cookies.pop(k, None)
         for o, od in (d.get("origins") or {}).items():
-            if H.site_of_url(o) != self.site:
+            if not H.origin_in_site(o, self.site):
                 continue                                   # the import filter starts here
             cur = self.origins.setdefault(o, {"localStorage": {}, "sessionStorage": {}, "indexedDB": [], "cacheStorage": []})
             for area, sk, dk in (("localStorage", "ls_set", "ls_del"), ("sessionStorage", "ss_set", "ss_del")):
@@ -226,7 +226,7 @@ class Shadow:
             if k in d:
                 pg[k] = d[k]
         for h in d.get("hosts") or []:
-            if H.site_of_host(h) == self.site:
+            if H.host_in_site(h, self.site):
                 self.hosts.add(h)
         self.last_sync = now()
 
