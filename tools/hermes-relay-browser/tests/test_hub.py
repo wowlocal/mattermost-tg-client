@@ -646,7 +646,7 @@ class GuidanceTests(unittest.TestCase):
 
     def test_plugin_yaml(self):
         text = (Path(hub.__file__).parent / "plugin.yaml").read_text()
-        self.assertIn("version: 0.23.0", text)
+        self.assertIn("version: 0.23.2", text)
         for name in ("relay_hub_post", "relay_hub_update", "relay_hub_remove", "relay_hub_list"):
             self.assertIn(f"  - {name}\n", text)
 
@@ -677,7 +677,7 @@ class GuidanceTests(unittest.TestCase):
                       "once the topic is done and the person knows"):
             self.assertIn(words, ref)
         main = (skill / "SKILL.md").read_text()
-        self.assertRegex(main, r"(?m)^version: 0\.7\.0$")
+        self.assertRegex(main, r"(?m)^version: 0\.7\.1$")
         self.assertIn("references/hub.md", main)
         for name in ("relay_hub_post", "relay_hub_update", "relay_hub_remove", "relay_hub_list"):
             self.assertIn(name, main)
