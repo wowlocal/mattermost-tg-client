@@ -603,14 +603,14 @@ public final class RelayAppsGridView: UIView {
                 // picture, which is what the tile shows when the morph lands (nothing reloads behind it).
                 switch picture {
                 case .current:
-                    content = view.snapshotView(afterScreenUpdates: false) ?? self.manager.nativeWidgets.snapshot(key).map { RelayAppsGridView.pictureView($0, radius: radius) }
+                    content = (view as? RelayWidgetTileView)?.flatPicture() ?? self.manager.nativeWidgets.snapshot(key).map { RelayAppsGridView.pictureView($0, radius: radius) }
                 case .landing:
                     content = self.manager.nativeWidgets.snapshot(key).map { RelayAppsGridView.pictureView($0, radius: radius) }
                 }
             } else {
                 switch picture {
                 case .current:
-                    content = view.snapshotView(afterScreenUpdates: false) ?? self.manager.widgets.snapshot(key).map { RelayAppsGridView.pictureView($0, radius: radius) }
+                    content = (view as? RelayWidgetTileView)?.flatPicture() ?? self.manager.widgets.snapshot(key).map { RelayAppsGridView.pictureView($0, radius: radius) }
                 case .landing:
                     content = self.manager.widgets.landingPicture(key).map { RelayAppsGridView.pictureView($0, radius: radius) }
                 }

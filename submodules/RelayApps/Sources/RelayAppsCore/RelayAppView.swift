@@ -31,7 +31,8 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
     private let morphMask = RelayMorphMaskView()
     private var morphDim: UIView?
     private var morphGlass: RelayGlassSurface?
-    private var morphSourceView: UIView?
+    /// The tile's picture, clipped to the glass's shape (`RelayMorphPicture`).
+    private var morphSourceView: RelayMorphPicture?
     private var morphAnimator: UIViewPropertyAnimator?
     private var morphState: MorphState = .none
     /// The tile's rect at the tap, in this view's coordinates (set when the morph is set up).
@@ -390,10 +391,9 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         self.contentContainer.mask = self.morphMask
         self.contentContainer.alpha = 0.0
         if let content = source.content {
-            content.frame = rect
-            content.isUserInteractionEnabled = false
-            self.addSubview(content)
-            self.morphSourceView = content
+            let picture = RelayMorphPicture(content: content, shape: rect, radius: source.cornerRadius, picture: rect)
+            self.addSubview(picture)
+            self.morphSourceView = picture
         }
         morph.setTileHidden(true)
         self.holdSafeArea(atRest: false)
@@ -426,6 +426,7 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         let maskSize = CGSize(width: bounds.width, height: rect.height / scale)
         self.morphMask.frame = CGRect(origin: .zero, size: maskSize)
         self.morphMask.update(size: maskSize, topRadius: cornerRadius / scale, bottomRadius: cornerRadius / scale)
+        self.morphSourceView?.setShape(rect, radius: cornerRadius)
     }
 
     /// The app at full size, its mask with the host's corners (the display's, where the view reaches them).
@@ -435,6 +436,7 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         self.contentContainer.center = CGPoint(x: bounds.midX, y: bounds.midY)
         self.morphMask.frame = bounds
         self.morphMask.update(size: bounds.size, topRadius: self.validLayout?.topCornerRadius ?? 0.0, bottomRadius: self.validLayout?.bottomCornerRadius ?? 0.0)
+        self.morphSourceView?.setShape(bounds, radius: self.validLayout?.topCornerRadius ?? 0.0)
     }
 
     /// The glass behind the app at full size.
@@ -484,7 +486,7 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
             self.placeContainerFull(bounds: bounds)
             self.morphDim?.alpha = 1.0
             self.placeGlassFull(bounds: bounds)
-            self.morphSourceView?.frame = RelayAppView.fullWidthRect(for: sourceRect, bounds: bounds)
+            self.morphSourceView?.setPicture(RelayAppView.fullWidthRect(for: sourceRect, bounds: bounds))
             if ready {
                 UIView.animateKeyframes(withDuration: 0.0, delay: 0.0, options: []) {
                     UIView.addKeyframe(withRelativeStartTime: 0.0, relativeDuration: 0.35) {
@@ -662,11 +664,10 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
             self.morphGlass = glass
         }
         if let target, let content = target.content {
-            content.frame = RelayAppView.fullWidthRect(for: target.rect, bounds: bounds)
-            content.alpha = 0.0
-            content.isUserInteractionEnabled = false
-            self.addSubview(content)
-            self.morphSourceView = content
+            let picture = RelayMorphPicture(content: content, shape: bounds, radius: self.validLayout?.topCornerRadius ?? 0.0, picture: RelayAppView.fullWidthRect(for: target.rect, bounds: bounds))
+            picture.alpha = 0.0
+            self.addSubview(picture)
+            self.morphSourceView = picture
         }
         if target != nil {
             // From here to the hand-over the tile's only picture is the one that flies.
@@ -736,7 +737,7 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
             glass.frame = target.rect
             glass.updateGlass(size: target.rect.size, cornerRadius: target.cornerRadius, isDark: self.isDark)
         }
-        self.morphSourceView?.frame = target.rect
+        self.morphSourceView?.setPicture(target.rect)
     }
 
     /// The host's layout changed on the way back (a rotation, the keyboard going away under a minimized browser):

@@ -362,15 +362,22 @@ private final class RelayWidgetPeekContextItemNode: ASDisplayNode, ContextMenuCu
             let boxWidth = size.width - inset * 2.0
             let boxFrame = CGRect(x: inset, y: inset, width: boxWidth, height: box.height)
             transition.updateFrame(node: self.highlightNode, frame: CGRect(origin: .zero, size: size))
-            transition.updateFrame(node: self.frameNode, frame: boxFrame)
-            // The picture fitted into the 2:1 frame; a placeholder (the app's icon) at its own size, centred.
+            // The picture fitted into the 2:1 box and the rounded frame around the picture itself, so it is one shape
+            // (a grey frame around a narrower picture read as a second tile); a placeholder (the app's icon) at its own
+            // size, centred on the grey frame.
             let imageSize = self.item.picture.size
             var scale = min(boxFrame.width / max(1.0, imageSize.width), boxFrame.height / max(1.0, imageSize.height))
             if self.item.isPlaceholder {
                 scale = min(scale, 1.0)
             }
             let fitted = CGSize(width: floor(imageSize.width * scale), height: floor(imageSize.height * scale))
-            transition.updateFrame(node: self.imageNode, frame: CGRect(x: floor((boxFrame.width - fitted.width) / 2.0), y: floor((boxFrame.height - fitted.height) / 2.0), width: fitted.width, height: fitted.height))
+            if self.item.isPlaceholder {
+                transition.updateFrame(node: self.frameNode, frame: boxFrame)
+                transition.updateFrame(node: self.imageNode, frame: CGRect(x: floor((boxFrame.width - fitted.width) / 2.0), y: floor((boxFrame.height - fitted.height) / 2.0), width: fitted.width, height: fitted.height))
+            } else {
+                transition.updateFrame(node: self.frameNode, frame: CGRect(x: boxFrame.minX, y: boxFrame.minY, width: fitted.width, height: fitted.height))
+                transition.updateFrame(node: self.imageNode, frame: CGRect(origin: .zero, size: fitted))
+            }
             let captionFrame = CGRect(x: inset + 2.0, y: boxFrame.maxY + 6.0, width: min(captionSize.width, boxWidth), height: captionSize.height)
             transition.updateFrame(node: self.captionNode, frame: captionFrame)
         })
@@ -379,7 +386,7 @@ private final class RelayWidgetPeekContextItemNode: ASDisplayNode, ContextMenuCu
     func updateTheme(presentationData: PresentationData) {
         let theme = presentationData.theme.contextMenu
         self.highlightNode.backgroundColor = theme.itemHighlightedBackgroundColor
-        self.frameNode.backgroundColor = theme.itemSeparatorColor.withAlphaComponent(0.35)
+        self.frameNode.backgroundColor = self.item.isPlaceholder ? theme.itemSeparatorColor.withAlphaComponent(0.35) : .clear
         self.captionNode.attributedText = NSAttributedString(string: self.item.caption, font: Font.regular(13.0), textColor: theme.secondaryColor)
     }
 

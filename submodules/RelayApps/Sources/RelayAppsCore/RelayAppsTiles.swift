@@ -127,6 +127,22 @@ final class RelayWidgetTileView: UIView {
         self.placeholder.frame = bounds
     }
 
+    /// The tile as drawn now without its rounded clip (the morph clips it to the glass's shape at every frame): its
+    /// web or native content, snapshot and placeholder, each as it shows. A snapshot of the rounded tile scaled up
+    /// has corners larger than the card's, which showed the glass beside them.
+    func flatPicture() -> UIView {
+        let picture = UIView(frame: self.bounds)
+        picture.clipsToBounds = true
+        for view in self.clip.subviews where !view.isHidden && view.alpha > 0.01 {
+            guard let copy = view.snapshotView(afterScreenUpdates: false) else { continue }
+            copy.frame = view.frame
+            copy.alpha = view.alpha
+            copy.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            picture.addSubview(copy)
+        }
+        return picture
+    }
+
     /// The widget runs natively: its view in the native container, nothing of the web renderer over it.
     func showNative(_ view: UIView) {
         if view.superview !== self.nativeContainer {

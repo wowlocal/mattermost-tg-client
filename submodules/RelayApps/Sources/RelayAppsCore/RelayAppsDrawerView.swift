@@ -37,6 +37,8 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
     }
 
     static let headerHeight: CGFloat = 97.0
+    /// The header at full height without a search field (16 apps or fewer): the handle and the title only.
+    static let compactHeaderHeight: CGFloat = 55.0
     static let iconRowHeight: CGFloat = 92.0
     static let sectionHeaderHeight: CGFloat = 34.0
 
@@ -48,6 +50,8 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
     /// The tab's list when the drawer opened (frozen).
     public let items: [RelayAppsDrawerItem]
     public private(set) var sections: RelayAppsDrawerSections
+    /// The search field shows at full height (more than 16 visible apps).
+    public let searchable: Bool
     public private(set) var query = ""
     public private(set) var phase: Phase = .closed
     public private(set) var detent: RelayAppsDrawerDetents.Detent = .closed
@@ -86,6 +90,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.theme = theme
         self.items = RelayAppsDrawerModel.items(manager: manager, relevance: self.relevance)
         self.sections = RelayAppsDrawerModel.sections(self.items, query: nil)
+        self.searchable = self.sections.searchable
         self.collectionView = UICollectionView(frame: .zero, collectionViewLayout: self.layout)
         super.init(frame: .zero)
         self.accessibilityViewIsModal = true
@@ -320,13 +325,14 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.sheet.frame = CGRect(x: 0.0, y: self.sheetY, width: size.width, height: max(sheetHeight, size.height - self.sheetY))
         self.gradient.frame = self.sheet.bounds
         let width = size.width
-        self.header.frame = CGRect(x: 0.0, y: 0.0, width: width, height: RelayAppsDrawerView.headerHeight)
+        let headerHeight = self.currentHeaderHeight
+        self.header.frame = CGRect(x: 0.0, y: 0.0, width: width, height: headerHeight)
         self.handle.frame = CGRect(x: floor((width - 40.0) / 2.0), y: 8.0, width: 40.0, height: 5.0)
         self.titleLabel.frame = CGRect(x: 16.0, y: 21.0, width: width - 32.0, height: 24.0)
         self.hintLabel.frame = CGRect(x: 16.0, y: 51.0, width: width - 32.0, height: 38.0)
         self.searchField.frame = CGRect(x: 16.0, y: 51.0, width: width - 32.0, height: 38.0)
-        let listHeight = self.sheet.bounds.height - RelayAppsDrawerView.headerHeight
-        self.collectionView.frame = CGRect(x: 0.0, y: RelayAppsDrawerView.headerHeight, width: width, height: max(1.0, listHeight))
+        let listHeight = self.sheet.bounds.height - headerHeight
+        self.collectionView.frame = CGRect(x: 0.0, y: headerHeight, width: width, height: max(1.0, listHeight))
         // The part of the list below the screen's edge (at half) counts as covered.
         let hidden = max(0.0, self.sheet.frame.maxY - size.height)
         let bottom = max(self.safeInsets.bottom, self.keyboardHeight) + hidden + 16.0
@@ -334,7 +340,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
             self.collectionView.contentInset.bottom = bottom
             self.collectionView.verticalScrollIndicatorInsets.bottom = bottom
         }
-        self.emptyLabel.frame = CGRect(x: 24.0, y: RelayAppsDrawerView.headerHeight + 24.0, width: width - 48.0, height: 80.0)
+        self.emptyLabel.frame = CGRect(x: 24.0, y: headerHeight + 24.0, width: width - 48.0, height: 80.0)
         let level = max(0.0, min(1.0, (size.height - self.sheetY) / max(1.0, size.height - (detents.halfY ?? detents.fullY ?? 0.0))))
         self.setDim(level)
     }
@@ -473,8 +479,23 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         animator.startAnimation()
     }
 
+    /// At full height without search the hint's line goes too: the list starts right under the title.
+    private var currentHeaderHeight: CGFloat {
+        return (self.detent == .full && !self.searchable) ? RelayAppsDrawerView.compactHeaderHeight : RelayAppsDrawerView.headerHeight
+    }
+
     private func updateSearchVisibility(animated: Bool) {
-        let full = self.detent == .full
+        let full = self.detent == .full && self.searchable
+        let wasHeight = self.header.frame.height
+        if wasHeight != self.currentHeaderHeight {
+            if animated {
+                UIView.animate(withDuration: 0.2) {
+                    self.layoutSheet()
+                }
+            } else {
+                self.layoutSheet()
+            }
+        }
         if full {
             self.searchField.isHidden = false
         }
@@ -482,7 +503,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.searchField.accessibilityElementsHidden = !full
         let apply = {
             self.searchField.alpha = full ? 1.0 : 0.0
-            self.hintLabel.alpha = full ? 0.0 : 1.0
+            self.hintLabel.alpha = self.detent == .full ? 0.0 : 1.0
         }
         if animated {
             UIView.animate(withDuration: 0.2, animations: apply, completion: { _ in
@@ -667,12 +688,18 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
     }
 
     /// Debug remote: types `query` (the drawer goes full first).
-    public func search(_ query: String) {
+    /// False when the drawer has no search field (16 apps or fewer).
+    @discardableResult
+    public func search(_ query: String) -> Bool {
+        guard self.searchable else {
+            return false
+        }
         if self.detent != .full, self.detents?.fullY != nil {
             self.move(to: .full, velocity: 0.0, animated: false)
         }
         self.searchField.text = query
         self.setQuery(query)
+        return true
     }
 
     @objc private func keyboardChanged(_ notification: Notification) {
@@ -856,7 +883,9 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
     }
 
     private func openCard(appId: String, path: String?, source: UIView?, radius: CGFloat) {
-        let presenter = RelayAppCardPresenter.present(manager: self.manager, appId: appId, path: path, theme: self.theme, container: self, sourceView: source, sourcePicture: true, sourceCornerRadius: radius, lighterDim: true, layout: { [weak self] size in
+        let presenter = RelayAppCardPresenter.present(manager: self.manager, appId: appId, path: path, theme: self.theme, container: self, sourceView: source, sourcePicture: true, sourceCornerRadius: radius, sourceContent: { [weak source] in
+            return RelayAppsDrawerView.flatPicture(source)
+        }, lighterDim: true, layout: { [weak self] size in
             // Resting on the safe areas (the drawer covers the bars).
             let safe = self?.safeInsets ?? .zero
             return RelayAppsHostLayout(size: size, safeInsets: safe, top: safe.top, bottom: safe.bottom, topCornerRadius: 0.0, bottomCornerRadius: 0.0)
@@ -880,6 +909,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.lastAction = ["action": "card", "app": appId, "path": path ?? NSNull()]
         self.card = presenter
         self.setFrozen(true)
+
         presenter.onFinish = { [weak self] in
             guard let self else { return }
             self.card = nil
@@ -896,10 +926,10 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
             return
         }
         let rect = source.convert(source.bounds, to: nil)
-        let morph = RelayAppMorph(source: RelayAppMorph.Source(rect: rect, content: source.snapshotView(afterScreenUpdates: false), cornerRadius: radius, glass: false), target: { [weak source] in
+        let morph = RelayAppMorph(source: RelayAppMorph.Source(rect: rect, content: RelayAppsDrawerView.flatPicture(source), cornerRadius: radius, glass: false), target: { [weak source] in
             // The way back lands on the tile while the drawer is still there; after it, the app scales away.
             guard let source, source.window != nil else { return nil }
-            return RelayAppMorph.Source(rect: source.convert(source.bounds, to: nil), content: source.snapshotView(afterScreenUpdates: false), cornerRadius: radius, glass: false)
+            return RelayAppMorph.Source(rect: source.convert(source.bounds, to: nil), content: RelayAppsDrawerView.flatPicture(source), cornerRadius: radius, glass: false)
         }, setTileHidden: { [weak source] hidden in
             source?.alpha = hidden ? 0.0 : 1.0
         })
@@ -909,6 +939,18 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         }
         appView.morph = morph
         self.host?.relayAppsDrawerPresent(appView, animated: false)
+    }
+
+    /// A tile's or an icon's picture without its corners: the card and the morph clip it to their own shape at every
+    /// frame (`RelayMorphPicture`); a snapshot of the rounded tile, scaled up, had corners larger than the card's.
+    static func flatPicture(_ source: UIView?) -> UIView? {
+        if let cell = source as? RelayAppsDrawerWidgetCell {
+            return cell.flatPicture()
+        }
+        if let icon = source as? UIImageView, let image = icon.image {
+            return RelayMorphPicture.flat(image)
+        }
+        return source?.snapshotView(afterScreenUpdates: false)
     }
 
     private func setFrozen(_ frozen: Bool) {
@@ -980,6 +1022,8 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
             "widgetCount": self.sections.widgetCount,
             "hint": self.hintLabel.text ?? "",
             "searchShown": !self.searchField.isHidden && self.searchField.alpha > 0.5,
+            "searchable": self.searchable,
+            "searchMinApps": RelayAppsDrawerModel.searchMinApps,
             "empty": self.sections.empty,
             "reduceMotion": self.reduceMotion,
             "compactHeight": self.isCompactHeight,
@@ -1160,6 +1204,7 @@ final class RelayAppsDrawerWidgetCell: UICollectionViewCell {
         self.pictureView.contentMode = .scaleAspectFill
         self.pictureView.clipsToBounds = true
         self.pictureView.layer.cornerRadius = RelayAppsGridMetrics.cornerRadius(.s)
+        self.pictureView.layer.cornerCurve = .continuous
         self.contentView.addSubview(self.pictureView)
         self.placeholderView.contentMode = .center
         self.contentView.addSubview(self.placeholderView)
@@ -1200,5 +1245,21 @@ final class RelayAppsDrawerWidgetCell: UICollectionViewCell {
                 self.contentView.transform = self.isHighlighted ? CGAffineTransform(scaleX: 0.96, y: 0.96) : .identity
             }
         }
+    }
+
+    /// The picture without corners (a widget's picture is drawn for glass: the card's glass is behind it, as the
+    /// tile's is), or the placeholder centred on nothing.
+    func flatPicture() -> UIView {
+        if let image = self.pictureView.image {
+            return RelayMorphPicture.flat(image)
+        }
+        let view = UIView(frame: self.contentView.bounds)
+        if let placeholder = self.placeholderView.image {
+            let icon = UIImageView(image: placeholder)
+            icon.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+            icon.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin, .flexibleBottomMargin]
+            view.addSubview(icon)
+        }
+        return view
     }
 }

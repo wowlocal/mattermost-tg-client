@@ -23,10 +23,13 @@ from files and never printed.
   composer     an ordinary chat (--channel): the composer's Apps icon is there; its tap opens the launcher
   pill         the bot's DM (--bot): the Apps pill; its tap opens the bot's menu or, for one app, the app (card or
                full screen per its open mode); the card collapses
+  drawer-search  the search field at full only above 16 visible apps (apps-drawer.json search_min_apps): none with
+               the person's own apps; with --seed-token-file seeds "search-seed-*" apps up to 16 (none) and 17
+               (search, apps only), then deletes them
   drawer-a11y  VoiceOver basics (the drawer is the modal; its header adjustable half/full; Close), Reduce Motion and a
                compact height (full only) through the debug overrides
   drawer       the Apps drawer (docs/relay-apps-drawer.md), phone: the button's tap opens it at half (the tab stays);
-               a pull (AXe drag on the header) grows it to full with search; search filters; an app opens by its open
+               a pull (AXe drag on the header) grows it to full (search above 16 apps); an app opens by its open
                mode (card over the drawer, or full screen); a widget's card collapses back to the drawer; a swipe down
                closes it; the long press is still the launcher. iPad (side bar or a wide window): the tap opens the tab.
 
@@ -47,6 +50,16 @@ TOOLS = os.path.dirname(os.path.abspath(__file__))
 def http(base, token, method, path, body=None, timeout=20):
     data = None if body is None else json.dumps(body).encode()
     req = urllib.request.Request(base + "/api/v4" + path, data=data, method=method,
+                                 headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        raw = r.read()
+        return json.loads(raw) if raw else {}
+
+
+def plugin_http(base, token, method, path, body=None, timeout=20):
+    """The apps plugin's REST API (/plugins/org.relaychat.browser/v1/...)."""
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(base + "/plugins/org.relaychat.browser" + path, data=data, method=method,
                                  headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         raw = r.read()
@@ -324,22 +337,26 @@ class Smoke:
             self.shot("pill-app", "the bot's only app, full screen")
         self.back_to_root()
 
-    def seed_apps(self):
-        """Pushes --seed-apps test apps for --person as the bot of --seed-token-file (copies of RelayLab/MockApps under
-        new slugs and names), so the drawer has more than 8 apps and some widgets."""
+    def seed_apps(self, count=None, prefix="drawer", start=0, icons_only=False):
+        """Pushes `count` (--seed-apps) test apps for --person as the bot of --seed-token-file (copies of
+        RelayLab/MockApps under new slugs "<prefix>-<source>-<n>" and names), so the drawer has more than 8 apps and
+        some widgets."""
         import shutil
         import tempfile
         a = self.a
+        count = a.seed_apps if count is None else count
         token = open(os.path.expanduser(a.seed_token_file)).read().strip()
         person = http(a.base, token, "GET", "/users/username/" + a.person)
         mocks = os.path.join(os.path.dirname(TOOLS), "RelayLab", "MockApps")
-        sources = [m for m in ("tap-counter", "mac-status", "reading-list", "pulse", "shortcut-free") if os.path.isdir(os.path.join(mocks, m))]
+        # pulse and shortcut-free have no icon (widgets only).
+        kinds = ("tap-counter", "mac-status", "reading-list") if icons_only else ("tap-counter", "mac-status", "reading-list", "pulse", "shortcut-free")
+        sources = [m for m in kinds if os.path.isdir(os.path.join(mocks, m))]
         icons = ["🚀", "☕", "💶", "🌿", "🫘", "💧", "🔀", "⛅", "🧳", "📦", "💊", "🍳", "✅", "📖", "🗒️", "🏋️"]
         work = tempfile.mkdtemp(prefix="relay-drawer-apps-")
         folders = []
-        for index in range(a.seed_apps):
+        for index in range(start, start + count):
             source = sources[index % len(sources)]
-            folder = os.path.join(work, "drawer-%s-%d" % (source, index + 1))
+            folder = os.path.join(work, "%s-%s-%d" % (prefix, source, index + 1))
             shutil.copytree(os.path.join(mocks, source), folder)
             meta_path = os.path.join(folder, "lab.json")
             meta = json.load(open(meta_path)) if os.path.exists(meta_path) else {}
@@ -347,13 +364,93 @@ class Smoke:
             meta["icon"] = icons[index % len(icons)]
             json.dump(meta, open(meta_path, "w"))
             folders.append(folder)
+        if not folders:
+            return
         env = dict(os.environ, RELAY_BROWSER_MM_URL=a.base, RELAY_BROWSER_MM_TOKEN=token)
         out = subprocess.run([sys.executable, os.path.join(TOOLS, "relay-lab-push.py"), "--user", person["id"], *folders], capture_output=True, text=True, env=env)
         print("  seeded %d apps for %s: %s" % (len(folders), a.person, (out.stdout.strip().splitlines() or [out.stderr.strip()[-200:]])[-1]))
         shutil.rmtree(work, ignore_errors=True)
 
+    def unseed_apps(self, prefix):
+        """Deletes the bot's apps for --person whose slug starts with "<prefix>-" (DELETE /v1/apps/{id})."""
+        a = self.a
+        token = open(os.path.expanduser(a.seed_token_file)).read().strip()
+        person = http(a.base, token, "GET", "/users/username/" + a.person)
+        listing = plugin_http(a.base, token, "GET", "/v1/apps?user_id=" + person["id"])
+        gone = 0
+        for app in listing.get("apps", []):
+            if (app.get("slug") or "").startswith(prefix + "-") and not app.get("deleted"):
+                plugin_http(a.base, token, "DELETE", "/v1/apps/" + app["id"])
+                gone += 1
+        print("  deleted %d seeded apps (%s-*)" % (gone, prefix))
+        return gone
+
     def drawer(self):
         return self.state().get("drawer", {})
+
+    def drawer_full(self):
+        """Opens the drawer and pulls it to full (the detent op); the drawer's state at full."""
+        self.nav("drawer-close")
+        self.nav("drawer-open")
+        time.sleep(0.8)
+        self.nav("drawer-detent", value="full")
+        time.sleep(0.5)
+        return self.drawer()
+
+    def case_drawer_search(self):
+        """The search field shows at full only with more than 16 visible apps (search_min_apps in
+        apps-drawer.json): none with the person's own apps (16 or fewer), then seeds apps up to 16 (still none) and
+        one more (17: search, apps only), then deletes the seed."""
+        print("drawer-search")
+        prefix = "search-seed"
+        if not self.is_phone(self.state()):
+            print("  (not a phone: no drawer)")
+            return
+        self.back_to_root()
+        self.nav("tab", name="chats")
+        d = self.drawer_full()
+        own = d.get("appCount", 0)
+        self.check("drawer-search.none-at-%d" % own, own > 16 or (not d.get("searchShown") and not d.get("searchable")),
+                   "%d apps: search %s searchable %s" % (own, d.get("searchShown"), d.get("searchable")))
+        self.shot("drawer-full-no-search", "%d apps: full without search, Suggested first" % own)
+        self.nav("drawer-close")
+        if not self.a.seed_token_file:
+            print("  (no --seed-token-file: the 16/17 boundary is not seeded)")
+            return
+        try:
+            seeded = 0
+            if own < 16:
+                self.seed_apps(16 - own, prefix=prefix, icons_only=True)
+                seeded = 16 - own
+                time.sleep(4.0)
+                d = self.drawer_full()
+                self.check("drawer-search.none-at-16", d.get("appCount") == 16 and not d.get("searchShown"),
+                           "%s apps: search %s" % (d.get("appCount"), d.get("searchShown")))
+                self.nav("drawer-close")
+            have = max(own, 16)
+            self.seed_apps(max(1, 17 - have), prefix=prefix, start=seeded, icons_only=True)
+            time.sleep(4.0)
+            d = self.drawer_full()
+            self.check("drawer-search.shown-at-17", d.get("appCount", 0) >= 17 and d.get("searchShown") and d.get("searchable"),
+                       "%s apps: search %s" % (d.get("appCount"), d.get("searchShown")))
+            self.shot("drawer-full-search", "%s apps: full with search" % d.get("appCount"))
+            names = [t["name"] for t in d.get("tiles", []) if t["key"].startswith("app:")]
+            needle = (names[-1] if names else "a")[:4]
+            if d.get("searchShown"):
+                self.nav("drawer-search", q=needle)
+            d = self.drawer()
+            self.check("drawer-search.apps-only", d.get("query") == needle and 0 < len(d.get("allApps", [])) and not d.get("moreWidgets")
+                       and not d.get("suggested"), "q %r -> %d apps, %d widgets" % (needle, len(d.get("allApps", [])), len(d.get("moreWidgets", []))))
+            self.shot("drawer-search-query", "search %r: apps only" % needle)
+            self.nav("drawer-search", q="")
+            self.nav("drawer-close")
+        finally:
+            gone = self.unseed_apps(prefix)
+        time.sleep(4.0)
+        d = self.drawer_full()
+        self.check("drawer-search.seed-deleted", gone > 0 and d.get("appCount") == own and not d.get("searchShown"),
+                   "%d deleted, %s apps, search %s" % (gone, d.get("appCount"), d.get("searchShown")))
+        self.nav("drawer-close")
 
     def case_drawer(self):
         print("drawer")
@@ -401,16 +498,18 @@ class Smoke:
             else:
                 self.nav("drawer-detent", value="full")
             d = self.drawer()
-            self.check("drawer.pull-to-full", d.get("detent") == "full" and d.get("searchShown"), "detent %s, search %s" % (d.get("detent"), d.get("searchShown")))
-            self.shot("drawer-full", "the drawer at full: search, all apps, more widgets")
-            # Search.
+            self.check("drawer.pull-to-full", d.get("detent") == "full" and bool(d.get("searchShown")) == bool(d.get("searchable")),
+                       "detent %s, search %s (searchable %s)" % (d.get("detent"), d.get("searchShown"), d.get("searchable")))
+            self.shot("drawer-full", "the drawer at full: all apps, more widgets (search above 16 apps)")
+        # Search (drawer-search has the 16/17 boundary).
+        if many and d.get("searchable"):
             names = [t["name"] for t in d.get("tiles", []) if t["key"].startswith("app:")]
             needle = (names[-1] if names else "a")[:4]
             self.nav("drawer-search", q=needle)
             d = self.drawer()
-            matches = d.get("allApps", []) + d.get("moreWidgets", [])
-            self.check("drawer.search-filters", d.get("query") == needle and 0 < len(matches) < d.get("appCount", 0) + d.get("widgetCount", 0) + 1
-                       and not d.get("suggested"), "q %r -> %d matches" % (needle, len(matches)))
+            matches = d.get("allApps", [])
+            self.check("drawer.search-filters", d.get("query") == needle and 0 < len(matches) <= d.get("appCount", 0)
+                       and not d.get("moreWidgets") and not d.get("suggested"), "q %r -> %d apps" % (needle, len(matches)))
             self.shot("drawer-search", "search %r" % needle)
             self.nav("drawer-search", q="")
             self.nav("drawer-detent", value="half")
@@ -539,7 +638,7 @@ def main():
                                       "also the ordinary chat of the composer case)")
     ap.add_argument("--bot", help="username of a bot with apps for the person (the pill case)")
     ap.add_argument("--base", default="http://127.0.0.1:8065")
-    ap.add_argument("--cases", default="tabs,badges,apps-button,launcher,composer,pill,drawer,drawer-a11y")
+    ap.add_argument("--cases", default="tabs,badges,apps-button,launcher,composer,pill,drawer,drawer-search,drawer-a11y")
     ap.add_argument("--seed-token-file", help="a bot's token: push --seed-apps test apps for --person before the drawer case")
     ap.add_argument("--seed-apps", type=int, default=0, help="how many test apps to push (copies of RelayLab/MockApps)")
     a = ap.parse_args()

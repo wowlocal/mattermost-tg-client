@@ -355,8 +355,8 @@ extension TelegramRootController {
                 finish("no drawer", 0.0)
                 return
             }
-            drawer.search(command["q"] as? String ?? "")
-            finish(nil, 0.5)
+            let searched = drawer.search(command["q"] as? String ?? "")
+            finish(searched ? nil : "no search field (\(RelayAppsDrawerModel.searchMinApps) apps needed)", 0.5)
         case "drawer-tap":
             guard let drawer = RelayAppsDrawerRelayHost.existing(accountId: context.account.id)?.drawer else {
                 finish("no drawer", 0.0)

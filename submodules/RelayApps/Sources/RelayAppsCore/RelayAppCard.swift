@@ -96,7 +96,8 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
     private let sideInset: CGFloat
     private let clipMask = RelayMorphMaskView()
     private var glass: RelayGlassSurface?
-    private var picture: UIView?
+    /// The tile's picture, clipped to the glass's shape (`RelayMorphPicture`).
+    private var picture: RelayMorphPicture?
     private var animator: UIViewPropertyAnimator?
     /// In this view's coordinates.
     private var sourceRect: CGRect = .zero
@@ -131,6 +132,8 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         self.dim.accessibilityTraits = .button
         self.dim.isAccessibilityElement = true
         self.dim.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.dimTapped)))
+        self.underBlur.isUserInteractionEnabled = false
+        self.addSubview(self.underBlur)
         self.addSubview(self.dim)
         self.holder.clipsToBounds = false
         self.holder.mask = self.clipMask
@@ -172,6 +175,7 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         self.restRect = self.computeRestRect(layout)
         self.sourceRect = self.convert(self.source.rect, from: nil)
         self.dim.frame = bounds
+        self.underBlur.frame = bounds
         if self.source.glass {
             let glass = RelayGlass.make()
             glass.isUserInteractionEnabled = false
@@ -195,10 +199,9 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         self.place(in: self.sourceRect, radius: self.source.cornerRadius)
         self.appView.alpha = 0.0
         if let content = self.source.content {
-            content.frame = self.sourceRect
-            content.isUserInteractionEnabled = false
-            self.addSubview(content)
-            self.picture = content
+            let picture = RelayMorphPicture(content: content, shape: self.sourceRect, radius: self.source.cornerRadius, picture: self.sourceRect)
+            self.addSubview(picture)
+            self.picture = picture
         }
         self.owner?.cardSetTileHidden(self.item, true)
         self.mark("start")
@@ -238,6 +241,8 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
             glass.frame = rect
             glass.updateGlass(size: rect.size, cornerRadius: radius, isDark: self.isDark)
         }
+        // The picture keeps the glass's shape: one tile, no corner of the glass beside the picture's.
+        self.picture?.setShape(rect, radius: radius)
     }
 
     /// The tile's picture at the card's width, at its top.
@@ -253,6 +258,18 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
 
     /// Navigation: a card over the Apps drawer dims less (the drawer already dims the screen under it).
     var dimScale: CGFloat = 1.0
+    /// Navigation: a card over the Apps drawer also blurs it, so no edge of the sheet or of a tile under the light dim
+    /// lines up with the card's (the sheet's corner beside the card's read as a double corner).
+    var blursUnder = false
+    private let underBlur = UIVisualEffectView(effect: nil)
+
+    /// The dim (and the blur over the drawer) on or off; animatable.
+    private func setDimmed(_ on: Bool) {
+        self.dim.alpha = on ? self.dimAlpha : 0.0
+        if self.blursUnder {
+            self.underBlur.effect = on ? UIBlurEffect(style: self.isDark ? .systemUltraThinMaterialDark : .systemUltraThinMaterialLight) : nil
+        }
+    }
 
     private func startWhenReady() async {
         let started = Date()
@@ -283,8 +300,8 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         let animator = UIViewPropertyAnimator(duration: RelayAppCardView.openDuration * RelayAppCardView.slowFactor, timingParameters: RelayAppCardView.openTiming())
         animator.addAnimations {
             self.place(in: rest, radius: RelayAppCardGeometry.cornerRadius)
-            self.dim.alpha = self.dimAlpha
-            self.picture?.frame = pictureEnd
+            self.setDimmed(true)
+            self.picture?.setPicture(pictureEnd)
             if ready {
                 UIView.animateKeyframes(withDuration: 0.0, delay: 0.0, options: [.allowUserInteraction]) {
                     UIView.addKeyframe(withRelativeStartTime: 0.0, relativeDuration: 0.35) {
@@ -306,12 +323,12 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
     private func runOpenWithoutMotion(ready: Bool) {
         self.revealOnLoad = !ready
         self.place(in: self.restRect, radius: RelayAppCardGeometry.cornerRadius)
-        self.picture?.frame = self.pictureRect(from: self.sourceRect, in: self.restRect)
+        self.picture?.setPicture(self.pictureRect(from: self.sourceRect, in: self.restRect))
         self.holder.alpha = 0.0
         self.glass?.alpha = 0.0
         self.appView.alpha = ready ? 1.0 : 0.0
         let animator = UIViewPropertyAnimator(duration: 0.25, curve: .easeOut) {
-            self.dim.alpha = self.dimAlpha
+            self.setDimmed(true)
             self.holder.alpha = 1.0
             self.glass?.alpha = 1.0
             if ready {
@@ -442,6 +459,7 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         let bounds = CGRect(origin: .zero, size: layout.size)
         self.frame = bounds
         self.dim.frame = bounds
+        self.underBlur.frame = bounds
         guard self.state == .open else {
             return
         }
@@ -534,11 +552,10 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         }
         self.closeTarget = target
         if let target, let content = target.content, self.picture == nil {
-            content.frame = self.pictureRect(from: target.rect, in: self.restRect)
-            content.alpha = 0.0
-            content.isUserInteractionEnabled = false
-            self.addSubview(content)
-            self.picture = content
+            let picture = RelayMorphPicture(content: content, shape: self.restRect, radius: RelayAppCardGeometry.cornerRadius, picture: self.pictureRect(from: target.rect, in: self.restRect))
+            picture.alpha = 0.0
+            self.addSubview(picture)
+            self.picture = picture
         }
         #if DEBUG
         self.probe = RelayCardFrameProbe(name: "close")
@@ -547,14 +564,14 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         let reduce = UIAccessibility.isReduceMotionEnabled
         let animator = UIViewPropertyAnimator(duration: RelayAppCardView.closeDuration * RelayAppCardView.slowFactor, timingParameters: RelayAppCardView.closeTiming())
         animator.addAnimations {
-            self.dim.alpha = 0.0
+            self.setDimmed(false)
             if reduce {
                 self.holder.alpha = 0.0
                 self.glass?.alpha = 0.0
                 self.picture?.alpha = 0.0
             } else if let target {
                 self.place(in: target.rect, radius: target.cornerRadius)
-                self.picture?.frame = target.rect
+                self.picture?.setPicture(target.rect)
                 UIView.animateKeyframes(withDuration: 0.0, delay: 0.0, options: [.allowUserInteraction]) {
                     UIView.addKeyframe(withRelativeStartTime: 0.6, relativeDuration: 0.4) {
                         self.appView.alpha = 0.0
@@ -668,7 +685,7 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
             self.animator?.stopAnimation(true)
             self.animator = nil
             self.place(in: self.restRect, radius: RelayAppCardGeometry.cornerRadius)
-            self.dim.alpha = self.dimAlpha
+            self.setDimmed(true)
             self.appView.alpha = 1.0
             self.revealOnLoad = false
             self.finishOpen()
