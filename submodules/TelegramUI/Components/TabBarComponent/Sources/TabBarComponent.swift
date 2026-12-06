@@ -363,6 +363,9 @@ public final class TabBarComponent: Component {
     /// MATTERMOST: the item drawn as the round button right of a horizontal bar (Relay's Apps button,
     /// docs/relay-nav-activity-hub.md §1); an ordinary item on a vertical bar. Ignored while there is a search.
     public let accessoryItemId: AnyHashable?
+    /// MATTERMOST: a tap on the round button does this instead of selecting its tab (Relay's Apps drawer on a phone,
+    /// docs/relay-apps-drawer.md). nil: the tap selects the tab.
+    public let accessoryTapAction: (() -> Void)?
     
     public init(
         theme: PresentationTheme,
@@ -375,7 +378,8 @@ public final class TabBarComponent: Component {
         outerInsets: UIEdgeInsets,
         axis: Axis,
         isCompact: Bool,
-        accessoryItemId: AnyHashable? = nil
+        accessoryItemId: AnyHashable? = nil,
+        accessoryTapAction: (() -> Void)? = nil
     ) {
         self.theme = theme
         self.tintSelectedItem = tintSelectedItem
@@ -388,6 +392,7 @@ public final class TabBarComponent: Component {
         self.axis = axis
         self.isCompact = isCompact
         self.accessoryItemId = accessoryItemId
+        self.accessoryTapAction = accessoryTapAction
     }
     
     public static func ==(lhs: TabBarComponent, rhs: TabBarComponent) -> Bool {
@@ -422,6 +427,9 @@ public final class TabBarComponent: Component {
             return false
         }
         if lhs.accessoryItemId != rhs.accessoryItemId {
+            return false
+        }
+        if (lhs.accessoryTapAction == nil) != (rhs.accessoryTapAction == nil) {
             return false
         }
         return true
@@ -983,6 +991,11 @@ public final class TabBarComponent: Component {
                 let accessoryId = accessoryItem.id
                 accessoryView.tapped = { [weak self] in
                     guard let self, let component = self.component, let item = component.items.first(where: { $0.id == accessoryId }) else {
+                        return
+                    }
+                    if let accessoryTapAction = component.accessoryTapAction {
+                        // The drawer: the tab is not selected (no lens move, no override).
+                        accessoryTapAction()
                         return
                     }
                     self.overrideSelectedItemId = accessoryId

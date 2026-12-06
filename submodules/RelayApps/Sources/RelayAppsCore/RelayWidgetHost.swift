@@ -652,7 +652,7 @@ public final class RelayWidgetHost {
         }
     }
 
-    private func snapshotBase(_ key: Key, theme: String) -> URL {
+    func snapshotBase(_ key: Key, theme: String) -> URL {
         return self.directory.appendingPathComponent(key.app, isDirectory: true).appendingPathComponent("widgets", isDirectory: true).appendingPathComponent("\(key.widget)-\(key.size.rawValue)-\(theme)")
     }
 

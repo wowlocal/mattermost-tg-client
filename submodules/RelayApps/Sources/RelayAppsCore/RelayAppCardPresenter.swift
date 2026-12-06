@@ -20,6 +20,8 @@ public final class RelayAppCardPresenter {
     private var card: RelayAppCardView?
     /// Keeps the presenter alive while its card is up (the card holds its owner weakly).
     private var retainedSelf: RelayAppCardPresenter?
+    private var sourcePicture = false
+    private var sourceCornerRadius: CGFloat?
     /// The card went: collapsed into the source, or handed its app to the full screen.
     public var onFinish: (() -> Void)?
 
@@ -27,7 +29,9 @@ public final class RelayAppCardPresenter {
     /// container's bars for its size (`top`: below the navigation bar; `bottom`: the safe area the card rests on).
     /// Nil when it cannot (no such app, no window): the caller opens the app full screen instead.
     @discardableResult
-    public static func present(manager: RelayAppsManager, appId: String, path: String? = nil, theme: RelayAppsTheme, container: UIView, sourceView: UIView?, layout: @escaping @MainActor (_ size: CGSize) -> RelayAppsHostLayout, presentFullScreen: @escaping @MainActor (RelayAppView) -> Void) -> RelayAppCardPresenter? {
+    /// `sourcePicture`: the card grows out of the source's picture with `sourceCornerRadius` (a tile: the Apps drawer),
+    /// not only its rect (the composer's pill, whose picture would stretch to the card's width).
+    public static func present(manager: RelayAppsManager, appId: String, path: String? = nil, theme: RelayAppsTheme, container: UIView, sourceView: UIView?, sourcePicture: Bool = false, sourceCornerRadius: CGFloat? = nil, layout: @escaping @MainActor (_ size: CGSize) -> RelayAppsHostLayout, presentFullScreen: @escaping @MainActor (RelayAppView) -> Void) -> RelayAppCardPresenter? {
         guard manager.app(appId) != nil, manager.hasPage(appId), container.window != nil else {
             return nil
         }
@@ -35,6 +39,8 @@ public final class RelayAppCardPresenter {
         // One view of the app: its card up in the Apps tab collapses first (docs/relay-nav-activity-hub.md §4.2).
         RelayAppsGridView.collapseCard(manager: manager, appId: appId)
         let presenter = RelayAppCardPresenter(manager: manager, appId: appId, theme: theme, container: container, sourceView: sourceView, layout: layout, presentFullScreen: presentFullScreen)
+        presenter.sourcePicture = sourcePicture
+        presenter.sourceCornerRadius = sourceCornerRadius
         guard presenter.begin(path: path) else {
             return nil
         }
@@ -96,7 +102,8 @@ public final class RelayAppCardPresenter {
             let rect = sourceView.convert(sourceView.bounds, to: nil)
             // No picture: the card scales its picture to the card's width, which stretched the pill for a frame. The glass
             // grows out of the pill's rect alone.
-            return RelayAppMorph.Source(rect: rect, content: nil, cornerRadius: min(rect.width, rect.height) / 2.0, glass: true)
+            let radius = self.sourceCornerRadius ?? min(rect.width, rect.height) / 2.0
+            return RelayAppMorph.Source(rect: rect, content: self.sourcePicture ? sourceView.snapshotView(afterScreenUpdates: false) : nil, cornerRadius: radius, glass: true)
         }
         let bounds = self.host.convert(self.host.bounds, to: nil)
         return RelayAppMorph.Source(rect: CGRect(x: bounds.midX - 30.0, y: bounds.maxY - 80.0, width: 60.0, height: 40.0), content: nil, cornerRadius: 20.0, glass: true)

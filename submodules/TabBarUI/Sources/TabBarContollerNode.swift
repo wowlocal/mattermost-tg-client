@@ -324,7 +324,10 @@ final class TabBarControllerNode: ASDisplayNode {
                 isCompact: tabBarIsCompact(layout: params.layout, sidePlacement: sidePlacement),
                 // MATTERMOST: Relay's Apps tab is drawn as the round button right of a horizontal bar
                 // (docs/relay-nav-activity-hub.md §1); an ordinary item on the side bar.
-                accessoryItemId: self.tabBarItems.first(where: { $0.item.tabBarIsAccessory }).map { AnyHashable(ObjectIdentifier($0.item)) }
+                accessoryItemId: self.tabBarItems.first(where: { $0.item.tabBarIsAccessory }).map { AnyHashable(ObjectIdentifier($0.item)) },
+                // On a phone (compact width) the button's tap may open something else (Relay's Apps drawer); a wide
+                // window's tap selects the tab.
+                accessoryTapAction: params.layout.metrics.widthClass == .compact ? self.tabBarItems.first(where: { $0.item.tabBarIsAccessory })?.item.tabBarAccessoryTap : nil
             )),
             environment: {},
             containerSize: sidePlacement?.frame.size ?? CGSize(width: params.layout.size.width - sideInset * 2.0, height: 100.0)

@@ -64,6 +64,17 @@ final class TabBarAccessoryTests: XCTestCase {
         XCTAssertEqual(frame.insetBy(dx: tabBarInnerInset, dy: 0.0).width, 0.0)
     }
 
+    func test_accessoryTap_roundTrips() {
+        let item = UITabBarItem(title: "Apps", image: nil, selectedImage: nil)
+        XCTAssertNil(item.tabBarAccessoryTap)
+        var tapped = 0
+        item.tabBarAccessoryTap = { tapped += 1 }
+        item.tabBarAccessoryTap?()
+        XCTAssertEqual(tapped, 1)
+        item.tabBarAccessoryTap = nil
+        XCTAssertNil(item.tabBarAccessoryTap)
+    }
+
     func test_itemFlag_roundTrips() {
         let item = UITabBarItem(title: "Apps", image: nil, selectedImage: nil)
         XCTAssertFalse(item.tabBarIsAccessory)

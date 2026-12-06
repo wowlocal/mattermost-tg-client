@@ -28,6 +28,9 @@ import ChatTextInputPanelNode
 // - `composer-apps`: the tap on the composer's Apps icon / pill in the chat on top;
 // - `open-app app=<id> [widget=<id>]`: opens the app from the chat on top as the menu's row does (card or full screen);
 // - `card op=collapse|fullscreen|state`: the card over the chat;
+// - the Apps drawer (docs/relay-apps-drawer.md): `drawer-open` (as the round button's tap on a phone), `drawer-close`,
+//   `drawer-state`, `drawer-detent value=half|full|closed`, `drawer-search q=<text>` (full first),
+//   `drawer-tap id=<key>` (`app:<id>`, `widget:<app>/<widget>`, `browser`: the tile's tap); `state` has `drawer`;
 // - `hub-open`, `hub-state`: through `RelayHubBridge`; the Hub's own ops (`hub-close`, `hub-move`, `hub-size`,
 //   `hub-remove`, `hub-mute`, `hub-unmute`) go to `RelayDebugNav.hubHandler` once the Hub sets it.
 #if DEBUG
@@ -157,6 +160,7 @@ extension TelegramRootController {
         state["composer"] = composer
         state["card"] = RelayAppCardPresenter.current?.debugState() ?? ["up": false]
         state["hub"] = ["available": RelayHubBridge.isAvailable(), "unseen": RelayHubBridge.hasUnseenChanges(), "hintBots": RelayHubBridge.hintBotIds()] as [String: Any]
+        state["drawer"] = RelayAppsDrawerRelayHost.existing(accountId: accountId)?.debugState() ?? ["phase": "closed"]
         if let top = self.viewControllers.last {
             state["top"] = "\(type(of: top))"
         }
@@ -258,6 +262,34 @@ extension TelegramRootController {
             default:
                 finish(nil, 0.0)
             }
+        case "drawer-open":
+            let host = RelayAppsDrawerRelayHost.host(context: context, rootController: self)
+            finish(host.openDrawer() ? nil : "the drawer did not open (one is up, or no window)", 0.8)
+        case "drawer-close":
+            RelayAppsDrawerRelayHost.existing(accountId: context.account.id)?.closeDrawer(animated: true)
+            finish(nil, 0.6)
+        case "drawer-state":
+            finish(nil, 0.0)
+        case "drawer-detent":
+            guard let drawer = RelayAppsDrawerRelayHost.existing(accountId: context.account.id)?.drawer, let detent = RelayAppsDrawerDetents.Detent(rawValue: command["value"] as? String ?? "") else {
+                finish("no drawer, or value= is not half|full|closed", 0.0)
+                return
+            }
+            finish(drawer.setDetent(detent, animated: true) ? nil : "the drawer has no \(detent.rawValue) detent", 0.7)
+        case "drawer-search":
+            guard let drawer = RelayAppsDrawerRelayHost.existing(accountId: context.account.id)?.drawer else {
+                finish("no drawer", 0.0)
+                return
+            }
+            drawer.search(command["q"] as? String ?? "")
+            finish(nil, 0.5)
+        case "drawer-tap":
+            guard let drawer = RelayAppsDrawerRelayHost.existing(accountId: context.account.id)?.drawer else {
+                finish("no drawer", 0.0)
+                return
+            }
+            let key = command["id"] as? String ?? ""
+            finish(drawer.debugTap(key: key) ? nil : "no tile \(key) in the drawer", 1.5)
         case "hub-open":
             guard RelayHubBridge.isAvailable() else {
                 finish("the Hub has nothing to show (or the server has no hub feature)", 0.0)
