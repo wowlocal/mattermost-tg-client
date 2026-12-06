@@ -22,7 +22,11 @@ They work only in a Mattermost chat with a person who uses Relay (`no_client` ot
 
 **Keep Relay lessons here.** When a session teaches you something about Relay, patch this skill (or its
 `references/`), not `hermes-agent`, `computer-use` or another skill. The developers read the edits to this skill to
-see what works and what confuses you.
+see what works and what confuses you. Add, don't rewrite: the text this skill ships with stays word for word (a
+`skill_manage` call that drops or rewords it is refused). Put a lesson in new lines beside the rule it refines; if a
+shipped rule is wrong, add a line starting `Correction:` right after it. Lines you added are yours to change.
+`references/local-notes.md`, when present, keeps your earlier versions of shipped text, under the section each
+belongs to: read it with that section.
 
 ## 1. Which surface the person means
 
