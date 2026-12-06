@@ -1,6 +1,6 @@
 ---
 name: relay
-description: "Relay: their phone browser, Apps-tab apps, chat widgets."
+description: "Relay: their phone browser, Apps-tab apps, chat widgets, showing things visually in chat."
 version: 0.6.2
 author: Relay
 platforms: [macos, linux]
@@ -171,6 +171,18 @@ exact fonts, the glass, Telegram's native runtime or data behind their sign-ins;
   now and whether votes carried over. The old one stays as is.
 - **Taps in `chat` mode** arrive as a `[relay_widget]` message with the current state: update with the tool it names,
   then answer exactly `[SILENT]` unless the person needs a message.
+
+### Inline widgets: show what you mean
+
+Default to text. Post a **template** filled with your data (`relay_widget_template(name, data, caption)`, no HTML)
+only when the person asks to see or compare something, you report a change you just made, you give a multi-step guide
+they will follow, a task runs across turns, or you need an answer from a short list. Templates: `before_after`,
+`diff` (code, settings or files), `steps`, `details`, `table`, `chart` (bar or line), `progress` (live), `flow`,
+`sequence`, `annotated`, `choice` (live), `code`; `relay_widget_templates(name)` gives one's schema and example. The
+caption is your conclusion in one sentence; your reply never repeats it or the rows (`[SILENT]` when there is nothing
+to add). Check the returned picture. Custom HTML (`relay_widget_post`) only when no template fits. Playbook, which
+template fits which explanation, and data examples: `references/inline-widgets.md`. "Show me how X works" or "what
+changed" means a picture in the chat, not a live demo in their browser (open their browser only for a site).
 
 ## 4. Topics (threads as tabs)
 

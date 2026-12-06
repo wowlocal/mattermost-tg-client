@@ -331,13 +331,17 @@ async function renderTgWidget(browser, job, theme, scale) {
       if (m && m.type === 'console') collected.console.push(`${m.level}: ${m.text}`);
       if (m && m.type === 'ready' && !collected.ready) collected.ready = { how: 'signal', ms: Date.now() - started };
     });
+    // The widget is served as a real navigation (not setContent): setContent rewrites about:blank with
+    // document.write, which drops the stub's theme style, so every widget drew with no --tg-theme-* variables.
+    const docUrl = 'https://tg-widget.relay.invalid/';
     await context.route((url) => !url.href.startsWith('data:') && !url.href.startsWith('about:'), (route) => {
+      if (route.request().url() === docUrl) return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: String(tg.html || '') });
       collected.console.push(`error: blocked ${route.request().url()} (a widget has no network)`);
       return route.abort('blockedbyclient');
     });
     await context.addInitScript(telegramStub(tg, theme));
     const page = await context.newPage();
-    await page.setContent(String(tg.html || ''), { waitUntil: 'load', timeout: job.timeout_ms || 8000 });
+    await page.goto(docUrl, { waitUntil: 'load', timeout: job.timeout_ms || 8000 });
     const deadline = started + 2500;
     while (!collected.ready && Date.now() < deadline) await new Promise((r) => setTimeout(r, 40));
     await new Promise((r) => setTimeout(r, 120));

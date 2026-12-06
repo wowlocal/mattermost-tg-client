@@ -734,6 +734,11 @@ class Bridge:
         relay_widget_update."""
         try:
             self._post_widget_result(call, None, call["_deadline"])
+            if call.get("post_id"):
+                # A template's choice or button: marked chosen on the card before the tap comes into the chat.
+                widget = call.get("widget") or {}
+                self._template_tap(call, {"public_data": widget.get("public_data"), "chat_data": widget.get("chat_data"),
+                                          "update_at": widget.get("update_at")}, call["_deadline"])
             frm = call.get("from") or {}
             key = (WIDGET_TELL, _widget_key(call), str(frm.get("id") or call.get("user_id") or ""),
                    str(call.get("channel_id") or ""))
@@ -761,6 +766,10 @@ class Bridge:
             fresh = self._read_app_widget_state(call, deadline)
             if fresh is not None:
                 state = fresh
+        if is_post:
+            decided = self._template_tap(call, state, deadline)  # a template's poll: counted here, no model
+            if decided is not None:
+                return decided
         for attempt in (0, 1):
             budget = deadline - time.monotonic() - WIDGET_RESERVE_S
             if budget < WIDGET_MIN_LLM_S:
@@ -795,6 +804,36 @@ class Bridge:
                 return None, written
             fresh = (self._read_widget_post(str(call["post_id"]), deadline) if is_post
                      else self._read_app_widget_state(call, deadline))
+            if fresh is None:
+                return None, "reread_failed"
+            state = fresh
+        return None, "stale"
+
+    def _template_tap(self, call: dict, state: dict, deadline: float) -> tuple[str | None, str] | None:
+        """A tap on an inline widget template (widget_templates.answer_tap) decided without a model and written with
+        ``if_update_at`` (one re-read on ``stale``): (result, outcome), or None when the widget is not a template's."""
+        from . import widget_templates
+        for attempt in (0, 1):
+            try:
+                decided = widget_templates.answer_tap(call.get("data"), call.get("from") or {},
+                                                      state.get("public_data"), state.get("chat_data"))
+            except Exception as e:  # never let a template bug lose the tap: the model's rule still runs
+                logger.info("relay_browser: template tap failed: %s", e)
+                return None
+            if decided is None:
+                return None if attempt == 0 else (None, "answered")
+            result, changes = decided
+            if not changes:
+                return result, "answered"
+            written = self._write_widget_state(call, changes, state, deadline)
+            if written == "ok":
+                widget = call.get("widget")
+                if isinstance(widget, dict):
+                    widget.update(changes)  # the tap's message into the chat shows the card as it is now
+                return result, "answered"
+            if written != "stale" or attempt:
+                return None, written
+            fresh = self._read_widget_post(str(call["post_id"]), deadline)
             if fresh is None:
                 return None, "reread_failed"
             state = fresh
