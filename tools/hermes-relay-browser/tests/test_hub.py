@@ -605,7 +605,7 @@ class GuidanceTests(unittest.TestCase):
 
     def test_plugin_yaml(self):
         text = (Path(hub.__file__).parent / "plugin.yaml").read_text()
-        self.assertIn("version: 0.20.1", text)
+        self.assertIn("version: 0.23.0", text)
         for name in ("relay_hub_post", "relay_hub_update", "relay_hub_remove", "relay_hub_list"):
             self.assertIn(f"  - {name}\n", text)
 

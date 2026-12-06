@@ -1,5 +1,5 @@
 name: relay_browser
-version: 0.22.0
+version: 0.23.0
 description: "Drive the in-app browser of the Relay client of the person you are talking to in Mattermost (open, read, tap, hover, type, scroll, screenshot, hand the page to them, run approved JavaScript on allowed sites), and build small web apps (and their inline widgets) for their Relay Apps tab (relay_apps), whose code can reach any site with the person's sign-ins (relay.fetch, relay.browse) and call you back (relay.agent: your MCP tools and read-only built-ins, a model completion, events that wake you in the chat), and look at its widgets and app pages offscreen without showing anything on the phone (relay_widget_snapshot, relay_app_snapshot; rendered on this Mac when the phone is away), decide when each widget shows and how high it ranks on their devices (relay_relevance: rules every device evaluates, checked, simulated and explained here), place small glanceable widgets in their Hub (relay_hub_*: a status, a number, a task's or a delivery's progress, kept current, with an end), and post Telegram-format widgets into the chat (relay_widgets: interactive HTML drawn natively in the message, its state, its requests answered by a quick completion or in the chat). Needs the org.relaychat.browser Mattermost plugin; the person allows each bot on their device first."
 author: Relay
 kind: standalone
