@@ -128,12 +128,12 @@ final class CloudRoutesTests: XCTestCase {
         let board = CloudHandoffStatusBoard()
         var seen: [String] = []
         let observation = board.observe { _, status in seen.append(status.line) }
-        board.set(.init(on: true), account: 1)
-        board.set(.init(on: true), account: 1)
-        board.set(.init(on: false), account: 1)
+        board.set(.init(on: true), account: "1")
+        board.set(.init(on: true), account: "1")
+        board.set(.init(on: false), account: "1")
         XCTAssertEqual(seen, ["On · nothing in the cloud", "Off"])
         observation.cancel()
-        board.set(.init(on: true), account: 1)
+        board.set(.init(on: true), account: "1")
         XCTAssertEqual(seen.count, 2)
     }
 }

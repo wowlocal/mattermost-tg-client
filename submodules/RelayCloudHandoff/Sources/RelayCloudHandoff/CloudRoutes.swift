@@ -128,8 +128,8 @@ public enum CloudStatusLine {
     }
 }
 
-/// What the device's session tells other screens (Settings) about the hand-off, per account: the status line's
-/// facts. Process-wide, main thread.
+/// What the device's session tells other screens (Settings) about the hand-off, per account (Relay: the account record
+/// id's int64 as text, as RelayAppsAccountKey): the status line's facts. Process-wide.
 public final class CloudHandoffStatusBoard {
     public struct Status: Equatable {
         public var on: Bool
@@ -150,16 +150,16 @@ public final class CloudHandoffStatusBoard {
     public static let shared = CloudHandoffStatusBoard()
 
     private let lock = NSLock()
-    private var statuses: [Int64: Status] = [:]
-    private var observers: [UUID: (Int64, Status) -> Void] = [:]
+    private var statuses: [String: Status] = [:]
+    private var observers: [UUID: (String, Status) -> Void] = [:]
 
-    public func status(account: Int64) -> Status? {
+    public func status(account: String) -> Status? {
         self.lock.lock()
         defer { self.lock.unlock() }
         return self.statuses[account]
     }
 
-    public func set(_ status: Status, account: Int64) {
+    public func set(_ status: Status, account: String) {
         self.lock.lock()
         let changed = self.statuses[account] != status
         self.statuses[account] = status
@@ -173,7 +173,7 @@ public final class CloudHandoffStatusBoard {
     }
 
     /// Called on every change (on the setter's thread); the token's release stops it.
-    public func observe(_ observer: @escaping (Int64, Status) -> Void) -> CloudObservation {
+    public func observe(_ observer: @escaping (String, Status) -> Void) -> CloudObservation {
         let id = UUID()
         self.lock.lock()
         self.observers[id] = observer

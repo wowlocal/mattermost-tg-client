@@ -77,6 +77,8 @@ public final class RelayAgentBrowserCoordinator {
     var presenceController: RelayAgentPresenceController?
     /// The notifications the agent posted (DEBUG state).
     var postedNotifications: [String] = []
+    /// The cloud browser setting's cache (RelayAgentCloud.swift).
+    var cloudSettingsDisposable: Disposable?
 
     private init(accountId: AccountRecordId) {
         self.accountId = accountId
@@ -101,6 +103,7 @@ public final class RelayAgentBrowserCoordinator {
         self.installHub()
         self.installRelevance()
         self.installAppTasks()
+        self.installCloud()
         #if DEBUG
         self.installDebugCommands()
         self.installHubDebugCommands()

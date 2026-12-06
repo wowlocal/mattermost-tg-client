@@ -69,7 +69,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
     /// The setting as the server last said (the host's cache until then).
     public private(set) var cache = CloudSettingsCache()
     /// The host keeps the server's answer (Relay: the account's preferences, key 1002).
-    public var onSettingsFetched: ((CloudSettingsCache) -> Void)?
+    public var onSettingsFetched: (@MainActor (CloudSettingsCache) -> Void)?
     public private(set) var routes = CloudRouteTable()
     var followed: [String: Followed] = [:]
     var fenced: [String: FenceKind] = [:]
