@@ -509,7 +509,9 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
                 self.appView.alpha = 1.0
                 picture?.alpha = 0.0
             }
-            UIView.addKeyframe(withRelativeStartTime: 0.45, relativeDuration: 0.55) {
+            // The page starts as the picture drops under ~25 % (at most one near-blank frame between them; the page
+            // stays under 30 % while the picture is over 30 %).
+            UIView.addKeyframe(withRelativeStartTime: 0.34, relativeDuration: 0.5) {
                 self.appView.setPageVisible(true)
             }
         }, completion: { [weak self] _ in

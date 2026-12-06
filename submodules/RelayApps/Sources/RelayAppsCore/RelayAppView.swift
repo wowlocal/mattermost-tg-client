@@ -760,7 +760,8 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
             UIView.addKeyframe(withRelativeStartTime: 0.0, relativeDuration: 0.45) {
                 picture?.alpha = 0.0
             }
-            UIView.addKeyframe(withRelativeStartTime: 0.4, relativeDuration: 0.6) {
+            // From the plate under ~25 %: at most one near-blank frame (the page under 30 % while the plate is over).
+            UIView.addKeyframe(withRelativeStartTime: 0.34, relativeDuration: 0.5) {
                 self.contentContainer.alpha = 1.0
             }
         }, completion: { [weak self] _ in
