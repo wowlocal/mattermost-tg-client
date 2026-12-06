@@ -540,6 +540,10 @@ extension RelayAgentBrowserCoordinator {
                 }
             case "card-slow":
                 RelayAppsGridView.debugSetCardSlow(Double(command["factor"] as? String ?? "1") ?? 1.0)
+            // `warm value=on|off`: the warm web page for app opens (RelayWarmWebProcess), off to measure without it.
+            case "warm":
+                RelayWarmWebProcess.debugDisabled = (command["value"] as? String) == "off"
+                extra["warm"] = manager.warmProcess.debugState()
             case "open-mode":
                 switch command["value"] as? String ?? "" {
                 case "card":

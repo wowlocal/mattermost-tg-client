@@ -21,12 +21,26 @@ public final class RelayWarmWebProcess {
     private var observers: [NSObjectProtocol] = []
     /// A memory warning dropped it: not again until the holds change.
     private var suppressed = false
+    /// DEBUG (`apps do=warm value=off`): no warm page, to measure an open without it.
+    public static var debugDisabled = false {
+        didSet {
+            for process in RelayWarmWebProcess.all.allObjects {
+                if RelayWarmWebProcess.debugDisabled {
+                    process.drop()
+                } else {
+                    process.warmSoon()
+                }
+            }
+        }
+    }
+    private static let all = NSHashTable<RelayWarmWebProcess>.weakObjects()
     /// DEBUG: warm-ups and drops.
     public private(set) var warmups = 0
     public private(set) var drops = 0
 
     init(manager: RelayAppsManager) {
         self.manager = manager
+        RelayWarmWebProcess.all.add(self)
         let center = NotificationCenter.default
         self.observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -81,7 +95,7 @@ public final class RelayWarmWebProcess {
     }
 
     private func warmSoon() {
-        guard !self.holders.isEmpty, !self.suppressed, self.webView == nil else {
+        guard !self.holders.isEmpty, !self.suppressed, !RelayWarmWebProcess.debugDisabled, self.webView == nil else {
             return
         }
         if RelayHighFrameRate.isAnimating || UIApplication.shared.applicationState == .background {
