@@ -14,6 +14,8 @@ final class RelayAppsHiddenSheet: UIViewController, UITableViewDataSource, UITab
         var until: Date?
         var snoozed: Bool
         var picture: UIImage?
+        /// "back …" (RelevanceReturn, SPEC §5): nil when it will not show again at `until`, or the reason says when.
+        var returns: String? = nil
     }
 
     enum Action {
@@ -65,24 +67,6 @@ final class RelayAppsHiddenSheet: UIViewController, UITableViewDataSource, UITab
         self.table.frame = self.view.bounds
     }
 
-    /// "back around 4 Jan", "back today at 14:00", "back tomorrow at 08:00"; nil when only an event can bring it back.
-    static func returnText(_ until: Date?, now: Date = Date()) -> String? {
-        guard let until, until > now else { return nil }
-        let calendar = Calendar.current
-        let time = DateFormatter()
-        time.dateStyle = .none
-        time.timeStyle = .short
-        if calendar.isDateInToday(until) {
-            return "back today at \(time.string(from: until))"
-        }
-        if calendar.isDateInTomorrow(until) {
-            return "back tomorrow at \(time.string(from: until))"
-        }
-        let day = DateFormatter()
-        day.setLocalizedDateFormatFromTemplate(until.timeIntervalSince(now) < 6 * 86400 ? "EEEE HH:mm" : "d MMM")
-        return "back around \(day.string(from: until))"
-    }
-
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         return self.rows.count
     }
@@ -93,7 +77,7 @@ final class RelayAppsHiddenSheet: UIViewController, UITableViewDataSource, UITab
         var content = cell.defaultContentConfiguration()
         content.text = row.title
         let reason = row.snoozed ? "You asked to be reminded later" : (row.reason ?? "Hidden by its rules")
-        content.secondaryText = [reason, RelayAppsHiddenSheet.returnText(row.until), row.bot].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        content.secondaryText = [reason, row.returns, row.bot].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
         content.secondaryTextProperties.numberOfLines = 3
         content.secondaryTextProperties.color = .secondaryLabel
         if let picture = row.picture {

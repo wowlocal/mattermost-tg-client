@@ -250,7 +250,7 @@ public final class RelevanceEngine {
 
     private let directory: URL?
     private let clock: () -> Date
-    private let timeZone: () -> TimeZone
+    let timeZone: () -> TimeZone
     private let scheduler: RelevanceScheduler
     private var apps: [String: RelevanceApp] = [:]
     private var stores: [String: RelevanceStore] = [:]
@@ -582,7 +582,7 @@ public final class RelevanceEngine {
 
     // MARK: - Evaluation
 
-    private var nowMs: Double {
+    var nowMs: Double {
         return (self.now.timeIntervalSince1970 * 1000).rounded(.down)
     }
 

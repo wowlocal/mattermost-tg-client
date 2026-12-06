@@ -351,7 +351,7 @@ final class RelayAppCell: UICollectionViewCell, UIContextMenuInteractionDelegate
         let badgeSize = self.badgeLabel.sizeThatFits(CGSize(width: width, height: 16.0))
         let badgeWidth = max(16.0, badgeSize.width)
         self.badgeLabel.frame = CGRect(x: min(width - badgeWidth, self.iconView.frame.maxX - badgeWidth + 8.0), y: -6.0, width: badgeWidth, height: 16.0)
-        self.pinView.frame = CGRect(x: self.iconView.frame.minX - 6.0, y: -6.0, width: RelayTilePin.size, height: RelayTilePin.size)
+        self.pinView.frame = RelayTilePin.frame(in: self.iconView.frame, inset: RelayTilePin.iconInset)
         self.nameLabel.frame = CGRect(x: -6.0, y: self.iconView.frame.maxY + 6.0, width: width + 12.0, height: 15.0)
         self.ageLabel.frame = CGRect(x: -8.0, y: self.nameLabel.frame.maxY + 2.0, width: width + 16.0, height: 13.0)
     }
@@ -479,7 +479,7 @@ final class RelayWidgetCell: UICollectionViewCell, UIContextMenuInteractionDeleg
         self.tile.center = CGPoint(x: floor((width - size.width) / 2.0) + size.width / 2.0, y: size.height / 2.0)
         let badgeWidth = max(16.0, self.badgeLabel.sizeThatFits(CGSize(width: width, height: 16.0)).width)
         self.badgeLabel.frame = CGRect(x: floor((width + size.width) / 2.0) - badgeWidth + 6.0, y: -6.0, width: badgeWidth, height: 16.0)
-        self.pinView.frame = CGRect(x: floor((width - size.width) / 2.0) - 6.0, y: -6.0, width: RelayTilePin.size, height: RelayTilePin.size)
+        self.pinView.frame = RelayTilePin.frame(in: CGRect(x: floor((width - size.width) / 2.0), y: 0.0, width: size.width, height: size.height), inset: RelayTilePin.tileInset)
     }
 
     func setPinned(_ pinned: Bool) {
@@ -515,14 +515,25 @@ final class RelayWidgetCell: UICollectionViewCell, UIContextMenuInteractionDeleg
 }
 
 /// The pin glyph of a tile the person asked to always show.
+/// The pin on an Always Show tile, the same on Apps and Hub tiles and on Android: a white `pin.fill` on a small dark
+/// translucent circle at the tile's top-leading corner, inside it (`tileInset` from a widget's or Hub tile's top and
+/// leading edges, `iconInset` on a 60 pt app icon).
 final class RelayTilePin: UIImageView {
     static let size: CGFloat = 18.0
+    static let tileInset: CGFloat = 8.0
+    static let iconInset: CGFloat = 3.0
+
+    /// The pin's frame in a tile whose frame is `tile` (leading edge per the layout direction).
+    static func frame(in tile: CGRect, inset: CGFloat, rightToLeft: Bool = UIApplication.shared.userInterfaceLayoutDirection == .rightToLeft) -> CGRect {
+        let x = rightToLeft ? tile.maxX - inset - RelayTilePin.size : tile.minX + inset
+        return CGRect(x: x, y: tile.minY + inset, width: RelayTilePin.size, height: RelayTilePin.size)
+    }
 
     init() {
         super.init(image: UIImage(systemName: "pin.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 9.0, weight: .bold)))
         self.contentMode = .center
         self.tintColor = .white
-        self.backgroundColor = .systemOrange
+        self.backgroundColor = UIColor(white: 0.0, alpha: 0.45)
         self.layer.cornerRadius = RelayTilePin.size / 2.0
         self.clipsToBounds = true
         self.isHidden = true

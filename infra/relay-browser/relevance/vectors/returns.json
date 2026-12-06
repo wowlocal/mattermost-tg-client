@@ -1,0 +1,441 @@
+{
+ "about": "The \"back …\" text of a hidden tile (SPEC.md §5, When a hidden tile returns), read by iOS (RelevanceReturnTests) and Android. format: text(at, now) in the zone tz, h24 on a 24-hour device, h12 on a 12-hour one (null: no text). reasons: [reason, whether it already names a time (then no text)]. back_at: backAt(until, now) following re-checks; the verdict at t is the last timeline entry whose from <= t ({show, until}); expect is the instant or null. The label is: no text when the reason names a time, else text(backAt) when backAt exists.",
+ "tz": "Europe/Moscow",
+ "format": [
+  {
+   "name": "same day",
+   "now": 1796450400000,
+   "at": 1796470200000,
+   "h24": "back at 14:30",
+   "h12": "back at 2:30 PM"
+  },
+  {
+   "name": "next day: weekday and time",
+   "now": 1796450400000,
+   "at": 1796533200000,
+   "h24": "back Sun 08:00",
+   "h12": "back Sun 8:00 AM"
+  },
+  {
+   "name": "6 days on: still the weekday",
+   "now": 1796450400000,
+   "at": 1796968800000,
+   "h24": "back Fri 09:00",
+   "h12": "back Fri 9:00 AM"
+  },
+  {
+   "name": "7 days on: the date",
+   "now": 1796450400000,
+   "at": 1797055200000,
+   "h24": "back Dec 12",
+   "h12": "back Dec 12"
+  },
+  {
+   "name": "late evening to just after midnight is the next day",
+   "now": 1796502600000,
+   "at": 1796506200000,
+   "h24": "back Sun 00:30",
+   "h12": "back Sun 12:30 AM"
+  },
+  {
+   "name": "across New Year: Dec 31 to Jan 1 is one day",
+   "now": 1798747200000,
+   "at": 1798779600000,
+   "h24": "back Fri 08:00",
+   "h12": "back Fri 8:00 AM"
+  },
+  {
+   "name": "midday on the 12-hour clock",
+   "now": 1796450400000,
+   "at": 1796461200000,
+   "h24": "back at 12:00",
+   "h12": "back at 12:00 PM"
+  },
+  {
+   "name": "not after now: no text",
+   "now": 1796450400000,
+   "at": 1796450400000,
+   "h24": null,
+   "h12": null
+  }
+ ],
+ "reasons": [
+  [
+   "About 19 days of beans left",
+   false
+  ],
+  [
+   "Bought 2 days ago",
+   false
+  ],
+  [
+   "You may want a refill",
+   false
+  ],
+  [
+   "Time for a glass of water",
+   false
+  ],
+  [
+   "She sat down to read",
+   false
+  ],
+  [
+   "Back on the next weekday at 07:00",
+   true
+  ],
+  [
+   "Back at 14:00",
+   true
+  ],
+  [
+   "Opens 9am",
+   true
+  ],
+  [
+   "Opens 9 p.m.",
+   true
+  ],
+  [
+   "Again tomorrow",
+   true
+  ],
+  [
+   "Closed until Monday",
+   true
+  ],
+  [
+   "Ordered: arriving Tue",
+   true
+  ],
+  [
+   "Delivery Dec 10",
+   true
+  ],
+  [
+   "Ready in 3 hours",
+   true
+  ],
+  [
+   "Ready in 20 min",
+   true
+  ],
+  [
+   "Nothing until the weekend",
+   true
+  ],
+  [
+   "Due at noon",
+   true
+  ],
+  [
+   "Starts 18.30",
+   true
+  ],
+  [
+   "",
+   false
+  ],
+  [
+   null,
+   false
+  ]
+ ],
+ "back_at": [
+  {
+   "name": "shows at until",
+   "now": 1796450400000,
+   "until": 1796457600000,
+   "timeline": [
+    {
+     "from": 1796450400000,
+     "show": false,
+     "until": 1796457600000
+    },
+    {
+     "from": 1796457600000,
+     "show": true,
+     "until": null
+    }
+   ],
+   "expect": 1796457600000
+  },
+  {
+   "name": "still hidden at until: follow the re-check to the real return",
+   "now": 1796450400000,
+   "until": 1796457600000,
+   "timeline": [
+    {
+     "from": 1796450400000,
+     "show": false,
+     "until": 1796457600000
+    },
+    {
+     "from": 1796457600000,
+     "show": false,
+     "until": 1796468400000
+    },
+    {
+     "from": 1796468400000,
+     "show": true,
+     "until": null
+    }
+   ],
+   "expect": 1796468400000
+  },
+  {
+   "name": "a snooze ends while the rule still hides, with no further re-check: no return",
+   "now": 1796450400000,
+   "until": 1796454000000,
+   "timeline": [
+    {
+     "from": 1796450400000,
+     "show": false,
+     "until": 1796454000000
+    },
+    {
+     "from": 1796454000000,
+     "show": false,
+     "until": null
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "the next re-check is not after t: no return",
+   "now": 1796450400000,
+   "until": 1796454000000,
+   "timeline": [
+    {
+     "from": 1796450400000,
+     "show": false,
+     "until": 1796454000000
+    },
+    {
+     "from": 1796454000000,
+     "show": false,
+     "until": 1796454000000
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "beyond 30 days: no return",
+   "now": 1796450400000,
+   "until": 1798178400000,
+   "timeline": [
+    {
+     "from": 1796450400000,
+     "show": false,
+     "until": 1798178400000
+    },
+    {
+     "from": 1798178400000,
+     "show": false,
+     "until": 1799128800000
+    },
+    {
+     "from": 1799128800000,
+     "show": true,
+     "until": null
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "exactly 30 days on still counts",
+   "now": 1796450400000,
+   "until": 1799042400000,
+   "timeline": [
+    {
+     "from": 1796450400000,
+     "show": false,
+     "until": 1799042400000
+    },
+    {
+     "from": 1799042400000,
+     "show": true,
+     "until": null
+    }
+   ],
+   "expect": 1799042400000
+  },
+  {
+   "name": "at most 12 re-checks",
+   "now": 1796450400000,
+   "until": 1796454000000,
+   "timeline": [
+    {
+     "from": 1796450400000,
+     "show": false,
+     "until": 1796454000000
+    },
+    {
+     "from": 1796454000000,
+     "show": false,
+     "until": 1796457600000
+    },
+    {
+     "from": 1796457600000,
+     "show": false,
+     "until": 1796461200000
+    },
+    {
+     "from": 1796461200000,
+     "show": false,
+     "until": 1796464800000
+    },
+    {
+     "from": 1796464800000,
+     "show": false,
+     "until": 1796468400000
+    },
+    {
+     "from": 1796468400000,
+     "show": false,
+     "until": 1796472000000
+    },
+    {
+     "from": 1796472000000,
+     "show": false,
+     "until": 1796475600000
+    },
+    {
+     "from": 1796475600000,
+     "show": false,
+     "until": 1796479200000
+    },
+    {
+     "from": 1796479200000,
+     "show": false,
+     "until": 1796482800000
+    },
+    {
+     "from": 1796482800000,
+     "show": false,
+     "until": 1796486400000
+    },
+    {
+     "from": 1796486400000,
+     "show": false,
+     "until": 1796490000000
+    },
+    {
+     "from": 1796490000000,
+     "show": false,
+     "until": 1796493600000
+    },
+    {
+     "from": 1796493600000,
+     "show": false,
+     "until": 1796497200000
+    },
+    {
+     "from": 1796497200000,
+     "show": true,
+     "until": null
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "12 re-checks are enough",
+   "now": 1796450400000,
+   "until": 1796454000000,
+   "timeline": [
+    {
+     "from": 1796450400000,
+     "show": false,
+     "until": 1796454000000
+    },
+    {
+     "from": 1796454000000,
+     "show": false,
+     "until": 1796457600000
+    },
+    {
+     "from": 1796457600000,
+     "show": false,
+     "until": 1796461200000
+    },
+    {
+     "from": 1796461200000,
+     "show": false,
+     "until": 1796464800000
+    },
+    {
+     "from": 1796464800000,
+     "show": false,
+     "until": 1796468400000
+    },
+    {
+     "from": 1796468400000,
+     "show": false,
+     "until": 1796472000000
+    },
+    {
+     "from": 1796472000000,
+     "show": false,
+     "until": 1796475600000
+    },
+    {
+     "from": 1796475600000,
+     "show": false,
+     "until": 1796479200000
+    },
+    {
+     "from": 1796479200000,
+     "show": false,
+     "until": 1796482800000
+    },
+    {
+     "from": 1796482800000,
+     "show": false,
+     "until": 1796486400000
+    },
+    {
+     "from": 1796486400000,
+     "show": false,
+     "until": 1796490000000
+    },
+    {
+     "from": 1796490000000,
+     "show": false,
+     "until": 1796493600000
+    },
+    {
+     "from": 1796493600000,
+     "show": true,
+     "until": null
+    }
+   ],
+   "expect": 1796493600000
+  },
+  {
+   "name": "until passed",
+   "now": 1796450400000,
+   "until": 1796450340000,
+   "timeline": [
+    {
+     "from": 1796364000000,
+     "show": true,
+     "until": null
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "no until (only an event brings it back)",
+   "now": 1796450400000,
+   "until": null,
+   "timeline": [
+    {
+     "from": 1796450400000,
+     "show": false,
+     "until": null
+    }
+   ],
+   "expect": null
+  }
+ ]
+}

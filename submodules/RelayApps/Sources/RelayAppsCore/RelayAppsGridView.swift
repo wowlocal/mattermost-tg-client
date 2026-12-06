@@ -373,7 +373,8 @@ public final class RelayAppsGridView: UIView {
             default:
                 break
             }
-            return RelayAppsHiddenSheet.Row(key: hidden.key, title: title, bot: subtitle, reason: hidden.reason, until: hidden.until.map { Date(timeIntervalSince1970: $0 / 1000) }, snoozed: hidden.by == .snooze, picture: picture)
+            let returns = RelevanceTarget(key: hidden.key).flatMap { self.relevance.engine.returnLabel($0, surface: .apps, until: hidden.until, reason: hidden.reason) }
+            return RelayAppsHiddenSheet.Row(key: hidden.key, title: title, bot: subtitle, reason: hidden.reason, until: hidden.until.map { Date(timeIntervalSince1970: $0 / 1000) }, snoozed: hidden.by == .snooze, picture: picture, returns: returns)
         }
     }
 
@@ -1198,7 +1199,7 @@ public final class RelayAppsGridView: UIView {
             "tiles": tiles,
             "pinned": Array(self.pinnedKeys).sorted(),
             "hidden": self.hiddenRows().map { row in
-                ["key": row.key, "title": row.title, "reason": row.reason ?? NSNull(), "until": row.until.map { Int64($0.timeIntervalSince1970 * 1000) as Any } ?? NSNull(), "returns": RelayAppsHiddenSheet.returnText(row.until) ?? NSNull(), "snoozed": row.snoozed] as [String: Any]
+                ["key": row.key, "title": row.title, "reason": row.reason ?? NSNull(), "until": row.until.map { Int64($0.timeIntervalSince1970 * 1000) as Any } ?? NSNull(), "returns": row.returns ?? NSNull(), "snoozed": row.snoozed] as [String: Any]
             },
             "hiddenRow": frame.map { [$0.minX, $0.minY, $0.width, $0.height].map { Double($0) } as Any } ?? NSNull(),
             "frozen": self.relevanceVerdicts != nil

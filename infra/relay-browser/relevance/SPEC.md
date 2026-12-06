@@ -268,6 +268,28 @@ them priority 90 or more.
 | `person` | `{pinned, hidden, less, snoozed_until}` for this target |
 | `maxSteps` | tests only |
 
+### When a hidden tile returns ("back …", the person's view)
+
+A hidden row (Apps "Hidden for now", the Hub's hidden list) may say when the tile comes back. A verdict's `until` is
+only when it is next re-checked, so it is never shown as is:
+
+1. **backAt(until, now):** none when `until` is null or not after `now`. Else `t = until`; at most 12 times and only
+   while `t ≤ now + 30 days`: evaluate the whole surface at `t` (groups, scenes, the person's snoozes and Show Now as
+   at `t`, today's inputs; nothing written). The tile shows at `t`: that is the return. Else its `until` is null or not
+   after `t`: none. Else `t` = that `until`. Out of steps or past 30 days: none.
+2. **No text when the reason already names a time.** Case-insensitive, any match:
+   `\b\d{1,2}[:.]\d{2}\b`, `\b\d{1,2}\s?(am|pm|a\.m\.|p\.m\.)`,
+   `\b(today|tonight|tomorrow|monday|…|sunday|weekday|weekend|midnight|noon)\b`,
+   `\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b`,
+   `\bin\s+\d+\s*(min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days|week|weeks)\b`; and, case-sensitive,
+   `\b(Mon|Tue|Tues|Wed|Thu|Thur|Thurs|Fri|Sat|Sun)\b`.
+3. **Format**, by local calendar days from today to the return in the device's zone: 0 → `back at 09:00`; 1–6 →
+   `back Tue 09:00`; 7 or more → `back Dec 10`. English names (the UI is English); the time `HH:mm` on a 24-hour
+   device, `h:mm AM` on a 12-hour one. Lowercase `back`; the row joins it to the reason with ` · `.
+
+`vectors/returns.json` holds the cases (formats, reasons, the re-check walk as a verdict timeline); iOS
+(`RelevanceReturn`, `RelevanceEngine.returnLabel`) and Android test against it.
+
 ## 6. Pinned semantics (design §3.7), and where they are tested
 
 | # | Rule | Vectors (`operators.json` group) |
