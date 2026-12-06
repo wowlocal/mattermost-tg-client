@@ -165,6 +165,9 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             MainActor.assumeIsolated {
                 guard let self, self.sync.appState == .active else { return }
                 self.sync.appState = .inactive
+                // Held from the first sign of a hide (before didEnterBackground) until the commit's answer: without it
+                // iOS may suspend Relay mid-commit (the simulator does so fast). Ended on becoming active again.
+                self.beginCommitBackgroundTask()
             }
         })
         self.lifecycleObservers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
@@ -421,6 +424,9 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         self.idleTimer?.invalidate()
         self.idleTimer = nil
         guard self.isOn, self.committing.isEmpty else {
+            if self.committing.isEmpty {
+                self.endBackgroundTask()
+            }
             return []
         }
         let verdicts = self.committability()
@@ -434,17 +440,14 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         // A site whose last commit got no answer stays as it is until the routes tell.
         let candidates = verdicts.filter { moving.contains($0.0.key.id) && self.unresolvedCommits[$0.1 ?? ""] == nil }
         guard !candidates.isEmpty else {
+            // Nothing moves: the background task begun at the resign is not needed.
+            self.endBackgroundTask()
             return []
         }
         self.committing = Set(candidates.map { $0.0.key.id })
         self.sync.inBackgroundTask = true
-        if self.backgroundTask == .invalid, !debugForce {
-            self.backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Relay cloud commit") { [weak self] in
-                MainActor.assumeIsolated {
-                    self?.note("hide: background task expired")
-                    self?.endBackgroundTask()
-                }
-            }
+        if !debugForce {
+            self.beginCommitBackgroundTask()
         }
         let hideAt = Int64(Date().timeIntervalSince1970 * 1000.0)
         let tasks = candidates.map { (task: $0.0, site: $0.1 ?? "") }
@@ -508,16 +511,25 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         // when the page's script answers it, what was in flight drains (a token refresh under way writes its rotated
         // token first) and the final delta carries storage and cookies; when it does not (asleep in the background,
         // so nothing in it runs either), the cookie delta alone (no page script).
-        let finals = tasks.map { item -> Task<String, Never> in
-            let key = item.task.key.id
-            return Task { @MainActor [weak self] in
+        // A hard deadline (CloudRace): at the pages' mark the commit goes on with what finished; a page that did not
+        // finish keeps the shadow of its warm sync (the take-back's merge covers the gap), and the step it was at is
+        // logged.
+        let keys = tasks.map { $0.task.key.id }
+        phases["bgLeftAtPages"] = Int(min(UIApplication.shared.backgroundTimeRemaining, 999.0) * 1000)
+        let jobs: [@MainActor (Int, CloudRace.Progress) async -> String] = keys.map { key in
+            return { [weak self] index, progress in
                 guard let self else { return "gone" }
-                return await self.finalDelta(key, budget: budget)
+                return await self.finalDelta(key, budget: budget, index: index, progress: progress)
             }
         }
+        let race = await CloudRace.run(deadline: budget.pagesEnd, jobs: jobs)
         var outcomes: [String: Int] = [:]
-        for final in finals {
-            outcomes[await final.value, default: 0] += 1
+        for (_, result) in race.finished {
+            outcomes[result, default: 0] += 1
+        }
+        for (index, step) in race.timedOut.sorted(by: { $0.key < $1.key }) {
+            outcomes["deadline at \(step)", default: 0] += 1
+            self.note("commit: \(keys[index]) hit the deadline at \(step); its warm sync stands")
         }
         lap("pages")
         if self.commitAbandoned(debugForce: debugForce) {
@@ -701,6 +713,22 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         }
     }
 
+    /// The commit's background task (once; while the hand-off runs and a task page is followed).
+    func beginCommitBackgroundTask() {
+        guard self.backgroundTask == .invalid, self.isOn, !self.followed.isEmpty else {
+            return
+        }
+        self.backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Relay cloud commit") { [weak self] in
+            MainActor.assumeIsolated {
+                self?.note("hide: background task expired")
+                self?.endBackgroundTask()
+            }
+        }
+        if self.backgroundTask == .invalid {
+            self.note("hide: no background task granted")
+        }
+    }
+
     private func endBackgroundTask() {
         guard self.backgroundTask != .invalid else {
             return
@@ -748,29 +776,34 @@ public final class AgentSessionCloud: CloudSyncDelegate {
     /// One page's last word before the commit, by the budget's pages mark: the pause; then, if the page's script
     /// answered, the settle and the storage-and-cookie delta (the cookie delta alone when that one does not go
     /// through); if not, the cookie delta alone. What happened, for the log.
-    private func finalDelta(_ key: String, budget: CloudCommitBudget) async -> String {
+    private func finalDelta(_ key: String, budget: CloudCommitBudget, index: Int, progress: CloudRace.Progress) async -> String {
         guard let webView = self.webView(key) else {
             return "no page"
         }
+        progress.step(index, "pause")
         let awake = await CloudTransfer.pause(webView, true, within: min(CloudCommitBudget.pauseAnswer, budget.left(until: budget.pagesEnd)))
         guard awake else {
+            progress.step(index, "cookies (script asleep)")
             let cookies = await self.sync.syncCookies(page: key, within: budget.left(until: budget.pagesEnd))
             return cookies ? "cookies (script asleep)" : "nothing (script asleep)"
         }
         var settled = true
         let settleLimit = budget.settleLimit()
         if settleLimit > 0.05 {
+            progress.step(index, "settle")
             settled = await CloudTransfer.settle(webView, limit: settleLimit, quiet: 0.2)
         }
+        progress.step(index, "storage")
         if await self.sync.syncStorage(page: key, within: budget.left(until: budget.pagesEnd)) {
             return settled ? "storage" : "storage (unsettled)"
         }
+        progress.step(index, "cookies")
         let cookies = await self.sync.syncCookies(page: key, within: budget.left(until: budget.pagesEnd))
         return cookies ? "cookies" : "nothing"
     }
 
     func phaseText(_ phases: [String: Int]) -> String {
-        return ["grace", "fence", "pages", "toRequest", "request"].compactMap { name in phases[name].map { "\(name) \($0) ms" } }.joined(separator: ", ")
+        return ["grace", "fence", "pages", "toRequest", "request", "bgLeftAtPages"].compactMap { name in phases[name].map { "\(name) \($0) ms" } }.joined(separator: ", ")
     }
 
     /// The fence, awaited: the rule list and the page's pause are in place when it returns.
@@ -836,6 +869,9 @@ public final class AgentSessionCloud: CloudSyncDelegate {
 
     private func didBecomeActive() {
         self.sync.appState = .active
+        if self.committing.isEmpty {
+            self.endBackgroundTask()
+        }
         guard self.isOn else {
             return
         }

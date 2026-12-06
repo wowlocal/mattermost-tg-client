@@ -207,3 +207,98 @@ public final class CloudRestoreGate {
         }
     }
 }
+
+/// Runs jobs together against a hard deadline (the commit's pages phase): the answer comes when every job finished,
+/// or at the deadline with what finished by then, whatever the others are waiting for (a backgrounded web view's
+/// script, the cookie store, the socket). The deadline is a timer off the main thread, so it fires even while the jobs
+/// keep the main actor waiting; the unfinished jobs are cancelled and their late results dropped. Each job reports its
+/// current step, so the caller can name what the deadline caught.
+@MainActor
+public enum CloudRace {
+    public struct Outcome: Equatable {
+        /// Job index → its result, for the jobs that finished in time.
+        public var finished: [Int: String]
+        /// Job index → the step it was at when the deadline came.
+        public var timedOut: [Int: String]
+    }
+
+    /// A job's way to say which step it is at (thread-safe).
+    public final class Progress: @unchecked Sendable {
+        private let lock = NSLock()
+        private var steps: [Int: String] = [:]
+        private var results: [Int: String] = [:]
+        private var remaining: Int
+        private let once = CloudOnce()
+        fileprivate var continuation: CheckedContinuation<Outcome, Never>?
+
+        fileprivate init(count: Int) {
+            self.remaining = count
+        }
+
+        public func step(_ index: Int, _ name: String) {
+            self.lock.lock()
+            self.steps[index] = name
+            self.lock.unlock()
+        }
+
+        fileprivate func finish(_ index: Int, _ result: String) {
+            self.lock.lock()
+            guard self.results[index] == nil else {
+                self.lock.unlock()
+                return
+            }
+            self.results[index] = result
+            self.remaining -= 1
+            let done = self.remaining <= 0
+            self.lock.unlock()
+            if done {
+                self.end()
+            }
+        }
+
+        fileprivate func end() {
+            guard self.once.claim() else {
+                return
+            }
+            self.lock.lock()
+            let finished = self.results
+            var timedOut: [Int: String] = [:]
+            for (index, step) in self.steps where finished[index] == nil {
+                timedOut[index] = step
+            }
+            let continuation = self.continuation
+            self.continuation = nil
+            self.lock.unlock()
+            continuation?.resume(returning: Outcome(finished: finished, timedOut: timedOut))
+        }
+    }
+
+    public static func run(deadline: Date, jobs: [@MainActor (Int, Progress) async -> String]) async -> Outcome {
+        let progress = Progress(count: jobs.count)
+        for index in jobs.indices {
+            progress.step(index, "start")
+        }
+        var tasks: [Task<Void, Never>] = []
+        let outcome = await withCheckedContinuation { (continuation: CheckedContinuation<Outcome, Never>) in
+            progress.continuation = continuation
+            if jobs.isEmpty {
+                progress.end()
+                return
+            }
+            let wait = max(0.0, deadline.timeIntervalSinceNow)
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + wait) {
+                progress.end()
+            }
+            for (index, job) in jobs.enumerated() {
+                tasks.append(Task { @MainActor in
+                    let result = await job(index, progress)
+                    progress.finish(index, result)
+                })
+            }
+        }
+        for task in tasks {
+            task.cancel()
+        }
+        return outcome
+    }
+}
