@@ -673,6 +673,10 @@ public final class RelayWidgetHost {
         if let meta = entry.snapshotMeta, meta.version != (app?.headVersion ?? meta.version) || meta.dataEtag != (app?.dataEtag ?? meta.dataEtag) {
             entry.stale = true
         }
+        // Taken at another size than this slot (another device width, a landscape drawer's render): stale.
+        if let meta = entry.snapshotMeta, abs(meta.width - Double(entry.size.width)) > 1.0 || abs(meta.height - Double(entry.size.height)) > 1.0 {
+            entry.stale = true
+        }
     }
 
     // MARK: Scrolling

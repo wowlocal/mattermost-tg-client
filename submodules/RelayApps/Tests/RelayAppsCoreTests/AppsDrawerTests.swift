@@ -19,7 +19,7 @@ final class AppsDrawerTests: XCTestCase {
         for section in sections {
             let name = section["name"] as? String ?? "?"
             let items = (section["items"] as? [[String: Any]] ?? []).map { raw -> RelayAppsDrawerItem in
-                return RelayAppsDrawerItem(key: raw["key"] as? String ?? "", kind: RelayAppsDrawerItem.Kind(rawValue: raw["kind"] as? String ?? "") ?? .app, name: raw["name"] as? String ?? "", app: raw["app"] as? String, hiddenIcon: raw["hiddenIcon"] as? Bool ?? false, relevanceHidden: raw["relevanceHidden"] as? Bool ?? false)
+                return RelayAppsDrawerItem(key: raw["key"] as? String ?? "", kind: RelayAppsDrawerItem.Kind(rawValue: raw["kind"] as? String ?? "") ?? .app, name: raw["name"] as? String ?? "", app: raw["app"] as? String, hiddenIcon: raw["hiddenIcon"] as? Bool ?? false, relevanceHidden: raw["relevanceHidden"] as? Bool ?? false, widgetOnly: raw["widgetOnly"] as? Bool ?? false)
             }
             let got = RelayAppsDrawerModel.sections(items, query: section["query"] as? String)
             let expect = try XCTUnwrap(section["expect"] as? [String: Any], name)

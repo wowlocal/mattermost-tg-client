@@ -359,16 +359,19 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
     // MARK: Opening and closing
 
     /// The drawer is in its container: it rises to its first detent (half; full on a landscape phone).
-    public func open(animated: Bool) {
+    /// False when it cannot lay out (no detents): the host tears it down instead of leaving an invisible drawer.
+    @discardableResult
+    public func open(animated: Bool) -> Bool {
         self.layoutIfNeeded()
         guard let detents = self.detents else {
-            return
+            return false
         }
         self.phase = .opening
         self.sheetY = self.bounds.height
         self.layoutSheet()
         self.move(to: detents.initial, velocity: 0.0, animated: animated)
         UIAccessibility.post(notification: .screenChanged, argument: self.header)
+        return true
     }
 
     /// Closes (animated: slides down; Reduce Motion: fades).
@@ -400,10 +403,16 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.host?.relayAppsDrawerDidClose(self)
     }
 
+    /// Each move (and a drag that catches the sheet) bumps it: a finish of an older move does nothing (Reduce Motion's
+    /// two-step crossfade finished after a newer move had started).
+    private var moveGeneration = 0
+
     private func move(to target: RelayAppsDrawerDetents.Detent, velocity: CGFloat, animated: Bool) {
         guard let detents = self.detents else {
             return
         }
+        self.moveGeneration += 1
+        let generation = self.moveGeneration
         let wasFull = self.detent == .full
         if target == .closed {
             self.phase = .closing
@@ -425,7 +434,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.animator?.stopAnimation(true)
         self.animator = nil
         let finish: () -> Void = { [weak self] in
-            guard let self else { return }
+            guard let self, generation == self.moveGeneration else { return }
             self.animator = nil
             if target == .closed {
                 self.finishClose()
@@ -631,6 +640,9 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
 
     private func beginSheetDrag() {
         guard self.card == nil else { return }
+        self.moveGeneration += 1
+        // A Reduce Motion crossfade caught half way.
+        self.sheet.alpha = 1.0
         if let animator = self.animator {
             // Caught mid-flight: the sheet stays where it is drawn.
             if let presentation = self.sheet.layer.presentation() {
@@ -765,6 +777,13 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         return self.itemsIn(section).count
     }
 
+    /// The tab's S slot on this device in portrait (where the pictures are rendered and stored).
+    private var portraitWidgetSize: CGSize {
+        let screen = self.window?.screen.bounds ?? UIScreen.main.bounds
+        let width = max(100.0, min(screen.width, screen.height) - RelayAppsGridMetrics.gutter * 2.0)
+        return RelayAppsGridMetrics(width: width).glassSize(.s)
+    }
+
     private var widgetSize: CGSize {
         let width = max(100.0, self.bounds.width - RelayAppsGridMetrics.gutter * 2.0)
         return RelayAppsGridMetrics(width: width).glassSize(.s)
@@ -844,8 +863,10 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
     /// After the sheet settles: the shown widgets whose picture is missing or old render again, one at a time.
     private func refreshPictures() {
         let shown = self.detent == .full ? self.sections.topWidgets + self.sections.moreWidgets : self.sections.topWidgets
-        let keys = shown.compactMap { $0.gridItem.flatMap { self.pictures.key(for: $0) } }
-        self.pictures.refresh(keys, frame: self.widgetSize)
+        // Only S pictures are rendered, at the portrait grid's S size (the tab's own S slot): an M/L-only widget's
+        // picture is the tab's (read, never written here), and a landscape drawer must not write landscape geometry.
+        let keys = shown.compactMap { $0.gridItem.flatMap { self.pictures.key(for: $0) } }.filter { $0.size == .s }
+        self.pictures.refresh(keys, frame: self.portraitWidgetSize)
     }
 
     // MARK: Taps
@@ -960,6 +981,12 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.isUserInteractionEnabled = false
         UIView.animate(withDuration: 0.2, delay: 0.0, options: [.beginFromCurrentState, .curveEaseOut]) {
             self.alpha = 0.0
+        }
+        // The morph's `onOpened` removes it; should that never come (the screen did not appear, the morph never
+        // started), an invisible drawer would keep the Apps button's tap and VoiceOver's modal until a relaunch.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5 * max(1.0, RelayAppMorph.slowFactor)) { [weak self] in
+            guard let self, self.phase != .closed, self.alpha < 0.01 else { return }
+            self.removeNow()
         }
     }
 

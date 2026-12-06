@@ -86,7 +86,13 @@ public final class RelayAppsDrawerRelayHost: RelayAppsDrawerHost {
         root.view.addSubview(controller.view)
         self.controller = controller
         self.drawer = drawer
-        drawer.open(animated: animated)
+        guard drawer.open(animated: animated) else {
+            // No layout (no detents): nothing is left over the screen.
+            self.drawer = nil
+            controller.view.removeFromSuperview()
+            self.controller = nil
+            return false
+        }
         self.startWatching()
         return true
     }
@@ -169,8 +175,10 @@ public final class RelayAppsDrawerRelayHost: RelayAppsDrawerHost {
         let now = self.screenState()
         guard now != watched else { return }
         if self.ownPush {
-            // The drawer's own app or browser: it goes when that covers it (the morph's end), not because of it.
+            // The drawer's own app or browser: it goes when that covers it (the morph's end), not because of it. Seen
+            // once: any later change is someone else's again.
             self.watched = now
+            self.ownPush = false
             return
         }
         drawer.removeNow()

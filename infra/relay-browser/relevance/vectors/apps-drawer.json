@@ -423,23 +423,24 @@
    ],
    "expect": {
     "suggested": [
+     "browser",
      "app:deploys",
      "app:standup",
      "app:budget",
      "app:plant-care",
      "app:coffee",
      "app:water",
-     "app:github-prs",
-     "app:weather"
+     "app:github-prs"
     ],
     "topWidgets": [],
     "allApps": [
+     "app:weather",
      "app:trip"
     ],
     "moreWidgets": [],
-    "appCount": 9,
+    "appCount": 10,
     "widgetCount": 0,
-    "hint": "Pull up for all 9 apps and 0 widgets",
+    "hint": "Pull up for all 10 apps and 0 widgets",
     "singleDetent": false,
     "empty": false,
     "searchable": false
@@ -468,7 +469,9 @@
     }
    ],
    "expect": {
-    "suggested": [],
+    "suggested": [
+     "browser"
+    ],
     "topWidgets": [
      "widget:deploys/today",
      "widget:budget/month"
@@ -477,9 +480,9 @@
     "moreWidgets": [
      "widget:water/glasses"
     ],
-    "appCount": 0,
+    "appCount": 1,
     "widgetCount": 3,
-    "hint": "Pull up for all 0 apps and 3 widgets",
+    "hint": "Pull up for all 1 apps and 3 widgets",
     "singleDetent": false,
     "empty": false,
     "searchable": false
@@ -1975,6 +1978,108 @@
    }
   },
   {
+   "name": "search-skips-widget-only",
+   "items": [
+    {
+     "key": "app:deploys",
+     "kind": "app",
+     "name": "Deploys"
+    },
+    {
+     "key": "app:standup",
+     "kind": "app",
+     "name": "Standup"
+    },
+    {
+     "key": "app:budget",
+     "kind": "app",
+     "name": "Budget"
+    },
+    {
+     "key": "browser",
+     "kind": "browser",
+     "name": "Browser"
+    },
+    {
+     "key": "app:quiet-notes",
+     "kind": "app",
+     "name": "Quiet Notes",
+     "widgetOnly": true
+    },
+    {
+     "key": "app:quiet-hours",
+     "kind": "app",
+     "name": "Quiet Hours"
+    }
+   ],
+   "query": "quiet",
+   "expect": {
+    "suggested": [],
+    "topWidgets": [],
+    "allApps": [
+     "app:quiet-hours"
+    ],
+    "moreWidgets": [],
+    "appCount": 1,
+    "widgetCount": 0,
+    "hint": null,
+    "singleDetent": false,
+    "empty": false,
+    "searchable": false
+   }
+  },
+  {
+   "name": "browser-first-when-missing",
+   "items": [
+    {
+     "key": "app:deploys",
+     "kind": "app",
+     "name": "Deploys"
+    },
+    {
+     "key": "app:standup",
+     "kind": "app",
+     "name": "Standup"
+    },
+    {
+     "key": "app:budget",
+     "kind": "app",
+     "name": "Budget"
+    },
+    {
+     "key": "app:plant-care",
+     "kind": "app",
+     "name": "Plant Care"
+    },
+    {
+     "key": "widget:deploys/today",
+     "kind": "widget",
+     "name": "Deploys today",
+     "app": "Deploys"
+    }
+   ],
+   "expect": {
+    "suggested": [
+     "browser",
+     "app:deploys",
+     "app:standup",
+     "app:budget",
+     "app:plant-care"
+    ],
+    "topWidgets": [
+     "widget:deploys/today"
+    ],
+    "allApps": [],
+    "moreWidgets": [],
+    "appCount": 5,
+    "widgetCount": 1,
+    "hint": null,
+    "singleDetent": true,
+    "empty": false,
+    "searchable": false
+   }
+  },
+  {
    "name": "search-16-apps-plus-hidden",
    "items": [
     {
@@ -2185,6 +2290,12 @@
      "from": "full",
      "y": 200.0,
      "velocity": 3000.0,
+     "target": "half"
+    },
+    {
+     "from": "full",
+     "y": 760.0,
+     "velocity": 0.0,
      "target": "half"
     },
     {

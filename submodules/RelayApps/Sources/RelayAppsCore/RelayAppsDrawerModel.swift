@@ -20,18 +20,23 @@ public struct RelayAppsDrawerItem: Equatable {
     public var hiddenIcon: Bool
     /// A tile relevance hides for now: only search finds it.
     public var relevanceHidden: Bool
+    /// An app without a page (widgets only): nothing to open, so search does not list it.
+    public var widgetOnly: Bool
     /// The tab's tile (with the size the tab gives a widget).
     public var gridItem: RelayAppsGridItem?
 
-    public init(key: String, kind: Kind, name: String, app: String? = nil, hiddenIcon: Bool = false, relevanceHidden: Bool = false, gridItem: RelayAppsGridItem? = nil) {
+    public init(key: String, kind: Kind, name: String, app: String? = nil, hiddenIcon: Bool = false, relevanceHidden: Bool = false, widgetOnly: Bool = false, gridItem: RelayAppsGridItem? = nil) {
         self.key = key
         self.kind = kind
         self.name = name
         self.app = app
         self.hiddenIcon = hiddenIcon
         self.relevanceHidden = relevanceHidden
+        self.widgetOnly = widgetOnly
         self.gridItem = gridItem
     }
+
+    public static let browser = RelayAppsDrawerItem(key: "browser", kind: .browser, name: "Browser", gridItem: .browser)
 
     /// An icon (an app or the Browser), as opposed to a widget.
     public var isIcon: Bool {
@@ -79,11 +84,13 @@ public enum RelayAppsDrawerModel {
     /// `items`: the Apps tab's composed list in order, followed by what only search finds (hidden icons,
     /// relevance-hidden tiles). `query`: the search field's text; search finds apps only (by name, hidden ones too).
     public static func sections(_ items: [RelayAppsDrawerItem], query: String?) -> RelayAppsDrawerSections {
+        // The Browser is always there, first when the list does not place it (the Apps tab's rule).
+        let items = (items.contains(where: { $0.kind == .browser }) || !items.contains(where: \.isVisible)) ? items : [RelayAppsDrawerItem.browser] + items
         let visible = items.filter(\.isVisible)
         let searchable = visible.filter(\.isIcon).count >= self.searchMinApps
         let needle = (query ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if !needle.isEmpty {
-            let icons = items.filter { $0.isIcon && $0.name.lowercased().contains(needle) }
+            let icons = items.filter { $0.isIcon && !$0.widgetOnly && $0.name.lowercased().contains(needle) }
             return RelayAppsDrawerSections(suggested: [], topWidgets: [], allApps: icons, moreWidgets: [], appCount: icons.count, widgetCount: 0, hint: nil, singleDetent: false, empty: icons.isEmpty, searchable: searchable)
         }
         let icons = visible.filter(\.isIcon)
@@ -144,7 +151,7 @@ public enum RelayAppsDrawerModel {
             return RelayAppsDrawerItem(key: "browser", kind: .browser, name: "Browser", gridItem: item)
         case let .app(id):
             guard let app = manager.app(id) else { return nil }
-            return RelayAppsDrawerItem(key: "app:\(id)", kind: .app, name: app.name, hiddenIcon: hiddenIcon, relevanceHidden: relevanceHidden, gridItem: item)
+            return RelayAppsDrawerItem(key: "app:\(id)", kind: .app, name: app.name, hiddenIcon: hiddenIcon, relevanceHidden: relevanceHidden, widgetOnly: !manager.hasPage(id), gridItem: item)
         case let .widget(appId, widget, _):
             guard let app = manager.app(appId), let spec = manager.layout.widget(appId, widget) else { return nil }
             return RelayAppsDrawerItem(key: "widget:\(appId)/\(widget)", kind: .widget, name: spec.name, app: app.name, relevanceHidden: relevanceHidden, gridItem: item)
@@ -242,7 +249,8 @@ public struct RelayAppsDrawerDetents: Equatable {
         } else {
             target = self.detents.min(by: { abs(self.y($0) - projected) < abs(self.y($1) - projected) }) ?? .closed
         }
-        if from == .full && velocity > 0.0 && target == .closed && self.halfY != nil && self.fullY != nil {
+        // From full a release never skips half (a flick, or a slow drag past the close threshold).
+        if from == .full && target == .closed && self.halfY != nil && self.fullY != nil {
             target = .half
         }
         return target

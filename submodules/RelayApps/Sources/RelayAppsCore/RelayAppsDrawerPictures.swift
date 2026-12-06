@@ -20,6 +20,13 @@ public final class RelayAppsDrawerPictures {
     private var queue: [(key: RelayWidgetHost.Key, frame: CGSize)] = []
     private var running = false
     private var cancelled = false
+    /// Stored pictures read for this drawer (off the main thread, on the host's disk queue), and those being read.
+    private var cache: [RelayWidgetHost.Key: Picture] = [:]
+    private var loading: Set<RelayWidgetHost.Key> = []
+    /// Refreshes asked for while a key's file was being read.
+    private var wanted: [RelayWidgetHost.Key: CGSize] = [:]
+    /// Keys rendered (or tried) in this drawer.
+    private var attempted: Set<RelayWidgetHost.Key> = []
     /// A refreshed picture is ready (the drawer shows it).
     public var onPicture: ((RelayWidgetHost.Key, UIImage) -> Void)?
     /// DEBUG: refreshes done, and what each render said.
@@ -53,24 +60,72 @@ public final class RelayAppsDrawerPictures {
         if let image = self.manager.widgets.snapshot(key) {
             return Picture(image: image, stale: false)
         }
-        return self.manager.widgets.storedPicture(key, headVersion: app?.headVersion, dataEtag: app?.dataEtag)
+        if let cached = self.cache[key] {
+            return cached
+        }
+        self.load(key, headVersion: app?.headVersion, dataEtag: app?.dataEtag)
+        return Picture(image: nil, stale: true)
+    }
+
+    /// Reads and decodes the stored picture on the host's disk queue; `onPicture` gets it when there is one.
+    private func load(_ key: RelayWidgetHost.Key, headVersion: String?, dataEtag: String?) {
+        guard !self.loading.contains(key) else {
+            return
+        }
+        self.loading.insert(key)
+        let host = self.manager.widgets
+        let base = host.snapshotBase(key, theme: host.theme.name)
+        let revision = RelayWidgetHost.snapshotRevision
+        let scale = UIScreen.main.scale
+        RelayWidgetHost.diskQueue.async {
+            let picture = RelayWidgetHost.readStoredPicture(base: base, revision: revision, scale: scale, headVersion: headVersion, dataEtag: dataEtag)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self.loading.remove(key)
+                    self.cache[key] = picture
+                    if let image = picture.image {
+                        self.onPicture?(key, image)
+                    }
+                    if let frame = self.wanted.removeValue(forKey: key), picture.stale, !self.cancelled, !self.attempted.contains(key) {
+                        self.queue.append((key, frame))
+                        self.attempted.insert(key)
+                        self.runNext()
+                    }
+                }
+            }
+        }
     }
 
     /// Renders the stale pictures of `items` (at `frame`, the drawer's tile size), one at a time, after the sheet
     /// settles; each finished picture goes to `onPicture`.
     public func refresh(_ keys: [RelayWidgetHost.Key], frame: CGSize) {
-        self.log.append("refresh \(keys.count) keys, stale \(keys.filter { self.picture($0).stale }.count)")
-        for key in keys where self.picture(key).stale && !self.queue.contains(where: { $0.key == key }) {
-            self.queue.append((key, frame))
+        guard !self.cancelled else {
+            // The drawer closed: a settle that finishes later starts nothing.
+            return
         }
-        self.cancelled = false
+        // Each key once per drawer: a widget that fails to render is not rendered again on every settle.
+        let fresh = keys.filter { !self.attempted.contains($0) }
+        var queued = 0
+        for key in fresh {
+            let picture = self.picture(key)
+            if self.loading.contains(key) {
+                // Its file is being read: it is queued then if it turns out stale.
+                self.wanted[key] = frame
+            } else if picture.stale && !self.queue.contains(where: { $0.key == key }) {
+                self.queue.append((key, frame))
+                self.attempted.insert(key)
+                queued += 1
+            }
+        }
+        self.log.append("refresh \(keys.count) keys, queued \(queued)")
         self.runNext()
     }
 
-    /// The drawer closed: nothing more is rendered (a render under way finishes and is kept).
+    /// The drawer closed: nothing more is rendered (a render under way finishes and is kept), for good.
     public func cancel() {
         self.cancelled = true
         self.queue.removeAll()
+        self.wanted.removeAll()
     }
 
     private func runNext() {
@@ -105,7 +160,13 @@ public final class RelayAppsDrawerPictures {
             return shot.image
         }
         let host = manager.widgets
+        let themeName = host.theme.name
         let shot = await host.offscreenSnapshot(app: key.app, spec: spec, size: key.size, frameSize: frame, theme: host.theme, timeout: 6.0)
+        guard host.theme.name == themeName else {
+            // The theme changed while it rendered: the picture is of the other theme (and would land in its files).
+            self.log.append("\(key): theme changed, dropped")
+            return nil
+        }
         self.log.append("\(key): rendered \(shot.report["rendered"] ?? "?") ready \(shot.report["ready"] ?? "?") blank \(shot.report["blank"] ?? false) \(shot.report["reason"] ?? "")")
         if self.log.count > 20 {
             self.log.removeFirst(self.log.count - 20)
@@ -114,6 +175,7 @@ public final class RelayAppsDrawerPictures {
             return nil
         }
         host.storePicture(key, image: image, frame: frame, version: shot.report["version"] as? String ?? "", dataEtag: manager.app(key.app)?.dataEtag ?? "")
+        self.cache[key] = Picture(image: image, stale: false)
         return image
     }
 }
@@ -121,12 +183,19 @@ public final class RelayAppsDrawerPictures {
 extension RelayWidgetHost {
     /// The picture the Apps tab keeps on disk for `key` in the current theme, no grid needed; stale when it is older
     /// than `headVersion` / `dataEtag` (or missing).
+    /// The picture the Apps tab keeps on disk for `key` in the current theme, read now (on the caller's thread); stale
+    /// when it is older than `headVersion` / `dataEtag` (or missing). The drawer reads them off the main thread.
     func storedPicture(_ key: Key, headVersion: String?, dataEtag: String?) -> RelayAppsDrawerPictures.Picture {
-        let base = self.snapshotBase(key, theme: self.theme.name)
+        return RelayWidgetHost.readStoredPicture(base: self.snapshotBase(key, theme: self.theme.name), revision: RelayWidgetHost.snapshotRevision, scale: UIScreen.main.scale, headVersion: headVersion, dataEtag: dataEtag)
+    }
+
+    /// Off the main thread (the host's disk queue): reads, decodes and judges one stored picture.
+    nonisolated static func readStoredPicture(base: URL, revision: Int, scale: CGFloat, headVersion: String?, dataEtag: String?) -> RelayAppsDrawerPictures.Picture {
         let meta = (try? Data(contentsOf: base.appendingPathExtension("json"))).flatMap { try? JSONDecoder().decode(SnapshotMeta.self, from: $0) }
-        guard let meta, meta.rev == RelayWidgetHost.snapshotRevision, let data = try? Data(contentsOf: base.appendingPathExtension("png")), let image = UIImage(data: data, scale: UIScreen.main.scale) else {
+        guard let meta, meta.rev == revision, let data = try? Data(contentsOf: base.appendingPathExtension("png")), let decoded = UIImage(data: data, scale: scale) else {
             return RelayAppsDrawerPictures.Picture(image: nil, stale: true)
         }
+        let image = decoded.preparingForDisplay() ?? decoded
         let stale = meta.version != (headVersion ?? meta.version) || meta.dataEtag != (dataEtag ?? meta.dataEtag)
         return RelayAppsDrawerPictures.Picture(image: image, stale: stale)
     }

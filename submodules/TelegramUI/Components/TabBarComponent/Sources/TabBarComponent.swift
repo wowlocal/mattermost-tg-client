@@ -1513,7 +1513,7 @@ private final class ItemComponent: Component {
                 // MATTERMOST: the badge starts at the icon's top-right and grows to the right ("11.8K" and "@17" grew left
                 // over the whole icon); a short badge sits where it always did.
                 let contentWidth: CGFloat = 25.0
-                let badgeX = max(floor(availableSize.width / 2.0) + contentWidth - badgeSize.width - 1.0, floor(availableSize.width / 2.0) + 6.0)
+                let badgeX = min(max(floor(availableSize.width / 2.0) + contentWidth - badgeSize.width - 1.0, floor(availableSize.width / 2.0) + 6.0), availableSize.width - badgeSize.width - 2.0)
                 let badgeFrame = CGRect(origin: CGPoint(x: badgeX, y: 5.0 + badgeOffsetY), size: badgeSize)
                 if let badgeView = badge.view {
                     if badgeView.superview == nil {

@@ -9,10 +9,13 @@ Units: pt (= dp) and pt/s. y is the sheet's top edge from the window's top; velo
 Snaps:  fullY = safeTop + 8; halfHeight = clamp(contentHalf + safeBottom, 45%, 62% of height), 52% when contentHalf is
         null; halfY = max(fullY, height - halfHeight); closedY = height. singleDetent: half only (full = null);
         compactHeight: full only (half = null). Close threshold: lowest detent y + 25% of (height - that y).
-        projected = y + v * 0.2; past the threshold -> closed, else the nearest detent; a downward release from full
-        never closes (half). Rubber band above the top detent only: x = top - y, shown = top - (1 - 1/(x*0.55/d + 1))*d,
+        projected = y + v * 0.2; past the threshold -> closed, else the nearest detent; a release from full (any
+        velocity) never closes when there is a half (half). Rubber band above the top detent only: x = top - y,
+        shown = top - (1 - 1/(x*0.55/d + 1))*d,
         d = height.
-Sections: the composed list in order; hiddenIcon / relevanceHidden items only through search. No query: suggested =
+Sections: the composed list in order (the Browser prepended when it has none and something is visible: the Apps tab
+        always shows it, first unless placed); hiddenIcon / relevanceHidden items only through search; widgetOnly apps
+        (no page) never through search. No query: suggested =
         the first 8 icons (apps and the Browser), topWidgets = the first 2 widgets, allApps / moreWidgets = the rest;
         counts of visible items; hint unless singleDetent (<= 8 icons and <= 2 widgets); empty = nothing visible.
         Query (trimmed, case-insensitive substring): apps only (icons by name, hidden included; no widgets);
@@ -58,7 +61,7 @@ def target(d, frm, y, v):
         t = "closed"
     else:
         t = min(open_, key=lambda kv: abs(kv[1] - projected))[0]
-    if frm == "full" and v > 0 and t == "closed" and d["half"] is not None and d["full"] is not None:
+    if frm == "full" and t == "closed" and d["half"] is not None and d["full"] is not None:
         t = "half"
     return t
 
@@ -104,6 +107,7 @@ SNAPS = [
         ("half", 700.0, 0.0),             # past the threshold: closed
         ("full", "full", 0.0),            # stays
         ("full", 200.0, 3000.0),          # a hard flick down from full: half, never closed
+        ("full", 760.0, 0.0),             # dragged from full past the close threshold, released still: half
         ("full", 300.0, 300.0),           # a slow drag down: nearest (half)
         ("full", 120.0, 300.0),           # a little below full, slow: full
         ("full", 100.0, -500.0),          # up: full
@@ -133,8 +137,10 @@ SNAPS = [
 
 # Sections.
 
-def app(id_, name, hidden_icon=False, relevance_hidden=False):
+def app(id_, name, hidden_icon=False, relevance_hidden=False, widget_only=False):
     item = {"key": "app:" + id_, "kind": "app", "name": name}
+    if widget_only:
+        item["widgetOnly"] = True
     if hidden_icon:
         item["hiddenIcon"] = True
     if relevance_hidden:
@@ -158,10 +164,13 @@ SEARCH_MIN_APPS = 17
 def sections(items, query):
     q = (query or "").strip().lower()
     icon = lambda i: i["kind"] != "widget"
+    is_visible = lambda i: not i.get("hiddenIcon") and not i.get("relevanceHidden")
+    if not any(i["kind"] == "browser" for i in items) and any(is_visible(i) for i in items):
+        items = [BROWSER] + items
     visible = [i for i in items if not i.get("hiddenIcon") and not i.get("relevanceHidden")]
     searchable = len([i for i in visible if icon(i)]) >= SEARCH_MIN_APPS
     if q:
-        icons = [i for i in items if icon(i) and q in i["name"].lower()]
+        icons = [i for i in items if icon(i) and not i.get("widgetOnly") and q in i["name"].lower()]
         return {"suggested": [], "topWidgets": [], "allApps": [i["key"] for i in icons], "moreWidgets": [],
                 "appCount": len(icons), "widgetCount": 0, "hint": None, "singleDetent": False,
                 "empty": not icons, "searchable": searchable}
@@ -221,6 +230,9 @@ SECTIONS = [
     # The search field: 16 visible apps no, 17 yes; a relevance-hidden 17th does not count.
     section("search-16-apps", APPS[:15] + [BROWSER] + WIDGETS[:3]),
     section("search-17-apps", APPS[:16] + [BROWSER] + WIDGETS[:3]),
+    # A widget-only app (no page) is not listed by search; the Browser goes first when the list does not place it.
+    section("search-skips-widget-only", APPS[:3] + [BROWSER, app("quiet-notes", "Quiet Notes", widget_only=True), app("quiet-hours", "Quiet Hours")], "quiet"),
+    section("browser-first-when-missing", APPS[:4] + WIDGETS[:1]),
     section("search-16-apps-plus-hidden", APPS[:15] + [BROWSER, app("tax-season", "Tax Season", relevance_hidden=True), app("secret-diary", "Secret Diary", hidden_icon=True)]),
 ]
 
