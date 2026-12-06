@@ -545,7 +545,7 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(ctx.tools["relay_widget_template"].schema["parameters"]["properties"]["name"]["enum"],
                          list(T.TEMPLATES))
         manifest = (PLUGIN_DIR / "plugin.yaml").read_text()
-        self.assertIn("version: 0.23.0", manifest)
+        self.assertIn("version: 0.23.1", manifest)
         for name in ctx.tools:
             self.assertIn(f"  - {name}\n", manifest)
         self.assertIn("widget_templates.register(ctx)", (PLUGIN_DIR / "__init__.py").read_text())

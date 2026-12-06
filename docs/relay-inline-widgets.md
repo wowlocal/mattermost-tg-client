@@ -65,6 +65,18 @@ dead-end-widget. Map and callout cards were left out (no tiles without network; 
   compare something (English or Russian), naming the templates and that "how does X work" is a picture, not a live
   browser demo. In the first real-model round without it, the bot answered in ASCII and once started a live
   hand-off demo on the phone.
+- **The Relay platform hint** (plugin 0.23.1, `relay_client.py`): Hermes's Mattermost platform prompt says markdown
+  tables render, and the eval of 2026-12-06 saw the bot answer comparisons with them, never opening the skill. On
+  every turn of a person who uses Relay, `pre_llm_call` adds one line: "This person uses Relay: markdown tables do not
+  render. For a comparison, numbers over time or steps, use relay_widget_template (table / chart / steps) and caption
+  the conclusion." Who uses Relay: `RELAY_BROWSER_RELAY_CLIENTS` = `all` (default: Mattermost does not tell a bot
+  which client a person uses, and this plugin serves Relay bots), `auto` (for mixed servers: a post of theirs
+  carried a `relay_*` prop, or the plugin lists one of their Relay devices from `GET /v1/layout?user_id=`, which the
+  server answers only to a bot with an app for the person; looked up in the background, remembered in
+  `relay_browser/relay_people.json`, a miss not retried for 6 h) or `off`. Never in a
+  subagent or a fork (the background review, delegated tasks) and never on other platforms. The tool's description
+  now opens with "Relay does not render markdown tables:". Hermes has no plugin API to keep one tool eager (not
+  deferred) for a platform: plugin toolsets always defer unless the profile turns tool search off.
 - **Language**: the template's own words (Before/After, Done, …) follow most of the data's prose (English or
   Russian), or `lang`.
 

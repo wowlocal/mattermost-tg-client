@@ -950,6 +950,9 @@ def register(ctx) -> None:
     # Inline widget templates (docs/relay-inline-widgets.md; toolset relay_widgets): common shapes filled with data.
     from . import widget_templates
     widget_templates.register(ctx)
+    # The Relay platform hint (relay_client.py): no markdown tables in Relay, use the widget templates.
+    from . import relay_client
+    relay_client.register(ctx)
     # relay.agent (docs/relay-agent-browser.md, "relay.agent"): the app-call worker and the ask task.
     from . import agent_bridge
     home = getattr(getattr(ctx, "_manager", None), "home_path", None) or _profile_home()

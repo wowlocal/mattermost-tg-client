@@ -1333,8 +1333,9 @@ TEMPLATE_GUIDANCE = (
 SCHEMAS = {
     "relay_widget_template": _schema(
         "relay_widget_template",
-        "Show it visually in chat: before/after, diff, steps, table, chart, diagram, choice. Use it when the person "
-        "asks to see, show, draw or compare something: a ready-made widget filled with your data, no code. "
+        "Relay does not render markdown tables: post tables, charts, steps, diffs and diagrams with this. Use it for "
+        "any comparison, numbers over time or steps, and when the person asks to see, show, draw or compare "
+        "something: a ready-made widget filled with your data, no code. "
         + TEMPLATE_GUIDANCE,
         {"name": {"type": "string", "enum": list(TEMPLATES), "description": "The template"},
          "data": {"type": "object", "description": "The template's data (relay_widget_templates(name) shows its "

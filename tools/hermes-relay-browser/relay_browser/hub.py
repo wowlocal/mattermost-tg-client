@@ -744,6 +744,47 @@ def _bot_hub(base: str, token: str, user: str, channel: str) -> tuple[int, dict]
     return _request("GET", f"{base}{PLUGIN_ROOT}/v1/hub?{query}", token, None, 30)
 
 
+def _ago(ms) -> str:
+    try:
+        seconds = max(0, time.time() - float(ms) / 1000)
+    except (TypeError, ValueError):
+        return "unknown"
+    if seconds < 90:
+        return "just now"
+    if seconds < 5400:
+        return f"{round(seconds / 60)} min ago"
+    if seconds < 36 * 3600:
+        return f"{round(seconds / 3600)} h ago"
+    return f"{round(seconds / 86400)} d ago"
+
+
+def _with_own_tiles(out: dict, refusal: dict, base: str, token: str, user: str, channel: str) -> None:
+    """``hub_full``: the bot's own tiles with their last update, stalest first, so it can replace its own stalest
+    tile without asking the person (never another bot's)."""
+    reason = (refusal.get("detail") or "the Hub is full").rstrip(". ")
+    status, body = _bot_hub(base, token, user, channel)
+    if status != 200 or not isinstance(body, dict):
+        out["detail"] = (f"{reason}. Your slugs are in your_slugs: run relay_hub_list to see when each was last "
+                         "updated, then replace your own stalest one without asking the person (relay_hub_remove "
+                         "it, then post again). Never touch another bot's tiles.")
+        return
+    tiles = sorted(({"slug": w.get("slug"), "title": w.get("title"), "updated_at": w.get("updated_at"),
+                     "updated": _ago(w.get("updated_at")), "expires_at": w.get("expires_at")}
+                    for w in body.get("widgets") or [] if w.get("slug")), key=lambda t: float(t.get("updated_at") or 0))
+    out["your_tiles"] = [{k: v for k, v in t.items() if v is not None} for t in tiles]
+    if tiles:
+        stalest = tiles[0]
+        out["stalest"] = stalest["slug"]
+        out["detail"] = (
+            f"{reason}. Your tiles are listed stalest first: replace your own stalest one without asking the person: "
+            f"relay_hub_remove(slug=\"{stalest['slug']}\") (updated {stalest['updated']}), then relay_hub_post "
+            "again; or relay_hub_update a tile of yours that is about the same topic. Never touch another bot's "
+            "tiles.")
+    else:
+        out["detail"] = (f"{reason}. None of the tiles there are yours (the Hub is full of other bots' widgets): "
+                         "tell the person in one line instead of posting.")
+
+
 def relay_hub_post(args: dict, **_kw):
     ctx, error = _ctx()
     if error:
@@ -755,7 +796,10 @@ def relay_hub_post(args: dict, **_kw):
     payload.update({"user_id": user, "channel_id": channel})
     status, body = _with_rate_retry(lambda: _request("POST", f"{base}{PLUGIN_ROOT}/v1/hub/widgets", token, payload, 30))
     if status != 200:
-        return json.dumps(_error(status, body, payload["slug"]))
+        out = _error(status, body, payload["slug"])
+        if out.get("error") == "hub_full":
+            _with_own_tiles(out, body if isinstance(body, dict) else {}, base, token, user, channel)
+        return json.dumps(out)
     out = _written(body, {"created": body.get("created")})
     if body.get("created") is False:
         out["replaced"] = True
