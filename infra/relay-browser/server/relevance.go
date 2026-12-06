@@ -8,7 +8,8 @@ package main
 //
 //	POST /v1/apps/{id}/events {device?, events: [{id, t, type, widget?, props?}]}   the person's device or the app's bot
 //	                                              → {ok, seq, accepted, duplicates, rejected}
-//	GET  /v1/apps/{id}/events?after=<seq>         → {app, seq, events (after seq, oldest first), reset}
+//	GET  /v1/apps/{id}/events?after=<seq>         → {app, app_id, seq, events (after seq, oldest first), reset}
+//	GET  /v2/app-tasks/events?app_id=&after=<seq> the same reader by app id (apptasks.go, widget tasks)
 //	GET  /v1/apps/{id}/state                      → {etag, items: {key: {value, t, device}}}
 //	PUT  /v1/apps/{id}/state/{key} {value, t?, device?}   last write wins by (t, device) → {ok, applied, etag, item}
 //	DELETE /v1/apps/{id}/state/{key}?t=&device=   a tombstone (value null), by the same rule
@@ -19,8 +20,8 @@ package main
 //	plugin → WS app_changed {app, kind: events, seq} | {app, kind: state, state_etag}
 //	plugin → WS relevance_changed {kind: person, rev} | {kind: counters, device}
 //
-// Storage: appevents:<app> (the log: a JSON array, shared with apptasks.go's task lifecycle events on
-// relay/widget-tasks: the same key, record and appendAppEvent), appstate:<app>, relp:<user>, relrep:<user> (eight
+// Storage: appevents:<app> (the log: a JSON array; apptasks.go appends the task lifecycle events through
+// appendAppEvent, the one log since the new-era merge), appstate:<app>, relp:<user>, relrep:<user> (eight
 // devices), relc:<user>:<device> (30 days of counters).
 
 import (
@@ -152,7 +153,7 @@ func (p *Plugin) appendAppEvents(app string, incoming []appEvent) (seq int64, ac
 	return 0, nil, nil, errContention
 }
 
-// appendAppEvent: one event (the plugin's own: task lifecycle), as apptasks.go calls it on relay/widget-tasks.
+// appendAppEvent: one event (the plugin's own: the task lifecycle events of apptasks.go).
 func (p *Plugin) appendAppEvent(app string, e appEvent) error {
 	_, _, _, err := p.appendAppEvents(app, []appEvent{e})
 	return err
@@ -289,7 +290,8 @@ func (p *Plugin) handleGetAppEvents(w http.ResponseWriter, r *http.Request, rec 
 	if len(out) > maxEventsRead {
 		out = out[len(out)-maxEventsRead:]
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"app": rec.ID, "seq": seq, "events": out, "reset": reset,
+	// app_id: the key widget-tasks' first reader of this log (/v2/app-tasks/events) answered with.
+	writeJSON(w, http.StatusOK, map[string]any{"app": rec.ID, "app_id": rec.ID, "seq": seq, "events": out, "reset": reset,
 		"server_time": p.clock().UnixMilli()})
 }
 

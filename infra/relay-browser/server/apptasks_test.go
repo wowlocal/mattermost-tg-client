@@ -437,6 +437,9 @@ func TestAppTaskEvents(t *testing.T) {
 	startTask(p, "task-ev-2", app, map[string]any{"name": "other"})
 	decode(do(p, personID, http.MethodPost, "/v2/app-tasks/task-ev-2/cancel", ""))
 	ev := decode(do(p, personID, http.MethodGet, "/v2/app-tasks/events?app_id="+app, ""))
+	if ev.body["app_id"] != app || ev.body["app"] != app {
+		t.Fatalf("the events answer names the app as app and app_id: %s", ev.raw)
+	}
 	list, _ := ev.body["events"].([]any)
 	types := []string{}
 	for _, e := range list {

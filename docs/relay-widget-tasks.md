@@ -4,7 +4,8 @@ Owner's request (2026-12-05): "make coffee beans purchase is tricky. if we do it
 to spawn an agent that would start in a web browser and using preconfigured url and clear predefined instructions do the
 purchase. check if we have that kind of capability in widgets if not then add".
 
-Versions: server plugin 0.14.0, Hermes plugin `relay_browser` 0.22.0, skill `relay` 0.5.0. Branches: iOS
+Versions: server plugin 0.14.0, Hermes plugin `relay_browser` 0.22.0, skill `relay` 0.5.0 (merged into `relay/newera`:
+0.15.0, 0.23.0, 0.7.0). Branches: iOS
 `relay/widget-tasks` (from `relay/agent-browser` 4f71851add), Android `relay-widget-tasks` (from `relay-agent-browser`
 16e7f0f86). Everything is additive: a new route family, a new app-call kind, new JS functions, a new tool.
 
@@ -129,7 +130,9 @@ cap on device and bot posts (a `done` carries the result).
 
 **One log, one liveness.** The navigation workstream's event log is a superset of this one (same key `appevents:<app>`,
 same record plus `widget`, the same 500-event / 90-day ring, dedupe by id, `GET/POST /v1/apps/{id}/events?after=`):
-at merge the `appEvent` / `appendAppEvent` copies here give way to it and `recordTaskEvent` is unchanged. Staleness:
+at the new-era merge (`relay/newera`) the `appEvent` / `appendAppEvent` copies and `handleAppEvents` gave way to it
+(`/v2/app-tasks/events` now serves relevance.go's reader by `after=<seq>`; `since` is gone) and `recordTaskEvent` is
+unchanged. Staleness:
 the plugin fails a running task after 15 minutes without a command or update from its bot (`<name>.failed`, "The agent
 stopped reporting"), queued after 2 minutes, needs_you after a day; the engine's own rule (30 minutes without a
 `<name>.*` event) therefore never fires first for a live task, since a working bot emits `progress` every 5 minutes at
@@ -168,7 +171,7 @@ device GET  /v2/app-tasks/{id}?since=<version>&wait=20      the view, at once if
 device GET  /v2/app-tasks?app_id=                           this app's tasks (newest first, 20)
 device POST /v2/app-tasks/{id}/cancel                       → cancelled (a terminal task: unchanged); the bot is told
 device GET  /v2/app-tasks/policy?app_id=  /  PUT {app_id, auto_confirm: true|false}     the person's choice
-device GET  /v2/app-tasks/events?app_id=&since=<ms>        the app's event log (the person or the app's bot)
+device GET  /v2/app-tasks/events?app_id=&after=<seq>       the app's event log (the person or the app's bot) → {app, app_id, seq, events, reset}
 bot    GET  /v2/app-tasks?root_id=<post>                    the task whose topic this is (the bot of its app only)
 bot    GET  /v2/app-tasks/{id}                              the view plus the brief
 bot    POST /v2/app-tasks/{id}/update {state?, progress?, result?, error?, handover_id?}

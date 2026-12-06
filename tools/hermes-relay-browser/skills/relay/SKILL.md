@@ -144,7 +144,8 @@ exact fonts, the glass, Telegram's native runtime or data behind their sign-ins;
 - **A button that sends you on a job** ("Buy beans", "Book the usual table", "Renew the parking permit"): an app
   task. The widget calls `relay.agent.task({...})`; you then run the job in the person's browser in its own topic.
   Playbook: `references/apps.md`, "Task buttons". When you are inside such a task (a `<relay_task>` block opens
-  the topic), follow its steps, report with `relay_task_update`, and keep its payment rule.
+  the topic), follow its steps, report with `relay_task_update`, and keep its payment rule. The task's state already
+  shows on its widget: do not also post a chat `progress` card or a Hub tile for the same task unless they ask.
 
 ### Telegram-format chat widgets
 
