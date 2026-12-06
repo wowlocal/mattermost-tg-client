@@ -39,6 +39,10 @@ final class RelayMorphPicture: UIView {
 
     /// The shape the glass has now (animatable).
     func setShape(_ rect: CGRect, radius: CGFloat) {
+        // An icon's plate a point larger all round: the app fading in under it (masked to the same shape) showed as a
+        // thin ring at the edge.
+        let rect = self.fillsShape ? rect.insetBy(dx: -1.0, dy: -1.0) : rect
+        let radius = self.fillsShape ? radius + 1.0 : radius
         self.frame = rect
         self.layer.cornerRadius = max(0.0, min(radius, min(rect.width, rect.height) / 2.0))
         self.content.frame = self.fillsShape ? CGRect(origin: .zero, size: rect.size) : self.pictureFrame.offsetBy(dx: -rect.minX, dy: -rect.minY)

@@ -260,6 +260,19 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
     // MARK: The expanded card (docs/relay-apps-layout.md)
 
     /// The page drew at least once.
+    #if DEBUG
+    /// The page's last load: started to finished (the card's wait for it).
+    var debugLastLoadMs: Int? {
+        return self.page.lastLoad?.durationMs
+    }
+    #endif
+
+    /// The card hides the page until it has drawn (its title row and controls show over the tile's picture meanwhile),
+    /// so the page never draws over the picture.
+    func setPageVisible(_ visible: Bool) {
+        self.page.webView.alpha = visible ? 1.0 : 0.0
+    }
+
     var hasLoadedOnce: Bool {
         return self.page.lastLoad != nil
     }
@@ -317,6 +330,7 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
     /// card: as `attach()` sets up a morphing screen, for a view that is attached already. Nil `morph`: no morph (the
     /// tab is off screen); the screen comes with the navigation's own transition.
     func prepareForFullScreen(morph: RelayAppMorph?) {
+        self.page.webView.alpha = 1.0
         self.cardFullScreen = nil
         self.onCardLoad = nil
         self.holdCardSafeArea(false)

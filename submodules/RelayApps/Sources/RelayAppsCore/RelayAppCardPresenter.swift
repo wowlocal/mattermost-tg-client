@@ -155,6 +155,8 @@ public final class RelayAppCardPresenter {
         var state: [String: Any] = ["app": self.appId, "up": self.card != nil]
         if let card = self.card {
             state["state"] = card.state.rawValue
+            state["marks"] = card.marks
+            state["pageLoadMs"] = card.appView.debugLastLoadMs ?? NSNull()
             if let window = card.window {
                 let rest = card.convert(card.restRect, to: window)
                 state["frame"] = [rest.minX, rest.minY, rest.width, rest.height].map { Double($0) }

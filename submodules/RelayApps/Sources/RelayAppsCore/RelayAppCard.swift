@@ -311,6 +311,9 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         #if DEBUG
         self.probe = RelayCardFrameProbe(name: "open")
         #endif
+        if !ready {
+            self.appView.setPageVisible(false)
+        }
         if !ready, let picture = self.picture {
             // The page has not drawn yet: its title row and controls come in with the card anyway, over the tile's
             // picture (now under the app's view), which goes when the page draws (`revealApp`). The card showed only
@@ -465,9 +468,15 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         self.revealOnLoad = false
         self.scrollPageToTop()
         let picture = self.picture
-        UIView.animate(withDuration: 0.2, animations: {
-            self.appView.alpha = 1.0
-            picture?.alpha = 0.0
+        // The picture goes first, then the page comes: never one's text over the other's.
+        UIView.animateKeyframes(withDuration: 0.3, delay: 0.0, options: [], animations: {
+            UIView.addKeyframe(withRelativeStartTime: 0.0, relativeDuration: 0.45) {
+                self.appView.alpha = 1.0
+                picture?.alpha = 0.0
+            }
+            UIView.addKeyframe(withRelativeStartTime: 0.45, relativeDuration: 0.55) {
+                self.appView.setPageVisible(true)
+            }
         }, completion: { [weak self] _ in
             guard let self, self.state == .open, self.picture === picture else { return }
             self.picture?.removeFromSuperview()

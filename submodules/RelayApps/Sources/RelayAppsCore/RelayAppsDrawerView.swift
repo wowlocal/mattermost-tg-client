@@ -334,6 +334,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.searchField.frame = CGRect(x: 20.0, y: 51.0, width: width - 40.0, height: 38.0)
         let listHeight = self.sheet.bounds.height - headerHeight
         self.collectionView.frame = CGRect(x: 0.0, y: headerHeight, width: width, height: max(1.0, listHeight))
+        self.updateListFade()
         // The part of the list below the screen's edge (at half) counts as covered.
         let hidden = max(0.0, self.sheet.frame.maxY - size.height)
         let bottom = max(self.safeInsets.bottom, self.keyboardHeight) + hidden + 16.0
@@ -682,7 +683,36 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         }
     }
 
+    /// The list fades out under the header (a row scrolled away showed its descenders cut at the header's edge). The
+    /// mask is in the scroll view's bounds, so it follows the offset.
+    private let listFade = CAGradientLayer()
+
+    private func updateListFade() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let bounds = self.collectionView.bounds
+        guard self.collectionView.contentOffset.y > self.listTop + 0.5 else {
+            // At the top nothing is under the header: no fade over the first section's title.
+            if self.collectionView.layer.mask != nil {
+                self.collectionView.layer.mask = nil
+            }
+            CATransaction.commit()
+            return
+        }
+        let fade: CGFloat = 14.0
+        self.listFade.colors = [UIColor.clear.cgColor, UIColor.black.cgColor, UIColor.black.cgColor]
+        self.listFade.locations = [0.0, NSNumber(value: Double(fade / max(1.0, bounds.height))), 1.0]
+        self.listFade.frame = bounds
+        if self.collectionView.layer.mask !== self.listFade {
+            self.collectionView.layer.mask = self.listFade
+        }
+        CATransaction.commit()
+    }
+
     public func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        if scrollView === self.collectionView {
+            self.updateListFade()
+        }
         // Below the top detent the list never moves (any drag is the sheet's).
         if self.sheetY > self.topY + 0.5, scrollView.contentOffset.y != self.listTop, scrollView.isDragging || scrollView.isDecelerating {
             scrollView.contentOffset.y = self.listTop
@@ -979,10 +1009,9 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
     /// app covered it, and the morph flew behind the sheet). It goes for good when the app is open (`onOpened`).
     private func fadeOutForMorph() {
         self.isUserInteractionEnabled = false
-        // Quick, so the drawer's tiles do not ghost over the screen under it while the app grows.
-        UIView.animate(withDuration: 0.12, delay: 0.0, options: [.beginFromCurrentState, .curveEaseOut]) {
-            self.alpha = 0.0
-        }
+        // At once, in the turn the app's screen comes with the morph's first frame (a fade ghosted the drawer's tiles over
+        // the screen under it).
+        self.alpha = 0.0
         // The morph's `onOpened` removes it; should that never come (the screen did not appear, the morph never
         // started), an invisible drawer would keep the Apps button's tap and VoiceOver's modal until a relaunch.
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5 * max(1.0, RelayAppMorph.slowFactor)) { [weak self] in
