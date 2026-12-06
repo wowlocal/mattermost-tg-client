@@ -11,11 +11,11 @@ from pathlib import Path
 RUNS = [
     # (platform, set, direction, results file, build): the build each set last ran on; later fixes on the same
     # branch are named in the report where they touch that set.
-    ("iOS", "lab", "pcp", "ios-pcp.json", "73e633ca13"), ("iOS", "lab", "cpc", "ios-cpc-fin.json", "afbbad5fae"),
-    ("iOS", "beds", "both", "ios-real-fin.json", "afbbad5fae"), ("iOS", "sites", "both", "ios-extra-fin.json", "afbbad5fae"),
-    ("Android", "lab", "pcp", "android-pcp.json", "7533665f3"), ("Android", "lab", "cpc", "android-cpc-fin.json", "d751018cf"),
-    ("Android", "beds", "both", "android-real-fin.json", "d751018cf"),
-    ("Android", "sites", "both", "android-extra-fin.json", "d751018cf"),
+    ("iOS", "lab", "pcp", "ios-pcp.json", "73e633ca13"), ("iOS", "lab", "cpc", "ios-cpc-z.json", "a02de04460"),
+    ("iOS", "beds", "both", "ios-real-z.json", "a02de04460"), ("iOS", "sites", "both", "ios-extra-z.json", "a02de04460"),
+    ("Android", "lab", "pcp", "android-pcp.json", "7533665f3"), ("Android", "lab", "cpc", "android-cpc-zz.json", "4a66007d6"),
+    ("Android", "beds", "both", "android-real-zz.json", "4a66007d6"),
+    ("Android", "sites", "both", "android-extra-zz.json", "4a66007d6"),
 ]
 
 

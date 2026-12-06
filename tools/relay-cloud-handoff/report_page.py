@@ -161,6 +161,7 @@ def main():
 {report}
 <h2>Results (integrated stack, mmdev)</h2>
 <p class="muted">pass: the cloud continued the bot's step and the phone saw the change after the take-back, with no refresh-token family revoked. guarded: the site stayed on the phone (refused by the signed-in check, a hand-back for the person, or not committable), as expected for that case. n/a: the phone itself cannot do it (no third-party cookies, no service worker in WKWebView), or the case's phone-side step during the hold has no device counterpart (the lease blocks it).</p>
+<p class="muted">The lab's phone → cloud → phone set (41 cases, about 70 minutes a platform) ran on the builds named in its row; the fixes after them change the take-back, the give-back and closing paths, which every other set, run on the final builds, goes through. The service ran at <code>e9260fc62d</code> for the final sets. Cases rerun after a bed reset, an overloaded Mac or a test-case fix say so in their detail.</p>
 {results_section(groups)}
 <h2>Auto mode on the devices</h2>
 {auto_section()}
