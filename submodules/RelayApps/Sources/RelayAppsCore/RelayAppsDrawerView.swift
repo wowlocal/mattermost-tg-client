@@ -1125,6 +1125,8 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
             "picturesLog": self.pictures.log,
             "pictureRejections": RelayAppsDrawerPictures.rejectionCount,
             "pictureCaptureCounts": RelayAppsDrawerPictures.captureCounts,
+            "pictureRetries": RelayAppsDrawerPictures.retries,
+            "pictureFallbackMs": RelayAppsDrawerPictures.fallbackMs,
             "pictureRejectionLog": RelayAppsDrawerPictures.rejectionLog,
             "lastAction": self.lastAction,
             "card": self.card?.debugState() ?? ["up": false],

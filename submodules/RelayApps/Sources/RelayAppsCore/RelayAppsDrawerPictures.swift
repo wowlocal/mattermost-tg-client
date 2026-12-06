@@ -57,6 +57,13 @@ public final class RelayAppsDrawerPictures {
     static let maxRejections = 3
     /// DEBUG: every rejection with its measures (top/rest black share, top/rest opaque share), and the count.
     public static private(set) var rejectionLog: [String] = []
+    /// The last render was rejected as a bad capture (retried after a backoff).
+    private var lastRejected = false
+    /// When a key's first render was rejected (its fallback has shown since).
+    private var rejectedAt: [RelayWidgetHost.Key: Date] = [:]
+    /// DEBUG: retries scheduled, and how long each rejected key showed its fallback before a picture came.
+    public static private(set) var retries = 0
+    public static private(set) var fallbackMs: [Int] = []
     /// DEBUG: how many captures each render needed (the stability loop agrees after 2 when the page was composited).
     public static private(set) var captureCounts: [Int] = []
     public static var rejectionCount: Int {
@@ -183,11 +190,30 @@ public final class RelayAppsDrawerPictures {
         self.running = true
         Task { @MainActor [weak self] in
             guard let self else { return }
+            self.lastRejected = false
             let image = await self.render(job.key, spec: spec, frame: job.frame)
             self.running = false
             if let image {
                 self.refreshed.append(job.key.description)
+                if let since = self.rejectedAt.removeValue(forKey: job.key) {
+                    // The tile showed its fallback since the first rejected render.
+                    RelayAppsDrawerPictures.fallbackMs.append(Int(Date().timeIntervalSince(since) * 1000.0))
+                }
                 self.onPicture?(job.key, image)
+            } else if self.lastRejected, !self.cancelled, (RelayAppsDrawerPictures.rejections[self.rejectionKey(job.key)] ?? 0) < RelayAppsDrawerPictures.maxRejections {
+                // A rejected capture (a cold page's opaque plate): again soon, in a fresh offscreen web view, so the
+                // tile shows its fallback for seconds, not for the session.
+                if self.rejectedAt[job.key] == nil {
+                    self.rejectedAt[job.key] = Date()
+                }
+                let count = RelayAppsDrawerPictures.rejections[self.rejectionKey(job.key)] ?? 1
+                let delay = count <= 1 ? 0.6 : 2.0
+                RelayAppsDrawerPictures.retries += 1
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                    guard let self, !self.cancelled, !self.queue.contains(where: { $0.key == job.key }) else { return }
+                    self.queue.append(job)
+                    self.runNext()
+                }
             }
             self.runNext()
         }
@@ -225,6 +251,7 @@ public final class RelayAppsDrawerPictures {
             let line = "\(key) \(themeName): not kept (settled \(settled), stable \(shot.report["stable"] ?? "?"), captures \(shot.report["captures"] ?? "?"), measures \(measures.map { String(format: "%.2f", $0) }))"
             self.log.append(line)
             RelayAppsDrawerPictures.rejections[self.rejectionKey(key), default: 0] += 1
+            self.lastRejected = true
             RelayAppsDrawerPictures.rejectionLog.append(line)
             if RelayAppsDrawerPictures.rejectionLog.count > 30 {
                 RelayAppsDrawerPictures.rejectionLog.removeFirst(RelayAppsDrawerPictures.rejectionLog.count - 30)

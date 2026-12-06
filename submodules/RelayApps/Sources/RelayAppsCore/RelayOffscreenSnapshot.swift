@@ -189,6 +189,8 @@ public enum RelaySnapshotSheet {
     public static func captureStable(_ webView: WKWebView, maxCount: Int) async -> (image: UIImage?, captures: Int) {
         var previous: [UInt8]?
         var image: UIImage?
+        // The page's fonts loaded and one more frame drawn before the first capture.
+        _ = try? await webView.callAsyncJavaScript("try { await document.fonts.ready; } catch (e) {} await new Promise((r) => requestAnimationFrame(r)); return 1;", arguments: [:], in: nil, contentWorld: .page)
         for index in 0 ..< max(2, maxCount) {
             _ = try? await webView.callAsyncJavaScript("await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return 1;", arguments: [:], in: nil, contentWorld: .page)
             try? await Task.sleep(nanoseconds: UInt64(RelaySnapshotSheet.settleBeforeCapture * 1_000_000_000))
