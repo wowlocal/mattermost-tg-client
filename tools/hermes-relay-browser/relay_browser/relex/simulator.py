@@ -23,6 +23,63 @@ _REL = re.compile(r"^([+-])\s*([0-9]+(?:\.[0-9]+)?)\s*([smhdw])$")
 _UNITS = {"s": 1000, "m": M, "h": H, "d": D, "w": 7 * D}
 
 
+ENGAGEMENT_READS = {"seen_count": ("shown",), "used_count": ("tap", "open", "action"), "since_used": ("tap", "open", "action"),
+                    "ignored_count": ("shown", "tap", "open", "action"), "dismissed": ("dismiss",), "snoozed": ("snooze",)}
+EVENT_FUNCS = ("since", "happened", "count", "sum", "last")
+TASK_FUNCS = ("task", "task_active")
+
+
+def referenced_events(compiled) -> tuple[set, set]:
+    """(event types the spec reads, task names it reads): from its expressions, its stocks and the built-in snooze."""
+    types, tasks = {"snooze"}, set()
+
+    def walk(n):
+        if isinstance(n, list) and n and isinstance(n[0], str):
+            op = n[0]
+            if op in EVENT_FUNCS and len(n) > 1 and isinstance(n[1], str):
+                types.add(n[1])
+            if op in TASK_FUNCS and len(n) > 1 and isinstance(n[1], str):
+                tasks.add(n[1])
+            if op == "var" and len(n) > 1 and n[1] == "tasks":
+                tasks.add("*")
+            types.update(ENGAGEMENT_READS.get(op, ()))
+            for x in n[1:]:
+                walk(x)
+        elif isinstance(n, dict):
+            for x in n.values():
+                walk(x)
+        elif isinstance(n, list):
+            for x in n:
+                walk(x)
+
+    spec = compiled or {}
+    walk(spec.get("lets") or {})
+    for r in (spec.get("rules") or []) + [spec.get("otherwise") or {}]:
+        if isinstance(r, dict):
+            for k in ("when", "priority", "reason"):
+                walk(r.get(k))
+    for t in (spec.get("track") or {}).values():
+        for part in ("add", "set", "use"):
+            if isinstance(t, dict) and isinstance(t.get(part), dict) and isinstance(t[part].get("on"), str):
+                types.add(t[part]["on"])
+    return types, tasks
+
+
+def unread_events(compiled, events) -> list:
+    """The types of the given events that no rule reads (a misspelt event, or a guess at a built-in's name)."""
+    types, tasks = referenced_events(compiled)
+    unread = []
+    for e in events or []:
+        typ = e.get("type")
+        if not isinstance(typ, str) or typ in types or typ in unread:
+            continue
+        prefix = typ.rsplit(".", 1)[0] if "." in typ else None
+        if prefix and ("*" in tasks or prefix in tasks):
+            continue
+        unread.append(typ)
+    return unread
+
+
 def context_at(base: dict, run: dict, at: int, surface: str | None = None) -> dict:
     """The inputs at instant ``at``: base plus every run input up to it."""
     data = copy.deepcopy(base.get("data") or {})

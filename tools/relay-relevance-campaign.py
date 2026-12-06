@@ -154,24 +154,50 @@ def feedback_for(s: dict, failed: list) -> str:
     return "At %s%s I expected the widget to be %s, but it was %s. %s" % (when, where, want, got, situation(s, f["at"]))
 
 
+def readable(value, zone):
+    """A value with its instants (ms since 1970 in this decade) written as local times."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and 1.5e12 < value < 2.2e12:
+        return fmt_time(int(value), zone)
+    if isinstance(value, dict):
+        return {k: readable(v, zone) for k, v in value.items()}
+    if isinstance(value, list):
+        return [readable(v, zone) for v in value]
+    return value
+
+
 def situation(s: dict, at: int) -> str:
-    """What had happened by that time (the inputs, never the expectations), in the owner's words."""
+    """What the person's situation was at that time (the inputs, never the expectations), so the bot can reproduce
+    it in a simulation: each event type with its count and times, each data key with when it was last pushed, the
+    state, the place, the device."""
     zone = Zone(s["base"])
     events = [e for e in (s["base"].get("events") or []) + (s["run"].get("events") or []) if e["t"] <= at]
-    data = [d for d in s["run"].get("data") or [] if d["t"] <= at]
     parts = []
     if events:
-        shown = events[-6:]
-        parts.append("Events by then: " + ", ".join("%s at %s" % (e["type"], fmt_time(e["t"], zone)) for e in shown)
-                     + (" (and %d earlier)" % (len(events) - len(shown)) if len(events) > len(shown) else ""))
+        by_type = {}
+        for e in sorted(events, key=lambda e: e["t"]):
+            by_type.setdefault(e["type"], []).append(e)
+        for typ, es in by_type.items():
+            if len(es) == 1:
+                parts.append("%s once, at %s%s" % (typ, fmt_time(es[0]["t"], zone),
+                                                   (" with " + json.dumps(readable(es[0]["props"], zone), ensure_ascii=False)[:120]) if es[0].get("props") else ""))
+            else:
+                parts.append("%s %d times (first %s, last %s%s)" % (typ, len(es), fmt_time(es[0]["t"], zone), fmt_time(es[-1]["t"], zone),
+                                                                (" with " + json.dumps(readable(es[-1]["props"], zone), ensure_ascii=False)[:120]) if es[-1].get("props") else ""))
     else:
-        parts.append("No events had happened by then")
-    if data:
-        parts.append("data pushed: " + ", ".join("%s at %s" % (d["key"], fmt_time(d["t"], zone)) for d in data[-3:]))
-    for key in ("data", "state", "place", "device"):
+        parts.append("no events yet")
+    pushed = {}
+    for key, value in (s["base"].get("data") or {}).items():
+        pushed[key] = (value, (s["base"].get("dataUpdated") or {}).get(key))
+    for d in s["run"].get("data") or []:
+        if d["t"] <= at:
+            pushed[d["key"]] = (d["value"], d["t"])
+    for key, (value, when) in pushed.items():
+        parts.append("data.%s = %s%s" % (key, json.dumps(readable(value, zone), ensure_ascii=False)[:120],
+                                         (", pushed %s" % fmt_time(when, zone)) if when else ""))
+    for key in ("state", "place", "device"):
         if s["base"].get(key):
-            parts.append("%s: %s" % (key, json.dumps(s["base"][key], ensure_ascii=False)[:160]))
-    return "(" + "; ".join(parts) + ".)"
+            parts.append("%s: %s" % (key, json.dumps(s["base"][key], ensure_ascii=False)[:120]))
+    return "(By then: " + "; ".join(parts) + ".)"
 
 
 # ---------- the bot ----------

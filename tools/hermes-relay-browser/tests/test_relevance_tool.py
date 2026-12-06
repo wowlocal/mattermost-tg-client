@@ -516,6 +516,17 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(out["folder"], str(other.resolve()))
         self.assertEqual(out["targets"]["buy"]["rules"], ["a"])
 
+    def test_simulate_lints_events_no_rule_reads_and_data_before_the_start(self):
+        digest = {"rules": [{"id": "new", "when": "fresh('digest', 4h) && (since_used() ?? 365d) > age('digest')", "priority": 80}],
+                  "otherwise": {"do": "show", "priority": 40}}
+        out = self.call(action="simulate", spec=digest, surface="hub", days=1, empty=True,
+                        data=[{"at": "-1d", "key": "digest", "value": {"n": 1}}, {"at": "+2h", "key": "digest", "value": {"n": 2}}],
+                        events=[{"at": "+3h", "type": "widget.open"}, {"at": "+4h", "type": "open"}],
+                        expect=[{"at": "+1h", "show": True, "priority": 40}, {"at": "+150m", "rule": "new"}, {"at": "+5h", "rule": "otherwise"}])
+        self.assertEqual(out["expectations"], "3/3", out)
+        self.assertTrue(any('"widget.open"' in l and "not read by any rule" in l for l in out["lints"]), out["lints"])
+        self.assertFalse(any('"open"' in l.split("are not read")[0] for l in out["lints"]))
+
     def test_old_plugin(self):
         with mock.patch.object(relevance, "_request", return_value=(404, {"error": "not_found", "detail": "unknown route"})):
             self.assertEqual(self.call(action="get")["error"], "not_supported")

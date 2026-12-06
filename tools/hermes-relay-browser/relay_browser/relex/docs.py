@@ -129,6 +129,15 @@ through to `otherwise`.
 ## Guidance
 
 - Write a spec only for a widget that is useful some of the time; leave the rest without one.
+- **Rank or visibility.** "Bring it up", "put it on top", "make it prominent", "push it higher" ask for priority:
+  keep the widget shown the rest of the time (`otherwise: {"do": "show"}`, perhaps a lower priority) unless the person
+  says to hide it. "Only when", "keep it out of", "hide" ask for visibility.
+- **Simulate the person's situation, not only the new event.** Offline, and with `empty: true`, a run starts with no
+  inputs: give the events and data that already existed (times before the start, `"-1d"`; a data item's `at` is when it
+  was pushed, which `age()`, `fresh()` and `stale()` read) and then what happens next. When the person says what they
+  saw at a time, reproduce that time first, then change the rules.
+- An event type no rule reads changes nothing; `simulate` says so. The widget's own views are `shown` and its uses
+  `tap`, `open`, `action`.
 - Hide with a reason that says when it returns. Give thresholds a gap (show at 60%, clear at 30%) so a value near
   the line does not flap. Keep a fixed 95 for "the task needs you now".
 - Read `get` before changing rules: a pin means the person wants it there; "show less" means back off.

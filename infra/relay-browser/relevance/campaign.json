@@ -6,14 +6,14 @@
    "id": "coffee-restock",
    "app": "coffee",
    "widget": "buy",
-   "sentence": "I don't want to see the Buy coffee beans widget all the time: only when I'm about to run out. While an order is going, show me how it's going, and once it's ordered keep it out of my Apps tab, but in the Hub tell me when it arrives.",
-   "facts": "The Buy button starts an agent task named buy-beans (relay.agent.task with name 'buy-beans', into 'order'); its done event carries grams (default 1000) and delivery_at (when the beans arrive); data.order = {id, delivery_at}. The person drinks about 36 g of beans a day."
+   "sentence": "I don't want to see the Buy coffee beans widget all the time: only when I have about four days of beans left. While an order is going, show me how it's going, and once it's ordered keep it out of my Apps tab, but in the Hub show when it will arrive until it's delivered; after that, hide it everywhere until I'm running low again.",
+   "facts": "The Buy button starts an agent task named buy-beans (relay.agent.task with name 'buy-beans', into 'order'); its done event carries grams (default 1000) and delivery_at (when the beans arrive); data.order = {id, delivery_at}. The person drinks roughly 36 g of beans a day at first, but their real pace varies and shows in how long each bag lasts between purchases."
   },
   {
    "id": "filter-uses",
    "app": "brew",
    "widget": "filter",
-   "sentence": "Remind me to replace the water filter only when it's nearly used up; it lasts about 60 brews.",
+   "sentence": "Remind me to replace the water filter only when it's nearly used up, with ten or fewer brews left, and then put the reminder near the top; a filter lasts 60 brews.",
    "facts": "The app logs an event 'brewed' for every brew and 'filter_replaced' when a new filter goes in."
   },
   {
@@ -104,7 +104,7 @@
    "id": "fresh-digest",
    "app": "news",
    "widget": "digest",
-   "sentence": "When there's a new digest, bring it up in the Hub until I've opened it, but for at most four hours.",
+   "sentence": "The digest widget always stays in my Hub. When there's a new digest, bring it up to the top until I've opened it, but for at most four hours.",
    "facts": "You push the data key 'digest' with each new digest; the person opens it by tapping the widget."
   },
   {

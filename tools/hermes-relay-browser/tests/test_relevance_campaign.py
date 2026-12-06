@@ -111,6 +111,19 @@ class CampaignDry(unittest.TestCase):
             self.assertIn("**0 clean**", text)
             self.assertIn("**no: expectations**", text)
 
+    def test_feedback_describes_the_situation(self):
+        scenarios = {c["id"]: (c, s) for c, s in campaign.load()}
+        c, s = scenarios["fresh-digest"]
+        text = campaign.situation(s, s["expect"][0]["at"])
+        self.assertIn("data.digest", text)
+        self.assertIn("pushed Fri 04 Dec 07:00", text)          # when, not only what: age() reads it
+        c, s = scenarios["filter-uses"]
+        text = campaign.situation(s, s["expect"][-1]["at"])
+        self.assertIn("brewed 51 times", text)
+        self.assertIn("filter_replaced once", text)
+        c, s = scenarios["coffee-restock"]
+        self.assertIn('"delivery_at": "Tue 08 Dec 14:00"', campaign.situation(s, s["expect"][-1]["at"]))
+
     def test_sentences_do_not_leak_expectations(self):
         for c, s in campaign.load():
             text = json.dumps(c)

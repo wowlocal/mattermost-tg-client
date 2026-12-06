@@ -34,8 +34,11 @@ GUIDANCE = (
     "messages say how to fix), simulate with expect until the timeline does what the person asked, push "
     "(relay_app_push compiles it), then get shows each device's live verdict and what the person pinned, snoozed or "
     "asked to see less of: a pin or \"show less\" is feedback to act on. Hide with a reason that says when it comes "
-    "back. 50 is normal, 70+ promoted, 90+ only for something that needs the person now. A widget with no spec is "
-    "always shown. Reference: skills/relay/references/relevance.md.")
+    "back. 50 is normal, 70+ promoted, 90+ only for something that needs the person now. \"Bring it up\", \"put it on "
+    "top\", \"make it prominent\" are priority: keep the widget shown the rest of the time unless the person says to "
+    "hide it. When you simulate a situation the person describes, give the events and data that already existed (times "
+    "before the start: \"-1d\") as well as what happens next. A widget with no spec is always shown. Reference: "
+    "skills/relay/references/relevance.md.")
 
 _EVENT_CALL = re.compile(r"relay\.event\(\s*['\"]([A-Za-z0-9_.:-]{1,64})['\"]")
 _WIDGET_DONE = re.compile(r"relay\.widget\.done\(")
@@ -704,6 +707,13 @@ def _simulate(args, ctx, task_id):
     for e in run["events"]:
         e.setdefault("id", "sim:%d:%s" % (e["t"], e.get("type")))
     result = simulate(compiled, base, run, expect or None)
+    from .relex.simulator import unread_events
+    unread = unread_events(compiled, run["events"])
+    if unread:
+        result.setdefault("lints", []).append(
+            "the run's events %s are not read by any rule, so they change nothing: rules read the names in since(), "
+            "count(), happened(), sum(), last(), task() and the stocks; the widget's own views are \"shown\" "
+            "(seen_count) and its uses \"tap\", \"open\", \"action\" (used_count, since_used)" % ", ".join('"%s"' % t for t in unread))
     out = {"ok": True, "target": label, "surface": base["surface"], "device": base.get("device"),
            "timeline": render(result, zone), "evaluations": result["evaluations"], "shown_pct": result["shown_pct"],
            "flips": result["flips"]}
