@@ -53,6 +53,9 @@ def site_of(url):
     labels = host.split(".")
     if host.endswith((".sslip.io", ".nip.io")) and len(labels) >= 6:
         return ".".join(labels[-6:])
+    # a few public suffixes the campaign meets (the plugin's site rule has its own list): one more label
+    if host.endswith((".herokuapp.com", ".github.io", ".co.uk", ".com.au", ".vercel.app", ".netlify.app")) and len(labels) >= 3:
+        return ".".join(labels[-3:])
     return ".".join(labels[-2:])
 
 
@@ -336,7 +339,7 @@ def run_pcp(bot, phone, case):
     for s in case.get("cloud_steps") or []:
         if s["op"] == "js":
             # The lab's steps read `marker`; a docker bed's mutation makes its own and returns it as `expect`.
-            r, v = bot.js(task, s["code"], {"marker": marker} if case.get("group", "lab") == "lab" else {})
+            r, v = bot.js(task, s["code"], ({} if "const marker" in s["code"] else {"marker": marker}))
             cloud_out.append({"ok": r.get("ok") and v.get("ok", True) is not False, "runs_on": r.get("runs_on"), "error": r.get("error"),
                               "detail": v.get("detail") or r.get("outcome")})
             if v.get("expect"):
@@ -361,6 +364,10 @@ def run_pcp(bot, phone, case):
     cloud_ok = ran_in_cloud and all(c.get("ok") for c in cloud_out) if cloud_out else True
     passed = bool(back) and res["after"]["runs_on"] == "phone" and bool(v.get("ok")) and cloud_ok and not res["revoked_families"]
     refused = any(c.get("error") for c in cloud_out) and not ran_in_cloud
+    # the cloud handed the page back for the person (a passkey, a challenge): for a case expected to be guarded, that is
+    # the guard working
+    if case.get("expected") == "guarded" and any(c.get("error") == "needs_person" for c in cloud_out):
+        refused = True
     if passed:
         res["outcome"] = "pass"
     elif refused or (cloud_out and not ran_in_cloud):
@@ -436,7 +443,7 @@ def run_cpc(bot, phone, case, bot_id):
     cloud_out = []
     for s in case.get("cloud_steps") or []:
         if s["op"] == "js":
-            r, v = bot.js(task, s["code"], {"marker": marker} if case.get("group", "lab") == "lab" else {})
+            r, v = bot.js(task, s["code"], ({} if "const marker" in s["code"] else {"marker": marker}))
             cloud_out.append({"ok": r.get("ok") and v.get("ok", True) is not False, "runs_on": r.get("runs_on"),
                               "error": r.get("error"), "detail": v.get("detail") or r.get("outcome")})
     res["cloud"] = cloud_out
@@ -464,7 +471,7 @@ def main():
     ap.add_argument("--person-id", required=True)
     ap.add_argument("--channel", required=True)
     ap.add_argument("--only")
-    ap.add_argument("--set", default="lab", choices=["lab", "real"], help="the lab's cases or the docker beds' (cases_real)")
+    ap.add_argument("--set", default="lab", choices=["lab", "real", "extra"], help="the lab's cases, the docker beds' (cases_real), or the rest of the site list (cases_extra: dev Mattermost, saucedemo, the-internet)")
     ap.add_argument("--dir", default="pcp", choices=["pcp", "cpc", "both"])
     ap.add_argument("--out", default=str(Path.home() / "relay-builds/cloudhandoff-cloud/results/integrated.json"))
     a = ap.parse_args()
@@ -478,7 +485,9 @@ def main():
     global LAB_PHASES
     if a.set == "real":
         LAB_PHASES = False
-    source = cases_lab.CASES if a.set == "lab" else [real_case(c) for c in __import__("cases_real").CASES]
+    if a.set == "extra":
+        LAB_PHASES = False
+    source = cases_lab.CASES if a.set == "lab" else [real_case(c) for c in __import__("cases_real" if a.set == "real" else "cases_extra").CASES]
     cases = [c for c in source if not a.only or c["id"] in a.only.split(",")]
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)

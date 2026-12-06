@@ -12,6 +12,7 @@ RUNS = [
     ("iOS", "lab", "pcp", "ios-pcp.json"), ("iOS", "lab", "cpc", "ios-cpc.json"), ("iOS", "beds", "both", "ios-real.json"),
     ("Android", "lab", "pcp", "android-pcp.json"), ("Android", "lab", "cpc", "android-cpc.json"),
     ("Android", "beds", "pcp", "android-real.json"), ("Android", "beds", "cpc", "android-real-cpc.json"),
+    ("iOS", "sites", "both", "ios-extra.json"), ("Android", "sites", "both", "android-extra.json"),
 ]
 
 
