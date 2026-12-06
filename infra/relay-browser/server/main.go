@@ -19,6 +19,7 @@
 //	client POST /v2/debug/bench / GET (a bot: ?user_id=)                          the Apps tab's scroll benchmark (bench.go)
 //	bot    POST /v2/widgets, POST /v2/widgets/{post_id}/data                        Telegram-format widgets in chat (widgetposts.go)
 //	client POST /v2/widget-queries, GET /v2/widget-queries/{id}                     a widget's request to its bot (widgetposts.go)
+//	client POST /v2/app-tasks, GET /v2/app-tasks/{id} / bot …/update                 app tasks: a widget sends the bot on a job (apptasks.go)
 //
 // v1 (one request of the bot held until the result) stays for older bots and clients, on the same records.
 //
@@ -297,6 +298,8 @@ func (p *Plugin) ServeHTTP(_ *plugin.Context, w http.ResponseWriter, r *http.Req
 		p.serveWidgetQueries(w, r, actor, path)
 	case path == "/v2/topics" || strings.HasPrefix(path, "/v2/topics/"):
 		p.serveTopics(w, r, actor, path)
+	case path == "/v2/app-tasks" || strings.HasPrefix(path, "/v2/app-tasks/"):
+		p.serveAppTasks(w, r, actor, path)
 
 	case path == "/v1/commands" && r.Method == http.MethodPost:
 		p.handleCommandV1(w, r, actor)

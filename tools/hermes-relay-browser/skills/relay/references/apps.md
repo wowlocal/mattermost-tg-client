@@ -152,6 +152,51 @@ description. This is how to work with them.
   entries. Re-read in `relay.widget.onRefresh`; handle midnight while it stays visible.
 - Small tile: `"default": "s"`; the main action gets the width.
 
+## Task buttons (a widget that sends you on a job)
+
+A purchase or any multi-step job on a website ("buy my usual coffee beans") is an **app task**: the widget's button
+calls `relay.agent.task(spec)`; Relay opens a topic for it in your DM (your card, then the person's start message
+with the steps); you run it there with the `client_browser_*` tools on the task's own page; its state shows on the
+widget; the result lands in the app's data. Never build a purchase on `relay.agent.tell`: it has no state, no result
+and no cancel.
+
+- **Keep the job's config in the app's data**, so the person can read and change it: `relay_app_data_put(app,
+  "task.<name>", {title, url, instructions, success, confirm, details})`. The app page shows it in a settings
+  section with fields (start page, steps, done when, payment, details such as product and quantity) and saves the
+  person's edits in localStorage on top of your defaults, telling you with `relay.agent.tell('task_config_edited',
+  {...})` so you can store them in the data too.
+- **Instructions:** numbered, concrete steps in the shop's own words ("Open the product page of the beans named in
+  details", "Choose the quantity, tap Add to cart", "If the shop asks you to sign in, hand the page over"). Say what to
+  check before paying (only these items, the quantity, the address, the total). No secrets in them: sign-ins and
+  codes are always the person's (a hand-over).
+- **Success:** the page that proves it worked and the facts to report ("The order confirmation page with an order
+  number; report order_id, total and delivery_date as the page shows them"), and pass `result_keys` with those
+  names: `done` is refused without them.
+- **Payment rule (`confirm`):** `before_payment` (default): you stop at the final pay/order button and hand the page
+  over; the person taps it and Done. `none` (automatic) only when the person asked for automatic purchases: the first
+  such start asks them natively, once per app, and they can turn it off in the app's menu (Automatic Purchases);
+  when they decline, the task runs `before_payment` anyway or the start throws `confirm_declined`. The view's
+  `confirm` is what applies: show it on the widget.
+- **The widget** (`"interactive": true`, a real `<button>`): read the config on load; call `relay.agent.task(...)`
+  directly in the button's click handler (a task starts only after a tap: `needs_tap`); keep the button on the tile.
+
+```js
+const task = await relay.agent.task({name: 'buy-beans', title: '🛒 Buying coffee beans', url: cfg.url,
+  instructions: cfg.instructions, success: cfg.success, data: cfg.details, confirm: cfg.confirm,
+  into: 'last_order', status_key: 'buy_status', result_keys: ['order_id', 'total', 'delivery_date']});
+relay.agent.task.onUpdate(task.id, render);   // state: queued, running, needs_you, done, failed, cancelled
+// render: running → task.progress; needs_you → task.asked + an "Open" button; done → task.result; failed → task.error
+// a tap on a running task: relay.agent.task.open(task.id) (the page while it needs the person, else the topic)
+// Cancel: relay.agent.task.cancel(task.id). On load: relay.agent.task.list() finds a running one of that name.
+```
+
+- `name` makes a second tap answer the running task instead of starting another; `into` gets `{...result, task_id,
+  done_at}` when it is done (the widget and relevance rules read it as data); `status_key` gets `{id, state, title,
+  updated_at}` on every state change (a rule like "hide the buy widget while a purchase runs" reads it).
+- Errors: `agent_unavailable` (your Hermes is down: say so on the tile), `confirm_declined`, `needs_tap`,
+  `unsupported` (an older server plugin).
+- A working example: `tools/relay-widget-tasks-demo/coffee` in the Relay repo (a widget, a settings page).
+
 ## Checking how it looks and runs (offscreen)
 
 - The push result is the phone's load report: fix `phone.errors` and the `guidance` line before saying you are done.

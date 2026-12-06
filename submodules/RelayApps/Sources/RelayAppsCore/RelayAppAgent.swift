@@ -53,6 +53,10 @@ public final class RelayAppAgent {
     private(set) var log: [String] = []
     private(set) var stats: [String: Int] = [:]
     private var lastPresence: [String: Any] = [:]
+    /// App tasks (`RelayAppTasks.swift`): what the app asks of the host (open a task, the purchase question), and the
+    /// person's purchase choices this device knows (app id → automatic), saved with the outbox.
+    public weak var taskHost: RelayAppTaskHost?
+    var taskPolicies: [String: Bool] = [:]
 
     init(transport: RelayPluginTransport, directory: URL) {
         self.transport = transport
@@ -63,6 +67,9 @@ public final class RelayAppAgent {
         if let raw = try? Data(contentsOf: self.cacheFile), let entries = try? JSONDecoder().decode([String: CacheEntry].self, from: raw) {
             self.cache = entries
         }
+        if let raw = try? Data(contentsOf: self.taskPoliciesFile), let policies = try? JSONDecoder().decode([String: Bool].self, from: raw) {
+            self.taskPolicies = policies
+        }
         self.backgroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.flushInBackground()
@@ -72,6 +79,10 @@ public final class RelayAppAgent {
 
     private var outboxFile: URL {
         return self.directory.appendingPathComponent("agent-outbox.json")
+    }
+
+    var taskPoliciesFile: URL {
+        return self.directory.appendingPathComponent("task-policies.json")
     }
 
     private var cacheFile: URL {
@@ -90,7 +101,7 @@ public final class RelayAppAgent {
         self.stats[key, default: 0] += 1
     }
 
-    private func request(_ method: String, _ path: String, body: [String: Any]? = nil, timeout: TimeInterval = 30.0) async -> (status: Int, object: [String: Any])? {
+    func request(_ method: String, _ path: String, body: [String: Any]? = nil, timeout: TimeInterval = 30.0) async -> (status: Int, object: [String: Any])? {
         let data = body.flatMap { try? JSONSerialization.data(withJSONObject: $0) }
         guard let response = await self.transport.request(method: method, path: path, body: data, timeout: timeout) else {
             return nil
@@ -115,6 +126,8 @@ public final class RelayAppAgent {
             return self.tell(appId: appId, descriptor: descriptor)
         case "tools", "call", "ask":
             return await self.call(appId: appId, kind: op, descriptor: descriptor)
+        case "task", "task_status", "task_list", "task_cancel", "task_open", "task_policy":
+            return await self.task(appId: appId, op: op, descriptor: descriptor)
         default:
             return RelayAppNative.failure(400, "bad_args", "relay.agent: unknown operation \(op)")
         }

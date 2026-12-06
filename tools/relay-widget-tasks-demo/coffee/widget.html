@@ -1,0 +1,103 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  html, body { margin: 0; height: 100%; font: 15px -apple-system, system-ui, sans-serif; color: var(--relay-text, #222); background: transparent; cursor: pointer; }
+  .w { box-sizing: border-box; height: 100%; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+  .top { display: flex; align-items: center; gap: 8px; }
+  .title { font-weight: 600; flex: 1; }
+  .line { color: var(--relay-secondary, #666); font-size: 13px; line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .state { font-size: 13px; font-weight: 600; }
+  .needs_you { color: #d26b00; } .done { color: #1d7a3a; } .failed, .cancelled { color: #b3261e; }
+  button { min-height: 44px; border: 0; border-radius: 12px; font: 600 15px -apple-system, system-ui, sans-serif; color: #fff; background: #7a4b2a; padding: 0 14px; }
+  button.secondary { background: rgba(127,127,127,.25); color: inherit; }
+  .row { display: flex; gap: 8px; margin-top: auto; }
+  .row button { flex: 1; }
+  .relay-s .line { display: none; }
+</style></head>
+<body><div class="w">
+  <div class="top"><span>☕</span><span class="title">Coffee beans</span><span id="state" class="state"></span></div>
+  <div id="line" class="line">Loading…</div>
+  <div class="row" id="actions"></div>
+</div>
+<script src="task.js"></script>
+<script>
+let current = null;
+let stopFollow = null;
+const $ = (id) => document.getElementById(id);
+
+function button(text, cls, fn) {
+  const b = document.createElement('button');
+  b.textContent = text;
+  if (cls) b.className = cls;
+  b.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
+  return b;
+}
+
+async function lastOrderLine() {
+  try {
+    const d = await relay.data('last_order');
+    if (d && d.value && d.value.order_id) return `Last order ${d.value.order_id} · ${d.value.total} · arrives ${d.value.delivery_date}`;
+  } catch (e) {}
+  return 'No order yet';
+}
+
+async function render(task) {
+  current = task;
+  const actions = $('actions');
+  actions.innerHTML = '';
+  const state = task ? task.state : null;
+  $('state').textContent = state ? STATE_TEXT[state] || state : '';
+  $('state').className = 'state ' + (state || '');
+  if (!task || state === 'done' || state === 'failed' || state === 'cancelled') {
+    let line = await lastOrderLine();
+    if (state === 'done' && task.result && task.result.order_id) line = `Ordered ${task.result.order_id} · ${task.result.total} · arrives ${task.result.delivery_date}`;
+    if (state === 'failed') line = task.error || 'The purchase failed';
+    $('line').textContent = line;
+    actions.appendChild(button('Buy beans', '', buy));
+    if (task && task.root_id) actions.appendChild(button('Topic', 'secondary', () => relay.agent.task.open(task.id)));
+  } else {
+    const progress = state === 'needs_you' ? ((task.handover && task.asked) || task.progress || 'Tap to open') : (task.progress || 'The agent is on it');
+    $('line').textContent = progress;
+    actions.appendChild(button(state === 'needs_you' ? 'Open' : 'Watch', '', () => relay.agent.task.open(task.id)));
+    actions.appendChild(button('Cancel', 'secondary', () => relay.agent.task.cancel(task.id).then(render).catch(showError)));
+  }
+  relay.widget && relay.widget.ready && relay.widget.ready();
+}
+
+function follow(task) {
+  if (stopFollow) stopFollow();
+  stopFollow = relay.agent.task.onUpdate(task.id, render);
+}
+
+function showError(e) {
+  $('line').textContent = e && e.code === 'agent_unavailable' ? 'The bot is offline (its Mac may be asleep)' :
+    e && e.code === 'confirm_declined' ? 'Automatic purchases stay off for this app' : String(e && e.message || e);
+}
+
+async function buy() {
+  $('line').textContent = 'Starting…';
+  try {
+    const cfg = await loadTaskConfig();
+    const task = await startBuy(cfg);
+    render(task);
+    follow(task);
+  } catch (e) {
+    showError(e);
+    render(null).then(() => showError(e));
+  }
+}
+
+async function init() {
+  let running = null;
+  try {
+    const tasks = await relay.agent.task.list();
+    running = tasks.find((t) => t.name === TASK_NAME) || null;
+  } catch (e) {}
+  await render(running);
+  if (running && !['done', 'failed', 'cancelled'].includes(running.state)) follow(running);
+}
+relay.onData((e) => { if (!current || ['done', 'failed', 'cancelled'].includes(current.state)) render(current); });
+if (relay.widget && relay.widget.onRefresh) relay.widget.onRefresh(init);
+init();
+</script>
+</body></html>

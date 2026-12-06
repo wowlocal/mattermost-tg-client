@@ -208,7 +208,8 @@ func (p *Plugin) createCommand(cmd *newCommand, actor string) (*commandRecord, e
 // shows a choice only where the plugin can carry it: handover_declined, the hand-over end state for "I can't"
 // (plugin 0.8.2, docs/relay-agent-offscreen.md).
 // hub: the Hub's routes (/v1/hub, plugin 0.13.0); hub_snapshot: its offscreen picture command.
-var pluginFeatures = []string{"handover_declined", "widget_snapshot", "chat_widget_snapshot", "app_snapshot", "hub", "hub_snapshot", "relevance", "relevance_explain", "relevance_snapshot", "widget_snapshot_face"}
+// app_tasks: the app-task routes (/v2/app-tasks, plugin 0.14.0).
+var pluginFeatures = []string{"handover_declined", "widget_snapshot", "chat_widget_snapshot", "app_snapshot", "hub", "hub_snapshot", "relevance", "relevance_explain", "relevance_snapshot", "widget_snapshot_face", "app_tasks"}
 
 // featureFor names the device feature an action needs (docs/relay-widget-snapshot.md): a device whose ack does not
 // say it is refused the claim, so an older Relay never runs (or misreads) the command and another of the person's
@@ -415,6 +416,11 @@ func (p *Plugin) handleCreateV2(w http.ResponseWriter, r *http.Request, actor st
 			return
 		}
 		cmd.in.ID = head.ID
+		// App tasks (apptasks.go): a command in an ended task's topic is refused; one in a live task marks it.
+		if refusal := p.appTaskCommandRefusal(cmd.in.RootID, actor, cmd.in.Action); refusal != nil {
+			writeJSON(w, http.StatusConflict, refusal)
+			return
+		}
 		rec, err := p.createCommand(cmd, actor)
 		if err != nil || rec == nil {
 			fail(w, http.StatusServiceUnavailable, "store_failed", "the command could not be stored")
@@ -424,6 +430,7 @@ func (p *Plugin) handleCreateV2(w http.ResponseWriter, r *http.Request, actor st
 			fail(w, http.StatusConflict, "id_in_use", "another caller sent a command with this id")
 			return
 		}
+		p.appTaskSawCommand(rec, cmd.in.Args)
 	}
 	rec, result := p.await(r.Context(), head.ID, p.waitParam(r, p.longestWait()))
 	if rec == nil {

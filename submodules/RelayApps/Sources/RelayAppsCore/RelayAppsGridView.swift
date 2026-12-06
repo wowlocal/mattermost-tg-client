@@ -839,7 +839,7 @@ public final class RelayAppsGridView: UIView {
     // MARK: Menus
 
     private func appMenuChildren(_ app: RelayAppSummary) -> [UIMenuElement] {
-        return [
+        return relayAppTaskMenu(agent: self.manager.agent, appId: app.id) + [
             UIAction(title: "Ask \(app.botName)", image: UIImage(systemName: "bubble.left")) { [weak self] _ in
                 self?.host?.relayAppsAskBot(app)
             },

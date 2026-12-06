@@ -1,0 +1,66 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Coffee</title>
+<style>
+  body { margin: 0; font: 16px -apple-system, system-ui, sans-serif; background: #faf7f2; color: #2b2118; }
+  @media (prefers-color-scheme: dark) { body { background: #1c1712; color: #eee; } .card { background: #2a221b !important; } }
+  main { padding: 16px; max-width: 600px; margin: auto; }
+  .card { background: #fff; border-radius: 14px; padding: 14px; margin: 12px 0; }
+  h1 { font-size: 24px; } h2 { font-size: 17px; margin: 0 0 8px; }
+  label { display: block; font-size: 13px; opacity: .7; margin-top: 10px; }
+  input, textarea, select { width: 100%; box-sizing: border-box; font: 15px -apple-system, system-ui, sans-serif; padding: 9px; border-radius: 9px; border: 1px solid #ccb; background: transparent; color: inherit; }
+  textarea { min-height: 120px; }
+  button { min-height: 44px; border: 0; border-radius: 12px; font: 600 15px -apple-system, system-ui, sans-serif; color: #fff; background: #7a4b2a; padding: 0 16px; margin-top: 12px; }
+  .muted { opacity: .65; font-size: 14px; } li { margin: 6px 0; }
+</style></head>
+<body><main>
+  <h1>☕ Coffee</h1>
+  <div class="card"><h2>Last order</h2><div id="order" class="muted">No order yet</div></div>
+  <div class="card"><h2>Recent purchases</h2><ul id="tasks" class="muted"><li>None yet</li></ul></div>
+  <div class="card">
+    <h2>How the agent buys</h2>
+    <div class="muted">The "Buy beans" button sends your assistant to the shop with these steps. Edit them as you like.</div>
+    <label for="url">Shop page</label><input id="url">
+    <label for="product">Beans</label><input id="product">
+    <label for="quantity">Bags</label><input id="quantity" type="number" min="1" max="6">
+    <label for="grind">Grind</label><select id="grind"><option>Whole bean</option><option>Espresso</option><option>Filter</option></select>
+    <label for="instructions">Steps</label><textarea id="instructions"></textarea>
+    <label for="success">Done when</label><textarea id="success" style="min-height:60px"></textarea>
+    <label for="confirm">Payment</label>
+    <select id="confirm"><option value="before_payment">Stop before paying and hand me the page</option><option value="none">Pay automatically (asks once to allow it)</option></select>
+    <button id="save">Save</button> <span id="saved" class="muted"></span>
+  </div>
+</main>
+<script src="task.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+async function load() {
+  const cfg = await loadTaskConfig();
+  $('url').value = cfg.url; $('instructions').value = cfg.instructions; $('success').value = cfg.success;
+  $('confirm').value = cfg.confirm; $('product').value = cfg.details.product; $('quantity').value = cfg.details.quantity; $('grind').value = cfg.details.grind;
+  try {
+    const d = await relay.data('last_order');
+    if (d && d.value && d.value.order_id) $('order').textContent = `${d.value.order_id} · ${d.value.total} · arrives ${d.value.delivery_date} (${relay.age(d.updatedAt)})`;
+  } catch (e) {}
+  try {
+    const tasks = await relay.agent.task.list();
+    if (tasks.length) {
+      $('tasks').innerHTML = '';
+      for (const t of tasks) {
+        const li = document.createElement('li');
+        li.textContent = `${STATE_TEXT[t.state] || t.state} · ${new Date(t.created_at).toLocaleString()}${t.result && t.result.order_id ? ' · ' + t.result.order_id : ''}${t.error ? ' · ' + t.error : ''}`;
+        li.addEventListener('click', () => relay.agent.task.open(t.id));
+        $('tasks').appendChild(li);
+      }
+    }
+  } catch (e) {}
+}
+$('save').addEventListener('click', () => {
+  saveTaskConfig({url: $('url').value, instructions: $('instructions').value, success: $('success').value, confirm: $('confirm').value,
+    details: {product: $('product').value, quantity: Number($('quantity').value) || 1, grind: $('grind').value}});
+  $('saved').textContent = 'Saved';
+});
+relay.onData(load);
+load();
+</script>
+</body></html>

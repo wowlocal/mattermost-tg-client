@@ -98,6 +98,7 @@ func (p *Plugin) startHandOverFromResult(rec *commandRecord, result map[string]a
 	if _, err := p.kvSet(handOverKey(id), nil, value, handOverTTL); err != nil {
 		p.API.LogWarn("relay browser: hand-over not stored", "id", id, "error", err.Error())
 	}
+	p.appTaskHandOver(&h, result)
 }
 
 // GET /v2/handovers/{id}?wait= (the bot): the hand-over's state, waiting up to ?wait= (at most 20 s) for it to end.
@@ -195,6 +196,7 @@ func (p *Plugin) handleEndHandOver(w http.ResponseWriter, r *http.Request, actor
 			p.API.LogWarn("relay browser: hand-over note not posted", "error", err.Error())
 		}
 		p.wake(handOverKey(id))
+		p.appTaskHandOver(h, nil)
 		writeJSON(w, http.StatusOK, h)
 		return
 	}

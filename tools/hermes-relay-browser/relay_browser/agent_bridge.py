@@ -403,6 +403,10 @@ class Bridge:
                               (call.get("remaining_ms") or 60000) / 1000.0)
         if kind == "ask":
             return self._ask(call, request, (call.get("remaining_ms") or 60000) / 1000.0)
+        if kind == "task_cancel":
+            # The person cancelled an app task (docs/relay-widget-tasks.md): close its page, tell its session.
+            from .app_tasks import handle_cancel
+            return handle_cancel(self, call)
         return {"ok": False, "error": "bad_args", "detail": f"unknown kind {kind!r}"}
 
     def _mcp_servers(self) -> dict:
