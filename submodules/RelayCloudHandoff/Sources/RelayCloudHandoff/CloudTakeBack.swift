@@ -1,0 +1,167 @@
+import Foundation
+
+/// The sites whose final state may wait for this device in the service's mailbox (docs/relay-cloud-handoff.md,
+/// "Durability": "the phone applies the mailbox when it brings a site back, and on launch for sites whose route went
+/// back to it"). `GET /v2/cloud/routes` lists no `phone` route, so a site that came back while Relay was away (a service
+/// restart, Stop, the setting turned off) is known only from here: every site this device committed or saw in the cloud,
+/// with its tasks as the route last named them. Kept on disk beside the merge bases (no values: names and addresses).
+public struct CloudPendingTakeBacks: Codable, Equatable {
+    public struct Entry: Codable, Equatable {
+        /// The route's tasks, as last known (the pages to restore).
+        public var tasks: [CloudRouteTask]
+        /// Unix ms when the site left the phone.
+        public var since: Int64
+
+        public init(tasks: [CloudRouteTask], since: Int64) {
+            self.tasks = tasks
+            self.since = since
+        }
+    }
+
+    public private(set) var sites: [String: Entry] = [:]
+
+    public init() {
+    }
+
+    public var isEmpty: Bool {
+        return self.sites.isEmpty
+    }
+
+    /// A route this device learnt (an event, an answer): a site in the cloud, or committed by this device, is pending
+    /// with the route's tasks (a task Stop or `close` took off the route goes from here too). A `phone` route changes
+    /// nothing: the site is then due. True when something changed.
+    @discardableResult
+    public mutating func note(_ route: CloudRoute, deviceId: String, now: Int64) -> Bool {
+        guard !route.site.isEmpty else {
+            return false
+        }
+        let before = self.sites[route.site]
+        switch route.state {
+        case .moving, .cloud:
+            self.sites[route.site] = Entry(tasks: route.tasks, since: before?.since ?? now)
+        case .committed:
+            guard route.device == deviceId || route.device.isEmpty else {
+                return false
+            }
+            if before == nil || !route.tasks.isEmpty {
+                self.sites[route.site] = Entry(tasks: route.tasks.isEmpty ? (before?.tasks ?? []) : route.tasks, since: before?.since ?? now)
+            }
+        case .phone:
+            return false
+        }
+        return self.sites[route.site] != before
+    }
+
+    /// The commit named these tasks for the site (before the plugin's answer has the route's own list).
+    public mutating func noteCommitted(site: String, tasks: [CloudRouteTask], now: Int64) {
+        guard !site.isEmpty else {
+            return
+        }
+        let before = self.sites[site]
+        self.sites[site] = Entry(tasks: tasks, since: before?.since ?? now)
+    }
+
+    /// Pending sites this phone holds again (no route, or this device's `phone` route): their mailbox is applied. Read
+    /// it only after the routes were asked (an empty table at launch says nothing).
+    public func due(in table: CloudRouteTable, deviceId: String) -> [String] {
+        return self.sites.keys.filter { table.isPhones(site: $0, deviceId: deviceId) }.sorted()
+    }
+
+    /// Pending sites another of the person's devices took back (it applies the mailbox): nothing for this one to do.
+    public func heldElsewhere(in table: CloudRouteTable, deviceId: String) -> [String] {
+        return self.sites.keys.filter { site in
+            guard table.route(site: site) == nil, let holder = table.phoneHolders[site] else {
+                return false
+            }
+            return !holder.isEmpty && holder != deviceId
+        }.sorted()
+    }
+
+    public func entry(site: String) -> Entry? {
+        return self.sites[site]
+    }
+
+    public mutating func remove(site: String) {
+        self.sites[site] = nil
+    }
+
+    /// Only these tasks of the site still wait for their state (the others were restored); none left: not pending.
+    public mutating func keep(site: String, tasks: [CloudRouteTask]) {
+        guard var entry = self.sites[site] else {
+            return
+        }
+        if tasks.isEmpty {
+            self.sites[site] = nil
+        } else {
+            entry.tasks = tasks
+            self.sites[site] = entry
+        }
+    }
+}
+
+/// The restoring gate: a task whose page is being restored from the cloud's state runs no command until the restore
+/// ends (the plugin publishes the held commands as soon as the route is the phone's, which can be before the take-back
+/// has applied the mailbox). A wait is bounded: past it the command runs on whatever the page is.
+@MainActor
+public final class CloudRestoreGate {
+    nonisolated public static let defaultWait: TimeInterval = 30.0
+
+    private var restoring: [String: Int] = [:]
+    private var waiters: [String: [(id: UUID, continuation: CheckedContinuation<Bool, Never>)]] = [:]
+
+    public init() {
+    }
+
+    public func isRestoring(_ key: String) -> Bool {
+        return (self.restoring[key] ?? 0) > 0
+    }
+
+    public var keys: [String] {
+        return self.restoring.keys.sorted()
+    }
+
+    /// The tasks' restores start (counted: two take-backs of one task need two ends).
+    public func begin(_ keys: [String]) {
+        for key in keys {
+            self.restoring[key, default: 0] += 1
+        }
+    }
+
+    /// The tasks' restores end: their waiting commands go on.
+    public func end(_ keys: [String]) {
+        for key in keys {
+            guard let count = self.restoring[key] else {
+                continue
+            }
+            if count > 1 {
+                self.restoring[key] = count - 1
+                continue
+            }
+            self.restoring[key] = nil
+            for waiter in self.waiters.removeValue(forKey: key) ?? [] {
+                waiter.continuation.resume(returning: true)
+            }
+        }
+    }
+
+    /// Waits while the task's page is being restored, at most `timeout`. True when no restore runs (or it ended), false
+    /// when the wait ran out.
+    public func wait(_ key: String, timeout: TimeInterval = CloudRestoreGate.defaultWait) async -> Bool {
+        guard self.isRestoring(key) else {
+            return true
+        }
+        let id = UUID()
+        return await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            self.waiters[key, default: []].append((id: id, continuation: continuation))
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: UInt64(max(0.0, timeout) * 1_000_000_000))
+                guard var list = self.waiters[key], let index = list.firstIndex(where: { $0.id == id }) else {
+                    return
+                }
+                let waiter = list.remove(at: index)
+                self.waiters[key] = list.isEmpty ? nil : list
+                waiter.continuation.resume(returning: false)
+            }
+        }
+    }
+}

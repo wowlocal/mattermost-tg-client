@@ -26,6 +26,11 @@ public enum CloudMerge {
 
     public static let absent = "-"
 
+    /// A value `hash` made (16 lower-case hex digits, or the absent mark).
+    public static func isHash(_ text: String) -> Bool {
+        return text == CloudMerge.absent || (text.utf8.count == 16 && text.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) })
+    }
+
     // MARK: Cookies: three-way
 
     public struct CookieOutcome: Equatable {

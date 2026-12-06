@@ -29,31 +29,62 @@ public struct CloudRemoteTask: Equatable {
 }
 
 /// The person's routes as this device knows them: `GET /v2/cloud/routes` at launch and on becoming active, then every
-/// `cloud_route` event. A route in state `phone` is the same as none (dropped). An event older than what is known
-/// (a lower epoch) is ignored.
+/// `cloud_route` event. A route in state `phone` is the same as none (dropped), but its epoch is kept: an answer or an
+/// event older than what is known (a lower epoch) never replaces a newer one, whichever came last.
 public struct CloudRouteTable: Equatable {
     public private(set) var routes: [String: CloudRoute] = [:]
+    /// The newest epoch known per site, `phone` routes included (they leave `routes`, not this).
+    public private(set) var epochs: [String: Int64] = [:]
+    /// When each site last changed by an event or an answer: a full list asked for before that does not undo it.
+    var changedAt: [String: Date] = [:]
+    /// The device a `phone` route last named, per site (an event: the routes list has no phone route).
+    public private(set) var phoneHolders: [String: String] = [:]
 
     public init() {
     }
 
-    /// The full list from `GET /v2/cloud/routes` (routes not in state `phone`).
-    public mutating func replaceAll(_ routes: [CloudRoute]) {
-        var next: [String: CloudRoute] = [:]
-        for route in routes where route.state != .phone && !route.site.isEmpty {
-            next[route.site] = route
+    /// The full list from `GET /v2/cloud/routes` (routes not in state `phone`), asked for at `requestedAt`. A listed
+    /// route older than the known epoch is ignored; a site not listed is the phone's, unless it changed after the
+    /// request went out (the answer is older than that change).
+    public mutating func replaceAll(_ routes: [CloudRoute], requestedAt: Date = Date()) {
+        var listed = Set<String>()
+        for route in routes where !route.site.isEmpty {
+            listed.insert(route.site)
+            if let known = self.epochs[route.site], route.epoch < known {
+                continue
+            }
+            self.epochs[route.site] = route.epoch
+            if route.state == .phone {
+                self.routes[route.site] = nil
+                self.phoneHolders[route.site] = route.device
+            } else {
+                self.routes[route.site] = route
+                self.phoneHolders[route.site] = nil
+            }
         }
-        self.routes = next
+        for site in Array(self.routes.keys) where !listed.contains(site) {
+            if let changed = self.changedAt[site], changed > requestedAt {
+                continue
+            }
+            self.routes[site] = nil
+        }
     }
 
     /// One route (an event, a commit's or unfence's answer). False when it was older than what is known.
     @discardableResult
-    public mutating func apply(_ route: CloudRoute) -> Bool {
+    public mutating func apply(_ route: CloudRoute, at now: Date = Date()) -> Bool {
         guard !route.site.isEmpty else {
             return false
         }
-        if let known = self.routes[route.site], known.epoch > route.epoch {
+        if let known = self.epochs[route.site], route.epoch < known {
             return false
+        }
+        self.epochs[route.site] = route.epoch
+        self.changedAt[route.site] = now
+        if route.state == .phone {
+            self.phoneHolders[route.site] = route.device
+        } else {
+            self.phoneHolders[route.site] = nil
         }
         if route.state == .phone {
             if self.routes[route.site] == nil {
@@ -67,8 +98,19 @@ public struct CloudRouteTable: Equatable {
         return true
     }
 
-    public mutating func remove(site: String) {
+    /// The site is the phone's (an unfence answered without a route): its epoch floor stays.
+    public mutating func remove(site: String, at now: Date = Date()) {
         self.routes[site] = nil
+        self.changedAt[site] = now
+    }
+
+    /// The site is the phone's, and not known to be another device's phone (`deviceId`'s own, or no device named).
+    public func isPhones(site: String, deviceId: String) -> Bool {
+        if let route = self.routes[site] {
+            return route.heldBy(device: deviceId)
+        }
+        let holder = self.phoneHolders[site] ?? ""
+        return holder.isEmpty || holder == deviceId
     }
 
     public func route(site: String) -> CloudRoute? {

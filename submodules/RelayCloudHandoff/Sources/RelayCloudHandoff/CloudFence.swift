@@ -92,6 +92,74 @@ public enum CloudFence {
         return .committable
     }
 
+    // MARK: One holder per site
+
+    /// A task page and its own verdict.
+    public struct SitePage: Equatable {
+        public var key: String
+        public var site: String?
+        public var verdict: Committability
+
+        public init(key: String, site: String?, verdict: Committability) {
+            self.key = key
+            self.site = site
+            self.verdict = verdict
+        }
+    }
+
+    public struct SiteDecision: Equatable {
+        /// Site → the task keys that move with it.
+        public var commit: [String: [String]] = [:]
+        /// Task key → why it stays on the phone.
+        public var kept: [String: String] = [:]
+
+        public init() {
+        }
+
+        public var committedKeys: Set<String> {
+            return Set(self.commit.values.joined())
+        }
+    }
+
+    /// The hold is per site (finding 1), so a site moves only when every live task page on it is committable: if one
+    /// must stay (the person has its page, a question is up, …), the whole site stays and its other tasks stay on the
+    /// phone with it. A page with no site (no page, `about:blank`) holds no site and decides nothing.
+    public static func commitBySite(_ pages: [SitePage]) -> SiteDecision {
+        var decision = SiteDecision()
+        var bySite: [String: [SitePage]] = [:]
+        for page in pages {
+            guard let site = page.site, !site.isEmpty else {
+                if case let .kept(reason) = page.verdict {
+                    decision.kept[page.key] = reason
+                } else {
+                    decision.kept[page.key] = "no page"
+                }
+                continue
+            }
+            bySite[site, default: []].append(page)
+        }
+        for (site, sitePages) in bySite {
+            let staying = sitePages.compactMap { page -> String? in
+                if case let .kept(reason) = page.verdict {
+                    return reason
+                }
+                return nil
+            }
+            if let first = staying.first {
+                for page in sitePages {
+                    if case let .kept(reason) = page.verdict {
+                        decision.kept[page.key] = reason
+                    } else {
+                        decision.kept[page.key] = "another task on \(site) stays on the phone (\(first))"
+                    }
+                }
+            } else {
+                decision.commit[site] = sitePages.map { $0.key }.sorted()
+            }
+        }
+        return decision
+    }
+
     // MARK: Open → phone (the lazy return)
 
     public enum ReturnAction: Equatable {

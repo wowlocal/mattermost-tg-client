@@ -65,7 +65,7 @@ public struct CloudShadowMirror: Equatable, Codable {
     public var stores: [String: [String: String]] = [:]
     /// Origin → hash of its Cache Storage dump.
     public var caches: [String: String] = [:]
-    /// Delta field → its JSON.
+    /// Delta field → `CloudMerge.hash` of its JSON (hashes only: `pageState` carries typed field values).
     public var misc: [String: String] = [:]
     /// Origin → what the shadow holds of it (bytes of JSON).
     public var sizes: [String: OriginSize] = [:]
@@ -73,6 +73,25 @@ public struct CloudShadowMirror: Equatable, Codable {
     public var hosts: Set<String> = []
 
     public init() {
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case cookies, cookieValues, localStorage, sessionStorage, stores, caches, misc, sizes, hosts
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.cookies = c.value(.cookies, [:])
+        self.cookieValues = c.value(.cookieValues, [:])
+        self.localStorage = c.value(.localStorage, [:])
+        self.sessionStorage = c.value(.sessionStorage, [:])
+        self.stores = c.value(.stores, [:])
+        self.caches = c.value(.caches, [:])
+        // A mirror saved before misc held hashes kept the JSON itself (typed field values): hashed on the way in, so
+        // the next save drops it.
+        self.misc = c.value(.misc, [String: String]()).mapValues { CloudMerge.isHash($0) ? $0 : CloudMerge.hash($0) }
+        self.sizes = c.value(.sizes, [:])
+        self.hosts = c.value(.hosts, [])
     }
 
     /// The shadow's size for an origin.
@@ -204,14 +223,16 @@ public enum CloudDelta {
             guard let value = misc[key] else {
                 continue
             }
-            let text = CloudJSON.canonicalString(value.any)
-            if full || mirror.misc[key] != text {
+            // A hash, never the JSON: `pageState` holds what the person typed, and the mirror is kept on disk.
+            let hash = CloudMerge.hash(CloudJSON.canonicalString(value.any))
+            if full || mirror.misc[key] != hash {
                 delta[key] = value
-                mirror.misc[key] = text
+                mirror.misc[key] = hash
             }
         }
-        for host in snapshot.hosts {
-            mirror.hosts.insert(host.lowercased())
+        if snapshot.misc["hosts"] != nil {
+            // The page's hosts in play now (CloudHostsInPlay): replaced, not grown.
+            mirror.hosts = Set(snapshot.hosts.map { $0.lowercased() })
         }
         if let host = URL(string: snapshot.url)?.host?.lowercased() {
             mirror.hosts.insert(host)

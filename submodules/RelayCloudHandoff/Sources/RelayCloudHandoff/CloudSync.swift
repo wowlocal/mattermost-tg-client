@@ -175,6 +175,9 @@ public final class CloudSync {
     /// since.
     public private(set) var fencedBySocket = false
     public private(set) var routesChecked = false
+    /// The ticket is renewed even with no socket wanted (sites in the cloud: their mailbox is read with it, also for a
+    /// last take-back when the person turns the setting off and the plugin refuses new tickets).
+    public private(set) var keepTicket = false
 
     public var appState: CloudAppState = .active {
         didSet {
@@ -244,8 +247,10 @@ public final class CloudSync {
         self.wanted = false
         self.watchTimer?.invalidate()
         self.watchTimer = nil
-        self.renewTimer?.invalidate()
-        self.renewTimer = nil
+        if !self.keepTicket {
+            self.renewTimer?.invalidate()
+            self.renewTimer = nil
+        }
         self.reconnectTask?.cancel()
         self.reconnectTask = nil
         self.heartbeatTimer?.cancel()
@@ -304,13 +309,39 @@ public final class CloudSync {
         let wait = max(30.0, ticket.renewAt().timeIntervalSinceNow)
         self.renewTimer = Timer.scheduledTimer(withTimeInterval: wait, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, self.wanted else { return }
+                guard let self, self.wanted || self.keepTicket else { return }
                 Task { @MainActor in
                     _ = await self.fetchTicket()
                 }
             }
         }
         self.note("ticket: \(ticket.tier), \(Int(wait))s to renewal")
+        return ticket
+    }
+
+    /// Keeps the ticket renewed while `on`, socket or not (CloudSync.keepTicket).
+    public func keepTicketFresh(_ on: Bool) {
+        guard on != self.keepTicket else {
+            return
+        }
+        self.keepTicket = on
+        if on {
+            if self.unexpiredTicket(margin: 120.0) == nil {
+                Task { @MainActor in
+                    _ = await self.fetchTicket()
+                }
+            }
+        } else if !self.wanted {
+            self.renewTimer?.invalidate()
+            self.renewTimer = nil
+        }
+    }
+
+    /// The ticket this device holds, if it is valid `margin` seconds more (no request: the plugin may refuse a new one).
+    public func unexpiredTicket(margin: TimeInterval = 5.0) -> CloudTicket? {
+        guard let ticket = self.ticket, Double(ticket.expiresAt) / 1000.0 - Date().timeIntervalSince1970 > margin else {
+            return nil
+        }
         return ticket
     }
 
@@ -591,13 +622,25 @@ public final class CloudSync {
     /// Set by the session around its commit (the sync may run in the background then).
     public var inBackgroundTask = false
 
+    /// How long a sync waits for the page's delta in flight before it gives up (the commit's own waits are shorter:
+    /// CloudSync.commitWait).
+    nonisolated public static let inFlightWait: TimeInterval = 10.0
+    /// The commit's syncs: each gives up after this long, so the commit never outlives its background task.
+    nonisolated public static let commitWait: TimeInterval = 2.0
+
     /// One delta of the page: read, diff, budget, send, wait for the acknowledgement. True when the shadow has it.
+    /// False at once when another delta of the page is still in flight after `waitLimit`.
     @discardableResult
-    func syncOnce(_ page: CloudPageSync, storage: Bool, big: Bool) async -> Bool {
+    func syncOnce(_ page: CloudPageSync, storage: Bool, big: Bool, waitLimit: TimeInterval = CloudSync.inFlightWait) async -> Bool {
         guard self.connected, let source = page.source else {
             return false
         }
+        let waitEnd = Date().addingTimeInterval(waitLimit)
         while page.inFlight {
+            if Date() >= waitEnd || Task.isCancelled {
+                self.note("sync: \(page.key) gave up waiting for the delta in flight")
+                return false
+            }
             try? await Task.sleep(nanoseconds: 20_000_000)
         }
         page.inFlight = true
@@ -676,20 +719,44 @@ public final class CloudSync {
         }
     }
 
-    /// The commit's last cookie delta (no page script: fast, also on a page being suspended), then waits for it.
-    public func syncCookies(page key: String) async -> Bool {
+    /// The commit's last cookie delta (no page script: fast, also on a page being suspended), then waits for it; false
+    /// after `within` seconds whatever it waits on (a delta in flight, the page, the acknowledgement).
+    public func syncCookies(page key: String, within: TimeInterval = CloudSync.commitWait) async -> Bool {
         guard let page = self.pages[key] else {
             return false
         }
-        return await self.syncOnce(page, storage: false, big: false)
+        return await CloudSync.bounded(within) {
+            await self.syncOnce(page, storage: false, big: false, waitLimit: within)
+        }
     }
 
-    /// The final storage delta after the commit, if time allows.
-    public func syncStorage(page key: String) async -> Bool {
+    /// The final storage delta after the commit, if time allows; false after `within` seconds.
+    public func syncStorage(page key: String, within: TimeInterval = CloudSync.commitWait) async -> Bool {
         guard let page = self.pages[key] else {
             return false
         }
-        return await self.syncOnce(page, storage: true, big: false)
+        return await CloudSync.bounded(within) {
+            await self.syncOnce(page, storage: true, big: false, waitLimit: within)
+        }
+    }
+
+    /// `work`'s answer, or false once `limit` seconds passed (the work goes on; only the caller stops waiting).
+    public static func bounded(_ limit: TimeInterval, _ work: @escaping @MainActor () async -> Bool) async -> Bool {
+        let once = CloudOnce()
+        return await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            Task { @MainActor in
+                let value = await work()
+                if once.claim() {
+                    continuation.resume(returning: value)
+                }
+            }
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: UInt64(max(0.0, limit) * 1_000_000_000))
+                if once.claim() {
+                    continuation.resume(returning: false)
+                }
+            }
+        }
     }
 
     /// The DEBUG state.
@@ -709,6 +776,22 @@ public final class CloudSync {
             "fencedBySocket": self.fencedBySocket, "routesChecked": self.routesChecked, "appState": self.appState.rawValue,
             "heartbeats": self.heartbeatCounts, "pages": pages, "log": Array(self.log.suffix(40))
         ]
+    }
+}
+
+/// The first of several callers to claim it wins (a continuation resumed once).
+final class CloudOnce: @unchecked Sendable {
+    private let lock = NSLock()
+    private var claimed = false
+
+    func claim() -> Bool {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        if self.claimed {
+            return false
+        }
+        self.claimed = true
+        return true
     }
 }
 
@@ -740,12 +823,34 @@ public struct CloudServiceClient {
         return part.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? part
     }
 
+    public enum MailboxFetch: Equatable {
+        case found(CloudMailbox)
+        /// 404: the service has none for the site.
+        case none
+        /// Not reached, refused, or not readable: try again later.
+        case failed
+    }
+
+    /// `GET /v1/mailbox/{site}`.
+    public func fetchMailbox(site: String) async -> MailboxFetch {
+        guard let request = self.request("v1/mailbox/\(CloudServiceClient.escape(site))"), let (data, response) = try? await self.session.data(for: request), let status = (response as? HTTPURLResponse)?.statusCode else {
+            return .failed
+        }
+        if status == 404 {
+            return .none
+        }
+        guard status == 200, let mailbox = try? JSONDecoder().decode(CloudMailbox.self, from: data) else {
+            return .failed
+        }
+        return .found(mailbox)
+    }
+
     /// `GET /v1/mailbox/{site}`: nil when there is none (404) or it could not be read.
     public func mailbox(site: String) async -> CloudMailbox? {
-        guard let request = self.request("v1/mailbox/\(CloudServiceClient.escape(site))"), let (data, response) = try? await self.session.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200 else {
-            return nil
+        if case let .found(mailbox) = await self.fetchMailbox(site: site) {
+            return mailbox
         }
-        return try? JSONDecoder().decode(CloudMailbox.self, from: data)
+        return nil
     }
 
     /// `POST /v1/mailbox/{site}/ack {"epoch"}`: the service deletes it.

@@ -12,6 +12,9 @@ public enum CloudPaths {
     public static let unfence = "v2/cloud/unfence"
     public static let bringBack = "v2/cloud/bringback"
     public static let stop = "v2/cloud/stop"
+    /// `PUT {"device_id", "bots": [...]}`: the bots the phone lets drive pages without asking now, whenever that set
+    /// changes (Allow, Always Allow, Stop, forget, ask next time). The one place the name lives.
+    public static let allowedBots = "v2/cloud/allowed-bots"
 
     public static func routes(deviceId: String) -> String {
         return "v2/cloud/routes?device_id=" + (deviceId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? deviceId)
@@ -231,20 +234,53 @@ public struct CloudTicket: Codable, Equatable {
         return Date(timeIntervalSince1970: Double(self.expiresAt) / 1000.0 - 120.0)
     }
 
-    /// `{service_url}/v1/devices/ws?ticket=…`, ws or wss after the service URL's scheme.
-    public var socketURL: URL? {
-        guard var components = URLComponents(string: self.serviceURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/v1/devices/ws") else {
+    /// The service URL's host is this device (the dev services on `http://127.0.0.1:8975` and `:8976`): the only place
+    /// a plain scheme is allowed.
+    public static func isLoopback(host: String?) -> Bool {
+        guard var host = host?.lowercased() else {
+            return false
+        }
+        if host.hasPrefix("["), host.hasSuffix("]") {
+            host = String(host.dropFirst().dropLast())
+        }
+        return host == "127.0.0.1" || host == "localhost" || host == "::1"
+    }
+
+    /// The service URL with `secure` (https/wss) or `plain` (http/ws) as its scheme: https and wss map to the secure
+    /// one; http and ws only on loopback. Nil for anything else (the ticket never travels in cleartext off the device).
+    func serviceComponents(secure: String, plain: String) -> URLComponents? {
+        guard var components = URLComponents(string: self.serviceURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))), let host = components.host, !host.isEmpty else {
             return nil
         }
-        components.scheme = components.scheme == "https" ? "wss" : "ws"
+        let scheme = components.scheme?.lowercased() ?? ""
+        if scheme == "https" || scheme == "wss" {
+            components.scheme = secure
+        } else if (scheme == "http" || scheme == "ws"), CloudTicket.isLoopback(host: host) {
+            components.scheme = plain
+        } else {
+            return nil
+        }
+        return components
+    }
+
+    /// `{service_url}/v1/devices/ws?ticket=…`: wss for an https or wss service; ws only for a loopback one.
+    public var socketURL: URL? {
+        guard var components = self.serviceComponents(secure: "wss", plain: "ws") else {
+            return nil
+        }
+        components.path = (components.path.hasSuffix("/") ? String(components.path.dropLast()) : components.path) + "/v1/devices/ws"
         components.queryItems = [URLQueryItem(name: "ticket", value: self.ticket)]
         // A '+' in the ticket must not read as a space.
         components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         return components.url
     }
 
+    /// `{service_url}/<path>` over https (http only for a loopback service); nil otherwise.
     public func serviceURL(path: String) -> URL? {
-        return URL(string: self.serviceURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/" + path)
+        guard let base = self.serviceComponents(secure: "https", plain: "http")?.url else {
+            return nil
+        }
+        return URL(string: base.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/" + path)
     }
 }
 
@@ -484,19 +520,60 @@ public struct CloudCommitRequest: Codable, Equatable {
     public var interrupted: [CloudInterrupted]
     /// Claimed by this device, not started: the plugin re-targets them.
     public var released: [String]
+    /// The bots the phone lets drive pages without asking now (CloudAllowedBots); the plugin answers others
+    /// `needs_person`.
+    public var allowedBots: [String]
 
     enum CodingKeys: String, CodingKey {
         case sites, interrupted, released
         case deviceId = "device_id"
         case hideAt = "hide_at"
+        case allowedBots = "allowed_bots"
     }
 
-    public init(deviceId: String, hideAt: Int64, sites: [CloudCommitSite], interrupted: [CloudInterrupted] = [], released: [String] = []) {
+    public init(deviceId: String, hideAt: Int64, sites: [CloudCommitSite], interrupted: [CloudInterrupted] = [], released: [String] = [], allowedBots: [String] = []) {
         self.deviceId = deviceId
         self.hideAt = hideAt
         self.sites = sites
         self.interrupted = interrupted
         self.released = released
+        self.allowedBots = allowedBots
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.deviceId = c.value(.deviceId, "")
+        self.hideAt = c.value(.hideAt, Int64(0))
+        self.sites = c.value(.sites, [])
+        self.interrupted = c.value(.interrupted, [])
+        self.released = c.value(.released, [])
+        self.allowedBots = c.value(.allowedBots, [])
+    }
+}
+
+/// `PUT /v2/cloud/allowed-bots` (CloudPaths.allowedBots): the set changed.
+public struct CloudAllowedBotsRequest: Codable, Equatable {
+    public var deviceId: String
+    public var bots: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case bots
+        case deviceId = "device_id"
+    }
+
+    public init(deviceId: String, bots: [String]) {
+        self.deviceId = deviceId
+        self.bots = bots
+    }
+}
+
+/// The bots the phone lets drive pages without asking now, as the session's own permission state says (no new rule, no
+/// new question): allowed in this session or Always Allow, and neither stopped (Stop with the bot's other tasks going
+/// on) nor marked to ask next time. Sorted, so a change is a change of the set.
+public enum CloudAllowedBots {
+    public static func bots(allowedThisSession: Set<String>, alwaysAllowed: [String], askNextTime: [String], stopped: Set<String>) -> [String] {
+        let ask = Set(askNextTime)
+        return allowedThisSession.union(alwaysAllowed).filter { !$0.isEmpty && !ask.contains($0) && !stopped.contains($0) }.sorted()
     }
 }
 

@@ -5,11 +5,12 @@ import Foundation
 /// listed here; a suffix missing from the list makes a site one label too wide (`a.example.co.xx` and `b.example.co.xx`
 /// share `co.xx`), which only makes the hold coarser, never lets two holders in.
 ///
-/// The lab's rules (the wire): a plain IP host is its own site; `*.sslip.io` and `*.nip.io` hosts of an IP are the IP
-/// with the suffix (`lab.127.0.0.1.sslip.io` → `127.0.0.1.sslip.io`, `x.127-0-0-1.nip.io` → `127-0-0-1.nip.io`);
-/// `localtest.me` is a suffix (`a.lab.localtest.me` → `lab.localtest.me`); `localhost` and its subdomains are
-/// `localhost`. The plugin (0.16.0) uses the full public suffix list; a suffix missing here makes the phone's site one
-/// label wider than the plugin's, so the phone's lease is coarser, never looser.
+/// The lab's rules, exactly as the plugin's `siteOfHost` (infra/relay-browser/server/cloud.go): a plain IP host is its own
+/// site; an `*.sslip.io` / `*.nip.io` host with a dotted IP under the service is the IP with the service
+/// (`lab.127.0.0.1.sslip.io` → `127.0.0.1.sslip.io`), any other is its last 3 labels (`x.127-0-0-1.nip.io` →
+/// `127-0-0-1.nip.io`); `localtest.me` and its subdomains are one site, `localtest.me`; `localhost` and its subdomains
+/// are `localhost`. The plugin uses the full public suffix list for the rest; a suffix missing here makes the phone's
+/// site one label wider than the plugin's, so the phone's lease is coarser, never looser.
 public enum CloudSite {
     /// Multi-label public suffixes (a subset of the public suffix list: the ICANN second levels in wide use and the
     /// private suffixes where unrelated people's sites live side by side).
@@ -54,8 +55,10 @@ public enum CloudSite {
         "azurewebsites.net", "cloudfront.net", "s3.amazonaws.com", "elasticbeanstalk.com", "fly.dev",
         "onrender.com", "ngrok.io", "ngrok-free.app", "ngrok.app", "glitch.me", "repl.co", "replit.app",
         "surge.sh", "now.sh", "fastly.net", "myshopify.com", "wordpress.com", "tumblr.com", "wixsite.com",
-        "localtest.me",
     ]
+
+    /// The lab's IP-in-a-name services (the plugin's rule): each name under them is someone's site.
+    static let ipNameServices = ["sslip.io", "nip.io"]
 
     /// The site of a host (lower case, no trailing dot, IPv6 without brackets).
     public static func site(ofHost rawHost: String) -> String {
@@ -77,16 +80,20 @@ public enum CloudSite {
         if labels.count <= 1 {
             return host
         }
-        // The lab: an IP inside an sslip.io / nip.io name.
-        for suffix in ["sslip.io", "nip.io"] where host == suffix || host.hasSuffix("." + suffix) {
-            let before = Array(labels.dropLast(2))
-            if before.isEmpty {
-                return host
+        // The lab: an IP inside an sslip.io / nip.io name (cloud.go: the 4 labels under the service when they are an IP,
+        // else the last 3 labels).
+        for service in CloudSite.ipNameServices where host.hasSuffix("." + service) {
+            let n = labels.count
+            if n >= 6, CloudSite.isIPv4(labels[(n - 6)..<(n - 2)].joined(separator: ".")) {
+                return labels.suffix(6).joined(separator: ".")
             }
-            if before.count >= 4, before.suffix(4).allSatisfy({ CloudSite.isOctet($0) }) {
-                return (before.suffix(4) + [suffix]).joined(separator: ".")
+            if n >= 3 {
+                return labels.suffix(3).joined(separator: ".")
             }
-            return before.last! + "." + suffix
+        }
+        if host == "localtest.me" || host.hasSuffix(".localtest.me") {
+            // As the plugin: one site.
+            return "localtest.me"
         }
         // The longest listed suffix decides (eTLD+1); otherwise the last two labels.
         for take in stride(from: min(labels.count - 1, 3), through: 2, by: -1) {
@@ -140,12 +147,42 @@ public enum CloudSite {
         guard !label.isEmpty, label.count <= 3, label.allSatisfy({ $0.isASCII && $0.isNumber }), let value = Int(label) else {
             return false
         }
+        // As Go's net.ParseIP: no leading zeros ("01" is no octet).
+        if label.count > 1, label.hasPrefix("0") {
+            return false
+        }
         return value <= 255
+    }
+
+    /// A domain no cookie may be set on: a single label (`com`, `localhost`), a listed multi-label public suffix
+    /// (`co.uk`, `github.io`), or the lab's IP-in-a-name services themselves (`sslip.io`, `nip.io`). A leading dot is
+    /// ignored. IPs are not suffixes (a host-only cookie of an IP host is fine).
+    public static func isPublicSuffix(_ rawDomain: String) -> Bool {
+        var domain = rawDomain.lowercased()
+        while domain.hasPrefix(".") {
+            domain.removeFirst()
+        }
+        while domain.hasSuffix(".") {
+            domain.removeLast()
+        }
+        if domain.isEmpty {
+            return true
+        }
+        if domain.contains(":") || CloudSite.isIPv4(domain) {
+            return false
+        }
+        if !domain.contains(".") {
+            return true
+        }
+        return CloudSite.multiLabelSuffixes.contains(domain) || CloudSite.ipNameServices.contains(domain)
     }
 }
 
-/// The import filter (finding 12): state from the cloud is applied only for the sites of the hand-off it answers, and
-/// for the hosts the phone itself named for those pages (an identity provider's cookie the page signed in with).
+/// Which state crosses between the phone and the cloud (finding 12), both ways: the cookies a page uploads, and the
+/// state applied at a take-back. It is the route's site plus the hosts the page's main frame went through (an identity
+/// provider's redirect: its cookie is what a silent sign-in in the cloud needs). The page never widens it: iframe origins
+/// and the origins its scripts talk to are not hosts in play, and no cookie on a public suffix (`.com`, `.co.uk`,
+/// `github.io`) is ever taken.
 public struct CloudImportFilter: Equatable {
     public var sites: Set<String>
     public var hosts: Set<String>
@@ -157,10 +194,17 @@ public struct CloudImportFilter: Equatable {
 
     public func allows(cookieDomain domain: String) -> Bool {
         let bare = (domain.hasPrefix(".") ? String(domain.dropFirst()) : domain).lowercased()
+        if bare.isEmpty {
+            return false
+        }
+        if CloudSite.isPublicSuffix(bare) {
+            // Only a host-only cookie of that very host, when it is the page's own (`localhost` in development).
+            return !domain.hasPrefix(".") && (self.sites.contains(bare) || self.hosts.contains(bare))
+        }
         if self.sites.contains(CloudSite.site(ofHost: bare)) {
             return true
         }
-        return self.hosts.contains { CloudSite.matches(cookieDomain: domain, host: $0) }
+        return self.hosts.contains { CloudSite.matches(cookieDomain: bare, host: $0) }
     }
 
     public func allows(origin: String) -> Bool {
@@ -175,5 +219,26 @@ public struct CloudImportFilter: Equatable {
             return false
         }
         return self.sites.contains(CloudSite.site(ofHost: host)) || self.hosts.contains(host)
+    }
+}
+
+/// The hosts in play of a task page (the import filter's `hosts`, both ways): the main frame's own host, its recent
+/// hosts (redirects through an identity provider: at most 8), and the hosts of its recent back list (at most 5 entries).
+/// Recomputed on every read, so it does not only grow; iframes and the origins the page's scripts call never feed it.
+public enum CloudHostsInPlay {
+    public static let visitedLimit = 8
+    public static let historyLimit = 5
+
+    public static func hosts(current: String, visited: [String], history: [String]) -> Set<String> {
+        var hosts: Set<String> = [current.lowercased()]
+        for host in visited.suffix(CloudHostsInPlay.visitedLimit) where !host.isEmpty {
+            hosts.insert(host.lowercased())
+        }
+        for item in history.suffix(CloudHostsInPlay.historyLimit) {
+            if let url = URL(string: item), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https", let host = url.host?.lowercased(), !host.isEmpty {
+                hosts.insert(host)
+            }
+        }
+        return hosts
     }
 }

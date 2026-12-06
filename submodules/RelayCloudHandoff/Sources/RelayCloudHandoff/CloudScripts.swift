@@ -192,8 +192,7 @@ public enum CloudScripts {
     const idb = opts.idb === false ? {out: [], skipped: [], nonExtractable: false} : await dumpIDB();
     const cs = opts.cache === false ? {out: [], skipped: []} : await dumpCaches();
     const observed = globalThis.__relayObs ? globalThis.__relayObs.report({ls, ss, idb: idb.out, cache: cs.out}) : {origins: []};
-    // embedded frames are hosts in play too (third-party sign-ins, CHIPS)
-    for (const f of document.querySelectorAll('iframe[src]')) { try { const o = new URL(f.src, location.href).origin; if (o.startsWith('http') && !observed.origins.includes(o)) observed.origins.push(o); } catch (e) {} }
+    // (embedded frames are not hosts in play: the page must not choose which of the person's sessions leave the phone)
     return {localStorage: ls, sessionStorage: ss, indexedDB: idb.out, idbSkipped: idb.skipped, nonExtractableKeys: idb.nonExtractable,
             cacheStorage: cs.out, cacheSkipped: cs.skipped, pageState: opts.page === false ? null : pageState(), observed};
   };
@@ -326,7 +325,8 @@ public enum CloudScripts {
 """#
 
     /// Document start, main frame, page world (`WKUserScript`), on a task page while the hand-off is on: records the
-    /// origins the page talks to (cookies of sibling API hosts move too), tells the app when storage, IndexedDB, Cache
+    /// origins the page talks to (reported in `observed`; the phone does not widen the cookies it uploads with them:
+    /// CloudImportFilter), tells the app when storage, IndexedDB, Cache
     /// Storage, the scroll or a field changes (`relayCloudSync`), and defines `__relayPause(on)`, which holds new
     /// fetch/XHR calls while the page is fenced.
     public static let syncHooks: String = syncHooksMarker + "\n" + #"""

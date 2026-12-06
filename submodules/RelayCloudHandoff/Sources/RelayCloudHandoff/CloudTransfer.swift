@@ -243,10 +243,9 @@ public enum CloudNavigationWaiter {
 public final class CloudWebPage: CloudPageSource {
     public weak var webView: WKWebView?
     /// Main-frame hosts the page went through, redirects included (an identity provider that signs in with a 302 never
-    /// appears in the back list, but its cookie is what a silent re-auth in the cloud needs).
+    /// appears in the back list, but its cookie is what a silent re-auth in the cloud needs). Only the main frame's
+    /// address feeds it (the session's KVO on `url`): never an iframe's.
     public private(set) var visitedHosts: [String] = []
-    /// Every host a full read named (a cheap read, cookies only, filters with them).
-    private var knownHosts: Set<String> = []
 
     public init(webView: WKWebView) {
         self.webView = webView
@@ -265,29 +264,19 @@ public final class CloudWebPage: CloudPageSource {
         guard let webView = self.webView, let url = webView.url, let host = url.host, let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
             return nil
         }
-        var hosts: Set<String> = [host.lowercased()]
-        for visited in self.visitedHosts.suffix(8) {
-            hosts.insert(visited)
-        }
         let history = webView.backForwardList.backList.suffix(5).map { $0.url.absoluteString }.filter { $0.hasPrefix("http") }
-        for item in history {
-            if let itemHost = URL(string: item)?.host?.lowercased() {
-                hosts.insert(itemHost)
-            }
-        }
+        // The hosts in play: the page's own, and the main frame's recent hosts (redirects, the back list). Recomputed on
+        // every read, so it never only grows; the page's iframes and the origins its scripts call are not in it.
+        let hosts = CloudHostsInPlay.hosts(current: host, visited: self.visitedHosts, history: history)
+        let scope = CloudImportFilter(sites: [CloudSite.site(ofHost: host)], hosts: hosts)
         var snapshot = CloudPageSnapshot(url: url.absoluteString, origin: CloudSite.origin(of: url))
-        hosts.formUnion(self.knownHosts)
+        snapshot.misc["hosts"] = .array(hosts.sorted().map { .string($0) })
         if storage {
             let dump = await CloudTransfer.dump(webView, big: big)
             if dump.isEmpty {
                 return nil
             }
             let observed = dump["observed"] as? [String: Any] ?? [:]
-            for origin in (observed["origins"] as? [String]) ?? [] {
-                if let observedHost = URL(string: origin)?.host?.lowercased() {
-                    hosts.insert(observedHost)
-                }
-            }
             snapshot.localStorage = CloudTransfer.strings(dump["localStorage"])
             snapshot.sessionStorage = CloudTransfer.strings(dump["sessionStorage"])
             if big {
@@ -300,11 +289,9 @@ public final class CloudWebPage: CloudPageSource {
             snapshot.misc["history"] = CloudJSON(any: history)
             snapshot.misc["phoneSignature"] = CloudJSON(any: dump["signature"])
             snapshot.misc["viewport"] = .object(["width": .number(Double(Int(webView.bounds.width))), "height": .number(Double(Int(webView.bounds.height)))])
-            self.knownHosts.formUnion(hosts)
-            snapshot.misc["hosts"] = .array(self.knownHosts.sorted().map { .string($0) })
         }
         let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
-        for cookie in cookies where hosts.contains(where: { CloudSite.matches(cookieDomain: cookie.domain, host: $0) }) {
+        for cookie in cookies where scope.allows(cookieDomain: cookie.domain) {
             snapshot.cookies[CloudCookieCodec.key(cookie)] = CloudJSON(any: CloudCookieCodec.encode(cookie))
         }
         return snapshot

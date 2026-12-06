@@ -208,4 +208,112 @@ final class CloudSyncTests: XCTestCase {
         XCTAssertFalse(factory.sockets[0].messages.contains { $0["t"] as? String == "sync" }, "nothing over budget goes out")
         sync.stop()
     }
+    /// The review's finding 9: the commit's syncs never wait without limit (a delta in flight whose acknowledgement does
+    /// not come, a page that does not answer): they give up after their bound, so the commit stays inside its
+    /// background task.
+    func testCommitSyncsAreBounded() async {
+        let factory = FakeFactory()
+        let sync = CloudSync(deviceId: "ios-1", plugin: FakePlugin(), factory: factory)
+        sync.ackTimeout = 30.0
+        let page = FakePage()
+        sync.start()
+        await self.wait("connected") { sync.connected }
+        sync.register(page: "b1/t", site: "example.com", source: page)
+        let socket = factory.sockets[0]
+        await self.wait("full sync sent") { socket.messages.contains { $0["t"] as? String == "sync" } }
+        // Never acknowledged: the first delta stays in flight.
+        let started = Date()
+        let cookies = await sync.syncCookies(page: "b1/t", within: 0.5)
+        XCTAssertFalse(cookies)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 2.0)
+        let storage = await sync.syncStorage(page: "b1/t", within: 0.3)
+        XCTAssertFalse(storage)
+        let late = await CloudSync.bounded(0.1) {
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            return true
+        }
+        XCTAssertFalse(late)
+        let quick = await CloudSync.bounded(2.0) { true }
+        XCTAssertTrue(quick)
+        sync.stop()
+    }
+
+    /// The ticket stays at hand with no socket (sites in the cloud): their mailbox is read with it.
+    func testTicketKeptWithoutSocket() async {
+        let sync = CloudSync(deviceId: "ios-1", plugin: FakePlugin(), factory: FakeFactory())
+        XCTAssertNil(sync.unexpiredTicket())
+        sync.keepTicketFresh(true)
+        await self.wait("ticket") { sync.unexpiredTicket() != nil }
+        XCTAssertTrue(sync.keepTicket)
+        XCTAssertFalse(sync.wanted)
+        sync.start()
+        sync.stop()
+        XCTAssertNotNil(sync.unexpiredTicket(margin: 60.0), "stopping the socket keeps the ticket")
+        sync.keepTicketFresh(false)
+        XCTAssertFalse(sync.keepTicket)
+    }
+
+    /// The mailbox's three answers: there, none (404), not reached (try again later). A plain-http service off this
+    /// device is never asked.
+    func testMailboxFetch() async {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubMailboxProtocol.self]
+        let session = URLSession(configuration: configuration)
+        let ticket = CloudTicket(ticket: "tk", expiresAt: 0, serviceURL: "http://127.0.0.1:8976", tier: "standard")
+        let client = CloudServiceClient(ticket: ticket, session: session)
+        let found = await client.fetchMailbox(site: "found.example")
+        XCTAssertEqual(found, .found(CloudMailbox(site: "found.example", epoch: 9)))
+        let none = await client.fetchMailbox(site: "none.example")
+        XCTAssertEqual(none, .none)
+        let failed = await client.fetchMailbox(site: "broken.example")
+        XCTAssertEqual(failed, .failed)
+        XCTAssertEqual(StubMailboxProtocol.tickets(), ["tk", "tk", "tk"])
+        let remote = CloudServiceClient(ticket: CloudTicket(ticket: "tk", expiresAt: 0, serviceURL: "http://cloud.example", tier: "standard"), session: session)
+        let refused = await remote.fetchMailbox(site: "found.example")
+        XCTAssertEqual(refused, .failed)
+        XCTAssertEqual(StubMailboxProtocol.tickets().count, 3, "the ticket never went out in cleartext")
+    }
+}
+
+final class StubMailboxProtocol: URLProtocol {
+    private static let lock = NSLock()
+    private static var seen: [String] = []
+
+    static func tickets() -> [String] {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        return self.seen
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool {
+        return true
+    }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+        return request
+    }
+
+    override func startLoading() {
+        StubMailboxProtocol.lock.lock()
+        StubMailboxProtocol.seen.append(self.request.value(forHTTPHeaderField: "X-Relay-Cloud-Ticket") ?? "")
+        StubMailboxProtocol.lock.unlock()
+        let path = self.request.url?.path ?? ""
+        let status: Int
+        var body = Data()
+        if path.hasSuffix("/found.example") {
+            status = 200
+            body = Data(#"{"site": "found.example", "epoch": 9}"#.utf8)
+        } else if path.hasSuffix("/none.example") {
+            status = 404
+        } else {
+            status = 502
+        }
+        let response = HTTPURLResponse(url: self.request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: nil)!
+        self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        self.client?.urlProtocol(self, didLoad: body)
+        self.client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {
+    }
 }
