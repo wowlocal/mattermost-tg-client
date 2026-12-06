@@ -248,6 +248,12 @@ public final class RelayAppsGridView: UIView {
     public override func didMoveToWindow() {
         super.didMoveToWindow()
         self.manager.nativeWidgets.setInWindow(self.window != nil)
+        // An app opened from the tab does not wait for the web stack to start.
+        if self.window != nil {
+            self.manager.warmProcess.hold("tab")
+        } else {
+            self.manager.warmProcess.release("tab")
+        }
         if self.window != nil {
             // After `willAppear`, when the host announced the appearance before the view was in the window.
             if self.card == nil {

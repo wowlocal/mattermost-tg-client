@@ -63,6 +63,8 @@ public final class RelayAppsManager {
     public private(set) var layout = RelayAppsLayoutState()
     /// The widgets' web views and snapshots.
     public private(set) lazy var widgets: RelayWidgetHost = RelayWidgetHost(manager: self, directory: self.directory)
+    /// A warm web page while the Apps tab or the drawer is visible (RelayWarmWebProcess.swift).
+    public private(set) lazy var warmProcess = RelayWarmWebProcess(manager: self)
     /// The widgets drawn by the host's native renderer (`RelayNativeWidgets.make`; Relay: Telegram's widget runtime)
     /// from their `tg_entry` (docs/relay-telegram-widgets.md, §4).
     public private(set) lazy var nativeWidgets: RelayNativeWidgetHost = RelayNativeWidgetHost(manager: self)
@@ -898,6 +900,7 @@ public final class RelayAppsManager {
             "lastSyncFailed": self.lastSyncFailed,
             "log": self.log,
             "native": self.native.debugState(),
+            "warmProcess": self.warmProcess.debugState(),
             "agent": self.agent.debugState(),
             "layout": self.layout.items.map(\.debugName),
             "widgetsRemoved": Array(self.layout.removed).sorted(),

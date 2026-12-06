@@ -266,6 +266,12 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         super.didMoveToWindow()
         self.validSize = nil
         self.setNeedsLayout()
+        // An app opened from the drawer does not wait for the web stack to start.
+        if self.window != nil {
+            self.manager.warmProcess.hold("drawer")
+        } else {
+            self.manager.warmProcess.release("drawer")
+        }
     }
 
     public override func safeAreaInsetsDidChange() {
@@ -977,6 +983,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.lastAction = ["action": "card", "app": appId, "path": path ?? NSNull()]
         self.card = presenter
         self.pictures.paused = true
+        self.manager.warmProcess.opened()
         self.setFrozen(true)
 
         presenter.onFinish = { [weak self] in
