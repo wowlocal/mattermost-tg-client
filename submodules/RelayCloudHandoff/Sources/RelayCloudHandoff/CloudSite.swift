@@ -7,7 +7,9 @@ import Foundation
 ///
 /// The lab's rules (the wire): a plain IP host is its own site; `*.sslip.io` and `*.nip.io` hosts of an IP are the IP
 /// with the suffix (`lab.127.0.0.1.sslip.io` → `127.0.0.1.sslip.io`, `x.127-0-0-1.nip.io` → `127-0-0-1.nip.io`);
-/// `localtest.me` is a suffix (`a.lab.localtest.me` → `lab.localtest.me`).
+/// `localtest.me` is a suffix (`a.lab.localtest.me` → `lab.localtest.me`); `localhost` and its subdomains are
+/// `localhost`. The plugin (0.16.0) uses the full public suffix list; a suffix missing here makes the phone's site one
+/// label wider than the plugin's, so the phone's lease is coarser, never looser.
 public enum CloudSite {
     /// Multi-label public suffixes (a subset of the public suffix list: the ICANN second levels in wide use and the
     /// private suffixes where unrelated people's sites live side by side).
@@ -66,6 +68,10 @@ public enum CloudSite {
         }
         if host.isEmpty || host.contains(":") || CloudSite.isIPv4(host) {
             return host
+        }
+        if host == "localhost" || host.hasSuffix(".localhost") {
+            // As the plugin: localhost and its subdomains are one site.
+            return "localhost"
         }
         let labels = host.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
         if labels.count <= 1 {

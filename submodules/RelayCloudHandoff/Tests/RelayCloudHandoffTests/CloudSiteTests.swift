@@ -36,6 +36,8 @@ final class CloudSiteTests: XCTestCase {
         XCTAssertEqual(CloudSite.site(ofHost: "10.1.2.3"), "10.1.2.3")
         XCTAssertEqual(CloudSite.site(ofHost: "[::1]"), "::1")
         XCTAssertEqual(CloudSite.site(ofHost: "localhost"), "localhost")
+        XCTAssertEqual(CloudSite.site(ofHost: "app.localhost"), "localhost")
+        XCTAssertEqual(CloudSite.site(ofHost: "app-127-0-0-1.sslip.io"), "app-127-0-0-1.sslip.io")
         // Not an IP: 256 is no octet.
         XCTAssertEqual(CloudSite.site(ofHost: "a.256.0.0.1"), "0.1")
     }

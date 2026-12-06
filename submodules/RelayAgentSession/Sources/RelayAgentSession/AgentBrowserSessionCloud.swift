@@ -936,7 +936,8 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             return true
         }
         switch route.state {
-        case .committed where route.device == self.deviceId:
+        case .committed where route.device == self.deviceId || route.device.isEmpty:
+            // Committed here, or by the plugin while the person was away (any device may un-fence that).
             await self.postUnfence([site])
         case .phone:
             // Another device has it: it comes back through Bring back too.
@@ -975,7 +976,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         let end = Date().addingTimeInterval(20.0)
         var unfenced = false
         while let lease = self.lease(for: url) {
-            if lease.route.state == .committed, lease.route.device == self.deviceId, !unfenced, AgentBrowserSession.applicationState() == .active {
+            if lease.route.state == .committed, lease.route.device == self.deviceId || lease.route.device.isEmpty, !unfenced, AgentBrowserSession.applicationState() == .active {
                 unfenced = true
                 await self.postUnfence([lease.site])
                 continue

@@ -506,6 +506,11 @@ public final class AgentBrowserSession: AgentBrowserHost {
                 }
                 if response.status < 500 {
                     self.debugEvents.append("claim \(command.id.prefix(8)): \(response.status) \(object["error"] as? String ?? "")")
+                    if object["error"] as? String == "routed_elsewhere" {
+                        // Held or bound for the cloud (docs/relay-cloud-wire.md, "Held"): the plugin publishes it again
+                        // later with the same id, and this device must take it then.
+                        self.seenIds.removeAll { $0 == command.id }
+                    }
                     return nil
                 }
             }
