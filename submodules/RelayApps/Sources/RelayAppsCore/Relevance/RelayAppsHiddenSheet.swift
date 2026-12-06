@@ -30,6 +30,9 @@ final class RelayAppsHiddenSheet: UIViewController, UITableViewDataSource, UITab
     private let table = UITableView(frame: .zero, style: .insetGrouped)
     /// The drawer's handle (40 × 5), not the system grabber (QA review 38).
     private let handle = UIView()
+    /// An opaque backing under everything: on iOS 26 the sheet's glass showed through the view's own background colour
+    /// (the tab blurred behind the rows in dark; QA review 38).
+    private let backing = UIView()
     private let titleLabel = UILabel()
     var onAction: ((String, Action) -> Void)?
 
@@ -65,13 +68,20 @@ final class RelayAppsHiddenSheet: UIViewController, UITableViewDataSource, UITab
         self.view.accessibilityIdentifier = "relay-apps-hidden-sheet"
         self.overrideUserInterfaceStyle = self.theme.isDark ? .dark : .light
         // Opaque (QA review 38: the tab blurred through behind the subtitle).
-        self.view.backgroundColor = .systemGroupedBackground
-        self.table.backgroundColor = .systemGroupedBackground
+        let ground = RelayAppsHiddenSheet.ground(dark: self.theme.isDark)
+        self.view.backgroundColor = ground
+        self.backing.backgroundColor = ground
+        self.backing.isUserInteractionEnabled = false
+        self.view.insertSubview(self.backing, at: 0)
+        self.table.backgroundColor = ground
         self.table.dataSource = self
         self.table.delegate = self
         self.table.rowHeight = RelayAppsHiddenSheet.rowHeight
         self.table.contentInset.top = 0.0
         self.table.sectionHeaderHeight = 0.0
+        if #available(iOS 15.0, *) {
+            self.table.sectionHeaderTopPadding = 0.0
+        }
         self.table.tableHeaderView = UIView(frame: CGRect(x: 0.0, y: 0.0, width: 1.0, height: 0.01))
         self.view.addSubview(self.table)
         self.handle.backgroundColor = self.theme.isDark ? UIColor(white: 1.0, alpha: 0.35) : UIColor(white: 0.0, alpha: 0.2)
@@ -87,9 +97,11 @@ final class RelayAppsHiddenSheet: UIViewController, UITableViewDataSource, UITab
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let width = self.view.bounds.width
+        self.backing.frame = self.view.bounds.insetBy(dx: 0.0, dy: -40.0)
         self.handle.frame = CGRect(x: floor((width - 40.0) / 2.0), y: 8.0, width: 40.0, height: 5.0)
         self.titleLabel.frame = CGRect(x: 16.0, y: 18.0, width: width - 32.0, height: 30.0)
-        self.table.frame = CGRect(x: 0.0, y: RelayAppsHiddenSheet.headerHeight - 20.0, width: width, height: max(0.0, self.view.bounds.height - RelayAppsHiddenSheet.headerHeight + 20.0))
+        // The rows start under the title (it overlapped the first row's card).
+        self.table.frame = CGRect(x: 0.0, y: RelayAppsHiddenSheet.headerHeight, width: width, height: max(0.0, self.view.bounds.height - RelayAppsHiddenSheet.headerHeight))
     }
 
     /// The row's second line: the reason, then the return and the bot; each phrase kept whole (no break inside
@@ -107,7 +119,10 @@ final class RelayAppsHiddenSheet: UIViewController, UITableViewDataSource, UITab
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let row = self.rows[indexPath.row]
         let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
-        cell.backgroundColor = .secondarySystemGroupedBackground
+        // A concrete colour in a background configuration: the list's default cell background is glass on iOS 26.
+        var background = UIBackgroundConfiguration.listGroupedCell()
+        background.backgroundColor = RelayAppsHiddenSheet.card(dark: self.theme.isDark)
+        cell.backgroundConfiguration = background
         var content = cell.defaultContentConfiguration()
         content.text = row.title
         content.textProperties.font = .systemFont(ofSize: 16.0, weight: .semibold)
@@ -126,6 +141,15 @@ final class RelayAppsHiddenSheet: UIViewController, UITableViewDataSource, UITab
         cell.accessibilityIdentifier = "relay-hidden-\(row.key)"
         cell.accessoryType = .detailButton
         return cell
+    }
+
+    /// The sheet's ground and a row's card: the grouped list's colours, resolved for the theme (opaque).
+    static func ground(dark: Bool) -> UIColor {
+        return UIColor.systemGroupedBackground.resolvedColor(with: UITraitCollection(userInterfaceStyle: dark ? .dark : .light))
+    }
+
+    static func card(dark: Bool) -> UIColor {
+        return UIColor.secondarySystemGroupedBackground.resolvedColor(with: UITraitCollection(userInterfaceStyle: dark ? .dark : .light))
     }
 
     /// The picture on a rounded card with a hairline, scaled to fit the thumbnail; a dashed square without one.

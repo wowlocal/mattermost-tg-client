@@ -350,6 +350,21 @@ public final class RelayAppsGridView: UIView {
                 }) {
                     picture = self.manager.widgets.snapshot(RelayWidgetHost.Key(app: app, widget: widget, size: size))
                 }
+                if picture == nil {
+                    // Not on the tab now (hidden since launch): the native host's picture, or the drawer's picture
+                    // file, at the placed size or S.
+                    let summary = self.manager.app(app)
+                    for size in [self.manager.layout.items.lazy.compactMap { item -> RelayWidgetSize? in
+                        if case let .widget(a, w, size) = item, a == app, w == widget { return size }
+                        return nil
+                    }.first, RelayWidgetSize.s].compactMap({ $0 }) {
+                        let key = RelayWidgetHost.Key(app: app, widget: widget, size: size)
+                        picture = self.manager.nativeWidgets.snapshot(key) ?? self.manager.widgets.storedPicture(key, headVersion: summary?.headVersion, dataEtag: summary?.dataEtag).image
+                        if picture != nil {
+                            break
+                        }
+                    }
+                }
             case let .icon(app)?:
                 title = self.manager.app(app)?.name ?? app
                 subtitle = self.manager.app(app).map { "by \($0.botName)" } ?? ""
@@ -1200,6 +1215,17 @@ public final class RelayAppsGridView: UIView {
         if action == "present" {
             self.presentHiddenSheet()
             return true
+        }
+        if action == "dismiss" {
+            var top = self.window?.rootViewController
+            while let presented = top?.presentedViewController {
+                if presented is RelayAppsHiddenSheet {
+                    presented.dismiss(animated: false)
+                    return true
+                }
+                top = presented
+            }
+            return false
         }
         guard let target = RelevanceTarget(key: key), self.hiddenForNow.contains(where: { $0.key == key }) else {
             return false
