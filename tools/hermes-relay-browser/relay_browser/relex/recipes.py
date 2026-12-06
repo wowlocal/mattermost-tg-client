@@ -95,6 +95,13 @@ def restock(p):
     lead_days = _ms(lead) / 86_400_000
     task = _str(p, "task", required=False, what="the name of the agent task that buys it")
     eta = _str(p, "eta_key", required=False, pattern=_KEY, what="a data path holding the delivery time, e.g. order.delivery_at")
+    if eta:
+        # A purchase counts from its arrival: the add event's prop of the same name as the eta key's last part (a
+        # task's result is also its data[into]), unless the track says otherwise.
+        track = json.loads(json.dumps(track))
+        add = track[stock].get("add")
+        if isinstance(add, dict) and not add.get("at"):
+            add["at"] = eta.split(".")[-1]
     s = _q(stock)
     rules = []
     lets = {"left": "runout_in(%s)" % s}
@@ -353,7 +360,7 @@ def hub_only_around(p):
 
 
 RECIPES = {
-    "restock": (restock, "stock (a track), lead=4d, task?, eta_key?"),
+    "restock": (restock, "stock (a track), lead=4d, task?, eta_key? (a data path with the arrival time; the stock then counts purchases from their arrival)"),
     "time_window": (time_window, "from, to, weekdays? (\"weekdays\" | \"weekend\" | [\"mon\", …]), dates?, else=hide|normal, priority=75"),
     "cooldown": (cooldown, "after (event), for (duration), active? ([\"09:00\", \"21:00\"])"),
     "dismissable": (dismissable, "for=7d, done_event?"),

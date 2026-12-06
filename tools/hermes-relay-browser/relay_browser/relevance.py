@@ -613,6 +613,43 @@ def _explain(args, ctx, task_id):
     return _explain_local(dict(args, device=None) if args.get("device") is True else args, ctx, task_id)
 
 
+def _values(compiled, ctx, zone) -> dict:
+    """What the rules see at that instant: each let's value and each stock's level, pace and run-out (so a bot does not
+    have to print values into a reason to find out)."""
+    from .relex.evaluator import evaluate_expr
+    out = {}
+    lets = {}
+    for name in (compiled.get("lets") or {}):
+        r = evaluate_expr(["var", name], ctx, compiled)
+        lets[name] = r.get("value") if "error" not in r else {"error": r["error"]}
+    if lets:
+        out["lets"] = _readable(lets, zone)
+    stocks = {}
+    for name in (compiled.get("track") or {}):
+        level = evaluate_expr(["stock", name], ctx, compiled).get("value")
+        rate = evaluate_expr(["rate", name], ctx, compiled).get("value")
+        runout = evaluate_expr(["runout_at", name], ctx, compiled).get("value")
+        stocks[name] = {"level": round(level, 1) if isinstance(level, (int, float)) else level,
+                        "per_day": round(rate, 2) if isinstance(rate, (int, float)) else rate,
+                        "runs_out": fmt_time(int(runout), zone) if isinstance(runout, (int, float)) else None}
+    if stocks:
+        out["stocks"] = stocks
+    return out
+
+
+def _readable(v, zone):
+    """Instants (ms since 1970 in this decade) as local times, durations left as ms."""
+    if isinstance(v, (int, float)) and not isinstance(v, bool) and 1.5e12 < v < 2.2e12:
+        return fmt_time(int(v), zone)
+    if isinstance(v, float):
+        return round(v, 3)
+    if isinstance(v, dict):
+        return {k: _readable(x, zone) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_readable(x, zone) for x in v[:20]]
+    return v
+
+
 def _explain_local(args, ctx, task_id):
     compiled, base, label = _resolve_spec(args, ctx, task_id)
     if compiled is None:
@@ -642,7 +679,8 @@ def _explain_local(args, ctx, task_id):
         r = src.get(row["rule"])
         if r is not None and r.get("when") is not None:
             row["when"] = unparse(r["when"])
-    out = {"ok": True, "target": label, "at": fmt_time(at, zone), "surface": base["surface"], "device": base.get("device"),
+    seen = _values(compiled, ctx_, zone)
+    out = {"ok": True, "target": label, "at": fmt_time(at, zone), "surface": base["surface"], "device": base.get("device"), **seen,
            "verdict": {k: v.get(k) for k in ("show", "by", "rule", "face", "priority", "size", "reason")},
            "until": fmt_time(v["until"], zone) if v.get("until") else "only an input change can alter it",
            "rules": rules, "computed": "in Hermes, from the inputs the server keeps (a device may differ by its pins, place or an event it has not synced)"}
@@ -723,7 +761,9 @@ def _simulate(args, ctx, task_id):
         out["expectations"] = "%d/%d" % (result["passed"], len(expect))
         failed = [e for e in result["expectations"] if not e["ok"]]
         if failed:
-            out["failed"] = [{"at": fmt_time(e["at"], zone), "want": e["want"], "got": e["got"]} for e in failed]
+            from .relex.simulator import context_at
+            out["failed"] = [dict({"at": fmt_time(e["at"], zone), "want": e["want"], "got": e["got"]},
+                                  **_values(compiled, context_at(base, run, e["at"], e.get("surface")), zone)) for e in failed]
             out["guidance"] = "Change the rules (relevance.json or set) until every expectation passes, then push."
     if notes:
         out["notes"] = notes

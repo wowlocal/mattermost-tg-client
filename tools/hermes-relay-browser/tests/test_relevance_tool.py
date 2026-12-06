@@ -527,6 +527,23 @@ class ToolTests(unittest.TestCase):
         self.assertTrue(any('"widget.open"' in l and "not read by any rule" in l for l in out["lints"]), out["lints"])
         self.assertFalse(any('"open"' in l.split("are not read")[0] for l in out["lints"]))
 
+    def test_stock_arrivals_and_the_values_view(self):
+        track = {"beans": {"kind": "stock", "add": {"on": "buy-beans.done", "amount": "grams", "default": 1000}, "rate": {"per_day": 36, "learn": True}}}
+        m = msgs({"track": track, "rules": [{"id": "low", "when": "runout_in('beans') < 4d"}]})
+        self.assertTrue(any('set "at"' in x and "arrival to arrival" in x for x in m), m)
+        m = msgs({"track": track, "rules": [{"id": "low", "when": "now > last('buy-beans.done').t + 1000 / rate('beans') * 1d"}]})
+        self.assertTrue(any("runout_in('<stock>')" in x for x in m), m)
+        # The restock recipe counts a purchase from its arrival when it knows where the arrival time is.
+        res = compile_spec({"recipe": "restock", "stock": "beans", "task": "buy-beans", "eta_key": "order.delivery_at", "track": track}, None)
+        self.assertEqual(res["expanded"]["track"]["beans"]["add"]["at"], "delivery_at")
+        self.assertNotIn("at", track["beans"]["add"])                       # the caller's track is left alone
+        self.assertEqual([d for d in res["diagnostics"] if d["level"] == "warning"], [])
+        # explain shows the stock's level, pace and run-out and each let's value.
+        self.write_relevance({"widgets": {"buy": COFFEE_SPEC}})
+        out = self.call(action="explain", app="coffee", widget="buy")
+        self.assertIn("runs_out", out["stocks"]["beans"])
+        self.assertIn("days_left", out["lets"])
+
     def test_old_plugin(self):
         with mock.patch.object(relevance, "_request", return_value=(404, {"error": "not_found", "detail": "unknown route"})):
             self.assertEqual(self.call(action="get")["error"], "not_supported")

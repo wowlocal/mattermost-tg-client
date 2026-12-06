@@ -140,7 +140,7 @@ A recipe is a preset the checker expands into rules: `{"recipe": "cooldown", "af
 
 | Recipe | Parameters |
 |---|---|
-| `restock` | stock (a track), lead=4d, task?, eta_key? |
+| `restock` | stock (a track), lead=4d, task?, eta_key? (a data path with the arrival time; the stock then counts purchases from their arrival) |
 | `time_window` | from, to, weekdays? ("weekdays" | "weekend" | ["mon", …]), dates?, else=hide|normal, priority=75 |
 | `cooldown` | after (event), for (duration), active? (["09:00", "21:00"]) |
 | `dismissable` | for=7d, done_event? |
@@ -188,10 +188,15 @@ The log is per app and synced to all the person's devices (500 events, 90 days).
 ```
 
 `add`: an event adds `amount` (a number, or the name of a prop, with `default`); `at` names a prop holding when the
-goods arrive. `set`: the person counted. Consumption is either `rate` (units per day; `learn: true` learns the pace
+goods arrive. **Set `at` whenever a purchase arrives later than it is made** (an order with a delivery date, a task
+whose result says `delivery_at`): the stock then counts each bag from its arrival, and `learn` measures the pace from
+one arrival to the next. Without it the days in transit count as consumption and the run-out comes early (the checker
+warns about a task's `.done` without `at`). `set`: the person counted. Consumption is either `rate` (units per day; `learn: true` learns the pace
 from the purchases) or `use` (`{"on": "brewed", "amount": 18}`: each event takes that much). Then
 `stock('beans')`, `runout_in('beans') < 4d`, `rate('beans')`. With no purchase yet the stock is null: the rules fall
-through to `otherwise`.
+through to `otherwise`. Use `runout_in` / `runout_at` rather than working a run-out out from `rate()` and the last
+purchase: they include what was left of the previous bag and deliveries still to come. `explain`, and every failed
+expectation in `simulate`, show each stock's level, learned pace and run-out, and each `let`'s value, at that time.
 
 ## The Hub
 

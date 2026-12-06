@@ -254,6 +254,10 @@ class Checker:
                     if isinstance(side, list) and side[:1] == ["get"] and side[2:3] == ["state"] and isinstance(side[1], list) and side[1][:1] == ["task"]:
                         if lit not in L.LIBRARY["task_view_states"]:
                             self.say("error", where, 'a task\'s state is one of %s (got "%s"; "started" reads as "running")' % (", ".join(L.LIBRARY["task_view_states"]), lit))
+        if op in ("/", "*") and any(isinstance(x, list) and x[:1] == ["rate"] for x in args):
+            self.say("warning", where, "this works out a run-out from rate() by hand: runout_in('<stock>') and "
+                     "runout_at('<stock>') already use what is left now and the learned pace (a purchase's leftover, "
+                     "deliveries still to come); compute from them instead")
         if op == "-":
             ka, kb = self.kind(args[0]), self.kind(args[1])
             if ka == "instant" and kb == "duration" and isinstance(args[1], list) and (args[1][0] in DURATION_RESULT or args[1][0] == "get"):
@@ -377,6 +381,12 @@ def _check_track(ck: Checker, name, t, where):
     rate = t.get("rate") if isinstance(t.get("rate"), dict) else None
     if not t.get("use") and not (rate and (type(rate.get("per_day")) in (int, float) or rate.get("learn") is True)):
         ck.say("error", where, 'without "use" events a stock needs "rate": {"per_day": n} (and "learn": true to learn it from the purchases)')
+    add = t.get("add") if isinstance(t.get("add"), dict) else None
+    if add and isinstance(add.get("on"), str) and add["on"].endswith(".done") and not add.get("at"):
+        ck.say("warning", where + ".add", 'a purchase made by a task usually arrives after the task is done: if its result '
+               'has the arrival time (delivery_at, say), set "at" to that prop, so the stock counts from the arrival'
+               + (' and the learned pace runs from arrival to arrival (otherwise the days in transit count as use)'
+                  if rate and rate.get("learn") is True else ''))
     for part in ("add", "use", "set"):
         p = t.get(part)
         if p is None:
