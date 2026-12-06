@@ -176,7 +176,11 @@ public enum CloudTransfer {
             }
             let phone = await CloudTransfer.dump(webView, big: false, pageState: false)
             let local = CloudMerge.storage(phone: CloudTransfer.strings(phone["localStorage"]), cloud: CloudTransfer.strings(data["localStorage"]?.any), base: base.localStorage[origin] ?? [:])
-            let session = CloudMerge.storage(phone: CloudTransfer.strings(phone["sessionStorage"]), cloud: CloudTransfer.strings(data["sessionStorage"]?.any), base: base.sessionStorage[origin] ?? [:])
+            // sessionStorage lives with the page, and the phone's page closed when the cloud took the site: the restore's
+            // fresh page always reads empty, which against the base would look like the phone deleting every key (the
+            // lab's `session` case came back signed out). The phone cannot have changed it since, so the cloud's
+            // values are taken as they are.
+            let session = CloudMerge.storage(phone: [:], cloud: CloudTransfer.strings(data["sessionStorage"]?.any), base: [:])
             applied.keptPhone += (local.keptPhone + session.keptPhone).map { "storage " + $0 }
             applied.conflicts += local.conflicts + session.conflicts
             var seed: [String: Any] = ["localStorage": local.merged, "sessionStorage": session.merged]
