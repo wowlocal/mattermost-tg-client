@@ -75,7 +75,12 @@ def signed_in_task(bot, task):
 
 
 def tier_of(bot):
-    st, s = bot.http("GET", RC.PLUGIN + "/v2/cloud/settings")
+    """The person's resolved tier (asked with their token)."""
+    saved, bot.token = bot.token, bot.person_token
+    try:
+        st, s = bot.http("GET", RC.PLUGIN + "/v2/cloud/settings")
+    finally:
+        bot.token = saved
     return s.get("resolved_tier") or "standard"
 
 
@@ -268,6 +273,7 @@ def main():
     ARGS = a = ap.parse_args()
     bot = RC.Bot(os.environ.get("RELAY_BROWSER_MM_URL", "http://127.0.0.1:8065"),
                  Path(os.environ["RELAY_BROWSER_MM_TOKEN_FILE"]).read_text().strip(), a.person_id, a.channel)
+    bot.person_token = Path(os.environ["RELAY_CLOUD_PERSON_TOKEN_FILE"]).read_text().strip()
     BOT_ID = bot.http("GET", "/api/v4/users/me")[1].get("id", "")
     phone = RC.Phone(a.udid)
     out = Path(a.out)

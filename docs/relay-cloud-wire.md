@@ -77,10 +77,15 @@ The phone hides. Body:
 
 ```json
 {"device_id", "hide_at",
- "sites": [{"site", "tasks": [{"bot", "task", "title", "url"}]}],
+ "sites": [{"site", "tasks": [{"bot", "task", "title", "url", "eval"?: {"trusted": bool, "origins": ["https://…"]}}]}],
  "interrupted": [{"id", "phase": "executing|delivering"}],
  "released": ["<command id>", …]}
 ```
+
+`eval` is what the task's bot may run without asking, as the phone decided it (a trusted bot: Always Allow and not
+stopped; or the origins the person allowed it). The plugin keeps it on the route's task and passes it to the service
+in `/v1/committed` as `"eval": {"<bot>/<task>": {…}}`; the cloud runs `eval` only within it and answers anything else
+`needs_person`. A task with no grant (a new task while the phone is away) always asks.
 
 For each site, by compare-and-set: `phone` (this device) → `committed` (epoch+1, `hide_at`). The plugin answers each
 `interrupted` command `app_backgrounded` with its phase, puts each `released` command (claimed by this device, not

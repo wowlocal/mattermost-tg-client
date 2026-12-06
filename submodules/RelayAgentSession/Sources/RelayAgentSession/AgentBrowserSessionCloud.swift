@@ -420,7 +420,9 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         var sites: [String: [CloudCommitTask]] = [:]
         for (task, site) in tasks {
             let url = task.browser?.agentPageWebView?.url?.absoluteString ?? ""
-            sites[site, default: []].append(CloudCommitTask(bot: task.bot.botUserId, task: task.key.task, title: task.title ?? "", url: url))
+            let bot = task.bot.botUserId
+            let grant = CloudEvalGrant(trusted: session.isTrusted(bot), origins: Array(session.siteGrants[bot] ?? []).sorted())
+            sites[site, default: []].append(CloudCommitTask(bot: bot, task: task.key.task, title: task.title ?? "", url: url, eval: grant))
         }
         let request = CloudCommitRequest(deviceId: self.deviceId, hideAt: hideAt, sites: sites.keys.sorted().map { CloudCommitSite(site: $0, tasks: sites[$0] ?? []) }, interrupted: interrupted, released: released)
         let started = Date()

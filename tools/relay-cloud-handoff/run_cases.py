@@ -18,6 +18,7 @@ server-side ground truth judges (which calls were authorised in which phase, ref
       command runs in the cloud, signed in.
 
 Env: RELAY_BROWSER_MM_URL (default http://127.0.0.1:8065), RELAY_BROWSER_MM_TOKEN_FILE (the test bot's token file),
+RELAY_CLOUD_PERSON_TOKEN_FILE (the person's session token file: their routes),
 AXE (the AXe binary). Never prints tokens, cookies or storage values.
 """
 import argparse
@@ -138,7 +139,16 @@ def lab_truth(case, since):
 
 
 def routes(bot):
-    st, r = bot.http("GET", PLUGIN + "/v2/cloud/routes?device_id=runner")
+    """The person's routes (their own token: the bot has none of its own; asked as the bot this was always empty, so
+    every wait for `phone` returned at once)."""
+    token = getattr(bot, "person_token", None)
+    if not token:
+        raise SystemExit("RELAY_CLOUD_PERSON_TOKEN_FILE (the person's session token file) is needed to read routes")
+    saved, bot.token = bot.token, token
+    try:
+        st, r = bot.http("GET", PLUGIN + "/v2/cloud/routes?device_id=runner")
+    finally:
+        bot.token = saved
     return r.get("routes", []) if st == 200 else []
 
 
@@ -174,6 +184,8 @@ def run_steps(bot, task, steps):
 def run_pcp(bot, phone, case):
     task = f"c-{case['id']}-{int(time.time())}"[:60]
     res = {"case": case["id"], "dir": "pcp", "expected": case.get("expected", "pass"), "task": task}
+    phone.foreground()                                 # each case starts with Relay in front (the person present)
+    time.sleep(3)
     t0 = lab_phase("phone-before")
     res["login"] = run_steps(bot, task, case["phone_steps"])
     r, v = bot.js(task, case["probe"])
@@ -185,6 +197,15 @@ def run_pcp(bot, phone, case):
     site = site_of(case["app_url"])
     phone.home()
     t_hide = time.time()
+    # The phone commits the site at the hide; the bot's next step is sent once it has (before that the phone may
+    # still run it, which is right but tests nothing).
+    committed = wait_route(bot, site, ("committed", "moving", "cloud"), 15)
+    res["hide_to_commit_s"] = round(time.time() - t_hide, 1) if committed else None
+    if not committed:
+        res["outcome"], res["detail"] = "fail", "the phone did not commit the site within 15 s of the hide"
+        phone.foreground()
+        bot.command("close", task)
+        return res
     lab_phase("cloud")
     marker = f"m-{uuid.uuid4().hex[:8]}"
     cloud_out = []
@@ -306,6 +327,7 @@ def main():
     a = ap.parse_args()
     token = Path(os.environ["RELAY_BROWSER_MM_TOKEN_FILE"]).read_text().strip()
     bot = Bot(os.environ.get("RELAY_BROWSER_MM_URL", "http://127.0.0.1:8065"), token, a.person_id, a.channel)
+    bot.person_token = Path(os.environ["RELAY_CLOUD_PERSON_TOKEN_FILE"]).read_text().strip() if os.environ.get("RELAY_CLOUD_PERSON_TOKEN_FILE") else None
     phone = Phone(a.udid)
     cases = [c for c in cases_lab.CASES if not a.only or c["id"] in a.only.split(",")]
     out = Path(a.out)

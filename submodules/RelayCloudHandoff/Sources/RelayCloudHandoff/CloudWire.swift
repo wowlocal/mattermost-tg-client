@@ -422,17 +422,31 @@ public struct CloudRouteEnvelope: Codable, Equatable {
 
 // MARK: Hide and open
 
+/// What the bot's code may do without asking, as the phone decided it: a trusted bot (Always Allow, not stopped) or
+/// origins the person allowed for this bot. The cloud runs `eval` only within it; anything else is `needs_person`.
+public struct CloudEvalGrant: Codable, Equatable {
+    public var trusted: Bool
+    public var origins: [String]
+
+    public init(trusted: Bool = false, origins: [String] = []) {
+        self.trusted = trusted
+        self.origins = origins
+    }
+}
+
 public struct CloudCommitTask: Codable, Equatable {
     public var bot: String
     public var task: String
     public var title: String
     public var url: String
+    public var eval: CloudEvalGrant?
 
-    public init(bot: String, task: String, title: String, url: String) {
+    public init(bot: String, task: String, title: String, url: String, eval: CloudEvalGrant? = nil) {
         self.bot = bot
         self.task = task
         self.title = title
         self.url = url
+        self.eval = eval
     }
 }
 

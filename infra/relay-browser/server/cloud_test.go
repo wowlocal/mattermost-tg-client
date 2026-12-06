@@ -1044,3 +1044,28 @@ func TestCloudOffLeavesCommandsAlone(t *testing.T) {
 		t.Fatalf("record %+v", rec)
 	}
 }
+
+// The phone's eval grant for a task (trusted, or origins) rides the commit to the service's /v1/committed, keyed
+// "<bot>/<task>"; a task committed without one carries none (the cloud asks: needs_person).
+func TestCloudCommitCarriesEvalGrant(t *testing.T) {
+	_, p, svc := cloudSetup(t)
+	cloudCmd(p, cid(1), "navigate", "t1", nav("example.com"), 5000)
+	b, _ := json.Marshal(map[string]any{"device_id": deviceA, "hide_at": time.Now().UnixMilli(),
+		"sites": []map[string]any{{"site": "example.com", "tasks": []map[string]any{
+			{"bot": botID, "task": "t1", "title": "t1", "url": "https://www.example.com/", "eval": map[string]any{"trusted": false, "origins": []string{"https://www.example.com"}}},
+			{"bot": botID, "task": "t2", "title": "t2", "url": "https://www.example.com/"},
+		}}}})
+	if v := decode(do(p, personID, "POST", "/v2/cloud/commit", string(b))); v.code != 200 {
+		t.Fatalf("commit: %d %s", v.code, v.raw)
+	}
+	p.cloud.wg.Wait()
+	body := svc.last("/v1/committed")
+	eval, _ := body["eval"].(map[string]any)
+	grant, _ := eval[botID+"/t1"].(map[string]any)
+	if grant == nil || grant["trusted"] != false || fmt.Sprint(grant["origins"]) != "[https://www.example.com]" {
+		t.Fatalf("eval sent: %v", body["eval"])
+	}
+	if _, ok := eval[botID+"/t2"]; ok {
+		t.Fatalf("a task without a grant got one: %v", eval)
+	}
+}

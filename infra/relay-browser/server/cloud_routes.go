@@ -36,6 +36,13 @@ type routeHandover struct {
 	Index   *int   `json:"index,omitempty"`
 }
 
+// routeEval: what the task's bot may run without asking, as the phone decided it at the commit (the service's eval
+// rule: trusted, or an origin in origins; anything else is needs_person).
+type routeEval struct {
+	Trusted bool     `json:"trusted"`
+	Origins []string `json:"origins"`
+}
+
 type routeTask struct {
 	Bot           string         `json:"bot"`
 	BotName       string         `json:"bot_name,omitempty"`
@@ -46,6 +53,7 @@ type routeTask struct {
 	URL           string         `json:"url,omitempty"`
 	Handover      *routeHandover `json:"handover"`
 	LastCommandAt int64          `json:"last_command_at,omitempty"`
+	Eval          *routeEval     `json:"eval,omitempty"`
 }
 
 type cloudRoute struct {
@@ -147,8 +155,24 @@ func (r *cloudRoute) setState(state, device string, now int64) {
 	r.State, r.Device, r.Epoch, r.Since = state, device, r.Epoch+1, now
 }
 
+// publishRoute: the route as JSON-shaped maps. The payload crosses the plugin RPC by gob, which cannot encode a struct
+// it has not registered: a *cloudRoute there broke the plugin's RPC connection (every later API call failed, and the
+// configuration read as empty: "cloud_off"), found on mmdev 2026-12-06.
 func (p *Plugin) publishRoute(r *cloudRoute) {
-	p.API.PublishWebSocketEvent("cloud_route", map[string]any{"route": r}, &model.WebsocketBroadcast{UserId: r.User})
+	p.API.PublishWebSocketEvent("cloud_route", map[string]any{"route": jsonShape(r)}, &model.WebsocketBroadcast{UserId: r.User})
+}
+
+// jsonShape: v as encoding/json reads it back (maps, slices, strings, float64, bools, nil): values gob carries.
+func jsonShape(v any) any {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return nil
+	}
+	var out any
+	if json.Unmarshal(raw, &out) != nil {
+		return nil
+	}
+	return out
 }
 
 // personRoutes: the person's routes, all states.
@@ -273,8 +297,15 @@ func (p *Plugin) routeTaskFor(user, bot, task, title, url string) routeTask {
 }
 
 func (p *Plugin) committedBody(r *cloudRoute, need bool) map[string]any {
+	// eval: "<bot>/<task>" → the phone's grant for the task (the service's eval rule; a task without one asks).
+	eval := map[string]any{}
+	for _, t := range r.Tasks {
+		if t.Eval != nil {
+			eval[t.Bot+"/"+t.Task] = t.Eval
+		}
+	}
 	return map[string]any{"user_id": r.User, "site": r.Site, "epoch": r.Epoch, "device": r.PhoneDevice, "hide_at": r.HideAt,
-		"tier": r.Tier, "tasks": r.Tasks, "need": need, "away": r.Away}
+		"tier": r.Tier, "tasks": r.Tasks, "need": need, "away": r.Away, "eval": eval}
 }
 
 // MARK: device → plugin
@@ -296,10 +327,11 @@ type commitInput struct {
 	Sites    []struct {
 		Site  string `json:"site"`
 		Tasks []struct {
-			Bot   string `json:"bot"`
-			Task  string `json:"task"`
-			Title string `json:"title"`
-			URL   string `json:"url"`
+			Bot   string     `json:"bot"`
+			Task  string     `json:"task"`
+			Title string     `json:"title"`
+			URL   string     `json:"url"`
+			Eval  *routeEval `json:"eval"`
 		} `json:"tasks"`
 	} `json:"sites"`
 	Interrupted []struct {
@@ -352,7 +384,17 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 			if !model.IsValidId(t.Bot) || !validTaskID(t.Task) {
 				continue
 			}
-			tasks = append(tasks, p.routeTaskFor(actor, t.Bot, t.Task, cleanTaskTitle(t.Title), trimRunes(t.URL, 2048)))
+			rt := p.routeTaskFor(actor, t.Bot, t.Task, cleanTaskTitle(t.Title), trimRunes(t.URL, 2048))
+			if t.Eval != nil {
+				ev := &routeEval{Trusted: t.Eval.Trusted, Origins: []string{}}
+				for _, o := range t.Eval.Origins {
+					if o = strings.TrimSpace(o); o != "" && len(o) <= 300 && len(ev.Origins) < 64 {
+						ev.Origins = append(ev.Origins, o)
+					}
+				}
+				rt.Eval = ev
+			}
+			tasks = append(tasks, rt)
 		}
 		if cp.keptOnPhone(site) {
 			cur, _, _ := p.readRoute(actor, site)
