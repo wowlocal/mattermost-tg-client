@@ -144,7 +144,7 @@ def main():
     media = []
     for name, caption in [
         ("ios-hide-cloud-back.gif", "iOS (iPhone 17 simulator): a bot task runs, Relay is hidden, the phone commits, the cloud continues the task (the notification says so), Relay is opened, Bring back, the page is back with the cloud's change."),
-        ("android-hide-cloud-back.gif", "Android (API 36 emulator): the same, with the foreground service first and the commit at the end of its keep-awake run."),
+        ("android-hide-cloud-back.gif", "Android (API 35 large-screen emulator, the final APK): the same, with the foreground service first and the commit at the end of its keep-awake run."),
         ("ios-settings-cloud.png", "iOS: Settings › Cloud browser (off by default; on here)."),
         ("and-settings-cloud.png", "Android: Settings › Cloud browser."),
     ]:
