@@ -24,6 +24,12 @@ Config (``plugins.entries.relay_browser``): ``skill_guard: all`` (default; every
 background review and curator) or ``off``; ``skill_guard_restore_on_load: true`` restores the profile's copy when the
 plugin loads (default off: the deploy runs ``restore``).
 
+Live reload: ``hermes plugins disable`` / ``enable`` makes the running gateway force a rediscovery, which clears every
+plugin hook, re-imports this package and runs ``register()`` again; Hermes looks hooks up on every tool call, so the
+guard (and a new baseline) applies from the next tool call, the background review included, with no gateway restart.
+The restore on load runs on every such reload, in each process that loads the plugin (the enabling CLI process
+first, then the gateway); it is idempotent.
+
 CLI, from tools/hermes-relay-browser:
     python3 -m relay_browser.skill_guard baseline            # regenerate skill_baseline.json from skills/relay
     python3 -m relay_browser.skill_guard check <skill dir>   # list shipped sentences missing from an installed copy
