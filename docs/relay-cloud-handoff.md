@@ -129,6 +129,14 @@ cloud's when it changed there, else the phone's.
 | **Reliable** | macOS `WKWebView` on this Mac, **the app's own Swift executor** (`RelayAgentBrowser` built for macOS). A LaunchAgent with a logged-in GUI session, three private WebKit switches (hidden-page throttling, process suppression, occlusion detection) and a power assertion while it holds pages (measured necessary with the screen locked, `relay/agent-remote`). | runs bot commands from the start |
 | **Standard** | Linux Playwright **WebKit (WPE)** in a container, the verbs ported to Python over the **same page script** (Android's assets: no isolated world, a random namespace). Moved 39/39 and 14/14 of the hand-off matrix. | holds state from the start. **It runs bot commands only after the parity gate passes**: the driving corpus gives the same outcomes on phone, Mac and Linux (finding 11) |
 
+**The parity gate passed (2026-12-06, `infra/relay-cloud-browser/parity/RESULTS*.md`).** It compared the Mac tier (the Swift
+executor) with the Python executor over 7 local fixtures, 10 command sequences covering every verb, and 30 public
+corpus pages. Median snapshot agreement was 1.00 on both sides. Steps agreed on 246/246 against Playwright WebKit on
+macOS and 241/242 against Linux WPE in the container. The one Linux miss was a button off screen, because the
+container has no Apple fonts. Known differences: Linux has no isolated world, so eval runs in the page's world and
+the result says so; every cloud engine reports `maxTouchPoints` 0 and takes the mouse path, as the Mac tier does;
+there is an initial `about:blank` history entry. `CloudStandardRunsCommands` is on: Linux is the default tier.
+
 The person's choice is a setting. **Automatic** means Standard once the gate passes (Reliable until then), with per-site
 memory: a site whose signed-in check failed on Standard goes to Reliable next time. There is no retry mid-hand-off
 (finding 18). The coordinator asked for Linux as the default tier: it becomes the default once the gate passes, and
