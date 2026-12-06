@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Freeze</title></head>
+<body>
+<!-- The frozen-page watchdog (AgentPage.answerTimeout, 10 s): a tap that keeps the page's JavaScript busy for 25 s.
+     The executor must answer page_frozen, not hang. -->
+<h1>Freeze</h1>
+<button id="freeze" onclick="var t = Date.now(); while (Date.now() - t < 25000) {}">Freeze the page</button>
+<button id="ok" onclick="document.getElementById('out').textContent = 'tapped'">Plain button</button>
+<p id="out">not tapped</p>
+<a href="/form.html">A form</a>
+</body></html>

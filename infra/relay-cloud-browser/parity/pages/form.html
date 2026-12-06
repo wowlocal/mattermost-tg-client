@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkout form</title>
+<style>body{font:16px -apple-system,sans-serif;margin:16px}label{display:block;margin:10px 0}input,select,textarea{font:inherit;width:100%;box-sizing:border-box;padding:6px}
+#list{height:120px;overflow:auto;border:1px solid #ccc}#list button{display:block;width:100%;margin:2px 0}</style></head>
+<body>
+<!-- Parity gate: a GET form that navigates, radios, a textarea, a disabled control, a scrolling panel and a link
+     whose click lands on another page (the receipts: URL changed, new elements, a validation message). -->
+<h1>Checkout</h1>
+<form id="f" action="/done.html" method="get" onsubmit="if(!document.getElementById('name').value){document.getElementById('err').textContent='Name is required';return false;}">
+<label>Name <input id="name" name="name" placeholder="Full name"></label>
+<label>Country <select id="country" name="country"><option>France</option><option>Germany</option><option>Spain</option></select></label>
+<label><input type="radio" name="ship" value="std" checked style="width:auto"> Standard shipping</label>
+<label><input type="radio" name="ship" value="exp" style="width:auto"> Express shipping</label>
+<label>Notes <textarea id="notes" name="notes" placeholder="Delivery notes"></textarea></label>
+<button type="button" disabled>Apply coupon</button>
+<p id="err" style="color:#c22"></p>
+<button type="submit" id="pay">Pay now</button>
+</form>
+<h2>Saved addresses</h2>
+<div id="list" aria-label="Saved addresses"></div>
+<p id="picked">Picked: none</p>
+<script>
+for (let i = 1; i <= 14; i++) { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Address ' + i;
+  b.onclick = () => { document.getElementById('picked').textContent = 'Picked: Address ' + i; }; document.getElementById('list').appendChild(b); }
+</script>
+</body></html>

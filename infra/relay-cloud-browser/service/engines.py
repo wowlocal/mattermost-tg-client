@@ -293,6 +293,19 @@ class PWSession(EngineSession):
             return {"result": await self.eval(a["code"], a.get("args") or {})}
         return {}
 
+    async def exec_command(self, event, eval_state=None, timeout=60):
+        """One bot command through the phone's executor ported to Python (executor_py, the Standard tier): the result
+        object as the phone would post it. One executor per session, as the Mac tier's, so the index map holds across
+        commands."""
+        import executor_py
+        if getattr(self, "agent", None) is None:
+            self.agent = executor_py.PyExecutor()
+        return await asyncio.wait_for(self.agent.execute(self.top, event, eval_state or {}), timeout + 15)
+
+    async def interrupt(self, reason):
+        if getattr(self, "agent", None) is not None:
+            self.agent.interrupt(reason)
+
     async def url(self):
         p = self.top
         try:
