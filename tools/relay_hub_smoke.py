@@ -552,6 +552,18 @@ def composed(dev):
     return (dev.hub("compose")[1].get("compose")) or {}
 
 
+def has_hole(tiles):
+    """A half row left empty: an s tile alone on its row, followed by a wider tile (back-fill, SPEC §4, fills it when
+    there is a small tile to move)."""
+    half = False
+    for t in tiles or []:
+        if t.get("size") == "s":
+            half = not half
+        elif half:
+            return True
+    return False
+
+
 def slugs(items):
     return [t.get("slug") for t in items or []]
 
@@ -697,6 +709,7 @@ def relevance_hub_run(a, bot, dev):
     wait(lambda: '"rain_3h":0.7' in ((widget_of(dev.state(), RH["weather"]) or {}).get("data") or ""), timeout=10)
     c = wait(lambda: (lambda c: c if next((t for t in c.get("tiles") or [] if t.get("slug") == RH["weather"] and t.get("size") == "m"), None) else None)(composed(dev)), timeout=8) or composed(dev)
     check("R6. 11:00: the weather is medium", any(t.get("slug") == RH["weather"] and t.get("size") == "m" for t in c.get("tiles") or []), c.get("tiles"))
+    check("R6. 11:00: no half-row hole (back-fill)", not has_hole(c.get("tiles")), [(t.get("slug"), t.get("size")) for t in c.get("tiles") or []])
     check("R6. the budget holds (at most 6 units) and one tile waits behind more", c.get("units", 99) <= 6 and slugs(c.get("more")) == [RH["extra"]], (c.get("units"), slugs(c.get("more"))))
     dev.hub("open")
     wait(lambda: (dev.state().get("panel") or {}).get("phase") == "open", timeout=4)
