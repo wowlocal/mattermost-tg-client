@@ -29,6 +29,9 @@ enum RelayAppsLauncher {
         var actionsPosition: ContextControllerReferenceViewInfo.ActionsPosition
     }
 
+    /// The bot DM pill's menu: this many of the bot's apps at most (the rest under All Apps).
+    static let maxBotApps = 5
+
     private struct ComposerObserver {
         weak var manager: RelayAppsManager?
         var token: Int
@@ -130,12 +133,13 @@ enum RelayAppsLauncher {
         if let bot {
             let full = recents.launcher(bot: bot)
             let botApps = manager.apps.filter { $0.botUserId == bot && manager.hasPage($0.id) }
-            // The bot's apps, all of them (recently used first); its widgets last used first.
+            // The bot's two widget peeks (last used first), then at most five of its apps, recently used first, then
+            // the newest; the rest are in All Apps.
             var apps = full.apps
             for app in botApps.sorted(by: { $0.updatedAt > $1.updatedAt }) where !apps.contains(app.id) {
                 apps.append(app.id)
             }
-            model = RelayAppsLauncherModel(widgetPeeks: full.widgetPeeks, apps: apps)
+            model = RelayAppsLauncherModel(widgetPeeks: Array(full.widgetPeeks.prefix(RelayAppsLauncherModel.maxPeeks)), apps: Array(apps.prefix(RelayAppsLauncher.maxBotApps)))
             if model.widgetPeeks.isEmpty, model.apps.count == 1 {
                 gesture?.cancel()
                 RelayAppsOpening.open(context: context, appId: model.apps[0], over: origin.chatController, sourceView: origin.sourceView, navigationController: root)
@@ -202,7 +206,10 @@ enum RelayAppsLauncher {
         for appId in model.apps {
             guard let app = manager.app(appId) else { continue }
             let icon = RelayAppIcon.image(app, size: 30.0)
-            let subtitle = bot == nil ? app.botName : relayAppAge(sinceMs: app.updatedAt)
+            // "updated 4m ago"; the bot's name only in the launcher (in a bot's DM it is the bot on screen).
+            let age = relayAppAge(sinceMs: app.updatedAt)
+            let updated = age == "now" ? "updated just now" : "updated \(age) ago"
+            let subtitle = bot == nil ? "\(app.botName) · \(updated)" : updated
             titles.append("app:\(appId)")
             // With a badge the name is cut, never the badge (the row would push the badge past the menu's edge).
             let badgeValue = manager.badge(appId)
@@ -220,12 +227,10 @@ enum RelayAppsLauncher {
         let hubAvailable = RelayHubBridge.isAvailable()
         if bot == nil && hubAvailable {
             titles.append("hub")
-            // The Hub's top tile as a peek (its kept picture), else a symbol.
-            let isDark = context.sharedContext.currentPresentationData.with { $0 }.theme.overallDarkAppearance
-            let hubPicture = RelayHubRelayHost.active?.store.peekPicture(dark: isDark)
+            // A glyph: the Hub's top tile at row size was a picture nobody could read.
             items.append(.action(ContextMenuActionItem(text: "Hub", icon: { theme in
-                return hubPicture == nil ? generateTintedImage(image: UIImage(systemName: "rectangle.stack"), color: theme.contextMenu.primaryColor) : nil
-            }, iconSource: hubPicture.map { ContextMenuActionItemIconSource(size: CGSize(width: 64.0, height: 36.0), contentMode: .scaleAspectFill, cornerRadius: 9.0, signal: .single($0)) }, iconPosition: hubPicture == nil ? .right : .left, action: { _, f in
+                return generateTintedImage(image: UIImage(systemName: "rectangle.stack"), color: theme.contextMenu.primaryColor)
+            }, action: { _, f in
                 f(.dismissWithoutContent)
                 MainActor.assumeIsolated {
                     RelayHubBridge.open(openOrigin.sourceView)
@@ -257,7 +262,12 @@ private final class RelayAppsLauncherReferenceSource: ContextReferenceContentSou
     }
 
     func transitionInfo() -> ContextControllerReferenceViewInfo? {
-        return ContextControllerReferenceViewInfo(referenceView: self.sourceView, contentAreaInScreenSpace: mainWindowScreenBounds, actionsPosition: self.actionsPosition)
+        // The menu stays clear of the status bar (and the clock), and next to the button it came from.
+        var area = mainWindowScreenBounds
+        let topInset = max(20.0, self.sourceView.window?.safeAreaInsets.top ?? 0.0) + 8.0
+        area.origin.y += topInset
+        area.size.height -= topInset
+        return ContextControllerReferenceViewInfo(referenceView: self.sourceView, contentAreaInScreenSpace: area, actionsPosition: self.actionsPosition)
     }
 }
 
@@ -293,7 +303,7 @@ private final class RelayWidgetPeekContextItem: ContextMenuCustomItem {
 }
 
 private final class RelayWidgetPeekContextItemNode: ASDisplayNode, ContextMenuCustomNode {
-    private static let preferredWidth: CGFloat = 260.0
+    private static let preferredWidth: CGFloat = 240.0
     private static let inset: CGFloat = 12.0
 
     private let item: RelayWidgetPeekContextItem
@@ -337,7 +347,8 @@ private final class RelayWidgetPeekContextItemNode: ASDisplayNode, ContextMenuCu
     func updateLayout(constrainedWidth: CGFloat, constrainedHeight: CGFloat) -> (CGSize, (CGSize, ContainedViewLayoutTransition) -> Void) {
         let inset = RelayWidgetPeekContextItemNode.inset
         let width = min(constrainedWidth, RelayWidgetPeekContextItemNode.preferredWidth)
-        let box = CGSize(width: width - inset * 2.0, height: floor((width - inset * 2.0) / 2.0))
+        // About 2:1, at most 96 pt tall, so two peeks and five rows fit above the button.
+        let box = CGSize(width: width - inset * 2.0, height: min(96.0, floor((width - inset * 2.0) / 2.0)))
         let captionSize = self.captionNode.updateLayout(CGSize(width: box.width, height: 40.0))
         let height = inset + box.height + 6.0 + captionSize.height + 8.0
         return (CGSize(width: width, height: height), { [weak self] size, transition in

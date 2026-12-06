@@ -94,7 +94,9 @@ public final class RelayAppCardPresenter {
     private func source() -> RelayAppMorph.Source {
         if let sourceView = self.sourceView, sourceView.window != nil {
             let rect = sourceView.convert(sourceView.bounds, to: nil)
-            return RelayAppMorph.Source(rect: rect, content: sourceView.snapshotView(afterScreenUpdates: false), cornerRadius: min(rect.width, rect.height) / 2.0, glass: true)
+            // No picture: the card scales its picture to the card's width, which stretched the pill for a frame. The glass
+            // grows out of the pill's rect alone.
+            return RelayAppMorph.Source(rect: rect, content: nil, cornerRadius: min(rect.width, rect.height) / 2.0, glass: true)
         }
         let bounds = self.host.convert(self.host.bounds, to: nil)
         return RelayAppMorph.Source(rect: CGRect(x: bounds.midX - 30.0, y: bounds.maxY - 80.0, width: 60.0, height: 40.0), content: nil, cornerRadius: 20.0, glass: true)
