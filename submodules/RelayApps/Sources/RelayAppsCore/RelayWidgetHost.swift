@@ -493,7 +493,22 @@ public final class RelayWidgetHost {
         self.applyWindow()
     }
 
+    /// An `applyWindow` waits for the animation that runs (`RelayHighFrameRate.isAnimating`).
+    private var applyPending = false
+
     private func applyWindow() {
+        if RelayHighFrameRate.isAnimating {
+            // No page is made or torn down during a card, drawer or morph animation: once it is over.
+            if !self.applyPending {
+                self.applyPending = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + RelayHighFrameRate.quietIn + 0.02) { [weak self] in
+                    guard let self else { return }
+                    self.applyPending = false
+                    self.applyWindow()
+                }
+            }
+            return
+        }
         // No web view is made or torn down while the grid scrolls: creating one costs the main thread tens of ms
         // (a dropped frame or three, measured by the scroll benchmark); tiles show their snapshot until it stops.
         if self.isScrolling {
@@ -585,6 +600,12 @@ public final class RelayWidgetHost {
     private func runOffscreen() {
         // Not while the tab is away (an app or a card is up: its first load does not share the machine with these).
         guard !self.offscreenRunning, !self.pagesAway, !self.offscreenQueue.isEmpty else {
+            return
+        }
+        if RelayHighFrameRate.isAnimating {
+            DispatchQueue.main.asyncAfter(deadline: .now() + RelayHighFrameRate.quietIn + 0.02) { [weak self] in
+                self?.runOffscreen()
+            }
             return
         }
         let key = self.offscreenQueue.removeFirst()
@@ -685,6 +706,11 @@ public final class RelayWidgetHost {
                 if self.isScrolling {
                     // WebKit's snapshot and the PNG are not free: after the scroll.
                     self.scheduleSnapshot(entry, delay: 0.5)
+                    return
+                }
+                if RelayHighFrameRate.isAnimating {
+                    // Nor during a card, drawer or morph animation.
+                    self.scheduleSnapshot(entry, delay: RelayHighFrameRate.quietIn + 0.05)
                     return
                 }
                 Task { @MainActor in

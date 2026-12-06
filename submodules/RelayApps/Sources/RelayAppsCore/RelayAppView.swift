@@ -618,9 +618,13 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
                 // The page shows only once the plate has (nearly) grown: a crossfade while it grew showed the page's
                 // text inside a translucent plate over the tab and the drawer.
                 UIView.animateKeyframes(withDuration: 0.0, delay: 0.0, options: []) {
-                    UIView.addKeyframe(withRelativeStartTime: 0.8, relativeDuration: 0.2) {
-                        self.contentContainer.alpha = 1.0
+                    // The plate goes, then the page comes: never text over text (the page at most 30 % while the
+                    // plate is over 30 %).
+                    UIView.addKeyframe(withRelativeStartTime: 0.8, relativeDuration: 0.1) {
                         self.morphSourceView?.alpha = 0.0
+                    }
+                    UIView.addKeyframe(withRelativeStartTime: 0.86, relativeDuration: 0.14) {
+                        self.contentContainer.alpha = 1.0
                     }
                 }
             }
@@ -659,8 +663,14 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
             self.morphDim?.alpha = 0.0
             self.placeLanding(RelayAppMorph.Source(rect: rect, content: nil, cornerRadius: radius, glass: self.morphGlass != nil), bounds: bounds)
             if self.morphSourceView != nil {
-                self.contentContainer.alpha = 0.0
-                self.morphSourceView?.alpha = 1.0
+                UIView.animateKeyframes(withDuration: 0.0, delay: 0.0, options: []) {
+                    UIView.addKeyframe(withRelativeStartTime: 0.0, relativeDuration: 0.4) {
+                        self.contentContainer.alpha = 0.0
+                    }
+                    UIView.addKeyframe(withRelativeStartTime: 0.3, relativeDuration: 0.4) {
+                        self.morphSourceView?.alpha = 1.0
+                    }
+                }
             }
         }
         animator.addCompletion { [weak self] _ in
@@ -745,9 +755,14 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         self.revealOnLoad = false
         let picture = self.morphSourceView
         let glass = self.morphGlass
-        UIView.animate(withDuration: 0.2 * RelayAppMorph.slowFactor, animations: {
-            self.contentContainer.alpha = 1.0
-            picture?.alpha = 0.0
+        UIView.animateKeyframes(withDuration: 0.3 * RelayAppMorph.slowFactor, delay: 0.0, options: [], animations: {
+            // The plate goes, then the page comes (never text over text).
+            UIView.addKeyframe(withRelativeStartTime: 0.0, relativeDuration: 0.45) {
+                picture?.alpha = 0.0
+            }
+            UIView.addKeyframe(withRelativeStartTime: 0.4, relativeDuration: 0.6) {
+                self.contentContainer.alpha = 1.0
+            }
         }, completion: { [weak self] _ in
             // Still the layers of that open (not of a way back that started meanwhile).
             guard let self, self.morphState == .open, self.morphSourceView === picture, self.morphGlass === glass else { return }
@@ -842,8 +857,12 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
             if let target {
                 self.placeLanding(target, bounds: bounds)
                 UIView.animateKeyframes(withDuration: 0.0, delay: 0.0, options: []) {
-                    UIView.addKeyframe(withRelativeStartTime: 0.65, relativeDuration: 0.35) {
+                    // The page dissolves early (under 30 % within the first third), then the tile's picture comes:
+                    // never the page's text over the picture's or over the tab.
+                    UIView.addKeyframe(withRelativeStartTime: 0.05, relativeDuration: 0.25) {
                         self.contentContainer.alpha = 0.0
+                    }
+                    UIView.addKeyframe(withRelativeStartTime: 0.25, relativeDuration: 0.25) {
                         self.morphSourceView?.alpha = 1.0
                     }
                 }

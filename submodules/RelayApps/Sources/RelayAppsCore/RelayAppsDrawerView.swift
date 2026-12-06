@@ -486,6 +486,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         let distance = max(1.0, abs(y - self.sheetY))
         let initial = CGVector(dx: 0.0, dy: min(30.0, abs(velocity) / distance))
         let animator = UIViewPropertyAnimator(duration: 0.4, timingParameters: UISpringTimingParameters(dampingRatio: target == .closed ? 1.0 : 0.88, initialVelocity: initial))
+        RelayHighFrameRate.hold(for: 0.45)
         animator.addAnimations {
             self.sheetY = y
             self.layoutSheet()

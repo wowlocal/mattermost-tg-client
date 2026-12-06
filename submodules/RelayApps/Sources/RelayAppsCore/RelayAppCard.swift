@@ -337,11 +337,19 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
             self.place(in: rest, radius: RelayAppCardGeometry.cornerRadius)
             self.setDimmed(true)
             self.picture?.setPicture(pictureEnd)
+            // Never text over text: the picture goes first, the page comes as it does (at most 30 % of the page while
+            // the picture is over 30 %).
             UIView.animateKeyframes(withDuration: 0.0, delay: 0.0, options: [.allowUserInteraction]) {
-                UIView.addKeyframe(withRelativeStartTime: 0.0, relativeDuration: 0.35) {
-                    self.appView.alpha = 1.0
-                    if ready {
+                if ready {
+                    UIView.addKeyframe(withRelativeStartTime: 0.0, relativeDuration: 0.2) {
                         self.picture?.alpha = 0.0
+                    }
+                    UIView.addKeyframe(withRelativeStartTime: 0.15, relativeDuration: 0.25) {
+                        self.appView.alpha = 1.0
+                    }
+                } else {
+                    UIView.addKeyframe(withRelativeStartTime: 0.0, relativeDuration: 0.35) {
+                        self.appView.alpha = 1.0
                     }
                 }
             }

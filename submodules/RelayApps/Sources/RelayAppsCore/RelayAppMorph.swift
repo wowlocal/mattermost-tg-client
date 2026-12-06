@@ -108,6 +108,18 @@ public final class RelayHighFrameRate: NSObject {
         self.shared.hold(seconds)
     }
 
+    /// A card, drawer or morph animation runs, or ended less than 300 ms ago (every one holds the high rate for its
+    /// length): picture renders, live-tile snapshots and page creation or teardown wait for it (each costs the main
+    /// thread frames; Android's pass-7 finding, the same rule).
+    public static var isAnimating: Bool {
+        return CACurrentMediaTime() < self.shared.until + 0.3
+    }
+
+    /// Seconds until `isAnimating` ends (0 when it has).
+    public static var quietIn: TimeInterval {
+        return max(0.0, self.shared.until + 0.3 - CACurrentMediaTime())
+    }
+
     private func hold(_ seconds: TimeInterval) {
         self.until = max(self.until, CACurrentMediaTime() + seconds)
         guard self.link == nil else { return }

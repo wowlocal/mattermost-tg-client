@@ -202,6 +202,13 @@ public final class RelayAppsDrawerPictures {
         guard !self.running, !self.cancelled, !self.paused, !self.queue.isEmpty else {
             return
         }
+        if RelayHighFrameRate.isAnimating {
+            // Not during the drawer's own moves or a card or morph over it: after (300 ms after the last ends).
+            DispatchQueue.main.asyncAfter(deadline: .now() + RelayHighFrameRate.quietIn + 0.02) { [weak self] in
+                self?.runNext()
+            }
+            return
+        }
         let job = self.queue.removeFirst()
         guard let spec = self.manager.layout.widget(job.key.app, job.key.widget) else {
             self.runNext()
