@@ -1,0 +1,47 @@
+<h2>What it is</h2>
+<div class="card">
+<p>A per-person, opt-in server feature: <b>Settings › Cloud browser</b> on iOS and Android, off by default, with one paragraph of explanation, the engine choice (Automatic · Standard · Reliable) and a status line. When it is on and Relay goes to the background, the pages a bot is working on can keep running in the cloud; they come back when the person returns. No new prompt or approval step: the cloud only accepts bots the person already allowed on the phone (Allow / Always Allow), mirrored to the server. The person's own browser pages never move (v1).</p>
+<p>No fingerprint or TLS impersonation, no anti-detection, no bot-wall evasion: a site that refuses the cloud (signed out there, a challenge page, a passkey) goes back to the phone, and is remembered on the phone for 24 hours.</p>
+</div>
+
+<h2>The design, and Fable's review</h2>
+<div class="card">
+<ul>
+<li><b>The route</b> (per person and site, owned by the plugin, compare-and-set on its epoch): phone → committed → moving → cloud → phone. Commands for a committed site are held; open commands are re-targeted on every change; the cloud acks and answers through the plugin, checked against holder and epoch; a <code>cloud_route</code> event goes out on every change.</li>
+<li><b>Hide:</b> the page's state is streamed to the cloud's shadow while the person uses Relay (deltas over a socket, an HMAC ticket). At the hide the phone fences the page, lets in-flight requests finish, sends the final storage and cookies, and commits (a tiny request). The cloud takes over <i>by need</i> (the bot's next command) and never sooner than 10 s after the hide: Notification Center or a quick app switch moves nothing. A killed app: the plugin's confirmation that the phone is gone (presence, or a command no device acked) triggers the takeover from the last sync.</li>
+<li><b>Lazy return:</b> Bring back, a hand-over, the task's end, or 180 s idle. The take-back merges per key (cookies three-way against a hashed base, localStorage per key, sessionStorage from the cloud), so edits made offline on the phone survive. A site the cloud handed back while Relay was closed is taken back at launch (<code>pending_takeback</code>, adopted by the first device).</li>
+<li><b>Tiers:</b> Standard = Linux Playwright WebKit (a container; the Python executor passed the parity gate). Reliable = a Mac WKWebView helper linking the app's own executor. Automatic = Standard, Reliable for a site that did not stay signed in on Standard.</li>
+<li><b>Fable 5.2</b> reviewed the design before the build: 20 findings and 6 questions, all accepted (the table is in <code>docs/relay-cloud-handoff.md</code>). The blockers were the site as the holder (not the task) with a lease on the person's own browser, the dead-man's switch that cannot tell killed from unreachable, and commands lost or run twice across a move.</li>
+</ul>
+</div>
+
+<h2>What was built</h2>
+<div class="card">
+<h3>Server</h3>
+<ul>
+<li><b>Plugin <code>org.relaychat.browser</code> 0.16.0:</b> the <code>cloud_handoff</code> feature; the per-person setting (off by default, Automatic/Standard/Reliable) with an admin allowlist and an admin auto-on list; routes, commit, unfence, Bring back, Stop, adopt, the allowed bots and continuing tasks; the held, forwarded and re-targeted commands; the service's own entry point (<code>/v2/cloud/svc/…</code>, a secret).</li>
+<li><b>The cloud service</b> (<code>infra/relay-cloud-browser</code>): the shadow, by-need takeover, checkpoints and restart give-back, the mailbox, the signed-in check, a network rule (public http(s) only; no <code>file:</code>, loopback, private or metadata addresses, every redirect hop checked), the passkey hand-back. Standard runs as the container <code>relay-cloud-browser</code>, Reliable as a local helper. Deploy note: <code>docs/relay-cloud-browser-deploy.md</code>.</li>
+</ul>
+<h3>iOS</h3>
+<ul>
+<li><code>RelayCloudHandoff</code> (a package: wire, merges, deltas, routes, site rule, scripts; host tests), the session's cloud extension, the lease strip in the person's browser (“&lt;bot&gt; is using &lt;site&gt; in the cloud · Use here”), Settings › Cloud browser, the cloud indicator on the task pill and list, Bring back and Keep on phone per site, the hand-over card for a hand-over made in the cloud.</li>
+</ul>
+<h3>Android</h3>
+<ul>
+<li>The same, on the Telegram-Android fork: the core in <code>relay-agent/cloud</code>, the WebView library in <code>relay-agent-android/cloud</code>, the glue and Settings › Cloud browser. The foreground service keeps pages on the phone first; the cloud takes over at its cap or after process death.</li>
+</ul>
+<h3>Hermes</h3>
+<ul>
+<li>Bot tools keep working while a page is in the cloud; results say <code>runs_on</code>; a step cut by the phone going away continues in the cloud (<code>cloud_continues</code>) instead of ending the bot's turn; the skill note.</li>
+</ul>
+</div>
+
+<h2>Reviews and what they changed</h2>
+<div class="card">
+<p>Two independent reviews (plus one of the Android client) after the first build found real problems; all were fixed and re-tested before this report:</p>
+<ul>
+<li><b>Security:</b> bots the person never allowed could drive their signed-in pages in the cloud (now the phone's own Allow / Always Allow, mirrored: <code>allowed_bots</code> and <code>continue_tasks</code>); the takeover URL and redirects could reach <code>file:</code> and internal addresses (now a network rule at every hop); <code>relaycloud://</code> on Android was a page-to-native channel (now a per-lease token); cleartext service sockets (now wss except on loopback); cookie scope (only the route's site plus the main frame's hosts; public suffixes refused); the merge base on disk holds hashes only.</li>
+<li><b>Correctness:</b> one holder per site (a site moves only when all its tasks can); routes never stuck; a Bring back or Stop while moving is kept; released commands are never lost or run twice when a commit gets no answer; the commit fences, settles in-flight requests and only then sends the final storage (a rotated refresh token reached the cloud too late before: the lab's <code>rotate</code> case revoked a token family); sessionStorage at take-back; the signed-in check compares only what the phone sends, and the phones now send the full signals.</li>
+<li><b>Found by the integrated runs:</b> a struct in the plugin's websocket payload broke the plugin's RPC connection (the feature switched itself off); the code grant never reached the cloud; a closed task's take-back kept a page; a site handed back while Relay was closed was never taken back; the plugin answered <code>close</code> for tasks already back on the phone; a killed app was never taken over while Mattermost still showed the person online.</li>
+</ul>
+</div>

@@ -72,6 +72,48 @@ def results_section(groups):
             "</table></div>" + "".join(detail))
 
 
+def auto_section():
+    """The auto-mode scenarios per platform (run_auto.py results)."""
+    rows = []
+    for plat, name in (("iOS", "auto-ios.json"), ("Android", "auto-android.json")):
+        try:
+            d = json.loads((RESULTS / name).read_text())
+        except Exception:
+            continue
+        h = d.get("hide") or {}
+        cyc = h.get("cycles") or []
+        if cyc:
+            commit = "/".join(str(c.get("hide_to_commit_s")) for c in cyc)
+            cloud = "/".join(str(c.get("hide_to_cloud_result_s")) for c in cyc)
+            back = "/".join(str(c.get("bring_back_s")) for c in cyc)
+            rows.append((plat, "hide → cloud → back, 3 cycles", h.get("ok") == len(cyc) and not h.get("revoked_families"),
+                         f"{h.get('ok')}/{len(cyc)} cycles; hide→commit {commit} s; hide→cloud result {cloud} s; Bring back {back} s; revoked families {h.get('revoked_families', 0)}"))
+        p = d.get("peek") or {}
+        if p:
+            rows.append((plat, "hidden under 10 s (Notification Center, a quick switch)", p.get("runs_on") == "phone" and p.get("takeovers") == 0,
+                         f"the step ran on the {p.get('runs_on')}; takeovers {p.get('takeovers')}"))
+        t = d.get("toggles") or {}
+        if t:
+            rows.append((plat, "5 rapid hide/open toggles", t.get("takeovers") == 0, f"takeovers {t.get('takeovers')}; events {', '.join(t.get('events') or [])}"))
+        k = d.get("kill") or {}
+        if k:
+            cs, pa = k.get("cloud_step") or {}, k.get("phone_after") or {}
+            rows.append((plat, "Relay killed mid-task", cs.get("runs_on") == "cloud" and cs.get("ok") and pa.get("runs_on") == "phone" and pa.get("ok"),
+                         f"next step in the {cs.get('runs_on')} (saw the phone's last write: {cs.get('saw_phone_write')}), {k.get('kill_to_cloud_result_s')} s after the kill; after the relaunch and Bring back: {pa.get('runs_on')}"))
+        m = d.get("midstep") or {}
+        if m:
+            pa = m.get("phone_after") or {}
+            rows.append((plat, "Bring back while a step runs in the cloud", m.get("wait_runs_on") == "cloud" and m.get("wait_ok") and pa.get("runs_on") == "phone",
+                         f"the step finished in the cloud; Bring back {m.get('bring_back_s')} s; next step on the {pa.get('runs_on')}"))
+        o = d.get("offline") or {}
+        if o:
+            af = o.get("after") or {}
+            rows.append((plat, "offline at the hide (sync cut), edits on both sides", bool(af.get("phone_kept") and af.get("cloud_kept")),
+                         f"committed {o.get('committed')}; the cloud wrote on the {(o.get('cloud_write') or {}).get('runs_on')}; after Bring back: the phone's offline edit kept {af.get('phone_kept')}, the cloud's kept {af.get('cloud_kept')}"))
+    body = "".join(f"<tr><td>{esc(p)}</td><td>{esc(n)}</td><td>{outcome_cell('pass' if ok else 'fail')}</td><td class=muted>{esc(det)}</td></tr>" for p, n, ok, det in rows)
+    return "<div class='card scroll'><table><tr><th>Platform</th><th>Scenario</th><th>Outcome</th><th>Detail</th></tr>" + body + "</table></div>"
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(Path.home() / "prototypes/relay-cloud-handoff/integrated.html"))
@@ -102,6 +144,8 @@ def main():
 <h2>Results (integrated stack, mmdev)</h2>
 <p class="muted">pass: the cloud continued the bot's step and the phone saw the change after the take-back, with no refresh-token family revoked. guarded: the site stayed on the phone (refused by the signed-in check, a hand-back for the person, or not committable), as expected for that case. n/a: the phone itself cannot do it (no third-party cookies, no service worker in WKWebView), or the case's phone-side step during the hold has no device counterpart (the lease blocks it).</p>
 {results_section(groups)}
+<h2>Auto mode on the devices</h2>
+{auto_section()}
 </main></body></html>"""
     out.write_text(page)
     print(out)

@@ -83,6 +83,7 @@ class Video:
 
 
 def signed_in_task(bot, task):
+    RC.android_gap(PHONE)                              # Android: the shortened keep-awake gap (a relaunch resets it)
     RC.run_steps(bot, task, CASE["phone_steps"])
     r, v = bot.js(task, CASE["probe"])
     return bool(v.get("signedIn")), r
@@ -104,6 +105,7 @@ def one_cycle(bot, phone, task, i, tier, video=None):
     r, v = bot.js(task, NOTE_W, {"m": m})
     rec["phone_write"] = {"ok": v.get("ok"), "runs_on": r.get("runs_on")}
     time.sleep(1.0)                                    # the streamed delta lands
+    RC.android_gap(phone)
     t_hide = time.time()
     phone.home()
     # the commit lands (iOS: at the hide; Android: at the keep-awake run's end); a step sent before it still runs on the
@@ -265,14 +267,17 @@ def sc_offline(bot, phone):
     netem(blackhole=True)
     RC.person_js(phone, key, "localStorage.setItem('offline.phone', 'kept'); return true;")
     time.sleep(1.0)
+    RC.android_gap(phone)
     phone.home()
+    committed = RC.wait_route(bot, SITE, ("committed", "moving", "cloud"), 30 if isinstance(phone, RC.AndroidPhone) else 15)
     r, v = bot.js(task, "localStorage.setItem('offline.cloud', 'kept'); return {ok: true};")
-    rec = {"cloud_write": {"runs_on": r.get("runs_on"), "ok": v.get("ok")}}
+    rec = {"committed": bool(committed), "cloud_write": {"runs_on": r.get("runs_on"), "ok": v.get("ok")}}
     netem()
     phone.foreground()
     time.sleep(2)
     phone.remote(do="cloud-bringback", site=SITE)
-    RC.wait_route(bot, SITE, ("phone",), 40)
+    rec["back"] = bool(RC.wait_route(bot, SITE, ("phone",), 60))
+    time.sleep(3)
     r, v = bot.js(task, "return {ok: true, phone: localStorage.getItem('offline.phone'), cloud: localStorage.getItem('offline.cloud')};")
     rec["after"] = {"runs_on": r.get("runs_on"), "phone_kept": v.get("phone") == "kept", "cloud_kept": v.get("cloud") == "kept"}
     bot.command("close", task)
@@ -295,8 +300,9 @@ def main():
                  Path(os.environ["RELAY_BROWSER_MM_TOKEN_FILE"]).read_text().strip(), a.person_id, a.channel)
     bot.person_token = Path(os.environ["RELAY_CLOUD_PERSON_TOKEN_FILE"]).read_text().strip()
     BOT_ID = bot.http("GET", "/api/v4/users/me")[1].get("id", "")
-    global PLAT
+    global PLAT, PHONE
     phone = RC.AndroidPhone(a.serial) if a.serial else RC.Phone(a.udid)
+    PHONE = phone
     PLAT = "android" if a.serial else "ios"
     RC.close_leftovers(bot, phone, BOT_ID)
     out = Path(a.out)
