@@ -270,29 +270,12 @@ public final class RelayAppsGridView: UIView {
         if let bench = self.benchItems {
             return bench
         }
-        let layout = self.manager.layout
-        let items = layout.items.filter { item in
-            switch item {
-            case .browser:
-                return true
-            case let .app(id):
-                return self.manager.app(id) != nil
-            case let .widget(app, widget, _):
-                return self.manager.app(app) != nil && layout.widget(app, widget) != nil
-            }
-        }
-        // The dashboard order a bot's layout asked for on this device (`widgets_first`): the widgets first, then the
-        // icons and the Browser, each in its order, at every width.
-        var ordered = items
-        if layout.widgetsFirst == true {
-            ordered = items.filter { $0.widgetKey != nil } + items.filter { $0.widgetKey == nil }
-        }
-        // Relevance (design §2.5): hidden tiles leave, at most two promoted ones (four on a tablet) come to the front,
-        // demoted ones go last; the stored layout itself never changes.
+        // The composition is RelayAppsComposition's (the Apps drawer shows the same list); the tab keeps its verdicts
+        // while it is looked at.
+        let composed = RelayAppsComposition.compose(manager: self.manager, relevance: self.relevance, verdicts: self.relevanceVerdicts)
         if self.relevanceVerdicts == nil {
-            self.relevanceVerdicts = self.relevance.appsVerdicts(for: ordered)
+            self.relevanceVerdicts = composed.verdicts
         }
-        let composed = self.relevance.composeApps(ordered, layout: layout, verdicts: self.relevanceVerdicts ?? [:])
         self.hiddenForNow = composed.hidden
         self.pinnedKeys = composed.pinned
         return composed.items
