@@ -583,7 +583,8 @@ public final class RelayWidgetHost {
     }
 
     private func runOffscreen() {
-        guard !self.offscreenRunning, !self.offscreenQueue.isEmpty else {
+        // Not while the tab is away (an app or a card is up: its first load does not share the machine with these).
+        guard !self.offscreenRunning, !self.pagesAway, !self.offscreenQueue.isEmpty else {
             return
         }
         let key = self.offscreenQueue.removeFirst()
@@ -1015,6 +1016,7 @@ public final class RelayWidgetHost {
                 return
             }
             self.pagesAway = false
+            self.runOffscreen()
             // What was due while the tab was away, for the pages that stayed in their tiles: a refresh (the app was
             // closed), a snapshot (a theme change, new data). The pages that come back get theirs in `bringBack`.
             for entry in inWindow where entry.ready != nil && self.isOnScreen(entry) {

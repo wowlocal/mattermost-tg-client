@@ -103,6 +103,22 @@ final class RelayMorphIconField: UIView {
         preconditionFailure()
     }
 
+    /// The spinner once the plate has stopped growing (a slowed morph still grew at 1 s and showed it mid-growth);
+    /// checked again every 0.25 s while it moves, never once it fades.
+    private func startSpinnerWhenSettled(checks: Int) {
+        guard self.window != nil, self.isFullyShown, checks < 40 else {
+            return
+        }
+        let moving = [self.layer, self.superview?.layer].compactMap { $0 }.contains { !($0.animationKeys() ?? []).isEmpty }
+        if moving || self.bounds.width <= 200.0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                self?.startSpinnerWhenSettled(checks: checks + 1)
+            }
+            return
+        }
+        self.spinner.startAnimating()
+    }
+
     /// Neither it nor any view above it is faded or fading (the plate→page fade started: no spinner then).
     private var isFullyShown: Bool {
         var view: UIView? = self
@@ -132,8 +148,7 @@ final class RelayMorphIconField: UIView {
             return
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-            guard let self, self.window != nil, self.bounds.width > 200.0, self.isFullyShown else { return }
-            self.spinner.startAnimating()
+            self?.startSpinnerWhenSettled(checks: 0)
         }
     }
 }

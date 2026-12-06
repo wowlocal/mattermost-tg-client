@@ -843,7 +843,8 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
     }
 
     public func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, minimumLineSpacingForSectionAt section: Int) -> CGFloat {
-        return (section == 1 || section == 3) ? 12.0 : 4.0
+        // Widget rows: the gutter between them as between their columns (a 12 pt gap read tighter than the 20 pt one).
+        return (section == 1 || section == 3) ? RelayAppsGridMetrics.gutter : 4.0
     }
 
     public func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, referenceSizeForHeaderInSection section: Int) -> CGSize {
@@ -974,17 +975,21 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         }
         self.lastAction = ["action": "card", "app": appId, "path": path ?? NSNull()]
         self.card = presenter
+        self.pictures.paused = true
         self.setFrozen(true)
 
         presenter.onFinish = { [weak self] in
             guard let self else { return }
             self.card = nil
+            self.pictures.paused = false
             self.setFrozen(false)
         }
     }
 
     private func openFullScreen(appId: String, path: String?, source: UIView?, radius: CGFloat) {
         self.lastAction = ["action": "fullscreen", "app": appId, "path": path ?? NSNull()]
+        // The app's first load does not share the machine with the drawer's picture renders.
+        self.pictures.paused = true
         let appView = RelayAppView(manager: self.manager, appId: appId, path: path, theme: self.theme)
         guard let source, source.window != nil else {
             self.host?.relayAppsDrawerPresent(appView, animated: true)

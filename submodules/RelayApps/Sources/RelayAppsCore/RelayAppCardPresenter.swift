@@ -157,6 +157,7 @@ public final class RelayAppCardPresenter {
             state["state"] = card.state.rawValue
             state["marks"] = card.marks
             state["pageLoadMs"] = card.appView.debugLastLoadMs ?? NSNull()
+            state["load"] = card.appView.debugLoadTimes(since: card.tappedAt)
             state["page"] = card.appView.debugPageGeometry
             if let window = card.window {
                 let rest = card.convert(card.restRect, to: window)

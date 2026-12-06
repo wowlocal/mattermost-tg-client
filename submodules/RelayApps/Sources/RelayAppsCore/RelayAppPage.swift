@@ -178,6 +178,8 @@ final class RelayAppPage: NSObject {
     var startPath: String?
     /// The page was asked to load at least once (an app screen prewarmed on touch-down).
     private(set) var loadRequested = false
+    /// When `load` was first asked for (DEBUG timing: the asked → started → finished gaps of a slow first load).
+    private(set) var loadRequestedAt: Date?
 
     var rootURL: URL {
         if case .show = self.purpose, let path = self.startPath, path.hasPrefix("/"), path != "/", let url = URL(string: "\(RelayAppPage.scheme)://\(self.appId)\(path)") {
@@ -193,6 +195,9 @@ final class RelayAppPage: NSObject {
     /// Loads the app's cached head.
     func load() {
         self.loadRequested = true
+        if self.loadRequestedAt == nil {
+            self.loadRequestedAt = Date()
+        }
         self.webView.load(URLRequest(url: self.rootURL))
     }
 

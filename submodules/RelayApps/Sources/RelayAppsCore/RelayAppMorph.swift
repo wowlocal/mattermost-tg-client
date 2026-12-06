@@ -127,6 +127,37 @@ public final class RelayHighFrameRate: NSObject {
     }
 }
 
+/// Runs a block once `frames` display frames have passed: an animation that starts after its set-up was presented
+/// begins at its first frame on screen (a close whose set-up laid out the tab started its first visible frame ~40 %
+/// along). The display link retains this object until it fires.
+@MainActor
+final class RelayAfterFrames: NSObject {
+    private var link: CADisplayLink?
+    private var remaining: Int
+    private let block: () -> Void
+
+    private init(frames: Int, block: @escaping () -> Void) {
+        self.remaining = max(1, frames)
+        self.block = block
+    }
+
+    static func run(after frames: Int, _ block: @escaping () -> Void) {
+        let waiter = RelayAfterFrames(frames: frames, block: block)
+        let link = CADisplayLink(target: waiter, selector: #selector(RelayAfterFrames.tick(_:)))
+        link.add(to: .main, forMode: .common)
+        waiter.link = link
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        self.remaining -= 1
+        if self.remaining <= 0 {
+            link.invalidate()
+            self.link = nil
+            self.block()
+        }
+    }
+}
+
 /// The morph's mask: a rounded rect whose top and bottom corners have their own radii (at full size the top corners
 /// are the display's, the bottom ones too unless something sits below the view). Two halves that overlap in the
 /// middle, so frames and radii animate like any view's.

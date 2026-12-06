@@ -34,6 +34,15 @@ public final class RelayAppsDrawerPictures {
     private var queue: [(key: RelayWidgetHost.Key, frame: CGSize)] = []
     private var running = false
     private var cancelled = false
+    /// An app is opening or open over the drawer: no new render starts (each is a fresh page and web process, and the
+    /// app's first load competed with them); the one under way finishes. The queue runs again when unpaused.
+    public var paused = false {
+        didSet {
+            if !self.paused, oldValue {
+                self.runNext()
+            }
+        }
+    }
     /// Stored pictures read for this drawer (off the main thread, on the host's disk queue), and those being read.
     private var cache: [RelayWidgetHost.Key: Picture] {
         get { RelayAppsDrawerPictures.shared[self.cacheScope] ?? [:] }
@@ -190,7 +199,7 @@ public final class RelayAppsDrawerPictures {
     }
 
     private func runNext() {
-        guard !self.running, !self.cancelled, !self.queue.isEmpty else {
+        guard !self.running, !self.cancelled, !self.paused, !self.queue.isEmpty else {
             return
         }
         let job = self.queue.removeFirst()

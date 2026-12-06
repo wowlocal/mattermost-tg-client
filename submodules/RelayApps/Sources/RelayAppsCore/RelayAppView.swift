@@ -81,8 +81,15 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         self.page.openExternal = { url in
             UIApplication.shared.open(url)
         }
-        self.page.onLoad = { [weak self] _ in
+        self.page.onLoad = { [weak self] report in
             guard let self else { return }
+            if report.failed != nil, !self.page.webView.isLoading {
+                // The page did not load (not a navigation another one replaced): an error with Retry, never a blank
+                // card or screen.
+                self.showLoadError()
+                return
+            }
+            self.hideLoadError()
             self.morph?.mark("first_load")
             self.sendPresentation()
             self.manager.markSeen(self.appId)
@@ -283,6 +290,19 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         return self.page.lastLoad?.durationMs
     }
 
+    /// Since `since` (the tap): when the load was asked for, when WebKit started it, when it finished (ms; nil: not
+    /// yet), and whether it failed. A slow first load is told apart: asked late, started late (the web process), or
+    /// slow to finish (the page).
+    func debugLoadTimes(since: Date) -> [String: Any] {
+        let ms: (Date?) -> Any = { date in date.map { Int($0.timeIntervalSince(since) * 1000.0) } ?? NSNull() }
+        var out: [String: Any] = ["asked": ms(self.page.loadRequestedAt), "started": ms(self.page.lastLoad?.started), "finished": ms(self.page.lastLoad?.finished), "painted": self.hasPainted]
+        if let failed = self.page.lastLoad?.failed {
+            out["failed"] = failed
+        }
+        out["error"] = self.loadErrorView != nil
+        return out
+    }
+
     /// The page's scroll geometry (the card's page sat 50 pt low at times).
     var debugPageGeometry: [String: Any] {
         let scroll = self.page.webView.scrollView
@@ -299,6 +319,69 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
 
     /// The page loaded and drew its first frame (`waitForFirstPaint` after the load).
     private(set) var hasPainted = false
+
+    /// How long an open waits for the page's first load before it shows the error (the tile's picture and a spinner
+    /// meanwhile; it fell back to the empty page after 4 s before, a blank card, 2026-12-06).
+    static let loadErrorTimeout: TimeInterval = 12.0
+    private var loadErrorView: RelayAppLoadErrorView?
+    /// The page failed or timed out and the error shows (the card drops its picture then).
+    var onLoadError: (() -> Void)?
+    /// Retry was tapped: the page loads again (the card waits for it as at the open).
+    var onRetryLoad: (() -> Void)?
+    /// Loads since Retry was tapped, for the next timeout.
+    private var retryGeneration = 0
+
+    /// The error state over the page: the app's name, "Couldn't load", Retry.
+    func showLoadError() {
+        if let view = self.loadErrorView {
+            view.setLoading(false)
+            return
+        }
+        let view = RelayAppLoadErrorView(title: self.app?.name ?? self.appId, theme: self.theme) { [weak self] in
+            self?.retryLoad()
+        }
+        view.frame = self.contentContainer.bounds
+        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        self.contentContainer.insertSubview(view, belowSubview: self.capsule)
+        self.loadErrorView = view
+        self.setPageVisible(false)
+        if self.revealOnLoad, self.morphState == .open || self.morphState == .opening {
+            // The morph's plate goes; the error shows on the app's background.
+            self.revealOnLoad = false
+            self.removeMorphLayers()
+            self.contentContainer.alpha = 1.0
+        }
+        view.alpha = 0.0
+        UIView.animate(withDuration: 0.2) {
+            view.alpha = 1.0
+        }
+        self.onLoadError?()
+    }
+
+    private func hideLoadError() {
+        guard let view = self.loadErrorView else {
+            return
+        }
+        self.loadErrorView = nil
+        self.setPageVisible(true)
+        UIView.animate(withDuration: 0.2, animations: {
+            view.alpha = 0.0
+        }, completion: { _ in
+            view.removeFromSuperview()
+        })
+    }
+
+    private func retryLoad() {
+        self.loadErrorView?.setLoading(true)
+        self.retryGeneration += 1
+        let generation = self.retryGeneration
+        self.onRetryLoad?()
+        self.page.load()
+        DispatchQueue.main.asyncAfter(deadline: .now() + RelayAppView.loadErrorTimeout) { [weak self] in
+            guard let self, self.retryGeneration == generation, self.loadErrorView != nil else { return }
+            self.showLoadError()
+        }
+    }
 
     var hasLoadedOnce: Bool {
         return self.hasPainted
@@ -601,9 +684,10 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
             // The app has not drawn yet: the tile's picture (and the glass behind it) stays on the app's background
             // until it has (`revealApp`), instead of an empty screen. A load that never ends does not keep it.
             self.morphDim?.removeFromSuperview()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) { [weak self] in
-                guard let self, self.revealOnLoad, self.morphState == .open else { return }
-                self.revealApp()
+            DispatchQueue.main.asyncAfter(deadline: .now() + RelayAppView.loadErrorTimeout) { [weak self] in
+                // No load at all by then: the error with Retry (the empty page showed after 4 s before).
+                guard let self, self.revealOnLoad, self.morphState == .open, !self.hasPainted else { return }
+                self.showLoadError()
             }
         } else {
             self.removeMorphLayers()
@@ -1061,7 +1145,7 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
                     // committed first, and the animation starts on the next turn (started in the same turn, its first
                     // frame on screen was already ~40 % faded and at 90 % scale).
                     CATransaction.flush()
-                    DispatchQueue.main.async {
+                    RelayAfterFrames.run(after: 2) {
                         animator.startAnimation()
                     }
                     return
@@ -1251,5 +1335,76 @@ private extension UIView {
             }
         }
         return nil
+    }
+}
+
+/// An app that did not load (failed, or nothing within `RelayAppView.loadErrorTimeout`): its name, "Couldn't load" and
+/// Retry, on the app's background; a spinner while a retry loads.
+final class RelayAppLoadErrorView: UIView {
+    private let titleLabel = UILabel()
+    private let messageLabel = UILabel()
+    private let button = UIButton(type: .system)
+    private let spinner = UIActivityIndicatorView(style: .medium)
+    private let retry: () -> Void
+
+    init(title: String, theme: RelayAppsTheme, retry: @escaping () -> Void) {
+        self.retry = retry
+        super.init(frame: .zero)
+        self.accessibilityIdentifier = "relay-app-load-error"
+        self.titleLabel.text = title
+        self.titleLabel.font = .systemFont(ofSize: 17.0, weight: .semibold)
+        self.titleLabel.textColor = theme.primaryText
+        self.titleLabel.textAlignment = .center
+        self.messageLabel.text = "Couldn't load"
+        self.messageLabel.font = .systemFont(ofSize: 15.0)
+        self.messageLabel.textColor = theme.secondaryText
+        self.messageLabel.textAlignment = .center
+        self.button.setTitle("Retry", for: .normal)
+        self.button.titleLabel?.font = .systemFont(ofSize: 15.0, weight: .semibold)
+        self.button.setTitleColor(.white, for: .normal)
+        self.button.backgroundColor = theme.accent
+        self.button.layer.cornerRadius = 17.0
+        self.button.addTarget(self, action: #selector(self.retryTapped), for: .touchUpInside)
+        self.spinner.color = theme.secondaryText
+        self.spinner.hidesWhenStopped = true
+        for view in [self.titleLabel, self.messageLabel, self.button, self.spinner] as [UIView] {
+            self.addSubview(view)
+        }
+    }
+
+    required init?(coder: NSCoder) {
+        preconditionFailure()
+    }
+
+    func setLoading(_ loading: Bool) {
+        self.button.isHidden = loading
+        self.messageLabel.text = loading ? "Loading…" : "Couldn't load"
+        if loading {
+            self.spinner.startAnimating()
+        } else {
+            self.spinner.stopAnimating()
+        }
+        self.setNeedsLayout()
+    }
+
+    @objc private func retryTapped() {
+        self.retry()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let width = self.bounds.width - 48.0
+        let title = self.titleLabel.sizeThatFits(CGSize(width: width, height: 60.0))
+        let message = self.messageLabel.sizeThatFits(CGSize(width: width, height: 40.0))
+        let label = self.button.titleLabel?.sizeThatFits(CGSize(width: width, height: 40.0)) ?? .zero
+        let button = CGSize(width: ceil(label.width) + 44.0, height: 34.0)
+        let total = title.height + 6.0 + message.height + 18.0 + max(button.height, 34.0)
+        var y = floor((self.bounds.height - total) / 2.0)
+        self.titleLabel.frame = CGRect(x: 24.0, y: y, width: width, height: title.height)
+        y += title.height + 6.0
+        self.messageLabel.frame = CGRect(x: 24.0, y: y, width: width, height: message.height)
+        y += message.height + 18.0
+        self.button.frame = CGRect(x: floor((self.bounds.width - button.width) / 2.0), y: y, width: button.width, height: max(button.height, 34.0))
+        self.spinner.center = self.button.center
     }
 }

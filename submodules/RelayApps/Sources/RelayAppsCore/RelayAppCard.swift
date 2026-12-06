@@ -111,7 +111,7 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
     private var hostLayout: RelayAppsHostLayout?
     private var keyboardTop: CGFloat?
     private var pan: UIPanGestureRecognizer?
-    private let tappedAt = Date()
+    let tappedAt = Date()
     /// ms since the tap: `start`, `first_load`, `open_done`, `close_start`, `close_done`, `fullscreen`.
     private(set) var marks: [String: Int] = [:]
     #if DEBUG
@@ -195,6 +195,11 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         self.appView.attach()
         self.appView.cardFullScreen = { [weak self] in self?.goFullScreen() }
         self.appView.onCardLoad = { [weak self] in self?.appDidLoad() }
+        self.appView.onLoadError = { [weak self] in self?.appLoadFailed() }
+        self.appView.onRetryLoad = { [weak self] in
+            // The page loads again: it shows when it has drawn (`appDidLoad`).
+            self?.revealOnLoad = true
+        }
         self.holder.addSubview(self.grabber)
         self.titleLabel.text = self.appView.manager.app(self.appView.appId)?.name
         self.titleLabel.font = .systemFont(ofSize: 17.0, weight: .semibold)
@@ -425,9 +430,11 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
             self.picture?.removeFromSuperview()
             self.picture = nil
         } else {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) { [weak self] in
-                guard let self, self.revealOnLoad, self.state == .open else { return }
-                self.revealApp()
+            // The tile's picture and its spinner stay until the page draws; a page that never loads gets the error with
+            // Retry (after 4 s the empty page showed before: a blank glass card with only the title, 2026-12-06).
+            DispatchQueue.main.asyncAfter(deadline: .now() + RelayAppView.loadErrorTimeout) { [weak self] in
+                guard let self, self.revealOnLoad, self.state == .open, !self.appView.hasLoadedOnce else { return }
+                self.appView.showLoadError()
             }
         }
         #if DEBUG
@@ -469,6 +476,19 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         } else if self.state == .opening || self.state == .open {
             self.scrollPageToTop()
         }
+    }
+
+    /// The page failed or timed out: its error shows (in the app's view); the tile's picture goes.
+    private func appLoadFailed() {
+        self.revealOnLoad = false
+        let picture = self.picture
+        UIView.animate(withDuration: 0.2, animations: {
+            picture?.alpha = 0.0
+        }, completion: { [weak self] _ in
+            guard let self, self.picture === picture else { return }
+            self.picture?.removeFromSuperview()
+            self.picture = nil
+        })
     }
 
     private func revealApp() {
@@ -554,7 +574,13 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
             self.animator = nil
             self.makeCloseAnimator(interactive: false)?.startAnimation()
         case .open:
-            self.makeCloseAnimator(interactive: false)?.startAnimation()
+            // Started once the set-up frame is on screen: its first frame is the card at rest (an 88 ms gap showed).
+            if let animator = self.makeCloseAnimator(interactive: false) {
+                CATransaction.flush()
+                RelayAfterFrames.run(after: 1) {
+                    animator.startAnimation()
+                }
+            }
         case .closing, .closed:
             break
         }
