@@ -90,6 +90,29 @@ public enum CloudTransfer {
         _ = try? await webView.evaluateJavaScript(CloudScripts.pause(on), in: nil, contentWorld: .page)
     }
 
+    /// The fence's rule list alone (no page script: it applies to a page whose JavaScript sleeps in the background).
+    public static func fenceRules(_ webView: WKWebView, _ on: Bool) async {
+        let controller = webView.configuration.userContentController
+        if let list = await CloudTransfer.fenceRuleList() {
+            if on {
+                controller.add(list)
+            } else {
+                controller.remove(list)
+            }
+        }
+    }
+
+    /// The page's pause (new fetch/XHR held), waited for at most `within`: true when the page's script answered (it
+    /// runs; storage can be read), false when it did not (a backgrounded page's JS asleep: the pause still lands when
+    /// it wakes).
+    public static func pause(_ webView: WKWebView, _ on: Bool, within: TimeInterval) async -> Bool {
+        return await CloudSync.bounded(within) {
+            // `; true`: a page without the hooks still answers (its script runs), and undefined is no result.
+            let value = try? await webView.evaluateJavaScript(CloudScripts.pause(on) + "; true", in: nil, contentWorld: .page)
+            return (value as? Bool) == true
+        }
+    }
+
     /// The commit's settle (CloudScripts.settle): after the fence, until the page's fetch/XHR in flight are answered
     /// and quiet for `quiet` seconds, at most `limit` (also when the page's script does not answer at all). True when
     /// it settled.

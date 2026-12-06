@@ -469,11 +469,20 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             self.sync.inBackgroundTask = false
             self.endBackgroundTask()
         }
-        // 1. A running command gets up to 5 s to finish and deliver.
-        let graceEnd = Date().addingTimeInterval(CloudFence.runningCommandGrace)
-        while Date() < graceEnd, tasks.contains(where: { $0.task.runningCommand != nil }) || session.deliveriesInFlight > 0 {
-            try? await Task.sleep(nanoseconds: 100_000_000)
+        // The budget from the hide (CloudCommitBudget): the request leaves within about 4 s whatever a phase waits for
+        // (a backgrounded page's JavaScript may not answer at all). Each phase's time goes into the log and lastCommit.
+        let budget = CloudCommitBudget(hide: Date(timeIntervalSince1970: Double(hideAt) / 1000.0))
+        var phases: [String: Int] = [:]
+        var mark = Date()
+        let lap: (String) -> Void = { name in
+            phases[name] = Int(Date().timeIntervalSince(mark) * 1000)
+            mark = Date()
         }
+        // 1. A running command gets until the grace's end (1.5 s after the hide) to finish and deliver.
+        while Date() < budget.graceEnd, tasks.contains(where: { $0.task.runningCommand != nil }) || session.deliveriesInFlight > 0 {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        lap("grace")
         var interrupted: [CloudInterrupted] = []
         // 2. Claimed but only queued: taken off the queue now (nothing runs them on a fenced page); released in the
         // commit, or put back if there is no commit.
@@ -490,51 +499,42 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         }
         let taken = takenQueues
         let released = taken.flatMap { $0.commands.map { $0.id } }
-        // 3. The fence, in place before anything is read: no load, and new fetch/XHR held.
+        // 3. The fence's rule list on every page (native: it applies whether the page's JavaScript runs or not).
         for (task, _) in tasks {
-            await self.fenceNow(task.key.id, .commit)
+            await self.fenceRulesNow(task.key.id)
         }
-        // 4. What was in flight at the fence drains (at most 2 s, the pages together): a token refresh under way writes
-        // its rotated token to storage before the final delta reads it, so the cloud never replays the old one.
-        let settles = tasks.compactMap { item -> Task<Bool, Never>? in
-            guard let webView = self.webView(item.task.key.id) else {
-                return nil
-            }
-            return Task { @MainActor in
-                await CloudTransfer.settle(webView, limit: 2.0)
-            }
-        }
-        var unsettled = 0
-        for settle in settles {
-            let settled = await settle.value
-            if !settled {
-                unsettled += 1
-            }
-        }
-        if unsettled > 0 {
-            self.note("commit: \(unsettled) page(s) still had a request in flight after 2 s")
-        }
-        // 5. The final delta of each page, storage and cookies (bounded, the pages together); a page whose script does
-        // not answer still sends its cookie delta.
-        let finals = tasks.map { item -> Task<Void, Never> in
+        lap("fence")
+        // 4. Each page, the pages together, by the pages' mark (3.5 s after the hide): the pause (new fetch/XHR held);
+        // when the page's script answers it, what was in flight drains (a token refresh under way writes its rotated
+        // token first) and the final delta carries storage and cookies; when it does not (asleep in the background,
+        // so nothing in it runs either), the cookie delta alone (no page script).
+        let finals = tasks.map { item -> Task<String, Never> in
             let key = item.task.key.id
             return Task { @MainActor [weak self] in
-                guard let self, !self.commitAbandoned(debugForce: debugForce) else { return }
-                let stored = await self.sync.syncStorage(page: key)
-                if !stored {
-                    _ = await self.sync.syncCookies(page: key)
+                guard let self else { return "gone" }
+                return await self.finalDelta(key, budget: budget)
+            }
+        }
+        var outcomes: [String: Int] = [:]
+        for final in finals {
+            outcomes[await final.value, default: 0] += 1
+        }
+        lap("pages")
+        if self.commitAbandoned(debugForce: debugForce) {
+            // Before the request: nothing was committed by this device. A site some other route holds meanwhile (the
+            // plugin's away commit, another device) is not let go here: it goes the normal way (un-fence or Bring back).
+            self.note("commit: abandoned before the request, Relay is active again (\(self.phaseText(phases)))")
+            self.putBack(taken, why: "active again")
+            for site in Set(tasks.map { $0.site }) {
+                if self.routes.isPhones(site: site, deviceId: self.deviceId) {
+                    for (task, taskSite) in tasks where taskSite == site {
+                        self.unfence(task.key.id)
+                    }
+                } else {
+                    self.evaluate(site: site)
                 }
             }
-        }
-        for final in finals {
-            await final.value
-        }
-        if self.commitAbandoned(debugForce: debugForce) {
-            self.note("commit: abandoned, Relay is active again")
-            self.putBack(taken, why: "active again")
-            for (task, _) in tasks {
-                self.unfence(task.key.id)
-            }
+            self.lastCommit = ["hideAt": hideAt, "abandoned": true, "phases": phases, "pages": outcomes]
             return
         }
         // 6. The commit.
@@ -549,7 +549,9 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         let allowedBots = consent.bots
         let request = CloudCommitRequest(deviceId: self.deviceId, hideAt: hideAt, sites: sites.keys.sorted().map { CloudCommitSite(site: $0, tasks: sites[$0] ?? []) }, interrupted: interrupted, released: released, allowedBots: consent.bots, continueTasks: consent.tasks)
         let started = Date()
+        phases["toRequest"] = Int(started.timeIntervalSince(budget.hide) * 1000)
         let response = await self.plugin.request(method: "POST", path: CloudPaths.commit, body: JSONEncoder.cloud(request), timeout: 4.0)
+        lap("request")
         var committedSites: [String] = []
         if let response, response.status == 200, let answer = try? JSONDecoder().decode(CloudRoutesResponse.self, from: response.body) {
             // The plugin has the released commands: it publishes them again with the same ids (a return within 10 s
@@ -611,8 +613,8 @@ public final class AgentSessionCloud: CloudSyncDelegate {
                 self.note("commit: \(self.unresolvedCommits.keys.sorted().joined(separator: ",")) unresolved; fenced until the routes answer")
             }
         }
-        self.lastCommit = ["hideAt": hideAt, "sites": sites.keys.sorted(), "committed": committedSites, "interrupted": interrupted.map { $0.id }, "released": released, "allowedBots": allowedBots.count, "ms": Int(Date().timeIntervalSince(started) * 1000)]
-        self.note("commit: \(committedSites.joined(separator: ",")) (interrupted \(interrupted.count), released \(released.count))")
+        self.lastCommit = ["hideAt": hideAt, "sites": sites.keys.sorted(), "committed": committedSites, "interrupted": interrupted.map { $0.id }, "released": released, "allowedBots": allowedBots.count, "ms": Int(Date().timeIntervalSince(started) * 1000), "phases": phases, "pages": outcomes]
+        self.note("commit: \(committedSites.joined(separator: ",")) (interrupted \(interrupted.count), released \(released.count); \(self.phaseText(phases)); pages \(outcomes.map { "\($0.key) \($0.value)" }.sorted().joined(separator: ", ")))")
         // 7. The merge base of each committed page, on disk now: a kill while suspended must not lose it.
         let moved = tasks.filter { committedSites.contains($0.site) }
         self.saveMirrors(moved.map { $0.task.key.id })
@@ -730,6 +732,46 @@ public final class AgentSessionCloud: CloudSyncDelegate {
     }
 
     // MARK: The fence
+
+    /// The commit's fence, native part only (the rule list): the page's pause comes with its final delta.
+    func fenceRulesNow(_ key: String) async {
+        guard let webView = self.webView(key) else {
+            return
+        }
+        if self.fenced[key] == nil {
+            self.note("fence \(key) (commit)")
+        }
+        self.fenced[key] = .commit
+        await CloudTransfer.fenceRules(webView, true)
+    }
+
+    /// One page's last word before the commit, by the budget's pages mark: the pause; then, if the page's script
+    /// answered, the settle and the storage-and-cookie delta (the cookie delta alone when that one does not go
+    /// through); if not, the cookie delta alone. What happened, for the log.
+    private func finalDelta(_ key: String, budget: CloudCommitBudget) async -> String {
+        guard let webView = self.webView(key) else {
+            return "no page"
+        }
+        let awake = await CloudTransfer.pause(webView, true, within: min(CloudCommitBudget.pauseAnswer, budget.left(until: budget.pagesEnd)))
+        guard awake else {
+            let cookies = await self.sync.syncCookies(page: key, within: budget.left(until: budget.pagesEnd))
+            return cookies ? "cookies (script asleep)" : "nothing (script asleep)"
+        }
+        var settled = true
+        let settleLimit = budget.settleLimit()
+        if settleLimit > 0.05 {
+            settled = await CloudTransfer.settle(webView, limit: settleLimit, quiet: 0.2)
+        }
+        if await self.sync.syncStorage(page: key, within: budget.left(until: budget.pagesEnd)) {
+            return settled ? "storage" : "storage (unsettled)"
+        }
+        let cookies = await self.sync.syncCookies(page: key, within: budget.left(until: budget.pagesEnd))
+        return cookies ? "cookies" : "nothing"
+    }
+
+    func phaseText(_ phases: [String: Int]) -> String {
+        return ["grace", "fence", "pages", "toRequest", "request"].compactMap { name in phases[name].map { "\(name) \($0) ms" } }.joined(separator: ", ")
+    }
 
     /// The fence, awaited: the rule list and the page's pause are in place when it returns.
     func fenceNow(_ key: String, _ kind: FenceKind) async {

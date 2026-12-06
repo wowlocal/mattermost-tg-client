@@ -334,4 +334,21 @@ final class CloudReviewFixTests: XCTestCase {
         XCTAssertEqual(CloudFence.commitOutcome(route: self.route("a.example", .moving, epoch: 5), deviceId: me), .landed, "taken over since")
         XCTAssertEqual(CloudFence.commitOutcome(route: self.route("a.example", .cloud, epoch: 6), deviceId: me), .landed)
     }
+
+    // MARK: The commit's time budget
+
+    func testCommitBudget() {
+        let hide = Date(timeIntervalSince1970: 1000)
+        let budget = CloudCommitBudget(hide: hide)
+        XCTAssertEqual(budget.graceEnd, hide.addingTimeInterval(1.5))
+        XCTAssertEqual(budget.pagesEnd, hide.addingTimeInterval(3.5))
+        XCTAssertLessThanOrEqual(CloudCommitBudget.pages, CloudCommitBudget.request)
+        XCTAssertLessThanOrEqual(CloudCommitBudget.request, 4.0, "the request leaves within about 4 s of the hide")
+        // Right after the grace: a full second for the settle; near the end, none.
+        XCTAssertEqual(budget.settleLimit(now: hide.addingTimeInterval(1.6)), 1.0, accuracy: 0.001)
+        XCTAssertEqual(budget.settleLimit(now: hide.addingTimeInterval(2.4)), 0.3, accuracy: 0.001)
+        XCTAssertEqual(budget.settleLimit(now: hide.addingTimeInterval(3.3)), 0.0)
+        XCTAssertEqual(budget.left(until: budget.pagesEnd, now: hide.addingTimeInterval(3.0)), 0.5, accuracy: 0.001)
+        XCTAssertEqual(budget.left(until: budget.pagesEnd, now: hide.addingTimeInterval(9.0)), 0.05, accuracy: 0.001, "never below the floor")
+    }
 }

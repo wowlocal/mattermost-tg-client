@@ -1,5 +1,44 @@
 import Foundation
 
+/// The commit's time budget from the hide (the lab's runner and a quick app switch both need the commit request out
+/// within about 4 s; JavaScript in a backgrounded web view may not answer at all): each phase ends by its mark, and
+/// the request leaves by `request` whatever a phase is still waiting for.
+public struct CloudCommitBudget: Equatable {
+    /// The running command's grace ends here (then `interrupted`).
+    public static let grace: TimeInterval = 1.5
+    /// The page's pause script must have answered by then, after the grace (else its JS sleeps: cookies only).
+    public static let pauseAnswer: TimeInterval = 0.3
+    /// The pages' final deltas (settle, storage, cookies) end here.
+    public static let pages: TimeInterval = 3.5
+    /// The commit request leaves by then.
+    public static let request: TimeInterval = 4.0
+
+    public let hide: Date
+
+    public init(hide: Date) {
+        self.hide = hide
+    }
+
+    public var graceEnd: Date {
+        return self.hide.addingTimeInterval(CloudCommitBudget.grace)
+    }
+
+    public var pagesEnd: Date {
+        return self.hide.addingTimeInterval(CloudCommitBudget.pages)
+    }
+
+    /// Seconds left until `mark` (never below `floor`).
+    public func left(until mark: Date, now: Date = Date(), floor: TimeInterval = 0.05) -> TimeInterval {
+        return max(floor, mark.timeIntervalSince(now))
+    }
+
+    /// The settle's limit: what is left for the pages less what the storage delta needs (0.8 s), at most 1 s; 0 when
+    /// there is no time for it.
+    public func settleLimit(now: Date = Date()) -> TimeInterval {
+        return min(1.0, max(0.0, self.pagesEnd.timeIntervalSince(now) - 0.8))
+    }
+}
+
 /// The decisions of a hand-off (docs/relay-cloud-handoff.md, "What moves, and when"): which task pages may move, when a
 /// page on the phone is fenced (paused: every load blocked, fetch/XHR held) and when it is let go again, and what the
 /// phone does with a site the cloud holds when Relay is open again (the lazy return). Pure; the session applies them.
@@ -14,7 +53,8 @@ public enum CloudFence {
     public static let idleReturn: TimeInterval = 180.0
     /// A site that refused the cloud stays on the phone this long.
     public static let refusalMemory: TimeInterval = 24 * 3600.0
-    /// A command running at the hide gets this long to finish and deliver; then it is `interrupted`.
+    /// A command running at the hide gets this long to finish and deliver; then it is `interrupted`. (The commit's own
+    /// budget caps it: CloudCommitBudget.)
     public static let runningCommandGrace: TimeInterval = 5.0
 
     // MARK: Committable
