@@ -1681,3 +1681,52 @@ func TestCloudPasskeyHandOver(t *testing.T) {
 		t.Fatalf("posts %q", posts)
 	}
 }
+
+// Relay killed (swipe-away, crash) with a task page live on the phone: Mattermost still shows the person online, so
+// the away rule cannot fire; the missed ack is the dead-man's confirmation. The command is held, the site committed
+// for the cloud by need, and the command runs there; a bot the person did not allow, or a person without the cloud
+// browser, still gets no_ack.
+func TestCloudMissedAckCommitsAway(t *testing.T) {
+	api, p, svc := cloudSetup(t)
+	site := "example.com"
+	cloudCmd(p, cid(1), "navigate", "t1", nav(site), 5000)
+	ack(p, cid(1), deviceA)
+	result(p, cid(1), deviceA, `{"ok":true}`)
+	// Relay dies; the person still reads online.
+	cloudCmd(p, cid(2), "click", "t1", map[string]any{"index": 1}, 30000)
+	if rec := recordOf(t, p, cid(2)); rec.State != stateSent || rec.Target != "" {
+		t.Fatalf("published %+v", rec)
+	}
+	time.Sleep(p.ackWait + 100*time.Millisecond)
+	if _, err := p.settle(cid(2)); err != nil {
+		t.Fatal(err)
+	}
+	p.cloud.wg.Wait()
+	r := routeOf(t, p, site)
+	if r.State != routeCommitted || !r.Away || r.taskIndex(botID, "t1") < 0 {
+		t.Fatalf("no away commit %+v", r)
+	}
+	if rec := recordOf(t, p, cid(2)); rec.State != stateHeld {
+		t.Fatalf("not held %+v", rec)
+	}
+	if c := svc.last("/v1/committed"); c == nil || c["need"] != true {
+		t.Fatalf("committed %v", c)
+	}
+	epoch := takeover(t, p, site)
+	if svc.forwarded(cid(2)) != epoch {
+		t.Fatal("not forwarded to the cloud")
+	}
+	if a := svcAck(p, cid(2), "cloud:standard", epoch); a.code != 200 {
+		t.Fatalf("cloud ack %d %s", a.code, a.raw)
+	}
+
+	// A bot the person did not allow: no_ack as before.
+	_, p2, _ := cloudSetup(t)
+	cloudCmd(p2, cid(1), "navigate", "t1", nav(site), 5000)
+	allowBots(t, p2)
+	time.Sleep(p2.ackWait + 100*time.Millisecond)
+	if rec, _ := p2.settle(cid(1)); rec == nil || rec.State != stateExpired || rec.Reason != reasonNoAck {
+		t.Fatalf("a bot not allowed: %+v", rec)
+	}
+	_ = api
+}

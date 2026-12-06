@@ -248,7 +248,7 @@ restarted) sends the route to the phone (`cloud_restarted`).
 the cloud (the signed-in check failed, or its address is one a cloud page may not load); `unavailable` for an engine
 error or crash, or nothing it could open (transient, like `cloud_full`); `cloud_restarted` for a restart, the Mac
 helper's exit (it restarts itself) or a takeover the plugin timed out. Devices keep only `refused` for 24 hours.
-| `GET /v1/status?user_id=` | | `{"pages": [{"site", "bot", "task", "url", "title", "tier", "since"}]}` |
+| `GET /v1/status?user_id=` | | `{"pages": [{"site", "bot", "task", "url", "title", "tier", "since"}], "holds", "events"}`; each event carries its person's `user`, and `events` is filtered by `user_id` when given (`n` = how many, default 50) |
 
 ## Device ↔ service (ticket)
 
@@ -337,6 +337,12 @@ challenge page (`wall`) in the cloud is refused either way. A device may send th
 - **Phone-state claims stay open to all the person's devices** (today's behaviour), rather than "only `device`": a
   route's device that is gone for good would otherwise lock the site's commands out. Commit refuses a site committed
   by another device (`refused: not_on_phone`), and `kept_on_phone` sites (`refused: kept_on_phone`).
+- **A missed ack is the dead-man's confirmation.** Mattermost keeps a killed app's WebSocket, so the person reads
+  online for tens of seconds after Relay is swiped away or crashes. A command published to the devices that no
+  device acks within the ack window, for a person with the cloud browser on, a task the cloud may run
+  (`allowed_bots` or `continue_tasks`) and a known site (not kept on the phone), is held instead of expiring
+  `no_ack`, and its site is away-committed (as below; or the task joins the route when the cloud already holds the
+  site). A device that comes back takes the site back with Bring back or `pending_takeback`.
 - **Away commit.** A command for a site with no non-phone route, with the cloud browser on, the person's status offline
   and no `/v2/presence` in 15 s, is held and the plugin commits the site itself (`committed`, `away: true`, empty
   `device`, `hide_at` = last seen and at most now − 10 s); `/v1/committed` carries `need: true, away: true`. It

@@ -252,6 +252,11 @@ async def main():
             t.check("acks came with the tier's device and the epoch", all(b.get("device", "").startswith("cloud:") and b.get("epoch") == ep for _, b in plugin.acks), plugin.acks[-1:])
             async with http.get(f"{base}/v1/status?user_id={USER}", headers=H) as r:
                 st = await r.json()
+            async with http.get(f"{base}/v1/status?user_id=someone-else", headers=H) as r:
+                other = await r.json()
+            t.check("status events carry their person and are filtered by user_id",
+                    st.get("events") and all(e.get("user") == USER for e in st["events"]) and not other.get("events"),
+                    (len(st.get("events") or []), len(other.get("events") or [])))
             ck = list((Path(state) / "st" / "box").glob("ckpt-*.bin"))
             t.check("a checkpoint after the command that saved a note", len(ck) == 1, [p.name for p in ck])
 

@@ -32,13 +32,13 @@ const (
 	stateExpired   = "expired"
 	stateCancelled = "cancelled"
 
-	reasonNoAck     = "no_ack"
-	reasonTimeout   = "timeout"
-	reasonAnswered  = "answered"
+	reasonNoAck    = "no_ack"
+	reasonTimeout  = "timeout"
+	reasonAnswered = "answered"
 	// reasonUnsupported: every device that saw the command lacked the feature it needs (featureFor), and none that
 	// has it claimed it within the ack window (docs/relay-widget-snapshot.md).
 	reasonUnsupported = "unsupported"
-	reasonCancelled = "cancelled"
+	reasonCancelled   = "cancelled"
 
 	// v1Device stands for every v1 client: they ack without saying who they are.
 	v1Device = "v1"
@@ -244,6 +244,11 @@ func lacksFeature(action string, features []string) bool {
 // settle ends a record whose time is up (no ack in the ack window, no result by the deadline) or whose result was
 // written but not yet recorded, and tells the person's other clients. It returns the record as it is now.
 func (p *Plugin) settle(id string) (*commandRecord, error) {
+	if pre, _, _ := p.readCommand(id); pre != nil && p.cloudMissedAck(pre) {
+		// the person's phone is gone (no ack): the cloud takes the site over instead (cloud_commands.go)
+		rec, _, err := p.readCommand(id)
+		return rec, err
+	}
 	now := p.clock().UnixMilli()
 	rec, changed, err := p.updateCommand(id, func(r *commandRecord) bool {
 		switch r.State {

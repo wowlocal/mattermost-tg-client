@@ -474,6 +474,48 @@ func (p *Plugin) awayCommit(rec *commandRecord) {
 	p.afterRouteChange(old, cur, "")
 }
 
+// cloudMissedAck (hook in settle): a command published to the person's devices got no ack in its window. Mattermost
+// keeps a killed app's WebSocket (and so the person's status) for tens of seconds, so the away rule's presence check
+// cannot see a phone that was swiped away or crashed; the missed ack is the dead-man's confirmation instead. When the
+// person's cloud browser is on, the task may run there (allowed_bots or continue_tasks) and its site is known, the
+// command is held and the site committed for the cloud by need (an away commit), instead of expiring no_ack. True
+// when it did.
+func (p *Plugin) cloudMissedAck(rec *commandRecord) bool {
+	now := p.clock()
+	if !rec.Cloud || rec.Site == "" || rec.State != stateSent || rec.Target != "" || len(rec.RefusedDevices) > 0 ||
+		rec.CancelRequested || len(rec.Event) == 0 || now.UnixMilli() < rec.AckBy || now.UnixMilli() >= rec.Deadline {
+		return false
+	}
+	cp := p.cloudPersonFor(rec.User)
+	if !cp.active() || cp.keptOnPhone(rec.Site) || !p.taskAdmitted(rec.User, rec.Bot, rec.Task) {
+		return false
+	}
+	rt, _, _ := p.readRoute(rec.User, rec.Site)
+	if rt == nil {
+		return false
+	}
+	after, changed, _ := p.updateCommand(rec.ID, func(r *commandRecord) bool {
+		if r.State != stateSent || r.Target != "" || now.UnixMilli() < r.AckBy || now.UnixMilli() >= r.Deadline {
+			return false
+		}
+		p.holdFields(r, now)
+		return true
+	})
+	if !changed || after == nil {
+		return false
+	}
+	p.API.LogInfo("relay browser: no device acked a command; the cloud takes its site over", "site", rec.Site)
+	p.markTaskOnPhone(rec.User, rec.Bot, rec.Task, false) // the phone that had its page is gone
+	if rt.State == routePhone {
+		after.cloudTier = cp.tier
+		p.awayCommit(after)
+	} else {
+		p.joinRoute(after) // the site is already the cloud's (another task's away commit): this task joins it
+	}
+	p.cloudReconcile(rec.ID, failedAt{})
+	return true
+}
+
 // MARK: status and close {all} across both sides
 
 type cloudTaskView struct {
