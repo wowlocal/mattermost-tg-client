@@ -377,3 +377,44 @@ what landed and what did not.
 | 19 | Additivity, deadlines, transport (minor) | **Accepted.** `cloud.go` and one-line hooks, a session extension file, deadlines restarted after held, `wss` in the deploy note. |
 | 20 | Tests and plan (minor) | **Accepted.** The tests listed, a randomized Go test, an honest effort line. |
 | Q1–Q6 | Open questions | Person's pages: never in v1. Agent pages: lazy. Secret: enough with route and epoch checks. Python: after the gate. Debounce: 10 s minimum, no detection. The browsing context: cloud visits are recorded through the route's task URL, and `page_text` for the bot's own cloud page is answered by the cloud. |
+
+## Integrated (2026-12-06): what changed after the build, and the results
+
+Built on `relay/cloud-handoff` (iOS, plugin 0.16.0, the service, Hermes 0.24.0, skill 0.8.0) and `relay-cloud-handoff`
+(Android), run on mmdev with the Standard tier in Docker and the Reliable tier on this Mac. Two independent reviews
+(the server and iOS twice, the Android client once) and the integrated runs changed these decisions:
+
+- **Consent, without new friction.** The cloud accepts only what the phone already allowed: `allowed_bots` (bots that
+  may start tasks: allowed this session or Always Allow, not stopped) and `continue_tasks` (the live task keys that may
+  carry on), mirrored to the server on every commit and on `PUT /v2/cloud/allowed-bots` whenever they change. Anything
+  else is answered `needs_person` to the bot, with nothing shown to the person. A bot's last code grant (`trusted`,
+  origins) is kept per person, so a task the plugin moves by itself (away, a missed ack) keeps it.
+- **Where a cloud page may go.** Public http(s) only: no `file:`, loopback, private, link-local or metadata addresses,
+  checked at every redirect hop (Standard: the request guard follows redirects itself; Reliable: WKWebView's navigation
+  policy); service workers are blocked on Standard. Lab hosts that resolve to loopback are let through only by
+  `RELAY_CLOUD_ALLOW_LOOPBACK_HOSTS` (empty in production). A hosted Standard tier must have no route to private ranges.
+- **The commit's order.** Fence (awaited), let in-flight requests finish (300 ms quiet, at most 2 s), the final storage
+  and cookie delta, then the commit. Before, storage went after the commit, and a refresh token rotated at the hide
+  reached the cloud late: the lab's `rotate` case revoked a token family.
+- **One holder per site.** A site is committed only when every live task on it can move; otherwise all of it stays.
+- **A killed app.** Mattermost keeps showing a killed app online for tens of seconds, so a command no device acked counts
+  as the confirmation the dead-man's switch needs: the plugin away-commits the site and the command runs in the cloud.
+- **Take-back after Relay was closed.** A site the cloud gave back while no device was listening is listed with
+  `pending_takeback`; the first device to `POST /v2/cloud/adopted` takes it back (mailbox, tasks, the hand-over card).
+- **A passkey in the cloud** hands the page back to the phone as a hand-over.
+- **Merge base and take-back.** The base on disk is hashes only (cookie values included); sessionStorage comes from the
+  cloud (the phone's page closed at takeover); a take-back keeps a live page that never left.
+- **The signed-in check** compares only the signals the phone sends, and both phones send the full set (the service's
+  `GENERIC_SIGNALS` script, values reduced to booleans, counts and codes).
+
+Known limits, kept on purpose or left open:
+
+- Cookie scope is the route's site plus the main frame's hosts: an identity provider reached only from an iframe (the
+  lab's `oauth-silent`) loses its silent re-auth in the cloud.
+- Service workers are blocked on Standard, so a site that keeps its token in a worker stays on the phone (`service-worker`
+  on Android, where WebView has workers).
+- DNS rebinding is not caught by the address check (hence the no-private-route requirement); on Reliable a subresource
+  whose public name resolves to a private address is only caught on navigations.
+- `close {all}` answered by the plugin while the person is away is not re-sent to a phone that still has pages.
+- The site rule on the devices uses a built-in list of public suffixes, not the full list.
+- Real devices (the owner's iPhone, a physical Android phone) are not part of these runs.
