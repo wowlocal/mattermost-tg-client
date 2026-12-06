@@ -719,7 +719,8 @@ class Cloud:
     async def h_frame(self, req):
         user, device = self.auth.ticket(req)
         h = self.holds.get((user, req.match_info["site"]))
-        key = f"{req.match_info['bot']}/{req.match_info['task']}"
+        task = req.match_info["task"]
+        key = f"{req.match_info['bot']}/{'' if task == '_' else task}"      # "_" is the bot's default task (task "")
         if not h or key not in h.pages:
             raise web.HTTPNotFound()
         jpg = await h.pages[key]["es"].snapshot("css", 60)
