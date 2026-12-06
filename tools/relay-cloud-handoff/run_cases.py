@@ -258,10 +258,13 @@ def run_pcp(bot, phone, case):
     t_hide = time.time()
     # The phone commits the site at the hide; the bot's next step is sent once it has (before that the phone may
     # still run it, which is right but tests nothing).
-    committed = wait_route(bot, site, ("committed", "moving", "cloud"), 15)
+    # Android commits when the task's keep-awake run ends in the background (the service's cap; the runner shortens
+    # the 180 s gap with keep-awake-gap), so it gets longer.
+    limit = 30 if isinstance(phone, AndroidPhone) else 15
+    committed = wait_route(bot, site, ("committed", "moving", "cloud"), limit)
     res["hide_to_commit_s"] = round(time.time() - t_hide, 1) if committed else None
     if not committed:
-        res["outcome"], res["detail"] = "fail", "the phone did not commit the site within 15 s of the hide"
+        res["outcome"], res["detail"] = "fail", f"the phone did not commit the site within {limit} s of the hide"
         phone.foreground()
         bot.command("close", task)
         return res
@@ -390,6 +393,9 @@ def main():
     bot = Bot(os.environ.get("RELAY_BROWSER_MM_URL", "http://127.0.0.1:8065"), token, a.person_id, a.channel)
     bot.person_token = Path(os.environ["RELAY_CLOUD_PERSON_TOKEN_FILE"]).read_text().strip() if os.environ.get("RELAY_CLOUD_PERSON_TOKEN_FILE") else None
     phone = AndroidPhone(a.serial) if a.serial else Phone(a.udid)
+    if a.serial:
+        gap = os.environ.get("RELAY_ANDROID_KEEP_AWAKE_GAP_S", "4")
+        print("keep-awake gap", gap, "s:", phone.remote(do="keep-awake-gap", s=gap).get("extra"), flush=True)
     source = cases_lab.CASES if a.set == "lab" else [real_case(c) for c in __import__("cases_real").CASES]
     cases = [c for c in source if not a.only or c["id"] in a.only.split(",")]
     out = Path(a.out)
