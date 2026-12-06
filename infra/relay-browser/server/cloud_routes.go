@@ -339,6 +339,9 @@ type commitInput struct {
 		Phase string `json:"phase"`
 	} `json:"interrupted"`
 	Released []string `json:"released"`
+	// AllowedBots: the bots the phone lets drive pages without asking now (cloud_allowed.go); replaces the stored
+	// list. Absent means none.
+	AllowedBots []string `json:"allowed_bots"`
 }
 
 // POST /v2/cloud/commit: the phone hides. Each site phone → committed (this device); interrupted commands are
@@ -353,6 +356,15 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 	if !cp.active() {
 		fail(w, http.StatusForbidden, "cloud_off", "the cloud browser is not on for this person")
 		return
+	}
+	allowed := map[string]bool{}
+	bots, err := p.setAllowedBots(actor, in.DeviceID, in.AllowedBots)
+	if err != nil {
+		fail(w, http.StatusServiceUnavailable, "store_failed", "the allowed bots could not be stored")
+		return
+	}
+	for _, b := range bots {
+		allowed[b] = true
 	}
 	now := p.clock().UnixMilli()
 	hideAt := in.HideAt
@@ -375,14 +387,14 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 		if i >= maxCommitSites {
 			break
 		}
-		site := strings.ToLower(strings.TrimSpace(s.Site))
-		if site == "" || len(site) > 253 {
+		site := cleanSiteName(s.Site)
+		if site == "" {
 			continue
 		}
 		var tasks []routeTask
 		for _, t := range s.Tasks {
-			if !model.IsValidId(t.Bot) || !validTaskID(t.Task) {
-				continue
+			if !model.IsValidId(t.Bot) || !validTaskID(t.Task) || !allowed[t.Bot] {
+				continue // a bot the person has not allowed never moves to the cloud
 			}
 			rt := p.routeTaskFor(actor, t.Bot, t.Task, cleanTaskTitle(t.Title), trimRunes(t.URL, 2048))
 			if t.Eval != nil {
@@ -404,6 +416,17 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 			}
 			continue
 		}
+		if len(tasks) == 0 {
+			// Nothing of this site may move: no task, or only tasks of bots the person has not allowed.
+			if cur, _, _ := p.readRoute(actor, site); cur != nil {
+				cur.Refused = "not_allowed"
+				if len(s.Tasks) == 0 {
+					cur.Refused = "no_task"
+				}
+				routes = append(routes, cur)
+			}
+			continue
+		}
 		refused := ""
 		old, cur, changed, err := p.updateRoute(actor, site, func(rt *cloudRoute) bool {
 			switch {
@@ -416,14 +439,15 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 			}
 			rt.setState(routeCommitted, in.DeviceID, now)
 			rt.PhoneDevice, rt.HideAt, rt.Tier, rt.Away, rt.Reason, rt.Failed = in.DeviceID, hideAt, cp.tier, false, "commit", ""
+			// The committed tasks are the route's tasks: older ones (closed or gone since an earlier move) leave it.
+			next := make([]routeTask, 0, len(tasks))
 			for _, t := range tasks {
 				if i := rt.taskIndex(t.Bot, t.Task); i >= 0 {
 					t.LastCommandAt, t.Handover = rt.Tasks[i].LastCommandAt, rt.Tasks[i].Handover
-					rt.Tasks[i] = t
-				} else {
-					rt.Tasks = append(rt.Tasks, t)
 				}
+				next = append(next, t)
 			}
+			rt.Tasks = next
 			return true
 		})
 		if err != nil || cur == nil {
@@ -562,6 +586,7 @@ func (p *Plugin) handleCloudStop(w http.ResponseWriter, r *http.Request, actor s
 	}
 	stopped := p.endCloudTask(actor, in.Bot, in.Task, "stopped")
 	p.markAskNext(actor, in.Bot)
+	p.disallowBot(actor, in.Bot) // ask next time: no longer on the allowed list
 	var route *cloudRoute
 	if t := p.readCloudTask(actor, in.Bot, in.Task); t != nil && t.Site != "" {
 		route, _, _ = p.readRoute(actor, t.Site)
@@ -587,6 +612,16 @@ func (p *Plugin) endCloudTask(user, bot, task, code string) int {
 	}
 	p.leaveRoute(user, bot, task, t.Site, true)
 	return answered
+}
+
+// endTaskOnRoute: as endCloudTask for a task on a given site's route.
+func (p *Plugin) endTaskOnRoute(user, bot, task, site, code string) {
+	for _, id := range p.readIDList(openKey(user, bot, task)) {
+		p.cloudAnswer(id, func(rec *commandRecord) bool {
+			return rec.User == user && rec.Site == site && (rec.State == stateHeld || (rec.State == stateSent && rec.Target != ""))
+		}, func(rec *commandRecord) map[string]any { return cloudErrorResult(rec, code, "queued") })
+	}
+	p.leaveRoute(user, bot, task, site, true)
 }
 
 // leaveRoute takes a task off a site's route; stopService closes its page in the cloud. A committed route left

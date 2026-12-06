@@ -92,6 +92,154 @@ func screenLocked() -> Bool {
     return (d?["CGSSessionScreenIsLocked"] as? NSNumber)?.boolValue ?? false
 }
 
+// MARK: - Where a page may go (service/netpolicy.py, docs/relay-cloud-wire.md)
+
+/// A cloud page loads only http(s) addresses of public hosts: no file: or other schemes, no host that is or resolves to
+/// loopback, private, link-local, shared or reserved addresses, no local names (localhost, *.internal,
+/// host.docker.internal). The lab's loopback hosts pass only when named in RELAY_CLOUD_ALLOW_LOOPBACK_HOSTS, which is
+/// also the only place an unverifiable certificate is accepted. Navigations (every frame, popups included) are decided
+/// with the host resolved; subresources and WebSockets by a content rule list on the address as written.
+enum NetPolicy {
+    /// (base, wholeDomain): "*.x" and ".x" match x and its subdomains, anything else the exact host.
+    static let allow: [(String, Bool)] = (ProcessInfo.processInfo.environment["RELAY_CLOUD_ALLOW_LOOPBACK_HOSTS"] ?? "")
+        .replacingOccurrences(of: ",", with: " ").split(separator: " ").compactMap { raw in
+            var p = raw.lowercased()
+            while p.hasSuffix(".") { p.removeLast() }
+            if p.hasPrefix("*.") { return (String(p.dropFirst(2)), true) }
+            if p.hasPrefix(".") { return (String(p.dropFirst()), true) }
+            return p.isEmpty ? nil : (p, false)
+        }
+    static let blockedNames: Set<String> = ["localhost", "host.docker.internal", "gateway.docker.internal", "kubernetes.docker.internal",
+                                            "metadata", "metadata.google.internal", "instance-data", "host.containers.internal"]
+    static let blockedSuffixes = [".localhost", ".internal", ".local", ".home.arpa"]
+
+    static func clean(_ host: String) -> String {
+        var h = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+        while h.hasSuffix(".") { h.removeLast() }
+        return h
+    }
+
+    static func allowlisted(_ host: String) -> Bool {
+        let h = clean(host)
+        return !h.isEmpty && allow.contains { base, whole in h == base || (whole && h.hasSuffix("." + base)) }
+    }
+
+    static func nameRefused(_ host: String) -> Bool {
+        let h = clean(host)
+        return blockedNames.contains(h) || blockedSuffixes.contains { h.hasSuffix($0) }
+    }
+
+    static func v4Refused(_ b: [UInt8]) -> Bool {
+        let (a, c) = (b[0], b[1])
+        return a == 0 || a == 10 || a == 127 || a >= 224 || (a == 169 && c == 254) || (a == 172 && (16...31).contains(c)) ||
+            (a == 192 && c == 168) || (a == 100 && (64...127).contains(c)) || (a == 192 && c == 0 && b[2] == 0) ||
+            (a == 198 && (c == 18 || c == 19))
+    }
+
+    /// Whether a numeric address may not be reached (nil: not an address).
+    static func addressRefused(_ s: String) -> Bool? {
+        let h = clean(s).split(separator: "%").first.map(String.init) ?? ""
+        var v4 = in_addr()
+        if inet_pton(AF_INET, h, &v4) == 1 {
+            return v4Refused(withUnsafeBytes(of: v4) { Array($0) })
+        }
+        var v6 = in6_addr()
+        if inet_pton(AF_INET6, h, &v6) == 1 {
+            let b = withUnsafeBytes(of: v6) { Array($0) }
+            if b.allSatisfy({ $0 == 0 }) || (b[0..<15].allSatisfy { $0 == 0 } && b[15] == 1) { return true }   // ::, ::1
+            if b[0] & 0xfe == 0xfc || (b[0] == 0xfe && b[1] & 0xc0 == 0x80) || b[0] == 0xff { return true }  // ULA, link-local, multicast
+            if b[0..<10].allSatisfy({ $0 == 0 }) && b[10] == 0xff && b[11] == 0xff { return v4Refused(Array(b[12..<16])) }  // ::ffff:v4
+            if b[0] == 0x00 && b[1] == 0x64 && b[2] == 0xff && b[3] == 0x9b { return v4Refused(Array(b[12..<16])) }  // 64:ff9b::/96
+            if b[0] == 0x20 && b[1] == 0x02 { return v4Refused(Array(b[2..<6])) }                                   // 6to4
+            return false
+        }
+        return nil
+    }
+
+    static func resolveRefused(_ host: String) -> Bool {
+        var hints = addrinfo(ai_flags: 0, ai_family: AF_UNSPEC, ai_socktype: SOCK_STREAM, ai_protocol: 0, ai_addrlen: 0,
+                             ai_canonname: nil, ai_addr: nil, ai_next: nil)
+        var res: UnsafeMutablePointer<addrinfo>?
+        guard getaddrinfo(host, nil, &hints, &res) == 0, let first = res else { return false }  // unresolvable: the load fails anyway
+        defer { freeaddrinfo(first) }
+        var p: UnsafeMutablePointer<addrinfo>? = first
+        while let ai = p {
+            var buf = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            if getnameinfo(ai.pointee.ai_addr, ai.pointee.ai_addrlen, &buf, socklen_t(buf.count), nil, 0, NI_NUMERICHOST) == 0,
+               addressRefused(String(cString: buf)) == true {
+                return true
+            }
+            p = ai.pointee.ai_next
+        }
+        return false
+    }
+
+    /// The verdict without resolving: true/false, or nil when the host must be resolved.
+    static func staticVerdict(_ url: URL) -> (Bool?, String) {
+        let scheme = (url.scheme ?? "").lowercased()
+        if ["about", "blob", "data"].contains(scheme) { return (true, "") }
+        guard scheme == "http" || scheme == "https" else { return (false, "scheme \(scheme)") }
+        guard let host = url.host, !host.isEmpty else { return (false, "no host") }
+        if allowlisted(host) { return (true, "") }
+        if nameRefused(host) { return (false, "a local name") }
+        if let refused = addressRefused(host) { return (!refused, refused ? "a non-public address" : "") }
+        return (nil, "")
+    }
+
+    @MainActor static var cache: [String: (Date, Bool)] = [:]
+
+    /// The decision for a navigation, on the main actor (the host resolved off it, cached 30 s).
+    @MainActor static func decide(_ url: URL, _ done: @escaping @MainActor (Bool, String) -> Void) {
+        let (verdict, why) = staticVerdict(url)
+        if let verdict { done(verdict, why); return }
+        let host = clean(url.host ?? "")
+        if let hit = cache[host], Date().timeIntervalSince(hit.0) < 30 { done(hit.1, hit.1 ? "" : "resolves to a non-public address"); return }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let refused = resolveRefused(host)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    if cache.count > 2000 { cache.removeAll() }
+                    cache[host] = (Date(), !refused)
+                    done(!refused, refused ? "resolves to a non-public address" : "")
+                }
+            }
+        }
+    }
+
+    /// Subresources and WebSockets (no navigation policy sees them): addresses written as a local name or a
+    /// non-public literal address. A lab host from the allowlist is let through again by a later rule.
+    static func ruleListJSON() -> String {
+        let hosts = [#"127\."#, #"10\."#, #"0\."#, #"192\.168\."#, #"169\.254\."#, #"172\.1[6-9]\."#, #"172\.2[0-9]\."#,
+                     #"172\.3[0-1]\."#, #"100\.6[4-9]\."#, #"100\.[7-9][0-9]\."#, #"100\.1[0-1][0-9]\."#, #"100\.12[0-7]\."#,
+                     #"localhost[:/]"#, #"[^/:@]*\.localhost[:/]"#, #"[^/:@]*\.internal[:/]"#, #"[^/:@]*\.local[:/]"#,
+                     #"metadata[:/]"#, #"\[::1\]"#, #"\[::\]"#, #"\[f[cd][0-9a-f]*:"#, #"\[fe[89ab][0-9a-f]*:"#,
+                     #"\[::ffff:"#]
+        var rules: [[String: Any]] = []
+        for h in hosts {
+            rules.append(["trigger": ["url-filter": "^[a-z]+://([^/@]*@)?" + h], "action": ["type": "block"]])
+        }
+        for (base, whole) in allow {
+            let esc = NSRegularExpression.escapedPattern(for: base)
+            let filter = "^[a-z]+://([^/@]*@)?" + (whole ? "([^/:@]*\\.)?" : "") + esc + "[:/]"
+            rules.append(["trigger": ["url-filter": filter], "action": ["type": "ignore-previous-rules"]])
+        }
+        let data = (try? JSONSerialization.data(withJSONObject: rules)) ?? Data("[]".utf8)
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    @MainActor static var ruleList: WKContentRuleList?
+
+    @MainActor static func compileRuleList() async {
+        if ruleList != nil { return }
+        do {
+            ruleList = try await WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "relay-cloud-netpolicy",
+                                                                                          encodedContentRuleList: ruleListJSON())
+        } catch {
+            diag("the address rule list did not compile: \((error as NSError).localizedDescription); navigations are still checked")
+        }
+    }
+}
+
 // MARK: - JavaScript
 
 /// The engine's own isolated world: counters for wheel and key events, so scroll and type can tell whether the
@@ -298,18 +446,30 @@ final class Page: NSObject, WKNavigationDelegate {
     func webView(_ w: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed(navigation, error) }
     func webView(_ w: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { failed(navigation, error) }
 
+    /// The address rule (NetPolicy) for every navigation of this page: its frames, redirects and the loads it starts.
+    func webView(_ w: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                 decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+        guard let url = navigationAction.request.url else { decisionHandler(.cancel); return }
+        NetPolicy.decide(url) { [weak self] ok, why in
+            if !ok {
+                diag("navigation refused (\(why))")
+                self?.session?.event(["event": "blocked", "page": self?.index ?? -1, "reason": why])
+            }
+            decisionHandler(ok ? .allow : .cancel)
+        }
+    }
+
     func webView(_ w: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
                  decisionHandler: @escaping @MainActor (WKNavigationResponsePolicy) -> Void) {
         if navigationResponse.isForMainFrame, let r = navigationResponse.response as? HTTPURLResponse { mainStatus = r.statusCode }
         decisionHandler(.allow)
     }
 
-    // TLS: the local self-signed lab only; everything else gets WebKit's default handling.
+    // TLS: the configured lab hosts only (RELAY_CLOUD_ALLOW_LOOPBACK_HOSTS); everything else gets WebKit's default.
     func webView(_ w: WKWebView, didReceive challenge: URLAuthenticationChallenge,
                  completionHandler: @escaping @MainActor (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
         let space = challenge.protectionSpace
-        if space.authenticationMethod == NSURLAuthenticationMethodServerTrust,
-           [".127.0.0.1.sslip.io", ".127.0.0.1.nip.io", ".localtest.me"].contains(where: { space.host.lowercased().hasSuffix($0) }),
+        if space.authenticationMethod == NSURLAuthenticationMethodServerTrust, NetPolicy.allowlisted(space.host),
            let trust = space.serverTrust {
             completionHandler(.useCredential, URLCredential(trust: trust))
         } else {
@@ -449,6 +609,7 @@ final class Session: NSObject, WKUIDelegate {
             ucc.addUserScript(WKUserScript(source: s, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
         }
         ucc.addUserScript(WKUserScript(source: probeScript, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: engineWorld))
+        if let rules = NetPolicy.ruleList { ucc.add(rules) }
         configuration = c
         super.init()
         handler.session = self
@@ -639,6 +800,7 @@ final class Engine {
             let vp = p["viewport"] as? JSON
             let size = CGSize(width: vp?.num("width") ?? 402, height: vp?.num("height") ?? 874)
             let t = Date()
+            await NetPolicy.compileRuleList()
             let s = Session(id: sid, viewport: size, ua: p.str("ua"), initScripts: (p["initScripts"] as? [String]) ?? [])
             sessions[sid] = s
             let page = s.addPage(s.configuration)

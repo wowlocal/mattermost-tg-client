@@ -8,6 +8,7 @@ import time
 from urllib.parse import urlparse
 
 import engines as E
+import netpolicy as NP
 
 REFUSAL_MARKERS = ["cf-chl", "challenge-platform", "Just a moment", "Attention Required", "_Incapsula_", "px-captcha",
                    "Access Denied", "captcha-delivery.com", "geo.captcha-delivery", "Pardon Our Interruption"]
@@ -98,7 +99,14 @@ def in_site(c, site):
 
 
 def origin_in_site(origin, site):
-    return host_in_site(urlparse(origin or "").hostname, site)
+    u = urlparse(origin or "")
+    return u.scheme in ("http", "https") and host_in_site(u.hostname, site)
+
+
+def page_url_in_site(url, site):
+    """An http(s) address of the site: the only kind a takeover opens (a synced URL is the device's word)."""
+    u = urlparse(url or "")
+    return u.scheme in ("http", "https") and host_in_site(u.hostname, site)
 
 
 def generic_verdict(phone_sig, cloud_sig):
@@ -135,6 +143,11 @@ async def import_state(es, bundle, page_url, page_state=None, site=None):
     """Cookies of the site (the import filter: only the hand-off's site), storage of its origins (from a blank document of
     each), then the page and its scroll/fields. Returns timings and counts, no values."""
     t0 = time.time()
+    if site and not page_url_in_site(page_url, site):
+        return {"blocked": "the page's address is not an http(s) address of the site"}
+    ok, why = await NP.check_url(page_url)
+    if not ok:
+        return {"blocked": why}
     cookies = [c for c in bundle.get("cookies", []) if site is None or in_site(c, site)]
     res = await es.set_cookies(cookies)
     t_ck = time.time()

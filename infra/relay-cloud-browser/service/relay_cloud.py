@@ -374,12 +374,19 @@ class Cloud:
             for task in h.tasks:
                 key = f"{task['bot']}/{task['task']}"
                 pg = (sh.pages.get(key) if sh else None) or {}
-                url = pg.get("url") or task.get("url")
+                # only an http(s) address of the hold's site: the synced URL is the device's word (a file: URL or
+                # another host would be read back through frames and the mailbox)
+                url = next((u for u in (pg.get("url"), task.get("url")) if H.page_url_in_site(u, h.site)), None)
                 if not url:
                     continue
                 try:
-                    es = await self.engine.open(None, pg.get("viewport") or {"width": 402, "height": 874}, lambda ev: None)
+                    es = await self.engine.open(None, pg.get("viewport") or {"width": 402, "height": 874}, lambda ev: None,
+                                                site=h.site)
                     imp = await H.import_state(es, bundle, url, pg.get("pageState"), site=h.site)
+                    if imp.get("blocked"):
+                        await es.close()
+                        refused = imp["blocked"]
+                        break
                     chk = await H.check(es, pg.get("phoneSignature"))
                 except Exception as e:
                     refused = f"{type(e).__name__}: {str(e)[:120]}"
@@ -617,7 +624,7 @@ class Cloud:
         if key not in h.pages and h.state == "cloud":
             # a task of this site the cloud did not open yet (a new task, or one the phone had not synced)
             try:
-                es = await self.engine.open(None, {"width": 402, "height": 874}, lambda ev: None)
+                es = await self.engine.open(None, {"width": 402, "height": 874}, lambda ev: None, site=h.site)
                 sh = self.shadows.get((h.user, h.site))
                 bundle = sh.bundle() if sh else (self.store.get("jar", h.user, h.site) or {"cookies": [], "origins": {}})
                 await es.set_cookies([c for c in bundle.get("cookies", []) if H.in_site(c, h.site)])

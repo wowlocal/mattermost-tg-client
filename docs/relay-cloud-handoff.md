@@ -185,6 +185,17 @@ route holder's current page. **eval:** the commit carries the task's eval state 
 that needs the person's answer is refused in the cloud with `needs_person` ("ask the person, or hand the page
 over"). `page_text` for a URL of the bot's own cloud page is answered by the cloud.
 
+**Only bots the person allowed** (review of 2026-12-06): the cloud mirrors the phone's agent-browser permission and
+adds no prompt. The phone sends the bots it lets drive pages without asking now (allowed this session or Always
+Allow, not stopped) with every commit and whenever that changes (`allowed_bots`, `PUT /v2/cloud/allowed-bots`). For a
+site the cloud holds or is about to hold, any other bot's command is answered `needs_person` at once and never joins
+the route; an away commit happens only for an allowed bot; a bot that leaves the list loses its cloud tasks.
+
+**Where a cloud page may go:** `http(s)` addresses of public hosts only, in both engines (no `file:`, loopback,
+private, link-local or metadata addresses); the lab's loopback hosts only through `RELAY_CLOUD_ALLOW_LOOPBACK_HOSTS`,
+which is also the only place an unverifiable certificate is accepted. A takeover opens only an `http(s)` URL of the
+hold's site. Details in the wire.
+
 **A new task while the phone is away** (kept, finding 12): with the cloud browser on, a command for a task whose site
 has no route, while every device of the person is offline or in the background, starts the task in the cloud. It has
 whatever state the person's **cloud jar** holds for the site: cookies and storage of sites that moved in the last 7

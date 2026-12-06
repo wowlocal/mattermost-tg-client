@@ -79,18 +79,45 @@ The phone hides. Body:
 {"device_id", "hide_at",
  "sites": [{"site", "tasks": [{"bot", "task", "title", "url", "eval"?: {"trusted": bool, "origins": ["https://…"]}}]}],
  "interrupted": [{"id", "phase": "executing|delivering"}],
- "released": ["<command id>", …]}
+ "released": ["<command id>", …],
+ "allowed_bots": ["<bot user id>", …]}
 ```
+
+`allowed_bots` (required; absent means none) is the phone's own permission rule, mirrored: the bots that may drive
+pages **without asking now**, i.e. allowed for this session or Always Allow, and not stopped (ask next time). It
+replaces the plugin's stored list for the person (see "Allowed bots" below). A site's tasks of bots not in the list
+are left out of the commit; a site left with no task is not committed (`"refused": "not_allowed"`, or `"no_task"`).
 
 `eval` is what the task's bot may run without asking, as the phone decided it (a trusted bot: Always Allow and not
 stopped; or the origins the person allowed it). The plugin keeps it on the route's task and passes it to the service
 in `/v1/committed` as `"eval": {"<bot>/<task>": {…}}`; the cloud runs `eval` only within it and answers anything else
 `needs_person`. A task with no grant (a new task while the phone is away) always asks.
 
-For each site, by compare-and-set: `phone` (this device) → `committed` (epoch+1, `hide_at`). The plugin answers each
+For each site, by compare-and-set: `phone` (this device) → `committed` (epoch+1, `hide_at`). The route's `tasks`
+become exactly the committed tasks (a task's `handover` and `last_command_at` are kept when it was already there);
+tasks of earlier moves that the commit does not name leave the route. The plugin answers each
 `interrupted` command `app_backgrounded` with its phase, puts each `released` command (claimed by this device, not
 started) back to `sent` and then `held`, and tells the service (`/v1/committed`). → `{"routes": [...]}` (200 even when
 some sites were not committable: their route stays `phone` and is listed with `"refused": "<reason>"`).
+
+### Allowed bots: `PUT /v2/cloud/allowed-bots`, `GET /v2/cloud/allowed-bots`
+
+`PUT {"device_id", "bots": ["<bot user id>", …]}` → 200 `{"bots": [...]}` (the stored list, invalid ids dropped, at
+most 64). The phone sends it **whenever the permission changes**: a bot allowed (once or Always Allow), Stop (ask
+next time), a permission forgotten or reset. `GET` → `{"bots": [...]}`. 403 `cloud_not_allowed` when the feature is
+not available to the person. KV `cloudallowed:<user>`, no expiry, replaced by every PUT and every commit.
+
+The cloud adds **no prompt of its own** (discovery phase: no new friction). It only mirrors the phone's permission:
+
+- A command of a bot **not** in the list, for a site whose route is `committed`, `moving` or `cloud`, or that would be
+  away-committed, is answered at once with `ok: false, error: "needs_person"` ("the person has not allowed this bot
+  to use their pages while their phone is away; ask them on their phone"). It is never held, never added to the
+  route, never forwarded. The person sees nothing; the bot asks them in the chat.
+- An away commit happens only for a bot in the list.
+- When a bot leaves the list (a PUT or commit without it, or `POST /v2/cloud/stop`, which also removes it), its tasks
+  leave every non-phone route: their held and cloud-bound commands answer `needs_person` (Stop: `stopped`), the
+  service closes their pages (`/v1/stop`), and a committed route with no task left goes back to the phone.
+- A route in `phone` state is not gated: the phone asks as today.
 
 ### `POST /v2/cloud/unfence`
 
@@ -176,8 +203,29 @@ What a device reads on a route (questions from the Android client, 2026-12-06):
 - every result: `runs_on` (`phone` | `cloud`), `cloud_tier` when cloud;
 - the first result after a move: `note` "The page moved to the cloud (or back to the phone) and was reopened at <url>;
   read it again before acting. The layout may differ.";
-- new error codes: `needs_person` (eval needing the person, in the cloud), `cloud_full`, `app_backgrounded` (with
-  `phase`), `cloud_restarted` (with `phase`), `routed_elsewhere` (internal).
+- new error codes: `needs_person` (eval needing the person, in the cloud; or a bot the person has not allowed, for a
+  site the cloud holds: see "Allowed bots"), `cloud_full`, `app_backgrounded` (with `phase`), `cloud_restarted` (with
+  `phase`), `routed_elsewhere` (internal).
+
+## The cloud's address rule (service, both engines)
+
+A cloud page loads only `http`/`https` addresses of public hosts. Other schemes (`file:`, …) and hosts that are, or
+resolve to, loopback, private, link-local, shared (100.64/10), multicast or reserved addresses, and local names
+(`localhost`, `*.localhost`, `*.internal`, `*.local`, `host.docker.internal`, the metadata names) are refused:
+navigations, redirects, frames, popups, subresources and (Standard) WebSockets. Standard checks every request in a
+Playwright `route` handler (the host resolved, cached 30 s); Reliable decides every navigation in `macwk_engine`'s
+navigation policy (resolved) and blocks subresources and WebSockets to local names and literal non-public addresses
+with a content rule list. A takeover opens only an `http(s)` URL of the hold's site (the synced `url`, else the
+task's `url`); anything else is not opened. A refused page load is a failed navigation for the bot.
+
+- `RELAY_CLOUD_ALLOW_LOOPBACK_HOSTS` (both tiers; comma or space separated; `*.x` = x and its subdomains, otherwise
+  the exact host; **empty by default**): the lab and test-bed hosts allowed although they resolve to loopback
+  (development: `*.127.0.0.1.sslip.io *.127.0.0.1.nip.io *.localtest.me`, set by `run-local.sh`).
+- The same list is the only place an unverifiable TLS certificate is accepted (Reliable: the server-trust challenge;
+  Standard WebKit: `ignore_https_errors` only on a session of an allowlisted site, whose https requests are then
+  limited to allowlisted hosts; Chromium keeps the SPKI pin).
+- Not covered: a host whose DNS answer changes between the check and the engine's own lookup (rebinding). A hosted
+  tier should also run without a network route to private ranges.
 
 ## Plugin decisions where the wire was silent (track P, plugin 0.16.0)
 

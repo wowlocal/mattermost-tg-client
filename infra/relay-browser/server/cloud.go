@@ -553,6 +553,8 @@ func (p *Plugin) serveCloud(w http.ResponseWriter, r *http.Request, actor, path 
 		p.handleCloudBringBack(w, r, actor)
 	case path == "/v2/cloud/stop" && r.Method == http.MethodPost:
 		p.handleCloudStop(w, r, actor)
+	case path == "/v2/cloud/allowed-bots" && (r.Method == http.MethodPut || r.Method == http.MethodGet):
+		p.handleCloudAllowedBots(w, r, actor)
 	default:
 		fail(w, http.StatusNotFound, "not_found", "unknown route")
 	}

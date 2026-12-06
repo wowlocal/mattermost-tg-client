@@ -47,9 +47,12 @@ type cloudCommand struct {
 
 	// Not stored: what createCommand's cloud hooks pass between them.
 	awayCommit bool
-	cloudTier  string
-	opens      bool
-	openURL    string
+	// cloudRefuse: an error code the plugin answers at once (needs_person: a bot the person has not allowed, for a
+	// site the cloud holds or would take).
+	cloudRefuse string
+	cloudTier   string
+	opens       bool
+	openURL     string
 }
 
 func isCloudDevice(device string) bool { return strings.HasPrefix(device, cloudDevicePrefix) }
@@ -268,11 +271,19 @@ func (p *Plugin) cloudPrepare(cmd *newCommand, rec *commandRecord, event map[str
 	rt, _, _ := p.readRoute(rec.User, site)
 	switch {
 	case rt != nil && rt.held():
+		if !p.botAllowed(rec.User, rec.Bot) {
+			rec.cloudRefuse = "needs_person"
+			return
+		}
 		p.holdFields(rec, now)
 	case opens || taskSite != "":
-		// The person's devices are all gone: the cloud takes the site over by need.
+		// The person's devices are all gone: the cloud takes the site over by need (only for a bot they allowed).
 		if st, err := p.API.GetUserStatus(rec.User); err == nil && st != nil && st.Status == model.StatusOffline {
 			if online, _ := p.cloudPresence(rec.User); !online {
+				if !p.botAllowed(rec.User, rec.Bot) {
+					rec.cloudRefuse = "needs_person"
+					return
+				}
 				rec.awayCommit = true
 				p.holdFields(rec, now)
 				return
@@ -292,6 +303,13 @@ func (p *Plugin) cloudPrepare(cmd *newCommand, rec *commandRecord, event map[str
 func (p *Plugin) cloudDispatch(cmd *newCommand, rec *commandRecord) bool {
 	if !rec.Cloud {
 		return false
+	}
+	if rec.cloudRefuse != "" {
+		// Answered at once, never held and never on the route.
+		code := rec.cloudRefuse
+		p.cloudAnswer(rec.ID, func(r *commandRecord) bool { return r.State == stateSent && r.Target == "" },
+			func(r *commandRecord) map[string]any { return cloudErrorResult(r, code, "") })
+		return true
 	}
 	prev := p.noteTask(rec, cmd)
 	if rec.opens && prev != "" && prev != rec.Site {
@@ -545,6 +563,12 @@ func (p *Plugin) reconcileStep(rec *commandRecord, rt *cloudRoute, f failedAt) (
 		return nil, p.cloudAnswer(rec.ID, func(r *commandRecord) bool { return r.State == stateClaimed && r.Device == device },
 			func(r *commandRecord) map[string]any { return cloudErrorResult(r, code, "executing") })
 	}
+	if rt.held() && (rec.State == stateHeld || rec.State == stateSent) && !p.botAllowed(rec.User, rec.Bot) {
+		// The cloud runs only bots the person allowed on the phone.
+		state, target := rec.State, rec.Target
+		return nil, p.cloudAnswer(rec.ID, func(r *commandRecord) bool { return r.State == state && r.Target == target },
+			func(r *commandRecord) map[string]any { return cloudErrorResult(r, "needs_person", "queued") })
+	}
 	switch rt.State {
 	case routePhone:
 		failed := f.code != "" && f.epoch == rt.Epoch
@@ -727,6 +751,7 @@ var cloudOutcomes = map[string]string{
 	"stopped":          "the person stopped this task",
 	"no_browser":       "the page of this task was closed",
 	"cancelled":        "the bot cancelled it",
+	"needs_person":     "the person has not allowed this bot to use their pages while their phone is away; ask them on their phone",
 }
 
 func cloudErrorResult(rec *commandRecord, code, phase string) map[string]any {

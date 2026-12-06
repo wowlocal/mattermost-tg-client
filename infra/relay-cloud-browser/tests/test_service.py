@@ -122,6 +122,7 @@ def start_service(engine, port, plugin_port, state):
     sf.write_text(SECRET)
     env = dict(os.environ)
     env["PYTHONUNBUFFERED"] = "1"
+    env["RELAY_CLOUD_ALLOW_LOOPBACK_HOSTS"] = "127.0.0.1"      # the fixture site is on loopback (netpolicy.py)
     log = open(Path(state) / "service.log", "a")
     return subprocess.Popen([sys.executable, str(SERVICE), "--tier", "reliable" if engine == "macwk" else "standard", "--engine", engine,
                              "--port", str(port), "--plugin-url", f"http://127.0.0.1:{plugin_port}", "--secret-file", str(sf),
@@ -282,6 +283,24 @@ async def main():
                     break
                 await asyncio.sleep(0.25)
             t.check("a site the cloud is signed out of stays on the phone", plugin.routes[site].get("failed") == "refused", plugin.routes[site])
+
+            # a synced file: URL (or one outside the site) is never opened: the takeover has nothing to open
+            await ws.send_str(json.dumps({"t": "sync", "site": site, "page": "bot1/t5", "seq": 1, "full": True,
+                                          "d": {**d, "url": "file:///etc/hosts"}}))
+            await ws.receive()
+            plugin.routes[site] = {"site": site, "state": "committed", "device": DEVICE, "epoch": 15}
+            await http.post(f"{base}/v1/committed", json={"user_id": USER, "site": site, "epoch": 15, "device": DEVICE,
+                                                          "hide_at": (time.time() - 11) * 1000,
+                                                          "tasks": [{"bot": "bot1", "task": "t5", "url": "http://other.example/"}]}, headers=H)
+            await http.post(f"{base}/v1/need", json={"user_id": USER, "site": site, "epoch": 15}, headers=H)
+            for _ in range(80):
+                if plugin.routes[site]["state"] == "phone":
+                    break
+                await asyncio.sleep(0.25)
+            async with http.get(f"{base}/v1/status?user_id={USER}", headers=H) as r:
+                st = await r.json()
+            t.check("a file: URL from the device is never opened", plugin.routes[site]["state"] == "phone"
+                    and not any(p.get("task") == "t5" for p in st.get("pages", [])), plugin.routes[site])
 
             # restart with a checkpoint: given back with cloud_restarted
             await ws.send_str(json.dumps({"t": "sync", "site": site, "page": "bot1/t1", "seq": 9, "full": True, "d": d}))

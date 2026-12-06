@@ -17,6 +17,8 @@ import time
 from pathlib import Path
 from urllib.parse import urlparse
 
+import netpolicy as NP
+
 ROOT = Path(__file__).resolve().parent.parent
 TRANSFER_JS = (ROOT / "js/transfer.js").read_text()
 OBSERVER_JS = (ROOT / "js/observer.js").read_text()
@@ -124,13 +126,17 @@ class PlaywrightEngine:
         self.start_ms = int((time.time() - t) * 1000)
         return self
 
-    async def open(self, ua, viewport, notify):
+    async def open(self, ua, viewport, notify, site=None):
         kw = {"viewport": {"width": int(viewport["width"]), "height": int(viewport["height"])},
               "device_scale_factor": 2, "has_touch": True}
+        # A certificate WebKit cannot verify is accepted only in a session of a configured lab site (WebKit has no
+        # SPKI pin switch, and the switch is per context); the request guard below keeps that session's https to the
+        # lab's own hosts.
+        lab_tls = self.kind != "chromium" and bool(site) and NP.tls_errors_allowed(site)
         if self.kind == "chromium":
             kw["is_mobile"] = True
-        else:
-            kw["ignore_https_errors"] = True      # WebKit has no SPKI pin switch; only the lab uses self-signed TLS
+        elif lab_tls:
+            kw["ignore_https_errors"] = True
         if ua:
             kw["user_agent"] = ua
         profile = None
@@ -143,6 +149,31 @@ class PlaywrightEngine:
             ctx = await self.browser.new_context(**kw)
         s = PWSession(self, ctx, notify)
         s.profile = profile
+
+        async def guard(route):
+            # Every request of the session (pages, frames, popups, subresources): http(s) to public hosts only, or a
+            # configured lab host (netpolicy.py).
+            url = route.request.url
+            ok, why = await NP.check_url(url)
+            if ok and lab_tls and url.startswith("https:") and not NP.allowlisted(urlparse(url).hostname):
+                ok, why = False, "an unverified-TLS lab session reaches only the lab's hosts over https"
+            if ok:
+                await route.fallback()
+            else:
+                s.blocked.append(why)
+                del s.blocked[:-20]
+                await route.abort("blockedbyclient")
+
+        async def guard_ws(ws):
+            ok, _ = await NP.check_url("http" + ws.url[2:] if ws.url.startswith("ws") else ws.url)
+            if ok:
+                ws.connect_to_server()
+            else:
+                await ws.close()
+
+        await ctx.route("**/*", guard)
+        if hasattr(ctx, "route_web_socket"):
+            await ctx.route_web_socket("**/*", guard_ws)
         await ctx.expose_binding("__relayNotifyBinding", lambda src, body: notify({"page": 0, "body": body}))
         await ctx.add_init_script(CLOUD_PRELUDE + "globalThis.__relayNotify = (x) => globalThis.__relayNotifyBinding(x);")
         await ctx.add_init_script(OBSERVER_JS)
@@ -160,6 +191,7 @@ class PWSession(EngineSession):
         self.kind = engine.kind
         self.pages, self.page, self.cdp = [], None, None
         self.visited = []
+        self.blocked = []           # why requests were refused (netpolicy), the last 20
 
     def watch(self, p):
         p.on("framenavigated", lambda fr: fr == p.main_frame and self._nav(p, fr.url))
@@ -189,6 +221,9 @@ class PWSession(EngineSession):
     async def goto(self, url, timeout=25):
         t = time.time()
         status = None
+        ok, why = await NP.check_url(url)
+        if not ok:
+            return {"url": self.page.url, "status": f"blocked: {why}", "blocked": why, "ms": 0}
         try:
             r = await self.page.goto(url, wait_until="load", timeout=timeout * 1000)
             status = r.status if r else None
@@ -391,7 +426,9 @@ class MacWKEngine:
             raise RuntimeError(f"macwk {cmd}: {m.get('error')}")
         return m
 
-    async def open(self, ua, viewport, notify):
+    async def open(self, ua, viewport, notify, site=None):
+        # the helper applies the address rule itself (a navigation policy and a content rule list) and accepts an
+        # unverifiable certificate only for the configured lab hosts (RELAY_CLOUD_ALLOW_LOOPBACK_HOSTS, inherited)
         self.seq += 1
         sid = f"s{self.seq}-{int(time.time())}"
         s = MacWKSession(self, sid, notify)
@@ -442,6 +479,9 @@ class MacWKSession(EngineSession):
 
     async def goto(self, url, timeout=25):
         t = time.time()
+        ok, why = await NP.check_url(url)
+        if not ok:
+            return {"url": None, "status": f"blocked: {why}", "blocked": why, "ms": 0}
         try:
             m = await self.engine.call("load", session=self.sid, page=0, url=url, timeout=timeout)
             return {"url": m.get("url"), "status": None, "ms": int((time.time() - t) * 1000)}

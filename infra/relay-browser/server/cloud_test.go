@@ -135,7 +135,18 @@ func cloudSetup(t *testing.T) (*fakeAPI, *Plugin, *fakeService) {
 	if v := decode(do(p, personID, "PUT", "/v2/cloud/settings", `{"enabled":true}`)); v.code != 200 || v.body["active"] != true {
 		t.Fatalf("settings: %d %s", v.code, v.raw)
 	}
+	allowBots(t, p, botID)
 	return api, p, svc
+}
+
+// allowBots: the phone's list of bots that may drive pages without asking (PUT /v2/cloud/allowed-bots).
+func allowBots(t *testing.T, p *Plugin, bots ...string) {
+	t.Helper()
+	b, _ := json.Marshal(map[string]any{"device_id": deviceA, "bots": bots})
+	if v := decode(do(p, personID, "PUT", "/v2/cloud/allowed-bots", string(b))); v.code != 200 {
+		t.Fatalf("allowed bots: %d %s", v.code, v.raw)
+	}
+	p.cloud.wg.Wait()
 }
 
 func cloudCmd(p *Plugin, id, action, task string, args map[string]any, timeoutMS int) *responseView {
@@ -233,7 +244,8 @@ func commit(p *Plugin, device, site string, tasks []string, interrupted []map[st
 		ts = append(ts, map[string]any{"bot": botID, "task": task, "title": task, "url": "https://www." + site + "/"})
 	}
 	b, _ := json.Marshal(map[string]any{"device_id": device, "hide_at": time.Now().UnixMilli(),
-		"sites": []map[string]any{{"site": site, "tasks": ts}}, "interrupted": interrupted, "released": released})
+		"sites": []map[string]any{{"site": site, "tasks": ts}}, "interrupted": interrupted, "released": released,
+		"allowed_bots": []string{botID}})
 	return decode(do(p, personID, "POST", "/v2/cloud/commit", string(b)))
 }
 
@@ -1054,7 +1066,7 @@ func TestCloudCommitCarriesEvalGrant(t *testing.T) {
 		"sites": []map[string]any{{"site": "example.com", "tasks": []map[string]any{
 			{"bot": botID, "task": "t1", "title": "t1", "url": "https://www.example.com/", "eval": map[string]any{"trusted": false, "origins": []string{"https://www.example.com"}}},
 			{"bot": botID, "task": "t2", "title": "t2", "url": "https://www.example.com/"},
-		}}}})
+		}}}, "allowed_bots": []string{botID}})
 	if v := decode(do(p, personID, "POST", "/v2/cloud/commit", string(b))); v.code != 200 {
 		t.Fatalf("commit: %d %s", v.code, v.raw)
 	}
@@ -1068,4 +1080,85 @@ func TestCloudCommitCarriesEvalGrant(t *testing.T) {
 	if _, ok := eval[botID+"/t2"]; ok {
 		t.Fatalf("a task without a grant got one: %v", eval)
 	}
+}
+
+// MARK: the bots the person allowed
+
+// The cloud runs only bots the phone lets drive pages without asking (allowed_bots, the phone's own rule): another
+// bot's command for a site the cloud holds or would take is answered needs_person at once and never joins the route;
+// a bot taken off the list (PUT, a commit, Stop) loses its tasks in the cloud.
+func TestCloudAllowedBots(t *testing.T) {
+	api, p, svc := cloudSetup(t)
+	site := "example.com"
+	cloudCmd(p, cid(1), "navigate", "t1", nav(site), 5000)
+	ack(p, cid(1), deviceA)
+	result(p, cid(1), deviceA, `{"ok":true,"url":"https://www.example.com/start"}`)
+
+	// A commit without allowed_bots allows nobody: nothing moves.
+	b, _ := json.Marshal(map[string]any{"device_id": deviceA, "hide_at": time.Now().UnixMilli(),
+		"sites": []map[string]any{{"site": site, "tasks": []map[string]any{{"bot": botID, "task": "t1", "url": "https://www.example.com/"}}}}})
+	if v := decode(do(p, personID, "POST", "/v2/cloud/commit", string(b))); v.code != 200 || !strings.Contains(v.raw, `"refused":"not_allowed"`) {
+		t.Fatalf("commit without allowed_bots: %d %s", v.code, v.raw)
+	}
+	if r := routeOf(t, p, site); r.State != routePhone {
+		t.Fatalf("route %+v", r)
+	}
+	if v := decode(do(p, personID, "GET", "/v2/cloud/allowed-bots", "")); v.raw != "{\"bots\":[]}\n" {
+		t.Fatalf("the commit replaced the list: %s", v.raw)
+	}
+
+	// Allowed: the site moves; then the person stops allowing the bot (PUT): its task leaves the route, its held
+	// command is answered needs_person, the committed route with no task left goes back to the phone.
+	commit(p, deviceA, site, []string{"t1"}, nil, nil)
+	cloudCmd(p, cid(2), "snapshot", "t1", nil, 5000)
+	if recordOf(t, p, cid(2)).State != stateHeld {
+		t.Fatal("not held")
+	}
+	allowBots(t, p)
+	if rec := recordOf(t, p, cid(2)); rec.State != stateDone || !strings.Contains(string(mustResult(t, p, cid(2))), `"needs_person"`) {
+		t.Fatalf("held command of a disallowed bot: %+v", rec)
+	}
+	if r := routeOf(t, p, site); r.State != routePhone || len(r.Tasks) != 0 {
+		t.Fatalf("route after the bot left the list: %+v", r)
+	}
+
+	// In the cloud: a bot not on the list gets needs_person at once and is never added to the route or forwarded.
+	allowBots(t, p, botID)
+	commit(p, deviceA, site, []string{"t1"}, nil, nil)
+	epoch := takeover(t, p, site)
+	allowBots(t, p)
+	if svc.last("/v1/stop") == nil {
+		t.Fatal("the service was not told to close the page")
+	}
+	v := cloudCmd(p, cid(3), "navigate", "t2", nav(site), 5000)
+	p.cloud.wg.Wait()
+	if !strings.Contains(v.raw, "needs_person") && !strings.Contains(string(mustResult(t, p, cid(3))), "needs_person") {
+		t.Fatalf("a disallowed bot's command: %d %s", v.code, v.raw)
+	}
+	if r := routeOf(t, p, site); r.taskIndex(botID, "t2") >= 0 || svc.forwarded(cid(3)) != 0 {
+		t.Fatalf("joined or forwarded: %+v", r)
+	}
+	_ = epoch
+
+	// Away: no away commit for a bot not on the list.
+	api.status = model.StatusOffline
+	cloudCmd(p, cid(4), "navigate", "t3", nav("new.example"), 5000)
+	p.cloud.wg.Wait()
+	if r := routeOf(t, p, "new.example"); r.State != routePhone || !strings.Contains(string(mustResult(t, p, cid(4))), "needs_person") {
+		t.Fatalf("away commit of a disallowed bot: %+v", r)
+	}
+
+	// Stop takes the bot off the list (ask next time).
+	allowBots(t, p, botID)
+	do(p, personID, "POST", "/v2/cloud/stop", fmt.Sprintf(`{"bot":%q,"task":"t1"}`, botID))
+	if v := decode(do(p, personID, "GET", "/v2/cloud/allowed-bots", "")); strings.Contains(v.raw, botID) {
+		t.Fatalf("still allowed after Stop: %s", v.raw)
+	}
+	p.cloud.wg.Wait()
+}
+
+func mustResult(t *testing.T, p *Plugin, id string) []byte {
+	t.Helper()
+	raw, _ := p.kvGet(resultKey(id))
+	return raw
 }
