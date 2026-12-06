@@ -150,11 +150,42 @@ public struct CloudSettingsCache: Codable, Equatable {
         self.savedAt = savedAt
     }
 
+    /// Stored as one JSON string: Postbox's preferences encoder has no single-value containers, so a nested enum
+    /// (`CloudTier`) or optional struct would hit its `preconditionFailure()` (a crash at launch, found on the
+    /// simulator 2026-12-06). The plain JSON round-trip keeps every field.
+    private struct Stored: Codable {
+        var settings: CloudSettings
+        var config: CloudConfig?
+        var savedAt: Int64
+    }
+
+    private enum StoredKeys: String, CodingKey {
+        case json
+    }
+
+    /// The fields' keys (a cache written before the JSON-string form).
+    enum CodingKeys: String, CodingKey {
+        case settings, config, savedAt
+    }
+
     public init(from decoder: Decoder) throws {
+        if let c = try? decoder.container(keyedBy: StoredKeys.self), let json = try? c.decode(String.self, forKey: .json),
+           let stored = try? JSONDecoder().decode(Stored.self, from: Data(json.utf8)) {
+            self.settings = stored.settings
+            self.config = stored.config
+            self.savedAt = stored.savedAt
+            return
+        }
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.settings = c.value(.settings, CloudSettings())
         self.config = c.optional(.config)
         self.savedAt = c.value(.savedAt, Int64(0))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: StoredKeys.self)
+        let data = try JSONEncoder().encode(Stored(settings: self.settings, config: self.config, savedAt: self.savedAt))
+        try c.encode(String(decoding: data, as: UTF8.self), forKey: .json)
     }
 
     /// The feature runs on this device: the server offers it, the person may use it, and the setting is on.

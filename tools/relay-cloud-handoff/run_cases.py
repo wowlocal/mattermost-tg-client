@@ -227,6 +227,74 @@ def run_pcp(bot, phone, case):
     return res
 
 
+def person_js(phone, key, code, timeout=60):
+    """The person's own action on the task's page (the DEBUG remote's js in the page world): their sign-in on the phone."""
+    body = "return await (async () => {" + code + "})();"
+    r = phone.remote(do="js", which="agent", task=key, code=body)
+    try:
+        return json.loads(r.get("js") or "null") if isinstance(r.get("js"), str) and r.get("js", "").startswith(("{", "[")) else r.get("js")
+    except Exception:
+        return r.get("js")
+
+
+def run_cpc(bot, phone, case, bot_id):
+    """cloud → phone → cloud: Relay is closed; the bot starts in the cloud (a new task while the phone is away), finds the
+    site signed out and hands over; the page comes back to the phone, where the person signs in and taps Done; Relay
+    is hidden; the bot's next command runs in the cloud, signed in."""
+    task = f"x-{case['id']}-{int(time.time())}"[:60]
+    key = f"{bot_id}/{task}"
+    res = {"case": case["id"], "dir": "cpc", "expected": case.get("expected", "pass"), "task": task}
+    site = site_of(case["app_url"])
+    t0 = lab_phase("cloud-start")
+    phone.sh("xcrun", "simctl", "terminate", phone.udid, BID)
+    time.sleep(17)                                    # the plugin's away rule: offline and no presence for 15 s
+    r = bot.command("open", task, {"url": case["app_url"]}, 90)
+    res["open"] = {"ok": r.get("ok"), "runs_on": r.get("runs_on"), "error": r.get("error")}
+    r = bot.command("hand_over", task, {"reason": f"Please sign in to {case['title']}"}, 60)
+    res["hand_over"] = {"ok": r.get("ok"), "runs_on": r.get("runs_on"), "error": r.get("error")}
+    back = wait_route(bot, site, ("phone",), 40)
+    lab_phase("phone-login")
+    phone.foreground()
+    time.sleep(6)
+    steps = []
+    for s in case.get("login_steps") or case["phone_steps"]:
+        if s["op"] == "load":
+            person_js(phone, key, f"location.href = {json.dumps(s['url'])}; return true;")
+            time.sleep(s.get("settle", 2.5))
+        elif s["op"] == "js":
+            steps.append(person_js(phone, key, s["code"]))
+    probe = person_js(phone, key, case["probe"])
+    res["phone_signed_in"] = bool((probe or {}).get("signedIn")) if isinstance(probe, dict) else None
+    done = phone.remote(do="request-done", task=key)
+    res["done"] = not done.get("error")
+    phone.home()
+    t_hide = time.time()
+    lab_phase("cloud-after")
+    marker = f"m-{uuid.uuid4().hex[:8]}"
+    cloud_out = []
+    for s in case.get("cloud_steps") or []:
+        if s["op"] == "js":
+            r, v = bot.js(task, s["code"], {"marker": marker})
+            cloud_out.append({"ok": r.get("ok") and v.get("ok", True) is not False, "runs_on": r.get("runs_on"),
+                              "error": r.get("error"), "detail": v.get("detail") or r.get("outcome")})
+    res["cloud"] = cloud_out
+    res["hide_to_first_cloud_result_s"] = round(time.time() - t_hide, 1)
+    ran = bool(cloud_out) and all(c.get("runs_on") == "cloud" and c.get("ok") for c in cloud_out)
+    truth = lab_truth(case.get("truth_case") or case["id"], t0)
+    res["revoked_families"] = truth.get("revoked_families", 0)
+    if res["phone_signed_in"] is False:
+        res["outcome"], res["detail"] = "n/a", "the person could not sign in on the phone"
+    elif ran and not res["revoked_families"]:
+        res["outcome"] = "pass"
+    elif case.get("expected") == "guarded" and not ran:
+        res["outcome"], res["detail"] = "guarded", str(cloud_out)[:200]
+    else:
+        res["outcome"], res["detail"] = "fail", str(cloud_out)[:200] or str(res)
+    phone.foreground()
+    bot.command("close", task)
+    return res
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--udid", required=True)
@@ -243,11 +311,15 @@ def main():
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     results = []
+    st, me = bot.http("GET", "/api/v4/users/me")
+    bot_id = me.get("id", "")
     for c in cases:
-        r = run_pcp(bot, phone, c)
-        results.append(r)
-        out.write_text(json.dumps(results, indent=1))
-        print(f"pcp {c['id']:22s} {r['outcome']:8s} {str(r.get('detail') or '')[:110]}", flush=True)
+        dirs = (["pcp"] if a.dir in ("pcp", "both") else []) + (["cpc"] if a.dir in ("cpc", "both") and c.get("cpc") else [])
+        for d in dirs:
+            r = run_pcp(bot, phone, c) if d == "pcp" else run_cpc(bot, phone, c, bot_id)
+            results.append(r)
+            out.write_text(json.dumps(results, indent=1))
+            print(f"{d} {c['id']:22s} {r['outcome']:8s} {str(r.get('detail') or '')[:110]}", flush=True)
     counts = {}
     for r in results:
         counts[r["outcome"]] = counts.get(r["outcome"], 0) + 1
