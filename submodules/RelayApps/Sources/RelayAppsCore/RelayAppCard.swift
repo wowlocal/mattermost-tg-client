@@ -386,7 +386,9 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
     private func scrollPageToTop(again: Bool = true) {
         let scroll = self.appView.cardScrollView
         let top = -scroll.adjustedContentInset.top
-        if !scroll.isTracking, !scroll.isDragging, !scroll.isDecelerating, scroll.contentOffset.y > top + 0.5 {
+        // Either way: WebKit at times puts a page that loads after the card's safe area was set 50 pt down (offset -50,
+        // its own inset for the title row), so the page sat a row lower in some opens than in others.
+        if !scroll.isTracking, !scroll.isDragging, !scroll.isDecelerating, abs(scroll.contentOffset.y - top) > 0.5 {
             scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: top), animated: false)
         }
         if again {
@@ -461,6 +463,8 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         self.mark("first_load")
         if self.revealOnLoad, self.state == .opening || self.state == .open {
             self.revealApp()
+        } else if self.state == .opening || self.state == .open {
+            self.scrollPageToTop()
         }
     }
 

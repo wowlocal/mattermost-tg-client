@@ -12,6 +12,16 @@ public final class RelayAppsDrawerPictures {
         public var image: UIImage?
         /// The picture is older than the app's head or data, or there is none: worth a refresh.
         public var stale: Bool
+        /// The app's head and data when it was read or rendered (a cached picture is judged against them).
+        public var version: String?
+        public var dataEtag: String?
+
+        public init(image: UIImage?, stale: Bool, version: String? = nil, dataEtag: String? = nil) {
+            self.image = image
+            self.stale = stale
+            self.version = version
+            self.dataEtag = dataEtag
+        }
     }
 
     private let manager: RelayAppsManager
@@ -21,7 +31,16 @@ public final class RelayAppsDrawerPictures {
     private var running = false
     private var cancelled = false
     /// Stored pictures read for this drawer (off the main thread, on the host's disk queue), and those being read.
-    private var cache: [RelayWidgetHost.Key: Picture] = [:]
+    private var cache: [RelayWidgetHost.Key: Picture] {
+        get { RelayAppsDrawerPictures.shared[self.cacheScope] ?? [:] }
+        set { RelayAppsDrawerPictures.shared[self.cacheScope] = newValue }
+    }
+    /// The pictures shown, kept across the drawer's opens (a reopen showed a tile's fallback for a moment before its
+    /// picture loaded again): per account and theme, judged stale again against the app on each read.
+    private static var shared: [String: [RelayWidgetHost.Key: Picture]] = [:]
+    private var cacheScope: String {
+        return "\(ObjectIdentifier(self.manager).hashValue)|\(self.manager.widgets.theme.name)"
+    }
     private var loading: Set<RelayWidgetHost.Key> = []
     /// Refreshes asked for while a key's file was being read.
     private var wanted: [RelayWidgetHost.Key: CGSize] = [:]
@@ -60,7 +79,11 @@ public final class RelayAppsDrawerPictures {
         if let image = self.manager.widgets.snapshot(key) {
             return Picture(image: image, stale: false)
         }
-        if let cached = self.cache[key] {
+        if var cached = self.cache[key], cached.image != nil {
+            // The app changed since (a new head or new data): shown, and refreshed.
+            if let app, cached.version != nil, cached.version != app.headVersion || cached.dataEtag != app.dataEtag {
+                cached.stale = true
+            }
             return cached
         }
         self.load(key, headVersion: app?.headVersion, dataEtag: app?.dataEtag)
@@ -82,6 +105,9 @@ public final class RelayAppsDrawerPictures {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     self.loading.remove(key)
+                    var picture = picture
+                    picture.version = headVersion
+                    picture.dataEtag = dataEtag
                     self.cache[key] = picture
                     if let image = picture.image {
                         self.onPicture?(key, image)
@@ -175,7 +201,7 @@ public final class RelayAppsDrawerPictures {
             return nil
         }
         host.storePicture(key, image: image, frame: frame, version: shot.report["version"] as? String ?? "", dataEtag: manager.app(key.app)?.dataEtag ?? "")
-        self.cache[key] = Picture(image: image, stale: false)
+        self.cache[key] = Picture(image: image, stale: false, version: manager.app(key.app)?.headVersion, dataEtag: manager.app(key.app)?.dataEtag)
         return image
     }
 }

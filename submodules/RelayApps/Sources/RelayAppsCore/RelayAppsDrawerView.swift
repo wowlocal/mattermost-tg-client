@@ -1000,6 +1000,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
             // The app covers the drawer: it goes without an animation; back returns to the screen under it.
             self?.removeNow()
         }
+        morph.waitsForLoad = 0.0
         appView.morph = morph
         self.host?.relayAppsDrawerPresent(appView, animated: false)
         self.fadeOutForMorph()
@@ -1009,9 +1010,11 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
     /// app covered it, and the morph flew behind the sheet). It goes for good when the app is open (`onOpened`).
     private func fadeOutForMorph() {
         self.isUserInteractionEnabled = false
-        // At once, in the turn the app's screen comes with the morph's first frame (a fade ghosted the drawer's tiles over
-        // the screen under it).
-        self.alpha = 0.0
+        // Over the morph's first 150 ms while it grows (a cut left the plate still for a moment; a later, slower fade
+        // ghosted the drawer's tiles over the screen under it).
+        UIView.animate(withDuration: 0.15 * RelayAppMorph.slowFactor, delay: 0.0, options: [.beginFromCurrentState, .curveEaseOut]) {
+            self.alpha = 0.0
+        }
         // The morph's `onOpened` removes it; should that never come (the screen did not appear, the morph never
         // started), an invisible drawer would keep the Apps button's tap and VoiceOver's modal until a relaunch.
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5 * max(1.0, RelayAppMorph.slowFactor)) { [weak self] in

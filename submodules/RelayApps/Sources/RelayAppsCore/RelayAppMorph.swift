@@ -57,6 +57,9 @@ public final class RelayAppMorph {
     /// Called once when the app covers the tab (the open finished, or the morph was abandoned): a card that went
     /// full screen removes its dim then (docs/relay-apps-layout.md).
     public var onOpened: (() -> Void)?
+    /// How long this morph waits for the app's first load (`readyGate`); the Apps drawer's starts at once (its plate
+    /// sat still before it grew).
+    public var waitsForLoad: TimeInterval = RelayAppMorph.readyGate
     /// Timing marks (ms since the tap): `push`, `morph_start`, `first_load`, `open_done`, `close_start`, `close_done`.
     public private(set) var marks: [String: Int] = [:]
     #if DEBUG

@@ -1104,7 +1104,8 @@ private final class TabBarAccessoryButtonView: UIView, UIGestureRecognizerDelega
                 showsTitle: false,
                 isSelected: isSelected,
                 tintSelectedItem: true,
-                isUnconstrained: false
+                isUnconstrained: false,
+                isRoundButton: true
             )),
             environment: {},
             containerSize: contentSize
@@ -1140,8 +1141,10 @@ private final class ItemComponent: Component {
     let isSelected: Bool
     let tintSelectedItem: Bool
     let isUnconstrained: Bool
+    /// MATTERMOST: drawn in the round accessory button (its badge stays inside the circle).
+    let isRoundButton: Bool
     
-    init(item: TabBarComponent.Item, theme: PresentationTheme, isSearchActive: Bool, showsTitle: Bool, isSelected: Bool, tintSelectedItem: Bool, isUnconstrained: Bool) {
+    init(item: TabBarComponent.Item, theme: PresentationTheme, isSearchActive: Bool, showsTitle: Bool, isSelected: Bool, tintSelectedItem: Bool, isUnconstrained: Bool, isRoundButton: Bool = false) {
         self.item = item
         self.theme = theme
         self.isSearchActive = isSearchActive
@@ -1149,6 +1152,7 @@ private final class ItemComponent: Component {
         self.isSelected = isSelected
         self.tintSelectedItem = tintSelectedItem
         self.isUnconstrained = isUnconstrained
+        self.isRoundButton = isRoundButton
     }
     
     static func ==(lhs: ItemComponent, rhs: ItemComponent) -> Bool {
@@ -1165,6 +1169,9 @@ private final class ItemComponent: Component {
             return false
         }
         if lhs.isSelected != rhs.isSelected {
+            return false
+        }
+        if lhs.isRoundButton != rhs.isRoundButton {
             return false
         }
         if lhs.tintSelectedItem != rhs.tintSelectedItem {
@@ -1488,7 +1495,13 @@ private final class ItemComponent: Component {
                 alphaTransition.setAlpha(view: titleView, alpha: (component.isSearchActive || !component.showsTitle) ? 0.0 : 1.0)
             }
 
-            if let badgeText = badgeValue, !badgeText.isEmpty {
+            if var badgeText = badgeValue, !badgeText.isEmpty {
+                // MATTERMOST: a titleless bar (iPad's compact bar) has narrow items: a long badge is capped ("99+") and
+                // drawn smaller, so it does not run into the next icon.
+                let narrow = !component.showsTitle && !component.isRoundButton
+                if narrow && badgeText.count > 3 {
+                    badgeText = (badgeText.hasPrefix("@") ? "@" : "") + "99+"
+                }
                 let badge: ComponentView<Empty>
                 var badgeTransition = transition
                 if let current = self.badge {
@@ -1502,10 +1515,10 @@ private final class ItemComponent: Component {
                     transition: badgeTransition,
                     component: AnyComponent(TextBadgeComponent(
                         text: badgeText,
-                        font: Font.regular(13.0),
+                        font: Font.regular(narrow ? 11.0 : 13.0),
                         background: component.theme.rootController.tabBar.badgeBackgroundColor,
                         foreground: component.theme.rootController.tabBar.badgeTextColor,
-                        insets: UIEdgeInsets(top: 0.0, left: 5.0, bottom: 1.0, right: 5.0)
+                        insets: UIEdgeInsets(top: 0.0, left: narrow ? 4.0 : 5.0, bottom: 1.0, right: narrow ? 4.0 : 5.0)
                     )),
                     environment: {},
                     containerSize: CGSize(width: 100.0, height: 100.0)
@@ -1518,7 +1531,11 @@ private final class ItemComponent: Component {
                 // the bell); within the item when it fits.
                 let iconCorner = floor(availableSize.width / 2.0) + 6.0 + compactShift
                 let rightAligned = floor(availableSize.width / 2.0) + contentWidth - badgeSize.width - 1.0 + compactShift
-                let badgeX = max(iconCorner, min(rightAligned, availableSize.width - badgeSize.width - 2.0))
+                var badgeX = max(iconCorner, min(rightAligned, availableSize.width - badgeSize.width - 2.0))
+                if component.isRoundButton {
+                    // Flush with the circle's edge (iPad's 48 pt button: it hung outside).
+                    badgeX = min(badgeX, availableSize.width - badgeSize.width)
+                }
                 let badgeFrame = CGRect(origin: CGPoint(x: badgeX, y: 5.0 + badgeOffsetY - compactShift), size: badgeSize)
                 if let badgeView = badge.view {
                     if badgeView.superview == nil {

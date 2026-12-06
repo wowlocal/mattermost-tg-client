@@ -265,6 +265,13 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
     var debugLastLoadMs: Int? {
         return self.page.lastLoad?.durationMs
     }
+
+    /// The page's scroll geometry (the card's page sat 50 pt low at times).
+    var debugPageGeometry: [String: Any] {
+        let scroll = self.page.webView.scrollView
+        func list(_ i: UIEdgeInsets) -> [Double] { [Double(i.top), Double(i.left), Double(i.bottom), Double(i.right)] }
+        return ["contentInset": list(scroll.contentInset), "adjusted": list(scroll.adjustedContentInset), "scrollSafe": list(scroll.safeAreaInsets), "webSafe": list(self.page.webView.safeAreaInsets), "offsetY": Double(scroll.contentOffset.y), "behavior": scroll.contentInsetAdjustmentBehavior.rawValue]
+    }
     #endif
 
     /// The card hides the page until it has drawn (its title row and controls show over the tile's picture meanwhile),
@@ -478,7 +485,7 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         }
         morph.mark("push")
         let started = Date()
-        while self.page.lastLoad == nil, Date().timeIntervalSince(started) < RelayAppMorph.readyGate {
+        while self.page.lastLoad == nil, Date().timeIntervalSince(started) < morph.waitsForLoad {
             try? await Task.sleep(nanoseconds: 10_000_000)
         }
         guard self.morphState == .waiting else {
