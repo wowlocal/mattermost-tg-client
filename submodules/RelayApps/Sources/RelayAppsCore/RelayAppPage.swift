@@ -149,6 +149,10 @@ final class RelayAppPage: NSObject {
             self.webView.scrollView.isScrollEnabled = false
             self.webView.scrollView.bounces = false
             self.webView.scrollView.contentInsetAdjustmentBehavior = .never
+            if #available(iOS 15.0, *) {
+                // Not yet drawn areas stay transparent (in the dark theme WebKit's under-page colour is near black).
+                self.webView.underPageBackgroundColor = .clear
+            }
             self.webView.scrollView.showsVerticalScrollIndicator = false
             self.webView.scrollView.showsHorizontalScrollIndicator = false
             self.webView.allowsLinkPreview = false

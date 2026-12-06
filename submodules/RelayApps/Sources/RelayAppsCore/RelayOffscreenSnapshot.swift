@@ -183,6 +183,53 @@ public enum RelaySnapshotSheet {
 
     /// Two animation frames, then `settleBeforeCapture`, then `takeSnapshot`; `count` times, the last kept.
     @MainActor
+    /// Captures until two in a row agree (a 24 × 24 sample), at most `maxCount`: WebKit's first composite of a page
+    /// that was just laid out can still hold tiles drawn at the wrong scale (a smeared, low-resolution band) or not
+    /// drawn yet. Returns the agreeing capture, or nil when none agreed.
+    public static func captureStable(_ webView: WKWebView, maxCount: Int) async -> (image: UIImage?, captures: Int) {
+        var previous: [UInt8]?
+        var image: UIImage?
+        for index in 0 ..< max(2, maxCount) {
+            _ = try? await webView.callAsyncJavaScript("await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return 1;", arguments: [:], in: nil, contentWorld: .page)
+            try? await Task.sleep(nanoseconds: UInt64(RelaySnapshotSheet.settleBeforeCapture * 1_000_000_000))
+            image = await RelaySnapshotSheet.snapshot(webView)
+            let sample = image.flatMap(RelaySnapshotSheet.sample)
+            if let sample, let previous, RelaySnapshotSheet.agree(sample, previous) {
+                return (image, index + 1)
+            }
+            previous = sample
+        }
+        return (nil, max(2, maxCount))
+    }
+
+    /// A 24 × 24 RGBA sample of an image.
+    static func sample(_ image: UIImage) -> [UInt8]? {
+        guard let cgImage = image.cgImage else {
+            return nil
+        }
+        let side = 24
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        let drawn: Bool = pixels.withUnsafeMutableBytes { buffer in
+            guard let context = CGContext(data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+                return false
+            }
+            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return true
+        }
+        return drawn ? pixels : nil
+    }
+
+    /// Two samples agree: no channel of any sample pixel differs by more than 12.
+    static func agree(_ a: [UInt8], _ b: [UInt8]) -> Bool {
+        guard a.count == b.count else {
+            return false
+        }
+        for index in 0 ..< a.count where abs(Int(a[index]) - Int(b[index])) > 12 {
+            return false
+        }
+        return true
+    }
+
     public static func capture(_ webView: WKWebView, count: Int) async -> UIImage? {
         var image: UIImage?
         for _ in 0 ..< max(1, count) {
@@ -211,7 +258,9 @@ extension RelayWidgetHost {
     /// One of the app's widgets for a bot to look at (`widget_snapshot`): a fresh page of its entry at `frameSize`
     /// in `theme`, in the holder, in snapshot mode; waits for ready (the widget's signal, else auto) and for it to
     /// settle, at most `timeout`, then `takeSnapshot`. The tab's own tile and its page are left alone.
-    public func offscreenSnapshot(app: String, spec: RelayWidgetSpec, size: RelayWidgetSize, frameSize: CGSize, theme: RelayWidgetTheme, timeout: TimeInterval, versionSwitched: Bool = false) async -> RelayOffscreenShot {
+    /// `stable`: capture until two captures in a row agree (the Apps drawer keeps these pictures; a single early
+    /// capture could hold a half-composited page).
+    public func offscreenSnapshot(app: String, spec: RelayWidgetSpec, size: RelayWidgetSize, frameSize: CGSize, theme: RelayWidgetTheme, timeout: TimeInterval, versionSwitched: Bool = false, stable: Bool = false) async -> RelayOffscreenShot {
         let started = Date()
         var report: [String: Any] = ["id": spec.id, "name": spec.name, "size": size.rawValue, "theme": theme.name, "rendered_by": "offscreen", "viewport": [Int(frameSize.width), Int(frameSize.height)]]
         guard let manager = self.snapshotManager, let snapshot = manager.headSnapshot(app) else {
@@ -246,8 +295,17 @@ extension RelayWidgetHost {
         }
         let settled = ready != nil ? await page.widgetSettled(timeout: 1.0) : false
         let shotStarted = Date()
-        let captures = RelaySnapshotSheet.captures(versionSwitched: versionSwitched)
-        let image = await RelaySnapshotSheet.capture(page.webView, count: captures)
+        let captures: Int
+        let image: UIImage?
+        if stable {
+            let result = await RelaySnapshotSheet.captureStable(page.webView, maxCount: 5)
+            image = result.image
+            captures = result.captures
+            report["stable"] = result.image != nil
+        } else {
+            captures = RelaySnapshotSheet.captures(versionSwitched: versionSwitched)
+            image = await RelaySnapshotSheet.capture(page.webView, count: captures)
+        }
         report["captures"] = captures
         report["snapshot_ms"] = Int(Date().timeIntervalSince(shotStarted) * 1000.0)
         if let load {

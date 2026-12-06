@@ -51,6 +51,15 @@ public final class RelayAppsDrawerPictures {
     /// DEBUG: refreshes done, and what each render said.
     public private(set) var refreshed: [String] = []
     public private(set) var log: [String] = []
+    /// Renders not kept, per key, for the process: after `maxRejections` a key keeps its fallback for the session (a
+    /// widget that always captures badly is not rendered on every settle).
+    private static var rejections: [String: Int] = [:]
+    static let maxRejections = 3
+    /// DEBUG: every rejection with its measures (top/rest black share, top/rest opaque share), and the count.
+    public static private(set) var rejectionLog: [String] = []
+    public static var rejectionCount: Int {
+        return RelayAppsDrawerPictures.rejections.values.reduce(0, +)
+    }
 
     public init(manager: RelayAppsManager) {
         self.manager = manager
@@ -134,8 +143,9 @@ public final class RelayAppsDrawerPictures {
             // The drawer closed: a settle that finishes later starts nothing.
             return
         }
-        // Each key once per drawer: a widget that fails to render is not rendered again on every settle.
-        let fresh = keys.filter { !self.attempted.contains($0) }
+        // Each key once per drawer: a widget that fails to render is not rendered again on every settle; after three
+        // rejected renders not again in this session.
+        let fresh = keys.filter { !self.attempted.contains($0) && (RelayAppsDrawerPictures.rejections[self.rejectionKey($0)] ?? 0) < RelayAppsDrawerPictures.maxRejections }
         var queued = 0
         for key in fresh {
             let picture = self.picture(key)
@@ -192,7 +202,7 @@ public final class RelayAppsDrawerPictures {
         }
         let host = manager.widgets
         let themeName = host.theme.name
-        let shot = await host.offscreenSnapshot(app: key.app, spec: spec, size: key.size, frameSize: frame, theme: host.theme, timeout: 6.0)
+        let shot = await host.offscreenSnapshot(app: key.app, spec: spec, size: key.size, frameSize: frame, theme: host.theme, timeout: 6.0, stable: true)
         guard host.theme.name == themeName else {
             // The theme changed while it rendered: the picture is of the other theme (and would land in its files).
             self.log.append("\(key): theme changed, dropped")
@@ -206,7 +216,14 @@ public final class RelayAppsDrawerPictures {
         // taken mid-paint (the top third black, half-drawn rows) is never kept, here or on disk.
         let settled = (shot.report["settled"] as? Bool) == true || (shot.report["ready"] as? String) == "signal"
         guard let image = shot.image, (shot.report["rendered"] as? Bool) == true, shot.report["blank"] == nil, settled, !RelayAppsDrawerPictures.looksPartial(image, dark: host.theme.isDark) else {
-            self.log.append("\(key): not kept (settled \(settled), partial \(shot.image.map { RelayAppsDrawerPictures.looksPartial($0, dark: host.theme.isDark) } ?? false))")
+            let measures = shot.image.map { RelayAppsDrawerPictures.measures($0) } ?? []
+            let line = "\(key) \(themeName): not kept (settled \(settled), stable \(shot.report["stable"] ?? "?"), captures \(shot.report["captures"] ?? "?"), measures \(measures.map { String(format: "%.2f", $0) }))"
+            self.log.append(line)
+            RelayAppsDrawerPictures.rejections[self.rejectionKey(key), default: 0] += 1
+            RelayAppsDrawerPictures.rejectionLog.append(line)
+            if RelayAppsDrawerPictures.rejectionLog.count > 30 {
+                RelayAppsDrawerPictures.rejectionLog.removeFirst(RelayAppsDrawerPictures.rejectionLog.count - 30)
+            }
             return nil
         }
         host.storePicture(key, image: image, frame: frame, version: shot.report["version"] as? String ?? "", dataEtag: manager.app(key.app)?.dataEtag ?? "")
@@ -218,6 +235,34 @@ public final class RelayAppsDrawerPictures {
 extension RelayAppsDrawerPictures {
     /// A picture taken before the page had drawn: its top third mostly opaque black while the rest is not (in the light
     /// theme), or nearly all black on top over a drawn rest (dark). A 24 × 24 sample; pure.
+    private func rejectionKey(_ key: RelayWidgetHost.Key) -> String {
+        return "\(key.description)|\(self.manager.widgets.theme.name)"
+    }
+
+    /// Top and rest black shares, top and rest opaque shares (`looksPartial`'s measures), for the log.
+    nonisolated static func measures(_ image: UIImage) -> [Double] {
+        guard let pixels = RelaySnapshotSheet.sample(image) else {
+            return []
+        }
+        let side = 24
+        func share(_ rows: Range<Int>, _ test: (Int) -> Bool) -> Double {
+            var hit = 0
+            var total = 0
+            for row in rows {
+                for column in 0 ..< side {
+                    total += 1
+                    if test((row * side + column) * 4) {
+                        hit += 1
+                    }
+                }
+            }
+            return total == 0 ? 0.0 : Double(hit) / Double(total)
+        }
+        let black: (Int) -> Bool = { i in pixels[i + 3] > 200 && pixels[i] < 24 && pixels[i + 1] < 24 && pixels[i + 2] < 24 }
+        let opaque: (Int) -> Bool = { i in pixels[i + 3] > 200 }
+        return [share(0 ..< side / 3, black), share(side / 3 ..< side, black), share(0 ..< side / 3, opaque), share(side / 3 ..< side, opaque)]
+    }
+
     nonisolated static func looksPartial(_ image: UIImage, dark: Bool) -> Bool {
         guard let cgImage = image.cgImage else {
             return false
@@ -249,9 +294,27 @@ extension RelayAppsDrawerPictures {
             }
             return total == 0 ? 0.0 : Double(black) / Double(total)
         }
+        func opaqueShare(rows: Range<Int>) -> Double {
+            var opaque = 0
+            var total = 0
+            for row in rows {
+                for column in 0 ..< side {
+                    total += 1
+                    if pixels[(row * side + column) * 4 + 3] > 200 {
+                        opaque += 1
+                    }
+                }
+            }
+            return total == 0 ? 0.0 : Double(opaque) / Double(total)
+        }
         let top = blackShare(rows: 0 ..< side / 3)
         let rest = blackShare(rows: side / 3 ..< side)
-        return dark ? (top > 0.6 && rest < 0.25) : (top > 0.3 && top > rest + 0.25)
+        if dark ? (top > 0.6 && rest < 0.25) : (top > 0.3 && top > rest + 0.25) {
+            return true
+        }
+        // A glass widget's picture (transparent) whose top third came out as an opaque plate over a transparent rest:
+        // WebKit's offscreen capture of a page not yet composited (a smeared, low-resolution band over the title).
+        return opaqueShare(rows: 0 ..< side / 3) > 0.6 && opaqueShare(rows: side / 3 ..< side) < 0.1
     }
 }
 

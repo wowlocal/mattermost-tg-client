@@ -1123,6 +1123,8 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
             "accessibility": ["modal": self.accessibilityViewIsModal, "label": self.header.accessibilityLabel ?? "", "value": self.header.accessibilityValue ?? "", "adjustable": self.header.accessibilityTraits.contains(.adjustable), "actions": (self.header.accessibilityCustomActions ?? []).map(\.name)] as [String: Any],
             "picturesRefreshed": self.pictures.refreshed,
             "picturesLog": self.pictures.log,
+            "pictureRejections": RelayAppsDrawerPictures.rejectionCount,
+            "pictureRejectionLog": RelayAppsDrawerPictures.rejectionLog,
             "lastAction": self.lastAction,
             "card": self.card?.debugState() ?? ["up": false],
         ]

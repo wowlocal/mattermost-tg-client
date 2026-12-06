@@ -95,5 +95,8 @@ final class AppsDrawerTests: XCTestCase {
         XCTAssertFalse(RelayAppsDrawerPictures.looksPartial(image(top: .clear, rest: .white), dark: false))
         XCTAssertFalse(RelayAppsDrawerPictures.looksPartial(image(top: UIColor(white: 0.12, alpha: 1.0), rest: UIColor(white: 0.12, alpha: 1.0)), dark: true))
         XCTAssertTrue(RelayAppsDrawerPictures.looksPartial(image(top: .black, rest: UIColor(white: 0.35, alpha: 1.0)), dark: true))
+        // A glass widget's picture with an opaque plate over its top third and nothing below (the dark capture).
+        XCTAssertTrue(RelayAppsDrawerPictures.looksPartial(image(top: UIColor(white: 0.3, alpha: 1.0), rest: .clear), dark: true))
+        XCTAssertFalse(RelayAppsDrawerPictures.looksPartial(image(top: .clear, rest: .clear), dark: true))
     }
 }
