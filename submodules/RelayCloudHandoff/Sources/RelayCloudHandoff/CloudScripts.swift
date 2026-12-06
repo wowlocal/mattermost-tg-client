@@ -409,10 +409,19 @@ public enum CloudScripts {
       if (!paused && release) { release(); gate = null; release = null; }
       return paused;
     };
+    // in flight: fetch/XHR calls sent and not yet answered (a commit waits for them: a token refresh under way lands
+    // its new token in storage before the final delta, and the cloud never replays the old one)
+    let inflight = 0;
+    globalThis.__relayInflight = () => inflight;
+    const track = (p) => { inflight++; let done = false; const end = () => { if (!done) { done = true; inflight--; } }; Promise.resolve(p).then(end, end); return p; };
     const pf = globalThis.fetch;
-    globalThis.fetch = function () { const a = arguments, t = this; return paused ? gate.then(() => pf.apply(t, a)) : pf.apply(t, a); };
+    globalThis.fetch = function () { const a = arguments, t = this; return paused ? gate.then(() => track(pf.apply(t, a))) : track(pf.apply(t, a)); };
     const xsend = XMLHttpRequest.prototype.send;
-    XMLHttpRequest.prototype.send = function () { const a = arguments; if (paused) { gate.then(() => xsend.apply(this, a)); return; } return xsend.apply(this, a); };
+    XMLHttpRequest.prototype.send = function () {
+      const a = arguments, x = this;
+      const go = () => { inflight++; let done = false; const end = () => { if (!done) { done = true; inflight--; } }; x.addEventListener('loadend', end); try { return xsend.apply(x, a); } catch (e) { end(); throw e; } };
+      if (paused) { gate.then(go); return; } return go();
+    };
   }
   globalThis.__relayObs = {
     report(dumped) {
@@ -424,6 +433,28 @@ public enum CloudScripts {
     counts() { return {authFailures, apiCalls, lastAuth}; }
   };
 })();
+"""#
+
+    // MARK: The commit's settle
+
+    /// An async function body (arguments `limit`, `quiet` in ms): waits until no fetch/XHR of the page is in flight for
+    /// `quiet` ms (the sync hooks' `__relayInflight`), at most `limit` ms. `{settled, inflight, ms}`. Run after the
+    /// fence (new calls are held), so what is in flight only drains: a token refresh under way writes its new token to
+    /// storage before the commit's final delta reads it.
+    public static let settle = #"""
+const t0 = Date.now(); let quietSince = null;
+const count = () => { try { return globalThis.__relayInflight ? globalThis.__relayInflight() : 0; } catch (e) { return 0; } };
+while (Date.now() - t0 < limit) {
+  const n = count();
+  if (n === 0) {
+    if (quietSince === null) quietSince = Date.now();
+    if (Date.now() - quietSince >= quiet) return {settled: true, inflight: 0, ms: Date.now() - t0};
+  } else {
+    quietSince = null;
+  }
+  await new Promise(r => setTimeout(r, 25));
+}
+return {settled: false, inflight: count(), ms: Date.now() - t0};
 """#
 
     // MARK: The signed-in check's generic signals (handoff.py's GENERIC_SIGNALS, as is)

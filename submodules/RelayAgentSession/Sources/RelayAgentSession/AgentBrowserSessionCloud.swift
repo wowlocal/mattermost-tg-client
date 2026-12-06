@@ -490,13 +490,44 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         }
         let taken = takenQueues
         let released = taken.flatMap { $0.commands.map { $0.id } }
-        // 3. The fence: no load, no new fetch/XHR, from the commit on.
+        // 3. The fence, in place before anything is read: no load, and new fetch/XHR held.
         for (task, _) in tasks {
-            self.fence(task.key.id, .commit)
+            await self.fenceNow(task.key.id, .commit)
         }
-        // 4. The last cookie delta (no page script; each bounded, so the commit stays inside the background task).
-        for (task, _) in tasks where !self.commitAbandoned(debugForce: debugForce) {
-            _ = await self.sync.syncCookies(page: task.key.id)
+        // 4. What was in flight at the fence drains (at most 2 s, the pages together): a token refresh under way writes
+        // its rotated token to storage before the final delta reads it, so the cloud never replays the old one.
+        let settles = tasks.compactMap { item -> Task<Bool, Never>? in
+            guard let webView = self.webView(item.task.key.id) else {
+                return nil
+            }
+            return Task { @MainActor in
+                await CloudTransfer.settle(webView, limit: 2.0)
+            }
+        }
+        var unsettled = 0
+        for settle in settles {
+            let settled = await settle.value
+            if !settled {
+                unsettled += 1
+            }
+        }
+        if unsettled > 0 {
+            self.note("commit: \(unsettled) page(s) still had a request in flight after 2 s")
+        }
+        // 5. The final delta of each page, storage and cookies (bounded, the pages together); a page whose script does
+        // not answer still sends its cookie delta.
+        let finals = tasks.map { item -> Task<Void, Never> in
+            let key = item.task.key.id
+            return Task { @MainActor [weak self] in
+                guard let self, !self.commitAbandoned(debugForce: debugForce) else { return }
+                let stored = await self.sync.syncStorage(page: key)
+                if !stored {
+                    _ = await self.sync.syncCookies(page: key)
+                }
+            }
+        }
+        for final in finals {
+            await final.value
         }
         if self.commitAbandoned(debugForce: debugForce) {
             self.note("commit: abandoned, Relay is active again")
@@ -506,7 +537,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             }
             return
         }
-        // 5. The commit.
+        // 6. The commit.
         var sites: [String: [CloudCommitTask]] = [:]
         for (task, site) in tasks {
             let url = task.browser?.agentPageWebView?.url?.absoluteString ?? ""
@@ -582,14 +613,15 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         }
         self.lastCommit = ["hideAt": hideAt, "sites": sites.keys.sorted(), "committed": committedSites, "interrupted": interrupted.map { $0.id }, "released": released, "allowedBots": allowedBots.count, "ms": Int(Date().timeIntervalSince(started) * 1000)]
         self.note("commit: \(committedSites.joined(separator: ",")) (interrupted \(interrupted.count), released \(released.count))")
-        // 6. The merge base of each committed page, on disk now: a kill while suspended must not lose it.
+        // 7. The merge base of each committed page, on disk now: a kill while suspended must not lose it.
         let moved = tasks.filter { committedSites.contains($0.site) }
         self.saveMirrors(moved.map { $0.task.key.id })
-        // 7. One notification for what moved.
+        // 8. One notification for what moved.
         if !moved.isEmpty {
             self.notifyMoved(moved)
         }
-        // 8. The final storage delta, if time allows (bounded too), and the merge base again.
+        // 9. The storage delta once more, if time allows (bounded too; the page is fenced, so this only catches a late
+        // write), and the merge base again.
         var storageSynced: [String] = []
         for item in moved where UIApplication.shared.backgroundTimeRemaining > 3.0 || UIApplication.shared.applicationState != .background {
             if await self.sync.syncStorage(page: item.task.key.id) {
@@ -698,6 +730,18 @@ public final class AgentSessionCloud: CloudSyncDelegate {
     }
 
     // MARK: The fence
+
+    /// The fence, awaited: the rule list and the page's pause are in place when it returns.
+    func fenceNow(_ key: String, _ kind: FenceKind) async {
+        guard let webView = self.webView(key) else {
+            return
+        }
+        if self.fenced[key] == nil {
+            self.note("fence \(key) (\(kind.rawValue))")
+        }
+        self.fenced[key] = kind
+        await CloudTransfer.fence(webView, true)
+    }
 
     func fence(_ key: String, _ kind: FenceKind) {
         guard let webView = self.webView(key) else {

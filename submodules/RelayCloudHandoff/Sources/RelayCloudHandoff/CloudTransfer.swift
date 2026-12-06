@@ -90,6 +90,16 @@ public enum CloudTransfer {
         _ = try? await webView.evaluateJavaScript(CloudScripts.pause(on), in: nil, contentWorld: .page)
     }
 
+    /// The commit's settle (CloudScripts.settle): after the fence, until the page's fetch/XHR in flight are answered
+    /// and quiet for `quiet` seconds, at most `limit` (also when the page's script does not answer at all). True when
+    /// it settled.
+    public static func settle(_ webView: WKWebView, limit: TimeInterval = 2.0, quiet: TimeInterval = 0.3) async -> Bool {
+        return await CloudSync.bounded(limit + 0.5) {
+            let value = (try? await CloudTransfer.js(webView, CloudScripts.settle, ["limit": Int(limit * 1000.0), "quiet": Int(quiet * 1000.0)])) as? [String: Any]
+            return (value?["settled"] as? Bool) ?? false
+        }
+    }
+
     // MARK: Take-back
 
     public struct Applied: Equatable {
