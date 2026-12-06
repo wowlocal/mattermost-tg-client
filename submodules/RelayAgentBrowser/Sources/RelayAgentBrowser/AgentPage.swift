@@ -2,6 +2,8 @@ import Foundation
 import WebKit
 #if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
 #endif
 
 /// Gepetto's page observation (`Vendor/PageScript.swift`, with `PageScriptExtras`) on any `WKWebView`, here the in-app browser's own. The
@@ -486,6 +488,60 @@ public final class AgentPage {
         }
         guard let data = image.jpegData(compressionQuality: quality) else { return nil }
         return Screenshot(jpeg: data, width: Int(size.width), height: Int(size.height), origin: visual.origin, scaleX: sx, scaleY: sy)
+        #elseif canImport(AppKit)
+        // macOS (the cloud browser's Mac tier): the same picture, drawn with Core Graphics.
+        let configuration = WKSnapshotConfiguration()
+        let size = self.webView.bounds.size
+        guard size.width >= 1, size.height >= 1 else { return nil }
+        configuration.snapshotWidth = NSNumber(value: Double(size.width))
+        guard let shot = try? await self.webView.takeSnapshot(configuration: configuration),
+              let source = shot.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        let viewport = await self.call("viewport") as? [String: Any] ?? [:]
+        func num(_ key: String, _ fallback: CGFloat) -> CGFloat { (viewport[key] as? NSNumber).map { CGFloat($0.doubleValue) } ?? fallback }
+        let visual = CGRect(x: num("x", 0), y: num("y", 0), width: max(1, num("w", size.width)), height: max(1, num("h", size.height)))
+        let sx = size.width / visual.width
+        let sy = abs(size.height / visual.height - sx) < 0.02 * sx ? size.height / visual.height : sx
+        let width = Int(size.width), height = Int(size.height)
+        guard let cg = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                 space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        cg.interpolationQuality = .high
+        cg.draw(source, in: CGRect(x: 0, y: 0, width: width, height: height))
+        if let marks, !marks.isEmpty {
+            // Core Graphics' origin is bottom-left: flip so frames are the page's top-left coordinates.
+            cg.translateBy(x: 0, y: CGFloat(height))
+            cg.scaleBy(x: 1, y: -1)
+            let palette: [NSColor] = [NSColor(red: 0.16, green: 0.67, blue: 0.93, alpha: 1), NSColor(red: 0.95, green: 0.35, blue: 0.2, alpha: 1),
+                                      NSColor(red: 0.2, green: 0.7, blue: 0.3, alpha: 1), NSColor(red: 0.6, green: 0.3, blue: 0.85, alpha: 1)]
+            let previous = NSGraphicsContext.current
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: cg, flipped: true)
+            for element in marks where element.inView {
+                let mapped = CGRect(x: (element.frame.minX - visual.minX) * sx, y: (element.frame.minY - visual.minY) * sy,
+                                    width: element.frame.width * sx, height: element.frame.height * sy)
+                let frame = mapped.intersection(CGRect(origin: .zero, size: size))
+                guard !frame.isNull, frame.width >= 1, frame.height >= 1 else { continue }
+                let color = palette[element.index % palette.count]
+                cg.setStrokeColor(color.cgColor)
+                cg.setLineWidth(1.5)
+                cg.stroke(frame.insetBy(dx: 0.75, dy: 0.75))
+                let label = "\(element.index)" as NSString
+                let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12, weight: .heavy), .foregroundColor: NSColor.white,
+                                                                 .strokeColor: NSColor.black, .strokeWidth: -2.0]
+                let textSize = label.size(withAttributes: attributes)
+                var badge = CGRect(x: frame.minX, y: frame.minY - textSize.height - 1, width: textSize.width + 4, height: textSize.height + 1)
+                if frame.width >= 60 && frame.height >= 30 || badge.minY < 0 {
+                    badge.origin.y = frame.minY
+                }
+                badge.origin.x = min(max(0, badge.minX), size.width - badge.width)
+                cg.setFillColor(color.withAlphaComponent(0.9).cgColor)
+                cg.fill(badge)
+                label.draw(at: CGPoint(x: badge.minX + 2, y: badge.minY), withAttributes: attributes)
+            }
+            NSGraphicsContext.current = previous
+        }
+        guard let image = cg.makeImage() else { return nil }
+        let rep = NSBitmapImageRep(cgImage: image)
+        guard let data = rep.representation(using: .jpeg, properties: [.compressionFactor: quality]) else { return nil }
+        return Screenshot(jpeg: data, width: width, height: height, origin: visual.origin, scaleX: sx, scaleY: sy)
         #else
         return nil
         #endif
@@ -505,6 +561,12 @@ public final class AgentPage {
             }
         }
         return image?.jpegData(compressionQuality: quality)
+        #elseif canImport(AppKit)
+        let configuration = WKSnapshotConfiguration()
+        configuration.snapshotWidth = NSNumber(value: Double(min(self.webView.bounds.width, maxWidth)))
+        guard let image = try? await self.webView.takeSnapshot(configuration: configuration),
+              let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        return NSBitmapImageRep(cgImage: cg).representation(using: .jpeg, properties: [.compressionFactor: quality])
         #else
         return nil
         #endif

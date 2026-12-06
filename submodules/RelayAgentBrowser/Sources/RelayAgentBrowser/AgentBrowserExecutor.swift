@@ -1,5 +1,12 @@
 import Foundation
+#if canImport(UIKit)
 import UIKit
+#else
+// macOS (the Mac tier of the cloud browser, infra/relay-cloud-browser): the same executor over a WKWebView in a
+// borderless window.
+import AppKit
+public typealias UIView = NSView
+#endif
 import WebKit
 
 /// The app side the executor needs: the browser screen, the person.
