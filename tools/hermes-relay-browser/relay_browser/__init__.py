@@ -552,7 +552,13 @@ def _format(action: str, result: dict):
     if result.get("error") == "needs_person":
         result["guidance"] = ("This step needs the person's answer and their phone is away: hand the page over "
                               "(client_browser_hand_over, saying exactly what they should do), or ask them in the chat; end your turn.")
-    if result.get("error") in ("cloud_full", "cloud_restarted", "app_backgrounded", "refused", "interrupted"):
+    if result.get("error") in ("app_backgrounded", "interrupted") and result.get("cloud_continues"):
+        # The phone went away mid-step and the person's cloud browser takes the page over: the next command waits until
+        # the page is ready there (or back on the phone), so the task goes on.
+        result["guidance"] = ("The person's phone went to the background during this step, and their cloud browser takes "
+                              "the page over. Whether this step took effect is not known: read the page again "
+                              "(client_browser_snapshot) and continue; your next command runs when the page is ready.")
+    elif result.get("error") in ("cloud_full", "cloud_restarted", "app_backgrounded", "refused", "interrupted"):
         result["guidance"] = ("The page could not continue in the cloud right now (" + str(result.get("error")) +
                               "); it is back on the person's phone. Tell them briefly and continue when they open Relay; end your turn.")
     if result.get("error") == "client_unavailable":

@@ -29,6 +29,12 @@ class CloudResults(unittest.TestCase):
             out = json.loads(rb._format("click", {"ok": False, "error": code}))
             self.assertIn("back on the person's phone", out["guidance"])
 
+    def test_backgrounded_with_cloud_continues(self):
+        for code in ("app_backgrounded", "interrupted"):
+            out = json.loads(rb._format("click", {"ok": False, "error": code, "cloud_continues": True}))
+            self.assertIn("read the page again", out["guidance"])
+            self.assertNotIn("end your turn", out["guidance"])
+
     def test_move_note_kept(self):
         note = "The page moved to the cloud and was reopened at https://x/; read it again before acting."
         out = json.loads(rb._format("snapshot", {"ok": True, "observation": "URL: x", "note": note, "runs_on": "cloud"}))

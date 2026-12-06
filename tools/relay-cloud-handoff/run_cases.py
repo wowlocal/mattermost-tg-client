@@ -200,6 +200,18 @@ def routes(bot):
     return r.get("routes", []) if st == 200 else []
 
 
+def wait_online(bot, timeout=30):
+    """Until the plugin sees the person present (Mattermost status not offline): after a relaunch it still sees them
+    away for a while, and a new task's commands would rightly go to the cloud."""
+    end = time.time() + timeout
+    while time.time() < end:
+        st, r = bot.http("GET", f"/api/v4/users/{bot.user}/status")
+        if st == 200 and r.get("status") not in (None, "offline"):
+            return True
+        time.sleep(1)
+    return False
+
+
 def wait_route(bot, site, states, timeout=40):
     end = time.time() + timeout
     while time.time() < end:
@@ -245,6 +257,7 @@ def run_pcp(bot, phone, case):
     res = {"case": case["id"], "dir": "pcp", "expected": case.get("expected", "pass"), "task": task}
     phone.foreground()                                 # each case starts with Relay in front (the person present)
     time.sleep(3)
+    wait_online(bot, 30)
     t0 = lab_phase("phone-before")
     res["login"] = run_steps(bot, task, case["phone_steps"])
     r, v = bot.js(task, case["probe"])
@@ -403,6 +416,10 @@ def main():
     results = []
     st, me = bot.http("GET", "/api/v4/users/me")
     bot_id = me.get("id", "")
+    # Every lab case shares one site, and a site that would not continue in the cloud is kept on the phone for a day
+    # (the designed memory): the cases expected to be guarded run last, and after a guarded outcome the memory is
+    # cleared (iOS keeps it in memory: a relaunch; Android: the DEBUG op cloud-forget-refused when present).
+    cases.sort(key=lambda c: c.get("expected") == "guarded")
     for c in cases:
         dirs = (["pcp"] if a.dir in ("pcp", "both") else []) + (["cpc"] if a.dir in ("cpc", "both") and c.get("cpc") else [])
         for d in dirs:
@@ -410,6 +427,13 @@ def main():
             results.append(r)
             out.write_text(json.dumps(results, indent=1))
             print(f"{d} {c['id']:22s} {r['outcome']:8s} {str(r.get('detail') or '')[:110]}", flush=True)
+            if r["outcome"] == "guarded":
+                if isinstance(phone, AndroidPhone):
+                    phone.remote(do="cloud-forget-refused")
+                phone.terminate()
+                time.sleep(2)
+                phone.foreground()
+                time.sleep(6)
     counts = {}
     for r in results:
         counts[r["outcome"]] = counts.get(r["outcome"], 0) + 1
