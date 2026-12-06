@@ -57,6 +57,8 @@ public final class RelayAppsDrawerPictures {
     static let maxRejections = 3
     /// DEBUG: every rejection with its measures (top/rest black share, top/rest opaque share), and the count.
     public static private(set) var rejectionLog: [String] = []
+    /// DEBUG: how many captures each render needed (the stability loop agrees after 2 when the page was composited).
+    public static private(set) var captureCounts: [Int] = []
     public static var rejectionCount: Int {
         return RelayAppsDrawerPictures.rejections.values.reduce(0, +)
     }
@@ -208,7 +210,10 @@ public final class RelayAppsDrawerPictures {
             self.log.append("\(key): theme changed, dropped")
             return nil
         }
-        self.log.append("\(key): rendered \(shot.report["rendered"] ?? "?") ready \(shot.report["ready"] ?? "?") blank \(shot.report["blank"] ?? false) \(shot.report["reason"] ?? "")")
+        self.log.append("\(key): rendered \(shot.report["rendered"] ?? "?") ready \(shot.report["ready"] ?? "?") blank \(shot.report["blank"] ?? false) captures \(shot.report["captures"] ?? "?") stable \(shot.report["stable"] ?? "?") \(shot.report["reason"] ?? "")")
+        if let captures = shot.report["captures"] as? Int {
+            RelayAppsDrawerPictures.captureCounts.append(captures)
+        }
         if self.log.count > 20 {
             self.log.removeFirst(self.log.count - 20)
         }
