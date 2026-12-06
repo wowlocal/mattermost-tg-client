@@ -24,7 +24,8 @@ for text, give text. One widget per reply.
 | Don't | Do |
 | --- | --- |
 | "Thanks!" → a details card | "You're welcome." |
-| A widget, then a reply that lists its rows again | The caption says the conclusion; the reply adds only a next step, or `[SILENT]` |
+| A widget, then a reply that lists its rows again | The caption says the conclusion; the reply adds one short line: a next step or a question |
+| A widget, then `[SILENT]` (or no reply) | One short line: a bare `[SILENT]` on a person's message posts an error |
 | "Here it is:" as the caption | "Notes moved into the app list and Water is new." |
 | Made-up numbers to fill a chart | Only values you read, ran or were told |
 
@@ -34,7 +35,9 @@ for text, give text. One widget per reply.
   clients that draw no widgets. Static templates refuse a missing caption or one that only repeats the title. Live
   templates (progress, choice) keep their title or question, because a caption cannot change later.
 - **Your reply does not repeat the caption or the rows.** Say only what the widget does not: the next step, or one
-  question. With nothing to add, answer exactly `[SILENT]`.
+  question, in one short line. Always write that line: on a person's message a bare `[SILENT]` makes Hermes post a
+  "returned only a silence marker" error instead, and an empty reply a "no response" error. `[SILENT]` is only for
+  injected turns (a widget tap, an app event).
 
 ## 3. Which template
 

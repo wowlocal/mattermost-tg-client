@@ -524,6 +524,61 @@ class ReviewRegressionTests(unittest.TestCase):
         self.assertIn("text_fallback", out)
 
 
+class NoSilenceAfterWidgetTests(unittest.TestCase):
+    """INL-03 (0.23.4): after a widget the bot answered [SILENT] as our note said, and Hermes posted "The model
+    returned only a silence marker for a message that needed a reply": on a human turn core replaces a bare marker
+    or an empty reply with that notice. Guidance for a person's message must ask for a line, never for [SILENT]."""
+
+    SKILL = PLUGIN_DIR.parent / "skills" / "relay"
+
+    @staticmethod
+    def _silent_sentences(text):
+        text = re.sub(r"\n[ \t]*(?=[^ \t|#*\n-])", " ", text)  # rejoin wrapped lines; keep table rows and list items apart
+        return [s for s in re.split(r"(?<=[.;])\s+|\n", text) if "[SILENT]" in s]
+
+    def _assert_never_asks_for_silence(self, text, where):
+        for sentence in self._silent_sentences(text):
+            self.assertRegex(sentence, r"(?i)\bnever (answer |reply )?`?\[SILENT\]|\berror\b|only for injected",
+                             f"{where}: {sentence!r}")
+            self.assertNotRegex(sentence, r"(?i)when there is nothing|nothing to add", f"{where}: {sentence!r}")
+
+    def test_the_post_note_asks_for_a_line(self):
+        with mock.patch.object(widgets, "relay_widget_post", lambda a, **k: json.dumps({"ok": True, "post_id": POST})):
+            out = json.loads(T.relay_widget_template({"name": "steps", "data": T.TEMPLATES["steps"].example,
+                                                      "caption": "Four taps add the widget."}))
+        self.assertIn("Still reply, in one short line", out["note"])
+        self._assert_never_asks_for_silence(out["note"], "note")
+        self.assertNotRegex(out["note"], r"(?i)(or|answer|reply)( exactly)? \[SILENT\] when")
+
+    def test_the_turn_hint_asks_for_a_line(self):
+        self.assertIn("reply in one short line", T.SHOW_HINT)
+        self._assert_never_asks_for_silence(T.SHOW_HINT, "hint")
+        self.assertNotIn("reply [SILENT] or", T.SHOW_HINT)
+
+    def test_the_skill_never_asks_for_silence_after_a_widget(self):
+        skill = (self.SKILL / "SKILL.md").read_text()
+        section = skill[skill.index("Default to text. Post a **template**"):skill.index("## 4. Topics")]
+        self._assert_never_asks_for_silence(section, "SKILL.md inline widgets")
+        ref = (self.SKILL / "references" / "inline-widgets.md").read_text()
+        self._assert_never_asks_for_silence(ref, "inline-widgets.md")
+        self.assertNotIn("answer exactly `[SILENT]`", ref)
+
+    def test_no_hint_on_injected_turns(self):
+        # Negative: a tap or app event may stay silent, so the hint's "never [SILENT]" must not join it, even when
+        # the widget's caption or the tap data reads like a request to compare or show.
+        import relay_browser
+        with mock.patch.object(relay_browser, "_target", lambda: ("chan", "user", "")):
+            self.assertEqual(T.on_llm_call(user_message="compare Pro vs Team", platform="mattermost"),
+                             {"context": T.SHOW_HINT})
+            for prefix in T.INJECTED_PREFIXES:
+                tap = f"{prefix} carol tapped your widget “Compare Pro vs Team” (post x): what changed"
+                self.assertIsNone(T.on_llm_call(user_message=tap, platform="mattermost"), prefix)
+
+    def test_injected_taps_may_still_stay_silent(self):
+        # Negative: a tap is injected (an internal turn core lets stay silent), so its guidance keeps [SILENT].
+        self.assertIn("answer exactly [SILENT]", agent_bridge.WIDGET_TAP_GUIDANCE)
+
+
 class EvalFollowUpTests(unittest.TestCase):
     """The final eval's standing failures (2026-12-06): INL-03 (a sequence too tall, no retry) and INL-07 (no steps
     for a walkthrough)."""
@@ -629,7 +684,7 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(ctx.tools["relay_widget_template"].schema["parameters"]["properties"]["name"]["enum"],
                          list(T.TEMPLATES))
         manifest = (PLUGIN_DIR / "plugin.yaml").read_text()
-        self.assertIn("version: 0.23.3", manifest)
+        self.assertIn("version: 0.23.4", manifest)
         for name in ctx.tools:
             self.assertIn(f"  - {name}\n", manifest)
         self.assertIn("widget_templates.register(ctx)", (PLUGIN_DIR / "__init__.py").read_text())
@@ -672,7 +727,8 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(seen["caption"], "Four taps add the widget.")
         self.assertFalse(seen["thread"])
         self.assertNotIn("queries", seen)
-        self.assertIn("[SILENT]", out["note"])
+        self.assertEqual(out["note"], T.TEMPLATE_NOTE)
+        self.assertIn("one short line", out["note"])
 
     def test_choice_post_carries_its_handler(self):
         seen = {}

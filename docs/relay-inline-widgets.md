@@ -85,6 +85,17 @@ dead-end-widget. Map and callout cards were left out (no tiles without network; 
   for a walkthrough, and the turn hint fires on "how do I set up / install / configure …", "walk me through", "step
   by step" (INL-07). A Hub tile posted without `expires_in` ends in 1 day and the result says so; `permanent: true`
   for one that never ends (HUB-01).
+- **No `[SILENT]` after a widget** (plugin 0.23.4, the INL-03 confirmation run): the bot posted the widget, then
+  answered `[SILENT]` as our tool note said, and Hermes posted "⚠️ The model returned only a silence marker for a
+  message that needed a reply." That is core's rule, not a fault: on a human turn a bare marker is replaced by that
+  notice (`gateway/response_filters.py` `silence_allowed`: only machinery turns, messages that expect no reply
+  (unaddressed, or from a bot peer), a room's or platform's `allow_silence: true`, or a shared chat with warning
+  notifications hidden may stay silent; `gateway/run_turn_persistence.py` swaps in `_unexpected_silence_reply()`),
+  and an empty reply becomes a "no response" notice. None of those is the plugin's to set. Core keeps a line written beside the tool call, but a bare `[SILENT]` after a
+  silent tool call has none. So the tool note, the turn hint and the skill now ask for one short line after a
+  widget (a next step, a question, where to look first) and say `[SILENT]` on a person's message posts an error.
+  `[SILENT]` stays for injected turns (widget taps, app tells), which are internal and may stay silent, and the
+  turn hint no longer joins those turns (a tap whose caption says "compare" or "what changed" matched it).
 - **Language**: the template's own words (Before/After, Done, …) follow most of the data's prose (English or
   Russian), or `lang`.
 
@@ -133,7 +144,7 @@ separate `tree` template (it is `diff.files`), a callout card.
 - Real-model run (`relaybrowser` dev bot, worktree plugin): "show me what changed in my app layout" → `before_after`
   (first try); "how does the hand-off work … show me" → `sequence` (one gate correction: a label too long for its
   lane); "compare … side by side" → `table` (one gate correction: too wide for a phone); "thanks" → text. Each posted
-  with a conclusion caption and `[SILENT]`.
+  with a conclusion caption and `[SILENT]` (0.23.4 replaces that `[SILENT]` with one line; see §2).
 
 ## 7. Open
 

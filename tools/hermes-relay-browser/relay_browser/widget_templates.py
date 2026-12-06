@@ -1218,9 +1218,14 @@ def _attach(result, extra: dict, failed_extra: dict):
     return json.dumps(parsed, ensure_ascii=False)
 
 
+# A person's message always needs a written reply: Hermes turns a bare [SILENT] on a human turn into a "returned only
+# a silence marker" error in the chat (gateway/response_filters.py silence_allowed), and an empty reply into a "no
+# response" one. [SILENT] is only for injected turns (widget taps, app tells), so the widget's own guidance asks for
+# one short line instead.
 TEMPLATE_NOTE = ("The caption is your conclusion and shows under the widget: do not repeat it or the widget's rows in "
-                 "your reply. Reply only with what they do not say (a next step or one question), or exactly "
-                 "[SILENT] when there is nothing to add.")
+                 "your reply. Still reply, in one short line, with what they do not say: a next step, one question, or "
+                 "where to look first. Never answer [SILENT] or nothing to the person's message: Hermes posts an "
+                 "error in its place.")
 
 
 def _preview(built: dict, width: int | None):
@@ -1444,8 +1449,13 @@ SHOW_HINT = (
     "from your data (no code): before_after for what changed in a layout or list, diff for code or settings, table "
     "for a side-by-side comparison, sequence or flow for how parts work together, chart for numbers, steps for a "
     "guide (how do I…, set up…, walk me through…: post the usual steps now with current on the step they are at, "
-    "then ask what differs). To explain how something works, show it in the chat; do not run a live demo in their browser unless "
-    "they ask for one. Its caption is your conclusion: then reply [SILENT] or with a next step only.")
+    "then ask what differs). To explain how something works, show it in the chat; do not run a live demo in their "
+    "browser unless they ask for one. Its caption is your conclusion: then reply in one short line with a next step "
+    "or a question, never [SILENT] to their message.")
+
+# Turns the plugin injects (a widget tap, an app tell, a task or browser event) open with one of these. They may stay
+# silent and carry their own [SILENT] guidance; a caption or tap data matching SHOW_RE must not add the hint there.
+INJECTED_PREFIXES = ("[relay_widget]", "[relay_app]", "[relay_task]", "[relay_browser]")
 
 
 def on_llm_call(user_message=None, platform: str = "", parent_session_id=None, **_kw):
@@ -1459,7 +1469,7 @@ def on_llm_call(user_message=None, platform: str = "", parent_session_id=None, *
         if where not in ("mattermost", "", "cli"):
             return None
         text = user_message if isinstance(user_message, str) else ""
-        if not text or len(text) > 4000 or not SHOW_RE.search(text):
+        if not text or len(text) > 4000 or text.lstrip().startswith(INJECTED_PREFIXES) or not SHOW_RE.search(text):
             return None
         from . import _target
         _, _, problem = _target()
