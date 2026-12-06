@@ -1,7 +1,7 @@
 ---
 name: relay
 description: "Relay: their phone browser, Apps-tab apps, chat widgets, showing things visually in chat."
-version: 0.7.0
+version: 0.8.0
 author: Relay
 platforms: [macos, linux]
 metadata:
@@ -12,7 +12,7 @@ metadata:
 
 # Relay
 
-Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.23.0) gives you three toolsets:
+Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.24.0) gives you three toolsets:
 `client_browser_*` (their in-app browser), `relay_app_*` (apps in their Apps tab, with home-screen-style widgets) and
 `relay_widget_*` (Telegram-format widgets inside chat messages). Each tool's description holds the rules. This skill
 holds the playbooks that worked in practice and the failures to expect.
@@ -99,6 +99,14 @@ see what works and what confuses you.
   are dead. The person may have changed things: compare each requested item with the page and resume at the first
   one still missing; do not redo finished steps or undo their changes.
 - Declined ("I can't"), stopped, browser closed: do not retry; ask in the chat (the injected message says which).
+
+### The person's cloud browser
+
+- With Relay's **Cloud browser** on, your page keeps running in the person's cloud browser while their phone is away:
+  results say `runs_on: cloud` and your tools work the same. When the page moves (to the cloud or back to the phone)
+  the result has a `note`: read the page again before using any index, and expect the layout may differ.
+- A site that refuses the cloud goes back to the phone, and a step that needs the person (`needs_person`, a sign-in, a
+  code) is a hand-over as usual: they get a notification and open Relay, and the page comes back to their phone.
 
 ### `client_browser_eval`, only when needed
 

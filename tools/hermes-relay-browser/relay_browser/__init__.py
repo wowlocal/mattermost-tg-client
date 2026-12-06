@@ -536,6 +536,17 @@ def _format(action: str, result: dict):
         result["guidance"] = ("Your page for this task was closed (" + str(result["task_closed"]) + "). If you still "
                               "need it, open it again with client_browser_open" + (" at last_url" if result.get("last_url") else "")
                               + "; read it again before using any index.")
+    # The cloud browser (plugin 0.16.0, docs/relay-cloud-handoff.md): a page may run in the person's cloud browser while
+    # their phone is away. The tools work the same; the result says where the page runs.
+    if result.get("runs_on") == "cloud":
+        result["where"] = ("This page runs in the person's cloud browser while their phone is away (" +
+                           str(result.get("cloud_tier") or "cloud") + " tier); your tools work the same.")
+    if result.get("error") == "needs_person":
+        result["guidance"] = ("This step needs the person's answer and their phone is away: hand the page over "
+                              "(client_browser_hand_over, saying exactly what they should do), or ask them in the chat; end your turn.")
+    if result.get("error") in ("cloud_full", "cloud_restarted", "app_backgrounded"):
+        result["guidance"] = ("The page could not continue in the cloud right now (" + str(result.get("error")) +
+                              "); it is back on the person's phone. Tell them briefly and continue when they open Relay; end your turn.")
     if result.get("error") == "client_unavailable":
         result["guidance"] = ("The person's Relay app is not open on their phone (or not connected). " + (
             "A wake is registered: when they open Relay (within 24 h) a message comes in this chat and you continue "
