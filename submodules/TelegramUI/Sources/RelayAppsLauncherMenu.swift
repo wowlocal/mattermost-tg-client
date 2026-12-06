@@ -386,7 +386,10 @@ private final class RelayWidgetPeekContextItemNode: ASDisplayNode, ContextMenuCu
     func updateTheme(presentationData: PresentationData) {
         let theme = presentationData.theme.contextMenu
         self.highlightNode.backgroundColor = theme.itemHighlightedBackgroundColor
-        self.frameNode.backgroundColor = self.item.isPlaceholder ? theme.itemSeparatorColor.withAlphaComponent(0.35) : .clear
+        // A widget's picture is drawn for glass (transparent around its text): the frame is its tile, with a hairline.
+        self.frameNode.borderWidth = self.item.isPlaceholder ? 0.0 : 0.5
+        self.frameNode.borderColor = theme.itemSeparatorColor.cgColor
+        self.frameNode.backgroundColor = self.item.isPlaceholder ? theme.itemSeparatorColor.withAlphaComponent(0.35) : (presentationData.theme.overallDarkAppearance ? UIColor(white: 1.0, alpha: 0.10) : UIColor(white: 1.0, alpha: 0.7))
         self.captionNode.attributedText = NSAttributedString(string: self.item.caption, font: Font.regular(13.0), textColor: theme.secondaryColor)
     }
 
