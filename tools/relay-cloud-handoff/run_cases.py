@@ -219,6 +219,26 @@ def wait_online(bot, timeout=30):
     return False
 
 
+def close_leftovers(bot, phone, bot_id):
+    """Tasks of this bot left on the phone by an interrupted run fill the page cap (the phone answers busy): closed first."""
+    st = phone.remote(do="state")
+    extra = st.get("extra") or {}
+    keys = extra.get("taskKeys") or [t.get("key", "") for t in extra.get("tasks") or [] if isinstance(t, dict)]
+    for key in keys:
+        if isinstance(key, str) and key.startswith(bot_id + "/"):
+            bot.command("close", key.split("/", 1)[1], {}, 30)
+
+
+def clean_start(bot, phone, site):
+    """A case starts with the site on the phone: a route the cloud still holds from an earlier case (lazy return keeps
+    it there until Bring back, the task's end or 180 s idle) is brought back first."""
+    for r in routes(bot):
+        if r.get("site") == site and r.get("state") != "phone":
+            phone.remote(do="cloud-bringback", site=site)
+            wait_route(bot, site, ("phone",), 60)
+            return
+
+
 def wait_route(bot, site, states, timeout=40):
     end = time.time() + timeout
     while time.time() < end:
@@ -262,9 +282,15 @@ def real_case(c):
 def run_pcp(bot, phone, case):
     task = f"c-{case['id']}-{int(time.time())}"[:60]
     res = {"case": case["id"], "dir": "pcp", "expected": case.get("expected", "pass"), "task": task}
+    if case.get("hold_steps"):
+        # a change on the phone while the cloud holds the site: on a device the lease keeps the person's browser off a
+        # held site, so the prototype's phone-side hold step has no counterpart here
+        res["outcome"], res["detail"] = "n/a", "phone-side change during the hold: the lease blocks it on a device"
+        return res
     phone.foreground()                                 # each case starts with Relay in front (the person present)
     time.sleep(3)
     wait_online(bot, 30)
+    clean_start(bot, phone, site_of(case["app_url"]))
     t0 = lab_phase("phone-before")
     res["login"] = run_steps(bot, task, case["phone_steps"])
     r, v = bot.js(task, case["probe"])
@@ -283,6 +309,12 @@ def run_pcp(bot, phone, case):
     limit = 30 if isinstance(phone, AndroidPhone) else 15
     committed = wait_route(bot, site, ("committed", "moving", "cloud"), limit)
     res["hide_to_commit_s"] = round(time.time() - t_hide, 1) if committed else None
+    if not committed and case.get("expected") in ("guarded", "lost"):
+        # the phone kept the site (a modal, a question, a page that must stay): nothing moved, nothing was lost
+        res["outcome"], res["detail"] = "guarded", "the phone kept the site (it was not committable at the hide)"
+        phone.foreground()
+        bot.command("close", task)
+        return res
     if not committed:
         res["outcome"], res["detail"] = "fail", f"the phone did not commit the site within {limit} s of the hide"
         phone.foreground()
@@ -335,10 +367,15 @@ def person_js(phone, key, code, timeout=60):
     """The person's own action on the task's page (the DEBUG remote's js in the page world): their sign-in on the phone."""
     body = "return JSON.stringify(await (async () => {" + code + "})());"
     r = phone.remote(do="js", which="agent", task=key, code=body)
-    try:
-        return json.loads(r.get("js") or "null") if isinstance(r.get("js"), str) and r.get("js", "").startswith(("{", "[")) else r.get("js")
-    except Exception:
-        return r.get("js")
+    extra = r.get("extra") or {}
+    # iOS answers the value as `js` (a string), Android as extra.result (the JSON value: here the string)
+    raw = next((v for v in (r.get("js"), extra.get("js"), extra.get("result")) if v is not None), None)
+    if isinstance(raw, str):
+        try:
+            return json.loads(raw)
+        except Exception:
+            return raw
+    return raw
 
 
 def run_cpc(bot, phone, case, bot_id):
@@ -430,6 +467,7 @@ def main():
     results = []
     st, me = bot.http("GET", "/api/v4/users/me")
     bot_id = me.get("id", "")
+    close_leftovers(bot, phone, bot_id)
     # Every lab case shares one site, and a site that would not continue in the cloud is kept on the phone for a day
     # (the designed memory): the cases expected to be guarded run last, and after a guarded outcome the memory is
     # cleared (iOS keeps it in memory: a relaunch; Android: the DEBUG op cloud-forget-refused when present).
