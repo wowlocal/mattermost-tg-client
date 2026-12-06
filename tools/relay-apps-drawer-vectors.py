@@ -15,8 +15,10 @@ Snaps:  fullY = safeTop + 8; halfHeight = clamp(contentHalf + safeBottom, 45%, 6
 Sections: the composed list in order; hiddenIcon / relevanceHidden items only through search. No query: suggested =
         the first 8 icons (apps and the Browser), topWidgets = the first 2 widgets, allApps / moreWidgets = the rest;
         counts of visible items; hint unless singleDetent (<= 8 icons and <= 2 widgets); empty = nothing visible.
-        Query (trimmed, case-insensitive substring): icons by name, widgets by name or app name, hidden included;
-        suggested/topWidgets empty, counts = matches, hint null, singleDetent false, empty = no match.
+        Query (trimmed, case-insensitive substring): apps only (icons by name, hidden included; no widgets);
+        suggested/topWidgets/moreWidgets empty, appCount = matches, widgetCount 0, hint null, singleDetent false,
+        empty = no match. searchable (the search field shows at full) = visible icons >= search_min_apps (17: more
+        than four rows), the same with or without a query.
 
     tools/relay-apps-drawer-vectors.py            # rewrite the fixture
     tools/relay-apps-drawer-vectors.py --check    # exit 1 when the file differs
@@ -150,17 +152,19 @@ def widget(app_id, w, name, app_name, relevance_hidden=False):
 BROWSER = {"key": "browser", "kind": "browser", "name": "Browser"}
 
 
+SEARCH_MIN_APPS = 17
+
+
 def sections(items, query):
     q = (query or "").strip().lower()
     icon = lambda i: i["kind"] != "widget"
-    if q:
-        m = lambda t: t is not None and q in t.lower()
-        icons = [i for i in items if icon(i) and m(i["name"])]
-        widgets = [i for i in items if not icon(i) and (m(i["name"]) or m(i.get("app")))]
-        return {"suggested": [], "topWidgets": [], "allApps": [i["key"] for i in icons], "moreWidgets": [i["key"] for i in widgets],
-                "appCount": len(icons), "widgetCount": len(widgets), "hint": None, "singleDetent": False,
-                "empty": not icons and not widgets}
     visible = [i for i in items if not i.get("hiddenIcon") and not i.get("relevanceHidden")]
+    searchable = len([i for i in visible if icon(i)]) >= SEARCH_MIN_APPS
+    if q:
+        icons = [i for i in items if icon(i) and q in i["name"].lower()]
+        return {"suggested": [], "topWidgets": [], "allApps": [i["key"] for i in icons], "moreWidgets": [],
+                "appCount": len(icons), "widgetCount": 0, "hint": None, "singleDetent": False,
+                "empty": not icons, "searchable": searchable}
     icons = [i for i in visible if icon(i)]
     widgets = [i for i in visible if not icon(i)]
     single = len(icons) <= 8 and len(widgets) <= 2
@@ -168,7 +172,7 @@ def sections(items, query):
             "allApps": [i["key"] for i in icons[8:]], "moreWidgets": [i["key"] for i in widgets[2:]],
             "appCount": len(icons), "widgetCount": len(widgets),
             "hint": None if single else "Pull up for all %d apps and %d widgets" % (len(icons), len(widgets)),
-            "singleDetent": single, "empty": not visible}
+            "singleDetent": single, "empty": not visible, "searchable": searchable}
 
 
 NAMES = ["Deploys", "Standup", "Budget", "Plant Care", "Coffee", "Water", "GitHub PRs", "Weather", "Trip", "Parcel",
@@ -209,11 +213,15 @@ SECTIONS = [
     section("empty", []),
     section("only-hidden", [app("secret-diary", "Secret Diary", hidden_icon=True)]),
     section("search-name", MOCK, "co"),
-    section("search-widget-by-app-name", MOCK, "  WEATHER "),
+    section("search-apps-only-no-widgets", MOCK, "  WEATHER "),
     section("search-hidden-icon", MOCK, "diary"),
     section("search-relevance-hidden", MOCK, "tax"),
     section("search-no-match", MOCK, "zzz"),
     section("search-browser", MOCK, "brow"),
+    # The search field: 16 visible apps no, 17 yes; a relevance-hidden 17th does not count.
+    section("search-16-apps", APPS[:15] + [BROWSER] + WIDGETS[:3]),
+    section("search-17-apps", APPS[:16] + [BROWSER] + WIDGETS[:3]),
+    section("search-16-apps-plus-hidden", APPS[:15] + [BROWSER, app("tax-season", "Tax Season", relevance_hidden=True), app("secret-diary", "Secret Diary", hidden_icon=True)]),
 ]
 
 
@@ -222,6 +230,7 @@ def main():
         "about": "Apps drawer (docs/relay-apps-drawer.md): sections and snaps, written by tools/relay-apps-drawer-vectors.py "
                  "(the reference rules are in its docstring). pt = dp; velocity pt/s, down positive; y = the sheet's top "
                  "from the window's top. Compare numbers within 0.01.",
+        "search_min_apps": SEARCH_MIN_APPS,
         "sections": SECTIONS,
         "snaps": SNAPS,
     }

@@ -1,5 +1,6 @@
 {
  "about": "Apps drawer (docs/relay-apps-drawer.md): sections and snaps, written by tools/relay-apps-drawer-vectors.py (the reference rules are in its docstring). pt = dp; velocity pt/s, down positive; y = the sheet's top from the window's top. Compare numbers within 0.01.",
+ "search_min_apps": 17,
  "sections": [
   {
    "name": "mock-24-apps-6-widgets",
@@ -223,7 +224,8 @@
     "widgetCount": 6,
     "hint": "Pull up for all 24 apps and 6 widgets",
     "singleDetent": false,
-    "empty": false
+    "empty": false,
+    "searchable": true
    }
   },
   {
@@ -285,7 +287,8 @@
     "widgetCount": 2,
     "hint": null,
     "singleDetent": true,
-    "empty": false
+    "empty": false,
+    "searchable": false
    }
   },
   {
@@ -365,7 +368,8 @@
     "widgetCount": 2,
     "hint": null,
     "singleDetent": true,
-    "empty": false
+    "empty": false,
+    "searchable": false
    }
   },
   {
@@ -437,7 +441,8 @@
     "widgetCount": 0,
     "hint": "Pull up for all 9 apps and 0 widgets",
     "singleDetent": false,
-    "empty": false
+    "empty": false,
+    "searchable": false
    }
   },
   {
@@ -476,7 +481,8 @@
     "widgetCount": 3,
     "hint": "Pull up for all 0 apps and 3 widgets",
     "singleDetent": false,
-    "empty": false
+    "empty": false,
+    "searchable": false
    }
   },
   {
@@ -491,7 +497,8 @@
     "widgetCount": 0,
     "hint": null,
     "singleDetent": true,
-    "empty": true
+    "empty": true,
+    "searchable": false
    }
   },
   {
@@ -513,7 +520,8 @@
     "widgetCount": 0,
     "hint": null,
     "singleDetent": true,
-    "empty": true
+    "empty": true,
+    "searchable": false
    }
   },
   {
@@ -707,11 +715,12 @@
     "widgetCount": 0,
     "hint": null,
     "singleDetent": false,
-    "empty": false
+    "empty": false,
+    "searchable": true
    }
   },
   {
-   "name": "search-widget-by-app-name",
+   "name": "search-apps-only-no-widgets",
    "items": [
     {
      "key": "widget:deploys/today",
@@ -896,15 +905,13 @@
     "allApps": [
      "app:weather"
     ],
-    "moreWidgets": [
-     "widget:weather/now",
-     "widget:weather/rain"
-    ],
+    "moreWidgets": [],
     "appCount": 1,
-    "widgetCount": 2,
+    "widgetCount": 0,
     "hint": null,
     "singleDetent": false,
-    "empty": false
+    "empty": false,
+    "searchable": true
    }
   },
   {
@@ -1098,7 +1105,8 @@
     "widgetCount": 0,
     "hint": null,
     "singleDetent": false,
-    "empty": false
+    "empty": false,
+    "searchable": true
    }
   },
   {
@@ -1292,7 +1300,8 @@
     "widgetCount": 0,
     "hint": null,
     "singleDetent": false,
-    "empty": false
+    "empty": false,
+    "searchable": true
    }
   },
   {
@@ -1484,7 +1493,8 @@
     "widgetCount": 0,
     "hint": null,
     "singleDetent": false,
-    "empty": true
+    "empty": true,
+    "searchable": true
    }
   },
   {
@@ -1678,7 +1688,417 @@
     "widgetCount": 0,
     "hint": null,
     "singleDetent": false,
-    "empty": false
+    "empty": false,
+    "searchable": true
+   }
+  },
+  {
+   "name": "search-16-apps",
+   "items": [
+    {
+     "key": "app:deploys",
+     "kind": "app",
+     "name": "Deploys"
+    },
+    {
+     "key": "app:standup",
+     "kind": "app",
+     "name": "Standup"
+    },
+    {
+     "key": "app:budget",
+     "kind": "app",
+     "name": "Budget"
+    },
+    {
+     "key": "app:plant-care",
+     "kind": "app",
+     "name": "Plant Care"
+    },
+    {
+     "key": "app:coffee",
+     "kind": "app",
+     "name": "Coffee"
+    },
+    {
+     "key": "app:water",
+     "kind": "app",
+     "name": "Water"
+    },
+    {
+     "key": "app:github-prs",
+     "kind": "app",
+     "name": "GitHub PRs"
+    },
+    {
+     "key": "app:weather",
+     "kind": "app",
+     "name": "Weather"
+    },
+    {
+     "key": "app:trip",
+     "kind": "app",
+     "name": "Trip"
+    },
+    {
+     "key": "app:parcel",
+     "kind": "app",
+     "name": "Parcel"
+    },
+    {
+     "key": "app:meds",
+     "kind": "app",
+     "name": "Meds"
+    },
+    {
+     "key": "app:recipes",
+     "kind": "app",
+     "name": "Recipes"
+    },
+    {
+     "key": "app:habits",
+     "kind": "app",
+     "name": "Habits"
+    },
+    {
+     "key": "app:reader",
+     "kind": "app",
+     "name": "Reader"
+    },
+    {
+     "key": "app:notes",
+     "kind": "app",
+     "name": "Notes"
+    },
+    {
+     "key": "browser",
+     "kind": "browser",
+     "name": "Browser"
+    },
+    {
+     "key": "widget:deploys/today",
+     "kind": "widget",
+     "name": "Deploys today",
+     "app": "Deploys"
+    },
+    {
+     "key": "widget:budget/month",
+     "kind": "widget",
+     "name": "December",
+     "app": "Budget"
+    },
+    {
+     "key": "widget:water/glasses",
+     "kind": "widget",
+     "name": "Water today",
+     "app": "Water"
+    }
+   ],
+   "expect": {
+    "suggested": [
+     "app:deploys",
+     "app:standup",
+     "app:budget",
+     "app:plant-care",
+     "app:coffee",
+     "app:water",
+     "app:github-prs",
+     "app:weather"
+    ],
+    "topWidgets": [
+     "widget:deploys/today",
+     "widget:budget/month"
+    ],
+    "allApps": [
+     "app:trip",
+     "app:parcel",
+     "app:meds",
+     "app:recipes",
+     "app:habits",
+     "app:reader",
+     "app:notes",
+     "browser"
+    ],
+    "moreWidgets": [
+     "widget:water/glasses"
+    ],
+    "appCount": 16,
+    "widgetCount": 3,
+    "hint": "Pull up for all 16 apps and 3 widgets",
+    "singleDetent": false,
+    "empty": false,
+    "searchable": false
+   }
+  },
+  {
+   "name": "search-17-apps",
+   "items": [
+    {
+     "key": "app:deploys",
+     "kind": "app",
+     "name": "Deploys"
+    },
+    {
+     "key": "app:standup",
+     "kind": "app",
+     "name": "Standup"
+    },
+    {
+     "key": "app:budget",
+     "kind": "app",
+     "name": "Budget"
+    },
+    {
+     "key": "app:plant-care",
+     "kind": "app",
+     "name": "Plant Care"
+    },
+    {
+     "key": "app:coffee",
+     "kind": "app",
+     "name": "Coffee"
+    },
+    {
+     "key": "app:water",
+     "kind": "app",
+     "name": "Water"
+    },
+    {
+     "key": "app:github-prs",
+     "kind": "app",
+     "name": "GitHub PRs"
+    },
+    {
+     "key": "app:weather",
+     "kind": "app",
+     "name": "Weather"
+    },
+    {
+     "key": "app:trip",
+     "kind": "app",
+     "name": "Trip"
+    },
+    {
+     "key": "app:parcel",
+     "kind": "app",
+     "name": "Parcel"
+    },
+    {
+     "key": "app:meds",
+     "kind": "app",
+     "name": "Meds"
+    },
+    {
+     "key": "app:recipes",
+     "kind": "app",
+     "name": "Recipes"
+    },
+    {
+     "key": "app:habits",
+     "kind": "app",
+     "name": "Habits"
+    },
+    {
+     "key": "app:reader",
+     "kind": "app",
+     "name": "Reader"
+    },
+    {
+     "key": "app:notes",
+     "kind": "app",
+     "name": "Notes"
+    },
+    {
+     "key": "app:gym",
+     "kind": "app",
+     "name": "Gym"
+    },
+    {
+     "key": "browser",
+     "kind": "browser",
+     "name": "Browser"
+    },
+    {
+     "key": "widget:deploys/today",
+     "kind": "widget",
+     "name": "Deploys today",
+     "app": "Deploys"
+    },
+    {
+     "key": "widget:budget/month",
+     "kind": "widget",
+     "name": "December",
+     "app": "Budget"
+    },
+    {
+     "key": "widget:water/glasses",
+     "kind": "widget",
+     "name": "Water today",
+     "app": "Water"
+    }
+   ],
+   "expect": {
+    "suggested": [
+     "app:deploys",
+     "app:standup",
+     "app:budget",
+     "app:plant-care",
+     "app:coffee",
+     "app:water",
+     "app:github-prs",
+     "app:weather"
+    ],
+    "topWidgets": [
+     "widget:deploys/today",
+     "widget:budget/month"
+    ],
+    "allApps": [
+     "app:trip",
+     "app:parcel",
+     "app:meds",
+     "app:recipes",
+     "app:habits",
+     "app:reader",
+     "app:notes",
+     "app:gym",
+     "browser"
+    ],
+    "moreWidgets": [
+     "widget:water/glasses"
+    ],
+    "appCount": 17,
+    "widgetCount": 3,
+    "hint": "Pull up for all 17 apps and 3 widgets",
+    "singleDetent": false,
+    "empty": false,
+    "searchable": true
+   }
+  },
+  {
+   "name": "search-16-apps-plus-hidden",
+   "items": [
+    {
+     "key": "app:deploys",
+     "kind": "app",
+     "name": "Deploys"
+    },
+    {
+     "key": "app:standup",
+     "kind": "app",
+     "name": "Standup"
+    },
+    {
+     "key": "app:budget",
+     "kind": "app",
+     "name": "Budget"
+    },
+    {
+     "key": "app:plant-care",
+     "kind": "app",
+     "name": "Plant Care"
+    },
+    {
+     "key": "app:coffee",
+     "kind": "app",
+     "name": "Coffee"
+    },
+    {
+     "key": "app:water",
+     "kind": "app",
+     "name": "Water"
+    },
+    {
+     "key": "app:github-prs",
+     "kind": "app",
+     "name": "GitHub PRs"
+    },
+    {
+     "key": "app:weather",
+     "kind": "app",
+     "name": "Weather"
+    },
+    {
+     "key": "app:trip",
+     "kind": "app",
+     "name": "Trip"
+    },
+    {
+     "key": "app:parcel",
+     "kind": "app",
+     "name": "Parcel"
+    },
+    {
+     "key": "app:meds",
+     "kind": "app",
+     "name": "Meds"
+    },
+    {
+     "key": "app:recipes",
+     "kind": "app",
+     "name": "Recipes"
+    },
+    {
+     "key": "app:habits",
+     "kind": "app",
+     "name": "Habits"
+    },
+    {
+     "key": "app:reader",
+     "kind": "app",
+     "name": "Reader"
+    },
+    {
+     "key": "app:notes",
+     "kind": "app",
+     "name": "Notes"
+    },
+    {
+     "key": "browser",
+     "kind": "browser",
+     "name": "Browser"
+    },
+    {
+     "key": "app:tax-season",
+     "kind": "app",
+     "name": "Tax Season",
+     "relevanceHidden": true
+    },
+    {
+     "key": "app:secret-diary",
+     "kind": "app",
+     "name": "Secret Diary",
+     "hiddenIcon": true
+    }
+   ],
+   "expect": {
+    "suggested": [
+     "app:deploys",
+     "app:standup",
+     "app:budget",
+     "app:plant-care",
+     "app:coffee",
+     "app:water",
+     "app:github-prs",
+     "app:weather"
+    ],
+    "topWidgets": [],
+    "allApps": [
+     "app:trip",
+     "app:parcel",
+     "app:meds",
+     "app:recipes",
+     "app:habits",
+     "app:reader",
+     "app:notes",
+     "browser"
+    ],
+    "moreWidgets": [],
+    "appCount": 16,
+    "widgetCount": 0,
+    "hint": "Pull up for all 16 apps and 0 widgets",
+    "singleDetent": false,
+    "empty": false,
+    "searchable": false
    }
   }
  ],

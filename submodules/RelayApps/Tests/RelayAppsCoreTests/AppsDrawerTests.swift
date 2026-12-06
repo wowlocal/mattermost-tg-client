@@ -32,7 +32,12 @@ final class AppsDrawerTests: XCTestCase {
             XCTAssertEqual(got.hint, expect["hint"] as? String, "\(name) hint")
             XCTAssertEqual(got.singleDetent, expect["singleDetent"] as? Bool, "\(name) singleDetent")
             XCTAssertEqual(got.empty, expect["empty"] as? Bool, "\(name) empty")
+            XCTAssertEqual(got.searchable, expect["searchable"] as? Bool, "\(name) searchable")
         }
+    }
+
+    func testSearchThresholdIsShared() throws {
+        XCTAssertEqual(try self.fixture()["search_min_apps"] as? Int, RelayAppsDrawerModel.searchMinApps)
     }
 
     func testSnaps() throws {

@@ -62,6 +62,9 @@ public struct RelayAppsDrawerSections: Equatable {
     public var singleDetent: Bool
     /// Nothing to show (no apps, or nothing matches).
     public var empty: Bool
+    /// The search field shows at full height: more than 16 visible apps (`RelayAppsDrawerModel.searchMinApps`); below
+    /// that, full height starts with Suggested. Taken from the list without a query.
+    public var searchable: Bool
 }
 
 /// The drawer's content, pure (docs/relay-apps-drawer.md; Android's `AppsDrawerModel` reads the same fixture,
@@ -69,20 +72,20 @@ public struct RelayAppsDrawerSections: Equatable {
 public enum RelayAppsDrawerModel {
     public static let suggestedCount = 8
     public static let topWidgetCount = 2
+    /// The search field needs this many visible apps (icons, the Browser included; hidden and relevance-hidden ones
+    /// do not count): more than four rows. The shared fixture carries it as `search_min_apps`.
+    public static let searchMinApps = 17
 
     /// `items`: the Apps tab's composed list in order, followed by what only search finds (hidden icons,
-    /// relevance-hidden tiles). `query`: the search field's text.
+    /// relevance-hidden tiles). `query`: the search field's text; search finds apps only (by name, hidden ones too).
     public static func sections(_ items: [RelayAppsDrawerItem], query: String?) -> RelayAppsDrawerSections {
+        let visible = items.filter(\.isVisible)
+        let searchable = visible.filter(\.isIcon).count >= self.searchMinApps
         let needle = (query ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if !needle.isEmpty {
-            func matches(_ text: String?) -> Bool {
-                return text?.lowercased().contains(needle) ?? false
-            }
-            let icons = items.filter { $0.isIcon && matches($0.name) }
-            let widgets = items.filter { !$0.isIcon && (matches($0.name) || matches($0.app)) }
-            return RelayAppsDrawerSections(suggested: [], topWidgets: [], allApps: icons, moreWidgets: widgets, appCount: icons.count, widgetCount: widgets.count, hint: nil, singleDetent: false, empty: icons.isEmpty && widgets.isEmpty)
+            let icons = items.filter { $0.isIcon && $0.name.lowercased().contains(needle) }
+            return RelayAppsDrawerSections(suggested: [], topWidgets: [], allApps: icons, moreWidgets: [], appCount: icons.count, widgetCount: 0, hint: nil, singleDetent: false, empty: icons.isEmpty, searchable: searchable)
         }
-        let visible = items.filter(\.isVisible)
         let icons = visible.filter(\.isIcon)
         let widgets = visible.filter { !$0.isIcon }
         let single = icons.count <= self.suggestedCount && widgets.count <= self.topWidgetCount
@@ -95,7 +98,8 @@ public enum RelayAppsDrawerModel {
             widgetCount: widgets.count,
             hint: single ? nil : self.hint(apps: icons.count, widgets: widgets.count),
             singleDetent: single,
-            empty: visible.isEmpty
+            empty: visible.isEmpty,
+            searchable: searchable
         )
     }
 
