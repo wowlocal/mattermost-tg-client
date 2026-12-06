@@ -773,8 +773,15 @@ func TestCloudGiveBack(t *testing.T) {
 		!strings.HasSuffix(fmt.Sprint(res["note"]), "the device's own note") {
 		t.Fatalf("phone view: %s", g.raw)
 	}
+	// A phone route is listed only while a take-back of the service's give-back is pending (until adopted).
+	list := decode(do(p, personID, "GET", "/v2/cloud/routes", "")).body["routes"].([]any)
+	if len(list) != 1 || list[0].(map[string]any)["pending_takeback"] != true {
+		t.Fatalf("routes after the give-back: %v", list)
+	}
+	r = routeOf(t, p, site)
+	decode(do(p, personID, "POST", "/v2/cloud/adopted", fmt.Sprintf(`{"device_id":%q,"site":%q,"epoch":%d}`, deviceA, site, r.Epoch)))
 	if len(decode(do(p, personID, "GET", "/v2/cloud/routes", "")).body["routes"].([]any)) != 0 {
-		t.Fatal("a phone route listed")
+		t.Fatal("an adopted phone route listed")
 	}
 }
 
@@ -1196,7 +1203,8 @@ func TestCloudStuckMovingGoesBack(t *testing.T) {
 	}
 	time.Sleep(150 * time.Millisecond)
 	v := decode(do(p, personID, "GET", "/v2/cloud/routes?device_id="+deviceA, ""))
-	if r := routeOf(t, p, site); r.State != routePhone || r.Failed != "cloud_restarted" || r.Device != deviceA || strings.Contains(v.raw, site) {
+	if r := routeOf(t, p, site); r.State != routePhone || r.Failed != "cloud_restarted" || r.Device != deviceA || !r.PendingTakeback ||
+		!strings.Contains(v.raw, `"pending_takeback":true`) {
 		t.Fatalf("after the limit: %+v %s", r, v.raw)
 	}
 	if !strings.Contains(string(mustResult(t, p, cid(2))), `"cloud_restarted"`) {
@@ -1341,4 +1349,87 @@ func TestCloudSecretTrimmed(t *testing.T) {
 	if svc.last("/v1/committed") == nil {
 		t.Fatal("the service refused the plugin's secret")
 	}
+}
+
+// A site the service gave back while every device was away (a hand-over in the cloud after an away commit) is
+// listed with pending_takeback until a device adopts it; the first device wins, an older epoch is refused.
+func TestCloudPendingTakeback(t *testing.T) {
+	api, p, _ := cloudSetup(t)
+	api.status = model.StatusOffline
+	site := "example.com"
+	cloudCmd(p, cid(1), "navigate", "t1", nav(site), 5000)
+	p.cloud.wg.Wait()
+	if r := routeOf(t, p, site); r.State != routeCommitted || !r.Away {
+		t.Fatalf("away commit %+v", r)
+	}
+	epoch := takeover(t, p, site)
+	_, _, _, _ = p.updateRoute(personID, site, func(rt *cloudRoute) bool {
+		rt.Tasks[0].Handover = &routeHandover{ID: "h1-aaaaaaaa", Message: "Sign in please"}
+		return true
+	})
+	v := svcRoute(p, site, epoch, routePhone, "", tierStandard, "")
+	if v.code != 200 {
+		t.Fatalf("give-back %d %s", v.code, v.raw)
+	}
+	back := routeOf(t, p, site)
+	if back.State != routePhone || !back.PendingTakeback {
+		t.Fatalf("after the give-back %+v", back)
+	}
+	// the event says it too
+	api.mu.Lock()
+	last := map[string]any{}
+	for i, e := range api.events {
+		if strings.HasPrefix(e, "cloud_route>") {
+			last, _ = api.payloads[i]["route"].(map[string]any)
+		}
+	}
+	api.mu.Unlock()
+	if last["pending_takeback"] != true || last["state"] != routePhone {
+		t.Fatalf("event %v", last)
+	}
+	// listed, with its tasks and hand-over
+	routes := decode(do(p, personID, "GET", "/v2/cloud/routes?device_id="+deviceA, ""))
+	if !strings.Contains(routes.raw, `"pending_takeback":true`) || !strings.Contains(routes.raw, `"h1-aaaaaaaa"`) {
+		t.Fatalf("routes %s", routes.raw)
+	}
+	adopt := func(device string, ep int64) *responseView {
+		return decode(do(p, personID, "POST", "/v2/cloud/adopted", fmt.Sprintf(`{"device_id":%q,"site":%q,"epoch":%d}`, device, site, ep)))
+	}
+	if v := adopt(deviceA, back.Epoch-1); v.code != 409 || v.str("error") != "epoch_moved" {
+		t.Fatalf("older epoch: %d %s", v.code, v.raw)
+	}
+	if v := adopt(deviceA, back.Epoch); v.code != 200 {
+		t.Fatalf("adopt: %d %s", v.code, v.raw)
+	}
+	if v := adopt("device-bbbbbbbb", back.Epoch); v.code != 409 || v.str("error") != "not_pending" {
+		t.Fatalf("second device: %d %s", v.code, v.raw)
+	}
+	if r := routeOf(t, p, site); r.PendingTakeback || r.Device != deviceA || r.Epoch != back.Epoch {
+		t.Fatalf("adopted %+v", r)
+	}
+	if routes := decode(do(p, personID, "GET", "/v2/cloud/routes?device_id="+deviceA, "")); strings.Contains(routes.raw, site) {
+		t.Fatalf("still listed: %s", routes.raw)
+	}
+	p.cloud.wg.Wait()
+}
+
+// A route that went back by the plugin's own moving limit is a pending take-back too; a new commit clears it.
+func TestCloudPendingTakebackClearedByCommit(t *testing.T) {
+	_, p, _ := cloudSetup(t)
+	p.cloud.movingLimit = 50 * time.Millisecond
+	site := "example.com"
+	cloudCmd(p, cid(1), "navigate", "t1", nav(site), 5000)
+	commit(p, deviceA, site, []string{"t1"}, nil, nil)
+	r := routeOf(t, p, site)
+	svcRoute(p, site, r.Epoch, routeMoving, "cloud:standard", tierStandard, "")
+	time.Sleep(80 * time.Millisecond)
+	decode(do(p, personID, "GET", "/v2/cloud/routes?device_id="+deviceA, ""))
+	if r := routeOf(t, p, site); r.State != routePhone || !r.PendingTakeback {
+		t.Fatalf("swept %+v", r)
+	}
+	commit(p, deviceA, site, []string{"t1"}, nil, nil)
+	if r := routeOf(t, p, site); r.State != routeCommitted || r.PendingTakeback {
+		t.Fatalf("after a new commit %+v", r)
+	}
+	p.cloud.wg.Wait()
 }

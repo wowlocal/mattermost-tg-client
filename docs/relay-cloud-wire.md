@@ -61,14 +61,16 @@ tier (`auto` → Standard if configured, else Reliable). 403 when not enabled fo
 
 ### `GET /v2/cloud/routes?device_id=…`
 
-`{"routes": [route…]}` the person's routes not in state `phone` (a `phone` route is the same as none), with:
+`{"routes": [route…]}` the person's routes not in state `phone` (a `phone` route is the same as none), plus `phone`
+routes with `"pending_takeback": true` (see "Taking back a site the cloud gave back"), with:
 
 ```json
 {"site": "github.com", "state": "phone|committed|moving|cloud", "device": "<device_id>|cloud:standard|cloud:reliable",
  "epoch": 7, "since": 1796500000000, "hide_at": 1796500000000, "tier": "standard",
  "tasks": [{"bot": "<bot user id>", "bot_name": "Vitalik", "task": "flights", "title": "flights", "channel": "<id>",
             "root": "", "url": "https://github.com/…", "handover": {"id", "message", "index"} | null,
-            "last_command_at": 1796500000000}]}
+            "last_command_at": 1796500000000}],
+ "pending_takeback": true}
 ```
 
 ### `POST /v2/cloud/commit`
@@ -164,6 +166,18 @@ What a device reads on a route (questions from the Android client, 2026-12-06):
   `id`, and ends it itself with `POST /v2/handovers/{id}/end` (Done, Can't, Stop), exactly as for a hand-over made on
   the phone. Ending it clears `handover` from the route's task (a `cloud_route` event follows), so a later
   take-back does not show the card again.
+- **Taking back a site the cloud gave back** (`pending_takeback`). When the service gives a site back (route
+  `moving` or `cloud` → `phone`: Bring back, hand-over, task end, idle, a failure, a restart, or the plugin's
+  20-second limit on `moving`), the route gets `"pending_takeback": true` until a device adopts it. Such a route is
+  listed by `GET /v2/cloud/routes` (with its `tasks`, each `handover`, and `epoch`) and its `cloud_route` events carry
+  the flag, for the route's lifetime (30 days from its last change). This is how a device that was closed during the
+  give-back (an away commit, then a hand-over in the cloud) learns at launch that it should take the site back: apply
+  the mailbox (`GET {service_url}/v1/mailbox/{site}`), reopen the tasks, show a task's hand-over card, then:
+  `POST /v2/cloud/adopted {"device_id", "site", "epoch"}` → 200 `{"route"}` (the flag cleared, `device` = this
+  device; a `cloud_route` event follows, without the flag). The first of the person's devices wins: a later one, or
+  a route no longer pending, gets 409 `{"error": "not_pending", "route"}`; an epoch other than the route's gets 409
+  `{"error": "epoch_moved", "route"}`. Adoption keeps the epoch. Any later change of state (a new commit) clears the
+  flag too.
 - **A route never stays `moving`.** A takeover ends within 20 s; the plugin sends a route still `moving` after that
   back to the phone that committed it with `failed: cloud_restarted` (on the next read of the person's routes, and
   every 5 s in the background). Its held commands answer `cloud_restarted`.

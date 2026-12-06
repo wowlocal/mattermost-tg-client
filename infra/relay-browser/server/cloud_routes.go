@@ -74,6 +74,10 @@ type cloudRoute struct {
 	Failed  string      `json:"failed,omitempty"`
 	Tasks   []routeTask `json:"tasks"`
 	Refused string      `json:"refused,omitempty"`
+	// PendingTakeback: the service gave the site back (from moving or cloud) and no device has adopted it yet: a
+	// device that launches takes it back (mailbox, hand-over card) and then POSTs /v2/cloud/adopted. Cleared by
+	// adoption and by any later change of state.
+	PendingTakeback bool `json:"pending_takeback,omitempty"`
 }
 
 func routeKey(user, site string) string { return hashedKey("route:"+user+":", site) }
@@ -158,9 +162,11 @@ func (p *Plugin) updateRoute(user, site string, change func(r *cloudRoute) bool)
 	return nil, nil, false, errContention
 }
 
-// setState moves a route to a state with a new epoch.
+// setState moves a route to a state with a new epoch (a pending take-back is over: the caller sets it again for a
+// give-back).
 func (r *cloudRoute) setState(state, device string, now int64) {
 	r.State, r.Device, r.Epoch, r.Since = state, device, r.Epoch+1, now
+	r.PendingTakeback = false
 }
 
 // publishRoute: the route as JSON-shaped maps. The payload crosses the plugin RPC by gob, which cannot encode a struct
@@ -350,6 +356,7 @@ func (p *Plugin) sweepRoute(r *cloudRoute) *cloudRoute {
 		}
 		rt.setState(routePhone, rt.PhoneDevice, now)
 		rt.Away, rt.HideAt, rt.Reason, rt.Failed = false, 0, "cloud_restarted", "cloud_restarted"
+		rt.PendingTakeback = true
 		return true
 	})
 	if err != nil || cur == nil {
@@ -406,7 +413,7 @@ func (p *Plugin) handleCloudRoutes(w http.ResponseWriter, actor string) {
 	p.sweepPerson(actor)
 	routes := []*cloudRoute{}
 	for _, r := range p.personRoutes(actor) {
-		if r.held() {
+		if r.held() || r.PendingTakeback {
 			routes = append(routes, r)
 		}
 	}
@@ -562,6 +569,45 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 		p.releaseCommand(actor, in.DeviceID, id)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"routes": routes})
+}
+
+// POST /v2/cloud/adopted {device_id, site, epoch}: a device took back a site the service gave back (pending_takeback);
+// the first of the person's devices wins, an older epoch is refused.
+func (p *Plugin) handleCloudAdopted(w http.ResponseWriter, r *http.Request, actor string) {
+	var in struct {
+		DeviceID string `json:"device_id"`
+		Site     string `json:"site"`
+		Epoch    int64  `json:"epoch"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil || !validID(in.DeviceID) || cleanSiteName(in.Site) == "" {
+		fail(w, http.StatusBadRequest, "bad_request", "device_id, site and epoch are required")
+		return
+	}
+	site := cleanSiteName(in.Site)
+	conflict := ""
+	_, cur, changed, err := p.updateRoute(actor, site, func(rt *cloudRoute) bool {
+		switch {
+		case rt.Epoch != in.Epoch:
+			conflict = "epoch_moved"
+			return false
+		case rt.State != routePhone || !rt.PendingTakeback:
+			conflict = "not_pending"
+			return false
+		}
+		rt.PendingTakeback = false
+		rt.Device, rt.PhoneDevice = in.DeviceID, in.DeviceID
+		return true
+	})
+	if err != nil || cur == nil {
+		fail(w, http.StatusServiceUnavailable, "store_failed", "the route could not be changed")
+		return
+	}
+	if !changed {
+		writeJSON(w, http.StatusConflict, map[string]any{"ok": false, "error": conflict, "route": cur})
+		return
+	}
+	p.publishRoute(cur)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "route": cur})
 }
 
 // POST /v2/cloud/unfence {device_id, sites}: sites still committed by this device go back to the phone.
@@ -837,9 +883,12 @@ func (p *Plugin) handleSvcRoute(w http.ResponseWriter, r *http.Request) {
 			if !validID(device) {
 				device = rt.PhoneDevice
 			}
+			from := rt.State
 			rt.setState(routePhone, device, now)
 			rt.PhoneDevice, rt.Away, rt.HideAt = device, false, 0
 			rt.Failed = trimRunes(in.Failed, 32)
+			// A give-back by the service: a device takes the site back (possibly at its next launch) and adopts it.
+			rt.PendingTakeback = from == routeMoving || from == routeCloud
 		}
 		rt.Reason = trimRunes(in.Reason, 64)
 		return true
