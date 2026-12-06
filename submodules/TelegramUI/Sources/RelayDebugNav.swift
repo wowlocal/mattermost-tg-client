@@ -30,7 +30,9 @@ import ChatTextInputPanelNode
 // - `card op=collapse|fullscreen|state`: the card over the chat;
 // - the Apps drawer (docs/relay-apps-drawer.md): `drawer-open` (as the round button's tap on a phone), `drawer-close`,
 //   `drawer-state`, `drawer-detent value=half|full|closed`, `drawer-search q=<text>` (full first),
-//   `drawer-tap id=<key>` (`app:<id>`, `widget:<app>/<widget>`, `browser`: the tile's tap); `state` has `drawer`;
+//   `drawer-tap id=<key>` (`app:<id>`, `widget:<app>/<widget>`, `browser`: the tile's tap), `drawer-debug
+//   reduceMotion=1|0|default compact=1|0|default` (overrides), `drawer-accessibility op=increment|decrement|close|
+//   escape` (VoiceOver's actions on the drawer); `state` has `drawer`;
 // - `hub-open`, `hub-state`: through `RelayHubBridge`; the Hub's own ops (`hub-close`, `hub-move`, `hub-size`,
 //   `hub-remove`, `hub-mute`, `hub-unmute`) go to `RelayDebugNav.hubHandler` once the Hub sets it.
 #if DEBUG
@@ -270,6 +272,78 @@ extension TelegramRootController {
             finish(nil, 0.6)
         case "drawer-state":
             finish(nil, 0.0)
+        case "drawer-debug":
+            // Overrides for checks without the system settings: reduceMotion=1|0|default, compact=1|0|default.
+            func flag(_ name: String) -> Bool?? {
+                switch command[name] as? String {
+                case "1": return .some(true)
+                case "0": return .some(false)
+                case "default": return .some(nil)
+                default: return nil
+                }
+            }
+            if let value = flag("reduceMotion") {
+                RelayAppsDrawerView.debugReduceMotion = value
+            }
+            if let value = flag("compact") {
+                RelayAppsDrawerView.debugCompactHeight = value
+            }
+            RelayAppsDrawerRelayHost.existing(accountId: context.account.id)?.drawer?.debugRelayout()
+            finish(nil, 0.5)
+        case "drawer-voiceover":
+            // What VoiceOver reaches with the drawer up: the topmost modal view and the elements in it.
+            func modal(_ view: UIView) -> UIView? {
+                if view.isHidden || view.alpha < 0.01 { return nil }
+                for subview in view.subviews.reversed() {
+                    if let found = modal(subview) { return found }
+                }
+                return view.accessibilityViewIsModal ? view : nil
+            }
+            func elements(_ object: NSObject, _ out: inout [String]) {
+                if out.count > 200 { return }
+                if let view = object as? UIView, view.isHidden || view.alpha < 0.01 { return }
+                if object.accessibilityElementsHidden { return }
+                if object.isAccessibilityElement {
+                    out.append((object.accessibilityLabel ?? "") + ((object.accessibilityValue).map { " [\($0)]" } ?? ""))
+                    return
+                }
+                if let view = object as? UIView {
+                    for subview in view.subviews { elements(subview, &out) }
+                }
+            }
+            var info: [String: Any] = [:]
+            if let window = self.view.window, let found = modal(window) {
+                var out: [String] = []
+                elements(found, &out)
+                var chain: [String] = []
+                var view: UIView? = found
+                while let current = view, chain.count < 8 {
+                    chain.append("\(type(of: current))(\(Int(current.frame.width))x\(Int(current.frame.height)), \(current.subviews.count) subviews, modal \(current.accessibilityViewIsModal), alpha \(current.alpha))")
+                    view = current.superview
+                }
+                info = ["modal": "\(type(of: found))", "chain": chain, "count": out.count, "elements": Array(out.prefix(40))]
+            }
+            completion(true, nil, ["voiceover": info])
+        case "drawer-accessibility":
+            // VoiceOver's adjust and Close on the drawer's header, as the rotor does them.
+            guard let drawer = RelayAppsDrawerRelayHost.existing(accountId: context.account.id)?.drawer else {
+                finish("no drawer", 0.0)
+                return
+            }
+            switch command["op"] as? String ?? "" {
+            case "increment":
+                drawer.debugAccessibility(.increment)
+            case "decrement":
+                drawer.debugAccessibility(.decrement)
+            case "close":
+                drawer.debugAccessibility(.close)
+            case "escape":
+                drawer.debugAccessibility(.escape)
+            default:
+                finish("op= increment|decrement|close|escape", 0.0)
+                return
+            }
+            finish(nil, 0.8)
         case "drawer-detent":
             guard let drawer = RelayAppsDrawerRelayHost.existing(accountId: context.account.id)?.drawer, let detent = RelayAppsDrawerDetents.Detent(rawValue: command["value"] as? String ?? "") else {
                 finish("no drawer, or value= is not half|full|closed", 0.0)

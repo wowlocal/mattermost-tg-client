@@ -248,8 +248,11 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
 
     /// The demo's dim (0.6 there over a busy feed); a little lighter over the soft Apps backdrop.
     private var dimAlpha: CGFloat {
-        return self.isDark ? 0.55 : 0.4
+        return (self.isDark ? 0.55 : 0.4) * self.dimScale
     }
+
+    /// Navigation: a card over the Apps drawer dims less (the drawer already dims the screen under it).
+    var dimScale: CGFloat = 1.0
 
     private func startWhenReady() async {
         let started = Date()

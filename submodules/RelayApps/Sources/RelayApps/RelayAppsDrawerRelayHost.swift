@@ -75,6 +75,9 @@ public final class RelayAppsDrawerRelayHost: RelayAppsDrawerHost {
         let controller = RelayHubPanelHostController()
         controller.view.frame = root.view.bounds
         controller.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        // VoiceOver: the drawer's container is the modal among the root's views (the drawer's own flag only hides
+        // its siblings inside the container), so the screen under it is not read.
+        controller.view.accessibilityViewIsModal = true
         let drawer = RelayAppsDrawerView(manager: manager, theme: self.theme)
         drawer.frame = controller.view.bounds
         drawer.autoresizingMask = [.flexibleWidth, .flexibleHeight]

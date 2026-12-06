@@ -23,6 +23,8 @@ from files and never printed.
   composer     an ordinary chat (--channel): the composer's Apps icon is there; its tap opens the launcher
   pill         the bot's DM (--bot): the Apps pill; its tap opens the bot's menu or, for one app, the app (card or
                full screen per its open mode); the card collapses
+  drawer-a11y  VoiceOver basics (the drawer is the modal; its header adjustable half/full; Close), Reduce Motion and a
+               compact height (full only) through the debug overrides
   drawer       the Apps drawer (docs/relay-apps-drawer.md), phone: the button's tap opens it at half (the tab stays);
                a pull (AXe drag on the header) grows it to full with search; search filters; an app opens by its open
                mode (card over the drawer, or full screen); a widget's card collapses back to the drawer; a swipe down
@@ -472,6 +474,47 @@ class Smoke:
             self.shot("drawer-long-press", "the long press: the launcher, not the drawer")
             self.nav("launcher-dismiss")
 
+    def case_drawer_a11y(self):
+        """VoiceOver basics (what the screen reader reaches: the drawer's modal; its header adjustable half/full with
+        Close), Reduce Motion and a compact height (landscape: full only) through the debug overrides."""
+        print("drawer-a11y")
+        self.back_to_root()
+        self.nav("tab", name="chats")
+        self.nav("drawer-open")
+        time.sleep(0.8)
+        voiceover = self.nav("drawer-voiceover").get("extra", {}).get("voiceover", {})
+        elements = voiceover.get("elements", [])
+        self.check("drawer.voiceover-modal", voiceover.get("modal") == "RelayAppsDrawerView" and elements[:1] == ["Apps [half height]"],
+                   "modal %r, first %r of %d" % (voiceover.get("modal"), elements[:1], voiceover.get("count", 0)))
+        a11y = self.drawer().get("accessibility", {})
+        self.check("drawer.voiceover-header", a11y.get("adjustable") and "Close" in a11y.get("actions", []), "%s" % a11y)
+        self.nav("drawer-accessibility", op="increment")
+        d = self.drawer()
+        self.check("drawer.voiceover-increment", d.get("detent") == "full" and d.get("accessibility", {}).get("value") == "full height", "detent %s" % d.get("detent"))
+        self.nav("drawer-accessibility", op="decrement")
+        self.check("drawer.voiceover-decrement", self.drawer().get("detent") == "half")
+        self.nav("drawer-accessibility", op="close")
+        self.check("drawer.voiceover-close", self.drawer().get("phase") == "closed")
+        # Reduce Motion: crossfades, same end states.
+        self.nav("drawer-debug", reduceMotion="1")
+        self.nav("drawer-open")
+        time.sleep(0.6)
+        ok = self.drawer().get("detent") == "half" and self.drawer().get("reduceMotion")
+        self.nav("drawer-detent", value="full")
+        ok = ok and self.drawer().get("detent") == "full"
+        self.nav("drawer-close")
+        ok = ok and self.drawer().get("phase") == "closed"
+        self.check("drawer.reduce-motion", ok)
+        # A compact height: full only.
+        self.nav("drawer-debug", reduceMotion="default", compact="1")
+        self.nav("drawer-open")
+        time.sleep(0.6)
+        d = self.drawer()
+        self.check("drawer.compact-full-only", d.get("detent") == "full" and (d.get("detents") or {}).get("half") is None, "detent %s detents %s" % (d.get("detent"), d.get("detents")))
+        self.shot("drawer-compact", "compact height (landscape override): the drawer opens at full")
+        self.nav("drawer-debug", compact="default")
+        self.nav("drawer-close")
+
     def run(self):
         cases = [c.strip() for c in self.a.cases.split(",") if c.strip()]
         for case in cases:
@@ -496,7 +539,7 @@ def main():
                                       "also the ordinary chat of the composer case)")
     ap.add_argument("--bot", help="username of a bot with apps for the person (the pill case)")
     ap.add_argument("--base", default="http://127.0.0.1:8065")
-    ap.add_argument("--cases", default="tabs,badges,apps-button,launcher,composer,pill,drawer")
+    ap.add_argument("--cases", default="tabs,badges,apps-button,launcher,composer,pill,drawer,drawer-a11y")
     ap.add_argument("--seed-token-file", help="a bot's token: push --seed-apps test apps for --person before the drawer case")
     ap.add_argument("--seed-apps", type=int, default=0, help="how many test apps to push (copies of RelayLab/MockApps)")
     a = ap.parse_args()

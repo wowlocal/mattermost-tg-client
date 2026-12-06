@@ -22,6 +22,7 @@ public final class RelayAppCardPresenter {
     private var retainedSelf: RelayAppCardPresenter?
     private var sourcePicture = false
     private var sourceCornerRadius: CGFloat?
+    private var dimScale: CGFloat = 1.0
     /// The card went: collapsed into the source, or handed its app to the full screen.
     public var onFinish: (() -> Void)?
 
@@ -31,7 +32,8 @@ public final class RelayAppCardPresenter {
     @discardableResult
     /// `sourcePicture`: the card grows out of the source's picture with `sourceCornerRadius` (a tile: the Apps drawer),
     /// not only its rect (the composer's pill, whose picture would stretch to the card's width).
-    public static func present(manager: RelayAppsManager, appId: String, path: String? = nil, theme: RelayAppsTheme, container: UIView, sourceView: UIView?, sourcePicture: Bool = false, sourceCornerRadius: CGFloat? = nil, layout: @escaping @MainActor (_ size: CGSize) -> RelayAppsHostLayout, presentFullScreen: @escaping @MainActor (RelayAppView) -> Void) -> RelayAppCardPresenter? {
+    /// `lighterDim`: over something that already dims the screen (the Apps drawer).
+    public static func present(manager: RelayAppsManager, appId: String, path: String? = nil, theme: RelayAppsTheme, container: UIView, sourceView: UIView?, sourcePicture: Bool = false, sourceCornerRadius: CGFloat? = nil, lighterDim: Bool = false, layout: @escaping @MainActor (_ size: CGSize) -> RelayAppsHostLayout, presentFullScreen: @escaping @MainActor (RelayAppView) -> Void) -> RelayAppCardPresenter? {
         guard manager.app(appId) != nil, manager.hasPage(appId), container.window != nil else {
             return nil
         }
@@ -41,6 +43,7 @@ public final class RelayAppCardPresenter {
         let presenter = RelayAppCardPresenter(manager: manager, appId: appId, theme: theme, container: container, sourceView: sourceView, layout: layout, presentFullScreen: presentFullScreen)
         presenter.sourcePicture = sourcePicture
         presenter.sourceCornerRadius = sourceCornerRadius
+        presenter.dimScale = lighterDim ? 0.55 : 1.0
         guard presenter.begin(path: path) else {
             return nil
         }
@@ -74,6 +77,7 @@ public final class RelayAppCardPresenter {
         appView.prewarm(in: window, size: rest.size)
         let item = RelayAppsGridItem.app(self.appId)
         let card = RelayAppCardView(appView: appView, item: item, source: self.source(), cardHeight: cardHeight, sideInset: sideInset, canGoFullScreen: true, owner: self)
+        card.dimScale = self.dimScale
         self.host.addSubview(card)
         self.card = card
         self.retainedSelf = self

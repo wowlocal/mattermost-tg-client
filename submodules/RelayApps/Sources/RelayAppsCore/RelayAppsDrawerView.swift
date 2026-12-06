@@ -94,6 +94,9 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.dim.backgroundColor = UIColor.black
         self.dim.alpha = 0.0
         self.dim.isAccessibilityElement = false
+        self.dim.accessibilityElementsHidden = true
+        self.dim.accessibilityViewIsModal = false
+        self.blur.accessibilityElementsHidden = true
         self.dim.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.dimTapped)))
         self.blur.isUserInteractionEnabled = false
         self.addSubview(self.blur)
@@ -232,6 +235,12 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
             self.validSize = size
             self.layout.invalidateLayout()
             self.updateDetents()
+            if let detents = self.detents, self.detent != .closed, !detents.detents.contains(self.detent) {
+                // Landscape keeps full only (and back: the detent the sheet opens at).
+                self.detent = detents.initial
+                self.settledDetent = detents.initial
+                self.updateSearchVisibility(animated: false)
+            }
             if self.phase == .open || self.phase == .opening, self.animator == nil {
                 self.sheetY = self.detents?.y(self.detent) ?? size.height
             }
@@ -258,8 +267,26 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.setNeedsLayout()
     }
 
+    /// DEBUG: the debug remote's overrides (`nav do=drawer-debug`): Reduce Motion and a compact height (landscape)
+    /// without the system settings or a rotation. nil: the system's.
+    public static var debugReduceMotion: Bool?
+    public static var debugCompactHeight: Bool?
+
     private var isCompactHeight: Bool {
-        return self.traitCollection.verticalSizeClass == .compact
+        return RelayAppsDrawerView.debugCompactHeight ?? (self.traitCollection.verticalSizeClass == .compact)
+    }
+
+    private var reduceMotion: Bool {
+        return RelayAppsDrawerView.debugReduceMotion ?? UIAccessibility.isReduceMotionEnabled
+    }
+
+    public override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if previousTraitCollection?.verticalSizeClass != self.traitCollection.verticalSizeClass {
+            // Landscape and back: the detents change (compact height: full only).
+            self.validSize = nil
+            self.setNeedsLayout()
+        }
     }
 
     /// The detents for this size: half through the top widgets (the content's own height), clamped.
@@ -277,7 +304,10 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         } else if all.empty {
             contentHalf = RelayAppsDrawerView.headerHeight + 120.0
         }
-        self.detents = RelayAppsDrawerDetents(height: size.height, safeTop: safe.top, safeBottom: safe.bottom, contentHalf: contentHalf, compactHeight: self.isCompactHeight, singleDetent: all.singleDetent)
+        // One detent only when everything really fits at half: on a short phone (or a large text size) eight icons and
+        // two widgets overflow the 62% cap, and then the full detent stays so the rest can be pulled up.
+        let fits = contentHalf.map { $0 + safe.bottom <= size.height * RelayAppsDrawerDetents.halfRange.upperBound } ?? false
+        self.detents = RelayAppsDrawerDetents(height: size.height, safeTop: safe.top, safeBottom: safe.bottom, contentHalf: contentHalf, compactHeight: self.isCompactHeight, singleDetent: all.singleDetent && fits)
     }
 
     private func layoutSheet() {
@@ -403,7 +433,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
             finish()
             return
         }
-        if UIAccessibility.isReduceMotionEnabled {
+        if self.reduceMotion {
             // A crossfade, no slide.
             let animator = UIViewPropertyAnimator(duration: 0.18, curve: .easeOut) {
                 self.sheet.alpha = 0.0
@@ -445,7 +475,11 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
 
     private func updateSearchVisibility(animated: Bool) {
         let full = self.detent == .full
-        self.searchField.isHidden = false
+        if full {
+            self.searchField.isHidden = false
+        }
+        // Hidden from VoiceOver at once when leaving full (it fades out visually).
+        self.searchField.accessibilityElementsHidden = !full
         let apply = {
             self.searchField.alpha = full ? 1.0 : 0.0
             self.hintLabel.alpha = full ? 0.0 : 1.0
@@ -822,7 +856,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
     }
 
     private func openCard(appId: String, path: String?, source: UIView?, radius: CGFloat) {
-        let presenter = RelayAppCardPresenter.present(manager: self.manager, appId: appId, path: path, theme: self.theme, container: self, sourceView: source, sourcePicture: true, sourceCornerRadius: radius, layout: { [weak self] size in
+        let presenter = RelayAppCardPresenter.present(manager: self.manager, appId: appId, path: path, theme: self.theme, container: self, sourceView: source, sourcePicture: true, sourceCornerRadius: radius, lighterDim: true, layout: { [weak self] size in
             // Resting on the safe areas (the drawer covers the bars).
             let safe = self?.safeInsets ?? .zero
             return RelayAppsHostLayout(size: size, safeInsets: safe, top: safe.top, bottom: safe.bottom, topCornerRadius: 0.0, bottomCornerRadius: 0.0)
@@ -886,6 +920,38 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
 
     // MARK: Debug
 
+    public enum DebugAccessibilityAction {
+        case increment
+        case decrement
+        case close
+        case escape
+    }
+
+    /// Debug remote: what VoiceOver's adjust, the Close action and the escape gesture do.
+    public func debugAccessibility(_ action: DebugAccessibilityAction) {
+        switch action {
+        case .increment:
+            self.header.accessibilityIncrement()
+        case .decrement:
+            self.header.accessibilityDecrement()
+        case .close:
+            for customAction in self.header.accessibilityCustomActions ?? [] where customAction.name == "Close" {
+                if let target = customAction.target as? NSObject {
+                    _ = target.perform(customAction.selector)
+                }
+            }
+        case .escape:
+            _ = self.accessibilityPerformEscape()
+        }
+    }
+
+    /// Debug remote: the detents again after an override changed (`nav do=drawer-debug`).
+    public func debugRelayout() {
+        self.validSize = nil
+        self.setNeedsLayout()
+        self.layoutIfNeeded()
+    }
+
     /// Debug remote (`nav do=drawer-tap id=<key>`): a tap on the tile with that key, as a finger does.
     public func debugTap(key: String) -> Bool {
         for section in 0 ..< 4 {
@@ -915,6 +981,9 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
             "hint": self.hintLabel.text ?? "",
             "searchShown": !self.searchField.isHidden && self.searchField.alpha > 0.5,
             "empty": self.sections.empty,
+            "reduceMotion": self.reduceMotion,
+            "compactHeight": self.isCompactHeight,
+            "accessibility": ["modal": self.accessibilityViewIsModal, "label": self.header.accessibilityLabel ?? "", "value": self.header.accessibilityValue ?? "", "adjustable": self.header.accessibilityTraits.contains(.adjustable), "actions": (self.header.accessibilityCustomActions ?? []).map(\.name)] as [String: Any],
             "picturesRefreshed": self.pictures.refreshed,
             "picturesLog": self.pictures.log,
             "lastAction": self.lastAction,
