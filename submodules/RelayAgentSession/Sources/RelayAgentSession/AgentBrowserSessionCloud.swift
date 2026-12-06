@@ -778,6 +778,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         // An answer older than a change that landed meanwhile (an event, a commit) does not undo it (epochs).
         self.routes.replaceAll(answer.routes, requestedAt: asked)
         self.routesKnown = true
+        self.allowAlwaysAllowed(Set(self.routes.remoteTasks().map { $0.bot }))
         // A commit with no answer is settled first: its sites' pages stay fenced until then.
         self.resolveUnresolvedCommits()
         self.notePending()
@@ -1195,6 +1196,12 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             return false
         }
         let key = task.key.id
+        if self.followed[key] != nil || self.sync.site(page: key) != nil {
+            // A page of the task the sync still follows (one kept live here): let go during the restore (its merge base
+            // saved), then followed afresh below, so its first sync is a full one: the service dropped the site's shadow
+            // at the give-back.
+            self.unfollow(key)
+        }
         let page = mailbox?.page(bot: routeTask.bot, task: routeTask.task)
         if let mailbox {
             let mirror = self.mirrors[key]
@@ -1236,8 +1243,33 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             session.updateCover(task)
             session.watch(task)
         }
+        // Followed like a page the bot opened (the sync hooks, the cookie observer, the address), with a full first
+        // sync: what the person does on it next (a sign-in) streams to the shadow before the next hide.
         self.followPages()
+        if self.followed[key] != nil {
+            self.note("restored \(key): followed, a full sync first")
+        }
+        // As the consent path for an Always-Allowed bot: allowed this session (no prompt).
+        self.allowAlwaysAllowed([routeTask.bot])
         return true
+    }
+
+    /// The consent path's own rule for an Always-Allowed bot, without a prompt: a bot whose task comes back from the
+    /// cloud, or that has a task there, is allowed this session when Always Allow holds for it (not stopped, not marked
+    /// to ask next time). After a relaunch the session's list is empty, and a task that never passed the consent path
+    /// here would read as untrusted (its eval grant `trusted: false`). Nothing else is ever added here.
+    func allowAlwaysAllowed(_ bots: Set<String>) {
+        let bots = bots.filter { !$0.isEmpty }
+        guard !bots.isEmpty, let session = self.session else {
+            return
+        }
+        Task { @MainActor [weak session] in
+            guard let session else { return }
+            await session.loadPermissions()
+            for bot in bots.sorted() where !session.allowedBots.contains(bot) && session.permissions.alwaysAllowed.contains(bot) && !session.permissions.askNextTime.contains(bot) && !session.stopMarked.contains(bot) {
+                session.allowedBots.insert(bot)
+            }
+        }
     }
 
     // MARK: Events
@@ -1254,6 +1286,9 @@ public final class AgentSessionCloud: CloudSyncDelegate {
                 self.refusedAt[route.site] = Date()
             }
             if applied {
+                if route.inCloud {
+                    self.allowAlwaysAllowed(Set(route.tasks.map { $0.bot }))
+                }
                 self.pending.note(route, deviceId: self.deviceId, now: Int64(Date().timeIntervalSince1970 * 1000.0))
                 // A remote task came or went: the bots allowed may follow.
                 self.allowedBotsChanged()

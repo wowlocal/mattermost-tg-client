@@ -501,6 +501,7 @@ public final class CloudSync {
     // MARK: The socket fence
 
     private func watchSocket() {
+        self.pollStorage()
         let synced = self.pages.values.contains { $0.everSynced }
         let action = CloudFence.socketAction(socketDownSince: self.socketDownSince, now: Date(), hasSyncedPages: synced, fencedBySocket: self.fencedBySocket, routesChecked: self.routesChecked)
         switch action {
@@ -514,6 +515,23 @@ public final class CloudSync {
             self.routesChecked = true
         }
         self.delegate?.cloudSync(self, socketAction: action)
+    }
+
+    /// The storage poll: while Relay is active, every page's storage is read again this often, whatever the hooks said.
+    /// The hooks catch `setItem` (the usual write) at once; this catches what they cannot see (a write by property,
+    /// `localStorage.token = …`; a document whose hooks came too late), so a sign-in reaches the shadow before the hide.
+    /// The delta is empty, and nothing is sent, when nothing changed.
+    public var storagePollInterval: TimeInterval = 10.0
+    private var lastStoragePoll = Date()
+
+    private func pollStorage() {
+        guard self.connected, self.appState == .active, Date().timeIntervalSince(self.lastStoragePoll) >= self.storagePollInterval else {
+            return
+        }
+        self.lastStoragePoll = Date()
+        for page in self.pages.values where page.running == nil && page.overBudget == nil {
+            self.schedule(page, delay: 0.0)
+        }
     }
 
     /// The plugin said the phone holds the fenced sites: the pages resume (unsynced) until the socket is back.

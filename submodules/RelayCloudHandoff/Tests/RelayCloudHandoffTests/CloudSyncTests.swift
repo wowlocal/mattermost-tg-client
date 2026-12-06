@@ -238,6 +238,60 @@ final class CloudSyncTests: XCTestCase {
         sync.stop()
     }
 
+    /// A storage write the hooks did not report (a write by property, a document whose hooks came too late) reaches
+    /// the shadow by the storage poll while Relay is active; nothing is sent when nothing changed.
+    func testStoragePollCatchesUnreportedWrites() async {
+        let factory = FakeFactory()
+        let sync = CloudSync(deviceId: "ios-1", plugin: FakePlugin(), factory: factory)
+        sync.storagePollInterval = 0.6
+        let page = FakePage()
+        sync.start()
+        await self.wait("connected") { sync.connected }
+        sync.register(page: "b1/t", site: "example.com", source: page)
+        let socket = factory.sockets[0]
+        await self.wait("full sync sent") { socket.messages.contains { $0["t"] as? String == "sync" } }
+        socket.deliver(#"{"t": "synced", "site": "example.com", "page": "b1/t", "seq": 1}"#)
+        await self.wait("synced") { sync.isSynced(page: "b1/t") }
+        // Nothing changed: polls send nothing.
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        XCTAssertEqual(socket.messages.filter { $0["t"] as? String == "sync" }.count, 1)
+        // A sign-in token, with no pageChanged from the hooks.
+        page.ls["token"] = "signed-in"
+        await self.wait("polled delta", timeout: 3.0) { socket.messages.filter { $0["t"] as? String == "sync" }.count == 2 }
+        let delta = socket.messages.filter { $0["t"] as? String == "sync" }[1]
+        let part = ((delta["d"] as? [String: Any])?["origins"] as? [String: Any])?["https://app.example.com"] as? [String: Any]
+        XCTAssertEqual((part?["ls_set"] as? [String: Any])?["token"] as? String, "signed-in")
+        // Not while Relay is in the background.
+        socket.deliver(#"{"t": "synced", "site": "example.com", "page": "b1/t", "seq": 2}"#)
+        await self.wait("synced again") { sync.mirror(page: "b1/t")?.localStorage["https://app.example.com"]?["token"] == CloudMerge.hash("signed-in") }
+        sync.appState = .background
+        page.ls["token"] = "rotated"
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        XCTAssertEqual(socket.messages.filter { $0["t"] as? String == "sync" }.count, 2)
+        sync.stop()
+    }
+
+    /// A page followed afresh (a take-back's restored page) starts with a full sync, and need_full (the service dropped
+    /// the shadow at a give-back) brings another full one.
+    func testFreshRegistrationAndNeedFullAreFull() async {
+        let factory = FakeFactory()
+        let sync = CloudSync(deviceId: "ios-1", plugin: FakePlugin(), factory: factory)
+        let page = FakePage()
+        sync.start()
+        await self.wait("connected") { sync.connected }
+        sync.register(page: "b1/t", site: "example.com", source: page)
+        let socket = factory.sockets[0]
+        await self.wait("full sync sent") { socket.messages.contains { $0["t"] as? String == "sync" } }
+        socket.deliver(#"{"t": "synced", "site": "example.com", "page": "b1/t", "seq": 1}"#)
+        await self.wait("synced") { sync.isSynced(page: "b1/t") }
+        // Followed afresh: unregistered and registered again.
+        sync.unregister(page: "b1/t")
+        sync.register(page: "b1/t", site: "example.com", source: page)
+        await self.wait("second full") { socket.messages.filter { $0["t"] as? String == "sync" }.count == 2 }
+        XCTAssertEqual(socket.messages.filter { $0["t"] as? String == "sync" }[1]["full"] as? Bool, true)
+        sync.stop()
+    }
+
     /// The ticket stays at hand with no socket (sites in the cloud): their mailbox is read with it.
     func testTicketKeptWithoutSocket() async {
         let sync = CloudSync(deviceId: "ios-1", plugin: FakePlugin(), factory: FakeFactory())
