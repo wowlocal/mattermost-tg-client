@@ -243,6 +243,26 @@ class Shadow:
     def bundle(self):
         return {"cookies": list(self.cookies.values()), "origins": self.origins, "hosts": sorted(self.hosts)}
 
+    def seed(self, final):
+        """The phone's state as it will be after it takes a give-back's final state back (the cloud's cookies and
+        storage win for what the cloud holds): a cloud start before the phone syncs again starts from the cloud's latest
+        state (a refresh token it rotated), never from what the phone had before the commit. No page has a base: each
+        page's next delta is asked for a full sync."""
+        self.cookies = {H.cookie_wire_key(c): dict(c) for c in final.get("cookies") or [] if H.in_site(c, self.site)}
+        self.origins = {}
+        for o, od in (final.get("origins") or {}).items():
+            if not od or od.get("error") or not H.origin_in_site(o, self.site):
+                continue
+            self.origins[o] = {"localStorage": dict(od.get("localStorage") or {}), "sessionStorage": dict(od.get("sessionStorage") or {}),
+                               "indexedDB": od.get("indexedDB") or [], "cacheStorage": od.get("cacheStorage") or []}
+            for big in ("idbSkipped", "cacheSkipped", "nonExtractableKeys"):
+                if big in od:
+                    self.origins[o][big] = od[big]
+        self.pages = {}
+        self.hosts = {h for h in final.get("hosts") or [] if H.host_in_site(h, self.site)}
+        self.bytes_window, self.over_budget = {}, {}
+        self.last_sync = now()
+
 
 class Hold:
     """One site of one person on this tier: what the plugin's route says, and the cloud's pages for it."""
@@ -565,8 +585,11 @@ class Cloud:
             h.imported = set()
             h.passkey = {}
             h.closed = {}
-            # the shadow starts over: the phone's next delta finds no base and is asked for a full sync
+            # the shadow starts over from the final state the phone takes back (the cloud's latest cookies and storage):
+            # a cloud start before the phone syncs again must not use what the phone had before the commit (a refresh
+            # token the cloud has spent since). No page has a base: the phone's next delta is asked for a full sync.
             self.shadows.pop((h.user, h.site), None)
+            self.shadow(h.user, h.site).seed(final)
             self.note("given_back", user=h.user, site=h.site, reason=reason, ms=int((now() - t0) * 1000), pages=len(final["pages"]),
                       route_status=st)
 
@@ -986,7 +1009,7 @@ class Cloud:
             try:
                 es = await self.engine.open(None, {"width": 402, "height": 874}, self.page_events(h, key), site=h.site)
                 sh = self.shadows.get((h.user, h.site))
-                bundle = sh.bundle() if sh else (self.store.get("jar", h.user, h.site) or {"cookies": [], "origins": {}})
+                bundle = sh.bundle() if sh and (sh.cookies or sh.origins) else (self.store.get("jar", h.user, h.site) or {"cookies": [], "origins": {}})
                 cookies = [c for c in bundle.get("cookies", []) if H.in_site(c, h.site)]
                 await es.set_cookies(cookies)
             except Exception as e:

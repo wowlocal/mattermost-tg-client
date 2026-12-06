@@ -46,6 +46,8 @@ class FakeSession:
         return [dict(c) for c in self.jar.values()]
 
     async def seed_origin(self, origin, data, replace=False):
+        self.seeded = getattr(self, "seeded", {})
+        self.seeded[origin] = data
         return {}
 
     async def goto(self, url, timeout=25):
@@ -285,8 +287,11 @@ async def main():
             and c.plugin.routes[SITE]["state"] == "phone")
     RC.ROUTE_TRIES = 6
 
-    # 7. the shadow starts over after a give-back (the next delta asks for a full sync)
-    t.check("the shadow is dropped after the give-back", ("u1", SITE) not in c.shadows)
+    # 7. the shadow starts over after a give-back: the final state, no page base (the next delta asks for a full sync)
+    sh7 = c.shadows.get(("u1", SITE))
+    t.check("the shadow starts over from the final state after the give-back", sh7 is not None and sh7.pages == {}
+            and "sid" not in {x["name"] for x in sh7.cookies.values()} and "pref" in {x["name"] for x in sh7.cookies.values()},
+            (sh7 and sh7.pages, sh7 and list(sh7.cookies)))
 
     # 8. failure codes: an engine error is unavailable (transient), a signed-out check is refused
     c = make_cloud()
@@ -423,6 +428,34 @@ async def main():
     ls = ((mail.get("origins") or {}).get("https://www.example.com") or {}).get("localStorage") or {}
     t.check("an export that fails at the close falls back to the checkpoint", ls.get("oidc.user") == "rt-r2"
             and [p.get("ended") for p in mail.get("pages", [])] == [True], (mail.get("origins"), mail.get("pages")))
+
+    # 18. a refresh token rotated in the cloud, then a give-back: the next cloud start (before the phone syncs again)
+    # starts from the rotated token, not from the phone's state before the commit (which the cloud has spent)
+    c = make_cloud()
+    sh = c.shadow("u1", SITE)
+    sh.merge("bot1/t1", {"url": "https://www.example.com/app", "cookies_up": [dict(sid)],
+                         "origins": {"https://www.example.com": {"localStorage_full": {"oidc.user": "rt-phone-before"}}}}, True, 10)
+    c.plugin.routes[SITE] = {"site": SITE, "state": "committed", "epoch": 1, "device": "d1"}
+    h = c.hold("u1", SITE)
+    c.adopt(h, {"epoch": 1, "device": "d1", "hide_at": (RC.now() - 20) * 1000, "tasks": [{"bot": "bot1", "task": "t1", "url": "https://www.example.com/app"}]})
+    await c.takeover(h, "need")
+    t.check("the first takeover starts from the phone's token", (h.pages["bot1/t1"]["es"].seeded.get("https://www.example.com") or {}).get("localStorage", {}).get("oidc.user") == "rt-phone-before",
+            h.pages["bot1/t1"]["es"].seeded)
+    h.pages["bot1/t1"]["es"].ls = {"oidc.user": "rt-cloud-rotated"}       # the cloud's page rotated it
+    await c.give_back(h, "person", "d1")
+    sh18 = c.shadows.get(("u1", SITE))
+    t.check("the shadow after the give-back holds the rotated token, no page base", sh18 is not None and sh18.pages == {}
+            and sh18.origins.get("https://www.example.com", {}).get("localStorage", {}).get("oidc.user") == "rt-cloud-rotated",
+            sh18 and sh18.origins)
+    # the phone does not sync again; the bot starts in the cloud (an away commit)
+    c.plugin.routes[SITE]["state"] = "committed"
+    c.adopt(h, {"epoch": c.plugin.routes[SITE]["epoch"], "device": "d1", "hide_at": (RC.now() - 20) * 1000,
+                "tasks": [{"bot": "bot1", "task": "t2", "url": "https://www.example.com/app"}]})
+    await c.takeover(h, "need")
+    es2 = (h.pages.get("bot1/t2") or {}).get("es")
+    got = ((es2.seeded if es2 else {}).get("https://www.example.com") or {}).get("localStorage", {}).get("oidc.user")
+    t.check("the next cloud start starts from the rotated token", got == "rt-cloud-rotated", (h.summary(), got))
+    t.check("and the cookies the cloud kept", es2 is not None and any(k[0] == "sid" for k in es2.jar), es2 and list(es2.jar))
 
     print(f"{t.ok} passed, {t.fail} failed")
     sys.exit(1 if t.fail else 0)
