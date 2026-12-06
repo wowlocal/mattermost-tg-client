@@ -60,11 +60,7 @@ final class RelayMorphPicture: UIView {
     static func iconField(color: UIColor, glyph: UIImage?, size: CGSize) -> UIView {
         let field = RelayMorphIconField(frame: CGRect(origin: .zero, size: size))
         field.backgroundColor = color
-        let glyphView = UIImageView(image: glyph)
-        glyphView.frame = field.bounds
-        glyphView.contentMode = .scaleAspectFit
-        glyphView.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin, .flexibleBottomMargin]
-        field.addSubview(glyphView)
+        field.glyphView.image = glyph
         return field
     }
 
@@ -77,6 +73,46 @@ final class RelayMorphPicture: UIView {
     }
 }
 
-/// The content of an icon's picture (`RelayMorphPicture.iconField`).
+/// The content of an icon's picture (`RelayMorphPicture.iconField`): the icon's colour, its glyph in the middle (the
+/// icon's size at the start, up to 112 pt as the plate grows), and a spinner under it when the app takes longer than
+/// 0.6 s to draw (a flat plate held for seconds read as stuck).
 final class RelayMorphIconField: UIView {
+    let glyphView = UIImageView()
+    private let spinner = UIActivityIndicatorView(style: .medium)
+    private var startSize: CGSize = .zero
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        self.startSize = frame.size
+        self.glyphView.contentMode = .scaleAspectFit
+        self.addSubview(self.glyphView)
+        self.spinner.color = .white
+        self.spinner.hidesWhenStopped = true
+        self.addSubview(self.spinner)
+    }
+
+    required init?(coder: NSCoder) {
+        preconditionFailure()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let bounds = self.bounds
+        let start = max(1.0, min(self.startSize.width, self.startSize.height))
+        let side = min(max(start, min(bounds.width, bounds.height) * 0.22), 112.0)
+        self.glyphView.frame = CGRect(x: floor((bounds.width - side) / 2.0), y: floor((bounds.height - side) / 2.0), width: side, height: side)
+        self.spinner.center = CGPoint(x: bounds.midX, y: self.glyphView.frame.maxY + 28.0)
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard self.window != nil else {
+            self.spinner.stopAnimating()
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            guard let self, self.window != nil, self.alpha > 0.01, self.bounds.width > 200.0 else { return }
+            self.spinner.startAnimating()
+        }
+    }
 }

@@ -76,7 +76,7 @@ public final class RelayAppsDrawerPictures {
             }
             return Picture(image: nil, stale: true)
         }
-        if let image = self.manager.widgets.snapshot(key) {
+        if let image = self.manager.widgets.snapshot(key), !RelayAppsDrawerPictures.looksPartial(image, dark: self.manager.widgets.theme.isDark) {
             return Picture(image: image, stale: false)
         }
         if var cached = self.cache[key], cached.image != nil {
@@ -100,8 +100,13 @@ public final class RelayAppsDrawerPictures {
         let base = host.snapshotBase(key, theme: host.theme.name)
         let revision = RelayWidgetHost.snapshotRevision
         let scale = UIScreen.main.scale
+        let dark = host.theme.isDark
         RelayWidgetHost.diskQueue.async {
-            let picture = RelayWidgetHost.readStoredPicture(base: base, revision: revision, scale: scale, headVersion: headVersion, dataEtag: dataEtag)
+            var picture = RelayWidgetHost.readStoredPicture(base: base, revision: revision, scale: scale, headVersion: headVersion, dataEtag: dataEtag)
+            if let image = picture.image, RelayAppsDrawerPictures.looksPartial(image, dark: dark) {
+                // Taken before the page had drawn (a black band over half-drawn rows): not shown, rendered again.
+                picture = Picture(image: nil, stale: true)
+            }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     self.loading.remove(key)
@@ -197,12 +202,56 @@ public final class RelayAppsDrawerPictures {
         if self.log.count > 20 {
             self.log.removeFirst(self.log.count - 20)
         }
-        guard let image = shot.image, (shot.report["rendered"] as? Bool) == true, shot.report["blank"] == nil else {
+        // Kept only when the widget said it was ready (its own signal) or settled, and the picture is whole: a picture
+        // taken mid-paint (the top third black, half-drawn rows) is never kept, here or on disk.
+        let settled = (shot.report["settled"] as? Bool) == true || (shot.report["ready"] as? String) == "signal"
+        guard let image = shot.image, (shot.report["rendered"] as? Bool) == true, shot.report["blank"] == nil, settled, !RelayAppsDrawerPictures.looksPartial(image, dark: host.theme.isDark) else {
+            self.log.append("\(key): not kept (settled \(settled), partial \(shot.image.map { RelayAppsDrawerPictures.looksPartial($0, dark: host.theme.isDark) } ?? false))")
             return nil
         }
         host.storePicture(key, image: image, frame: frame, version: shot.report["version"] as? String ?? "", dataEtag: manager.app(key.app)?.dataEtag ?? "")
         self.cache[key] = Picture(image: image, stale: false, version: manager.app(key.app)?.headVersion, dataEtag: manager.app(key.app)?.dataEtag)
         return image
+    }
+}
+
+extension RelayAppsDrawerPictures {
+    /// A picture taken before the page had drawn: its top third mostly opaque black while the rest is not (in the light
+    /// theme), or nearly all black on top over a drawn rest (dark). A 24 × 24 sample; pure.
+    nonisolated static func looksPartial(_ image: UIImage, dark: Bool) -> Bool {
+        guard let cgImage = image.cgImage else {
+            return false
+        }
+        let side = 24
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        let drawn: Bool = pixels.withUnsafeMutableBytes { buffer in
+            guard let context = CGContext(data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+                return false
+            }
+            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return true
+        }
+        guard drawn else {
+            return false
+        }
+        // Row 0 of the bitmap is the image's top.
+        func blackShare(rows: Range<Int>) -> Double {
+            var black = 0
+            var total = 0
+            for row in rows {
+                for column in 0 ..< side {
+                    let i = (row * side + column) * 4
+                    total += 1
+                    if pixels[i + 3] > 200, pixels[i] < 24, pixels[i + 1] < 24, pixels[i + 2] < 24 {
+                        black += 1
+                    }
+                }
+            }
+            return total == 0 ? 0.0 : Double(black) / Double(total)
+        }
+        let top = blackShare(rows: 0 ..< side / 3)
+        let rest = blackShare(rows: side / 3 ..< side)
+        return dark ? (top > 0.6 && rest < 0.25) : (top > 0.3 && top > rest + 0.25)
     }
 }
 

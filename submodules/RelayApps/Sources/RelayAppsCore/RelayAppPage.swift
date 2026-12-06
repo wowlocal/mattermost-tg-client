@@ -315,6 +315,21 @@ final class RelayAppPage: NSObject {
     }
 
     /// Waits until a page load of `version` (any, when nil) has finished, at most `timeout`; its report, or nil.
+    /// Two animation frames in the page: its first frame has been drawn and committed. At most `timeout`.
+    func waitForFirstPaint(timeout: TimeInterval) async {
+        let webView = self.webView
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { @MainActor in
+                _ = try? await webView.callAsyncJavaScript("await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return 1;", arguments: [:], in: nil, contentWorld: .page)
+            }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+            }
+            await group.next()
+            group.cancelAll()
+        }
+    }
+
     func waitForLoad(version: String?, timeout: TimeInterval) async -> LoadReport? {
         if let last = self.lastLoad, self.current == nil, version == nil || last.version == version {
             return last

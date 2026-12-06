@@ -84,13 +84,24 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         self.page.onLoad = { [weak self] _ in
             guard let self else { return }
             self.morph?.mark("first_load")
-            self.onCardLoad?()
             self.sendPresentation()
-            if self.revealOnLoad, self.morphState == .opening || self.morphState == .open {
-                self.revealApp()
-            }
             self.manager.markSeen(self.appId)
             self.capsule.update(app: self.manager.app(self.appId), version: self.page.pinned?.version)
+            // The load event comes before WebKit has drawn the page: the tile's picture (the card's, the morph's plate)
+            // stays until its first frame is on screen (an empty, black web view showed for ~120 ms in the dark).
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                await self.page.waitForFirstPaint(timeout: 0.6)
+                let first = !self.hasPainted
+                self.hasPainted = true
+                if first {
+                    self.morph?.mark("first_paint")
+                }
+                self.onCardLoad?()
+                if self.revealOnLoad, self.morphState == .opening || self.morphState == .open {
+                    self.revealApp()
+                }
+            }
         }
         self.observer = self.manager.addObserver { [weak self] in
             guard let self else { return }
@@ -280,8 +291,11 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         self.page.webView.alpha = visible ? 1.0 : 0.0
     }
 
+    /// The page loaded and drew its first frame (`waitForFirstPaint` after the load).
+    private(set) var hasPainted = false
+
     var hasLoadedOnce: Bool {
-        return self.page.lastLoad != nil
+        return self.hasPainted
     }
 
     /// Something in the page has the keyboard focus (a field).
@@ -485,7 +499,7 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         }
         morph.mark("push")
         let started = Date()
-        while self.page.lastLoad == nil, Date().timeIntervalSince(started) < morph.waitsForLoad {
+        while !self.hasPainted, Date().timeIntervalSince(started) < morph.waitsForLoad {
             try? await Task.sleep(nanoseconds: 10_000_000)
         }
         guard self.morphState == .waiting else {
@@ -501,7 +515,7 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         self.morphState = .opening
         morph.mark("morph_start")
         RelayHighFrameRate.hold(for: RelayAppMorph.duration * RelayAppMorph.slowFactor + 0.1)
-        let ready = self.page.lastLoad != nil
+        let ready = self.hasPainted
         self.revealOnLoad = !ready
         let bounds = self.bounds
         let sourceRect = self.openRect

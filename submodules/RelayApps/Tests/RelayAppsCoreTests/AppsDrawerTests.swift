@@ -78,4 +78,22 @@ final class AppsDrawerTests: XCTestCase {
         layout.widgetsFirst = true
         XCTAssertEqual(RelayAppsComposition.ordered(layout, appExists: { $0 == "a" }), [.widget(app: "a", widget: "w", size: .s), .app("a"), .browser])
     }
+
+    /// A picture taken mid-paint (the top third black over drawn rows) is never shown or kept; whole pictures are.
+    func testLooksPartial() {
+        func image(top: UIColor, rest: UIColor) -> UIImage {
+            let size = CGSize(width: 180.0, height: 180.0)
+            return UIGraphicsImageRenderer(size: size).image { context in
+                rest.setFill()
+                context.fill(CGRect(origin: .zero, size: size))
+                top.setFill()
+                context.fill(CGRect(x: 0.0, y: 0.0, width: size.width, height: size.height / 3.0))
+            }
+        }
+        XCTAssertTrue(RelayAppsDrawerPictures.looksPartial(image(top: .black, rest: .white), dark: false))
+        XCTAssertFalse(RelayAppsDrawerPictures.looksPartial(image(top: .white, rest: .white), dark: false))
+        XCTAssertFalse(RelayAppsDrawerPictures.looksPartial(image(top: .clear, rest: .white), dark: false))
+        XCTAssertFalse(RelayAppsDrawerPictures.looksPartial(image(top: UIColor(white: 0.12, alpha: 1.0), rest: UIColor(white: 0.12, alpha: 1.0)), dark: true))
+        XCTAssertTrue(RelayAppsDrawerPictures.looksPartial(image(top: .black, rest: UIColor(white: 0.35, alpha: 1.0)), dark: true))
+    }
 }

@@ -1012,7 +1012,9 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.isUserInteractionEnabled = false
         // Over the morph's first 150 ms while it grows (a cut left the plate still for a moment; a later, slower fade
         // ghosted the drawer's tiles over the screen under it).
+        // The blur goes with it (a visual effect under a fading parent dropped in one frame).
         UIView.animate(withDuration: 0.15 * RelayAppMorph.slowFactor, delay: 0.0, options: [.beginFromCurrentState, .curveEaseOut]) {
+            self.blur.effect = nil
             self.alpha = 0.0
         }
         // The morph's `onOpened` removes it; should that never come (the screen did not appear, the morph never

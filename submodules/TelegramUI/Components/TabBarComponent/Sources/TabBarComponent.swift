@@ -1532,11 +1532,14 @@ private final class ItemComponent: Component {
                 let iconCorner = floor(availableSize.width / 2.0) + 6.0 + compactShift
                 let rightAligned = floor(availableSize.width / 2.0) + contentWidth - badgeSize.width - 1.0 + compactShift
                 var badgeX = max(iconCorner, min(rightAligned, availableSize.width - badgeSize.width - 2.0))
+                var badgeY = 5.0 + badgeOffsetY - compactShift
                 if component.isRoundButton {
-                    // Flush with the circle's edge (iPad's 48 pt button: it hung outside).
+                    // Flush with the circle's edge (iPad's 48 pt button: it hung outside), and up to its top so it
+                    // covers less of the glyph.
                     badgeX = min(badgeX, availableSize.width - badgeSize.width)
+                    badgeY = max(0.0, badgeY - 3.0)
                 }
-                let badgeFrame = CGRect(origin: CGPoint(x: badgeX, y: 5.0 + badgeOffsetY - compactShift), size: badgeSize)
+                let badgeFrame = CGRect(origin: CGPoint(x: badgeX, y: badgeY), size: badgeSize)
                 if let badgeView = badge.view {
                     if badgeView.superview == nil {
                         self.contextContainerView.contentView.addSubview(badgeView)
