@@ -60,6 +60,8 @@ public final class AgentBrowserSession: AgentBrowserHost {
     var knownBots = Set<String>()
     /// Notes for a task's next result (a window refused because its stack is full).
     var taskNotes: [AgentTaskKey: [String]] = [:]
+    /// The cloud browser hand-off (AgentBrowserSessionCloud.swift), once the host set it up.
+    var cloud: AgentSessionCloud?
 
     // MARK: Per account
 
@@ -312,7 +314,8 @@ public final class AgentBrowserSession: AgentBrowserHost {
 
     /// Whether the bot has a live page in another task (its permission lasts while it does).
     func botHasLivePage(_ bot: String, except: AgentTask? = nil) -> Bool {
-        return self.tasks.values.contains { $0 !== except && $0.bot.botUserId == bot && $0.browser != nil }
+        // A page of the bot in the cloud counts too (docs/relay-cloud-handoff.md, finding 6).
+        return self.tasks.values.contains { $0 !== except && $0.bot.botUserId == bot && $0.browser != nil } || self.cloudHasRemoteTask(bot: bot)
     }
 
     /// The bot's permission (and its site grants) ends once nothing of it is left: no page, no other command past its
@@ -334,6 +337,9 @@ public final class AgentBrowserSession: AgentBrowserHost {
     // MARK: Events
 
     private func handle(_ event: AgentPluginEvent) {
+        if self.cloudHandle(event) {
+            return
+        }
         if event.name == RelayAppsManager.changedEvent {
             self.apps.handleEvent(data: event.data)
             // Widget relevance (SPEC.md §7): kind=events and kind=state pull that app's log or state.
@@ -2023,6 +2029,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
         for task in self.orderedTasks {
             self.stop(task)
         }
+        self.cloudStopAll()
         self.denyAllPrompts()
         self.savePermissions(updated)
         self.allowedBots.removeAll()
