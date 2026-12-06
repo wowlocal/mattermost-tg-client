@@ -269,7 +269,11 @@ colours from `--tg-theme-text-color` / `--tg-theme-hint-color` and `TelegramWidg
 `html.light`, `prefers-color-scheme` as fallback), keeps `html`/`body` transparent with `body{margin:0}`, lays out in
 a fixed 96 px box (`.w{position:relative;height:96px;overflow:hidden}`, every line absolutely placed; never
 `height:100%`, which in twidget resolves to the content's height and with `box-sizing:border-box` clipped the
-captions), switches to the wide layout below/above a 300 px viewport, and calls `TelegramWidget.ready()`. Raw-html widgets get the same `publicData`. `relay_widget_snapshot(hub=<slug>|"all")` sends
+captions), keeps the bottom-trailing avatar corner clear (iOS draws the bot's 18 pt avatar 8 pt in from the right and
+bottom edges, `RelayHubPanel`: every line that reaches the bottom 30 px, i.e. the caption and list rows 3-4, ends 30 px
+from the right; raw-html widgets are told to do the same), switches to the wide layout below/above a 300 px viewport,
+and calls `TelegramWidget.ready()`. A widget posted with an older template html gets the current one with its next
+`relay_hub_update` (a PATCH `html`, checked once per `html_rev`; link, expiry and relevance stay). Raw-html widgets get the same `publicData`. `relay_widget_snapshot(hub=<slug>|"all")` sends
 `hub_snapshot` (server feature `hub_snapshot`, else the Mac) and falls back to `mac-render/render.mjs` kind `hub` at
 171×96 / 362×96. Skill 0.6.0: `skills/relay/references/hub.md` and one line in `SKILL.md`. Smoke bot:
 `tools/relay-hub-bot.py` (post / update / remove / list / html through the Hermes tools themselves; `--user` takes a

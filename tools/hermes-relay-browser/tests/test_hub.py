@@ -116,10 +116,19 @@ class Base(unittest.TestCase):
         patches = [mock.patch.object(hub, "_target", return_value=(USER, CHANNEL, None)),
                    mock.patch.object(hub, "_credentials", return_value=("http://mm", "tok")),
                    mock.patch.object(hub, "_request", side_effect=lambda *a, **k: self.plugin(*a, **k)),
-                   mock.patch.object(hub.time, "sleep", lambda s: None)]
+                   mock.patch.object(hub.time, "sleep", lambda s: None),
+                   mock.patch.object(hub, "fetch_html", side_effect=self.stored_html)]
+        hub._HTML_CURRENT.clear()
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
+
+    html_fetches = 0
+
+    def stored_html(self, base, token, bot, slug, user):
+        self.html_fetches += 1
+        w = self.plugin.widgets.get(slug)
+        return (w["_html"], None) if w else (None, "HTTP 404")
 
     def call(self, fn, args=None):
         return json.loads(fn(args or {}))
@@ -156,6 +165,10 @@ class TemplateTests(unittest.TestCase):
             self.assertIn(".w{position:relative;height:96px;overflow:hidden", html)
             for banned in ("height:100%", "box-sizing", "float:", "<table", "display:flex", "scrollWidth", " gap:"):
                 self.assertNotIn(banned, html, (template, banned))
+            # The bot's avatar sits over the bottom-trailing corner (iOS: 18 pt, 8 pt from the edges): the caption and
+            # the rows that reach the bottom 30 px end 30 px from the right.
+            if template in ("stat", "progress"):
+                self.assertIn(".c{font-size:12px;color:var(--h);right:30px}", html)
             # Every visible line ends in an ellipsis instead of wrapping.
             self.assertIn("white-space:nowrap;overflow:hidden;text-overflow:ellipsis", html)
             # Values only as text (never innerHTML).
@@ -164,6 +177,16 @@ class TemplateTests(unittest.TestCase):
         self.assertEqual(hub.render_template("stat"), hub.render_template("stat"))
         with self.assertRaises(ValueError):
             hub.render_template("chart")
+
+    def test_the_avatar_corner_is_kept_clear(self):
+        self.assertEqual((hub.BADGE_INSET, hub.BADGE_TOP), (30, 70))
+        list_html = hub.render_template("list")
+        self.assertIn("pair('a'+n,'b'+n,r.value,12,.45,n>1?30:12)", list_html)
+        # Rows 3 and 4 reach the avatar's rows, rows 1 and 2 do not.
+        self.assertEqual([t + 16 > hub.BADGE_TOP for t in hub._ROW_TOPS], [False, False, True, True])
+        self.assertIn("bottom-right corner clear", hub.SCHEMAS["relay_hub_post"]["description"])
+        ref = (ROOT / "skills" / "relay" / "references" / "hub.md").read_text()
+        self.assertIn("Keep the bottom-right corner clear", ref)
 
     def test_stat_fields(self):
         f, problem = hub.normalize_fields("stat", '{"value": "42", "spark": "1, 2, 3.5", "trend": "UP", "tone": "OK"}', "CI")
@@ -390,6 +413,24 @@ class UpdateTests(Base):
         self.assertEqual(body["fields"]["current"], 2)
         self.assertEqual(self.call(hub.relay_hub_update, {"slug": "deploy", "data": "2"})["error"], "bad_args")
         self.assertEqual(self.call(hub.relay_hub_update, {"slug": "deploy", "data": {"a": 1}, "fields": {"b": 2}})["error"], "bad_args")
+
+    def test_an_older_template_html_is_refreshed_on_the_next_update(self):
+        # Posted before the avatar corner was kept clear: the next fields update carries the current html (a PATCH,
+        # so link, expiry and relevance stay), and a tile already current is checked once per html_rev.
+        self.plugin.widgets["deploy"]["_html"] = "<old progress html>"
+        out = self.call(hub.relay_hub_update, {"slug": "deploy", "fields": {"current": 1}})
+        self.assertTrue(out["ok"], out)
+        self.assertIn("html_refreshed", out)
+        body = self.sent("PATCH")[-1][2]
+        self.assertEqual(body["html"], hub.render_template("progress"))
+        self.assertNotIn("template", body)
+        out = self.call(hub.relay_hub_update, {"slug": "deploy", "fields": {"current": 2}})
+        self.assertNotIn("html", self.sent("PATCH")[-1][2])
+        self.assertNotIn("html_refreshed", out)
+        fetches = self.html_fetches
+        self.call(hub.relay_hub_update, {"slug": "deploy", "fields": {"current": 0}})
+        self.assertEqual(self.sent("PATCH")[-1][2].get("html"), None)
+        self.assertEqual(self.html_fetches, fetches)  # the html_rev was checked already: not fetched again
 
     def test_relevance_null_drops_it(self):
         out = self.call(hub.relay_hub_update, {"slug": "deploy", "relevance": None})
