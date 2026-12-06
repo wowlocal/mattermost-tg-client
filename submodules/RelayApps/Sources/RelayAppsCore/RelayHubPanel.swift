@@ -49,6 +49,9 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
     private let hiddenButton = UIButton(type: .system)
     /// "Smart Hub: On": the switch.
     private let smartButton = UIButton(type: .system)
+    /// The Smart Hub row's switch: its state; the whole row takes the tap (a control's tracking does not survive
+    /// Relay's window, so the row's tap recognizer flips it).
+    private let smartSwitch = UISwitch()
     /// The panel's content at this appearance: composed once (at the pull's touch-down) and kept while open; only the
     /// person's own actions recompose it (relevance design §5.3: nothing moves under the person's eyes).
     public private(set) var composed: RelayHubComposed = .empty
@@ -110,6 +113,12 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
             button.isHidden = true
             self.scrollView.addSubview(button)
         }
+        self.smartButton.contentHorizontalAlignment = .leading
+        self.smartButton.titleLabel?.font = .systemFont(ofSize: 15.0, weight: .regular)
+        self.smartButton.accessibilityTraits = [.button]
+        self.smartSwitch.isUserInteractionEnabled = false
+        self.smartSwitch.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+        self.smartButton.addSubview(self.smartSwitch)
 
         self.handleView.layer.cornerRadius = 2.5
         self.handleView.isUserInteractionEnabled = false
@@ -255,6 +264,8 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
             button.frame = CGRect(x: RelayHubMetrics.inset, y: y, width: metrics.contentWidth, height: 32.0)
             y += 34.0
         }
+        let switchSize = self.smartSwitch.frame.size
+        self.smartSwitch.center = CGPoint(x: metrics.contentWidth - switchSize.width / 2.0, y: 16.0)
         if !rows.isEmpty {
             y += 10.0
         }
@@ -364,9 +375,18 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
         }
         let muted = self.store.mutedBots
         if !muted.isEmpty {
-            set(self.footerButton, "\(muted.count) bot\(muted.count == 1 ? "" : "s") muted · Unmute")
+            // "1 bot muted · " quiet, "Unmute" in the accent: the action.
+            let lead = "\(muted.count) bot\(muted.count == 1 ? "" : "s") muted · "
+            let font = UIFont.systemFont(ofSize: 13.0, weight: .regular)
+            let title = NSMutableAttributedString(string: lead, attributes: [.font: font, .foregroundColor: self.theme.secondaryText])
+            title.append(NSAttributedString(string: "Unmute", attributes: [.font: UIFont.systemFont(ofSize: 13.0, weight: .semibold), .foregroundColor: self.theme.accent]))
+            self.footerButton.setAttributedTitle(title, for: .normal)
+            self.footerButton.accessibilityLabel = lead + "Unmute"
         }
-        set(self.smartButton, "Smart Hub: \(self.store.smartHub ? "On" : "Off")")
+        // A switch row: "Smart Hub" and its switch.
+        set(self.smartButton, "Smart Hub")
+        self.smartSwitch.setOn(self.store.smartHub, animated: self.phase == .open)
+        self.smartButton.accessibilityValue = self.store.smartHub ? "On" : "Off"
     }
 
     /// "N more": the tiles that did not fit come in below (the panel grows).
@@ -417,24 +437,9 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
     /// The Hidden for Now sheet while it is up (the debug remote acts on it).
     private weak var presentedSheet: UIViewController?
 
-    /// "Smart Hub: On": a confirmation, then the switch (off: every widget in the person's order).
+    /// The Smart Hub row: flips the switch (off: every widget in the person's order).
     @objc private func smartTapped() {
-        guard let presenter = self.presentingController else {
-            return
-        }
-        let on = self.store.smartHub
-        let sheet = UIAlertController(title: "Smart Hub", message: on ? "Widgets are ordered and sized by what matters now, and hidden when they do not." : "Every widget shows in your order.", preferredStyle: .actionSheet)
-        sheet.addAction(UIAlertAction(title: on ? "Turn Off Smart Hub" : "Turn On Smart Hub", style: .default) { [weak self] _ in
-            self?.setSmart(!on)
-        })
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        if let popover = sheet.popoverPresentationController {
-            popover.sourceView = self.smartButton
-            popover.sourceRect = self.smartButton.bounds
-        }
-        self.menuWillShow()
-        presenter.present(sheet, animated: true)
-        self.menuDidHideAfter(sheet)
+        self.setSmart(!self.store.smartHub)
     }
 
     public func setSmart(_ on: Bool) {
@@ -518,7 +523,12 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
             button.tintColor = self.theme.accent
             button.setTitleColor(self.theme.secondaryText, for: .normal)
         }
+        // The actions read as actions: the accent for "N more" and "N hidden for now ›", the primary text for the
+        // Smart Hub row (its switch carries the accent).
         self.moreButton.setTitleColor(self.theme.accent, for: .normal)
+        self.hiddenButton.setTitleColor(self.theme.accent, for: .normal)
+        self.smartButton.setTitleColor(self.theme.primaryText, for: .normal)
+        self.smartSwitch.onTintColor = self.theme.accent
         self.handleView.backgroundColor = self.theme.secondaryText.withAlphaComponent(0.35)
     }
 
@@ -848,18 +858,22 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
             "tiles": self.debugTiles(),
         ]
         if !self.footerButton.isHidden {
-            out["footer"] = ["title": self.footerButton.title(for: .normal) ?? "", "frame": ["x": footer.minX, "y": footer.minY, "width": footer.width, "height": footer.height], "center": ["x": footer.midX, "y": footer.midY]] as [String: Any]
+            out["footer"] = ["title": self.footerButton.currentAttributedTitle?.string ?? self.footerButton.title(for: .normal) ?? "", "frame": ["x": footer.minX, "y": footer.minY, "width": footer.width, "height": footer.height], "center": ["x": footer.midX, "y": footer.midY]] as [String: Any]
         }
         let row: (UIButton) -> [String: Any]? = { button in
             guard !button.isHidden else {
                 return nil
             }
             let frame = button.convert(button.bounds, to: nil)
-            return ["title": button.title(for: .normal) ?? "", "center": ["x": frame.midX, "y": frame.midY]]
+            return ["title": button.currentAttributedTitle?.string ?? button.title(for: .normal) ?? "", "center": ["x": frame.midX, "y": frame.midY]]
         }
         out["more_row"] = row(self.moreButton) ?? NSNull()
         out["hidden_row"] = row(self.hiddenButton) ?? NSNull()
-        out["smart_row"] = row(self.smartButton) ?? NSNull()
+        out["smart_row"] = row(self.smartButton).map { row -> [String: Any] in
+            var row = row
+            row["on"] = self.smartSwitch.isOn
+            return row
+        } ?? NSNull()
         out["expanded"] = self.expanded
         out["composed"] = self.composed.debugJSON
         return out
@@ -916,7 +930,9 @@ final class RelayHubTileView: UIView, UIContextMenuInteractionDelegate {
     private let titleLabel = UILabel()
     private let avatarView = UIImageView()
     /// Always Show: a small pin in the corner.
-    private let pinView = UIImageView(image: UIImage(systemName: "pin.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 10.0, weight: .semibold)))
+    /// Always Show: one monochrome pin (white `pin.fill` on a small dark translucent circle) at the top-leading corner,
+    /// as on the Apps tiles and on Android.
+    private let pinView = UIImageView(image: UIImage(systemName: "pin.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 9.0, weight: .semibold)))
     private var liveView: UIView?
     private(set) var liveDrawn = false
     private var avatarBot: String?
@@ -955,6 +971,11 @@ final class RelayHubTileView: UIView, UIContextMenuInteractionDelegate {
         self.addSubview(self.avatarView)
         self.pinView.isHidden = true
         self.pinView.contentMode = .center
+        self.pinView.tintColor = .white
+        self.pinView.backgroundColor = UIColor(white: 0.0, alpha: 0.45)
+        self.pinView.layer.cornerRadius = 10.0
+        self.pinView.clipsToBounds = true
+        self.pinView.accessibilityLabel = "Always shown"
         self.addSubview(self.pinView)
         self.isAccessibilityElement = true
         self.accessibilityTraits = .button
@@ -976,7 +997,6 @@ final class RelayHubTileView: UIView, UIContextMenuInteractionDelegate {
         self.titleLabel.textColor = theme.primaryText
         self.contentView.alpha = tile.stale ? 0.45 : 1.0
         self.pinView.isHidden = !tile.pinned
-        self.pinView.tintColor = theme.secondaryText
         if let previous, previous.widget.revisionKey != tile.widget.revisionKey || previous.size != tile.size, self.liveView != nil {
             // A new html or size: the live view is made again (the host drops the old one).
             self.freeze()
@@ -1050,7 +1070,7 @@ final class RelayHubTileView: UIView, UIContextMenuInteractionDelegate {
         self.liveView?.frame = bounds
         self.titleLabel.frame = bounds.insetBy(dx: 14.0, dy: 12.0)
         self.avatarView.frame = CGRect(x: bounds.width - 18.0 - 8.0, y: bounds.height - 18.0 - 8.0, width: 18.0, height: 18.0)
-        self.pinView.frame = CGRect(x: bounds.width - 16.0 - 8.0, y: 8.0, width: 16.0, height: 16.0)
+        self.pinView.frame = CGRect(x: 8.0, y: 8.0, width: 20.0, height: 20.0)
     }
 
     /// When the touch went down: a hold the menu did not take (it was still animating, a moving tile) is not a tap.
