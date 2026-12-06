@@ -168,7 +168,14 @@ class AndroidPhone:
         return {"ok": False, "error": "no answer from the DEBUG_AGENT remote"}
 
 
+LAB_PHASES = os.environ.get("RELAY_CLOUD_LAB_PHASES", "1") != "0"
+
+
 def lab_phase(name):
+    """Marks the lab's ground truth with the run's phase (lab cases only: a docker-bed run alongside a lab run must not
+    mark the lab's phases; --set real turns them off)."""
+    if not LAB_PHASES:
+        return time.time()
     req = urllib.request.Request(LAB + "/__truth/phase", data=json.dumps({"phase": name}).encode(), method="POST",
                                  headers={"Content-Type": "application/json"})
     try:
@@ -286,7 +293,8 @@ def run_pcp(bot, phone, case):
     cloud_out = []
     for s in case.get("cloud_steps") or []:
         if s["op"] == "js":
-            r, v = bot.js(task, s["code"], {"marker": marker})
+            # The lab's steps read `marker`; a docker bed's mutation makes its own and returns it as `expect`.
+            r, v = bot.js(task, s["code"], {"marker": marker} if case.get("group", "lab") == "lab" else {})
             cloud_out.append({"ok": r.get("ok") and v.get("ok", True) is not False, "runs_on": r.get("runs_on"), "error": r.get("error"),
                               "detail": v.get("detail") or r.get("outcome")})
             if v.get("expect"):
@@ -325,7 +333,7 @@ def run_pcp(bot, phone, case):
 
 def person_js(phone, key, code, timeout=60):
     """The person's own action on the task's page (the DEBUG remote's js in the page world): their sign-in on the phone."""
-    body = "return await (async () => {" + code + "})();"
+    body = "return JSON.stringify(await (async () => {" + code + "})());"
     r = phone.remote(do="js", which="agent", task=key, code=body)
     try:
         return json.loads(r.get("js") or "null") if isinstance(r.get("js"), str) and r.get("js", "").startswith(("{", "[")) else r.get("js")
@@ -365,6 +373,9 @@ def run_cpc(bot, phone, case, bot_id):
     res["done"] = not done.get("error")
     phone.home()
     t_hide = time.time()
+    limit = 30 if isinstance(phone, AndroidPhone) else 15
+    committed = wait_route(bot, site, ("committed", "moving", "cloud"), limit)
+    res["hide_to_commit_s"] = round(time.time() - t_hide, 1) if committed else None
     lab_phase("cloud-after")
     marker = f"m-{uuid.uuid4().hex[:8]}"
     cloud_out = []
@@ -409,6 +420,9 @@ def main():
     if a.serial:
         gap = os.environ.get("RELAY_ANDROID_KEEP_AWAKE_GAP_S", "4")
         print("keep-awake gap", gap, "s:", phone.remote(do="keep-awake-gap", s=gap).get("extra"), flush=True)
+    global LAB_PHASES
+    if a.set == "real":
+        LAB_PHASES = False
     source = cases_lab.CASES if a.set == "lab" else [real_case(c) for c in __import__("cases_real").CASES]
     cases = [c for c in source if not a.only or c["id"] in a.only.split(",")]
     out = Path(a.out)
@@ -434,6 +448,9 @@ def main():
                 time.sleep(2)
                 phone.foreground()
                 time.sleep(6)
+                if isinstance(phone, AndroidPhone):
+                    # a relaunch resets the debug timing: the shortened keep-awake gap again
+                    phone.remote(do="keep-awake-gap", s=os.environ.get("RELAY_ANDROID_KEEP_AWAKE_GAP_S", "4"))
     counts = {}
     for r in results:
         counts[r["outcome"]] = counts.get(r["outcome"], 0) + 1
