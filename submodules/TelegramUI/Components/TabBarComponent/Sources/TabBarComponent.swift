@@ -360,6 +360,9 @@ public final class TabBarComponent: Component {
     public let axis: Axis
     /// Icons without labels, on either axis.
     public let isCompact: Bool
+    /// MATTERMOST: the item drawn as the round button right of a horizontal bar (Relay's Apps button,
+    /// docs/relay-nav-activity-hub.md §1); an ordinary item on a vertical bar. Ignored while there is a search.
+    public let accessoryItemId: AnyHashable?
     
     public init(
         theme: PresentationTheme,
@@ -371,7 +374,8 @@ public final class TabBarComponent: Component {
         selectedId: AnyHashable?,
         outerInsets: UIEdgeInsets,
         axis: Axis,
-        isCompact: Bool
+        isCompact: Bool,
+        accessoryItemId: AnyHashable? = nil
     ) {
         self.theme = theme
         self.tintSelectedItem = tintSelectedItem
@@ -383,6 +387,7 @@ public final class TabBarComponent: Component {
         self.outerInsets = outerInsets
         self.axis = axis
         self.isCompact = isCompact
+        self.accessoryItemId = accessoryItemId
     }
     
     public static func ==(lhs: TabBarComponent, rhs: TabBarComponent) -> Bool {
@@ -416,6 +421,9 @@ public final class TabBarComponent: Component {
         if lhs.isCompact != rhs.isCompact {
             return false
         }
+        if lhs.accessoryItemId != rhs.accessoryItemId {
+            return false
+        }
         return true
     }
     
@@ -429,6 +437,9 @@ public final class TabBarComponent: Component {
         private var selectedItemViews: [AnyHashable: ComponentView<Empty>] = [:]
 
         private var searchView: NavigationSearchView?
+        /// MATTERMOST: the round accessory button (`accessoryItemId`) while the bar is horizontal.
+        private var accessoryView: TabBarAccessoryButtonView?
+        private var accessoryItemId: AnyHashable?
         
         private var tabSelectionRecognizer: TabSelectionRecognizer?
         private var itemWithActiveContextGesture: AnyHashable?
@@ -641,6 +652,9 @@ public final class TabBarComponent: Component {
             if index < 0 || index >= component.items.count {
                 return nil
             }
+            if let accessoryView = self.accessoryView, let accessoryItemId = self.accessoryItemId, component.items[index].id == accessoryItemId {
+                return self.convert(accessoryView.bounds, from: accessoryView)
+            }
             guard let itemView = self.itemViews[component.items[index].id]?.view else {
                 return nil
             }
@@ -674,6 +688,11 @@ public final class TabBarComponent: Component {
             let availableSize = CGSize(width: min(500.0, availableSize.width), height: availableSize.height)
             
             let previousComponent = self.component
+            // MATTERMOST: a selection made elsewhere (the Apps button, the debug remote, a deep link) wins over the
+            // last tap's override, or the lens stayed on the tapped item.
+            if let previousComponent, previousComponent.selectedId != component.selectedId {
+                self.overrideSelectedItemId = nil
+            }
             // A new axis or mode is applied without animation, so the capsule does not morph through
             // intermediate shapes.
             var transition = transition
@@ -692,10 +711,16 @@ public final class TabBarComponent: Component {
 
             let barHeight: CGFloat = 56.0 + innerInset * 2.0
 
+            // MATTERMOST: the accessory item leaves the row on a horizontal bar (docs/relay-nav-activity-hub.md §1).
+            let split = tabBarAccessorySplit(isAccessory: component.items.map { search == nil && component.accessoryItemId != nil && $0.id == component.accessoryItemId }, axis: component.axis)
+            let accessoryItem: Item? = split.accessoryIndex.map { component.items[$0] }
+            let rowItems: [Item] = split.barIndices.map { component.items[$0] }
+            self.accessoryItemId = accessoryItem?.id
+
             var unboundItemWidths: [CGFloat] = []
             var validIds: [AnyHashable] = []
-            for index in 0 ..< component.items.count {
-                let item = component.items[index]
+            for index in 0 ..< rowItems.count {
+                let item = rowItems[index]
                 validIds.append(item.id)
                 
                 let measureItemView: ComponentView<Empty>
@@ -727,12 +752,13 @@ public final class TabBarComponent: Component {
             if search != nil {
                 availableLength -= barHeight + 8.0
             }
+            availableLength = tabBarRowAvailableLength(availableLength: availableLength, hasAccessory: accessoryItem != nil, isCompact: component.isCompact)
             let itemsLayout = tabBarItemsLayout(axis: component.axis, isCompact: component.isCompact, unboundItemWidths: unboundItemWidths, availableLength: availableLength)
             let tabsSize = itemsLayout.size
 
             var selectedItemFrame: CGRect?
-            for index in 0 ..< component.items.count {
-                let item = component.items[index]
+            for index in 0 ..< rowItems.count {
+                let item = rowItems[index]
                 
                 var itemFrame = itemsLayout.itemFrames[index]
                 let itemSize = itemFrame.size
@@ -870,6 +896,12 @@ public final class TabBarComponent: Component {
                 selectedItemFrame: selectedItemFrame,
                 drag: self.selectionGestureState.map { (origin: $0.current, itemLength: $0.itemLength) }
             )
+            // The selected tab is the round button: no item of the row reads as selected.
+            let effectiveSelectedId = self.overrideSelectedItemId ?? component.selectedId
+            let isAccessorySelected = accessoryItem != nil && effectiveSelectedId == accessoryItem?.id
+            if isAccessorySelected && self.selectionGestureState == nil {
+                lensSelectionFrame = tabBarHiddenLensSelectionFrame(axis: component.axis, barSize: tabsSize)
+            }
             var isLensCollapsed = false
             if let search, search.isActive {
                 isLensCollapsed = true
@@ -932,6 +964,49 @@ public final class TabBarComponent: Component {
                 }
             }
 
+            if let accessoryItem {
+                let accessoryFrame = tabBarAccessoryFrame(rowSize: tabsSize)
+                size.width = accessoryFrame.maxX
+                let accessoryView: TabBarAccessoryButtonView
+                var accessoryTransition = transition
+                if let current = self.accessoryView {
+                    accessoryView = current
+                } else {
+                    accessoryTransition = accessoryTransition.withAnimation(.none)
+                    accessoryView = TabBarAccessoryButtonView()
+                    self.accessoryView = accessoryView
+                    self.backgroundContainer.contentView.addSubview(accessoryView)
+                    accessoryView.frame = accessoryFrame
+                    accessoryView.alpha = 0.0
+                    accessoryView.layer.transform = CATransform3DMakeScale(0.5, 0.5, 1.0)
+                }
+                let accessoryId = accessoryItem.id
+                accessoryView.tapped = { [weak self] in
+                    guard let self, let component = self.component, let item = component.items.first(where: { $0.id == accessoryId }) else {
+                        return
+                    }
+                    self.overrideSelectedItemId = accessoryId
+                    item.action(false)
+                    self.state?.updated(transition: .spring(duration: 0.4), isLocal: true)
+                }
+                accessoryView.longPressed = { [weak self] gesture, sourceView in
+                    guard let self, let component = self.component, let item = component.items.first(where: { $0.id == accessoryId }) else {
+                        return
+                    }
+                    item.contextAction?(gesture, sourceView)
+                }
+                accessoryView.update(item: accessoryItem, theme: component.theme, isSelected: isAccessorySelected, hasContextAction: accessoryItem.contextAction != nil, size: accessoryFrame.size, transition: accessoryTransition)
+                accessoryTransition.setPosition(view: accessoryView, position: accessoryFrame.center)
+                accessoryTransition.setBounds(view: accessoryView, bounds: CGRect(origin: CGPoint(), size: accessoryFrame.size))
+                transition.setAlpha(view: accessoryView, alpha: 1.0)
+                transition.setScale(view: accessoryView, scale: 1.0)
+            } else if let accessoryView = self.accessoryView {
+                self.accessoryView = nil
+                transition.setAlpha(view: accessoryView, alpha: 0.0, completion: { [weak accessoryView] _ in
+                    accessoryView?.removeFromSuperview()
+                })
+            }
+
             transition.setFrame(view: self.backgroundContainer, frame: CGRect(origin: CGPoint(), size: size))
             self.backgroundContainer.update(size: size, isDark: component.theme.overallDarkAppearance, transition: transition)
 
@@ -945,6 +1020,102 @@ public final class TabBarComponent: Component {
     
     public func update(view: View, availableSize: CGSize, state: EmptyComponentState, environment: Environment<Empty>, transition: ComponentTransition) -> CGSize {
         return view.update(component: self, availableSize: availableSize, state: state, environment: environment, transition: transition)
+    }
+}
+
+/// MATTERMOST: the round glass button right of a horizontal bar for the accessory item (Relay's Apps button,
+/// docs/relay-nav-activity-hub.md §1): the item's icon and badge, tinted when its tab is selected. A tap selects the
+/// tab; a long press runs the item's context action (the launcher menu).
+private final class TabBarAccessoryButtonView: UIView, UIGestureRecognizerDelegate {
+    var tapped: (() -> Void)?
+    var longPressed: ((ContextGesture, ContextExtractedContentContainingView) -> Void)?
+
+    private let backgroundView = GlassBackgroundView()
+    private let contextSourceView = ContextControllerSourceView()
+    private let content = ComponentView<Empty>()
+    private var hasContextAction = false
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        self.addSubview(self.backgroundView)
+        self.backgroundView.contentView.addSubview(self.contextSourceView)
+        self.contextSourceView.isGestureEnabled = true
+        self.contextSourceView.shouldBegin = { [weak self] _ in
+            return self?.hasContextAction ?? false
+        }
+        self.contextSourceView.activated = { [weak self] gesture, _ in
+            guard let self, let contentView = self.content.view as? ItemComponent.View else {
+                return
+            }
+            self.longPressed?(gesture, contentView.contextContainerView)
+        }
+        let tap = UITapGestureRecognizer(target: self, action: #selector(self.onTap(_:)))
+        tap.delegate = self
+        self.contextSourceView.addGestureRecognizer(tap)
+        self.isAccessibilityElement = true
+        self.accessibilityTraits = .button
+        self.accessibilityIdentifier = "relay-tabbar-accessory"
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        return true
+    }
+
+    @objc private func onTap(_ recognizer: UITapGestureRecognizer) {
+        if case .ended = recognizer.state {
+            self.tapped?()
+        }
+    }
+
+    override func accessibilityActivate() -> Bool {
+        self.tapped?()
+        return true
+    }
+
+    func update(item: TabBarComponent.Item, theme: PresentationTheme, isSelected: Bool, hasContextAction: Bool, size: CGSize, transition: ComponentTransition) {
+        self.hasContextAction = hasContextAction
+        transition.setFrame(view: self.backgroundView, frame: CGRect(origin: CGPoint(), size: size))
+        self.backgroundView.update(size: size, cornerRadius: size.height * 0.5, isDark: theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: true, transition: transition)
+        transition.setFrame(view: self.contextSourceView, frame: CGRect(origin: CGPoint(), size: size))
+        let contentSize = CGSize(width: min(tabBarItemLength, size.width), height: min(tabBarItemLength, size.height))
+        let _ = self.content.update(
+            transition: transition,
+            component: AnyComponent(ItemComponent(
+                item: item,
+                theme: theme,
+                isSearchActive: false,
+                showsTitle: false,
+                isSelected: isSelected,
+                tintSelectedItem: true,
+                isUnconstrained: false
+            )),
+            environment: {},
+            containerSize: contentSize
+        )
+        if let contentView = self.content.view {
+            if contentView.superview == nil {
+                contentView.isUserInteractionEnabled = false
+                self.contextSourceView.addSubview(contentView)
+            }
+            transition.setFrame(view: contentView, frame: CGRect(origin: CGPoint(x: floor((size.width - contentSize.width) * 0.5), y: floor((size.height - contentSize.height) * 0.5)), size: contentSize))
+        }
+        let title: String?
+        let badge: String?
+        switch item.content {
+        case let .tabBarItem(tabBarItem):
+            title = tabBarItem.title
+            badge = tabBarItem.badgeValue
+        case let .customItem(customItem):
+            title = customItem.title
+            badge = customItem.badge
+        }
+        self.accessibilityLabel = title
+        self.accessibilityValue = badge
+        self.accessibilityTraits = isSelected ? [.button, .selected] : .button
     }
 }
 

@@ -62,6 +62,18 @@ public final class RelayAppsGridView: UIView {
     var glass: RelayTileGlass = .liquid
     /// The benchmark's grid while it runs (the real one comes back after).
     var benchItems: [RelayAppsGridItem]?
+    /// The Hub's pull on this grid (docs/relay-nav-activity-hub.md §5.1), set by the host.
+    public var hubPull: RelayHubPullController?
+    /// Widget relevance (design §2.5): the verdicts the tab shows, taken when it appears and after the person's own
+    /// actions, so nothing moves while the person looks (§5.3).
+    let relevance: RelayAppsRelevance
+    private var relevanceVerdicts: [String: RelevanceVerdict]?
+    /// "Hidden for now" (§5.1), and the tiles a rule promoted or the person pinned.
+    private(set) var hiddenForNow: [RelevanceCompose.Hidden] = []
+    private var pinnedKeys: Set<String> = []
+    private var relevanceObservers: [NSObjectProtocol] = []
+    private let hiddenRow = UIButton(type: .system)
+    private var hiddenRowHeight: CGFloat = 0.0
     #if DEBUG
     var benchmark: RelayScrollBenchmark?
     #endif
@@ -69,11 +81,13 @@ public final class RelayAppsGridView: UIView {
     public init(manager: RelayAppsManager, theme: RelayAppsTheme) {
         self.manager = manager
         self.theme = theme
+        self.relevance = RelayAppsRelevance.relevance(for: manager)
         let gridLayout = RelayAppsGridLayout()
         self.gridLayout = gridLayout
         self.collectionView = UICollectionView(frame: .zero, collectionViewLayout: gridLayout)
         super.init(frame: .zero)
         self.items = self.currentItems()
+        RelayAppsGridView.instances.add(self) // Navigation: a card over a chat collapses this tab's card of the app first.
         self.observer = manager.addObserver { [weak self] in
             self?.reload()
         }
@@ -126,6 +140,28 @@ public final class RelayAppsGridView: UIView {
         self.bottomEdgeMask.locations = [0.0, 0.55, 1.0]
         self.bottomEdge.layer.mask = self.bottomEdgeMask
         self.insertSubview(self.bottomEdge, aboveSubview: self.collectionView)
+        self.hiddenRow.titleLabel?.font = .systemFont(ofSize: 15.0, weight: .medium)
+        self.hiddenRow.accessibilityIdentifier = "relay-apps-hidden-row"
+        self.hiddenRow.isHidden = true
+        self.hiddenRow.addTarget(self, action: #selector(self.hiddenRowTapped), for: .touchUpInside)
+        self.collectionView.addSubview(self.hiddenRow)
+        let center = NotificationCenter.default
+        // Verdicts that moved while the tab is away are taken now; on screen they wait for the next appearance.
+        self.relevanceObservers.append(center.addObserver(forName: RelayAppsRelevance.didChange, object: self.relevance, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.window == nil || !self.manager.widgets.tabVisible else { return }
+                self.relevanceVerdicts = nil
+            }
+        })
+        // The person's own action (relay.widget.done, a dismiss or snooze from the widget): after the "done" beat.
+        let beat = RelayAppsRelevance.doneBeat
+        self.relevanceObservers.append(center.addObserver(forName: RelayAppsRelevance.personActed, object: self.relevance, queue: .main) { [weak self] _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + beat) {
+                MainActor.assumeIsolated {
+                    self?.applyRelevanceNow()
+                }
+            }
+        })
         self.applyTheme()
         self.reload()
     }
@@ -136,6 +172,9 @@ public final class RelayAppsGridView: UIView {
 
     deinit {
         self.ageTimer?.invalidate()
+        for observer in self.relevanceObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
         if let observer = self.observer {
             let manager = self.manager
             relayOnMain {
@@ -169,6 +208,9 @@ public final class RelayAppsGridView: UIView {
 
     /// The tab will show: a pull, the widgets go live, the data's age refreshes every 20 s.
     public func willAppear() {
+        // Verdicts apply when the surface appears (design §5.3).
+        self.relevanceVerdicts = nil
+        self.reload()
         self.manager.pull(reason: "tab")
         self.manager.widgets.tabVisible = true
         // A card that stayed up across a tab switch keeps the pages behind its dim resting.
@@ -241,10 +283,99 @@ public final class RelayAppsGridView: UIView {
         }
         // The dashboard order a bot's layout asked for on this device (`widgets_first`): the widgets first, then the
         // icons and the Browser, each in its order, at every width.
+        var ordered = items
         if layout.widgetsFirst == true {
-            return items.filter { $0.widgetKey != nil } + items.filter { $0.widgetKey == nil }
+            ordered = items.filter { $0.widgetKey != nil } + items.filter { $0.widgetKey == nil }
         }
-        return items
+        // Relevance (design §2.5): hidden tiles leave, at most two promoted ones (four on a tablet) come to the front,
+        // demoted ones go last; the stored layout itself never changes.
+        if self.relevanceVerdicts == nil {
+            self.relevanceVerdicts = self.relevance.appsVerdicts(for: ordered)
+        }
+        let composed = self.relevance.composeApps(ordered, layout: layout, verdicts: self.relevanceVerdicts ?? [:])
+        self.hiddenForNow = composed.hidden
+        self.pinnedKeys = composed.pinned
+        return composed.items
+    }
+
+    /// The person acted (the tile menu, Hidden for now, the widget's own done): the tab shows the result now.
+    func applyRelevanceNow() {
+        self.relevanceVerdicts = nil
+        self.reload()
+    }
+
+    private func layoutHiddenRow() {
+        let count = self.hiddenForNow.count
+        self.hiddenRow.isHidden = count == 0 || self.benchItems != nil
+        guard !self.hiddenRow.isHidden else {
+            self.hiddenRowHeight = 0.0
+            return
+        }
+        self.hiddenRow.setTitle("\(count) hidden for now ›", for: .normal)
+        self.hiddenRow.setTitleColor(self.theme.secondaryText, for: .normal)
+        self.hiddenRowHeight = 44.0
+        let height = self.gridLayout.collectionViewContentSize.height
+        self.hiddenRow.frame = CGRect(x: 0.0, y: height + 8.0, width: self.collectionView.bounds.width, height: 36.0)
+    }
+
+    @objc private func hiddenRowTapped() {
+        self.presentHiddenSheet()
+    }
+
+    /// "Hidden for now" (design §5.1): each hidden tile with its reason and when it returns; Show Now, Always Show,
+    /// End Snooze.
+    func presentHiddenSheet() {
+        let sheet = RelayAppsHiddenSheet(rows: self.hiddenRows(), theme: self.theme)
+        sheet.onAction = { [weak self] key, action in
+            guard let self, let target = RelevanceTarget(key: key) else { return }
+            switch action {
+            case .showNow:
+                self.relevance.showNow(target)
+            case .alwaysShow:
+                self.relevance.pin(target)
+            case .endSnooze:
+                self.relevance.endSnooze(target)
+            case .open:
+                if case let .widget(app, widget) = target, let spec = self.manager.layout.widget(app, widget) {
+                    self.openWidget(app: app, widget: widget, path: spec.open)
+                } else if case let .icon(app) = target {
+                    self.openApp(app, from: .app(app))
+                }
+            }
+            self.applyRelevanceNow()
+        }
+        var top = self.window?.rootViewController
+        while let presented = top?.presentedViewController {
+            top = presented
+        }
+        top?.present(sheet, animated: true)
+    }
+
+    func hiddenRows() -> [RelayAppsHiddenSheet.Row] {
+        return self.hiddenForNow.map { hidden in
+            var title = hidden.key
+            var subtitle = ""
+            var picture: UIImage?
+            switch RelevanceTarget(key: hidden.key) {
+            case let .widget(app, widget)?:
+                let spec = self.manager.layout.widget(app, widget)
+                title = "\(spec?.name ?? widget) · \(self.manager.app(app)?.name ?? app)"
+                subtitle = self.manager.app(app).map { "by \($0.botName)" } ?? ""
+                if let size = self.manager.layout.items.first(where: { $0.widgetKey == "\(app)/\(widget)" }).flatMap({ item -> RelayWidgetSize? in
+                    if case let .widget(_, _, size) = item { return size }
+                    return nil
+                }) {
+                    picture = self.manager.widgets.snapshot(RelayWidgetHost.Key(app: app, widget: widget, size: size))
+                }
+            case let .icon(app)?:
+                title = self.manager.app(app)?.name ?? app
+                subtitle = self.manager.app(app).map { "by \($0.botName)" } ?? ""
+            default:
+                break
+            }
+            let returns = RelevanceTarget(key: hidden.key).flatMap { self.relevance.engine.returnLabel($0, surface: .apps, until: hidden.until, reason: hidden.reason) }
+            return RelayAppsHiddenSheet.Row(key: hidden.key, title: title, bot: subtitle, reason: hidden.reason, until: hidden.until.map { Date(timeIntervalSince1970: $0 / 1000) }, snoozed: hidden.by == .snooze, picture: picture, returns: returns)
+        }
     }
 
     func reload() {
@@ -278,6 +409,7 @@ public final class RelayAppsGridView: UIView {
         if let layout = self.validLayout {
             self.update(layout: layout, setFrame: { $0.frame = $1 })
         }
+        self.layoutHiddenRow()
         self.updateWidgetWindow(force: true)
     }
 
@@ -341,7 +473,8 @@ public final class RelayAppsGridView: UIView {
         let oldTop = collectionView.contentInset.top
         let restingAtTop = collectionView.contentOffset.y <= -oldTop + 0.5
         let newTop = top + statusHeight + 18.0
-        collectionView.contentInset = UIEdgeInsets(top: newTop, left: 0.0, bottom: bottom + 24.0, right: 0.0)
+        self.layoutHiddenRow()
+        collectionView.contentInset = UIEdgeInsets(top: newTop, left: 0.0, bottom: bottom + 24.0 + self.hiddenRowHeight, right: 0.0)
         if restingAtTop, oldTop != newTop, !collectionView.isTracking, !collectionView.isDecelerating {
             collectionView.contentOffset = CGPoint(x: 0.0, y: -newTop)
         }
@@ -732,12 +865,53 @@ public final class RelayAppsGridView: UIView {
         ]
     }
 
+    /// The tile menu's relevance items (design §5.2): Always Show, Hide for Now ▸, Show Less Like This.
+    private func relevanceMenu(_ target: RelevanceTarget, widget: Bool) -> UIMenu {
+        var children: [UIMenuElement] = []
+        if self.relevance.isPinned(target) {
+            children.append(UIAction(title: "Stop Always Showing", image: UIImage(systemName: "pin.slash")) { [weak self] _ in
+                self?.relevance.unpin(target)
+                self?.applyRelevanceNow()
+            })
+        } else {
+            children.append(UIAction(title: "Always Show", image: UIImage(systemName: "pin")) { [weak self] _ in
+                self?.relevance.pin(target)
+                self?.applyRelevanceNow()
+            })
+        }
+        let options: [(String, RelevancePerson.SnoozeOption)] = [("1 Hour", .hour), ("Until Tomorrow", .tomorrow), ("A Week", .week)]
+        children.append(UIMenu(title: "Hide for Now", image: UIImage(systemName: "clock.arrow.circlepath"), children: options.map { title, option in
+            UIAction(title: title) { [weak self] _ in
+                self?.relevance.snooze(target, option)
+                self?.applyRelevanceNow()
+            }
+        }))
+        if widget {
+            children.append(UIAction(title: "Show Less Like This", image: UIImage(systemName: "hand.thumbsdown")) { [weak self] _ in
+                self?.relevance.showLess(target)
+                self?.applyRelevanceNow()
+            })
+        }
+        return UIMenu(title: "", options: .displayInline, children: children)
+    }
+
+    /// The menu's title line: why a rule placed the tile ("Shown: …").
+    private func relevanceTitle(_ target: RelevanceTarget) -> String? {
+        guard let v = self.relevanceVerdicts?[target.key], v.by == .rule, v.show, let reason = v.reason, !reason.isEmpty else {
+            return nil
+        }
+        return "Shown: \(reason)"
+    }
+
     private func menu(for app: RelayAppSummary) -> UIMenu {
         var title = "\(app.name) · by \(app.botName)"
         if let head = app.headVersion {
             title += " · \(head)"
         }
-        var children: [UIMenuElement] = []
+        if let reason = self.relevanceTitle(.icon(app: app.id)) {
+            title += "\n\(reason)"
+        }
+        var children: [UIMenuElement] = [self.relevanceMenu(.icon(app: app.id), widget: false)]
         let placed = Set(self.manager.layout.items.compactMap(\.widgetKey))
         let hidden = self.manager.layout.widgets(app.id).filter { !placed.contains("\(app.id)/\($0.id)") }
         if !hidden.isEmpty {
@@ -795,7 +969,7 @@ public final class RelayAppsGridView: UIView {
     }
 
     private func widgetMenu(app: RelayAppSummary, spec: RelayWidgetSpec, size: RelayWidgetSize) -> UIMenu {
-        var children: [UIMenuElement] = []
+        var children: [UIMenuElement] = [self.relevanceMenu(.widget(app: app.id, widget: spec.id), widget: true)]
         if spec.sizes.count > 1 {
             children.append(UIMenu(title: "Size", image: UIImage(systemName: "square.resize"), children: spec.sizes.map { option in
                 UIAction(title: option.title, state: option == size ? .on : .off) { [weak self] _ in
@@ -836,7 +1010,11 @@ public final class RelayAppsGridView: UIView {
             self?.manager.removeWidget(app: app.id, widget: spec.id)
         })
         children.append(UIMenu(title: "", options: .displayInline, children: self.appMenuChildren(app)))
-        return UIMenu(title: "\(spec.name) · \(app.name) · by \(app.botName)", children: children)
+        var title = "\(spec.name) · \(app.name) · by \(app.botName)"
+        if let reason = self.relevanceTitle(.widget(app: app.id, widget: spec.id)) {
+            title += "\n\(reason)"
+        }
+        return UIMenu(title: title, children: children)
     }
 
     private func configure(_ cell: UICollectionViewCell, _ item: RelayAppsGridItem, display: Bool) {
@@ -848,6 +1026,7 @@ public final class RelayAppsGridView: UIView {
         case let .app(id):
             guard let cell = cell as? RelayAppCell, let app = self.manager.app(id) else { return }
             cell.configure(app: app, badge: self.manager.badge(app.id), theme: theme, widgetOnly: !self.manager.hasPage(app.id))
+            cell.setPinned(self.pinnedKeys.contains(RelevanceTarget.icon(app: id).key))
             cell.menuProvider = { [weak self] in
                 return self?.menu(for: app)
             }
@@ -858,6 +1037,7 @@ public final class RelayAppsGridView: UIView {
             guard let cell = cell as? RelayWidgetCell, let app = self.manager.app(appId), let spec = self.manager.layout.widget(appId, widget) ?? self.benchSpec(appId, widget) else { return }
             let glassSize = self.gridLayout.metrics.glassSize(size)
             cell.configure(app: app, spec: spec, size: size, glassSize: glassSize, fresh: self.manager.layout.fresh.contains("\(appId)/\(widget)"), glass: self.glass, theme: theme, opens: self.opens(item))
+            cell.setPinned(self.pinnedKeys.contains(RelevanceTarget.widget(app: appId, widget: widget).key))
             cell.menuProvider = { [weak self] in
                 return self?.widgetMenu(app: app, spec: spec, size: size)
             }
@@ -1005,6 +1185,52 @@ public final class RelayAppsGridView: UIView {
 
     /// The tiles with their frames in the window's coordinates (for AXe taps and swipes): a widget's glass, an
     /// icon's whole slot.
+    /// The debug remote's `relevance` (design §7.4): the composed tiles, Hidden for now, the frozen verdicts.
+    public func debugRelevance() -> [String: Any] {
+        let tiles: [String] = self.items.map { item in
+            switch item {
+            case .browser: return "browser"
+            case let .app(id): return "app:\(id)"
+            case let .widget(app, widget, size): return "widget:\(app)/\(widget):\(size.rawValue)"
+            }
+        }
+        let frame = self.hiddenRow.isHidden ? nil : self.hiddenRow.convert(self.hiddenRow.bounds, to: nil)
+        return [
+            "tiles": tiles,
+            "pinned": Array(self.pinnedKeys).sorted(),
+            "hidden": self.hiddenRows().map { row in
+                ["key": row.key, "title": row.title, "reason": row.reason ?? NSNull(), "until": row.until.map { Int64($0.timeIntervalSince1970 * 1000) as Any } ?? NSNull(), "returns": row.returns ?? NSNull(), "snoozed": row.snoozed] as [String: Any]
+            },
+            "hiddenRow": frame.map { [$0.minX, $0.minY, $0.width, $0.height].map { Double($0) } as Any } ?? NSNull(),
+            "frozen": self.relevanceVerdicts != nil
+        ]
+    }
+
+    /// Takes the verdicts again, as when the tab appears.
+    public func debugApplyRelevance() {
+        self.applyRelevanceNow()
+    }
+
+    /// A Hidden-for-now row's action, as the sheet's (`showNow`, `alwaysShow`, `endSnooze`, `open`), or `present`
+    /// to show the sheet.
+    public func debugHidden(key: String, action: String) -> Bool {
+        if action == "present" {
+            self.presentHiddenSheet()
+            return true
+        }
+        guard let target = RelevanceTarget(key: key), self.hiddenForNow.contains(where: { $0.key == key }) else {
+            return false
+        }
+        switch action {
+        case "showNow": self.relevance.showNow(target)
+        case "alwaysShow": self.relevance.pin(target)
+        case "endSnooze": self.relevance.endSnooze(target)
+        default: return false
+        }
+        self.applyRelevanceNow()
+        return true
+    }
+
     public func debugTiles() -> [[String: Any]] {
         let collectionView = self.collectionView
         return self.items.enumerated().map { index, item -> [String: Any] in
@@ -1167,15 +1393,20 @@ extension RelayAppsGridView: UICollectionViewDataSource, UICollectionViewDelegat
 
     public func scrollViewDidScroll(_ scrollView: UIScrollView) {
         self.updateWidgetWindow()
+        if let pull = self.hubPull, pull.dragging {
+            pull.dragChanged(distance: -(scrollView.contentOffset.y + scrollView.adjustedContentInset.top))
+        }
     }
 
     public func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        self.hubPull?.dragBegan()
         self.prewarmed = nil
         self.manager.widgets.scrollingChanged(true)
         self.manager.nativeWidgets.scrollingChanged(true)
     }
 
     public func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        self.hubPull?.dragEnded()
         if !decelerate {
             self.manager.widgets.scrollingChanged(false)
             self.manager.nativeWidgets.scrollingChanged(false)

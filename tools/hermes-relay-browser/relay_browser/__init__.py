@@ -410,7 +410,7 @@ def _note_task_support(user: str, task: str, result: dict, scope: str = "") -> N
 
 
 # Offscreen snapshots (snapshots.py): no task page, no wake (the Mac renders instead when the phone is away).
-SNAPSHOT_ACTIONS = ("widget_snapshot", "chat_widget_snapshot", "app_snapshot")
+SNAPSHOT_ACTIONS = ("widget_snapshot", "chat_widget_snapshot", "app_snapshot", "hub_snapshot", "relevance_explain", "relevance_snapshot")
 
 
 # busy (the phone runs as many pages as it allows): the tool waits inside the call and tries again, since the model
@@ -915,6 +915,12 @@ def register(ctx) -> None:
     # The Apps tab's arrangement (toolset relay_apps): docs/relay-apps-layout.md.
     from . import layout
     layout.register(ctx)
+    # The Hub's small glanceable widgets (toolset relay_apps): docs/relay-nav-activity-hub.md §5.6.
+    from . import hub
+    hub.register(ctx)
+    # The relevance engine (toolset relay_apps): when each widget shows (infra/relay-browser/relevance/SPEC.md).
+    from . import relevance
+    relevance.register(ctx)
     # Telegram-format widgets in the chat (toolset relay_widgets): docs/relay-telegram-widgets.md §5.
     from . import widgets
     widgets.register(ctx)

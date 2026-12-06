@@ -336,10 +336,25 @@ public final class AgentBrowserSession: AgentBrowserHost {
     private func handle(_ event: AgentPluginEvent) {
         if event.name == RelayAppsManager.changedEvent {
             self.apps.handleEvent(data: event.data)
+            // Widget relevance (SPEC.md §7): kind=events and kind=state pull that app's log or state.
+            RelayAppsRelevance.relevance(for: self.apps).handleEvent(name: event.name, data: event.data)
+            return
+        }
+        if event.name == RelayAppsRelevance.changedEvent {
+            RelayAppsRelevance.relevance(for: self.apps).handleEvent(name: event.name, data: event.data)
+            return
+        }
+        if event.name == RelayHubStore.changedEvent {
+            // The Hub (docs/relay-nav-activity-hub.md §5.4): a data tick applies inline, anything else pulls.
+            RelayHubStore.store(for: self.apps).handleEvent(data: event.data)
+            // Widget relevance: kind=scenes pulls the bots' Hub scenes.
+            RelayAppsRelevance.relevance(for: self.apps).handleHubEvent(data: event.data)
             return
         }
         if event.name == "hello" {
             self.apps.pull(reason: "connected")
+            RelayAppsRelevance.relevance(for: self.apps).sync(reason: "connected")
+            RelayHubStore.store(for: self.apps).pull(reason: "connected")
             return
         }
         if event.name == AgentBrowserCommand.resolvedEvent {

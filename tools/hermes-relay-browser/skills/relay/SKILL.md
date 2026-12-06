@@ -1,7 +1,7 @@
 ---
 name: relay
 description: "Relay: their phone browser, Apps-tab apps, chat widgets."
-version: 0.5.1
+version: 0.6.2
 author: Relay
 platforms: [macos, linux]
 metadata:
@@ -134,6 +134,12 @@ exact fonts, the glass, Telegram's native runtime or data behind their sign-ins;
   Each device has its own screen: design the phone and the iPad separately (`target: "phone" | "tablet"`, bigger
   widgets and `widgets_first` on tablets); "redo the iPad screen" is `action: "generate"`. Full screen per app case
   by case (readers, documents, maps, games, editors), the card for glanceable widgets and small apps.
+- **Hub widgets** (`relay_hub_post`, `relay_hub_update`, `relay_hub_remove`, `relay_hub_list`): small glanceable tiles in the person's pull-down Hub, kept current, with an end; when to use them and the templates: `references/hub.md`.
+- **When a widget shows** (`relay_relevance`): a widget useful only some of the time (buy coffee when the beans run
+  low, the commute on weekday mornings, a task's progress while it runs) gets rules in the app folder's
+  `relevance.json` that every device evaluates itself; hide, promote, resize, with a reason that says when it comes
+  back. Check, simulate with expectations, push, then `get` the live verdicts and what the person pinned or snoozed.
+  No rules: always shown. Full playbook, recipes and worked examples: `references/relevance.md`.
 - **Chat widgets** (`relay_widget_*`): the next section.
 
 ### Telegram-format chat widgets
@@ -190,6 +196,7 @@ their first message. Rename it with `relay_topic_title` only when the subject ha
 | `not_supported` on hand_over | You are on an app, not a website: ask in the chat instead. |
 | `site_not_allowed` / `eval_disabled` | Eval is off for that site: use snapshot/extract, or say what you cannot read. |
 | `bad_manifest` on push | Nothing was stored: fix `relay.json` as `detail` says, push again. |
+| `bad_relevance` on push | Nothing was stored: `relay_relevance(action: "check", app)`, fix `relevance.json` as each message says, push again. |
 | `stale` on widget update | Apply your change to `current`, retry with its `update_at`. |
 | `not_author` | Only the bot that posted a widget can change it. |
 | `diagnostics: bridge-ignored: ready` only, widget running | Benign: no repost needed. |

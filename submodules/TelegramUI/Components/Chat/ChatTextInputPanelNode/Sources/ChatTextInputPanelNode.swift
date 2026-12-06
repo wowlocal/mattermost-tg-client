@@ -271,6 +271,10 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     private var isUpdating: Bool = false
     private var validLayout: (CGFloat, CGFloat, CGFloat, CGFloat, UIEdgeInsets, CGFloat, CGFloat, LayoutMetrics, Bool, Bool, DeviceMetrics)?
     private var leftMenuInset: CGFloat = 0.0
+    // MATTERMOST: Relay's Apps entry in the bot-menu slot (`RelayComposerApps`, docs/relay-nav-activity-hub.md §4).
+    private var relayAppsMode: RelayComposerAppsMode = .none
+    private var relayAppsIconView: UIImageView?
+    private var relayAppsDotView: UIView?
     private var rightSlowModeInset: CGFloat = 0.0
     private var currentTextInputBackgroundWidthOffset: CGFloat = 0.0
     
@@ -1809,6 +1813,27 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         if mediaRecordingState != nil || interfaceState.interfaceState.mediaDraftState != nil {
             hasMenuButton = false
         }
+        // MATTERMOST: the slot shows Relay's Apps entry when Telegram has nothing there: the icon in an ordinary chat
+        // (not while the keyboard or the media input is up), the "Apps" pill in a bot's DM (it stays with the keyboard).
+        var relayAppsMode: RelayComposerAppsMode = .none
+        if !hasMenuButton && !displaySendAsAvatarButton && interfaceState.editMessageState == nil && mediaRecordingState == nil && interfaceState.interfaceState.mediaDraftState == nil, let context = self.context {
+            relayAppsMode = RelayComposerApps.mode(context, interfaceState.renderedPeer?.peer.flatMap(EnginePeer.init), self.interfaceInteraction?.chatController())
+            switch relayAppsMode {
+            case .none:
+                break
+            case .icon:
+                if case .none = interfaceState.inputMode, !inputHasText {
+                    hasMenuButton = true
+                    menuButtonExpanded = false
+                } else {
+                    relayAppsMode = .none
+                }
+            case .pill:
+                hasMenuButton = true
+                menuButtonExpanded = true
+            }
+        }
+        self.relayAppsMode = relayAppsMode
         
         let buttonInset: CGFloat = max(leftInset, 16.0)
         let maximumButtonWidth: CGFloat = min(430.0, width)
@@ -2393,6 +2418,9 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             self.accessoryItemButtons = updatedButtons
         }
                         
+        // MATTERMOST: Relay's Apps entry: its own icon over Telegram's, the pill's title and dot.
+        self.updateRelayAppsButton(mode: relayAppsMode, theme: interfaceState.theme, menuTextSize: &menuTextSize, width: width)
+        
         let leftMenuInset: CGFloat
         let menuButtonHeight: CGFloat = 40.0
         let menuCollapsedButtonWidth: CGFloat = 40.0
@@ -5671,9 +5699,71 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         self.interfaceInteraction?.openSendAsPeer(self.sendAsAvatarReferenceNode, nil)
     }
     
+    /// MATTERMOST: draws Relay's Apps entry in the bot-menu slot (or puts Telegram's menu icon back).
+    private func updateRelayAppsButton(mode: RelayComposerAppsMode, theme: PresentationTheme, menuTextSize: inout CGSize, width: CGFloat) {
+        RelayComposerApps.visibleMode = mode
+        if mode == .none {
+            self.menuButtonIconNode.isHidden = false
+            self.relayAppsIconView?.isHidden = true
+            self.relayAppsDotView?.isHidden = true
+            if RelayComposerApps.visibleButton === self.menuButton.view {
+                RelayComposerApps.visibleButton = nil
+            }
+            return
+        }
+        RelayComposerApps.visibleButton = self.menuButton.view
+        self.menuButtonIconNode.isHidden = true
+        let iconView: UIImageView
+        if let current = self.relayAppsIconView {
+            iconView = current
+        } else {
+            iconView = UIImageView()
+            iconView.contentMode = .center
+            iconView.isUserInteractionEnabled = false
+            self.relayAppsIconView = iconView
+            self.menuButton.view.addSubview(iconView)
+        }
+        iconView.isHidden = false
+        iconView.image = UIImage(systemName: "square.grid.2x2", withConfiguration: UIImage.SymbolConfiguration(pointSize: 16.0, weight: .semibold))?.withRenderingMode(.alwaysTemplate)
+        iconView.tintColor = theme.chat.inputPanel.actionControlForegroundColor
+        iconView.frame = CGRect(x: 7.0, y: 7.0, width: 26.0, height: 26.0)
+        var showsDot = false
+        switch mode {
+        case .none:
+            break
+        case .icon:
+            self.menuButton.accessibilityLabel = "Apps"
+        case let .pill(title, dot):
+            showsDot = dot
+            if self.menuButtonTextNode.attributedText?.string != title {
+                self.menuButtonTextNode.attributedText = NSAttributedString(string: title, font: Font.with(size: 15.0, design: .round, weight: .semibold, traits: []), textColor: theme.chat.inputPanel.actionControlForegroundColor)
+            }
+            menuTextSize = self.menuButtonTextNode.updateLayout(CGSize(width: width / 2.0 - 60.0, height: 40.0))
+            self.menuButton.accessibilityLabel = dot ? "\(title), new" : title
+        }
+        let dotView: UIView
+        if let current = self.relayAppsDotView {
+            dotView = current
+        } else {
+            dotView = UIView()
+            dotView.isUserInteractionEnabled = false
+            dotView.layer.cornerRadius = 3.5
+            self.relayAppsDotView = dotView
+            self.menuButton.view.addSubview(dotView)
+        }
+        dotView.backgroundColor = theme.chat.inputPanel.panelControlAccentColor
+        dotView.isHidden = !showsDot
+        dotView.frame = CGRect(x: 26.0, y: 6.0, width: 7.0, height: 7.0)
+    }
+
     @objc func menuButtonPressed() {
         self.hapticFeedback.impact(.light)
         guard let presentationInterfaceState = self.presentationInterfaceState else {
+            return
+        }
+        // MATTERMOST: Relay's Apps entry (`RelayComposerApps`).
+        if self.relayAppsMode != .none, let context = self.context {
+            RelayComposerApps.tapped(context, presentationInterfaceState.renderedPeer?.peer.flatMap(EnginePeer.init), self.menuButton.view, self.interfaceInteraction?.chatController())
             return
         }
         

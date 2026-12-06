@@ -1,0 +1,2462 @@
+{
+ "v": 1,
+ "doc": "The use-case catalog (design §1) as runnable cases. Each scenario: a source spec, what the checker knows (known), the base inputs, a run of timed inputs and expectations. Times are ms since the epoch; the zone is tzOffsetMin (UTC+3, no daylight saving). Generated once from the design study (relex/scenarios.js); this file is now the source.",
+ "scenarios": [
+  {
+   "id": "coffee-restock",
+   "cat": "Stock and consumption",
+   "title": "Buy coffee beans (the owner's case, with the agent task)",
+   "behaviour": "The Buy button launches an agent task. While it runs the tile says \"Ordering…\"; when it stops before payment the tile is promoted for the confirmation; a failure stays visible for two days. Once ordered, the tile leaves the Apps tab (\"Ordered: arriving Tue\" under Hidden for now) and the same widget in the Hub shows \"Arriving Tue\" until the delivery. After the delivery it is hidden everywhere. It comes back when the forecast says four days of beans are left, and climbs as the day gets closer.",
+   "needs": "Task lifecycle events buy-beans.* (from relay.agent.task), the task result in data.order {id, delivery_at}, a stock \"beans\" fed by buy-beans.done (grams, effective at delivery_at), a rate of 36 g a day that is then learned from the purchases.",
+   "surface": "apps",
+   "spec": {
+    "track": {
+     "beans": {
+      "kind": "stock",
+      "unit": "g",
+      "add": {
+       "on": "buy-beans.done",
+       "amount": "grams",
+       "default": 1000,
+       "at": "delivery_at"
+      },
+      "rate": {
+       "per_day": 36,
+       "learn": true
+      }
+     }
+    },
+    "let": {
+     "days_left": "runout_in('beans') / 1d",
+     "order": "task('buy-beans')",
+     "on_the_way": "has(data.order.delivery_at) && now < data.order.delivery_at"
+    },
+    "rules": [
+     {
+      "id": "confirm",
+      "when": "order.state == 'needs_you'",
+      "priority": 95,
+      "size": "m",
+      "reason": "The order is waiting for your OK"
+     },
+     {
+      "id": "ordering",
+      "when": "order.state == 'running'",
+      "priority": 80,
+      "reason": "Ordering beans…"
+     },
+     {
+      "id": "failed",
+      "when": "order.state == 'failed' && order.since < 2d",
+      "priority": 75,
+      "reason": "The order didn't go through"
+     },
+     {
+      "id": "ordered",
+      "when": "on_the_way && surface == 'apps'",
+      "do": "hide",
+      "reason": "Ordered: arriving {day(data.order.delivery_at)}"
+     },
+     {
+      "id": "in_transit",
+      "when": "on_the_way",
+      "priority": 55,
+      "size": "s",
+      "reason": "Arriving {day(data.order.delivery_at)}"
+     },
+     {
+      "id": "stocked",
+      "when": "days_left > 4",
+      "do": "hide",
+      "reason": "About {ago(runout_in('beans'))} of beans left"
+     },
+     {
+      "id": "empty",
+      "when": "stock('beans') <= 0",
+      "priority": 90,
+      "reason": "The beans have run out"
+     },
+     {
+      "id": "low",
+      "when": "days_left <= 4",
+      "priority": "scale(days_left, 4, 0, 60, 90)",
+      "reason": "Beans run out in about {ago(runout_in('beans'))}"
+     }
+    ],
+    "otherwise": {
+     "do": "show",
+     "reason": "No purchase on record yet"
+    }
+   },
+   "known": {
+    "events": [],
+    "tasks": [
+     "buy-beans"
+    ],
+    "data": {
+     "order": {
+      "id": "A1",
+      "delivery_at": 1
+     }
+    }
+   },
+   "base": {
+    "tzOffsetMin": 180,
+    "surface": "apps",
+    "events": [
+     {
+      "t": 1794034800000,
+      "type": "buy-beans.done",
+      "props": {
+       "grams": 1000
+      }
+     }
+    ]
+   },
+   "run": {
+    "from": 1796450400000,
+    "to": 1799733600000,
+    "events": [
+     {
+      "t": 1796451000000,
+      "type": "buy-beans.started"
+     },
+     {
+      "t": 1796451120000,
+      "type": "buy-beans.needs_you"
+     },
+     {
+      "t": 1796451180000,
+      "type": "buy-beans.done",
+      "props": {
+       "grams": 1000,
+       "delivery_at": 1796727600000,
+       "order_id": "A1"
+      }
+     }
+    ],
+    "data": [
+     {
+      "t": 1796451180000,
+      "key": "order",
+      "value": {
+       "id": "A1",
+       "delivery_at": 1796727600000
+      }
+     }
+    ]
+   },
+   "expect": [
+    {
+     "at": 1796450700000,
+     "show": true,
+     "rule": "empty"
+    },
+    {
+     "at": 1796451060000,
+     "show": true,
+     "rule": "ordering"
+    },
+    {
+     "at": 1796451120000,
+     "show": true,
+     "rule": "confirm"
+    },
+    {
+     "at": 1796547600000,
+     "show": false,
+     "rule": "ordered"
+    },
+    {
+     "at": 1796547600000,
+     "surface": "hub",
+     "show": true,
+     "rule": "in_transit"
+    },
+    {
+     "at": 1796806800000,
+     "show": false,
+     "rule": "stocked"
+    },
+    {
+     "at": 1796806800000,
+     "surface": "hub",
+     "show": false,
+     "rule": "stocked"
+    },
+    {
+     "at": 1798880400000,
+     "show": false,
+     "rule": "stocked"
+    },
+    {
+     "at": 1799226000000,
+     "show": true,
+     "rule": "low"
+    }
+   ]
+  },
+  {
+   "id": "filter-uses",
+   "cat": "Stock and consumption",
+   "title": "Replace the water filter (counted uses)",
+   "behaviour": "Hidden while the filter has more than ten brews left; shown, and larger, when ten or fewer remain. Each brew logged from the coffee widget counts one use.",
+   "needs": "Events brewed (one per brew) and filter_replaced; a stock \"filter\" set to 60 by filter_replaced and used by brewed.",
+   "surface": "apps",
+   "spec": {
+    "track": {
+     "filter": {
+      "kind": "stock",
+      "set": {
+       "on": "filter_replaced",
+       "amount": 60
+      },
+      "use": {
+       "on": "brewed",
+       "amount": 1
+      }
+     }
+    },
+    "rules": [
+     {
+      "id": "fine",
+      "when": "stock('filter') > 10",
+      "do": "hide",
+      "reason": "{stock('filter')} brews left on this filter"
+     },
+     {
+      "id": "soon",
+      "when": "stock('filter') <= 10",
+      "priority": 72,
+      "size": "m",
+      "reason": "Filter: {stock('filter')} brews left"
+     }
+    ],
+    "otherwise": {
+     "do": "hide",
+     "reason": "No filter on record"
+    }
+   },
+   "known": {
+    "events": [
+     "brewed",
+     "filter_replaced"
+    ]
+   },
+   "base": {
+    "tzOffsetMin": 180,
+    "surface": "apps",
+    "events": [
+     {
+      "t": 1795150800000,
+      "type": "filter_replaced"
+     }
+    ]
+   },
+   "run": {
+    "from": 1795150800000,
+    "to": 1797742800000,
+    "events": [
+     {
+      "t": 1795151400000,
+      "type": "brewed"
+     },
+     {
+      "t": 1795176600000,
+      "type": "brewed"
+     },
+     {
+      "t": 1795237800000,
+      "type": "brewed"
+     },
+     {
+      "t": 1795263000000,
+      "type": "brewed"
+     },
+     {
+      "t": 1795324200000,
+      "type": "brewed"
+     },
+     {
+      "t": 1795349400000,
+      "type": "brewed"
+     },
+     {
+      "t": 1795410600000,
+      "type": "brewed"
+     },
+     {
+      "t": 1795435800000,
+      "type": "brewed"
+     },
+     {
+      "t": 1795497000000,
+      "type": "brewed"
+     },
+     {
+      "t": 1795522200000,
+      "type": "brewed"
+     },
+     {
+      "t": 1795583400000,
+      "type": "brewed"
+     },
+     {
+      "t": 1795608600000,
+      "type": "brewed"
+     },
+     {
+      "t": 1795669800000,
+      "type": "brewed"
+     },
+     {
+      "t": 1795695000000,
+      "type": "brewed"
+     },
+     {
+      "t": 1795756200000,
+      "type": "brewed"
+     },
+     {
+      "t": 1795781400000,
+      "type": "brewed"
+     },
+     {
+      "t": 1795842600000,
+      "type": "brewed"
+     },
+     {
+      "t": 1795867800000,
+      "type": "brewed"
+     },
+     {
+      "t": 1795929000000,
+      "type": "brewed"
+     },
+     {
+      "t": 1795954200000,
+      "type": "brewed"
+     },
+     {
+      "t": 1796015400000,
+      "type": "brewed"
+     },
+     {
+      "t": 1796040600000,
+      "type": "brewed"
+     },
+     {
+      "t": 1796101800000,
+      "type": "brewed"
+     },
+     {
+      "t": 1796127000000,
+      "type": "brewed"
+     },
+     {
+      "t": 1796188200000,
+      "type": "brewed"
+     },
+     {
+      "t": 1796213400000,
+      "type": "brewed"
+     },
+     {
+      "t": 1796274600000,
+      "type": "brewed"
+     },
+     {
+      "t": 1796299800000,
+      "type": "brewed"
+     },
+     {
+      "t": 1796361000000,
+      "type": "brewed"
+     },
+     {
+      "t": 1796386200000,
+      "type": "brewed"
+     },
+     {
+      "t": 1796447400000,
+      "type": "brewed"
+     },
+     {
+      "t": 1796472600000,
+      "type": "brewed"
+     },
+     {
+      "t": 1796533800000,
+      "type": "brewed"
+     },
+     {
+      "t": 1796559000000,
+      "type": "brewed"
+     },
+     {
+      "t": 1796620200000,
+      "type": "brewed"
+     },
+     {
+      "t": 1796645400000,
+      "type": "brewed"
+     },
+     {
+      "t": 1796706600000,
+      "type": "brewed"
+     },
+     {
+      "t": 1796731800000,
+      "type": "brewed"
+     },
+     {
+      "t": 1796793000000,
+      "type": "brewed"
+     },
+     {
+      "t": 1796818200000,
+      "type": "brewed"
+     },
+     {
+      "t": 1796879400000,
+      "type": "brewed"
+     },
+     {
+      "t": 1796904600000,
+      "type": "brewed"
+     },
+     {
+      "t": 1796965800000,
+      "type": "brewed"
+     },
+     {
+      "t": 1796991000000,
+      "type": "brewed"
+     },
+     {
+      "t": 1797052200000,
+      "type": "brewed"
+     },
+     {
+      "t": 1797077400000,
+      "type": "brewed"
+     },
+     {
+      "t": 1797138600000,
+      "type": "brewed"
+     },
+     {
+      "t": 1797163800000,
+      "type": "brewed"
+     },
+     {
+      "t": 1797225000000,
+      "type": "brewed"
+     },
+     {
+      "t": 1797250200000,
+      "type": "brewed"
+     },
+     {
+      "t": 1797311400000,
+      "type": "brewed"
+     },
+     {
+      "t": 1797336600000,
+      "type": "brewed"
+     },
+     {
+      "t": 1797397800000,
+      "type": "brewed"
+     },
+     {
+      "t": 1797423000000,
+      "type": "brewed"
+     },
+     {
+      "t": 1797484200000,
+      "type": "brewed"
+     },
+     {
+      "t": 1797509400000,
+      "type": "brewed"
+     },
+     {
+      "t": 1797570600000,
+      "type": "brewed"
+     },
+     {
+      "t": 1797595800000,
+      "type": "brewed"
+     },
+     {
+      "t": 1797657000000,
+      "type": "brewed"
+     },
+     {
+      "t": 1797682200000,
+      "type": "brewed"
+     }
+    ]
+   },
+   "expect": [
+    {
+     "at": 1795597200000,
+     "show": false,
+     "rule": "fine"
+    },
+    {
+     "at": 1797325200000,
+     "show": true,
+     "rule": "soon"
+    }
+   ]
+  },
+  {
+   "id": "meds-refill",
+   "cat": "Stock and consumption",
+   "title": "Prescription refill, with \"remind me later\"",
+   "behaviour": "Appears in the Hub seven days before the pills run out. \"Later\" on the tile hides it until the next morning; it then returns with a higher priority, and near the end it is promoted.",
+   "needs": "Event refilled {pills}; a stock at one pill a day; the snooze written by relay.widget.snooze (a person choice, synced).",
+   "surface": "hub",
+   "spec": {
+    "track": {
+     "pills": {
+      "kind": "stock",
+      "add": {
+       "on": "refilled",
+       "amount": "pills",
+       "default": 30
+      },
+      "rate": {
+       "per_day": 1
+      }
+     }
+    },
+    "let": {
+     "left": "runout_in('pills') / 1d"
+    },
+    "rules": [
+     {
+      "id": "plenty",
+      "when": "left > 7",
+      "do": "hide",
+      "reason": "Pills for {floor(left)} more days"
+     },
+     {
+      "id": "refill",
+      "when": "left <= 7",
+      "priority": "scale(left, 7, 1, 55, 92)",
+      "reason": "Pills for {floor(left)} more days: time to refill"
+     }
+    ],
+    "otherwise": {
+     "do": "hide",
+     "reason": "No refill on record"
+    }
+   },
+   "known": {
+    "events": [
+     "refilled"
+    ]
+   },
+   "base": {
+    "tzOffsetMin": 180,
+    "surface": "hub",
+    "events": [
+     {
+      "t": 1794290400000,
+      "type": "refilled",
+      "props": {
+       "pills": 30
+      }
+     }
+    ]
+   },
+   "run": {
+    "from": 1796104800000,
+    "to": 1797055200000,
+    "events": [
+     {
+      "t": 1796362200000,
+      "type": "snooze",
+      "props": {
+       "until": 1796446800000
+      }
+     }
+    ]
+   },
+   "expect": [
+    {
+     "at": 1796202000000,
+     "show": false,
+     "rule": "plenty"
+    },
+    {
+     "at": 1796288400000,
+     "show": true,
+     "rule": "refill"
+    },
+    {
+     "at": 1796374800000,
+     "show": false,
+     "by": "snooze"
+    },
+    {
+     "at": 1796446860000,
+     "show": true,
+     "rule": "refill"
+    }
+   ]
+  },
+  {
+   "id": "commute",
+   "cat": "Time of day, weekday, dates",
+   "title": "Commute on weekday mornings",
+   "behaviour": "Shown on weekdays from 07:00 to 09:30 and hidden the rest of the time. Hidden as soon as the phone is at work.",
+   "needs": "The clock and weekday; the saved place \"work\" (optional: without location the place is null and the time window alone decides).",
+   "surface": "hub",
+   "spec": {
+    "rules": [
+     {
+      "id": "arrived",
+      "when": "at('work')",
+      "do": "hide",
+      "reason": "You are at work"
+     },
+     {
+      "id": "morning",
+      "when": "!is_weekend && time_between('07:00', '09:30')",
+      "priority": 78,
+      "reason": "Weekday morning"
+     }
+    ],
+    "otherwise": {
+     "do": "hide",
+     "reason": "Back on the next weekday at 07:00"
+    }
+   },
+   "known": {
+    "events": []
+   },
+   "base": {
+    "tzOffsetMin": 180,
+    "surface": "hub"
+   },
+   "run": {
+    "from": 1796439600000,
+    "to": 1796806800000
+   },
+   "expect": [
+    {
+     "at": 1796446800000,
+     "show": false
+    },
+    {
+     "at": 1796615940000,
+     "show": false
+    },
+    {
+     "at": 1796616000000,
+     "show": true,
+     "rule": "morning"
+    },
+    {
+     "at": 1796625000000,
+     "show": false
+    }
+   ]
+  },
+  {
+   "id": "wind-down",
+   "cat": "Time of day, weekday, dates",
+   "title": "Evening wind-down (a window across midnight)",
+   "behaviour": "The sleep widget is promoted from 21:30 to 01:00 and sits at its usual place for the rest of the day.",
+   "needs": "The clock only.",
+   "surface": "apps",
+   "spec": {
+    "rules": [
+     {
+      "id": "evening",
+      "when": "time_between('21:30', '01:00')",
+      "priority": 74,
+      "size": "m",
+      "reason": "Time to wind down"
+     }
+    ],
+    "otherwise": {
+     "do": "show"
+    }
+   },
+   "known": {
+    "events": []
+   },
+   "base": {
+    "tzOffsetMin": 180,
+    "surface": "apps"
+   },
+   "run": {
+    "from": 1796461200000,
+    "to": 1796634000000
+   },
+   "expect": [
+    {
+     "at": 1796495340000,
+     "show": true,
+     "rule": "otherwise"
+    },
+    {
+     "at": 1796504340000,
+     "show": true,
+     "rule": "evening"
+    },
+    {
+     "at": 1796506200000,
+     "show": true,
+     "rule": "evening"
+    },
+    {
+     "at": 1796508000000,
+     "show": true,
+     "rule": "otherwise"
+    }
+   ]
+  },
+  {
+   "id": "seasonal-deadline",
+   "cat": "Time of day, weekday, dates",
+   "title": "Seasonal: snow report in winter, and a dated deadline",
+   "behaviour": "Hidden outside 1 December to 31 March. In season it is shown; in the last ten days before the trip on 20 December it rises steadily to the top.",
+   "needs": "The date only.",
+   "surface": "apps",
+   "spec": {
+    "let": {
+     "to_trip": "days_until('2026-12-20')"
+    },
+    "rules": [
+     {
+      "id": "off_season",
+      "when": "!date_between('12-01', '03-31')",
+      "do": "hide",
+      "reason": "Back on 1 December"
+     },
+     {
+      "id": "trip_soon",
+      "when": "between(to_trip, 0, 10)",
+      "priority": "scale(to_trip, 10, 0, 55, 90)",
+      "reason": "The trip is in {ceil(to_trip)} days"
+     }
+    ],
+    "otherwise": {
+     "do": "show"
+    }
+   },
+   "known": {
+    "events": []
+   },
+   "base": {
+    "tzOffsetMin": 180,
+    "surface": "apps"
+   },
+   "run": {
+    "from": 1795845600000,
+    "to": 1797919200000
+   },
+   "expect": [
+    {
+     "at": 1796029200000,
+     "show": false,
+     "rule": "off_season"
+    },
+    {
+     "at": 1796072400000,
+     "show": true,
+     "rule": "otherwise"
+    },
+    {
+     "at": 1797325200000,
+     "show": true,
+     "rule": "trip_soon"
+    },
+    {
+     "at": 1797843600000,
+     "show": true,
+     "rule": "otherwise"
+    }
+   ]
+  },
+  {
+   "id": "weekly-review",
+   "cat": "Cooldown, snooze, remind later",
+   "title": "Weekly review: due on Sunday evening, quiet for the week once done",
+   "behaviour": "Promoted from Sunday 17:00 until the review is done. Once done it hides for five days. If Sunday was missed it stays promoted on Monday.",
+   "needs": "Event review_done from the app.",
+   "surface": "apps",
+   "spec": {
+    "rules": [
+     {
+      "id": "done",
+      "when": "since('review_done') < 5d",
+      "do": "hide",
+      "reason": "Done {ago(since('review_done'))} ago"
+     },
+     {
+      "id": "due",
+      "when": "(weekday == 'sun' && hour >= 17) || weekday == 'mon'",
+      "priority": 82,
+      "reason": "The weekly review is due"
+     }
+    ],
+    "otherwise": {
+     "do": "hide",
+     "reason": "Due on Sunday at 17:00"
+    }
+   },
+   "known": {
+    "events": [
+     "review_done"
+    ]
+   },
+   "base": {
+    "tzOffsetMin": 180,
+    "surface": "apps"
+   },
+   "run": {
+    "from": 1796450400000,
+    "to": 1797267600000,
+    "events": [
+     {
+      "t": 1796574600000,
+      "type": "review_done"
+     }
+    ]
+   },
+   "expect": [
+    {
+     "at": 1796565540000,
+     "show": false
+    },
+    {
+     "at": 1796565600000,
+     "show": true,
+     "rule": "due"
+    },
+    {
+     "at": 1796574660000,
+     "show": false,
+     "rule": "done"
+    },
+    {
+     "at": 1797170400000,
+     "show": true,
+     "rule": "due"
+    },
+    {
+     "at": 1797231600000,
+     "show": true,
+     "rule": "due"
+    }
+   ]
+  },
+  {
+   "id": "water-cooldown",
+   "cat": "Cooldown, snooze, remind later",
+   "title": "Drink water: a cooldown after each glass",
+   "behaviour": "Hidden for 90 minutes after a logged glass, and at night. Between 09:00 and 21:00 it returns and its priority grows the longer the last glass was ago.",
+   "needs": "Event drank from the widget's button.",
+   "surface": "hub",
+   "spec": {
+    "rules": [
+     {
+      "id": "night",
+      "when": "!time_between('09:00', '21:00')",
+      "do": "hide",
+      "reason": "Back at 09:00"
+     },
+     {
+      "id": "just_drank",
+      "when": "since('drank') < 90m",
+      "do": "hide",
+      "reason": "Last glass {ago(since('drank'))} ago"
+     },
+     {
+      "id": "thirsty",
+      "when": "true",
+      "priority": "scale(since('drank') ?? 4h, 90m, 4h, 45, 80)",
+      "reason": "Time for a glass of water"
+     }
+    ]
+   },
+   "known": {
+    "events": [
+     "drank"
+    ]
+   },
+   "base": {
+    "tzOffsetMin": 180,
+    "surface": "hub"
+   },
+   "run": {
+    "from": 1796619600000,
+    "to": 1796670000000,
+    "events": [
+     {
+      "t": 1796625000000,
+      "type": "drank"
+     },
+     {
+      "t": 1796634600000,
+      "type": "drank"
+     }
+    ]
+   },
+   "expect": [
+    {
+     "at": 1796621400000,
+     "show": false,
+     "rule": "night"
+    },
+    {
+     "at": 1796623800000,
+     "show": true,
+     "rule": "thirsty"
+    },
+    {
+     "at": 1796626800000,
+     "show": false,
+     "rule": "just_drank"
+    },
+    {
+     "at": 1796630400000,
+     "show": true,
+     "rule": "thirsty"
+    },
+    {
+     "at": 1796666400000,
+     "show": false,
+     "rule": "night"
+    }
+   ]
+  },
+  {
+   "id": "dismiss-cooldown",
+   "cat": "Cooldown, snooze, remind later",
+   "title": "A suggestion the person dismissed stays away for a week",
+   "behaviour": "A \"try the new report\" tile. Dismissing it hides it for seven days; opening it once hides it for good.",
+   "needs": "The built-in dismiss event (the tile's menu or the widget's ✕ through relay.widget.dismiss) and the app's report_opened.",
+   "surface": "apps",
+   "spec": {
+    "rules": [
+     {
+      "id": "seen_it",
+      "when": "happened('report_opened')",
+      "do": "hide",
+      "reason": "You have opened the report"
+     },
+     {
+      "id": "dismissed",
+      "when": "dismissed(7d)",
+      "do": "hide",
+      "reason": "Dismissed; back in a week"
+     }
+    ],
+    "otherwise": {
+     "do": "show",
+     "priority": 60
+    }
+   },
+   "known": {
+    "events": [
+     "report_opened"
+    ]
+   },
+   "base": {
+    "tzOffsetMin": 180,
+    "surface": "apps"
+   },
+   "run": {
+    "from": 1796450400000,
+    "to": 1797746400000,
+    "events": [
+     {
+      "t": 1796454000000,
+      "type": "dismiss"
+     },
+     {
+      "t": 1797224400000,
+      "type": "report_opened"
+     }
+    ]
+   },
+   "expect": [
+    {
+     "at": 1796452200000,
+     "show": true
+    },
+    {
+     "at": 1796711400000,
+     "show": false,
+     "rule": "dismissed"
+    },
+    {
+     "at": 1797058860000,
+     "show": true
+    },
+    {
+     "at": 1797314400000,
+     "show": false,
+     "rule": "seen_it"
+    }
+   ]
+  },
+  {
+   "id": "parcel",
+   "cat": "Event-driven (after X, until Y)",
+   "title": "Parcel tracking: from shipped until a day after delivery",
+   "behaviour": "Appears in the Hub when the bot pushes a shipment, is promoted on the delivery day, stays a day after \"delivered\" and then hides.",
+   "needs": "data.parcel {status, eta}; event parcel_delivered posted by the bot.",
+   "surface": "hub",
+   "spec": {
+    "rules": [
+     {
+      "id": "gone",
+      "when": "since('parcel_delivered') > 1d",
+      "do": "hide",
+      "reason": "Delivered"
+     },
+     {
+      "id": "delivered",
+      "when": "happened('parcel_delivered')",
+      "do": "show",
+      "priority": 40,
+      "reason": "Delivered {ago(since('parcel_delivered'))} ago"
+     },
+     {
+      "id": "today",
+      "when": "data.parcel.status == 'out_for_delivery'",
+      "priority": 85,
+      "size": "m",
+      "reason": "Out for delivery today"
+     },
+     {
+      "id": "moving",
+      "when": "has(data.parcel.status)",
+      "priority": 50,
+      "reason": "Arriving {day(data.parcel.eta)}"
+     }
+    ],
+    "otherwise": {
+     "do": "hide",
+     "reason": "No parcel on the way"
+    }
+   },
+   "known": {
+    "events": [
+     "parcel_delivered"
+    ],
+    "data": {
+     "parcel": {
+      "status": "shipped",
+      "eta": 1
+     }
+    }
+   },
+   "base": {
+    "tzOffsetMin": 180,
+    "surface": "hub"
+   },
+   "run": {
+    "from": 1796450400000,
+    "to": 1797055200000,
+    "events": [
+     {
+      "t": 1796811600000,
+      "type": "parcel_delivered"
+     }
+    ],
+    "data": [
+     {
+      "t": 1796540400000,
+      "key": "parcel",
+      "value": {
+       "status": "shipped",
+       "eta": 1796806800000
+      }
+     },
+     {
+      "t": 1796792400000,
+      "key": "parcel",
+      "value": {
+       "status": "out_for_delivery",
+       "eta": 1796806800000
+      }
+     }
+    ]
+   },
+   "expect": [
+    {
+     "at": 1796461200000,
+     "show": false
+    },
+    {
+     "at": 1796634000000,
+     "show": true,
+     "rule": "moving"
+    },
+    {
+     "at": 1796796000000,
+     "show": true,
+     "rule": "today"
+    },
+    {
+     "at": 1796814000000,
+     "show": true,
+     "rule": "delivered"
+    },
+    {
+     "at": 1796898060000,
+     "show": false,
+     "rule": "gone"
+    }
+   ]
+  },
+  {
+   "id": "flight-day",
+   "cat": "Event-driven (after X, until Y)",
+   "title": "Boarding pass: from a day before departure until two hours after landing",
+   "behaviour": "Hidden until 24 hours before departure. Then shown; within three hours of departure it becomes large and takes the top. Two hours after landing it hides.",
+   "needs": "data.flight {dep, arr} as timestamps, pushed by the bot.",
+   "surface": "hub",
+   "spec": {
+    "rules": [
+     {
+      "id": "boarding",
+      "when": "between(now, data.flight.dep - 3h, data.flight.arr)",
+      "priority": 96,
+      "size": "l",
+      "reason": "Departs {day(data.flight.dep)}"
+     },
+     {
+      "id": "travel_day",
+      "when": "between(now, data.flight.dep - 24h, data.flight.arr + 2h)",
+      "priority": 70,
+      "size": "m",
+      "reason": "Flight {day(data.flight.dep)}"
+     }
+    ],
+    "otherwise": {
+     "do": "hide",
+     "reason": "No flight within a day"
+    }
+   },
+   "known": {
+    "events": [],
+    "data": {
+     "flight": {
+      "dep": 1,
+      "arr": 2
+     }
+    }
+   },
+   "base": {
+    "tzOffsetMin": 180,
+    "surface": "hub",
+    "data": {
+     "flight": {
+      "dep": 1796719200000,
+      "arr": 1796731500000
+     }
+    }
+   },
+   "run": {
+    "from": 1796536800000,
+    "to": 1796796000000
+   },
+   "expect": [
+    {
+     "at": 1796630400000,
+     "show": false
+    },
+    {
+     "at": 1796632860000,
+     "show": true,
+     "rule": "travel_day"
+    },
+    {
+     "at": 1796709600000,
+     "show": true,
+     "rule": "boarding"
+    },
+    {
+     "at": 1796734800000,
+     "show": true,
+     "rule": "travel_day"
+    },
+    {
+     "at": 1796738760000,
+     "show": false
+    }
+   ]
+  },
+  {
+   "id": "spend-anomaly",
+   "cat": "Thresholds and anomalies",
+   "title": "Spending: quiet unless today is unusual or the budget is nearly gone",
+   "behaviour": "Hidden on ordinary days. Shown when today's spending is more than two standard deviations above the last 30 days, or when 85% of the month's budget is used; the fuller the budget, the higher it ranks.",
+   "needs": "data.spend {today, history: [30 daily totals], month, budget}; the bot pushes the history, so the device keeps no series.",
+   "surface": "hub",
+   "spec": {
+    "let": {
+     "used": "data.spend.month / data.spend.budget"
+    },
+    "rules": [
+     {
+      "id": "over",
+      "when": "used >= 0.85",
+      "priority": "scale(used, 0.85, 1.1, 65, 95)",
+      "reason": "{round(used * 100)}% of the month's budget is used"
+     },
+     {
+      "id": "unusual",
+      "when": "zscore(data.spend.today, data.spend.history) > 2",
+      "priority": 72,
+      "reason": "Today is well above your usual spending"
+     }
+    ],
+    "otherwise": {
+     "do": "hide",
+     "reason": "Spending is in its usual range"
+    }
+   },
+   "known": {
+    "events": [],
+    "data": {
+     "spend": {
+      "today": 1,
+      "history": [],
+      "month": 1,
+      "budget": 1
+     }
+    }
+   },
+   "base": {
+    "tzOffsetMin": 180,
+    "surface": "hub",
+    "data": {
+     "spend": {
+      "today": 900,
+      "history": [
+       800,
+       1200,
+       950,
+       700,
+       1100,
+       1000,
+       900,
+       850,
+       1300,
+       990
+      ],
+      "month": 21000,
+      "budget": 60000
+     }
+    }
+   },
+   "run": {
+    "from": 1796450400000,
+    "to": 1796709600000,
+    "data": [
+     {
+      "t": 1796482800000,
+      "key": "spend",
+      "value": {
+       "today": 4200,
+       "history": [
+        800,
+        1200,
+        950,
+        700,
+        1100,
+        1000,
+        900,
+        850,
+        1300,
+        990
+       ],
+       "month": 25200,
+       "budget": 60000
+      }
+     },
+     {
+      "t": 1796504700000,
+      "key": "spend",
+      "value": {
+       "today": 0,
+       "history": [
+        1200,
+        950,
+        700,
+        1100,
+        1000,
+        900,
+        850,
+        1300,
+        990,
+        4200
+       ],
+       "month": 25200,
+       "budget": 60000
+      }
+     },
+     {
+      "t": 1796644800000,
+      "key": "spend",
+      "value": {
+       "today": 1500,
+       "history": [
+        1200,
+        950,
+        700,
+        1100,
+        1000,
+        900,
+        850,
+        1300,
+        990,
+        4200
+       ],
+       "month": 53000,
+       "budget": 60000
+      }
+     }
+    ]
+   },
+   "expect": [
+    {
+     "at": 1796461200000,
+     "show": false
+    },
+    {
+     "at": 1796486400000,
+     "show": true,
+     "rule": "unusual"
+    },
+    {
+     "at": 1796547600000,
+     "show": false
+    },
+    {
+     "at": 1796648400000,
+     "show": true,
+     "rule": "over"
+    }
+   ]
+  },
+  {
+   "id": "rain-soon",
+   "cat": "Thresholds and anomalies",
+   "title": "Umbrella: only when rain is likely soon",
+   "behaviour": "The weather tile is small and ordinary. When the chance of rain in the next three hours passes 60% it grows and is promoted; under 30% it returns (the gap stops it flapping around one threshold).",
+   "needs": "data.weather {rain_3h: 0..1}, refreshed by a cron push; state.rain_alert kept by the bot's push script as the hysteresis latch.",
+   "surface": "hub",
+   "spec": {
+    "rules": [
+     {
+      "id": "rain",
+      "when": "data.weather.rain_3h >= 0.6 || (state.rain_alert == true && data.weather.rain_3h > 0.3)",
+      "priority": 84,
+      "size": "m",
+      "reason": "Rain is likely within three hours"
+     }
+    ],
+    "otherwise": {
+     "do": "show",
+     "priority": 45
+    }
+   },
+   "known": {
+    "events": [],
+    "data": {
+     "weather": {
+      "rain_3h": 0.1
+     }
+    }
+   },
+   "base": {
+    "tzOffsetMin": 180,
+    "surface": "hub",
+    "data": {
+     "weather": {
+      "rain_3h": 0.1
+     }
+    }
+   },
+   "run": {
+    "from": 1796619600000,
+    "to": 1796662800000,
+    "data": [
+     {
+      "t": 1796630400000,
+      "key": "weather",
+      "value": {
+       "rain_3h": 0.7
+      }
+     },
+     {
+      "t": 1796644800000,
+      "key": "weather",
+      "value": {
+       "rain_3h": 0.2
+      }
+     }
+    ]
+   },
+   "expect": [
+    {
+     "at": 1796623200000,
+     "show": true,
+     "rule": "otherwise"
+    },
+    {
+     "at": 1796634000000,
+     "show": true,
+     "rule": "rain"
+    },
+    {
+     "at": 1796648400000,
+     "show": true,
+     "rule": "otherwise"
+    }
+   ]
+  },
+  {
+   "id": "stale-dashboard",
+   "cat": "Data freshness",
+   "title": "A dashboard that goes stale steps back, then away",
+   "behaviour": "Normal while its data is under six hours old. After six hours it drops to the end of the tab with \"No update for 7 hours\". After two days without data it hides, and returns with the next push.",
+   "needs": "The update time of the data key \"metrics\" (the device already keeps it per key).",
+   "surface": "apps",
+   "spec": {
+    "rules": [
+     {
+      "id": "dead",
+      "when": "stale('metrics', 2d)",
+      "do": "hide",
+      "reason": "No data for {ago(age('metrics'))}"
+     },
+     {
+      "id": "stale",
+      "when": "stale('metrics', 6h)",
+      "priority": 20,
+      "reason": "No update for {ago(age('metrics'))}"
+     }
+    ],
+    "otherwise": {
+     "do": "show"
+    }
+   },
+   "known": {
+    "events": [],
+    "data": {
+     "metrics": {}
+    }
+   },
+   "base": {
+    "tzOffsetMin": 180,
+    "surface": "apps",
+    "data": {
+     "metrics": {
+      "cpu": 40
+     }
+    },
+    "dataUpdated": {
+     "metrics": 1796446800000
+    }
+   },
+   "run": {
+    "from": 1796450400000,
+    "to": 1796796000000,
+    "data": [
+     {
+      "t": 1796713200000,
+      "key": "metrics",
+      "value": {
+       "cpu": 35
+      }
+     }
+    ]
+   },
+   "expect": [
+    {
+     "at": 1796464800000,
+     "show": true,
+     "rule": "otherwise"
+    },
+    {
+     "at": 1796468460000,
+     "show": true,
+     "rule": "stale"
+    },
+    {
+     "at": 1796619660000,
+     "show": false,
+     "rule": "dead"
+    },
+    {
+     "at": 1796713260000,
+     "show": true,
+     "rule": "otherwise"
+    }
+   ]
+  },
+  {
+   "id": "fresh-digest",
+   "cat": "Data freshness",
+   "title": "A new digest is promoted until it is read, at most four hours",
+   "behaviour": "When the bot pushes a new digest the tile is promoted. It returns to normal once opened, or after four hours.",
+   "needs": "The update time of \"digest\" and the widget's own use events (tap, open).",
+   "surface": "hub",
+   "spec": {
+    "rules": [
+     {
+      "id": "new",
+      "when": "fresh('digest', 4h) && (since_used() ?? 365d) > age('digest')",
+      "priority": 80,
+      "reason": "New digest, {ago(age('digest'))} ago"
+     }
+    ],
+    "otherwise": {
+     "do": "show",
+     "priority": 40
+    }
+   },
+   "known": {
+    "events": [],
+    "data": {
+     "digest": {}
+    }
+   },
+   "base": {
+    "tzOffsetMin": 180,
+    "surface": "hub",
+    "data": {
+     "digest": {
+      "n": 1
+     }
+    },
+    "dataUpdated": {
+     "digest": 1796356800000
+    }
+   },
+   "run": {
+    "from": 1796439600000,
+    "to": 1796554800000,
+    "events": [
+     {
+      "t": 1796447400000,
+      "type": "open"
+     }
+    ],
+    "data": [
+     {
+      "t": 1796443200000,
+      "key": "digest",
+      "value": {
+       "n": 2
+      }
+     },
+     {
+      "t": 1796529600000,
+      "key": "digest",
+      "value": {
+       "n": 3
+      }
+     }
+    ]
+   },
+   "expect": [
+    {
+     "at": 1796441400000,
+     "show": true,
+     "rule": "otherwise"
+    },
+    {
+     "at": 1796445000000,
+     "show": true,
+     "rule": "new"
+    },
+    {
+     "at": 1796447460000,
+     "show": true,
+     "rule": "otherwise"
+    },
+    {
+     "at": 1796533200000,
+     "show": true,
+     "rule": "new"
+    },
+    {
+     "at": 1796544060000,
+     "show": true,
+     "rule": "otherwise"
+    }
+   ]
+  },
+  {
+   "id": "onboarding-step2",
+   "cat": "Dependencies, chains, exclusive widgets",
+   "title": "An onboarding chain: step two appears when step one is done",
+   "behaviour": "Three setup tiles in one group that shows one at a time. This is step two: hidden until step one is done, shown until it is done itself, never again after.",
+   "needs": "Events setup_account_done and setup_calendar_done from the app; the group \"setup\" (pick: first, max: 1) on all three widgets.",
+   "surface": "apps",
+   "spec": {
+    "group": {
+     "id": "setup",
+     "pick": "first",
+     "max": 1,
+     "order": 2
+    },
+    "rules": [
+     {
+      "id": "done",
+      "when": "happened('setup_calendar_done')",
+      "do": "hide",
+      "reason": "Calendar connected"
+     },
+     {
+      "id": "waiting",
+      "when": "!happened('setup_account_done')",
+      "do": "hide",
+      "reason": "After: create the account"
+     }
+    ],
+    "otherwise": {
+     "do": "show",
+     "priority": 75,
+     "reason": "Next step: connect the calendar"
+    }
+   },
+   "known": {
+    "events": [
+     "setup_account_done",
+     "setup_calendar_done"
+    ]
+   },
+   "base": {
+    "tzOffsetMin": 180,
+    "surface": "apps"
+   },
+   "run": {
+    "from": 1796450400000,
+    "to": 1796536800000,
+    "events": [
+     {
+      "t": 1796454000000,
+      "type": "setup_account_done"
+     },
+     {
+      "t": 1796482800000,
+      "type": "setup_calendar_done"
+     }
+    ]
+   },
+   "expect": [
+    {
+     "at": 1796452200000,
+     "show": false,
+     "rule": "waiting"
+    },
+    {
+     "at": 1796461200000,
+     "show": true,
+     "rule": "otherwise"
+    },
+    {
+     "at": 1796482860000,
+     "show": false,
+     "rule": "done"
+    }
+   ]
+  },
+  {
+   "id": "workout-exclusive",
+   "cat": "Dependencies, chains, exclusive widgets",
+   "title": "Two faces that exclude each other: \"Start workout\" and \"Workout running\"",
+   "behaviour": "This is the Start tile: hidden while a workout runs (the running tile shows in its place) and for six hours after one ends; otherwise shown. The running tile has the opposite rule on the same state key.",
+   "needs": "state.workout {active, ended_at}, written by the app with relay.state.set and synced to the other devices.",
+   "surface": "apps",
+   "spec": {
+    "rules": [
+     {
+      "id": "running",
+      "when": "state.workout.active == true",
+      "do": "hide",
+      "reason": "A workout is running"
+     },
+     {
+      "id": "rest",
+      "when": "has(state.workout.ended_at) && now - state.workout.ended_at < 6h",
+      "do": "hide",
+      "reason": "You trained {ago(now - state.workout.ended_at)} ago"
+     }
+    ],
+    "otherwise": {
+     "do": "show"
+    }
+   },
+   "known": {
+    "events": []
+   },
+   "base": {
+    "tzOffsetMin": 180,
+    "surface": "apps",
+    "state": {
+     "workout": {
+      "active": true,
+      "ended_at": null
+     }
+    }
+   },
+   "run": {
+    "from": 1796450400000,
+    "to": 1796490000000
+   },
+   "expect": [
+    {
+     "at": 1796452200000,
+     "show": false,
+     "rule": "running"
+    }
+   ]
+  },
+  {
+   "id": "fade-ignored",
+   "cat": "Engagement (ignored or used)",
+   "title": "A tile that is ignored fades away, and gets another chance later",
+   "behaviour": "Seen eight times without a tap, the tile hides for two weeks. It then returns once; one more ignored view hides it again. Any use resets the count.",
+   "needs": "The widget's engagement counters: seen (on screen for a second, once per appearance) and used (tap, open, action).",
+   "surface": "apps",
+   "spec": {
+    "rules": [
+     {
+      "id": "ignored",
+      "when": "ignored_count() >= 8 && since('shown') < 14d",
+      "do": "hide",
+      "reason": "You have not used it; back in two weeks"
+     }
+    ],
+    "otherwise": {
+     "do": "show"
+    }
+   },
+   "known": {
+    "events": []
+   },
+   "base": {
+    "tzOffsetMin": 180,
+    "surface": "apps"
+   },
+   "run": {
+    "from": 1796446800000,
+    "to": 1798002000000,
+    "events": [
+     {
+      "t": 1796450400000,
+      "type": "shown"
+     },
+     {
+      "t": 1796472000000,
+      "type": "shown"
+     },
+     {
+      "t": 1796493600000,
+      "type": "shown"
+     },
+     {
+      "t": 1796515200000,
+      "type": "shown"
+     },
+     {
+      "t": 1796536800000,
+      "type": "shown"
+     },
+     {
+      "t": 1796558400000,
+      "type": "shown"
+     },
+     {
+      "t": 1796580000000,
+      "type": "shown"
+     },
+     {
+      "t": 1796601600000,
+      "type": "shown"
+     },
+     {
+      "t": 1797836400000,
+      "type": "shown"
+     },
+     {
+      "t": 1797836460000,
+      "type": "tap"
+     }
+    ]
+   },
+   "expect": [
+    {
+     "at": 1796547600000,
+     "show": true
+    },
+    {
+     "at": 1796605200000,
+     "show": false,
+     "rule": "ignored"
+    },
+    {
+     "at": 1797832800000,
+     "show": true
+    },
+    {
+     "at": 1797836400000,
+     "show": false,
+     "rule": "ignored"
+    },
+    {
+     "at": 1797836520000,
+     "show": true
+    }
+   ]
+  },
+  {
+   "id": "habit-rank",
+   "cat": "Engagement (ignored or used)",
+   "title": "Used often, ranked higher; unused for a month, last",
+   "behaviour": "The more the widget was used in the last two weeks, the higher it ranks (up to promoted at ten uses). Not used for 30 days, it goes to the end of the tab. It is never hidden.",
+   "needs": "The used counter per day.",
+   "surface": "apps",
+   "spec": {
+    "rules": [
+     {
+      "id": "dormant",
+      "when": "(since_used() ?? 365d) > 30d",
+      "priority": 15,
+      "reason": "Not used for a month"
+     },
+     {
+      "id": "habit",
+      "when": "true",
+      "priority": "scale(used_count(14d), 0, 10, 40, 80)"
+     }
+    ]
+   },
+   "known": {
+    "events": []
+   },
+   "base": {
+    "tzOffsetMin": 180,
+    "surface": "apps",
+    "events": [
+     {
+      "t": 1792476000000,
+      "type": "tap"
+     }
+    ]
+   },
+   "run": {
+    "from": 1796446800000,
+    "to": 1797570000000,
+    "events": [
+     {
+      "t": 1796533200000,
+      "type": "tap"
+     },
+     {
+      "t": 1796619600000,
+      "type": "tap"
+     },
+     {
+      "t": 1796706000000,
+      "type": "tap"
+     },
+     {
+      "t": 1796792400000,
+      "type": "tap"
+     },
+     {
+      "t": 1796878800000,
+      "type": "tap"
+     },
+     {
+      "t": 1796965200000,
+      "type": "tap"
+     },
+     {
+      "t": 1797051600000,
+      "type": "tap"
+     },
+     {
+      "t": 1797138000000,
+      "type": "tap"
+     },
+     {
+      "t": 1797224400000,
+      "type": "tap"
+     },
+     {
+      "t": 1797310800000,
+      "type": "tap"
+     }
+    ]
+   },
+   "expect": [
+    {
+     "at": 1796461200000,
+     "show": true,
+     "rule": "dormant",
+     "priority": 15
+    },
+    {
+     "at": 1796547600000,
+     "show": true,
+     "rule": "habit",
+     "priority": 44
+    },
+    {
+     "at": 1797325200000,
+     "show": true,
+     "rule": "habit",
+     "priority": 80
+    }
+   ]
+  },
+  {
+   "id": "score-blend",
+   "cat": "Slot competition and ranking",
+   "title": "One scale for every bot: score() from urgency, value and freshness",
+   "behaviour": "An invoice tile ranks by how close the due date is and how large the amount is, on the shared 0 to 100 scale, so it competes fairly with other bots' widgets for the Hub's slots.",
+   "needs": "data.invoice {due (timestamp), amount}; the standard weights (urgency 40, value 25, habit 20, freshness 15).",
+   "surface": "hub",
+   "spec": {
+    "let": {
+     "days": "(data.invoice.due - now) / 1d"
+    },
+    "rules": [
+     {
+      "id": "paid",
+      "when": "happened('invoice_paid')",
+      "do": "hide",
+      "reason": "Paid"
+     },
+     {
+      "id": "due",
+      "when": "days <= 14",
+      "priority": "score({urgency: scale(days, 14, 0, 0, 1), value: scale(data.invoice.amount, 0, 50000, 0.2, 1)})",
+      "reason": "Due {day(data.invoice.due)}"
+     }
+    ],
+    "otherwise": {
+     "do": "hide",
+     "reason": "Not due for two weeks"
+    }
+   },
+   "known": {
+    "events": [
+     "invoice_paid"
+    ],
+    "data": {
+     "invoice": {
+      "due": 1,
+      "amount": 1
+     }
+    }
+   },
+   "base": {
+    "tzOffsetMin": 180,
+    "surface": "hub",
+    "data": {
+     "invoice": {
+      "due": 1797325200000,
+      "amount": 30000
+     }
+    }
+   },
+   "run": {
+    "from": 1795845600000,
+    "to": 1797400800000,
+    "events": [
+     {
+      "t": 1797231600000,
+      "type": "invoice_paid"
+     }
+    ]
+   },
+   "expect": [
+    {
+     "at": 1796029200000,
+     "show": false
+    },
+    {
+     "at": 1796202000000,
+     "show": true,
+     "rule": "due"
+    },
+    {
+     "at": 1797228000000,
+     "show": true,
+     "rule": "due"
+    },
+    {
+     "at": 1797231660000,
+     "show": false,
+     "rule": "paid"
+    }
+   ]
+  },
+  {
+   "id": "tablet-dashboard",
+   "cat": "Per-device relevance",
+   "title": "Large on the iPad, small on the phone, absent from the phone's Hub",
+   "behaviour": "The team dashboard is large and promoted on a tablet during work hours, a small tile on the phone, and never in the phone's Hub.",
+   "needs": "device.form and surface, which the engine supplies per evaluation; each device evaluates for itself.",
+   "surface": "apps",
+   "spec": {
+    "rules": [
+     {
+      "id": "phone_hub",
+      "when": "device.form == 'phone' && surface == 'hub'",
+      "do": "hide",
+      "reason": "On the iPad and in Apps"
+     },
+     {
+      "id": "desk",
+      "when": "device.form == 'tablet' && !is_weekend && time_between('09:00', '19:00')",
+      "priority": 76,
+      "size": "l",
+      "reason": "Work hours"
+     },
+     {
+      "id": "phone",
+      "when": "device.form == 'phone'",
+      "size": "s"
+     }
+    ],
+    "otherwise": {
+     "do": "show",
+     "size": "m"
+    }
+   },
+   "known": {
+    "events": []
+   },
+   "base": {
+    "tzOffsetMin": 180,
+    "surface": "apps",
+    "device": {
+     "form": "tablet",
+     "platform": "ios"
+    }
+   },
+   "run": {
+    "from": 1796619600000,
+    "to": 1796662800000
+   },
+   "expect": [
+    {
+     "at": 1796621400000,
+     "show": true,
+     "rule": "otherwise",
+     "size": "m"
+    },
+    {
+     "at": 1796626800000,
+     "show": true,
+     "rule": "desk",
+     "size": "l"
+    }
+   ]
+  },
+  {
+   "id": "task-progress",
+   "cat": "Agent-task-bound",
+   "title": "A research task: progress while it runs, the result for half a day",
+   "behaviour": "Appears when the task starts. \"Needs you\" takes the top of the Hub; a failure stays a day; the finished result is promoted until opened, at most twelve hours. Then the tile hides.",
+   "needs": "Task lifecycle events research.* (the device writes them for relay.agent.task; the bot posts them for its own long jobs). The bot's started events carry stale_after: 2h (a long job; without it a task with no event for 30 minutes reads as failed, \"stale\").",
+   "surface": "hub",
+   "spec": {
+    "let": {
+     "t": "task('research')"
+    },
+    "rules": [
+     {
+      "id": "needs_you",
+      "when": "t.state == 'needs_you'",
+      "priority": 97,
+      "size": "m",
+      "reason": "The research needs your answer"
+     },
+     {
+      "id": "running",
+      "when": "t.state == 'running'",
+      "priority": 66,
+      "reason": "Researching, {ago(t.since)} so far"
+     },
+     {
+      "id": "failed",
+      "when": "t.state == 'failed' && t.since < 1d",
+      "priority": 70,
+      "reason": "The research stopped"
+     },
+     {
+      "id": "ready",
+      "when": "t.state == 'done' && t.since < 12h && (since_used() ?? 365d) > t.since",
+      "priority": 82,
+      "reason": "The report is ready"
+     }
+    ],
+    "otherwise": {
+     "do": "hide",
+     "reason": "No research running"
+    }
+   },
+   "known": {
+    "events": [],
+    "tasks": [
+     "research"
+    ]
+   },
+   "base": {
+    "tzOffsetMin": 180,
+    "surface": "hub"
+   },
+   "run": {
+    "from": 1796450400000,
+    "to": 1796547600000,
+    "events": [
+     {
+      "t": 1796454000000,
+      "type": "research.started",
+      "props": {
+       "title": "Research",
+       "stale_after": 7200000
+      }
+     },
+     {
+      "t": 1796455200000,
+      "type": "research.needs_you"
+     },
+     {
+      "t": 1796455500000,
+      "type": "research.started",
+      "props": {
+       "title": "Research",
+       "stale_after": 7200000
+      }
+     },
+     {
+      "t": 1796458200000,
+      "type": "research.done",
+      "props": {
+       "url": "/#report"
+      }
+     },
+     {
+      "t": 1796464800000,
+      "type": "open"
+     }
+    ]
+   },
+   "expect": [
+    {
+     "at": 1796452200000,
+     "show": false
+    },
+    {
+     "at": 1796454600000,
+     "show": true,
+     "rule": "running"
+    },
+    {
+     "at": 1796455260000,
+     "show": true,
+     "rule": "needs_you"
+    },
+    {
+     "at": 1796461200000,
+     "show": true,
+     "rule": "ready"
+    },
+    {
+     "at": 1796464860000,
+     "show": false
+    }
+   ]
+  },
+  {
+   "id": "shopping-at-store",
+   "cat": "Location",
+   "title": "The shopping list at the shop",
+   "behaviour": "With items on the list, the tile is promoted and large while the phone is at a saved shop; elsewhere it is an ordinary small tile. With an empty list it hides.",
+   "needs": "place (the saved place the device is at, or null), state.list_count written by the app.",
+   "surface": "hub",
+   "spec": {
+    "rules": [
+     {
+      "id": "empty",
+      "when": "(state.list_count ?? 0) == 0",
+      "do": "hide",
+      "reason": "The list is empty"
+     },
+     {
+      "id": "at_shop",
+      "when": "at('shop')",
+      "priority": 90,
+      "size": "m",
+      "reason": "You are at the shop: {state.list_count} items"
+     }
+    ],
+    "otherwise": {
+     "do": "show",
+     "priority": 50,
+     "size": "s"
+    }
+   },
+   "known": {
+    "events": []
+   },
+   "base": {
+    "tzOffsetMin": 180,
+    "surface": "hub",
+    "state": {
+     "list_count": 6
+    },
+    "place": "shop"
+   },
+   "run": {
+    "from": 1796479200000,
+    "to": 1796486400000
+   },
+   "expect": [
+    {
+     "at": 1796481000000,
+     "show": true,
+     "rule": "at_shop",
+     "size": "m"
+    }
+   ]
+  },
+  {
+   "id": "hub-meeting",
+   "cat": "The Hub",
+   "title": "Next meeting: in the Hub only around the meeting",
+   "behaviour": "Enters the Hub 30 minutes before a meeting, takes the top five minutes before, leaves when it ends. Between meetings the Hub does not carry it; in Apps the agenda widget is always there.",
+   "needs": "data.next {start, end, title}, pushed by the bot whenever the next meeting changes; surface.",
+   "surface": "hub",
+   "spec": {
+    "rules": [
+     {
+      "id": "apps",
+      "when": "surface != 'hub'",
+      "do": "show"
+     },
+     {
+      "id": "now",
+      "when": "between(now, data.next.start - 5m, data.next.end)",
+      "priority": 93,
+      "size": "m",
+      "reason": "{data.next.title}"
+     },
+     {
+      "id": "soon",
+      "when": "between(now, data.next.start - 30m, data.next.start)",
+      "priority": 74,
+      "reason": "{data.next.title} in {ago(data.next.start - now)}"
+     }
+    ],
+    "otherwise": {
+     "do": "hide",
+     "reason": "No meeting within half an hour"
+    }
+   },
+   "known": {
+    "events": [],
+    "data": {
+     "next": {
+      "start": 1,
+      "end": 2,
+      "title": ""
+     }
+    }
+   },
+   "base": {
+    "tzOffsetMin": 180,
+    "surface": "hub",
+    "data": {
+     "next": {
+      "start": 1796630400000,
+      "end": 1796633100000,
+      "title": "Design review"
+     }
+    }
+   },
+   "run": {
+    "from": 1796623200000,
+    "to": 1796637600000
+   },
+   "expect": [
+    {
+     "at": 1796626800000,
+     "show": false
+    },
+    {
+     "at": 1796629200000,
+     "show": true,
+     "rule": "soon"
+    },
+    {
+     "at": 1796630160000,
+     "show": true,
+     "rule": "now"
+    },
+    {
+     "at": 1796633160000,
+     "show": false
+    }
+   ]
+  }
+ ],
+ "hub_day": {
+  "id": "hub-day",
+  "title": "One weekday in the Hub (phone, six half-row units)",
+  "capacity": 6,
+  "from": 1796612400000,
+  "to": 1796673600000,
+  "widgets": [
+   {
+    "id": "weather",
+    "bot": "vitalik",
+    "sizes": [
+     "s",
+     "m"
+    ],
+    "size": "s",
+    "scenario": "rain-soon",
+    "spec_of": "rain-soon",
+    "events": null,
+    "pinned": false
+   },
+   {
+    "id": "commute",
+    "bot": "vitalik",
+    "sizes": [
+     "s",
+     "m"
+    ],
+    "size": "m",
+    "scenario": "commute",
+    "spec_of": "commute",
+    "events": null,
+    "pinned": false
+   },
+   {
+    "id": "meeting",
+    "bot": "vitalik",
+    "sizes": [
+     "s",
+     "m"
+    ],
+    "size": "s",
+    "scenario": "hub-meeting",
+    "spec_of": "hub-meeting",
+    "events": null,
+    "pinned": false
+   },
+   {
+    "id": "water",
+    "bot": "coach",
+    "sizes": [
+     "s"
+    ],
+    "size": "s",
+    "scenario": "water-cooldown",
+    "spec_of": "water-cooldown",
+    "events": null,
+    "pinned": false
+   },
+   {
+    "id": "research",
+    "bot": "scout",
+    "sizes": [
+     "s",
+     "m"
+    ],
+    "size": "s",
+    "scenario": null,
+    "spec_of": "task-progress",
+    "events": [
+     {
+      "t": 1796637600000,
+      "type": "research.started",
+      "props": {
+       "title": "Research",
+       "stale_after": 7200000
+      }
+     },
+     {
+      "t": 1796640000000,
+      "type": "research.needs_you"
+     },
+     {
+      "t": 1796640600000,
+      "type": "research.started",
+      "props": {
+       "title": "Research",
+       "stale_after": 7200000
+      }
+     },
+     {
+      "t": 1796645400000,
+      "type": "research.done"
+     },
+     {
+      "t": 1796650200000,
+      "type": "open"
+     }
+    ],
+    "pinned": false
+   },
+   {
+    "id": "pills",
+    "bot": "coach",
+    "sizes": [
+     "s",
+     "m"
+    ],
+    "size": "s",
+    "scenario": null,
+    "spec_of": "meds-refill",
+    "events": [
+     {
+      "t": 1794549600000,
+      "type": "refilled",
+      "props": {
+       "pills": 30
+      }
+     }
+    ],
+    "pinned": false
+   },
+   {
+    "id": "notes",
+    "bot": "vitalik",
+    "sizes": [
+     "s"
+    ],
+    "size": "s",
+    "scenario": null,
+    "spec_of": null,
+    "events": null,
+    "pinned": true
+   }
+  ]
+ }
+}

@@ -289,9 +289,11 @@ public final class RelayWidgetHost {
             self?.pageReady(key, ready)
         }
         page.onWidgetOpen = { [weak self] path in
+            self?.noteUsed(key, .tap)
             self?.onOpen?(key, path)
         }
         page.onWidgetUsed = { [weak self] in
+            self?.noteUsed(key, .action)
             self?.onUsed?(key.app)
         }
         page.onProcessTerminated = { [weak self] in
@@ -353,6 +355,7 @@ public final class RelayWidgetHost {
         }
         entry.tile = tile
         entry.lastUsed = Date()
+        self.scheduleImpression(entry, tile: tile)
         tile.showSnapshot(entry.snapshot, animated: false)
         if let page = entry.page {
             if self.pagesAway, entry.ready != nil, entry.snapshotFresh, entry.snapshot != nil {
@@ -375,6 +378,34 @@ public final class RelayWidgetHost {
         }
         if self.window.contains(key) {
             self.applyWindow()
+        }
+    }
+
+    // MARK: Relevance (design §3.6: engagement; §3.6: the page's face)
+
+    /// An impression: the tile is still this widget's, in the window, on the visible tab a second after it showed
+    /// (once per appearance).
+    private func scheduleImpression(_ entry: Entry, tile: RelayWidgetTileView) {
+        let key = entry.key
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self, weak tile] in
+            MainActor.assumeIsolated {
+                guard let self, let tile, let entry = self.entries[key], entry.tile === tile, tile.window != nil, self.tabVisible, let manager = self.manager else { return }
+                RelayAppsRelevance.existing(account: manager.account)?.noteSeen(app: key.app, widget: key.widget)
+            }
+        }
+    }
+
+    private func noteUsed(_ key: Key, _ use: RelevanceEngagement.Use) {
+        guard let manager = self.manager else { return }
+        RelayAppsRelevance.existing(account: manager.account)?.noteUsed(app: key.app, widget: key.widget, use)
+    }
+
+    /// The app's verdicts moved: its live widget pages get `relay.widget.onRelevance`.
+    func relevanceDidChange(_ app: String) {
+        for entry in self.entries.values where entry.key.app == app {
+            if let page = entry.page, entry.ready != nil {
+                page.deliverRelevance()
+            }
         }
     }
 

@@ -9,7 +9,7 @@ import RelayAppsCore
 /// no permission (only the app's own bot, or the post's author) and render fresh pages in the widget host's holder,
 /// never the person's tiles or app screens. Each answers one PNG and the render's report.
 extension AgentBrowserSession {
-    static let snapshotActions: Set<String> = ["widget_snapshot", "chat_widget_snapshot", "app_snapshot"]
+    static let snapshotActions: Set<String> = ["widget_snapshot", "chat_widget_snapshot", "app_snapshot", "hub_snapshot", "relevance_explain", "relevance_snapshot"]
 
     /// What this device runs, for its claims' `features`: the server refuses it a snapshot it does not list.
     var snapshotFeatures: [String] {
@@ -17,6 +17,11 @@ extension AgentBrowserSession {
         if self.screens?.runsChatWidgetSnapshots ?? false {
             features.append("chat_widget_snapshot")
         }
+        if self.runsHubSnapshots {
+            features.append("hub_snapshot")
+        }
+        // Widget relevance (SPEC.md §8): explain, a surface as at another instant, widget faces.
+        features.append(contentsOf: AgentBrowserSession.relevanceFeatures)
         return features
     }
 
@@ -42,6 +47,10 @@ extension AgentBrowserSession {
             result = await self.screens?.chatWidgetSnapshot(command) ?? .failure("unavailable", "no screens")
         case "widget_snapshot", "app_snapshot":
             result = await self.appSnapshot(command)
+        case "hub_snapshot":
+            result = await self.hubSnapshot(command)
+        case "relevance_explain", "relevance_snapshot":
+            return await self.runRelevanceCommand(command)
         default:
             result = .failure("unknown_action", "unknown snapshot \(command.action)")
         }
@@ -127,6 +136,24 @@ extension AgentBrowserSession {
             }
             size = parsed
         }
+        // `face` (SPEC.md §8): one widget drawn in one of its faces, with its priority, size and reason now.
+        var faceName: String?
+        if let face = command.string("face"), !face.isEmpty {
+            guard specs.count == 1, let spec = specs.first else {
+                return .failure("bad_args", "face needs widget (one widget)")
+            }
+            let relevance = RelayAppsRelevance.relevance(for: manager)
+            guard let verdict = relevance.engine.faceVerdict(.widget(app: appId, widget: spec.id), face: face) else {
+                return .failure("bad_args", "\(appId)/\(spec.id) has no face \(face) (a rule id or a rule's face, or otherwise)")
+            }
+            relevance.snapshotFaces["\(appId)/\(spec.id)"] = RelayAppsRelevance.faceJSON(verdict, by: "face")
+            faceName = face
+        }
+        defer {
+            if faceName != nil, let spec = specs.first {
+                RelayAppsRelevance.relevance(for: manager).snapshotFaces["\(appId)/\(spec.id)"] = nil
+            }
+        }
         let placed = self.placedWidgets(appId)
         let metrics = self.widgetMetrics()
         let timeout = min(max((command.double("wait_ms") ?? 5000.0) / 1000.0, 1.0), 10.0)
@@ -158,6 +185,9 @@ extension AgentBrowserSession {
                     shot = await manager.widgets.offscreenSnapshot(app: appId, spec: spec, size: chosen, frameSize: frame, theme: theme.widgetTheme, timeout: share, versionSwitched: versionSwitched)
                 }
                 shot.report["shown_in_tab"] = placed[spec.id]?.1 ?? false
+                if let faceName {
+                    shot.report["face"] = faceName
+                }
                 if let placedSize = placed[spec.id]?.0 {
                     shot.report["placed_size"] = placedSize.rawValue
                 }

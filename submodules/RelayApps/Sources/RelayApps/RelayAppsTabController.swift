@@ -64,6 +64,18 @@ public final class RelayAppsTabController: ViewController, RelayAppsGridHost {
         preconditionFailure()
     }
 
+    /// The long press of the Apps button (docs/relay-nav-activity-hub.md §3): the launcher menu, set by
+    /// TelegramRootController (it has the context menus).
+    public var tabBarContextActionImpl: ((ContextExtractedContentContainingView, ContextGesture) -> Void)?
+
+    override public func tabBarItemContextAction(sourceView: ContextExtractedContentContainingView, gesture: ContextGesture) {
+        if let tabBarContextActionImpl = self.tabBarContextActionImpl {
+            tabBarContextActionImpl(sourceView, gesture)
+        } else {
+            super.tabBarItemContextAction(sourceView: sourceView, gesture: gesture)
+        }
+    }
+
     deinit {
         self.presentationDataDisposable?.dispose()
         if let observer = self.observer {
@@ -104,6 +116,7 @@ public final class RelayAppsTabController: ViewController, RelayAppsGridHost {
         // Below the navigation bar, which displayNodeDidLoad added.
         self.view.insertSubview(gridView, at: 0)
         self.gridView = gridView
+        gridView.hubPull = self.makeHubPull(source: gridView)
         // A layout that came before the view loaded (the tab bar lays out every tab).
         if let layout = self.validLayout {
             self.layoutGrid(layout, transition: .immediate)

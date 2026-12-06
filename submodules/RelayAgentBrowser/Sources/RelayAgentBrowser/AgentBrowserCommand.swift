@@ -24,6 +24,9 @@ public struct AgentBrowserCommand: Equatable {
     public let task: String
     /// The task's short label, cleaned (one line, at most 40 characters); nil without one.
     public let taskTitle: String?
+    /// The arguments that are objects or arrays (`args` keeps only scalars), each as its JSON text: e.g.
+    /// relevance_snapshot's `with` (SPEC.md §8).
+    public var jsonArgs: [String: String] = [:]
 
     public init(id: String, action: String, args: [String: AgentBrowserValue], botUserId: String, botUsername: String, botDisplayName: String, channelId: String, deadline: Date, contractVersion: Int, evalAllowedSites: [String], features: [String] = [], task: String = "", taskTitle: String? = nil) {
         self.id = id
@@ -89,6 +92,7 @@ public struct AgentBrowserCommand: Equatable {
             return nil
         }
         var args: [String: AgentBrowserValue] = [:]
+        var jsonArgs: [String: String] = [:]
         var rawArgs: Any? = object["args"]
         if let string = rawArgs as? String, let argsData = string.data(using: .utf8) {
             rawArgs = try? JSONSerialization.jsonObject(with: argsData)
@@ -96,10 +100,13 @@ public struct AgentBrowserCommand: Equatable {
         if let dict = rawArgs as? [String: Any] {
             for (key, value) in dict {
                 args[key] = AgentBrowserValue(value)
+                if value is [Any] || value is [String: Any], let data = try? JSONSerialization.data(withJSONObject: value), let text = String(data: data, encoding: .utf8) {
+                    jsonArgs[key] = text
+                }
             }
         }
         let deadlineMs = (object["deadline"] as? NSNumber)?.doubleValue ?? (Date().timeIntervalSince1970 * 1000.0 + 30_000.0)
-        return AgentBrowserCommand(
+        var command = AgentBrowserCommand(
             id: id,
             action: action,
             args: args,
@@ -114,6 +121,8 @@ public struct AgentBrowserCommand: Equatable {
             task: object["task"] as? String ?? "",
             taskTitle: object["task_title"] as? String
         )
+        command.jsonArgs = jsonArgs
+        return command
     }
 
     /// `custom_org.relaychat.browser_resolved` (the command another device answered, or the bot stopped waiting

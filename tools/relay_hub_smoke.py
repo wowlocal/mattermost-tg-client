@@ -1,0 +1,803 @@
+#!/usr/bin/env python3
+"""Smoke check of the Hub on iOS (docs/relay-nav-activity-hub.md §5), no model: a scripted bot places widgets through
+the plugin's REST routes (§5.5, plugin 0.13.0), and the person's side is driven on a simulator with real touches
+(AXe swipes for the pulls, taps and long presses for the menus) and the debug remote (`hub do=…`) for state.
+
+    RELAY_BROWSER_MM_URL=http://127.0.0.1:8065 RELAY_BROWSER_MM_TOKEN=<bot token> \\
+    tools/relay_hub_smoke.py --udid <sim> --user <person id> --channel <the bot's DM with the person> --shots DIR
+
+AXe: --axe <binary> or the AXE environment variable (tools/relay-axe.py finds it the same way). Without AXe the
+gestures fall back to the debug remote and the checks say so.
+
+Cases:
+  1. the plugin has the `hub` feature and the device sees it (hub do=pull → feature on)
+  2. the bot places three widgets (a `stat` template, a raw html counter that reads publicData, a wide one linking a
+     URL); the device lists them with their html; the title hint shows on the chat list
+  3. pull on the chat list (AXe swipe past 70 pt): the panel opens; pictures first, live views once settled; a tap
+     on the dim closes it
+  4. pull on the Apps tab: the panel opens (centred, ≤ 640 pt); a swipe up closes it
+  5. a data update (PATCH data) reaches the open panel live: the tile's live view gets the new publicData without a
+     restart (same live view, newer data_rev), and the picture after it is taken again
+  6. Move to Top (the tile's menu): the tile is first, kept in layout.json order
+  7. Size ▸ Wide: the tile becomes m (362 pt wide on a 402 pt phone)
+  8. Remove: the widget goes here and on the server (the bot's list shows it in `removed`)
+  9. Mute <bot>: its widgets hide, the footer says "1 bot muted · Unmute", the server says muted; Unmute brings
+     them back
+ 10. a tile tap opens the bot's chat (link {chat: true}); the panel is gone
+ 11. hub_snapshot (the bot's command): one PNG of its widgets, rendered offscreen
+ 12. a tab change while the Hub is open closes it (runs before 11)
+Screenshots, the snapshot PNG and checks.json go to --shots. The bot's smoke widgets are removed at the end
+(--keep leaves them).
+"""
+import argparse
+import base64
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+import uuid
+from pathlib import Path
+
+TOOLS = Path(__file__).resolve().parent
+PLUGIN = "/plugins/org.relaychat.browser"
+SLUGS = ["smoke-stat", "smoke-count", "smoke-wide"]
+checks = []
+
+
+def check(name, ok, detail=""):
+    checks.append({"name": name, "ok": bool(ok), "detail": str(detail)[:600]})
+    print(("PASS " if ok else "FAIL ") + name + (f"  ({str(detail)[:240]})" if detail and not ok else ""))
+    return ok
+
+
+def note(text):
+    print("  " + text)
+
+
+# MARK: the bot's side (REST)
+
+def http(base, token, method, path, body=None, timeout=30):
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(base.rstrip("/") + path, data=data, method=method,
+                                 headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            raw = r.read()
+            try:
+                return r.status, (json.loads(raw) if raw else {})
+            except ValueError:
+                return r.status, {"raw": raw[:400].decode(errors="replace")}
+    except urllib.error.HTTPError as e:
+        raw = e.read() or b"{}"
+        try:
+            return e.code, json.loads(raw)
+        except ValueError:
+            return e.code, {"raw": raw[:300].decode(errors="replace")}
+    except Exception as e:  # noqa: BLE001
+        return 0, {"error": "request_failed", "detail": str(e)[:200]}
+
+
+# A raw Telegram-format widget (profile 1): draws publicData {n, label} and redraws on publicDataChanged.
+COUNT_HTML = """<!doctype html><style>body{margin:0;padding:12px 14px;font:600 13px -apple-system,system-ui;
+color:var(--tg-theme-text-color)}#n{font-size:34px;line-height:40px;color:var(--tg-theme-accent-text-color)}
+#l{color:var(--tg-theme-hint-color)}</style><div id=l>Count</div><div id=n>…</div><script>
+const TW=window.TelegramWidget;function st(){try{return JSON.parse(TW&&TW.publicData)||{}}catch(e){return{}}}
+function render(){const s=st();document.getElementById('n').textContent=(s.n===undefined?'?':s.n);
+document.getElementById('l').textContent=s.label||'Count'}
+if(TW){TW.onEvent('publicDataChanged',render)}render();TW&&TW.ready()</script>"""
+
+# What Hermes renders for a `stat` template (reads publicData, which mirrors fields).
+STAT_HTML = """<!doctype html><style>body{margin:0;padding:12px 14px;font:600 13px -apple-system,system-ui;
+color:var(--tg-theme-text-color)}#v{font-size:30px;line-height:36px}#c{color:var(--tg-theme-hint-color);font-weight:400}
+</style><div id=t></div><div id=v></div><div id=c></div><script>const TW=window.TelegramWidget;
+function st(){try{return JSON.parse(TW&&TW.publicData)||{}}catch(e){return{}}}function render(){const s=st();
+document.getElementById('t').textContent=s.title||'';document.getElementById('v').textContent=(s.value||'')+(s.unit?' '+s.unit:'');
+document.getElementById('c').textContent=s.caption||''}if(TW){TW.onEvent('publicDataChanged',render)}render();TW&&TW.ready()
+</script>"""
+
+WIDE_HTML = """<!doctype html><style>body{margin:0;padding:14px;font:600 15px -apple-system,system-ui;
+color:var(--tg-theme-text-color)}small{display:block;color:var(--tg-theme-hint-color);font-weight:400;margin-top:6px}
+</style><div id=t>Delivery</div><small id=s>…</small><script>const TW=window.TelegramWidget;
+function st(){try{return JSON.parse(TW&&TW.publicData)||{}}catch(e){return{}}}function render(){const s=st();
+document.getElementById('s').textContent=s.step||'on its way'}if(TW){TW.onEvent('publicDataChanged',render)}render();
+TW&&TW.ready()</script>"""
+
+
+class Bot:
+    def __init__(self, base, token, user, channel):
+        self.base, self.token, self.user, self.channel = base, token, user, channel
+        status, me = http(base, token, "GET", "/api/v4/users/me")
+        self.id = me.get("id", "") if status == 200 else ""
+        self.username = me.get("username", "")
+
+    def post(self, slug, **fields):
+        body = {"user_id": self.user, "channel_id": self.channel, "slug": slug, "after_removal": True}
+        body.update(fields)
+        return http(self.base, self.token, "POST", PLUGIN + "/v1/hub/widgets", body)
+
+    def patch(self, slug, **fields):
+        body = {"user_id": self.user, "channel_id": self.channel}
+        body.update(fields)
+        return http(self.base, self.token, "PATCH", PLUGIN + f"/v1/hub/widgets/{slug}", body)
+
+    def delete(self, slug):
+        return http(self.base, self.token, "DELETE", PLUGIN + f"/v1/hub/widgets/{slug}?user_id={self.user}&channel_id={self.channel}")
+
+    def hub(self):
+        return http(self.base, self.token, "GET", PLUGIN + f"/v1/hub?user_id={self.user}&channel_id={self.channel}")
+
+    def config(self):
+        return http(self.base, self.token, "GET", PLUGIN + "/v2/config")
+
+    def command(self, action, args, timeout=90):
+        """A v2 device command (as relay-agent-browser-smoke.py's)."""
+        cid = str(uuid.uuid4())
+        body = {"id": cid, "user_id": self.user, "channel_id": self.channel, "action": action, "args": args, "timeout_ms": timeout * 1000}
+        started = time.time()
+        status, view = http(self.base, self.token, "POST", PLUGIN + "/v2/commands?wait=20", body)
+        while status in (0, 202) or status >= 500:
+            if time.time() - started > timeout + 30:
+                break
+            if status != 202:
+                time.sleep(1.0)
+                status, view = http(self.base, self.token, "POST", PLUGIN + "/v2/commands?wait=20", body)
+            else:
+                status, view = http(self.base, self.token, "GET", PLUGIN + f"/v2/commands/{cid}?wait=20")
+        if status == 200 and view.get("state") == "done":
+            return dict(view.get("result") or {})
+        out = dict(view)
+        out.setdefault("ok", False)
+        out["http"] = status
+        return out
+
+
+# MARK: the person's side (simulator)
+
+class Device:
+    def __init__(self, udid, shots, axe):
+        self.udid, self.shots, self.axe = udid, Path(shots), axe
+        self.shots.mkdir(parents=True, exist_ok=True)
+        self.n = 0
+
+    def hub(self, what, **kw):
+        """`hub do=<what>`: (ok, state, error)."""
+        argv = [sys.executable, str(TOOLS / "relay-remote.py"), self.udid, "hub", "do=" + what] + [f"{k}={v}" for k, v in kw.items()]
+        env = dict(os.environ, RELAY_REMOTE_TIMEOUT=os.environ.get("RELAY_REMOTE_TIMEOUT", "30"))
+        out = subprocess.run(argv, capture_output=True, text=True, env=env)
+        try:
+            result = json.loads(out.stdout)
+        except ValueError:
+            return False, {}, (out.stderr.strip() or out.stdout.strip())[:300]
+        return bool(result.get("ok")), result.get("extra", {}) or {}, result.get("error")
+
+    def state(self):
+        return self.hub("state")[1]
+
+    def shot(self, name):
+        self.n += 1
+        path = self.shots / f"{self.n:02d}-{name}.png"
+        subprocess.run(["xcrun", "simctl", "io", self.udid, "screenshot", str(path)], capture_output=True)
+        note(f"screenshot {path}")
+        return str(path)
+
+    def axe_cmd(self, *argv):
+        if not self.axe:
+            return False
+        env = dict(os.environ, AXE=self.axe)
+        out = subprocess.run([sys.executable, str(TOOLS / "relay-axe.py"), self.udid] + [str(a) for a in argv], capture_output=True, text=True, env=env)
+        if out.returncode != 0:
+            note(f"axe {' '.join(str(a) for a in argv)}: {(out.stderr or out.stdout).strip()[:200]}")
+        return out.returncode == 0
+
+    def swipe(self, x1, y1, x2, y2, duration=0.9):
+        return self.axe_cmd("swipe", int(x1), int(y1), int(x2), int(y2), "--duration", duration)
+
+    def tap_xy(self, x, y):
+        return self.axe_cmd("tap-xy", int(x), int(y))
+
+    def hold_xy(self, x, y, seconds=1.2):
+        ok = self.axe_cmd("tap-xy", int(x), int(y), "--hold", seconds)
+        time.sleep(1.0)
+        return ok
+
+    def tap_text(self, text, timeout=4):
+        return self.axe_cmd("wait-text", text, "--timeout", timeout) and self.axe_cmd("tap-text", text)
+
+    def menu(self, tile, *items):
+        """A tile's real long-press menu, then its items in turn (a submenu's title, then its item)."""
+        center = (tile or {}).get("center")
+        if not (self.axe and center):
+            return False
+        # Let the panel settle (a rebuild after a data tick moves tiles), then read the tile's place again.
+        time.sleep(1.0)
+        fresh = tile_of(self.state(), tile.get("id")) if tile.get("id") else None
+        center = (fresh or tile).get("center") or center
+        if not self.hold_xy(center["x"], center["y"]):
+            return False
+        for item in items:
+            if not self.tap_text(item):
+                self.axe_cmd("key", "escape")
+                return False
+            time.sleep(0.6)
+        return True
+
+
+def wait(fn, timeout=12.0, step=0.5):
+    deadline = time.time() + timeout
+    value = fn()
+    while not value and time.time() < deadline:
+        time.sleep(step)
+        value = fn()
+    return value
+
+
+def widget_of(state, slug):
+    for w in (state.get("store") or {}).get("widgets", []):
+        if w.get("slug") == slug:
+            return w
+    return None
+
+
+def tile_of(state, wid):
+    for t in ((state.get("panel") or {}).get("tiles") or []):
+        if t.get("id") == wid:
+            return t
+    return None
+
+
+def live_of(state, wid):
+    for entry in (state.get("widget_host") or {}).get("live", []):
+        if entry.get("id") == wid:
+            return entry
+    return None
+
+
+def pull_open(dev, surface):
+    """A real pull on the surface on screen: from below its navigation bar, down 260 pt, slowly."""
+    state = dev.state()
+    width = (state.get("window") or {}).get("width") or 402
+    hint = (state.get("hint") or {}).get("frame") if isinstance(state.get("hint"), dict) else None
+    start_y = (hint["y"] + 170) if hint else 260
+    if not dev.axe:
+        note(f"no AXe: the {surface} pull is replaced by hub do=open")
+        dev.hub("open")
+        return dev.state(), False
+    x = width / 2
+    chat_list = state.get("chat_list") or {}
+    if surface == "chat list" and chat_list.get("column"):
+        # The chat list's column (iPad: the list beside the chat): pull inside it, below its bar.
+        column = chat_list["column"]
+        x = column["x"] + column["width"] / 2
+        start_y = chat_list["top"] + 120
+    dev.swipe(x, start_y, x, start_y + 260, duration=1.0)
+    wait(lambda: ((dev.state().get("panel") or {}).get("phase") == "open"), timeout=4.0)
+    state = dev.state()
+    if (state.get("panel") or {}).get("phase") != "open":
+        note("pull did not open; surfaces: " + json.dumps((state.get("surfaces") or [])[-6:]))
+    return state, True
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--udid", required=True)
+    ap.add_argument("--shots", required=True, help="directory for screenshots, the snapshot PNG and checks.json")
+    ap.add_argument("--user", default=os.environ.get("RELAY_HUB_PERSON_ID"), help="the person's user id")
+    ap.add_argument("--channel", default=os.environ.get("RELAY_HUB_CHANNEL"), help="the bot's DM with the person")
+    ap.add_argument("--axe", default=os.environ.get("AXE"), help="AXe binary (real touches)")
+    ap.add_argument("--keep", action="store_true", help="leave the smoke widgets in the person's Hub")
+    ap.add_argument("--relevance-hub", action="store_true", help="the relevance case set on the Hub (catalog scenario 25, the Hub day, with the engine's set-now); runs instead of cases 1-12")
+    a = ap.parse_args()
+    if not (a.user and a.channel):
+        ap.error("--user and --channel are needed (or RELAY_HUB_PERSON_ID / RELAY_HUB_CHANNEL)")
+    base, token = os.environ["RELAY_BROWSER_MM_URL"], os.environ["RELAY_BROWSER_MM_TOKEN"]
+    bot = Bot(base, token, a.user, a.channel)
+    dev = Device(a.udid, a.shots, a.axe)
+    if not bot.id:
+        sys.exit("the bot token does not work (GET /api/v4/users/me)")
+    hub_bot = Path("/Users/michael/Developer/relay-calls-integration/ios-nav/tools/relay-hub-bot.py")
+    if hub_bot.exists():
+        note(f"the server agent's scripted bot exists ({hub_bot}); this smoke posts through the REST routes itself")
+
+    if a.relevance_hub:
+        relevance_hub_cases(a, bot, dev)
+        finish(a)
+        return
+
+    # 1. The feature.
+    status, config = bot.config()
+    check("1. the plugin lists the hub feature in /v2/config", status == 200 and "hub" in (config.get("features") or []), config.get("features"))
+    dev.hub("unmute", bot=bot.id)
+    # The person's Hub may hold other widgets of the bot: a budget roomy enough that every smoke tile shows (relevance
+    # composes into 6 units on a phone; the device's own budget comes back with the next launch).
+    dev.hub("capacity", value=12)
+    ok, state, err = dev.hub("pull")
+    check("1. the device sees the hub feature", (state.get("store") or {}).get("feature") == "on", err or (state.get("store") or {}).get("feature"))
+
+    # 2. The bot places widgets.
+    for slug in SLUGS:
+        bot.delete(slug)
+    posted = [
+        # A template widget sends fields only: the plugin mirrors them into its data (publicData).
+        bot.post("smoke-stat", title="Build", template="stat", fields={"title": "Build", "value": "42", "unit": "%", "caption": "smoke"},
+                 html=STAT_HTML, size="s", sizes=["s", "m"], stale_after=3600),
+        bot.post("smoke-count", title="Count", html=COUNT_HTML, data={"n": 1, "label": "Count"}, size="s", sizes=["s", "m"], link={"chat": True}),
+        bot.post("smoke-wide", title="Delivery", html=WIDE_HTML, data={"step": "packed"}, size="m", sizes=["m"], link={"url": "https://example.com"}, expires_in=3600),
+    ]
+    check("2. the bot's three posts are accepted", all(s == 200 and b.get("ok", True) for s, b in posted), [(s, b) for s, b in posted])
+    ids = {slug: f"{bot.id}.{slug}" for slug in SLUGS}
+    listed = wait(lambda: all(widget_of(dev.hub("pull")[1], s) for s in SLUGS), timeout=20)
+    state = dev.state()
+    check("2. the device lists the three widgets", listed, [w.get("slug") for w in (state.get("store") or {}).get("widgets", [])])
+    check("2. their html is fetched by html_rev", all((widget_of(state, s) or {}).get("html_cached") for s in SLUGS), [(s, (widget_of(state, s) or {}).get("html_cached")) for s in SLUGS])
+    check("2. the stat widget's publicData is its fields", ((widget_of(state, "smoke-stat") or {}).get("public_data_bytes") or -1) > 0)
+    dev.hub("tab", value="chats")
+    hint = wait(lambda: isinstance(dev.state().get("hint"), dict), timeout=8)
+    check("2. the chat list's title hint shows", hint, (dev.state().get("surfaces") or [])[-6:])
+    dev.shot("chat-list-hint")
+
+    # 3. Pull on the chat list.
+    state, real = pull_open(dev, "chat list")
+    dev.shot("chat-list-pulled")
+    panel = state.get("panel") or {}
+    check("3. a pull past 70 pt opens the Hub on the chat list" + ("" if real else " (debug open: no AXe)"), panel.get("phase") == "open", (panel.get("phase"), (state.get("surfaces") or [])[-6:]))
+    live = wait(lambda: all((tile_of(dev.state(), ids[s]) or {}).get("live_drawn") for s in SLUGS), timeout=6)
+    state = dev.state()
+    check("3. the settled panel runs the tiles live (≤ 8)", live and len((state.get("widget_host") or {}).get("live", [])) <= 8, [(t.get("id"), t.get("live"), t.get("live_drawn"), t.get("fallback")) for t in (state.get("panel") or {}).get("tiles", [])])
+    dev.shot("chat-list-open-live")
+    window = state.get("window") or {}
+    sheet = (state.get("panel") or {}).get("sheet") or {}
+    if dev.axe:
+        # The dim, clear of the sheet and of the tab bar (a phone's floating bar is drawn over the dim): below the
+        # sheet when there is room above the bar, else above the sheet (over the dimmed folder tabs).
+        height = window.get("height") or 874
+        sheet_top = sheet.get("y", 200) if sheet else 200
+        sheet_bottom = (sheet_top + sheet.get("height", 300)) if sheet else 500
+        bar_top = height - 130
+        if bar_top - sheet_bottom >= 80:
+            y = (sheet_bottom + bar_top) / 2
+        else:
+            y = max(60, sheet_top - 40)
+        note(f"dim tap at y {int(y)} (sheet {int(sheet_top)}-{int(sheet_bottom)}, window {int(height)})")
+        dev.tap_xy((window.get("width") or 402) / 2, y)
+    else:
+        dev.hub("close")
+    closed = wait(lambda: not dev.state().get("open"), timeout=4)
+    check("3. a tap on the dim closes it", closed)
+    state = dev.state()
+    pictures = (state.get("widget_host") or {}).get("picture_files", [])
+    check("3. pictures were kept for the next pull", len(pictures) >= 3, pictures)
+
+    # 4. Pull on the Apps tab.
+    dev.hub("tab", value="apps")
+    time.sleep(1.0)
+    state, real = pull_open(dev, "Apps tab")
+    dev.shot("apps-pulled")
+    panel = state.get("panel") or {}
+    column = panel.get("column") or {}
+    check("4. a pull opens the Hub on the Apps tab" + ("" if real else " (debug open: no AXe)"), panel.get("phase") == "open", panel.get("phase"))
+    check("4. the panel is at most 640 pt wide", 0 < (column.get("width") or 0) <= 640, column)
+    sheet = panel.get("sheet") or {}
+    if dev.axe and sheet:
+        x = sheet["x"] + sheet["width"] / 2
+        dev.swipe(x, sheet["y"] + sheet["height"] - 30, x, sheet["y"] + 40, duration=0.25)
+    else:
+        dev.hub("close")
+    closed = wait(lambda: not dev.state().get("open"), timeout=4)
+    check("4. a swipe up closes it", closed)
+    dev.hub("tab", value="chats")
+
+    # 5. A data update, live.
+    dev.hub("open")
+    wait(lambda: (tile_of(dev.state(), ids["smoke-count"]) or {}).get("live_drawn"), timeout=6)
+    before = live_of(dev.state(), ids["smoke-count"]) or {}
+    made_before = (dev.state().get("widget_host") or {}).get("made")
+    dev.shot("update-before")
+    status, body = bot.patch("smoke-count", data={"n": 2, "label": "Count"})
+    check("5. the bot's data update is accepted", status == 200, (status, body))
+    updated = wait(lambda: (live_of(dev.state(), ids["smoke-count"]) or {}).get("data_rev", 0) > before.get("data_rev", 0), timeout=10)
+    state = dev.state()
+    after = live_of(state, ids["smoke-count"]) or {}
+    check("5. the live tile gets the new data (hub_changed inline, no pull needed)", updated and '"n":2' in ((widget_of(state, "smoke-count") or {}).get("data") or ""), (before, after))
+    check("5. without a restart (no live view made for it)", (state.get("widget_host") or {}).get("made") == made_before, ((state.get("widget_host") or {}).get("made"), made_before))
+    time.sleep(1.0)
+    dev.shot("update-after")
+
+    # 6. Move to Top (the menu).
+    target = ids["smoke-stat"]
+    order = (dev.state().get("store") or {}).get("order", [])
+    if order and order[0] == target:
+        target = ids["smoke-count"]
+    used_menu = False
+    tile = tile_of(dev.state(), target) or {}
+    if dev.axe and tile:
+        used_menu = dev.menu(tile, "Move to Top")
+    if not used_menu:
+        dev.hub("move", id=target)
+    moved = wait(lambda: ((dev.state().get("store") or {}).get("order") or [None])[0] == target, timeout=4)
+    check("6. Move to Top puts the tile first" + ("" if used_menu else " (debug op)"), moved, (dev.state().get("store") or {}).get("order"))
+    check("6. kept in the device's layout", target in (((dev.state().get("store") or {}).get("layout") or {}).get("order") or []))
+    dev.shot("moved")
+
+    # 7. Size ▸ Wide.
+    target = ids["smoke-count"]
+    used_menu = False
+    tile = tile_of(dev.state(), target) or {}
+    if dev.axe and tile:
+        used_menu = dev.menu(tile, "Size", "Wide")
+    if not used_menu:
+        dev.hub("size", id=target, value="m")
+    wide = wait(lambda: (tile_of(dev.state(), target) or {}).get("size") == "m", timeout=4)
+    tile = tile_of(dev.state(), target) or {}
+    check("7. Size ▸ Wide makes the tile m" + ("" if used_menu else " (debug op)"), wide, tile)
+    panel_width = (((dev.state().get("panel") or {}).get("column") or {}).get("width") or (window.get("width") or 402))
+    check("7. a wide tile spans the panel (its width less the 20 pt insets)", (tile.get("frame") or {}).get("width", 0) >= panel_width - 40 - 1, (tile.get("frame"), panel_width))
+    dev.shot("wide")
+
+    # 8. Remove.
+    target = ids["smoke-wide"]
+    used_menu = False
+    tile = tile_of(dev.state(), target) or {}
+    if dev.axe and tile:
+        used_menu = dev.menu(tile, "Remove")
+    if not used_menu:
+        dev.hub("remove", id=target)
+    gone = wait(lambda: (lambda st: bool(st.get("store")) and widget_of(st, "smoke-wide") is None)(dev.state()), timeout=6)
+    check("8. Remove takes the widget off the device" + ("" if used_menu else " (debug op)"), gone)
+    status, theirs = bot.hub()
+    removed = theirs.get("removed") or []
+    check("8. the server keeps a tombstone (the bot's list says removed)", "smoke-wide" in json.dumps(removed), (status, removed))
+    status, again = bot.post("smoke-wide", title="Delivery", html=WIDE_HTML, data={"step": "again"}, size="m", after_removal=False)
+    check("8. the bot's re-post without after_removal answers removed_by_person", status == 409 and "removed_by_person" in json.dumps(again), (status, again))
+    dev.shot("removed")
+
+    # 9. Mute and unmute.
+    target = ids["smoke-stat"]
+    used_menu = False
+    tile = tile_of(dev.state(), target) or {}
+    if dev.axe and tile:
+        used_menu = dev.menu(tile, "Mute")
+    if not used_menu:
+        dev.hub("mute", bot=bot.id)
+    muted = wait(lambda: any(m.get("bot") == bot.id for m in (dev.state().get("store") or {}).get("muted_bots", [])), timeout=6)
+    state = dev.state()
+    check("9. Mute hides the bot's widgets" + ("" if used_menu else " (debug op)"), muted and not any(t.get("bot") == bot.id for t in ((state.get("panel") or {}).get("tiles") or [])), (state.get("store") or {}).get("order"))
+    footer = (state.get("panel") or {}).get("footer") or {}
+    check("9. the footer offers Unmute", "muted · Unmute" in (footer.get("title") or ""), footer)
+    status, theirs = bot.hub()
+    check("9. the server says the bot is muted", theirs.get("muted") is True, (status, theirs.get("muted")))
+    dev.shot("muted")
+    used_menu = False
+    if dev.axe and footer.get("center"):
+        name = next((m.get("name") for m in (dev.state().get("store") or {}).get("muted_bots", []) if m.get("bot") == bot.id), bot.username)
+        used_menu = dev.tap_xy(footer["center"]["x"], footer["center"]["y"]) and dev.tap_text(f"Unmute {name}")
+    if not used_menu:
+        dev.hub("unmute", bot=bot.id)
+    unmuted = wait(lambda: not any(m.get("bot") == bot.id for m in (dev.state().get("store") or {}).get("muted_bots", [])), timeout=6)
+    check("9. Unmute brings them back" + ("" if used_menu else " (debug op)"), unmuted and widget_of(dev.state(), "smoke-count") is not None)
+    dev.shot("unmuted")
+
+    # 10. A tile's tap opens the bot's chat.
+    if not dev.state().get("open"):
+        dev.hub("open")
+    wait(lambda: tile_of(dev.state(), ids["smoke-count"]), timeout=4)
+    tile = tile_of(dev.state(), ids["smoke-count"]) or {}
+    if dev.axe and tile.get("center"):
+        dev.tap_xy(tile["center"]["x"], tile["center"]["y"])
+    else:
+        dev.hub("tap", id=ids["smoke-count"])
+    opened = wait(lambda: (dev.state().get("last_action") or {}).get("action") == "open_chat" and not dev.state().get("open"), timeout=6)
+    check("10. a tile tap closes the Hub and opens the bot's chat", opened, dev.state().get("last_action"))
+    time.sleep(1.0)
+    dev.shot("tile-opened-chat")
+    dev.hub("tab", value="chats")
+
+    # 12. A tab change closes the Hub (the tab bar is above the dim on a phone): open, then select Apps.
+    dev.hub("open")
+    wait(lambda: (dev.state().get("panel") or {}).get("phase") == "open", timeout=4)
+    dev.hub("tab", value="apps")
+    closed = wait(lambda: not dev.state().get("open"), timeout=4)
+    check("12. a tab change closes the Hub", closed, (dev.state().get("surfaces") or [])[-3:])
+    dev.hub("tab", value="chats")
+
+    # 11. hub_snapshot.
+    result = bot.command("hub_snapshot", {"theme": "both"}, timeout=60)
+    data = base64.b64decode(result.get("image_base64") or "")
+    if data.startswith(b"\x89PNG"):
+        path = Path(a.shots) / "hub_snapshot.png"
+        path.write_bytes(data)
+        note(f"hub_snapshot: {path}")
+    check("11. hub_snapshot answers one PNG of the bot's widgets", result.get("ok") and data.startswith(b"\x89PNG"), {k: v for k, v in result.items() if k != "image_base64"})
+    check("11. rendered on the phone, offscreen", result.get("rendered_on") == "phone" and not dev.state().get("open"), result.get("rendered_on"))
+
+    if not a.keep:
+        for slug in SLUGS:
+            bot.delete(slug)
+    finish(a)
+
+
+def finish(a):
+    passed = sum(1 for c in checks if c["ok"])
+    (Path(a.shots) / "checks.json").write_text(json.dumps({"passed": passed, "total": len(checks), "checks": checks}, indent=2))
+    print(f"{passed}/{len(checks)} passed; {Path(a.shots) / 'checks.json'}")
+    sys.exit(0 if passed == len(checks) else 1)
+
+
+# MARK: relevance on the Hub (relevance design §2.6, catalog scenario 25)
+
+REPO = TOOLS.parent
+RH = {"notes": "rh-notes", "weather": "rh-weather", "commute": "rh-commute", "meeting": "rh-meeting", "water": "rh-water", "extra": "rh-extra"}
+
+PLAIN_HTML = """<!doctype html><style>body{margin:0;padding:12px 14px;font:600 14px -apple-system,system-ui;
+color:var(--tg-theme-text-color)}small{display:block;color:var(--tg-theme-hint-color);font-weight:400;margin-top:4px}</style>
+<div id=t></div><small id=s></small><script>const TW=window.TelegramWidget;function st(){try{return JSON.parse(TW&&TW.publicData)||{}}catch(e){return{}}}
+function render(){const s=st();document.getElementById('t').textContent=s.title||'';document.getElementById('s').textContent=s.line||''}
+if(TW){TW.onEvent('publicDataChanged',render)}render();TW&&TW.ready()</script>"""
+
+
+def relevance(dev, what, **kw):
+    """`relevance do=<what>` (the relevance agent's debug ops: set-now, state, explain)."""
+    argv = [sys.executable, str(TOOLS / "relay-remote.py"), dev.udid, "relevance", "do=" + what] + [f"{k}={v}" for k, v in kw.items()]
+    out = subprocess.run(argv, capture_output=True, text=True, env=dict(os.environ, RELAY_REMOTE_TIMEOUT="30"))
+    try:
+        result = json.loads(out.stdout)
+    except ValueError:
+        return False, {}, (out.stderr.strip() or out.stdout.strip())[:300]
+    return bool(result.get("ok")), result.get("extra", {}) or {}, result.get("error")
+
+
+def composed(dev):
+    return (dev.hub("compose")[1].get("compose")) or {}
+
+
+def has_hole(tiles):
+    """A half row left empty: an s tile alone on its row, followed by a wider tile (back-fill, SPEC §4, fills it when
+    there is a small tile to move)."""
+    half = False
+    for t in tiles or []:
+        if t.get("size") == "s":
+            half = not half
+        elif half:
+            return True
+    return False
+
+
+def slugs(items):
+    return [t.get("slug") for t in items or []]
+
+
+def set_aside(bot, dev):
+    """The scenario wants the Hub to itself: the bot's own other widgets are kept (meta, data, html) and removed (at
+    most 6 per bot), other bots are muted for the run. `restore` puts both back."""
+    status, theirs = bot.hub()
+    kept = []
+    for w in (theirs.get("widgets") or []) if status == 200 else []:
+        if w.get("slug") in RH.values():
+            continue
+        hs, html = 0, ""
+        try:
+            req = urllib.request.Request(bot.base.rstrip("/") + PLUGIN + f"/v1/hub/widgets/{bot.id}/{w['slug']}/html?user_id={bot.user}&channel_id={bot.channel}", headers={"Authorization": "Bearer " + bot.token})
+            with urllib.request.urlopen(req, timeout=20) as r:
+                hs, html = r.status, r.read().decode()
+        except Exception as e:  # noqa: BLE001
+            note(f"html of {w.get('slug')}: {e}")
+        if hs != 200:
+            note(f"{w.get('slug')}: no html, left in place")
+            continue
+        kept.append((w, html))
+    # Kept on disk first: a run that dies still leaves what to put back.
+    Path(dev.shots / "set-aside.json").write_text(json.dumps([{"meta": w, "html": html} for w, html in kept]))
+    for w, _ in kept:
+        bot.delete(w["slug"])
+    others = sorted({w.get("bot") for w in ((dev.hub("pull")[1].get("store") or {}).get("widgets") or []) if w.get("bot") and w.get("bot") != bot.id})
+    for other in others:
+        dev.hub("mute", bot=other)
+    note(f"set aside {len(kept)} of the bot's own widgets, muted {len(others)} other bots")
+    return kept, others
+
+
+def restore(bot, dev, kept, others):
+    for w, html in kept:
+        fields = {k: w[k] for k in ("title", "data", "size", "sizes", "link", "template", "fields", "stale_after", "expires_at", "relevance") if w.get(k) is not None}
+        if fields.get("template"):
+            # A template widget's data is its fields (the plugin refuses data beside a template).
+            fields.pop("data", None)
+        status, body = bot.post(w["slug"], html=html, **fields)
+        if status != 200:
+            note(f"restore {w['slug']}: {status} {body.get('error')} {body.get('detail')} (kept in set-aside.json)")
+    for other in others:
+        dev.hub("unmute", bot=other)
+
+
+def relevance_hub_cases(a, bot, dev):
+    kept, others = set_aside(bot, dev)
+    try:
+        relevance_hub_run(a, bot, dev)
+    finally:
+        restore(bot, dev, kept, others)
+
+
+def relevance_hub_run(a, bot, dev):
+    """Catalog scenario 25 (one weekday in the Hub, a phone's six half-row units) on the device, with the engine's
+    clock moved by `relevance do=set-now`. The widgets the device can drive from Hub data and the clock are the
+    catalog's own (rain-soon, commute, hub-meeting, water-cooldown, a pinned notes tile); the event-driven research
+    task and pill stock (Hub widgets carry data, not an event log) are stood in for by one spec-less tile, so at 11:00
+    that tile, not the water, waits behind "1 more". Times are the scenario's local times in the device's zone."""
+    import datetime
+    catalog = json.loads((REPO / "infra/relay-browser/relevance/catalog.json").read_text())
+    specs = json.loads((REPO / "infra/relay-browser/relevance/vectors/scenarios.json").read_text())["specs"]
+    day = datetime.datetime.fromtimestamp(catalog["hub_day"]["from"] / 1000, datetime.timezone(datetime.timedelta(hours=3))).date()
+    local_zone = datetime.datetime.now().astimezone().tzinfo
+
+    def L(hhmm):
+        h, m = (int(x) for x in hhmm.split(":"))
+        return int(datetime.datetime(day.year, day.month, day.day, h, m, tzinfo=local_zone).timestamp() * 1000)
+
+    def set_now(hhmm):
+        ok, _, err = relevance(dev, "set-now", value=L(hhmm))
+        if not ok:
+            note(f"set-now {hhmm}: {err}")
+        time.sleep(1.0)
+
+    ids = {k: f"{bot.id}.{v}" for k, v in RH.items()}
+    ok, state, err = relevance(dev, "state")
+    if not check("R1. the device runs the relevance engine (relevance do=state)", ok, err):
+        return
+    dev.hub("pull")
+    check("R1. the device sees the hub feature", (dev.state().get("store") or {}).get("feature") == "on")
+    dev.hub("smart", value="on")
+    dev.hub("capacity", value=6)
+
+    # R2. The bot places the day's widgets (each with its catalog spec and data).
+    for slug in RH.values():
+        bot.delete(slug)
+        # Every choice of an earlier run goes (pins, snoozes, Show Less).
+        relevance(dev, "forget", target=f"hub:{bot.id}.{slug}")
+    meeting = {"next": {"start": L("11:00"), "end": L("11:45"), "title": "Design review"}}
+    posts = [
+        bot.post(RH["notes"], title="Notes", html=PLAIN_HTML, data={"title": "Notes", "line": "pinned by you"}, size="s", sizes=["s"]),
+        bot.post(RH["weather"], title="Weather", html=PLAIN_HTML, data={"weather": {"rain_3h": 0.1}, "title": "Weather", "line": "rain 10%"}, size="s", sizes=["s", "m"], relevance=specs["rain-soon"]),
+        bot.post(RH["commute"], title="Commute", html=PLAIN_HTML, data={"title": "Commute", "line": "22 min to work"}, size="m", sizes=["s", "m"], relevance=specs["commute"]),
+        bot.post(RH["meeting"], title="Meeting", html=PLAIN_HTML, data=dict(meeting, title="Design review", line="11:00"), size="s", sizes=["s", "m"], relevance=specs["hub-meeting"]),
+        bot.post(RH["water"], title="Water", html=PLAIN_HTML, data={"title": "Water", "line": "a glass"}, size="s", sizes=["s"], relevance=specs["water-cooldown"]),
+        bot.post(RH["extra"], title="Extra", html=PLAIN_HTML, data={"title": "Extra", "line": "no spec"}, size="s", sizes=["s"]),
+    ]
+    check("R2. the bot's six Hub widgets (catalog specs) are accepted", all(s == 200 for s, _ in posts), [(s, b.get("error"), b.get("detail")) for s, b in posts if s != 200])
+    listed = wait(lambda: all(widget_of(dev.hub("pull")[1], s) for s in RH.values()), timeout=20)
+    check("R2. the device lists them", listed)
+
+    # R3. Always Show on the notes tile (the real menu), at 06:55.
+    set_now("06:55")
+    dev.hub("tab", value="chats")
+    dev.hub("open")
+    wait(lambda: (dev.state().get("panel") or {}).get("phase") == "open", timeout=4)
+    tile = tile_of(dev.state(), ids["notes"]) or {}
+    used_menu = dev.menu(tile, "Always Show")
+    if not used_menu:
+        dev.hub("pin", id=ids["notes"])
+    c = composed(dev)
+    check("R3. Always Show pins the notes tile first" + ("" if used_menu else " (debug op)"), (c.get("tiles") or [{}])[0].get("slug") == RH["notes"] and c["tiles"][0].get("pinned"), slugs(c.get("tiles")))
+    dev.shot("rh-0655")
+    dev.hub("close")
+
+    # R4. 06:55 / 07:00: the commute enters at medium.
+    c = composed(dev)
+    check("R4. 06:55: no commute yet", RH["commute"] not in slugs(c.get("tiles")) and RH["commute"] in slugs(c.get("hidden")), (slugs(c.get("tiles")), c.get("hidden")))
+    set_now("07:00")
+    c = composed(dev)
+    commute = next((t for t in c.get("tiles") or [] if t.get("slug") == RH["commute"]), None)
+    check("R4. 07:00: the commute enters at medium", commute is not None and commute.get("size") == "m", c.get("tiles"))
+
+    # R5. 10:55: the meeting grows to medium and takes the top, after the pin; the hint carries its reason.
+    set_now("10:55")
+    c = composed(dev)
+    tiles = c.get("tiles") or []
+    # Back-fill (SPEC §4): a small tile may fill the half row after the small pin; the meeting is the first wide tile.
+    wide = [t for t in tiles[1:] if t.get("size") == "m"]
+    check("R5. 10:55: the meeting is the first wide tile after the pin, medium", bool(wide) and wide[0].get("slug") == RH["meeting"] and [t.get("slug") for t in tiles].index(RH["meeting"]) <= 2, [(t.get("slug"), t.get("size"), t.get("priority")) for t in tiles])
+    check("R5. the hint's label is the meeting's reason (priority 93)", c.get("hint_label") == "Design review", c.get("hint_label"))
+    label = wait(lambda: isinstance(dev.state().get("hint_label"), dict), timeout=6)
+    check("R5. the label shows under the chat list's title", label and dev.state()["hint_label"].get("text") == "Design review", dev.state().get("hint_label"))
+    dev.shot("rh-1055-hint")
+
+    # R6. 11:00: rain (the bot's data update) makes the weather medium; one tile waits behind "1 more".
+    set_now("11:00")
+    status, body = bot.patch(RH["weather"], data={"weather": {"rain_3h": 0.7}, "title": "Weather", "line": "rain 70%"})
+    check("R6. the bot's rain update is accepted", status == 200, (status, body))
+    wait(lambda: '"rain_3h":0.7' in ((widget_of(dev.state(), RH["weather"]) or {}).get("data") or ""), timeout=10)
+    c = wait(lambda: (lambda c: c if next((t for t in c.get("tiles") or [] if t.get("slug") == RH["weather"] and t.get("size") == "m"), None) else None)(composed(dev)), timeout=8) or composed(dev)
+    check("R6. 11:00: the weather is medium", any(t.get("slug") == RH["weather"] and t.get("size") == "m" for t in c.get("tiles") or []), c.get("tiles"))
+    check("R6. 11:00: no half-row hole (back-fill)", not has_hole(c.get("tiles")), [(t.get("slug"), t.get("size")) for t in c.get("tiles") or []])
+    check("R6. the budget holds (at most 6 units) and one tile waits behind more", c.get("units", 99) <= 6 and slugs(c.get("more")) == [RH["extra"]], (c.get("units"), slugs(c.get("more"))))
+    dev.hub("open")
+    wait(lambda: (dev.state().get("panel") or {}).get("phase") == "open", timeout=4)
+    panel = dev.state().get("panel") or {}
+    check('R6. the panel says "1 more"', ((panel.get("more_row") or {}).get("title") or "") == "1 more", panel.get("more_row"))
+    dev.shot("rh-1100-more")
+    more = panel.get("more_row") or {}
+    if dev.axe and more.get("center"):
+        dev.tap_xy(more["center"]["x"], more["center"]["y"])
+    else:
+        dev.hub("expand")
+    expanded = wait(lambda: tile_of(dev.state(), ids["extra"]), timeout=4)
+    check("R6. a tap on it brings the tile in", expanded)
+    dev.shot("rh-1100-expanded")
+
+    # R7. Hide for Now ▸ 1 Hour on the water (the real menu); End Snooze from Hidden for Now brings it back.
+    tile = tile_of(dev.state(), ids["water"]) or {}
+    used_menu = dev.menu(tile, "Hide for Now", "1 Hour")
+    if not used_menu:
+        dev.hub("snooze", id=ids["water"], value="hour")
+    hidden = wait(lambda: any(h.get("slug") == RH["water"] and h.get("by") == "snooze" for h in composed(dev).get("hidden") or []), timeout=6)
+    check("R7. Hide for Now ▸ 1 Hour hides it with the person's reason" + ("" if used_menu else " (debug op)"), hidden, composed(dev).get("hidden"))
+    panel = dev.state().get("panel") or {}
+    check('R7. the panel offers "hidden for now"', "hidden for now" in ((panel.get("hidden_row") or {}).get("title") or ""), panel.get("hidden_row"))
+    ok, _, err = dev.hub("hidden-action", id=ids["water"], value="end-snooze")
+    back = wait(lambda: RH["water"] in slugs(composed(dev).get("tiles")) + slugs(composed(dev).get("more")), timeout=6)
+    check("R7. End Snooze (Hidden for Now) brings it back", ok and back, err)
+
+    # R8. Show Less Like This (the real menu) reaches the engine.
+    tile = tile_of(dev.state(), ids["extra"]) or {}
+    used_menu = dev.menu(tile, "Show Less Like This")
+    if not used_menu:
+        dev.hub("show-less", id=ids["extra"])
+    _, rstate, _ = relevance(dev, "explain", target="hub:" + ids["extra"], surface="hub")
+    explain = rstate.get("explain") or {}
+    check("R8. Show Less Like This reaches the engine (one level)" + ("" if used_menu else " (debug op)"), (explain.get("person") or {}).get("less", 0) >= 1, (explain.get("person"), explain.get("verdict")))
+    dev.hub("close")
+
+    # R9. 21:00: three small tiles, a panel one and a half rows tall.
+    status, _ = bot.patch(RH["weather"], data={"weather": {"rain_3h": 0.2}, "title": "Weather", "line": "rain 20%"})
+    time.sleep(2.5)
+    set_now("21:00")
+    c = composed(dev)
+    check("R9. 21:00: three small tiles, three units", len(c.get("tiles") or []) == 3 and all(t.get("size") == "s" for t in c["tiles"]) and c.get("units") == 3, [(t.get("slug"), t.get("size")) for t in c.get("tiles") or []])
+    check("R9. the water is hidden for the night with its reason", any(h.get("slug") == RH["water"] and "09:00" in (h.get("reason") or "") for h in c.get("hidden") or []), c.get("hidden"))
+    dev.hub("open")
+    wait(lambda: (dev.state().get("panel") or {}).get("phase") == "open", timeout=4)
+    dev.shot("rh-2100")
+    dev.hub("close")
+
+    # R10. Smart Hub off: every widget in the person's order, nothing hidden; on again.
+    dev.hub("smart", value="off")
+    c = composed(dev)
+    check("R10. Smart Hub off: all six widgets, nothing hidden, no budget", len(c.get("tiles") or []) == 6 and not c.get("hidden") and not c.get("more") and c.get("smart") is False, (slugs(c.get("tiles")), c.get("hidden")))
+    dev.hub("smart", value="on")
+    check("R10. Smart Hub on again", composed(dev).get("smart") is True)
+
+    # R11. A scene: the bot composes its morning.
+    scenes_src = {"scenes": [{"id": "morning", "name": "Morning", "when": "daypart == 'morning' && !is_weekend", "priority": 72, "slots": [{"widget": RH["weather"], "size": "m"}, {"widget": RH["commute"], "size": "m"}]}]}
+    compiled = None
+    try:
+        sys.path.insert(0, str(REPO / "tools/hermes-relay-browser"))
+        from relay_browser.relex.checker import compile_scenes  # noqa: E402
+        result = compile_scenes(scenes_src)
+        compiled = result.get("compiled")
+    except Exception as e:  # noqa: BLE001
+        note(f"compile_scenes: {e}")
+    if compiled:
+        status, body = http(bot.base, bot.token, "PUT", PLUGIN + "/v1/hub/scenes", {"user_id": bot.user, "channel_id": bot.channel, "scenes": compiled})
+        check("R11. the bot's scenes are accepted", status == 200, (status, body))
+        set_now("07:30")
+        scene = wait(lambda: ((dev.hub("scene-state")[1].get("scenes") or {}).get(bot.id) or {}).get("id") == "morning", timeout=12)
+        check("R11. 07:30: the morning scene is active", scene, dev.hub("scene-state")[1].get("scenes"))
+        c = composed(dev)
+        tiles = slugs(c.get("tiles"))
+        check("R11. the scene's slots in its order, the pin untouched", tiles[:1] == [RH["notes"]] and RH["weather"] in tiles and RH["commute"] in tiles and tiles.index(RH["weather"]) < tiles.index(RH["commute"]), tiles)
+        check("R11. the bot's other widgets: Not part of Morning", any((h.get("reason") or "") == "Not part of Morning" for h in c.get("hidden") or []), c.get("hidden"))
+        http(bot.base, bot.token, "PUT", PLUGIN + "/v1/hub/scenes", {"user_id": bot.user, "channel_id": bot.channel, "scenes": None})
+    else:
+        check("R11. the scenes compile (tools/hermes-relay-browser)", False, "compile_scenes unavailable")
+
+    relevance(dev, "set-now", reset=1)
+    for slug in RH.values():
+        relevance(dev, "forget", target=f"hub:{bot.id}.{slug}")
+    if not a.keep:
+        for slug in RH.values():
+            bot.delete(slug)
+
+
+if __name__ == "__main__":
+    main()

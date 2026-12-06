@@ -10,7 +10,9 @@ import ContactListUI
 import CallListUI
 import ChatListUI
 import MattermostUI
+import MattermostSync
 import RelayApps
+import TabBarLayout
 import SettingsUI
 import AppBundle
 import DatePickerNode
@@ -234,7 +236,7 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
             controllers.append(callListController)
         }
         controllers.append(chatListController)
-        // MATTERMOST: Threads and Mentions, as in Mattermost's mobile app (the tab bar had only Chats and Settings).
+        // MATTERMOST: Activity (Threads · Mentions) and Apps (docs/relay-nav-activity-hub.md §1).
         let relayTabControllers = self.makeRelayTabControllers(chatListController: chatListController)
         controllers.append(contentsOf: relayTabControllers)
         
@@ -298,20 +300,45 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         rootTabController.setControllers(controllers, selectedIndex: nil)
     }
     
-    // MATTERMOST: the Threads tab (collapsed reply threads; it opens on the team of the chat list's selected folder),
-    // the Mentions tab (Recent Mentions) and the Apps tab (bot apps). Made once per account context and kept for the session, like the chat
-    // list.
+    // MATTERMOST: Relay's tabs between Chats and Settings (docs/relay-nav-activity-hub.md §1, §2): Activity (the
+    // Threads segment, collapsed reply threads, opening on the team of the chat list's selected folder; the Mentions
+    // segment, Recent Mentions) and Apps (bot apps), which a horizontal tab bar draws as the round button right of the
+    // bar (`tabBarIsAccessory`) and the iPad side bar as an ordinary item. Made once per account context and kept for
+    // the session, like the chat list.
     private func makeRelayTabControllers(chatListController: ChatListController) -> [ViewController] {
         guard MattermostBackend.isEnabled else {
             return []
         }
-        let threadsController = mattermostThreadsTabController(context: self.context, selectedFolderId: { [weak chatListController] in
+        let context = self.context
+        let accountId = context.account.id
+        let strings = context.sharedContext.currentPresentationData.with { $0 }.strings
+        let teamSwitch = MattermostThreadsTeamSwitch()
+        let threadsController = mattermostThreadsSegmentController(context: context, selectedFolderId: { [weak chatListController] in
             return chatListController?.selectedFolderId
-        })
-        let mentionsController = MattermostPostListController(context: self.context, kind: .mentions, isTab: true)
+        }, teamSwitch: teamSwitch)
+        let mentionsController = MattermostPostListController(context: context, kind: .mentions, isTab: true)
+        let threadsBadge: Signal<RelayActivityBadge?, NoError> = MattermostSync.totalThreadsBadge(accountId: accountId)
+        |> map { badge -> RelayActivityBadge? in
+            guard let badge, badge.unreadThreads > 0 else {
+                return nil
+            }
+            return RelayActivityBadge(count: badge.unreadThreads, isAccent: badge.unreadMentions > 0)
+        }
+        let mentionsBadge: Signal<RelayActivityBadge?, NoError> = MattermostSync.totalMentionsBadge(accountId: accountId)
+        |> map { count -> RelayActivityBadge? in
+            return count > 0 ? RelayActivityBadge(count: count, isAccent: true) : nil
+        }
+        let activityController = RelayActivityController(context: context, segments: [
+            RelayActivitySegment(id: "threads", title: strings.Relay_Threads_Title, controller: threadsController, badge: threadsBadge, teamSwitch: teamSwitch),
+            RelayActivitySegment(id: "mentions", title: strings.Relay_Mentions_Tab, controller: mentionsController, badge: mentionsBadge, didSelect: { [weak mentionsController] in
+                mentionsController?.list.reloadIfFailed()
+            })
+        ])
         // Bot apps (RelayApps, docs/relay-agent-browser.md "Bot apps"): the web apps bots made for this person.
-        let appsController = RelayAppsTabController(context: self.context)
-        return [threadsController, mentionsController, appsController]
+        let appsController = RelayAppsTabController(context: context)
+        appsController.tabBarItem.tabBarIsAccessory = true
+        RelayAppsLauncher.install(root: self, context: context, appsController: appsController)
+        return [activityController, appsController]
     }
     
     public func openChatsController(activateSearch: Bool, filter: ChatListSearchFilter = .chats, query: String? = nil) {

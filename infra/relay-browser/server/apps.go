@@ -38,6 +38,7 @@ import (
 	"strings"
 
 	"github.com/mattermost/mattermost/server/public/model"
+	"github.com/wowlocal/mattermost-tg-client/relay-browser/relevance"
 )
 
 const (
@@ -70,6 +71,8 @@ type appVersionInfo struct {
 	ShowIcon *bool `json:"show_icon,omitempty"`
 	// OpenMode: the version's relay.json "open_mode" (expand | fullscreen; absent: expand), docs/relay-apps-layout.md.
 	OpenMode string `json:"open_mode,omitempty"`
+	// Relevance: the version's relevance.lock.json (relevance/SPEC.md): which targets have a compiled spec.
+	Relevance *relevance.LockInfo `json:"relevance,omitempty"`
 	// iconReset: storing this version cleared the record's show_icon false (no widget of it opens the app).
 	iconReset bool
 }
@@ -397,6 +400,15 @@ func (p *Plugin) serveApps(w http.ResponseWriter, r *http.Request, actor, path s
 		p.handleGetData(w, rec)
 	case len(parts) == 3 && parts[1] == "data" && (r.Method == http.MethodPut || r.Method == http.MethodPost || r.Method == http.MethodDelete):
 		p.handlePutData(w, r, rec, parts[2], r.Method == http.MethodDelete)
+	// The relevance engine's inputs (relevance.go): the app's event log and its synced state.
+	case len(parts) == 2 && parts[1] == "events" && r.Method == http.MethodPost:
+		p.handlePostAppEvents(w, r, actor, rec)
+	case len(parts) == 2 && parts[1] == "events" && r.Method == http.MethodGet:
+		p.handleGetAppEvents(w, r, rec)
+	case len(parts) == 2 && parts[1] == "state" && r.Method == http.MethodGet:
+		p.handleGetAppState(w, rec)
+	case len(parts) == 3 && parts[1] == "state" && (r.Method == http.MethodPut || r.Method == http.MethodDelete):
+		p.handlePutAppState(w, r, actor, rec, parts[2], r.Method == http.MethodDelete)
 	default:
 		fail(w, http.StatusNotFound, "not_found", "unknown route")
 	}
@@ -646,6 +658,8 @@ func (p *Plugin) handleDeleteApp(w http.ResponseWriter, rec *appRecord) {
 		_ = p.API.KVDelete(appVersionKey(rec.ID, v.Key))
 	}
 	_ = p.API.KVDelete(appDataKey(rec.ID))
+	_ = p.API.KVDelete(appEventsKey(rec.ID))
+	_ = p.API.KVDelete(appStateKey(rec.ID))
 	_ = p.updateIndex(rec.User, rec.ID, false)
 	p.API.PublishWebSocketEvent("app_changed", map[string]any{"app": rec.ID, "kind": "deleted"}, &model.WebsocketBroadcast{UserId: rec.User})
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "id": rec.ID, "deleted": true})
@@ -660,8 +674,9 @@ func (p *Plugin) storeVersion(id, actor, base, message, from string, files map[s
 		size += len(b)
 	}
 	now := p.clock().UnixMilli()
-	// A push is checked before (bad_manifest); a rollback copies a version that was.
+	// A push is checked before (bad_manifest, bad_relevance); a rollback copies a version that was.
 	widgets, _ := parseManifest(files)
+	lockInfo, _ := checkRelevanceFiles(files, widgets)
 	var page, showIcon *bool
 	if !manifestHasPage(files) {
 		no := false
@@ -688,7 +703,7 @@ func (p *Plugin) storeVersion(id, actor, base, message, from string, files map[s
 		if base != "" && base != a.Head {
 			return &appError{http.StatusConflict, "head_moved", fmt.Sprintf("the app's head is %s, not %s (base_version); pull it first", a.Head, base)}
 		}
-		info = appVersionInfo{ID: "v" + strconv.Itoa(a.Seq+1), Created: now, Size: size, Files: len(files), Message: trimRunes(message, 200), From: from, By: actor, Key: key, Widgets: widgets, Page: page, ShowIcon: showIcon, OpenMode: manifestOpenMode(files)}
+		info = appVersionInfo{ID: "v" + strconv.Itoa(a.Seq+1), Created: now, Size: size, Files: len(files), Message: trimRunes(message, 200), From: from, By: actor, Key: key, Widgets: widgets, Page: page, ShowIcon: showIcon, OpenMode: manifestOpenMode(files), Relevance: lockInfo}
 		// The bot hid the icon on the record, and this version has no widget that opens the app: without the icon the
 		// app would be out of reach, so the record follows relay.json again (the push says so).
 		if a.ShowIcon != nil && !*a.ShowIcon && !opensTheApp(widgets, page == nil) {
@@ -754,6 +769,10 @@ func (p *Plugin) handlePushVersion(w http.ResponseWriter, r *http.Request, actor
 	widgets, problem := parseManifest(files)
 	if problem != "" {
 		fail(w, http.StatusBadRequest, "bad_manifest", problem)
+		return
+	}
+	if _, err := checkRelevanceFiles(files, widgets); err != nil {
+		fail(w, http.StatusBadRequest, "bad_relevance", err.Error())
 		return
 	}
 	// A widget-only app (relay.json "page": false) has no page, so no index.html is needed.
@@ -1026,4 +1045,26 @@ func (p *Plugin) appForEval(actor, user string, args map[string]any) *appRecord 
 		return nil
 	}
 	return rec
+}
+
+// checkRelevanceFiles: an app's relevance.json comes with the relevance.lock.json relay_app_push compiles from it
+// (Hermes 0.20.1+), and the lock must be one a device can run: IR version, shape, known functions, limits, compiled
+// from this very relevance.json, naming only widgets relay.json declares. Nil info: the app has no relevance.
+func checkRelevanceFiles(files map[string][]byte, widgets []widgetInfo) (*relevance.LockInfo, error) {
+	lock, hasLock := files["relevance.lock.json"]
+	source, hasSource := files["relevance.json"]
+	if !hasLock && !hasSource {
+		return nil, nil
+	}
+	if !hasLock {
+		return nil, fmt.Errorf("relevance.json has no relevance.lock.json beside it: relay_app_push (Hermes 0.20.1 or newer) compiles it; check the rules with relay_relevance(action: check)")
+	}
+	ids := make([]string, 0, len(widgets))
+	for _, w := range widgets {
+		ids = append(ids, w.ID)
+	}
+	if !hasSource {
+		return nil, fmt.Errorf("relevance.lock.json has no relevance.json beside it: push the app folder with relay_app_push")
+	}
+	return relevance.ValidateLock(lock, source, ids)
 }

@@ -236,6 +236,8 @@ final class RelayAppCell: UICollectionViewCell, UIContextMenuInteractionDelegate
     private let badgeLabel = PaddedLabel()
     private let nameLabel = UILabel()
     private let ageLabel = UILabel()
+    /// "Always Show" (relevance, design §5.2): a small pin in the corner.
+    private let pinView = RelayTilePin()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -260,6 +262,7 @@ final class RelayAppCell: UICollectionViewCell, UIContextMenuInteractionDelegate
         self.symbolView.tintColor = .white
         self.symbolView.isHidden = true
         self.iconView.addSubview(self.symbolView)
+        self.contentView.addSubview(self.pinView)
         self.contentView.addSubview(self.badgeLabel)
         self.contentView.addSubview(self.nameLabel)
         self.contentView.addSubview(self.ageLabel)
@@ -282,6 +285,11 @@ final class RelayAppCell: UICollectionViewCell, UIContextMenuInteractionDelegate
     }
 
     /// The Browser tile: a globe on a neutral colour; no bot, badge, age or menu.
+    func setPinned(_ pinned: Bool) {
+        self.pinView.isHidden = !pinned
+        self.setNeedsLayout()
+    }
+
     func configureBrowser(theme: RelayAppsTheme) {
         self.menuProvider = nil
         self.iconView.backgroundColor = UIColor(red: 0.46, green: 0.49, blue: 0.54, alpha: 1.0)
@@ -300,6 +308,7 @@ final class RelayAppCell: UICollectionViewCell, UIContextMenuInteractionDelegate
     /// `widgetOnly`: the icon of a widget-only app, shown while none of its widgets is on the tab; a tap brings them
     /// back.
     func configure(app: RelayAppSummary, badge: String?, theme: RelayAppsTheme, widgetOnly: Bool = false) {
+        self.pinView.ring = theme.background
         self.emojiLabel.isHidden = false
         self.symbolView.isHidden = true
         self.iconView.backgroundColor = RelayAppCell.color(app.color, fallbackSeed: app.id)
@@ -344,6 +353,7 @@ final class RelayAppCell: UICollectionViewCell, UIContextMenuInteractionDelegate
         let badgeSize = self.badgeLabel.sizeThatFits(CGSize(width: width, height: 16.0))
         let badgeWidth = max(16.0, badgeSize.width)
         self.badgeLabel.frame = CGRect(x: min(width - badgeWidth, self.iconView.frame.maxX - badgeWidth + 8.0), y: -6.0, width: badgeWidth, height: 16.0)
+        self.pinView.frame = RelayTilePin.frame(in: self.iconView.frame, inset: RelayTilePin.iconInset, badge: self.badgeLabel.isHidden ? nil : self.badgeLabel.frame)
         self.nameLabel.frame = CGRect(x: -6.0, y: self.iconView.frame.maxY + 6.0, width: width + 12.0, height: 15.0)
         self.ageLabel.frame = CGRect(x: -8.0, y: self.nameLabel.frame.maxY + 2.0, width: width + 16.0, height: 13.0)
     }
@@ -401,6 +411,8 @@ final class RelayWidgetCell: UICollectionViewCell, UIContextMenuInteractionDeleg
     var onMenu: ((Bool) -> Void)?
     let tile = RelayWidgetTileView()
     private let badgeLabel = PaddedLabel()
+    /// "Always Show" (relevance, design §5.2): a small pin in the corner.
+    private let pinView = RelayTilePin()
     private(set) var glassSize: CGSize = .zero
     private(set) var interactive = false
 
@@ -415,6 +427,7 @@ final class RelayWidgetCell: UICollectionViewCell, UIContextMenuInteractionDeleg
         self.badgeLabel.text = "NEW"
         self.contentView.addSubview(self.tile)
         self.contentView.addSubview(self.badgeLabel)
+        self.contentView.addSubview(self.pinView)
         self.addInteraction(UIContextMenuInteraction(delegate: self))
         // A pointer (iPad trackpad, the app on a Mac) lifts the tile a little.
         self.addGestureRecognizer(UIHoverGestureRecognizer(target: self, action: #selector(self.hovered(_:))))
@@ -443,12 +456,14 @@ final class RelayWidgetCell: UICollectionViewCell, UIContextMenuInteractionDeleg
 
     /// `opens`: a tap opens the app (false: a widget-only app, or `"opens": false`; the press still bounces).
     func configure(app: RelayAppSummary, spec: RelayWidgetSpec, size: RelayWidgetSize, glassSize: CGSize, fresh: Bool, glass: RelayTileGlass, theme: RelayAppsTheme, opens: Bool = true) {
+        self.pinView.ring = theme.background
         self.glassSize = glassSize
         self.interactive = spec.interactive
         self.tile.cornerRadius = RelayAppsGridMetrics.cornerRadius(size)
         self.tile.setGlass(glass, isDark: theme.isDark)
         self.tile.setPlaceholder((app.icon?.isEmpty == false ? app.icon : nil) ?? String(app.name.prefix(1)).uppercased())
         self.badgeLabel.isHidden = !fresh
+        self.setNeedsLayout()
         self.accessibilityIdentifier = "relay-widget-\(app.id)-\(spec.id)"
         // A plain widget is one button (it opens the app), or one element that opens nothing; an interactive one
         // leaves its page's controls reachable.
@@ -468,6 +483,12 @@ final class RelayWidgetCell: UICollectionViewCell, UIContextMenuInteractionDeleg
         self.tile.center = CGPoint(x: floor((width - size.width) / 2.0) + size.width / 2.0, y: size.height / 2.0)
         let badgeWidth = max(16.0, self.badgeLabel.sizeThatFits(CGSize(width: width, height: 16.0)).width)
         self.badgeLabel.frame = CGRect(x: floor((width + size.width) / 2.0) - badgeWidth + 6.0, y: -6.0, width: badgeWidth, height: 16.0)
+        self.pinView.frame = RelayTilePin.frame(in: CGRect(x: floor((width - size.width) / 2.0), y: 0.0, width: size.width, height: size.height), inset: RelayTilePin.tileInset, badge: self.badgeLabel.isHidden ? nil : self.badgeLabel.frame)
+    }
+
+    func setPinned(_ pinned: Bool) {
+        self.pinView.isHidden = !pinned
+        self.setNeedsLayout()
     }
 
     /// The morph or the card flies this tile's picture: the tile (glass and widget) is hidden meanwhile.
@@ -495,6 +516,63 @@ final class RelayWidgetCell: UICollectionViewCell, UIContextMenuInteractionDeleg
         parameters.visiblePath = UIBezierPath(roundedRect: self.tile.bounds, cornerRadius: self.tile.cornerRadius)
         parameters.backgroundColor = .clear
         return UITargetedPreview(view: self.tile, parameters: parameters)
+    }
+}
+
+/// The pin glyph of a tile the person asked to always show.
+/// The pin on an Always Show tile, the same on Apps and Hub tiles and on Android (lead decision): a white `pin.fill` on a
+/// small dark translucent circle with a 1.5 pt ring in the background colour, straddling the tile's top-trailing corner
+/// as the NEW badge does (its centre `inset` inside the corner, partly outside the tile, so it covers no widget text);
+/// with a badge in that corner it sits just leading of the badge on the same edge. Its superview must not clip it.
+final class RelayTilePin: UIImageView {
+    static let size: CGFloat = 20.0
+    static let ringWidth: CGFloat = 1.5
+    /// The centre's distance inside the corner.
+    static let tileInset: CGFloat = 2.0
+    static let iconInset: CGFloat = 2.0
+    /// Between the pin and a badge beside it.
+    static let badgeGap: CGFloat = 2.0
+
+    /// The pin's frame on a tile whose frame is `tile`: centred `inset` inside the top-trailing corner (top-leading in
+    /// a right-to-left layout); with `badge` (a NEW or count badge in that corner), just leading of it, centred on its
+    /// middle.
+    static func frame(in tile: CGRect, inset: CGFloat, badge: CGRect? = nil, rightToLeft: Bool = UIApplication.shared.userInterfaceLayoutDirection == .rightToLeft) -> CGRect {
+        let size = RelayTilePin.size
+        if let badge {
+            let x = rightToLeft ? badge.maxX + RelayTilePin.badgeGap : badge.minX - RelayTilePin.badgeGap - size
+            return CGRect(x: x, y: badge.midY - size / 2.0, width: size, height: size)
+        }
+        let centreX = rightToLeft ? tile.minX + inset : tile.maxX - inset
+        return CGRect(x: centreX - size / 2.0, y: tile.minY + inset - size / 2.0, width: size, height: size)
+    }
+
+    /// The ring's colour: the surface behind the tiles.
+    var ring: UIColor = .systemBackground {
+        didSet {
+            self.layer.borderColor = self.ring.cgColor
+        }
+    }
+
+    init() {
+        super.init(image: UIImage(systemName: "pin.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 9.0, weight: .bold)))
+        self.contentMode = .center
+        self.tintColor = .white
+        self.backgroundColor = UIColor(white: 0.0, alpha: 0.45)
+        self.layer.cornerRadius = RelayTilePin.size / 2.0
+        self.layer.borderWidth = RelayTilePin.ringWidth
+        self.layer.borderColor = self.ring.cgColor
+        self.clipsToBounds = true
+        self.isHidden = true
+        self.accessibilityIdentifier = "relay-tile-pin"
+    }
+
+    required init?(coder: NSCoder) {
+        preconditionFailure()
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        self.layer.borderColor = self.ring.resolvedColor(with: self.traitCollection).cgColor
     }
 }
 

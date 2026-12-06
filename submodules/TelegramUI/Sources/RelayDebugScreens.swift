@@ -47,6 +47,8 @@ extension TelegramRootController {
         self.relayDebugInstallVoiceCommands()
         // Telegram-format widgets in posts (RelayDebugTGWidgets.swift, docs/relay-telegram-widgets.md).
         self.relayDebugInstallTGWidgetCommands()
+        // Navigation: tabs, Activity, the Apps button and launcher, apps in chats (RelayDebugNav.swift).
+        self.relayDebugInstallNavCommands()
         guard let screen = ProcessInfo.processInfo.environment["RELAY_DEBUG_OPEN_SCREEN"], !screen.isEmpty else {
             return
         }

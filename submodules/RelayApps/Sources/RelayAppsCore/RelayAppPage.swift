@@ -226,6 +226,30 @@ final class RelayAppPage: NSObject {
         }
     }
 
+    /// Widgets: the widget's verdict for `relay.widget.relevance` and `relay.widget.onRelevance` (design §3.6: the
+    /// page draws its face, "Buy" / "Ordering…" / "Arriving Tue").
+    func deliverRelevance() {
+        guard self.loads > 0, let spec = self.widgetSpec?.spec, let manager = self.manager, let relevance = RelayAppsRelevance.existing(account: manager.account) else {
+            return
+        }
+        let verdict = relevance.pageVerdict(app: self.appId, widget: spec.id, snapshot: self.snapshotMode)
+        guard let data = try? JSONSerialization.data(withJSONObject: verdict), let json = String(data: data, encoding: .utf8) else {
+            return
+        }
+        self.webView.evaluateJavaScript("window.__relayRelevance && window.__relayRelevance(\(json)); 0", completionHandler: nil)
+    }
+
+    /// `/__relay/relevance`: `relay.event`, `relay.state`, `relay.widget.relevance` and the widget's own choices.
+    func respondRelevance(_ request: URLRequest) -> Response {
+        guard let manager = self.manager else {
+            return RelayAppPage.text(503, "no manager")
+        }
+        let relevance = RelayAppsRelevance.relevance(for: manager)
+        let answer = relevance.bridge(appId: self.appId, widget: self.widgetSpec?.spec.id, body: request.httpBody, snapshot: self.snapshotMode)
+        let body = (try? JSONSerialization.data(withJSONObject: answer)) ?? Data("{}".utf8)
+        return Response(status: 200, headers: ["Content-Type": "application/json"], body: body)
+    }
+
     /// Widgets: waits until the page has nothing more to draw for now (the widget script's `__relayWidgetSettled`:
     /// two frames in a row with no data request for 50 ms and no CSS transition or finite animation running), at
     /// most `timeout`. False when it did not settle in time or cannot say: not loaded, reloaded meanwhile, or out
@@ -451,6 +475,7 @@ final class RelayAppPage: NSObject {
             let ready = WidgetReady(how: object["how"] as? String ?? "auto", ms: (object["ms"] as? NSNumber)?.intValue ?? 0, at: Date(), viewport: CGSize(width: number("w"), height: number("h")), content: CGSize(width: number("sw"), height: number("sh")), background: object["bg"] as? String ?? "", htmlBackground: object["htmlBg"] as? String ?? "")
             self.widgetReady = ready
             self.onWidgetReady?(ready)
+            self.deliverRelevance()
         case "widget-tap":
             self.widgetAskedToOpen(self.widgetSpec?.spec.open ?? "/", how: "a tap outside its controls")
         case "widget-open":
@@ -719,6 +744,26 @@ final class RelayAppPage: NSObject {
         status: () => agentRequest('status', {})
       };
       window.RelayAgentError = RelayAgentError;
+      // Relevance (design §3.6): the app's synced event log and state, read by its widgets' rules.
+      const relevanceRequest = async (op, payload) => {
+        const r = await fetch('/__relay/relevance', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(Object.assign({op: op}, payload || {}))});
+        let out;
+        try { out = await r.json(); } catch (e) { throw new Error('relay: no answer (' + r.status + ')'); }
+        if (!out.ok) { const e = new Error('relay.' + op + ': ' + (out.message || out.error || 'failed')); e.code = out.error; throw e; }
+        return out.value;
+      };
+      window.__relayRelevanceRequest = relevanceRequest;
+      window.__relayStateListeners = window.__relayStateListeners || [];
+      relay.event = (type, props) => relevanceRequest('event', {type: String(type), props: props === undefined ? null : props});
+      relay.state = {
+        get: (key) => relevanceRequest('state.get', {key: String(key)}),
+        all: () => relevanceRequest('state.all', {}),
+        set: async (key, value) => {
+          await relevanceRequest('state.set', {key: String(key), value: value === undefined ? null : value});
+          for (const fn of window.__relayStateListeners) { try { fn({key: String(key), value: value}); } catch (e) { console.error(e); } }
+        },
+        onChange: (fn) => { if (typeof fn === 'function') window.__relayStateListeners.push(fn); }
+      };
       Object.defineProperty(window, 'relay', {value: relay, configurable: true, writable: true});
     })();
     """
@@ -848,6 +893,7 @@ final class RelayAppPage: NSObject {
             setTimeout(() => resolve('timeout'), maxMs + 300);
           });
           const relay = window.relay || {};
+          const relevanceListeners = [];
           relay.widget = {
             id: W.id, size: W.size, interactive: !!W.interactive, opens: W.opens !== false,
             ready: () => { requestAnimationFrame(() => requestAnimationFrame(() => report('signal'))); },
@@ -856,7 +902,23 @@ final class RelayAppPage: NSObject {
             open: (path) => {
               if (W.opens === false) { console.warn('relay.widget.open: this widget does not open its app (relay.json "page": false or "opens": false)'); return; }
               post({type: 'widget-open', path: path == null ? W.open : String(path)});
-            }
+            },
+            // Relevance (design §3.6): this widget's verdict, its face, and the person's choices from inside it.
+            relevance: null,
+            onRelevance: (fn) => { if (typeof fn === 'function') { relevanceListeners.push(fn); if (relay.widget.relevance) { try { fn(relay.widget.relevance); } catch (e) { console.error(e); } } } },
+            snooze: (what) => {
+              const req = window.__relayRelevanceRequest;
+              if (what instanceof Date) return req('snooze', {widget: W.id, until: what.getTime()});
+              if (what && typeof what === 'object' && what.until != null) return req('snooze', {widget: W.id, until: Number(what.until instanceof Date ? what.until.getTime() : what.until)});
+              return req('snooze', {widget: W.id, duration: Number(what)});
+            },
+            dismiss: () => window.__relayRelevanceRequest('dismiss', {widget: W.id}),
+            done: (props) => window.__relayRelevanceRequest('done', {widget: W.id, props: props === undefined ? null : props})
+          };
+          window.__relayRelevance = (v) => {
+            relay.widget.relevance = v;
+            document.documentElement && v && v.face && document.documentElement.setAttribute('data-relay-face', v.face);
+            for (const fn of relevanceListeners) { try { fn(v); } catch (e) { console.error(e); } }
           };
           if (W.interactive) {
             // iOS WebKit sends a tap's click only to an element that looks clickable (a click listener on it or an
@@ -981,6 +1043,8 @@ final class RelayAppSchemeHandler: NSObject, WKURLSchemeHandler {
 
     static let nativePaths: Set<String> = ["/__relay/fetch", "/__relay/browse", "/__relay/browse/close"]
     static let agentPath = "/__relay/agent"
+    /// `relay.event`, `relay.state`, `relay.widget.relevance` (RelayAppsRelevance.bridge).
+    static let relevancePath = "/__relay/relevance"
     /// `relay.agent` calls in flight (answered later; cancelled when WebKit stops them).
     private var agentRunning: [ObjectIdentifier: Task<Void, Never>] = [:]
 
@@ -993,6 +1057,10 @@ final class RelayAppSchemeHandler: NSObject, WKURLSchemeHandler {
             }
             if let page = self.page, page.snapshotMode, url.host?.lowercased() == page.appId, RelayAppSchemeHandler.refusedInSnapshot(path: url.path, body: request.httpBody) {
                 RelayAppSchemeHandler.send(RelayAppSchemeHandler.snapshotRefusal(url.path), url: url, to: urlSchemeTask)
+                return
+            }
+            if url.path == RelayAppSchemeHandler.relevancePath, let page = self.page, url.host?.lowercased() == page.appId {
+                RelayAppSchemeHandler.send(page.respondRelevance(request), url: url, to: urlSchemeTask)
                 return
             }
             if url.path == RelayAppSchemeHandler.agentPath, let page = self.page, url.host?.lowercased() == page.appId, let agent = page.agent {
