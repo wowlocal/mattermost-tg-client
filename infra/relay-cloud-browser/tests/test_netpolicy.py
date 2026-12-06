@@ -20,6 +20,7 @@ CASES = [
     ("http://lab.127.0.0.1.sslip.io:8893/app/", True), ("https://127.0.0.1.sslip.io/", True),
     ("http://localtest.me/", True), ("http://x.localtest.me/", False),    # an exact entry is that host only
     ("http://8.8.8.8/", True), ("https://[2606:4700:4700::1111]/", True),
+    ("blob:http://lab.127.0.0.1.sslip.io/3f2a", True), ("data:image/png;base64,AAAA", True), ("about:blank", True),
 ]
 
 

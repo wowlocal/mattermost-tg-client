@@ -78,6 +78,9 @@ type cloudRoute struct {
 	// device that launches takes it back (mailbox, hand-over card) and then POSTs /v2/cloud/adopted. Cleared by
 	// adoption and by any later change of state.
 	PendingTakeback bool `json:"pending_takeback,omitempty"`
+	// BringBackBy: the device whose Bring back the service is answering; its give-back is not a pending take-back
+	// (that device takes the site back itself). Cleared by any change of state.
+	BringBackBy string `json:"bring_back_by,omitempty"`
 }
 
 func routeKey(user, site string) string { return hashedKey("route:"+user+":", site) }
@@ -166,7 +169,7 @@ func (p *Plugin) updateRoute(user, site string, change func(r *cloudRoute) bool)
 // give-back).
 func (r *cloudRoute) setState(state, device string, now int64) {
 	r.State, r.Device, r.Epoch, r.Since = state, device, r.Epoch+1, now
-	r.PendingTakeback = false
+	r.PendingTakeback, r.BringBackBy = false, ""
 }
 
 // publishRoute: the route as JSON-shaped maps. The payload crosses the plugin RPC by gob, which cannot encode a struct
@@ -697,6 +700,17 @@ func (p *Plugin) handleCloudBringBack(w http.ResponseWriter, r *http.Request, ac
 		}
 	}
 	if cur.State == routeMoving || cur.State == routeCloud {
+		// The give-back that answers this Bring back is not a pending take-back: this device takes the site back.
+		epoch := cur.Epoch
+		if _, marked, changed, err := p.updateRoute(actor, site, func(rt *cloudRoute) bool {
+			if rt.Epoch != epoch || rt.BringBackBy == in.DeviceID {
+				return false
+			}
+			rt.BringBackBy = in.DeviceID
+			return true
+		}); err == nil && changed {
+			cur = marked
+		}
 		p.cloudSend(cur.Tier, "/v1/giveback", map[string]any{"user_id": actor, "site": site, "epoch": cur.Epoch,
 			"device": in.DeviceID, "reason": in.Reason})
 	}
@@ -883,12 +897,13 @@ func (p *Plugin) handleSvcRoute(w http.ResponseWriter, r *http.Request) {
 			if !validID(device) {
 				device = rt.PhoneDevice
 			}
-			from := rt.State
+			from, askedBy := rt.State, rt.BringBackBy
 			rt.setState(routePhone, device, now)
 			rt.PhoneDevice, rt.Away, rt.HideAt = device, false, 0
 			rt.Failed = trimRunes(in.Failed, 32)
-			// A give-back by the service: a device takes the site back (possibly at its next launch) and adopts it.
-			rt.PendingTakeback = from == routeMoving || from == routeCloud
+			// A give-back by the service: a device takes the site back (possibly at its next launch) and adopts it,
+			// unless it answers that device's own Bring back (it takes the site back itself).
+			rt.PendingTakeback = (from == routeMoving || from == routeCloud) && !(askedBy != "" && askedBy == device)
 		}
 		rt.Reason = trimRunes(in.Reason, 64)
 		return true

@@ -164,8 +164,8 @@ class PlaywrightEngine:
         kw = {"viewport": {"width": int(viewport["width"]), "height": int(viewport["height"])},
               "device_scale_factor": 2, "has_touch": True}
         # A certificate WebKit cannot verify is accepted only in a session of a configured lab site (WebKit has no
-        # SPKI pin switch, and the switch is per context); the request guard below keeps that session's https to the
-        # lab's own hosts.
+        # SPKI pin switch, and the switch is per context, so it covers that session's other hosts too: the lab's pages
+        # load their SDKs from public CDNs, which must keep working). Production has no lab hosts.
         lab_tls = self.kind != "chromium" and bool(site) and NP.tls_errors_allowed(site)
         if self.kind == "chromium":
             kw["is_mobile"] = True
@@ -194,8 +194,6 @@ class PlaywrightEngine:
             # configured lab host (netpolicy.py).
             url = route.request.url
             ok, why = await NP.check_url(url)
-            if ok and lab_tls and url.startswith("https:") and not NP.allowlisted(urlparse(url).hostname):
-                ok, why = False, "an unverified-TLS lab session reaches only the lab's hosts over https"
             if ok:
                 await route.fallback()
             else:

@@ -88,6 +88,9 @@ def scheme_ok(url):
 def static_verdict(url):
     """(ok, why, host) from the URL alone; ok None when the host must be resolved."""
     u = urlparse(url or "")
+    if u.scheme in ("blob", "data", "about"):
+        # in-page addresses: no network, nothing outside the page (blob: workers, data: images, about:blank frames)
+        return True, "", ""
     if u.scheme not in ("http", "https"):
         return False, f"the cloud browser opens only http and https addresses (not {u.scheme or 'this'}:)", ""
     host = (u.hostname or "").lower().rstrip(".")

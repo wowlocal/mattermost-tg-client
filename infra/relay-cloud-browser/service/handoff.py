@@ -110,24 +110,30 @@ def page_url_in_site(url, site):
 
 
 def generic_verdict(phone_sig, cloud_sig):
+    """Whether the cloud page is as signed in as the phone's. Every comparison uses a signal only when the phone
+    reported it: the devices send transfer.js's pageSignature() (passwordField, loginPath, path, host, title), not
+    the affordance and API signals the cloud computes (GENERIC_SIGNALS). Comparing a cloud-only signal against a
+    missing one read "absent" as "no" and refused signed-in pages whose links name the sign-in page (WordPress's
+    log-out link is wp-login.php?action=logout; an SPA's "Sign in" button hidden while signed in)."""
     if not cloud_sig:
         return False, "no page"
     ps = phone_sig or {}
+    has = lambda k: k in ps                                                  # noqa: E731
     if cloud_sig.get("wall") and not ps.get("wall"):
         return False, f"the site served the cloud a challenge or block page the phone did not get ({cloud_sig['wall']})"
-    if cloud_sig.get("lastAuth") == "denied" and ps.get("lastAuth") == "ok":
+    if has("lastAuth") and cloud_sig.get("lastAuth") == "denied" and ps.get("lastAuth") == "ok":
         return False, "the cloud page's latest API call was refused (401/403); the phone's latest succeeded"
-    if (cloud_sig.get("authFailures") or 0) > (ps.get("authFailures") or 0):
+    if has("authFailures") and (cloud_sig.get("authFailures") or 0) > (ps.get("authFailures") or 0):
         return False, f"the cloud page's own API calls got {cloud_sig['authFailures']} 401/403 answers"
-    if cloud_sig.get("signedOutText") and not ps.get("signedOutText"):
+    if has("signedOutText") and cloud_sig.get("signedOutText") and not ps.get("signedOutText"):
         return False, "the cloud page says it is signed out; the phone's did not"
-    if cloud_sig.get("passwordField") and not ps.get("passwordField"):
+    if has("passwordField") and cloud_sig.get("passwordField") and not ps.get("passwordField"):
         return False, "the cloud landed on a page with a password field"
-    if cloud_sig.get("loginPath") and not ps.get("loginPath"):
+    if has("loginPath") and cloud_sig.get("loginPath") and not ps.get("loginPath"):
         return False, f"the cloud landed on a sign-in path ({cloud_sig.get('path')})"
-    if ps.get("logoutAffordance") and not cloud_sig.get("logoutAffordance"):
+    if has("logoutAffordance") and ps.get("logoutAffordance") and not cloud_sig.get("logoutAffordance"):
         return False, "the phone's page offers sign-out, the cloud's does not"
-    if cloud_sig.get("loginAffordance") and not ps.get("loginAffordance"):
+    if has("loginAffordance") and cloud_sig.get("loginAffordance") and not ps.get("loginAffordance"):
         return False, "the cloud's page offers sign-in, the phone's does not"
     return True, "pages match"
 

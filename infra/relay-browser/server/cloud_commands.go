@@ -386,6 +386,16 @@ func (p *Plugin) joinRoute(rec *commandRecord) {
 		i := rt.taskIndex(rec.Bot, rec.Task)
 		if i < 0 {
 			entry.LastCommandAt = now
+			// The eval grant is the bot's in substance (Always Allow, its site grants): a task joining after the
+			// commit takes it from another task of the same bot, so later committed and need bodies carry it.
+			for _, t := range rt.Tasks {
+				if t.Bot == rec.Bot && t.Eval != nil {
+					ev := *t.Eval
+					ev.Origins = append([]string{}, t.Eval.Origins...)
+					entry.Eval = &ev
+					break
+				}
+			}
 			rt.Tasks = append(rt.Tasks, entry)
 			return true
 		}

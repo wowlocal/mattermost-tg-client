@@ -838,6 +838,19 @@ class Cloud:
                 h.cancelled.add(cid)
         return web.json_response({"ok": True, "outcome": "not_running"})
 
+    @staticmethod
+    def eval_grant(h, key):
+        """The phone's eval grant for a task page. It is the bot's in substance (trusted = its Always Allow; origins =
+        its per-site grants), so a task that joined the hold after the commit takes another task's of the same bot."""
+        grants = h.eval or {}
+        if key in grants:
+            return grants[key] or {}
+        bot = key.split("/", 1)[0] + "/"
+        for k, g in grants.items():
+            if k.startswith(bot) and g:
+                return g
+        return {}
+
     async def h_status(self, req):
         self.auth.check_secret(req)
         user = req.query.get("user_id")
@@ -932,7 +945,7 @@ class Cloud:
                 p["running"] = cid
                 h.last_command = now()
                 t0 = now()
-                ev = (h.eval or {}).get(key) or {}
+                ev = self.eval_grant(h, key)
                 if cmd.get("action") in ("page_text", "app_open", "widget_snapshot", "app_snapshot", "hub_snapshot"):
                     res = {"ok": False, "error": "unsupported", "outcome": f"{cmd.get('action')} runs on the person's phone, not in the cloud"}
                 elif hasattr(p["es"], "exec_command"):

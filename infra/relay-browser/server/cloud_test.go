@@ -773,15 +773,9 @@ func TestCloudGiveBack(t *testing.T) {
 		!strings.HasSuffix(fmt.Sprint(res["note"]), "the device's own note") {
 		t.Fatalf("phone view: %s", g.raw)
 	}
-	// A phone route is listed only while a take-back of the service's give-back is pending (until adopted).
-	list := decode(do(p, personID, "GET", "/v2/cloud/routes", "")).body["routes"].([]any)
-	if len(list) != 1 || list[0].(map[string]any)["pending_takeback"] != true {
-		t.Fatalf("routes after the give-back: %v", list)
-	}
-	r = routeOf(t, p, site)
-	decode(do(p, personID, "POST", "/v2/cloud/adopted", fmt.Sprintf(`{"device_id":%q,"site":%q,"epoch":%d}`, deviceA, site, r.Epoch)))
+	// The give-back answered this device's Bring back: no pending take-back, so the phone route is not listed.
 	if len(decode(do(p, personID, "GET", "/v2/cloud/routes", "")).body["routes"].([]any)) != 0 {
-		t.Fatal("an adopted phone route listed")
+		t.Fatal("a phone route listed")
 	}
 }
 
@@ -1432,4 +1426,67 @@ func TestCloudPendingTakebackClearedByCommit(t *testing.T) {
 		t.Fatalf("after a new commit %+v", r)
 	}
 	p.cloud.wg.Wait()
+}
+
+// The give-back that answers a device's own Bring back is not a pending take-back (that device takes the site back
+// itself); one nobody asked for (idle, hand-over, a failure) is.
+func TestCloudBringBackIsNotPendingTakeback(t *testing.T) {
+	_, p, svc := cloudSetup(t)
+	site := "example.com"
+	cloudCmd(p, cid(1), "navigate", "t1", nav(site), 5000)
+	commit(p, deviceA, site, []string{"t1"}, nil, nil)
+	epoch := takeover(t, p, site)
+	if v := decode(do(p, personID, "POST", "/v2/cloud/bringback", fmt.Sprintf(`{"device_id":%q,"site":%q,"reason":"person"}`, deviceA, site))); v.code != 202 {
+		t.Fatalf("bring back: %d %s", v.code, v.raw)
+	}
+	p.cloud.wg.Wait()
+	if gb := svc.last("/v1/giveback"); gb == nil || gb["device"] != deviceA {
+		t.Fatalf("giveback %v", gb)
+	}
+	if v := svcRoute(p, site, epoch, routePhone, deviceA, tierStandard, ""); v.code != 200 {
+		t.Fatalf("give-back route: %d %s", v.code, v.raw)
+	}
+	if r := routeOf(t, p, site); r.State != routePhone || r.PendingTakeback || r.BringBackBy != "" {
+		t.Fatalf("after the device's own Bring back %+v", r)
+	}
+	// Next time the service gives it back by itself (idle): pending.
+	commit(p, deviceA, site, []string{"t1"}, nil, nil)
+	epoch = takeover(t, p, site)
+	svcRoute(p, site, epoch, routePhone, deviceA, tierStandard, "")
+	if r := routeOf(t, p, site); !r.PendingTakeback {
+		t.Fatalf("an idle give-back %+v", r)
+	}
+	// A Bring back by another device: the give-back to that device is not pending; the setting turned off is.
+	commit(p, deviceA, site, []string{"t1"}, nil, nil)
+	epoch = takeover(t, p, site)
+	decode(do(p, personID, "POST", "/v2/cloud/bringback", fmt.Sprintf(`{"device_id":%q,"site":%q}`, "device-bbbbbbbb", site)))
+	svcRoute(p, site, epoch, routePhone, "device-bbbbbbbb", tierStandard, "")
+	if r := routeOf(t, p, site); r.PendingTakeback || r.Device != "device-bbbbbbbb" {
+		t.Fatalf("another device's Bring back %+v", r)
+	}
+	p.cloud.wg.Wait()
+}
+
+// A task that joins a held route takes the eval grant of another task of the same bot (the grant is the bot's), so
+// later committed and need bodies carry it.
+func TestCloudJoinedTaskTakesTheBotsEvalGrant(t *testing.T) {
+	_, p, svc := cloudSetup(t)
+	site := "example.com"
+	cloudCmd(p, cid(1), "navigate", "t1", nav(site), 5000)
+	b, _ := json.Marshal(map[string]any{"device_id": deviceA, "hide_at": time.Now().UnixMilli(), "allowed_bots": []string{botID},
+		"sites": []map[string]any{{"site": site, "tasks": []map[string]any{
+			{"bot": botID, "task": "t1", "url": "https://www.example.com/", "eval": map[string]any{"trusted": true, "origins": []string{}}}}}}})
+	decode(do(p, personID, "POST", "/v2/cloud/commit", string(b)))
+	cloudCmd(p, cid(2), "navigate", "t2", nav(site), 5000) // a new task of the same bot while the site is committed
+	p.cloud.wg.Wait()
+	r := routeOf(t, p, site)
+	i := r.taskIndex(botID, "t2")
+	if i < 0 || r.Tasks[i].Eval == nil || !r.Tasks[i].Eval.Trusted {
+		t.Fatalf("joined task %+v", r.Tasks)
+	}
+	need := svc.last("/v1/need")
+	eval, _ := need["eval"].(map[string]any)
+	if g, _ := eval[botID+"/t2"].(map[string]any); g == nil || g["trusted"] != true {
+		t.Fatalf("need eval %v", need["eval"])
+	}
 }

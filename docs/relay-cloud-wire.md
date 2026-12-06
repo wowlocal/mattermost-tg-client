@@ -93,7 +93,9 @@ are left out of the commit; a site left with no task is not committed (`"refused
 `eval` is what the task's bot may run without asking, as the phone decided it (a trusted bot: Always Allow and not
 stopped; or the origins the person allowed it). The plugin keeps it on the route's task and passes it to the service
 in `/v1/committed` as `"eval": {"<bot>/<task>": {…}}`; the cloud runs `eval` only within it and answers anything else
-`needs_person`. A task with no grant (a new task while the phone is away) always asks.
+`needs_person`. The grant is the bot's in substance (Always Allow, its site grants): a task that joins a held route
+after the commit takes the grant of another task of the same bot on that route (the plugin copies it into the
+route's task; the service falls back to it). A task of a bot with no grant on the route always asks.
 
 For each site, by compare-and-set: `phone` (this device) → `committed` (epoch+1, `hide_at`). The route's `tasks`
 become exactly the committed tasks (a task's `handover` and `last_command_at` are kept when it was already there);
@@ -168,7 +170,11 @@ What a device reads on a route (questions from the Android client, 2026-12-06):
   take-back does not show the card again.
 - **Taking back a site the cloud gave back** (`pending_takeback`). When the service gives a site back (route
   `moving` or `cloud` → `phone`: Bring back, hand-over, task end, idle, a failure, a restart, or the plugin's
-  20-second limit on `moving`), the route gets `"pending_takeback": true` until a device adopts it. Such a route is
+  20-second limit on `moving`), the route gets `"pending_takeback": true` until a device adopts it, **except** when
+  the give-back answers a device's own Bring back (`POST /v2/cloud/bringback`, any reason; the plugin keeps the asking
+  device in the route's `bring_back_by` and the give-back names it): that device takes the site back itself. Every
+  give-back nobody asked for keeps the flag (hand-over, idle, task end, `cloud_restarted`, `unavailable`, `refused`,
+  `cloud_full`, the moving limit, a Stop, the setting turned off). Such a route is
   listed by `GET /v2/cloud/routes` (with its `tasks`, each `handover`, and `epoch`) and its `cloud_route` events carry
   the flag, for the route's lifetime (30 days from its last change). This is how a device that was closed during the
   give-back (an away commit, then a hand-over in the cloud) learns at launch that it should take the site back: apply
@@ -271,15 +277,27 @@ resolve to, loopback, private, link-local, shared (100.64/10), multicast or rese
 navigations, redirects, frames, popups, subresources and (Standard) WebSockets. Standard checks every request in a
 Playwright `route` handler (the host resolved, cached 30 s); Reliable decides every navigation in `macwk_engine`'s
 navigation policy (resolved) and blocks subresources and WebSockets to local names and literal non-public addresses
-with a content rule list. A takeover opens only an `http(s)` URL of the hold's site (the synced `url`, else the
-task's `url`); anything else is not opened. A refused page load is a failed navigation for the bot.
+with a content rule list. `blob:`, `data:` and `about:` addresses (in-page, no network) are allowed. A takeover opens
+only an `http(s)` URL of the hold's site (the synced `url`, else the task's `url`); anything else is not opened. A
+refused page load is a failed navigation for the bot.
 
 - `RELAY_CLOUD_ALLOW_LOOPBACK_HOSTS` (both tiers; comma or space separated; `*.x` = x and its subdomains, otherwise
   the exact host; **empty by default**): the lab and test-bed hosts allowed although they resolve to loopback
   (development: `*.127.0.0.1.sslip.io *.127.0.0.1.nip.io *.localtest.me`, set by `run-local.sh`).
 - The same list is the only place an unverifiable TLS certificate is accepted (Reliable: the server-trust challenge;
-  Standard WebKit: `ignore_https_errors` only on a session of an allowlisted site, whose https requests are then
-  limited to allowlisted hosts; Chromium keeps the SPKI pin).
+  Standard WebKit: `ignore_https_errors` only on a session of an allowlisted site, where it covers that session's
+  other hosts too, because WebKit's switch is per context and the lab's pages load their SDKs from public CDNs;
+  Chromium keeps the SPKI pin). Production has no lab hosts.
+
+## The signed-in check (takeover)
+
+The service compares the cloud page with the phone's `phoneSignature` (the lab's probe where it applies). Each signal
+is compared only when the phone reported it. The devices send transfer.js `pageSignature()`: `passwordField`,
+`loginPath`, `path`, `host`, `title`. The service computes more on its side (`loginAffordance`, `logoutAffordance`,
+`signedOutText`, `authFailures`, `lastAuth`, `wall`); a signal the phone did not send is not read as "no"
+(2026-12-06: that refused signed-in WordPress, Keycloak and Firebase pages whose links name the sign-in page). A
+challenge page (`wall`) in the cloud is refused either way. A device may send the extra signals in `phoneSignature`
+(the same names, as `handoff.py`'s `GENERIC_SIGNALS` computes them) to make the check stricter.
 - Not covered: a host whose DNS answer changes between the check and the engine's own lookup (rebinding). A hosted
   tier should also run without a network route to private ranges.
 

@@ -321,6 +321,26 @@ async def main():
     RC.CAP_PER_PERSON = cap
     t.check("a new task over the cap is answered cloud_full", (c.plugin.results.get("c9") or {}).get("error") == "cloud_full")
 
+    # 11. the signed-in check compares only what the phone reported (the devices send pageSignature() only)
+    device_sig = {"passwordField": False, "loginPath": False, "path": "/wp-admin/", "host": "wp.example.com", "title": "Dashboard"}
+    signed_in_cloud = {"loginAffordance": True, "logoutAffordance": True, "passwordField": False, "loginPath": False,
+                       "signedOutText": False, "authFailures": 0, "lastAuth": None, "wall": None}
+    ok, why = RC.H.generic_verdict(device_sig, signed_in_cloud)
+    t.check("a device signature without affordances does not refuse a signed-in page with a sign-in link", ok, why)
+    ok, why = RC.H.generic_verdict(device_sig, {**signed_in_cloud, "passwordField": True})
+    t.check("a cloud page with a password field the phone lacked is refused", not ok, why)
+    ok, why = RC.H.generic_verdict({**device_sig, "loginAffordance": False}, signed_in_cloud)
+    t.check("a reported affordance is still compared", not ok, why)
+    ok, why = RC.H.generic_verdict(device_sig, {**signed_in_cloud, "wall": "cf-chl"})
+    t.check("a challenge page in the cloud is refused", not ok, why)
+
+    # 12. a task that joined the hold takes the bot's eval grant from another task of the same bot
+    h = RC.Hold("u1", SITE)
+    h.eval = {"bot1/t1": {"trusted": True, "origins": []}, "bot2/t1": {"trusted": False, "origins": ["https://x"]}}
+    t.check("the bot's grant covers its joined task", RC.Cloud.eval_grant(h, "bot1/t9") == {"trusted": True, "origins": []})
+    t.check("another bot's grant does not", RC.Cloud.eval_grant(h, "bot3/t1") == {})
+    t.check("a task's own grant comes first", RC.Cloud.eval_grant(h, "bot2/t1")["origins"] == ["https://x"])
+
     print(f"{t.ok} passed, {t.fail} failed")
     sys.exit(1 if t.fail else 0)
 
