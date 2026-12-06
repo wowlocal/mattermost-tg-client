@@ -220,7 +220,7 @@ enum RelayAppsLauncher {
             // With a badge the name is cut, never the badge (the row would push the badge past the menu's edge).
             let badgeValue = manager.badge(appId)
             let title = badgeValue == nil ? app.name : self.truncated(app.name, width: 100.0, fontSize: presentationData.listsFontSize.baseDisplaySize)
-            items.append(.action(ContextMenuActionItem(text: title, textLayout: .secondLineWithValue(subtitle), badge: badgeValue.map { ContextMenuActionBadge(value: $0, color: .accent) }, icon: { _ in nil }, iconSource: ContextMenuActionItemIconSource(size: CGSize(width: 30.0, height: 30.0), cornerRadius: 8.0, signal: .single(icon)), iconPosition: .left, action: { [weak root] _, f in
+            items.append(.action(ContextMenuActionItem(text: title, textLayout: .secondLineWithValue(subtitle), badge: badgeValue.map { ContextMenuActionBadge(value: $0, color: $0 == "New" ? .new : .accent) }, icon: { _ in nil }, iconSource: ContextMenuActionItemIconSource(size: CGSize(width: 30.0, height: 30.0), cornerRadius: 8.0, signal: .single(icon)), iconPosition: .left, action: { [weak root] _, f in
                 f(.dismissWithoutContent)
                 MainActor.assumeIsolated {
                     RelayAppsOpening.open(context: context, appId: appId, over: openOrigin.chatController, sourceView: openOrigin.sourceView, navigationController: root)

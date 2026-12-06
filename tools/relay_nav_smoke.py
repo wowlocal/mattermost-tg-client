@@ -420,7 +420,8 @@ class Smoke:
         try:
             seeded = 0
             if own < 16:
-                self.seed_apps(16 - own, prefix=prefix, icons_only=True)
+                # Numbered from 11: the drawer case's seed is 1-10 ("Mac Status 2" twice read as one app listed twice).
+                self.seed_apps(16 - own, prefix=prefix, start=10, icons_only=True)
                 seeded = 16 - own
                 time.sleep(4.0)
                 d = self.drawer_full()
@@ -428,7 +429,7 @@ class Smoke:
                            "%s apps: search %s" % (d.get("appCount"), d.get("searchShown")))
                 self.nav("drawer-close")
             have = max(own, 16)
-            self.seed_apps(max(1, 17 - have), prefix=prefix, start=seeded, icons_only=True)
+            self.seed_apps(max(1, 17 - have), prefix=prefix, start=10 + seeded, icons_only=True)
             time.sleep(4.0)
             d = self.drawer_full()
             self.check("drawer-search.shown-at-17", d.get("appCount", 0) >= 17 and d.get("searchShown") and d.get("searchable"),

@@ -329,8 +329,9 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.header.frame = CGRect(x: 0.0, y: 0.0, width: width, height: headerHeight)
         self.handle.frame = CGRect(x: floor((width - 40.0) / 2.0), y: 8.0, width: 40.0, height: 5.0)
         self.titleLabel.frame = CGRect(x: 16.0, y: 21.0, width: width - 32.0, height: 24.0)
-        self.hintLabel.frame = CGRect(x: 16.0, y: 51.0, width: width - 32.0, height: 38.0)
-        self.searchField.frame = CGRect(x: 16.0, y: 51.0, width: width - 32.0, height: 38.0)
+        // The list's own inset (section headers and tiles start at 20 pt).
+        self.hintLabel.frame = CGRect(x: 20.0, y: 51.0, width: width - 40.0, height: 38.0)
+        self.searchField.frame = CGRect(x: 20.0, y: 51.0, width: width - 40.0, height: 38.0)
         let listHeight = self.sheet.bounds.height - headerHeight
         self.collectionView.frame = CGRect(x: 0.0, y: headerHeight, width: width, height: max(1.0, listHeight))
         // The part of the list below the screen's edge (at half) counts as covered.
@@ -747,7 +748,8 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         case 0:
             return "Suggested"
         case 2:
-            return "All apps · \(self.sections.appCount)"
+            // The remainder after Suggested ("All apps · 11" over three icons read as a miscount).
+            return self.sections.suggested.isEmpty ? "All apps · \(self.sections.appCount)" : "More apps · \(items.count)"
         case 3:
             return "More widgets"
         default:
@@ -827,14 +829,14 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         if picture == nil, case let .widget(app, _, _) = item.gridItem, let summary = self.manager.app(app) {
             placeholder = RelayAppIcon.image(summary, size: 44.0)
         }
-        cell.set(picture: picture, placeholder: placeholder, label: "\(item.name), \(item.app ?? "") widget", isDark: self.theme.isDark)
+        cell.set(picture: picture, placeholder: placeholder, label: "\(item.name), \(item.app ?? "") widget", caption: item.name, captionColor: self.textColor, isDark: self.theme.isDark)
         return cell
     }
 
     private func pictureArrived(_ key: RelayWidgetHost.Key, _ image: UIImage) {
         for cell in self.collectionView.visibleCells {
             if let cell = cell as? RelayAppsDrawerWidgetCell, cell.key == key {
-                cell.set(picture: image, placeholder: nil, label: cell.accessibilityLabel ?? "", isDark: self.theme.isDark)
+                cell.set(picture: image, placeholder: nil, label: cell.accessibilityLabel ?? "", caption: nil, captionColor: self.textColor, isDark: self.theme.isDark)
             }
         }
     }
@@ -967,8 +969,8 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         if let cell = source as? RelayAppsDrawerWidgetCell {
             return cell.flatPicture()
         }
-        if let icon = source as? UIImageView, let image = icon.image {
-            return RelayMorphPicture.flat(image)
+        if let icon = source as? UIImageView, let cell = icon.superview?.superview as? RelayAppsDrawerIconCell {
+            return cell.flatPicture()
         }
         return source?.snapshotView(afterScreenUpdates: false)
     }
@@ -1153,11 +1155,11 @@ final class RelayAppsDrawerIconCell: UICollectionViewCell {
         self.nameLabel.textAlignment = .center
         self.nameLabel.lineBreakMode = .byTruncatingTail
         self.contentView.addSubview(self.nameLabel)
-        self.badgeLabel.font = .systemFont(ofSize: 11.0, weight: .bold)
+        // The Apps tab's badge (RelayAppCell): green caps NEW, blue for anything else.
+        self.badgeLabel.font = .systemFont(ofSize: 9.0, weight: .bold)
         self.badgeLabel.textColor = .white
-        self.badgeLabel.backgroundColor = UIColor(red: 0.9, green: 0.28, blue: 0.3, alpha: 1.0)
         self.badgeLabel.textAlignment = .center
-        self.badgeLabel.layer.cornerRadius = 9.0
+        self.badgeLabel.layer.cornerRadius = 8.0
         self.badgeLabel.clipsToBounds = true
         self.contentView.addSubview(self.badgeLabel)
         self.isAccessibilityElement = true
@@ -1179,12 +1181,46 @@ final class RelayAppsDrawerIconCell: UICollectionViewCell {
         }
     }
 
+    /// The icon for the card and the morph: its colour filling their shape, the glyph at the icon's own size in the
+    /// middle. The 60 pt image scaled to the card's width was pixelated, and its own corners left wedges of glass.
+    func flatPicture() -> UIView {
+        let field = UIView(frame: self.iconView.bounds)
+        field.backgroundColor = self.iconView.image.flatMap(RelayAppsDrawerIconCell.fieldColor) ?? .systemGray
+        let glyph = UIImageView(image: self.iconView.image)
+        glyph.frame = field.bounds
+        glyph.contentMode = .scaleAspectFit
+        glyph.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin, .flexibleBottomMargin]
+        field.addSubview(glyph)
+        return field
+    }
+
+    /// The icon's background colour: one pixel inside its left edge, half way down.
+    static func fieldColor(_ image: UIImage) -> UIColor? {
+        guard let cg = image.cgImage, cg.width > 4, cg.height > 4,
+              let pixel = cg.cropping(to: CGRect(x: max(1, cg.width / 12), y: cg.height / 2, width: 1, height: 1)) else {
+            return nil
+        }
+        var data = [UInt8](repeating: 0, count: 4)
+        let drawn = data.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(data: buffer.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+                return false
+            }
+            context.draw(pixel, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            return true
+        }
+        guard drawn, data[3] > 200 else {
+            return nil
+        }
+        return UIColor(red: CGFloat(data[0]) / 255.0, green: CGFloat(data[1]) / 255.0, blue: CGFloat(data[2]) / 255.0, alpha: 1.0)
+    }
+
     func set(image: UIImage?, name: String, badge: String?, color: UIColor) {
         self.iconView.image = image
         self.iconView.alpha = 1.0
         self.nameLabel.text = name
         self.nameLabel.textColor = color
-        self.badgeLabel.text = badge.map { " \($0) " }
+        self.badgeLabel.text = badge?.uppercased()
+        self.badgeLabel.backgroundColor = badge == "New" ? UIColor.systemGreen : UIColor.systemBlue
         self.badgeLabel.isHidden = badge == nil
         self.accessibilityLabel = name
         self.accessibilityValue = badge
@@ -1196,8 +1232,8 @@ final class RelayAppsDrawerIconCell: UICollectionViewCell {
         let width = self.contentView.bounds.width
         self.iconView.frame = CGRect(x: floor((width - 60.0) / 2.0), y: 4.0, width: 60.0, height: 60.0)
         self.nameLabel.frame = CGRect(x: 2.0, y: 69.0, width: width - 4.0, height: 16.0)
-        let badgeWidth = max(18.0, self.badgeLabel.intrinsicContentSize.width)
-        self.badgeLabel.frame = CGRect(x: self.iconView.frame.maxX - badgeWidth + 6.0, y: 0.0, width: badgeWidth, height: 18.0)
+        let badgeWidth = max(16.0, ceil(self.badgeLabel.sizeThatFits(CGSize(width: width, height: 16.0)).width) + 10.0)
+        self.badgeLabel.frame = CGRect(x: self.iconView.frame.maxX - badgeWidth + 8.0, y: -2.0, width: badgeWidth, height: 16.0)
     }
 
     override var isHighlighted: Bool {
@@ -1214,6 +1250,8 @@ final class RelayAppsDrawerWidgetCell: UICollectionViewCell {
     private let glass: RelayGlassSurface
     private let pictureView = UIImageView()
     private let placeholderView = UIImageView()
+    /// The widget's name under the placeholder (a lone icon in an empty tile said nothing).
+    private let captionLabel = UILabel()
     private(set) var hasPicture = false
 
     override init(frame: CGRect) {
@@ -1228,6 +1266,11 @@ final class RelayAppsDrawerWidgetCell: UICollectionViewCell {
         self.contentView.addSubview(self.pictureView)
         self.placeholderView.contentMode = .center
         self.contentView.addSubview(self.placeholderView)
+        self.captionLabel.font = .systemFont(ofSize: 13.0, weight: .medium)
+        self.captionLabel.textAlignment = .center
+        self.captionLabel.lineBreakMode = .byTruncatingTail
+        self.captionLabel.isAccessibilityElement = false
+        self.contentView.addSubview(self.captionLabel)
         self.isAccessibilityElement = true
         self.accessibilityTraits = .button
     }
@@ -1241,9 +1284,12 @@ final class RelayAppsDrawerWidgetCell: UICollectionViewCell {
         self.key = nil
     }
 
-    func set(picture: UIImage?, placeholder: UIImage?, label: String, isDark: Bool) {
+    func set(picture: UIImage?, placeholder: UIImage?, label: String, caption: String?, captionColor: UIColor, isDark: Bool) {
         self.pictureView.image = picture
         self.placeholderView.image = picture == nil ? placeholder : nil
+        self.captionLabel.text = picture == nil ? caption : nil
+        self.captionLabel.textColor = captionColor.withAlphaComponent(0.7)
+        self.captionLabel.isHidden = picture != nil
         self.hasPicture = picture != nil
         self.accessibilityLabel = label
         self.glass.updateGlass(size: self.bounds.size, cornerRadius: RelayAppsGridMetrics.cornerRadius(.s), isDark: isDark)
@@ -1257,6 +1303,7 @@ final class RelayAppsDrawerWidgetCell: UICollectionViewCell {
         self.glass.updateGlass(size: bounds.size, cornerRadius: RelayAppsGridMetrics.cornerRadius(.s), isDark: self.traitCollection.userInterfaceStyle == .dark)
         self.pictureView.frame = bounds
         self.placeholderView.frame = bounds
+        self.captionLabel.frame = CGRect(x: 12.0, y: bounds.height - 34.0, width: bounds.width - 24.0, height: 20.0)
     }
 
     override var isHighlighted: Bool {

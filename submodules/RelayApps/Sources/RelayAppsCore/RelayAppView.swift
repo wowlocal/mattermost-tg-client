@@ -188,6 +188,8 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         self.prewarmHolder = nil
         self.page.webView.isOpaque = false
         self.page.webView.backgroundColor = self.theme.background
+        // The page's `prefers-color-scheme` (and the default text colour, `RelayAppPage.colorSchemeScript`) is Relay's.
+        self.page.webView.overrideUserInterfaceStyle = self.theme.isDark ? .dark : .light
         self.contentContainer.addSubview(self.capsule)
         if self.morph != nil {
             self.morphState = .pending
@@ -274,7 +276,8 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
 
     /// In the card: no safe area (the card never reaches the display's edges, and a scaled view gets none).
     func holdCardSafeArea(_ hold: Bool) {
-        (self.page.webView as? RelayAppWebView)?.heldSafeAreaInsets = hold ? .zero : nil
+        // The page starts under the card's controls' row (its title and the capsule).
+        (self.page.webView as? RelayAppWebView)?.heldSafeAreaInsets = hold ? UIEdgeInsets(top: RelayAppCardView.controlsRowHeight, left: 0.0, bottom: 0.0, right: 0.0) : nil
     }
 
     /// The card's look (the page on the card's glass, ⤢ in the capsule) or the screen's.

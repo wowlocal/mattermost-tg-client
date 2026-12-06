@@ -124,6 +124,8 @@ final class RelayAppPage: NSObject {
         controller.addUserScript(WKUserScript(source: RelayAppPage.bridgeScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         if case let .widget(spec, size) = purpose {
             controller.addUserScript(WKUserScript(source: RelayAppPage.widgetScript(spec: spec, size: size, theme: widgetTheme), injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        } else {
+            controller.addUserScript(WKUserScript(source: RelayAppPage.colorSchemeScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
         configuration.userContentController = controller
         self.webView = RelayAppWebView(frame: frame, configuration: configuration)
@@ -552,6 +554,20 @@ final class RelayAppPage: NSObject {
     // MARK: Scripts
 
     /// At document start in every load: console and error capture, scroll restore, `window.relay`.
+    /// App pages: `color-scheme: light dark` at the lowest specificity, so a page that sets no colours draws its text
+    /// for the theme (`prefers-color-scheme` follows the view's style). A page's own `color-scheme` meta or CSS wins.
+    /// Its black default text was unreadable on the card's dark glass and the dark screen.
+    static let colorSchemeScript = """
+    (function () {
+      var style = document.createElement('style');
+      style.textContent = ':where(html) { color-scheme: light dark; }';
+      (document.head || document.documentElement).appendChild(style);
+      document.addEventListener('DOMContentLoaded', function () {
+        if (document.querySelector('meta[name="color-scheme"]')) { style.remove(); }
+      });
+    })();
+    """
+
     static let bridgeScript = """
     (function () {
       if (window.__relayAppBridge) return;

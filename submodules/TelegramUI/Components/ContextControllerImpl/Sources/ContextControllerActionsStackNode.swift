@@ -447,8 +447,15 @@ public final class ContextControllerActionsListActionItemNode: HighlightTracking
             } else {
                 switch badge.style {
                 case .badge:
-                    let badgeTextColor: UIColor = presentationData.theme.list.itemCheckColors.foregroundColor
-                    let badgeString = NSAttributedString(string: badge.value, font: Font.regular(13.0), textColor: badgeTextColor)
+                    // MATTERMOST: Relay's "NEW" is green caps (`ContextMenuActionBadgeColor.new`), as the Apps tab draws it.
+                    let isNew: Bool
+                    if case .new = badge.color {
+                        isNew = true
+                    } else {
+                        isNew = false
+                    }
+                    let badgeTextColor: UIColor = isNew ? .white : presentationData.theme.list.itemCheckColors.foregroundColor
+                    let badgeString = NSAttributedString(string: isNew ? badge.value.uppercased() : badge.value, font: isNew ? Font.bold(11.0) : Font.regular(13.0), textColor: badgeTextColor)
                     let badgeTextBounds = badgeString.boundingRect(with: CGSize(width: 100.0, height: 100.0), options: [.usesLineFragmentOrigin], context: nil)
                     
                     let badgeSideInset: CGFloat = 5.0
@@ -457,7 +464,7 @@ public final class ContextControllerActionsListActionItemNode: HighlightTracking
                     badgeBackgroundSize.width = max(badgeBackgroundSize.width, badgeBackgroundSize.height)
                     badgeImage = generateImage(badgeBackgroundSize, rotatedContext: { size, context in
                         context.clear(CGRect(origin: CGPoint(), size: size))
-                        context.setFillColor(presentationData.theme.list.itemCheckColors.fillColor.cgColor)
+                        context.setFillColor(isNew ? UIColor.systemGreen.cgColor : presentationData.theme.list.itemCheckColors.fillColor.cgColor)
                         context.addPath(UIBezierPath(roundedRect: CGRect(origin: CGPoint(), size: size), cornerRadius: size.height * 0.5).cgPath)
                         context.fillPath()
                         

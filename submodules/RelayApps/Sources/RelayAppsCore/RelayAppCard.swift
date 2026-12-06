@@ -91,6 +91,10 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
     private let holder = UIView()
     /// The grabber at the card's top (the swipe's band).
     private let grabber = UIView()
+    /// The app's name on the controls' row (the band above the page held only the grabber and the controls).
+    private let titleLabel = UILabel()
+    /// The page starts under the controls' row (its safe area's top in the card).
+    static let controlsRowHeight: CGFloat = 50.0
     /// The card's picture while its app goes full screen, until the morph's own picture is in place.
     private var handoffPicture: UIView?
     private let sideInset: CGFloat
@@ -189,6 +193,12 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         self.appView.cardFullScreen = { [weak self] in self?.goFullScreen() }
         self.appView.onCardLoad = { [weak self] in self?.appDidLoad() }
         self.holder.addSubview(self.grabber)
+        self.titleLabel.text = self.appView.manager.app(self.appView.appId)?.name
+        self.titleLabel.font = .systemFont(ofSize: 17.0, weight: .semibold)
+        self.titleLabel.textColor = self.isDark ? .white : .black
+        self.titleLabel.lineBreakMode = .byTruncatingTail
+        self.titleLabel.isAccessibilityElement = false
+        self.holder.addSubview(self.titleLabel)
         // The swipe down (and up, to full screen) on the page's scroll view: WebKit's own touch handling comes first.
         let pan = UIPanGestureRecognizer(target: self, action: #selector(self.panned(_:)))
         pan.delegate = self
@@ -224,6 +234,8 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         self.appView.update(layout: hostLayout, setFrame: { $0.frame = $1 })
         self.appView.layoutIfNeeded()
         self.grabber.frame = CGRect(x: floor((size.width - 36.0) / 2.0), y: 6.0, width: 36.0, height: 5.0)
+        // On the controls' row: the capsule is 88 × 34 at 12 pt from the right, 10 pt from the top.
+        self.titleLabel.frame = CGRect(x: 20.0, y: 10.0, width: max(0.0, size.width - 20.0 - 88.0 - 24.0), height: 34.0)
     }
 
     /// The app (laid out at the card's size) scaled to `rect`'s width, its top-left on `rect`'s, the mask cut to `rect`;
@@ -572,9 +584,15 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
             } else if let target {
                 self.place(in: target.rect, radius: target.cornerRadius)
                 self.picture?.setPicture(target.rect)
+                // The live page (its controls with it) and the grabber fade out early in the shrink, then the tile's
+                // picture fades in: a crossfade late in the shrink showed both, the page's text through the picture's.
                 UIView.animateKeyframes(withDuration: 0.0, delay: 0.0, options: [.allowUserInteraction]) {
-                    UIView.addKeyframe(withRelativeStartTime: 0.6, relativeDuration: 0.4) {
+                    UIView.addKeyframe(withRelativeStartTime: 0.0, relativeDuration: 0.25) {
                         self.appView.alpha = 0.0
+                        self.grabber.alpha = 0.0
+                        self.titleLabel.alpha = 0.0
+                    }
+                    UIView.addKeyframe(withRelativeStartTime: 0.2, relativeDuration: 0.3) {
                         self.picture?.alpha = 1.0
                     }
                 }
@@ -600,6 +618,8 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
                 self.picture?.removeFromSuperview()
                 self.picture = nil
                 self.appView.alpha = 1.0
+                self.grabber.alpha = 1.0
+                self.titleLabel.alpha = 1.0
                 self.holder.alpha = 1.0
                 self.glass?.alpha = 1.0
                 #if DEBUG
