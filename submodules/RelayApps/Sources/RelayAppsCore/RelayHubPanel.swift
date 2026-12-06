@@ -930,8 +930,10 @@ final class RelayHubTileView: UIView, UIContextMenuInteractionDelegate {
     private let titleLabel = UILabel()
     private let avatarView = UIImageView()
     /// Always Show: a small pin in the corner.
-    /// Always Show: the Apps tiles' pin (white `pin.fill` on a small dark translucent circle) at the top-trailing
-    /// corner, as on Android (the bot avatar stays bottom-trailing).
+    /// Always Show: the Apps tiles' pin (white `pin.fill` on a small dark translucent circle) straddling the
+    /// top-trailing corner, as on Android (the bot avatar stays bottom-trailing). It pokes 8 pt outside the tile, so
+    /// it sits on the tile view itself (which does not clip), above the glass; the sheet's content starts 14 pt down
+    /// and 20 pt in, so the scroll view does not cut it either.
     private let pinView = RelayTilePin()
     private var liveView: UIView?
     private(set) var liveDrawn = false
@@ -991,6 +993,8 @@ final class RelayHubTileView: UIView, UIContextMenuInteractionDelegate {
         self.titleLabel.textColor = theme.primaryText
         self.contentView.alpha = tile.stale ? 0.45 : 1.0
         self.pinView.isHidden = !tile.pinned
+        // The ring matches the sheet behind the tiles (the pin straddles the tile's corner).
+        self.pinView.ring = theme.background
         if let previous, previous.widget.revisionKey != tile.widget.revisionKey || previous.size != tile.size, self.liveView != nil {
             // A new html or size: the live view is made again (the host drops the old one).
             self.freeze()
