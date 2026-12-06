@@ -853,7 +853,13 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         (self.superview ?? self).endEditing(true)
         let animator = UIViewPropertyAnimator(duration: RelayAppMorph.duration * RelayAppMorph.slowFactor, timingParameters: RelayAppMorph.timing())
         animator.addAnimations {
-            self.morphDim?.alpha = 0.0
+            // The list colour under the page stays until the page is (nearly) gone: the page's text never shows over
+            // the tab's rows (it ghosted over the chats for ~5 frames, pass 7).
+            UIView.animateKeyframes(withDuration: 0.0, delay: 0.0, options: []) {
+                UIView.addKeyframe(withRelativeStartTime: 0.25, relativeDuration: 0.75) {
+                    self.morphDim?.alpha = 0.0
+                }
+            }
             if let target {
                 self.placeLanding(target, bounds: bounds)
                 UIView.animateKeyframes(withDuration: 0.0, delay: 0.0, options: []) {
@@ -872,7 +878,8 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
                 let radius = max(self.validLayout?.topCornerRadius ?? 0.0, 24.0) / scale
                 self.morphMask.update(size: bounds.size, topRadius: radius, bottomRadius: radius)
                 UIView.animateKeyframes(withDuration: 0.0, delay: 0.0, options: []) {
-                    UIView.addKeyframe(withRelativeStartTime: 0.3, relativeDuration: 0.7) {
+                    // Under 30 % within the first third, over the list colour (above).
+                    UIView.addKeyframe(withRelativeStartTime: 0.0, relativeDuration: 0.3) {
                         self.contentContainer.alpha = 0.0
                     }
                 }
