@@ -329,7 +329,7 @@ def run_pcp(bot, phone, case):
     # still run it, which is right but tests nothing).
     # Android commits when the task's keep-awake run ends in the background (the service's cap; the runner shortens
     # the 180 s gap with keep-awake-gap), so it gets longer.
-    limit = 30 if isinstance(phone, AndroidPhone) else 15
+    limit = 30
     committed = wait_route(bot, site, ("committed", "moving", "cloud"), limit)
     res["hide_to_commit_s"] = round(time.time() - t_hide, 1) if committed else None
     if not committed and case.get("expected") in ("guarded", "lost"):
@@ -456,7 +456,7 @@ def run_cpc(bot, phone, case, bot_id):
     res["done"] = not done.get("error")
     phone.home()
     t_hide = time.time()
-    limit = 30 if isinstance(phone, AndroidPhone) else 15
+    limit = 30
     committed = wait_route(bot, site, ("committed", "moving", "cloud"), limit)
     res["hide_to_commit_s"] = round(time.time() - t_hide, 1) if committed else None
     lab_phase("cloud-after")

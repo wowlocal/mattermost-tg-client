@@ -45,3 +45,18 @@
 <li><b>Found by the integrated runs:</b> a struct in the plugin's websocket payload broke the plugin's RPC connection (the feature switched itself off); the code grant never reached the cloud; a closed task's take-back kept a page; a site handed back while Relay was closed was never taken back; the plugin answered <code>close</code> for tasks already back on the phone; a killed app was never taken over while Mattermost still showed the person online.</li>
 </ul>
 </div>
+
+<h2>Open gaps and known limits</h2>
+<div class="card">
+<ul>
+<li><b>Cookie scope vs. silent re-auth:</b> the cloud gets the route's site plus the main frame's hosts. An identity provider reached only from an iframe (the lab's <code>oauth-silent</code>) loses its silent re-auth in the cloud. This is deliberate (narrow scope), and it fails on both platforms.</li>
+<li><b>Service workers</b> are blocked on Standard, so a site that keeps its token in a worker stays on the phone (Android's <code>service-worker</code> case is guarded; WKWebView has no workers).</li>
+<li><b>The service unreachable at the hide:</b> a page counts as committable only while its sync socket is up. If the cloud service is unreachable when Relay is hidden, the page stays on the phone (conservative: the cloud likely isn't reachable either). The commit itself never waits on the service: the final delta is capped at 2 s, and the take-back merge covers a stale shadow.</li>
+<li><b>Commands cut short at the hide:</b> on iOS a step that is still running gets 1.5 s before the commit (it was 5 s; the commit must leave within about 4 s of the hide), so more steps answer <code>app_backgrounded</code> and the bot reads the page again in the cloud.</li>
+<li><b>Network rule:</b> DNS rebinding is not caught by the address check, so a hosted Standard tier must have no route to private ranges (deploy doc). On Reliable, a subresource whose public name resolves to a private address is only caught on navigations.</li>
+<li><b><code>close {all}</code></b> answered by the plugin while the person is away is not re-sent to a phone that still has pages.</li>
+<li><b>Public suffixes:</b> the devices' site rule uses a built-in list, not the full list.</li>
+<li><b>Test-bed artifacts, not product issues:</b> every bed and the lab share the registrable domain <code>127.0.0.1.sslip.io</code>, so Android's WebView cookie cap (180 per domain) is shared too: the lab's <code>big-jar</code>/<code>huge-jar</code> are n/a on Android (the phone itself drops the session cookie), and a nearly full jar caused one WordPress refusal. This Mac ran at a load average near 90 during the last runs; several lab cases missed the runner's 15 s commit window (now 30 s) and are rerun.</li>
+<li><b>Not covered:</b> real devices (the owner's iPhone, a physical Android phone), and a hosted service (everything ran on this Mac against mmdev).</li>
+</ul>
+</div>

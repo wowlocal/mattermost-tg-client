@@ -110,7 +110,7 @@ def one_cycle(bot, phone, task, i, tier, video=None):
     phone.home()
     # the commit lands (iOS: at the hide; Android: at the keep-awake run's end); a step sent before it still runs on the
     # phone in its background time, which is right but shows nothing
-    committed = RC.wait_route(bot, SITE, ("committed", "moving", "cloud"), 30 if isinstance(phone, RC.AndroidPhone) else 15)
+    committed = RC.wait_route(bot, SITE, ("committed", "moving", "cloud"), 30)
     rec["hide_to_commit_s"] = round(time.time() - t_hide, 2) if committed else None
     r, v = bot.js(task, ROTATE)                        # the bot's next step: held until the cloud takes the site
     rec["cloud_step"] = {"ok": v.get("ok"), "runs_on": r.get("runs_on"), "error": r.get("error"), "saw_phone_write": v.get("note") == m}
@@ -234,7 +234,7 @@ def sc_midstep(bot, phone):
     task = f"auto-mid-{int(time.time())}"
     signed_in_task(bot, task)
     phone.home()
-    RC.wait_route(bot, SITE, ("committed", "moving", "cloud"), 30 if isinstance(phone, RC.AndroidPhone) else 15)
+    RC.wait_route(bot, SITE, ("committed", "moving", "cloud"), 30)
     r, v = bot.js(task, ROTATE)
     if r.get("runs_on") != "cloud":
         return {"error": "not in the cloud", "r": r.get("error")}
@@ -269,7 +269,7 @@ def sc_offline(bot, phone):
     time.sleep(1.0)
     RC.android_gap(phone)
     phone.home()
-    committed = RC.wait_route(bot, SITE, ("committed", "moving", "cloud"), 30 if isinstance(phone, RC.AndroidPhone) else 15)
+    committed = RC.wait_route(bot, SITE, ("committed", "moving", "cloud"), 30)
     r, v = bot.js(task, "localStorage.setItem('offline.cloud', 'kept'); return {ok: true};")
     rec = {"committed": bool(committed), "cloud_write": {"runs_on": r.get("runs_on"), "ok": v.get("ok")}}
     netem()

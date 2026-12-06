@@ -114,6 +114,24 @@ def auto_section():
     return "<div class='card scroll'><table><tr><th>Platform</th><th>Scenario</th><th>Outcome</th><th>Detail</th></tr>" + body + "</table></div>"
 
 
+def heads_section():
+    """The branch heads, read from git when the page is built."""
+    repos = [("iOS, plugin, service, Hermes", Path.home() / "Developer/relay-calls-integration/ios-cloudhandoff", "relay/cloud-handoff"),
+             ("Android", Path.home() / "Developer/relay-android-wt/cloud-handoff", "relay-cloud-handoff"),
+             ("Prototype and lab", Path.home() / "Developer/relay-cloud-handoff", None)]
+    rows = []
+    for name, path, branch in repos:
+        try:
+            line = subprocess.run(["git", "-C", str(path), "log", "-1", "--format=%h %s"], capture_output=True, text=True, check=True).stdout.strip()
+            br = branch or subprocess.run(["git", "-C", str(path), "branch", "--show-current"], capture_output=True, text=True).stdout.strip()
+        except Exception:
+            continue
+        h, _, subj = line.partition(" ")
+        rows.append(f"<tr><td>{esc(name)}</td><td><code>{esc(br)}</code></td><td><code>{esc(h)}</code></td><td class=muted>{esc(subj[:110])}</td></tr>")
+    return ("<div class='card scroll'><table><tr><th>Repo</th><th>Branch</th><th>Head</th><th>Last commit</th></tr>" + "".join(rows) +
+            "</table><p class=muted>Local commits only; versions: plugin 0.16.0, Hermes plugin 0.24.0, skill 0.8.0.</p></div>")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(Path.home() / "prototypes/relay-cloud-handoff/integrated.html"))
@@ -146,6 +164,8 @@ def main():
 {results_section(groups)}
 <h2>Auto mode on the devices</h2>
 {auto_section()}
+<h2>Branch heads</h2>
+{heads_section()}
 </main></body></html>"""
     out.write_text(page)
     print(out)
