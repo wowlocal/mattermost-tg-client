@@ -1180,7 +1180,7 @@ def icon_hidden_cases(a, base, token, step, log):
 def layout_cases(a, base, token, step, log):
     """--layout (docs/relay-apps-layout.md): the Apps tab's card, open modes and the bot's layout.
       1. two apps (smoke-cards: a page, widgets a s|m and b s; smoke-pulse: widget-only, widget x): widgets fill their
-         slot, no name under them (S taller than wide), icons keep theirs
+         glass, no name under them (S square, the home screen's proportions), icons keep theirs
       2. default open modes: widgets expand, icons open full screen
       3. AXe: a tap on widget a expands it in place (a card over the tab, no app screen); the frame probe
       4. AXe: a tap on the dim collapses it back into the tile
@@ -1307,9 +1307,10 @@ def layout_cases(a, base, token, step, log):
     t = tiles()
     fa = t.get(f"widget:{app_id}/a:s") or [0, 0, 0, 0]
     wide = (apps_remote("do=state").get("device") or {}).get("sizeClass") == "regular"
-    # A phone's S is taller than wide; the iPad's dashboard grid widens it (blocks up to 600 pt), the height stays.
-    check("1. a widget fills its slot: S is taller than wide (no name under it)" if not wide else "1. a widget fills its slot: S is 210 tall, wider on the iPad's dashboard grid (no name under it)",
-          (fa[3] > fa[2] > 0) if not wide else (fa[3] == 210 and fa[2] >= 171), str(fa))
+    # S is square on the phone and on the iPad's dashboard grid (its unit grows with the columns there):
+    # docs/relay-apps-layout.md §3, infra/relay-browser/relevance/vectors/tile-geometry.json.
+    check("1. a widget has no name under it and keeps its shape: S is square" + (" on the iPad's dashboard grid" if wide else ""),
+          fa[2] > 0 and abs(fa[3] - fa[2]) <= 1 and (fa[2] >= 150 if not wide else fa[2] >= 161), str(fa))
     ui = axe("describe-ui").stdout
     # No element saying "Smoke Cards" just below a widget's glass (the icon keeps its own name, elsewhere).
     def nodes(tree):
