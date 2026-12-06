@@ -306,7 +306,8 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         self.revealOnLoad = !ready
         let rest = self.restRect
         let tile = self.sourceRect
-        let pictureEnd = self.pictureRect(from: tile, in: rest)
+        // Not drawn yet: the picture rests under the title row and controls that come in over it (not under their text).
+        let pictureEnd = self.pictureRect(from: tile, in: rest).offsetBy(dx: 0.0, dy: ready ? 0.0 : RelayAppCardView.controlsRowHeight)
         #if DEBUG
         self.probe = RelayCardFrameProbe(name: "open")
         #endif

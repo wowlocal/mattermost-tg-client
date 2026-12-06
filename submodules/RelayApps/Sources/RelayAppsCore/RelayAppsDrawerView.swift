@@ -1045,6 +1045,15 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
     }
 
     /// Debug remote (`nav do=drawer-tap id=<key>`): a tap on the tile with that key, as a finger does.
+    /// The card over the drawer goes back into its tile, as a tap on its dim does. False without a card.
+    public func debugCollapseCard() -> Bool {
+        guard let card = self.card else {
+            return false
+        }
+        card.collapse()
+        return true
+    }
+
     public func debugTap(key: String) -> Bool {
         for section in 0 ..< 4 {
             if let index = self.itemsIn(section).firstIndex(where: { $0.key == key }) {

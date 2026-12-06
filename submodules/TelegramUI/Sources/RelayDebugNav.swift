@@ -29,7 +29,7 @@ import ChatTextInputPanelNode
 // - `open-app app=<id> [widget=<id>]`: opens the app from the chat on top as the menu's row does (card or full screen);
 // - `card op=collapse|fullscreen|state`: the card over the chat;
 // - the Apps drawer (docs/relay-apps-drawer.md): `drawer-open` (as the round button's tap on a phone), `drawer-close`,
-//   `drawer-state`, `drawer-detent value=half|full|closed`, `drawer-search q=<text>` (full first),
+//   `drawer-state`, `drawer-detent value=half|full|closed`, `drawer-search q=<text>` (full first), `drawer-card-close`,
 //   `drawer-tap id=<key>` (`app:<id>`, `widget:<app>/<widget>`, `browser`: the tile's tap), `drawer-debug
 //   reduceMotion=1|0|default compact=1|0|default` (overrides), `drawer-accessibility op=increment|decrement|close|
 //   escape` (VoiceOver's actions on the drawer); `state` has `drawer`;
@@ -364,6 +364,13 @@ extension TelegramRootController {
             }
             let key = command["id"] as? String ?? ""
             finish(drawer.debugTap(key: key) ? nil : "no tile \(key) in the drawer", 1.5)
+        case "drawer-card-close":
+            // The card over the drawer back into its tile (the dim's tap), animated.
+            guard let drawer = RelayAppsDrawerRelayHost.existing(accountId: context.account.id)?.drawer else {
+                finish("no drawer", 0.0)
+                return
+            }
+            finish(drawer.debugCollapseCard() ? nil : "no card over the drawer", 1.0)
         case "hub-open":
             guard RelayHubBridge.isAvailable() else {
                 finish("the Hub has nothing to show (or the server has no hub feature)", 0.0)
