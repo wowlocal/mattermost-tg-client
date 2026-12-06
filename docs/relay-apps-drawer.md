@@ -1,0 +1,82 @@
+# Apps drawer on the round Apps button (phones) — plan (2026-12-06)
+
+Owner: "love it. build it" to `~/prototypes/relay-apps-button-choice/drawer.html`, overflow mode "1 · Pull up for
+everything". Branches: iOS `relay/apps-drawer` from `relay/newera` a2077a4544 (worktree `ios-nav`, warm Bazel root),
+Android `relay-apps-drawer` from `relay-newera` 1c71a01e0 (worktree `relay-android-wt/nav`). Status: plan for Fable.
+
+## Behaviour (phone; iPad and wide windows unchanged)
+- **Tap** on the round Apps button opens the drawer over the current root screen (dim + blur behind; the screen stays).
+  Tap the button again, tap the dim, swipe down, VoiceOver escape / Android back: close. **Long press**: today's
+  launcher menu, unchanged. Badge unchanged. iPad side-bar item and a tap on a wide-window button: the full tab.
+- **Detents:** half = 52% of the window height (bottom-anchored, above the tab bar's area), full = the status bar's
+  bottom + 8 pt. Closed below half - 25%. Snapping by position projected with velocity (iOS sheet math:
+  `projected = y + v * 0.2 s` decay), rubber band above full (0.55 coefficient) and below closed nothing.
+- **Content:** a header (handle, "Apps", hint "Pull up for all N apps and M widgets" at half; at full the hint is
+  replaced by a search field "Search N apps" that filters icons live, widgets by name too), then
+  **Suggested** (top 8 apps, 4 per row, 60 pt icons with labels and the app badge), **top 2 widgets** (two columns,
+  the widget's S picture), and at full **All apps · N** (the rest, layout order) and **More widgets** (the rest).
+- **Order:** the Apps tab's own composed order (the bot layouts + the person's arrangement + relevance compose: pins,
+  promoted, demoted, relevance-hidden removed). Apps and widgets are taken from that one list in order; "Suggested" is
+  the first 8 icons, "top widgets" the first 2 widgets. Relevance-hidden items are absent (no "Hidden for now" here).
+  Computed once when the drawer opens (no moves while it's open).
+- **Gestures:** one pan drives the sheet; at half, any upward drag or scroll on the content grows the sheet (the
+  scroll view is locked until full); at full the content scrolls, and a downward drag that starts at scrollTop 0
+  moves the sheet (half, then closed).
+- **Taps:** an app icon opens by its open mode: **card** → the expand-in-place card over the drawer (the drawer stays
+  underneath; closing the card returns to it); **full screen** → the drawer closes and `RelayAppScreen` is pushed
+  (as from the Apps tab). A widget opens its expand-in-place card over the drawer. Browser opens the browser (drawer
+  closes).
+- **Rendering:** widget tiles use the Apps grid's pictures (the saved snapshot for that size and theme; native
+  `renderer: telegram` widgets via the native host's picture); a missing picture shows the app icon on glass and
+  asks the offscreen snapshot pipeline for one. No live web views in the drawer (it opens instantly and doesn't steal
+  the grid's live pages). Look: frosted dark gradient (light variant for the light theme), as the mock.
+- **Accessibility:** a modal (iOS `accessibilityViewIsModal`, Android `importantForAccessibility` on the rest =
+  no-hide-descendants), a Close action, the sheet's value "half height" / "full height" with increment/decrement
+  actions to change detent; reduce motion: crossfade instead of slide.
+
+## Code
+- **Pure, shared logic (unit-tested on both):** `RelayAppsDrawerModel` (sections from the composed items, search
+  filter, counts) and `RelayAppsDrawerDetents` (detent positions for a height/safe area, snap target from position +
+  velocity, rubber band). iOS in RelayAppsCore; Android in relay-agent (`apps/AppsDrawerModel`, `AppsDrawerDetents`).
+  A small shared fixture `infra/relay-browser/relevance/vectors/apps-drawer.json` (iOS repo, copied to Android) with
+  snap cases and section cases keeps the two equal.
+- **iOS:** `RelayAppsDrawerView` (RelayAppsCore: sheet, collection view, search, pan coordination) hosted by a
+  `RelayAppsDrawerHostController` in the Telegram adapter (presents over the root like the Hub's panel host, so menus
+  and cards work). The tab-bar Apps button's action changes on phones only (TabBarComponent accessory /
+  `RelayAppsTabController` tab-selection hook). The card opens through `RelayAppCardPresenter` with the drawer's
+  container.
+- **Android:** `RelayAppsDrawer` view added to MainTabsActivity's root (above pages, below the tab bar's overlays),
+  RecyclerView with a GridLayoutManager (span 4; widgets span 2), the card through the generalized `RelayAppCard`
+  owner. `RelayAppsButton` tap → drawer, long press → launcher.
+- **Debug:** iOS `nav do=drawer-open|drawer-close|drawer-state|drawer-detent value=half|full|closed|drawer-search q=|
+  drawer-tap id=`; Android DEBUG_NAV same ops.
+- **Smoke:** nav smoke `drawer` cases: tap → half; pull (real drag) → full; search filters; app opens by open mode;
+  widget card opens and closing returns to the drawer; long press is still the launcher; iPad: the tap opens the tab.
+  GIFs on both.
+
+## Review decisions (Fable 5.2) — these override the plan above where they differ
+- Host on the root navigation view, covering the tab bar (Android: above `tabsViewWrapper`). "Phone" = horizontal bar +
+  compact width class, not the idiom. Compact height (landscape): full detent only.
+- Button tap opens the drawer and must not select the tab (skip `overrideSelectedItemId` / `item.action` in the
+  accessory's tap; Android `onTap` skips `relayShowApps()`). No "tap again closes" (the button is under the sheet).
+- Card over the drawer in the drawer host (drawer frozen: pan and scroll off), resting on the safe areas, collapsing
+  into the tapped tile; card source carries the tile's picture and corner radius; card is its own a11y modal.
+  Full screen (fullscreen icons, ⤢, Browser): morph from the tile; the drawer is removed without animation at
+  `RelayAppMorph.onOpened`; back returns to the root screen.
+- Order: extract the Apps tab's composition (filter, `widgets_first`, verdicts, `composeApps`) out of
+  `RelayAppsGridView.currentItems()` into Core, used by both; one fresh list at open, frozen while open; "All apps" and
+  "More widgets" follow the same list; no recents mixed in.
+- Widgets: pictures only, real S geometry (171×210 on 402 pt). A disk read by key that needs no grid; after the sheet
+  settles, a one-at-a-time refresh in the widget host's hidden holder writes the same files when the meta's dataEtag or
+  version differs. M/L widgets: an S render when the spec allows S, else the placed picture scaled to fill.
+- Half detent = content through the top widgets + bottom inset, clamped to 45–62% (52% fallback); one detent and no
+  hint when everything fits (≤ 8 apps, ≤ 2 widgets). Empty state.
+- Gestures: drive the sheet from the collection view's own pan (no `isScrollEnabled` toggling); hand off scroll → sheet
+  within one gesture only; momentum never moves the sheet; a downward release never skips a detent (full → half).
+- Close on pushes the drawer didn't start (reuse the Hub's screen watch); drawer and Hub exclude each other.
+- Search: no autofocus; keyboard height as the list's bottom inset; leaving full resigns and clears; resign before a
+  card. Search also finds hidden icons and relevance-hidden apps.
+- Android back: card, then drawer closed (no half step), then Hub; predictive-back probe reports handled without
+  closing. Tile menus: none in v1. Reduce motion: crossfade detent changes too. Lighter card dim over the drawer.
+- Fixture: `relevance/vectors/apps-drawer.json` with `sections` and `snaps` (pt = dp, pt/s), synced to Android by
+  `Tools/relay-relevance-sync.sh` (hash in SOURCE).
