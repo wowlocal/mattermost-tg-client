@@ -164,6 +164,7 @@ def main():
 <p class="muted">The lab's phone → cloud → phone set (41 cases, about 70 minutes a platform) ran on the builds named in its row; the fixes after them change the take-back, the give-back and closing paths, which every other set, run on the final builds, goes through. The service ran at <code>e9260fc62d</code> for the final sets. Cases rerun after a bed reset, an overloaded Mac or a test-case fix say so in their detail.</p>
 {results_section(groups)}
 <h2>Auto mode on the devices</h2>
+<p class="muted">iOS: the iPhone 17 simulator, app build 3322130072 (the kill scenario after the plugin's stored code grant, 58a2415e6f, was deployed). Android: the API 35 emulator on 7533665f3 (the GIF is from that run), the offline scenario on 9e0cd84d7. The offline scenario cuts the phone's sync with a network proxy at the hide.</p>
 {auto_section()}
 <h2>Branch heads</h2>
 {heads_section()}

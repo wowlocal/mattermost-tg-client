@@ -426,3 +426,32 @@ Known limits, kept on purpose or left open:
   itself never waits on the service (the final delta is bounded).
 - The site rule on the devices uses a built-in list of public suffixes, not the full list.
 - Real devices (the owner's iPhone, a physical Android phone) are not part of these runs.
+
+### Results (integrated stack, mmdev; 2026-12-06)
+
+pcp: phone → cloud → phone; cpc: cloud → phone → cloud. Each set names the build it last ran on (service at e9260fc62d for the final sets). Cases rerun after a bed reset, an overloaded Mac or a test-case fix say so in their detail. The report page (`tools/relay-cloud-handoff/report_page.py`) has every case.
+
+| Platform | Set | Direction | Build | Cases | pass | guarded | n/a | fail | median hide→commit | median hide→cloud result |
+|---|---|---|---|---|---|---|---|---|---|---|
+| iOS | lab | pcp | 73e633ca13 | 41 | 32 | 4 | 4 | 1 | 2.1 s | 13.5 s |
+| iOS | lab | cpc | 2281ff38c8 | 12 | 10 | 2 | 0 | 0 | 2.1 s | 13.2 s |
+| iOS | beds | cpc | 2281ff38c8 | 5 | 5 | 0 | 0 | 0 | 2.6 s | 14.2 s |
+| iOS | beds | pcp | 2281ff38c8 | 5 | 5 | 0 | 0 | 0 | 6.3 s | 15.4 s |
+| iOS | sites | cpc | 2281ff38c8 | 3 | 3 | 0 | 0 | 0 | 4.8 s | 17.4 s |
+| iOS | sites | pcp | 2281ff38c8 | 3 | 3 | 0 | 0 | 0 | 5.2 s | 16.7 s |
+| Android | lab | pcp | 7533665f3 | 41 | 31 | 5 | 4 | 1 | 6.8 s | 17.6 s |
+| Android | lab | cpc | 4a66007d6 | 12 | 10 | 2 | 0 | 0 | 4.7 s | 16.8 s |
+| Android | beds | cpc | 4a66007d6 | 5 | 5 | 0 | 0 | 0 | 4.7 s | 16.7 s |
+| Android | beds | pcp | 4a66007d6 | 5 | 5 | 0 | 0 | 0 | 5.8 s | 21.3 s |
+| Android | sites | cpc | 4a66007d6 | 3 | 3 | 0 | 0 | 0 | 5.2 s | 17.8 s |
+| Android | sites | pcp | 4a66007d6 | 3 | 3 | 0 | 0 | 0 | 8.3 s | 21.1 s |
+
+**iOS lab pcp, not passing:** `third-party-iframe` n/a (the phone itself is not signed in: no third-party cookie (blocked or missing)); `service-worker` n/a (the phone itself is not signed in: no service worker support in this browser); `oauth-silent` fail (note 200, change missing); `back-new-login` n/a (the phone itself is not signed in: no session cookie); `back-conflict` n/a (phone-side change during the hold: the lease blocks it on a device); `device-key` guarded (kept on the phone: the site would not continue in the cloud: the page stays on the person's phone until they open Relay); `memory-jwt` guarded (the phone kept the site (it was not committable at the hide)); `cookie-ua` guarded (kept on the phone: the site would not continue in the cloud: the page stays on the person's phone until they open Relay); `passkey` guarded (kept on the phone: https://lab.127.0.0.1.sslip.io:8978 asked for a passkey, which is on the person's phone: the page goes back to their phone with a hand-over to confirm there; wait for the person, th)
+
+**iOS lab cpc, not passing:** `device-key` guarded ([{'ok': False, 'runs_on': 'phone', 'error': 'refused', 'detail': "the site would not continue in the cloud: the page stays on the person's phone until they open Relay"}]); `cookie-ua` guarded ([{'ok': False, 'runs_on': 'phone', 'error': 'refused', 'detail': "the site would not continue in the cloud: the page stays on the person's phone until they open Relay"}])
+
+**Android lab pcp, not passing:** `big-jar` n/a (the phone itself is not signed in: no session cookie); `huge-jar` n/a (the phone itself is not signed in: no session cookie); `service-worker` guarded (kept on the phone: the site would not continue in the cloud: the page stays on the person's phone until they open Relay); `oauth-silent` fail (note 200, change missing); `back-new-login` n/a (the phone itself is not signed in: no session cookie); `back-conflict` n/a (phone-side change during the hold: the lease blocks it on a device); `device-key` guarded (kept on the phone: the site would not continue in the cloud: the page stays on the person's phone until they open Relay); `memory-jwt` guarded (kept on the phone: the site would not continue in the cloud: the page stays on the person's phone until they open Relay); `cookie-ua` guarded (kept on the phone: the site would not continue in the cloud: the page stays on the person's phone until they open Relay); `passkey` guarded (kept on the phone: https://lab.127.0.0.1.sslip.io:8978 asked for a passkey, which is on the person's phone: the page goes back to their phone with a hand-over to confirm there; wait for the person, th)
+
+**Android lab cpc, not passing:** `device-key` guarded ([{'ok': False, 'runs_on': 'phone', 'error': 'refused', 'detail': "the site would not continue in the cloud: the page stays on the person's phone until they open Relay"}]); `cookie-ua` guarded ([{'ok': False, 'runs_on': 'phone', 'error': 'refused', 'detail': "the site would not continue in the cloud: the page stays on the person's phone until they open Relay"}])
+
+Keycloak (refresh-token rotation with no reuse), both directions back to back on the final builds: iOS 4/4, Android 6/6.
