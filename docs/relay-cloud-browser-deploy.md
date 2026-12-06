@@ -41,6 +41,15 @@ docker run -d --name relay-cloud-browser --restart unless-stopped \
   signed-in check catches that, and the page stays on the phone.
 - **Development on the Mac** (`infra/relay-cloud-browser/run-local.sh standard`): the same container under OrbStack, with
   `RELAY_CLOUD_DEV_FORWARDS=1` forwarding the dev Mattermost, the lab and the Docker beds into it.
+- **Where cloud pages may go** (both tiers): only public http(s) hosts. Other schemes (`file:`, `about:` other than
+  blank, …), loopback, private and link-local addresses, `host.docker.internal` and metadata addresses are blocked at
+  the engine, for the takeover page and for every navigation and request a page makes (`service/netpolicy.py`; the Mac
+  helper has the same rule in its navigation policy). Test hosts that resolve to loopback are let through only when
+  named in `RELAY_CLOUD_ALLOW_LOOPBACK_HOSTS` (space or comma separated, `*.suffix` for a domain and its subdomains);
+  the same list is the only place an unverifiable certificate is accepted (the lab's self-signed one). Production
+  leaves it **empty**. `run-local.sh` sets `*.127.0.0.1.sslip.io *.127.0.0.1.nip.io *.localtest.me` for both tiers;
+  a container started any other way must pass it, or the lab and the Docker beds are blocked. A hosted Standard tier
+  should also run without a network route to private ranges (the address check cannot see DNS rebinding).
 
 ## Reliable tier: macOS (this Mac)
 
