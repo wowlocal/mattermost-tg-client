@@ -777,12 +777,15 @@ public struct CloudMailbox: Codable, Equatable {
         public var task: String
         public var url: String?
         public var pageState: CloudJSON?
+        /// The task ended in the cloud (the bot closed it, Stop): its state is in the bundle, its page is never reopened.
+        public var ended: Bool
 
-        public init(bot: String, task: String, url: String? = nil, pageState: CloudJSON? = nil) {
+        public init(bot: String, task: String, url: String? = nil, pageState: CloudJSON? = nil, ended: Bool = false) {
             self.bot = bot
             self.task = task
             self.url = url
             self.pageState = pageState
+            self.ended = ended
         }
 
         public init(from decoder: Decoder) throws {
@@ -791,6 +794,7 @@ public struct CloudMailbox: Codable, Equatable {
             self.task = c.value(.task, "")
             self.url = c.optional(.url)
             self.pageState = c.optional(.pageState)
+            self.ended = c.value(.ended, false)
         }
     }
 
@@ -831,6 +835,12 @@ public struct CloudMailbox: Codable, Equatable {
     /// The entry of one task's page, if the cloud had one.
     public func page(bot: String, task: String) -> Page? {
         return self.pages.first { $0.bot == bot && $0.task == task }
+    }
+
+    /// Of `tasks` (the route's, or the take-back's), those whose page reopens: not one the bundle marks `ended`. None
+    /// left: the bundle is applied without a page (cookies and the origins' storage), never dropped.
+    public func reopening(_ tasks: [CloudRouteTask]) -> [CloudRouteTask] {
+        return tasks.filter { self.page(bot: $0.bot, task: $0.task)?.ended != true }
     }
 }
 

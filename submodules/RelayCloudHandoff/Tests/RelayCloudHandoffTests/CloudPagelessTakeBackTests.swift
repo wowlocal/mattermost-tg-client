@@ -63,4 +63,20 @@ final class CloudPagelessTakeBackTests: XCTestCase {
         let cookies = await store.httpCookieStore.allCookies().map { $0.name }
         XCTAssertEqual(cookies, ["KEYCLOAK_SESSION"])
     }
+
+    /// The online task-end give-back: the bundle carries the closed page marked `ended`; it is never reopened, and with
+    /// nothing left to reopen the bundle is applied without a page.
+    func testEndedPagesAreNeverReopened() throws {
+        let body = Data(#"{"site": "127.0.0.1.sslip.io", "epoch": 9, "pages": [{"bot": "b1", "task": "kc", "url": "https://kc.127.0.0.1.sslip.io/app", "ended": true}, {"bot": "b1", "task": "live"}], "cookies": [], "origins": {"https://kc.127.0.0.1.sslip.io": {"localStorage": {"rt": "rotated"}}}}"#.utf8)
+        let mailbox = try JSONDecoder().decode(CloudMailbox.self, from: body)
+        XCTAssertEqual(mailbox.page(bot: "b1", task: "kc")?.ended, true)
+        XCTAssertEqual(mailbox.page(bot: "b1", task: "live")?.ended, false, "absent: not ended")
+        let ended = CloudRouteTask(bot: "b1", task: "kc")
+        let live = CloudRouteTask(bot: "b1", task: "live")
+        let other = CloudRouteTask(bot: "b2", task: "x")
+        XCTAssertEqual(mailbox.reopening([ended, live, other]).map { $0.key }, ["b1/live", "b2/x"], "a task the bundle has no page of still reopens")
+        XCTAssertEqual(mailbox.reopening([ended]), [], "nothing reopens: applied without a page")
+        XCTAssertEqual(mailbox.reopening([]), [])
+        XCTAssertEqual(CloudTransfer.storageOrigins(mailbox, filter: CloudImportFilter(sites: ["127.0.0.1.sslip.io"])), ["https://kc.127.0.0.1.sslip.io"])
+    }
 }

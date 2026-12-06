@@ -1113,7 +1113,20 @@ public final class AgentSessionCloud: CloudSyncDelegate {
                 mailbox = found
             }
         }
-        let left = await self.restoreAll(routeTasks, site: site, mailbox: mailbox)
+        let left: [CloudRouteTask]
+        if let mailbox, mailbox.reopening(routeTasks).isEmpty {
+            // Nothing reopens (the task ended in the cloud: `task_end`, Stop, a page marked ended): the bundle still
+            // comes back, without a page.
+            for key in self.localKeys(site: site) where self.fenced[key] != nil {
+                self.unfence(key)
+            }
+            await self.applyWithoutPage(site: site, mailbox: mailbox, why: "bring back (\(reason.rawValue)) with no page to reopen")
+            left = []
+        } else if let mailbox {
+            left = await self.restoreAll(mailbox.reopening(routeTasks), site: site, mailbox: mailbox)
+        } else {
+            left = await self.restoreAll(routeTasks, site: site, mailbox: nil)
+        }
         if let mailbox, let client, left.isEmpty {
             await client.ackMailbox(site: site, epoch: mailbox.epoch)
         }
@@ -1183,21 +1196,8 @@ public final class AgentSessionCloud: CloudSyncDelegate {
                 case .none:
                     break
                 case let .found(mailbox):
-                    if entry.accepts(mailboxEpoch: mailbox.epoch), let url = URL(string: "https://\(site)/"), let store = self.session?.screens?.websiteDataStore(for: url) {
-                        // The cookies and each origin's storage (localStorage, IndexedDB, Cache Storage) per key against
-                        // the saved bases: a refresh token the cloud rotated must not stay stale here. Written from a
-                        // short-lived hidden web view on a blank document of each origin (no site script runs).
-                        let container = self.session?.screens?.windowContainerView
-                        let applied = await CloudTransfer.applyWithoutPage(mailbox, mirrors: self.mirrors, filter: CloudImportFilter(sites: [site], hosts: [site]), dataStore: store, attach: { webView in
-                            guard let container else { return }
-                            webView.alpha = 0.01
-                            webView.isUserInteractionEnabled = false
-                            container.insertSubview(webView, at: 0)
-                        })
-                        self.note("take back \(site): no task on the route; no page reopened (\(applied.summary))")
-                        if !applied.failed.isEmpty {
-                            self.note("take back \(site): storage not written for \(applied.failed.joined(separator: ", ")) (cookies only there)")
-                        }
+                    if entry.accepts(mailboxEpoch: mailbox.epoch) {
+                        await self.applyWithoutPage(site: site, mailbox: mailbox, why: "no task on the route")
                     }
                     if let client {
                         await client.ackMailbox(site: site, epoch: mailbox.epoch)
@@ -1240,7 +1240,14 @@ public final class AgentSessionCloud: CloudSyncDelegate {
                 }
                 break
             }
-            let left = await self.restoreAll(entry.tasks, site: site, mailbox: mailbox)
+            let reopen = mailbox.reopening(entry.tasks)
+            let left: [CloudRouteTask]
+            if reopen.isEmpty {
+                await self.applyWithoutPage(site: site, mailbox: mailbox, why: "every task ended in the cloud")
+                left = []
+            } else {
+                left = await self.restoreAll(reopen, site: site, mailbox: mailbox)
+            }
             if left.isEmpty, let client {
                 await client.ackMailbox(site: site, epoch: mailbox.epoch)
             }
@@ -1257,6 +1264,28 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         self.wakeLeaseWaiters(site: site, held: false)
         self.session?.updatePresence()
         self.publishStatus()
+    }
+
+    /// A give-back that reopens no page here (no task on the route, or every task ended in the cloud): the cookies and
+    /// each origin's storage (localStorage, IndexedDB, Cache Storage) per key against the saved bases, so a refresh
+    /// token the cloud rotated never stays stale here. Written from a short-lived hidden web view on a blank document of
+    /// each origin (no site script runs).
+    func applyWithoutPage(site: String, mailbox: CloudMailbox, why: String) async {
+        guard let url = URL(string: "https://\(site)/"), let store = self.session?.screens?.websiteDataStore(for: url) else {
+            self.note("take back \(site): \(why); no data store, nothing applied")
+            return
+        }
+        let container = self.session?.screens?.windowContainerView
+        let applied = await CloudTransfer.applyWithoutPage(mailbox, mirrors: self.mirrors, filter: CloudImportFilter(sites: [site], hosts: [site]), dataStore: store, attach: { webView in
+            guard let container else { return }
+            webView.alpha = 0.01
+            webView.isUserInteractionEnabled = false
+            container.insertSubview(webView, at: 0)
+        })
+        self.note("take back \(site): \(why); no page reopened (\(applied.summary))")
+        if !applied.failed.isEmpty {
+            self.note("take back \(site): storage not written for \(applied.failed.joined(separator: ", ")) (cookies only there)")
+        }
     }
 
     /// `POST /v2/cloud/adopted`: this device took back a `pending_takeback` route. A 409: another device adopted it
