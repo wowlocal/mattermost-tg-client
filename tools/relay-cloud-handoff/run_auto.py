@@ -45,24 +45,37 @@ def service_events(tier, since):
 
 
 class Video:
-    def __init__(self, udid, name):
-        self.udid, self.path = udid, MEDIA / f"{name}.mp4"
+    """The phone's screen while a scenario runs (simctl recordVideo, or adb screenrecord on an emulator), then a GIF."""
+
+    def __init__(self, phone, name):
+        self.phone, self.path = phone, MEDIA / f"{name}.mp4"
+        self.android = isinstance(phone, RC.AndroidPhone)
 
     def __enter__(self):
         MEDIA.mkdir(parents=True, exist_ok=True)
         self.path.unlink(missing_ok=True)
-        self.p = subprocess.Popen(["xcrun", "simctl", "io", self.udid, "recordVideo", "--codec=h264", "--force", str(self.path)],
-                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if self.android:
+            self.p = subprocess.Popen([RC.ADB, "-s", self.phone.serial, "shell", "screenrecord", "--bit-rate", "4000000", "/sdcard/relay-cloud.mp4"],
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        else:
+            self.p = subprocess.Popen(["xcrun", "simctl", "io", self.phone.udid, "recordVideo", "--codec=h264", "--force", str(self.path)],
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         time.sleep(1.0)
         return self
 
     def __exit__(self, *a):
         time.sleep(0.8)
+        if self.android:
+            self.phone.adb("shell", "pkill", "-INT", "screenrecord")
+            time.sleep(2.0)
         self.p.send_signal(signal.SIGINT)
         try:
             self.p.wait(10)
         except Exception:
             self.p.kill()
+        if self.android:
+            self.phone.adb("pull", "/sdcard/relay-cloud.mp4", str(self.path), timeout=120)
+            self.phone.adb("shell", "rm", "-f", "/sdcard/relay-cloud.mp4")
         gif = self.path.with_suffix(".gif")
         subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(self.path), "-vf",
                         "fps=8,scale=300:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=96[p];[s1][p]paletteuse=dither=bayer", str(gif)])
@@ -125,7 +138,7 @@ def sc_hide(bot, phone, cycles, video):
     recs = []
     for i in range(cycles):
         if video and i == 0:
-            with Video(phone.udid, "ios-hide-cloud-back"):
+            with Video(phone, PLAT + "-hide-cloud-back"):
                 recs.append(one_cycle(bot, phone, task, i, tier))
         else:
             recs.append(one_cycle(bot, phone, task, i, tier))
@@ -171,7 +184,7 @@ def sc_toggles(bot, phone, video):
             time.sleep(1.0)
         time.sleep(12)
     if video:
-        with Video(phone.udid, "ios-toggles"):
+        with Video(phone, PLAT + "-toggles"):
             go()
     else:
         go()
@@ -193,7 +206,7 @@ def sc_kill(bot, phone, video):
     bot.js(task, NOTE_W, {"m": m})
     time.sleep(1.0)
     t_kill = time.time()
-    phone.sh("xcrun", "simctl", "terminate", phone.udid, RC.BID)
+    phone.terminate()
     r, v = bot.js(task, ROTATE)
     rec = {"cloud_step": {"runs_on": r.get("runs_on"), "ok": v.get("ok"), "saw_phone_write": v.get("note") == m, "error": r.get("error")},
            "kill_to_cloud_result_s": round(time.time() - t_kill, 1)}
@@ -263,7 +276,8 @@ def sc_offline(bot, phone):
 def main():
     global ARGS, BOT_ID
     ap = argparse.ArgumentParser()
-    ap.add_argument("--udid", required=True)
+    ap.add_argument("--udid")
+    ap.add_argument("--serial")
     ap.add_argument("--person-id", required=True)
     ap.add_argument("--channel", required=True)
     ap.add_argument("--only", default="hide,peek,toggles,kill,midstep")
@@ -275,7 +289,9 @@ def main():
                  Path(os.environ["RELAY_BROWSER_MM_TOKEN_FILE"]).read_text().strip(), a.person_id, a.channel)
     bot.person_token = Path(os.environ["RELAY_CLOUD_PERSON_TOKEN_FILE"]).read_text().strip()
     BOT_ID = bot.http("GET", "/api/v4/users/me")[1].get("id", "")
-    phone = RC.Phone(a.udid)
+    global PLAT
+    phone = RC.AndroidPhone(a.serial) if a.serial else RC.Phone(a.udid)
+    PLAT = "android" if a.serial else "ios"
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     res = json.loads(out.read_text()) if out.exists() else {}

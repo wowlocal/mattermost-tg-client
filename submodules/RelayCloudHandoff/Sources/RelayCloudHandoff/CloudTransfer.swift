@@ -117,7 +117,8 @@ public enum CloudTransfer {
     /// this tab), per key against the mirror's hashes, with IndexedDB per store and Cache Storage when the cloud
     /// changed it; the final page's origin last. Then the page (`page`'s address, else the bundle's) and its scroll
     /// and fields. Only what `filter` allows is applied.
-    public static func apply(_ mailbox: CloudMailbox, page: CloudMailbox.Page?, mirror: CloudShadowMirror?, filter: CloudImportFilter, to webView: WKWebView) async -> Applied {
+    /// `cancelled`: the take-back no longer wants the page (its task was closed meanwhile): the waits end at once.
+    public static func apply(_ mailbox: CloudMailbox, page: CloudMailbox.Page?, mirror: CloudShadowMirror?, filter: CloudImportFilter, to webView: WKWebView, cancelled: @escaping @MainActor () -> Bool = { false }) async -> Applied {
         var applied = Applied()
         let base = mirror ?? CloudShadowMirror()
         let cookieStore = webView.configuration.websiteDataStore.httpCookieStore
@@ -167,7 +168,10 @@ public enum CloudTransfer {
             guard let blank = URL(string: origin + "/__relay_restore__") else {
                 continue
             }
-            await CloudNavigationWaiter.load(webView, until: blank) {
+            if cancelled() {
+                return applied
+            }
+            await CloudNavigationWaiter.load(webView, until: blank, cancelled: cancelled) {
                 webView.loadHTMLString("<!doctype html><title>restore</title>", baseURL: blank)
             }
             let phone = await CloudTransfer.dump(webView, big: false, pageState: false)
@@ -187,8 +191,8 @@ public enum CloudTransfer {
             applied.stores += stores.tookCloud.count
             applied.origins += 1
         }
-        if let url = finalURL, filter.allows(url: url.absoluteString) {
-            await CloudNavigationWaiter.load(webView, until: url) {
+        if let url = finalURL, filter.allows(url: url.absoluteString), !cancelled() {
+            await CloudNavigationWaiter.load(webView, until: url, cancelled: cancelled) {
                 webView.load(URLRequest(url: url))
             }
             applied.url = url.absoluteString
@@ -205,12 +209,12 @@ public enum CloudTransfer {
 /// (a redirect) for 1 s.
 @MainActor
 public enum CloudNavigationWaiter {
-    public static func load(_ webView: WKWebView, until target: URL?, timeout: TimeInterval = 25.0, _ start: () -> Void) async {
+    public static func load(_ webView: WKWebView, until target: URL?, timeout: TimeInterval = 25.0, cancelled: @MainActor () -> Bool = { false }, _ start: () -> Void) async {
         start()
         let end = Date().addingTimeInterval(timeout)
         var idleSince: Date?
         try? await Task.sleep(nanoseconds: 80_000_000)
-        while Date() < end {
+        while Date() < end, !cancelled() {
             if !webView.isLoading {
                 if let target, let url = webView.url, url.host == target.host, url.path == target.path || (target.path.isEmpty && url.path == "/") {
                     return

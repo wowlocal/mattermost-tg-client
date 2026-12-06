@@ -88,6 +88,9 @@ public final class AgentSessionCloud: CloudSyncDelegate {
     public private(set) var committing = Set<String>()
     /// Sites being brought back.
     var bringingBack = Set<String>()
+    /// A Bring back asked while one for the same site was still running: it runs again when that one ends (dropping it
+    /// left the site in the cloud: found in the integrated matrix, a person's Bring back during the previous restore).
+    var bringBackAgain: [String: CloudBringBackReason] = [:]
     /// The person asked for these sites (Use here, Bring back): their lease ends when they are on the phone.
     var leaseWaiters: [String: [CheckedContinuation<Bool, Never>]] = [:]
     let messageHandler = CloudSyncMessageHandler()
@@ -681,12 +684,22 @@ public final class AgentSessionCloud: CloudSyncDelegate {
     /// `POST /v2/cloud/bringback`, then (when the route is the phone's) the mailbox into each task's new staged page,
     /// made through the cap (evict-or-wait as for a new page), the hand-over's card on it if the bot handed over.
     func bringBack(site: String, reason: CloudBringBackReason) async {
-        guard let session = self.session, !self.bringingBack.contains(site) else {
+        guard let session = self.session else {
+            return
+        }
+        if self.bringingBack.contains(site) {
+            self.bringBackAgain[site] = reason
+            self.note("bring back \(site): queued behind the one running")
             return
         }
         self.bringingBack.insert(site)
         defer {
             self.bringingBack.remove(site)
+            if let again = self.bringBackAgain.removeValue(forKey: site), let route = self.routes.route(site: site), !route.heldBy(device: self.deviceId) {
+                Task { @MainActor in
+                    await self.bringBack(site: site, reason: again)
+                }
+            }
         }
         let before = self.routes.route(site: site)
         let body = JSONEncoder.cloud(CloudBringBackRequest(deviceId: self.deviceId, site: site, reason: reason))
@@ -759,7 +772,16 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             let mirror = self.mirrors.removeValue(forKey: key)
             var hosts = mirror?.hosts ?? []
             hosts.insert(site)
-            let applied = await CloudTransfer.apply(mailbox, page: page ?? CloudMailbox.Page(bot: routeTask.bot, task: routeTask.task, url: routeTask.url), mirror: mirror, filter: CloudImportFilter(sites: [site], hosts: hosts), to: webView)
+            let closed: @MainActor () -> Bool = { [weak session, weak task] in
+                guard let session, let task else { return true }
+                return session.task(id: key) !== task
+            }
+            let applied = await CloudTransfer.apply(mailbox, page: page ?? CloudMailbox.Page(bot: routeTask.bot, task: routeTask.task, url: routeTask.url), mirror: mirror, filter: CloudImportFilter(sites: [site], hosts: hosts), to: webView, cancelled: closed)
+            if closed() {
+                // The bot closed the task during the take-back: no page is kept for it.
+                self.note("restore \(key): the task was closed meanwhile")
+                return
+            }
             self.note("restored \(key): \(applied.summary)")
         } else if let url = (page?.url ?? routeTask.url).flatMap({ URL(string: $0) }) {
             webView.load(URLRequest(url: url))

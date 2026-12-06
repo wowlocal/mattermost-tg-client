@@ -119,6 +119,54 @@ class Phone:
         except Exception:
             return {"ok": False, "raw": r.stdout[-300:], "err": r.stderr[-300:]}
 
+    def terminate(self):
+        self.sh("xcrun", "simctl", "terminate", self.udid, BID)
+
+
+ANDROID_PKG = "org.relaychat.android.debug"
+ADB = os.path.expanduser("~/Library/Android/sdk/platform-tools/adb")
+
+
+class AndroidPhone:
+    """The same verbs on an Android emulator (always addressed by its serial): HOME and the launcher activity, the
+    DEBUG_AGENT broadcast remote (docs/relay/AGENT-BROWSER.md; its answer in files/relay-agent-<rid>.json)."""
+
+    def __init__(self, serial):
+        self.udid = self.serial = serial
+
+    def sh(self, *a, timeout=60):
+        return subprocess.run(list(a), capture_output=True, text=True, timeout=timeout)
+
+    def adb(self, *a, timeout=60):
+        return self.sh(ADB, "-s", self.serial, *a, timeout=timeout)
+
+    def home(self):
+        self.adb("shell", "input", "keyevent", "KEYCODE_HOME")
+
+    def foreground(self):
+        self.adb("shell", "am", "start", "-n", f"{ANDROID_PKG}/org.telegram.ui.LaunchActivity")
+
+    def terminate(self):
+        self.adb("shell", "am", "force-stop", ANDROID_PKG)
+
+    def remote(self, **kw):
+        op = kw.pop("do")
+        rid = uuid.uuid4().hex[:10]
+        cmd = f"am broadcast -a org.relaychat.DEBUG_AGENT -p {ANDROID_PKG} --es op {op} --es rid {rid}"
+        for k, v in kw.items():
+            cmd += f" --es {k} '" + str(v).replace("'", "'\\''") + "'"
+        self.adb("shell", cmd)
+        end = time.time() + 60
+        while time.time() < end:
+            r = self.adb("shell", "run-as", ANDROID_PKG, "cat", f"files/relay-agent-{rid}.json")
+            if r.returncode == 0 and r.stdout.strip().startswith("{"):
+                try:
+                    return json.loads(r.stdout)
+                except Exception:
+                    pass
+            time.sleep(0.5)
+        return {"ok": False, "error": "no answer from the DEBUG_AGENT remote"}
+
 
 def lab_phase(name):
     req = urllib.request.Request(LAB + "/__truth/phase", data=json.dumps({"phase": name}).encode(), method="POST",
@@ -179,6 +227,17 @@ def run_steps(bot, task, steps):
         elif s["op"] == "wait":
             time.sleep(s.get("s", s.get("ms", 1000) / 1000))
     return out
+
+
+def real_case(c):
+    """A docker bed's case (cases_real) in the lab cases' shape: its site from the first page it loads, its mutation as the
+    cloud's step."""
+    c = dict(c)
+    if not c.get("app_url"):
+        c["app_url"] = next((s["url"] for s in c.get("phone_steps") or [] if s.get("op") == "load"), c.get("after_url", ""))
+    if not c.get("cloud_steps") and isinstance(c.get("mutate"), str):
+        c["cloud_steps"] = [{"op": "js", "code": c["mutate"]}]
+    return c
 
 
 def run_pcp(bot, phone, case):
@@ -267,7 +326,7 @@ def run_cpc(bot, phone, case, bot_id):
     res = {"case": case["id"], "dir": "cpc", "expected": case.get("expected", "pass"), "task": task}
     site = site_of(case["app_url"])
     t0 = lab_phase("cloud-start")
-    phone.sh("xcrun", "simctl", "terminate", phone.udid, BID)
+    phone.terminate()
     time.sleep(17)                                    # the plugin's away rule: offline and no presence for 15 s
     r = bot.command("open", task, {"url": case["app_url"]}, 90)
     res["open"] = {"ok": r.get("ok"), "runs_on": r.get("runs_on"), "error": r.get("error")}
@@ -318,18 +377,21 @@ def run_cpc(bot, phone, case, bot_id):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--udid", required=True)
+    ap.add_argument("--udid")
+    ap.add_argument("--serial", help="an Android emulator's adb serial instead of --udid")
     ap.add_argument("--person-id", required=True)
     ap.add_argument("--channel", required=True)
     ap.add_argument("--only")
+    ap.add_argument("--set", default="lab", choices=["lab", "real"], help="the lab's cases or the docker beds' (cases_real)")
     ap.add_argument("--dir", default="pcp", choices=["pcp", "cpc", "both"])
     ap.add_argument("--out", default=str(Path.home() / "relay-builds/cloudhandoff-cloud/results/integrated.json"))
     a = ap.parse_args()
     token = Path(os.environ["RELAY_BROWSER_MM_TOKEN_FILE"]).read_text().strip()
     bot = Bot(os.environ.get("RELAY_BROWSER_MM_URL", "http://127.0.0.1:8065"), token, a.person_id, a.channel)
     bot.person_token = Path(os.environ["RELAY_CLOUD_PERSON_TOKEN_FILE"]).read_text().strip() if os.environ.get("RELAY_CLOUD_PERSON_TOKEN_FILE") else None
-    phone = Phone(a.udid)
-    cases = [c for c in cases_lab.CASES if not a.only or c["id"] in a.only.split(",")]
+    phone = AndroidPhone(a.serial) if a.serial else Phone(a.udid)
+    source = cases_lab.CASES if a.set == "lab" else [real_case(c) for c in __import__("cases_real").CASES]
+    cases = [c for c in source if not a.only or c["id"] in a.only.split(",")]
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     results = []
