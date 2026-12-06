@@ -22,8 +22,9 @@ public final class RelayAppsDrawerPictures {
     private var cancelled = false
     /// A refreshed picture is ready (the drawer shows it).
     public var onPicture: ((RelayWidgetHost.Key, UIImage) -> Void)?
-    /// DEBUG: refreshes done.
+    /// DEBUG: refreshes done, and what each render said.
     public private(set) var refreshed: [String] = []
+    public private(set) var log: [String] = []
 
     public init(manager: RelayAppsManager) {
         self.manager = manager
@@ -58,6 +59,7 @@ public final class RelayAppsDrawerPictures {
     /// Renders the stale pictures of `items` (at `frame`, the drawer's tile size), one at a time, after the sheet
     /// settles; each finished picture goes to `onPicture`.
     public func refresh(_ keys: [RelayWidgetHost.Key], frame: CGSize) {
+        self.log.append("refresh \(keys.count) keys, stale \(keys.filter { self.picture($0).stale }.count)")
         for key in keys where self.picture(key).stale && !self.queue.contains(where: { $0.key == key }) {
             self.queue.append((key, frame))
         }
@@ -104,6 +106,10 @@ public final class RelayAppsDrawerPictures {
         }
         let host = manager.widgets
         let shot = await host.offscreenSnapshot(app: key.app, spec: spec, size: key.size, frameSize: frame, theme: host.theme, timeout: 6.0)
+        self.log.append("\(key): rendered \(shot.report["rendered"] ?? "?") ready \(shot.report["ready"] ?? "?") blank \(shot.report["blank"] ?? false) \(shot.report["reason"] ?? "")")
+        if self.log.count > 20 {
+            self.log.removeFirst(self.log.count - 20)
+        }
         guard let image = shot.image, (shot.report["rendered"] as? Bool) == true, shot.report["blank"] == nil else {
             return nil
         }

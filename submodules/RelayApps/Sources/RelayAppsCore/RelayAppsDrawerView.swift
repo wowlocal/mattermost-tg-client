@@ -239,6 +239,25 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.layoutSheet()
     }
 
+    /// The window's safe area: the drawer's own view sits in a controller outside the controller hierarchy, whose
+    /// safe area UIKit leaves at zero.
+    var safeInsets: UIEdgeInsets {
+        return self.window?.safeAreaInsets ?? self.safeAreaInsets
+    }
+
+    public override func didMoveToWindow() {
+        super.didMoveToWindow()
+        self.validSize = nil
+        self.setNeedsLayout()
+    }
+
+    public override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        // The detents depend on the safe area (full = its top + 8): computed again with the real one.
+        self.validSize = nil
+        self.setNeedsLayout()
+    }
+
     private var isCompactHeight: Bool {
         return self.traitCollection.verticalSizeClass == .compact
     }
@@ -246,7 +265,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
     /// The detents for this size: half through the top widgets (the content's own height), clamped.
     private func updateDetents() {
         let size = self.bounds.size
-        let safe = self.safeAreaInsets
+        let safe = self.safeInsets
         self.collectionView.frame = CGRect(x: 0.0, y: RelayAppsDrawerView.headerHeight, width: size.width, height: max(1.0, size.height - RelayAppsDrawerView.headerHeight))
         self.collectionView.layoutIfNeeded()
         let all = RelayAppsDrawerModel.sections(self.items, query: nil)
@@ -280,7 +299,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.collectionView.frame = CGRect(x: 0.0, y: RelayAppsDrawerView.headerHeight, width: width, height: max(1.0, listHeight))
         // The part of the list below the screen's edge (at half) counts as covered.
         let hidden = max(0.0, self.sheet.frame.maxY - size.height)
-        let bottom = max(self.safeAreaInsets.bottom, self.keyboardHeight) + hidden + 16.0
+        let bottom = max(self.safeInsets.bottom, self.keyboardHeight) + hidden + 16.0
         if self.collectionView.contentInset.bottom != bottom {
             self.collectionView.contentInset.bottom = bottom
             self.collectionView.verticalScrollIndicatorInsets.bottom = bottom
@@ -805,7 +824,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
     private func openCard(appId: String, path: String?, source: UIView?, radius: CGFloat) {
         let presenter = RelayAppCardPresenter.present(manager: self.manager, appId: appId, path: path, theme: self.theme, container: self, sourceView: source, sourcePicture: true, sourceCornerRadius: radius, layout: { [weak self] size in
             // Resting on the safe areas (the drawer covers the bars).
-            let safe = self?.safeAreaInsets ?? .zero
+            let safe = self?.safeInsets ?? .zero
             return RelayAppsHostLayout(size: size, safeInsets: safe, top: safe.top, bottom: safe.bottom, topCornerRadius: 0.0, bottomCornerRadius: 0.0)
         }, presentFullScreen: { [weak self] appView in
             guard let self else { return }
@@ -897,6 +916,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
             "searchShown": !self.searchField.isHidden && self.searchField.alpha > 0.5,
             "empty": self.sections.empty,
             "picturesRefreshed": self.pictures.refreshed,
+            "picturesLog": self.pictures.log,
             "lastAction": self.lastAction,
             "card": self.card?.debugState() ?? ["up": false],
         ]
