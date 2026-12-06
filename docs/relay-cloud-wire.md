@@ -153,3 +153,47 @@ back to `phone` after the checkpoint).
   read it again before acting. The layout may differ.";
 - new error codes: `needs_person` (eval needing the person, in the cloud), `cloud_full`, `app_backgrounded` (with
   `phase`), `cloud_restarted` (with `phase`), `routed_elsewhere` (internal).
+
+## Plugin decisions where the wire was silent (track P, plugin 0.16.0)
+
+- **Epochs.** Every state or holder change moves the epoch by one (commit, unfence, `moving`, `cloud`, `phone`), so a
+  takeover is `E → E+1 → E+2`; the service takes the new epoch from each `svc/route` answer. A change of the route's
+  task list alone (a task joins, Stop, a close) keeps the epoch but still sends `cloud_route`. `svc/route` answers 409
+  with `error: epoch_moved | bad_transition` and the current route. `committed → cloud` directly is allowed; `→ phone`
+  without a valid `device` targets the device that committed.
+- **Phone-state claims stay open to all the person's devices** (today's behaviour), rather than "only `device`": a
+  route's device that is gone for good would otherwise lock the site's commands out. Commit refuses a site committed
+  by another device (`refused: not_on_phone`), and `kept_on_phone` sites (`refused: kept_on_phone`).
+- **Away commit.** A command for a site with no non-phone route, with the cloud browser on, the person's status offline
+  and no `/v2/presence` in 15 s, is held and the plugin commits the site itself (`committed`, `away: true`, empty
+  `device`, `hide_at` = last seen and at most now − 10 s); `/v1/committed` carries `need: true, away: true`. It
+  applies to a task that opens a url (a new task) and to a task with a known site (the no-commit case). Any of the
+  person's devices may unfence an away route.
+- **Held.** A held command waits at most `MaxTimeoutSeconds`, then ends `expired`/`timeout`. A device's ack of a held
+  or cloud-bound command is 409 `routed_elsewhere`. A command published again keeps its id: **a device must accept a
+  command event again for an id it was refused with `routed_elsewhere`.** A failed forward is retried after 1 s,
+  doubling, up to 6 forwards, and again on every route change and every new command of the site.
+- **Answers the plugin gives** (results with `ok: false`): `app_backgrounded` (commit's `interrupted`), the service's
+  `failed` code itself (`cloud_full`, `refused`, `cloud_restarted`; `queued` for held and forwarded, `executing` for a
+  claimed one), `interrupted` (`executing`: claimed by a tier whose route moved on without a failure), `stopped`
+  (Stop), `no_browser` with `task_closed: closed` (`close {all}`). Hermes should treat `refused` and `interrupted`
+  like `cloud_full` and `app_backgrounded`.
+- **Standard before the gate.** Commands of a site Standard holds go to Reliable when it is configured (the wire
+  table), and only `cloud:reliable` may ack them. Automatic resolves to Reliable until the gate passes.
+- **Bot-visible fields** are added only for a person whose cloud browser was on when the command was sent: `runs_on`
+  (and `cloud_tier`) in the view and inside a done result; a held command's view has `state: held, held: true`. The
+  move note goes on the commands sent to the new holder until its first result; a device's own `note` is appended.
+- **status / close.** With the person away, `status` and `close {all}` for a bot with cloud pages are answered by the
+  plugin; otherwise the phone answers and the view adds the cloud's tasks (`runs_on: cloud`) and adds the bot's cloud
+  pages of that channel to `channel_pages` (the chat stays bound while any). A close the cloud ran counts only the
+  cloud's pages (the plugin does not know the phone's). `close` on a task in the cloud takes it off its route; the
+  service gives the site back itself.
+- **Settings.** GET/PUT answer also `available`, `allowed`, `active`, `resolved_tier`; turning the setting off un-fences
+  committed sites and asks the service to give back the others. `/v2/cloud/ticket` refuses with `cloud_not_allowed`
+  or `cloud_off`. `GET /v2/cloud/routes` adds `ask_next`: bots the person stopped in the last day.
+- **Site rule.** The public suffix list for ordinary hosts (`user.github.io` is its own site; the service's two-label
+  table says `github.io`); `*.sslip.io`/`*.nip.io` hosts not of a dotted IP use the label under the service
+  (`app-127-0-0-1.sslip.io`); `localhost` and its subdomains are `localhost`.
+- **Notes in the DM** (as the bot): "<bot> continues in the cloud on <site>. To stop it, tap Stop in Relay or send
+  /stop." once per takeover, and "<bot> needs you on <site>: <reason>. Open Relay to take the page." for a hand-over
+  in the cloud (also kept on the route's task as `handover`).

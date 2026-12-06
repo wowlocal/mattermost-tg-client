@@ -72,6 +72,8 @@ type configuration struct {
 	// WidgetBots: the bots whose widgets Relay draws and whose widget requests are served, as usernames or user ids
 	// (comma or space separated); empty means every bot.
 	WidgetBots string
+	// cloudConfig: the cloud browser hand-off's settings (cloud.go).
+	cloudConfig
 }
 
 // widgetBotEntries: WidgetBots split, lowercased, without a leading @.
@@ -138,6 +140,9 @@ type Plugin struct {
 	callClaim time.Duration
 	maxWait   time.Duration
 	poll      time.Duration
+
+	// cloud: the cloud browser hand-off's client and goroutines (cloud.go).
+	cloud cloudState
 }
 
 func (p *Plugin) OnActivate() error {
@@ -231,6 +236,9 @@ func fail(w http.ResponseWriter, status int, code, detail string) {
 func (p *Plugin) ServeHTTP(_ *plugin.Context, w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if p.serveCloudService(w, r) { // the cloud service's routes: its secret instead of a session (cloud.go)
+		return
+	}
 	actor := r.Header.Get("Mattermost-User-Id")
 	if !model.IsValidId(actor) {
 		fail(w, http.StatusUnauthorized, "unauthorized", "Mattermost session required")
@@ -243,7 +251,8 @@ func (p *Plugin) ServeHTTP(_ *plugin.Context, w http.ResponseWriter, r *http.Req
 			"widgets_enabled": p.config().widgetsEnabled(),
 			// features: what this plugin supports beyond contract v2's base (bots check widget_snapshot before
 			// sending a snapshot: an older plugin forwards any action to every device, an older Relay included).
-			"features": pluginFeatures}
+			"features": p.cloudFeatures(pluginFeatures),
+			"cloud":    p.cloudConfigView(actor)}
 		// widget_bots: only these bots' widgets are drawn (absent: every bot's).
 		if ids := p.widgetBotIDs(); ids != nil {
 			cfg["widget_bots"] = ids
@@ -300,6 +309,8 @@ func (p *Plugin) ServeHTTP(_ *plugin.Context, w http.ResponseWriter, r *http.Req
 		p.serveTopics(w, r, actor, path)
 	case path == "/v2/app-tasks" || strings.HasPrefix(path, "/v2/app-tasks/"):
 		p.serveAppTasks(w, r, actor, path)
+	case strings.HasPrefix(path, "/v2/cloud/"):
+		p.serveCloud(w, r, actor, path)
 
 	case path == "/v1/commands" && r.Method == http.MethodPost:
 		p.handleCommandV1(w, r, actor)
@@ -463,7 +474,7 @@ func (p *Plugin) checkCommand(w http.ResponseWriter, r *http.Request, actor stri
 	if face, _ := probe["face"].(string); in.Action == "widget_snapshot" && face != "" {
 		cmd.needs = "widget_snapshot_face"
 	}
-	if st, err := p.API.GetUserStatus(in.UserID); err == nil && st != nil && st.Status == model.StatusOffline {
+	if st, err := p.API.GetUserStatus(in.UserID); err == nil && st != nil && st.Status == model.StatusOffline && !p.cloudSkipsOfflineCheck(in, actor) {
 		return nil, &apiError{http.StatusConflict, "client_unavailable", "the person has no Relay client online"}
 	}
 	if bound := p.boundPerson(actor, in.ChannelID); bound != "" && bound != in.UserID {

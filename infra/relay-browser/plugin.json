@@ -2,7 +2,7 @@
   "id": "org.relaychat.browser",
   "name": "Relay Agent Browser",
   "description": "Lets a bot (a Hermes agent) drive the in-app browser of the Relay client of a person it shares a channel with, after that person allows it on the device, keeps the small web apps bots make for a person and their widgets (the Apps tab), lets those apps call their bot (relay.agent: its tools, a model completion, events that wake it), posts Telegram-format widgets for bots, whose state they change live and whose requests reach them, and keeps the small glanceable widgets bots place in a person's Hub (the pull-down panel).",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "min_server_version": "11.7.0",
   "server": {"executables": {"linux-amd64": "server/dist/plugin-linux-amd64", "linux-arm64": "server/dist/plugin-linux-arm64"}},
   "settings_schema": {
@@ -12,7 +12,16 @@
       {"key": "EvalAllowedSites", "display_name": "Sites where bots may run JavaScript", "type": "longtext", "default": "", "help_text": "Host patterns, separated by commas or new lines: localhost (any port), localhost:3000 (that port), *.example.com (subdomains only), app.example.com (that host), * (every site). The person approves every run on their device, except for a bot they always allow there. Empty turns the eval action off."},
       {"key": "PostEvalNotes", "display_name": "Post a note after each JavaScript run", "type": "bool", "default": true, "help_text": "After an eval result, post a short note in the command's channel as the calling bot (\"Ran 14 lines of JavaScript on localhost:3000 — allowed once\")."},
       {"key": "WidgetsEnabled", "display_name": "Telegram-format widgets", "type": "bool", "default": true, "help_text": "Relay draws the widgets bots post in chats (and Telegram-rendered app widgets) with Telegram's widget runtime, and their requests reach the bot. Off: devices show only each widget's caption and widget requests are refused (the kill switch)."},
-      {"key": "WidgetBots", "display_name": "Widget bots", "type": "text", "default": "", "help_text": "Only these bots' Telegram-format widgets are drawn in Relay and answered: usernames or user ids, comma or space separated. Empty: every bot."}
+      {"key": "WidgetBots", "display_name": "Widget bots", "type": "text", "default": "", "help_text": "Only these bots' Telegram-format widgets are drawn in Relay and answered: usernames or user ids, comma or space separated. Empty: every bot."},
+      {"key": "CloudHandoffEnabled", "display_name": "Cloud browser", "type": "bool", "default": false, "help_text": "Offer the cloud browser hand-off: with it on in a person's Relay settings, the pages an agent works on keep running in a cloud browser while Relay is closed (docs/relay-cloud-handoff.md). Needs a service secret and at least one tier."},
+      {"key": "CloudStandardURL", "display_name": "Cloud browser: Standard tier URL", "type": "text", "default": "", "help_text": "The Standard tier (Linux WebKit) as this server reaches it, e.g. http://host.docker.internal:8975."},
+      {"key": "CloudReliableURL", "display_name": "Cloud browser: Reliable tier URL", "type": "text", "default": "", "help_text": "The Reliable tier (macOS WebKit) as this server reaches it, e.g. http://host.docker.internal:8976."},
+      {"key": "CloudPublicStandardURL", "display_name": "Cloud browser: Standard tier URL for devices", "type": "text", "default": "", "help_text": "The Standard tier as phones reach it (a real phone needs wss/https). Empty: the same as the Standard tier URL."},
+      {"key": "CloudPublicReliableURL", "display_name": "Cloud browser: Reliable tier URL for devices", "type": "text", "default": "", "help_text": "The Reliable tier as phones reach it. Empty: the same as the Reliable tier URL."},
+      {"key": "CloudServiceSecret", "display_name": "Cloud browser: service secret", "type": "text", "secret": true, "default": "", "help_text": "Shared with the cloud browser services (X-Relay-Cloud-Secret) and the key of the devices' tickets. Empty turns the feature off."},
+      {"key": "CloudAllowedUsers", "display_name": "Cloud browser: allowed people", "type": "longtext", "default": "", "help_text": "Usernames or user ids (comma, space or newline separated) who may turn the cloud browser on. Empty: everyone."},
+      {"key": "CloudAutoOnUsers", "display_name": "Cloud browser: on by default for", "type": "longtext", "default": "", "help_text": "Usernames or user ids for whom the cloud browser is on until they turn it off themselves."},
+      {"key": "CloudStandardRunsCommands", "display_name": "Cloud browser: Standard runs bot commands", "type": "bool", "default": false, "help_text": "The parity gate: the Standard tier may run bot commands. Off: Automatic uses Reliable, and commands of a site Standard holds run on Reliable."}
     ]
   }
 }
