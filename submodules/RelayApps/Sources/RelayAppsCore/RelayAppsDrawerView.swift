@@ -979,7 +979,8 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
     /// app covered it, and the morph flew behind the sheet). It goes for good when the app is open (`onOpened`).
     private func fadeOutForMorph() {
         self.isUserInteractionEnabled = false
-        UIView.animate(withDuration: 0.2, delay: 0.0, options: [.beginFromCurrentState, .curveEaseOut]) {
+        // Quick, so the drawer's tiles do not ghost over the screen under it while the app grows.
+        UIView.animate(withDuration: 0.12, delay: 0.0, options: [.beginFromCurrentState, .curveEaseOut]) {
             self.alpha = 0.0
         }
         // The morph's `onOpened` removes it; should that never come (the screen did not appear, the morph never

@@ -1514,7 +1514,10 @@ private final class ItemComponent: Component {
                 // over the whole icon); a short badge sits where it always did.
                 let contentWidth: CGFloat = 25.0
                 let badgeX = min(max(floor(availableSize.width / 2.0) + contentWidth - badgeSize.width - 1.0, floor(availableSize.width / 2.0) + 6.0), availableSize.width - badgeSize.width - 2.0)
-                let badgeFrame = CGRect(origin: CGPoint(x: badgeX, y: 5.0 + badgeOffsetY), size: badgeSize)
+                // A titleless item (the round Apps button): the badge sits higher and further right, on the glyph's corner
+                // rather than over its top-right square.
+                let compactShift: CGFloat = component.showsTitle ? 0.0 : 4.0
+                let badgeFrame = CGRect(origin: CGPoint(x: min(badgeX + compactShift, availableSize.width - badgeSize.width - 2.0), y: 5.0 + badgeOffsetY - compactShift), size: badgeSize)
                 if let badgeView = badge.view {
                     if badgeView.superview == nil {
                         self.contextContainerView.contentView.addSubview(badgeView)

@@ -310,15 +310,25 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         #if DEBUG
         self.probe = RelayCardFrameProbe(name: "open")
         #endif
+        if !ready, let picture = self.picture {
+            // The page has not drawn yet: its title row and controls come in with the card anyway, over the tile's
+            // picture (now under the app's view), which goes when the page draws (`revealApp`). The card showed only
+            // the enlarged picture for seconds.
+            if let glass = self.glass {
+                self.insertSubview(picture, aboveSubview: glass)
+            } else {
+                self.insertSubview(picture, belowSubview: self.holder)
+            }
+        }
         let animator = UIViewPropertyAnimator(duration: RelayAppCardView.openDuration * RelayAppCardView.slowFactor, timingParameters: RelayAppCardView.openTiming())
         animator.addAnimations {
             self.place(in: rest, radius: RelayAppCardGeometry.cornerRadius)
             self.setDimmed(true)
             self.picture?.setPicture(pictureEnd)
-            if ready {
-                UIView.animateKeyframes(withDuration: 0.0, delay: 0.0, options: [.allowUserInteraction]) {
-                    UIView.addKeyframe(withRelativeStartTime: 0.0, relativeDuration: 0.35) {
-                        self.appView.alpha = 1.0
+            UIView.animateKeyframes(withDuration: 0.0, delay: 0.0, options: [.allowUserInteraction]) {
+                UIView.addKeyframe(withRelativeStartTime: 0.0, relativeDuration: 0.35) {
+                    self.appView.alpha = 1.0
+                    if ready {
                         self.picture?.alpha = 0.0
                     }
                 }

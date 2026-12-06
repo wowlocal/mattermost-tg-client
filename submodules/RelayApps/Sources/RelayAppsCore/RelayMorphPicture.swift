@@ -22,7 +22,9 @@ final class RelayMorphPicture: UIView {
         content.isUserInteractionEnabled = false
         content.layer.cornerRadius = 0.0
         content.transform = .identity
-        content.frame = picture.offsetBy(dx: -shape.minX, dy: -shape.minY)
+        // An icon's field fills the shape from the first frame (from the picture's rect it grew into the shape and
+        // left a seam over the glass on the card's way back).
+        content.frame = content is RelayMorphIconField ? CGRect(origin: .zero, size: shape.size) : picture.offsetBy(dx: -shape.minX, dy: -shape.minY)
         self.addSubview(content)
     }
 
