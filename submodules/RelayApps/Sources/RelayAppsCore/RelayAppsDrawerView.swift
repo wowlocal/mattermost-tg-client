@@ -408,6 +408,10 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
             self.phase = .closing
         }
         self.detent = target
+        if target == .full {
+            // The list may move up into the hint's line with the sheet (no search field): the hint goes at once.
+            self.hintLabel.alpha = 0.0
+        }
         if wasFull && target != .full {
             // Leaving full: the search goes (resigned and cleared).
             self.searchField.resignFirstResponder()
@@ -487,6 +491,10 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
     private func updateSearchVisibility(animated: Bool) {
         let full = self.detent == .full && self.searchable
         let wasHeight = self.header.frame.height
+        if wasHeight > self.currentHeaderHeight {
+            // The list moves up into the hint's line: the hint goes at once, not over the list's first header.
+            self.hintLabel.alpha = 0.0
+        }
         if wasHeight != self.currentHeaderHeight {
             if animated {
                 UIView.animate(withDuration: 0.2) {
