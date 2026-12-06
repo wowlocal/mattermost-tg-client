@@ -18,6 +18,7 @@
 // and never any of those.
 import AppKit
 import Foundation
+import IOKit.pwr_mgt
 import ImageIO
 import UniformTypeIdentifiers
 import WebKit
@@ -583,7 +584,26 @@ final class CloudAgentHost: AgentBrowserHost {
 @MainActor
 final class Engine {
     static let shared = Engine()
-    var sessions: [String: Session] = [:]
+    var sessions: [String: Session] = [:] {
+        didSet { self.updatePowerAssertion() }
+    }
+    /// While any page is held, the Mac does not idle-sleep (the cloud's pages must keep running with the screen locked).
+    private var powerAssertion: IOPMAssertionID = 0
+
+    private func updatePowerAssertion() {
+        if !self.sessions.isEmpty && self.powerAssertion == 0 {
+            var id: IOPMAssertionID = 0
+            if IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn),
+                                           "Relay cloud browser holds pages" as CFString, &id) == kIOReturnSuccess {
+                self.powerAssertion = id
+                diag("power assertion on")
+            }
+        } else if self.sessions.isEmpty && self.powerAssertion != 0 {
+            IOPMAssertionRelease(self.powerAssertion)
+            self.powerAssertion = 0
+            diag("power assertion off")
+        }
+    }
 
     func dispatch(_ msg: JSON) {
         let id = msg["id"] ?? NSNull()
