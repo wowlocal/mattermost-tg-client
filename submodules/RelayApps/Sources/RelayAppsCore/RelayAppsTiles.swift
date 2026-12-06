@@ -287,6 +287,7 @@ final class RelayAppCell: UICollectionViewCell, UIContextMenuInteractionDelegate
     /// The Browser tile: a globe on a neutral colour; no bot, badge, age or menu.
     func setPinned(_ pinned: Bool) {
         self.pinView.isHidden = !pinned
+        self.setNeedsLayout()
     }
 
     func configureBrowser(theme: RelayAppsTheme) {
@@ -352,6 +353,10 @@ final class RelayAppCell: UICollectionViewCell, UIContextMenuInteractionDelegate
         let badgeWidth = max(16.0, badgeSize.width)
         self.badgeLabel.frame = CGRect(x: min(width - badgeWidth, self.iconView.frame.maxX - badgeWidth + 8.0), y: -6.0, width: badgeWidth, height: 16.0)
         self.pinView.frame = RelayTilePin.frame(in: self.iconView.frame, inset: RelayTilePin.iconInset)
+        if !self.badgeLabel.isHidden {
+            // The count shares the top-trailing corner: the pin sits just under it.
+            self.pinView.frame.origin.y = self.badgeLabel.frame.maxY + 2.0
+        }
         self.nameLabel.frame = CGRect(x: -6.0, y: self.iconView.frame.maxY + 6.0, width: width + 12.0, height: 15.0)
         self.ageLabel.frame = CGRect(x: -8.0, y: self.nameLabel.frame.maxY + 2.0, width: width + 16.0, height: 13.0)
     }
@@ -460,6 +465,7 @@ final class RelayWidgetCell: UICollectionViewCell, UIContextMenuInteractionDeleg
         self.tile.setGlass(glass, isDark: theme.isDark)
         self.tile.setPlaceholder((app.icon?.isEmpty == false ? app.icon : nil) ?? String(app.name.prefix(1)).uppercased())
         self.badgeLabel.isHidden = !fresh
+        self.setNeedsLayout()
         self.accessibilityIdentifier = "relay-widget-\(app.id)-\(spec.id)"
         // A plain widget is one button (it opens the app), or one element that opens nothing; an interactive one
         // leaves its page's controls reachable.
@@ -480,10 +486,15 @@ final class RelayWidgetCell: UICollectionViewCell, UIContextMenuInteractionDeleg
         let badgeWidth = max(16.0, self.badgeLabel.sizeThatFits(CGSize(width: width, height: 16.0)).width)
         self.badgeLabel.frame = CGRect(x: floor((width + size.width) / 2.0) - badgeWidth + 6.0, y: -6.0, width: badgeWidth, height: 16.0)
         self.pinView.frame = RelayTilePin.frame(in: CGRect(x: floor((width - size.width) / 2.0), y: 0.0, width: size.width, height: size.height), inset: RelayTilePin.tileInset)
+        if !self.badgeLabel.isHidden {
+            // "NEW" shares the top-trailing corner: the pin sits just under it.
+            self.pinView.frame.origin.y = max(self.pinView.frame.minY, self.badgeLabel.frame.maxY + 4.0)
+        }
     }
 
     func setPinned(_ pinned: Bool) {
         self.pinView.isHidden = !pinned
+        self.setNeedsLayout()
     }
 
     /// The morph or the card flies this tile's picture: the tile (glass and widget) is hidden meanwhile.
@@ -523,9 +534,10 @@ final class RelayTilePin: UIImageView {
     static let tileInset: CGFloat = 8.0
     static let iconInset: CGFloat = 3.0
 
-    /// The pin's frame in a tile whose frame is `tile` (leading edge per the layout direction).
+    /// The pin's frame in a tile whose frame is `tile`: the top-trailing corner per the layout direction (top-leading
+    /// covered the widgets' own titles; lead decision, both platforms, Hub and Apps tiles alike).
     static func frame(in tile: CGRect, inset: CGFloat, rightToLeft: Bool = UIApplication.shared.userInterfaceLayoutDirection == .rightToLeft) -> CGRect {
-        let x = rightToLeft ? tile.maxX - inset - RelayTilePin.size : tile.minX + inset
+        let x = rightToLeft ? tile.minX + inset : tile.maxX - inset - RelayTilePin.size
         return CGRect(x: x, y: tile.minY + inset, width: RelayTilePin.size, height: RelayTilePin.size)
     }
 
