@@ -397,18 +397,4 @@ final class CloudReviewFixTests: XCTestCase {
         XCTAssertEqual(names, ["sid"])
         #endif
     }
-
-    // MARK: A closing page's last state
-
-    func testLastStateOnClose() {
-        let me = "ios-1"
-        XCTAssertTrue(CloudFence.sendsLastStateOnClose(followed: true, fenced: false, route: nil, deviceId: me, connected: true))
-        XCTAssertTrue(CloudFence.sendsLastStateOnClose(followed: true, fenced: false, route: self.route("a.example", .phone, epoch: 2, device: me), deviceId: me, connected: true))
-        XCTAssertFalse(CloudFence.sendsLastStateOnClose(followed: false, fenced: false, route: nil, deviceId: me, connected: true), "not followed: nothing to send")
-        XCTAssertFalse(CloudFence.sendsLastStateOnClose(followed: true, fenced: true, route: nil, deviceId: me, connected: true), "fenced: committed, the shadow is final")
-        XCTAssertFalse(CloudFence.sendsLastStateOnClose(followed: true, fenced: false, route: self.route("a.example", .cloud, epoch: 3), deviceId: me, connected: true), "the cloud holds the newer state")
-        XCTAssertFalse(CloudFence.sendsLastStateOnClose(followed: true, fenced: false, route: self.route("a.example", .committed, epoch: 3, device: me), deviceId: me, connected: true))
-        XCTAssertFalse(CloudFence.sendsLastStateOnClose(followed: true, fenced: false, route: nil, deviceId: me, connected: false), "no socket: no acknowledgement can come")
-        XCTAssertEqual(CloudFence.closingDeltaWait, 2.0)
-    }
 }

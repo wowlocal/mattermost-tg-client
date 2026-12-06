@@ -360,46 +360,6 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         self.note("unfollow \(key)")
     }
 
-    /// A followed page closes (task end, the bot's close, Stop, eviction, a suspension): its last state (storage and
-    /// cookies, read while it lives) goes to the shadow first, acknowledged within 2 s at most, so a write just before
-    /// the close (a refresh-token rotation in the bot's last step) is never left out; then it is let go and `close`
-    /// runs, whatever came of it. Not for a fenced page or a site the cloud holds, nor without a socket: `close` runs
-    /// at once.
-    func pageClosing(_ webView: WKWebView?, close: @escaping @MainActor () -> Void) {
-        guard let webView, let key = self.followed.first(where: { $0.value.webView === webView })?.key, let followed = self.followed[key] else {
-            close()
-            return
-        }
-        let sends = CloudFence.sendsLastStateOnClose(followed: true, fenced: self.fenced[key] != nil, route: self.routes.route(site: followed.site), deviceId: self.deviceId, connected: self.sync.connected)
-        // Not followed from now on (no re-follow, no warm sync racing the last one).
-        followed.urlObservation = nil
-        self.followed[key] = nil
-        guard sends else {
-            self.release(key)
-            close()
-            return
-        }
-        let started = Date()
-        Task { @MainActor [weak self] in
-            // `webView` is held until the close: the page lives while its last state is read.
-            let acked = await self?.sync.syncStorage(page: key, within: CloudFence.closingDeltaWait) ?? false
-            withExtendedLifetime(webView) {}
-            if let self {
-                self.note("page: \(key) closing: last state \(acked ? "acknowledged" : "not acknowledged") in \(Int(Date().timeIntervalSince(started) * 1000)) ms")
-                self.release(key)
-            }
-            close()
-        }
-    }
-
-    /// A page's sync ends; its merge base is kept.
-    private func release(_ key: String) {
-        if let mirror = self.sync.mirror(page: key) {
-            self.mirrors[key] = mirror
-        }
-        self.sync.unregister(page: key)
-    }
-
     private func pageNavigated(key: String, webView: WKWebView) {
         guard let followed = self.followed[key], followed.webView === webView, let url = webView.url else {
             return
@@ -2029,16 +1989,6 @@ extension AgentBrowserSession {
     /// The hide: the task keys that move to the cloud (left out of the "paused" notification).
     func cloudCommitOnHide() -> Set<AgentTaskKey> {
         return self.cloud?.commitOnHide() ?? []
-    }
-
-    /// closeTaskPages: a page about to close (CloudFence.sendsLastStateOnClose); `close` runs now or after its last
-    /// delta.
-    func cloudPageClosing(_ webView: WKWebView?, close: @escaping @MainActor () -> Void) {
-        guard let cloud = self.cloud else {
-            close()
-            return
-        }
-        cloud.pageClosing(webView, close: close)
     }
 
     func cloudFollowPages() {

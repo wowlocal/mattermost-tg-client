@@ -200,25 +200,6 @@ public enum CloudFence {
         return decision
     }
 
-    // MARK: A page that closes
-
-    /// How long a closing page's last delta may hold its close.
-    public static let closingDeltaWait: TimeInterval = 2.0
-
-    /// A followed page that closes (task end, the bot's close, Stop, eviction) sends its last state first (storage and
-    /// cookies, read while it lives, at most `closingDeltaWait`), so a write just before the close (a refresh-token
-    /// rotation in the bot's last step) is in the shadow. Not when it is fenced or its site's route is not this phone's
-    /// (the cloud holds the newer state), nor without a socket (no acknowledgement can come).
-    public static func sendsLastStateOnClose(followed: Bool, fenced: Bool, route: CloudRoute?, deviceId: String, connected: Bool) -> Bool {
-        guard followed, !fenced, connected else {
-            return false
-        }
-        guard let route else {
-            return true
-        }
-        return route.heldBy(device: deviceId)
-    }
-
     // MARK: A commit with no answer
 
     public enum CommitOutcome: Equatable {
