@@ -1161,14 +1161,39 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             self.bringingBack.remove(site)
         }
         guard !entry.tasks.isEmpty else {
-            // No task left to restore (Stop, the task's end): nothing of it is applied, the mailbox stays with the service.
-            self.pending.remove(site: site)
             for key in self.localKeys(site: site) where self.fenced[key] != nil {
                 self.unfence(key)
             }
-            if let epoch = entry.adopt {
-                await self.adopt(site: site, epoch: epoch)
+            guard let epoch = entry.adopt else {
+                // This device's own hand-off with no task left (Stop, the task's end): nothing to restore.
+                self.pending.remove(site: site)
+                return
             }
+            if !entry.owed {
+                // A give-back whose route names no task (the bot ended it in the cloud): no page is reopened, the
+                // mailbox's cookies go to the site's data store, and the mailbox is acknowledged.
+                var client = given
+                if client == nil, let ticket = await self.sync.validTicket() {
+                    client = CloudServiceClient(ticket: ticket)
+                }
+                switch await client?.fetchMailbox(site: site) ?? .failed {
+                case .failed:
+                    self.note("take back \(site): the mailbox could not be read, tried again later")
+                    return
+                case .none:
+                    break
+                case let .found(mailbox):
+                    if entry.accepts(mailboxEpoch: mailbox.epoch), let url = URL(string: "https://\(site)/"), let store = self.session?.screens?.websiteDataStore(for: url) {
+                        let applied = await CloudTransfer.applyCookies(mailbox, mirror: nil, filter: CloudImportFilter(sites: [site], hosts: [site]), to: store.httpCookieStore)
+                        self.note("take back \(site): no task on the route; cookies only (\(applied.summary))")
+                    }
+                    if let client {
+                        await client.ackMailbox(site: site, epoch: mailbox.epoch)
+                    }
+                }
+            }
+            self.pending.remove(site: site)
+            await self.adopt(site: site, epoch: epoch)
             return
         }
         var client = given

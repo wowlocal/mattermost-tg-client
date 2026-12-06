@@ -154,32 +154,8 @@ public enum CloudTransfer {
     /// and fields. Only what `filter` allows is applied.
     /// `cancelled`: the take-back no longer wants the page (its task was closed meanwhile): the waits end at once.
     public static func apply(_ mailbox: CloudMailbox, page: CloudMailbox.Page?, mirror: CloudShadowMirror?, filter: CloudImportFilter, to webView: WKWebView, cancelled: @escaping @MainActor () -> Bool = { false }) async -> Applied {
-        var applied = Applied()
         let base = mirror ?? CloudShadowMirror()
-        let cookieStore = webView.configuration.websiteDataStore.httpCookieStore
-        let phoneCookies = await cookieStore.allCookies()
-        var byKey: [String: HTTPCookie] = [:]
-        var phoneValues: [String: String] = [:]
-        for cookie in phoneCookies {
-            let key = CloudCookieCodec.key(cookie)
-            byKey[key] = cookie
-            phoneValues[key] = cookie.value
-        }
-        let cookies = CloudMerge.cookies(cloud: mailbox.cookies, deleted: mailbox.deleted, phone: phoneValues, base: base.cookieValues, filter: filter)
-        for cookie in cookies.set {
-            if let object = cookie.any as? [String: Any], let decoded = CloudCookieCodec.decode(object) {
-                await cookieStore.setCookie(decoded)
-                applied.cookiesSet += 1
-            }
-        }
-        for key in cookies.delete {
-            if let cookie = byKey[key] {
-                await cookieStore.deleteCookie(cookie)
-                applied.cookiesDeleted += 1
-            }
-        }
-        applied.keptPhone += cookies.keptPhone.map { "cookie " + ($0.split(separator: "|").first.map(String.init) ?? "") }
-        applied.filtered += cookies.filtered
+        var applied = await CloudTransfer.applyCookies(mailbox, mirror: mirror, filter: filter, to: webView.configuration.websiteDataStore.httpCookieStore)
 
         let finalURL = (page?.url ?? mailbox.url).flatMap { URL(string: $0) }
         let finalOrigin = finalURL.map { CloudSite.origin(of: $0) }
@@ -240,6 +216,40 @@ public enum CloudTransfer {
                 applied.fieldsRestored = (restored?["fields"] as? NSNumber)?.intValue ?? 0
             }
         }
+        return applied
+    }
+}
+
+extension CloudTransfer {
+    /// The mailbox's cookies alone, three-way against the mirror's values, into a cookie store (the site's data store):
+    /// the whole of a take-back whose route names no task (the bot ended it in the cloud), and the first part of
+    /// `apply`. Only what `filter` allows.
+    public static func applyCookies(_ mailbox: CloudMailbox, mirror: CloudShadowMirror?, filter: CloudImportFilter, to cookieStore: WKHTTPCookieStore) async -> Applied {
+        var applied = Applied()
+        let base = mirror ?? CloudShadowMirror()
+        let phoneCookies = await cookieStore.allCookies()
+        var byKey: [String: HTTPCookie] = [:]
+        var phoneValues: [String: String] = [:]
+        for cookie in phoneCookies {
+            let key = CloudCookieCodec.key(cookie)
+            byKey[key] = cookie
+            phoneValues[key] = cookie.value
+        }
+        let cookies = CloudMerge.cookies(cloud: mailbox.cookies, deleted: mailbox.deleted, phone: phoneValues, base: base.cookieValues, filter: filter)
+        for cookie in cookies.set {
+            if let object = cookie.any as? [String: Any], let decoded = CloudCookieCodec.decode(object) {
+                await cookieStore.setCookie(decoded)
+                applied.cookiesSet += 1
+            }
+        }
+        for key in cookies.delete {
+            if let cookie = byKey[key] {
+                await cookieStore.deleteCookie(cookie)
+                applied.cookiesDeleted += 1
+            }
+        }
+        applied.keptPhone += cookies.keptPhone.map { "cookie " + ($0.split(separator: "|").first.map(String.init) ?? "") }
+        applied.filtered += cookies.filtered
         return applied
     }
 }

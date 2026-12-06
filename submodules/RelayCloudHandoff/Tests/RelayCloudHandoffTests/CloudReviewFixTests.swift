@@ -1,4 +1,7 @@
 import XCTest
+#if canImport(WebKit)
+import WebKit
+#endif
 @testable import RelayCloudHandoff
 
 /// The independent review of the iOS client (2026-12-06): each finding's rule, as the package states it.
@@ -350,5 +353,48 @@ final class CloudReviewFixTests: XCTestCase {
         XCTAssertEqual(budget.settleLimit(now: hide.addingTimeInterval(3.3)), 0.0)
         XCTAssertEqual(budget.left(until: budget.pagesEnd, now: hide.addingTimeInterval(3.0)), 0.5, accuracy: 0.001)
         XCTAssertEqual(budget.left(until: budget.pagesEnd, now: hide.addingTimeInterval(9.0)), 0.05, accuracy: 0.001, "never below the floor")
+    }
+
+    /// The bot ended its task in the cloud: the give-back's route names no task. The take-back reopens exactly the
+    /// route's tasks (none), never the tasks this device committed earlier (an orphan page would keep the site here).
+    func testPendingTakebackWithNoTaskReopensNone() throws {
+        let device = "ios-1"
+        var pending = CloudPendingTakeBacks()
+        pending.noteCommitted(site: "127.0.0.1.sslip.io", tasks: [CloudRouteTask(bot: "b1", task: "c-cookie")], epoch: 10, now: 1)
+        let ended = CloudRoute(site: "127.0.0.1.sslip.io", state: .phone, epoch: 14, tasks: [], pendingTakeback: true)
+        XCTAssertTrue(pending.note(ended, deviceId: device, now: 2))
+        let entry = try XCTUnwrap(pending.entry(site: "127.0.0.1.sslip.io"))
+        XCTAssertEqual(entry.tasks, [], "exactly the route's tasks")
+        XCTAssertEqual(entry.adopt, 14)
+        XCTAssertFalse(entry.owed, "the mailbox's cookies are still to apply")
+        XCTAssertEqual(entry.epoch, 10, "the hand-off's floor stays")
+        // A route with tasks: exactly those.
+        let some = CloudRoute(site: "127.0.0.1.sslip.io", state: .phone, epoch: 15, tasks: [CloudRouteTask(bot: "b2", task: "other")], pendingTakeback: true)
+        pending.note(some, deviceId: device, now: 3)
+        XCTAssertEqual(pending.entry(site: "127.0.0.1.sslip.io")?.tasks.map { $0.key }, ["b2/other"])
+        // Owed adoption is marked as such, and the same route does not reopen anything.
+        pending.owesAdoption(site: "127.0.0.1.sslip.io", epoch: 15)
+        XCTAssertEqual(pending.entry(site: "127.0.0.1.sslip.io")?.owed, true)
+        XCTAssertFalse(pending.note(some, deviceId: device, now: 4))
+        XCTAssertEqual(pending.entry(site: "127.0.0.1.sslip.io")?.tasks, [])
+        // An entry saved before `owed` existed reads false.
+        XCTAssertEqual(try JSONDecoder().decode(CloudPendingTakeBacks.Entry.self, from: Data(#"{"tasks": [], "since": 1, "adopt": 3}"#.utf8)).owed, false)
+    }
+
+    /// A take-back with no task gives the mailbox's cookies to the site's data store, filtered as ever.
+    @MainActor
+    func testCookiesOnlyTakeBack() async throws {
+        #if canImport(WebKit)
+        let store = WKWebsiteDataStore.nonPersistent()
+        let mailbox = CloudMailbox(site: "127.0.0.1.sslip.io", epoch: 14, cookies: [
+            CloudJSON(any: ["name": "sid", "value": "cloud", "domain": ".127.0.0.1.sslip.io", "path": "/"]),
+            CloudJSON(any: ["name": "evil", "value": "x", "domain": ".sslip.io", "path": "/"]),
+        ])
+        let applied = await CloudTransfer.applyCookies(mailbox, mirror: nil, filter: CloudImportFilter(sites: ["127.0.0.1.sslip.io"], hosts: ["127.0.0.1.sslip.io"]), to: store.httpCookieStore)
+        XCTAssertEqual(applied.cookiesSet, 1)
+        XCTAssertEqual(applied.filtered, 1, "a public suffix's cookie never lands")
+        let names = await store.httpCookieStore.allCookies().map { $0.name }
+        XCTAssertEqual(names, ["sid"])
+        #endif
     }
 }

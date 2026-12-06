@@ -17,16 +17,19 @@ public struct CloudPendingTakeBacks: Codable, Equatable {
         /// A `pending_takeback` route's epoch: once taken back, `POST /v2/cloud/adopted` with it. Nil: this device's own
         /// hand-off (nothing to adopt).
         public var adopt: Int64?
+        /// Taken back already; only the adoption is owed (nothing is applied again).
+        public var owed: Bool
 
-        public init(tasks: [CloudRouteTask], since: Int64, epoch: Int64 = 0, adopt: Int64? = nil) {
+        public init(tasks: [CloudRouteTask], since: Int64, epoch: Int64 = 0, adopt: Int64? = nil, owed: Bool = false) {
             self.tasks = tasks
             self.since = since
             self.epoch = epoch
             self.adopt = adopt
+            self.owed = owed
         }
 
         enum CodingKeys: String, CodingKey {
-            case tasks, since, epoch, adopt
+            case tasks, since, epoch, adopt, owed
         }
 
         public init(from decoder: Decoder) throws {
@@ -35,6 +38,7 @@ public struct CloudPendingTakeBacks: Codable, Equatable {
             self.since = c.value(.since, Int64(0))
             self.epoch = c.value(.epoch, Int64(0))
             self.adopt = c.optional(.adopt)
+            self.owed = c.value(.owed, false)
         }
 
         /// The mailbox is this hand-off's (not an earlier one's left with the service).
@@ -79,11 +83,14 @@ public struct CloudPendingTakeBacks: Codable, Equatable {
             guard route.awaitsTakeback(by: deviceId) else {
                 return false
             }
-            if let before, before.adopt == route.epoch, before.tasks.isEmpty {
+            if let before, before.owed, before.adopt == route.epoch {
                 // Taken back already; only the adoption is owed (the plugin was not reached): not restored again.
                 return false
             }
-            self.sites[route.site] = Entry(tasks: route.tasks.isEmpty ? (before?.tasks ?? []) : route.tasks, since: before?.since ?? now, epoch: before?.epoch ?? 0, adopt: route.epoch)
+            // Exactly the route's tasks (the wire: a pending take-back reopens the route's tasks): none when the bot
+            // ended its task in the cloud, whatever this device committed earlier. A page of the mailbox with no task on
+            // the route gives only the site's cookies.
+            self.sites[route.site] = Entry(tasks: route.tasks, since: before?.since ?? now, epoch: before?.epoch ?? 0, adopt: route.epoch)
         }
         return self.sites[route.site] != before
     }
@@ -124,7 +131,7 @@ public struct CloudPendingTakeBacks: Codable, Equatable {
     /// next take-back of it adopts, and restores nothing again).
     public mutating func owesAdoption(site: String, epoch: Int64) {
         let before = self.sites[site]
-        self.sites[site] = Entry(tasks: [], since: before?.since ?? 0, epoch: before?.epoch ?? 0, adopt: epoch)
+        self.sites[site] = Entry(tasks: [], since: before?.since ?? 0, epoch: before?.epoch ?? 0, adopt: epoch, owed: true)
     }
 
     /// Only these tasks of the site still wait for their state (the others were restored); none left: not pending.
