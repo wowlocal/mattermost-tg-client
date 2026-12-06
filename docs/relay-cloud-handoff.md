@@ -230,7 +230,13 @@ The cloud's own **cap**: 6 pages per person, and 24 per service on this Mac. Ove
   usually empty), into its mailbox (on disk, per person and site, kept 30 days or until the phone fetches it).
 - A crash, an out-of-memory kill or a restart of the service: on start it reads its checkpoints and **gives the sites
   back** (route → `phone`, the state into the mailbox). Their held commands answer `cloud_restarted` with their
-  phase.
+  phase. A checkpoint is dropped only once the plugin has the route back on the phone (the call is retried).
+- Nothing stays stuck after a restart (review of 2026-12-06): the plugin sends a route left `moving` for more than
+  20 s back to the phone (`cloud_restarted`); a Bring back or a forwarded command for a site the service no longer
+  holds sends it to the phone; a `committed` site the service forgot is taken from the next `/v1/need`, which carries
+  the committed body. The Mac helper restarts itself when it exits, and its sites go back from their checkpoints.
+- A give-back waits for the running step and keeps every page locked until the page is closed; commands queued
+  behind it are released to the plugin, which publishes them to the phone.
 - The phone applies the mailbox when it brings a site back, and on launch for sites whose route went back to it.
 
 ## Architecture

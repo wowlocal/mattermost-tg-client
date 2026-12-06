@@ -264,7 +264,13 @@ async def main():
             t.check("the import filter kept the other site out", "x" not in names and not any("other.example" in o for o in (mail.get("origins") or {})), names)
             t.check("the cloud's storage change is in the mailbox", any((n or "").startswith("cloud-") for n in notes), notes)
             t.check("the page's URL is in the mailbox", any(p.get("url", "").endswith("/app") for p in mail.get("pages", [])), mail.get("pages"))
-            async with http.post(f"{base}/v1/mailbox/{site}/ack?ticket={ticket()}", json={"epoch": 0}) as r:
+            t.check("the mailbox has the page's url and hosts", (mail.get("url") or "").endswith("/app") and "127.0.0.1" in (mail.get("hosts") or []),
+                    (mail.get("url"), mail.get("hosts")))
+            async with http.post(f"{base}/v1/mailbox/{site}/ack?ticket={ticket()}", json={"epoch": (mail.get("epoch") or 0) - 1}) as r:
+                pass
+            async with http.get(f"{base}/v1/mailbox/{site}?ticket={ticket()}") as r:
+                t.check("an ack of another epoch keeps the mailbox", r.status == 200, r.status)
+            async with http.post(f"{base}/v1/mailbox/{site}/ack?ticket={ticket()}", json={"epoch": mail.get("epoch")}) as r:
                 pass
             async with http.get(f"{base}/v1/mailbox/{site}?ticket={ticket()}") as r:
                 t.check("the mailbox is empty after the ack", r.status == 404, r.status)
@@ -327,6 +333,28 @@ async def main():
         async with aiohttp.ClientSession() as http:
             async with http.get(f"{base}/v1/mailbox/{site}?ticket={ticket()}") as r:
                 t.check("the checkpoint is in the mailbox", r.status == 200, r.status)
+            # after the restart: a site the plugin still routes to this tier, with no checkpoint, goes back when the
+            # plugin asks for it (a Bring back) instead of staying in the cloud for good
+            other = "orphan.example"
+            plugin.routes[other] = {"site": other, "state": "cloud", "device": "cloud:x", "epoch": 31}
+            await http.post(f"{base}/v1/giveback", json={"user_id": USER, "site": other, "epoch": 31, "device": DEVICE,
+                                                         "reason": "person"}, headers=H)
+            for _ in range(40):
+                if plugin.routes[other]["state"] == "phone":
+                    break
+                await asyncio.sleep(0.25)
+            t.check("a giveback for a site this process does not hold goes back (cloud_restarted)",
+                    plugin.routes[other]["state"] == "phone" and plugin.routes[other].get("failed") == "cloud_restarted", plugin.routes[other])
+            # a committed site this process never heard of: the need carries the committed body, and it is taken over
+            plugin.routes[site] = {"site": site, "state": "committed", "device": DEVICE, "epoch": 40}
+            await http.post(f"{base}/v1/need", json={"user_id": USER, "site": site, "epoch": 40, "device": DEVICE, "need": True,
+                                                     "hide_at": (time.time() - 11) * 1000, "tasks": [task]}, headers=H)
+            for _ in range(80):
+                if plugin.routes[site]["state"] in ("cloud", "phone") and plugin.routes[site]["epoch"] > 40:
+                    break
+                await asyncio.sleep(0.25)
+            t.check("a need with the committed body is taken over after a restart", plugin.routes[site]["epoch"] > 40
+                    and plugin.routes[site]["state"] in ("cloud", "phone"), plugin.routes[site])
     finally:
         svc.send_signal(signal.SIGTERM)
         try:

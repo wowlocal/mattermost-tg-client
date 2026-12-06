@@ -55,6 +55,12 @@ const (
 	// new command of the site tries again).
 	cloudMaxForwards = 6
 	maxKeptOnPhone   = 200
+	// cloudMovingLimit: a takeover ends within this (the design's ≤ 20 s); a route still moving after it went with a
+	// service that died mid-move and goes back to the phone (failed: cloud_restarted).
+	cloudMovingLimit = 20 * time.Second
+	// cloudSendTries: calls to the service that change its state (committed, unfenced, giveback, stop, need) are
+	// tried this many times, 1 s apart and doubling, until it answers.
+	cloudSendTries = 4
 )
 
 // cloudConfig is the admin's part of the configuration (plugin.json settings_schema), embedded in configuration.
@@ -114,10 +120,15 @@ func (c cloudConfig) cloudTierFor(choice string) string {
 	std, rel := c.cloudTierURL(tierStandard) != "", c.cloudTierURL(tierReliable) != ""
 	switch choice {
 	case tierStandard:
-		if std || !rel {
+		// Before the parity gate Standard runs no bot commands: a site goes to Reliable when it is configured, so the
+		// tier that holds a site is always the one that runs its commands.
+		if std && (c.CloudStandardRunsCommands || !rel) {
 			return tierStandard
 		}
-		return tierReliable
+		if rel {
+			return tierReliable
+		}
+		return tierStandard
 	case tierReliable:
 		if rel || !std {
 			return tierReliable
@@ -133,14 +144,10 @@ func (c cloudConfig) cloudTierFor(choice string) string {
 	return tierStandard
 }
 
-// cloudCommandTier: the tier that runs the bot's commands of a site the route's tier holds. Standard runs them only
-// after the parity gate; until then they go to Reliable when it is configured.
-func (c cloudConfig) cloudCommandTier(routeTier string) string {
-	if routeTier == tierStandard && !c.CloudStandardRunsCommands && c.cloudTierURL(tierReliable) != "" {
-		return tierReliable
-	}
-	return routeTier
-}
+// cloudCommandTier: the tier that runs the bot's commands of a site: always the tier that holds it (it has the page).
+// The parity gate is applied when a site is committed (cloudTierFor), never by sending commands to a tier without
+// the site's page.
+func (c cloudConfig) cloudCommandTier(routeTier string) string { return routeTier }
 
 // listEntries: a user list (usernames or ids, comma, space or newline separated), lower case, without '@'.
 func listEntries(raw string) []string {
@@ -456,6 +463,14 @@ type cloudState struct {
 	retryBase time.Duration
 	// holdLimit: the longest a command stays held (test seam; default MaxTimeoutSeconds).
 	holdLimit time.Duration
+	// movingLimit: the longest a route stays moving before the plugin sends it back to the phone (test seam; default
+	// cloudMovingLimit).
+	movingLimit time.Duration
+	// releaseWait: a command the service released while giving its site back is held this long before it is
+	// re-targeted again, if the route did not move meanwhile (test seam; default 25 s).
+	releaseWait time.Duration
+	// stop ends the periodic sweep of stuck routes (OnDeactivate).
+	stop chan struct{}
 }
 
 func (p *Plugin) cloudClient() *http.Client {
@@ -522,12 +537,37 @@ func (p *Plugin) cloudCall(tier, method, path string, body any) int {
 	return res.StatusCode
 }
 
-// cloudSend: a call to the service in a goroutine, its outcome only logged.
+// cloudSend: a call to the service in a goroutine, tried again while the service cannot be reached or fails (5xx),
+// cloudSendTries times in all; a 4xx answer is final.
 func (p *Plugin) cloudSend(tier, path string, body any) {
 	if tier == "" {
 		return
 	}
-	p.cloudGo(func() { p.cloudCall(tier, http.MethodPost, path, body) })
+	p.cloudGo(func() {
+		for try := 0; try < cloudSendTries; try++ {
+			if try > 0 {
+				time.Sleep(p.cloudRetryBase() << (try - 1))
+			}
+			if status := p.cloudCall(tier, http.MethodPost, path, body); status != 0 && status < 500 {
+				return
+			}
+		}
+		p.API.LogWarn("relay browser: the cloud service did not take a call", "tier", tier, "path", path)
+	})
+}
+
+func (p *Plugin) cloudMovingLimit() time.Duration {
+	if p.cloud.movingLimit > 0 {
+		return p.cloud.movingLimit
+	}
+	return cloudMovingLimit
+}
+
+func (p *Plugin) cloudReleaseWait() time.Duration {
+	if p.cloud.releaseWait > 0 {
+		return p.cloud.releaseWait
+	}
+	return 25 * time.Second
 }
 
 func callOK(status int) bool { return status >= 200 && status < 300 }
@@ -568,7 +608,7 @@ func (p *Plugin) serveCloudService(w http.ResponseWriter, r *http.Request) bool 
 		return false
 	}
 	cfg := p.config()
-	secret := strings.TrimSpace(cfg.CloudServiceSecret)
+	secret := cfg.CloudServiceSecret // trimmed once, in config()
 	got := r.Header.Get(cloudSecretHeader)
 	if secret == "" || subtle.ConstantTimeCompare([]byte(got), []byte(secret)) != 1 {
 		fail(w, http.StatusForbidden, "forbidden", "the cloud service secret is missing or wrong")
@@ -592,6 +632,8 @@ func (p *Plugin) serveCloudService(w http.ResponseWriter, r *http.Request) bool 
 			p.handleSvcAck(w, r, id)
 		case "result":
 			p.handleSvcResult(w, r, id)
+		case "release":
+			p.handleSvcRelease(w, r, id)
 		default:
 			fail(w, http.StatusNotFound, "not_found", "unknown route")
 		}

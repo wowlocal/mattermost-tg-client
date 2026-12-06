@@ -132,6 +132,7 @@ func cloudSetup(t *testing.T) (*fakeAPI, *Plugin, *fakeService) {
 	p := newV2(api)
 	p.ackWait = 2 * time.Second
 	p.cloud.retryBase = 20 * time.Millisecond
+	p.cloud.releaseWait = 50 * time.Millisecond
 	if v := decode(do(p, personID, "PUT", "/v2/cloud/settings", `{"enabled":true}`)); v.code != 200 || v.body["active"] != true {
 		t.Fatalf("settings: %d %s", v.code, v.raw)
 	}
@@ -553,7 +554,8 @@ func TestCloudCommitInterruptedAndReleased(t *testing.T) {
 	ack(p, cid(2), deviceA)
 	commit(p, deviceA, site, []string{"t1"}, []map[string]any{{"id": cid(1), "phase": "delivering"}}, []string{cid(2)})
 	v := get(p, botID, cid(1), "0")
-	if v.str("state") != stateDone || !strings.Contains(v.raw, `"error":"app_backgrounded"`) || !strings.Contains(v.raw, `"phase":"delivering"`) {
+	if v.str("state") != stateDone || !strings.Contains(v.raw, `"error":"app_backgrounded"`) || !strings.Contains(v.raw, `"phase":"delivering"`) ||
+		!strings.Contains(v.raw, `"cloud_continues":true`) {
 		t.Fatalf("interrupted: %s", v.raw)
 	}
 	if code := result(p, cid(1), deviceA, `{"ok":true}`); code != 409 {
@@ -662,14 +664,26 @@ func TestCloudTakeoverForwardsAndChecksHolder(t *testing.T) {
 	}
 }
 
-// Standard holds the site but the parity gate is closed: commands run on Reliable, and only Reliable may claim.
+// The parity gate is closed: a person who chose Standard commits to Reliable (the tier that holds a site is the one
+// that runs its commands); Standard may not take the site over, and only Reliable may claim.
 func TestCloudStandardBeforeTheGate(t *testing.T) {
 	api, p, svc := cloudSetup(t)
 	api.config.CloudStandardRunsCommands = false
+	decode(do(p, personID, "PUT", "/v2/cloud/settings", `{"tier":"standard"}`))
 	cloudCmd(p, cid(1), "navigate", "t1", nav("example.com"), 5000)
 	commit(p, deviceA, "example.com", []string{"t1"}, nil, nil)
+	if r := routeOf(t, p, "example.com"); r.Tier != tierReliable {
+		t.Fatalf("committed to %q", r.Tier)
+	}
 	cloudCmd(p, cid(2), "snapshot", "t1", nil, 5000)
-	epoch := takeover(t, p, "example.com")
+	r := routeOf(t, p, "example.com")
+	if v := svcRoute(p, "example.com", r.Epoch, routeMoving, "cloud:standard", tierStandard, ""); v.code != 409 {
+		t.Fatalf("standard took over: %d %s", v.code, v.raw)
+	}
+	svcRoute(p, "example.com", r.Epoch, routeMoving, "cloud:reliable", tierReliable, "")
+	svcRoute(p, "example.com", r.Epoch+1, routeCloud, "cloud:reliable", tierReliable, "")
+	p.cloud.wg.Wait()
+	epoch := r.Epoch + 2
 	if rec := recordOf(t, p, cid(2)); rec.Target != "cloud:reliable" || svc.forwarded(cid(2)) != epoch {
 		t.Fatalf("target %+v", rec)
 	}
@@ -1148,11 +1162,11 @@ func TestCloudAllowedBots(t *testing.T) {
 		t.Fatalf("away commit of a disallowed bot: %+v", r)
 	}
 
-	// Stop takes the bot off the list (ask next time).
+	// Stop ends that task only: the bot stays on the list (the phone keeps a bot with a live task on it).
 	allowBots(t, p, botID)
 	do(p, personID, "POST", "/v2/cloud/stop", fmt.Sprintf(`{"bot":%q,"task":"t1"}`, botID))
-	if v := decode(do(p, personID, "GET", "/v2/cloud/allowed-bots", "")); strings.Contains(v.raw, botID) {
-		t.Fatalf("still allowed after Stop: %s", v.raw)
+	if v := decode(do(p, personID, "GET", "/v2/cloud/allowed-bots", "")); !strings.Contains(v.raw, botID) {
+		t.Fatalf("Stop changed the list: %s", v.raw)
 	}
 	p.cloud.wg.Wait()
 }
@@ -1161,4 +1175,170 @@ func mustResult(t *testing.T, p *Plugin, id string) []byte {
 	t.Helper()
 	raw, _ := p.kvGet(resultKey(id))
 	return raw
+}
+
+// MARK: review fixes (2026-12-06)
+
+// A route left in moving past the takeover's limit (a service that died mid-move) goes back to the phone with
+// failed cloud_restarted, on the next read; its held commands answer cloud_restarted.
+func TestCloudStuckMovingGoesBack(t *testing.T) {
+	_, p, _ := cloudSetup(t)
+	p.cloud.movingLimit = 100 * time.Millisecond
+	site := "example.com"
+	cloudCmd(p, cid(1), "navigate", "t1", nav(site), 5000)
+	commit(p, deviceA, site, []string{"t1"}, nil, nil)
+	cloudCmd(p, cid(2), "snapshot", "t1", nil, 5000)
+	r := routeOf(t, p, site)
+	svcRoute(p, site, r.Epoch, routeMoving, "cloud:standard", tierStandard, "")
+	decode(do(p, personID, "GET", "/v2/cloud/routes?device_id="+deviceA, ""))
+	if routeOf(t, p, site).State != routeMoving {
+		t.Fatal("swept too soon")
+	}
+	time.Sleep(150 * time.Millisecond)
+	v := decode(do(p, personID, "GET", "/v2/cloud/routes?device_id="+deviceA, ""))
+	if r := routeOf(t, p, site); r.State != routePhone || r.Failed != "cloud_restarted" || r.Device != deviceA || strings.Contains(v.raw, site) {
+		t.Fatalf("after the limit: %+v %s", r, v.raw)
+	}
+	if !strings.Contains(string(mustResult(t, p, cid(2))), `"cloud_restarted"`) {
+		t.Fatalf("held command: %s", mustResult(t, p, cid(2)))
+	}
+	p.cloud.wg.Wait()
+}
+
+// Calls that change the service's state are tried again while it fails; /v1/need carries the whole committed body
+// (a restarted service takes the site from it).
+func TestCloudSendRetriesAndNeedBody(t *testing.T) {
+	_, p, svc := cloudSetup(t)
+	site := "example.com"
+	cloudCmd(p, cid(1), "navigate", "t1", nav(site), 5000)
+	svc.setFail(true)
+	commit(p, deviceA, site, []string{"t1"}, nil, nil)
+	p.cloud.wg.Wait()
+	if n := svc.count("/v1/committed"); n != cloudSendTries {
+		t.Fatalf("tries %d", n)
+	}
+	svc.setFail(false)
+	cloudCmd(p, cid(2), "snapshot", "t1", nil, 5000)
+	p.cloud.wg.Wait()
+	need := svc.last("/v1/need")
+	if need == nil || need["need"] != true || need["hide_at"] == nil || need["device"] != deviceA {
+		t.Fatalf("need %v", need)
+	}
+	if tasks, _ := need["tasks"].([]any); len(tasks) != 1 {
+		t.Fatalf("need tasks %v", need["tasks"])
+	}
+}
+
+// Every open command of a site is held at the commit, not only those of the route's tasks: a command of another task
+// published to the phone is held (and an allowed bot's task joins the route), so no phone claims it.
+func TestCloudCommitHoldsTheWholeSite(t *testing.T) {
+	api, p, _ := cloudSetup(t)
+	site := "example.com"
+	cloudCmd(p, cid(1), "navigate", "t1", nav(site), 5000)
+	ack(p, cid(1), deviceA)
+	result(p, cid(1), deviceA, `{"ok":true}`)
+	cloudCmd(p, cid(2), "navigate", "t9", nav(site), 5000) // published, not claimed
+	if recordOf(t, p, cid(2)).State != stateSent {
+		t.Fatal("not published")
+	}
+	commit(p, deviceA, site, []string{"t1"}, nil, nil)
+	if rec := recordOf(t, p, cid(2)); rec.State != stateHeld {
+		t.Fatalf("t9's command: %+v", rec)
+	}
+	if a := ack(p, cid(2), deviceA); a.code != 409 {
+		t.Fatalf("phone claimed a held command: %d", a.code)
+	}
+	if routeOf(t, p, site).taskIndex(botID, "t9") < 0 {
+		t.Fatal("t9 did not join the route")
+	}
+	_ = api
+	p.cloud.wg.Wait()
+}
+
+// The commit's tasks replace the route's: a task of an earlier move that the commit does not name leaves it
+// (handover and last_command_at of a task that stays are kept).
+func TestCloudCommitReplacesTasks(t *testing.T) {
+	_, p, _ := cloudSetup(t)
+	site := "example.com"
+	cloudCmd(p, cid(1), "navigate", "t1", nav(site), 5000)
+	commit(p, deviceA, site, []string{"t1", "t2"}, nil, nil)
+	_, _, _, _ = p.updateRoute(personID, site, func(rt *cloudRoute) bool {
+		rt.Tasks[0].Handover, rt.Tasks[0].LastCommandAt = &routeHandover{ID: "h1-aaaaaaaa"}, 42
+		return true
+	})
+	decode(do(p, personID, "POST", "/v2/cloud/unfence", fmt.Sprintf(`{"device_id":%q,"sites":[%q]}`, deviceA, site)))
+	commit(p, deviceA, site, []string{"t1"}, nil, nil)
+	r := routeOf(t, p, site)
+	if len(r.Tasks) != 1 || r.Tasks[0].Task != "t1" || r.Tasks[0].Handover == nil || r.Tasks[0].LastCommandAt != 42 {
+		t.Fatalf("tasks %+v", r.Tasks)
+	}
+	p.cloud.wg.Wait()
+}
+
+// A tier giving a site back releases a command it will not run: held again, then published when the route goes back
+// to the phone (not answered interrupted).
+func TestCloudServiceRelease(t *testing.T) {
+	api, p, svc := cloudSetup(t)
+	site := "example.com"
+	cloudCmd(p, cid(1), "navigate", "t1", nav(site), 5000)
+	commit(p, deviceA, site, []string{"t1"}, nil, nil)
+	epoch := takeover(t, p, site)
+	cloudCmd(p, cid(2), "click", "t1", map[string]any{"index": 1}, 5000)
+	p.cloud.wg.Wait()
+	if svc.forwarded(cid(2)) != epoch {
+		t.Fatal("not forwarded")
+	}
+	if a := svcAck(p, cid(2), "cloud:standard", epoch); a.code != 200 {
+		t.Fatalf("ack %d", a.code)
+	}
+	rel := func(device string, ep int64) *responseView {
+		return svcReq(p, "POST", "/v2/cloud/svc/commands/"+cid(2)+"/release", fmt.Sprintf(`{"device":%q,"epoch":%d}`, device, ep), cloudSecret)
+	}
+	if v := rel("cloud:reliable", epoch); v.code != 409 {
+		t.Fatalf("another tier released it: %d", v.code)
+	}
+	if v := rel("cloud:standard", epoch); v.code != 200 || recordOf(t, p, cid(2)).State != stateHeld {
+		t.Fatalf("release: %d %s", v.code, v.raw)
+	}
+	before := api.commandEvents(cid(2))
+	svcRoute(p, site, epoch, routePhone, deviceA, tierStandard, "")
+	if rec := recordOf(t, p, cid(2)); rec.State != stateSent || rec.Target != "" || api.commandEvents(cid(2)) != before+1 {
+		t.Fatalf("after the give-back: %+v", rec)
+	}
+	p.cloud.wg.Wait()
+}
+
+// Bring back: any of the person's devices un-fences a committed site; the site is normalised; a committed route
+// that loses a task tells the service (it drops the task from the pending takeover).
+func TestCloudBringBackAnyDeviceAndStopWhileCommitted(t *testing.T) {
+	_, p, svc := cloudSetup(t)
+	site := "example.com"
+	cloudCmd(p, cid(1), "navigate", "t1", nav(site), 5000)
+	commit(p, deviceA, site, []string{"t1", "t2"}, nil, nil)
+	do(p, personID, "POST", "/v2/cloud/stop", fmt.Sprintf(`{"bot":%q,"task":"t2"}`, botID))
+	p.cloud.wg.Wait()
+	if st := svc.last("/v1/stop"); st == nil || st["task"] != "t2" {
+		t.Fatalf("stop while committed: %v", st)
+	}
+	v := decode(do(p, personID, "POST", "/v2/cloud/bringback", fmt.Sprintf(`{"device_id":%q,"site":"https://www.Example.com/x"}`, "device-bbbbbbbb")))
+	if v.code != 200 || routeOf(t, p, site).State != routePhone {
+		t.Fatalf("bring back from another device: %d %s", v.code, v.raw)
+	}
+	p.cloud.wg.Wait()
+}
+
+// The secret is trimmed once: a configured value with spaces matches the service's trimmed header, and the calls to
+// the service carry the trimmed value.
+func TestCloudSecretTrimmed(t *testing.T) {
+	api, p, svc := cloudSetup(t)
+	api.config.CloudServiceSecret = "  " + cloudSecret + "\n"
+	if v := svcReq(p, "GET", "/v2/cloud/svc/presence?user_id="+personID, "", cloudSecret); v.code != 200 {
+		t.Fatalf("trimmed secret: %d", v.code)
+	}
+	cloudCmd(p, cid(1), "navigate", "t1", nav("example.com"), 5000)
+	commit(p, deviceA, "example.com", []string{"t1"}, nil, nil)
+	p.cloud.wg.Wait()
+	if svc.last("/v1/committed") == nil {
+		t.Fatal("the service refused the plugin's secret")
+	}
 }

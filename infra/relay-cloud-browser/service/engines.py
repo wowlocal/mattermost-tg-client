@@ -108,12 +108,46 @@ class EngineSession:
 
 # ------------------------------------------------------------------------------------------------ Playwright
 
+def profiles_dir():
+    return Path(os.environ.get("CH_PROFILES") or tempfile.gettempdir())
+
+
+def pid_alive(pid):
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except (PermissionError, ValueError, OSError):
+        return True
+
+
+def clean_stale_profiles():
+    """Persistent WebKit profiles a crashed or killed service left (ch-wk-*): those of a process that is gone, or
+    without an owner and older than six hours. Another live service's profiles are left alone."""
+    removed = 0
+    for d in profiles_dir().glob("ch-wk-*"):
+        try:
+            owner = (d / ".relay-owner").read_text().strip()
+            stale = not pid_alive(owner)
+        except FileNotFoundError:
+            stale = time.time() - d.stat().st_mtime > 6 * 3600
+        except Exception:
+            continue
+        if stale:
+            shutil.rmtree(d, ignore_errors=True)
+            removed += 1
+    return removed
+
+
 class PlaywrightEngine:
     def __init__(self, pw, kind):
         self.pw, self.kind, self.browser = pw, kind, None
+        self.on_exit = None
 
     async def start(self):
         t = time.time()
+        self.cleaned = clean_stale_profiles()
         if self.kind == "chromium":
             args = []
             if SPKI.exists():                         # trust the local lab's own certificate (lab hosts only)
@@ -144,7 +178,12 @@ class PlaywrightEngine:
             # WebKit's ephemeral contexts drop Cache Storage records on the next navigation (the cache name survives, its
             # entries do not; measured on Linux WPE and macOS): a persistent profile per session, deleted on close
             profile = tempfile.mkdtemp(prefix="ch-wk-", dir=os.environ.get("CH_PROFILES") or None)
-            ctx = await self.pw.webkit.launch_persistent_context(profile, **kw)
+            (Path(profile) / ".relay-owner").write_text(str(os.getpid()))
+            try:
+                ctx = await self.pw.webkit.launch_persistent_context(profile, **kw)
+            except Exception:
+                shutil.rmtree(profile, ignore_errors=True)
+                raise
         else:
             ctx = await self.browser.new_context(**kw)
         s = PWSession(self, ctx, notify)
@@ -171,14 +210,18 @@ class PlaywrightEngine:
             else:
                 await ws.close()
 
-        await ctx.route("**/*", guard)
-        if hasattr(ctx, "route_web_socket"):
-            await ctx.route_web_socket("**/*", guard_ws)
-        await ctx.expose_binding("__relayNotifyBinding", lambda src, body: notify({"page": 0, "body": body}))
-        await ctx.add_init_script(CLOUD_PRELUDE + "globalThis.__relayNotify = (x) => globalThis.__relayNotifyBinding(x);")
-        await ctx.add_init_script(OBSERVER_JS)
-        # a persistent context opens with its first page (closing it would end the browser): use that one
-        s.page = ctx.pages[0] if (profile and ctx.pages) else await ctx.new_page()
+        try:
+            await ctx.route("**/*", guard)
+            if hasattr(ctx, "route_web_socket"):
+                await ctx.route_web_socket("**/*", guard_ws)
+            await ctx.expose_binding("__relayNotifyBinding", lambda src, body: notify({"page": 0, "body": body}))
+            await ctx.add_init_script(CLOUD_PRELUDE + "globalThis.__relayNotify = (x) => globalThis.__relayNotifyBinding(x);")
+            await ctx.add_init_script(OBSERVER_JS)
+            # a persistent context opens with its first page (closing it would end the browser): use that one
+            s.page = ctx.pages[0] if (profile and ctx.pages) else await ctx.new_page()
+        except Exception:
+            await s.close()                              # never leak a context (or its profile) that did not open
+            raise
         s.pages.append(s.page)
         s.watch(s.page)
         ctx.on("page", s.on_popup)
@@ -385,24 +428,38 @@ class MacWKEngine:
 
     def __init__(self):
         self.proc, self.seq, self.waiting, self.listeners = None, 0, {}, {}
+        self.on_exit = None        # async callback: the helper ended (its sessions with it)
+        self.alive = False
+        self.closing = False
 
     async def start(self):
         t = time.time()
-        self.proc = await asyncio.create_subprocess_exec(str(self.BIN), stdin=asyncio.subprocess.PIPE,
-                                                         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
-                                                         limit=64 << 20)
-        asyncio.create_task(self._read())
+        await self._spawn()
         await self.call("ping")
         self.start_ms = int((time.time() - t) * 1000)
         return self
 
-    async def _read(self):
+    async def _spawn(self):
+        self.proc = await asyncio.create_subprocess_exec(str(self.BIN), stdin=asyncio.subprocess.PIPE,
+                                                         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+                                                         limit=64 << 20)
+        self.alive = True
+        asyncio.create_task(self._read(self.proc))
+
+    async def _read(self, proc):
         while True:
-            line = await self.proc.stdout.readline()
+            line = await proc.stdout.readline()
             if not line:
+                if proc is not self.proc:
+                    return
+                self.alive = False
                 for f in self.waiting.values():
                     if not f.done():
                         f.set_exception(RuntimeError("macwk helper exited"))
+                self.waiting.clear()
+                self.listeners.clear()
+                if not self.closing:
+                    asyncio.create_task(self._respawn())
                 return
             try:
                 m = json.loads(line)
@@ -415,7 +472,27 @@ class MacWKEngine:
                 if cb:
                     cb(m)
 
+    async def _respawn(self):
+        """The helper ended (a crash, a kill): its sessions are gone. The service gives their sites back; the helper
+        starts again (1 s, doubling up to a minute)."""
+        if self.on_exit:
+            try:
+                await self.on_exit()
+            except Exception:
+                pass
+        delay = 1.0
+        while not self.closing:
+            await asyncio.sleep(delay)
+            try:
+                await self._spawn()
+                await self.call("ping")
+                return
+            except Exception:
+                delay = min(60.0, delay * 2)
+
     async def call(self, cmd, **kw):
+        if not self.alive:
+            raise RuntimeError("macwk helper is not running")
         self.seq += 1
         f = asyncio.get_running_loop().create_future()
         self.waiting[self.seq] = f

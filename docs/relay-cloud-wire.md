@@ -103,39 +103,49 @@ some sites were not committable: their route stays `phone` and is listed with `"
 ### Allowed bots: `PUT /v2/cloud/allowed-bots`, `GET /v2/cloud/allowed-bots`
 
 `PUT {"device_id", "bots": ["<bot user id>", …]}` → 200 `{"bots": [...]}` (the stored list, invalid ids dropped, at
-most 64). The phone sends it **whenever the permission changes**: a bot allowed (once or Always Allow), Stop (ask
-next time), a permission forgotten or reset. `GET` → `{"bots": [...]}`. 403 `cloud_not_allowed` when the feature is
+most 64). The phone sends it **whenever the permission changes**: a bot allowed (once or Always Allow), a
+permission forgotten or reset. The list also keeps every bot that still has a live task, on the phone or in the
+cloud (the phone's own rule), so a Stop of one task does not take the bot off it. `GET` → `{"bots": [...]}`. 403 `cloud_not_allowed` when the feature is
 not available to the person. KV `cloudallowed:<user>`, no expiry, replaced by every PUT and every commit.
 
 The cloud adds **no prompt of its own** (discovery phase: no new friction). It only mirrors the phone's permission:
 
 - A command of a bot **not** in the list, for a site whose route is `committed`, `moving` or `cloud`, or that would be
-  away-committed, is answered at once with `ok: false, error: "needs_person"` ("the person has not allowed this bot
-  to use their pages while their phone is away; ask them on their phone"). It is never held, never added to the
+  away-committed, is answered at once with `ok: false, error: "needs_person"` ("The person hasn't allowed this bot to
+  use their browser while their phone is away. Ask them in the chat to open Relay and allow it; nothing was run.").
+  It is never held, never added to the
   route, never forwarded. The person sees nothing; the bot asks them in the chat.
 - An away commit happens only for a bot in the list.
-- When a bot leaves the list (a PUT or commit without it, or `POST /v2/cloud/stop`, which also removes it), its tasks
-  leave every non-phone route: their held and cloud-bound commands answer `needs_person` (Stop: `stopped`), the
-  service closes their pages (`/v1/stop`), and a committed route with no task left goes back to the phone.
+- When a bot leaves the list (a PUT or commit without it: forgotten or reset), its tasks leave every non-phone route:
+  their held and cloud-bound commands answer `needs_person`, the service closes their pages (`/v1/stop`), and a
+  committed route with no task left goes back to the phone. Every open command of such a bot for a non-phone site
+  is answered `needs_person` too.
 - A route in `phone` state is not gated: the phone asks as today.
 
 ### `POST /v2/cloud/unfence`
 
 `{"device_id", "sites": ["github.com"]}`: for each site still `committed` by this device → `phone` (epoch+1), held
 commands published to the devices (ack window and deadline restart), the service told (`/v1/unfenced`). A site already
-`moving`/`cloud` is answered in `{"routes"}` and the device must bring it back.
+`moving`/`cloud` is answered in `{"routes"}` and the device must bring it back. Sites (here, in the commit and in
+Bring back) may be given as a host or URL; the plugin normalises them to the site.
 
 ### `POST /v2/cloud/bringback`
 
 `{"device_id", "site", "reason": "person|handover|task_end|idle"}` → 202 `{"route"}`; the plugin asks the service to
 give the site back (`/v1/giveback`); the end comes as a `cloud_route` event with `state: phone` and `device` = this
-device (and in `GET /v2/cloud/routes`). The phone then fetches the state from the service mailbox.
+device (and in `GET /v2/cloud/routes`). The phone then fetches the state from the service mailbox. A `committed` site
+is un-fenced at once (200), whichever of the person's devices asks. A Bring back that reaches the service while the
+takeover is still running (`committed`/`moving` there) is kept and applied as soon as the takeover ends; one for a
+site the service no longer holds (it restarted) sends the route to the phone (`failed: cloud_restarted`, from the
+checkpoint when there is one).
 
 ### `POST /v2/cloud/stop`
 
 `{"bot", "task"}` (any of the person's devices): stops the task wherever it runs (the service closes the page and
 checkpoints; held commands answer `stopped`; the task is removed from its route; a route with no task left goes
-back to `phone` after the checkpoint).
+back to `phone` after the checkpoint). It ends only that task: the bot stays in `allowed_bots`. While the site is
+`committed` the service drops the task from the pending takeover; while `moving`, it closes the page when the
+takeover ends.
 
 ### WebSocket events (to the person)
 
@@ -154,6 +164,9 @@ What a device reads on a route (questions from the Android client, 2026-12-06):
   `id`, and ends it itself with `POST /v2/handovers/{id}/end` (Done, Can't, Stop), exactly as for a hand-over made on
   the phone. Ending it clears `handover` from the route's task (a `cloud_route` event follows), so a later
   take-back does not show the card again.
+- **A route never stays `moving`.** A takeover ends within 20 s; the plugin sends a route still `moving` after that
+  back to the phone that committed it with `failed: cloud_restarted` (on the next read of the person's routes, and
+  every 5 s in the background). Its held commands answer `cloud_restarted`.
 - **`hide_at`** is the time the device committed the site. iOS commits at the hide. Android commits when its
   foreground run ends or its cap is reached, which is later. Either way the 10-second takeover minimum counts from
   `hide_at`, so on Android it counts from the commit, not from `onStop`.
@@ -165,9 +178,10 @@ What a device reads on a route (questions from the Android client, 2026-12-06):
 
 | Route | Body | Answer |
 | --- | --- | --- |
-| `POST /v2/cloud/svc/route` | `{"user_id", "site", "from_epoch", "to": "moving|cloud|phone", "device", "tier", "reason", "failed"?: "<code>"}` | 200 `{"route"}` or 409 `{"route"}` (epoch moved). `moving`→`cloud` publishes nothing and forwards the held commands; `→phone` publishes held commands to `device` (or answers them `cloud_restarted`/`failed` reason when `failed`). |
+| `POST /v2/cloud/svc/route` | `{"user_id", "site", "from_epoch", "to": "moving|cloud|phone", "device", "tier", "reason", "failed"?: "<code>"}` | 200 `{"route"}` or 409 `{"route"}` (epoch moved; or `bad_transition`, also when a tier other than the one the site was committed to asks for `moving`/`cloud`). `moving`→`cloud` publishes nothing and forwards the held commands; `→phone` publishes held commands to `device` (or answers them with the `failed` code when `failed`). The service tries a route call again while the plugin cannot be reached (1 s, doubling, 6 tries) and keeps a site's checkpoint until a `→phone` call answers 200 (or 409 with the route already `phone`). |
 | `POST /v2/cloud/svc/commands/{id}/ack` | `{"device": "cloud:<tier>", "epoch"}` | as `/v2/commands/{id}/ack` (`remaining_ms`, `cancel_requested`); 409 `routed_elsewhere` when the route of the command's site is not this tier at this epoch |
 | `POST /v2/cloud/svc/commands/{id}/result` | the result object (as the phone's) | 204; refused like the ack |
+| `POST /v2/cloud/svc/commands/{id}/release` | `{"device": "cloud:<tier>", "epoch"}` | 200: a command this tier acked (or was sent) and will not run, because it is giving the site back, is `held` again and re-targeted by the route's change (or, if the route has not moved, after 25 s); 409 `not_held_here` otherwise |
 | `GET /v2/cloud/svc/presence?user_id=` | | `{"online": bool, "last_seen": ms}`: a Mattermost WebSocket or a `/v2/presence` in the last 15 s |
 
 ## Plugin → service (`X-Relay-Cloud-Secret`)
@@ -175,12 +189,30 @@ What a device reads on a route (questions from the Android client, 2026-12-06):
 | Route | Body | Meaning |
 | --- | --- | --- |
 | `POST /v1/committed` | `{"user_id", "site", "epoch", "device", "hide_at", "tier", "tasks", "eval": {...}?}` | a site is committed; take it over by need |
-| `POST /v1/need` | `{"user_id", "site", "epoch"}` | a command is held for a committed site |
+| `POST /v1/need` | the committed body with `"need": true` | a command is held for a committed site; a service that does not know the site (it restarted since the commit) takes the body as the commit |
 | `POST /v1/unfenced` | `{"user_id", "site", "epoch"}` | the phone kept it; drop the pending takeover |
 | `POST /v1/commands` | `{"user_id", "site", "epoch", "command": <the WS command event object>}` | run it on the held page (ack + result through `/v2/cloud/svc/commands/...`) |
-| `POST /v1/commands/{id}/cancel` | `{"user_id"}` | cancel a queued or running command |
-| `POST /v1/giveback` | `{"user_id", "site", "epoch", "device", "reason"}` | finish the step, checkpoint, put the state in the mailbox, route → phone |
-| `POST /v1/stop` | `{"user_id", "bot", "task"}` | close that task's page, checkpoint |
+| `POST /v1/commands/{id}/cancel` | `{"user_id"}` | cancel a running command (interrupted), or a queued one or one not yet arrived (it never runs: answered `cancelled`) |
+| `POST /v1/giveback` | `{"user_id", "site", "epoch", "device", "reason"}` | finish the step, checkpoint, put the state in the mailbox, route → phone (see Bring back for `committed`/`moving` and an unknown site) |
+| `POST /v1/stop` | `{"user_id", "bot", "task", "site"?}` | close that task's page, checkpoint; drop it from a pending takeover |
+
+The plugin tries `/v1/committed`, `/v1/need`, `/v1/unfenced`, `/v1/giveback`, `/v1/stop` and cancels again while the
+service cannot be reached or fails (5xx): 4 tries, 1 s apart and doubling.
+
+**Commands and tiers.** A site's commands go to the tier that holds it, never to another. The parity gate is applied
+at the commit: while `CloudStandardRunsCommands` is off and Reliable is configured, a person whose choice is Standard
+(or Automatic) commits to Reliable.
+
+**Give-back and commands.** The service holds every page's lock from before the final export until the page is
+closed: a running step finishes (or, after 20 s, is interrupted); commands queued behind it never run there and are
+released (`/svc/commands/{id}/release`) before the route goes to the phone, which then publishes them. A command that
+reaches a site being given back is released, not acked; one that reaches a site this process does not hold (it
+restarted) sends the route to the phone (`cloud_restarted`).
+
+**Failure codes of a takeover** (`failed` on the route → phone): `refused` only when the site would not continue in
+the cloud (the signed-in check failed, or its address is one a cloud page may not load); `unavailable` for an engine
+error or crash, or nothing it could open (transient, like `cloud_full`); `cloud_restarted` for a restart, the Mac
+helper's exit (it restarts itself) or a takeover the plugin timed out. Devices keep only `refused` for 24 hours.
 | `GET /v1/status?user_id=` | | `{"pages": [{"site", "bot", "task", "url", "title", "tier", "since"}]}` |
 
 ## Device ↔ service (ticket)
@@ -192,10 +224,17 @@ What a device reads on a route (questions from the Android client, 2026-12-06):
     localStorage_full, sessionStorage_full, indexedDB, cacheStorage}}`, `url`, `pageState`, `hosts`, `history`,
     `phoneSignature`, `phoneProbe`, `viewport`);
   - service → device: `{"t": "synced", "site", "page", "seq"}`, `{"t": "need_full", "site", "page"}`,
-    `{"t": "over_budget", "site", "page", "detail"}`.
+    `{"t": "over_budget", "site", "page", "detail"}` (sent while an origin is over a budget; it clears when the origin
+    is back under both).
+  - After a give-back the service drops the site's shadow (the cloud's state is the newer one): the device's next
+    delta for it is answered `need_full`. A person's shadows are capped at 32 sites (the least recently synced goes).
 - `GET {service_url}/v1/mailbox/{site}` → the final state bundle `{"site", "epoch", "url", "pages": [{"bot", "task",
   "url", "pageState"}], "cookies", "deleted", "origins", "hosts"}` (the prototype's export), 404 when none.
-  `POST /v1/mailbox/{site}/ack {"epoch"}` deletes it.
+  `cookies` merges the task pages' jars (a cookie from the most recently active page wins); `deleted` lists
+  `{"name", "domain", "path"}` of the cookies put into the cloud at the takeover that the cloud deleted since; `url` is
+  the most recently active page's URL; `hosts` the site's hosts seen.
+  `POST /v1/mailbox/{site}/ack {"epoch"}` deletes it only when `epoch` is the bundle's own; another epoch (an older
+  take-back's ack) answers 409 `{"kept": true, "epoch"}` and leaves it.
 - `GET {service_url}/v1/frames/{site}/{bot}/{task}` → the last frame (JPEG), for Watch and the swap overlay.
 
 ## Results (bot-visible additions)
@@ -204,8 +243,11 @@ What a device reads on a route (questions from the Android client, 2026-12-06):
 - the first result after a move: `note` "The page moved to the cloud (or back to the phone) and was reopened at <url>;
   read it again before acting. The layout may differ.";
 - new error codes: `needs_person` (eval needing the person, in the cloud; or a bot the person has not allowed, for a
-  site the cloud holds: see "Allowed bots"), `cloud_full`, `app_backgrounded` (with `phase`), `cloud_restarted` (with
-  `phase`), `routed_elsewhere` (internal).
+  site the cloud holds: see "Allowed bots"), `cloud_full`, `unavailable` (a takeover that failed for a transient
+  reason), `app_backgrounded` (with `phase`), `cloud_restarted` (with `phase`), `routed_elsewhere` (internal).
+- `cloud_continues: true` on an `app_backgrounded` or `interrupted` answer when the person's cloud browser is on and
+  the command's site is committed or held by the cloud: the page goes on in the cloud, so the bot reads it again and
+  continues rather than ending its turn (Hermes 20004be275).
 
 ## The cloud's address rule (service, both engines)
 
@@ -247,12 +289,14 @@ task's `url`); anything else is not opened. A refused page load is a failed navi
   command event again for an id it was refused with `routed_elsewhere`.** A failed forward is retried after 1 s,
   doubling, up to 6 forwards, and again on every route change and every new command of the site.
 - **Answers the plugin gives** (results with `ok: false`): `app_backgrounded` (commit's `interrupted`), the service's
-  `failed` code itself (`cloud_full`, `refused`, `cloud_restarted`; `queued` for held and forwarded, `executing` for a
-  claimed one), `interrupted` (`executing`: claimed by a tier whose route moved on without a failure), `stopped`
-  (Stop), `no_browser` with `task_closed: closed` (`close {all}`). Hermes should treat `refused` and `interrupted`
-  like `cloud_full` and `app_backgrounded`.
-- **Standard before the gate.** Commands of a site Standard holds go to Reliable when it is configured (the wire
-  table), and only `cloud:reliable` may ack them. Automatic resolves to Reliable until the gate passes.
+  `failed` code itself (`cloud_full`, `unavailable`, `refused`, `cloud_restarted`; `queued` for held and forwarded,
+  `executing` for a claimed one), `interrupted` (`executing`: claimed by a tier whose route moved on without a
+  failure), `stopped` (Stop), `needs_person` (a bot not allowed), `no_browser` with `task_closed: closed`
+  (`close {all}`). Hermes should treat `refused`, `unavailable` and `interrupted` like `cloud_full` and
+  `app_backgrounded`; with `cloud_continues: true` the bot reads the page again and continues.
+- **Standard before the gate.** A site is committed to Reliable when it is configured (Automatic and Standard both
+  resolve to Reliable until the gate passes), so the tier holding a site always runs its commands; only that tier's
+  `cloud:<tier>` may ack them.
 - **Bot-visible fields** are added only for a person whose cloud browser was on when the command was sent: `runs_on`
   (and `cloud_tier`) in the view and inside a done result; a held command's view has `state: held, held: true`. The
   move note goes on the commands sent to the new holder until its first result; a device's own `note` is appended.

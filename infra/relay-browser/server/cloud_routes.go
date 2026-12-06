@@ -143,6 +143,14 @@ func (p *Plugin) updateRoute(user, site string, change func(r *cloudRoute) bool)
 					}
 					return append(ids, site)
 				})
+				_ = p.updateIDList(cloudPersonsKey, cloudRouteTTL, func(ids []string) []string {
+					for _, u := range ids {
+						if u == user {
+							return ids
+						}
+					}
+					return append(ids, user)
+				})
 			}
 			return cur, next, true, nil
 		}
@@ -201,6 +209,7 @@ func (p *Plugin) afterRouteChange(old, cur *cloudRoute, failed string) {
 		moved = routePhone
 	}
 	seen := map[string]bool{}
+	f := failedAt{epoch: cur.Epoch, code: failed}
 	for _, t := range append(append([]routeTask{}, old.Tasks...), cur.Tasks...) {
 		key := t.Bot + ":" + t.Task
 		if seen[key] {
@@ -210,7 +219,19 @@ func (p *Plugin) afterRouteChange(old, cur *cloudRoute, failed string) {
 		if moved != "" {
 			p.markTaskMoved(cur.User, t.Bot, t.Task, moved)
 		}
-		p.reconcileTask(cur.User, t.Bot, t.Task, failedAt{epoch: cur.Epoch, code: failed})
+		p.reconcileTask(cur.User, t.Bot, t.Task, f)
+	}
+	// Every other open command of the site (a task not on the route, e.g. published to the phone before the commit):
+	// held or re-targeted too, so no phone claims a site the cloud holds. An allowed bot's task joins the route.
+	for _, id := range p.readIDList(siteOpenKey(cur.User, cur.Site)) {
+		rec, _, _ := p.readCommand(id)
+		if rec == nil || seen[rec.Bot+":"+rec.Task] {
+			continue
+		}
+		if !rec.terminal() && cur.held() && p.botAllowed(rec.User, rec.Bot) {
+			p.joinRoute(rec)
+		}
+		p.cloudReconcile(id, f)
 	}
 	if moved == routeCloud {
 		p.takeoverNotes(cur)
@@ -310,8 +331,79 @@ func (p *Plugin) committedBody(r *cloudRoute, need bool) map[string]any {
 
 // MARK: device → plugin
 
+// MARK: routes stuck in moving
+
+// cloudPersonsKey: every person who has routes (the periodic sweep's list).
+const cloudPersonsKey = "cloudpersons"
+
+// sweepRoute: a route moving for longer than the takeover may take went with a service that died or lost it mid-move;
+// it goes back to the phone that committed it with failed cloud_restarted (its held commands answer that code).
+func (p *Plugin) sweepRoute(r *cloudRoute) *cloudRoute {
+	now := p.clock().UnixMilli()
+	if r == nil || r.State != routeMoving || now-r.Since < p.cloudMovingLimit().Milliseconds() {
+		return r
+	}
+	epoch := r.Epoch
+	old, cur, changed, err := p.updateRoute(r.User, r.Site, func(rt *cloudRoute) bool {
+		if rt.State != routeMoving || rt.Epoch != epoch {
+			return false
+		}
+		rt.setState(routePhone, rt.PhoneDevice, now)
+		rt.Away, rt.HideAt, rt.Reason, rt.Failed = false, 0, "cloud_restarted", "cloud_restarted"
+		return true
+	})
+	if err != nil || cur == nil {
+		return r
+	}
+	if changed {
+		p.API.LogWarn("relay browser: a cloud takeover did not finish; the site went back to the phone", "site", r.Site)
+		p.afterRouteChange(old, cur, "cloud_restarted")
+	}
+	return cur
+}
+
+// sweepPerson: every stuck route of the person.
+func (p *Plugin) sweepPerson(user string) {
+	for _, r := range p.personRoutes(user) {
+		p.sweepRoute(r)
+	}
+}
+
+func (p *Plugin) startCloudSweep() {
+	if p.cloud.stop != nil {
+		return
+	}
+	stop := make(chan struct{})
+	p.cloud.stop = stop
+	go func() {
+		tick := time.NewTicker(5 * time.Second)
+		defer tick.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-tick.C:
+				if !p.config().cloudAvailable() {
+					continue
+				}
+				for _, user := range p.readIDList(cloudPersonsKey) {
+					p.sweepPerson(user)
+				}
+			}
+		}
+	}()
+}
+
+func (p *Plugin) stopCloudSweep() {
+	if p.cloud.stop != nil {
+		close(p.cloud.stop)
+		p.cloud.stop = nil
+	}
+}
+
 // GET /v2/cloud/routes?device_id=: the person's routes not on the phone.
 func (p *Plugin) handleCloudRoutes(w http.ResponseWriter, actor string) {
+	p.sweepPerson(actor)
 	routes := []*cloudRoute{}
 	for _, r := range p.personRoutes(actor) {
 		if r.held() {
@@ -371,17 +463,8 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 	if hideAt <= 0 || hideAt > now+time.Minute.Milliseconds() || hideAt < now-10*time.Minute.Milliseconds() {
 		hideAt = now
 	}
-	// Interrupted and released first: a released command must find its site committed already or not at all, and
-	// re-targeting after the commit settles it either way.
-	for _, it := range in.Interrupted {
-		phase := it.Phase
-		if phase != "executing" && phase != "delivering" {
-			phase = "executing"
-		}
-		p.cloudAnswer(it.ID, func(rec *commandRecord) bool {
-			return rec.User == actor && rec.State == stateClaimed && rec.Device == in.DeviceID
-		}, func(rec *commandRecord) map[string]any { return cloudErrorResult(rec, "app_backgrounded", phase) })
-	}
+	// The sites first, then the interrupted commands (answered app_backgrounded, with cloud_continues when their site
+	// is now committed) and the released ones (re-targeting after the commit settles them either way).
 	routes := []*cloudRoute{}
 	for i, s := range in.Sites {
 		if i >= maxCommitSites {
@@ -464,6 +547,17 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 		view.Refused = refused
 		routes = append(routes, view)
 	}
+	for _, it := range in.Interrupted {
+		phase := it.Phase
+		if phase != "executing" && phase != "delivering" {
+			phase = "executing"
+		}
+		p.cloudAnswer(it.ID, func(rec *commandRecord) bool {
+			return rec.User == actor && rec.State == stateClaimed && rec.Device == in.DeviceID
+		}, func(rec *commandRecord) map[string]any {
+			return p.withContinues(rec, cloudErrorResult(rec, "app_backgrounded", phase))
+		})
+	}
 	for _, id := range in.Released {
 		p.releaseCommand(actor, in.DeviceID, id)
 	}
@@ -485,22 +579,23 @@ func (p *Plugin) handleCloudUnfence(w http.ResponseWriter, r *http.Request, acto
 		if i >= maxCommitSites {
 			break
 		}
-		if cur := p.unfence(actor, in.DeviceID, strings.ToLower(strings.TrimSpace(s)), "unfence"); cur != nil {
+		if cur := p.unfence(actor, in.DeviceID, cleanSiteName(s), "unfence", false); cur != nil {
 			routes = append(routes, cur)
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"routes": routes})
 }
 
-// unfence: a committed site this device (or nobody's, for a site the plugin committed while the person was away)
-// committed goes back to the phone: its held commands are published, the service drops the pending takeover.
-func (p *Plugin) unfence(user, device, site, reason string) *cloudRoute {
+// unfence: a committed site this device (or nobody's, for a site the plugin committed while the person was away;
+// or any device's, for a Bring back: anyDevice) committed goes back to the phone: its held commands are published,
+// the service drops the pending takeover.
+func (p *Plugin) unfence(user, device, site, reason string, anyDevice bool) *cloudRoute {
 	if site == "" {
 		return nil
 	}
 	now := p.clock().UnixMilli()
 	old, cur, changed, err := p.updateRoute(user, site, func(rt *cloudRoute) bool {
-		if rt.State != routeCommitted || !(rt.Away || rt.PhoneDevice == "" || rt.PhoneDevice == device) {
+		if rt.State != routeCommitted || !(anyDevice || rt.Away || rt.PhoneDevice == "" || rt.PhoneDevice == device) {
 			return false
 		}
 		rt.setState(routePhone, device, now)
@@ -534,18 +629,20 @@ func (p *Plugin) handleCloudBringBack(w http.ResponseWriter, r *http.Request, ac
 	if !bringBackReasons[in.Reason] {
 		in.Reason = "person"
 	}
-	site := strings.ToLower(strings.TrimSpace(in.Site))
+	site := cleanSiteName(in.Site)
 	cur, _, err := p.readRoute(actor, site)
 	if err != nil || cur == nil {
 		fail(w, http.StatusServiceUnavailable, "store_failed", "the route could not be read")
 		return
 	}
+	cur = p.sweepRoute(cur)
 	switch cur.State {
 	case routePhone:
 		writeJSON(w, http.StatusOK, map[string]any{"route": cur})
 		return
 	case routeCommitted:
-		if done := p.unfence(actor, in.DeviceID, site, in.Reason); done != nil {
+		// Any of the person's devices may bring back a committed site (nothing moved yet: it is un-fenced).
+		if done := p.unfence(actor, in.DeviceID, site, in.Reason, true); done != nil {
 			cur = done
 		}
 		if cur.State == routePhone {
@@ -566,7 +663,7 @@ func (p *Plugin) cloudBringAllBack(user, reason string) {
 	for _, r := range p.personRoutes(user) {
 		switch r.State {
 		case routeCommitted:
-			p.unfence(user, r.PhoneDevice, r.Site, reason)
+			p.unfence(user, r.PhoneDevice, r.Site, reason, true)
 		case routeMoving, routeCloud:
 			p.cloudSend(r.Tier, "/v1/giveback", map[string]any{"user_id": user, "site": r.Site, "epoch": r.Epoch,
 				"device": r.PhoneDevice, "reason": reason})
@@ -586,7 +683,6 @@ func (p *Plugin) handleCloudStop(w http.ResponseWriter, r *http.Request, actor s
 	}
 	stopped := p.endCloudTask(actor, in.Bot, in.Task, "stopped")
 	p.markAskNext(actor, in.Bot)
-	p.disallowBot(actor, in.Bot) // ask next time: no longer on the allowed list
 	var route *cloudRoute
 	if t := p.readCloudTask(actor, in.Bot, in.Task); t != nil && t.Site != "" {
 		route, _, _ = p.readRoute(actor, t.Site)
@@ -639,11 +735,12 @@ func (p *Plugin) leaveRoute(user, bot, task, site string, stopService bool) {
 		return
 	}
 	p.publishRoute(cur)
-	if stopService && (old.State == routeMoving || old.State == routeCloud) {
-		p.cloudSend(old.Tier, "/v1/stop", map[string]any{"user_id": user, "bot": bot, "task": task})
+	if stopService && old.State != routePhone {
+		// committed too: the service drops the task from the pending takeover (and, moving, closes it after).
+		p.cloudSend(old.Tier, "/v1/stop", map[string]any{"user_id": user, "bot": bot, "task": task, "site": site})
 	}
 	if cur.State == routeCommitted && len(cur.Tasks) == 0 {
-		p.unfence(user, cur.PhoneDevice, site, "task_end")
+		p.unfence(user, cur.PhoneDevice, site, "task_end", true)
 	}
 }
 
@@ -709,6 +806,11 @@ func (p *Plugin) handleSvcRoute(w http.ResponseWriter, r *http.Request) {
 	old, cur, changed, err := p.updateRoute(in.UserID, site, func(rt *cloudRoute) bool {
 		if rt.Epoch != in.FromEpoch {
 			conflict = "epoch_moved"
+			return false
+		}
+		if in.To != routePhone && rt.Tier != "" && rt.Tier != in.Tier {
+			// Only the tier the site was committed to takes it over (it runs the site's commands).
+			conflict = "bad_transition"
 			return false
 		}
 		switch in.To {
@@ -802,6 +904,54 @@ func (p *Plugin) handleSvcAck(w http.ResponseWriter, r *http.Request, id string)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id, "remaining_ms": a.remainingMS, "cancel_requested": a.cancel})
+}
+
+// POST /v2/cloud/svc/commands/{id}/release {device, epoch}: a command the tier acked (or was sent) but will not run,
+// because it is giving the site back: it is held again, and re-targeted when the route moves (or, should the route
+// not move, after a while).
+func (p *Plugin) handleSvcRelease(w http.ResponseWriter, r *http.Request, id string) {
+	var in struct {
+		Device string `json:"device"`
+		Epoch  int64  `json:"epoch"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil || !strings.HasPrefix(in.Device, cloudDevicePrefix) {
+		fail(w, http.StatusBadRequest, "bad_request", "device (cloud:<tier>) and epoch are required")
+		return
+	}
+	now := p.clock()
+	rec, changed, err := p.updateCommand(id, func(rec *commandRecord) bool {
+		mine := (rec.State == stateClaimed && rec.Device == in.Device) || (rec.State == stateSent && rec.Target == in.Device)
+		if !rec.Cloud || !mine || rec.RouteEpoch != in.Epoch || rec.CancelRequested {
+			return false
+		}
+		rec.State, rec.Device, rec.ClientContract, rec.ClientFeatures = stateHeld, "", 0, nil
+		p.holdFields(rec, now)
+		return true
+	})
+	if err != nil {
+		fail(w, http.StatusServiceUnavailable, "store_failed", "the command could not be released")
+		return
+	}
+	if rec == nil {
+		fail(w, http.StatusNotFound, "not_found", "command expired or unknown")
+		return
+	}
+	if !changed {
+		writeJSON(w, http.StatusConflict, map[string]any{"ok": false, "error": "not_held_here", "state": rec.State})
+		return
+	}
+	p.wake(id)
+	rt, _, _ := p.readRoute(rec.User, rec.Site)
+	if rt != nil && rt.State == routeCloud && rt.Epoch == in.Epoch {
+		// The give-back's route change re-targets it; should none come, look again later.
+		p.cloudGo(func() {
+			time.Sleep(p.cloudReleaseWait())
+			p.cloudReconcile(id, failedAt{})
+		})
+	} else {
+		p.cloudReconcile(id, failedAt{})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "state": stateHeld})
 }
 
 // POST /v2/cloud/svc/commands/{id}/result: the cloud's result, refused like the ack when the route moved on.

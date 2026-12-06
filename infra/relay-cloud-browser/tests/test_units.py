@@ -1,0 +1,328 @@
+#!/usr/bin/env python3
+"""The service's hold logic without a browser: a fake engine and a fake plugin, the Cloud's methods called directly.
+
+    python tests/test_units.py
+
+Covers: a give-back waits for the running command and releases the queued ones (never run on a closed page); a
+command that reaches a site being given back is released, not run; a cancelled queued command never runs; a Bring
+back or Stop during the takeover is applied when it ends; an unknown hold (a restart) answers a giveback or a command
+by sending the site back to the phone; a failed route call keeps the checkpoint; the mailbox's deleted cookies, url
+and hosts; the jars merged by recency; the mailbox ack's epoch; the over-budget flag clears; shadows per person are
+capped; the shadow starts over after a give-back; a takeover's engine error is unavailable, a signed-out check is
+refused.
+"""
+import argparse
+import asyncio
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "service"))
+os.environ.setdefault("RELAY_CLOUD_ALLOW_LOOPBACK_HOSTS", "")
+import relay_cloud as RC  # noqa: E402
+
+SITE = "example.com"
+
+
+class FakeSession:
+    def __init__(self, engine, cookies=None, url="https://www.example.com/app"):
+        self.engine = engine
+        self.jar = {(c["name"], c["domain"], c.get("path") or "/"): dict(c) for c in (cookies or [])}
+        self.cur = url
+        self.closed = False
+        self.release = asyncio.Event()
+        self.ran = []
+        self.interrupted = False
+
+    async def set_cookies(self, cookies):
+        for c in cookies:
+            self.jar[(c["name"], c["domain"], c.get("path") or "/")] = dict(c)
+        return {"set": len(cookies), "failed": []}
+
+    async def cookies(self):
+        return [dict(c) for c in self.jar.values()]
+
+    async def seed_origin(self, origin, data, replace=False):
+        return {}
+
+    async def goto(self, url, timeout=25):
+        self.cur = url
+        return {"url": url, "status": 200}
+
+    async def restore_state(self, ps):
+        return {}
+
+    async def url(self):
+        return {"url": self.cur, "title": "t"}
+
+    async def dump(self, opts=None):
+        return {"localStorage": {}, "sessionStorage": {}, "pageState": {"scrollY": 0}}
+
+    async def eval(self, code, args=None, page=None):
+        return {"signedIn": True}
+
+    async def exec_command(self, cmd, ev, timeout=60):
+        self.ran.append(cmd["id"])
+        if cmd.get("action") == "slow":
+            try:
+                await asyncio.wait_for(self.release.wait(), timeout)
+            except asyncio.TimeoutError:
+                pass
+        if cmd.get("action") == "logout":
+            self.jar = {k: v for k, v in self.jar.items() if k[0] != "sid"}
+        if cmd.get("action") == "setpref":
+            self.jar[("pref", "www.example.com", "/")] = {"name": "pref", "value": cmd["id"], "domain": "www.example.com", "path": "/"}
+        return {"ok": True, "outcome": "done"}
+
+    async def interrupt(self, reason):
+        self.interrupted = True
+        self.release.set()
+
+    async def close(self):
+        self.closed = True
+
+
+class FakeEngine:
+    def __init__(self):
+        self.sessions = []
+        self.fail_open = False
+        self.start_ms = 0
+        self.on_exit = None
+
+    async def open(self, ua, viewport, notify, site=None):
+        if self.fail_open:
+            raise RuntimeError("engine down")
+        s = FakeSession(self)
+        self.sessions.append(s)
+        return s
+
+
+class FakePlugin:
+    def __init__(self):
+        self.routes = {}
+        self.calls, self.acks, self.results, self.released = [], [], {}, []
+        self.down = False
+
+    async def start(self):
+        pass
+
+    async def route(self, user, site, from_epoch, to, device, tier, reason, failed=None):
+        self.calls.append((site, from_epoch, to, reason, failed))
+        if self.down:
+            return 0, {"error": "ClientConnectorError"}
+        r = self.routes.setdefault(site, {"site": site, "state": "phone", "epoch": 0, "device": "d1"})
+        if r["epoch"] != from_epoch:
+            return 409, {"route": dict(r)}
+        r.update({"state": to, "epoch": r["epoch"] + 1, "device": device, "failed": failed})
+        return 200, {"route": dict(r)}
+
+    async def ack(self, cid, device, epoch):
+        self.acks.append(cid)
+        return 200, {}
+
+    async def result(self, cid, res):
+        self.results[cid] = res
+        return 204, {}
+
+    async def release(self, cid, device, epoch):
+        self.released.append(cid)
+        return 200, {}
+
+    async def presence(self, user):
+        return {"online": False}
+
+
+def make_cloud():
+    state = tempfile.mkdtemp(prefix="relay-cloud-units-")
+    sf = Path(state) / "secret"
+    sf.write_text("unit-secret")
+    args = argparse.Namespace(tier="standard", engine="webkit", port=0, host="127.0.0.1", plugin_url="http://x",
+                              secret_file=str(sf), state_dir=str(Path(state) / "st"))
+    c = RC.Cloud(args)
+    c.plugin = FakePlugin()
+    c.engine = FakeEngine()
+    return c
+
+
+def cmd(cid, action="snapshot", task="t1"):
+    return {"id": cid, "action": action, "bot_user_id": "bot1", "task": task, "deadline": (RC.now() + 60) * 1000}
+
+
+async def in_cloud(c, tasks=("t1",), cookies=None):
+    """A hold taken over: committed with a shadow, then the takeover."""
+    sh = c.shadow("u1", SITE)
+    for t in tasks:
+        sh.merge(f"bot1/{t}", {"url": "https://www.example.com/app", "cookies_up": [dict(x) for x in (cookies or [])]}, True, 10)
+    c.plugin.routes[SITE] = {"site": SITE, "state": "committed", "epoch": 1, "device": "d1"}
+    h = c.hold("u1", SITE)
+    c.adopt(h, {"epoch": 1, "device": "d1", "hide_at": (RC.now() - 20) * 1000,
+                "tasks": [{"bot": "bot1", "task": t, "url": "https://www.example.com/app"} for t in tasks]})
+    await c.takeover(h, "need")
+    return h
+
+
+class T:
+    def __init__(self):
+        self.ok = self.fail = 0
+
+    def check(self, name, cond, detail=""):
+        if cond:
+            self.ok += 1
+            print(f"  ok   {name}")
+        else:
+            self.fail += 1
+            print(f"  FAIL {name} {detail}")
+
+
+async def main():
+    t = T()
+    RC.STEP_WAIT_S = 1.0
+    sid = {"name": "sid", "value": "good", "domain": "www.example.com", "path": "/"}
+
+    # 1. a give-back waits for the running command, then releases the queued one (never run on a closed page)
+    c = make_cloud()
+    h = await in_cloud(c, cookies=[sid])
+    t.check("taken over", h.state == "cloud" and c.plugin.routes[SITE]["state"] == "cloud", h.summary())
+    es = h.pages["bot1/t1"]["es"]
+    run1 = asyncio.create_task(c.run_command(h, cmd("c1", "slow"), h.epoch))
+    await asyncio.sleep(0.05)
+    run2 = asyncio.create_task(c.run_command(h, cmd("c2"), h.epoch))
+    await asyncio.sleep(0.05)
+    gb = asyncio.create_task(c.give_back(h, "person", "d1"))
+    await asyncio.sleep(0.1)
+    t.check("the give-back waits for the running step", not es.closed and h.state == "returning", h.summary())
+    es.release.set()
+    await asyncio.gather(run1, run2, gb)
+    t.check("the queued command never ran and was released", "c2" not in es.ran and "c2" in c.plugin.released and "c2" not in c.plugin.results,
+            (es.ran, c.plugin.released))
+    t.check("the running command finished and was answered", "c1" in c.plugin.results)
+    t.check("the route is the phone's and the checkpoint is gone", c.plugin.routes[SITE]["state"] == "phone"
+            and c.store.get("ckpt", "u1", SITE) is None, c.plugin.routes[SITE])
+
+    # 2. a command reaching a site being given back is released, not acked
+    c = make_cloud()
+    h = await in_cloud(c)
+    h.state = "returning"
+    await c.run_command(h, cmd("c3"), h.epoch)
+    t.check("a command during the give-back is released, not acked", "c3" in c.plugin.released and "c3" not in c.plugin.acks)
+    h.state = "cloud"
+
+    # 3. a queued command the bot cancelled never runs
+    es = h.pages["bot1/t1"]["es"]
+    run1 = asyncio.create_task(c.run_command(h, cmd("c4", "slow"), h.epoch))
+    await asyncio.sleep(0.05)
+    run2 = asyncio.create_task(c.run_command(h, cmd("c5"), h.epoch))
+    await asyncio.sleep(0.05)
+    for hh in c.holds.values():
+        if "c5" in hh.queued:
+            hh.cancelled.add("c5")
+    es.release.set()
+    await asyncio.gather(run1, run2)
+    t.check("a cancelled queued command never runs", "c5" not in es.ran and (c.plugin.results.get("c5") or {}).get("error") == "cancelled",
+            c.plugin.results.get("c5"))
+
+    # 4. a Bring back and a Stop during the takeover are applied when it ends
+    c = make_cloud()
+    sh = c.shadow("u1", SITE)
+    for task in ("t1", "t2"):
+        sh.merge(f"bot1/{task}", {"url": "https://www.example.com/app"}, True, 10)
+    c.plugin.routes[SITE] = {"site": SITE, "state": "committed", "epoch": 1, "device": "d1"}
+    h = c.hold("u1", SITE)
+    c.adopt(h, {"epoch": 1, "device": "d1", "hide_at": (RC.now() - 20) * 1000,
+                "tasks": [{"bot": "bot1", "task": x, "url": "https://www.example.com/app"} for x in ("t1", "t2")]})
+    h.pending_stops.add("bot1/t2")
+    h.pending_giveback = ("person", "d2")
+    await c.takeover(h, "need")
+    t.check("a Bring back asked during the takeover gives the site back after it", c.plugin.routes[SITE]["state"] == "phone"
+            and c.plugin.routes[SITE]["device"] == "d2" and h.state == "idle", c.plugin.routes[SITE])
+    t.check("a task stopped during the takeover was not opened", all(s.cur for s in c.engine.sessions) and len(c.engine.sessions) == 1,
+            len(c.engine.sessions))
+
+    # 5. an unknown hold (a restart): a giveback or a command sends the site back to the phone
+    c = make_cloud()
+    c.plugin.routes[SITE] = {"site": SITE, "state": "cloud", "epoch": 7, "device": "cloud:standard"}
+    await c.orphan("u1", SITE, 7, "d1")
+    t.check("a giveback for a hold this process does not know goes to the phone", c.plugin.routes[SITE]["state"] == "phone"
+            and c.plugin.routes[SITE]["failed"] == "cloud_restarted", c.plugin.routes[SITE])
+    c.plugin.routes[SITE] = {"site": SITE, "state": "cloud", "epoch": 9, "device": "cloud:standard"}
+    await c.run_command(c.hold("u1", SITE), cmd("c6"), 9)
+    t.check("a command for an unknown hold sends the site back, unacked", c.plugin.routes[SITE]["state"] == "phone"
+            and "c6" not in c.plugin.acks, c.plugin.routes[SITE])
+
+    # 6. a failed route call keeps the checkpoint; the mailbox has deleted cookies, url and hosts; jars by recency
+    c = make_cloud()
+    RC.ROUTE_TRIES = 2
+    h = await in_cloud(c, tasks=("t1", "t2"), cookies=[sid])
+    await c.run_command(h, cmd("c7", "setpref", "t1"), h.epoch)
+    await asyncio.sleep(0.01)
+    await c.run_command(h, cmd("c8", "setpref", "t2"), h.epoch)     # t2 is the more recently active page
+    for key in ("bot1/t1", "bot1/t2"):
+        h.pages[key]["es"].jar = {k: v for k, v in h.pages[key]["es"].jar.items() if k[0] != "sid"}   # the cloud signed out
+    c.plugin.down = True
+    await c.give_back(h, "person")
+    t.check("a give-back whose route call fails keeps the checkpoint", c.store.get("ckpt", "u1", SITE) is not None)
+    mail = c.store.get("mail", "u1", SITE) or {}
+    t.check("the mailbox names the cookie the cloud deleted", any(d.get("name") == "sid" for d in mail.get("deleted", [])), mail.get("deleted"))
+    t.check("the mailbox has url and hosts", mail.get("url", "").startswith("https://www.example.com") and "www.example.com" in mail.get("hosts", []),
+            (mail.get("url"), mail.get("hosts")))
+    pref = [x for x in mail.get("cookies", []) if x["name"] == "pref"]
+    t.check("the jars merge: the most recently active page's cookie wins", len(pref) == 1 and pref[0]["value"] == "c8", pref)
+    c.plugin.down = False
+    c.plugin.routes[SITE]["state"] = "cloud"
+    for user, site, ck in c.store.all("ckpt"):
+        await c.give_back_checkpoint(user, site, ck, epoch=c.plugin.routes[SITE]["epoch"])
+    t.check("the kept checkpoint goes back once the plugin answers", c.store.get("ckpt", "u1", SITE) is None
+            and c.plugin.routes[SITE]["state"] == "phone")
+    RC.ROUTE_TRIES = 6
+
+    # 7. the shadow starts over after a give-back (the next delta asks for a full sync)
+    t.check("the shadow is dropped after the give-back", ("u1", SITE) not in c.shadows)
+
+    # 8. failure codes: an engine error is unavailable (transient), a signed-out check is refused
+    c = make_cloud()
+    c.engine.fail_open = True
+    h = await in_cloud(c)
+    t.check("an engine error reports unavailable, not refused", c.plugin.routes[SITE].get("failed") == "unavailable", c.plugin.routes[SITE])
+    c = make_cloud()
+    orig = RC.H.check
+
+    async def signed_out(es, sig=None):
+        return {"signedIn": False, "detail": "signed out"}
+    RC.H.check = signed_out
+    sh = c.shadow("u1", SITE)
+    sh.merge("bot1/t1", {"url": "https://www.example.com/app", "phoneSignature": {"logoutAffordance": True}}, True, 10)
+    c.plugin.routes[SITE] = {"site": SITE, "state": "committed", "epoch": 1, "device": "d1"}
+    h = c.hold("u1", SITE)
+    c.adopt(h, {"epoch": 1, "device": "d1", "hide_at": (RC.now() - 20) * 1000, "tasks": [{"bot": "bot1", "task": "t1"}]})
+    await c.takeover(h, "need")
+    RC.H.check = orig
+    t.check("a failed signed-in check reports refused", c.plugin.routes[SITE].get("failed") == "refused", c.plugin.routes[SITE])
+    t.check("no engine session is left open", all(s.closed for s in c.engine.sessions), [s.closed for s in c.engine.sessions])
+
+    # 9. the over-budget flag clears; shadows per person are capped
+    sh = RC.Shadow("u1", SITE)
+    big = "x" * (RC.BUDGET_TOTAL + 10)
+    sh.merge("bot1/t1", {"origins": {"https://www.example.com": {"ls_set": {"k": big}}}}, False, 10)
+    over = bool(sh.over_budget)
+    sh.bytes_window.clear()
+    sh.merge("bot1/t1", {"origins": {"https://www.example.com": {"ls_del": ["k"]}}}, False, 10)
+    t.check("the over-budget flag clears when the origin is back under", over and not sh.over_budget, sh.over_budget)
+    c = make_cloud()
+    for i in range(RC.SHADOWS_PER_PERSON + 5):
+        c.shadow("u1", f"s{i}.example")
+    t.check("shadows per person are capped", sum(1 for k in c.shadows if k[0] == "u1") == RC.SHADOWS_PER_PERSON)
+
+    # 10. a new-task page respects the cap
+    c = make_cloud()
+    h = await in_cloud(c)
+    RC.CAP_PER_PERSON, cap = 1, RC.CAP_PER_PERSON
+    await c.run_command(h, cmd("c9", "snapshot", "t9"), h.epoch)
+    RC.CAP_PER_PERSON = cap
+    t.check("a new task over the cap is answered cloud_full", (c.plugin.results.get("c9") or {}).get("error") == "cloud_full")
+
+    print(f"{t.ok} passed, {t.fail} failed")
+    sys.exit(1 if t.fail else 0)
+
+
+asyncio.run(main())

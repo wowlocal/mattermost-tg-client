@@ -240,6 +240,62 @@ enum NetPolicy {
     }
 }
 
+// MARK: - Data stores left by a helper that died
+
+/// Each session has a persistent data store of its own (Cache Storage needs it), deleted on close. A helper that is
+/// killed or crashes leaves its stores behind, so every store is listed with its helper's pid in a small registry
+/// (RELAY_CLOUD_MACWK_STORES, default ~/Library/Application Support/relay-cloud-macwk/stores.json), and at start the
+/// stores of helpers that are gone are removed. Stores of a live helper (another tier, a test run) are left alone.
+enum StoreRegistry {
+    static let url: URL = {
+        if let p = ProcessInfo.processInfo.environment["RELAY_CLOUD_MACWK_STORES"], !p.isEmpty { return URL(fileURLWithPath: p) }
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? URL(fileURLWithPath: NSTemporaryDirectory())
+        return base.appendingPathComponent("relay-cloud-macwk/stores.json")
+    }()
+
+    /// Runs change on the registry under an exclusive file lock (several helpers may share it).
+    static func update(_ change: (inout [String: Int32]) -> Void) {
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let fd = open(url.path + ".lock", O_CREAT | O_RDWR, 0o600)
+        guard fd >= 0 else { return }
+        defer { close(fd) }
+        flock(fd, LOCK_EX)
+        defer { flock(fd, LOCK_UN) }
+        var entries: [String: Int32] = [:]
+        if let data = try? Data(contentsOf: url), let obj = try? JSONSerialization.jsonObject(with: data) as? [String: NSNumber] {
+            entries = obj.mapValues { $0.int32Value }
+        }
+        change(&entries)
+        if let data = try? JSONSerialization.data(withJSONObject: entries) { try? data.write(to: url, options: .atomic) }
+    }
+
+    static func add(_ id: UUID) { update { $0[id.uuidString] = getpid() } }
+    static func remove(_ id: UUID) { update { $0[id.uuidString] = nil } }
+
+    static func alive(_ pid: Int32) -> Bool { kill(pid, 0) == 0 || errno == EPERM }
+
+    /// Where WebKit keeps the persistent store of an identifier for this executable.
+    static func storeDirectory(_ id: UUID) -> URL {
+        let lib = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first ?? URL(fileURLWithPath: NSHomeDirectory() + "/Library")
+        return lib.appendingPathComponent("WebKit/\(ProcessInfo.processInfo.processName)/WebsiteDataStore/\(id.uuidString.lowercased())")
+    }
+
+    /// At start: the stores of helpers that are gone, removed from disk (WebKit's own removal calls hang in a
+    /// helper that has no web view yet; nothing in this process uses those stores).
+    static func cleanStale() {
+        var stale: [UUID] = []
+        update { entries in
+            for (id, pid) in entries where !alive(pid) {
+                if let u = UUID(uuidString: id) { stale.append(u) }
+                entries[id] = nil
+            }
+        }
+        var removed = 0
+        for id in stale where (try? FileManager.default.removeItem(at: storeDirectory(id))) != nil { removed += 1 }
+        if !stale.isEmpty { diag("removed \(removed) of \(stale.count) data store(s) left by a helper that is gone") }
+    }
+}
+
 // MARK: - JavaScript
 
 /// The engine's own isolated world: counters for wheel and key events, so scroll and type can tell whether the
@@ -597,6 +653,7 @@ final class Session: NSObject, WKUIDelegate {
         // a persistent store of its own per session, deleted on close: in a non-persistent store on macOS, Cache
         // Storage written by a page is gone on the next navigation (measured), which breaks sites that keep tokens there
         self.storeID = UUID()
+        StoreRegistry.add(self.storeID)
         c.websiteDataStore = WKWebsiteDataStore(forIdentifier: self.storeID)
         for key in ["hiddenPageDOMTimerThrottlingEnabled", "pageVisibilityBasedProcessSuppressionEnabled"] {
             let sel = Selector("_set" + key.prefix(1).uppercased() + key.dropFirst() + ":")
@@ -996,6 +1053,7 @@ final class Engine {
             let sid = s.storeID
             try? await Task.sleep(nanoseconds: 300_000_000)      // let the content process let go of the store
             try? await WKWebsiteDataStore.remove(forIdentifier: sid)
+            StoreRegistry.remove(sid)
             return [:]
 
         default:
@@ -1065,6 +1123,7 @@ struct Main {
             }
             DispatchQueue.main.async { exit(0) }  // stdin closed: the server is gone
         }
+        StoreRegistry.cleanStale()
         DispatchQueue.main.async {
             emit(["event": "ready", "pid": Int(getpid()), "screenLocked": screenLocked()])
             diag("ready (pid \(getpid()), screen locked: \(screenLocked()))")

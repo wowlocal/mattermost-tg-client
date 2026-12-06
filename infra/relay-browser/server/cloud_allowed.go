@@ -7,7 +7,8 @@ package main
 // (`allowed_bots`) and whenever the permission changes (PUT /v2/cloud/allowed-bots). The plugin keeps the last list
 // per person (cloudallowed:<person>, replaced by each), and a command for a site the cloud holds or is about to hold
 // (committed, moving, cloud, or an away commit) is admitted only from a bot on it. Any other bot is answered at once
-// with needs_person and never joins the route; tasks of a bot that left the list leave their routes.
+// with needs_person and never joins the route; tasks of a bot that left the list leave their routes. Stop ends one
+// task and leaves the list alone (the phone keeps a bot with a live task on it).
 
 import (
 	"encoding/json"
@@ -68,28 +69,6 @@ func (p *Plugin) setAllowedBots(user, device string, bots []string) ([]string, e
 	}
 	p.dropDisallowedTasks(user, allowed)
 	return bots, nil
-}
-
-// disallowBot takes one bot off the person's list (Stop: ask next time).
-func (p *Plugin) disallowBot(user, bot string) {
-	raw, _ := p.kvGet(cloudAllowedKey(user))
-	if raw == nil {
-		return
-	}
-	var a cloudAllowed
-	if json.Unmarshal(raw, &a) != nil {
-		return
-	}
-	kept := []string{}
-	for _, b := range a.Bots {
-		if b != bot {
-			kept = append(kept, b)
-		}
-	}
-	if len(kept) == len(a.Bots) {
-		return
-	}
-	_, _ = p.setAllowedBots(user, a.Device, kept)
 }
 
 // dropDisallowedTasks: tasks of bots not allowed leave the routes the cloud holds or is about to hold; their held and

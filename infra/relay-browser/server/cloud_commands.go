@@ -75,6 +75,9 @@ func cloudTaskKey(user, bot, task string) string {
 }
 func openKey(user, bot, task string) string { return hashedKey("opencmds:"+user+":"+bot+":", task) }
 
+// siteOpenKey: the open commands of a site, whatever their task (a route change re-targets them all).
+func siteOpenKey(user, site string) string { return hashedKey("sitecmds:"+user+":", site) }
+
 func (p *Plugin) readCloudTask(user, bot, task string) *cloudTask {
 	raw, _ := p.kvGet(cloudTaskKey(user, bot, task))
 	if raw == nil {
@@ -151,18 +154,22 @@ func (p *Plugin) pendingNote(rec *commandRecord, side string) string {
 // MARK: the index of open commands
 
 func (p *Plugin) indexCommand(rec *commandRecord) {
-	_ = p.updateIDList(openKey(rec.User, rec.Bot, rec.Task), cloudIndexTTL, func(ids []string) []string {
+	add := func(ids []string) []string {
 		for _, id := range ids {
 			if id == rec.ID {
 				return ids
 			}
 		}
 		return append(ids, rec.ID)
-	})
+	}
+	_ = p.updateIDList(openKey(rec.User, rec.Bot, rec.Task), cloudIndexTTL, add)
+	if rec.Site != "" {
+		_ = p.updateIDList(siteOpenKey(rec.User, rec.Site), cloudIndexTTL, add)
+	}
 }
 
 func (p *Plugin) unindexCommand(rec *commandRecord) {
-	_ = p.updateIDList(openKey(rec.User, rec.Bot, rec.Task), cloudIndexTTL, func(ids []string) []string {
+	drop := func(ids []string) []string {
 		kept := ids[:0]
 		for _, id := range ids {
 			if id != rec.ID {
@@ -170,7 +177,11 @@ func (p *Plugin) unindexCommand(rec *commandRecord) {
 			}
 		}
 		return kept
-	})
+	}
+	_ = p.updateIDList(openKey(rec.User, rec.Bot, rec.Task), cloudIndexTTL, drop)
+	if rec.Site != "" {
+		_ = p.updateIDList(siteOpenKey(rec.User, rec.Site), cloudIndexTTL, drop)
+	}
 }
 
 // MARK: which site a command belongs to
@@ -269,6 +280,7 @@ func (p *Plugin) cloudPrepare(cmd *newCommand, rec *commandRecord, event map[str
 	rec.Site = site
 	now := p.clock()
 	rt, _, _ := p.readRoute(rec.User, site)
+	rt = p.sweepRoute(rt) // a takeover that never finished does not hold the command
 	switch {
 	case rt != nil && rt.held():
 		if !p.botAllowed(rec.User, rec.Bot) {
@@ -561,7 +573,9 @@ func (p *Plugin) reconcileStep(rec *commandRecord, rt *cloudRoute, f failedAt) (
 	interrupted := func(code string) (func(), bool) {
 		device := rec.Device
 		return nil, p.cloudAnswer(rec.ID, func(r *commandRecord) bool { return r.State == stateClaimed && r.Device == device },
-			func(r *commandRecord) map[string]any { return cloudErrorResult(r, code, "executing") })
+			func(r *commandRecord) map[string]any {
+				return p.withContinues(r, cloudErrorResult(r, code, "executing"))
+			})
 	}
 	if rt.held() && (rec.State == stateHeld || rec.State == stateSent) && !p.botAllowed(rec.User, rec.Bot) {
 		// The cloud runs only bots the person allowed on the phone.
@@ -624,16 +638,15 @@ func (p *Plugin) reconcileStep(rec *commandRecord, rt *cloudRoute, f failedAt) (
 			}
 			return func() {
 				if rt.State == routeCommitted {
-					p.cloudSend(rt.Tier, "/v1/need", map[string]any{"user_id": rt.User, "site": rt.Site, "epoch": rt.Epoch})
+					p.cloudSend(rt.Tier, "/v1/need", p.committedBody(rt, true))
 				}
 				if oldTarget != "" {
 					p.serviceCancel(rec.User, rec.ID, oldTarget)
 				}
 			}, true
 		case rec.State == stateHeld && rt.State == routeCommitted:
-			return func() {
-				p.cloudSend(rt.Tier, "/v1/need", map[string]any{"user_id": rt.User, "site": rt.Site, "epoch": rt.Epoch})
-			}, true
+			// The need carries the whole committed body: a service that restarted since the commit takes it from here.
+			return func() { p.cloudSend(rt.Tier, "/v1/need", p.committedBody(rt, true)) }, true
 		case rec.State == stateClaimed && isCloudDevice(rec.Device):
 			return interrupted("interrupted")
 		}
@@ -751,7 +764,21 @@ var cloudOutcomes = map[string]string{
 	"stopped":          "the person stopped this task",
 	"no_browser":       "the page of this task was closed",
 	"cancelled":        "the bot cancelled it",
-	"needs_person":     "the person has not allowed this bot to use their pages while their phone is away; ask them on their phone",
+	"needs_person":     "The person hasn't allowed this bot to use their browser while their phone is away. Ask them in the chat to open Relay and allow it; nothing was run.",
+	"unavailable":      "the cloud browser could not take the page over just now (it may next time): the page stays on the person's phone until they open Relay",
+}
+
+// withContinues: an app_backgrounded or interrupted answer says cloud_continues when the person's cloud browser is on
+// and the command's site is committed or held by the cloud: the page goes on there, so the bot reads it again and
+// continues instead of ending its turn.
+func (p *Plugin) withContinues(rec *commandRecord, res map[string]any) map[string]any {
+	if rec.Site == "" || !p.cloudPersonFor(rec.User).active() {
+		return res
+	}
+	if rt, _, _ := p.readRoute(rec.User, rec.Site); rt != nil && rt.held() {
+		res["cloud_continues"] = true
+	}
+	return res
 }
 
 func cloudErrorResult(rec *commandRecord, code, phase string) map[string]any {

@@ -151,6 +151,12 @@ func (p *Plugin) OnActivate() error {
 	if p.wakers == nil {
 		p.wakers = map[string]chan struct{}{}
 	}
+	p.startCloudSweep() // routes stuck in moving go back to the phone (cloud_routes.go)
+	return nil
+}
+
+func (p *Plugin) OnDeactivate() error {
+	p.stopCloudSweep()
 	return nil
 }
 
@@ -220,6 +226,8 @@ func (p *Plugin) config() configuration {
 	if c.MaxTimeoutSeconds <= 0 {
 		c.MaxTimeoutSeconds = 900
 	}
+	// One secret everywhere (the service routes' check, the calls to the service, the tickets): trimmed here.
+	c.CloudServiceSecret = strings.TrimSpace(c.CloudServiceSecret)
 	return c
 }
 
