@@ -1,5 +1,5 @@
 {
-  "about": "Hub composition with back-fill (SPEC.md §4, Hub composition). Each case: the Hub widgets in the person's order (items), each widget's verdict (verdicts; a widget without one has no spec: shown at 50), the capacity in units (s = 1, m = 2, l = 4) and Smart Hub on or off. expect: the shown tiles in display order as [id, size], the units they take, and the ids behind \"N more\" (the More row comes after the last tile). Read by iOS (RelevanceComposeTests) and Android (RelevanceComposeTest). No stickiness (previous is empty) unless a case says so.",
+  "about": "Hub composition with back-fill (SPEC.md §4, Hub composition). Each case: the Hub widgets in the person's order (items), each widget's verdict (verdicts; a widget without one has no spec: shown at 50), pins in the pinned items' order in items (no separate pin order), the capacity in units (s = 1, m = 2, l = 4) and Smart Hub on or off. expect: the shown tiles in display order as [id, size], the units they take, and the ids behind \"N more\" (the More row comes after the last tile). Read by iOS (RelevanceComposeTests) and Android (RelevanceComposeTest). No stickiness (previous is empty) unless a case says so.",
   "cases": [
     {
       "name": "day 25 at 11:00 (catalog hub_day): the pill tile fills the hole beside the pinned notes",
