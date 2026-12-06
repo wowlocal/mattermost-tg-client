@@ -22,7 +22,9 @@ public enum CloudTransfer {
         if !pageState {
             options["page"] = false
         }
-        let body = CloudScripts.transfer + "\nconst d = await __relayT.dump(opts); try { d.signature = __relayT.pageSignature(); } catch (e) {} return d;"
+        // The signature is the signed-in check's: pageSignature() plus the generic signals the cloud computes the same
+        // way (CloudScripts.genericSignalsBody, handoff.py's GENERIC_SIGNALS), so the takeover compares like with like.
+        let body = CloudScripts.transfer + "\nconst d = await __relayT.dump(opts); d.signature = " + CloudScripts.phoneSignatureExpression + "; return d;"
         let value = (try? await CloudTransfer.js(webView, body, ["opts": options])) as? [String: Any]
         return value ?? [:]
     }

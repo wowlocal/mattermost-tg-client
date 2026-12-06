@@ -426,6 +426,51 @@ public enum CloudScripts {
 })();
 """#
 
+    // MARK: The signed-in check's generic signals (handoff.py's GENERIC_SIGNALS, as is)
+
+    /// `const sleep = …` (handoff.py's `WAIT`).
+    public static let genericSignalsWait = "const sleep = (ms) => new Promise(r => setTimeout(r, ms));\n"
+
+    /// The settle loop of GENERIC_SIGNALS (up to 1.5 s for the page's API calls to go quiet): the cloud runs it before a
+    /// takeover's check. The phone's sync reads a page that is already settled, so it runs only the signals.
+    public static let genericSignalsSettle = #"""
+
+{ const t0 = Date.now(); let last = -1, since = Date.now();
+  while (Date.now() - t0 < 1500) {
+    const n = globalThis.__relayObs ? globalThis.__relayObs.counts().apiCalls : 0;
+    if (n !== last) { last = n; since = Date.now(); }
+    if (document.readyState === 'complete' && Date.now() - since >= 250 && Date.now() - t0 >= 150) break;
+    await sleep(50);
+  } }
+
+"""#
+
+    /// The signals of GENERIC_SIGNALS, text for text: `pageSignature()` plus `logoutAffordance`, `loginAffordance`,
+    /// `signedOutText` (booleans), `authFailures`, `apiCalls` (counts), `lastAuth` (`ok` / `denied` / null) and `wall`
+    /// (the challenge marker found, or null). No page text leaves the page. Needs `__relayT` (transfer) defined; ends
+    /// with `return s;` (a function body, synchronous).
+    public static let genericSignalsBody = #"""
+const s = __relayT.pageSignature();
+const txt = (document.body && document.body.innerText || '').slice(0, 20000);
+const links = [...document.querySelectorAll('a,button,[role=button]')].map(e => (e.innerText || e.value || e.getAttribute('aria-label') || '') + ' ' + (e.getAttribute('href') || '')).join('\n');
+s.logoutAffordance = /(log ?out|sign ?out|logout|signout)/i.test(links);
+s.loginAffordance = /(^|\n)\s*(log ?in|sign ?in)\b/i.test(links) || /\b(log ?in|sign ?in)\b/i.test(links.slice(0, 4000));
+s.signedOutText = /\b(signed out|logged out|session (has )?expired|please (log|sign) ?in|you are not (logged|signed) in)\b/i.test(txt.slice(0, 5000));
+const c = globalThis.__relayObs ? globalThis.__relayObs.counts() : {authFailures: 0, apiCalls: 0};
+s.authFailures = c.authFailures; s.apiCalls = c.apiCalls; s.lastAuth = c.lastAuth || null;
+const html = ((document.title || '') + ' ' + (document.documentElement.outerHTML || '').slice(0, 60000)).toLowerCase();
+s.wall = ['cf-chl', 'challenge-platform', 'just a moment', 'captcha-delivery', 'px-captcha', 'press & hold', 'access denied', 'pardon our interruption', 'verify you are human'].find(m => html.includes(m)) || null;
+return s;
+
+"""#
+
+    /// handoff.py's GENERIC_SIGNALS after its transfer.js prefix: `WAIT` + the settle loop + the signals.
+    public static let genericSignals: String = genericSignalsWait + genericSignalsSettle + genericSignalsBody
+
+    /// The phone's `phoneSignature` (the sync's dump): the signals, at once, as an expression; null when the page
+    /// refused them. Needs `__relayT` defined.
+    public static let phoneSignatureExpression = "(() => { try { " + genericSignalsBody + " } catch (e) { return null; } })()"
+
     /// Pauses (or resumes) the page's new network calls.
     public static func pause(_ on: Bool) -> String {
         return "globalThis.__relayPause && globalThis.__relayPause(\(on ? "true" : "false"))"
