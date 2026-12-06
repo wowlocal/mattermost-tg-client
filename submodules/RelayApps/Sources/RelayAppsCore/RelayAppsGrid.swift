@@ -90,16 +90,72 @@ public struct RelayAppsGridMetrics: Equatable {
         return self.columnWidth * CGFloat(columns) + RelayAppsGridMetrics.gutter * CGFloat(columns - 1)
     }
 
+    /// `rows` icon rows and the gaps between them (a widget's slot is `frames`', its glass `glassSize`).
     public func rowsHeight(_ rows: Int) -> CGFloat {
         return RelayAppsGridMetrics.iconRowHeight * CGFloat(rows) + RelayAppsGridMetrics.rowGap * CGFloat(rows - 1)
     }
 
-    /// The glass of a widget: its whole slot, with no name under it (docs/relay-apps-layout.md): S 2 columns × 2 rows
-    /// (171×210 on a 402 pt phone), M 4×2 (362×210), L 4×4 (362×436). The rows stay the icons' rows, so widgets and
-    /// icons still pack together ("S + four icons").
+    /// The side of an S widget: two columns and a gutter (171 on a 402 pt phone, whose grid is 362 wide).
+    public var unit: CGFloat {
+        return self.spanWidth(2)
+    }
+
+    /// The glass of a widget, with the home screen's proportions (docs/relay-apps-layout.md; Android's GridPacker and
+    /// infra/relay-browser/relevance/vectors/tile-geometry.json have the same numbers): S `unit` square (171×171 on a
+    /// 402 pt phone); M four columns by `unit` (362×171, about 2.1:1); L four columns by two units and a row gap
+    /// (362×358, so two S stacked line up with an L beside them). A widget has no name under it, so it does not grow
+    /// into a label's height (it was 171×210 when its slot was two icon rows).
     public func glassSize(_ size: RelayWidgetSize) -> CGSize {
         let span = size.span
-        return CGSize(width: self.spanWidth(span.columns), height: self.rowsHeight(span.rows))
+        let units = CGFloat(max(1, span.rows / 2))
+        return CGSize(width: self.spanWidth(span.columns), height: self.unit * units + RelayAppsGridMetrics.rowGap * (units - 1.0))
+    }
+
+    /// The height of one packer row under a widget: two of them and a row gap make the S square.
+    public var widgetRowHeight: CGFloat {
+        return (self.unit - RelayAppsGridMetrics.rowGap) / 2.0
+    }
+
+    /// Each packed row's top and height (`RelayAppsGridPacker` rows, `rowGap` between them), sized to what is in it:
+    /// an icon needs `iconRowHeight` (the icon and its name), a widget `widgetRowHeight`; a row takes the larger. So a
+    /// row of widgets only is exactly the widgets' height (the freed label space is less scrolling); an S beside four
+    /// icons sits square at the top of the two icon rows' slot (210 on a phone), as iOS's widgets line up with icons,
+    /// not their names; on a tablet, where the unit is taller than two icon rows, the icon rows beside it grow.
+    public func rows(_ placements: [RelayAppsGridPacker.Placement]) -> (tops: [CGFloat], heights: [CGFloat]) {
+        let count = placements.map { $0.row + $0.rows }.max() ?? 0
+        var heights = Array(repeating: CGFloat(0.0), count: count)
+        for placement in placements {
+            let need = placement.rows == 1 ? RelayAppsGridMetrics.iconRowHeight : self.widgetRowHeight
+            for row in placement.row ..< placement.row + placement.rows {
+                heights[row] = max(heights[row], need)
+            }
+        }
+        var tops: [CGFloat] = []
+        var y: CGFloat = 0.0
+        for row in 0 ..< count {
+            if row > 0 {
+                y += RelayAppsGridMetrics.rowGap
+            }
+            if heights[row] == 0.0 {
+                heights[row] = self.widgetRowHeight
+            }
+            tops.append(y)
+            y += heights[row]
+        }
+        return (tops, heights)
+    }
+
+    /// The slots of `placements`, the grid's left edge at `left` (y from the grid's top). A widget's glass sits at the
+    /// top of its slot (`glassSize`); the slot is taller only beside icons.
+    public func frames(_ placements: [RelayAppsGridPacker.Placement], left: CGFloat) -> [CGRect] {
+        let rows = self.rows(placements)
+        let columnPitch = self.columnWidth + RelayAppsGridMetrics.gutter
+        return placements.map { placement in
+            let top = rows.tops[placement.row]
+            let last = placement.row + placement.rows - 1
+            let bottom = rows.tops[last] + rows.heights[last]
+            return CGRect(x: left + CGFloat(placement.column) * columnPitch, y: top, width: self.spanWidth(placement.columns), height: bottom - top)
+        }
     }
 
     public static func cornerRadius(_ size: RelayWidgetSize) -> CGFloat {

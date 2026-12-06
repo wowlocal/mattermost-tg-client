@@ -50,6 +50,8 @@ public final class RelayAppsDrawerPictures {
     private var wanted: [RelayWidgetHost.Key: CGSize] = [:]
     /// Keys rendered (or tried) in this drawer.
     private var attempted: Set<RelayWidgetHost.Key> = []
+    /// The drawer's tile size (pictures are rendered and stored at it): a stored picture of another size is not shown.
+    public var tileSize: CGSize?
     /// A refreshed picture is ready (the drawer shows it).
     public var onPicture: ((RelayWidgetHost.Key, UIImage) -> Void)?
     /// DEBUG: refreshes done, and what each render said.
@@ -122,11 +124,12 @@ public final class RelayAppsDrawerPictures {
         let base = host.snapshotBase(key, theme: host.theme.name)
         let revision = RelayWidgetHost.snapshotRevision
         let scale = UIScreen.main.scale
+        let tileSize = self.tileSize
         // The theme the file is of: the read lands in that theme's cache, and is shown only while it is still the theme
         // (a read that finished after a switch showed the other theme's picture).
         let scope = self.cacheScope
         RelayWidgetHost.diskQueue.async {
-            var picture = RelayWidgetHost.readStoredPicture(base: base, revision: revision, scale: scale, headVersion: headVersion, dataEtag: dataEtag)
+            var picture = RelayWidgetHost.readStoredPicture(base: base, revision: revision, scale: scale, headVersion: headVersion, dataEtag: dataEtag, size: tileSize)
             if let image = picture.image, RelaySnapshotSheet.looksNearlyBlank(image) {
                 picture = Picture(image: nil, stale: true)
             }
@@ -321,8 +324,13 @@ extension RelayWidgetHost {
     }
 
     /// Off the main thread (the host's disk queue): reads, decodes and judges one stored picture.
-    nonisolated static func readStoredPicture(base: URL, revision: Int, scale: CGFloat, headVersion: String?, dataEtag: String?) -> RelayAppsDrawerPictures.Picture {
+    /// `size`: the tile it is shown in; a picture taken at another size (more than a point off: the 171×210 tiles of
+    /// before the square proportions, another width) is not shown, it would be stretched or cut. Rendered again.
+    nonisolated static func readStoredPicture(base: URL, revision: Int, scale: CGFloat, headVersion: String?, dataEtag: String?, size: CGSize? = nil) -> RelayAppsDrawerPictures.Picture {
         let meta = (try? Data(contentsOf: base.appendingPathExtension("json"))).flatMap { try? JSONDecoder().decode(SnapshotMeta.self, from: $0) }
+        if let meta, let size, abs(meta.width - Double(size.width)) > 1.0 || abs(meta.height - Double(size.height)) > 1.0 {
+            return RelayAppsDrawerPictures.Picture(image: nil, stale: true)
+        }
         guard let meta, meta.rev == revision, let data = try? Data(contentsOf: base.appendingPathExtension("png")), let decoded = UIImage(data: data, scale: scale) else {
             return RelayAppsDrawerPictures.Picture(image: nil, stale: true)
         }

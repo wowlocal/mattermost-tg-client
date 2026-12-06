@@ -11,7 +11,7 @@ enum RelevanceFixtures {
 
     /// Files of the person's view, read by their own tests (RelevanceComposeTests, RelevanceReturnTests,
     /// AppsDrawerTests).
-    static let composition: Set<String> = ["compose-hub.json", "returns.json", "apps-drawer.json"]
+    static let composition: Set<String> = ["compose-hub.json", "returns.json", "apps-drawer.json", "tile-geometry.json"]
 
     static func vectorFiles() -> [URL] {
         return ((try? FileManager.default.contentsOfDirectory(at: vectors, includingPropertiesForKeys: nil)) ?? [])

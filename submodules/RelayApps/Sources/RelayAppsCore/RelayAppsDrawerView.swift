@@ -95,6 +95,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.searchable = self.sections.searchable
         self.collectionView = UICollectionView(frame: .zero, collectionViewLayout: self.layout)
         super.init(frame: .zero)
+        self.pictures.tileSize = self.portraitWidgetSize
         self.accessibilityViewIsModal = true
         self.accessibilityIdentifier = "relay-apps-drawer"
 

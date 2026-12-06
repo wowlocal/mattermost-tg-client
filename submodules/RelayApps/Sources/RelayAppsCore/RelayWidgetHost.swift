@@ -106,7 +106,8 @@ public final class RelayWidgetHost {
     /// 2: taken in the window, after the page settled.
     /// 3: widgets fill their slot (no name under them), so pictures of the square tiles are not shown.
     /// 4: pictures from before the drawer's detached capture and the theme check (a plate, the other theme) go.
-    static let snapshotRevision = 4
+    /// 5: the square tile proportions (S 171×171, was 171×210): every older picture is of the old shape.
+    static let snapshotRevision = 5
 
     final class Entry {
         let key: Key

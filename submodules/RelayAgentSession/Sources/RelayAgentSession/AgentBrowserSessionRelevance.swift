@@ -299,11 +299,8 @@ extension AgentBrowserSession {
         let items = Array(composed.items.prefix(96))
         let placements = RelayAppsGridPacker.pack(items.map(\.span), columns: metrics.columns)
         let gutter = RelayAppsGridMetrics.gutter
-        func frame(_ p: RelayAppsGridPacker.Placement) -> CGRect {
-            let x = gutter + CGFloat(p.column) * (metrics.columnWidth + gutter)
-            let y = CGFloat(p.row) * (RelayAppsGridMetrics.iconRowHeight + RelayAppsGridMetrics.rowGap)
-            return CGRect(x: x, y: y, width: metrics.spanWidth(p.columns), height: metrics.rowsHeight(p.rows))
-        }
+        // Rows sized to their content, as the grid lays them out (`RelayAppsGridMetrics.frames`).
+        let slots = metrics.frames(placements, left: gutter)
         // The picture: from the top (positions matter there) down to the bot's last tile and a row more, at least a
         // screen, at most `max_height` (default two screens).
         let screen = self.screens?.windowContainerView?.bounds.height ?? UIScreen.main.bounds.height
@@ -311,7 +308,7 @@ extension AgentBrowserSession {
         var bottom = screen
         for (index, item) in items.enumerated() {
             if let target = RelevanceEngine.target(of: item), self.ownsTarget(target, bot: bot) {
-                bottom = max(bottom, frame(placements[index]).maxY + RelayAppsGridMetrics.iconRowHeight)
+                bottom = max(bottom, slots[index].maxY + RelayAppsGridMetrics.iconRowHeight)
             }
         }
         let height = min(bottom, cap)
@@ -325,7 +322,7 @@ extension AgentBrowserSession {
         relevance.snapshotFaces = faces
         defer { relevance.snapshotFaces = [:] }
         var left = max(1, items.enumerated().filter { index, item in
-            if case let .widget(app, _, _) = item { return manager.app(app)?.botUserId == bot && frame(placements[index]).minY < height }
+            if case let .widget(app, _, _) = item { return manager.app(app)?.botUserId == bot && slots[index].minY < height }
             return false
         }.count)
         var drawn: [GridTile] = []
@@ -334,7 +331,7 @@ extension AgentBrowserSession {
         for (index, item) in items.enumerated() {
             let target = RelevanceEngine.target(of: item)
             let own = target.map { self.ownsTarget($0, bot: bot) } ?? false
-            var slot = frame(placements[index])
+            var slot = slots[index]
             let inPicture = slot.minY < height
             var tile: [String: Any] = ["position": index, "mine": own]
             if !inPicture {

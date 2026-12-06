@@ -66,7 +66,7 @@ Android `relay-apps-drawer` from `relay-newera` 1c71a01e0 (worktree `relay-andro
 - Order: extract the Apps tab's composition (filter, `widgets_first`, verdicts, `composeApps`) out of
   `RelayAppsGridView.currentItems()` into Core, used by both; one fresh list at open, frozen while open; "All apps" and
   "More widgets" follow the same list; no recents mixed in.
-- Widgets: pictures only, real S geometry (171×210 on 402 pt). A disk read by key that needs no grid; after the sheet
+- Widgets: pictures only, real S geometry (171×171 on 402 pt, docs/relay-apps-layout.md §3). A disk read by key that needs no grid; after the sheet
   settles, a one-at-a-time refresh in the widget host's hidden holder writes the same files when the meta's dataEtag or
   version differs. M/L widgets: an S render when the spec allows S, else the placed picture scaled to fill.
 - Half detent = content through the top widgets + bottom inset, clamped to 45–62% (52% fallback); one detent and no
