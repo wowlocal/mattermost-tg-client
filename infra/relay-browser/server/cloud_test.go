@@ -1655,3 +1655,29 @@ func TestCloudTakenBackTaskCloseGoesToThePhone(t *testing.T) {
 	}
 	_ = epoch
 }
+
+// A cloud page that asks for a passkey: the service answers the step needs_person with a passkey hand-over; the plugin
+// keeps it on the route's task (the phone shows the card when it takes the site back) and as a hand-over record.
+func TestCloudPasskeyHandOver(t *testing.T) {
+	api, p, _ := cloudSetup(t)
+	site := "example.com"
+	cloudCmd(p, cid(1), "navigate", "t1", nav(site), 5000)
+	commit(p, deviceA, site, []string{"t1"}, nil, nil)
+	epoch := takeover(t, p, site)
+	cloudCmd(p, cid(2), "click", "t1", map[string]any{"index": 3}, 5000)
+	p.cloud.wg.Wait()
+	svcAck(p, cid(2), "cloud:standard", epoch)
+	hid := "pk-0123456789abcdef01234567"
+	svcResult(p, cid(2), `{"ok":false,"error":"needs_person","handover_kind":"passkey","handover_id":"`+hid+
+		`","handover_message":"The site asked for your passkey. It is on your phone: confirm there.","outcome":"passkey"}`)
+	h := routeOf(t, p, site).Tasks[0].Handover
+	if h == nil || h.ID != hid || !strings.Contains(h.Message, "passkey") {
+		t.Fatalf("route handover %+v", h)
+	}
+	if v := decode(do(p, botID, "GET", "/v2/handovers/"+hid, "")); v.str("state") != handOverActive {
+		t.Fatalf("hand-over record: %s", v.raw)
+	}
+	if posts := api.postMessages(); !strings.Contains(posts[len(posts)-1], "needs you on example.com") {
+		t.Fatalf("posts %q", posts)
+	}
+}

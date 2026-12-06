@@ -267,6 +267,7 @@ class Hold:
         self.pending_giveback = None   # (reason, device): a Bring back asked while committed or moving
         self.pending_stops = set()     # page keys stopped while moving
         self.opening = []              # engine sessions a running takeover opened (closed if it is cut short)
+        self.passkey = {}              # page key -> origin: the page asked for a passkey (WebAuthn), which is on the phone
 
     def summary(self):
         return {"site": self.site, "state": self.state, "epoch": self.epoch, "pages": sorted(self.pages),
@@ -444,7 +445,7 @@ class Cloud:
                 continue
             es = None
             try:
-                es = await self.engine.open(None, pg.get("viewport") or {"width": 402, "height": 874}, lambda ev: None,
+                es = await self.engine.open(None, pg.get("viewport") or {"width": 402, "height": 874}, self.page_events(h, key),
                                             site=h.site)
                 h.opening.append(es)
                 imp = await H.import_state(es, bundle, url, pg.get("pageState"), site=h.site)
@@ -546,6 +547,7 @@ class Cloud:
             h.state = "idle"
             h.need = False
             h.imported = set()
+            h.passkey = {}
             # the shadow starts over: the phone's next delta finds no base and is asked for a full sync
             self.shadows.pop((h.user, h.site), None)
             self.note("given_back", site=h.site, reason=reason, ms=int((now() - t0) * 1000), pages=len(final["pages"]),
@@ -732,6 +734,7 @@ class Cloud:
         h.eval = b.get("eval") or {}
         h.need = bool(b.get("need"))
         h.pending_giveback, h.pending_stops = None, set()
+        h.passkey = {}
 
     async def h_committed(self, req):
         b = await self.body(req)
@@ -846,6 +849,28 @@ class Cloud:
                 h.cancelled.add(cid)
         return web.json_response({"ok": True, "outcome": "not_running"})
 
+    def page_events(self, h, key):
+        """What a cloud page reports (observer.js through __relayNotify): a WebAuthn request (navigator.credentials
+        get/create with publicKey, refused in the page) marks the page; its command hands the page back to the phone,
+        which holds the passkey. Only the origin is kept."""
+        def on(ev):
+            body = ev.get("body") if isinstance(ev, dict) else None
+            if isinstance(body, dict) and body.get("type") == "passkey":
+                if key not in h.passkey:
+                    self.note("passkey", site=h.site, page=key, origin=str(body.get("origin") or "")[:200])
+                h.passkey[key] = str(body.get("origin") or "")[:200]
+        return on
+
+    def passkey_result(self, h, key):
+        """The command's answer when its page asked for a passkey: needs_person, with a hand-over the phone shows when
+        the site comes back (the service gives it back with reason handover)."""
+        origin = h.passkey.get(key) or h.site
+        msg = "The site asked for your passkey. It is on your phone: confirm there."
+        return {"ok": False, "error": "needs_person", "handover_kind": "passkey",
+                "handover_id": "pk-" + secrets.token_hex(12), "handover_message": msg,
+                "outcome": f"{origin} asked for a passkey, which is on the person's phone: the page goes back to their phone "
+                           "with a hand-over to confirm there; wait for the person, then read the page again"}
+
     @staticmethod
     def eval_grant(h, key):
         """The phone's eval grant for a task page. It is the bot's in substance (trusted = its Always Allow; origins =
@@ -918,7 +943,7 @@ class Cloud:
                 return
             es = None
             try:
-                es = await self.engine.open(None, {"width": 402, "height": 874}, lambda ev: None, site=h.site)
+                es = await self.engine.open(None, {"width": 402, "height": 874}, self.page_events(h, key), site=h.site)
                 sh = self.shadows.get((h.user, h.site))
                 bundle = sh.bundle() if sh else (self.store.get("jar", h.user, h.site) or {"cookies": [], "origins": {}})
                 cookies = [c for c in bundle.get("cookies", []) if H.in_site(c, h.site)]
@@ -959,6 +984,9 @@ class Cloud:
                 h.cancelled.discard(cid)
                 res = {"ok": False, "error": "cancelled", "outcome": "the bot cancelled it"}
                 t0 = now()
+            elif key in h.passkey:
+                # the page asked for a passkey before this command (on its own, or after the last result went out)
+                res, t0 = self.passkey_result(h, key), now()
             else:
                 p["running"] = cid
                 h.last_command = now()
@@ -973,6 +1001,10 @@ class Cloud:
                         res = {"ok": False, "error": "action_failed", "outcome": f"the cloud executor failed: {type(e).__name__}"}
                 else:
                     res = {"ok": False, "error": "unsupported", "outcome": "this cloud tier does not run bot commands yet"}
+                if key not in h.passkey and cmd.get("action") not in ("snapshot", "status", "page_text", "close"):
+                    await asyncio.sleep(0.2)             # a WebAuthn request the step caused may still be on its way
+                if key in h.passkey:
+                    res = self.passkey_result(h, key)
                 if res.get("error") == "denied" and cmd.get("action") == "eval":
                     res["error"] = "needs_person"
                     res["outcome"] = "running this code needs the person's answer, and their phone is away: ask the person, or hand the page over"

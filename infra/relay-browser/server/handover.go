@@ -89,6 +89,9 @@ func (p *Plugin) startHandOverFromResult(rec *commandRecord, result map[string]a
 			kind = kindTakeOver
 		}
 	case result["taken_over"] == true && kind == kindTakeOver:
+	case code == "needs_person" && kind == "passkey" && isCloudDevice(rec.Device):
+		// a cloud page asked for a passkey: the service gives the site back, the person confirms on the phone
+		kind = kindHandOver
 	default:
 		return
 	}

@@ -69,6 +69,8 @@ class FakeSession:
                 await asyncio.wait_for(self.release.wait(), timeout)
             except asyncio.TimeoutError:
                 pass
+        if cmd.get("action") == "passkey":
+            self.notify({"page": 0, "body": {"type": "passkey", "method": "get", "origin": "https://www.example.com"}})
         if cmd.get("action") == "logout":
             self.jar = {k: v for k, v in self.jar.items() if k[0] != "sid"}
         if cmd.get("action") == "setpref":
@@ -94,6 +96,7 @@ class FakeEngine:
         if self.fail_open:
             raise RuntimeError("engine down")
         s = FakeSession(self)
+        s.notify = notify
         self.sessions.append(s)
         return s
 
@@ -367,6 +370,21 @@ async def main():
     t.check("a takeover past its limit goes back unavailable and closes what it opened",
             c.plugin.routes[SITE].get("failed") == "unavailable" and h.state == "idle" and all(s.closed for s in c.engine.sessions),
             (c.plugin.routes[SITE], [s.closed for s in c.engine.sessions]))
+
+    # 15. a page that asks for a passkey: the step answers needs_person with a passkey hand-over, the site goes back
+    c = make_cloud()
+    h = await in_cloud(c)
+    await c.run_command(h, cmd("p1", "passkey"), h.epoch)
+    res = c.plugin.results.get("p1") or {}
+    t.check("a passkey request answers needs_person with a hand-over", res.get("error") == "needs_person"
+            and res.get("handover_kind") == "passkey" and str(res.get("handover_id", "")).startswith("pk-")
+            and "phone" in res.get("handover_message", ""), res)
+    for _ in range(50):
+        if c.plugin.routes[SITE]["state"] == "phone":
+            break
+        await asyncio.sleep(0.05)
+    t.check("the site goes back to the phone for the hand-over", c.plugin.routes[SITE]["state"] == "phone"
+            and any(call[2] == "phone" and call[3] == "handover" for call in c.plugin.calls), c.plugin.calls[-1:])
 
     print(f"{t.ok} passed, {t.fail} failed")
     sys.exit(1 if t.fail else 0)

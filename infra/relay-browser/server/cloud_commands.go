@@ -963,8 +963,12 @@ func (p *Plugin) cloudAfterResult(rec *commandRecord, body []byte) {
 			})
 		}
 		var handover *routeHandover
-		if id, _ := res["handover_id"].(string); validID(id) && ((rec.Action == "hand_over" && ok) || res["error"] == "person_in_control") {
+		passkey := res["error"] == "needs_person" && res["handover_kind"] == "passkey"
+		if id, _ := res["handover_id"].(string); validID(id) && ((rec.Action == "hand_over" && ok) || res["error"] == "person_in_control" || passkey) {
 			reason, _ := commandArgs(json.RawMessage(stringArg(rec.Event, "args")))["reason"].(string)
+			if msg, _ := res["handover_message"].(string); msg != "" {
+				reason = msg
+			}
 			handover = &routeHandover{ID: id, Message: trimRunes(reason, 500)}
 		}
 		now := p.clock().UnixMilli()

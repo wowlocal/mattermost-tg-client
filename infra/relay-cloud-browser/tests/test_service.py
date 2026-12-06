@@ -59,8 +59,15 @@ async def site_app():
             return web.Response(text=SITE_HTML % ("Welcome back", '<a href="/logout">Sign out</a>'), content_type="text/html")
         return web.Response(text=SITE_HTML % ("Please sign in", '<a href="/login">Sign in</a><form><input type=password name=p></form>'),
                             content_type="text/html")
+    async def pk(req):
+        # a sign-in that asks for a passkey (WebAuthn): the cloud cannot answer it, the phone holds the passkey
+        return web.Response(text="""<!doctype html><meta name=viewport content="width=device-width"><title>Passkey</title>
+<body><h1>Sign in</h1><button id=pk onclick="navigator.credentials.get({publicKey: {challenge: new Uint8Array(16)}})
+  .then(() => this.textContent = 'got it', e => this.textContent = 'refused: ' + e.name)">Use passkey</button></body>""",
+                            content_type="text/html")
     app = web.Application()
     app.router.add_get("/app", page)
+    app.router.add_get("/pk", pk)
     return app
 
 
@@ -307,6 +314,46 @@ async def main():
                 st = await r.json()
             t.check("a file: URL from the device is never opened", plugin.routes[site]["state"] == "phone"
                     and not any(p.get("task") == "t5" for p in st.get("pages", [])), plugin.routes[site])
+
+            # a page that asks for a passkey: the bot's step answers needs_person and the site goes back (handover)
+            pk_url = f"http://127.0.0.1:{sport}/pk"
+            await ws.send_str(json.dumps({"t": "sync", "site": site, "page": "bot1/pk", "seq": 1, "full": True,
+                                          "d": {**d, "url": pk_url, "phoneSignature": None}}))
+            await ws.receive()
+            plugin.routes[site] = {"site": site, "state": "committed", "device": DEVICE, "epoch": 50}
+            await http.post(f"{base}/v1/committed", json={"user_id": USER, "site": site, "epoch": 50, "device": DEVICE,
+                                                          "hide_at": (time.time() - 11) * 1000,
+                                                          "tasks": [{"bot": "bot1", "task": "pk", "url": pk_url}]}, headers=H)
+            await http.post(f"{base}/v1/need", json={"user_id": USER, "site": site, "epoch": 50}, headers=H)
+            for _ in range(80):
+                if plugin.routes[site]["state"] == "cloud":
+                    break
+                await asyncio.sleep(0.25)
+            ep = plugin.routes[site]["epoch"]
+            e = event("snapshot", task="pk")
+            await http.post(f"{base}/v1/commands", json={"user_id": USER, "site": site, "epoch": ep, "command": e}, headers=H)
+            for _ in range(80):
+                if e["id"] in plugin.results:
+                    break
+                await asyncio.sleep(0.25)
+            obs = (plugin.results.get(e["id"]) or {}).get("observation") or ""
+            import re
+            m = re.search(r"\[(\d+)\][^\n]*Use passkey", obs)
+            e = event("click", task="pk", index=int(m.group(1)) if m else 1)
+            await http.post(f"{base}/v1/commands", json={"user_id": USER, "site": site, "epoch": ep, "command": e}, headers=H)
+            for _ in range(80):
+                if e["id"] in plugin.results:
+                    break
+                await asyncio.sleep(0.25)
+            res = plugin.results.get(e["id"]) or {}
+            t.check("a passkey request in the cloud answers needs_person with a hand-over",
+                    res.get("error") == "needs_person" and res.get("handover_kind") == "passkey" and res.get("handover_id"), json.dumps(res)[:300])
+            for _ in range(40):
+                if plugin.routes[site]["state"] == "phone":
+                    break
+                await asyncio.sleep(0.25)
+            t.check("the passkey page goes back to the phone (handover)", plugin.routes[site]["state"] == "phone"
+                    and plugin.routes[site].get("reason") == "handover", plugin.routes[site])
 
             # restart with a checkpoint: given back with cloud_restarted
             await ws.send_str(json.dumps({"t": "sync", "site": site, "page": "bot1/t1", "seq": 9, "full": True, "d": d}))

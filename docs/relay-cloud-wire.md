@@ -280,6 +280,12 @@ helper's exit (it restarts itself) or a takeover the plugin timed out. Devices k
 - new error codes: `needs_person` (eval needing the person, in the cloud; or a bot the person has not allowed, for a
   site the cloud holds: see "Allowed bots"), `cloud_full`, `unavailable` (a takeover that failed for a transient
   reason), `app_backgrounded` (with `phase`), `cloud_restarted` (with `phase`), `routed_elsewhere` (internal).
+- **A passkey in the cloud.** A cloud page that asks for a passkey (`navigator.credentials.get`/`create` with
+  `publicKey`; observer.js refuses it in the page and reports only the origin) cannot go on there: the step answers
+  `ok: false, error: "needs_person", handover_kind: "passkey", handover_id: "pk-…", handover_message: "The site asked
+  for your passkey. It is on your phone: confirm there."`, the plugin records the hand-over (kind `hand_over`, DM
+  note) and puts `handover {id, message}` on the route's task, and the service gives the site back with reason
+  `handover`. The phone shows the card when it takes the site back and ends the hand-over as usual.
 - `cloud_continues: true` on an `app_backgrounded` or `interrupted` answer when the person's cloud browser is on and
   the command's site is committed or held by the cloud: the page goes on in the cloud, so the bot reads it again and
   continues rather than ending its turn (Hermes 20004be275).
