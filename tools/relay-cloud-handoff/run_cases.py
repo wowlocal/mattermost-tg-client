@@ -114,8 +114,10 @@ class Phone:
     def remote(self, **kw):
         args = [sys.executable, str(REPO / "tools/relay-remote.py"), self.udid, "agent-browser"] + [f"{k}={v}" for k, v in kw.items()]
         r = self.sh(*args, timeout=90)
+        out = r.stdout.strip()
         try:
-            return json.loads(r.stdout.strip().splitlines()[-1])
+            # relay-remote.py prints the answer as indented JSON (several lines)
+            return json.loads(out[out.index("{"):])
         except Exception:
             return {"ok": False, "raw": r.stdout[-300:], "err": r.stderr[-300:]}
 
@@ -186,11 +188,16 @@ def lab_phase(name):
 
 
 def lab_truth(case, since):
+    """The lab's ground truth for this case since `since`. The lab's own revoked_families counts every family revoked
+    since it started (any earlier run's too), so the revocations are counted from this window's rows."""
     try:
         with urllib.request.urlopen(f"{LAB}/__truth?case={case}&since={since}", timeout=10, context=CTX) as r:
-            return json.loads(r.read())
+            d = json.loads(r.read())
     except Exception:
         return {"rows": [], "revoked_families": 0}
+    rows = d.get("rows") or []
+    d["revoked_families"] = sum(1 for r in rows if "family revoked" in (r.get("reason") or ""))
+    return d
 
 
 def routes(bot):
