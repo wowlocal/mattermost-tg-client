@@ -416,5 +416,10 @@ Known limits, kept on purpose or left open:
 - DNS rebinding is not caught by the address check (hence the no-private-route requirement); on Reliable a subresource
   whose public name resolves to a private address is only caught on navigations.
 - `close {all}` answered by the plugin while the person is away is not re-sent to a phone that still has pages.
+- A task the bot ended while the cloud held its page comes back as cookies only: its localStorage and IndexedDB
+  changes made in the cloud stay there (writing them needs a page of a task that is over). A pending take-back
+  reopens exactly the tasks on its route, so an ended task is never reopened as an orphan page.
+- If the cloud service is unreachable at the hide (the sync socket is down), the page stays on the phone; the commit
+  itself never waits on the service (the final delta is bounded).
 - The site rule on the devices uses a built-in list of public suffixes, not the full list.
 - Real devices (the owner's iPhone, a physical Android phone) are not part of these runs.
