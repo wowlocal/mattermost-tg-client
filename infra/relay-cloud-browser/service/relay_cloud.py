@@ -268,6 +268,8 @@ class Hold:
         self.pending_stops = set()     # page keys stopped while moving
         self.opening = []              # engine sessions a running takeover opened (closed if it is cut short)
         self.passkey = {}              # page key -> origin: the page asked for a passkey (WebAuthn), which is on the phone
+        self.closed = {}               # page key -> {"state": export_state(...), "last"}: a task's page that ended in the
+                                       # cloud (the bot's close, a Stop), for the give-back's mailbox
 
     def summary(self):
         return {"site": self.site, "state": self.state, "epoch": self.epoch, "pages": sorted(self.pages),
@@ -535,6 +537,15 @@ class Cloud:
                     held.append(p["lock"])
             try:
                 final = await self.final_state(h)
+                if not final["pages"]:
+                    # nothing exported (every export failed): the checkpoint, written after the last command, is the
+                    # cloud's latest state; never replace it with a poorer one
+                    ck = self.store.get("ckpt", h.user, h.site)
+                    if ck and ck.get("pages"):
+                        final = self.final_of_checkpoint(h.site, ck, h.epoch)
+                        for page in final["pages"]:
+                            if f"{page.get('bot')}/{page.get('task')}" not in h.pages:
+                                page["ended"] = True
                 self.store.put_indexed("mail", h.user, h.site, final)
                 self.store.put("jar", h.user, h.site, {"cookies": final["cookies"], "origins": final["origins"], "t": now()})
                 self.store.put_indexed("ckpt", h.user, h.site, self.ckpt_of(h, final))   # kept until the route is back
@@ -553,6 +564,7 @@ class Cloud:
             h.need = False
             h.imported = set()
             h.passkey = {}
+            h.closed = {}
             # the shadow starts over: the phone's next delta finds no base and is asked for a full sync
             self.shadows.pop((h.user, h.site), None)
             self.note("given_back", user=h.user, site=h.site, reason=reason, ms=int((now() - t0) * 1000), pages=len(final["pages"]),
@@ -576,14 +588,23 @@ class Cloud:
         sh = self.shadows.get((h.user, h.site))
         if sh:
             hosts |= sh.hosts
+        states = []
+        # the pages of tasks that ended in the cloud first (their last state, by recency), the live pages after: a live
+        # page's cookie and storage win over an ended one's
+        for key, c in sorted(h.closed.items(), key=lambda kv: kv[1].get("last") or 0):
+            if key not in h.pages:
+                states.append((key, c["state"], True))
         for key, p in sorted(h.pages.items(), key=lambda kv: kv[1].get("last") or 0):
             try:
-                st = await H.export_state(p["es"], h.site, p.get("partitions"))
+                states.append((key, await H.export_state(p["es"], h.site, p.get("partitions")), False))
             except Exception as e:
                 self.note("export_failed", user=h.user, site=h.site, page=key, error=type(e).__name__)
-                continue
+        for key, st, ended in states:
             bot, task = key.split("/", 1)
-            final["pages"].append({"bot": bot, "task": task, "url": st["url"], "title": st.get("title"), "pageState": st["pageState"]})
+            page = {"bot": bot, "task": task, "url": st["url"], "title": st.get("title"), "pageState": st["pageState"]}
+            if ended:
+                page["ended"] = True           # the task is over: its state comes back, its page is not reopened
+            final["pages"].append(page)
             for c in st["cookies"]:
                 cookies[H.cookie_wire_key(c)] = c          # later (more recently active) pages win
             final["origins"].update(st["origins"])
@@ -601,6 +622,21 @@ class Cloud:
         final["hosts"] = sorted(hosts)
         return final
 
+    @staticmethod
+    def final_of_checkpoint(site, ck, epoch=None):
+        """A mailbox bundle from a checkpoint (the state after the last command)."""
+        cookies = ck.get("cookies") or {}
+        deleted = list(ck.get("deleted") or [])
+        if not deleted and ck.get("imported"):
+            for k in sorted(set(ck["imported"]) - set(cookies)):
+                name, domain, path = (k.split("|") + ["", "", "/"])[:3]
+                deleted.append({"name": name, "domain": domain, "path": path or "/"})
+        pages = list((ck.get("pages") or {}).values())
+        return {"site": site, "epoch": epoch if epoch is not None else ck.get("epoch"), "url": pages[-1].get("url") if pages else None,
+                "pages": pages, "cookies": list(cookies.values()), "deleted": deleted, "origins": ck.get("origins") or {},
+                "hosts": ck.get("hosts") or sorted({urlparse(p.get("url") or "").hostname for p in pages
+                                                    if urlparse(p.get("url") or "").hostname})}
+
     def ckpt_of(self, h, final):
         return {"site": h.site, "user": h.user, "device": h.device, "epoch": h.epoch,
                 "pages": {f"{p['bot']}/{p['task']}": p for p in final["pages"]},
@@ -615,9 +651,18 @@ class Cloud:
             st, _ = await self.plugin.release(cid, self.device_name, h.epoch)
             self.note("released", user=h.user, site=h.site, id=cid[:8], status=st)
 
-    async def close_page(self, h, key):
+    async def close_page(self, h, key, keep=False):
+        """Closes a page. `keep`: the task ended in the cloud (the bot's close, a Stop) while the hold stays: its last
+        state (cookies, its origin's storage, url and page state) is kept for the give-back, so a task-end mailbox
+        carries what the cloud changed (a rotated refresh token) instead of nothing."""
         p = h.pages.pop(key, None)
         if p:
+            if keep:
+                try:
+                    st = await asyncio.wait_for(H.export_state(p["es"], h.site, p.get("partitions")), 15)
+                    h.closed[key] = {"state": st, "last": p.get("last") or now()}
+                except (Exception, asyncio.TimeoutError) as e:
+                    self.note("export_failed", user=h.user, site=h.site, page=key, error=type(e).__name__)
             await self.safe_close(p["es"])
 
     @staticmethod
@@ -654,17 +699,7 @@ class Cloud:
     async def give_back_checkpoint(self, user, site, ck, epoch=None, device=None, failed="cloud_restarted"):
         """A site held without a live page (a restart, the engine gone): its checkpoint into the mailbox, the route →
         the phone. The checkpoint is dropped only once the route is the phone's. True when it is."""
-        cookies = ck.get("cookies") or {}
-        deleted = ck.get("deleted") or []
-        if not deleted and ck.get("imported"):
-            for k in sorted(set(ck["imported"]) - set(cookies)):
-                name, domain, path = (k.split("|") + ["", "", "/"])[:3]
-                deleted.append({"name": name, "domain": domain, "path": path or "/"})
-        pages = list((ck.get("pages") or {}).values())
-        final = {"site": site, "epoch": epoch if epoch is not None else ck.get("epoch"), "url": pages[-1].get("url") if pages else None,
-                 "pages": pages, "cookies": list(cookies.values()), "deleted": deleted, "origins": ck.get("origins") or {},
-                 "hosts": ck.get("hosts") or sorted({urlparse(p.get("url") or "").hostname for p in pages
-                                                     if urlparse(p.get("url") or "").hostname})}
+        final = self.final_of_checkpoint(site, ck, epoch)
         self.store.put_indexed("mail", user, site, final)
         st, r = await self.route_until_answered(user, site, epoch if epoch is not None else (ck.get("epoch") or 0), "phone",
                                                 device or ck.get("device") or "", failed, failed=failed)
@@ -740,6 +775,7 @@ class Cloud:
         h.need = bool(b.get("need"))
         h.pending_giveback, h.pending_stops = None, set()
         h.passkey = {}
+        h.closed = {}
 
     async def h_committed(self, req):
         b = await self.body(req)
@@ -822,7 +858,7 @@ class Cloud:
         got = await self.take_lock(p, 5.0)
         try:
             await self.checkpoint(h, key)
-            await self.close_page(h, key)
+            await self.close_page(h, key, keep=True)
         finally:
             if got:
                 p["lock"].release()
@@ -1024,7 +1060,7 @@ class Cloud:
             # the bot needs the person: the page goes back to the phone, where the request card shows on open
             asyncio.create_task(self.give_back(h, "handover"))
         elif cmd.get("action") == "close" and res.get("ok"):
-            await self.close_page(h, key)
+            await self.close_page(h, key, keep=True)
             if not h.pages:
                 asyncio.create_task(self.give_back(h, "task_end"))
 

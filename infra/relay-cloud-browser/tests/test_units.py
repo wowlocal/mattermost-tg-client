@@ -34,6 +34,8 @@ class FakeSession:
         self.release = asyncio.Event()
         self.ran = []
         self.interrupted = False
+        self.ls = {}
+        self.fail_export = False
 
     async def set_cookies(self, cookies):
         for c in cookies:
@@ -54,10 +56,12 @@ class FakeSession:
         return {}
 
     async def url(self):
+        if self.fail_export:
+            raise RuntimeError("page gone")
         return {"url": self.cur, "title": "t"}
 
     async def dump(self, opts=None):
-        return {"localStorage": {}, "sessionStorage": {}, "pageState": {"scrollY": 0}}
+        return {"localStorage": dict(self.ls), "sessionStorage": {}, "pageState": {"scrollY": 0}}
 
     async def eval(self, code, args=None, page=None):
         return {"signedIn": True}
@@ -73,6 +77,8 @@ class FakeSession:
             self.notify({"page": 0, "body": {"type": "passkey", "method": "get", "origin": "https://www.example.com"}})
         if cmd.get("action") == "logout":
             self.jar = {k: v for k, v in self.jar.items() if k[0] != "sid"}
+        if cmd.get("action") == "rotate":
+            self.ls["oidc.user"] = "rt-" + cmd["id"]     # the page rotated its refresh token (localStorage)
         if cmd.get("action") == "setpref":
             self.jar[("pref", "www.example.com", "/")] = {"name": "pref", "value": cmd["id"], "domain": "www.example.com", "path": "/"}
         return {"ok": True, "outcome": "done"}
@@ -385,6 +391,38 @@ async def main():
         await asyncio.sleep(0.05)
     t.check("the site goes back to the phone for the hand-over", c.plugin.routes[SITE]["state"] == "phone"
             and any(call[2] == "phone" and call[3] == "handover" for call in c.plugin.calls), c.plugin.calls[-1:])
+
+    # 16. a task that ends in the cloud (the bot closes its last page): the task-end mailbox carries the page's last
+    # cookies and storage (a refresh token it rotated), the page marked ended; never an empty bundle
+    c = make_cloud()
+    h = await in_cloud(c, cookies=[sid])
+    await c.run_command(h, cmd("r1", "rotate"), h.epoch)
+    await c.run_command(h, cmd("x1", "close"), h.epoch)
+    for _ in range(50):
+        if c.plugin.routes[SITE]["state"] == "phone":
+            break
+        await asyncio.sleep(0.05)
+    mail = c.store.get("mail", "u1", SITE) or {}
+    ls = ((mail.get("origins") or {}).get("https://www.example.com") or {}).get("localStorage") or {}
+    t.check("a task-end give-back's mailbox has the closed page's storage", ls.get("oidc.user") == "rt-r1", mail.get("origins"))
+    t.check("and its cookies", any(x.get("name") == "sid" for x in mail.get("cookies", [])), mail.get("cookies"))
+    t.check("and the page, marked ended", [(p.get("task"), p.get("ended")) for p in mail.get("pages", [])] == [("t1", True)], mail.get("pages"))
+    t.check("the closed pages are forgotten after the give-back", h.closed == {} and h.state == "idle", h.closed)
+
+    # 17. the closed page's export fails: the mailbox comes from the checkpoint (the state after the last command), not empty
+    c = make_cloud()
+    h = await in_cloud(c, cookies=[sid])
+    await c.run_command(h, cmd("r2", "rotate"), h.epoch)
+    h.pages["bot1/t1"]["es"].fail_export = True
+    await c.run_command(h, cmd("x2", "close"), h.epoch)
+    for _ in range(50):
+        if c.plugin.routes[SITE]["state"] == "phone":
+            break
+        await asyncio.sleep(0.05)
+    mail = c.store.get("mail", "u1", SITE) or {}
+    ls = ((mail.get("origins") or {}).get("https://www.example.com") or {}).get("localStorage") or {}
+    t.check("an export that fails at the close falls back to the checkpoint", ls.get("oidc.user") == "rt-r2"
+            and [p.get("ended") for p in mail.get("pages", [])] == [True], (mail.get("origins"), mail.get("pages")))
 
     print(f"{t.ok} passed, {t.fail} failed")
     sys.exit(1 if t.fail else 0)
