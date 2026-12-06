@@ -233,7 +233,8 @@ class Smoke:
             self.nav("drawer-open")
         else:
             self.nav("apps-button")
-        state = self.state()
+        # The drawer settles at half (a loaded machine can take over a second).
+        state, _ = self.wait_state(lambda s: not phone or s.get("drawer", {}).get("phase") == "open", timeout=4)
         if phone:
             # A phone: the drawer, and the tab stays where it was.
             self.check("apps-button.opens-drawer", state.get("drawer", {}).get("phase") == "open" and state.get("selectedTab") == "chats",
