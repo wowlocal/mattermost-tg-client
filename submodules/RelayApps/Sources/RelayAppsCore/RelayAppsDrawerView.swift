@@ -1184,14 +1184,7 @@ final class RelayAppsDrawerIconCell: UICollectionViewCell {
     /// The icon for the card and the morph: its colour filling their shape, the glyph at the icon's own size in the
     /// middle. The 60 pt image scaled to the card's width was pixelated, and its own corners left wedges of glass.
     func flatPicture() -> UIView {
-        let field = UIView(frame: self.iconView.bounds)
-        field.backgroundColor = self.iconView.image.flatMap(RelayAppsDrawerIconCell.fieldColor) ?? .systemGray
-        let glyph = UIImageView(image: self.iconView.image)
-        glyph.frame = field.bounds
-        glyph.contentMode = .scaleAspectFit
-        glyph.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin, .flexibleBottomMargin]
-        field.addSubview(glyph)
-        return field
+        return RelayMorphPicture.iconField(color: self.iconView.image.flatMap(RelayAppsDrawerIconCell.fieldColor) ?? .systemGray, glyph: self.iconView.image, size: self.iconView.bounds.size)
     }
 
     /// The icon's background colour: one pixel inside its left edge, half way down.

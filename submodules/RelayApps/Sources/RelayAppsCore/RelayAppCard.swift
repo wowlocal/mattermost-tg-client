@@ -198,7 +198,8 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         self.titleLabel.textColor = self.isDark ? .white : .black
         self.titleLabel.lineBreakMode = .byTruncatingTail
         self.titleLabel.isAccessibilityElement = false
-        self.holder.addSubview(self.titleLabel)
+        // On the app's view: it shows and fades with the page (over the tile's picture it doubled the picture's text).
+        self.appView.addSubview(self.titleLabel)
         // The swipe down (and up, to full screen) on the page's scroll view: WebKit's own touch handling comes first.
         let pan = UIPanGestureRecognizer(target: self, action: #selector(self.panned(_:)))
         pan.delegate = self
@@ -721,6 +722,7 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         guard let window = self.window else {
             self.state = .closed
             self.owner?.cardSetTileHidden(self.item, false)
+            self.titleLabel.removeFromSuperview()
             self.appView.removeFromSuperview()
             self.appView.prepareForFullScreen(morph: nil)
             owner.cardPresentFullScreen(self, appView: self.appView, morph: nil)
@@ -758,6 +760,7 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
             self.owner?.cardDidFinish(self)
         }
         self.state = .closed
+        self.titleLabel.removeFromSuperview()
         self.appView.removeFromSuperview()
         self.appView.prepareForFullScreen(morph: morph)
         self.holder.isHidden = true
