@@ -930,8 +930,8 @@ final class RelayHubTileView: UIView, UIContextMenuInteractionDelegate {
     private let titleLabel = UILabel()
     private let avatarView = UIImageView()
     /// Always Show: a small pin in the corner.
-    /// Always Show: the Apps tiles' pin (white `pin.fill` on a small dark translucent circle) at the top-leading
-    /// corner, as on Android.
+    /// Always Show: the Apps tiles' pin (white `pin.fill` on a small dark translucent circle) at the top-trailing
+    /// corner, as on Android (the bot avatar stays bottom-trailing).
     private let pinView = RelayTilePin()
     private var liveView: UIView?
     private(set) var liveDrawn = false
