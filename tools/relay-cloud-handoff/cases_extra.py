@@ -104,7 +104,10 @@ CASES = [
     {"id": "saucedemo", "group": "public", "title": "saucedemo: session cookie + cart in localStorage", "expected": "pass",
      "app_url": "https://www.saucedemo.com/inventory.html",
      "phone_steps": [{"op": "load", "url": "https://www.saucedemo.com/", "settle": 2.5}, {"op": "js", "code": SAUCE_LOGIN},
-                     {"op": "load", "url": "https://www.saucedemo.com/inventory.html", "settle": 2.5}],
+                     {"op": "load", "url": "https://www.saucedemo.com/inventory.html", "settle": 2.5},
+                     # the cart persists across runs now that an ended task's storage comes back: start each run empty
+                     {"op": "js", "code": "localStorage.removeItem('cart-contents'); return {ok: true, detail: 'cart emptied'};"},
+                     {"op": "load", "url": "https://www.saucedemo.com/inventory.html", "settle": 2}],
      "probe": SAUCE_PROBE, "cloud_steps": [{"op": "js", "code": SAUCE_MUTATE}],
      "after_url": "https://www.saucedemo.com/inventory.html", "check_after": SAUCE_CHECK},
     {"id": "the-internet", "group": "public", "title": "the-internet form authentication: rack.session cookie", "expected": "pass",
