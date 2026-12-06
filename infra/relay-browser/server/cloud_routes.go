@@ -472,6 +472,7 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 		return
 	}
 	consent := p.consent(actor)
+	grants := map[string]routeEval{}
 	now := p.clock().UnixMilli()
 	hideAt := in.HideAt
 	if hideAt <= 0 || hideAt > now+time.Minute.Milliseconds() || hideAt < now-10*time.Minute.Milliseconds() {
@@ -502,6 +503,7 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 					}
 				}
 				rt.Eval = ev
+				grants[t.Bot] = *ev
 			}
 			tasks = append(tasks, rt)
 		}
@@ -562,6 +564,7 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 		view.Refused = refused
 		routes = append(routes, view)
 	}
+	p.rememberGrants(actor, grants) // for tasks the plugin later puts in the cloud without a phone commit
 	for _, it := range in.Interrupted {
 		phase := it.Phase
 		if phase != "executing" && phase != "delivering" {

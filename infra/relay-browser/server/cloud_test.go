@@ -1730,3 +1730,42 @@ func TestCloudMissedAckCommitsAway(t *testing.T) {
 	}
 	_ = api
 }
+
+// The bot's last eval grant from a phone commit rides a commit the plugin makes itself (a missed ack, an away
+// commit, a task joining a held route) while the bot is in allowed_bots; it goes when the bot leaves the list.
+func TestCloudStoredGrantRidesPluginCommits(t *testing.T) {
+	_, p, svc := cloudSetup(t)
+	site, other := "example.com", "other.example"
+	cloudCmd(p, cid(1), "navigate", "t1", nav(site), 5000)
+	b, _ := json.Marshal(map[string]any{"device_id": deviceA, "hide_at": time.Now().UnixMilli(), "allowed_bots": []string{botID},
+		"sites": []map[string]any{{"site": site, "tasks": []map[string]any{
+			{"bot": botID, "task": "t1", "url": "https://www.example.com/", "eval": map[string]any{"trusted": true, "origins": []string{}}}}}}})
+	decode(do(p, personID, "POST", "/v2/cloud/commit", string(b)))
+	decode(do(p, personID, "POST", "/v2/cloud/unfence", fmt.Sprintf(`{"device_id":%q,"sites":[%q]}`, deviceA, site)))
+	// Relay killed: a command on another site gets no ack; the missed-ack commit carries the bot's grant.
+	cloudCmd(p, cid(2), "navigate", "t2", nav(other), 30000)
+	time.Sleep(p.ackWait + 100*time.Millisecond)
+	_, _ = p.settle(cid(2))
+	p.cloud.wg.Wait()
+	r := routeOf(t, p, other)
+	if r.State != routeCommitted || len(r.Tasks) != 1 || r.Tasks[0].Eval == nil || !r.Tasks[0].Eval.Trusted {
+		t.Fatalf("missed-ack commit %+v", r.Tasks)
+	}
+	found := false
+	svc.mu.Lock()
+	for _, c := range svc.calls {
+		eval, _ := c.body["eval"].(map[string]any)
+		if g, _ := eval[botID+"/t2"].(map[string]any); c.path == "/v1/committed" && g != nil && g["trusted"] == true {
+			found = true
+		}
+	}
+	svc.mu.Unlock()
+	if !found {
+		t.Fatal("the committed body carried no grant")
+	}
+	// The bot leaves allowed_bots: its stored grant goes.
+	allowBots(t, p)
+	if p.botGrant(personID, botID) != nil || len(p.readAllowed(personID).Grants) != 0 {
+		t.Fatal("grant kept after the bot left the list")
+	}
+}

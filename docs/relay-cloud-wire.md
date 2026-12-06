@@ -95,7 +95,10 @@ stopped; or the origins the person allowed it). The plugin keeps it on the route
 in `/v1/committed` as `"eval": {"<bot>/<task>": {…}}`; the cloud runs `eval` only within it and answers anything else
 `needs_person`. The grant is the bot's in substance (Always Allow, its site grants): a task that joins a held route
 after the commit takes the grant of another task of the same bot on that route (the plugin copies it into the
-route's task; the service falls back to it). A task of a bot with no grant on the route always asks.
+route's task; the service falls back to it). The plugin also keeps, per person, each bot's last grant from a phone
+commit (the newest wins); a task the plugin puts in the cloud without a phone commit (an away or missed-ack commit,
+or one joining a held route with no other task of its bot) uses it while the bot is in `allowed_bots`, and a bot that
+leaves `allowed_bots` loses it. A task of a bot with no grant always asks.
 
 For each site, by compare-and-set: `phone` (this device) → `committed` (epoch+1, `hide_at`). The route's `tasks`
 become exactly the committed tasks (a task's `handover` and `last_command_at` are kept when it was already there);

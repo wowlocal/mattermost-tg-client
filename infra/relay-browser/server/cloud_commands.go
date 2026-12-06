@@ -407,6 +407,7 @@ func (p *Plugin) joinRoute(rec *commandRecord) {
 	now := p.clock().UnixMilli()
 	allowedBot := p.botAllowed(rec.User, rec.Bot) // only a bot that may start tasks lends its grant to a new one
 	onPhone := p.taskOnPhone(rec.User, rec.Bot, rec.Task)
+	storedGrant := p.botGrant(rec.User, rec.Bot)
 	_, cur, changed, err := p.updateRoute(rec.User, rec.Site, func(rt *cloudRoute) bool {
 		if !rt.held() {
 			return false
@@ -426,6 +427,9 @@ func (p *Plugin) joinRoute(rec *commandRecord) {
 					entry.Eval = &ev
 					break
 				}
+			}
+			if entry.Eval == nil && allowedBot && storedGrant != nil {
+				entry.Eval = storedGrant // the bot's last grant from a phone commit
 			}
 			rt.Tasks = append(rt.Tasks, entry)
 			return true
@@ -452,6 +456,7 @@ func (p *Plugin) awayCommit(rec *commandRecord) {
 	}
 	entry := p.routeTaskFor(rec.User, rec.Bot, rec.Task, rec.TaskTitle, rec.openURL)
 	entry.LastCommandAt = now
+	entry.Eval = p.botGrant(rec.User, rec.Bot) // the bot's last grant from a phone commit, while it may start tasks
 	old, cur, changed, err := p.updateRoute(rec.User, rec.Site, func(rt *cloudRoute) bool {
 		if rt.State != routePhone {
 			return false

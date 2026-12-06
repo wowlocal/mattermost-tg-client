@@ -28,10 +28,14 @@ const (
 )
 
 type cloudAllowed struct {
-	Bots   []string `json:"bots"`
-	Tasks  []string `json:"tasks,omitempty"`
-	Device string   `json:"device,omitempty"`
-	At     int64    `json:"at"`
+	Bots  []string `json:"bots"`
+	Tasks []string `json:"tasks,omitempty"`
+	// Grants: the last eval grant the phone committed for each bot (newest wins). A task the plugin puts in the cloud
+	// without a phone commit (an away or missed-ack commit, a task joining a held route) uses it while its bot is in
+	// Bots; a bot that leaves Bots loses it.
+	Grants map[string]routeEval `json:"grants,omitempty"`
+	Device string               `json:"device,omitempty"`
+	At     int64                `json:"at"`
 }
 
 // cloudConsent: the stored lists as sets.
@@ -107,6 +111,15 @@ func (p *Plugin) setConsent(user, device string, bots, tasks *[]string) (cloudAl
 	}
 	if bots != nil {
 		a.Bots = cleanAllowedBots(*bots)
+		keep := map[string]bool{}
+		for _, b := range a.Bots {
+			keep[b] = true
+		}
+		for b := range a.Grants {
+			if !keep[b] {
+				delete(a.Grants, b) // forgotten or reset: its grant goes with it
+			}
+		}
 	}
 	if tasks != nil {
 		a.Tasks = cleanContinueTasks(*tasks)
@@ -121,6 +134,37 @@ func (p *Plugin) setConsent(user, device string, bots, tasks *[]string) (cloudAl
 	}
 	p.dropUnadmittedTasks(user, p.consent(user))
 	return a, nil
+}
+
+// rememberGrants keeps the eval grants of a phone commit, per bot (the newest wins).
+func (p *Plugin) rememberGrants(user string, grants map[string]routeEval) {
+	if len(grants) == 0 {
+		return
+	}
+	a := p.readAllowed(user)
+	if a.Grants == nil {
+		a.Grants = map[string]routeEval{}
+	}
+	for bot, g := range grants {
+		a.Grants[bot] = routeEval{Trusted: g.Trusted, Origins: append([]string{}, g.Origins...)}
+	}
+	value, _ := json.Marshal(a)
+	_, _ = p.API.KVSetWithOptions(cloudAllowedKey(user), value, model.PluginKVSetOptions{})
+}
+
+// botGrant: the bot's stored eval grant, only while the bot may start tasks (nil otherwise).
+func (p *Plugin) botGrant(user, bot string) *routeEval {
+	a := p.readAllowed(user)
+	g, ok := a.Grants[bot]
+	if !ok {
+		return nil
+	}
+	for _, b := range a.Bots {
+		if b == bot {
+			return &routeEval{Trusted: g.Trusted, Origins: append([]string{}, g.Origins...)}
+		}
+	}
+	return nil
 }
 
 // forgetContinueTask: a task that ended (Stop) no longer carries on by its key.
