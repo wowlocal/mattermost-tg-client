@@ -276,6 +276,9 @@ def real_case(c):
         c["app_url"] = next((s["url"] for s in c.get("phone_steps") or [] if s.get("op") == "load"), c.get("after_url", ""))
     if not c.get("cloud_steps") and isinstance(c.get("mutate"), str):
         c["cloud_steps"] = [{"op": "js", "code": c["mutate"]}]
+    # cloud → phone → cloud: the person signs in on the phone with the case's own sign-in steps
+    c.setdefault("cpc", True)
+    c.setdefault("login_steps", c.get("phone_steps") or [])
     return c
 
 
@@ -370,6 +373,8 @@ def person_js(phone, key, code, timeout=60):
     extra = r.get("extra") or {}
     # iOS answers the value as `js` (a string), Android as extra.result (the JSON value: here the string)
     raw = next((v for v in (r.get("js"), extra.get("js"), extra.get("result")) if v is not None), None)
+    if isinstance(raw, dict) and "value" in raw:
+        raw = raw.get("value")                         # Android: {ok, value: "<the stringified value>"}
     if isinstance(raw, str):
         try:
             return json.loads(raw)
@@ -396,7 +401,11 @@ def run_cpc(bot, phone, case, bot_id):
     back = wait_route(bot, site, ("phone",), 40)
     lab_phase("phone-login")
     phone.foreground()
-    time.sleep(6)
+    # the take-back at launch (mailbox, restore) has to finish before the person can use the page
+    end = time.time() + 40
+    while time.time() < end and not person_js(phone, key, "return location.href;"):
+        time.sleep(2)
+    time.sleep(1)
     steps = []
     for s in case.get("login_steps") or case["phone_steps"]:
         if s["op"] == "load":
@@ -405,6 +414,8 @@ def run_cpc(bot, phone, case, bot_id):
         elif s["op"] == "js":
             steps.append(person_js(phone, key, s["code"]))
     probe = person_js(phone, key, case["probe"])
+    res["person_steps"] = [str(x)[:160] for x in steps]
+    res["probe"] = str(probe)[:200]
     res["phone_signed_in"] = bool((probe or {}).get("signedIn")) if isinstance(probe, dict) else None
     done = phone.remote(do="request-done", task=key)
     res["done"] = not done.get("error")
@@ -418,7 +429,7 @@ def run_cpc(bot, phone, case, bot_id):
     cloud_out = []
     for s in case.get("cloud_steps") or []:
         if s["op"] == "js":
-            r, v = bot.js(task, s["code"], {"marker": marker})
+            r, v = bot.js(task, s["code"], {"marker": marker} if case.get("group", "lab") == "lab" else {})
             cloud_out.append({"ok": r.get("ok") and v.get("ok", True) is not False, "runs_on": r.get("runs_on"),
                               "error": r.get("error"), "detail": v.get("detail") or r.get("outcome")})
     res["cloud"] = cloud_out
