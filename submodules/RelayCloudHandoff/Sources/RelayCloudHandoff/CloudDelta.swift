@@ -38,8 +38,8 @@ public struct CloudPageSnapshot: Equatable {
 /// What the cloud's shadow of one page has, as far as the phone knows (what it sent and the service acknowledged):
 /// enough to send only what changed, and the base of the take-back's merges (cookie values, storage hashes, store
 /// hashes).
-public struct CloudShadowMirror: Equatable {
-    public struct OriginSize: Equatable {
+public struct CloudShadowMirror: Equatable, Codable {
+    public struct OriginSize: Equatable, Codable {
         public var localStorage = 0
         public var sessionStorage = 0
         public var indexedDB = 0
@@ -53,9 +53,10 @@ public struct CloudShadowMirror: Equatable {
         }
     }
 
-    /// Cookie key → the encoded cookie's JSON (any change of value, expiry or flags is a change).
+    /// Cookie key → `CloudMerge.hash` of the encoded cookie's JSON (any change of value, expiry or flags is a change).
     public var cookies: [String: String] = [:]
-    /// Cookie key → value: the base of the three-way cookie merge.
+    /// Cookie key → `CloudMerge.hash(value)`: the base of the three-way cookie merge. Hashes only, like every other
+    /// field, so the mirror can be kept on disk across a process death (no cookie value is ever written there).
     public var cookieValues: [String: String] = [:]
     /// Origin → key → `CloudMerge.hash(value)`.
     public var localStorage: [String: [String: String]] = [:]
@@ -114,14 +115,14 @@ public enum CloudDelta {
             guard let cookie = snapshot.cookies[key] else {
                 continue
             }
-            let text = CloudJSON.canonicalString(cookie.any)
+            let text = CloudMerge.hash(CloudJSON.canonicalString(cookie.any))
             if mirror.cookies[key] != text {
                 var object = cookie.objectValue ?? [:]
                 object["key"] = .string(key)
                 up.append(.object(object))
                 mirror.cookies[key] = text
             }
-            mirror.cookieValues[key] = cookie["value"]?.stringValue ?? ""
+            mirror.cookieValues[key] = CloudMerge.hash(cookie["value"]?.stringValue ?? "")
         }
         let gone = mirror.cookies.keys.filter { snapshot.cookies[$0] == nil }.sorted()
         for key in gone {

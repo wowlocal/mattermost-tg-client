@@ -109,6 +109,26 @@ back to `phone` after the checkpoint).
 
 - `custom_org.relaychat.browser_cloud_route`: `{"route": {…}}` on every route change.
 
+What a device reads on a route (questions from the Android client, 2026-12-06):
+
+- **Why a site came back.** `reason` is why the last change happened (`person`, `handover`, `task_end`, `idle`,
+  `need`, `away`, `refused`, `cloud_full`, `cloud_restarted`, …). On a change to `phone` that the service ended,
+  `failed` carries its code. Only `failed: "refused"` (the site would not continue in the cloud) puts the site in
+  the device's 24-hour "kept on the phone" memory. `cloud_full` and `cloud_restarted` are transient: the next hide
+  may try again. `refused` at the top level is only the commit's answer for a site that was not committable, and
+  the plugin clears it on the next change, so a device never reads a cloud refusal from it.
+- **A hand-over made in the cloud.** A route task with `handover: {id, message, index}` is a hand-over still open.
+  The device that takes the site back shows the card on the restored page, registers the person-wait under that
+  `id`, and ends it itself with `POST /v2/handovers/{id}/end` (Done, Can't, Stop), exactly as for a hand-over made on
+  the phone. Ending it clears `handover` from the route's task (a `cloud_route` event follows), so a later
+  take-back does not show the card again.
+- **`hide_at`** is the time the device committed the site. iOS commits at the hide. Android commits when its
+  foreground run ends or its cap is reached, which is later. Either way the 10-second takeover minimum counts from
+  `hide_at`, so on Android it counts from the commit, not from `onStop`.
+- **The merge base.** For the per-key merge at take-back the device keeps, per page, the hashes of the values it
+  last synced. It must keep them across a process death (the device's own storage, beside the page's record), or
+  the merge has no base and the cloud's value wins every conflict.
+
 ## Service → plugin (`X-Relay-Cloud-Secret`)
 
 | Route | Body | Answer |

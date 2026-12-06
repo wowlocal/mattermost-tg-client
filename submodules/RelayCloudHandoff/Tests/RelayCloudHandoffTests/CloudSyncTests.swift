@@ -139,7 +139,7 @@ final class CloudSyncTests: XCTestCase {
         XCTAssertFalse(sync.isSynced(page: "b1/t"), "not before the service acknowledges it")
         socket.deliver(#"{"t": "synced", "site": "example.com", "page": "b1/t", "seq": 1}"#)
         await self.wait("synced") { sync.isSynced(page: "b1/t") }
-        XCTAssertEqual(sync.mirror(page: "b1/t")?.cookieValues["sid|example.com|/"], "1")
+        XCTAssertEqual(sync.mirror(page: "b1/t")?.cookieValues["sid|example.com|/"], CloudMerge.hash("1"))
         // A change: an incremental delta with its base.
         page.ls["a"] = "2"
         sync.pageChanged("b1/t", kind: "storage")

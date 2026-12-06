@@ -343,9 +343,14 @@ public struct CloudRoute: Codable, Equatable {
     public var tasks: [CloudRouteTask]
     /// The commit's answer for a site that was not committable (its route stays `phone`).
     public var refused: String?
+    /// Why the last change happened (`person`, `handover`, `task_end`, `idle`, `need`, `away`, …).
+    public var reason: String?
+    /// The service's failure code when a move or a cloud run ended on `phone`: `refused` (the site would not
+    /// continue in the cloud: kept on the phone for 24 hours), `cloud_full`, `cloud_restarted` (transient).
+    public var failed: String?
 
     enum CodingKeys: String, CodingKey {
-        case site, state, device, epoch, since, tier, tasks, refused
+        case site, state, device, epoch, since, tier, tasks, refused, reason, failed
         case hideAt = "hide_at"
     }
 
@@ -372,6 +377,13 @@ public struct CloudRoute: Codable, Equatable {
         self.tier = c.optional(.tier)
         self.tasks = c.value(.tasks, [])
         self.refused = c.optional(.refused)
+        self.reason = c.optional(.reason)
+        self.failed = c.optional(.failed)
+    }
+
+    /// The site would not continue in the cloud (the service's `refused`): the device keeps it on the phone for a day.
+    public var siteRefusedCloud: Bool {
+        return self.state == .phone && self.failed == "refused"
     }
 
     /// The phone of `deviceId` holds the site (the same as no route).

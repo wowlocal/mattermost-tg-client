@@ -77,6 +77,7 @@ final class CloudWireTests: XCTestCase {
         XCTAssertEqual(github.tasks.first?.handover, CloudHandover(id: "h1", message: "Sign in", index: 4))
         XCTAssertEqual(github.tasks.first?.lastCommandAt, 1796500001000)
         XCTAssertEqual(routes[1].refused, "kept_on_phone")
+        XCTAssertFalse(routes[1].siteRefusedCloud)
         XCTAssertTrue(routes[1].heldBy(device: "ios-1"))
         // Round trip.
         let again = try JSONDecoder().decode(CloudRoutesResponse.self, from: JSONEncoder.cloud(CloudRoutesResponse(routes: routes))!)
@@ -84,6 +85,18 @@ final class CloudWireTests: XCTestCase {
         // The event.
         let event = try JSONDecoder().decode(CloudRouteEnvelope.self, from: Data(#"{"route": {"site": "x.example", "state": "moving", "device": "cloud:standard", "epoch": 2, "tasks": []}}"#.utf8))
         XCTAssertEqual(event.route.state, .moving)
+    }
+
+    /// A `cloud_route` event after the service ended a move: `failed` says why; only `refused` is remembered.
+    func testRouteFailedCode() throws {
+        let refused = try JSONDecoder().decode(CloudRoute.self, from: Data(#"{"site": "x.com", "state": "phone", "device": "ios-1", "epoch": 9, "tasks": [], "reason": "refused", "failed": "refused"}"#.utf8))
+        XCTAssertEqual(refused.reason, "refused")
+        XCTAssertTrue(refused.siteRefusedCloud)
+        let full = try JSONDecoder().decode(CloudRoute.self, from: Data(#"{"site": "x.com", "state": "phone", "epoch": 9, "tasks": [], "failed": "cloud_full"}"#.utf8))
+        XCTAssertFalse(full.siteRefusedCloud)
+        let back = try JSONDecoder().decode(CloudRoute.self, from: Data(#"{"site": "x.com", "state": "phone", "epoch": 9, "tasks": [], "reason": "person"}"#.utf8))
+        XCTAssertNil(back.failed)
+        XCTAssertFalse(back.siteRefusedCloud)
     }
 
     func testCommitAndFriends() {

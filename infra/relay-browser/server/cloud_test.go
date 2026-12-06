@@ -374,20 +374,20 @@ func TestCloudTicket(t *testing.T) {
 
 func TestCloudSiteRule(t *testing.T) {
 	for in, want := range map[string]string{
-		"https://github.com/a/b":                 "github.com",
-		"https://gist.GitHub.com/x":              "github.com",
-		"http://www.bbc.co.uk/news":              "bbc.co.uk",
-		"https://lab.127.0.0.1.sslip.io:8443/x":  "127.0.0.1.sslip.io",
-		"http://a.b.10.0.0.7.nip.io/":            "10.0.0.7.nip.io",
-		"http://app-127-0-0-1.sslip.io/":         "app-127-0-0-1.sslip.io",
-		"http://127-0-0-1.sslip.io/":             "127-0-0-1.sslip.io",
-		"http://spa.localtest.me:3000/":          "localtest.me",
-		"http://127.0.0.1:8080/":                 "127.0.0.1",
-		"http://[::1]:8080/":                     "::1",
-		"http://localhost:3000/":                 "localhost",
-		"https://user.github.io/":                "user.github.io",
-		"relayapp://app/index.html":              "",
-		"about:blank":                            "",
+		"https://github.com/a/b":                "github.com",
+		"https://gist.GitHub.com/x":             "github.com",
+		"http://www.bbc.co.uk/news":             "bbc.co.uk",
+		"https://lab.127.0.0.1.sslip.io:8443/x": "127.0.0.1.sslip.io",
+		"http://a.b.10.0.0.7.nip.io/":           "10.0.0.7.nip.io",
+		"http://app-127-0-0-1.sslip.io/":        "app-127-0-0-1.sslip.io",
+		"http://127-0-0-1.sslip.io/":            "127-0-0-1.sslip.io",
+		"http://spa.localtest.me:3000/":         "localtest.me",
+		"http://127.0.0.1:8080/":                "127.0.0.1",
+		"http://[::1]:8080/":                    "::1",
+		"http://localhost:3000/":                "localhost",
+		"https://user.github.io/":               "user.github.io",
+		"relayapp://app/index.html":             "",
+		"about:blank":                           "",
 		"https://flights.example./search?q=x#y": "flights.example",
 	} {
 		if got := siteOfURL(in); got != want {
@@ -1003,6 +1003,28 @@ func TestCloudHandOverNote(t *testing.T) {
 	}
 	if h := decode(do(p, botID, "GET", "/v2/handovers/"+cid(2), "")); h.str("state") != handOverActive {
 		t.Fatalf("hand-over record: %s", h.raw)
+	}
+}
+
+// The person ends a cloud hand-over (on the phone, after the take-back): the route's task drops it, so the next
+// take-back shows no card.
+func TestCloudHandOverEndClearsRoute(t *testing.T) {
+	_, p, _ := cloudSetup(t)
+	cloudCmd(p, cid(1), "navigate", "t1", nav("example.com"), 5000)
+	commit(p, deviceA, "example.com", []string{"t1"}, nil, nil)
+	epoch := takeover(t, p, "example.com")
+	cloudCmd(p, cid(2), "hand_over", "t1", map[string]any{"reason": "Sign in please"}, 5000)
+	p.cloud.wg.Wait()
+	svcAck(p, cid(2), "cloud:standard", epoch)
+	svcResult(p, cid(2), `{"ok":true,"handover_id":"`+cid(2)+`","handover_kind":"hand_over"}`)
+	if routeOf(t, p, "example.com").Tasks[0].Handover == nil {
+		t.Fatal("the route does not carry the hand-over")
+	}
+	if v := decode(do(p, personID, "POST", "/v2/handovers/"+cid(2)+"/end", `{"state":"done"}`)); v.code != 200 {
+		t.Fatalf("end: %d %s", v.code, v.raw)
+	}
+	if h := routeOf(t, p, "example.com").Tasks[0].Handover; h != nil {
+		t.Fatalf("the route still carries the hand-over: %+v", h)
 	}
 }
 

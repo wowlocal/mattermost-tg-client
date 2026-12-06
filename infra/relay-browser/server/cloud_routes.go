@@ -193,6 +193,38 @@ func (p *Plugin) afterRouteChange(old, cur *cloudRoute, failed string) {
 	}
 }
 
+// clearRouteHandOver: the person ended hand-over id (on any device): the route tasks that carry it drop it, so a later
+// take-back does not show its card again. A device that takes a site back with a task's `handover` set shows the card
+// and ends the hand-over itself (POST /v2/handovers/{id}/end), as for a hand-over made on the phone.
+func (p *Plugin) clearRouteHandOver(user, id string) {
+	if !p.cloudPersonFor(user).available {
+		return
+	}
+	for _, r := range p.personRoutes(user) {
+		carries := false
+		for _, t := range r.Tasks {
+			if t.Handover != nil && t.Handover.ID == id {
+				carries = true
+			}
+		}
+		if !carries {
+			continue
+		}
+		_, cur, changed, err := p.updateRoute(user, r.Site, func(rt *cloudRoute) bool {
+			found := false
+			for i := range rt.Tasks {
+				if rt.Tasks[i].Handover != nil && rt.Tasks[i].Handover.ID == id {
+					rt.Tasks[i].Handover, found = nil, true
+				}
+			}
+			return found
+		})
+		if err == nil && changed {
+			p.publishRoute(cur)
+		}
+	}
+}
+
 // takeoverNotes: "<bot> continues in the cloud on <site>" in each bot's DM with the person, once per takeover (only
 // the request that moved the route to cloud gets here).
 func (p *Plugin) takeoverNotes(r *cloudRoute) {

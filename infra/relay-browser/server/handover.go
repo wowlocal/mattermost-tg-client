@@ -197,6 +197,7 @@ func (p *Plugin) handleEndHandOver(w http.ResponseWriter, r *http.Request, actor
 		}
 		p.wake(handOverKey(id))
 		p.appTaskHandOver(h, nil)
+		p.clearRouteHandOver(actor, id)
 		writeJSON(w, http.StatusOK, h)
 		return
 	}

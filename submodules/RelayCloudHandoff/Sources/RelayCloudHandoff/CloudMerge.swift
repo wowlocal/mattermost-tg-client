@@ -41,7 +41,7 @@ public enum CloudMerge {
 
     /// The cloud's cookies win, except a cookie only the phone changed since the base (the cloud's value is still the
     /// base); a cookie the cloud deleted goes only when the phone has not changed it since the base.
-    /// `phone`: cookie key → the phone's value now. `base`: cookie key → value at the last sync.
+    /// `phone`: cookie key → the phone's value now. `base`: cookie key → `CloudMerge.hash` of the value at the last sync.
     public static func cookies(cloud: [CloudJSON], deleted: [CloudJSON], phone: [String: String], base: [String: String], filter: CloudImportFilter?) -> CookieOutcome {
         var outcome = CookieOutcome()
         for cookie in cloud {
@@ -54,7 +54,7 @@ public enum CloudMerge {
             }
             let key = CloudSite.cookieKey(name: name, domain: domain, path: cookie["path"]?.stringValue)
             let value = cookie["value"]?.stringValue
-            if let have = phone[key], let was = base[key], have != was, value == was {
+            if let have = phone[key], let was = base[key], CloudMerge.hash(have) != was, CloudMerge.hash(value ?? "") == was {
                 outcome.keptPhone.append(key)
                 continue
             }
@@ -73,7 +73,7 @@ public enum CloudMerge {
             guard let have = phone[key] else {
                 continue
             }
-            if let was = base[key], have != was {
+            if let was = base[key], CloudMerge.hash(have) != was {
                 // The phone changed it since: it stays.
                 outcome.keptPhone.append(key)
                 continue

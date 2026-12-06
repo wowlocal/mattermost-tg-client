@@ -73,8 +73,15 @@ public final class AgentSessionCloud: CloudSyncDelegate {
     public private(set) var routes = CloudRouteTable()
     var followed: [String: Followed] = [:]
     var fenced: [String: FenceKind] = [:]
-    /// What the shadow had of pages that left the phone (the base of their take-back), by task key.
-    var mirrors: [String: CloudShadowMirror] = [:]
+    /// What the shadow had of pages that left the phone (the base of their take-back), by task key. Kept on disk
+    /// (hashes only), so a take-back after a process death still merges offline edits (docs/relay-cloud-wire.md, "The
+    /// merge base").
+    var mirrors: [String: CloudShadowMirror] = [:] {
+        didSet {
+            CloudMirrorStore.save(self.mirrors, account: self.mirrorAccount)
+        }
+    }
+    let mirrorAccount: String
     /// Sites that refused the cloud, and when (24 hours).
     var refusedAt: [String: Date] = [:]
     /// Task keys being committed (the hide).
@@ -95,6 +102,8 @@ public final class AgentSessionCloud: CloudSyncDelegate {
 
     init(session: AgentBrowserSession) {
         self.session = session
+        self.mirrorAccount = session.account.rawValue
+        self.mirrors = CloudMirrorStore.load(account: session.account.rawValue)
         self.plugin = session.plugin
         self.deviceId = session.deviceId
         self.sync = CloudSync(deviceId: session.deviceId, plugin: AgentCloudPluginTransport(plugin: session.plugin))
@@ -782,7 +791,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
                 return true
             }
             let route = envelope.route
-            if self.routes.apply(route), route.state == .phone, let failed = route.refused, !failed.isEmpty {
+            if self.routes.apply(route), route.siteRefusedCloud {
                 // The site would not continue in the cloud: it stays on the phone for 24 hours.
                 self.refusedAt[route.site] = Date()
             }
@@ -1301,5 +1310,42 @@ extension AgentBrowserSession {
             await cloud.refreshSettings()
             _ = await cloud.refreshRoutes()
         }
+    }
+}
+
+/// The take-back's merge bases on disk: `Application Support/relay-cloud/<account>/mirrors.json`, protected until the
+/// first unlock, excluded from backups. A mirror holds hashes only (CloudShadowMirror).
+enum CloudMirrorStore {
+    static func url(account: String) -> URL? {
+        guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+            return nil
+        }
+        let safe = account.filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
+        return base.appendingPathComponent("relay-cloud", isDirectory: true).appendingPathComponent(safe.isEmpty ? "default" : safe, isDirectory: true).appendingPathComponent("mirrors.json")
+    }
+
+    static func load(account: String) -> [String: CloudShadowMirror] {
+        guard let url = CloudMirrorStore.url(account: account), let data = try? Data(contentsOf: url) else {
+            return [:]
+        }
+        return (try? JSONDecoder().decode([String: CloudShadowMirror].self, from: data)) ?? [:]
+    }
+
+    static func save(_ mirrors: [String: CloudShadowMirror], account: String) {
+        guard var url = CloudMirrorStore.url(account: account) else {
+            return
+        }
+        if mirrors.isEmpty {
+            try? FileManager.default.removeItem(at: url)
+            return
+        }
+        guard let data = try? JSONEncoder().encode(mirrors) else {
+            return
+        }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? url.setResourceValues(values)
     }
 }

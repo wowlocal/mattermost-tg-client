@@ -11,7 +11,7 @@ final class CloudMergeTests: XCTestCase {
     }
 
     func testCookiesThreeWay() {
-        let base = [self.key("sid"): "s0", self.key("pref"): "p0", self.key("csrf"): "c0"]
+        let base = [self.key("sid"): CloudMerge.hash("s0"), self.key("pref"): CloudMerge.hash("p0"), self.key("csrf"): CloudMerge.hash("c0")]
         // sid: the cloud rotated it (cloud wins). pref: only the phone changed it offline (phone kept).
         // csrf: both changed (cloud wins). new: only the cloud has it.
         let phone = [self.key("sid"): "s0", self.key("pref"): "p-phone", self.key("csrf"): "c-phone"]
@@ -26,7 +26,7 @@ final class CloudMergeTests: XCTestCase {
     }
 
     func testCookieDeletions() {
-        let base = [self.key("a"): "1", self.key("b"): "1"]
+        let base = [self.key("a"): CloudMerge.hash("1"), self.key("b"): CloudMerge.hash("1")]
         let phone = [self.key("a"): "1", self.key("b"): "2", self.key("c"): "x"]
         let deleted = [self.cookie("a", ""), self.cookie("b", ""), self.cookie("c", ""), self.cookie("gone", "")]
         let outcome = CloudMerge.cookies(cloud: [], deleted: deleted, phone: phone, base: base, filter: nil)

@@ -67,8 +67,10 @@ type cloudTask struct {
 	MovedTo string `json:"moved_to,omitempty"`
 }
 
-func cloudTaskKey(user, bot, task string) string { return hashedKey("cloudtask:"+user+":"+bot+":", task) }
-func openKey(user, bot, task string) string      { return hashedKey("opencmds:"+user+":"+bot+":", task) }
+func cloudTaskKey(user, bot, task string) string {
+	return hashedKey("cloudtask:"+user+":"+bot+":", task)
+}
+func openKey(user, bot, task string) string { return hashedKey("opencmds:"+user+":"+bot+":", task) }
 
 func (p *Plugin) readCloudTask(user, bot, task string) *cloudTask {
 	raw, _ := p.kvGet(cloudTaskKey(user, bot, task))

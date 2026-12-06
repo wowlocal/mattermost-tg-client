@@ -27,7 +27,7 @@ final class CloudDeltaTests: XCTestCase {
         XCTAssertEqual(first.delta["cookies_up"]?.arrayValue?.count, 1)
         XCTAssertEqual(first.delta["cookies_up"]?.arrayValue?.first?["key"], .string("sid|example.com|/"))
         XCTAssertEqual(first.delta["url"], .string("https://app.example.com/home"))
-        XCTAssertEqual(first.mirror.cookieValues["sid|example.com|/"], "1")
+        XCTAssertEqual(first.mirror.cookieValues["sid|example.com|/"], CloudMerge.hash("1"))
         XCTAssertEqual(first.mirror.localStorage[self.origin]?["a"], CloudMerge.hash("1"))
         XCTAssertTrue(first.mirror.hosts.contains("api.example.com"))
 
@@ -45,7 +45,7 @@ final class CloudDeltaTests: XCTestCase {
         XCTAssertNotNil(next.delta["pageState"])
         XCTAssertNil(next.delta["url"], "the address did not change")
         XCTAssertNil(next.delta["hosts"])
-        XCTAssertEqual(next.mirror.cookieValues["sid|example.com|/"], "2")
+        XCTAssertEqual(next.mirror.cookieValues["sid|example.com|/"], CloudMerge.hash("2"))
 
         // The cookie is gone.
         let gone = CloudDelta.compute(snapshot: self.snapshot(ls: ["a": "9", "c": "3"], ss: ["s": "x"], scroll: 300), mirror: next.mirror, full: false)
@@ -101,5 +101,19 @@ final class CloudBudgetTests: XCTestCase {
         XCTAssertEqual(budget.check(origin: "o", bytes: 1, shadowSize: 2 * 1024 * 1024 + 1, now: t0.addingTimeInterval(61)), .overSize(2 * 1024 * 1024 + 1))
         XCTAssertEqual(CloudBudget.Verdict.overSize(1).reason, "too much page data (over 2 MB)")
         XCTAssertNil(CloudBudget.Verdict.ok.reason)
+    }
+
+    /// The mirror is kept on disk across a process death (the merge base): its JSON round-trips and holds no cookie
+    /// value, only hashes.
+    func testMirrorPersistsWithoutValues() throws {
+        var mirror = CloudShadowMirror()
+        mirror.cookies["sid|example.com|/"] = CloudMerge.hash("{\"value\":\"secret-session\"}")
+        mirror.cookieValues["sid|example.com|/"] = CloudMerge.hash("secret-session")
+        mirror.localStorage["https://example.com"] = ["k": CloudMerge.hash("v")]
+        mirror.sizes["https://example.com"] = CloudShadowMirror.OriginSize()
+        mirror.hosts = ["example.com"]
+        let data = try JSONEncoder().encode(mirror)
+        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("secret-session"))
+        XCTAssertEqual(try JSONDecoder().decode(CloudShadowMirror.self, from: data), mirror)
     }
 }
