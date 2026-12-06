@@ -138,12 +138,25 @@ public enum CloudTransfer {
         public var filtered = 0
         public var url: String?
         public var fieldsRestored = 0
+        /// Origins whose storage could not be written (their blank document did not load).
+        public var failed: [String] = []
 
         public init() {
         }
 
+        mutating func add(_ other: Applied) {
+            self.cookiesSet += other.cookiesSet
+            self.cookiesDeleted += other.cookiesDeleted
+            self.keptPhone += other.keptPhone
+            self.conflicts += other.conflicts
+            self.origins += other.origins
+            self.stores += other.stores
+            self.filtered += other.filtered
+            self.failed += other.failed
+        }
+
         public var summary: String {
-            return "cookies \(self.cookiesSet) set, \(self.cookiesDeleted) deleted; \(self.origins) origin(s), \(self.stores) store(s); kept on phone \(self.keptPhone.count), conflicts \(self.conflicts.count), filtered \(self.filtered)"
+            return "cookies \(self.cookiesSet) set, \(self.cookiesDeleted) deleted; \(self.origins) origin(s), \(self.stores) store(s); kept on phone \(self.keptPhone.count), conflicts \(self.conflicts.count), filtered \(self.filtered)" + (self.failed.isEmpty ? "" : "; not written \(self.failed.count)")
         }
     }
 
@@ -153,6 +166,108 @@ public enum CloudTransfer {
     /// changed it; the final page's origin last. Then the page (`page`'s address, else the bundle's) and its scroll
     /// and fields. Only what `filter` allows is applied.
     /// `cancelled`: the take-back no longer wants the page (its task was closed meanwhile): the waits end at once.
+    /// One origin's storage into `webView` from a blank document of that origin (no network, no site script): its
+    /// localStorage per key against the base, sessionStorage as the cloud's (`sessionStorage`; else left out: a page-less
+    /// take-back has no tab for it), Cache Storage when the cloud changed it, IndexedDB per store. Nothing when the
+    /// document did not become that origin's (`origins` stays 0, `failed` names it).
+    static func applyOrigin(_ origin: String, data: CloudJSON, base: CloudShadowMirror, into webView: WKWebView, sessionStorage: Bool, cancelled: @escaping @MainActor () -> Bool) async -> Applied {
+        var applied = Applied()
+        // A path of its own: with the origin root as base URL, a page URL that differs only by its #fragment would be a
+        // same-document navigation and the real page would never load (measured on Juice Shop's #/basket).
+        guard let blank = URL(string: origin + "/__relay_restore__") else {
+            applied.failed.append(origin)
+            return applied
+        }
+        await CloudNavigationWaiter.load(webView, until: blank, cancelled: cancelled) {
+            webView.loadHTMLString("<!doctype html><title>restore</title>", baseURL: blank)
+        }
+        guard let url = webView.url, CloudSite.origin(of: url) == origin else {
+            applied.failed.append(origin)
+            return applied
+        }
+        let phone = await CloudTransfer.dump(webView, big: false, pageState: false)
+        let local = CloudMerge.storage(phone: CloudTransfer.strings(phone["localStorage"]), cloud: CloudTransfer.strings(data["localStorage"]?.any), base: base.localStorage[origin] ?? [:])
+        // sessionStorage lives with the page, and the phone's page closed when the cloud took the site: the restore's
+        // fresh page always reads empty, which against the base would look like the phone deleting every key (the lab's
+        // `session` case came back signed out). The phone cannot have changed it since, so the cloud's values are taken
+        // as they are.
+        let session = CloudMerge.storage(phone: [:], cloud: sessionStorage ? CloudTransfer.strings(data["sessionStorage"]?.any) : [:], base: [:])
+        applied.keptPhone += (local.keptPhone + session.keptPhone).map { "storage " + $0 }
+        applied.conflicts += local.conflicts + session.conflicts
+        var seed: [String: Any] = ["localStorage": local.merged, "sessionStorage": session.merged]
+        if let caches = data["cacheStorage"]?.arrayValue, !caches.isEmpty, CloudMerge.hash(json: CloudJSON.array(caches).any) != base.caches[origin] {
+            seed["cacheStorage"] = CloudJSON.array(caches).any
+        }
+        _ = try? await CloudTransfer.js(webView, CloudScripts.transfer + "\nreturn await __relayT.seed(data, {replace: true});", ["data": seed])
+        let stores = CloudMerge.indexedDB(cloud: data["indexedDB"]?.arrayValue ?? [], base: base.stores[origin] ?? [:])
+        if !stores.write.isEmpty {
+            _ = try? await CloudTransfer.js(webView, CloudScripts.transfer + "\nreturn await __relayT.seedStores(dbs);", ["dbs": CloudJSON.array(stores.write).any])
+        }
+        applied.stores += stores.tookCloud.count
+        applied.origins += 1
+        return applied
+    }
+
+    /// The origins a take-back without a page applies: the mailbox's web origins the filter allows, none that failed to
+    /// export, sorted.
+    nonisolated public static func storageOrigins(_ mailbox: CloudMailbox, filter: CloudImportFilter) -> [String] {
+        return mailbox.origins.keys.filter { origin in
+            guard let data = mailbox.origins[origin], data["error"] == nil, let url = URL(string: origin), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https", url.host != nil else {
+                return false
+            }
+            return filter.allows(origin: origin)
+        }.sorted()
+    }
+
+    /// The merge base for an origin among saved mirrors (the site's earlier pages): the first, by task key, that holds
+    /// anything of the origin; nil (the cloud's values win) when none does.
+    nonisolated public static func base(for origin: String, in mirrors: [String: CloudShadowMirror]) -> CloudShadowMirror? {
+        for key in mirrors.keys.sorted() {
+            guard let mirror = mirrors[key] else {
+                continue
+            }
+            if mirror.localStorage[origin] != nil || mirror.stores[origin] != nil || mirror.caches[origin] != nil {
+                return mirror
+            }
+        }
+        return nil
+    }
+
+    /// A take-back with no page (its route names no task): the mailbox's cookies, then each origin's localStorage,
+    /// IndexedDB and Cache Storage (per key and per store against the base), written from a short-lived hidden web view
+    /// on the site's data store, on a blank document of each origin (no network, no site script). `attach` puts the web
+    /// view in a window (WebKit throttles a view in none); it is torn down after. An origin whose document could not be
+    /// made is listed in `failed` (its cookies still went).
+    public static func applyWithoutPage(_ mailbox: CloudMailbox, mirrors: [String: CloudShadowMirror], filter: CloudImportFilter, dataStore: WKWebsiteDataStore, attach: ((WKWebView) -> Void)? = nil, cancelled: @escaping @MainActor () -> Bool = { false }) async -> Applied {
+        // The cookies' base: every saved page's values together (a cookie is the site's, whichever page synced it).
+        var cookieBase = CloudShadowMirror()
+        for key in mirrors.keys.sorted() {
+            cookieBase.cookieValues.merge(mirrors[key]?.cookieValues ?? [:]) { _, newer in newer }
+        }
+        var applied = await CloudTransfer.applyCookies(mailbox, mirror: cookieBase, filter: filter, to: dataStore.httpCookieStore)
+        let origins = CloudTransfer.storageOrigins(mailbox, filter: filter)
+        applied.filtered += mailbox.origins.keys.filter { !filter.allows(origin: $0) }.count
+        guard !origins.isEmpty else {
+            return applied
+        }
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = dataStore
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 1, height: 1), configuration: configuration)
+        attach?(webView)
+        defer {
+            webView.stopLoading()
+            webView.removeFromSuperview()
+        }
+        for origin in origins {
+            guard !cancelled(), let data = mailbox.origins[origin] else {
+                break
+            }
+            let one = await CloudTransfer.applyOrigin(origin, data: data, base: CloudTransfer.base(for: origin, in: mirrors) ?? CloudShadowMirror(), into: webView, sessionStorage: false, cancelled: cancelled)
+            applied.add(one)
+        }
+        return applied
+    }
+
     public static func apply(_ mailbox: CloudMailbox, page: CloudMailbox.Page?, mirror: CloudShadowMirror?, filter: CloudImportFilter, to webView: WKWebView, cancelled: @escaping @MainActor () -> Bool = { false }) async -> Applied {
         let base = mirror ?? CloudShadowMirror()
         var applied = await CloudTransfer.applyCookies(mailbox, mirror: mirror, filter: filter, to: webView.configuration.websiteDataStore.httpCookieStore)
@@ -174,37 +289,11 @@ public enum CloudTransfer {
                 applied.filtered += 1
                 continue
             }
-            // A path of its own: with the origin root as base URL, a page URL that differs only by its #fragment would
-            // be a same-document navigation and the real page would never load (measured on Juice Shop's #/basket).
-            guard let blank = URL(string: origin + "/__relay_restore__") else {
-                continue
-            }
             if cancelled() {
                 return applied
             }
-            await CloudNavigationWaiter.load(webView, until: blank, cancelled: cancelled) {
-                webView.loadHTMLString("<!doctype html><title>restore</title>", baseURL: blank)
-            }
-            let phone = await CloudTransfer.dump(webView, big: false, pageState: false)
-            let local = CloudMerge.storage(phone: CloudTransfer.strings(phone["localStorage"]), cloud: CloudTransfer.strings(data["localStorage"]?.any), base: base.localStorage[origin] ?? [:])
-            // sessionStorage lives with the page, and the phone's page closed when the cloud took the site: the restore's
-            // fresh page always reads empty, which against the base would look like the phone deleting every key (the
-            // lab's `session` case came back signed out). The phone cannot have changed it since, so the cloud's
-            // values are taken as they are.
-            let session = CloudMerge.storage(phone: [:], cloud: CloudTransfer.strings(data["sessionStorage"]?.any), base: [:])
-            applied.keptPhone += (local.keptPhone + session.keptPhone).map { "storage " + $0 }
-            applied.conflicts += local.conflicts + session.conflicts
-            var seed: [String: Any] = ["localStorage": local.merged, "sessionStorage": session.merged]
-            if let caches = data["cacheStorage"]?.arrayValue, !caches.isEmpty, CloudMerge.hash(json: CloudJSON.array(caches).any) != base.caches[origin] {
-                seed["cacheStorage"] = CloudJSON.array(caches).any
-            }
-            _ = try? await CloudTransfer.js(webView, CloudScripts.transfer + "\nreturn await __relayT.seed(data, {replace: true});", ["data": seed])
-            let stores = CloudMerge.indexedDB(cloud: data["indexedDB"]?.arrayValue ?? [], base: base.stores[origin] ?? [:])
-            if !stores.write.isEmpty {
-                _ = try? await CloudTransfer.js(webView, CloudScripts.transfer + "\nreturn await __relayT.seedStores(dbs);", ["dbs": CloudJSON.array(stores.write).any])
-            }
-            applied.stores += stores.tookCloud.count
-            applied.origins += 1
+            let one = await CloudTransfer.applyOrigin(origin, data: data, base: base, into: webView, sessionStorage: true, cancelled: cancelled)
+            applied.add(one)
         }
         if let url = finalURL, filter.allows(url: url.absoluteString), !cancelled() {
             await CloudNavigationWaiter.load(webView, until: url, cancelled: cancelled) {

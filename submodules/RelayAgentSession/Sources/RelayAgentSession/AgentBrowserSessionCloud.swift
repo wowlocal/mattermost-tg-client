@@ -1184,8 +1184,20 @@ public final class AgentSessionCloud: CloudSyncDelegate {
                     break
                 case let .found(mailbox):
                     if entry.accepts(mailboxEpoch: mailbox.epoch), let url = URL(string: "https://\(site)/"), let store = self.session?.screens?.websiteDataStore(for: url) {
-                        let applied = await CloudTransfer.applyCookies(mailbox, mirror: nil, filter: CloudImportFilter(sites: [site], hosts: [site]), to: store.httpCookieStore)
-                        self.note("take back \(site): no task on the route; cookies only (\(applied.summary))")
+                        // The cookies and each origin's storage (localStorage, IndexedDB, Cache Storage) per key against
+                        // the saved bases: a refresh token the cloud rotated must not stay stale here. Written from a
+                        // short-lived hidden web view on a blank document of each origin (no site script runs).
+                        let container = self.session?.screens?.windowContainerView
+                        let applied = await CloudTransfer.applyWithoutPage(mailbox, mirrors: self.mirrors, filter: CloudImportFilter(sites: [site], hosts: [site]), dataStore: store, attach: { webView in
+                            guard let container else { return }
+                            webView.alpha = 0.01
+                            webView.isUserInteractionEnabled = false
+                            container.insertSubview(webView, at: 0)
+                        })
+                        self.note("take back \(site): no task on the route; no page reopened (\(applied.summary))")
+                        if !applied.failed.isEmpty {
+                            self.note("take back \(site): storage not written for \(applied.failed.joined(separator: ", ")) (cookies only there)")
+                        }
                     }
                     if let client {
                         await client.ackMailbox(site: site, epoch: mailbox.epoch)
