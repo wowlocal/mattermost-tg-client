@@ -682,7 +682,9 @@ def relevance_hub_run(a, bot, dev):
     set_now("10:55")
     c = composed(dev)
     tiles = c.get("tiles") or []
-    check("R5. 10:55: the meeting is first after the pin, medium", len(tiles) > 1 and tiles[1].get("slug") == RH["meeting"] and tiles[1].get("size") == "m", [(t.get("slug"), t.get("size"), t.get("priority")) for t in tiles])
+    # Back-fill (SPEC §4): a small tile may fill the half row after the small pin; the meeting is the first wide tile.
+    wide = [t for t in tiles[1:] if t.get("size") == "m"]
+    check("R5. 10:55: the meeting is the first wide tile after the pin, medium", bool(wide) and wide[0].get("slug") == RH["meeting"] and [t.get("slug") for t in tiles].index(RH["meeting"]) <= 2, [(t.get("slug"), t.get("size"), t.get("priority")) for t in tiles])
     check("R5. the hint's label is the meeting's reason (priority 93)", c.get("hint_label") == "Design review", c.get("hint_label"))
     label = wait(lambda: isinstance(dev.state().get("hint_label"), dict), timeout=6)
     check("R5. the label shows under the chat list's title", label and dev.state()["hint_label"].get("text") == "Design review", dev.state().get("hint_label"))
@@ -770,7 +772,7 @@ def relevance_hub_run(a, bot, dev):
         check("R11. 07:30: the morning scene is active", scene, dev.hub("scene-state")[1].get("scenes"))
         c = composed(dev)
         tiles = slugs(c.get("tiles"))
-        check("R11. the scene's slots in its order, the pin untouched", tiles[:3] == [RH["notes"], RH["weather"], RH["commute"]], tiles)
+        check("R11. the scene's slots in its order, the pin untouched", tiles[:1] == [RH["notes"]] and RH["weather"] in tiles and RH["commute"] in tiles and tiles.index(RH["weather"]) < tiles.index(RH["commute"]), tiles)
         check("R11. the bot's other widgets: Not part of Morning", any((h.get("reason") or "") == "Not part of Morning" for h in c.get("hidden") or []), c.get("hidden"))
         http(bot.base, bot.token, "PUT", PLUGIN + "/v1/hub/scenes", {"user_id": bot.user, "channel_id": bot.channel, "scenes": None})
     else:

@@ -82,15 +82,16 @@ final class HubCompositionTests: XCTestCase {
         ]
         let result = self.compose(widgets, pins: ["bot1.notes"], verdicts: verdicts)
         // The pin first; then meeting (93 → 90, m), then water and weather (80 each; the person's order, newest first,
-        // breaks the tie): 1 + 2 + 1 + 2 = 6 units; the spec-less extra (50) waits behind "1 more".
-        XCTAssertEqual(self.ids(result.tiles), ["notes", "meeting", "water", "weather"])
-        XCTAssertEqual(result.tiles.map(\.size), [.s, .m, .s, .m])
+        // breaks the tie): 1 + 2 + 1 + 2 = 6 units; the spec-less extra (50) waits behind "1 more". Back-fill (SPEC §4):
+        // the small water moves up into the half-row hole the pin leaves before the wide meeting.
+        XCTAssertEqual(self.ids(result.tiles), ["notes", "water", "meeting", "weather"])
+        XCTAssertEqual(result.tiles.map(\.size), [.s, .s, .m, .m])
         XCTAssertEqual(result.units, 6)
         XCTAssertEqual(self.ids(result.more), ["extra"])
         XCTAssertTrue(result.tiles[0].pinned)
         XCTAssertEqual(result.tiles[0].section, "pinned")
         XCTAssertEqual(result.tiles[1].section, "smart")
-        XCTAssertEqual(result.tiles[1].reason, "Design review", "a rule placed it: the menu's title line")
+        XCTAssertEqual(result.tiles.first { $0.widget.slug == "meeting" }?.reason, "Design review", "a rule placed it: the menu's title line")
         XCTAssertEqual(result.hintLabel, "Design review", "priority 90 or more: the hint's label")
         XCTAssertEqual(result.hintBots, ["bot1"])
         XCTAssertTrue(result.smart)
@@ -141,9 +142,10 @@ final class HubCompositionTests: XCTestCase {
         let verdicts: [String: RelevanceVerdict] = ["bot1.urgent": self.shown(95, reason: "Order waiting for your OK")]
         let result = self.compose(widgets, verdicts: verdicts, scenes: ["bot1": scene], capacity: 10)
         // urgent (95) breaks through the scene; the scene's slots in its order and sizes at 72; bot2's widget (50)
-        // is not the scene's business; tasks is not part of Morning.
-        XCTAssertEqual(self.ids(result.tiles), ["urgent", "commute", "weather", "other"])
-        XCTAssertEqual(result.tiles[1].size, .m)
+        // is not the scene's business; tasks is not part of Morning. Back-fill: bot2's small tile fills the half row
+        // after the small urgent one, before the scene's wide slots.
+        XCTAssertEqual(self.ids(result.tiles), ["urgent", "other", "commute", "weather"])
+        XCTAssertEqual(result.tiles.first { $0.widget.slug == "commute" }?.size, .m)
         XCTAssertEqual(result.hidden.map(\.widget.slug), ["tasks"])
         XCTAssertEqual(result.hidden.first?.reason, "Not part of Morning")
         XCTAssertEqual(result.hidden.first?.by, "scene")
