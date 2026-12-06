@@ -462,9 +462,9 @@ public final class AgentBrowserSession: AgentBrowserHost {
         if self.resolvedIds.contains(command.id) {
             return
         }
-        if let cloud = self.cloud, !command.task.isEmpty, cloud.isRestoring(self.taskKey(for: command).id) {
+        if let cloud = self.cloud, cloud.isRestoring(self.taskKey(for: command).id) {
             // The task's page is being restored from the cloud's state: the command runs after the restore (at most
-            // 30 s), not on a half-applied page.
+            // 30 s), not on a half-applied page. The default task (`<bot>/`) too.
             await cloud.waitForRestore(self.taskKey(for: command).id)
             if self.resolvedIds.contains(command.id) {
                 return

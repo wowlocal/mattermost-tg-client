@@ -147,10 +147,9 @@ final class CloudReviewFixTests: XCTestCase {
         let bots = CloudAllowedBots.bots(allowedThisSession: ["b-session", "b-stopped", "b-ask", ""], alwaysAllowed: ["b-always", "b-ask", "b-stopped", "b-always-ask"], askNextTime: ["b-ask", "b-always-ask"], stopped: ["b-stopped"])
         XCTAssertEqual(bots, ["b-always", "b-session"])
         XCTAssertEqual(CloudAllowedBots.bots(allowedThisSession: [], alwaysAllowed: [], askNextTime: [], stopped: []), [])
-        // A bot that still holds a live task stays (Stop ended one task; its others go on), stopped or not.
-        XCTAssertEqual(CloudAllowedBots.bots(allowedThisSession: ["b-session"], alwaysAllowed: ["b-always"], askNextTime: ["b-ask"], stopped: ["b-stopped"], withLiveTasks: ["b-stopped", "b-ask", "b-live", ""]), ["b-always", "b-ask", "b-live", "b-session", "b-stopped"])
-        // Its last task ends: it goes.
-        XCTAssertEqual(CloudAllowedBots.bots(allowedThisSession: [], alwaysAllowed: [], askNextTime: [], stopped: ["b-stopped"], withLiveTasks: []), [])
+        // A live task never allows its bot: it goes on through `tasks`, the bot stays out of `bots`.
+        XCTAssertEqual(CloudAllowedBots.tasks(phone: ["b-stopped/a", "b1/"], cloud: ["b-stopped/b", "b1/", "", "/x"]), ["b-stopped/a", "b-stopped/b", "b1/"])
+        XCTAssertEqual(CloudAllowedBots.tasks(phone: [], cloud: []), [])
     }
 
     func testAllowedBotsOnTheWire() throws {
@@ -159,9 +158,15 @@ final class CloudReviewFixTests: XCTestCase {
         XCTAssertEqual(object["allowed_bots"] as? [String], ["b1", "b2"])
         XCTAssertEqual(try JSONDecoder().decode(CloudCommitRequest.self, from: JSONEncoder.cloud(commit)!), commit)
         XCTAssertEqual(try JSONDecoder().decode(CloudCommitRequest.self, from: Data(#"{"device_id": "d", "hide_at": 2}"#.utf8)).allowedBots, [])
-        let update = self.json(JSONEncoder.cloud(CloudAllowedBotsRequest(deviceId: "ios-1", bots: ["b1"])))
+        let update = self.json(JSONEncoder.cloud(CloudAllowedBotsRequest(deviceId: "ios-1", bots: ["b1"], tasks: ["b1/t", "b2/"])))
         XCTAssertEqual(update["device_id"] as? String, "ios-1")
         XCTAssertEqual(update["bots"] as? [String], ["b1"])
+        XCTAssertEqual(update["tasks"] as? [String], ["b1/t", "b2/"])
+        let withTasks = CloudCommitRequest(deviceId: "ios-1", hideAt: 1, sites: [], allowedBots: ["b1"], continueTasks: ["b2/t"])
+        XCTAssertEqual(self.json(JSONEncoder.cloud(withTasks))["continue_tasks"] as? [String], ["b2/t"])
+        XCTAssertEqual(try JSONDecoder().decode(CloudCommitRequest.self, from: JSONEncoder.cloud(withTasks)!), withTasks)
+        XCTAssertEqual(CloudConsent(bots: ["b1"], tasks: []), CloudConsent(bots: ["b1"], tasks: []))
+        XCTAssertNotEqual(CloudConsent(bots: ["b1"], tasks: []), CloudConsent(bots: ["b1"], tasks: ["b1/t"]))
         XCTAssertEqual(CloudPaths.allowedBots, "v2/cloud/allowed-bots")
     }
 
@@ -316,5 +321,17 @@ final class CloudReviewFixTests: XCTestCase {
         newer.epoch = 15
         XCTAssertTrue(own.note(newer, deviceId: device, now: 80))
         XCTAssertEqual(own.entry(site: "flights.example")?.tasks.count, 1)
+    }
+
+    // MARK: Second review: a commit with no answer
+
+    func testCommitOutcomeFromTheRoutes() {
+        let me = "ios-1"
+        XCTAssertEqual(CloudFence.commitOutcome(route: nil, deviceId: me), .notLanded)
+        XCTAssertEqual(CloudFence.commitOutcome(route: self.route("a.example", .phone, epoch: 3, device: me), deviceId: me), .notLanded)
+        XCTAssertEqual(CloudFence.commitOutcome(route: self.route("a.example", .committed, epoch: 4, device: me), deviceId: me), .landed)
+        XCTAssertEqual(CloudFence.commitOutcome(route: self.route("a.example", .committed, epoch: 4, device: "android-1"), deviceId: me), .notLanded, "another device's commit")
+        XCTAssertEqual(CloudFence.commitOutcome(route: self.route("a.example", .moving, epoch: 5), deviceId: me), .landed, "taken over since")
+        XCTAssertEqual(CloudFence.commitOutcome(route: self.route("a.example", .cloud, epoch: 6), deviceId: me), .landed)
     }
 }

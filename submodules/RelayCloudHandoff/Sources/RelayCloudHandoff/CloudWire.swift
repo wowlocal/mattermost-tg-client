@@ -12,8 +12,9 @@ public enum CloudPaths {
     public static let unfence = "v2/cloud/unfence"
     public static let bringBack = "v2/cloud/bringback"
     public static let stop = "v2/cloud/stop"
-    /// `PUT {"device_id", "bots": [...]}`: the bots the phone lets drive pages without asking now, whenever that set
-    /// changes (Allow, Always Allow, Stop, forget, ask next time). The one place the name lives.
+    /// `PUT {"device_id", "bots": [...], "tasks": [...]}`: the bots that may start new tasks without asking, and the
+    /// live tasks that may go on, whenever either changes (Allow, Always Allow, Stop, forget, ask next time, a task
+    /// opening or ending). The one place the name lives.
     public static let allowedBots = "v2/cloud/allowed-bots"
     /// `POST {"device_id", "site", "epoch"}`: this device took back a `pending_takeback` route (409: another did).
     public static let adopted = "v2/cloud/adopted"
@@ -533,24 +534,28 @@ public struct CloudCommitRequest: Codable, Equatable {
     public var interrupted: [CloudInterrupted]
     /// Claimed by this device, not started: the plugin re-targets them.
     public var released: [String]
-    /// The bots the phone lets drive pages without asking now (CloudAllowedBots); the plugin answers others
-    /// `needs_person`.
+    /// The bots that may start new tasks without asking (CloudAllowedBots); the plugin answers a new task of any other
+    /// bot `needs_person`.
     public var allowedBots: [String]
+    /// The live tasks (`<bot>/<task>`, here or in the cloud) whose commands may go on, whatever their bot's mark.
+    public var continueTasks: [String]
 
     enum CodingKeys: String, CodingKey {
         case sites, interrupted, released
         case deviceId = "device_id"
         case hideAt = "hide_at"
         case allowedBots = "allowed_bots"
+        case continueTasks = "continue_tasks"
     }
 
-    public init(deviceId: String, hideAt: Int64, sites: [CloudCommitSite], interrupted: [CloudInterrupted] = [], released: [String] = [], allowedBots: [String] = []) {
+    public init(deviceId: String, hideAt: Int64, sites: [CloudCommitSite], interrupted: [CloudInterrupted] = [], released: [String] = [], allowedBots: [String] = [], continueTasks: [String] = []) {
         self.deviceId = deviceId
         self.hideAt = hideAt
         self.sites = sites
         self.interrupted = interrupted
         self.released = released
         self.allowedBots = allowedBots
+        self.continueTasks = continueTasks
     }
 
     public init(from decoder: Decoder) throws {
@@ -561,34 +566,56 @@ public struct CloudCommitRequest: Codable, Equatable {
         self.interrupted = c.value(.interrupted, [])
         self.released = c.value(.released, [])
         self.allowedBots = c.value(.allowedBots, [])
+        self.continueTasks = c.value(.continueTasks, [])
     }
 }
 
-/// `PUT /v2/cloud/allowed-bots` (CloudPaths.allowedBots): the set changed.
+/// `PUT /v2/cloud/allowed-bots` (CloudPaths.allowedBots): either list changed.
 public struct CloudAllowedBotsRequest: Codable, Equatable {
     public var deviceId: String
     public var bots: [String]
+    /// `continue_tasks`'s list: the live tasks that may go on.
+    public var tasks: [String]
 
     enum CodingKeys: String, CodingKey {
-        case bots
+        case bots, tasks
         case deviceId = "device_id"
     }
 
-    public init(deviceId: String, bots: [String]) {
+    public init(deviceId: String, bots: [String], tasks: [String] = []) {
         self.deviceId = deviceId
         self.bots = bots
+        self.tasks = tasks
     }
 }
 
-/// The bots the phone lets drive pages without asking now, as the session's own permission state says (no new rule, no
-/// new question): allowed in this session or Always Allow, and neither stopped (Stop with the bot's other tasks going
-/// on) nor marked to ask next time; plus every bot that still holds a live task, on the phone or in the cloud (Stop ends
-/// one task, and the bot's other tasks go on, as on the phone). Sorted, so a change is a change of the set.
+/// What the plugin was last told of the person's consent: the bots that may start new tasks, and the tasks that may
+/// go on.
+public struct CloudConsent: Equatable {
+    public var bots: [String]
+    public var tasks: [String]
+
+    public init(bots: [String], tasks: [String]) {
+        self.bots = bots
+        self.tasks = tasks
+    }
+}
+
+/// The person's consent as the session holds it (no new rule, no new question):
+/// - `bots`: the bots that may start new tasks without asking: allowed in this session or Always Allow, and neither
+///   stopped (Stop with the bot's other tasks going on) nor marked to ask next time;
+/// - `tasks`: every live task (`<bot>/<task>`) on the phone or in the cloud, whose commands go on whatever its bot's
+///   mark (Stop ends one task; the bot's others go on, as on the phone).
+/// A bot is never allowed because of a task alone. Both sorted, so a change is a change of the set.
 public enum CloudAllowedBots {
-    public static func bots(allowedThisSession: Set<String>, alwaysAllowed: [String], askNextTime: [String], stopped: Set<String>, withLiveTasks: Set<String> = []) -> [String] {
+    public static func bots(allowedThisSession: Set<String>, alwaysAllowed: [String], askNextTime: [String], stopped: Set<String>) -> [String] {
         let ask = Set(askNextTime)
-        let allowed = allowedThisSession.union(alwaysAllowed).filter { !ask.contains($0) && !stopped.contains($0) }
-        return allowed.union(withLiveTasks).filter { !$0.isEmpty }.sorted()
+        return allowedThisSession.union(alwaysAllowed).filter { !$0.isEmpty && !ask.contains($0) && !stopped.contains($0) }.sorted()
+    }
+
+    /// The live task keys, phone and cloud together (a key with no bot is left out).
+    public static func tasks(phone: [String], cloud: [String]) -> [String] {
+        return Set(phone).union(cloud).filter { !$0.isEmpty && !$0.hasPrefix("/") }.sorted()
     }
 }
 

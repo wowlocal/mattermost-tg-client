@@ -468,8 +468,10 @@ return s;
     public static let genericSignals: String = genericSignalsWait + genericSignalsSettle + genericSignalsBody
 
     /// The phone's `phoneSignature` (the sync's dump): the signals, at once, as an expression; null when the page
-    /// refused them. Needs `__relayT` defined.
-    public static let phoneSignatureExpression = "(() => { try { " + genericSignalsBody + " } catch (e) { return null; } })()"
+    /// refused them. Needs `__relayT` defined. Without the observer (`__relayObs`: its hooks not in this document) the
+    /// API counts are unknown, not zero: `authFailures`, `apiCalls` and `lastAuth` are left out, so the cloud does not
+    /// read a single 401 of its own against the phone's "none".
+    public static let phoneSignatureExpression = "(() => { try { const r = (() => { " + genericSignalsBody + " })(); if (r && !globalThis.__relayObs) { delete r.authFailures; delete r.apiCalls; delete r.lastAuth; } return r; } catch (e) { return null; } })()"
 
     /// Pauses (or resumes) the page's new network calls.
     public static func pause(_ on: Bool) -> String {

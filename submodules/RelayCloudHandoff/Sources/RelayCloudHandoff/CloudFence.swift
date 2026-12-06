@@ -160,6 +160,33 @@ public enum CloudFence {
         return decision
     }
 
+    // MARK: A commit with no answer
+
+    public enum CommitOutcome: Equatable {
+        /// The plugin committed the site from this device: its released commands are the plugin's now.
+        case landed
+        /// The site is this phone's (no route, or a phone route): the commit did not land; the commands are this
+        /// device's again and the pages go on.
+        case notLanded
+    }
+
+    /// What the routes say of a site whose commit got no answer (a timeout, a 5xx): committed by this device, or taken
+    /// over since, means it landed; no route or a phone route means it did not; committed by another device (this one's
+    /// commit was refused) did not either.
+    public static func commitOutcome(route: CloudRoute?, deviceId: String) -> CommitOutcome {
+        guard let route else {
+            return .notLanded
+        }
+        switch route.state {
+        case .phone:
+            return .notLanded
+        case .committed:
+            return route.device == deviceId ? .landed : .notLanded
+        case .moving, .cloud:
+            return .landed
+        }
+    }
+
     // MARK: Open → phone (the lazy return)
 
     public enum ReturnAction: Equatable {

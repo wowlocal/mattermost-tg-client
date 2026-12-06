@@ -53,6 +53,19 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         case socket
     }
 
+    /// A site's commit that got no answer.
+    final class UnresolvedCommit {
+        let site: String
+        let tasks: [AgentTask]
+        let taken: [(task: AgentTask, commands: [AgentBrowserCommand])]
+
+        init(site: String, tasks: [AgentTask], taken: [(task: AgentTask, commands: [AgentBrowserCommand])]) {
+            self.site = site
+            self.tasks = tasks
+            self.taken = taken
+        }
+    }
+
     final class Followed {
         let page: CloudWebPage
         weak var webView: WKWebView?
@@ -101,8 +114,11 @@ public final class AgentSessionCloud: CloudSyncDelegate {
     let restoreGate = CloudRestoreGate()
     /// The routes were asked at least once since the hand-off went on (an empty table says nothing before that).
     var routesKnown = false
-    /// The bots the plugin was last told may drive pages without asking (nil: not told since the hand-off went on).
-    var sentAllowedBots: [String]?
+    /// What the plugin was last told of the person's consent (nil: not told since the hand-off went on).
+    var sentConsent: CloudConsent?
+    /// Sites whose commit got no answer (a timeout, a 5xx): their pages stay fenced and their queued commands aside
+    /// until the routes say whether the plugin committed them.
+    var unresolvedCommits: [String: UnresolvedCommit] = [:]
     var allowedBotsCheck: Task<Void, Never>?
     /// Sites that refused the cloud, and when (24 hours).
     var refusedAt: [String: Date] = [:]
@@ -194,7 +210,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             self.followPages()
             if !wasOn {
                 self.routesKnown = false
-                self.sentAllowedBots = nil
+                self.sentConsent = nil
                 Task { @MainActor in
                     _ = await self.refreshRoutes()
                 }
@@ -415,7 +431,8 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             }
         }
         let moving = decision.committedKeys
-        let candidates = verdicts.filter { moving.contains($0.0.key.id) }
+        // A site whose last commit got no answer stays as it is until the routes tell.
+        let candidates = verdicts.filter { moving.contains($0.0.key.id) && self.unresolvedCommits[$0.1 ?? ""] == nil }
         guard !candidates.isEmpty else {
             return []
         }
@@ -497,8 +514,9 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             let grant = CloudEvalGrant(trusted: session.isTrusted(bot), origins: Array(session.siteGrants[bot] ?? []).sorted())
             sites[site, default: []].append(CloudCommitTask(bot: bot, task: task.key.task, title: task.title ?? "", url: url, eval: grant))
         }
-        let allowedBots = self.allowedBotsNow()
-        let request = CloudCommitRequest(deviceId: self.deviceId, hideAt: hideAt, sites: sites.keys.sorted().map { CloudCommitSite(site: $0, tasks: sites[$0] ?? []) }, interrupted: interrupted, released: released, allowedBots: allowedBots)
+        let consent = self.consentNow()
+        let allowedBots = consent.bots
+        let request = CloudCommitRequest(deviceId: self.deviceId, hideAt: hideAt, sites: sites.keys.sorted().map { CloudCommitSite(site: $0, tasks: sites[$0] ?? []) }, interrupted: interrupted, released: released, allowedBots: consent.bots, continueTasks: consent.tasks)
         let started = Date()
         let response = await self.plugin.request(method: "POST", path: CloudPaths.commit, body: JSONEncoder.cloud(request), timeout: 4.0)
         var committedSites: [String] = []
@@ -511,7 +529,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
                 }
             }
             session.forgetSeen(released)
-            self.sentAllowedBots = allowedBots
+            self.sentConsent = consent
             let now = Int64(Date().timeIntervalSince1970 * 1000.0)
             for route in answer.routes {
                 if let refused = route.refused {
@@ -529,14 +547,38 @@ public final class AgentSessionCloud: CloudSyncDelegate {
                     self.pending.noteCommitted(site: route.site, tasks: route.tasks.isEmpty ? routeTasks : route.tasks, epoch: route.epoch, now: now)
                 }
             }
-        } else {
-            // Not committed: the pages stay here (paused by iOS, as without the hand-off), and so do their commands.
-            self.note("commit: failed (\(response.map { "\($0.status)" } ?? "unreachable"))")
+        } else if let response, response.status >= 400, response.status < 500 {
+            // Refused outright (nothing committed): the pages stay here (paused by iOS, as without the hand-off), and so
+            // do their commands.
+            self.note("commit: refused (\(response.status))")
             self.putBack(taken, why: "no commit")
             for (task, _) in tasks {
                 self.unfence(task.key.id)
             }
             self.notifyPaused(tasks.map { $0.task })
+        } else {
+            // No answer (a timeout, a 5xx, an unreadable body): the plugin may have committed, and then holds the
+            // released commands. The pages stay fenced and the commands aside until the routes say (now, or on the
+            // next refresh); only a site the plugin says is this phone's gets them back.
+            self.note("commit: no answer (\(response.map { "\($0.status)" } ?? "unreachable")); asking the routes")
+            for site in Set(tasks.map { $0.site }) {
+                let siteTasks = tasks.filter { $0.site == site }.map { $0.task }
+                self.unresolvedCommits[site] = UnresolvedCommit(site: site, tasks: siteTasks, taken: taken.filter { item in siteTasks.contains { $0 === item.task } })
+            }
+            for attempt in 0 ..< 3 where !self.unresolvedCommits.isEmpty {
+                if attempt > 0 {
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                }
+                if UIApplication.shared.applicationState == .background, UIApplication.shared.backgroundTimeRemaining < 3.0 {
+                    break
+                }
+                _ = await self.refreshRoutes(evaluate: false)
+            }
+            committedSites = self.lastResolvedLanded.filter { site in tasks.contains { $0.site == site } }
+            self.lastResolvedLanded = []
+            if !self.unresolvedCommits.isEmpty {
+                self.note("commit: \(self.unresolvedCommits.keys.sorted().joined(separator: ",")) unresolved; fenced until the routes answer")
+            }
         }
         self.lastCommit = ["hideAt": hideAt, "sites": sites.keys.sorted(), "committed": committedSites, "interrupted": interrupted.map { $0.id }, "released": released, "allowedBots": allowedBots.count, "ms": Int(Date().timeIntervalSince(started) * 1000)]
         self.note("commit: \(committedSites.joined(separator: ",")) (interrupted \(interrupted.count), released \(released.count))")
@@ -571,6 +613,45 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             }
         }
         self.note("commit: \(taken.reduce(0) { $0 + $1.commands.count }) queued command(s) kept here (\(why))")
+    }
+
+    /// Sites the last resolution found committed (the commit's own notification and merge bases use it).
+    var lastResolvedLanded: [String] = []
+
+    /// After a routes refresh: each site whose commit got no answer is settled by its route (CloudFence.commitOutcome).
+    /// Landed: the plugin holds the released commands (it publishes them again with the same ids), the site is pending
+    /// a take-back. Not landed: the commands are this device's again and the pages go on.
+    func resolveUnresolvedCommits() {
+        guard let session = self.session, !self.unresolvedCommits.isEmpty else {
+            return
+        }
+        let now = Int64(Date().timeIntervalSince1970 * 1000.0)
+        for (site, commit) in self.unresolvedCommits {
+            let route = self.routes.route(site: site)
+            switch CloudFence.commitOutcome(route: route, deviceId: self.deviceId) {
+            case .landed:
+                let ids = commit.taken.flatMap { $0.commands.map { $0.id } }
+                for id in ids {
+                    session.store.setPhase(nil, for: id)
+                }
+                session.forgetSeen(ids)
+                let routeTasks = commit.tasks.map { CloudRouteTask(bot: $0.bot.botUserId, botName: $0.botName, task: $0.key.task, title: $0.title, channel: $0.channelId, url: $0.browser?.agentPageWebView?.url?.absoluteString) }
+                self.pending.noteCommitted(site: site, tasks: (route?.tasks.isEmpty ?? true) ? routeTasks : (route?.tasks ?? routeTasks), epoch: route?.epoch ?? 0, now: now)
+                self.saveMirrors(commit.tasks.map { $0.key.id })
+                self.lastResolvedLanded.append(site)
+                self.note("commit: \(site) had landed (the routes say \(route?.state.rawValue ?? "-"))")
+            case .notLanded:
+                self.putBack(commit.taken, why: "the routes say the phone has \(site)")
+                for task in commit.tasks {
+                    self.unfence(task.key.id)
+                }
+                if AgentBrowserSession.applicationState() == .background {
+                    self.notifyPaused(commit.tasks)
+                }
+                self.note("commit: \(site) had not landed")
+            }
+        }
+        self.unresolvedCommits.removeAll()
     }
 
     /// The pages' merge bases as the sync has them now, kept (and saved) for their take-back.
@@ -697,6 +778,8 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         // An answer older than a change that landed meanwhile (an event, a commit) does not undo it (epochs).
         self.routes.replaceAll(answer.routes, requestedAt: asked)
         self.routesKnown = true
+        // A commit with no answer is settled first: its sites' pages stay fenced until then.
+        self.resolveUnresolvedCommits()
         self.notePending()
         // Give-backs no device took yet (`pending_takeback`: Relay was closed when the cloud gave the site back): this
         // device takes them back as a Bring back would, then adopts them (evaluateAll, through the pending sites).
@@ -731,6 +814,10 @@ public final class AgentSessionCloud: CloudSyncDelegate {
     /// The lazy return for one site (CloudFence.returnAction), while Relay is active.
     func evaluate(site: String, personAsked: Bool = false) {
         guard AgentBrowserSession.applicationState() == .active, self.isOn else {
+            return
+        }
+        if self.unresolvedCommits[site] != nil {
+            // Its commit got no answer: it stays as it is until the routes say (resolveUnresolvedCommits).
             return
         }
         let route = self.routes.route(site: site)
@@ -876,7 +963,24 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             return
         }
         let client = await self.sync.validTicket().map { CloudServiceClient(ticket: $0) }
-        let fetched = await client?.fetchMailbox(site: site) ?? .failed
+        var fetched = await client?.fetchMailbox(site: site) ?? .failed
+        for _ in 0 ..< 2 where fetched == .failed {
+            // Not reached is not "no mailbox": asked again before giving up for now.
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            fetched = await client?.fetchMailbox(site: site) ?? .failed
+        }
+        if fetched == .failed {
+            // The state stays with the service: the site is pending, and its take-back (on the next evaluation, or at
+            // launch) reads the mailbox again. Nothing is reopened at the route's address meanwhile.
+            if self.pending.entry(site: site) == nil {
+                self.pending.noteCommitted(site: site, tasks: routeTasks, epoch: before?.epoch ?? 0, now: Int64(Date().timeIntervalSince1970 * 1000.0))
+            }
+            self.note("bring back \(site): the mailbox could not be read\(client == nil ? " (no ticket)" : ""); the take-back tries again")
+            self.wakeLeaseWaiters(site: site, held: false)
+            session.updatePresence()
+            self.publishStatus()
+            return
+        }
         var mailbox: CloudMailbox?
         if case let .found(found) = fetched {
             if let entry = self.pending.entry(site: site), !entry.accepts(mailboxEpoch: found.epoch) {
@@ -1076,6 +1180,9 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             task.title = title
         }
         task.channelId = routeTask.channel
+        // A page of the task still live here (a give-back of a takeover that failed, the page never left): without a
+        // mailbox it is kept as it is, never reloaded at the route's address.
+        let hadLivePage = task.browser?.agentPageWebView?.url.flatMap { CloudSite.site(of: $0) } != nil
         // The cap: wait for room (a page frees, or one becomes evictable) up to a minute.
         let end = Date().addingTimeInterval(60.0)
         while task.browser == nil, session.canMakeRoom(for: task) != nil, Date() < end {
@@ -1106,6 +1213,8 @@ public final class AgentSessionCloud: CloudSyncDelegate {
                 return true
             }
             self.note("restored \(key): \(applied.summary)")
+        } else if hadLivePage {
+            self.note("restored \(key): no mailbox, the live page kept as it is")
         } else if let url = (page?.url ?? routeTask.url).flatMap({ URL(string: $0) }) {
             webView.load(URLRequest(url: url))
             self.note("restored \(key): no mailbox, reopened the address")
@@ -1357,27 +1466,25 @@ public final class AgentSessionCloud: CloudSyncDelegate {
 
     // MARK: The bots the person allowed (docs/relay-cloud-wire.md, "Allowed bots")
 
-    /// The bots this phone lets drive pages without asking now: the session's own Allow / Always Allow state, minus
-    /// stopped and ask-next-time bots, plus every bot that still holds a live task here or in the cloud (CloudAllowedBots:
-    /// Stop ends one task and the bot's others go on, as on the phone). Nothing here asks the person anything.
-    func allowedBotsNow() -> [String] {
+    /// The person's consent as the plugin needs it (CloudAllowedBots), from the session's own Allow / Always Allow
+    /// state; nothing here asks the person anything:
+    /// - `bots`: may start new tasks without asking (allowed this session or Always Allow, minus stopped and
+    ///   ask-next-time). A bot is never in it because the plugin reports a task of it;
+    /// - `tasks`: every live task, a page on the phone or a task in the cloud (routes), whose commands go on.
+    func consentNow() -> CloudConsent {
         guard let session = self.session else {
-            return []
+            return CloudConsent(bots: [], tasks: [])
         }
-        var live = Set<String>()
+        let bots = CloudAllowedBots.bots(allowedThisSession: session.allowedBots, alwaysAllowed: session.permissions.alwaysAllowed, askNextTime: session.permissions.askNextTime, stopped: session.stopMarked)
         // As botHasLivePage: a task with a page (a bot app's too).
-        for task in session.orderedTasks where task.browser != nil {
-            live.insert(task.bot.botUserId)
-        }
-        for remote in self.routes.remoteTasks() {
-            live.insert(remote.bot)
-        }
-        return CloudAllowedBots.bots(allowedThisSession: session.allowedBots, alwaysAllowed: session.permissions.alwaysAllowed, askNextTime: session.permissions.askNextTime, stopped: session.stopMarked, withLiveTasks: live)
+        let phone = session.orderedTasks.filter { $0.browser != nil }.map { $0.key.id }
+        let cloud = self.routes.remoteTasks().map { $0.key }
+        return CloudConsent(bots: bots, tasks: CloudAllowedBots.tasks(phone: phone, cloud: cloud))
     }
 
-    /// The permission may have changed (Allow, Always Allow, Stop, forget, ask next time, a remote task came or went):
-    /// once the routes are known, `PUT /v2/cloud/allowed-bots` when the set differs from what the plugin was last told.
-    /// Coalesced on the main queue.
+    /// The consent may have changed (Allow, Always Allow, Stop, forget, ask next time, a task opened or ended here or in
+    /// the cloud): once the routes are known, `PUT /v2/cloud/allowed-bots {device_id, bots, tasks}` when either list
+    /// differs from what the plugin was last told. Coalesced on the main queue.
     func allowedBotsChanged() {
         guard self.isOn, self.allowedBotsCheck == nil else {
             return
@@ -1386,21 +1493,21 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             await Task.yield()
             guard let self else { return }
             defer { self.allowedBotsCheck = nil }
-            // Again while the set changed during the request (a change meanwhile found this check running).
+            // Again while the lists changed during the request (a change meanwhile found this check running).
             while self.isOn, self.routesKnown, !Task.isCancelled {
-                let bots = self.allowedBotsNow()
-                guard bots != self.sentAllowedBots else {
+                let consent = self.consentNow()
+                guard consent != self.sentConsent else {
                     return
                 }
-                let body = JSONEncoder.cloud(CloudAllowedBotsRequest(deviceId: self.deviceId, bots: bots))
+                let body = JSONEncoder.cloud(CloudAllowedBotsRequest(deviceId: self.deviceId, bots: consent.bots, tasks: consent.tasks))
                 let response = await self.plugin.request(method: "PUT", path: CloudPaths.allowedBots, body: body, timeout: 10.0)
                 guard let response, response.status < 300 else {
-                    // Not told: the next change, or the next commit (which carries the list), tells it.
+                    // Not told: the next change, or the next commit (which carries both lists), tells it.
                     self.note("allowed bots: not sent (\(response.map { "\($0.status)" } ?? "unreachable"))")
                     return
                 }
-                self.sentAllowedBots = bots
-                self.note("allowed bots: \(bots.count)")
+                self.sentConsent = consent
+                self.note("allowed bots: \(consent.bots.count), tasks \(consent.tasks.count)")
             }
         }
     }
@@ -1493,8 +1600,10 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             "mirrors": Array(self.mirrors.keys).sorted(),
             "pending": self.pending.sites.keys.sorted().map { ["site": $0, "tasks": self.pending.sites[$0]?.tasks.map { $0.key } ?? [], "epoch": self.pending.sites[$0]?.epoch ?? 0] as [String: Any] },
             "restoring": self.restoreGate.keys,
-            "allowedBots": self.allowedBotsNow().count,
-            "allowedBotsSent": self.sentAllowedBots.map { $0.count } ?? -1,
+            "allowedBots": self.consentNow().bots.count,
+            "continueTasks": self.consentNow().tasks.count,
+            "consentSent": self.sentConsent.map { ["bots": $0.bots.count, "tasks": $0.tasks.count] } ?? [:],
+            "unresolvedCommits": self.unresolvedCommits.keys.sorted(),
             "routesKnown": self.routesKnown,
             "refused": self.refusedAt.mapValues { Int(Date().timeIntervalSince($0)) },
             "lastCommit": self.lastCommit,

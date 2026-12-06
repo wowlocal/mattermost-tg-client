@@ -48,6 +48,14 @@ final class CloudSignatureTests: XCTestCase {
         return try XCTUnwrap(value?.toDictionary() as? [String: Any])
     }
 
+    /// With the observer present and nothing seen yet, the counts are real zeros (and lastAuth null), as the cloud's.
+    func testObserverWithNothingSeen() throws {
+        let sig = try self.signature(text: "Home", controls: [], counts: (0, 0, nil))
+        XCTAssertEqual(sig["authFailures"] as? Int, 0)
+        XCTAssertEqual(sig["apiCalls"] as? Int, 0)
+        XCTAssertTrue(sig["lastAuth"] is NSNull)
+    }
+
     func testSignedInPage() throws {
         let sig = try self.signature(text: "Welcome back, Ada. Your repositories", controls: [("Profile", "/u/ada"), ("Sign out", "/logout")], counts: (0, 7, "ok"))
         XCTAssertEqual(sig["logoutAffordance"] as? Bool, true)
@@ -72,8 +80,11 @@ final class CloudSignatureTests: XCTestCase {
     func testWallAndNoObserver() throws {
         let sig = try self.signature(text: "Checking your browser", controls: [], html: "<html><div id=\"cf-chl-widget\"></div></html>", title: "Just a moment...")
         XCTAssertEqual(sig["wall"] as? String, "cf-chl")
-        XCTAssertEqual(sig["authFailures"] as? Int, 0, "no observer: zero counts")
-        XCTAssertTrue(sig["lastAuth"] is NSNull)
+        // No observer: the counts are unknown, so they are not sent (a zero would let one 401 in the cloud refuse).
+        XCTAssertNil(sig["authFailures"])
+        XCTAssertNil(sig["apiCalls"])
+        XCTAssertNil(sig["lastAuth"])
+        XCTAssertEqual(sig["logoutAffordance"] as? Bool, false)
     }
 
     /// Booleans, counts and short codes: none of the page's text is in the signature (besides pageSignature()'s own).
