@@ -247,4 +247,74 @@ final class CloudReviewFixTests: XCTestCase {
         gate.end(["never-began"])
         XCTAssertEqual(gate.keys, [])
     }
+
+    // MARK: cloud → phone → cloud: a give-back no device took
+
+    func testPendingTakebackRouteFromTheWire() throws {
+        let body = Data(#"{"routes": [{"site": "flights.example", "state": "phone", "device": "", "epoch": 12, "pending_takeback": true, "tasks": [{"bot": "b1", "bot_name": "Vitalik", "task": "new", "url": "https://flights.example/pay", "handover": {"id": "h1", "message": "Please pay", "index": 4}}]}, {"site": "github.com", "state": "cloud", "device": "cloud:standard", "epoch": 3}]}"#.utf8)
+        let routes = try JSONDecoder().decode(CloudRoutesResponse.self, from: body).routes
+        XCTAssertTrue(routes[0].pendingTakeback)
+        XCTAssertEqual(routes[0].tasks.first?.handover?.id, "h1")
+        XCTAssertFalse(routes[1].pendingTakeback, "absent: false")
+        XCTAssertTrue(routes[0].awaitsTakeback(by: "ios-1"))
+        var named = routes[0]
+        named.device = "ios-1"
+        XCTAssertTrue(named.awaitsTakeback(by: "ios-1"))
+        XCTAssertFalse(named.awaitsTakeback(by: "android-1"), "given back to another device")
+        XCTAssertFalse(routes[1].awaitsTakeback(by: "ios-1"))
+        var adopted = routes[0]
+        adopted.pendingTakeback = false
+        XCTAssertFalse(adopted.awaitsTakeback(by: "ios-1"), "already adopted")
+        // The event carries it too.
+        let event = try JSONDecoder().decode(CloudRouteEnvelope.self, from: Data(#"{"route": {"site": "a.example", "state": "phone", "epoch": 2, "pending_takeback": true}}"#.utf8))
+        XCTAssertTrue(event.route.pendingTakeback)
+        let object = self.json(JSONEncoder.cloud(CloudAdoptedRequest(deviceId: "ios-1", site: "flights.example", epoch: 12)))
+        XCTAssertEqual(object["device_id"] as? String, "ios-1")
+        XCTAssertEqual(object["site"] as? String, "flights.example")
+        XCTAssertEqual(object["epoch"] as? Int64, 12)
+        XCTAssertEqual(CloudPaths.adopted, "v2/cloud/adopted")
+    }
+
+    func testPendingTakebackBecomesDueAndAdoptable() throws {
+        let device = "ios-1"
+        var pending = CloudPendingTakeBacks()
+        let handover = CloudRouteTask(bot: "b1", botName: "Vitalik", task: "new", url: "https://flights.example/pay", handover: CloudHandover(id: "h1", message: "Please pay"))
+        let given = CloudRoute(site: "flights.example", state: .phone, epoch: 12, tasks: [handover], pendingTakeback: true)
+        XCTAssertTrue(pending.note(given, deviceId: device, now: 50))
+        let entry = try XCTUnwrap(pending.entry(site: "flights.example"))
+        XCTAssertEqual(entry.adopt, 12)
+        XCTAssertEqual(entry.epoch, 0, "the site never left this device: any mailbox of it is this give-back's")
+        XCTAssertTrue(entry.accepts(mailboxEpoch: 11))
+        XCTAssertEqual(entry.tasks.first?.handover?.id, "h1")
+        var table = CloudRouteTable()
+        table.replaceAll([given])
+        XCTAssertEqual(pending.due(in: table, deviceId: device), ["flights.example"])
+        // Given back to another device: not this one's to take.
+        var other = CloudPendingTakeBacks()
+        var elsewhere = given
+        elsewhere.device = "android-1"
+        XCTAssertFalse(other.note(elsewhere, deviceId: device, now: 50))
+        XCTAssertTrue(other.isEmpty)
+        // An ordinary phone route adds nothing.
+        XCTAssertFalse(other.note(CloudRoute(site: "x.example", state: .phone, device: device, epoch: 3), deviceId: device, now: 50))
+        // A site this device committed and the cloud gave back while Relay was closed: its own epoch floor stays.
+        var own = CloudPendingTakeBacks()
+        own.noteCommitted(site: "flights.example", tasks: [handover], epoch: 7, now: 1)
+        own.note(given, deviceId: device, now: 60)
+        XCTAssertEqual(own.entry(site: "flights.example")?.epoch, 7)
+        XCTAssertEqual(own.entry(site: "flights.example")?.adopt, 12)
+        XCTAssertEqual(own.entry(site: "flights.example")?.since, 1)
+        // Kept across a process death.
+        XCTAssertEqual(try JSONDecoder().decode(CloudPendingTakeBacks.self, from: JSONEncoder().encode(own)), own)
+        // Taken back, the adoption not delivered: owed, and the route listed again restores nothing again.
+        own.owesAdoption(site: "flights.example", epoch: 12)
+        XCTAssertFalse(own.note(given, deviceId: device, now: 70))
+        XCTAssertEqual(own.entry(site: "flights.example")?.tasks, [])
+        XCTAssertEqual(own.entry(site: "flights.example")?.adopt, 12)
+        // A newer give-back (another epoch) is a new take-back.
+        var newer = given
+        newer.epoch = 15
+        XCTAssertTrue(own.note(newer, deviceId: device, now: 80))
+        XCTAssertEqual(own.entry(site: "flights.example")?.tasks.count, 1)
+    }
 }

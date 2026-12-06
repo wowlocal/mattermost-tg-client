@@ -698,6 +698,12 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         self.routes.replaceAll(answer.routes, requestedAt: asked)
         self.routesKnown = true
         self.notePending()
+        // Give-backs no device took yet (`pending_takeback`: Relay was closed when the cloud gave the site back): this
+        // device takes them back as a Bring back would, then adopts them (evaluateAll, through the pending sites).
+        let now = Int64(Date().timeIntervalSince1970 * 1000.0)
+        for route in answer.routes where route.pendingTakeback && self.routes.epochs[route.site] == route.epoch {
+            self.pending.note(route, deviceId: self.deviceId, now: now)
+        }
         self.allowedBotsChanged()
         if evaluate {
             self.evaluateAll()
@@ -933,6 +939,9 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             for key in self.localKeys(site: site) where self.fenced[key] != nil {
                 self.unfence(key)
             }
+            if let epoch = entry.adopt {
+                await self.adopt(site: site, epoch: epoch)
+            }
             return
         }
         var client = given
@@ -942,8 +951,18 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         let fetched = await client?.fetchMailbox(site: site) ?? .failed
         switch fetched {
         case .none:
-            // Un-fenced before a takeover, or another device applied it: nothing waits.
-            self.pending.remove(site: site)
+            if let epoch = entry.adopt {
+                // A give-back with no state written (a task that started in the cloud): its pages open at their
+                // addresses, the hand-over card on them, as a Bring back without a mailbox.
+                let left = await self.restoreAll(entry.tasks, site: site, mailbox: nil)
+                self.pending.keep(site: site, tasks: left)
+                if left.isEmpty {
+                    await self.adopt(site: site, epoch: epoch)
+                }
+            } else {
+                // Un-fenced before a takeover, or another device applied it: nothing waits.
+                self.pending.remove(site: site)
+            }
         case .failed:
             // The pages here go on as they are; the mailbox is tried again on the next evaluation or launch.
             self.note("take back \(site): the mailbox could not be read\(client == nil ? " (no ticket)" : ""), tried again later")
@@ -962,6 +981,9 @@ public final class AgentSessionCloud: CloudSyncDelegate {
                 await client.ackMailbox(site: site, epoch: mailbox.epoch)
             }
             self.pending.keep(site: site, tasks: left)
+            if left.isEmpty, let epoch = entry.adopt {
+                await self.adopt(site: site, epoch: epoch)
+            }
             self.note("take back \(site): \(entry.tasks.count - left.count) of \(entry.tasks.count) page(s) restored")
         }
         // Whatever came of it, a page of the site still fenced here goes on (the route is this phone's).
@@ -971,6 +993,28 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         self.wakeLeaseWaiters(site: site, held: false)
         self.session?.updatePresence()
         self.publishStatus()
+    }
+
+    /// `POST /v2/cloud/adopted`: this device took back a `pending_takeback` route. A 409: another device adopted it
+    /// (or the route moved on), nothing more to do here.
+    /// Not reached: the adoption stays owed (pending, with nothing to restore) and is sent on the next evaluation.
+    private func adopt(site: String, epoch: Int64) async {
+        let body = JSONEncoder.cloud(CloudAdoptedRequest(deviceId: self.deviceId, site: site, epoch: epoch))
+        let response = await self.plugin.request(method: "POST", path: CloudPaths.adopted, body: body, timeout: 10.0)
+        switch response?.status {
+        case let status? where status < 300:
+            self.note("adopted \(site) e\(epoch)")
+            self.pending.remove(site: site)
+            if let envelope = response.flatMap({ try? JSONDecoder().decode(CloudRouteEnvelope.self, from: $0.body) }) {
+                self.routes.apply(envelope.route)
+            }
+        case 409:
+            self.note("adopted \(site): another device has it, or the route moved on (409)")
+            self.pending.remove(site: site)
+        default:
+            self.note("adopted \(site): not told (\(response.map { "\($0.status)" } ?? "unreachable")), owed")
+            self.pending.owesAdoption(site: site, epoch: epoch)
+        }
     }
 
     /// The person turned the setting off: the plugin un-fences the committed sites and asks the service to give the

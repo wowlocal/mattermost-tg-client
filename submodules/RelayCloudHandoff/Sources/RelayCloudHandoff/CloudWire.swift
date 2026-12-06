@@ -15,6 +15,8 @@ public enum CloudPaths {
     /// `PUT {"device_id", "bots": [...]}`: the bots the phone lets drive pages without asking now, whenever that set
     /// changes (Allow, Always Allow, Stop, forget, ask next time). The one place the name lives.
     public static let allowedBots = "v2/cloud/allowed-bots"
+    /// `POST {"device_id", "site", "epoch"}`: this device took back a `pending_takeback` route (409: another did).
+    public static let adopted = "v2/cloud/adopted"
 
     public static func routes(deviceId: String) -> String {
         return "v2/cloud/routes?device_id=" + (deviceId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? deviceId)
@@ -384,13 +386,17 @@ public struct CloudRoute: Codable, Equatable {
     /// The service's failure code when a move or a cloud run ended on `phone`: `refused` (the site would not
     /// continue in the cloud: kept on the phone for 24 hours), `cloud_full`, `cloud_restarted` (transient).
     public var failed: String?
+    /// A `phone` route the cloud gave back while no device of the person was there to take it (Relay closed): its
+    /// state waits in the mailbox until a device takes it back and says so (`POST /v2/cloud/adopted`).
+    public var pendingTakeback: Bool
 
     enum CodingKeys: String, CodingKey {
         case site, state, device, epoch, since, tier, tasks, refused, reason, failed
         case hideAt = "hide_at"
+        case pendingTakeback = "pending_takeback"
     }
 
-    public init(site: String, state: CloudRouteState, device: String = "", epoch: Int64 = 0, since: Int64? = nil, hideAt: Int64? = nil, tier: String? = nil, tasks: [CloudRouteTask] = [], refused: String? = nil) {
+    public init(site: String, state: CloudRouteState, device: String = "", epoch: Int64 = 0, since: Int64? = nil, hideAt: Int64? = nil, tier: String? = nil, tasks: [CloudRouteTask] = [], refused: String? = nil, pendingTakeback: Bool = false) {
         self.site = site
         self.state = state
         self.device = device
@@ -400,6 +406,7 @@ public struct CloudRoute: Codable, Equatable {
         self.tier = tier
         self.tasks = tasks
         self.refused = refused
+        self.pendingTakeback = pendingTakeback
     }
 
     public init(from decoder: Decoder) throws {
@@ -415,6 +422,12 @@ public struct CloudRoute: Codable, Equatable {
         self.refused = c.optional(.refused)
         self.reason = c.optional(.reason)
         self.failed = c.optional(.failed)
+        self.pendingTakeback = c.value(.pendingTakeback, false)
+    }
+
+    /// A give-back no device took yet that this device should take: no device named, or this one.
+    public func awaitsTakeback(by deviceId: String) -> Bool {
+        return self.state == .phone && self.pendingTakeback && (self.device.isEmpty || self.device == deviceId)
     }
 
     /// The site would not continue in the cloud (the service's `refused`): the device keeps it on the phone for a day.
@@ -576,6 +589,24 @@ public enum CloudAllowedBots {
         let ask = Set(askNextTime)
         let allowed = allowedThisSession.union(alwaysAllowed).filter { !ask.contains($0) && !stopped.contains($0) }
         return allowed.union(withLiveTasks).filter { !$0.isEmpty }.sorted()
+    }
+}
+
+/// `POST /v2/cloud/adopted` (CloudPaths.adopted).
+public struct CloudAdoptedRequest: Codable, Equatable {
+    public var deviceId: String
+    public var site: String
+    public var epoch: Int64
+
+    enum CodingKeys: String, CodingKey {
+        case site, epoch
+        case deviceId = "device_id"
+    }
+
+    public init(deviceId: String, site: String, epoch: Int64) {
+        self.deviceId = deviceId
+        self.site = site
+        self.epoch = epoch
     }
 }
 
