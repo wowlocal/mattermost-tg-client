@@ -556,6 +556,11 @@ public final class RelayHubStore {
         return self.hubSource != nil
     }
 
+    /// "back …" for a Hidden for Now row (relevance SPEC §5).
+    public func returnLabel(for hidden: RelayHubHiddenTile) -> String? {
+        return self.hubSource?.hubReturnLabel(hidden.widget.id, until: hidden.until, reason: hidden.reason)
+    }
+
     public func isPinned(_ id: String) -> Bool {
         return self.hubSource?.hubPins.contains(id) ?? false
     }

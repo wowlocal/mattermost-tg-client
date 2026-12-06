@@ -22,6 +22,14 @@ public protocol RelayHubRelevanceSource: AnyObject {
     func hubEndSnooze(_ id: String)
     func hubShowLess(_ id: String)
     func hubShowNow(_ id: String)
+    /// "back …" for a hidden widget (relevance SPEC §5): nil when it will not show again at `until`.
+    func hubReturnLabel(_ id: String, until: Date?, reason: String?) -> String?
+}
+
+extension RelayHubRelevanceSource {
+    public func hubReturnLabel(_ id: String, until: Date?, reason: String?) -> String? {
+        return nil
+    }
 }
 
 /// The account's engine as the Hub's source.
@@ -72,6 +80,10 @@ final class RelayAppsRelevanceHubSource: RelayHubRelevanceSource {
 
     func hubShowNow(_ id: String) {
         self.relevance.showNow(.hub(id: id))
+    }
+
+    func hubReturnLabel(_ id: String, until: Date?, reason: String?) -> String? {
+        return self.relevance.engine.returnLabel(.hub(id: id), surface: .hub, until: until.map { $0.timeIntervalSince1970 * 1000 }, reason: reason)
     }
 }
 

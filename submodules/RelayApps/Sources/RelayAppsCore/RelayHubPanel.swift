@@ -405,7 +405,7 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
             return
         }
         let rows = self.composed.hidden.map { item in
-            return RelayAppsHiddenSheet.Row(key: item.widget.id, title: item.widget.title.isEmpty ? item.widget.slug : item.widget.title, bot: item.widget.botName, reason: item.reason, until: item.until, snoozed: item.snoozed, picture: self.store.host.picture(for: item.widget, dark: self.theme.isDark))
+            return RelayAppsHiddenSheet.Row(key: item.widget.id, title: item.widget.title.isEmpty ? item.widget.slug : item.widget.title, bot: item.widget.botName, reason: item.reason, until: item.until, snoozed: item.snoozed, picture: self.store.host.picture(for: item.widget, dark: self.theme.isDark), returns: self.store.returnLabel(for: item))
         }
         let sheet = RelayAppsHiddenSheet(rows: rows, theme: self.theme)
         sheet.onAction = { [weak self] id, action in
@@ -930,9 +930,9 @@ final class RelayHubTileView: UIView, UIContextMenuInteractionDelegate {
     private let titleLabel = UILabel()
     private let avatarView = UIImageView()
     /// Always Show: a small pin in the corner.
-    /// Always Show: one monochrome pin (white `pin.fill` on a small dark translucent circle) at the top-leading corner,
-    /// as on the Apps tiles and on Android.
-    private let pinView = UIImageView(image: UIImage(systemName: "pin.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 9.0, weight: .semibold)))
+    /// Always Show: the Apps tiles' pin (white `pin.fill` on a small dark translucent circle) at the top-leading
+    /// corner, as on Android.
+    private let pinView = RelayTilePin()
     private var liveView: UIView?
     private(set) var liveDrawn = false
     private var avatarBot: String?
@@ -969,12 +969,6 @@ final class RelayHubTileView: UIView, UIContextMenuInteractionDelegate {
         self.avatarView.layer.cornerRadius = 9.0
         self.avatarView.isUserInteractionEnabled = false
         self.addSubview(self.avatarView)
-        self.pinView.isHidden = true
-        self.pinView.contentMode = .center
-        self.pinView.tintColor = .white
-        self.pinView.backgroundColor = UIColor(white: 0.0, alpha: 0.45)
-        self.pinView.layer.cornerRadius = 10.0
-        self.pinView.clipsToBounds = true
         self.pinView.accessibilityLabel = "Always shown"
         self.addSubview(self.pinView)
         self.isAccessibilityElement = true
@@ -1070,7 +1064,7 @@ final class RelayHubTileView: UIView, UIContextMenuInteractionDelegate {
         self.liveView?.frame = bounds
         self.titleLabel.frame = bounds.insetBy(dx: 14.0, dy: 12.0)
         self.avatarView.frame = CGRect(x: bounds.width - 18.0 - 8.0, y: bounds.height - 18.0 - 8.0, width: 18.0, height: 18.0)
-        self.pinView.frame = CGRect(x: 8.0, y: 8.0, width: 20.0, height: 20.0)
+        self.pinView.frame = RelayTilePin.frame(in: bounds, inset: RelayTilePin.tileInset)
     }
 
     /// When the touch went down: a hold the menu did not take (it was still animating, a moving tile) is not a tap.
