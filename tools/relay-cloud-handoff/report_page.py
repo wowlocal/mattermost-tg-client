@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Builds the integrated report page (~/prototypes/relay-cloud-handoff/integrated.html) from the runs' results
+(summarize.py) and the media (GIFs, screenshots) in ~/relay-builds/cloudhandoff-cloud/media. The prose is the
+report's own text (REPORT below), kept beside the generator so a rerun only refreshes the numbers.
+
+    report_page.py [--out ~/prototypes/relay-cloud-handoff/integrated.html]
+"""
+import argparse
+import html
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+MEDIA = Path.home() / "relay-builds/cloudhandoff-cloud/media"
+RESULTS = Path.home() / "relay-builds/cloudhandoff-cloud/results"
+
+CSS = """
+:root { --bg: #f7f7f5; --fg: #1d1d1f; --muted: #6b6b70; --card: #ffffff; --line: #e3e3e0; --ok: #1f7a3a; --warn: #9a6400;
+        --bad: #b3261e; --na: #6b6b70; --accent: #2457c5; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #141416; --fg: #ececef; --muted: #9a9aa2;
+        --card: #1d1d21; --line: #2c2c32; --ok: #5cc47a; --warn: #e0b04a; --bad: #ef6b62; --na: #9a9aa2; --accent: #7ea2ff; } }
+:root[data-theme="dark"] { --bg: #141416; --fg: #ececef; --muted: #9a9aa2; --card: #1d1d21; --line: #2c2c32; --ok: #5cc47a;
+        --warn: #e0b04a; --bad: #ef6b62; --na: #9a9aa2; --accent: #7ea2ff; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+main { max-width: 1040px; margin: 0 auto; padding: 28px 16px 64px; }
+h1 { font-size: 28px; margin: 0 0 4px; } h2 { font-size: 20px; margin: 36px 0 10px; } h3 { font-size: 16px; margin: 20px 0 6px; }
+p, li { color: var(--fg); } .muted { color: var(--muted); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin: 12px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; } th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; } .num { text-align: right; font-variant-numeric: tabular-nums; }
+.pass { color: var(--ok); font-weight: 600; } .guarded { color: var(--warn); font-weight: 600; } .fail { color: var(--bad); font-weight: 600; } .na { color: var(--na); }
+.scroll { overflow-x: auto; } code { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.gifs { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+.gifs figure { margin: 0; } .gifs img { width: 100%; border-radius: 12px; border: 1px solid var(--line); background: #000; }
+figcaption { font-size: 13px; color: var(--muted); margin-top: 6px; }
+details summary { cursor: pointer; color: var(--accent); }
+"""
+
+
+def esc(s):
+    return html.escape(str(s))
+
+
+def outcome_cell(o):
+    cls = {"pass": "pass", "guarded": "guarded", "fail": "fail"}.get(o, "na")
+    return f'<span class="{cls}">{esc(o)}</span>'
+
+
+def results_section(groups):
+    rows = []
+    for g in groups:
+        c = g["counts"]
+        rows.append(
+            f"<tr><td>{esc(g['platform'])}</td><td>{esc(g['set'])}</td><td>{esc(g['dir'])}</td><td class=num>{g['total']}</td>"
+            f"<td class='num pass'>{c.get('pass', 0)}</td><td class='num guarded'>{c.get('guarded', 0)}</td>"
+            f"<td class='num na'>{c.get('n/a', 0)}</td><td class='num fail'>{c.get('fail', 0)}</td>"
+            f"<td class=num>{esc(g['median_hide_to_commit_s'] if g['median_hide_to_commit_s'] is not None else '-')}</td>"
+            f"<td class=num>{esc(g['median_hide_to_cloud_result_s'] if g['median_hide_to_cloud_result_s'] is not None else '-')}</td></tr>")
+    detail = []
+    for g in groups:
+        lines = "".join(f"<tr><td><code>{esc(r['case'])}</code></td><td>{outcome_cell(r['outcome'])}</td><td class=muted>{esc(r['detail'])}</td></tr>"
+                        for r in g["rows"])
+        detail.append(f"<details><summary>{esc(g['platform'])} · {esc(g['set'])} · {esc(g['dir'])}: every case</summary>"
+                      f"<div class=scroll><table><tr><th>Case</th><th>Outcome</th><th>Detail</th></tr>{lines}</table></div></details>")
+    return ("<div class='card scroll'><table><tr><th>Platform</th><th>Set</th><th>Direction</th><th class=num>Cases</th>"
+            "<th class=num>pass</th><th class=num>guarded</th><th class=num>n/a</th><th class=num>fail</th>"
+            "<th class=num>hide→commit (median s)</th><th class=num>hide→cloud result (median s)</th></tr>" + "".join(rows) +
+            "</table></div>" + "".join(detail))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default=str(Path.home() / "prototypes/relay-cloud-handoff/integrated.html"))
+    a = ap.parse_args()
+    out = Path(a.out)
+    (out.parent / "media/integrated").mkdir(parents=True, exist_ok=True)
+    summary = RESULTS / "summary.json"
+    subprocess.run([sys.executable, str(HERE / "summarize.py"), "--json", str(summary)], check=True, capture_output=True)
+    groups = json.loads(summary.read_text())
+    media = []
+    for name, caption in [
+        ("ios-hide-cloud-back.gif", "iOS (iPhone 17 simulator): a bot task runs, Relay is hidden, the phone commits, the cloud continues the task (the notification says so), Relay is opened, Bring back, the page is back with the cloud's change."),
+        ("android-hide-cloud-back.gif", "Android (API 36 emulator): the same, with the foreground service first and the commit at the end of its keep-awake run."),
+        ("ios-settings-cloud.png", "iOS: Settings › Cloud browser (off by default; on here)."),
+        ("and-settings-cloud.png", "Android: Settings › Cloud browser."),
+    ]:
+        src = MEDIA / name
+        if src.exists():
+            shutil.copy2(src, out.parent / "media/integrated" / name)
+            media.append(f'<figure><img src="media/integrated/{esc(name)}" alt="{esc(caption)}" loading="lazy"><figcaption>{esc(caption)}</figcaption></figure>')
+    report = (HERE / "report_body.html").read_text() if (HERE / "report_body.html").exists() else "<p>(report text missing)</p>"
+    page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloud hand-off: integrated</title><style>{CSS}</style></head><body><main>
+<h1>Cloud browser hand-off: integrated into Relay</h1>
+<p class="muted">Branches relay/cloud-handoff (iOS, plugin, service, Hermes) and relay-cloud-handoff (Android). The prototype's pages: <a href="index.html">results</a> · <a href="analysis.html">analysis</a>.</p>
+<h2>Hide → cloud → back</h2><div class="gifs">{"".join(media)}</div>
+{report}
+<h2>Results (integrated stack, mmdev)</h2>
+<p class="muted">pass: the cloud continued the bot's step and the phone saw the change after the take-back, with no refresh-token family revoked. guarded: the site stayed on the phone (refused by the signed-in check, a hand-back for the person, or not committable), as expected for that case. n/a: the phone itself cannot do it (no third-party cookies, no service worker in WKWebView), or the case's phone-side step during the hold has no device counterpart (the lease blocks it).</p>
+{results_section(groups)}
+</main></body></html>"""
+    out.write_text(page)
+    print(out)
+
+
+if __name__ == "__main__":
+    main()

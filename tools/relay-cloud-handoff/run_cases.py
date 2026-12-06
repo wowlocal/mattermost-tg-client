@@ -217,6 +217,13 @@ def routes(bot):
     return r.get("routes", []) if st == 200 else []
 
 
+def android_gap(phone):
+    """Android commits when the task's keep-awake run ends; the runner shortens its 180 s gap, and every relaunch (a
+    cloud-to-phone case kills the app) resets it: applied again at each case."""
+    if isinstance(phone, AndroidPhone):
+        phone.remote(do="keep-awake-gap", s=os.environ.get("RELAY_ANDROID_KEEP_AWAKE_GAP_S", "4"))
+
+
 def wait_online(bot, timeout=30):
     """Until the plugin sees the person present (Mattermost status not offline): after a relaunch it still sees them
     away for a while, and a new task's commands would rightly go to the cloud."""
@@ -302,6 +309,7 @@ def run_pcp(bot, phone, case):
         return res
     phone.foreground()                                 # each case starts with Relay in front (the person present)
     time.sleep(3)
+    android_gap(phone)
     wait_online(bot, 30)
     clean_start(bot, phone, site_of(case["app_url"]))
     t0 = lab_phase("phone-before")
@@ -408,6 +416,15 @@ def run_cpc(bot, phone, case, bot_id):
     t0 = lab_phase("cloud-start")
     phone.terminate()
     time.sleep(17)                                    # the plugin's away rule: offline and no presence for 15 s
+    # Mattermost may still show the person online for a while after the app is gone; the cloud takes a new task only
+    # once they read as offline (before that the plugin rightly tries the phone: client_unavailable)
+    end = time.time() + 90
+    while time.time() < end:
+        st, r = bot.http("GET", f"/api/v4/users/{bot.user}/status")
+        if st == 200 and r.get("status") == "offline":
+            break
+        time.sleep(2)
+    time.sleep(2)
     r = bot.command("open", task, {"url": case["app_url"]}, 90)
     res["open"] = {"ok": r.get("ok"), "runs_on": r.get("runs_on"), "error": r.get("error")}
     r = bot.command("hand_over", task, {"reason": f"Please sign in to {case['title']}"}, 60)
@@ -415,6 +432,8 @@ def run_cpc(bot, phone, case, bot_id):
     back = wait_route(bot, site, ("phone",), 40)
     lab_phase("phone-login")
     phone.foreground()
+    time.sleep(2)
+    android_gap(phone)
     # the take-back at launch (mailbox, restore) has to finish before the person can use the page
     end = time.time() + 40
     while time.time() < end and not person_js(phone, key, "return location.href;"):

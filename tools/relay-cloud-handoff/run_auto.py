@@ -39,7 +39,8 @@ def service_events(tier, since):
     req = urllib.request.Request(f"{TIERS[tier]}/v1/status?user_id={ARGS.person_id}&n=200", headers={"X-Relay-Cloud-Secret": SECRET})
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
-            return [e for e in json.loads(r.read()).get("events", []) if e["t"] >= since]
+            # the status lists every person's events: this person's only
+            return [e for e in json.loads(r.read()).get("events", []) if e["t"] >= since and e.get("user") in (None, ARGS.person_id)]
     except Exception:
         return []
 
