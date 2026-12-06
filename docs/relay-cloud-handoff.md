@@ -186,10 +186,12 @@ that needs the person's answer is refused in the cloud with `needs_person` ("ask
 over"). `page_text` for a URL of the bot's own cloud page is answered by the cloud.
 
 **Only bots the person allowed** (review of 2026-12-06): the cloud mirrors the phone's agent-browser permission and
-adds no prompt. The phone sends the bots it lets drive pages without asking now (allowed this session or Always
-Allow, not stopped) with every commit and whenever that changes (`allowed_bots`, `PUT /v2/cloud/allowed-bots`). For a
-site the cloud holds or is about to hold, any other bot's command is answered `needs_person` at once and never joins
-the route; an away commit happens only for an allowed bot; a bot that leaves the list loses its cloud tasks.
+adds no prompt. The phone sends the bots that may start tasks (allowed this session or Always Allow, not stopped:
+`allowed_bots`) and the live tasks that may carry on (`continue_tasks`), with every commit and whenever they change
+(`PUT /v2/cloud/allowed-bots`). For a site the cloud holds or is about to hold, a command neither admits is answered
+`needs_person` at once and never joins the route; an away commit happens only for a bot that may start tasks; tasks
+no longer admitted leave the cloud. A task whose page is on the phone (taken back, not committed again) keeps its
+commands on the phone even while the cloud holds its site for other tasks.
 
 **Where a cloud page may go:** `http(s)` addresses of public hosts only, in both engines (no `file:`, loopback,
 private, link-local or metadata addresses); the lab's loopback hosts only through `RELAY_CLOUD_ALLOW_LOOPBACK_HOSTS`,

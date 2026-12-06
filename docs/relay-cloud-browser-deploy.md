@@ -37,6 +37,13 @@ docker run -d --name relay-cloud-browser --restart unless-stopped \
   Keep it on a volume. On start, the service gives every checkpointed site back to its phone (`cloud_restarted`).
 - **Sizing:** about 250 MB of memory per page (Playwright WebKit with a persistent profile per session; measured on
   arm64, `docs/results.md` in the prototype). The service caps itself at 24 pages and 6 per person.
+- **No route to private networks (required).** A hosted Standard tier **must** run where its container cannot reach
+  private, loopback, link-local or cloud-metadata addresses (`10/8`, `172.16/12`, `192.168/16`, `100.64/10`,
+  `127/8`, `169.254/16`, `fc00::/7`, `fe80::/10`): for example a Docker network whose egress is filtered to the
+  public internet, or a host firewall rule. The service's own address rule (`service/netpolicy.py`) refuses those
+  destinations, including at every redirect hop, but it checks a name before the browser resolves it again, so only
+  the network can rule out a name that changes its answer (DNS rebinding). Development on the Mac is the exception
+  (the lab and the beds are on loopback, `RELAY_CLOUD_ALLOW_LOOPBACK_HOSTS`).
 - **The IP:** a datacenter address. Sites that bind sessions to an IP, or score IP reputation, refuse the cloud. The
   signed-in check catches that, and the page stays on the phone.
 - **Development on the Mac** (`infra/relay-cloud-browser/run-local.sh standard`): the same container under OrbStack, with

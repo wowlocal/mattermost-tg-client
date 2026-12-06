@@ -55,9 +55,9 @@ const (
 	// new command of the site tries again).
 	cloudMaxForwards = 6
 	maxKeptOnPhone   = 200
-	// cloudMovingLimit: a takeover ends within this (the design's ≤ 20 s); a route still moving after it went with a
-	// service that died mid-move and goes back to the phone (failed: cloud_restarted).
-	cloudMovingLimit = 20 * time.Second
+	// cloudMovingLimit: the service bounds a takeover at 18 s and answers its route at once; a route still moving
+	// after this went with a service that died mid-move and goes back to the phone (failed: cloud_restarted).
+	cloudMovingLimit = 30 * time.Second
 	// cloudSendTries: calls to the service that change its state (committed, unfenced, giveback, stop, need) are
 	// tried this many times, 1 s apart and doubling, until it answers.
 	cloudSendTries = 4

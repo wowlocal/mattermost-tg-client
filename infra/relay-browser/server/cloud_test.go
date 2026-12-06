@@ -143,7 +143,7 @@ func cloudSetup(t *testing.T) (*fakeAPI, *Plugin, *fakeService) {
 // allowBots: the phone's list of bots that may drive pages without asking (PUT /v2/cloud/allowed-bots).
 func allowBots(t *testing.T, p *Plugin, bots ...string) {
 	t.Helper()
-	b, _ := json.Marshal(map[string]any{"device_id": deviceA, "bots": bots})
+	b, _ := json.Marshal(map[string]any{"device_id": deviceA, "bots": append([]string{}, bots...)})
 	if v := decode(do(p, personID, "PUT", "/v2/cloud/allowed-bots", string(b))); v.code != 200 {
 		t.Fatalf("allowed bots: %d %s", v.code, v.raw)
 	}
@@ -1109,7 +1109,8 @@ func TestCloudAllowedBots(t *testing.T) {
 	ack(p, cid(1), deviceA)
 	result(p, cid(1), deviceA, `{"ok":true,"url":"https://www.example.com/start"}`)
 
-	// A commit without allowed_bots allows nobody: nothing moves.
+	// Nobody allowed, and a commit without the fields keeps that (an absent field is unchanged): nothing moves.
+	allowBots(t, p)
 	b, _ := json.Marshal(map[string]any{"device_id": deviceA, "hide_at": time.Now().UnixMilli(),
 		"sites": []map[string]any{{"site": site, "tasks": []map[string]any{{"bot": botID, "task": "t1", "url": "https://www.example.com/"}}}}})
 	if v := decode(do(p, personID, "POST", "/v2/cloud/commit", string(b))); v.code != 200 || !strings.Contains(v.raw, `"refused":"not_allowed"`) {
@@ -1118,8 +1119,8 @@ func TestCloudAllowedBots(t *testing.T) {
 	if r := routeOf(t, p, site); r.State != routePhone {
 		t.Fatalf("route %+v", r)
 	}
-	if v := decode(do(p, personID, "GET", "/v2/cloud/allowed-bots", "")); v.raw != "{\"bots\":[]}\n" {
-		t.Fatalf("the commit replaced the list: %s", v.raw)
+	if v := decode(do(p, personID, "GET", "/v2/cloud/allowed-bots", "")); v.raw != "{\"bots\":[],\"tasks\":[]}\n" {
+		t.Fatalf("the commit changed the lists: %s", v.raw)
 	}
 
 	// Allowed: the site moves; then the person stops allowing the bot (PUT): its task leaves the route, its held
@@ -1197,8 +1198,8 @@ func TestCloudStuckMovingGoesBack(t *testing.T) {
 	}
 	time.Sleep(150 * time.Millisecond)
 	v := decode(do(p, personID, "GET", "/v2/cloud/routes?device_id="+deviceA, ""))
-	if r := routeOf(t, p, site); r.State != routePhone || r.Failed != "cloud_restarted" || r.Device != deviceA || !r.PendingTakeback ||
-		!strings.Contains(v.raw, `"pending_takeback":true`) {
+	if r := routeOf(t, p, site); r.State != routePhone || r.Failed != "cloud_restarted" || r.Device != deviceA || r.PendingTakeback ||
+		strings.Contains(v.raw, site) {
 		t.Fatalf("after the limit: %+v %s", r, v.raw)
 	}
 	if !strings.Contains(string(mustResult(t, p, cid(2))), `"cloud_restarted"`) {
@@ -1257,18 +1258,28 @@ func TestCloudCommitHoldsTheWholeSite(t *testing.T) {
 	p.cloud.wg.Wait()
 }
 
-// The commit's tasks replace the route's: a task of an earlier move that the commit does not name leaves it
-// (handover and last_command_at of a task that stays are kept).
+// The commit's tasks replace the route's: a task of an earlier move that the commit does not name leaves it (a pending
+// take-back's task that stays keeps its handover and last_command_at); a route back on the phone with nothing to take
+// back keeps no tasks.
 func TestCloudCommitReplacesTasks(t *testing.T) {
 	_, p, _ := cloudSetup(t)
 	site := "example.com"
 	cloudCmd(p, cid(1), "navigate", "t1", nav(site), 5000)
 	commit(p, deviceA, site, []string{"t1", "t2"}, nil, nil)
+	decode(do(p, personID, "POST", "/v2/cloud/unfence", fmt.Sprintf(`{"device_id":%q,"sites":[%q]}`, deviceA, site)))
+	if r := routeOf(t, p, site); len(r.Tasks) != 0 {
+		t.Fatalf("an un-fenced route keeps tasks %+v", r.Tasks)
+	}
+	commit(p, deviceA, site, []string{"t1", "t2"}, nil, nil)
+	epoch := takeover(t, p, site)
 	_, _, _, _ = p.updateRoute(personID, site, func(rt *cloudRoute) bool {
 		rt.Tasks[0].Handover, rt.Tasks[0].LastCommandAt = &routeHandover{ID: "h1-aaaaaaaa"}, 42
 		return true
 	})
-	decode(do(p, personID, "POST", "/v2/cloud/unfence", fmt.Sprintf(`{"device_id":%q,"sites":[%q]}`, deviceA, site)))
+	svcRoute(p, site, epoch, routePhone, deviceA, tierStandard, "") // idle give-back: a pending take-back
+	if r := routeOf(t, p, site); !r.PendingTakeback || len(r.Tasks) != 2 {
+		t.Fatalf("pending take-back %+v", r)
+	}
 	commit(p, deviceA, site, []string{"t1"}, nil, nil)
 	r := routeOf(t, p, site)
 	if len(r.Tasks) != 1 || r.Tasks[0].Task != "t1" || r.Tasks[0].Handover == nil || r.Tasks[0].LastCommandAt != 42 {
@@ -1407,7 +1418,9 @@ func TestCloudPendingTakeback(t *testing.T) {
 	p.cloud.wg.Wait()
 }
 
-// A route that went back by the plugin's own moving limit is a pending take-back too; a new commit clears it.
+// A takeover that failed (the moving limit, refused, cloud_full, unavailable) left the phone's pages alive: not a
+// pending take-back, and the route keeps no tasks; a give-back from moving without a failure is one; a new commit
+// clears the flag.
 func TestCloudPendingTakebackClearedByCommit(t *testing.T) {
 	_, p, _ := cloudSetup(t)
 	p.cloud.movingLimit = 50 * time.Millisecond
@@ -1418,8 +1431,17 @@ func TestCloudPendingTakebackClearedByCommit(t *testing.T) {
 	svcRoute(p, site, r.Epoch, routeMoving, "cloud:standard", tierStandard, "")
 	time.Sleep(80 * time.Millisecond)
 	decode(do(p, personID, "GET", "/v2/cloud/routes?device_id="+deviceA, ""))
-	if r := routeOf(t, p, site); r.State != routePhone || !r.PendingTakeback {
+	if r := routeOf(t, p, site); r.State != routePhone || r.PendingTakeback || len(r.Tasks) != 0 {
 		t.Fatalf("swept %+v", r)
+	}
+	for _, failed := range []string{"refused", "cloud_full", "unavailable", ""} {
+		commit(p, deviceA, site, []string{"t1"}, nil, nil)
+		r := routeOf(t, p, site)
+		svcRoute(p, site, r.Epoch, routeMoving, "cloud:standard", tierStandard, "")
+		svcRoute(p, site, r.Epoch+1, routePhone, deviceA, tierStandard, failed)
+		if got := routeOf(t, p, site); got.PendingTakeback != (failed == "") {
+			t.Fatalf("from moving with failed %q: %+v", failed, got)
+		}
 	}
 	commit(p, deviceA, site, []string{"t1"}, nil, nil)
 	if r := routeOf(t, p, site); r.State != routeCommitted || r.PendingTakeback {
@@ -1484,9 +1506,152 @@ func TestCloudJoinedTaskTakesTheBotsEvalGrant(t *testing.T) {
 	if i < 0 || r.Tasks[i].Eval == nil || !r.Tasks[i].Eval.Trusted {
 		t.Fatalf("joined task %+v", r.Tasks)
 	}
-	need := svc.last("/v1/need")
-	eval, _ := need["eval"].(map[string]any)
-	if g, _ := eval[botID+"/t2"].(map[string]any); g == nil || g["trusted"] != true {
-		t.Fatalf("need eval %v", need["eval"])
+	found := false // the needs go out in goroutines: any of them may be the last
+	svc.mu.Lock()
+	for _, c := range svc.calls {
+		eval, _ := c.body["eval"].(map[string]any)
+		if g, _ := eval[botID+"/t2"].(map[string]any); c.path == "/v1/need" && g != nil && g["trusted"] == true {
+			found = true
+		}
 	}
+	svc.mu.Unlock()
+	if !found {
+		t.Fatal("no need carried t2's grant")
+	}
+}
+
+// The consent model: allowed_bots may start tasks; continue_tasks lets live tasks carry on although their bot is not
+// (or no longer) allowed to start one; a continuing task of such a bot gets no eval grant from another; an absent field
+// keeps the stored list.
+func TestCloudContinueTasks(t *testing.T) {
+	_, p, svc := cloudSetup(t)
+	site := "example.com"
+	cloudCmd(p, cid(1), "navigate", "t1", nav(site), 5000)
+	put := func(body string) *responseView {
+		return decode(do(p, personID, "PUT", "/v2/cloud/allowed-bots", body))
+	}
+	if v := put(fmt.Sprintf(`{"device_id":%q,"bots":[],"tasks":[%q,"not-a-key"]}`, deviceA, botID+"/t1")); v.code != 200 ||
+		!strings.Contains(v.raw, `"tasks":["`+botID+`/t1"]`) {
+		t.Fatalf("put: %d %s", v.code, v.raw)
+	}
+	if v := put(fmt.Sprintf(`{"device_id":%q}`, deviceA)); !strings.Contains(v.raw, botID+"/t1") {
+		t.Fatalf("an absent field changed the list: %s", v.raw)
+	}
+	b, _ := json.Marshal(map[string]any{"device_id": deviceA, "hide_at": time.Now().UnixMilli(),
+		"sites": []map[string]any{{"site": site, "tasks": []map[string]any{
+			{"bot": botID, "task": "t1", "url": "https://www.example.com/", "eval": map[string]any{"trusted": true, "origins": []string{}}},
+			{"bot": botID, "task": "t2", "url": "https://www.example.com/"}}}}})
+	decode(do(p, personID, "POST", "/v2/cloud/commit", string(b)))
+	r := routeOf(t, p, site)
+	if r.State != routeCommitted || len(r.Tasks) != 1 || r.Tasks[0].Task != "t1" {
+		t.Fatalf("a commit admits only the continuing task: %+v", r)
+	}
+	takeover(t, p, site)
+	cloudCmd(p, cid(2), "snapshot", "t1", nil, 5000)
+	cloudCmd(p, cid(3), "navigate", "t3", nav(site), 5000)
+	p.cloud.wg.Wait()
+	if rec := recordOf(t, p, cid(2)); rec.Target == "" || rec.State == stateDone {
+		t.Fatalf("the continuing task's command was not forwarded: %+v", rec)
+	}
+	if !strings.Contains(string(mustResult(t, p, cid(3))), "needs_person") || routeOf(t, p, site).taskIndex(botID, "t3") >= 0 {
+		t.Fatal("a new task of a bot that may not start tasks was admitted")
+	}
+	_ = svc
+}
+
+// An away commit carries only the new command's task, never the tasks a phone route kept for a pending take-back
+// (closed tasks, or a bot no longer allowed, with old grants).
+func TestCloudAwayCommitOnlyTheNewTask(t *testing.T) {
+	api, p, svc := cloudSetup(t)
+	site := "example.com"
+	cloudCmd(p, cid(1), "navigate", "t1", nav(site), 5000)
+	commit(p, deviceA, site, []string{"t1", "t2"}, nil, nil)
+	epoch := takeover(t, p, site)
+	svcRoute(p, site, epoch, routePhone, deviceA, tierStandard, "") // idle: a pending take-back with t1, t2
+	if r := routeOf(t, p, site); !r.PendingTakeback || len(r.Tasks) != 2 {
+		t.Fatalf("pending %+v", r)
+	}
+	api.status = model.StatusOffline
+	cloudCmd(p, cid(2), "navigate", "t9", nav(site), 5000)
+	p.cloud.wg.Wait()
+	r := routeOf(t, p, site)
+	if r.State != routeCommitted || !r.Away || len(r.Tasks) != 1 || r.Tasks[0].Task != "t9" {
+		t.Fatalf("away commit tasks %+v", r)
+	}
+	if tasks, _ := svc.last("/v1/committed")["tasks"].([]any); len(tasks) != 1 {
+		t.Fatalf("committed body tasks %v", tasks)
+	}
+}
+
+// Stop ends a command the cloud already claimed (queued there or running): answered stopped, and the service is told
+// to drop it.
+func TestCloudStopCancelsCloudClaimed(t *testing.T) {
+	_, p, svc := cloudSetup(t)
+	site := "example.com"
+	cloudCmd(p, cid(1), "navigate", "t1", nav(site), 5000)
+	commit(p, deviceA, site, []string{"t1"}, nil, nil)
+	epoch := takeover(t, p, site)
+	cloudCmd(p, cid(2), "click", "t1", map[string]any{"index": 1}, 5000)
+	p.cloud.wg.Wait()
+	if a := svcAck(p, cid(2), "cloud:standard", epoch); a.code != 200 {
+		t.Fatalf("ack %d", a.code)
+	}
+	do(p, personID, "POST", "/v2/cloud/stop", fmt.Sprintf(`{"bot":%q,"task":"t1"}`, botID))
+	p.cloud.wg.Wait()
+	if rec := recordOf(t, p, cid(2)); rec.State != stateDone || !strings.Contains(string(mustResult(t, p, cid(2))), `"stopped"`) {
+		t.Fatalf("claimed command after Stop: %+v", rec)
+	}
+	if svc.count("/v1/commands/"+cid(2)+"/cancel") == 0 {
+		t.Fatal("the service was not told")
+	}
+}
+
+// A task born in the cloud (away commit), handed over and taken back to the phone (give-back, adopted) has its page on
+// the phone: when the cloud holds the site again for another task, the task's close is published to the phone, never
+// run in the cloud (which would open a page of its own for it and answer ok while the phone's page stays).
+func TestCloudTakenBackTaskCloseGoesToThePhone(t *testing.T) {
+	api, p, svc := cloudSetup(t)
+	site := "example.com"
+	api.status = model.StatusOffline
+	cloudCmd(p, cid(1), "navigate", "x-local-1", nav(site), 5000)
+	p.cloud.wg.Wait()
+	epoch := takeover(t, p, site)
+	if a := svcAck(p, cid(1), "cloud:standard", epoch); a.code != 200 {
+		t.Fatalf("ack %d", a.code)
+	}
+	svcResult(p, cid(1), `{"ok":true,"url":"https://www.example.com/start"}`)
+	cloudCmd(p, cid(2), "hand_over", "x-local-1", map[string]any{"reason": "Sign in please"}, 5000)
+	p.cloud.wg.Wait()
+	svcAck(p, cid(2), "cloud:standard", epoch)
+	svcResult(p, cid(2), `{"ok":true,"handover_id":"`+cid(2)+`","handover_kind":"hand_over"}`)
+	svcRoute(p, site, epoch, routePhone, "", tierStandard, "") // the service gives the site back for the hand-over
+	api.status = model.StatusOnline
+	back := routeOf(t, p, site)
+	if !back.PendingTakeback {
+		t.Fatalf("not pending %+v", back)
+	}
+	if v := decode(do(p, personID, "POST", "/v2/cloud/adopted", fmt.Sprintf(`{"device_id":%q,"site":%q,"epoch":%d}`, deviceA, site, back.Epoch))); v.code != 200 {
+		t.Fatalf("adopt %d %s", v.code, v.raw)
+	}
+	// Later the phone commits the site with another task, and the cloud takes it over.
+	cloudCmd(p, cid(3), "navigate", "t2", nav(site), 5000)
+	ack(p, cid(3), deviceA)
+	result(p, cid(3), deviceA, `{"ok":true}`)
+	commit(p, deviceA, site, []string{"t2"}, nil, nil)
+	epoch = takeover(t, p, site)
+	// The bot closes the taken-back task: the phone gets it.
+	before := api.commandEvents(cid(4))
+	cloudCmd(p, cid(4), "close", "x-local-1", nil, 5000)
+	p.cloud.wg.Wait()
+	rec := recordOf(t, p, cid(4))
+	if rec.State != stateSent || rec.Target != "" || api.commandEvents(cid(4)) != before+1 || svc.forwarded(cid(4)) != 0 {
+		t.Fatalf("close of a taken-back task: %+v (events %d, forwarded %d)", rec, api.commandEvents(cid(4)), svc.forwarded(cid(4)))
+	}
+	if routeOf(t, p, site).taskIndex(botID, "x-local-1") >= 0 {
+		t.Fatal("the phone's task joined the cloud's route")
+	}
+	if a := ack(p, cid(4), deviceA); a.code != 200 {
+		t.Fatalf("the phone may not claim it: %d %s", a.code, a.raw)
+	}
+	_ = epoch
 }

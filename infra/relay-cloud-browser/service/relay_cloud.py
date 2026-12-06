@@ -37,6 +37,8 @@ NO_NEED_TAKEOVER_S = 60.0     # a committed site with no command waiting is take
 IDLE_GIVEBACK_S = 180.0       # a cloud site with no command for this long goes back to the phone
 HB_TIMEOUT_S = 3.0            # the phone's heartbeat on the device socket
 STEP_WAIT_S = 20.0            # a give-back waits this long for the running step
+TAKEOVER_LIMIT_S = 18.0       # a takeover (opening, import, settle, the signed-in check) ends within this; the
+                              # plugin sends a route still moving after 30 s back to the phone
 BUDGET_PER_MIN = 256 << 10    # sync bytes per origin per minute
 BUDGET_TOTAL = 2 << 20        # shadow bytes per origin
 CAP_PER_PERSON = 6
@@ -264,6 +266,7 @@ class Hold:
         self.cancelled = set()     # command ids the bot cancelled before they ran
         self.pending_giveback = None   # (reason, device): a Bring back asked while committed or moving
         self.pending_stops = set()     # page keys stopped while moving
+        self.opening = []              # engine sessions a running takeover opened (closed if it is cut short)
 
     def summary(self):
         return {"site": self.site, "state": self.state, "epoch": self.epoch, "pages": sorted(self.pages),
@@ -392,16 +395,19 @@ class Cloud:
             if h.state != "committed":
                 return
             try:
-                ok = await self._takeover(h, reason)
-            except Exception as e:
+                ok = await asyncio.wait_for(self._takeover(h, reason), TAKEOVER_LIMIT_S)
+            except (Exception, asyncio.TimeoutError) as e:
                 # never left moving: whatever opened is closed and the site goes back (transient)
                 ok = False
                 self.note("takeover_error", site=h.site, error=type(e).__name__)
+                for es in h.opening:
+                    await self.safe_close(es)
                 for key in list(h.pages):
                     await self.close_page(h, key)
-                if h.state == "moving":
+                if h.state in ("moving", "cloud"):
                     await self.route_until_answered(h.user, h.site, h.epoch, "phone", h.device, "unavailable", failed="unavailable")
                 h.state = "idle"
+            h.opening = []
             if not ok:
                 h.pending_giveback, h.pending_stops = None, set()
         if ok:
@@ -440,6 +446,7 @@ class Cloud:
             try:
                 es = await self.engine.open(None, pg.get("viewport") or {"width": 402, "height": 874}, lambda ev: None,
                                             site=h.site)
+                h.opening.append(es)
                 imp = await H.import_state(es, bundle, url, pg.get("pageState"), site=h.site)
                 if imp.get("blocked"):
                     # the site's address is not one a cloud page may load: it will not continue here
@@ -799,6 +806,7 @@ class Cloud:
         p = h.pages.get(key)
         if not p:
             return
+        p["closing"] = True           # commands queued on its lock answer stopped instead of running
         try:
             await p["es"].interrupt("the person stopped the task")
         except Exception:
@@ -897,6 +905,11 @@ class Cloud:
         if st != 200:
             self.note("ack_refused", id=cid[:8], status=st, error=(r or {}).get("error"))
             return
+        if key not in h.pages and cmd.get("action") == "close":
+            # never a page opened only to be closed: the cloud holds no page of this task (its page may be on a phone)
+            await self.plugin.result(cid, {"ok": False, "error": "no_browser", "outcome": "the cloud holds no page of this task",
+                                           "runs_on": "cloud", "cloud_tier": self.tier})
+            return
         if key not in h.pages:
             # a task of this site the cloud did not open yet (a new task, or one the phone had not synced)
             if self.over_cap(h.user, 1):
@@ -933,6 +946,11 @@ class Cloud:
             if cid not in h.queued:
                 return                                   # released by the give-back
             h.queued.pop(cid, None)
+            if p.get("closing"):
+                # the person stopped the task while this waited (the lock is FIFO: it would run on the stopped page)
+                await self.plugin.result(cid, {"ok": False, "error": "stopped", "outcome": "the person stopped this task",
+                                               "runs_on": "cloud", "cloud_tier": self.tier})
+                return
             if h.state != "cloud" or h.pages.get(key) is not p:
                 # the page went while this waited (give-back, Stop): the plugin re-targets it
                 await self.plugin.release(cid, self.device_name, epoch)

@@ -82,13 +82,13 @@ The phone hides. Body:
  "sites": [{"site", "tasks": [{"bot", "task", "title", "url", "eval"?: {"trusted": bool, "origins": ["https://…"]}}]}],
  "interrupted": [{"id", "phase": "executing|delivering"}],
  "released": ["<command id>", …],
- "allowed_bots": ["<bot user id>", …]}
+ "allowed_bots": ["<bot user id>", …], "continue_tasks": ["<bot user id>/<task>", …]}
 ```
 
-`allowed_bots` (required; absent means none) is the phone's own permission rule, mirrored: the bots that may drive
-pages **without asking now**, i.e. allowed for this session or Always Allow, and not stopped (ask next time). It
-replaces the plugin's stored list for the person (see "Allowed bots" below). A site's tasks of bots not in the list
-are left out of the commit; a site left with no task is not committed (`"refused": "not_allowed"`, or `"no_task"`).
+`allowed_bots` and `continue_tasks` are the person's consent, mirrored from the phone (see "Allowed bots" below):
+the bots that may **start** new tasks, and the live tasks that may **carry on**. Each replaces the plugin's stored
+list; **an absent field leaves it unchanged**. A site's tasks that neither admits are left out of the commit; a site
+left with no task is not committed (`"refused": "not_allowed"`, or `"no_task"`).
 
 `eval` is what the task's bot may run without asking, as the phone decided it (a trusted bot: Always Allow and not
 stopped; or the origins the person allowed it). The plugin keeps it on the route's task and passes it to the service
@@ -99,31 +99,37 @@ route's task; the service falls back to it). A task of a bot with no grant on th
 
 For each site, by compare-and-set: `phone` (this device) → `committed` (epoch+1, `hide_at`). The route's `tasks`
 become exactly the committed tasks (a task's `handover` and `last_command_at` are kept when it was already there);
-tasks of earlier moves that the commit does not name leave the route. The plugin answers each
+tasks of earlier moves that the commit does not name leave the route. A route back on `phone` keeps its tasks only
+while it is a pending take-back (until adopted); otherwise its task list is empty, and an away commit's list is only
+the new command's task. The plugin answers each
 `interrupted` command `app_backgrounded` with its phase, puts each `released` command (claimed by this device, not
 started) back to `sent` and then `held`, and tells the service (`/v1/committed`). → `{"routes": [...]}` (200 even when
 some sites were not committable: their route stays `phone` and is listed with `"refused": "<reason>"`).
 
 ### Allowed bots: `PUT /v2/cloud/allowed-bots`, `GET /v2/cloud/allowed-bots`
 
-`PUT {"device_id", "bots": ["<bot user id>", …]}` → 200 `{"bots": [...]}` (the stored list, invalid ids dropped, at
-most 64). The phone sends it **whenever the permission changes**: a bot allowed (once or Always Allow), a
-permission forgotten or reset. The list also keeps every bot that still has a live task, on the phone or in the
-cloud (the phone's own rule), so a Stop of one task does not take the bot off it. `GET` → `{"bots": [...]}`. 403 `cloud_not_allowed` when the feature is
-not available to the person. KV `cloudallowed:<user>`, no expiry, replaced by every PUT and every commit.
+`PUT {"device_id", "bots"?: ["<bot user id>", …], "tasks"?: ["<bot user id>/<task>", …]}` → 200 `{"bots", "tasks"}`
+(the stored lists; invalid entries dropped; at most 64 bots, 256 tasks). An absent field (or `null`) keeps the stored
+list. `GET` → `{"bots", "tasks"}`. 403 `cloud_not_allowed` when the feature is not available to the person. KV
+`cloudallowed:<user>`, no expiry. The phone sends it whenever either list changes:
 
-The cloud adds **no prompt of its own** (discovery phase: no new friction). It only mirrors the phone's permission:
+- `bots` (= the commit's `allowed_bots`): the bots that may **start** new tasks: allowed this session or Always Allow,
+  and not stopped (ask next time).
+- `tasks` (= the commit's `continue_tasks`): the live task keys `<bot>/<task>`, on the phone or in the cloud, that
+  may **carry on** although their bot may not start new ones.
 
-- A command of a bot **not** in the list, for a site whose route is `committed`, `moving` or `cloud`, or that would be
-  away-committed, is answered at once with `ok: false, error: "needs_person"` ("The person hasn't allowed this bot to
-  use their browser while their phone is away. Ask them in the chat to open Relay and allow it; nothing was run.").
-  It is never held, never added to the
-  route, never forwarded. The person sees nothing; the bot asks them in the chat.
-- An away commit happens only for a bot in the list.
-- When a bot leaves the list (a PUT or commit without it: forgotten or reset), its tasks leave every non-phone route:
-  their held and cloud-bound commands answer `needs_person`, the service closes their pages (`/v1/stop`), and a
-  committed route with no task left goes back to the phone. Every open command of such a bot for a non-phone site
-  is answered `needs_person` too.
+The cloud adds **no prompt of its own** (discovery phase: no new friction). It only mirrors the phone's consent:
+
+- A command for a site whose route is `committed`, `moving` or `cloud` is admitted when its bot is in `bots` **or**
+  its `<bot>/<task>` is in `tasks`. Anything else is answered at once with `ok: false, error: "needs_person"` ("The
+  person hasn't allowed this bot to use their browser while their phone is away. Ask them in the chat to open Relay
+  and allow it; nothing was run."): never held, never added to the route, never forwarded. The person sees nothing;
+  the bot asks them in the chat.
+- An away commit (a new task while the phone is away) happens only for a bot in `bots`.
+- A task joining a held route copies the eval grant of another task of the same bot only when the bot is in `bots`.
+- Route tasks neither list admits any more leave every non-phone route: their held and cloud-bound commands answer
+  `needs_person`, the service closes their pages (`/v1/stop`), and a committed route with no task left goes back to
+  the phone. `POST /v2/cloud/stop` ends the task and drops its key from `tasks`.
 - A route in `phone` state is not gated: the phone asks as today.
 
 ### `POST /v2/cloud/unfence`
@@ -147,7 +153,8 @@ checkpoint when there is one).
 
 `{"bot", "task"}` (any of the person's devices): stops the task wherever it runs (the service closes the page and
 checkpoints; held commands answer `stopped`; the task is removed from its route; a route with no task left goes
-back to `phone` after the checkpoint). It ends only that task: the bot stays in `allowed_bots`. While the site is
+back to `phone` after the checkpoint). It ends only that task: the bot stays in `allowed_bots`, the task's key leaves `continue_tasks`, and a command the
+cloud had already claimed (running or queued there) answers `stopped` and is cancelled at the service. While the site is
 `committed` the service drops the task from the pending takeover; while `moving`, it closes the page when the
 takeover ends.
 
@@ -170,7 +177,10 @@ What a device reads on a route (questions from the Android client, 2026-12-06):
   take-back does not show the card again.
 - **Taking back a site the cloud gave back** (`pending_takeback`). When the service gives a site back (route
   `moving` or `cloud` → `phone`: Bring back, hand-over, task end, idle, a failure, a restart, or the plugin's
-  20-second limit on `moving`), the route gets `"pending_takeback": true` until a device adopts it, **except** when
+  limit on `moving`), the route gets `"pending_takeback": true` until a device adopts it. Only a give-back from
+  `cloud`, or from `moving` without a `failed` code, sets it: a takeover that failed (`refused`, `cloud_full`,
+  `unavailable`, or the plugin's moving limit) left the phone's pages alive, so there is nothing to take back. And not
+  when
   the give-back answers a device's own Bring back (`POST /v2/cloud/bringback`, any reason; the plugin keeps the asking
   device in the route's `bring_back_by` and the give-back names it): that device takes the site back itself. Every
   give-back nobody asked for keeps the flag (hand-over, idle, task end, `cloud_restarted`, `unavailable`, `refused`,
@@ -180,13 +190,18 @@ What a device reads on a route (questions from the Android client, 2026-12-06):
   give-back (an away commit, then a hand-over in the cloud) learns at launch that it should take the site back: apply
   the mailbox (`GET {service_url}/v1/mailbox/{site}`), reopen the tasks, show a task's hand-over card, then:
   `POST /v2/cloud/adopted {"device_id", "site", "epoch"}` → 200 `{"route"}` (the flag cleared, `device` = this
-  device; a `cloud_route` event follows, without the flag). The first of the person's devices wins: a later one, or
+  device, the task list emptied: the device has the tasks now; a `cloud_route` event follows, without the flag). The first of the person's devices wins: a later one, or
   a route no longer pending, gets 409 `{"error": "not_pending", "route"}`; an epoch other than the route's gets 409
   `{"error": "epoch_moved", "route"}`. Adoption keeps the epoch. Any later change of state (a new commit) clears the
   flag too.
-- **A route never stays `moving`.** A takeover ends within 20 s; the plugin sends a route still `moving` after that
-  back to the phone that committed it with `failed: cloud_restarted` (on the next read of the person's routes, and
-  every 5 s in the background). Its held commands answer `cloud_restarted`.
+- **A route never stays `moving`.** The service bounds a takeover at 18 s (then `failed: unavailable`); the plugin
+  sends a route still `moving` after 30 s back to the phone that committed it with `failed: cloud_restarted` (on the
+  next read of the person's routes, and every 5 s in the background). Its held commands answer `cloud_restarted`.
+- **A task whose page is on the phone stays on the phone.** The plugin keeps, per task, whether its page is on a
+  phone: a phone's result (not a close) or a route that came back to the phone puts it there; a commit naming it, an
+  away commit or a cloud result takes it off. While the cloud holds the site for other tasks, such a task's commands
+  (a `close` too) are published to the phone as on a phone route; the task never joins the cloud's route, and the
+  cloud never opens a page for it (a `close` for a page the service does not hold answers `no_browser`).
 - **`hide_at`** is the time the device committed the site. iOS commits at the hide. Android commits when its
   foreground run ends or its cap is reached, which is later. Either way the 10-second takeover minimum counts from
   `hide_at`, so on Android it counts from the commit, not from `onStop`.
@@ -275,9 +290,13 @@ A cloud page loads only `http`/`https` addresses of public hosts. Other schemes 
 resolve to, loopback, private, link-local, shared (100.64/10), multicast or reserved addresses, and local names
 (`localhost`, `*.localhost`, `*.internal`, `*.local`, `host.docker.internal`, the metadata names) are refused:
 navigations, redirects, frames, popups, subresources and (Standard) WebSockets. Standard checks every request in a
-Playwright `route` handler (the host resolved, cached 30 s); Reliable decides every navigation in `macwk_engine`'s
-navigation policy (resolved) and blocks subresources and WebSockets to local names and literal non-public addresses
-with a content rule list. `blob:`, `data:` and `about:` addresses (in-page, no network) are allowed. A takeover opens
+Playwright `route` handler (the host resolved, cached 30 s). Playwright calls the handler only for the first URL of
+a redirect chain, so the handler makes the request itself without following redirects and checks each `Location`
+before it is requested: a navigation is answered with a page that replaces itself with the checked `Location` (so
+its next request comes through the handler again; the redirect's cookies are kept), a subresource's chain is
+followed in the handler. Service workers are blocked on Standard (their requests would bypass the handler).
+Reliable decides every navigation, redirects included, in `macwk_engine`'s navigation policy (resolved) and blocks
+subresources and WebSockets to local names and literal non-public addresses with a content rule list. `blob:`, `data:` and `about:` addresses (in-page, no network) are allowed. A takeover opens
 only an `http(s)` URL of the hold's site (the synced `url`, else the task's `url`); anything else is not opened. A
 refused page load is a failed navigation for the bot.
 
@@ -298,8 +317,9 @@ is compared only when the phone reported it. The devices send transfer.js `pageS
 (2026-12-06: that refused signed-in WordPress, Keycloak and Firebase pages whose links name the sign-in page). A
 challenge page (`wall`) in the cloud is refused either way. A device may send the extra signals in `phoneSignature`
 (the same names, as `handoff.py`'s `GENERIC_SIGNALS` computes them) to make the check stricter.
-- Not covered: a host whose DNS answer changes between the check and the engine's own lookup (rebinding). A hosted
-  tier should also run without a network route to private ranges.
+- Not covered: a host whose DNS answer changes between the check and the engine's own lookup (rebinding), and on
+  Reliable a subresource whose public name resolves to a private address. A hosted Standard tier **must** run
+  without a network route to private, loopback, link-local or metadata addresses (`docs/relay-cloud-browser-deploy.md`).
 
 ## Plugin decisions where the wire was silent (track P, plugin 0.16.0)
 

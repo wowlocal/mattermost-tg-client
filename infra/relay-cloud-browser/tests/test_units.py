@@ -341,6 +341,33 @@ async def main():
     t.check("another bot's grant does not", RC.Cloud.eval_grant(h, "bot3/t1") == {})
     t.check("a task's own grant comes first", RC.Cloud.eval_grant(h, "bot2/t1")["origins"] == ["https://x"])
 
+    # 13. a command queued behind the running one when the person stops the task answers stopped, never runs
+    c = make_cloud()
+    h = await in_cloud(c)
+    es = h.pages["bot1/t1"]["es"]
+    run1 = asyncio.create_task(c.run_command(h, cmd("s1", "slow"), h.epoch))
+    await asyncio.sleep(0.05)
+    run2 = asyncio.create_task(c.run_command(h, cmd("s2"), h.epoch))
+    await asyncio.sleep(0.05)
+    await c.stop_page(h, "bot1/t1")
+    await asyncio.gather(run1, run2)
+    t.check("a queued command after Stop answers stopped and never runs", "s2" not in es.ran
+            and (c.plugin.results.get("s2") or {}).get("error") == "stopped", c.plugin.results.get("s2"))
+
+    # 14. a takeover that takes too long is cut short: its sessions closed, the site back on the phone (unavailable)
+    c = make_cloud()
+    RC.TAKEOVER_LIMIT_S, limit = 0.3, RC.TAKEOVER_LIMIT_S
+    orig_import = RC.H.import_state
+
+    async def slow_import(*a, **k):
+        await asyncio.sleep(5)
+    RC.H.import_state = slow_import
+    h = await in_cloud(c)
+    RC.H.import_state, RC.TAKEOVER_LIMIT_S = orig_import, limit
+    t.check("a takeover past its limit goes back unavailable and closes what it opened",
+            c.plugin.routes[SITE].get("failed") == "unavailable" and h.state == "idle" and all(s.closed for s in c.engine.sessions),
+            (c.plugin.routes[SITE], [s.closed for s in c.engine.sessions]))
+
     print(f"{t.ok} passed, {t.fail} failed")
     sys.exit(1 if t.fail else 0)
 

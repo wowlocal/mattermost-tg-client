@@ -15,7 +15,7 @@ import tempfile
 import os
 import time
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import netpolicy as NP
 
@@ -140,6 +140,22 @@ def clean_stale_profiles():
     return removed
 
 
+def redirect_page(url):
+    """A navigation's checked redirect, as a page that replaces itself with the Location (no extra history entry)."""
+    j = json.dumps(url).replace("<", "\\u003c")
+    a = url.replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")
+    return (f'<!doctype html><meta http-equiv="refresh" content="0;url={a}">'
+            f'<script>location.replace({j})</script>')
+
+
+def redirect_headers(resp):
+    """The redirect's cookies go with the page that stands in for it."""
+    h = {"cache-control": "no-store"}
+    if resp.headers.get("set-cookie"):
+        h["set-cookie"] = resp.headers["set-cookie"]
+    return h
+
+
 class PlaywrightEngine:
     def __init__(self, pw, kind):
         self.pw, self.kind, self.browser = pw, kind, None
@@ -162,7 +178,9 @@ class PlaywrightEngine:
 
     async def open(self, ua, viewport, notify, site=None):
         kw = {"viewport": {"width": int(viewport["width"]), "height": int(viewport["height"])},
-              "device_scale_factor": 2, "has_touch": True}
+              "device_scale_factor": 2, "has_touch": True,
+              # a service worker's requests would not pass the request guard: none run in a cloud page
+              "service_workers": "block"}
         # A certificate WebKit cannot verify is accepted only in a session of a configured lab site (WebKit has no
         # SPKI pin switch, and the switch is per context, so it covers that session's other hosts too: the lab's pages
         # load their SDKs from public CDNs, which must keep working). Production has no lab hosts.
@@ -189,17 +207,47 @@ class PlaywrightEngine:
         s = PWSession(self, ctx, notify)
         s.profile = profile
 
+        def refuse(why):
+            s.blocked.append(why)
+            del s.blocked[:-20]
+
         async def guard(route):
             # Every request of the session (pages, frames, popups, subresources): http(s) to public hosts only, or a
-            # configured lab host (netpolicy.py).
-            url = route.request.url
+            # configured lab host (netpolicy.py). Playwright calls this only for the first URL of a redirect chain and
+            # cannot fulfil a 3xx, so the request is made here without following redirects and each Location is
+            # checked before it is requested: a navigation is sent on with a page that replaces itself with the
+            # Location (its next request comes back through this guard); a subresource's chain is followed here.
+            req = route.request
+            url = req.url
             ok, why = await NP.check_url(url)
-            if ok:
-                await route.fallback()
-            else:
-                s.blocked.append(why)
-                del s.blocked[:-20]
+            if not ok:
+                refuse(why)
                 await route.abort("blockedbyclient")
+                return
+            try:
+                resp = await route.fetch(max_redirects=0)
+                for _ in range(20):
+                    loc = resp.headers.get("location") if 300 <= resp.status < 400 else None
+                    if not loc:
+                        break
+                    nxt = urljoin(url, loc)
+                    ok, why = await NP.check_url(nxt)
+                    if not ok:
+                        refuse(f"a redirect to {why}")
+                        await route.abort("blockedbyclient")
+                        return
+                    keeps_method = resp.status in (307, 308) and req.method not in ("GET", "HEAD")
+                    if req.is_navigation_request() and not keeps_method:
+                        await route.fulfill(status=200, body=redirect_page(nxt), content_type="text/html; charset=utf-8",
+                                            headers=redirect_headers(resp))
+                        return
+                    url = nxt
+                    resp = await route.fetch(url=nxt, max_redirects=0,
+                                             **({} if keeps_method else {"method": "GET", "post_data": None}))
+            except Exception:
+                await route.abort("failed")
+                return
+            await route.fulfill(response=resp)
 
         async def guard_ws(ws):
             ok, _ = await NP.check_url("http" + ws.url[2:] if ws.url.startswith("ws") else ws.url)
