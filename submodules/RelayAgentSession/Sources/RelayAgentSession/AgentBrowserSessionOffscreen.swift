@@ -459,8 +459,13 @@ extension AgentBrowserSession {
                 offscreen.releaseAgentPage(page)
                 page.agentPageWebView?.scrollView.scrollsToTop = true
                 self.debugEvents.append("offscreen: the watched page stays as the person's browser")
+                self.cloudPageClosing(page.agentPageWebView) {}
             } else {
-                offscreen.closeAgentPage(page, stage: self.stage)
+                // The cloud hand-off sends a followed page's last state first (at most 2 s), then it closes.
+                let stage = self.stage
+                self.cloudPageClosing(page.agentPageWebView) {
+                    offscreen.closeAgentPage(page, stage: stage)
+                }
             }
         }
         if !pages.isEmpty {

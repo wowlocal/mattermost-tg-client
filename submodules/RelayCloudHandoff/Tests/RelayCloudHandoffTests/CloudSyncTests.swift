@@ -292,6 +292,40 @@ final class CloudSyncTests: XCTestCase {
         sync.stop()
     }
 
+    /// A closing page's last delta: storage and cookies, acknowledged (true) or given up at its bound (false), never
+    /// later.
+    func testClosingPageLastDelta() async {
+        let factory = FakeFactory()
+        let sync = CloudSync(deviceId: "ios-1", plugin: FakePlugin(), factory: factory)
+        sync.ackTimeout = 30.0
+        let page = FakePage()
+        sync.start()
+        await self.wait("connected") { sync.connected }
+        sync.register(page: "b1/t", site: "example.com", source: page)
+        let socket = factory.sockets[0]
+        await self.wait("full sync sent") { socket.messages.contains { $0["t"] as? String == "sync" } }
+        socket.deliver(#"{"t": "synced", "site": "example.com", "page": "b1/t", "seq": 1}"#)
+        await self.wait("synced") { sync.isSynced(page: "b1/t") }
+        // The bot's last step rotated the token just before the close.
+        page.ls["rt"] = "rotated"
+        let last = Task { await sync.syncStorage(page: "b1/t", within: CloudFence.closingDeltaWait) }
+        await self.wait("last delta sent") { socket.messages.filter { $0["t"] as? String == "sync" }.count == 2 }
+        let delta = socket.messages.filter { $0["t"] as? String == "sync" }[1]
+        XCTAssertEqual(((((delta["d"] as? [String: Any])?["origins"] as? [String: Any])?["https://app.example.com"] as? [String: Any])?["ls_set"] as? [String: Any])?["rt"] as? String, "rotated")
+        socket.deliver(#"{"t": "synced", "site": "example.com", "page": "b1/t", "seq": 2}"#)
+        let acked = await last.value
+        XCTAssertTrue(acked)
+        // Not acknowledged: given up at the bound.
+        page.ls["rt"] = "rotated-again"
+        let started = Date()
+        let unacked = await sync.syncStorage(page: "b1/t", within: 0.4)
+        XCTAssertFalse(unacked)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 1.5)
+        sync.unregister(page: "b1/t")
+        XCTAssertNil(sync.site(page: "b1/t"), "released whatever the outcome")
+        sync.stop()
+    }
+
     /// The ticket stays at hand with no socket (sites in the cloud): their mailbox is read with it.
     func testTicketKeptWithoutSocket() async {
         let sync = CloudSync(deviceId: "ios-1", plugin: FakePlugin(), factory: FakeFactory())
