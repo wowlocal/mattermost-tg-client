@@ -283,6 +283,8 @@ public final class AgentSessionCloud: CloudSyncDelegate {
     /// Follows every live task page with a website while the hand-off is on: the sync hooks, the cookie observer, the
     /// address, and a page in the sync; pages that went are let go (their mirror kept for the take-back).
     func followPages() {
+        // A task came or went (updatePresence): a bot's last live task ending changes the bots allowed.
+        self.allowedBotsChanged()
         guard let session = self.session, self.isOn else {
             return
         }
@@ -1312,18 +1314,21 @@ public final class AgentSessionCloud: CloudSyncDelegate {
     // MARK: The bots the person allowed (docs/relay-cloud-wire.md, "Allowed bots")
 
     /// The bots this phone lets drive pages without asking now: the session's own Allow / Always Allow state, minus
-    /// stopped and ask-next-time bots (CloudAllowedBots). A bot with a page in the cloud counts as allowed this session
-    /// (its Allow lasts while any of its pages lives, here or in the cloud: a relaunch forgets the session's list, not
-    /// the cloud's pages). Nothing here asks the person anything.
+    /// stopped and ask-next-time bots, plus every bot that still holds a live task here or in the cloud (CloudAllowedBots:
+    /// Stop ends one task and the bot's others go on, as on the phone). Nothing here asks the person anything.
     func allowedBotsNow() -> [String] {
         guard let session = self.session else {
             return []
         }
-        var allowed = session.allowedBots
-        for remote in self.routes.remoteTasks() {
-            allowed.insert(remote.bot)
+        var live = Set<String>()
+        // As botHasLivePage: a task with a page (a bot app's too).
+        for task in session.orderedTasks where task.browser != nil {
+            live.insert(task.bot.botUserId)
         }
-        return CloudAllowedBots.bots(allowedThisSession: allowed, alwaysAllowed: session.permissions.alwaysAllowed, askNextTime: session.permissions.askNextTime, stopped: session.stopMarked)
+        for remote in self.routes.remoteTasks() {
+            live.insert(remote.bot)
+        }
+        return CloudAllowedBots.bots(allowedThisSession: session.allowedBots, alwaysAllowed: session.permissions.alwaysAllowed, askNextTime: session.permissions.askNextTime, stopped: session.stopMarked, withLiveTasks: live)
     }
 
     /// The permission may have changed (Allow, Always Allow, Stop, forget, ask next time, a remote task came or went):

@@ -569,11 +569,13 @@ public struct CloudAllowedBotsRequest: Codable, Equatable {
 
 /// The bots the phone lets drive pages without asking now, as the session's own permission state says (no new rule, no
 /// new question): allowed in this session or Always Allow, and neither stopped (Stop with the bot's other tasks going
-/// on) nor marked to ask next time. Sorted, so a change is a change of the set.
+/// on) nor marked to ask next time; plus every bot that still holds a live task, on the phone or in the cloud (Stop ends
+/// one task, and the bot's other tasks go on, as on the phone). Sorted, so a change is a change of the set.
 public enum CloudAllowedBots {
-    public static func bots(allowedThisSession: Set<String>, alwaysAllowed: [String], askNextTime: [String], stopped: Set<String>) -> [String] {
+    public static func bots(allowedThisSession: Set<String>, alwaysAllowed: [String], askNextTime: [String], stopped: Set<String>, withLiveTasks: Set<String> = []) -> [String] {
         let ask = Set(askNextTime)
-        return allowedThisSession.union(alwaysAllowed).filter { !$0.isEmpty && !ask.contains($0) && !stopped.contains($0) }.sorted()
+        let allowed = allowedThisSession.union(alwaysAllowed).filter { !ask.contains($0) && !stopped.contains($0) }
+        return allowed.union(withLiveTasks).filter { !$0.isEmpty }.sorted()
     }
 }
 

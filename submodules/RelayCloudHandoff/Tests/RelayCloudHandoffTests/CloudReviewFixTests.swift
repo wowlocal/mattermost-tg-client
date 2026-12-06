@@ -147,6 +147,10 @@ final class CloudReviewFixTests: XCTestCase {
         let bots = CloudAllowedBots.bots(allowedThisSession: ["b-session", "b-stopped", "b-ask", ""], alwaysAllowed: ["b-always", "b-ask", "b-stopped", "b-always-ask"], askNextTime: ["b-ask", "b-always-ask"], stopped: ["b-stopped"])
         XCTAssertEqual(bots, ["b-always", "b-session"])
         XCTAssertEqual(CloudAllowedBots.bots(allowedThisSession: [], alwaysAllowed: [], askNextTime: [], stopped: []), [])
+        // A bot that still holds a live task stays (Stop ended one task; its others go on), stopped or not.
+        XCTAssertEqual(CloudAllowedBots.bots(allowedThisSession: ["b-session"], alwaysAllowed: ["b-always"], askNextTime: ["b-ask"], stopped: ["b-stopped"], withLiveTasks: ["b-stopped", "b-ask", "b-live", ""]), ["b-always", "b-ask", "b-live", "b-session", "b-stopped"])
+        // Its last task ends: it goes.
+        XCTAssertEqual(CloudAllowedBots.bots(allowedThisSession: [], alwaysAllowed: [], askNextTime: [], stopped: ["b-stopped"], withLiveTasks: []), [])
     }
 
     func testAllowedBotsOnTheWire() throws {
@@ -167,7 +171,7 @@ final class CloudReviewFixTests: XCTestCase {
         var pending = CloudPendingTakeBacks()
         let device = "ios-1"
         // Committed here: pending with the commit's tasks.
-        pending.noteCommitted(site: "github.com", tasks: [CloudRouteTask(bot: "b1", task: "a"), CloudRouteTask(bot: "b1", task: "b")], now: 100)
+        pending.noteCommitted(site: "github.com", tasks: [CloudRouteTask(bot: "b1", task: "a"), CloudRouteTask(bot: "b1", task: "b")], epoch: 2, now: 100)
         var table = CloudRouteTable()
         table.apply(self.route("github.com", .committed, epoch: 2, device: device, tasks: []))
         XCTAssertEqual(pending.due(in: table, deviceId: device), [], "still committed")
@@ -175,6 +179,18 @@ final class CloudReviewFixTests: XCTestCase {
         XCTAssertTrue(pending.note(self.route("github.com", .cloud, epoch: 4, tasks: [CloudRouteTask(bot: "b1", task: "a")]), deviceId: device, now: 200))
         XCTAssertEqual(pending.entry(site: "github.com")?.tasks.map { $0.key }, ["b1/a"])
         XCTAssertEqual(pending.entry(site: "github.com")?.since, 100)
+        XCTAssertEqual(pending.entry(site: "github.com")?.epoch, 2, "the hand-off's first epoch")
+        // A mailbox older than the hand-off is an earlier one's.
+        XCTAssertFalse(pending.entry(site: "github.com")!.accepts(mailboxEpoch: 1))
+        XCTAssertTrue(pending.entry(site: "github.com")!.accepts(mailboxEpoch: 6))
+        // Seen in the cloud first (an away commit): that route's epoch.
+        var away = CloudPendingTakeBacks()
+        away.note(self.route("x.example", .cloud, epoch: 9), deviceId: device, now: 1)
+        away.note(self.route("x.example", .cloud, epoch: 11), deviceId: device, now: 2)
+        XCTAssertEqual(away.entry(site: "x.example")?.epoch, 9)
+        // An entry saved before epochs were kept reads 0 (accepts any mailbox).
+        let legacy = try JSONDecoder().decode(CloudPendingTakeBacks.Entry.self, from: Data(#"{"tasks": [], "since": 5}"#.utf8))
+        XCTAssertEqual(legacy.epoch, 0)
         // Committed by another device: not this one's.
         XCTAssertFalse(pending.note(self.route("other.example", .committed, epoch: 1, device: "android-1"), deviceId: device, now: 1))
         XCTAssertNil(pending.entry(site: "other.example"))
