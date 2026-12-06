@@ -203,13 +203,19 @@ enum RelayAppsLauncher {
         if !items.isEmpty && !model.apps.isEmpty {
             items.append(.separator)
         }
+        // The bot's name only when the rows come from more than one bot (in a bot's DM, or with one bot's apps, it is
+        // obvious); then the age alone, short, so "<bot> · 4m ago" fits the menu's width.
+        let showsBot = bot == nil && Set(model.apps.compactMap { manager.app($0)?.botUserId }).count > 1
         for appId in model.apps {
             guard let app = manager.app(appId) else { continue }
             let icon = RelayAppIcon.image(app, size: 30.0)
-            // "updated 4m ago"; the bot's name only in the launcher (in a bot's DM it is the bot on screen).
             let age = relayAppAge(sinceMs: app.updatedAt)
-            let updated = age == "now" ? "updated just now" : "updated \(age) ago"
-            let subtitle = bot == nil ? "\(app.botName) · \(updated)" : updated
+            let subtitle: String
+            if showsBot {
+                subtitle = "\(app.botName) · " + (age == "now" ? "just now" : "\(age) ago")
+            } else {
+                subtitle = age == "now" ? "updated just now" : "updated \(age) ago"
+            }
             titles.append("app:\(appId)")
             // With a badge the name is cut, never the badge (the row would push the badge past the menu's edge).
             let badgeValue = manager.badge(appId)
