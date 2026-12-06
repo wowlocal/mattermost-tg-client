@@ -1,0 +1,211 @@
+import XCTest
+@testable import RelayCloudHandoff
+
+final class FakeSocket: CloudSocketConnection, @unchecked Sendable {
+    let lock = NSLock()
+    var sent: [String] = []
+    var handler: ((Result<String, Error>) -> Void)?
+    var cancelled = false
+    var refuse = false
+
+    func send(_ text: String, completion: @escaping (Error?) -> Void) {
+        self.lock.lock()
+        self.sent.append(text)
+        let refuse = self.refuse
+        self.lock.unlock()
+        completion(refuse ? URLError(.cannotConnectToHost) : nil)
+    }
+
+    func receive(_ handler: @escaping (Result<String, Error>) -> Void) {
+        self.lock.lock()
+        self.handler = handler
+        self.lock.unlock()
+    }
+
+    func cancel() {
+        self.cancelled = true
+    }
+
+    func deliver(_ text: String) {
+        self.lock.lock()
+        let handler = self.handler
+        self.handler = nil
+        self.lock.unlock()
+        handler?(.success(text))
+    }
+
+    func fail() {
+        self.lock.lock()
+        let handler = self.handler
+        self.handler = nil
+        self.lock.unlock()
+        handler?(.failure(URLError(.networkConnectionLost)))
+    }
+
+    var messages: [[String: Any]] {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        return self.sent.compactMap { (try? JSONSerialization.jsonObject(with: Data($0.utf8))) as? [String: Any] }
+    }
+}
+
+final class FakeFactory: CloudSocketFactory, @unchecked Sendable {
+    var sockets: [FakeSocket] = []
+    var urls: [URL] = []
+    /// New sockets cannot connect (the service is unreachable).
+    var refuse = false
+
+    func connect(url: URL) -> CloudSocketConnection {
+        let socket = FakeSocket()
+        socket.refuse = self.refuse
+        self.urls.append(url)
+        self.sockets.append(socket)
+        return socket
+    }
+}
+
+struct FakePlugin: CloudPluginTransport {
+    func request(method: String, path: String, body: Data?, timeout: TimeInterval) async -> (status: Int, body: Data)? {
+        if path == CloudPaths.ticket {
+            let expires = Int64((Date().timeIntervalSince1970 + 600) * 1000)
+            return (200, Data(#"{"ticket": "v1.u.d.\#(expires).sig", "expires_at": \#(expires), "service_url": "http://127.0.0.1:8976", "tier": "reliable"}"#.utf8))
+        }
+        return (404, Data())
+    }
+}
+
+@MainActor
+final class FakePage: CloudPageSource {
+    var ls: [String: String] = ["a": "1"]
+    var cookie = "1"
+
+    func snapshot(storage: Bool, big: Bool) async -> CloudPageSnapshot? {
+        let cookies = [CloudSite.cookieKey(name: "sid", domain: ".example.com", path: "/"): CloudJSON(any: ["name": "sid", "value": self.cookie, "domain": ".example.com", "path": "/"])]
+        return CloudPageSnapshot(url: "https://app.example.com/", origin: "https://app.example.com", cookies: cookies, localStorage: storage ? self.ls : nil, sessionStorage: storage ? [:] : nil)
+    }
+}
+
+@MainActor
+final class FakeDelegate: CloudSyncDelegate {
+    var actions: [CloudFence.SocketAction] = []
+    var back = 0
+    var budgets: [String?] = []
+
+    func cloudSync(_ sync: CloudSync, socketAction action: CloudFence.SocketAction) {
+        self.actions.append(action)
+    }
+
+    func cloudSyncSocketBack(_ sync: CloudSync) {
+        self.back += 1
+    }
+
+    func cloudSync(_ sync: CloudSync, page: String, overBudget reason: String?) {
+        self.budgets.append(reason)
+    }
+
+    func cloudSyncNotAllowed(_ sync: CloudSync) {
+    }
+}
+
+@MainActor
+final class CloudSyncTests: XCTestCase {
+    func wait(_ what: String, timeout: TimeInterval = 3.0, _ condition: @escaping () -> Bool) async {
+        let end = Date().addingTimeInterval(timeout)
+        while !condition() {
+            if Date() > end {
+                XCTFail("timed out: \(what)")
+                return
+            }
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+    }
+
+    func testHelloSyncAckAndDelta() async {
+        let factory = FakeFactory()
+        let sync = CloudSync(deviceId: "ios-1", plugin: FakePlugin(), factory: factory)
+        let delegate = FakeDelegate()
+        sync.delegate = delegate
+        let page = FakePage()
+        sync.start()
+        await self.wait("connected") { sync.connected }
+        XCTAssertEqual(factory.urls.first?.absoluteString.hasPrefix("ws://127.0.0.1:8976/v1/devices/ws?ticket=v1.u.d."), true)
+        let socket = factory.sockets[0]
+        XCTAssertEqual(socket.messages.first?["t"] as? String, "hello")
+        sync.register(page: "b1/t", site: "example.com", source: page)
+        await self.wait("full sync sent") { socket.messages.contains { $0["t"] as? String == "sync" } }
+        let first = socket.messages.first { $0["t"] as? String == "sync" }!
+        XCTAssertEqual(first["full"] as? Bool, true)
+        XCTAssertEqual(first["page"] as? String, "b1/t")
+        XCTAssertFalse(sync.isSynced(page: "b1/t"), "not before the service acknowledges it")
+        socket.deliver(#"{"t": "synced", "site": "example.com", "page": "b1/t", "seq": 1}"#)
+        await self.wait("synced") { sync.isSynced(page: "b1/t") }
+        XCTAssertEqual(sync.mirror(page: "b1/t")?.cookieValues["sid|example.com|/"], "1")
+        // A change: an incremental delta with its base.
+        page.ls["a"] = "2"
+        sync.pageChanged("b1/t", kind: "storage")
+        await self.wait("delta sent") { socket.messages.filter { $0["t"] as? String == "sync" }.count == 2 }
+        let second = socket.messages.filter { $0["t"] as? String == "sync" }[1]
+        XCTAssertEqual(second["full"] as? Bool, false)
+        XCTAssertEqual(second["base"] as? Int, 1)
+        XCTAssertEqual(((second["d"] as? [String: Any])?["origins"] as? [String: Any])?.keys.first, "https://app.example.com")
+        socket.deliver(#"{"t": "synced", "site": "example.com", "page": "b1/t", "seq": 2}"#)
+        await self.wait("synced again") { sync.mirror(page: "b1/t")?.localStorage["https://app.example.com"]?["a"] == CloudMerge.hash("2") }
+        // The commit's cookie-only delta.
+        page.cookie = "2"
+        let cookies = Task { await sync.syncCookies(page: "b1/t") }
+        await self.wait("cookie delta") { socket.messages.filter { $0["t"] as? String == "sync" }.count == 3 }
+        let third = socket.messages.filter { $0["t"] as? String == "sync" }[2]
+        XCTAssertNil((third["d"] as? [String: Any])?["origins"])
+        socket.deliver(#"{"t": "synced", "site": "example.com", "page": "b1/t", "seq": 3}"#)
+        let ok = await cookies.value
+        XCTAssertTrue(ok)
+        // The service asks for everything again.
+        socket.deliver(#"{"t": "need_full", "site": "example.com", "page": "b1/t"}"#)
+        await self.wait("full again") { socket.messages.filter { $0["t"] as? String == "sync" }.last?["full"] as? Bool == true }
+        sync.stop()
+    }
+
+    func testHeartbeatAndSocketFence() async {
+        let factory = FakeFactory()
+        let sync = CloudSync(deviceId: "ios-1", plugin: FakePlugin(), factory: factory)
+        sync.ackTimeout = 0.5
+        let delegate = FakeDelegate()
+        sync.delegate = delegate
+        let page = FakePage()
+        sync.start()
+        await self.wait("connected") { sync.connected }
+        let socket = factory.sockets[0]
+        sync.appState = .inactive
+        await self.wait("heartbeat", timeout: 3.0) { socket.messages.contains { $0["t"] as? String == "hb" && $0["state"] as? String == "inactive" } }
+        sync.register(page: "b1/t", site: "example.com", source: page)
+        await self.wait("sync sent") { socket.messages.contains { $0["t"] as? String == "sync" } }
+        socket.deliver(#"{"t": "synced", "site": "example.com", "page": "b1/t", "seq": 1}"#)
+        await self.wait("synced") { sync.isSynced(page: "b1/t") }
+        // The socket drops: after 2 s the synced page is fenced, then the routes are asked.
+        factory.refuse = true
+        socket.fail()
+        await self.wait("fence", timeout: 4.0) { delegate.actions.contains(.fence) }
+        XCTAssertTrue(sync.fencedBySocket)
+        await self.wait("check routes") { delegate.actions.contains(.checkRoutes) }
+        sync.socketRoutesChecked(resume: true)
+        XCTAssertFalse(sync.fencedBySocket)
+        sync.stop()
+    }
+
+    func testBudgetKeepsPageOnPhone() async {
+        let factory = FakeFactory()
+        let sync = CloudSync(deviceId: "ios-1", plugin: FakePlugin(), factory: factory)
+        let delegate = FakeDelegate()
+        sync.delegate = delegate
+        let page = FakePage()
+        page.ls = ["big": String(repeating: "x", count: 300 * 1024)]
+        sync.start()
+        await self.wait("connected") { sync.connected }
+        sync.register(page: "b1/t", site: "example.com", source: page)
+        await self.wait("over budget") { sync.overBudget(page: "b1/t") != nil }
+        XCTAssertEqual(sync.overBudget(page: "b1/t"), "too much page data (over 256 KB a minute)")
+        XCTAssertFalse(sync.isSynced(page: "b1/t"))
+        XCTAssertFalse(factory.sockets[0].messages.contains { $0["t"] as? String == "sync" }, "nothing over budget goes out")
+        sync.stop()
+    }
+}

@@ -1,0 +1,168 @@
+import Foundation
+
+/// The decisions of a hand-off (docs/relay-cloud-handoff.md, "What moves, and when"): which task pages may move, when a
+/// page on the phone is fenced (paused: every load blocked, fetch/XHR held) and when it is let go again, and what the
+/// phone does with a site the cloud holds when Relay is open again (the lazy return). Pure; the session applies them.
+public enum CloudFence {
+    /// The content rule list that blocks every load of a fenced page (finding 9).
+    public static let ruleListIdentifier = "relay-cloud-fence-v1"
+    public static let blockEverythingRules = "[{\"trigger\":{\"url-filter\":\".*\"},\"action\":{\"type\":\"block\"}}]"
+
+    /// A page whose sync socket has been down this long fences itself (finding 2).
+    public static let socketDownFence: TimeInterval = 2.0
+    /// A site the cloud took over comes back after this long without a command (finding 14).
+    public static let idleReturn: TimeInterval = 180.0
+    /// A site that refused the cloud stays on the phone this long.
+    public static let refusalMemory: TimeInterval = 24 * 3600.0
+    /// A command running at the hide gets this long to finish and deliver; then it is `interrupted`.
+    public static let runningCommandGrace: TimeInterval = 5.0
+
+    // MARK: Committable
+
+    /// What the session knows of a task page at the hide.
+    public struct PageFacts: Equatable {
+        public var hasLivePage = true
+        /// A hand-over or Take over.
+        public var personHasPage = false
+        /// A consent or eval question of the task is up.
+        public var questionUp = false
+        /// Watched or unwatched right now (the page moves between the stage and the screen).
+        public var inTransit = false
+        /// The task has openers under its page (a popup's stack).
+        public var hasPopupStack = false
+        /// The page is a bot app (`relayapp://`), a widget page or a `relay.browse` page.
+        public var isAppOrWidget = false
+        public var site: String?
+        /// The person keeps the site on the phone (Settings, or the row's Keep on phone).
+        public var keptOnPhone = false
+        /// When the site last refused the cloud.
+        public var refusedAt: Date?
+        /// The budgets kept it on the phone ("too much page data").
+        public var overBudget: String?
+        /// The shadow has the page: at least one sync went through and none is owed in full.
+        public var synced = false
+
+        public init() {
+        }
+    }
+
+    public enum Committability: Equatable {
+        case committable
+        case kept(String)
+
+        public var isCommittable: Bool {
+            return self == .committable
+        }
+    }
+
+    /// The committable rule (finding 5): a live page, and none of: the person has it, a question is up, it is in
+    /// transit, it has a popup stack, it is a bot app or widget, its site is kept on the phone or refused the cloud
+    /// in the last 24 hours, its data is over budget, the shadow does not have it.
+    public static func committability(_ facts: PageFacts, now: Date = Date()) -> Committability {
+        guard facts.hasLivePage, let site = facts.site, !site.isEmpty else {
+            return .kept("no page")
+        }
+        if facts.isAppOrWidget {
+            return .kept("a bot app's page")
+        }
+        if facts.personHasPage {
+            return .kept("you have the page")
+        }
+        if facts.questionUp {
+            return .kept("a question is waiting for you")
+        }
+        if facts.inTransit {
+            return .kept("the page was moving on screen")
+        }
+        if facts.hasPopupStack {
+            return .kept("the page has a popup open")
+        }
+        if facts.keptOnPhone {
+            return .kept("you keep \(site) on the phone")
+        }
+        if let refused = facts.refusedAt, now.timeIntervalSince(refused) < CloudFence.refusalMemory {
+            return .kept("the site wouldn't continue in the cloud")
+        }
+        if let overBudget = facts.overBudget {
+            return .kept(overBudget)
+        }
+        if !facts.synced {
+            return .kept("the cloud has not got the page yet")
+        }
+        return .committable
+    }
+
+    // MARK: Open → phone (the lazy return)
+
+    public enum ReturnAction: Equatable {
+        /// No route (or this phone's): nothing to do; a page fenced here may resume.
+        case resumeHere
+        /// Committed by this device and not taken over: `POST /v2/cloud/unfence`, nothing reloads.
+        case unfence
+        /// The cloud has it: bring it back for this reason.
+        case bringBack(CloudBringBackReason)
+        /// The cloud has it (or is taking it over) and keeps it for now: a remote task.
+        case stay
+        /// Another of the person's devices holds it: this phone's copy waits.
+        case elsewhere
+    }
+
+    /// What the phone does with a site's route when Relay is active (on becoming active, at launch, on every route
+    /// event and every idle check): un-fence a committed site at once; keep a site the cloud took over until Bring back
+    /// (`personAsked`), a hand-over, the task's end, or 180 s without a command.
+    public static func returnAction(route: CloudRoute?, deviceId: String, now: Date, personAsked: Bool = false) -> ReturnAction {
+        guard let route else {
+            return .resumeHere
+        }
+        switch route.state {
+        case .phone:
+            return route.heldBy(device: deviceId) ? .resumeHere : .elsewhere
+        case .committed:
+            return route.device == deviceId || route.device.isEmpty ? .unfence : .elsewhere
+        case .moving:
+            // The takeover runs (at most 20 s): Bring back waits for it to land.
+            return personAsked ? .bringBack(.person) : .stay
+        case .cloud:
+            if personAsked {
+                return .bringBack(.person)
+            }
+            if route.tasks.contains(where: { $0.handover != nil }) {
+                return .bringBack(.handover)
+            }
+            if route.tasks.isEmpty {
+                return .bringBack(.taskEnd)
+            }
+            let last = route.tasks.compactMap { $0.lastCommandAt }.max() ?? route.since ?? 0
+            if last > 0, now.timeIntervalSince1970 * 1000.0 - Double(last) >= CloudFence.idleReturn * 1000.0 {
+                return .bringBack(.idle)
+            }
+            return .stay
+        }
+    }
+
+    // MARK: The socket fence
+
+    public enum SocketAction: Equatable {
+        case none
+        /// Pause the synced pages (the same rule list as a commit).
+        case fence
+        /// Fenced by the socket: ask who holds the sites before resuming.
+        case checkRoutes
+    }
+
+    /// A synced page whose socket has been down 2 s fences itself; once fenced it asks the plugin who holds its site
+    /// (`routesChecked`: asked since the socket went down) and resumes only when the answer is the phone.
+    public static func socketAction(socketDownSince: Date?, now: Date, hasSyncedPages: Bool, fencedBySocket: Bool, routesChecked: Bool) -> SocketAction {
+        guard hasSyncedPages, let down = socketDownSince else {
+            return .none
+        }
+        if fencedBySocket {
+            return routesChecked ? .none : .checkRoutes
+        }
+        if routesChecked {
+            // Resumed after the plugin said the phone holds the sites: stays so until the socket is back and down again.
+            return .none
+        }
+        return now.timeIntervalSince(down) >= CloudFence.socketDownFence ? .fence : .none
+    }
+}

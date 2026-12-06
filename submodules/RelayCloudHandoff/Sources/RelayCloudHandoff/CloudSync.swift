@@ -1,0 +1,768 @@
+import Foundation
+
+/// The plugin's requests with the account's session (`/plugins/org.relaychat.browser/<path>`): the HTTP status and body,
+/// nil when the request could not be made. Relay: MattermostSync's `agentBrowserRequest`.
+public protocol CloudPluginTransport {
+    func request(method: String, path: String, body: Data?, timeout: TimeInterval) async -> (status: Int, body: Data)?
+}
+
+/// A task page the sync reads (the WebKit side: `CloudWebPage`).
+@MainActor
+public protocol CloudPageSource: AnyObject {
+    /// The page's state now; `storage`: localStorage and sessionStorage (else cookies and the address only); `big`:
+    /// IndexedDB and Cache Storage too. Nil when the page shows no web page.
+    func snapshot(storage: Bool, big: Bool) async -> CloudPageSnapshot?
+}
+
+/// One WebSocket. `send` may be called from any thread (the heartbeat's queue).
+public protocol CloudSocketConnection: AnyObject {
+    func send(_ text: String, completion: @escaping (Error?) -> Void)
+    /// The next text message, or the error that closed the socket.
+    func receive(_ handler: @escaping (Result<String, Error>) -> Void)
+    func cancel()
+}
+
+public protocol CloudSocketFactory {
+    func connect(url: URL) -> CloudSocketConnection
+}
+
+/// URLSession's WebSocket.
+public final class URLSessionCloudSocketFactory: CloudSocketFactory {
+    let session: URLSession
+
+    public init(session: URLSession = URLSession(configuration: .default)) {
+        self.session = session
+    }
+
+    public func connect(url: URL) -> CloudSocketConnection {
+        let task = self.session.webSocketTask(with: url)
+        task.maximumMessageSize = 1 << 20
+        task.resume()
+        return URLSessionCloudSocket(task: task)
+    }
+}
+
+final class URLSessionCloudSocket: CloudSocketConnection {
+    let task: URLSessionWebSocketTask
+
+    init(task: URLSessionWebSocketTask) {
+        self.task = task
+    }
+
+    func send(_ text: String, completion: @escaping (Error?) -> Void) {
+        self.task.send(.string(text), completionHandler: completion)
+    }
+
+    func receive(_ handler: @escaping (Result<String, Error>) -> Void) {
+        self.task.receive { result in
+            switch result {
+            case let .success(.string(text)):
+                handler(.success(text))
+            case let .success(.data(data)):
+                handler(.success(String(data: data, encoding: .utf8) ?? ""))
+            case .success:
+                handler(.success(""))
+            case let .failure(error):
+                handler(.failure(error))
+            }
+        }
+    }
+
+    func cancel() {
+        self.task.cancel(with: .goingAway, reason: nil)
+    }
+}
+
+/// What the sync tells the session.
+@MainActor
+public protocol CloudSyncDelegate: AnyObject {
+    /// The socket fence (finding 2): `.fence` pauses the synced pages; `.checkRoutes` asks the plugin who holds their
+    /// sites (then `CloudSync.socketRoutesChecked()`).
+    func cloudSync(_ sync: CloudSync, socketAction action: CloudFence.SocketAction)
+    /// The socket is back after the socket fence: the session checks the routes again and resumes.
+    func cloudSyncSocketBack(_ sync: CloudSync)
+    /// A page went over (or back under) its budget.
+    func cloudSync(_ sync: CloudSync, page: String, overBudget reason: String?)
+    /// The plugin refused a ticket (the feature is off for the person: 403).
+    func cloudSyncNotAllowed(_ sync: CloudSync)
+}
+
+/// What the heartbeat reads off the main thread: the socket and the app's state, behind a lock.
+final class CloudHeartbeatBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var connection: CloudSocketConnection?
+    private var state: CloudAppState = .active
+    private var counts: [String: Int] = [:]
+
+    func set(connection: CloudSocketConnection?) {
+        self.lock.lock()
+        self.connection = connection
+        self.lock.unlock()
+    }
+
+    func set(state: CloudAppState) {
+        self.lock.lock()
+        self.state = state
+        self.lock.unlock()
+    }
+
+    func get() -> (CloudSocketConnection?, CloudAppState) {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        return (self.connection, self.state)
+    }
+
+    func count(_ state: CloudAppState) {
+        self.lock.lock()
+        self.counts[state.rawValue, default: 0] += 1
+        self.lock.unlock()
+    }
+
+    func snapshot() -> [String: Int] {
+        self.lock.lock()
+        defer { self.lock.unlock() }
+        return self.counts
+    }
+}
+
+/// One task page's warm sync.
+@MainActor
+final class CloudPageSync {
+    let key: String
+    var site: String
+    weak var source: CloudPageSource?
+    var mirror = CloudShadowMirror()
+    var seq = 0
+    var needFull = true
+    var dirty = false
+    var bigDirty = true
+    var running: Task<Void, Never>?
+    var budget = CloudBudget()
+    var overBudget: String?
+    var everSynced = false
+    var lastSyncedAt: Date?
+    var bytesSent = 0
+    var syncs = 0
+    /// One delta at a time per page (the commit's own syncs and the warm loop may meet).
+    var inFlight = false
+
+    init(key: String, site: String, source: CloudPageSource) {
+        self.key = key
+        self.site = site
+        self.source = source
+    }
+}
+
+/// The device's one WebSocket per account to the cloud service (docs/relay-cloud-wire.md, "Device ↔ service"), with the
+/// plugin's ticket and its renewal; the task pages' deltas with their byte budgets; the heartbeat (1 s, on its own
+/// queue: it keeps going whatever the main thread does, also while Relay is merely inactive); and the socket fence's
+/// clock (2 s down).
+@MainActor
+public final class CloudSync {
+    public let deviceId: String
+    let plugin: CloudPluginTransport
+    let factory: CloudSocketFactory
+    public weak var delegate: CloudSyncDelegate?
+
+    public private(set) var ticket: CloudTicket?
+    private var connection: CloudSocketConnection?
+    /// hello went out on the current socket.
+    public private(set) var connected = false
+    /// Since when the socket has been down while wanted (nil: up, or not wanted).
+    public private(set) var socketDownSince: Date?
+    public private(set) var wanted = false
+    /// The socket fence: the synced pages were paused because the socket was down, and whether the plugin was asked
+    /// since.
+    public private(set) var fencedBySocket = false
+    public private(set) var routesChecked = false
+
+    public var appState: CloudAppState = .active {
+        didSet {
+            self.heartbeat.set(state: self.appState)
+            if self.appState != .background, self.wanted, self.connection == nil {
+                self.connect()
+            }
+        }
+    }
+
+    let heartbeat = CloudHeartbeatBox()
+    private var heartbeatTimer: DispatchSourceTimer?
+    private let heartbeatQueue = DispatchQueue(label: "relay.cloud.heartbeat", qos: .userInitiated)
+    private var watchTimer: Timer?
+    private var renewTimer: Timer?
+    private var reconnectDelay: TimeInterval = 0.5
+    private var reconnectTask: Task<Void, Never>?
+    private var connectTask: Task<Void, Never>?
+    var pages: [String: CloudPageSync] = [:]
+    private var acks: [String: CheckedContinuation<Bool, Never>] = [:]
+    /// Recent events (DEBUG state). Never values.
+    public private(set) var log: [String] = []
+    /// How long an acknowledgement is waited for before the next sync is a full one.
+    public var ackTimeout: TimeInterval = 3.0
+
+    public init(deviceId: String, plugin: CloudPluginTransport, factory: CloudSocketFactory = URLSessionCloudSocketFactory()) {
+        self.deviceId = deviceId
+        self.plugin = plugin
+        self.factory = factory
+    }
+
+    func note(_ text: String) {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm:ss.SSS"
+        self.log.append("\(formatter.string(from: Date())) \(text)")
+        if self.log.count > 120 {
+            self.log.removeFirst(self.log.count - 120)
+        }
+    }
+
+    // MARK: Lifecycle
+
+    /// Wants the socket (the hand-off is on and a task page is live): connects, starts the heartbeat and the fence's
+    /// clock.
+    public func start() {
+        guard !self.wanted else {
+            return
+        }
+        self.wanted = true
+        self.socketDownSince = Date()
+        self.startHeartbeat()
+        self.watchTimer?.invalidate()
+        self.watchTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.watchSocket()
+            }
+        }
+        self.connect()
+        self.note("start")
+    }
+
+    /// No socket wanted (off, no task page, another account): everything stops; the pages' mirrors are kept.
+    public func stop() {
+        guard self.wanted else {
+            return
+        }
+        self.wanted = false
+        self.watchTimer?.invalidate()
+        self.watchTimer = nil
+        self.renewTimer?.invalidate()
+        self.renewTimer = nil
+        self.reconnectTask?.cancel()
+        self.reconnectTask = nil
+        self.heartbeatTimer?.cancel()
+        self.heartbeatTimer = nil
+        self.dropConnection()
+        self.socketDownSince = nil
+        self.fencedBySocket = false
+        self.routesChecked = false
+        for (_, continuation) in self.acks {
+            continuation.resume(returning: false)
+        }
+        self.acks.removeAll()
+        self.note("stop")
+    }
+
+    private func startHeartbeat() {
+        self.heartbeatTimer?.cancel()
+        let timer = DispatchSource.makeTimerSource(queue: self.heartbeatQueue)
+        timer.schedule(deadline: .now() + 1.0, repeating: 1.0, leeway: .milliseconds(50))
+        let box = self.heartbeat
+        timer.setEventHandler {
+            // Never waits for the main thread.
+            let (connection, state) = box.get()
+            guard let connection else {
+                return
+            }
+            connection.send(CloudSocketOutgoing.heartbeat(state).encoded()) { _ in }
+            box.count(state)
+        }
+        timer.resume()
+        self.heartbeatTimer = timer
+    }
+
+    public var heartbeatCounts: [String: Int] {
+        return self.heartbeat.snapshot()
+    }
+
+    // MARK: Ticket
+
+    /// `POST /v2/cloud/ticket`; renewed two minutes before it ends.
+    public func fetchTicket() async -> CloudTicket? {
+        let body = JSONEncoder.cloud(CloudTicketRequest(deviceId: self.deviceId))
+        guard let response = await self.plugin.request(method: "POST", path: CloudPaths.ticket, body: body, timeout: 10.0) else {
+            self.note("ticket: unreachable")
+            return nil
+        }
+        guard response.status == 200, let ticket = try? JSONDecoder().decode(CloudTicket.self, from: response.body) else {
+            self.note("ticket: \(response.status)")
+            if response.status == 403 {
+                self.delegate?.cloudSyncNotAllowed(self)
+            }
+            return nil
+        }
+        self.ticket = ticket
+        self.renewTimer?.invalidate()
+        let wait = max(30.0, ticket.renewAt().timeIntervalSinceNow)
+        self.renewTimer = Timer.scheduledTimer(withTimeInterval: wait, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.wanted else { return }
+                Task { @MainActor in
+                    _ = await self.fetchTicket()
+                }
+            }
+        }
+        self.note("ticket: \(ticket.tier), \(Int(wait))s to renewal")
+        return ticket
+    }
+
+    /// A ticket valid for at least a minute more.
+    public func validTicket() async -> CloudTicket? {
+        if let ticket = self.ticket, Double(ticket.expiresAt) / 1000.0 - Date().timeIntervalSince1970 > 60.0 {
+            return ticket
+        }
+        return await self.fetchTicket()
+    }
+
+    // MARK: Socket
+
+    private func connect() {
+        guard self.wanted, self.connection == nil, self.connectTask == nil, self.appState != .background else {
+            return
+        }
+        self.connectTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.connectTask = nil }
+            guard let ticket = await self.validTicket(), let url = ticket.socketURL else {
+                self.scheduleReconnect()
+                return
+            }
+            guard self.wanted, self.connection == nil else {
+                return
+            }
+            let connection = self.factory.connect(url: url)
+            self.connection = connection
+            self.heartbeat.set(connection: connection)
+            self.receive(connection)
+            connection.send(CloudSocketOutgoing.hello(deviceId: self.deviceId).encoded()) { [weak self] error in
+                Task { @MainActor in
+                    guard let self, self.connection === connection else { return }
+                    if error != nil {
+                        self.socketFailed(connection, reason: "hello failed")
+                    } else {
+                        self.socketOpened()
+                    }
+                }
+            }
+        }
+    }
+
+    private func socketOpened() {
+        self.connected = true
+        self.reconnectDelay = 0.5
+        let wasFenced = self.fencedBySocket
+        self.socketDownSince = nil
+        self.fencedBySocket = false
+        self.routesChecked = false
+        // A new socket: the shadow may be the service's from before (or gone), so everything goes again in full.
+        for page in self.pages.values {
+            page.needFull = true
+        }
+        self.note("socket: open")
+        if wasFenced {
+            self.delegate?.cloudSyncSocketBack(self)
+        }
+        for page in self.pages.values {
+            self.schedule(page, delay: 0.0)
+        }
+    }
+
+    private func receive(_ connection: CloudSocketConnection) {
+        connection.receive { [weak self] result in
+            Task { @MainActor in
+                guard let self, self.connection === connection else { return }
+                switch result {
+                case let .success(text):
+                    if let message = CloudSocketIncoming.decode(text) {
+                        self.handle(message)
+                    }
+                    self.receive(connection)
+                case .failure:
+                    self.socketFailed(connection, reason: "closed")
+                }
+            }
+        }
+    }
+
+    private func socketFailed(_ connection: CloudSocketConnection, reason: String) {
+        guard self.connection === connection else {
+            return
+        }
+        self.note("socket: \(reason)")
+        self.dropConnection()
+        if self.wanted, self.socketDownSince == nil {
+            self.socketDownSince = Date()
+        }
+        self.scheduleReconnect()
+    }
+
+    private func dropConnection() {
+        self.connection?.cancel()
+        self.connection = nil
+        self.connected = false
+        self.heartbeat.set(connection: nil)
+    }
+
+    private func scheduleReconnect() {
+        guard self.wanted, self.appState != .background, self.reconnectTask == nil else {
+            return
+        }
+        let delay = self.reconnectDelay
+        self.reconnectDelay = min(self.reconnectDelay * 2.0, 10.0)
+        self.reconnectTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            guard let self else { return }
+            self.reconnectTask = nil
+            self.connect()
+        }
+    }
+
+    /// Reconnects at once (becoming active).
+    public func reconnectNow() {
+        self.reconnectTask?.cancel()
+        self.reconnectTask = nil
+        self.reconnectDelay = 0.5
+        self.connect()
+    }
+
+    private func handle(_ message: CloudSocketIncoming) {
+        switch message.kind {
+        case .synced:
+            if let page = message.page, let seq = message.seq, let continuation = self.acks.removeValue(forKey: "\(page)#\(seq)") {
+                continuation.resume(returning: true)
+            }
+        case .needFull:
+            if let key = message.page, let page = self.pages[key] {
+                page.needFull = true
+                self.schedule(page, delay: 0.0)
+            }
+        case .overBudget:
+            if let key = message.page, let page = self.pages[key] {
+                let reason = "too much page data" + (message.detail.map { " (\($0.prefix(80)))" } ?? "")
+                page.overBudget = reason
+                page.needFull = true
+                self.delegate?.cloudSync(self, page: key, overBudget: reason)
+            }
+        case .none:
+            break
+        }
+    }
+
+    private func send(_ text: String) async -> Bool {
+        guard let connection = self.connection, self.connected else {
+            return false
+        }
+        return await withCheckedContinuation { continuation in
+            connection.send(text) { error in
+                continuation.resume(returning: error == nil)
+            }
+        }
+    }
+
+    // MARK: The socket fence
+
+    private func watchSocket() {
+        let synced = self.pages.values.contains { $0.everSynced }
+        let action = CloudFence.socketAction(socketDownSince: self.socketDownSince, now: Date(), hasSyncedPages: synced, fencedBySocket: self.fencedBySocket, routesChecked: self.routesChecked)
+        switch action {
+        case .none:
+            return
+        case .fence:
+            self.fencedBySocket = true
+            self.note("fence: the socket has been down \(CloudFence.socketDownFence)s")
+        case .checkRoutes:
+            // Asked once per fence; the session answers through socketRoutesChecked().
+            self.routesChecked = true
+        }
+        self.delegate?.cloudSync(self, socketAction: action)
+    }
+
+    /// The plugin said the phone holds the fenced sites: the pages resume (unsynced) until the socket is back.
+    public func socketRoutesChecked(resume: Bool) {
+        if resume {
+            self.fencedBySocket = false
+            self.routesChecked = true
+        } else {
+            // Not answered: ask again on the next tick.
+            self.routesChecked = false
+        }
+    }
+
+    /// The socket is down past the fence's 2 s (the Settings status line's "unreachable").
+    public var unreachable: Bool {
+        guard self.wanted, let down = self.socketDownSince else {
+            return false
+        }
+        return Date().timeIntervalSince(down) >= CloudFence.socketDownFence
+    }
+
+    // MARK: Pages
+
+    /// Starts following a task page (`<bot>/<task>`) of `site`.
+    public func register(page key: String, site: String, source: CloudPageSource) {
+        if let existing = self.pages[key] {
+            existing.source = source
+            if existing.site != site {
+                existing.site = site
+                existing.needFull = true
+            }
+        } else {
+            self.pages[key] = CloudPageSync(key: key, site: site, source: source)
+        }
+        if let page = self.pages[key] {
+            self.schedule(page, delay: 0.0)
+        }
+    }
+
+    public func unregister(page key: String) {
+        self.pages[key]?.running?.cancel()
+        self.pages[key] = nil
+    }
+
+    public var pageKeys: [String] {
+        return Array(self.pages.keys).sorted()
+    }
+
+    /// The page's state changed: `kind` is the hooks' "storage", "big", "state", or "cookies" / "navigation".
+    public func pageChanged(_ key: String, kind: String) {
+        guard let page = self.pages[key] else {
+            return
+        }
+        if kind == "big" || kind == "navigation" {
+            page.bigDirty = true
+        }
+        self.schedule(page, delay: kind == "state" ? 0.3 : (kind == "big" ? 0.15 : 0.03))
+    }
+
+    /// Every page (a cookie changed: the cookie store has no per-page signal).
+    public func allPagesChanged(kind: String) {
+        for key in self.pages.keys {
+            self.pageChanged(key, kind: kind)
+        }
+    }
+
+    /// What the shadow has of the page (the base of the take-back's merges).
+    public func mirror(page key: String) -> CloudShadowMirror? {
+        return self.pages[key]?.mirror
+    }
+
+    /// The shadow has the page: a sync went through on this socket, none is owed in full, none waits.
+    public func isSynced(page key: String) -> Bool {
+        guard let page = self.pages[key] else {
+            return false
+        }
+        return page.everSynced && !page.needFull && page.overBudget == nil && self.connected
+    }
+
+    public func overBudget(page key: String) -> String? {
+        return self.pages[key]?.overBudget
+    }
+
+    public func site(page key: String) -> String? {
+        return self.pages[key]?.site
+    }
+
+    private func schedule(_ page: CloudPageSync, delay: TimeInterval) {
+        page.dirty = true
+        guard page.running == nil, self.connected, self.appState != .background || self.inBackgroundTask else {
+            return
+        }
+        page.running = Task { @MainActor [weak self, weak page] in
+            if delay > 0 {
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            }
+            guard let self, let page else { return }
+            while page.dirty, self.connected, !Task.isCancelled {
+                page.dirty = false
+                _ = await self.syncOnce(page, storage: true, big: page.bigDirty || page.needFull)
+            }
+            page.running = nil
+        }
+    }
+
+    /// Set by the session around its commit (the sync may run in the background then).
+    public var inBackgroundTask = false
+
+    /// One delta of the page: read, diff, budget, send, wait for the acknowledgement. True when the shadow has it.
+    @discardableResult
+    func syncOnce(_ page: CloudPageSync, storage: Bool, big: Bool) async -> Bool {
+        guard self.connected, let source = page.source else {
+            return false
+        }
+        while page.inFlight {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        page.inFlight = true
+        defer {
+            page.inFlight = false
+        }
+        let full = page.needFull
+        guard let snapshot = await source.snapshot(storage: storage || full, big: big || full) else {
+            return false
+        }
+        if big || full {
+            page.bigDirty = false
+        }
+        let result = CloudDelta.compute(snapshot: snapshot, mirror: page.mirror, full: full)
+        if result.isEmpty, !full {
+            return true
+        }
+        let now = Date()
+        let verdict = page.budget.check(origin: snapshot.origin, bytes: result.originBytes, shadowSize: result.mirror.size(of: snapshot.origin), now: now)
+        if !verdict.isOK {
+            let reason = verdict.reason
+            if page.overBudget != reason {
+                page.overBudget = reason
+                self.note("budget: \(page.key) \(reason ?? "")")
+                self.delegate?.cloudSync(self, page: page.key, overBudget: reason)
+            }
+            // The shadow is behind now: the next sync that fits goes in full.
+            page.needFull = true
+            if case .overRate = verdict {
+                Task { @MainActor [weak self, weak page] in
+                    try? await Task.sleep(nanoseconds: UInt64((CloudBudget.window + 1.0) * 1_000_000_000))
+                    guard let self, let page else { return }
+                    self.schedule(page, delay: 0.0)
+                }
+            }
+            return false
+        }
+        let base = page.seq
+        page.seq += 1
+        let seq = page.seq
+        let text = CloudSocketOutgoing.sync(site: page.site, page: page.key, seq: seq, base: full ? nil : base, full: full, delta: .object(result.delta)).encoded()
+        guard await self.send(text) else {
+            page.needFull = true
+            return false
+        }
+        page.budget.record(origin: snapshot.origin, bytes: result.originBytes, now: now)
+        let acked = await self.waitForAck(page: page.key, seq: seq)
+        page.bytesSent += text.utf8.count
+        page.syncs += 1
+        if acked {
+            page.mirror = result.mirror
+            page.everSynced = true
+            page.needFull = false
+            page.lastSyncedAt = Date()
+            if page.overBudget != nil {
+                page.overBudget = nil
+                self.delegate?.cloudSync(self, page: page.key, overBudget: nil)
+            }
+        } else {
+            page.needFull = true
+            self.note("sync: \(page.key) #\(seq) not acknowledged")
+        }
+        return acked
+    }
+
+    private func waitForAck(page: String, seq: Int) async -> Bool {
+        let key = "\(page)#\(seq)"
+        let timeout = self.ackTimeout
+        return await withCheckedContinuation { continuation in
+            self.acks[key] = continuation
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+                guard let self, let continuation = self.acks.removeValue(forKey: key) else { return }
+                continuation.resume(returning: false)
+            }
+        }
+    }
+
+    /// The commit's last cookie delta (no page script: fast, also on a page being suspended), then waits for it.
+    public func syncCookies(page key: String) async -> Bool {
+        guard let page = self.pages[key] else {
+            return false
+        }
+        return await self.syncOnce(page, storage: false, big: false)
+    }
+
+    /// The final storage delta after the commit, if time allows.
+    public func syncStorage(page key: String) async -> Bool {
+        guard let page = self.pages[key] else {
+            return false
+        }
+        return await self.syncOnce(page, storage: true, big: false)
+    }
+
+    /// The DEBUG state.
+    public func debugState() -> [String: Any] {
+        var pages: [[String: Any]] = []
+        for page in self.pages.values.sorted(by: { $0.key < $1.key }) {
+            pages.append([
+                "page": page.key, "site": page.site, "synced": page.everSynced && !page.needFull, "needFull": page.needFull,
+                "seq": page.seq, "syncs": page.syncs, "bytes": page.bytesSent, "overBudget": page.overBudget ?? "",
+                "shadowBytes": page.mirror.sizes.values.reduce(0) { $0 + $1.total },
+                "lastSyncedAgoS": page.lastSyncedAt.map { Int(Date().timeIntervalSince($0)) } ?? -1
+            ])
+        }
+        return [
+            "wanted": self.wanted, "connected": self.connected, "tier": self.ticket?.tier ?? "",
+            "service": self.ticket?.serviceURL ?? "", "downS": self.socketDownSince.map { Int(Date().timeIntervalSince($0)) } ?? -1,
+            "fencedBySocket": self.fencedBySocket, "routesChecked": self.routesChecked, "appState": self.appState.rawValue,
+            "heartbeats": self.heartbeatCounts, "pages": pages, "log": Array(self.log.suffix(40))
+        ]
+    }
+}
+
+/// The cloud service's HTTP side, with the ticket (`X-Relay-Cloud-Ticket`): the mailbox and the frames.
+public struct CloudServiceClient {
+    public let ticket: CloudTicket
+    let session: URLSession
+
+    public init(ticket: CloudTicket, session: URLSession = .shared) {
+        self.ticket = ticket
+        self.session = session
+    }
+
+    func request(_ path: String, method: String = "GET", body: Data? = nil, timeout: TimeInterval = 20.0) -> URLRequest? {
+        guard let url = self.ticket.serviceURL(path: path) else {
+            return nil
+        }
+        var request = URLRequest(url: url, timeoutInterval: timeout)
+        request.httpMethod = method
+        request.setValue(self.ticket.ticket, forHTTPHeaderField: "X-Relay-Cloud-Ticket")
+        if let body {
+            request.httpBody = body
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        return request
+    }
+
+    static func escape(_ part: String) -> String {
+        return part.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? part
+    }
+
+    /// `GET /v1/mailbox/{site}`: nil when there is none (404) or it could not be read.
+    public func mailbox(site: String) async -> CloudMailbox? {
+        guard let request = self.request("v1/mailbox/\(CloudServiceClient.escape(site))"), let (data, response) = try? await self.session.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200 else {
+            return nil
+        }
+        return try? JSONDecoder().decode(CloudMailbox.self, from: data)
+    }
+
+    /// `POST /v1/mailbox/{site}/ack {"epoch"}`: the service deletes it.
+    @discardableResult
+    public func ackMailbox(site: String, epoch: Int64) async -> Bool {
+        guard let request = self.request("v1/mailbox/\(CloudServiceClient.escape(site))/ack", method: "POST", body: JSONEncoder.cloud(CloudMailboxAck(epoch: epoch))), let (_, response) = try? await self.session.data(for: request) else {
+            return false
+        }
+        return ((response as? HTTPURLResponse)?.statusCode ?? 500) < 300
+    }
+
+    /// `GET /v1/frames/{site}/{bot}/{task}`: the last frame (JPEG), for Watch and the swap overlay.
+    public func frame(site: String, bot: String, task: String) async -> Data? {
+        let path = "v1/frames/\(CloudServiceClient.escape(site))/\(CloudServiceClient.escape(bot))/\(CloudServiceClient.escape(task.isEmpty ? "_" : task))"
+        guard let request = self.request(path, timeout: 10.0), let (data, response) = try? await self.session.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200 else {
+            return nil
+        }
+        return data
+    }
+}
