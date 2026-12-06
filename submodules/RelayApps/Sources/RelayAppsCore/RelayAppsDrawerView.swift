@@ -908,6 +908,8 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
             self.host?.relayAppsDrawerPresent(appView, animated: appView.morph == nil)
             if appView.morph == nil {
                 self.removeNow()
+            } else {
+                self.fadeOutForMorph()
             }
         })
         guard let presenter else {
@@ -947,6 +949,16 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         }
         appView.morph = morph
         self.host?.relayAppsDrawerPresent(appView, animated: false)
+        self.fadeOutForMorph()
+    }
+
+    /// The app's morph runs in its screen, under the drawer: the drawer fades out as it starts (it went only when the
+    /// app covered it, and the morph flew behind the sheet). It goes for good when the app is open (`onOpened`).
+    private func fadeOutForMorph() {
+        self.isUserInteractionEnabled = false
+        UIView.animate(withDuration: 0.2, delay: 0.0, options: [.beginFromCurrentState, .curveEaseOut]) {
+            self.alpha = 0.0
+        }
     }
 
     /// A tile's or an icon's picture without its corners: the card and the morph clip it to their own shape at every
