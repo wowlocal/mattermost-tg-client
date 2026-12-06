@@ -1324,8 +1324,11 @@ public final class AgentSessionCloud: CloudSyncDelegate {
                 return true
             }
             let route = envelope.route
+            let epochBefore = self.routes.route(site: route.site)?.epoch
             let applied = self.routes.apply(route)
-            if applied, route.siteRefusedCloud {
+            // Only the change that refused counts: the plugin keeps `failed` on the route until its next state change
+            // and publishes the same epoch again on every task-list change, which re-recorded the refusal each time.
+            if applied, route.siteRefusedCloud, epochBefore.map({ route.epoch > $0 }) ?? true {
                 // The site would not continue in the cloud: it stays on the phone for 24 hours.
                 self.refusedAt[route.site] = Date()
             }
@@ -1910,6 +1913,11 @@ extension AgentBrowserSession {
     }
 
     /// `cloud-bringback site=`.
+    /// DEBUG: forgets every site's 24-hour refusal (the lab's cases share one site; a runner clears it after a guarded case).
+    public func cloudDebugForgetRefused() {
+        self.cloud?.refusedAt.removeAll()
+    }
+
     public func cloudDebugBringBack(site: String) {
         guard let cloud = self.cloud else {
             return

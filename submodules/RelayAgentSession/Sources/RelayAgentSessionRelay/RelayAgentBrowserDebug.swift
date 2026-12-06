@@ -271,6 +271,8 @@ extension RelayAgentBrowserCoordinator {
                 if !self.session.cloudDebugFence(task: command["task"] as? String, on: (command["on"] as? String ?? "1") != "0") {
                     error = "no task, or the hand-off is not set up"
                 }
+            case "cloud-forget-refused":
+                self.session.cloudDebugForgetRefused()
             case "cloud-refresh":
                 self.session.cloudDebugRefresh()
             case "state":

@@ -248,7 +248,9 @@ def close_leftovers(bot, phone, bot_id):
 
 def clean_start(bot, phone, site):
     """A case starts with the site on the phone: a route the cloud still holds from an earlier case (lazy return keeps
-    it there until Bring back, the task's end or 180 s idle) is brought back first."""
+    it there until Bring back, the task's end or 180 s idle) is brought back first, and no earlier case's 24-hour
+    refusal of the shared lab site is left."""
+    phone.remote(do="cloud-forget-refused")
     for r in routes(bot):
         if r.get("site") == site and r.get("state") != "phone":
             phone.remote(do="cloud-bringback", site=site)
@@ -526,8 +528,7 @@ def main():
             out.write_text(json.dumps(results, indent=1))
             print(f"{d} {c['id']:22s} {r['outcome']:8s} {str(r.get('detail') or '')[:110]}", flush=True)
             if r["outcome"] == "guarded":
-                if isinstance(phone, AndroidPhone):
-                    phone.remote(do="cloud-forget-refused")
+                phone.remote(do="cloud-forget-refused")
                 phone.terminate()
                 time.sleep(2)
                 phone.foreground()
