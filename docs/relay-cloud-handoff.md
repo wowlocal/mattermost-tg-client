@@ -416,9 +416,12 @@ Known limits, kept on purpose or left open:
 - DNS rebinding is not caught by the address check (hence the no-private-route requirement); on Reliable a subresource
   whose public name resolves to a private address is only caught on navigations.
 - `close {all}` answered by the plugin while the person is away is not re-sent to a phone that still has pages.
-- A task the bot ended while the cloud held its page comes back as cookies only: its localStorage and IndexedDB
-  changes made in the cloud stay there (writing them needs a page of a task that is over). A pending take-back
-  reopens exactly the tasks on its route, so an ended task is never reopened as an orphan page.
+- A task the bot ended while the cloud held its page comes back as state, not as a page: the service exports a
+  closing page before it closes it (the mailbox marks it ended), and the phones write its cookies and its origins'
+  storage through a blank document at each origin (no network, no site script), merged per key; sessionStorage is
+  not written (no tab). A pending take-back reopens exactly the tasks on its route, so an ended task is never
+  reopened as a page. Before this, a refresh token the cloud rotated stayed stale on the phone and was refused as
+  reused at the next sign-in (the Keycloak bed).
 - If the cloud service is unreachable at the hide (the sync socket is down), the page stays on the phone; the commit
   itself never waits on the service (the final delta is bounded).
 - The site rule on the devices uses a built-in list of public suffixes, not the full list.
