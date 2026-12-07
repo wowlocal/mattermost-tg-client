@@ -9,6 +9,7 @@
 //	bot    POST /v2/commands/{id}/cancel                                          cancelled_before_run | cancel_requested_running
 //	plugin → WS custom_org.relaychat.browser_command (to user_id)                 {id, action, args, bot_*, deadline, …}
 //	client POST /v2/commands/{id}/ack {device_id, contract_version}               the claim: one device runs it
+//	client POST /v2/commands/{id}/progress {device_id, phase}                     asking the person / running (routing.go)
 //	client POST /v2/commands/{id}/result?device_id=…                              the result, write-once
 //	plugin → WS custom_org.relaychat.browser_resolved {id, reason}                other devices drop it
 //	plugin → WS custom_org.relaychat.browser_cancel {id}                          the bot cancelled a claimed command
@@ -143,6 +144,11 @@ type Plugin struct {
 	callClaim time.Duration
 	maxWait   time.Duration
 	poll      time.Duration
+	// preferD, stallD, progressD: the routing windows (routing.go).
+	preferD   time.Duration
+	stallD    time.Duration
+	progressD time.Duration
+	consentD  time.Duration
 
 	// cloud: the cloud browser hand-off's client and goroutines (cloud.go).
 	cloud cloudState
@@ -289,6 +295,8 @@ func (p *Plugin) ServeHTTP(_ *plugin.Context, w http.ResponseWriter, r *http.Req
 			p.handleResult(w, r, actor, id, r.URL.Query().Get("device_id"), false)
 		case verb == "cancel" && r.Method == http.MethodPost:
 			p.handleCancel(w, actor, id)
+		case verb == "progress" && r.Method == http.MethodPost:
+			p.handleProgress(w, r, actor, id)
 		default:
 			fail(w, http.StatusNotFound, "not_found", "unknown route")
 		}

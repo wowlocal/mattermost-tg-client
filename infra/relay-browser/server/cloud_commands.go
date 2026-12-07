@@ -487,7 +487,7 @@ func (p *Plugin) awayCommit(rec *commandRecord) {
 // when it did.
 func (p *Plugin) cloudMissedAck(rec *commandRecord) bool {
 	now := p.clock()
-	if !rec.Cloud || rec.Site == "" || rec.State != stateSent || rec.Target != "" || len(rec.RefusedDevices) > 0 ||
+	if !rec.Cloud || rec.Site == "" || rec.State != stateSent || rec.Target != "" || len(rec.RefusedDevices) > 0 || len(rec.Released) > 0 ||
 		rec.CancelRequested || len(rec.Event) == 0 || now.UnixMilli() < rec.AckBy || now.UnixMilli() >= rec.Deadline {
 		return false
 	}
@@ -500,7 +500,7 @@ func (p *Plugin) cloudMissedAck(rec *commandRecord) bool {
 		return false
 	}
 	after, changed, _ := p.updateCommand(rec.ID, func(r *commandRecord) bool {
-		if r.State != stateSent || r.Target != "" || now.UnixMilli() < r.AckBy || now.UnixMilli() >= r.Deadline {
+		if r.State != stateSent || r.Target != "" || len(r.Released) > 0 || now.UnixMilli() < r.AckBy || now.UnixMilli() >= r.Deadline {
 			return false
 		}
 		p.holdFields(r, now)

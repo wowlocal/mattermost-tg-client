@@ -80,6 +80,18 @@ type commandRecord struct {
 	RefusedDevices []string `json:"refused_devices,omitempty"`
 	// Needs: a feature the command's args need beyond its action's (widget_snapshot with face: widget_snapshot_face).
 	Needs string `json:"needs,omitempty"`
+	// Device routing (routing.go). Claimed: when Device claimed it (Unix ms); Progress, ProgressAt: what the claiming
+	// device last said it does (consent, running); Released: devices it was taken back from (they may not claim it
+	// again, and their answer still counts); Offered: when it was last published again.
+	Claimed    int64    `json:"claimed,omitempty"`
+	Progress   string   `json:"progress,omitempty"`
+	ProgressAt int64    `json:"progress_at,omitempty"`
+	Released   []string `json:"released,omitempty"`
+	Offered    int64    `json:"offered,omitempty"`
+	// Reoffer: the command's event for a release (a cloud record keeps it in Event instead).
+	Reoffer json.RawMessage `json:"reoffer,omitempty"`
+	// ReleasedFeatures: what each released device said it supports, for when it takes the command back.
+	ReleasedFeatures map[string][]string `json:"released_features,omitempty"`
 	// cloudCommand: site, target, held time (cloud_commands.go).
 	cloudCommand
 }
@@ -169,6 +181,9 @@ func (p *Plugin) createCommand(cmd *newCommand, actor string) (*commandRecord, e
 	}
 	event := commandEvent(cmd, rec)
 	p.cloudPrepare(cmd, rec, event) // the cloud browser: its site, and held when the site is not on the phone
+	if len(rec.Event) == 0 && releasable[rec.Action] {
+		rec.Reoffer, _ = json.Marshal(event) // kept to publish it again when a device stalls on it (routing.go)
+	}
 	value, err := json.Marshal(rec)
 	if err != nil {
 		return nil, err
@@ -244,10 +259,20 @@ func lacksFeature(action string, features []string) bool {
 // settle ends a record whose time is up (no ack in the ack window, no result by the deadline) or whose result was
 // written but not yet recorded, and tells the person's other clients. It returns the record as it is now.
 func (p *Plugin) settle(id string) (*commandRecord, error) {
+	return p.settleWith(id, true)
+}
+
+// settleWith: settle, releasing a stalled claim only when release is true (not for a cancel, which must see the
+// record as it is, nor for the claiming device's own answer).
+func (p *Plugin) settleWith(id string, release bool) (*commandRecord, error) {
 	if pre, _, _ := p.readCommand(id); pre != nil && p.cloudMissedAck(pre) {
 		// the person's phone is gone (no ack): the cloud takes the site over instead (cloud_commands.go)
 		rec, _, err := p.readCommand(id)
 		return rec, err
+	}
+	// A device that claimed an open and neither ran it nor said anything gives it back (routing.go).
+	if release {
+		p.releaseStalled(id)
 	}
 	now := p.clock().UnixMilli()
 	rec, changed, err := p.updateCommand(id, func(r *commandRecord) bool {
@@ -263,7 +288,7 @@ func (p *Plugin) settle(id string) (*commandRecord, error) {
 		case stateSent:
 			if now >= r.Deadline {
 				r.State, r.Reason = stateExpired, reasonTimeout
-			} else if now >= r.AckBy {
+			} else if ackClosed(r, now) {
 				r.State, r.Reason = stateExpired, reasonNoAck
 				if len(r.RefusedDevices) > 0 {
 					r.Reason = reasonUnsupported
@@ -328,8 +353,10 @@ func (p *Plugin) await(ctx context.Context, id string, limit time.Duration) (*co
 		if rec != nil {
 			// Wake up when the record falls due, not up to a poll interval later.
 			due := rec.Deadline
-			if rec.State == stateSent {
+			if rec.State == stateSent && len(rec.Released) == 0 {
 				due = rec.AckBy
+			} else if release := p.releaseDue(rec); release > 0 {
+				due = min(due, release)
 			}
 			if d := time.Until(time.UnixMilli(due)); d >= 0 && d < next {
 				next = d + 5*time.Millisecond
@@ -505,7 +532,7 @@ func (p *Plugin) handleCancel(w http.ResponseWriter, actor, id string) {
 }
 
 func (p *Plugin) cancelCommand(id, actor string) (string, *commandRecord) {
-	if _, err := p.settle(id); err != nil {
+	if _, err := p.settleWith(id, false); err != nil {
 		return "", nil
 	}
 	outcome := "already_finished"
@@ -565,7 +592,12 @@ func (p *Plugin) claim(actor, id, device string, contract int, features []string
 	rec, changed, err := p.updateCommand(id, func(r *commandRecord) bool {
 		switch r.State {
 		case stateSent:
-			if now >= r.AckBy || now >= r.Deadline {
+			if containsString(r.Released, device) {
+				// Taken back from this device: another of the person's devices runs it (its own answer still counts).
+				answer = claimAnswer{status: http.StatusConflict, code: "claimed_by_other_device", detail: "released to another device of this person"}
+				return false
+			}
+			if ackClosed(r, now) {
 				// Expiry is judged by the time of the ack.
 				r.State, r.Reason, r.Ended = stateExpired, reasonNoAck, now
 				if now >= r.Deadline {
@@ -594,10 +626,15 @@ func (p *Plugin) claim(actor, id, device string, contract int, features []string
 				return true
 			}
 			r.State, r.Device, r.ClientContract, r.ClientFeatures = stateClaimed, device, contract, features
+			r.Claimed, r.Progress, r.ProgressAt = now, "", 0
 			answer = claimAnswer{status: http.StatusOK}
 			return true
 		case stateClaimed:
-			if r.Device != device {
+			if r.Device != device && releasable[r.Action] && routedDevice(device) && !containsString(r.Released, device) {
+				// routed_elsewhere: the app forgets the id, so it takes the command if it is published again after a
+				// release (routing.go); apps since the cloud hand-off (0.16.0) do.
+				answer = claimAnswer{status: http.StatusConflict, code: "routed_elsewhere", detail: "another device of this person runs it; it comes again if that device does not"}
+			} else if r.Device != device {
 				answer = claimAnswer{status: http.StatusConflict, code: "claimed_by_other_device", detail: "another device of this person runs it"}
 			} else if now >= r.Deadline {
 				answer = claimAnswer{status: http.StatusConflict, code: "expired", detail: "the deadline has passed"}
@@ -646,6 +683,7 @@ func (p *Plugin) handleAckV2(w http.ResponseWriter, r *http.Request, actor, id s
 		in.ContractVersion = 2
 	}
 	features := cleanFeatures(in.Features)
+	p.holdForPreferred(r.Context(), actor, id, in.DeviceID) // the device the person uses claims first (routing.go)
 	a := p.claim(actor, id, in.DeviceID, in.ContractVersion, features)
 	if a.status != http.StatusOK {
 		fail(w, a.status, a.code, a.detail)
@@ -691,7 +729,7 @@ func (p *Plugin) handleResult(w http.ResponseWriter, r *http.Request, actor, id,
 		// A v1 client may answer without its ack having arrived first.
 		p.claim(actor, id, v1Device, 1, nil)
 	}
-	if rec, err = p.settle(id); err != nil || rec == nil {
+	if rec, err = p.settleWith(id, false); err != nil || rec == nil {
 		fail(w, http.StatusNotFound, "not_found", "command expired or unknown")
 		return
 	}
@@ -701,6 +739,16 @@ func (p *Plugin) handleResult(w http.ResponseWriter, r *http.Request, actor, id,
 			return
 		}
 		fail(w, http.StatusConflict, code, detail)
+	}
+	if !v1 && rec.Device != device && containsString(rec.Released, device) {
+		p.routeClearStall(actor, device) // it is there after all, only slow
+	}
+	if rec.Device != device && !v1 && p.takeBack(id, device) {
+		// Released from this device, which answers after all: the first answer wins (routing.go).
+		if rec, err = p.settleWith(id, false); err != nil || rec == nil {
+			fail(w, http.StatusNotFound, "not_found", "command expired or unknown")
+			return
+		}
 	}
 	if rec.Device != device {
 		conflict("claimed_by_other_device", "another device runs this command (or it was never claimed)")
@@ -728,7 +776,7 @@ func (p *Plugin) handleResult(w http.ResponseWriter, r *http.Request, actor, id,
 	if wrote {
 		p.afterResult(rec, body)
 	}
-	if rec, err = p.settle(id); err != nil || rec == nil {
+	if rec, err = p.settleWith(id, false); err != nil || rec == nil {
 		fail(w, http.StatusServiceUnavailable, "store_failed", "the result could not be recorded")
 		return
 	}
@@ -759,4 +807,5 @@ func (p *Plugin) afterResult(rec *commandRecord, body []byte) {
 		}
 	}
 	p.cloudAfterResult(rec, body)
+	p.routeSawResult(rec, body)
 }

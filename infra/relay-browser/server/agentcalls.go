@@ -1133,9 +1133,13 @@ func (p *Plugin) handleGetWake(w http.ResponseWriter, r *http.Request, actor, id
 func (p *Plugin) handlePresence(w http.ResponseWriter, r *http.Request, actor string) {
 	var in struct {
 		DeviceID string `json:"device_id"`
+		// Active: false when the app is open but not in front (an app on a Mac behind another window); absent from
+		// older apps, which count as active.
+		Active *bool `json:"active"`
 	}
 	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in)
 	p.cloudSawPresence(actor, in.DeviceID)
+	p.routeSawPresence(actor, in.DeviceID, in.Active) // the device the person uses claims first (routing.go)
 	ids := p.readIDList(wakeIndexKey(actor))
 	settled := []string{}
 	now := p.clock().UnixMilli()
