@@ -615,9 +615,15 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         morph.mark("morph_start")
         RelayHighFrameRate.hold(for: RelayAppMorph.duration * RelayAppMorph.slowFactor + 0.1)
         if let backdrop = self.morphBackdrop {
-            // The drawer's picture fades under the growing plate, as one picture (its tiles' glass with it).
+            // The drawer's picture fades under the growing plate (its sheet as one picture, its blur by its effect).
+            let fade = morph.backdropFade
+            morph.backdropFade = nil
             UIView.animate(withDuration: 0.15 * RelayAppMorph.slowFactor, delay: 0.0, options: [.curveEaseOut], animations: {
-                backdrop.alpha = 0.0
+                if let fade {
+                    fade()
+                } else {
+                    backdrop.alpha = 0.0
+                }
             }, completion: { [weak self, weak backdrop] _ in
                 backdrop?.removeFromSuperview()
                 if self?.morphBackdrop === backdrop {
