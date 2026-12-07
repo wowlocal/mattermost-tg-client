@@ -46,7 +46,8 @@ gains `cloud_handoff` when available.
 ### `GET /v2/cloud/settings` / `PUT /v2/cloud/settings`
 
 ```json
-{"enabled": false, "tier": "auto", "kept_on_phone": ["bank.example"], "admin_on": false, "set_by_person": false}
+{"enabled": false, "tier": "auto", "kept_on_phone": ["bank.example"], "admin_on": false, "set_by_person": false,
+ "reachable": true}
 ```
 
 - `tier`: `auto` | `standard` | `reliable`.
@@ -56,8 +57,11 @@ gains `cloud_handoff` when available.
 
 ### `POST /v2/cloud/ticket`
 
-`{"device_id"}` → `{"ticket", "expires_at", "service_url", "tier"}`. `service_url` = the public URL of the person's
-tier (`auto` → Standard if configured, else Reliable). 403 when not enabled for the person.
+`{"device_id"}` → `{"ticket", "expires_at", "service_url", "tier"}`. `service_url` = the person's tier (`auto` →
+Standard if configured, else Reliable) as devices reach it: `CloudPublic<Tier>URL` when the admin set one, otherwise
+**through the plugin**, `{SiteURL}/plugins/org.relaychat.browser/v2/cloud/device/<tier>` (see "Device ↔ service").
+403 when not enabled for the person; 503 `cloud_unavailable` when the tier does not answer (its `/health`, 2 s, cached
+15 s): the device keeps its pages on the phone and says "Cloud unreachable".
 
 ### `GET /v2/cloud/routes?device_id=…`
 
@@ -88,7 +92,9 @@ The phone hides. Body:
 `allowed_bots` and `continue_tasks` are the person's consent, mirrored from the phone (see "Allowed bots" below):
 the bots that may **start** new tasks, and the live tasks that may **carry on**. Each replaces the plugin's stored
 list; **an absent field leaves it unchanged**. A site's tasks that neither admits are left out of the commit; a site
-left with no task is not committed (`"refused": "not_allowed"`, or `"no_task"`).
+left with no task is not committed (`"refused": "not_allowed"`, or `"no_task"`). While the person's tier does not
+answer, no site is committed (`"refused": "cloud_unavailable"`: the pages stay on the phone) and no away or missed-ack
+commit is made.
 
 `eval` is what the task's bot may run without asking, as the phone decided it (a trusted bot: Always Allow and not
 stopped; or the origins the person allowed it). The plugin keeps it on the route's task and passes it to the service
@@ -254,6 +260,16 @@ helper's exit (it restarts itself) or a takeover the plugin timed out. Devices k
 | `GET /v1/status?user_id=` | | `{"pages": [{"site", "bot", "task", "url", "title", "tier", "since"}], "holds", "events"}`; each event carries its person's `user`, and `events` is filtered by `user_id` when given (`n` = how many, default 50) |
 
 ## Device ↔ service (ticket)
+
+The device builds every URL as `{service_url}/v1/…` (wss/https; ws/http only on loopback). With the default
+`service_url` the plugin forwards exactly these four, after checking the ticket itself (its own HMAC, unexpired; no
+Mattermost session needed; tickets are never logged) and only to the configured internal URL of the tier in the path:
+`GET …/device/<tier>/v1/devices/ws?ticket=` (the upgrade is made upstream first, then the bytes are piped both ways:
+frames, pings and closes as they are; closed after 90 s with nothing moving; the socket only to the person's current
+tier), `GET …/v1/mailbox/{site}`, `POST …/v1/mailbox/{site}/ack` (body ≤ 64 KB), `GET …/v1/frames/{site}/{bot}/{task}`
+(answers ≤ 48 MB, 60 s). The ticket rides `?ticket=` or `X-Relay-Cloud-Ticket` as before. Answers: the service's own
+status and body; 401 `bad_ticket`, 403 `cloud_not_allowed` / `wrong_tier`, 404 for anything outside the four, 502
+`cloud_unavailable` when the service cannot be reached. The service still checks the ticket too.
 
 - `GET {service_url}/v1/devices/ws?ticket=…` (WebSocket, text frames, JSON):
   - device → service: `{"t": "hello", "device_id"}`; `{"t": "hb", "state": "active|inactive|background"}` every 1 s;

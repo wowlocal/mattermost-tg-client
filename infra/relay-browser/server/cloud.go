@@ -102,16 +102,65 @@ func (c cloudConfig) cloudTierURL(tier string) string {
 	return ""
 }
 
-// cloudPublicURL: the tier as devices reach it (empty: the same as the plugin's).
+// cloudPublicURL: the tier as devices reach it when the admin set it ("" otherwise).
 func (c cloudConfig) cloudPublicURL(tier string) string {
 	public := c.CloudPublicStandardURL
 	if tier == tierReliable {
 		public = c.CloudPublicReliableURL
 	}
-	if public = strings.TrimRight(strings.TrimSpace(public), "/"); public != "" {
+	return strings.TrimRight(strings.TrimSpace(public), "/")
+}
+
+// cloudServiceURL: the tier as devices reach it: the admin's public URL, else through this plugin
+// ({SiteURL}/plugins/org.relaychat.browser/v2/cloud/device/<tier>, cloud_proxy.go), else (no Site URL) the URL the
+// plugin uses.
+func (p *Plugin) cloudServiceURL(c cloudConfig, tier string) string {
+	if public := c.cloudPublicURL(tier); public != "" {
 		return public
 	}
+	if viaPlugin := p.cloudDevicePublicURL(tier); viaPlugin != "" {
+		return viaPlugin
+	}
 	return c.cloudTierURL(tier)
+}
+
+// cloudReachable: whether the tier's service answered its health route lately (any HTTP answer counts; cached 15 s,
+// 2 s to answer). An unreachable tier takes no site: commits are refused (the pages stay on the phone) and the
+// settings say so.
+func (p *Plugin) cloudReachable(tier string) bool {
+	cfg := p.config()
+	base := cfg.cloudTierURL(tier)
+	if base == "" || !cfg.cloudAvailable() {
+		return false
+	}
+	now := p.clock()
+	p.cloud.healthMu.Lock()
+	if h, ok := p.cloud.health[tier]; ok && now.Sub(h.at) < 15*time.Second {
+		p.cloud.healthMu.Unlock()
+		return h.ok
+	}
+	p.cloud.healthMu.Unlock()
+	ok := false
+	if req, err := http.NewRequest(http.MethodGet, base+"/health", nil); err == nil {
+		req.Header.Set(cloudSecretHeader, cfg.CloudServiceSecret)
+		client := &http.Client{Timeout: 2 * time.Second}
+		if res, err := client.Do(req); err == nil {
+			_ = res.Body.Close()
+			ok = true
+		}
+	}
+	p.cloud.healthMu.Lock()
+	if p.cloud.health == nil {
+		p.cloud.health = map[string]cloudHealth{}
+	}
+	p.cloud.health[tier] = cloudHealth{at: now, ok: ok}
+	p.cloud.healthMu.Unlock()
+	return ok
+}
+
+type cloudHealth struct {
+	at time.Time
+	ok bool
 }
 
 // cloudTierFor resolves the person's engine choice to a configured tier. Automatic is Standard once the parity gate
@@ -261,7 +310,9 @@ func (p *Plugin) settingsView(cp cloudPerson) map[string]any {
 	}
 	return map[string]any{"enabled": cp.enabled, "tier": cp.pref.Tier, "kept_on_phone": kept, "admin_on": cp.adminOn,
 		"set_by_person": cp.setByPerson, "available": cp.available, "allowed": cp.available && cp.allowed,
-		"active": cp.active(), "resolved_tier": cp.tier}
+		"active": cp.active(), "resolved_tier": cp.tier,
+		// reachable: the person's tier answers now (false: "Cloud unreachable · pages stay on the phone")
+		"reachable": cp.available && cp.allowed && p.cloudReachable(cp.tier)}
 }
 
 // PUT /v2/cloud/settings {enabled?, tier?, kept_on_phone?}
@@ -360,9 +411,13 @@ func (p *Plugin) handleCloudTicket(w http.ResponseWriter, r *http.Request, actor
 		fail(w, http.StatusForbidden, "cloud_off", "the cloud browser is off in this person's settings")
 		return
 	}
+	if !p.cloudReachable(cp.tier) {
+		fail(w, http.StatusServiceUnavailable, "cloud_unavailable", "the cloud browser cannot be reached just now; pages stay on the phone")
+		return
+	}
 	exp := p.clock().Add(cloudTicketTTL).UnixMilli()
 	writeJSON(w, http.StatusOK, map[string]any{"ticket": cloudTicket(cp.cfg.CloudServiceSecret, actor, in.DeviceID, exp),
-		"expires_at": exp, "service_url": cp.cfg.cloudPublicURL(cp.tier), "tier": cp.tier})
+		"expires_at": exp, "service_url": p.cloudServiceURL(cp.cfg.cloudConfig, cp.tier), "tier": cp.tier})
 }
 
 // MARK: presence
@@ -471,6 +526,11 @@ type cloudState struct {
 	releaseWait time.Duration
 	// stop ends the periodic sweep of stuck routes (OnDeactivate).
 	stop chan struct{}
+	// siteURL: the Site URL (test seam; default the server's ServiceSettings.SiteURL).
+	siteURL string
+	// health: each tier's last health answer (cloudReachable).
+	healthMu sync.Mutex
+	health   map[string]cloudHealth
 }
 
 func (p *Plugin) cloudClient() *http.Client {

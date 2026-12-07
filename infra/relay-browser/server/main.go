@@ -247,6 +247,9 @@ func (p *Plugin) ServeHTTP(_ *plugin.Context, w http.ResponseWriter, r *http.Req
 	if p.serveCloudService(w, r) { // the cloud service's routes: its secret instead of a session (cloud.go)
 		return
 	}
+	if p.serveCloudDevice(w, r) { // the device's proxied service routes: its ticket instead of a session (cloud_proxy.go)
+		return
+	}
 	actor := r.Header.Get("Mattermost-User-Id")
 	if !model.IsValidId(actor) {
 		fail(w, http.StatusUnauthorized, "unauthorized", "Mattermost session required")

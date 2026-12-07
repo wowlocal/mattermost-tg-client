@@ -317,7 +317,7 @@ func (p *Plugin) cloudPrepare(cmd *newCommand, rec *commandRecord, event map[str
 	case opens || taskSite != "":
 		// The person's devices are all gone: the cloud takes the site over by need (only for a bot they allowed).
 		if st, err := p.API.GetUserStatus(rec.User); err == nil && st != nil && st.Status == model.StatusOffline {
-			if online, _ := p.cloudPresence(rec.User); !online {
+			if online, _ := p.cloudPresence(rec.User); !online && p.cloudReachable(cp.tier) {
 				if !p.botAllowed(rec.User, rec.Bot) { // a new task while away: the bot must be one that may start tasks
 					rec.cloudRefuse = "needs_person"
 					return
@@ -492,7 +492,7 @@ func (p *Plugin) cloudMissedAck(rec *commandRecord) bool {
 		return false
 	}
 	cp := p.cloudPersonFor(rec.User)
-	if !cp.active() || cp.keptOnPhone(rec.Site) || !p.taskAdmitted(rec.User, rec.Bot, rec.Task) {
+	if !cp.active() || cp.keptOnPhone(rec.Site) || !p.taskAdmitted(rec.User, rec.Bot, rec.Task) || !p.cloudReachable(cp.tier) {
 		return false
 	}
 	rt, _, _ := p.readRoute(rec.User, rec.Site)

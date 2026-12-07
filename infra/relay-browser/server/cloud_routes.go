@@ -473,6 +473,7 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 	}
 	consent := p.consent(actor)
 	grants := map[string]routeEval{}
+	reachable := p.cloudReachable(cp.tier) // an unreachable tier takes no site: they stay on the phone
 	now := p.clock().UnixMilli()
 	hideAt := in.HideAt
 	if hideAt <= 0 || hideAt > now+time.Minute.Milliseconds() || hideAt < now-10*time.Minute.Milliseconds() {
@@ -511,6 +512,13 @@ func (p *Plugin) handleCloudCommit(w http.ResponseWriter, r *http.Request, actor
 			cur, _, _ := p.readRoute(actor, site)
 			if cur != nil {
 				cur.Refused = "kept_on_phone"
+				routes = append(routes, cur)
+			}
+			continue
+		}
+		if !reachable {
+			if cur, _, _ := p.readRoute(actor, site); cur != nil {
+				cur.Refused = "cloud_unavailable"
 				routes = append(routes, cur)
 			}
 			continue
