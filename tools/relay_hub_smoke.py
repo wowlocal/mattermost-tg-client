@@ -287,7 +287,9 @@ def main():
     ap.add_argument("--user", default=os.environ.get("RELAY_HUB_PERSON_ID"), help="the person's user id")
     ap.add_argument("--channel", default=os.environ.get("RELAY_HUB_CHANNEL"), help="the bot's DM with the person")
     ap.add_argument("--axe", default=os.environ.get("AXE"), help="AXe binary (real touches)")
+    ap.add_argument("--dark-shots", action="store_true", help="--inline: a dark-theme shot of the open band too")
     ap.add_argument("--keep", action="store_true", help="leave the smoke widgets in the person's Hub")
+    ap.add_argument("--inline", action="store_true", help="the chat list's inline Hub (docs §5.1, redesigned after TestFlight 32304): real pulls, cards, menu, empty Hub; runs instead of cases 1-12")
     ap.add_argument("--relevance-hub", action="store_true", help="the relevance case set on the Hub (catalog scenario 25, the Hub day, with the engine's set-now); runs instead of cases 1-12")
     a = ap.parse_args()
     if not (a.user and a.channel):
@@ -303,6 +305,10 @@ def main():
 
     if a.relevance_hub:
         relevance_hub_cases(a, bot, dev)
+        finish(a)
+        return
+    if a.inline:
+        inline_cases(a, bot, dev)
         finish(a)
         return
 
@@ -516,6 +522,155 @@ def main():
         for slug in SLUGS:
             bot.delete(slug)
     finish(a)
+
+
+# MARK: the chat list's inline Hub (docs §5.1)
+
+INLINE_SLUGS = ["inline-stat", "inline-list", "inline-progress"]
+
+
+def inline_of(state):
+    return state.get("inline") or {}
+
+
+def inline_card(state, wid):
+    for t in inline_of(state).get("tiles") or []:
+        if t.get("id") == wid:
+            return t
+    return None
+
+
+def inline_cases(a, bot, dev):
+    """The inline band with real touches: hidden at start; a pull reveals it, snapped open, with no panel over the
+    list; two cards side by side; a data update reaches a card's line; a tap opens the link and folds the band; a hold
+    opens the menu and Remove works; a swipe up hides it; an empty Hub: a pull opens nothing. Light and dark shots."""
+    kept, others = set_aside(bot, dev)
+    try:
+        inline_run(a, bot, dev)
+    finally:
+        for slug in INLINE_SLUGS:
+            if not a.keep:
+                bot.delete(slug)
+        restore(bot, dev, kept, others)
+
+
+def inline_pull(dev, distance=230, up=False):
+    state = dev.state()
+    window = state.get("window") or {}
+    width = window.get("width") or 402
+    chat_list = state.get("chat_list") or {}
+    top = chat_list.get("top") or 200
+    x = width / 2
+    if up:
+        y = top + 380
+        dev.swipe(x, y, x, y - distance, duration=0.5)
+    else:
+        y = top + 60
+        dev.swipe(x, y, x, y + distance, duration=1.0)
+    time.sleep(1.2)
+    return dev.state()
+
+
+def inline_run(a, bot, dev):
+    status, config = bot.config()
+    check("1. the plugin lists the hub feature", status == 200 and "hub" in (config.get("features") or []), config.get("features"))
+    dev.hub("unmute", bot=bot.id)
+    dev.hub("capacity", value=12)
+    posted = [
+        bot.post("inline-stat", title="Deploys", template="stat", fields={"title": "Deploys", "value": "3", "unit": "green", "tone": "ok"}, html=STAT_HTML, size="s", sizes=["s", "m"]),
+        bot.post("inline-list", title="Builds", template="list", fields={"title": "Builds", "rows": [{"label": "Staging", "value": "412", "state": "ok"}, {"label": "Prod", "value": "409"}]}, html=STAT_HTML, size="s", sizes=["s", "m"]),
+        bot.post("inline-progress", title="Parcel", template="progress", fields={"title": "Parcel", "steps": ["Packed", "Shipped", "Delivered"], "current": 1, "percent": 50}, html=STAT_HTML, size="s", sizes=["s", "m"], link={"chat": True}),
+    ]
+    check("2. the bot's three template widgets are accepted", all(s == 200 for s, _ in posted), posted)
+    ids = {slug: f"{bot.id}.{slug}" for slug in INLINE_SLUGS}
+    listed = wait(lambda: all(widget_of(dev.hub("pull")[1], s) for s in INLINE_SLUGS), timeout=20)
+    check("2. the device lists them", listed)
+    dev.hub("tab", value="chats")
+    dev.hub("inline-close")
+    time.sleep(1.0)
+    state = dev.state()
+    check("3. hidden at start (no band, no panel)", inline_of(state).get("phase") == "closed" and not state.get("panel"), (inline_of(state).get("phase"), inline_of(state).get("available")))
+    check("3. the band is available on the main list", inline_of(state).get("available") is True, inline_of(state))
+    dev.shot("inline-hidden")
+
+    # A real pull: revealed 1:1, released past half: snapped open.
+    state = inline_pull(dev)
+    inline = inline_of(state)
+    check("4. a pull reveals the band, snapped open", inline.get("phase") == "open" and abs((inline.get("reveal") or 0) - (inline.get("full_height") or -1)) < 1.5, (inline.get("phase"), inline.get("reveal"), inline.get("full_height")))
+    check("4. no panel over the list (the band is inline)", (state.get("panel") or {}).get("surface") == "inline" and not (state.get("panel") or {}).get("sheet"), (state.get("panel") or {}).get("surface"))
+    cards = inline.get("tiles") or []
+    lines = {t.get("id"): t.get("card_value") for t in cards}
+    check("5. the cards read the templates' lines", lines.get(ids["inline-stat"]) == "3 green" and lines.get(ids["inline-list"]) == "Staging · 412 +1" and lines.get(ids["inline-progress"]) == "Shipped · 50%", lines)
+    rows = sorted({round(t["frame"]["y"]) for t in cards})
+    pair = [t for t in cards if round(t["frame"]["y"]) == rows[0]] if rows else []
+    check("5. two cards side by side, 56 pt tall", len(pair) == 2 and all(abs(t["frame"]["height"] - 56) < 1 for t in cards), [(t.get("id"), t.get("frame")) for t in cards])
+    if len(cards) % 2 == 1:
+        last = cards[-1]["frame"]
+        check("5. the odd last card spans the row", last["width"] > pair[0]["frame"]["width"] * 1.8 if pair else False, last)
+    dev.shot("inline-open")
+
+    # A data update reaches the card's line.
+    status, body = bot.patch("inline-stat", fields={"title": "Deploys", "value": "4", "unit": "green", "tone": "ok"})
+    updated = wait(lambda: (inline_card(dev.state(), ids["inline-stat"]) or {}).get("card_value") == "4 green", timeout=12)
+    check("6. a data update reaches the card's line", status == 200 and updated, (status, (inline_card(dev.state(), ids["inline-stat"]) or {}).get("card_value")))
+
+    # A hold opens the menu; Remove works.
+    card = inline_card(dev.state(), ids["inline-list"]) or {}
+    used = False
+    if dev.axe and card.get("center"):
+        used = dev.hold_xy(card["center"]["x"], card["center"]["y"]) and dev.axe_cmd("wait-text", "Remove", "--timeout", 4)
+        if used:
+            dev.shot("inline-menu")
+            used = dev.tap_text("Remove")
+    ok, st, err = dev.hub("inline-menu", id=ids["inline-stat"])
+    menu = st.get("menu") or []
+    check("7. the card's menu: Move to Top or Always Show, Open Chat, Mute, Smart Hub, Remove", any(m in menu for m in ("Move to Top", "Always Show")) and any(m.startswith("Open Chat") for m in menu) and any(m.startswith("Mute") for m in menu) and "Remove" in menu, menu)
+    if not used:
+        dev.hub("remove", id=ids["inline-list"])
+    gone = wait(lambda: widget_of(dev.state(), "inline-list") is None and inline_card(dev.state(), ids["inline-list"]) is None, timeout=8)
+    check("7. a hold opens the menu and Remove takes the card" + ("" if used else " (debug op)"), gone)
+    time.sleep(1.0)
+    dev.shot("inline-removed")
+
+    # A tap opens the link and folds the band.
+    if not inline_of(dev.state()).get("phase") == "open":
+        dev.hub("inline-open")
+    card = inline_card(dev.state(), ids["inline-progress"]) or {}
+    if dev.axe and card.get("center"):
+        dev.tap_xy(card["center"]["x"], card["center"]["y"])
+    else:
+        dev.hub("tap", id=ids["inline-progress"])
+    opened = wait(lambda: (dev.state().get("last_action") or {}).get("action") == "open_chat", timeout=6)
+    check("8. a tap opens the widget's link (the bot's chat)", opened, dev.state().get("last_action"))
+    time.sleep(1.0)
+    dev.hub("tab", value="chats")
+    time.sleep(1.0)
+    check("8. the band folded on the way", inline_of(dev.state()).get("phase") == "closed", inline_of(dev.state()).get("phase"))
+
+    # A swipe up hides it.
+    dev.hub("inline-open")
+    state = inline_pull(dev, distance=260, up=True)
+    check("9. a swipe up hides the band", inline_of(state).get("phase") == "closed", (inline_of(state).get("phase"), inline_of(state).get("reveal")))
+    dev.hub("inline-close")
+
+    # Dark.
+    if a.dark_shots:
+        subprocess.run(["xcrun", "simctl", "ui", dev.udid, "appearance", "dark"], capture_output=True)
+        time.sleep(2.0)
+        dev.hub("inline-open")
+        dev.shot("inline-open-dark")
+        dev.hub("inline-close")
+        subprocess.run(["xcrun", "simctl", "ui", dev.udid, "appearance", "light"], capture_output=True)
+        time.sleep(1.5)
+
+    # An empty Hub: the pull is stock.
+    for slug in INLINE_SLUGS:
+        bot.delete(slug)
+    wait(lambda: not any(widget_of(dev.hub("pull")[1], s) for s in INLINE_SLUGS), timeout=12)
+    time.sleep(1.0)
+    state = inline_pull(dev)
+    check("10. an empty Hub: a pull opens nothing", not inline_of(state).get("available") and (inline_of(state).get("reveal") or 0) <= 0.5 and not state.get("panel"), (inline_of(state).get("available"), inline_of(state).get("reveal")))
+    inline_pull(dev, distance=200, up=True)
 
 
 def finish(a):

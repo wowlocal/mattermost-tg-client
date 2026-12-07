@@ -5,24 +5,27 @@ import TelegramPresentationData
 import RelayAppsCore
 import ChatListHeaderComponent
 
-/// The Hub on the chat list (docs/relay-nav-activity-hub.md, §5.1): the pull and the title hint.
+/// The Hub on the chat list (docs/relay-nav-activity-hub.md, §5.1): the inline band and the title hint.
 ///
-/// - **Pull.** The chat list's own drag hooks (the unused stories expansion's) feed `RelayHubPullController`; on the
-///   main list (every folder) the panel drops from under the navigation bar. Its 70 pt threshold is also where the
-///   hidden archive is revealed while the Hub exists (`archiveThreshold`): one threshold, one haptic.
+/// - **Band.** `RelayHubInlineView` in the navigation bar's stories slot (`ChatListNavigationBar.relayHubView`):
+///   pulling the main list down past its top reveals it 1:1, the list's temporary top inset being the band's height
+///   (as for Telegram's stories row), and a release snaps it open or closed. No cards: no band, the pull is stock.
+///   It replaced a panel that dropped over the list (the owner, TestFlight 32304).
 /// - **Hint.** Up to three stacked bot avatars left of the title (where Telegram draws collapsed story avatars), with a
-///   dot when a widget changed since the Hub was last opened; a tap opens the Hub. Absent without the `hub` feature or
-///   widgets.
+///   dot when a widget changed since the Hub was last opened; a tap reveals the band. Absent without the `hub` feature
+///   or widgets.
 /// The node is not main-actor isolated (AsyncDisplayKit), but every call comes on the main thread: the Hub's
 /// main-actor API is entered with `MainActor.assumeIsolated`.
 final class RelayHubChatListGlue {
     private weak var node: ChatListControllerNode?
     private let isEligible: () -> Bool
-    private var pullController: RelayHubPullController?
     private var hint: RelayHubTitleHintView?
     /// A needs-you widget's reason under the title (priority 90 or more).
     private var hintLabel: RelayHubHintLabelView?
     private var observer: NSObjectProtocol?
+    private var inlineAdapter: RelayHubChatListInline?
+    /// The snap point was passed in this drag (its haptic played).
+    private var pastSnap = false
     var theme: PresentationTheme?
 
     init(node: ChatListControllerNode, isEligible: @escaping () -> Bool) {
@@ -33,6 +36,7 @@ final class RelayHubChatListGlue {
         }
         self.observer = NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
             self?.updateHint()
+            self?.installInline()
         }
     }
 
@@ -42,7 +46,7 @@ final class RelayHubChatListGlue {
         }
     }
 
-    /// The pull past the top at which the hidden archive is revealed: the Hub's threshold while it exists.
+    /// The pull past the band at which the hidden archive is revealed.
     var archiveThreshold: CGFloat {
         return MainActor.assumeIsolated {
             return self.isAvailable ? RelayHubPullController.threshold : 40.0
@@ -55,45 +59,119 @@ final class RelayHubChatListGlue {
     }
 
     @MainActor
-    private var pull: RelayHubPullController {
-        if let current = self.pullController {
+    private var adapter: RelayHubChatListInline? {
+        if let current = self.inlineAdapter {
             return current
         }
-        let pull = RelayHubPullController(source: self.node?.view, isAvailable: { [weak self] in
-            return self?.isAvailable ?? false
-        }, geometry: { [weak self] in
-            return self?.geometry()
-        })
-        self.pullController = pull
-        return pull
+        guard let node = self.node, let view = RelayHubPresenter.makeInline?() else {
+            return nil
+        }
+        let adapter = RelayHubChatListInline(node: node, view: view, glue: self)
+        self.inlineAdapter = adapter
+        return adapter
+    }
+
+    /// The band's height on the list now (nil: no band, the pull is stock).
+    var inlineHeight: CGFloat? {
+        return MainActor.assumeIsolated {
+            return self.inlineHeightOnMain
+        }
+    }
+
+    @MainActor
+    fileprivate var inlineHeightOnMain: CGFloat? {
+        guard self.isAvailable, let node = self.node, let adapter = self.adapter else {
+            return nil
+        }
+        let height = adapter.view.contentHeight(width: node.bounds.width)
+        return height > 0.0 ? height : nil
+    }
+
+    /// Puts the band in the navigation bar (or takes it out), at its current height.
+    func installInline() {
+        MainActor.assumeIsolated {
+            self.installInlineOnMain()
+        }
+    }
+
+    @MainActor
+    fileprivate func installInlineOnMain() {
+        guard let node = self.node, let bar = node.navigationBarView.view as? ChatListNavigationBar.View else {
+            return
+        }
+        let height = self.inlineHeightOnMain
+        if let height, let adapter = self.adapter {
+            RelayHubPresenter.inline = adapter
+            if bar.relayHubView !== adapter.view {
+                bar.relayHubView = adapter.view
+                bar.relayHubRevealChanged = RelayHubChatListGlue.revealHandler(adapter)
+            }
+            if bar.relayHubHeight != height {
+                bar.relayHubHeight = height
+                // A band that shows follows its new height (the list's inset with it).
+                let container = node.mainContainerNode
+                if container.tempTopInset > 0.0, container.currentItemNode.startedScrollingAtUpperBound {
+                    container.tempTopInset = height
+                }
+                bar.applyCurrentScroll(transition: .immediate)
+            }
+        } else if bar.relayHubView != nil {
+            bar.relayHubView = nil
+            bar.relayHubHeight = 0.0
+            bar.relayHubRevealChanged = nil
+            self.inlineAdapter?.view.setReveal(0.0)
+            if RelayHubPresenter.inline === self.inlineAdapter {
+                RelayHubPresenter.inline = nil
+            }
+        }
+    }
+
+    /// The navigation bar's reveal callback (not actor-isolated: the bar calls it on the main thread).
+    private static func revealHandler(_ adapter: RelayHubChatListInline) -> (CGFloat) -> Void {
+        return { [weak adapter] reveal in
+            MainActor.assumeIsolated {
+                adapter?.view.setReveal(reveal)
+            }
+        }
     }
 
     func dragBegan() {
-        MainActor.assumeIsolated {
-            self.pull.dragBegan()
-        }
+        self.pastSnap = false
     }
 
-    func dragChanged(distance: CGFloat, archiveRevealPending: Bool) {
+    /// The pull reveals `reveal` points of the band: one haptic where a release would snap it open.
+    func dragChanged(reveal: CGFloat) {
         MainActor.assumeIsolated {
-            self.pull.dragChanged(distance: distance, hapticPlayedElsewhere: archiveRevealPending)
+            guard let height = self.inlineHeightOnMain else {
+                return
+            }
+            let past = reveal >= height * 0.5
+            if past != self.pastSnap {
+                self.pastSnap = past
+                if past {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                }
+            }
         }
     }
 
     func dragEnded() {
-        MainActor.assumeIsolated {
-            _ = self.pull.dragEnded()
-        }
     }
 
-    /// The pull is past the top (DEBUG).
+    /// A release in the band: open past half its height.
+    func shouldSnapOpen(reveal: CGFloat, height: CGFloat) -> Bool {
+        return reveal >= height * 0.5
+    }
+
+    /// The pull's state (DEBUG).
     var pullState: [String: Any] {
         return MainActor.assumeIsolated {
-            return ["dragging": self.pullController?.dragging ?? false, "distance": self.pullController?.distance ?? 0.0, "locked": self.pullController?.locked ?? false, "threshold": RelayHubPullController.threshold, "archive_threshold": self.archiveThreshold]
+            let bar = self.node?.navigationBarView.view as? ChatListNavigationBar.View
+            return ["inline": bar?.relayHubView != nil, "reveal": bar?.relayHubReveal ?? 0.0, "height": bar?.relayHubHeight ?? 0.0, "archive_threshold": self.archiveThreshold]
         }
     }
 
-    /// The panel hangs from the bottom of the chat list's navigation bar, as wide as the chat list's column.
+    /// The bar's bottom and the list's column (for an open from elsewhere while the list is on screen).
     func geometry() -> (top: CGFloat, column: CGRect)? {
         guard let node = self.node, node.isNodeLoaded, node.view.window != nil else {
             return nil
@@ -101,9 +179,6 @@ final class RelayHubChatListGlue {
         let column = node.view.convert(node.view.bounds, to: nil)
         var top = column.minY + node.view.safeAreaInsets.top + 44.0
         if let bar = node.navigationBarView.view, bar.window != nil {
-            // The header's visible bottom (title, search, filter tabs): when the list has scrolled the search field
-            // away the bar's view keeps its full height, so its bounds' bottom would leave a row of the list (the
-            // archive) showing above the panel (review MUST 24).
             var height = bar.bounds.height
             if let header = bar as? ChatListNavigationBar.View, let clipped = header.clippedScrollOffset {
                 height -= max(0.0, clipped)
@@ -118,17 +193,14 @@ final class RelayHubChatListGlue {
         self.openFromHint()
     }
 
-    /// The hint's tap (also the debug remote's).
+    /// The hint's tap (also the debug remote's): the band, revealed by scrolling the list.
     func openFromHint() {
         MainActor.assumeIsolated {
-            guard let geometry = self.geometry() else {
+            self.installInlineOnMain()
+            if let adapter = self.inlineAdapter, adapter.openInline() {
                 return
             }
-            if let openAt = RelayHubPresenter.openAt, let source = self.hint ?? self.node?.view {
-                openAt(source, geometry.top, geometry.column)
-            } else {
-                RelayHubBridge.open(self.hint)
-            }
+            RelayHubBridge.open(self.hint)
         }
     }
 
@@ -266,5 +338,83 @@ final class RelayHubChatListGlue {
             return nil
         }
         return hint.convert(hint.bounds, to: nil)
+    }
+}
+
+/// The band's link to the chat list: the list's scroll (the hint's open, a drag that starts on a card), and the
+/// control the host and the debug remote use.
+@MainActor
+final class RelayHubChatListInline: RelayHubInlineScroller, RelayHubInlineControl {
+    private weak var node: ChatListControllerNode?
+    private weak var glue: RelayHubChatListGlue?
+    let view: RelayHubInlineView
+
+    init(node: ChatListControllerNode, view: RelayHubInlineView, glue: RelayHubChatListGlue) {
+        self.node = node
+        self.view = view
+        self.glue = glue
+        view.scroller = self
+        view.heightChanged = { [weak glue] in
+            glue?.installInlineOnMain()
+        }
+    }
+
+    var inlineAvailable: Bool {
+        return self.glue?.inlineHeightOnMain != nil
+    }
+
+    var inlineView: RelayHubInlineView? {
+        return self.view
+    }
+
+    @discardableResult
+    func openInline() -> Bool {
+        guard let height = self.glue?.inlineHeightOnMain else {
+            return false
+        }
+        self.glue?.installInlineOnMain()
+        self.prepareInset(height)
+        self.relayHubSetListOffset(-height, animated: true)
+        return true
+    }
+
+    func closeInline() {
+        self.relayHubCollapse()
+    }
+
+    private func prepareInset(_ height: CGFloat) {
+        guard let container = self.node?.mainContainerNode else {
+            return
+        }
+        container.currentItemNode.startedScrollingAtUpperBound = true
+        if container.tempTopInset != height {
+            container.tempTopInset = height
+        }
+    }
+
+    // MARK: RelayHubInlineScroller
+
+    func relayHubListOffset() -> CGFloat? {
+        guard let list = self.node?.mainContainerNode.currentItemNode, case let .known(value) = list.visibleContentOffset() else {
+            return nil
+        }
+        return value
+    }
+
+    func relayHubSetListOffset(_ offset: CGFloat, animated: Bool) {
+        guard let list = self.node?.mainContainerNode.currentItemNode else {
+            return
+        }
+        if offset < 0.0, let height = self.glue?.inlineHeightOnMain {
+            self.prepareInset(height)
+        }
+        let _ = list.scrollToOffsetFromTop(offset, animated: animated)
+    }
+
+    func relayHubCollapse() {
+        guard let list = self.node?.mainContainerNode.currentItemNode, let offset = self.relayHubListOffset(), offset < 0.0 else {
+            return
+        }
+        let _ = list.scrollToOffsetFromTop(0.0, animated: true)
     }
 }

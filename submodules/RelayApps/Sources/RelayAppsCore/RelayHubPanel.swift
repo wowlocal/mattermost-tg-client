@@ -172,7 +172,7 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
         return 14.0
     }
 
-    /// The footer's rows, in order: "N more", "N hidden for now", "N bots muted · Unmute", "Smart Hub".
+    /// The footer's rows, in order: "N more", "N hidden for now", "N bots muted · Unmute".
     private var footerRows: [UIButton] {
         var rows: [UIButton] = []
         if !self.expanded && !self.composed.more.isEmpty {
@@ -184,9 +184,7 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
         if !self.store.mutedBots.isEmpty {
             rows.append(self.footerButton)
         }
-        if self.store.hasRelevance {
-            rows.append(self.smartButton)
-        }
+        // Smart Hub is not a row of the Hub (the owner, TestFlight 32304): it is in a tile's long-press menu.
         return rows
     }
 
@@ -718,71 +716,17 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
     }
 
     func menu(for tile: RelayHubTile) -> UIMenu {
-        let widget = tile.widget
-        var children: [UIMenuElement] = []
-        if self.store.hasRelevance {
-            // Relevance (design §5.2), above Size: the person's choices about this widget.
-            let pinned = self.store.isPinned(widget.id)
-            children.append(UIAction(title: pinned ? "Stop Always Showing" : "Always Show", image: UIImage(systemName: pinned ? "pin.slash" : "pin")) { [weak self] _ in
-                self?.store.setAlwaysShow(widget.id, !pinned)
-                self?.recompose()
-            })
-            let options: [(String, RelevancePerson.SnoozeOption)] = [("1 Hour", .hour), ("Until Tomorrow", .tomorrow), ("A Week", .week)]
-            children.append(UIMenu(title: "Hide for Now", image: UIImage(systemName: "moon.zzz"), children: options.map { title, option in
-                UIAction(title: title) { [weak self] _ in
-                    self?.store.hideForNow(widget.id, option)
-                    self?.recompose()
-                }
-            }))
-            children.append(UIAction(title: "Show Less Like This", image: UIImage(systemName: "hand.thumbsdown")) { [weak self] _ in
-                self?.store.showLess(widget.id)
-                self?.recompose()
-            })
-        }
-        children.append(UIAction(title: "Move to Top", image: UIImage(systemName: "arrow.up.to.line")) { [weak self] _ in
-            self?.store.moveToTop(widget.id)
+        return RelayHubTileMenu.make(tile: tile, store: self.store, recompose: { [weak self] in
             self?.recompose()
-        })
-        if widget.canResize {
-            let options = RelayHubSize.allCases.filter { widget.sizes.contains($0) }
-            children.append(UIMenu(title: "Size", image: UIImage(systemName: "square.resize"), children: options.map { size in
-                UIAction(title: size.title, state: tile.size == size ? .on : .off) { [weak self] _ in
-                    self?.store.setSize(size, for: widget.id)
-                    self?.recompose()
-                }
-            }))
-        }
-        children.append(UIAction(title: "Open Chat with \(widget.botName)", image: UIImage(systemName: "bubble.left")) { [weak self] _ in
+        }, openChat: { [weak self] widget in
             guard let self else {
                 return
             }
             self.close(animated: true)
             self.host?.relayHubOpenChat(widget)
+        }, setSmart: { [weak self] on in
+            self?.setSmart(on)
         })
-        // One order on both platforms (X5): ... Open Chat, Mute <bot>, Remove; destructive last, only Remove red.
-        let destructive = UIMenu(title: "", options: .displayInline, children: [
-            UIAction(title: "Mute \(widget.botName)", image: UIImage(systemName: "speaker.slash")) { [weak self] _ in
-                guard let self else {
-                    return
-                }
-                Task { @MainActor in
-                    await self.store.setMuted(bot: widget.bot, muted: true)
-                }
-            },
-            UIAction(title: "Remove", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
-                guard let self else {
-                    return
-                }
-                Task { @MainActor in
-                    await self.store.remove(widget.id)
-                }
-            },
-        ])
-        children.append(destructive)
-        // The title line: the verdict's reason when a rule placed the tile ("Shown: beans run out in about 3 days").
-        let name = "\(widget.title.isEmpty ? widget.slug : widget.title) · \(widget.botName)"
-        let title = tile.reason.map { "\(name)\nShown: \($0)" } ?? name
-        return UIMenu(title: title, children: children)
     }
 
     /// The menu's titles (Debug remote): "Size ▸ Small|Wide" for the submenu.

@@ -93,6 +93,9 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
     
     var hintUpdatedStoryExpansion: Bool = false
     var ignoreStoryUnlockedScrolling: Bool = false
+    /// Relay's Hub band height on this list (nil: no band), the temporary top inset a pull opens.
+    var relayHubInset: (() -> CGFloat?)?
+
     var tempTopInset: CGFloat = 0.0 {
         didSet {
             for (_, itemNode) in self.itemNodes {
@@ -273,6 +276,10 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
                         if let controller = self.controller, let storySubscriptions = controller.orderedStorySubscriptions, shouldDisplayStoriesInChatListHeader(storySubscriptions: storySubscriptions, isHidden: controller.location == .chatList(groupId: .archive)) {
                             self.currentItemNode.startedScrollingAtUpperBound = true
                             self.tempTopInset = ChatListNavigationBar.storiesScrollHeight
+                        } else if let relayHubInset = self.relayHubInset?() {
+                            // Relay's Hub band opens in the pull, as the stories row does.
+                            self.currentItemNode.startedScrollingAtUpperBound = true
+                            self.tempTopInset = relayHubInset
                         }
                     }
                 }
@@ -316,6 +323,8 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
             } else if self.currentItemNode.startedScrollingAtUpperBound && !self.isInlineMode {
                 if let controller = self.controller, let storySubscriptions = controller.orderedStorySubscriptions, shouldDisplayStoriesInChatListHeader(storySubscriptions: storySubscriptions, isHidden: controller.location == .chatList(groupId: .archive)) {
                     tempTopInset = ChatListNavigationBar.storiesScrollHeight
+                } else if let relayHubInset = self.relayHubInset?() {
+                    tempTopInset = relayHubInset
                 } else {
                     tempTopInset = 0.0
                 }
@@ -1213,7 +1222,8 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
         guard let self, let controller = self.controller else {
             return false
         }
-        return controller.location == .chatList(groupId: .root) && self.isSearchDisplayControllerActive == nil && self.inlineStackContainerNode == nil
+        // The main list only: not the archive, not a folder tab, not while selecting or searching.
+        return controller.location == .chatList(groupId: .root) && self.isSearchDisplayControllerActive == nil && self.inlineStackContainerNode == nil && !self.isEditing && self.mainContainerNode.currentItemFilter == .all
     })
     private var currentOverscrollItemExpansionTimestamp: Double?
     
@@ -1268,6 +1278,9 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
         
         self.addSubnode(self.mainContainerNode)
         
+        self.mainContainerNode.relayHubInset = { [weak self] in
+            return self?.relayHub.inlineHeight
+        }
         self.mainContainerNode.contentOffsetChanged = { [weak self] offset, listView in
             self?.contentOffsetChanged(offset: offset, listView: listView, isPrimary: true)
         }
@@ -1462,6 +1475,7 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
         defer {
             self.relayHub.theme = self.presentationData.theme
             self.relayHub.updateHint()
+            self.relayHub.installInline()
         }
         
         var panels: [HeaderPanelContainerComponent.Panel] = []
@@ -2235,9 +2249,8 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
         
         if listView.isDragging {
             if isPrimary, case let .known(value) = offset {
-                // The Hub's pull; the archive's reveal below plays the haptic when it fires at the same threshold.
-                let archivePending = (listView as? ChatListNode)?.hasItemsToBeRevealed() == true && self.allowOverscrollItemExpansion
-                self.relayHub.dragChanged(distance: -(value + listView.tempTopInset), archiveRevealPending: archivePending)
+                // The Hub band's reveal (its haptic at the snap point).
+                self.relayHub.dragChanged(reveal: -value)
             }
             var overscrollSelectedId: EnginePeer.Id?
             var overscrollHiddenChatItemsAllowed = false
@@ -2381,7 +2394,11 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
                 }
                 return true
             } else if clippedScrollOffset < 0.0 && clippedScrollOffset > -listView.tempTopInset {
-                if navigationBarComponentView.storiesUnlocked {
+                if navigationBarComponentView.relayHubReveal > 0.0 {
+                    // Relay's Hub band: open past half its height, else closed.
+                    let open = self.relayHub.shouldSnapOpen(reveal: -clippedScrollOffset, height: listView.tempTopInset)
+                    let _ = listView.scrollToOffsetFromTop(open ? -listView.tempTopInset : 0.0, animated: true)
+                } else if navigationBarComponentView.storiesUnlocked {
                     let _ = listView.scrollToOffsetFromTop(-listView.tempTopInset, animated: true)
                 } else {
                     let _ = listView.scrollToOffsetFromTop(0.0, animated: true)

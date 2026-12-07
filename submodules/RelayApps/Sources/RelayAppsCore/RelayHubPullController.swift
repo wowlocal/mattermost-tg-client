@@ -154,6 +154,22 @@ public enum RelayHubPresenter {
     public static var chatListGeometry: (() -> (top: CGFloat, column: CGRect)?)?
     /// Bot avatars (the title hint, the tiles' corners): the image of a bot user, round, at `size` points.
     public static var avatar: ((_ bot: String, _ size: CGFloat, _ completion: @escaping @MainActor (UIImage?) -> Void) -> Void)?
+    /// Makes the chat list's inline Hub (the host's store, theme and link handling). Nil: no Hub host.
+    public static var makeInline: (() -> RelayHubInlineView?)?
+    /// The chat list on screen's inline Hub: open it (scroll to reveal), close it, its view.
+    public static weak var inline: RelayHubInlineControl?
+}
+
+/// The chat list's inline Hub, as the host and the debug remote reach it.
+@MainActor
+public protocol RelayHubInlineControl: AnyObject {
+    /// The inline Hub can show here now (the main list on screen, cards to show).
+    var inlineAvailable: Bool { get }
+    var inlineView: RelayHubInlineView? { get }
+    /// Scrolls the list to reveal the band (the hint's tap, the launcher's Hub row). False: not available.
+    @discardableResult
+    func openInline() -> Bool
+    func closeInline()
 }
 
 /// Hosts the Hub's panel: a detached controller whose view goes over the screen (Relay: on the root navigation's

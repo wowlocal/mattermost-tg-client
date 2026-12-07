@@ -10,7 +10,9 @@ import RelayAppsCore
 //   state                       the store (feature, rev, widgets with data and why hidden), the layout, the widget
 //                               host (live views, pictures), the panel (phase, sheet, tiles with window frames and
 //                               centres for AXe), the title hint's frame, the bridge
-//   open | close                the panel over the screen on top (as the launcher's Hub row) / away
+//   open | close                the chat list's inline band (scrolled to reveal) on the chat list, else the panel
+//                               over the screen on top (as the launcher's Hub row) / away
+//   inline-state | inline-open | inline-close | inline-menu id=   the chat list's inline band (state has `inline`)
 //   pull                        GET /v1/hub now (and the config)
 //   move id=                    Move to Top
 //   size id= value=s|m|bot      Size ▸ Small / Wide (bot: the bot's size again)
@@ -56,17 +58,39 @@ extension RelayAgentBrowserCoordinator {
                 break
             case "open":
                 host.open(source: nil)
-                if host.panel == nil {
+                if self.inlineRevealed {
+                    await self.waitForInline(open: true)
+                } else if host.panel == nil {
                     error = store.isAvailable ? "the panel could not be shown (no window)" : "no Hub: the feature is off or no widget shows"
                 } else {
                     await self.waitForHubPanel(host, phase: .open)
                 }
             case "close":
-                if host.panel == nil {
-                    error = "the Hub is not open"
-                } else {
+                if host.panel != nil {
                     host.close(animated: true)
                     try? await Task.sleep(nanoseconds: 450_000_000)
+                } else if self.inlineRevealed {
+                    RelayHubPresenter.inline?.closeInline()
+                    await self.waitForInline(open: false)
+                } else {
+                    error = "the Hub is not open"
+                }
+            case "inline-state":
+                break
+            case "inline-open":
+                if let inline = RelayHubPresenter.inline, inline.openInline() {
+                    await self.waitForInline(open: true)
+                } else {
+                    error = "no inline Hub on screen (the main chat list, cards to show)"
+                }
+            case "inline-close":
+                RelayHubPresenter.inline?.closeInline()
+                await self.waitForInline(open: false)
+            case "inline-menu":
+                if let titles = RelayHubPresenter.inline?.inlineView?.menuTitles(id) {
+                    extra["menu"] = titles
+                } else {
+                    error = "no card \(id) in the inline Hub"
                 }
             case "pull":
                 await store.pullNow(reason: "debug")
@@ -101,7 +125,13 @@ extension RelayAgentBrowserCoordinator {
                     extra["server_ok"] = await store.setMuted(bot: bot, muted: what == "mute")
                 }
             case "tap":
-                if let panel = host.panel, panel.phase == .open {
+                if host.panel == nil, self.inlineRevealed, let inline = RelayHubPresenter.inline?.inlineView {
+                    if !inline.debugTap(id) {
+                        error = "no card \(id) in the inline Hub"
+                    } else {
+                        try? await Task.sleep(nanoseconds: 700_000_000)
+                    }
+                } else if let panel = host.panel, panel.phase == .open {
                     if !panel.debugTap(id) {
                         error = "no tile \(id) in the panel"
                     } else {
@@ -111,7 +141,7 @@ extension RelayAgentBrowserCoordinator {
                     error = "the Hub is not open"
                 }
             case "menu":
-                if let titles = host.panel?.menuTitles(id) {
+                if let titles = host.panel?.menuTitles(id) ?? RelayHubPresenter.inline?.inlineView?.menuTitles(id) {
                     extra["menu"] = titles
                 } else {
                     error = "no tile \(id) in an open panel"
@@ -119,7 +149,11 @@ extension RelayAgentBrowserCoordinator {
             case "hint":
                 if let hint = self.findHubView("relay-hub-hint") as? UIControl, !hint.isHidden {
                     hint.sendActions(for: .touchUpInside)
-                    await self.waitForHubPanel(host, phase: .open)
+                    if host.panel == nil {
+                        await self.waitForInline(open: true)
+                    } else {
+                        await self.waitForHubPanel(host, phase: .open)
+                    }
                 } else {
                     error = "no title hint on screen"
                 }
@@ -254,7 +288,7 @@ extension RelayAgentBrowserCoordinator {
                     extra["compose"] = store.compose().debugJSON
                 }
             case "expand":
-                if !(host.panel?.debugExpand() ?? false) {
+                if !(host.panel?.debugExpand() ?? RelayHubPresenter.inline?.inlineView?.debugExpand() ?? false) {
                     error = "no open panel with tiles behind \"more\""
                 }
             case "hidden-action":
@@ -290,6 +324,25 @@ extension RelayAgentBrowserCoordinator {
             }
             completion(error == nil, error, state)
         }
+    }
+
+    /// The chat list's inline band shows (more than a sliver).
+    private var inlineRevealed: Bool {
+        return (RelayHubPresenter.inline?.inlineView?.reveal ?? 0.0) > 0.5
+    }
+
+    /// Waits for the band's scroll to settle open or closed.
+    private func waitForInline(open: Bool) async {
+        for _ in 0 ..< 30 {
+            if let view = RelayHubPresenter.inline?.inlineView {
+                let full = view.contentHeight(width: view.bounds.width)
+                if open ? view.reveal >= full - 1.0 : view.reveal <= 0.5 {
+                    break
+                }
+            }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        try? await Task.sleep(nanoseconds: 200_000_000)
     }
 
     private func waitForHubPanel(_ host: RelayHubRelayHost, phase: RelayHubPanel.Phase) async {

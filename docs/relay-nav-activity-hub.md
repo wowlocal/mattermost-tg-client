@@ -90,18 +90,37 @@ A pull-down panel of small, glanceable, read-only widgets that bots place for a 
 no interaction, small, kept current, and each one has an end. A tap opens its link.
 
 ### 5.1 Where and how it opens
-- **Pull** on the chat list (all folders) and on the Apps grid. A shared pull controller: the panel drops from under the
-  navigation bar following the finger (rubber band), dim behind; past **70 pt** it locks with one haptic and opens
-  (snap), otherwise springs back. On the chat list the same threshold also reveals the hidden archive behind it
-  (`canExpandHiddenItems`): one threshold, one haptic. Closed by a tap on the dim, a swipe up, or back.
+- **Chat list: inline** (redesigned 2026-12-07 after TestFlight 32304, the owner: "not what we designed"; the design
+  is option 6 of `prototypes/relay-navigation/media/hub.gif`). The Hub is a band of compact cards in the stories
+  row's slot, under the title and above the search field and the folder tabs, part of the list's own scroll as
+  Telegram's stories row is: pulling the main list down past its top reveals it 1:1 (the list's temporary top inset
+  is the band's height, `ChatListContainerNode.relayHubInset`), the search field, the tabs and the list move down
+  under it, and a release snaps it open (past half its height, one light haptic there) or closed through the list's
+  own scroll-ended snap (`contentScrollingEnded`). Scrolling the list up folds it behind the bar. A drag that starts
+  on a card moves the list the same way. The main list only (not the archive, a folder tab, selection or search).
+  No cards: no band, the pull is stock. Revealing it whole marks the Hub seen (the hint's dot goes). The archive
+  still reveals on a further 70 pt pull. iOS: `ChatListNavigationBar.relayHubView`, `RelayHubInlineView`,
+  `RelayHubChatList.swift`; Android draws the same in DialogsActivity's stories slot.
+- **Apps tab: the panel** (unchanged): a pull drops it from under the bar over a dimmed screen, past 70 pt it opens.
 - **Tap:** the chat list title hint (up to three stacked bot avatars left of the title, a dot when a widget changed
-  since the Hub was last opened, from the person's monotonic Hub `rev`), and the launcher menu's **Hub** row.
+  since the Hub was last opened, from the person's monotonic Hub `rev`), and the launcher menu's **Hub** row: on the
+  chat list they scroll the band open; elsewhere the panel opens.
 - **During the pull the panel shows pictures, not live widgets** (§5.4); live views boot after it settles, visible
   tiles only.
 - No widgets, or a server without the `hub` feature: no pull, no hint, no menu row.
 - iPad: the panel is as wide as the chat list column; in the Apps tab centred, at most 640 pt.
 
 ### 5.2 Widgets
+- **Inline cards (the chat list's band):** native cards from the template fields, not pictures: two columns, 56 pt
+  tall, 8 pt apart, 12 pt from the sides, at most 8, an odd last card across the row (never a lone tile at the left).
+  Each has the bot's avatar, the title (small, secondary) and one value line (15 bold): `stat` value + unit, else
+  value + caption ("3 green", "€1240 left"); `progress` "step · 50%"; `list` "first label · value +N"; a title-only
+  or custom html widget shows its title alone in the value's style. Why not the picture at a compact height: a
+  96 pt render squeezed to 56 pt is unreadable and one cropped to its top shows only a title; the templates carry
+  exactly a title and a value, so they read as the design draws them, in both themes, with nothing to wait for in
+  the pull. The html still draws the panel's tiles, the pictures and `hub_snapshot`. A footer line under the cards
+  says "N more · N hidden for now · N bots muted · Unmute" when any applies (a tap: those actions).
+  `RelayHubCardContent` / `RelayHubInlineMetrics` (pure, `HubInlineTests`; Android's `compactLine` the same cases).
 - **Sizes:** `s` = half width × 96 pt (2 per row), `m` = full width × 96 pt. 402 pt phone: 171×96 and 362×96. Glass
   tiles like Apps, no labels; a small bot avatar in the corner.
 - **Format (client):** `html`: inline Telegram-format widget HTML (≤ 32 KB) with `data` (= the runtime's `publicData`,
@@ -133,7 +152,9 @@ no interaction, small, kept current, and each one has an end. A tap opens its li
   in order), `sizes` (the person's overrides). New widgets go on top; unmoved widgets follow by relevance score, then
   newest `created_at`. A bot's replace keeps the id, the position and the person's size.
 - **Tile long-press menu:** Move to Top, Size ▸ Small / Wide (when the bot allows both; default: the bot's size),
-  Open Chat with <bot>, **Remove**, **Mute <bot>**.
+  Open Chat with <bot>, **Remove**, **Mute <bot>**. On the inline band's cards (as on Android): Always Show (Smart Hub
+  on) or Move to Top, Open Chat with <bot>, Mute <bot>, **Smart Hub ✓**, Remove. The Smart Hub switch is in these
+  menus, no longer a row of the Hub (the owner, TestFlight 32304).
 - **Remove** (server, all devices): the widget is deleted and a tombstone kept 7 days; the bot's re-post of that slug
   answers 409 `removed_by_person` unless it sends `after_removal: true` (the person asked again).
 - **Mute <bot>** (server, all devices): the bot's widgets are hidden everywhere; its posts are stored; writes answer

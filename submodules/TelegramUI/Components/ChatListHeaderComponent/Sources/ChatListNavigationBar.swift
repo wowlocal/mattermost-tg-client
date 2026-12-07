@@ -278,6 +278,31 @@ public final class ChatListNavigationBar: Component {
         
         private var currentHeaderComponent: ChatListHeaderComponent?
 
+        /// Relay's Hub (docs/relay-nav-activity-hub.md §5.1): a band of cards in the stories row's slot (under the
+        /// title, above the search field and the folder tabs), revealed by pulling the list down past its top. The
+        /// list's temporary top inset is the band's height (as the stories row's is), so the band opens and closes
+        /// with the list's own scroll and the search field, the tabs and the list move down under it. Nil: no band
+        /// (the pull is stock).
+        public var relayHubView: UIView? {
+            didSet {
+                if oldValue !== self.relayHubView {
+                    oldValue?.removeFromSuperview()
+                    if let view = self.relayHubView {
+                        self.relayHubClip.addSubview(view)
+                    }
+                    self.relayHubReveal = 0.0
+                    self.relayHubClip.frame = .zero
+                }
+            }
+        }
+        /// The band's full height (the list's temporary top inset while it shows).
+        public var relayHubHeight: CGFloat = 0.0
+        /// How much of the band shows now.
+        public private(set) var relayHubReveal: CGFloat = 0.0
+        /// Called with the reveal whenever it changes.
+        public var relayHubRevealChanged: ((CGFloat) -> Void)?
+        private let relayHubClip = RelayHubClipView()
+
         private var currentHeight: CGFloat = 0.0
         private var pinnedFraction: CGFloat = 0.0
         private var sideColumnContainer: GlassBackgroundContainerView?
@@ -295,6 +320,8 @@ public final class ChatListNavigationBar: Component {
             super.init(frame: frame)
             
             self.addSubview(self.edgeEffectView)
+            self.relayHubClip.clipsToBounds = true
+            self.addSubview(self.relayHubClip)
             self.addSubview(self.bottomContentsContainer)
         }
         
@@ -431,6 +458,12 @@ public final class ChatListNavigationBar: Component {
             self.clippedScrollOffset = clippedScrollOffset
             
             let visibleSize = CGSize(width: currentLayout.size.width, height: max(0.0, currentLayout.size.height - clippedScrollOffset))
+            
+            // Relay's Hub band: the part of the pull past the list's top, while no stories row takes it.
+            var relayHubReveal: CGFloat = 0.0
+            if self.relayHubView != nil, self.relayHubHeight > 0.0, component.activeSearch == nil, (component.storySubscriptions?.items.isEmpty ?? true) {
+                relayHubReveal = max(0.0, -clippedScrollOffset)
+            }
             
             let previousHeight = self.currentHeight
 
@@ -723,6 +756,20 @@ public final class ChatListNavigationBar: Component {
                 accessoryPanelContainerFrame.origin.y -= component.accessoryPanelContainerHeight
             }
             
+            // The Hub band sits in the stories row's slot, under the title and above the search field (the tabs when
+            // there is no search field), and shows its bottom part: it moves with the list, as content above the
+            // list's first row would, and goes up behind the bar when the list scrolls up.
+            let relayHubBottom = searchFrameValue?.minY ?? (component.tabsNode != nil ? tabsFrame.minY : accessoryPanelContainerFrame.minY)
+            let relayHubClipFrame = CGRect(x: 0.0, y: relayHubBottom - relayHubReveal, width: visibleSize.width, height: relayHubReveal)
+            transition.setFrame(view: self.relayHubClip, frame: relayHubClipFrame)
+            if let relayHubView = self.relayHubView {
+                transition.setFrame(view: relayHubView, frame: CGRect(x: 0.0, y: relayHubReveal - self.relayHubHeight, width: visibleSize.width, height: self.relayHubHeight))
+            }
+            if self.relayHubReveal != relayHubReveal {
+                self.relayHubReveal = relayHubReveal
+                self.relayHubRevealChanged?(relayHubReveal)
+            }
+            
             if let disappearingTabsView = self.disappearingTabsView {
                 disappearingTabsView.layer.anchorPoint = CGPoint()
                 transition.setFrameWithAdditivePosition(view: disappearingTabsView, frame: tabsFrame.offsetBy(dx: 0.0, dy: self.disappearingTabsViewSearch ? (-currentLayout.size.height + 2.0) : 0.0))
@@ -993,5 +1040,13 @@ public final class ChatListNavigationBar: Component {
 
     public func update(view: View, availableSize: CGSize, state: EmptyComponentState, environment: Environment<Empty>, transition: ComponentTransition) -> CGSize {
         return view.update(component: self, availableSize: availableSize, state: state, environment: environment, transition: transition)
+    }
+}
+
+/// The Hub band's clip: touches that land on no card pass through (to the list underneath).
+private final class RelayHubClipView: UIView {
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let result = super.hitTest(point, with: event)
+        return result === self ? nil : result
     }
 }

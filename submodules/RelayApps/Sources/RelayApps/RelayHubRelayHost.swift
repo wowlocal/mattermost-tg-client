@@ -59,6 +59,8 @@ public final class RelayHubRelayHost: RelayHubPanelHost {
     private var avatars: [String: UIImage] = [:]
     private var avatarWaiters: [String: [@MainActor (UIImage?) -> Void]] = [:]
     private var avatarDisposables = DisposableSet()
+    /// The chat lists' inline Hubs this host made (their theme follows).
+    private let inlineViews = NSHashTable<RelayHubInlineView>.weakObjects()
     /// What the last tile tap or menu did (DEBUG state).
     public private(set) var lastAction: [String: Any] = [:]
 
@@ -80,6 +82,9 @@ public final class RelayHubRelayHost: RelayHubPanelHost {
             self.theme = theme
             self.store.host.setTheme(theme)
             self.panel?.setTheme(theme)
+            for inline in self.inlineViews.allObjects {
+                inline.setTheme(theme)
+            }
         })
         self.observer = self.store.addObserver { [weak self] in
             guard let self, RelayHubRelayHost.active === self else {
@@ -121,6 +126,15 @@ public final class RelayHubRelayHost: RelayHubPanelHost {
         }
         RelayHubPresenter.hintLabel = { [weak self] in
             return self?.store.hintLabel
+        }
+        RelayHubPresenter.makeInline = { [weak self] in
+            guard let self else {
+                return nil
+            }
+            let view = RelayHubInlineView(store: self.store, theme: self.theme)
+            view.host = self
+            self.inlineViews.add(view)
+            return view
         }
         RelayHubPresenter.avatar = { [weak self] bot, size, completion in
             guard let self else {
@@ -261,6 +275,11 @@ public final class RelayHubRelayHost: RelayHubPanelHost {
     /// Opens the panel at once (the launcher's Hub row, the hint, the debug remote), hanging from the navigation bar
     /// of the screen on top.
     public func open(source: UIView?) {
+        // The chat list on screen: its inline band (the design's Hub), revealed by scrolling the list.
+        if let inline = RelayHubPresenter.inline, inline.inlineAvailable, self.chatListOnScreen, inline.openInline() {
+            RelayHubDebugLog.note("opened: the chat list's inline Hub")
+            return
+        }
         let geometry = self.defaultGeometry()
         self.open(top: geometry.top, column: geometry.column, animated: true)
     }
@@ -286,6 +305,14 @@ public final class RelayHubRelayHost: RelayHubPanelHost {
             return
         }
         panel.close(animated: animated, completion: completion)
+    }
+
+    /// The chat list is the screen on top (its tab selected, nothing pushed).
+    private var chatListOnScreen: Bool {
+        guard let tabs = self.rootController?.topViewController as? TabBarController, let screen = tabs.currentController else {
+            return false
+        }
+        return String(describing: type(of: screen)).contains("ChatList")
     }
 
     /// The bottom of the navigation bar of the screen on top (the tab's screen under the tab bar), and the panel's
@@ -415,7 +442,7 @@ public final class RelayHubRelayHost: RelayHubPanelHost {
         var out: [String: Any] = [
             "account": "\(self.accountId.int64)",
             "active": RelayHubRelayHost.active === self,
-            "open": self.panel != nil,
+            "open": self.panel != nil || RelayHubPresenter.inline?.inlineView.map { $0.reveal > 0.5 } == true,
             "store": self.store.debugState(),
             "widget_host": self.store.host.debugState(),
             "bridge": ["available": RelayHubBridge.isAvailable(), "unseen": RelayHubBridge.hasUnseenChanges(), "hint_bots": RelayHubBridge.hintBotIds()] as [String: Any],
@@ -424,6 +451,16 @@ public final class RelayHubRelayHost: RelayHubPanelHost {
         ]
         if let panel = self.panel {
             out["panel"] = panel.debugState()
+        } else if let inline = RelayHubPresenter.inline?.inlineView, inline.reveal > 0.5 {
+            // The chat list's band in the panel's place (the smoke reads its cards there).
+            out["panel"] = inline.debugState()
+        }
+        if let inline = RelayHubPresenter.inline {
+            var state = inline.inlineView?.debugState() ?? [:]
+            state["available"] = inline.inlineAvailable
+            out["inline"] = state
+        } else {
+            out["inline"] = ["available": false]
         }
         if let geometry = RelayHubPresenter.chatListGeometry?() {
             out["chat_list"] = ["top": geometry.top, "column": ["x": geometry.column.minX, "y": geometry.column.minY, "width": geometry.column.width, "height": geometry.column.height]] as [String: Any]
