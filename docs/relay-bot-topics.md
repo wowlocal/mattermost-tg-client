@@ -99,6 +99,15 @@ chat's thread changes and when the chat goes away; a topic that no longer exists
 still being created counts as "New Chat" until it moves into its topic. Smoke: `tools/relay_demo_fixes_smoke.py
 --cases topics`.
 
+## Bot commands in a bot's DM (2026-12-07)
+
+Hermes reads `/approve`, `/deny`, `/stop`, `/new`, `/status`… as messages. A slash command still runs on the server
+first (`/away` in a bot's DM sets away), but one the server doesn't know (`not_found`) goes out as a message, as
+typed, in the topic or thread it was typed in, without the "Unknown Command" dialog (other chats keep it). The
+composer's `/` suggestions in a bot's DM list the Hermes commands first (`SlashCommand.hermesCommands`), then the
+server's; a server command of the same name is offered by the server only. Smoke: `tools/relay_demo_fixes_smoke.py
+--cases slash`.
+
 ## Titles
 
 Smallest mechanism that serves both the bot and the person, and survives reinstalls: **the server plugin stores

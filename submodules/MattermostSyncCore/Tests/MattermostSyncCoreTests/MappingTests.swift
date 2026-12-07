@@ -249,4 +249,24 @@ final class SlashCommandTests: XCTestCase {
         XCTAssertNil(SlashCommand.parse(" /away"))
         XCTAssertNil(SlashCommand.parse("hello /away"))
     }
+
+    func testUnknownCommandInABotChatIsSentAsAMessage() {
+        // `/approve` in a bot's DM (2026-12-07: "Unknown Command") goes out as typed; elsewhere the person is asked.
+        XCTAssertEqual(SlashCommand.unknownCommandAction(isBotChat: true), .sendAsMessage)
+        XCTAssertEqual(SlashCommand.unknownCommandAction(isBotChat: false), .ask)
+        // It is still a command first: the server runs its own (`/away` in a bot's DM still sets away).
+        XCTAssertEqual(SlashCommand.parse("/approve"), SlashCommand.Parsed(trigger: "approve", arguments: ""))
+        XCTAssertEqual(SlashCommand.parse("/approve session"), SlashCommand.Parsed(trigger: "approve", arguments: "session"))
+    }
+
+    func testBotCommandSuggestions() {
+        XCTAssertEqual(SlashCommand.botCommandSuggestions("ap").map(\.trigger), ["approve"])
+        XCTAssertEqual(SlashCommand.botCommandSuggestions("S").map(\.trigger), ["stop", "status"])
+        XCTAssertEqual(SlashCommand.botCommandSuggestions("").count, SlashCommand.hermesCommands.count)
+        // Arguments typed: no suggestions (the line is complete).
+        XCTAssertEqual(SlashCommand.botCommandSuggestions("approve session"), [])
+        XCTAssertEqual(SlashCommand.botCommandSuggestions("xyz"), [])
+        // The server's own command of the same name is offered by the server only.
+        XCTAssertEqual(SlashCommand.botCommandSuggestions("st", exclude: ["status"]).map(\.trigger), ["stop"])
+    }
 }
