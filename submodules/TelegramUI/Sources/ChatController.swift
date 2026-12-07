@@ -259,7 +259,12 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     var didSetupDropToPaste: Bool = false
     
     let context: AccountContext
-    public internal(set) var chatLocation: ChatLocation
+    public internal(set) var chatLocation: ChatLocation {
+        didSet {
+            // MATTERMOST: bot topics. A bot forum DM reopens where the person was (RelayBotTopicMemory).
+            self.relayNoteBotTopic()
+        }
+    }
     public internal(set) var subject: ChatControllerSubject?
     var initialTextInputState: ChatTextInputState?
     
@@ -8333,6 +8338,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         
         self.chatDisplayNode.historyNode.canReadHistory.set(.single(false))
         self.saveInterfaceState()
+        self.relayNoteBotTopic()
         
         self.dismissAllTooltips()
         

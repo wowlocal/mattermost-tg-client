@@ -26,6 +26,10 @@ public func navigateToChatControllerImpl(_ params: NavigateToChatControllerParam
     if mattermostNavigateToChat(params) {
         return
     }
+    // MATTERMOST: bot topics. A bot forum DM opened plainly reopens in the topic the person was last in.
+    if relayNavigateToRememberedBotTopic(params) {
+        return
+    }
     
     if case let .peer(peer) = params.chatLocation {
         let _ = params.context.engine.peers.ensurePeerIsLocallyAvailable(peer: peer).startStandalone()

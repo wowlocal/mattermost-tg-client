@@ -498,7 +498,13 @@ final class AuthorizedApplicationContext {
                                             }
 
                                             if !processed {
-                                                strongSelf.context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: strongSelf.rootController, context: strongSelf.context, chatLocation: chatLocation))
+                                                // MATTERMOST: bot topics. A bot forum DM's post outside topics (its "New Chat" feed) opens
+                                                // at that post, not in the topic the DM would reopen in (RelayBotTopicMemory).
+                                                var subject: ChatControllerSubject?
+                                                if MattermostBackend.isEnabled, case let .peer(peer) = chatLocation, RelayBotTopicMemory.isBotForum(peer._asPeer()) {
+                                                    subject = .message(id: .id(firstMessage.id), highlight: nil, timecode: nil, setupReply: false)
+                                                }
+                                                strongSelf.context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: strongSelf.rootController, context: strongSelf.context, chatLocation: chatLocation, subject: subject))
                                             }
 
                                             return false

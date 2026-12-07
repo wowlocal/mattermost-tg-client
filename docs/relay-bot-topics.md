@@ -88,6 +88,17 @@ topic count as read by the bot (outgoing read mark = newest).
     stored, so a topic older than the loaded history appears once the threads list (`GET …/threads`, up to 500)
     writes its root.
 
+## Reopening a bot DM (2026-12-07)
+
+A bot forum DM opened plainly (from the chat list, a search result, a link to the chat; not to a message, a topic, a
+bot start or a preview) reopens in the topic the person was last in, and in "New Chat" when they were last there.
+Before, it always opened in "New Chat", although the topic bar showed the last topic first, so a follow-up typed at
+once started a new topic by mistake (demo: «в хабе ок, а виджет в apps…» became its own topic instead of a reply in the
+MFA topic). iOS: `RelayBotTopicMemory` (TelegramUI), per account and chat for the app session, noted whenever the
+chat's thread changes and when the chat goes away; a topic that no longer exists opens "New Chat". A "New Thread"
+still being created counts as "New Chat" until it moves into its topic. Smoke: `tools/relay_demo_fixes_smoke.py
+--cases topics`.
+
 ## Titles
 
 Smallest mechanism that serves both the bot and the person, and survives reinstalls: **the server plugin stores
