@@ -29,10 +29,36 @@ public enum RelayAppsDrawerBackdrop {
     /// A blur view with only the Gaussian filter at `blurRadius` (the tint and saturation layers off), as Telegram's
     /// NavigationBackgroundView builds its own. Apply again after a trait change (UIKit may rebuild the filters).
     public static func makeBlur() -> UIVisualEffectView {
-        let view = UIVisualEffectView(effect: UIBlurEffect(style: .light))
+        let view = RelayBackdropBlurView(effect: UIBlurEffect(style: .light))
         view.isUserInteractionEnabled = false
         self.configure(view)
         return view
+    }
+
+    /// The morph backdrop's blur as the last full-screen morph from the drawer started (`describe`), for the debug state.
+    public static var lastMorph: [String: Any] = [:]
+
+    /// The blur's filters now, for the debug state: each filter's name and its `inputRadius` when it has one.
+    public static func describe(_ view: UIVisualEffectView) -> [String: Any] {
+        let filters = (view.layer.sublayers?.first?.filters ?? []).compactMap { $0 as? NSObject }
+        return [
+            "filters": filters.map { String(describing: $0) },
+            "radius": filters.compactMap { ($0.value(forKey: "inputRadius") as? NSNumber)?.doubleValue }.first ?? -1.0,
+            "tintHidden": view.subviews.filter { $0.description.contains("VisualEffectSubview") }.allSatisfy(\.isHidden),
+            "hidden": view.isHidden,
+            "alpha": Double(view.alpha),
+        ]
+    }
+
+    /// Whether the view still has only the Gaussian filter at `blurRadius` (UIKit sets the effect's own filters up
+    /// late, when the view first goes in a window, and again on some changes).
+    static func isConfigured(_ view: UIVisualEffectView) -> Bool {
+        guard let filters = view.layer.sublayers?.first?.filters?.compactMap({ $0 as? NSObject }), !filters.isEmpty else {
+            return false
+        }
+        return filters.allSatisfy { filter in
+            String(describing: filter) == "gaussianBlur" && abs(((filter.value(forKey: "inputRadius") as? NSNumber)?.doubleValue ?? -1.0) - Double(self.blurRadius)) < 0.01
+        } && view.subviews.filter { $0.description.contains("VisualEffectSubview") }.allSatisfy(\.isHidden)
     }
 
     public static func configure(_ view: UIVisualEffectView) {
@@ -91,5 +117,31 @@ public enum RelayAppsDrawerBackdrop {
         path.addLine(to: CGPoint(x: width - cornerRadius, y: inset))
         path.addArc(withCenter: CGPoint(x: width - cornerRadius, y: cornerRadius), radius: radius, startAngle: .pi * 1.5, endAngle: 0.0, clockwise: true)
         return path.cgPath
+    }
+}
+
+/// The backdrop's blur view: it applies `RelayAppsDrawerBackdrop.configure` again whenever UIKit has rebuilt the
+/// effect's filters (in a window for the first time, after a layout or a trait change), so the stock blur (its larger
+/// radius, tint and saturation) never comes back. Configured only at creation, the drawer kept the stock radius.
+final class RelayBackdropBlurView: UIVisualEffectView {
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        self.reapply()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        self.reapply()
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        self.reapply()
+    }
+
+    private func reapply() {
+        if !RelayAppsDrawerBackdrop.isConfigured(self) {
+            RelayAppsDrawerBackdrop.configure(self)
+        }
     }
 }

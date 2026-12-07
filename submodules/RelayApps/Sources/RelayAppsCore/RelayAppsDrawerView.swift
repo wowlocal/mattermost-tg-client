@@ -1229,6 +1229,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
             "pictureRejectionLog": RelayAppsDrawerPictures.rejectionLog,
             "lastAction": self.lastAction,
             "card": cardState,
+            "backdrop": RelayAppsDrawerBackdrop.describe(self.blur).merging(["dim": Double(self.dim.alpha)], uniquingKeysWith: { _, new in new }),
         ]
         if let detents = self.detents {
             state["detents"] = ["full": detents.fullY.map { Double($0) } ?? NSNull(), "half": detents.halfY.map { Double($0) } ?? NSNull(), "closed": Double(detents.height)] as [String: Any]

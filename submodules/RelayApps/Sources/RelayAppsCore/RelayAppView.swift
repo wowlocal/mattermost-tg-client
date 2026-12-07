@@ -615,6 +615,11 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         morph.mark("morph_start")
         RelayHighFrameRate.hold(for: RelayAppMorph.duration * RelayAppMorph.slowFactor + 0.1)
         if let backdrop = self.morphBackdrop {
+            // The debug state's proof that the morph carries the drawer's own blur (in its window, as it starts).
+            if let blur = backdrop.subviews.compactMap({ $0 as? UIVisualEffectView }).first {
+                blur.layoutIfNeeded()
+                RelayAppsDrawerBackdrop.lastMorph = RelayAppsDrawerBackdrop.describe(blur)
+            }
             // The drawer's picture fades under the growing plate (its sheet as one picture, its blur by its effect).
             let fade = morph.backdropFade
             morph.backdropFade = nil
@@ -1105,7 +1110,7 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
 
     /// DEBUG: the morph's state and marks.
     public var morphDebugState: [String: Any] {
-        return ["state": "\(self.morphState)", "marks": self.morph?.marks ?? [:], "hasMorph": self.morph != nil]
+        return ["state": "\(self.morphState)", "marks": self.morph?.marks ?? [:], "hasMorph": self.morph != nil, "backdrop": RelayAppsDrawerBackdrop.lastMorph]
     }
 
     // MARK: Changes from the manager
