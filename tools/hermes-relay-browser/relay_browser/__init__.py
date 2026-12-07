@@ -953,6 +953,9 @@ def register(ctx) -> None:
     # The relay skill's shipped text (skill_guard.py): skill_manage may add to it, not delete or reword it.
     from . import skill_guard
     skill_guard.register(ctx)
+    # The Relay platform hint (relay_client.py): no markdown tables in Relay, use the widget templates.
+    from . import relay_client
+    relay_client.register(ctx)
     # relay.agent (docs/relay-agent-browser.md, "relay.agent"): the app-call worker and the ask task.
     from . import agent_bridge
     home = getattr(getattr(ctx, "_manager", None), "home_path", None) or _profile_home()

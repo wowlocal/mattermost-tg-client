@@ -65,6 +65,37 @@ dead-end-widget. Map and callout cards were left out (no tiles without network; 
   compare something (English or Russian), naming the templates and that "how does X work" is a picture, not a live
   browser demo. In the first real-model round without it, the bot answered in ASCII and once started a live
   hand-off demo on the phone.
+- **The Relay platform hint** (plugin 0.23.1, `relay_client.py`): Hermes's Mattermost platform prompt says markdown
+  tables render, and the eval of 2026-12-06 saw the bot answer comparisons with them, never opening the skill. On
+  every turn of a person who uses Relay, `pre_llm_call` adds one line: "This person uses Relay: markdown tables do not
+  render. For a comparison, numbers over time or steps, use relay_widget_template (table / chart / steps) and caption
+  the conclusion." Who uses Relay: `RELAY_BROWSER_RELAY_CLIENTS` = `all` (default: Mattermost does not tell a bot
+  which client a person uses, and this plugin serves Relay bots), `auto` (for mixed servers: a post of theirs
+  carried a `relay_*` prop, or the plugin lists one of their Relay devices from `GET /v1/layout?user_id=`, which the
+  server answers only to a bot with an app for the person; looked up in the background, remembered in
+  `relay_browser/relay_people.json`, a miss not retried for 6 h) or `off`. Never in a
+  subagent or a fork (the background review, delegated tasks) and never on other platforms. The tool's description
+  now opens with "Relay does not render markdown tables:". Hermes has no plugin API to keep one tool eager (not
+  deferred) for a platform: plugin toolsets always defer unless the profile turns tool search off.
+- **Eval follow-ups** (plugin 0.23.3, the final eval of 2026-12-06): a `sequence` taller than the bubble is first
+  drawn compact (10 px labels, tighter rows; long tokens fill the line before breaking); if it still does not fit,
+  the refusal names how many messages fit, the concrete fix and "retry now" (in INL-03 the bot gave up after a plain
+  "too tall"); every too-tall refusal now says how many steps, rows, boxes or bars fit. The sequence SVG stops
+  growing at 340 px, so its text keeps its size on a wide bubble. `steps` takes `current` again ("you are here")
+  for a walkthrough, and the turn hint fires on "how do I set up / install / configure …", "walk me through", "step
+  by step" (INL-07). A Hub tile posted without `expires_in` ends in 1 day and the result says so; `permanent: true`
+  for one that never ends (HUB-01).
+- **No `[SILENT]` after a widget** (plugin 0.23.4, the INL-03 confirmation run): the bot posted the widget, then
+  answered `[SILENT]` as our tool note said, and Hermes posted "⚠️ The model returned only a silence marker for a
+  message that needed a reply." That is core's rule, not a fault: on a human turn a bare marker is replaced by that
+  notice (`gateway/response_filters.py` `silence_allowed`: only machinery turns, messages that expect no reply
+  (unaddressed, or from a bot peer), a room's or platform's `allow_silence: true`, or a shared chat with warning
+  notifications hidden may stay silent; `gateway/run_turn_persistence.py` swaps in `_unexpected_silence_reply()`),
+  and an empty reply becomes a "no response" notice. None of those is the plugin's to set. Core keeps a line written beside the tool call, but a bare `[SILENT]` after a
+  silent tool call has none. So the tool note, the turn hint and the skill now ask for one short line after a
+  widget (a next step, a question, where to look first) and say `[SILENT]` on a person's message posts an error.
+  `[SILENT]` stays for injected turns (widget taps, app tells), which are internal and may stay silent, and the
+  turn hint no longer joins those turns (a tap whose caption says "compare" or "what changed" matched it).
 - **Language**: the template's own words (Before/After, Done, …) follow most of the data's prose (English or
   Russian), or `lang`.
 
@@ -113,7 +144,7 @@ separate `tree` template (it is `diff.files`), a callout card.
 - Real-model run (`relaybrowser` dev bot, worktree plugin): "show me what changed in my app layout" → `before_after`
   (first try); "how does the hand-off work … show me" → `sequence` (one gate correction: a label too long for its
   lane); "compare … side by side" → `table` (one gate correction: too wide for a phone); "thanks" → text. Each posted
-  with a conclusion caption and `[SILENT]`.
+  with a conclusion caption and `[SILENT]` (0.23.4 replaces that `[SILENT]` with one line; see §2).
 
 ## 7. Open
 

@@ -27,8 +27,14 @@ the weather today, what you (the agent) are working on now.
   `relay_hub_update` instead of posting again; posting the same slug replaces it in place (it keeps its position).
 - **At most 2–3 widgets of yours** unless the person asks for more (6 per bot and 24 per person are hard limits:
   `hub_full` lists your slugs). Check `relay_hub_list` before starting a new topic.
+- **A full Hub is not a reason to refuse.** `hub_full` comes back with `your_tiles` (your own tiles, stalest first,
+  each with when it was last updated) and `stalest`: replace your own stalest tile without asking the person
+  (`relay_hub_remove` it, then post again), or `relay_hub_update` one of yours that is about the same topic. Never
+  remove another bot's tiles; if none of the tiles are yours, tell the person in one line.
 - **Give it an end.** `expires_in` (e.g. `"6h"` for a deploy, `"1d"` for today's weather) or `relay_hub_remove` when
   the topic is over (the delivery arrived and the person saw it). `stale_after` dims the tile when you stop updating.
+  A post without `expires_in` now ends in 1 day by itself (the result says so); `permanent: true` only for a tile
+  that truly never ends. Give `stale_after` too when you will keep it updated.
 - **Respect the person's controls.** `muted: true` on a write: they muted your Hub widgets; it is stored, not shown;
   do not post more and do not mention it unless they ask. `removed_by_person`: they removed that widget; do not bring
   it back unless they ask for it again (then `after_removal: true`).

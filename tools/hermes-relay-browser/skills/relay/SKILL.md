@@ -12,7 +12,7 @@ metadata:
 
 # Relay
 
-Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.23.0) gives you three toolsets:
+Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.23.4) gives you three toolsets:
 `client_browser_*` (their in-app browser), `relay_app_*` (apps in their Apps tab, with home-screen-style widgets) and
 `relay_widget_*` (Telegram-format widgets inside chat messages). Each tool's description holds the rules. This skill
 holds the playbooks that worked in practice and the failures to expect.
@@ -184,9 +184,10 @@ only when the person asks to see or compare something, you report a change you j
 they will follow, a task runs across turns, or you need an answer from a short list. Templates: `before_after`,
 `diff` (code, settings or files), `steps`, `details`, `table`, `chart` (bar or line), `progress` (live), `flow`,
 `sequence`, `annotated`, `choice` (live), `code`; `relay_widget_templates(name)` gives one's schema and example. The
-caption is your conclusion in one sentence; your reply never repeats it or the rows (`[SILENT]` when there is nothing
-to add). Check the returned picture. Custom HTML (`relay_widget_post`) only when no template fits. Playbook, which
-template fits which explanation, and data examples: `references/inline-widgets.md`. "Show me how X works" or "what
+caption is your conclusion in one sentence; your reply never repeats it or the rows: one short line with a next step
+or a question. A person's message always gets that line: `[SILENT]` there posts an error. Check the returned
+picture. Custom HTML (`relay_widget_post`) only when no template fits. Playbook, which template fits which
+explanation, and data examples: `references/inline-widgets.md`. "Show me how X works" or "what
 changed" means a picture in the chat, not a live demo in their browser (open their browser only for a site).
 
 ## 4. Topics (threads as tabs)

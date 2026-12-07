@@ -744,6 +744,50 @@ def _bot_hub(base: str, token: str, user: str, channel: str) -> tuple[int, dict]
     return _request("GET", f"{base}{PLUGIN_ROOT}/v1/hub?{query}", token, None, 30)
 
 
+def _ago(ms) -> str:
+    try:
+        seconds = max(0, time.time() - float(ms) / 1000)
+    except (TypeError, ValueError):
+        return "unknown"
+    if seconds < 90:
+        return "just now"
+    if seconds < 5400:
+        return f"{round(seconds / 60)} min ago"
+    if seconds < 36 * 3600:
+        return f"{round(seconds / 3600)} h ago"
+    return f"{round(seconds / 86400)} d ago"
+
+
+def _with_own_tiles(out: dict, refusal: dict, base: str, token: str, user: str, channel: str) -> None:
+    """``hub_full``: the bot's own tiles with their last update, stalest first, so it can replace its own stalest
+    tile without asking the person (never another bot's)."""
+    reason = (refusal.get("detail") or "the Hub is full").rstrip(". ")
+    status, body = _bot_hub(base, token, user, channel)
+    if status != 200 or not isinstance(body, dict):
+        out["detail"] = (f"{reason}. Your slugs are in your_slugs: run relay_hub_list to see when each was last "
+                         "updated, then replace your own stalest one without asking the person (relay_hub_remove "
+                         "it, then post again). Never touch another bot's tiles.")
+        return
+    tiles = sorted(({"slug": w.get("slug"), "title": w.get("title"), "updated_at": w.get("updated_at"),
+                     "updated": _ago(w.get("updated_at")), "expires_at": w.get("expires_at")}
+                    for w in body.get("widgets") or [] if w.get("slug")), key=lambda t: float(t.get("updated_at") or 0))
+    out["your_tiles"] = [{k: v for k, v in t.items() if v is not None} for t in tiles]
+    if tiles:
+        stalest = tiles[0]
+        out["stalest"] = stalest["slug"]
+        out["detail"] = (
+            f"{reason}. Your tiles are listed stalest first: replace your own stalest one without asking the person: "
+            f"relay_hub_remove(slug=\"{stalest['slug']}\") (updated {stalest['updated']}), then relay_hub_post "
+            "again; or relay_hub_update a tile of yours that is about the same topic. Never touch another bot's "
+            "tiles.")
+    else:
+        out["detail"] = (f"{reason}. None of the tiles there are yours (the Hub is full of other bots' widgets): "
+                         "tell the person in one line instead of posting.")
+
+
+DEFAULT_EXPIRES_S = 24 * 3600
+
+
 def relay_hub_post(args: dict, **_kw):
     ctx, error = _ctx()
     if error:
@@ -752,13 +796,32 @@ def relay_hub_post(args: dict, **_kw):
     payload, problem = build_post(args)
     if problem:
         return json.dumps({"ok": False, "error": "bad_args", "detail": problem})
+    # Hub tiles are temporary: a post without an end gets one day (the eval saw tiles posted with none), unless the
+    # bot says it truly never ends.
+    defaulted_expiry = False
+    if "expires_in" not in payload and "expires_at" not in payload and not (args or {}).get("permanent"):
+        payload["expires_in"] = DEFAULT_EXPIRES_S
+        defaulted_expiry = True
     payload.update({"user_id": user, "channel_id": channel})
     status, body = _with_rate_retry(lambda: _request("POST", f"{base}{PLUGIN_ROOT}/v1/hub/widgets", token, payload, 30))
     if status != 200:
-        return json.dumps(_error(status, body, payload["slug"]))
+        out = _error(status, body, payload["slug"])
+        if out.get("error") == "hub_full":
+            _with_own_tiles(out, body if isinstance(body, dict) else {}, base, token, user, channel)
+        return json.dumps(out)
     out = _written(body, {"created": body.get("created")})
     if body.get("created") is False:
         out["replaced"] = True
+    if defaulted_expiry:
+        out["expiry"] = ("No expires_in was given, so it ends in 1 day (Hub tiles are temporary). If its topic ends "
+                         "at another time, relay_hub_update(slug, expires_in=...) now; permanent: true only for a "
+                         "tile that truly never ends.")
+        if body.get("created") is False:
+            out["expiry"] += (" Posting again replaced the whole tile, its earlier end included: give that end "
+                              "again if it was longer.")
+    if "stale_after" not in payload and not (args or {}).get("permanent"):
+        out["stale"] = ("If you will keep this tile updated, also give stale_after (e.g. 2h) so it dims when your "
+                        "updates stop.")
     out["check"] = f"relay_widget_snapshot(hub=\"{payload['slug']}\") shows it; update it with relay_hub_update(slug=\"{payload['slug']}\", fields=...)"
     return json.dumps(out)
 
@@ -881,7 +944,8 @@ SCHEMAS = {
             "fields": _FIELDS,
             "html": {"type": "string", "description": "Raw Telegram-format widget HTML (<= 32 KB) instead of a template; read values from TelegramWidget.publicData (your data) and redraw on publicDataChanged"},
             "data": {"description": "Raw html only: the JSON value its publicData carries (<= 1024 bytes)"},
-            "after_removal": {"type": "boolean", "description": "Only when the person removed this widget and has now asked for it again"}}),
+            "after_removal": {"type": "boolean", "description": "Only when the person removed this widget and has now asked for it again"},
+            "permanent": {"type": "boolean", "description": "No end at all (rare: a tile that truly never ends). Without it and without expires_in a tile ends in 1 day"}}),
         ["slug", "title"]),
     "relay_hub_update": _schema(
         "relay_hub_update",

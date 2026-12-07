@@ -213,7 +213,7 @@ def _code_lines(text, chars_per_line: int) -> int:
     """Lines a pre-wrap code line takes: it breaks at spaces first, long tokens anywhere."""
     text = str(text or "")
     lead = len(text) - len(text.lstrip(" "))
-    return len(H.wrap_words("x" * lead + text.lstrip(" "), chars_per_line))  # the indent is no-break spaces
+    return len(H.wrap_words("x" * lead + text.lstrip(" "), chars_per_line, fill=False))  # the indent is no-break spaces
 
 
 def _lines(text, chars_per_line: int) -> int:
@@ -312,7 +312,8 @@ def estimate_height(name: str, data: dict) -> int:
         h += sum(16 + 21 * _lines(n["label"], 28) + (18 * _lines(n.get("detail"), 36) if n.get("detail") else 0)
                  + (8 + 16 * _lines(n.get("via"), 30) if i else 0) + (20 if i else 0) for i, n in enumerate(data["nodes"]))
     elif name == "sequence":
-        h += int(H.seq_layout(data)[3] * 1.25) + 6  # the SVG scales with the bubble, up to 400 px wide
+        # The SVG scales with the bubble up to SEQ_MAX_PX wide.
+        h += int(H.seq_layout(data)[3] * (H.SEQ_MAX_PX / H.SEQ_W)) + 6
     elif name == "annotated":
         if data.get("image"):
             size = data.get("_size") or (4, 3)
@@ -486,11 +487,13 @@ def _check_sequence(data):
     for i, name in enumerate(lanes):
         if len(name) > lane_chars:
             errors.append(f"data.lanes[{i}]: {name!r} is longer than its lane fits ({lane_chars} characters)")
-    for i, row in enumerate(H.seq_layout(data)[0]):
+    # Labels are checked against the compact drawing (the gate falls back to it when the normal one does not fit).
+    for i, row in enumerate(H.seq_layout(data, compact=True)[0]):
         lines, chars = row[3], row[7]
         if len(lines) > H.SEQ_MAX_LINES:
             errors.append(f"data.messages[{i}].label: needs {len(lines)} lines in its span, at most "
-                          f"{H.SEQ_MAX_LINES} (about {chars * H.SEQ_MAX_LINES} characters here): shorten it")
+                          f"{H.SEQ_MAX_LINES} (about {chars * H.SEQ_MAX_LINES} characters here): shorten it to a few "
+                          "words and retry now")
     return errors
 
 
@@ -588,11 +591,13 @@ _add(Template(
 
 _add(Template(
     "steps", "a numbered list of steps or events, each with an optional status and time",
-    "a multi-step guide the person will follow, how a process goes, a history (what happened when)",
+    "a multi-step guide the person will follow ('how do I…', 'set up…', 'walk me through…': the usual steps now, "
+    "current on the step they are at, then ask what differs), how a process goes, a history (what happened when)",
     "a task you are running now (progress, which you update); two parties talking (sequence)",
     {"steps": REQ(ARR(OBJ({"title": S(60), "detail": S(140), "time": S(16),
-                           "status": ENUM(["done", "todo", "failed", "skipped", "info"],
-                                          description="omit for a plain numbered guide")}, ["title"]), 1, 8))},
+                           "status": ENUM(["done", "current", "todo", "failed", "skipped", "info"],
+                                          description="omit for a plain numbered guide; current = the step the "
+                                                      "person is at now")}, ["title"]), 1, 8))},
     {"title": "Turn on the Water widget", "steps": [
         {"title": "Open the Apps tab", "detail": "Bottom bar, the grid icon"},
         {"title": "Long-press an empty spot", "detail": "The tiles start to wiggle"},
@@ -1035,6 +1040,57 @@ def _caption_problem(tpl: Template, data: dict, caption) -> str | None:
     return None
 
 
+# The list a template's height grows with, and how to say what to do when it is too long.
+FIT_KEYS = {"steps": ("steps", "steps"), "table": ("rows", "rows"), "flow": ("nodes", "boxes"),
+            "sequence": ("messages", "messages"), "diff": ("changes", "settings"), "chart": ("labels", "bars"),
+            "choice": ("options", "options"), "details": ("rows", "rows")}
+TOO_TALL_FIX = {
+    "sequence": "merge messages that go the same way, shorten labels (a few words each), or split it into two "
+                "sequence posts (the first {fit}, then the rest); for stages without parties use flow",
+    "steps": "merge small steps, shorten details, or split it into two steps posts (the first {fit}, then the rest)",
+    "table": "keep the {fit} rows that matter (say the rest in the caption), or split it into two tables",
+    "flow": "merge boxes or shorten details, or use steps",
+    "chart": "keep {fit} bars, or use a line chart",
+}
+
+
+def _fit_count(name: str, data: dict) -> tuple[int, int] | None:
+    """(how many items fit in the bubble, how many there are) for a template whose height grows with one list."""
+    key = FIT_KEYS.get(name, (None,))[0]
+    if name == "chart" and data.get("kind") == "line":
+        return None  # a line's height does not grow with its points
+    items = data.get(key) if key else None
+    if not isinstance(items, list) or not items:
+        return None
+    for k in range(len(items), 0, -1):
+        probe = dict(data, **{key: items[:k]})
+        if name == "chart":
+            probe["series"] = [dict(s, values=s["values"][:k], **({"display": s["display"][:k]} if s.get("display")
+                                                                   else {})) for s in data["series"]]
+            if data.get("notes"):
+                probe["notes"] = data["notes"][:k]
+        try:
+            if estimate_height(name, probe) <= MAX_HEIGHT_PX:
+                return k, len(items)
+        except Exception:
+            return None
+    return 0, len(items)
+
+
+def too_tall(name: str, data: dict, height: int) -> str:
+    """The height refusal as an instruction: how much fits, the concrete fix, retry now."""
+    fit = _fit_count(name, data)
+    what = FIT_KEYS.get(name, (None, "items"))[1]
+    head = f"data: about {height} px tall; the chat bubble shows at most {MAX_HEIGHT_PX}"
+    if name == "sequence":
+        head += " even drawn compact"
+    if fit and fit[0] < fit[1]:
+        head += f": {fit[0]} of the {fit[1]} {what} fit"
+    fix = TOO_TALL_FIX.get(name, "fewer rows, items or lines, shorter details, or split it into two widgets")
+    fix = fix.format(fit=fit[0] if fit and fit[0] else "half")
+    return f"{head}. Fix: {fix}. Retry now with the shorter data: do not answer in text instead."
+
+
 def build(name: str, data, caption: str | None = None) -> dict:
     """{ok, html, caption, text_fallback, public_data?, chat_data?, queries?, allow_queries?} or {ok: false, error,
     errors, schema, example}. Pure (but for fetching or reading an image)."""
@@ -1070,15 +1126,26 @@ def build(name: str, data, caption: str | None = None) -> dict:
     if errors:
         return bad(errors)
     height = estimate_height(tpl.name, data)
+    fitted = None
+    too_long = tpl.name == "sequence" and any(len(r[3]) > H.SEQ_MAX_LINES for r in H.seq_layout(data, compact=False)[0])
+    if (height > MAX_HEIGHT_PX or too_long) and tpl.name == "sequence":
+        compact = dict(data, _compact=True)  # the denser drawing, before refusing
+        if estimate_height(tpl.name, compact) <= MAX_HEIGHT_PX:
+            data, height = compact, estimate_height(tpl.name, compact)
+            fitted = "drawn compact (smaller labels, tighter rows) to fit the bubble"
     if height > MAX_HEIGHT_PX:
-        return bad([f"data: about {height} px tall; the chat bubble shows at most {MAX_HEIGHT_PX} (the rest is cut "
-                    "off): fewer rows, items or lines, shorter details, or split it into two widgets"])
+        if tpl.name == "sequence":  # the refusal counts what fits drawn compact, as it says
+            data = dict(data, _compact=True)
+            height = estimate_height(tpl.name, data)
+        return bad([too_tall(tpl.name, data, height)])
     problem = _caption_problem(tpl, data, caption)
     if problem:
         return bad([problem])
     lang = H.lang_of(data)
     words = H.WORDS[lang]
     out: dict = {"ok": True, "template": tpl.name, "estimated_height": height}
+    if fitted:
+        out["fitted"] = fitted
     state = None
     if tpl.name == "choice":
         state = choice_state(data)
@@ -1151,9 +1218,14 @@ def _attach(result, extra: dict, failed_extra: dict):
     return json.dumps(parsed, ensure_ascii=False)
 
 
+# A person's message always needs a written reply: Hermes turns a bare [SILENT] on a human turn into a "returned only
+# a silence marker" error in the chat (gateway/response_filters.py silence_allowed), and an empty reply into a "no
+# response" one. [SILENT] is only for injected turns (widget taps, app tells), so the widget's own guidance asks for
+# one short line instead.
 TEMPLATE_NOTE = ("The caption is your conclusion and shows under the widget: do not repeat it or the widget's rows in "
-                 "your reply. Reply only with what they do not say (a next step or one question), or exactly "
-                 "[SILENT] when there is nothing to add.")
+                 "your reply. Still reply, in one short line, with what they do not say: a next step, one question, or "
+                 "where to look first. Never answer [SILENT] or nothing to the person's message: Hermes posts an "
+                 "error in its place.")
 
 
 def _preview(built: dict, width: int | None):
@@ -1333,8 +1405,9 @@ TEMPLATE_GUIDANCE = (
 SCHEMAS = {
     "relay_widget_template": _schema(
         "relay_widget_template",
-        "Show it visually in chat: before/after, diff, steps, table, chart, diagram, choice. Use it when the person "
-        "asks to see, show, draw or compare something: a ready-made widget filled with your data, no code. "
+        "Relay does not render markdown tables: post tables, charts, steps, diffs and diagrams with this. Use it for "
+        "any comparison, numbers over time or steps, and when the person asks to see, show, draw or compare "
+        "something: a ready-made widget filled with your data, no code. "
         + TEMPLATE_GUIDANCE,
         {"name": {"type": "string", "enum": list(TEMPLATES), "description": "The template"},
          "data": {"type": "object", "description": "The template's data (relay_widget_templates(name) shows its "
@@ -1365,16 +1438,24 @@ SHOW_RE = re.compile(
     r"\b(show (me|us)\b(?! (the |a |an )?(pr|pull request|issue|page|site|website|link|url|file)s?\b)|draw (me|us|a "
     r"(diagram|chart|picture|sketch))|sketch (it|this|that|out)|visuali[sz]e|visually|side by side|before and after|"
     r"(compare|comparison of)\b.{0,80}\b(vs\.?|versus|and|with|or)\b|what (has )?changed|what did you change|"
-    r"how does .{1,60} work)|"
+    r"how does .{1,60} work|(help (me|us)|how (do|can|should) (i|we)|how to) (set ?up|install|configure|connect|"
+    r"enable|migrate|deploy|reset)(s|ing)?\b|walk (me|us) through|step by step|guide me)|"
     r"(?<![а-яё])(покажи(те)?|нарисуй(те)?|наглядно|визуально|сравни(те)?|что изменилось|что ты изменил|"
-    r"как работает|бок о бок)(?![а-яё])", re.I)
+    r"как работает|бок о бок|как настроить|как установить|как подключить|пошагово|по шагам|"
+    r"проведи меня)(?![а-яё])", re.I)
 
 SHOW_HINT = (
     "[relay_widgets] If a picture explains this better than words, relay_widget_template posts a native chat widget "
     "from your data (no code): before_after for what changed in a layout or list, diff for code or settings, table "
-    "for a side-by-side comparison, sequence or flow for how parts work together, steps for a guide, chart for "
-    "numbers. To explain how something works, show it in the chat; do not run a live demo in their browser unless "
-    "they ask for one. Its caption is your conclusion: then reply [SILENT] or with a next step only.")
+    "for a side-by-side comparison, sequence or flow for how parts work together, chart for numbers, steps for a "
+    "guide (how do I…, set up…, walk me through…: post the usual steps now with current on the step they are at, "
+    "then ask what differs). To explain how something works, show it in the chat; do not run a live demo in their "
+    "browser unless they ask for one. Its caption is your conclusion: then reply in one short line with a next step "
+    "or a question, never [SILENT] to their message.")
+
+# Turns the plugin injects (a widget tap, an app tell, a task or browser event) open with one of these. They may stay
+# silent and carry their own [SILENT] guidance; a caption or tap data matching SHOW_RE must not add the hint there.
+INJECTED_PREFIXES = ("[relay_widget]", "[relay_app]", "[relay_task]", "[relay_browser]")
 
 
 def on_llm_call(user_message=None, platform: str = "", parent_session_id=None, **_kw):
@@ -1388,7 +1469,7 @@ def on_llm_call(user_message=None, platform: str = "", parent_session_id=None, *
         if where not in ("mattermost", "", "cli"):
             return None
         text = user_message if isinstance(user_message, str) else ""
-        if not text or len(text) > 4000 or not SHOW_RE.search(text):
+        if not text or len(text) > 4000 or text.lstrip().startswith(INJECTED_PREFIXES) or not SHOW_RE.search(text):
             return None
         from . import _target
         _, _, problem = _target()
