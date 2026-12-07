@@ -911,12 +911,14 @@ public final class RelayAppNative {
         var console: [[String: String]] = []
         var cookiesAfter: [String]?
         var secrets: [String] = []
+        var userAgent = ""
         var finalURL: URL?
         var jpeg: Data?
         let outcome = await self.browse(appId: appId, descriptor: descriptor, origin: "debug", debugConsole: true) { page, _ in
             text = ((try? await page.webView.callAsyncJavaScript("const b = document.body; return b ? (b.innerText || '').slice(0, 2000) : '';", arguments: [:], in: nil, contentWorld: RelayAppHiddenPage.isolatedWorld)) as? String) ?? ""
             console = page.consoleLines
             finalURL = page.webView.url
+            userAgent = ((try? await page.webView.callAsyncJavaScript("return navigator.userAgent", arguments: [:], in: nil, contentWorld: RelayAppHiddenPage.isolatedWorld)) as? String) ?? ""
             if let url = page.webView.url ?? URL(string: raw), url.host != nil {
                 cookiesAfter = await RelayAppNative.cookieNames(store: page.webView.configuration.websiteDataStore, url: url)
             }
@@ -927,7 +929,7 @@ public final class RelayAppNative {
         }
         let answer = (try? JSONSerialization.jsonObject(with: outcome.response.body)) as? [String: Any] ?? [:]
         var report = RelayAppNative.debugReport(answer: answer, trace: outcome.trace, requestURL: raw, finalURL: finalURL?.absoluteString, text: text, console: console, cookiesBefore: cookiesBefore, cookiesAfter: cookiesAfter, totalMs: Int(Date().timeIntervalSince(started) * 1000.0), secrets: secrets)
-        report["user_agent"] = self.cachedUserAgent ?? ""
+        report["user_agent"] = userAgent.isEmpty ? (self.cachedUserAgent ?? "") : userAgent
         report["app"] = appId
         return (report, jpeg)
     }

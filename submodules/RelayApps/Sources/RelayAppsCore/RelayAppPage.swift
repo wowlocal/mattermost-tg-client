@@ -774,12 +774,14 @@ final class RelayAppPage: NSObject {
       };
       relay.browse.close = async (key) => (await fetch('/__relay/browse/close', {method: 'POST', body: JSON.stringify({keep: key == null ? null : String(key)})})).json();
       // relay.log (docs/relay-agent-browser.md, "Debugging an app's data refresh"): a line in the app's activity log,
-      // which its bot reads with relay_app_log. relay.log.warn / .error set the level.
+      // which its bot reads with relay_app_log. relay.log.debug / .info / .warn / .error set the level (as on Android).
       const logLine = (level, args) => {
         const text = Array.from(args).map((a) => { try { return typeof a === 'string' ? a : (a instanceof Error ? a.name + ': ' + a.message : JSON.stringify(a)); } catch (e) { return String(a); } }).join(' ').slice(0, 500);
         return fetch('/__relay/log', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({level: level, text: text})}).then(() => true, () => false);
       };
       relay.log = function () { return logLine('info', arguments); };
+      relay.log.debug = function () { return logLine('debug', arguments); };
+      relay.log.info = function () { return logLine('info', arguments); };
       relay.log.warn = function () { return logLine('warn', arguments); };
       relay.log.error = function () { return logLine('error', arguments); };
       // relay.agent (docs/relay-agent-browser.md, "relay.agent"): the app calls its bot through Relay.
