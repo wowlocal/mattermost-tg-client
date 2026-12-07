@@ -2348,27 +2348,65 @@
    "contentHalf": 700.0,
    "expect": {
     "full": 70.0,
-    "half": 363.28,
+    "half": 222.0,
     "closed": 956.0
    },
    "cases": [
     {
      "from": "half",
-     "y": 363.28,
+     "y": 222.0,
      "velocity": 0.0,
      "target": "half"
     },
     {
      "from": "half",
-     "y": 363.28,
+     "y": 222.0,
      "velocity": 1200.0,
      "target": "closed"
     },
     {
      "from": "half",
-     "y": 363.28,
+     "y": 222.0,
      "velocity": -400.0,
+     "target": "full"
+    }
+   ],
+   "rubber": [
+    {
+     "y": 60.0,
+     "expect": 64.53
+    }
+   ]
+  },
+  {
+   "name": "phone-clamped-content",
+   "height": 956.0,
+   "safeTop": 62.0,
+   "safeBottom": 34.0,
+   "contentHalf": 900.0,
+   "expect": {
+    "full": 70.0,
+    "half": 191.2,
+    "closed": 956.0
+   },
+   "cases": [
+    {
+     "from": "half",
+     "y": 191.2,
+     "velocity": 0.0,
      "target": "half"
+    },
+    {
+     "from": "half",
+     "y": 191.2,
+     "velocity": 1200.0,
+     "target": "closed"
+    },
+    {
+     "from": "half",
+     "y": 191.2,
+     "velocity": -400.0,
+     "target": "full"
     }
    ],
    "rubber": [

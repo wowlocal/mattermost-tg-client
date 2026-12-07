@@ -6,7 +6,7 @@ the two clients must agree with it.
 
 Units: pt (= dp) and pt/s. y is the sheet's top edge from the window's top; velocity is signed, down positive.
 
-Snaps:  fullY = safeTop + 8; halfHeight = clamp(contentHalf + safeBottom, 45%, 62% of height), 52% when contentHalf is
+Snaps:  fullY = safeTop + 8; halfHeight = clamp(contentHalf + safeBottom, 45%, 80% of height), 52% when contentHalf is
         null; halfY = max(fullY, height - halfHeight); closedY = height. singleDetent: half only (full = null);
         compactHeight: full only (half = null). Close threshold: lowest detent y + 25% of (height - that y).
         projected = y + v * 0.2; past the threshold -> closed, else the nearest detent; a release from full (any
@@ -16,8 +16,9 @@ Snaps:  fullY = safeTop + 8; halfHeight = clamp(contentHalf + safeBottom, 45%, 6
 Sections: the composed list in order (the Browser prepended when it has none and something is visible: the Apps tab
         always shows it, first unless placed); hiddenIcon / relevanceHidden items only through search; widgetOnly apps
         (no page) never through search. No query: suggested =
-        the first 8 icons (apps and the Browser), topWidgets = the first 2 widgets, allApps / moreWidgets = the rest;
-        counts of visible items; hint unless singleDetent (<= 8 icons and <= 2 widgets); empty = nothing visible.
+        the first 8 icons (apps and the Browser), topWidgets = the first 2 widgets (shown at their own sizes),
+        allApps / moreWidgets = the rest; counts of visible items; hint unless singleDetent (<= 8 icons and <= 2
+        widgets); empty = nothing visible.
         Query (trimmed, case-insensitive substring): apps only (icons by name, hidden included; no widgets);
         suggested/topWidgets/moreWidgets empty, appCount = matches, widgetCount 0, hint null, singleDetent false,
         empty = no match. searchable (the search field shows at full) = visible icons >= search_min_apps (17: more
@@ -47,7 +48,8 @@ def detents(height, safe_top, safe_bottom, content_half, compact=False, single=F
     if content_half is None:
         half_height = height * 0.52
     else:
-        half_height = min(height * 0.62, max(height * 0.45, content_half + safe_bottom))
+        # 45-62% by content; past 62% the cap widens to fit the first widget row, up to 80% (a clamp to 45-80%).
+        half_height = min(height * 0.80, max(height * 0.45, content_half + safe_bottom))
     half = max(full, height - half_height)
     return {"full": None if single else full, "half": half, "closed": height}
 
@@ -112,8 +114,12 @@ SNAPS = [
         ("full", 120.0, 300.0),           # a little below full, slow: full
         ("full", 100.0, -500.0),          # up: full
     ], [70.0, 40.0, 0.0, -200.0, 500.0]),
-    # Tall content: half clamps at 62%.
+    # Tall content (an L in the first widget row): half follows it past 62%, up to 80%.
     snap("phone-tall-content", 956.0, 62.0, 34.0, 700.0, [
+        ("half", "half", 0.0), ("half", "half", 1200.0), ("half", "half", -400.0),
+    ], [60.0]),
+    # Taller still: half clamps at 80%.
+    snap("phone-clamped-content", 956.0, 62.0, 34.0, 900.0, [
         ("half", "half", 0.0), ("half", "half", 1200.0), ("half", "half", -400.0),
     ], [60.0]),
     # Short content: half clamps at 45%.
@@ -176,9 +182,10 @@ def sections(items, query):
                 "empty": not icons, "searchable": searchable}
     icons = [i for i in visible if icon(i)]
     widgets = [i for i in visible if not icon(i)]
-    single = len(icons) <= 8 and len(widgets) <= 2
-    return {"suggested": [i["key"] for i in icons[:8]], "topWidgets": [i["key"] for i in widgets[:2]],
-            "allApps": [i["key"] for i in icons[8:]], "moreWidgets": [i["key"] for i in widgets[2:]],
+    top = 2
+    single = len(icons) <= 8 and len(widgets) <= top
+    return {"suggested": [i["key"] for i in icons[:8]], "topWidgets": [i["key"] for i in widgets[:top]],
+            "allApps": [i["key"] for i in icons[8:]], "moreWidgets": [i["key"] for i in widgets[top:]],
             "appCount": len(icons), "widgetCount": len(widgets),
             "hint": None if single else "Pull up for all %d apps and %d widgets" % (len(icons), len(widgets)),
             "singleDetent": single, "empty": not visible, "searchable": searchable}
