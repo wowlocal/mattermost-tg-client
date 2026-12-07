@@ -21,6 +21,10 @@ Dev loop:
      install it into the dev profile: ``cp -R tools/hermes-relay-browser/skills/relay ~/.hermes/profiles/relaybrowser/skills/``.
   2. After a test campaign (or a few days of real use), run this script.
   3. Fold the good edits back into the repo's ``skills/relay`` (then reinstall, so the profile and repo match again).
+     The plugin's skill guard (``relay_browser/skill_guard.py``) keeps the shipped text, so the bot's edits are
+     additions, ``Correction:`` lines and ``references/local-notes.md`` (its versions of shipped text a restore put
+     back). After changing ``skills/relay``, regenerate ``relay_browser/skill_baseline.json``:
+     ``python3 -m relay_browser.skill_guard baseline``.
   4. Where the edits reveal confusion (the bot working around a tool, a guidance line it misreads, a result it
      second-guesses), fix the plugin or its guidance instead of only teaching the skill.
   5. Relay lessons written into other skills (hermes-agent, computer-use, ...) mean the skill was not found or not
