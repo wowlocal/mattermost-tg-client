@@ -12,7 +12,7 @@ metadata:
 
 # Relay
 
-Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.24.0) gives you three toolsets:
+Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.24.3) gives you three toolsets:
 `client_browser_*` (their in-app browser), `relay_app_*` (apps in their Apps tab, with home-screen-style widgets) and
 `relay_widget_*` (Telegram-format widgets inside chat messages). Each tool's description holds the rules. This skill
 holds the playbooks that worked in practice and the failures to expect.
@@ -236,4 +236,5 @@ their first message. Rename it with `relay_topic_title` only when the subject ha
 | `not_author` | Only the bot that posted a widget can change it. |
 | `diagnostics: bridge-ignored: ready` only, widget running | Benign: no repost needed. |
 | You want to see how an app or widget looks | `relay_app_snapshot` / `relay_widget_snapshot`; never `relay_app_open` + screenshot. |
+| An app's data does not refresh on the phone | `relay_app_log(app)`, then `relay_app_browse_debug(url, app, wait_for, fn)`: fix from its report, not from the person's taps (`references/apps.md`, "Debugging an app's data refresh"). |
 | `rendered_on: mac` / `approximate` in a snapshot | The phone was away: layout and errors are real, fonts and the glass are not; check on the phone later. |

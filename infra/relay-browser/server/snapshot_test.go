@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"testing"
 	"time"
 )
@@ -95,5 +96,39 @@ func TestConfigListsSnapshotFeatures(t *testing.T) {
 	}
 	if v.code != 200 || !found["widget_snapshot"] || !found["chat_widget_snapshot"] || !found["app_snapshot"] {
 		t.Fatalf("config: %d %s", v.code, v.raw)
+	}
+}
+
+// app_browse_debug / app_log (plugin 0.16.3): a Relay without them refuses the claim, so another of the person's
+// devices that has them takes it; they never go to the cloud browser (the person's session is on the phone).
+func TestBrowseDebugAndLogNeedTheirFeature(t *testing.T) {
+	for i, action := range []string{"app_browse_debug", "app_log"} {
+		p := newV2(onlineAPI())
+		id := fmt.Sprintf("ssssssss-aaaa-4bbb-8ccc-00000000010%d", i)
+		decode(do(p, botID, "POST", "/v2/commands?wait=0", v2command(id, personID, action, 5000)))
+		if a := ackWith(p, id, deviceA, `["widget_snapshot","app_snapshot"]`); a.code != 409 {
+			t.Fatalf("%s old device ack: %d %s", action, a.code, a.raw)
+		}
+		if a := ackWith(p, id, deviceB, `["widget_snapshot","app_snapshot","app_browse_debug","app_log"]`); a.code != 200 {
+			t.Fatalf("%s new device ack: %d %s", action, a.code, a.raw)
+		}
+		if code := result(p, id, deviceB, `{"ok":true,"outcome":"ran"}`); code != 204 {
+			t.Fatalf("%s result %d", action, code)
+		}
+		if !offscreenActions[action] || !cloudPhoneOnly[action] {
+			t.Fatalf("%s: offscreen %v, phone only %v", action, offscreenActions[action], cloudPhoneOnly[action])
+		}
+		if site, opens := cloudCommandSite(action, map[string]any{"url": "https://www.ozon.ru/product/1/"}, ""); site != "" || opens {
+			t.Fatalf("%s routes to the cloud: %q %v", action, site, opens)
+		}
+	}
+	v := decode(do(newV2(onlineAPI()), botID, "GET", "/v2/config", ""))
+	features, _ := v.body["features"].([]any)
+	found := map[string]bool{}
+	for _, f := range features {
+		found[f.(string)] = true
+	}
+	if !found["app_browse_debug"] || !found["app_log"] || !found["snapshot_browse"] {
+		t.Fatalf("config: %s", v.raw)
 	}
 }

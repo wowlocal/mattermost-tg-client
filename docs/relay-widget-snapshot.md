@@ -57,7 +57,10 @@ screens. Only the app's own bot (`not_your_app` otherwise) or the post's author 
 `relay.agent` call but `status` and `tools` answer `{ok: false, error: "snapshot"}` (`tell` would wake the bot,
 `call` and `ask` spend its tools and model, `browse` could show the person a sign-in). `relay.fetch` and the app's
 data work. (`RelayAppPage.snapshotMode`, `RelayAppSchemeHandler.refusedInSnapshot`; Android
-`WidgetHost.snapshotHandler`.)
+`WidgetHost.snapshotHandler`.) Since 2026-12-07 (plugin 0.16.3, device feature `snapshot_browse`) a bot may pass
+`browse: true`: the page's `relay.browse` then runs, with `interactive: false` forced (it never shows the person
+anything), the snapshot waits for the page's native calls (`browse_wait_ms`) and its report lists them in `native`
+(docs/relay-agent-browser.md, "Debugging an app's data refresh").
 
 **The feature gate (server plugin 0.11.0).** `featureFor` maps each action to its feature. A device whose ack does not
 list it is refused the claim (`409 unsupported`) and noted in the record (`refused_devices`); another of the person's

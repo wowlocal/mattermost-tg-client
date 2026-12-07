@@ -418,7 +418,9 @@ def _note_task_support(user: str, task: str, result: dict, scope: str = "") -> N
 
 
 # Offscreen snapshots (snapshots.py): no task page, no wake (the Mac renders instead when the phone is away).
-SNAPSHOT_ACTIONS = ("widget_snapshot", "chat_widget_snapshot", "app_snapshot", "hub_snapshot", "relevance_explain", "relevance_snapshot")
+# app_browse_debug / app_log (appdebug.py): a bot debugging its app's refresh on the phone; offscreen likewise.
+SNAPSHOT_ACTIONS = ("widget_snapshot", "chat_widget_snapshot", "app_snapshot", "hub_snapshot", "relevance_explain", "relevance_snapshot",
+                    "app_browse_debug", "app_log")
 
 
 # busy (the phone runs as many pages as it allows): the tool waits inside the call and tries again, since the model
@@ -970,6 +972,8 @@ def register(ctx) -> None:
     # Offscreen snapshots of widgets and app pages (docs/relay-widget-snapshot.md; toolset relay_apps).
     from . import snapshots
     snapshots.register(ctx)
+    from . import appdebug
+    appdebug.register(ctx)
     # Browsing context (docs/relay-agent-browser.md, "Browsing context"): what the person was looking at, as a short
     # note on the turn of a DM message that carries it.
     from . import context

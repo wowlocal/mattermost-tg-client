@@ -1,6 +1,6 @@
 package main
 
-// Device routing (plugin 0.16.2): which of a person's Relay devices runs a command.
+// Device routing (plugin 0.16.2; app_browse_debug and app_log offscreen since 0.16.3): which of a person's Relay devices runs a command.
 //
 // Every connected device of the person sees each command, and the first ack used to win. A Relay that is open but
 // not watched (the iPhone app running on a Mac as an iPad app, an iPad on the desk) acked first, asked the person on
@@ -79,7 +79,7 @@ var releasable = map[string]bool{"open": true, "navigate": true}
 // the person is.
 var offscreenActions = map[string]bool{"widget_snapshot": true, "chat_widget_snapshot": true, "app_snapshot": true,
 	"hub_snapshot": true, "relevance_explain": true, "relevance_snapshot": true, "widget_report": true,
-	"page_text": true, "status": true, "app_report": true}
+	"page_text": true, "status": true, "app_report": true, "app_browse_debug": true, "app_log": true}
 
 // stalled: the device's stall mark holds.
 func (dev *routeDevice) stalled(now int64) bool {

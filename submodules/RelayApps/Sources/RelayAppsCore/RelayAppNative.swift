@@ -34,9 +34,15 @@ public struct RelayAppNativeEnvironment {
 
 /// The native helpers every bot app has (docs/relay-agent-browser.md, "Native helpers"): `relay.fetch` (an HTTP
 /// request made by Relay with the cookies of Relay's browser, no CORS) and `relay.browse` (a page loaded in a hidden
-/// web view on the browser's data store, a function run in it). The page reaches them through its scheme handler:
-/// `POST /__relay/fetch`, `/__relay/browse`, `/__relay/browse/close`. No permission: the apps are the person's own
-/// tools, written by bots they chat with.
+/// web view on the browser's data store, a function run in it), and `relay.log` (a line in the app's activity log).
+/// The page reaches them through its scheme handler: `POST /__relay/fetch`, `/__relay/browse`, `/__relay/browse/close`,
+/// `/__relay/log`. No permission: the apps are the person's own tools, written by bots they chat with.
+///
+/// Sessions: by default both helpers act in the person's own browser session (`session: 'shared'`: the store
+/// `RelayBrowserWebsiteData` gives Relay's browser for the URL, so its cookies, storage and sign-ins, for every
+/// website); `session: 'isolated'` is a clean store of the call's own (a non-persistent `WKWebsiteDataStore` per
+/// hidden page; for `relay.fetch`, no cookies sent or saved). Every outcome goes to the app's activity log
+/// (`RelayAppActivityLog`), which its bot reads with `app_log`.
 @MainActor
 public final class RelayAppNative {
     public var environment: RelayAppNativeEnvironment?
@@ -67,6 +73,8 @@ public final class RelayAppNative {
         return URLSession(configuration: configuration)
     }()
     private var cachedUserAgent: String?
+    /// Every app's recent helper outcomes and `relay.log` lines (`app_log`); the manager gives it its directory.
+    public let activity = RelayAppActivityLog()
     /// Recent calls (DEBUG state).
     private(set) var log: [String] = []
     private(set) var stats: [String: Int] = [:]
@@ -97,8 +105,10 @@ public final class RelayAppNative {
 
     // MARK: Routing
 
-    /// Answers `POST /__relay/fetch`, `/__relay/browse` and `/__relay/browse/close` of app `appId`.
-    func respond(appId: String, path: String, request: URLRequest) async -> RelayAppPage.Response {
+    /// Answers `POST /__relay/fetch`, `/__relay/browse`, `/__relay/browse/close` and `/__relay/log` of app `appId`.
+    /// `origin` says where the call came from for the activity log: `app` (an app screen), `widget` (a widget on the
+    /// Apps tab or the Hub), `snapshot` (a bot's offscreen snapshot: `relay.browse` there never shows anything).
+    func respond(appId: String, path: String, request: URLRequest, origin: String = "app") async -> RelayAppPage.Response {
         guard request.httpMethod?.uppercased() == "POST" else {
             return RelayAppNative.failure(405, "bad_args", "\(path) takes POST (use relay.fetch / relay.browse)")
         }
@@ -108,12 +118,23 @@ public final class RelayAppNative {
             guard let raw = request.value(forHTTPHeaderField: "X-Relay-Request"), let data = Data(base64Encoded: raw), let descriptor = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
                 return RelayAppNative.failure(400, "bad_args", "no request descriptor (X-Relay-Request)")
             }
-            return await self.fetch(appId: appId, descriptor: descriptor, body: body)
+            return await self.fetch(appId: appId, descriptor: descriptor, body: body, origin: origin)
         case "/__relay/browse":
-            guard let body, let descriptor = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] else {
+            guard let body, var descriptor = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] else {
                 return RelayAppNative.failure(400, "bad_args", "the body must be the browse descriptor as JSON")
             }
-            return await self.browse(appId: appId, descriptor: descriptor)
+            if origin == "snapshot" {
+                // A bot's offscreen look: the hidden tab runs, but nothing is ever shown to the person.
+                descriptor["interactive"] = false
+                descriptor["show"] = false
+            }
+            return await self.browse(appId: appId, descriptor: descriptor, origin: origin)
+        case "/__relay/log":
+            let object = body.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] } ?? [:]
+            let level = (object["level"] as? String).flatMap { ["debug", "info", "warn", "error"].contains($0) ? $0 : nil } ?? "info"
+            let text = object["text"] as? String ?? ""
+            self.activity.append(RelayAppActivityLog.Entry(kind: "log", origin: origin, code: "ok", text: text, level: level), app: appId)
+            return RelayAppNative.json(200, ["ok": true])
         case "/__relay/browse/close":
             let descriptor = body.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] } ?? [:]
             let closed = self.closePages(appId: appId, key: descriptor["keep"] as? String)
@@ -204,17 +225,22 @@ public final class RelayAppNative {
         return built
     }
 
-    func fetch(appId: String, descriptor: [String: Any], body: Data?) async -> RelayAppPage.Response {
+    func fetch(appId: String, descriptor: [String: Any], body: Data?, origin: String = "app") async -> RelayAppPage.Response {
         let started = Date()
         guard let raw = descriptor["url"] as? String, let url = URL(string: raw), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https", url.host != nil else {
-            return RelayAppNative.failure(400, "invalid_url", "relay.fetch needs an absolute http(s) URL, got \((descriptor["url"] as? String).map { "\"\($0.prefix(200))\"" } ?? "none")")
+            let message = "relay.fetch needs an absolute http(s) URL, got \((descriptor["url"] as? String).map { "\"\($0.prefix(200))\"" } ?? "none")"
+            self.activity.append(RelayAppActivityLog.Entry(kind: "fetch", origin: origin, code: "invalid_url", message: message), app: appId)
+            return RelayAppNative.failure(400, "invalid_url", message)
         }
         if let refusal = await self.environment?.siteLease?(url) {
+            self.activity.append(RelayAppActivityLog.Entry(kind: "fetch", origin: origin, url: url.absoluteString, code: "site_in_cloud", message: refusal), app: appId)
             return RelayAppNative.failure(409, "site_in_cloud", refusal)
         }
         let method = ((descriptor["method"] as? String) ?? "GET").uppercased()
         let redirectMode = (descriptor["redirect"] as? String) ?? "follow"
-        let withCookies = (descriptor["credentials"] as? String) != "omit"
+        // `session: 'isolated'` is `credentials: 'omit'`: nothing of the person's session goes out or comes back.
+        let isolated = (descriptor["session"] as? String) == "isolated"
+        let withCookies = (descriptor["credentials"] as? String) != "omit" && !isolated
         let timeout = max(1.0, min(300.0, ((descriptor["timeout"] as? NSNumber)?.doubleValue ?? 60000.0) / 1000.0))
         let store = self.environment?.dataStore(url) ?? WKWebsiteDataStore.default()
         let cookies = withCookies ? RelayAppNativeCookies(store: store.httpCookieStore) : nil
@@ -269,12 +295,14 @@ public final class RelayAppNative {
             }
             self.count("fetch.\(code)")
             self.note("fetch \(appId) \(method) \(url.host ?? "") → \(code): \(message)")
+            self.activity.append(RelayAppActivityLog.Entry(kind: "fetch", origin: origin, url: url.absoluteString, code: code, ms: Int(Date().timeIntervalSince(started) * 1000.0), message: message, session: withCookies ? "shared" : "isolated"), app: appId)
             return RelayAppNative.failure(502, code, message, extra: ["url": url.absoluteString, "url_error": urlError?.code.rawValue ?? 0])
         }
         guard let http = response as? HTTPURLResponse else {
             return RelayAppNative.failure(502, "network", "not an HTTP response")
         }
         if Int64(data.count) > RelayAppNative.maxResponseBytes {
+            self.activity.append(RelayAppActivityLog.Entry(kind: "fetch", origin: origin, url: url.absoluteString, status: http.statusCode, code: "too_large", ms: Int(Date().timeIntervalSince(started) * 1000.0)), app: appId)
             return RelayAppNative.failure(502, "too_large", "the response is \(data.count) bytes; relay.fetch returns at most \(RelayAppNative.maxResponseBytes)")
         }
         let headerFields = http.allHeaderFields.reduce(into: [String: String]()) { result, item in
@@ -296,6 +324,8 @@ public final class RelayAppNative {
         let metaData = (try? JSONSerialization.data(withJSONObject: meta)) ?? Data("{}".utf8)
         self.count("fetch.ok")
         self.note("fetch \(appId) \(method) \(url.host ?? "")\(url.path.prefix(60)) → \(http.statusCode), \(data.count) bytes, \(meta["ms"] ?? 0) ms, cookies saved \(saved + delegate.cookiesSaved)")
+        // An HTTP error is an answer for the app (ok: false), and the code the log keeps says so.
+        self.activity.append(RelayAppActivityLog.Entry(kind: "fetch", origin: origin, url: (http.url ?? url).absoluteString, status: http.statusCode, code: (200...399).contains(http.statusCode) ? "ok" : "http_\(http.statusCode)", ms: meta["ms"] as? Int, session: withCookies ? "shared" : "isolated"), app: appId)
         return RelayAppPage.Response(status: 200, headers: [
             "Content-Type": "application/octet-stream",
             "X-Relay-Meta": metaData.base64EncodedString()
@@ -319,6 +349,13 @@ public final class RelayAppNative {
             case function(String)
         }
 
+        /// Whose website data the hidden page uses: the person's browser session (the default, every website) or a
+        /// clean store of the page's own.
+        enum Session: String {
+            case shared
+            case isolated
+        }
+
         var url: URL?
         var source: String
         var args: [Any]
@@ -330,6 +367,7 @@ public final class RelayAppNative {
         var interactive: Bool
         var reload: Bool
         var personTimeout: TimeInterval
+        var session: Session = .shared
     }
 
     static func parseBrowse(_ d: [String: Any]) -> ParsedBrowse {
@@ -346,6 +384,13 @@ public final class RelayAppNative {
         let keep = (d["keep"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         if url == nil && keep == nil {
             return .failure(RelayAppNative.failure(400, "bad_args", "relay.browse needs a url (or a kept page: opts.keep)"))
+        }
+        var session = BrowseRequest.Session.shared
+        if let raw = d["session"], !(raw is NSNull) {
+            guard let name = raw as? String, let parsed = BrowseRequest.Session(rawValue: name) else {
+                return .failure(RelayAppNative.failure(400, "bad_args", "relay.browse: session is 'shared' (the person's browser session, the default) or 'isolated' (a clean store of the call's own)"))
+            }
+            session = parsed
         }
         var waitFor: BrowseRequest.WaitFor?
         if let wait = d["waitFor"] as? [String: Any] {
@@ -369,56 +414,116 @@ public final class RelayAppNative {
             show: (d["show"] as? Bool) ?? false,
             interactive: (d["interactive"] as? Bool) ?? true,
             reload: (d["reload"] as? Bool) ?? false,
-            personTimeout: ms("personTimeout", 600000.0, 5000.0, 1800000.0)
+            personTimeout: ms("personTimeout", 600000.0, 5000.0, 1800000.0),
+            session: session
         ))
     }
 
-    func browse(appId: String, descriptor: [String: Any]) async -> RelayAppPage.Response {
+    /// `wait_for` as a bot passes it to `app_browse_debug`: a function's source when it reads like one, else a CSS
+    /// selector.
+    nonisolated static func waitForDescriptor(_ text: String) -> [String: Any] {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let looksLikeFunction = trimmed.range(of: "^(async\\b|function\\b|\\(|[A-Za-z_$][\\w$]*\\s*=>)", options: .regularExpression) != nil
+        return looksLikeFunction ? ["fn": trimmed] : ["selector": trimmed]
+    }
+
+    /// What one browse did, for its answer, the activity log and `app_browse_debug`.
+    final class BrowseTrace {
+        var phase = "load"
+        var loadMs: Int?
+        var settleMs: Int?
+        var waitMs: Int?
+        var runMs: Int?
+        var waitForMatched: Bool?
+        var challenge: [String] = []
+    }
+
+    func browse(appId: String, descriptor: [String: Any], origin: String = "app") async -> RelayAppPage.Response {
+        return await self.browse(appId: appId, descriptor: descriptor, origin: origin, inspect: nil).response
+    }
+
+    /// The browse; `inspect` runs on the hidden page after the call and before the page is closed or kept (the
+    /// debug report reads the page there).
+    func browse(appId: String, descriptor: [String: Any], origin: String, debugConsole: Bool = false, inspect: ((RelayAppHiddenPage, BrowseTrace) async -> Void)?) async -> (response: RelayAppPage.Response, trace: BrowseTrace) {
+        let trace = BrowseTrace()
         let request: BrowseRequest
         switch RelayAppNative.parseBrowse(descriptor) {
         case let .success(value):
             request = value
         case let .failure(response):
-            return response
+            self.logBrowse(appId: appId, origin: origin, url: descriptor["url"] as? String, response: response, session: nil)
+            return (response, trace)
         }
         let started = Date()
         if let url = request.url, let refusal = await self.environment?.siteLease?(url) {
-            return RelayAppNative.failure(200, "site_in_cloud", refusal)
+            let response = RelayAppNative.failure(200, "site_in_cloud", refusal)
+            self.logBrowse(appId: appId, origin: origin, url: url.absoluteString, response: response, session: request.session)
+            return (response, trace)
         }
-        guard let page = await self.acquire(appId: appId, request: request, deadline: started.addingTimeInterval(request.timeout)) else {
+        guard let page = await self.acquire(appId: appId, request: request, deadline: started.addingTimeInterval(request.timeout), debugConsole: debugConsole) else {
+            let response: RelayAppPage.Response
             if Task.isCancelled {
-                return RelayAppNative.failure(499, "cancelled", "the app stopped waiting")
+                response = RelayAppNative.failure(499, "cancelled", "the app stopped waiting")
+            } else {
+                response = RelayAppNative.failure(200, "timeout", "no hidden page became free within the timeout (at most \(RelayAppNative.maxPages) at once)")
             }
-            return RelayAppNative.failure(200, "timeout", "no hidden page became free within the timeout (at most \(RelayAppNative.maxPages) at once)")
+            self.logBrowse(appId: appId, origin: origin, url: request.url?.absoluteString, response: response, session: request.session)
+            return (response, trace)
         }
-        let response = await self.browse(on: page, appId: appId, request: request, started: started)
+        let response = await self.browse(on: page, appId: appId, request: request, started: started, trace: trace)
+        if let inspect {
+            await inspect(page, trace)
+        }
         page.busy = false
         page.lastUsed = Date()
-        if request.keep == nil || page.isBroken {
+        if request.keep == nil || page.isBroken || debugConsole {
             self.close(page)
         }
         self.scheduleSweep()
-        return response
+        self.logBrowse(appId: appId, origin: origin, url: request.url?.absoluteString, response: response, session: request.session)
+        return (response, trace)
     }
 
-    private func acquire(appId: String, request: BrowseRequest, deadline: Date) async -> RelayAppHiddenPage? {
+    /// One browse outcome in the app's activity log (the answer's own fields; never the value).
+    private func logBrowse(appId: String, origin: String, url: String?, response: RelayAppPage.Response, session: BrowseRequest.Session?) {
+        let object = (try? JSONSerialization.jsonObject(with: RelayAppNative.metaPrefix(response.body))) as? [String: Any] ?? [:]
+        let ok = object["ok"] as? Bool ?? false
+        let finalURL = (object["url"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? url
+        self.activity.append(RelayAppActivityLog.Entry(kind: "browse", origin: origin, url: finalURL, status: (object["status"] as? NSNumber)?.intValue, code: ok ? "ok" : (object["error"] as? String ?? "failed"), ms: (object["ms"] as? NSNumber)?.intValue, blockers: object["blockers"] as? [String], title: object["title"] as? String, message: ok ? nil : object["message"] as? String, session: session?.rawValue), app: appId)
+    }
+
+    /// The answer's JSON without the app's value (a success's body ends with `"value":<the page's JSON>}`; the meta is
+    /// everything before it), so the log never parses or keeps what the page returned.
+    nonisolated static func metaPrefix(_ body: Data) -> Data {
+        guard let marker = ",\"value\":".data(using: .utf8), let range = body.range(of: marker) else {
+            return body
+        }
+        var meta = body.subdata(in: body.startIndex ..< range.lowerBound)
+        meta.append(Data("}".utf8))
+        return meta
+    }
+
+    private func acquire(appId: String, request: BrowseRequest, deadline: Date, debugConsole: Bool = false) async -> RelayAppHiddenPage? {
         while !Task.isCancelled {
             for broken in self.pages where broken.isBroken && !broken.busy {
                 self.close(broken)
             }
-            if let key = request.keep, let page = self.pages.first(where: { $0.appId == appId && $0.key == key }) {
+            if !debugConsole, let key = request.keep, let page = self.pages.first(where: { $0.appId == appId && $0.key == key && $0.session == request.session }) {
                 if !page.busy {
                     page.busy = true
                     return page
                 }
-            } else if request.keep != nil, request.url == nil {
+            } else if !debugConsole, request.keep != nil, request.url == nil {
                 // A follow-up call on a kept page that is gone (closed, expired).
                 return nil
             } else if self.pages.count < RelayAppNative.maxPages {
                 guard let url = request.url, let environment = self.environment else {
                     return nil
                 }
-                let page = RelayAppHiddenPage(appId: appId, key: request.keep, dataStore: environment.dataStore(url), applicationName: environment.applicationNameForUserAgent, host: environment.hostView())
+                // Shared: the store Relay's browser gives this URL (the person's cookies, storage and sign-ins, for
+                // every website). Isolated: a clean store that lives and dies with this page.
+                let store = request.session == .isolated ? WKWebsiteDataStore.nonPersistent() : environment.dataStore(url)
+                let page = RelayAppHiddenPage(appId: appId, key: debugConsole ? nil : request.keep, session: request.session, dataStore: store, applicationName: environment.applicationNameForUserAgent, host: environment.hostView(), captureConsole: debugConsole)
                 page.busy = true
                 self.pages.append(page)
                 return page
@@ -475,8 +580,8 @@ public final class RelayAppNative {
         if blockers.contains("two_factor") {
             return "Enter the code on \(host) so \(appName) can read the page."
         }
-        if blockers.contains("captcha") {
-            return "Solve the check on \(host) so \(appName) can read the page."
+        if blockers.contains("captcha") || blockers.contains("challenge") {
+            return "Complete the check on \(host) so \(appName) can read the page."
         }
         if blockers.contains("payment") {
             return "\(host) shows a payment step; finish or close it."
@@ -484,15 +589,46 @@ public final class RelayAppNative {
         return "\(appName) asked to show you this page."
     }
 
-    private func browse(on page: RelayAppHiddenPage, appId: String, request: BrowseRequest, started: Date) async -> RelayAppPage.Response {
+    /// How long a bot check (`challenge`) must stay on the page before it counts as a blocker: a site's JavaScript
+    /// check usually clears by itself within a few seconds (Ozon's did in about 10 s, measured 2026-12-07).
+    static let challengePersistence: TimeInterval = 6.0
+
+    /// The `challenge` blockers a page shows now (`RelayAppHiddenPage.challengeProbe`): a captcha frame; a short page
+    /// with a bot check's wording; or a short page the server answered 403, 429 or 503. A long page is content, even
+    /// with such a word on it.
+    nonisolated static func challengeBlockers(status: Int?, textLength: Int, wording: Bool, captchaFrames: Int) -> [String] {
+        if captchaFrames > 0 {
+            return ["challenge", "captcha"]
+        }
+        let short = textLength < 3000
+        if short, wording {
+            return ["challenge"]
+        }
+        if short, let status, [403, 429, 503].contains(status) {
+            return ["challenge"]
+        }
+        return []
+    }
+
+    private func browse(on page: RelayAppHiddenPage, appId: String, request: BrowseRequest, started: Date, trace: BrowseTrace) async -> RelayAppPage.Response {
         var deadline = started.addingTimeInterval(request.timeout)
         func remaining() -> TimeInterval {
             return max(0.5, deadline.timeIntervalSinceNow)
         }
-        var extra: [String: Any] = [:]
+        var extra: [String: Any] = ["session": request.session.rawValue]
+        var waitStarted: Date?
         func fail(_ code: String, _ message: String, blockers: [String]? = nil, more: [String: Any] = [:]) -> RelayAppPage.Response {
             var object = extra
+            // What the hidden page showed when it gave up: the app (and its bot, through the log) can tell a site's
+            // check, an error page or a layout its parser does not know apart.
             object["url"] = page.webView.url?.absoluteString ?? request.url?.absoluteString ?? ""
+            object["title"] = page.webView.title ?? ""
+            object["status"] = page.status ?? 0
+            object["phase"] = trace.phase
+            object["ms"] = Int(Date().timeIntervalSince(started) * 1000.0)
+            if let waitStarted {
+                object["waited_ms"] = Int(Date().timeIntervalSince(waitStarted) * 1000.0)
+            }
             if let blockers {
                 object["blockers"] = blockers
             }
@@ -500,13 +636,29 @@ public final class RelayAppNative {
                 object[key] = value
             }
             self.count("browse.\(code)")
-            self.note("browse \(appId) \(request.url?.host ?? page.key ?? "") → \(code): \(message)")
+            self.note("browse \(appId) \(request.url?.host ?? page.key ?? "") → \(code): \(message) [\(trace.phase), status \(page.status ?? 0), \"\((page.webView.title ?? "").prefix(60))\"]")
             return RelayAppNative.failure(200, code, message, extra: object)
         }
 
+        // Bot checks (`challenge`): when one was first seen, and whether it has stayed long enough to count.
+        var challengeSince: Date?
+        func challengeNow() async -> [String] {
+            let found = await page.challenge()
+            if found.isEmpty {
+                challengeSince = nil
+                return []
+            }
+            let since = challengeSince ?? Date()
+            challengeSince = since
+            trace.challenge = found
+            return Date().timeIntervalSince(since) >= RelayAppNative.challengePersistence ? found : []
+        }
+
         let reused = page.loadedURL != nil
+        let loadStarted = Date()
         if let url = request.url, page.loadedURL != url || request.reload {
             let failure = await page.load(url, timeout: remaining())
+            trace.loadMs = Int(Date().timeIntervalSince(loadStarted) * 1000.0)
             if let failure {
                 if page.crashed {
                     return fail("page_crashed", "the page's web content process ended while it loaded")
@@ -521,11 +673,16 @@ public final class RelayAppNative {
             return fail("bad_args", "the kept page has no address yet: pass a url")
         }
         extra["reused"] = reused && request.url.map { page.loadedURL == $0 } ?? true
+        trace.phase = "settle"
+        let settleStarted = Date()
         await page.agent.waitForSettle(quietMs: 350, timeout: min(8.0, remaining()))
+        trace.settleMs = Int(Date().timeIntervalSince(settleStarted) * 1000.0)
 
         let world: WKContentWorld = request.isolated ? RelayAppHiddenPage.isolatedWorld : .page
         var showPending = request.show
         var personRounds = 0
+        trace.phase = "wait"
+        waitStarted = Date()
         outer: while true {
             if Task.isCancelled {
                 return fail("cancelled", "the app stopped waiting")
@@ -536,8 +693,15 @@ public final class RelayAppNative {
             var satisfied = true
             if let waitFor = request.waitFor {
                 satisfied = await page.check(waitFor, args: request.args, world: world)
+                trace.waitForMatched = satisfied
             }
-            let blockers = satisfied && request.waitFor != nil ? [] : await page.agent.blockers()
+            var blockers: [String] = []
+            if !(satisfied && request.waitFor != nil) {
+                blockers = await page.agent.blockers()
+                for item in await challengeNow() where !blockers.contains(item) {
+                    blockers.append(item)
+                }
+            }
             if page.agent.isFrozen {
                 return fail("page_frozen", "the page's JavaScript stopped answering")
             }
@@ -546,13 +710,19 @@ public final class RelayAppNative {
                     return fail("needs_person", "the page still needs the person (\(blockers.joined(separator: ", "))) after they had it", blockers: blockers)
                 }
                 if !request.interactive && !showPending {
-                    return fail("needs_person", "the page needs the person: \(blockers.joined(separator: ", ")) (interactive: false)", blockers: blockers)
+                    return fail("needs_person", "the page needs the person: \(blockers.joined(separator: ", ")) (interactive: false)\(blockers.contains("challenge") ? "; the site shows a check that did not clear by itself (\(Int(RelayAppNative.challengePersistence)) s): interactive: true shows it to the person once" : "")", blockers: blockers)
+                }
+                if request.session == .isolated {
+                    // The person's browser has their own session, not this page's store: what they did there would
+                    // not reach this page.
+                    return fail("needs_person", "the page needs the person (\(blockers.joined(separator: ", "))), and an isolated session cannot be shown to them (session: 'shared' can)", blockers: blockers)
                 }
                 guard let environment = self.environment, let shown = page.webView.url ?? request.url ?? page.loadedURL else {
                     return fail("needs_person", "the page needs the person: \(blockers.joined(separator: ", "))", blockers: blockers)
                 }
                 showPending = false
                 personRounds += 1
+                trace.phase = "person"
                 let host = shown.host ?? "the site"
                 let reason = RelayAppNative.reason(blockers: blockers, host: host, appName: self.appName(appId))
                 self.note("browse \(appId): showing \(host) to the person (\(blockers.isEmpty ? "show" : blockers.joined(separator: ", ")))")
@@ -581,6 +751,15 @@ public final class RelayAppNative {
                     _ = await page.load(again, timeout: remaining())
                     await page.agent.waitForSettle(quietMs: 350, timeout: min(8.0, remaining()))
                 }
+                challengeSince = nil
+                trace.phase = "wait"
+                continue outer
+            }
+            if request.waitFor == nil, challengeSince != nil, Date() < deadline {
+                // A site check is on the page and nothing says what the app waits for: let it clear by itself (it
+                // reloads into the page) or stay long enough to count, rather than run fn on the check.
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                await page.agent.waitForSettle(quietMs: 350, timeout: min(3.0, remaining()))
                 continue outer
             }
             if !satisfied, let waitFor = request.waitFor {
@@ -592,13 +771,19 @@ public final class RelayAppNative {
                     }
                     if await page.check(waitFor, args: request.args, world: world) {
                         satisfied = true
+                        trace.waitForMatched = true
                         break
                     }
                     ticks += 1
-                    if ticks % 6 == 0, personRounds == 0, !(await page.agent.blockers()).isEmpty {
-                        continue outer
+                    if ticks % 6 == 0, personRounds == 0 {
+                        var found = await page.agent.blockers()
+                        found.append(contentsOf: await challengeNow())
+                        if !found.isEmpty {
+                            continue outer
+                        }
                     }
                 }
+                trace.waitMs = Int(Date().timeIntervalSince(waitStarted ?? Date()) * 1000.0)
                 if !satisfied {
                     let what: String
                     switch waitFor {
@@ -607,13 +792,28 @@ public final class RelayAppNative {
                     case .function:
                         what = "waitFor never returned a truthy value"
                     }
-                    return fail("wait_timeout", "\(what) within the timeout", blockers: await page.agent.blockers())
+                    var blockers = await page.agent.blockers()
+                    // A check still on the page at the end is why nothing matched: say so, not just "timed out".
+                    let challenge = await page.challenge()
+                    if !challenge.isEmpty {
+                        trace.challenge = challenge
+                        blockers.append(contentsOf: challenge.filter { !blockers.contains($0) })
+                        return fail("needs_person", "\(what): the page still shows a site check (\(blockers.joined(separator: ", "))) at the timeout; interactive: true shows it to the person once", blockers: blockers)
+                    }
+                    let shown = (page.webView.title ?? "").isEmpty ? "" : " (the page loaded: \"\((page.webView.title ?? "").prefix(80))\", HTTP \(page.status ?? 0); the content the app looks for is not there)"
+                    return fail("wait_timeout", "\(what) within the timeout\(shown)", blockers: blockers)
                 }
             }
             break
         }
+        if trace.waitMs == nil {
+            trace.waitMs = Int(Date().timeIntervalSince(waitStarted ?? Date()) * 1000.0)
+        }
 
+        trace.phase = "run"
+        let runStarted = Date()
         let outcome = await page.run(request.source, args: request.args, world: world, timeout: remaining())
+        trace.runMs = Int(Date().timeIntervalSince(runStarted) * 1000.0)
         let ms = Int(Date().timeIntervalSince(started) * 1000.0)
         extra["ms"] = ms
         switch outcome {
@@ -640,6 +840,143 @@ public final class RelayAppNative {
             page.isBroken = true
             return fail("timeout", "fn did not finish within the timeout and the page's JavaScript stopped answering; the page was closed")
         }
+    }
+
+    // MARK: app_browse_debug
+
+    /// The cookie names (never values) the store would send to `url`: how a bot tells whether the person has a
+    /// session there.
+    static func cookieNames(store: WKWebsiteDataStore, url: URL) async -> [String] {
+        let all = await store.httpCookieStore.allCookies()
+        return Array(Set(RelayAppNativeCookies.matching(all, for: url).map { $0.name })).sorted()
+    }
+
+    /// The values of the cookies `store` would send to any of `urls` (only to take them out of what a bot reads).
+    static func cookieValues(store: WKWebsiteDataStore, urls: [URL]) async -> [String] {
+        let all = await store.httpCookieStore.allCookies()
+        var values = Set<String>()
+        for url in urls {
+            for cookie in RelayAppNativeCookies.matching(all, for: url) where cookie.value.count >= 6 {
+                values.insert(cookie.value)
+                // A page often logs a value decoded (`%3D` as `=`): take that spelling out too.
+                if let decoded = cookie.value.removingPercentEncoding, decoded != cookie.value, decoded.count >= 6 {
+                    values.insert(decoded)
+                }
+            }
+        }
+        // The longest first, so a value inside another is not left half-replaced.
+        return values.sorted { $0.count > $1.count }
+    }
+
+    /// `text` with every one of `secrets` replaced by `[cookie]`: a site's console or page can print a cookie's value
+    /// (Ozon logs its `xcid`), and a bot never reads one (owner's rule: names and counts only).
+    nonisolated static func scrub(_ text: String, secrets: [String]) -> String {
+        var out = text
+        for secret in secrets where !secret.isEmpty && out.contains(secret) {
+            out = out.replacingOccurrences(of: secret, with: "[cookie]")
+        }
+        return out
+    }
+
+    nonisolated static func cookieSummary(_ names: [String]) -> [String: Any] {
+        return ["count": names.count, "names": Array(names.prefix(40))]
+    }
+
+    /// `app_browse_debug` (docs/relay-agent-browser.md, "Debugging an app's data refresh"): a hidden-tab browse on
+    /// this phone now, as the app would run it (`appId`'s pages and limits, its activity log with origin `debug`), and
+    /// what a bot needs to see why it fails: the outcome and its fields, timings per phase, whether `waitFor` matched,
+    /// the page's text and console, the session's cookie names before and after (never values), and a picture of the
+    /// hidden page. `interactive` defaults to false: the person sees nothing unless the bot asks for it.
+    public func debugBrowse(appId: String, url raw: String, waitFor: String?, fn: String?, session: String?, interactive: Bool, timeoutMs: Double, screenshot: Bool) async -> (report: [String: Any], jpeg: Data?) {
+        let started = Date()
+        var descriptor: [String: Any] = [
+            "url": raw,
+            "fn": (fn?.isEmpty == false ? fn : nil) ?? "() => null",
+            "timeout": max(1000.0, min(120000.0, timeoutMs)),
+            "interactive": interactive,
+            "show": false,
+            "world": "page"
+        ]
+        if let session, !session.isEmpty {
+            descriptor["session"] = session
+        }
+        if let waitFor, !waitFor.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            descriptor["waitFor"] = RelayAppNative.waitForDescriptor(waitFor)
+        }
+        var cookiesBefore: [String]?
+        if let url = URL(string: raw), url.host != nil, session != "isolated", let environment = self.environment {
+            cookiesBefore = await RelayAppNative.cookieNames(store: environment.dataStore(url), url: url)
+        }
+        var text = ""
+        var console: [[String: String]] = []
+        var cookiesAfter: [String]?
+        var secrets: [String] = []
+        var finalURL: URL?
+        var jpeg: Data?
+        let outcome = await self.browse(appId: appId, descriptor: descriptor, origin: "debug", debugConsole: true) { page, _ in
+            text = ((try? await page.webView.callAsyncJavaScript("const b = document.body; return b ? (b.innerText || '').slice(0, 2000) : '';", arguments: [:], in: nil, contentWorld: RelayAppHiddenPage.isolatedWorld)) as? String) ?? ""
+            console = page.consoleLines
+            finalURL = page.webView.url
+            if let url = page.webView.url ?? URL(string: raw), url.host != nil {
+                cookiesAfter = await RelayAppNative.cookieNames(store: page.webView.configuration.websiteDataStore, url: url)
+            }
+            secrets = await RelayAppNative.cookieValues(store: page.webView.configuration.websiteDataStore, urls: [page.webView.url, URL(string: raw)].compactMap { $0 }.filter { $0.host != nil })
+            if screenshot {
+                jpeg = await page.agent.screenshotJPEG(maxWidth: 600.0, quality: 0.6)
+            }
+        }
+        let answer = (try? JSONSerialization.jsonObject(with: outcome.response.body)) as? [String: Any] ?? [:]
+        var report = RelayAppNative.debugReport(answer: answer, trace: outcome.trace, requestURL: raw, finalURL: finalURL?.absoluteString, text: text, console: console, cookiesBefore: cookiesBefore, cookiesAfter: cookiesAfter, totalMs: Int(Date().timeIntervalSince(started) * 1000.0), secrets: secrets)
+        report["user_agent"] = self.cachedUserAgent ?? ""
+        report["app"] = appId
+        return (report, jpeg)
+    }
+
+    /// The debug run's report from the browse's answer and trace (pure: tested in RelayAppsCoreTests).
+    nonisolated static func debugReport(answer: [String: Any], trace: BrowseTrace, requestURL: String, finalURL: String?, text: String, console: [[String: String]], cookiesBefore: [String]?, cookiesAfter: [String]?, totalMs: Int, secrets: [String] = []) -> [String: Any] {
+        let ok = answer["ok"] as? Bool ?? false
+        let clean = { (value: String) in RelayAppNative.scrub(value, secrets: secrets) }
+        var report: [String: Any] = [
+            "outcome": ok ? "ok" : (answer["error"] as? String ?? "failed"),
+            "url": clean((answer["url"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? finalURL ?? requestURL),
+            "requested_url": requestURL,
+            "status": answer["status"] ?? 0,
+            "title": clean(answer["title"] as? String ?? ""),
+            "blockers": answer["blockers"] ?? [String](),
+            "session": answer["session"] ?? "shared",
+            "text": clean(String(text.prefix(2000))),
+            "console": Array(console.prefix(50)).map { line in line.mapValues { clean($0) } }
+        ]
+        if !ok {
+            report["message"] = clean(answer["message"] as? String ?? "")
+            report["phase"] = answer["phase"] ?? trace.phase
+        }
+        if !trace.challenge.isEmpty {
+            report["challenge_seen"] = trace.challenge
+        }
+        report["wait_for_matched"] = trace.waitForMatched.map { $0 as Any } ?? NSNull()
+        var timings: [String: Any] = ["total_ms": totalMs]
+        timings["load_ms"] = trace.loadMs
+        timings["settle_ms"] = trace.settleMs
+        timings["wait_ms"] = trace.waitMs
+        timings["run_ms"] = trace.runMs
+        timings["person_ms"] = answer["person_ms"]
+        report["timings"] = timings
+        if ok, let value = answer["value"] {
+            if let data = try? JSONSerialization.data(withJSONObject: [value], options: [.fragmentsAllowed]), var json = String(data: data, encoding: .utf8) {
+                json.removeFirst()
+                json.removeLast()
+                json = clean(json)
+                report["value"] = json.count > 4000 ? String(json.prefix(4000)) + "…" : json
+            }
+        }
+        var cookies: [String: Any] = ["host": URL(string: requestURL)?.host ?? ""]
+        cookies["before"] = cookiesBefore.map { RelayAppNative.cookieSummary($0) } ?? ["count": 0, "names": [String](), "note": "isolated session: nothing from the person's"]
+        if let cookiesAfter {
+            cookies["after"] = RelayAppNative.cookieSummary(cookiesAfter)
+        }
+        report["cookies"] = cookies
+        return report
     }
 
     /// `body`, or `"timeout"` after `seconds` (the body's task is cancelled).
@@ -822,16 +1159,20 @@ final class RelayAppFetchDelegate: NSObject, URLSessionTaskDelegate, @unchecked 
     }
 }
 
-/// A web view off screen for `relay.browse`: on the browser's data store (the person's sign-ins), with the
-/// browser's user agent, in the window's hierarchy (WebKit throttles pages outside one): inside a 1 pt holder at the
-/// bottom of the root container, alpha 0.01, no touches, hidden from accessibility (the pattern of
-/// `WebProxyCarrierWindowHost`). The web view itself has a phone's size, so pages lay out as on screen.
+/// A web view off screen for `relay.browse`: on the browser's data store (the person's sign-ins; or, for
+/// `session: 'isolated'`, a clean store of its own), with the browser's user agent, in the window's hierarchy (WebKit
+/// throttles pages outside one): inside a 1 pt holder at the bottom of the root container, alpha 0.01, no touches,
+/// hidden from accessibility (the pattern of `WebProxyCarrierWindowHost`). The web view itself has a phone's size, so
+/// pages lay out as on screen. It is never a visible tab's web view and never takes focus or navigates one: the
+/// person's tabs only share its cookies and storage.
 @MainActor
 final class RelayAppHiddenPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     static let isolatedWorld = WKContentWorld.world(name: "relay-app-browse")
+    static let consoleHandler = "relayHiddenConsole"
 
     let appId: String
     let key: String?
+    let session: RelayAppNative.BrowseRequest.Session
     let webView: WKWebView
     let holder: UIView
     let agent: AgentPage
@@ -844,13 +1185,26 @@ final class RelayAppHiddenPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     private(set) var crashed = false
     /// Closed after the call (frozen, crashed).
     var isBroken = false
+    /// `app_browse_debug`: what the page wrote to its console (and its uncaught errors) while the call ran.
+    private(set) var consoleLines: [[String: String]] = []
+    private let capturesConsole: Bool
     private var loadContinuation: CheckedContinuation<String?, Never>?
 
-    init(appId: String, key: String?, dataStore: WKWebsiteDataStore, applicationName: String, host: UIView?) {
+    init(appId: String, key: String?, session: RelayAppNative.BrowseRequest.Session = .shared, dataStore: WKWebsiteDataStore, applicationName: String, host: UIView?, captureConsole: Bool = false) {
         self.appId = appId
         self.key = key
+        self.session = session
+        self.capturesConsole = captureConsole
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = dataStore
+        let consoleProxy = RelayHiddenConsoleProxy()
+        if captureConsole {
+            // Only for a bot's debug run: the site's console calls and uncaught errors, each line capped.
+            let controller = WKUserContentController()
+            controller.add(consoleProxy, name: RelayAppHiddenPage.consoleHandler)
+            controller.addUserScript(WKUserScript(source: RelayAppHiddenPage.consoleScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            configuration.userContentController = controller
+        }
         configuration.applicationNameForUserAgent = applicationName
         configuration.allowsInlineMediaPlayback = true
         // A hidden page never plays sound by itself.
@@ -860,6 +1214,7 @@ final class RelayAppHiddenPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         self.holder = UIView(frame: CGRect(x: 0.0, y: 0.0, width: 1.0, height: 1.0))
         self.agent = AgentPage(webView: self.webView)
         super.init()
+        consoleProxy.page = self
         self.webView.navigationDelegate = self
         self.webView.uiDelegate = self
         self.webView.isUserInteractionEnabled = false
@@ -884,6 +1239,9 @@ final class RelayAppHiddenPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     func close() {
         self.finishLoad("closed")
         self.webView.stopLoading()
+        if self.capturesConsole {
+            self.webView.configuration.userContentController.removeScriptMessageHandler(forName: RelayAppHiddenPage.consoleHandler)
+        }
         self.webView.navigationDelegate = nil
         self.webView.uiDelegate = nil
         self.webView.removeFromSuperview()
@@ -975,6 +1333,54 @@ final class RelayAppHiddenPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
     }
 
+    static let consoleScript = """
+    (function () {
+      if (window.__relayConsoleHooked) return;
+      window.__relayConsoleHooked = true;
+      const post = (level, args) => {
+        try {
+          const text = Array.from(args).map((a) => {
+            try { return typeof a === 'string' ? a : (a instanceof Error ? a.name + ': ' + a.message : JSON.stringify(a)); } catch (e) { return String(a); }
+          }).join(' ');
+          window.webkit.messageHandlers.relayHiddenConsole.postMessage({level: level, text: String(text).slice(0, 300)});
+        } catch (e) {}
+      };
+      ['log', 'info', 'warn', 'error', 'debug'].forEach((level) => {
+        const original = console[level];
+        console[level] = function () { post(level, arguments); return original.apply(this, arguments); };
+      });
+      window.addEventListener('error', (e) => post('error', ['uncaught: ' + (e.message || '') + (e.filename ? ' (' + e.filename + ':' + e.lineno + ')' : '')]));
+      window.addEventListener('unhandledrejection', (e) => post('error', ['unhandled rejection: ' + String(e.reason && e.reason.message || e.reason)]));
+    })();
+    """
+
+    func addConsoleLine(_ body: Any) {
+        guard let object = body as? [String: Any], self.consoleLines.count < 50 else {
+            return
+        }
+        let level = object["level"] as? String ?? "log"
+        let text = String((object["text"] as? String ?? "").prefix(300))
+        self.consoleLines.append(["level": level, "text": text])
+    }
+
+    /// What a bot check looks like now, read in the isolated world (the site's script cannot fake or see it).
+    static let challengeProbe = """
+    const b = document.body;
+    const text = b ? (b.innerText || '') : '';
+    const sample = (document.title || '') + ' ' + text.slice(0, 3000);
+    const words = /just a moment|checking your browser|verify (that )?you are (a )?human|are you a robot|attention required|access denied|доступ ограничен|подтвердите,? что вы не робот|вы не робот|проверка браузера|antibot|captcha/i.test(sample);
+    const frames = Array.from(document.querySelectorAll('iframe')).filter((f) => /recaptcha|hcaptcha|challenges\\.cloudflare|turnstile|smartcaptcha|captcha/i.test(f.src || '')).length;
+    return {len: text.length, words: words, frames: frames};
+    """
+
+    /// The `challenge` (and `captcha`) blockers the page shows now (`RelayAppNative.challengeBlockers`).
+    func challenge() async -> [String] {
+        guard let value = (try? await self.webView.callAsyncJavaScript(RelayAppHiddenPage.challengeProbe, arguments: [:], in: nil, contentWorld: RelayAppHiddenPage.isolatedWorld)) as? [String: Any] else {
+            return []
+        }
+        return RelayAppNative.challengeBlockers(status: self.status, textLength: (value["len"] as? NSNumber)?.intValue ?? 0, wording: value["words"] as? Bool ?? false, captchaFrames: (value["frames"] as? NSNumber)?.intValue ?? 0)
+    }
+
     /// Whether `waitFor` holds now.
     func check(_ waitFor: RelayAppNative.BrowseRequest.WaitFor, args: [Any], world: WKContentWorld) async -> Bool {
         let body: String
@@ -1038,6 +1444,17 @@ final class RelayAppHiddenPage: NSObject, WKNavigationDelegate, WKUIDelegate {
             webView.load(navigationAction.request)
         }
         return nil
+    }
+}
+
+/// The hidden page's console handler; weak to the page (the content controller retains its handlers).
+final class RelayHiddenConsoleProxy: NSObject, WKScriptMessageHandler {
+    weak var page: RelayAppHiddenPage?
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        MainActor.assumeIsolated {
+            self.page?.addConsoleLine(message.body)
+        }
     }
 }
 

@@ -115,7 +115,7 @@ class ArgumentTests(unittest.TestCase):
         self.assertIn("relay_app_snapshot", apps.APP_GUIDANCE)
         self.assertIn("Only when the person asks", apps.SCHEMAS["relay_app_open"]["description"])
         self.assertIn("relay_widget_snapshot(post_id)", widgets.TG_WIDGET_GUIDANCE)
-        self.assertEqual(relay_browser.SNAPSHOT_ACTIONS, ("widget_snapshot", "chat_widget_snapshot", "app_snapshot", "hub_snapshot", "relevance_explain", "relevance_snapshot"))
+        self.assertEqual(relay_browser.SNAPSHOT_ACTIONS, ("widget_snapshot", "chat_widget_snapshot", "app_snapshot", "hub_snapshot", "relevance_explain", "relevance_snapshot", "app_browse_debug", "app_log"))
 
 
 class PhoneTests(Base):

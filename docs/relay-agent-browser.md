@@ -795,7 +795,16 @@ simulator.
   `headers` (WebKit's `Response` drops it); `relay.cookiesSaved` counts what was written.
 
 `relay.browse(url, fn, opts?)` → `fn`'s value (JSON), or with `opts.detail` `{ok, value, url, title, status, ms,
-world, kept, reused, person?, person_ms?, load_timed_out?}`.
+session, world, kept, reused, person?, person_ms?, load_timed_out?}`.
+
+- **Session (2026-12-07).** `opts.session`: `'shared'` (the default) or `'isolated'`. Shared: the hidden page uses
+  the store Relay's browser gives that URL (`RelayBrowserWebsiteData`), so the person's cookies, localStorage and
+  sign-ins, for every website; what the site sets there (a refreshed session, a passed bot check) is the browser's too.
+  Isolated: a non-persistent `WKWebsiteDataStore` of the page's own (a kept page keeps it; a kept page is matched by
+  key and session), nothing read from or written to the person's; such a page is never shown to the person (their
+  browser has the other store): a blocker answers `needs_person`. Any other value is `bad_args`. `relay.fetch`'s
+  `init.session: 'isolated'` is `credentials: 'omit'`. A hidden page never takes focus or navigates a visible tab;
+  only `interactive` with a blocker shows the person anything (measured, `tools/relay_hidden_tab_smoke.py` 4b).
 
 - `fn`: a function, or its source as a string (a string that does not start like a function is used as the body of an
   async function); run with `callAsyncJavaScript` in the main frame as `await fn(...opts.args)`, its value
@@ -815,7 +824,18 @@ world, kept, reused, person?, person_ms?, load_timed_out?}`.
   shown once more with a blocker answers `needs_person`. Stop answers `cancelled` (the browser stays). `opts.interactive:
   false` answers `needs_person` with `blockers` instead of showing anything; so does an app in the background.
   `opts.personTimeout` (default 10 minutes) bounds the person's time.
-- Errors reject with `RelayBrowseError` (`code`, `message`, `blockers`, `url`, `person`, `pageStack`): `bad_args`,
+- **Site checks (`challenge`).** A bot check (a short page the server answered 403/429/503, a short page with a check's
+  wording such as "Just a moment", "Checking your browser", "Доступ ограничен", or a captcha frame, which adds
+  `captcha`; `RelayAppNative.challengeBlockers`, read in the isolated world) is waited out first: most clear by
+  themselves (Ozon's took 2-4 s from a clean store). Only one still there after 6 s, or at `waitFor`'s timeout, counts:
+  `needs_person` with `challenge` (with `interactive` it is shown to the person once: "Complete the check on <host>").
+  Without `waitFor`, `fn` runs once the check has gone, not on it. Relay never tries to get around a check.
+- Every failure also carries what the page showed when it gave up: `url` (final), `status` (the main frame's HTTP
+  status), `title`, `phase` (`load`, `settle`, `wait`, `run`, `person`), `ms`, `waited_ms`, `session`; a
+  `wait_timeout` on a page that loaded says so in `message` ("the page loaded: <title>, HTTP 200; the content the app
+  looks for is not there").
+- Errors reject with `RelayBrowseError` (`code`, `message`, `blockers`, `url`, `status`, `title`, `phase`, `session`,
+  `person`, `pageStack`): `bad_args`,
   `invalid_url`, `load_failed`, `needs_person`, `cancelled`, `timeout` (no hidden page free in time, or `fn` ran past
   it; a page whose JavaScript stopped answering is closed), `wait_timeout`, `script_error` (what `fn` threw),
   `not_serializable`, `page_crashed`, `page_frozen`.
@@ -830,6 +850,46 @@ world, kept, reused, person?, person_ms?, load_timed_out?}`.
   after 5 minutes idle, with the app's last screen, on a memory warning, or when broken (crashed, frozen).
 - DEBUG: `apps do=state` has `native` (`pages`, `stats`, `log`, `userAgent`) and `personPage` (the bar's text);
   `apps do=person-done|person-stop` answer the bar, `apps do=browser-tile` opens the Browser tile's browser.
+
+### Debugging an app's data refresh (2026-12-07)
+
+The Ёлка incident (owner's DM, 2026-12-07 13:12-13:39): the Ozon price widget's `relay.fetch` got 403 and its
+`relay.browse(url, readOffer, {interactive: false, waitFor: readOffer, timeout: 20000})` never reported back; the bot
+could not run the hidden tab itself (snapshots refused it) and debugged through the person's taps. Reproduced on the
+iOS simulator: the hidden tab loads the real product page (HTTP 200, the product's title, Ozon's own check passed by
+itself in 2-4 s, and its cookies then let `relay.fetch` through with 200 as well), but the app's parser knew only
+Ozon's desktop price widgets (`webPrice`, `webOzonPrice`); the phone gets `webMobPriceCompact`, whose text has no
+space in `₽15 000`, so `waitFor` never matched and the call ended in `wait_timeout` after 20 s with no blockers. The
+widget showed "Проверяем…" for those 20 s and its error line only then, without what the page was.
+
+So bots get:
+- **The activity log** (`RelayAppActivityLog`): per app, the last 50 `relay.fetch` / `relay.browse` outcomes
+  (`kind`, `origin` app/widget/snapshot/debug, URL without query or fragment, `status`, `code`, `ms`, `blockers`,
+  `title`, `message`, `session`) and the app's own `relay.log(...)` lines (`relay.log.warn`, `.error`; `POST
+  /__relay/log`, 500 characters), kept in `<apps dir>/<app>/native-log.json`. A `relay.fetch` that got an HTTP error
+  is logged `http_<status>`. Bot command `app_log {app, last?, clear?}` (Hermes `relay_app_log`).
+- **`app_browse_debug {app?, url, wait_for?, fn?, session?, interactive? (false), timeout_ms?, screenshot?}`** (Hermes
+  `relay_app_browse_debug`): a hidden-tab browse on the phone now, as the app runs it (its pages, its log with
+  origin `debug`), answering a report: `outcome` (`ok` or the code), `message`, `url`, `status`, `title`,
+  `blockers`, `challenge_seen`, `session`, `phase`, `timings` (load, settle, wait, run, total), `wait_for_matched`,
+  `value` (fn's JSON, 4,000 characters), `text` (the page's first 2,000), `console` (console calls and uncaught errors
+  of the page during the run, 50 lines; captured only in a debug run), `cookies` `{host, before, after}` with names
+  and count only, and a JPEG of the hidden page. Every value of the session's cookies for the page's host (6
+  characters or more, and its percent-decoded spelling) is replaced by `[cookie]` in everything the report carries:
+  Ozon's console prints its `xcid` (measured). Only the app's own bot; without `app`, a bot with an app on the device.
+- **Snapshots that browse:** `app_snapshot` / `widget_snapshot` with `browse: true` let the page's `relay.browse` run
+  (forced `interactive: false`), wait until its native calls have finished for 400 ms (`browse_wait_ms`, default
+  25 s, at most 60 s) and add `native` (the calls made, from the log) to the report. Without it, `snapshot` as before.
+- Server plugin 0.16.3: `app_browse_debug`, `app_log` are offscreen, phone-only (never the cloud browser) and need the
+  device features of the same names (`snapshot_browse` for the snapshot option); Hermes 0.24.3.
+
+Measured on the iOS 26.5 simulator (`tools/relay_hidden_tab_smoke.py`, 24 checks, 103 s): a session cookie set by a
+real form post in Relay's visible browser reaches the hidden tab (`/api/me` 200) and `relay.fetch`, not
+`session: 'isolated'` (401 both); a check that clears in 2 s is waited out (3.4 s, with and without `waitFor`), one
+that never clears answers `needs_person [challenge]` in 7.3 s (timeout 25 s); `app_browse_debug` on Ozon with the
+original parser answers `wait_timeout`, HTTP 200, the product's title, `wait_for_matched: false` (load 0.9 s, settle
+1.2 s, wait 18 s); the fixed parser gets the price; the fixed widget refreshes in the card and in a widget snapshot
+with `browse: true`.
 
 When to use what (also in the `relay_app_push` description for bots): `relay.fetch` for APIs, JSON and HTML the app
 parses, a site the person is signed into, anything without CORS; `relay.browse` for pages that build their content

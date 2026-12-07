@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hidden Tab Probe</title></head>
+<body><h1>Hidden Tab Probe</h1><p id="out">ready</p>
+<script>
+window.probe = true;
+// /#browse: a hidden tab on load (what relay_app_snapshot with browse: true must let run).
+if (location.hash === '#browse') {
+  document.getElementById('out').textContent = 'browsing…';
+  relay.browse('http://127.0.0.1:8894/dynamic', () => document.querySelectorAll('li.item').length, {interactive: false, waitFor: 'body[data-ready="1"]', timeout: 15000})
+    .then((n) => { document.getElementById('out').textContent = 'items: ' + n; })
+    .catch((e) => { document.getElementById('out').textContent = 'browse failed: ' + e.code; });
+}
+</script></body></html>

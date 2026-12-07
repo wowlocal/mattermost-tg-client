@@ -22,10 +22,17 @@ Binds 127.0.0.1 only. No CORS headers anywhere: a page at another origin cannot 
   GET  /redirect?n=N           N redirects (each hop sets cookie hop<N>=1), then /api/me
   GET  /api/unsafe-delete      405 unless DELETE
   GET  /__last_login           the last sign-in attempt {seq, ok, at, password_length} (the smoke test's check)
+  GET  /challenge?clear_after=S[&to=/dynamic]
+                               a bot check as sites show one (403, a short "Checking your browser" page): its script
+                               sets the cookie relay_check after S seconds and reloads, and with the cookie the address
+                               redirects to `to`; clear_after=0 never clears (the hidden tab's `challenge` blocker)
+  GET  /leak                   sets a readable cookie relay_note=<32 hex> and a page that prints and console.logs
+                               document.cookie (the debug report must show [cookie] instead); /__last_note says the value
 """
 import argparse, base64, hashlib, http.cookies, http.server, json, secrets, struct, sys, threading, time, urllib.parse, zlib
 
 SESSIONS = {}
+LAST_NOTE = {}
 LOCK = threading.Lock()
 PASSWORD = "relay"
 # The last POST /login: its number, whether it signed in, when, and how many characters the password had (never the
@@ -135,6 +142,29 @@ class Handler(http.server.BaseHTTPRequestHandler):
         u = urllib.parse.urlparse(self.path)
         q = urllib.parse.parse_qs(u.query)
         path = u.path
+        if path == "/__last_note":
+            with LOCK:
+                return self.json(200, {"value": LAST_NOTE.get("value", "")})
+        if path == "/leak":
+            note = secrets.token_hex(16)
+            with LOCK:
+                LAST_NOTE["value"] = note
+            page = ('<!doctype html><html><head><meta charset="utf-8"><title>Leak test</title></head><body><p id="c"></p>'
+                    '<script>document.getElementById("c").textContent = "cookies: " + document.cookie; console.log("cookies", document.cookie);</script></body></html>')
+            return self.send(200, page, headers=[("Set-Cookie", "relay_note=%s; Path=/; Max-Age=600" % note)])
+        if path == "/challenge":
+            to = q.get("to", ["/dynamic"])[0]
+            if not to.startswith("/"):
+                to = "/dynamic"
+            if self.cookies().get("relay_check") == "ok":
+                return self.redirect(302, to)
+            after = max(0.0, float(q.get("clear_after", ["3"])[0] or 0))
+            clear = ("" if after <= 0 else
+                     "setTimeout(() => { document.cookie = 'relay_check=ok; Path=/; Max-Age=600'; location.reload(); }, %d);" % int(after * 1000))
+            page = ('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+                    '<title>Just a moment...</title></head><body><p>Checking your browser before accessing the site.</p>'
+                    '<script>' + clear + '</script></body></html>')
+            return self.send(403, page)
         if path == "/__last_login":
             # The smoke test's check that a sign-in typed with AXe landed (the page is not in the accessibility tree).
             with LOCK:

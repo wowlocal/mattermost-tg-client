@@ -104,6 +104,7 @@ public final class RelayAppsManager {
         self.agent = RelayAppAgent(transport: transport, directory: self.directory)
         self.loadCache()
         self.loadLayout()
+        self.native.activity.directory = self.directory
         self.native.appName = { [weak self] id in
             return self?.app(id)?.name ?? id
         }

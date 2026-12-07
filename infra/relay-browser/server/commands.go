@@ -236,7 +236,10 @@ func commandEvent(cmd *newCommand, rec *commandRecord) map[string]any {
 // (plugin 0.8.2, docs/relay-agent-offscreen.md).
 // hub: the Hub's routes (/v1/hub, plugin 0.13.0); hub_snapshot: its offscreen picture command.
 // app_tasks: the app-task routes (/v2/app-tasks, plugin 0.14.0).
-var pluginFeatures = []string{"handover_declined", "widget_snapshot", "chat_widget_snapshot", "app_snapshot", "hub", "hub_snapshot", "relevance", "relevance_explain", "relevance_snapshot", "widget_snapshot_face", "app_tasks"}
+// app_browse_debug, app_log: a bot debugging its app's data refresh on the person's phone (plugin 0.16.3,
+// docs/relay-agent-browser.md, "Debugging an app's data refresh"); snapshot_browse: app_snapshot / widget_snapshot
+// with browse: true (a device without it answers relay.browse with `snapshot` in the picture).
+var pluginFeatures = []string{"handover_declined", "widget_snapshot", "chat_widget_snapshot", "app_snapshot", "hub", "hub_snapshot", "relevance", "relevance_explain", "relevance_snapshot", "widget_snapshot_face", "app_tasks", "app_browse_debug", "app_log", "snapshot_browse"}
 
 // featureFor names the device feature an action needs (docs/relay-widget-snapshot.md): a device whose ack does not
 // say it is refused the claim, so an older Relay never runs (or misreads) the command and another of the person's
@@ -248,6 +251,8 @@ var featureFor = map[string]string{
 	"hub_snapshot":         "hub_snapshot",
 	"relevance_explain":    "relevance_explain",
 	"relevance_snapshot":   "relevance_snapshot",
+	"app_browse_debug":     "app_browse_debug",
+	"app_log":              "app_log",
 }
 
 // lacksFeature: the action needs a feature the device's ack did not list (a v1 client lists none).

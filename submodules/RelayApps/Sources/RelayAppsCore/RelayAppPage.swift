@@ -102,6 +102,25 @@ final class RelayAppPage: NSObject {
             (self.webView as? RelayAppWebView)?.refusesFirstResponder = self.snapshotMode
         }
     }
+    /// A snapshot the bot asked to exercise `relay.browse` (`browse: true`): the hidden tab runs, with
+    /// `interactive: false` forced (never shown to the person).
+    var snapshotAllowsBrowse = false
+
+    /// Where this page's native helper calls come from, for the app's activity log.
+    var nativeOrigin: String {
+        if self.snapshotMode {
+            return "snapshot"
+        }
+        if case .widget = self.purpose {
+            return "widget"
+        }
+        return "app"
+    }
+
+    /// The page's native helper calls still running (`RelayAppSchemeHandler.nativeInFlight`).
+    var nativeInFlight: Int {
+        return self.schemeHandler.nativeInFlight
+    }
 
     var widgetSpec: (spec: RelayWidgetSpec, size: RelayWidgetSize)? {
         if case let .widget(spec, size) = self.purpose {
@@ -659,7 +678,7 @@ final class RelayAppPage: NSObject {
       const helperError = (Kind, name, out) => {
         const e = new Kind(name + ': ' + (out.message || out.error || 'failed'));
         e.code = out.error || 'failed';
-        for (const k of ['blockers', 'url', 'person', 'status']) if (out[k] !== undefined) e[k] = out[k];
+        for (const k of ['blockers', 'url', 'person', 'status', 'title', 'phase', 'session', 'ms', 'waited_ms']) if (out[k] !== undefined) e[k] = out[k];
         if (out.stack) e.pageStack = out.stack;
         return e;
       };
@@ -696,7 +715,8 @@ final class RelayAppPage: NSObject {
           }
         }
         const desc = {url: url, method: method, headers: Array.from(headers.values()), redirect: init.redirect || 'follow',
-          credentials: init.credentials === 'omit' ? 'omit' : 'include', timeout: init.timeout || 60000};
+          credentials: (init.credentials === 'omit' || init.session === 'isolated') ? 'omit' : 'include', timeout: init.timeout || 60000};
+        if (init.session != null) desc.session = String(init.session);
         let r;
         try {
           r = await fetch('/__relay/fetch', {method: 'POST', headers: {'X-Relay-Request': b64(JSON.stringify(desc))}, body: payload, signal: signal});
@@ -734,6 +754,7 @@ final class RelayAppPage: NSObject {
         const desc = {url: url == null ? null : String(url instanceof URL ? url.href : url), fn: fnSource(fn, 'fn'), args: opts.args || [],
           world: opts.world === 'isolated' ? 'isolated' : 'page', timeout: opts.timeout, show: !!opts.show,
           interactive: opts.interactive !== false, reload: !!opts.reload, personTimeout: opts.personTimeout};
+        if (opts.session != null) desc.session = String(opts.session);
         if (opts.keep) desc.keep = opts.keep === true ? desc.url : String(opts.keep);
         if (opts.waitFor != null) desc.waitFor = typeof opts.waitFor === 'string' ? {selector: opts.waitFor} : {fn: fnSource(opts.waitFor, 'waitFor')};
         let r, out;
@@ -752,6 +773,15 @@ final class RelayAppPage: NSObject {
         return opts.detail ? out : out.value;
       };
       relay.browse.close = async (key) => (await fetch('/__relay/browse/close', {method: 'POST', body: JSON.stringify({keep: key == null ? null : String(key)})})).json();
+      // relay.log (docs/relay-agent-browser.md, "Debugging an app's data refresh"): a line in the app's activity log,
+      // which its bot reads with relay_app_log. relay.log.warn / .error set the level.
+      const logLine = (level, args) => {
+        const text = Array.from(args).map((a) => { try { return typeof a === 'string' ? a : (a instanceof Error ? a.name + ': ' + a.message : JSON.stringify(a)); } catch (e) { return String(a); } }).join(' ').slice(0, 500);
+        return fetch('/__relay/log', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({level: level, text: text})}).then(() => true, () => false);
+      };
+      relay.log = function () { return logLine('info', arguments); };
+      relay.log.warn = function () { return logLine('warn', arguments); };
+      relay.log.error = function () { return logLine('error', arguments); };
       // relay.agent (docs/relay-agent-browser.md, "relay.agent"): the app calls its bot through Relay.
       class RelayAgentError extends Error {
         constructor(out) {
@@ -1129,7 +1159,7 @@ final class RelayAppSchemeHandler: NSObject, WKURLSchemeHandler {
     /// stopped (the page went away, the app aborted it) is cancelled and never answered (WebKit raises on that).
     private var running: [ObjectIdentifier: Task<Void, Never>] = [:]
 
-    static let nativePaths: Set<String> = ["/__relay/fetch", "/__relay/browse", "/__relay/browse/close"]
+    static let nativePaths: Set<String> = ["/__relay/fetch", "/__relay/browse", "/__relay/browse/close", "/__relay/log"]
     static let agentPath = "/__relay/agent"
     /// `relay.event`, `relay.state`, `relay.widget.relevance` (RelayAppsRelevance.bridge).
     static let relevancePath = "/__relay/relevance"
@@ -1143,7 +1173,7 @@ final class RelayAppSchemeHandler: NSObject, WKURLSchemeHandler {
                 urlSchemeTask.didFailWithError(URLError(.badURL))
                 return
             }
-            if let page = self.page, page.snapshotMode, url.host?.lowercased() == page.appId, RelayAppSchemeHandler.refusedInSnapshot(path: url.path, body: request.httpBody) {
+            if let page = self.page, page.snapshotMode, url.host?.lowercased() == page.appId, RelayAppSchemeHandler.refusedInSnapshot(path: url.path, body: request.httpBody, allowsBrowse: page.snapshotAllowsBrowse) {
                 RelayAppSchemeHandler.send(RelayAppSchemeHandler.snapshotRefusal(url.path), url: url, to: urlSchemeTask)
                 return
             }
@@ -1168,8 +1198,9 @@ final class RelayAppSchemeHandler: NSObject, WKURLSchemeHandler {
                 let key = ObjectIdentifier(urlSchemeTask)
                 let appId = page.appId
                 let path = url.path
+                let origin = page.nativeOrigin
                 self.running[key] = Task { @MainActor [weak self] in
-                    let response = await native.respond(appId: appId, path: path, request: request)
+                    let response = await native.respond(appId: appId, path: path, request: request, origin: origin)
                     guard let self, self.running.removeValue(forKey: key) != nil else {
                         return
                     }
@@ -1182,13 +1213,14 @@ final class RelayAppSchemeHandler: NSObject, WKURLSchemeHandler {
         }
     }
 
-    /// What a snapshot page may not do: `relay.browse` (a hidden tab, maybe a sign-in shown to the person) and
+    /// What a snapshot page may not do: `relay.browse` (a hidden tab, maybe a sign-in shown to the person) unless the
+    /// bot asked for it (`browse: true`: then it runs, never shown to the person, `RelayAppNative.respond`), and
     /// `relay.agent` calls other than `status` and `tools` (`tell` wakes the bot, `call` and `ask` spend its tools and
     /// model). The body is read from `httpBody` only (reading a body stream here would leave the helper an empty one):
     /// a body WebKit sends as a stream is refused, which is the safe side.
-    static func refusedInSnapshot(path: String, body: Data?) -> Bool {
+    static func refusedInSnapshot(path: String, body: Data?, allowsBrowse: Bool = false) -> Bool {
         if path == "/__relay/browse" || path == "/__relay/browse/close" {
-            return true
+            return !allowsBrowse
         }
         guard path == RelayAppSchemeHandler.agentPath else {
             return false
@@ -1216,6 +1248,11 @@ final class RelayAppSchemeHandler: NSObject, WKURLSchemeHandler {
         urlSchemeTask.didReceive(http)
         urlSchemeTask.didReceive(response.body)
         urlSchemeTask.didFinish()
+    }
+
+    /// Native helper calls (`relay.fetch`, `relay.browse`) still running: a snapshot that lets them run waits for none.
+    var nativeInFlight: Int {
+        return self.running.count
     }
 
     func webView(_ webView: WKWebView, stop urlSchemeTask: any WKURLSchemeTask) {

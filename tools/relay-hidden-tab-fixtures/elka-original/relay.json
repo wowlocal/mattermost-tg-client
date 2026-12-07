@@ -1,0 +1,25 @@
+{
+  "widgets": [
+    {
+      "id": "countdown",
+      "name": "До Нового года",
+      "entry": "widget.html",
+      "sizes": [
+        "s",
+        "m"
+      ],
+      "default": "m",
+      "open": "/index.html",
+      "interactive": false
+    },
+    {
+      "id": "ozon-tree",
+      "name": "Ёлка на Ozon",
+      "entry": "tree.html",
+      "sizes": ["s", "m"],
+      "default": "s",
+      "open": "/tree.html#details",
+      "interactive": false
+    }
+  ]
+}

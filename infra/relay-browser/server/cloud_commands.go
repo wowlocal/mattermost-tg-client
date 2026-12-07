@@ -212,7 +212,9 @@ func (p *Plugin) unindexCommand(rec *commandRecord) {
 
 // cloudPhoneOnly: actions that never route (the person's own browser, bot apps, widgets, the Hub, relevance).
 var cloudPhoneOnly = map[string]bool{"app_open": true, "widget_snapshot": true, "chat_widget_snapshot": true,
-	"app_snapshot": true, "hub_snapshot": true, "relevance_explain": true, "relevance_snapshot": true, "status": true}
+	"app_snapshot": true, "hub_snapshot": true, "relevance_explain": true, "relevance_snapshot": true, "status": true,
+	// a hidden tab on the person's phone, with their session: never the cloud browser's
+	"app_browse_debug": true, "app_log": true}
 
 // cloudCommandSite: the site a command runs on ("" for the phone only) and whether it opens a page (open/navigate
 // with a url), which sets its task's site.

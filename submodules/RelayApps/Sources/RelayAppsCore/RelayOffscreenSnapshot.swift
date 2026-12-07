@@ -309,12 +309,32 @@ public enum RelaySnapshotSheet {
 }
 
 extension RelayWidgetHost {
+    /// Waits until the page has no native helper call running for 400 ms (a call that starts after another one ended,
+    /// as a fetch that falls back to a browse, is waited for too), at most `most` seconds; returns how long it waited.
+    static func waitForNativeCalls(_ page: RelayAppPage, at most: TimeInterval) async -> Int {
+        let started = Date()
+        var quietSince: Date?
+        while Date().timeIntervalSince(started) < most {
+            if page.nativeInFlight == 0 {
+                let since = quietSince ?? Date()
+                quietSince = since
+                if Date().timeIntervalSince(since) >= 0.4 {
+                    break
+                }
+            } else {
+                quietSince = nil
+            }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        return Int(Date().timeIntervalSince(started) * 1000.0)
+    }
+
     /// One of the app's widgets for a bot to look at (`widget_snapshot`): a fresh page of its entry at `frameSize`
     /// in `theme`, in the holder, in snapshot mode; waits for ready (the widget's signal, else auto) and for it to
     /// settle, at most `timeout`, then `takeSnapshot`. The tab's own tile and its page are left alone.
     /// `stable`: capture until two captures in a row agree (the Apps drawer keeps these pictures; a single early
     /// capture could hold a half-composited page).
-    public func offscreenSnapshot(app: String, spec: RelayWidgetSpec, size: RelayWidgetSize, frameSize: CGSize, theme: RelayWidgetTheme, timeout: TimeInterval, versionSwitched: Bool = false, stable: Bool = false) async -> RelayOffscreenShot {
+    public func offscreenSnapshot(app: String, spec: RelayWidgetSpec, size: RelayWidgetSize, frameSize: CGSize, theme: RelayWidgetTheme, timeout: TimeInterval, versionSwitched: Bool = false, stable: Bool = false, browse: TimeInterval? = nil) async -> RelayOffscreenShot {
         let started = Date()
         var report: [String: Any] = ["id": spec.id, "name": spec.name, "size": size.rawValue, "theme": theme.name, "rendered_by": "offscreen", "viewport": [Int(frameSize.width), Int(frameSize.height)]]
         guard let manager = self.snapshotManager, let snapshot = manager.headSnapshot(app) else {
@@ -325,6 +345,8 @@ extension RelayWidgetHost {
         report["version"] = snapshot.version
         let page = RelayAppPage(manager: manager, appId: app, purpose: .widget(spec, size), widgetTheme: theme, frame: CGRect(origin: .zero, size: frameSize))
         page.snapshotMode = true
+        page.snapshotAllowsBrowse = browse != nil
+        let since = Int64(started.timeIntervalSince1970 * 1000.0)
         var ready: RelayAppPage.WidgetReady?
         page.onWidgetReady = { value in
             if ready == nil || value.how == "signal" {
@@ -347,7 +369,13 @@ extension RelayWidgetHost {
             }
             try? await Task.sleep(nanoseconds: 40_000_000)
         }
+        if let browse {
+            report["native_wait_ms"] = await RelayWidgetHost.waitForNativeCalls(page, at: browse)
+        }
         let settled = ready != nil ? await page.widgetSettled(timeout: 1.0) : false
+        if browse != nil {
+            report["native"] = manager.native.activity.entries(app: app, since: since).filter { $0.origin == "snapshot" }.map { $0.json }
+        }
         let shotStarted = Date()
         let captures: Int
         let image: UIImage?
@@ -395,7 +423,7 @@ extension RelayWidgetHost {
     /// The app's page for a bot to look at (`app_snapshot`): a fresh page (never the person's open app screen) at
     /// `frameSize`, `path`, in the theme, in snapshot mode; waits for the load and a short settle, then
     /// `takeSnapshot` of the first screen, or with `full` of the page up to `maxFullHeight` points.
-    public func offscreenPageSnapshot(app: String, path: String, frameSize: CGSize, dark: Bool, full: Bool, timeout: TimeInterval, maxFullHeight: CGFloat = 2400.0, versionSwitched: Bool = false) async -> RelayOffscreenShot {
+    public func offscreenPageSnapshot(app: String, path: String, frameSize: CGSize, dark: Bool, full: Bool, timeout: TimeInterval, maxFullHeight: CGFloat = 2400.0, versionSwitched: Bool = false, browse: TimeInterval? = nil) async -> RelayOffscreenShot {
         let started = Date()
         var report: [String: Any] = ["theme": dark ? "dark" : "light", "path": path, "viewport": [Int(frameSize.width), Int(frameSize.height)], "rendered_by": "offscreen"]
         guard let manager = self.snapshotManager, let snapshot = manager.headSnapshot(app) else {
@@ -406,6 +434,8 @@ extension RelayWidgetHost {
         report["version"] = snapshot.version
         let page = RelayAppPage(manager: manager, appId: app, purpose: .show, frame: CGRect(origin: .zero, size: frameSize))
         page.snapshotMode = true
+        page.snapshotAllowsBrowse = browse != nil
+        let since = Int64(started.timeIntervalSince1970 * 1000.0)
         page.startPath = path
         page.webView.overrideUserInterfaceStyle = dark ? .dark : .light
         page.openExternal = { _ in }
@@ -419,6 +449,13 @@ extension RelayWidgetHost {
         let load = await page.waitForLoad(version: nil, timeout: timeout)
         // The page's first fetches and frames (a dashboard drawing its data).
         try? await Task.sleep(nanoseconds: 600_000_000)
+        if let browse {
+            // `browse: true`: its relay.fetch / relay.browse calls run to their end (or `browse` seconds), and the
+            // report says what each did.
+            report["native_wait_ms"] = await RelayWidgetHost.waitForNativeCalls(page, at: browse)
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            report["native"] = manager.native.activity.entries(app: app, since: since).filter { $0.origin == "snapshot" }.map { $0.json }
+        }
         let info = (try? await page.webView.callAsyncJavaScript("await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); const b = document.body; return {title: document.title || '', text: (b ? b.innerText : '').slice(0, 4000), height: Math.max(document.documentElement.scrollHeight, b ? b.scrollHeight : 0)};", arguments: [:], in: nil, contentWorld: .page)) as? [String: Any] ?? [:]
         let contentHeight = (info["height"] as? NSNumber)?.doubleValue ?? Double(frameSize.height)
         var shotSize = frameSize

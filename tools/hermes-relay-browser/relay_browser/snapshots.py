@@ -185,7 +185,7 @@ def _guidance(result: dict, kind: str) -> str:
         stub = result.get("stubbed_calls")
         parts.append("This is the Mac's approximate render (the phone was not reachable: " + str(result.get("fallback_reason") or "?")
                      + "): fonts, the glass and Telegram's native runtime differ, and relay.browse / relay.agent do not "
-                     "run here" + (f" (the page called {', '.join(stub)}: their part shows an error state here)" if stub else "")
+                     "run here (relay_app_browse_debug runs a hidden tab on the phone)" + (f" (the page called {', '.join(stub)}: their part shows an error state here)" if stub else "")
                      + ". Do not 'fix' what only the Mac render shows; check on the phone with a snapshot later.")
     parts.append("Do not open the Hub on the person's phone to look at it." if kind == "hub"
                  else "Do not open the app on the person's phone to look at it.")
@@ -243,7 +243,7 @@ def snapshot_timeout_s(renders: int) -> float:
 
 
 def _phone(action: str, args: dict, user: str, caller_task_id: str | None, renders: int = 2,
-           older: str = "0.11.0") -> tuple[dict | None, str | None]:
+           older: str = "0.11.0", extra_s: float = 0.0) -> tuple[dict | None, str | None]:
     """(result, None) when the phone answered with a picture or a real error; (None, why) to render on the Mac."""
     recent = _recently_unavailable(user)
     if recent:
@@ -251,7 +251,7 @@ def _phone(action: str, args: dict, user: str, caller_task_id: str | None, rende
     supported, why = _server_supports(action, older)
     if not supported:
         return None, why
-    result = _command_result(action, args, timeout_s=snapshot_timeout_s(renders), caller_task_id=caller_task_id)
+    result = _command_result(action, args, timeout_s=min(300.0, snapshot_timeout_s(renders) + extra_s), caller_task_id=caller_task_id)
     error = result.get("error")
     if result.get("ok") or (error and error not in FALLBACK_ERRORS and error != "interrupted"):
         if result.get("ok"):
@@ -367,6 +367,43 @@ def _attach_stubbed(out: dict, items: list[dict]) -> None:
         out["stubbed_calls"] = stubbed
 
 
+# MARK: browse in a snapshot
+
+
+BROWSE_WAIT_MS = 25000
+
+
+def browse_args(args: dict) -> tuple[dict, float, str | None]:
+    """`browse: true` (and `browse_wait_ms`): the device args, the seconds each render may add, or an error."""
+    if not args.get("browse"):
+        return {}, 0.0, None
+    try:
+        wait_ms = int(args.get("browse_wait_ms") or BROWSE_WAIT_MS)
+    except (TypeError, ValueError):
+        return {}, 0.0, "browse_wait_ms is a number of milliseconds"
+    wait_ms = max(1000, min(60000, wait_ms))
+    return {"browse": True, "browse_wait_ms": wait_ms}, wait_ms / 1000.0, None
+
+
+def browse_notes(result: dict, asked: bool) -> None:
+    """What happened to relay.browse in the snapshot: its calls (from the report) or why it did not run."""
+    if not asked:
+        return
+    if result.get("approximate"):
+        result["browse_note"] = ("relay.browse does not run in the Mac render (the person's session is on the phone): "
+                                 "use relay_app_browse_debug to run the hidden tab on the phone")
+        return
+    reports = [result.get("page")] if isinstance(result.get("page"), dict) else list(result.get("widgets") or [])
+    reports = [r for r in reports if isinstance(r, dict)]
+    if reports and not any("native_wait_ms" in r for r in reports):
+        result["browse_note"] = ("this Relay is older: relay.browse did not run in the snapshot (it answered "
+                                 "'snapshot'); use relay_app_browse_debug")
+        return
+    calls = [c for r in reports for c in (r.get("native") or [])]
+    if calls:
+        result["native_calls"] = calls[-12:]
+
+
 # MARK: tools
 
 
@@ -418,8 +455,11 @@ def relay_widget_snapshot(args: dict, **kw):
     chosen, problem = pick_widgets(head.get("widgets") or [], args.get("widget"), size)
     if problem:
         return json.dumps({"ok": False, "error": "bad_args" if args.get("widget") or size else "no_widgets", "app": app["id"], "detail": problem})
+    browse, browse_s, problem = browse_args(args)
+    if problem:
+        return json.dumps({"ok": False, "error": "bad_args", "detail": problem})
     started = time.monotonic()
-    device_args = {"app": app["id"], "theme": theme, "version": app.get("head") or None}
+    device_args = {"app": app["id"], "theme": theme, "version": app.get("head") or None, **browse}
     if args.get("widget"):
         device_args["widget"] = chosen[0]["id"]
     if size:
@@ -428,7 +468,8 @@ def relay_widget_snapshot(args: dict, **kw):
     if face:
         # One face of the widget (relevance: a rule's id or face): only a device with widget_snapshot_face takes it.
         device_args["face"] = face
-    result, why = _phone("widget_snapshot", device_args, user, kw.get("task_id"), renders=len(chosen) * len(themes_list(theme)))
+    renders = len(chosen) * len(themes_list(theme))
+    result, why = _phone("widget_snapshot", device_args, user, kw.get("task_id"), renders=renders, extra_s=browse_s * renders)
     if result is None:
         files, data, problem = _app_material(app)
         if problem:
@@ -448,6 +489,7 @@ def relay_widget_snapshot(args: dict, **kw):
                 result["note"] = "a renderer: telegram widget is drawn natively on the phone; the Mac shows its web entry"
     result.setdefault("app", app["id"])
     result.setdefault("version", app.get("head"))
+    browse_notes(result, bool(browse))
     result["tool_ms"] = int((time.monotonic() - started) * 1000)
     return _format(result, "app")
 
@@ -547,9 +589,13 @@ def relay_app_snapshot(args: dict, **kw):
     if not path.startswith("/"):
         path = "/" + path
     full = bool(args.get("full"))
+    browse, browse_s, problem = browse_args(args)
+    if problem:
+        return json.dumps({"ok": False, "error": "bad_args", "detail": problem})
     started = time.monotonic()
-    device_args = {"app": app["id"], "theme": theme, "path": path, "full": full or None, "version": app.get("head") or None}
-    result, why = _phone("app_snapshot", device_args, user, kw.get("task_id"), renders=2 * len(themes_list(theme)))
+    device_args = {"app": app["id"], "theme": theme, "path": path, "full": full or None, "version": app.get("head") or None, **browse}
+    result, why = _phone("app_snapshot", device_args, user, kw.get("task_id"), renders=2 * len(themes_list(theme)),
+                         extra_s=browse_s * len(themes_list(theme)))
     if result is None:
         files, data, problem = _app_material(app)
         if problem:
@@ -566,6 +612,7 @@ def relay_app_snapshot(args: dict, **kw):
             _attach_stubbed(result, items)
     result.setdefault("app", app["id"])
     result.setdefault("version", app.get("head"))
+    browse_notes(result, bool(browse))
     result["tool_ms"] = int((time.monotonic() - started) * 1000)
     return _format(result, "app")
 
@@ -591,7 +638,9 @@ SCHEMAS = {
          "width": {"type": "integer", "description": "Chat widgets only: the bubble width in px (default the phone's)"},
          "face": {"type": "string", "description": "App widgets: draw the widget in this relevance face (a rule's id or face from relevance.json), e.g. \"ordering\", to check each state's look"},
          "relevance_at": {"type": ["string", "number"], "description": "Instead of a widget: the whole Apps tab (surface apps) or Hub (surface hub) as the relevance engine composes it at that time (\"+2d\", ISO, ms); your tiles drawn, others grey. Same as relay_relevance(action: snapshot)"},
-         "surface": {"type": "string", "enum": ["apps", "hub"], "description": "With relevance_at: which surface"}}),
+         "surface": {"type": "string", "enum": ["apps", "hub"], "description": "With relevance_at: which surface"},
+         "browse": {"type": "boolean", "description": "Let the page's relay.browse (hidden tab) run in the snapshot, on the phone, in the person's session, never shown to them (interactive: false); the snapshot waits for its relay.fetch / relay.browse calls and lists them in native_calls. Default false: relay.browse answers 'snapshot' there"},
+         "browse_wait_ms": {"type": "integer", "description": "With browse: how long to wait for those calls per render (default 25000, at most 60000)"}}),
     "relay_app_snapshot": _schema(
         "relay_app_snapshot",
         "See your app's page as it loads on the person's phone, without opening it there: a fresh offscreen page at the "
@@ -601,7 +650,9 @@ SCHEMAS = {
         {"app": {"type": "string", "description": "The app's id (or name)"},
          "path": {"type": "string", "description": "The route to load, e.g. /#settings (default /)"},
          "theme": dict(_THEME, description="light (default), dark, or both side by side"),
-         "full": {"type": "boolean", "description": "The whole scrolling page instead of the first screen (capped)"}},
+         "full": {"type": "boolean", "description": "The whole scrolling page instead of the first screen (capped)"},
+         "browse": {"type": "boolean", "description": "Let the page's relay.browse (hidden tab) run in the snapshot, on the phone, in the person's session, never shown to them (interactive: false); the snapshot waits for its relay.fetch / relay.browse calls and lists them in native_calls. Default false: relay.browse answers 'snapshot' there"},
+         "browse_wait_ms": {"type": "integer", "description": "With browse: how long to wait for those calls per render (default 25000, at most 60000)"}},
         ["app"]),
 }
 

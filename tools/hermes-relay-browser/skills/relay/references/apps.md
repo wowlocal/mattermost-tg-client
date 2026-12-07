@@ -210,6 +210,8 @@ relay.agent.task.onUpdate(task.id, render);   // state: queued, running, needs_y
   to see the app or to use it with you; never to check a layout, an error or a widget.
 - A snapshot is a fresh load: `relay.agent` calls and `relay.browse` are refused there (`code: "snapshot"`), so their
   part of the page shows its error or loading state; `relay.fetch` works. Show the helpers' errors in the app anyway.
+- `browse: true` on `relay_app_snapshot` / `relay_widget_snapshot` lets the page's `relay.browse` run in the snapshot
+  (on the phone, in the person's session, never shown to them); the result lists the page's calls in `native_calls`.
 - Pushed data: `relay_app_list(app)` shows the data keys and when they changed; the snapshot shows them drawn.
 - `rendered_on: mac, approximate: true`: the phone was away (Relay closed, offline, or an older Relay) and your Mac
   rendered it with WebKit from the server's files and data. Layout and errors are meaningful; fonts, the glass,
@@ -218,6 +220,35 @@ relay.agent.task.onUpdate(task.id, render);   // state: queued, running, needs_y
 - A good picture is not a working tap: report what you actually checked.
 - Local tests are optional and proportionate (a quick Node run with stubbed `localStorage`/`relay` for tricky logic
   such as dates or merges); terminal commands may need the person's approval in the chat, which slows the turn.
+
+## Debugging an app's data refresh
+
+When an app's `relay.fetch` / `relay.browse` brings no fresh data, find out on the phone yourself; do not ask the
+person to tap a button and read you a status line.
+
+1. `relay_app_log(app)`: the phone's last outcomes (`kind`, `origin`, URL, `status`, `code`, `ms`, `blockers`, the
+   page's `title`) and the lines your app wrote with `relay.log(...)`. Write those lines at each step of a refresh.
+2. `relay_app_browse_debug(url, app, wait_for, fn)` with the app's own `waitFor` and parser: it runs the hidden tab on
+   the phone now and returns `outcome`, `status`, `title`, `text` (what the page really shows on a phone), `console`,
+   `timings`, `wait_for_matched`, fn's `value`, the session's cookie names and count, and a picture. Fix the parser
+   against that text and run it again until `outcome: ok` with the right value; then push.
+3. Check the pushed app with `relay_app_snapshot(app, path, browse: true)` (or `relay_widget_snapshot(..., browse:
+   true)`).
+
+What the codes mean:
+- `http_403` (a `relay.fetch`): often a site's bot wall. Do not try to get around it; `relay.browse` loads the real
+  page in the person's session and often passes where a raw request does not (afterwards `relay.fetch` may pass too).
+- `wait_timeout` with `status: 200` and the right `title`: the page loaded, but your `waitFor` never matched. The phone
+  gets the mobile layout (different elements, different spacing): read `text` and fix the parser. This is what broke
+  the Ozon tree widget (Ozon's phone price block is `webMobPriceCompact`, written `2 528 ₽ 15 000 ₽15 000 ₽`).
+- `needs_person` + `login`: the person is not signed in to that site in Relay's browser (`cookies.before.count` 0).
+  `challenge` / `captcha`: a site check that did not clear by itself. With `interactive: true` Relay shows the page
+  to the person once; tell them why in the app.
+- `timeout`, `load_failed`, `script_error`: see `message` (and `pageStack`).
+
+Sessions: `relay.browse` and `relay.fetch` use the person's own in-app browser session for every website by default
+(signed in to a shop in Relay's browser = signed in in your app's hidden tab). `session: 'isolated'` opts out: a clean
+store, for a page that must not see or change their session; it is never shown to them.
 
 ## Versions
 
