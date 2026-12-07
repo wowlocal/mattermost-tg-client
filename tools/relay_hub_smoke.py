@@ -586,6 +586,8 @@ def inline_run(a, bot, dev):
     listed = wait(lambda: all(widget_of(dev.hub("pull")[1], s) for s in INLINE_SLUGS), timeout=20)
     check("2. the device lists them", listed)
     dev.hub("tab", value="chats")
+    # The list at its top (a previous run may have left it scrolled): open (scrolls to the top), then close.
+    dev.hub("inline-open")
     dev.hub("inline-close")
     time.sleep(1.0)
     state = dev.state()
@@ -653,13 +655,16 @@ def inline_run(a, bot, dev):
     check("9. a swipe up hides the band", inline_of(state).get("phase") == "closed", (inline_of(state).get("phase"), inline_of(state).get("reveal")))
     dev.hub("inline-close")
 
-    # A bot's out-of-range number (1e20) must not crash: the card reads 100%.
-    status, _ = bot.post("inline-progress", title="Parcel", template="progress", fields={"title": "Parcel", "steps": ["Packed", "Shipped"], "current": 1e20, "percent": 1e20}, html=STAT_HTML, size="s", sizes=["s", "m"], link={"chat": True})
-    wait(lambda: (widget_of(dev.hub("pull")[1], "inline-progress") or {}).get("fields") and True, timeout=8)
+    # A bot's out-of-range number (1e20) must not crash. This plugin refuses it (fields.percent is 0-100, current an
+    # index): then the device keeps the last good fields and stays up; a server that let it through would make the
+    # card read 100% (the client clamps, HubInlineTests).
+    status, body = bot.post("inline-progress", title="Parcel", template="progress", fields={"title": "Parcel", "steps": ["Packed", "Shipped"], "current": 1e20, "percent": 1e20}, html=STAT_HTML, size="s", sizes=["s", "m"], link={"chat": True})
+    dev.hub("pull")
     dev.hub("inline-open")
     line = wait(lambda: (inline_card(dev.state(), ids["inline-progress"]) or {}).get("card_value"), timeout=8)
     ok, st, err = dev.hub("state")
-    check("11. a bot's percent 1e20 does not crash (the card reads 100%)", status == 200 and ok and line == "100%", (status, err, line))
+    refused = status == 400 and ("percent" in json.dumps(body) or "current" in json.dumps(body))
+    check("11. a bot's percent 1e20 does not crash (refused by the plugin, or the card reads 100%)", ok and ((refused and line == "Shipped · 50%") or (status == 200 and line == "100%")), (status, (body.get("detail") or body.get("error")), err, line))
 
     # "N more" while open: the band lays out again at its new height, still open whole.
     bot.post("inline-list", title="Builds", template="list", fields={"title": "Builds", "rows": [{"label": "Staging", "value": "412"}]}, html=STAT_HTML, size="s", sizes=["s", "m"])
