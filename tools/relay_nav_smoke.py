@@ -214,9 +214,13 @@ class Smoke:
         self.shot("threads", "Threads: the unread thread; the team menu button")
 
     def is_phone(self, state):
-        """A horizontal bar in a narrow window: the round button's tap opens the Apps drawer there."""
+        """A phone with a horizontal bar: the round button's tap opens the Apps drawer there. An iPad opens the tab
+        (its portrait bar is horizontal too, with the button left of 700 pt: the device's form decides)."""
         apps = self.tab(state, "apps") or {}
         frame = apps.get("frame") or [0, 0, 0, 0]
+        form = self.remote("apps", "do=state").get("extra", {}).get("device", {}).get("form")
+        if form == "tablet":
+            return False
         return state.get("tabBar") == "horizontal" and frame[0] + frame[2] < 700
 
     def case_apps_button(self):
