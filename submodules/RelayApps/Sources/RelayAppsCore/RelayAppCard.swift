@@ -697,14 +697,16 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         }
         if !interactive, !reduce, target != nil {
             let slow = RelayAppCardView.slowFactor
-            // Strictly one after the other: the page is gone before the tile's picture starts (an overlap showed the
-            // page's text over the picture's in a frame, pass 7).
+            // One after the other, overlapping only below 30 % each (an overlap at full strength showed both texts in a
+            // frame, pass 7).
             UIView.animate(withDuration: 0.09 * slow, delay: 0.0, options: [.curveEaseOut, .allowUserInteraction]) {
                 self.appView.alpha = 0.0
                 self.grabber.alpha = 0.0
                 self.titleLabel.alpha = 0.0
             }
-            UIView.animate(withDuration: 0.13 * slow, delay: 0.09 * slow, options: [.curveEaseInOut, .allowUserInteraction]) {
+            // The picture starts as the page drops under ~25 % (ease-out: from ~45 ms), easing in so it stays under 30 %
+            // while the page is over it; no empty glass between them (4 frames of it at 90 ms, pass-7 frame check).
+            UIView.animate(withDuration: 0.15 * slow, delay: 0.05 * slow, options: [.curveEaseIn, .allowUserInteraction]) {
                 self.picture?.alpha = 1.0
             }
         }
