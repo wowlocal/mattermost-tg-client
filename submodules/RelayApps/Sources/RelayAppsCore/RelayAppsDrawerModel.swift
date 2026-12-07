@@ -61,17 +61,19 @@ public struct RelayAppsDrawerItem: Equatable {
 public struct RelayAppsDrawerSections: Equatable {
     /// The first 8 icons.
     public var suggested: [RelayAppsDrawerItem]
-    /// The first 2 widgets (shown at their own sizes, packed on their own with the tab's packer and metrics).
+    /// The widgets of the first bands of the drawer's widget packing (`topBands`): whole bands from the first until
+    /// they hold at least 2 widgets (two S side by side; an M and the S row under it; an L alone and the next band).
     public var topWidgets: [RelayAppsDrawerItem]
     /// The rest of the icons ("All apps · N" at full height); with a search, the matching icons.
     public var allApps: [RelayAppsDrawerItem]
-    /// The rest of the widgets; with a search, the matching widgets.
+    /// The rest of the widgets (the remaining bands; no band is split between the sections); with a search, the
+    /// matching widgets.
     public var moreWidgets: [RelayAppsDrawerItem]
     public var appCount: Int
     public var widgetCount: Int
     /// "Pull up for all N apps and M widgets" at half height; nil when everything fits, or while searching.
     public var hint: String?
-    /// Everything fits at half height (at most 8 icons and 2 widgets): one detent, no hint.
+    /// Everything fits at half height (at most 8 icons, and every widget in Top): one detent, no hint.
     public var singleDetent: Bool
     /// Nothing to show (no apps, or nothing matches).
     public var empty: Bool
@@ -84,14 +86,54 @@ public struct RelayAppsDrawerSections: Equatable {
 /// infra/relay-browser/relevance/vectors/apps-drawer.json).
 public enum RelayAppsDrawerModel {
     public static let suggestedCount = 8
+    /// Top holds at least this many widgets (whole bands).
     public static let topWidgetCount = 2
+    /// The drawer's grid columns (a phone in portrait: the tab's `RelayAppsGridMetrics.columns`).
+    public static let columns = 4
+
+    /// The drawer's widgets (in layout order) packed once, on their own, with the tab's packer (no holes where the tab
+    /// has icons; the tab's sizes), and grouped in bands: runs of packer rows no widget spans out of (an L's rows
+    /// together, two S side by side). Each widget's band, top first.
+    public static func bandIndices(_ widgets: [RelayAppsDrawerItem], columns: Int = RelayAppsDrawerModel.columns) -> [Int] {
+        let placements = RelayAppsGridPacker.pack(widgets.map(\.widgetSize.span), columns: columns)
+        let bands = self.bands(placements)
+        return placements.map { placement in bands.firstIndex(where: { $0.contains(placement.row) }) ?? 0 }
+    }
+
+    /// The packer's rows merged into bands, top first.
+    public static func bands(_ placements: [RelayAppsGridPacker.Placement]) -> [Range<Int>] {
+        var ranges: [Range<Int>] = []
+        for rows in placements.map({ $0.row ..< $0.row + max(1, $0.rows) }).sorted(by: { $0.lowerBound < $1.lowerBound }) {
+            if let last = ranges.last, rows.lowerBound < last.upperBound {
+                ranges[ranges.count - 1] = last.lowerBound ..< max(last.upperBound, rows.upperBound)
+            } else {
+                ranges.append(rows)
+            }
+        }
+        return ranges
+    }
+
+    /// How many bands Top takes: whole bands from the first until they hold at least `topWidgetCount` widgets.
+    public static func topBands(_ bandOf: [Int]) -> Int {
+        guard let last = bandOf.max() else {
+            return 0
+        }
+        var count = 0
+        for band in 0 ... last {
+            count += bandOf.filter { $0 == band }.count
+            if count >= self.topWidgetCount {
+                return band + 1
+            }
+        }
+        return last + 1
+    }
     /// The search field needs this many visible apps (icons, the Browser included; hidden and relevance-hidden ones
     /// do not count): more than four rows. The shared fixture carries it as `search_min_apps`.
     public static let searchMinApps = 17
 
     /// `items`: the Apps tab's composed list in order, followed by what only search finds (hidden icons,
     /// relevance-hidden tiles). `query`: the search field's text; search finds apps only (by name, hidden ones too).
-    public static func sections(_ items: [RelayAppsDrawerItem], query: String?) -> RelayAppsDrawerSections {
+    public static func sections(_ items: [RelayAppsDrawerItem], query: String?, columns: Int = RelayAppsDrawerModel.columns) -> RelayAppsDrawerSections {
         // The Browser is always there, first when the list does not place it (the Apps tab's rule).
         let items = (items.contains(where: { $0.kind == .browser }) || !items.contains(where: \.isVisible)) ? items : [RelayAppsDrawerItem.browser] + items
         let visible = items.filter(\.isVisible)
@@ -103,12 +145,16 @@ public enum RelayAppsDrawerModel {
         }
         let icons = visible.filter(\.isIcon)
         let widgets = visible.filter { !$0.isIcon }
-        let single = icons.count <= self.suggestedCount && widgets.count <= self.topWidgetCount
+        let bandOf = self.bandIndices(widgets, columns: columns)
+        let topBands = self.topBands(bandOf)
+        let top = widgets.indices.filter { bandOf[$0] < topBands }.map { widgets[$0] }
+        let more = widgets.indices.filter { bandOf[$0] >= topBands }.map { widgets[$0] }
+        let single = icons.count <= self.suggestedCount && more.isEmpty
         return RelayAppsDrawerSections(
             suggested: Array(icons.prefix(self.suggestedCount)),
-            topWidgets: Array(widgets.prefix(self.topWidgetCount)),
+            topWidgets: top,
             allApps: Array(icons.dropFirst(self.suggestedCount)),
-            moreWidgets: Array(widgets.dropFirst(self.topWidgetCount)),
+            moreWidgets: more,
             appCount: icons.count,
             widgetCount: widgets.count,
             hint: single ? nil : self.hint(apps: icons.count, widgets: widgets.count),

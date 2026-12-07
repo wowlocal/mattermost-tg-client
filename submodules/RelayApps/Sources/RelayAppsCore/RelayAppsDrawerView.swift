@@ -210,11 +210,12 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
     private func applyTheme() {
         // The mock's frosted gradient; a light variant for the light theme.
         if self.theme.isDark {
-            self.gradient.colors = [UIColor(red: 48 / 255, green: 62 / 255, blue: 78 / 255, alpha: 0.96).cgColor, UIColor(red: 32 / 255, green: 30 / 255, blue: 52 / 255, alpha: 0.97).cgColor]
+            // Effectively opaque (0.96 let an avatar under the header ghost through, +4.5 luma; Fable).
+            self.gradient.colors = [UIColor(red: 48 / 255, green: 62 / 255, blue: 78 / 255, alpha: 0.995).cgColor, UIColor(red: 32 / 255, green: 30 / 255, blue: 52 / 255, alpha: 0.995).cgColor]
             self.handle.backgroundColor = UIColor(white: 1.0, alpha: 0.35)
             self.searchField.backgroundColor = UIColor(white: 1.0, alpha: 0.1)
         } else {
-            self.gradient.colors = [UIColor(red: 246 / 255, green: 247 / 255, blue: 251 / 255, alpha: 0.97).cgColor, UIColor(red: 232 / 255, green: 234 / 255, blue: 243 / 255, alpha: 0.97).cgColor]
+            self.gradient.colors = [UIColor(red: 246 / 255, green: 247 / 255, blue: 251 / 255, alpha: 0.995).cgColor, UIColor(red: 232 / 255, green: 234 / 255, blue: 243 / 255, alpha: 0.995).cgColor]
             self.handle.backgroundColor = UIColor(white: 0.0, alpha: 0.2)
             self.searchField.backgroundColor = UIColor(white: 0.0, alpha: 0.06)
         }
@@ -850,16 +851,33 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         return RelayAppsGridMetrics(width: width).glassSize(size)
     }
 
-    /// The layout's sections: icons, or widgets packed on their own with the tab's packer and metrics (no holes where
-    /// the tab has icons; the tab's sizes), one packing per section (RelayAppsDrawerLayout).
+    /// The layout's sections: icons, or widgets from one packing of all the widgets in layout order, on their own,
+    /// with the tab's packer and metrics (no holes where the tab has icons; the tab's sizes): Top its first whole
+    /// bands, More widgets the rest (RelayAppsDrawerLayout stacks each section's bands).
     private func layoutSections() -> [RelayAppsDrawerLayout.Section] {
         let width = self.collectionView.bounds.width
+        // Layout order (the sections keep it within each; a band's later widget can sit beside an earlier one).
+        let shown = Set((self.sections.topWidgets + self.sections.moreWidgets).map(\.key))
+        let all = self.items.filter { !$0.isIcon && shown.contains($0.key) }
+        var tiles: [String: RelayAppsDrawerLayout.Tile] = [:]
+        for (index, tile) in RelayAppsDrawerLayout.packed(all.map(\.widgetSize), width: width).enumerated() {
+            tiles[all[index].key] = tile
+        }
         return (0 ..< 4).map { section in
             let items = self.itemsIn(section)
             let header = self.title(of: section) == nil ? 0.0 : RelayAppsDrawerView.sectionHeaderHeight
             if section == 1 || section == 3 {
-                let sizes = items.map(\.widgetSize)
-                return RelayAppsDrawerLayout.Section(header: header, icons: 0, widgets: RelayAppsDrawerLayout.packed(sizes, width: width))
+                // Every widget is in the packing (a search lists none); one alone is packed by itself.
+                let missing = items.filter { tiles[$0.key] == nil }
+                let alone = RelayAppsDrawerLayout.packed(missing.map(\.widgetSize), width: width)
+                var next = 0
+                return RelayAppsDrawerLayout.Section(header: header, icons: 0, widgets: items.map { item in
+                    if let tile = tiles[item.key] {
+                        return tile
+                    }
+                    defer { next += 1 }
+                    return alone[next]
+                })
             }
             return RelayAppsDrawerLayout.Section(header: header, icons: items.count, widgets: nil)
         }

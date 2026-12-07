@@ -20,11 +20,11 @@ Android `relay-apps-drawer` from `relay-newera` 1c71a01e0 (worktree `relay-andro
   `projected = y + v * 0.2 s` decay), rubber band above full (0.55 coefficient) and below closed nothing.
 - **Content:** a header (handle, "Apps", hint "Pull up for all N apps and M widgets" at half; at full the hint is
   replaced by a search field "Search N apps" that filters icons live, widgets by name too), then
-  **Suggested** (top 8 apps, 4 per row, 60 pt icons with labels and the app badge), **top 2 widgets** (at their own
-  sizes, as on the Apps tab), and at full **All apps · N** (the rest, layout order) and **More widgets** (the rest).
+  **Suggested** (top 8 apps, 4 per row, 60 pt icons with labels and the app badge), **top widgets** (at their own
+  sizes, as on the Apps tab: whole bands of the widget packing, at least 2 widgets), and at full **All apps · N** (the rest, layout order) and **More widgets** (the rest).
 - **Order:** the Apps tab's own composed order (the bot layouts + the person's arrangement + relevance compose: pins,
   promoted, demoted, relevance-hidden removed). Apps and widgets are taken from that one list in order; "Suggested" is
-  the first 8 icons, "top widgets" the first 2 widgets. Relevance-hidden items are absent (no "Hidden for now" here).
+  the first 8 icons, "top widgets" the first whole bands of the widget packing holding at least 2 widgets. Relevance-hidden items are absent (no "Hidden for now" here).
   Computed once when the drawer opens (no moves while it's open).
 - **Gestures:** one pan drives the sheet; at half, any upward drag or scroll on the content grows the sheet (the
   scroll view is locked until full); at full the content scrolls, and a downward drag that starts at scrollTop 0
@@ -73,11 +73,12 @@ Android `relay-apps-drawer` from `relay-newera` 1c71a01e0 (worktree `relay-andro
 - Order: extract the Apps tab's composition (filter, `widgets_first`, verdicts, `composeApps`) out of
   `RelayAppsGridView.currentItems()` into Core, used by both; one fresh list at open, frozen while open; "All apps" and
   "More widgets" follow the same list; no recents mixed in.
-- Widgets: pictures only, each at the size the tab places it (S, M or L) with the tab's geometry. Each widget section
-  (Top: the first 2 widgets; More widgets: the rest) is its widgets packed on their own with the tab's packer and
-  metrics (`RelayAppsGridPacker` + `RelayAppsGridMetrics.frames` + the tab's centring, tile-geometry.json): the tab's
-  sizes and corner radii, no holes where the tab has icons (x may differ from the tab's). Its bands (runs of packer
-  rows no widget spans out of: an L's rows together, two S side by side) stack with the tab's 16 pt row gap. (Every
+- Widgets: pictures only, each at the size the tab places it (S, M or L) with the tab's geometry. All the widgets are
+  packed once, on their own, in layout order, with the tab's packer and metrics (`RelayAppsGridPacker` + `RelayAppsGridMetrics.frames` + the tab's centring, tile-geometry.json): the tab's
+  sizes and corner radii, no holes where the tab has icons (x may differ from the tab's). The packing's bands (runs
+  of packer rows no widget spans out of: an L's rows together, two S side by side) go whole to a section: Top takes
+  bands from the first until they hold at least 2 widgets (M then S,S: all three; never a half-row beside a lone S),
+  More widgets the rest; each section stacks its bands with the tab's 16 pt row gap. (Every
   widget was an S square until TestFlight 32296, and an M's picture drawn into it scaled to fill lost both sides: the
   left crop the owner saw.) Pictures: the key is the tile's own size, rendered and stored at the portrait grid's tile
   for that size (the tab's files). A missing one falls back to another size's picture (M, then L, then S), drawn fit
@@ -88,7 +89,7 @@ Android `relay-apps-drawer` from `relay-newera` 1c71a01e0 (worktree `relay-andro
   (exact / width / height).
 - Half detent = content through the first band of Top + bottom inset, 45–62 % by
   content; when that needs more (an L), the cap widens to fit it, up to 80 % (a clamp to 45–80 %; 52 % fallback). One
-  detent and no hint when everything fits (≤ 8 apps, ≤ 2 widgets, and all of it within 80 %). Empty state.
+  detent and no hint when everything fits (≤ 8 apps, every widget in Top, and all of it within 80 %). Empty state.
 - Gestures: drive the sheet from the collection view's own pan (no `isScrollEnabled` toggling); hand off scroll → sheet
   within one gesture only; momentum never moves the sheet; a downward release never skips a detent (full → half).
 - Close on pushes the drawer didn't start (reuse the Hub's screen watch); drawer and Hub exclude each other.

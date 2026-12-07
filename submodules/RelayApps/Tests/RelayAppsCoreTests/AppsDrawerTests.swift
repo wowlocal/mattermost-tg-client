@@ -46,6 +46,7 @@ final class AppsDrawerTests: XCTestCase {
 
     func testSearchThresholdIsShared() throws {
         XCTAssertEqual(try self.fixture()["search_min_apps"] as? Int, RelayAppsDrawerModel.searchMinApps)
+        XCTAssertEqual(try self.fixture()["columns"] as? Int, RelayAppsDrawerModel.columns)
     }
 
     func testSnaps() throws {
@@ -111,45 +112,45 @@ final class AppsDrawerTests: XCTestCase {
         XCTAssertFalse(RelaySnapshotSheet.looksNearlyBlank(image(top: .black, rest: .white)))
     }
 
-    /// Each widget section is its widgets packed on their own with the tab's packer and metrics (tile-geometry.json):
-    /// the tab's sizes (an M is the tab's M, never an S square: TestFlight 32296), no holes where the tab has icons.
+    /// All the widgets packed once, widget-only, with the tab's packer and metrics (tile-geometry.json): the tab's
+    /// sizes (an M is the tab's M, never an S square: TestFlight 32296), no holes where the tab has icons; Top takes
+    /// whole bands (M, then the S,S band: no half-row beside a lone S), More the rest (the L).
     @MainActor
-    func testLayoutPacksWidgetsOnTheirOwnAtTheTabsSizes() {
+    func testLayoutPacksAllWidgetsOnceAndSplitsByBands() {
         let width: CGFloat = 440.0
         let metrics = RelayAppsGridMetrics(width: width - RelayAppsGridMetrics.gutter * 2.0)
         let left = floor((width - metrics.spanWidth(metrics.columns)) / 2.0)
-        // The owner's mix. Top: a wide M (DHL-like), an S (lights). More: an S the tab packs beside an M (an M list),
-        // which packs tight here: the S, the next S beside it, then the M, an L.
-        let top: [RelayWidgetSize] = [.m, .s]
-        let more: [RelayWidgetSize] = [.s, .m, .s, .l]
-        let sections: [RelayAppsDrawerLayout.Section] = [
-            .init(header: 34.0, icons: 2, widgets: nil),
-            .init(header: 0.0, icons: 0, widgets: RelayAppsDrawerLayout.packed(top, width: width)),
+        func w(_ name: String, _ size: RelayWidgetSize) -> RelayAppsDrawerItem {
+            return RelayAppsDrawerItem(key: "widget:\(name)/w", kind: .widget, name: name, gridItem: .widget(app: name, widget: "w", size: size))
+        }
+        let widgets = [w("stat", .m), w("lights", .s), w("water", .s), w("list", .l)]
+        let sections = RelayAppsDrawerModel.sections([RelayAppsDrawerItem.browser] + widgets, query: nil)
+        XCTAssertEqual(sections.topWidgets.map(\.key), ["widget:stat/w", "widget:lights/w", "widget:water/w"])
+        XCTAssertEqual(sections.moreWidgets.map(\.key), ["widget:list/w"])
+        let tiles = RelayAppsDrawerLayout.packed(widgets.map(\.widgetSize), width: width)
+        let laid = RelayAppsDrawerLayout.frames([
+            .init(header: 34.0, icons: 1, widgets: nil),
+            .init(header: 0.0, icons: 0, widgets: Array(tiles.prefix(3))),
             .init(header: 0.0, icons: 0, widgets: nil),
-            .init(header: 34.0, icons: 0, widgets: RelayAppsDrawerLayout.packed(more, width: width)),
-        ]
-        let laid = RelayAppsDrawerLayout.frames(sections, width: width)
-        let t = laid.cells[1]
-        let m = laid.cells[3]
-        XCTAssertEqual(t.map(\.size), top.map { metrics.glassSize($0) })
-        XCTAssertEqual(m.map(\.size), more.map { metrics.glassSize($0) })
-        // Top: the M, then the S below it a row gap apart, at the grid's left edge; half runs through the M's band.
-        XCTAssertEqual(t[0].minX, left, accuracy: 0.01)
-        XCTAssertEqual(t[1].minX, left, accuracy: 0.01)
-        XCTAssertEqual(t[1].minY - t[0].maxY, RelayAppsGridMetrics.rowGap, accuracy: 0.01)
-        XCTAssertEqual(laid.firstBandBottom[1] ?? 0.0, t[0].maxY, accuracy: 0.01)
+            .init(header: 34.0, icons: 0, widgets: [tiles[3]]),
+        ], width: width)
+        let top = laid.cells[1]
+        let more = laid.cells[3]
+        XCTAssertEqual(top.map(\.size), [metrics.glassSize(.m), metrics.glassSize(.s), metrics.glassSize(.s)])
+        XCTAssertEqual(more.map(\.size), [metrics.glassSize(.l)])
+        // Top: the M, then the two S side by side under it, a row gap apart; half runs through the M's band.
+        XCTAssertEqual(top[0].minX, left, accuracy: 0.01)
+        XCTAssertEqual(top[1].minY - top[0].maxY, RelayAppsGridMetrics.rowGap, accuracy: 0.01)
+        XCTAssertEqual(top[2].minY, top[1].minY, accuracy: 0.01)
+        XCTAssertEqual(top[2].minX, left + metrics.spanWidth(2) + RelayAppsGridMetrics.gutter, accuracy: 0.01)
+        XCTAssertEqual(laid.firstBandBottom[1] ?? 0.0, top[0].maxY, accuracy: 0.01)
         XCTAssertNil(laid.firstBandBottom[0])
         XCTAssertNil(laid.headers[1])
         XCTAssertNil(laid.headers[2])
-        // More: the two S side by side (the third backfills beside the first), then the M, then the L.
-        XCTAssertEqual(m[0].minY, (laid.headers[3]?.maxY ?? 0.0) + RelayAppsDrawerLayout.widgetInsets.top, accuracy: 0.01)
-        XCTAssertEqual(m[2].minY, m[0].minY, accuracy: 0.01)
-        XCTAssertEqual(m[0].minX, left, accuracy: 0.01)
-        XCTAssertEqual(m[2].minX, left + metrics.spanWidth(2) + RelayAppsGridMetrics.gutter, accuracy: 0.01)
-        XCTAssertEqual(m[1].minY - m[0].maxY, RelayAppsGridMetrics.rowGap, accuracy: 0.01)
-        XCTAssertEqual(m[3].minY - m[1].maxY, RelayAppsGridMetrics.rowGap, accuracy: 0.01)
-        XCTAssertGreaterThanOrEqual(laid.height, m[3].maxY)
-        // Corners: the tab's per size.
+        // More: the L at the top of its section, at the grid's left edge.
+        XCTAssertEqual(more[0].minY, (laid.headers[3]?.maxY ?? 0.0) + RelayAppsDrawerLayout.widgetInsets.top, accuracy: 0.01)
+        XCTAssertEqual(more[0].minX, left, accuracy: 0.01)
+        XCTAssertGreaterThanOrEqual(laid.height, more[0].maxY)
         XCTAssertEqual(RelayAppsGridMetrics.cornerRadius(.s), 22.0)
         XCTAssertEqual(RelayAppsGridMetrics.cornerRadius(.m), 24.0)
     }

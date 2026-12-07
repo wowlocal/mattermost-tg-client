@@ -525,10 +525,10 @@ class Smoke:
             self.nav("drawer-open")
         state, _ = self.wait_state(lambda s: s.get("drawer", {}).get("phase") == "open", timeout=5)
         d = state.get("drawer", {})
-        many = d.get("appCount", 0) > 8 or d.get("widgetCount", 0) > 2
+        many = d.get("appCount", 0) > 8 or bool(d.get("moreWidgets"))
         self.check("drawer.tap-opens-half", d.get("phase") == "open" and d.get("detent") == "half" and state.get("selectedTab") == "chats",
                    "phase %s detent %s selected %r" % (d.get("phase"), d.get("detent"), state.get("selectedTab")))
-        self.check("drawer.half-content", len(d.get("suggested", [])) <= 8 and len(d.get("topWidgets", [])) <= 2
+        self.check("drawer.half-content", len(d.get("suggested", [])) <= 8 and (not d.get("widgetCount") or len(d.get("topWidgets", [])) >= min(2, d.get("widgetCount", 0)))
                    and (bool(d.get("hint")) == many), "suggested %d, top widgets %d, hint %r" % (len(d.get("suggested", [])), len(d.get("topWidgets", [])), d.get("hint")))
         self.shot("drawer-half", "the drawer at half: Suggested and the top widgets")
         if d.get("widgetCount", 0) > 0:
