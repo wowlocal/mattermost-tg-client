@@ -1,0 +1,243 @@
+"""Moving a page's state into an engine session and out of it, and the signed-in check (from the prototype's
+cloud_server.py, ~/Developer/relay-cloud-handoff). Never logs cookie, storage or typed values.
+"""
+import asyncio
+import hashlib
+import ipaddress
+import time
+from urllib.parse import urlparse
+
+import engines as E
+import netpolicy as NP
+
+REFUSAL_MARKERS = ["cf-chl", "challenge-platform", "Just a moment", "Attention Required", "_Incapsula_", "px-captcha",
+                   "Access Denied", "captcha-delivery.com", "geo.captcha-delivery", "Pardon Our Interruption"]
+
+WAIT = "const sleep = (ms) => new Promise(r => setTimeout(r, ms));\n"
+LAB_PROBE = WAIT + """
+for (let i = 0; i < 40; i++) { if (window.__lab) return window.__lab; await sleep(250); }
+return {signedIn: false, user: null, detail: 'no answer'};
+"""
+GENERIC_SIGNALS = E.TRANSFER_JS + WAIT + """
+{ const t0 = Date.now(); let last = -1, since = Date.now();
+  while (Date.now() - t0 < 1500) {
+    const n = globalThis.__relayObs ? globalThis.__relayObs.counts().apiCalls : 0;
+    if (n !== last) { last = n; since = Date.now(); }
+    if (document.readyState === 'complete' && Date.now() - since >= 250 && Date.now() - t0 >= 150) break;
+    await sleep(50);
+  } }
+const s = __relayT.pageSignature();
+const txt = (document.body && document.body.innerText || '').slice(0, 20000);
+const links = [...document.querySelectorAll('a,button,[role=button]')].map(e => (e.innerText || e.value || e.getAttribute('aria-label') || '') + ' ' + (e.getAttribute('href') || '')).join('\\n');
+s.logoutAffordance = /(log ?out|sign ?out|logout|signout)/i.test(links);
+s.loginAffordance = /(^|\\n)\\s*(log ?in|sign ?in)\\b/i.test(links) || /\\b(log ?in|sign ?in)\\b/i.test(links.slice(0, 4000));
+s.signedOutText = /\\b(signed out|logged out|session (has )?expired|please (log|sign) ?in|you are not (logged|signed) in)\\b/i.test(txt.slice(0, 5000));
+const c = globalThis.__relayObs ? globalThis.__relayObs.counts() : {authFailures: 0, apiCalls: 0};
+s.authFailures = c.authFailures; s.apiCalls = c.apiCalls; s.lastAuth = c.lastAuth || null;
+const html = ((document.title || '') + ' ' + (document.documentElement.outerHTML || '').slice(0, 60000)).toLowerCase();
+s.wall = ['cf-chl', 'challenge-platform', 'just a moment', 'captcha-delivery', 'px-captcha', 'press & hold', 'access denied', 'pardon our interruption', 'verify you are human'].find(m => html.includes(m)) || null;
+return s;
+"""
+
+
+def ms(a, b):
+    return int((b - a) * 1000)
+
+
+def site_of_host(host):
+    """The wire's site rule (docs/relay-cloud-wire.md): registrable domain; a.b.<IP>.sslip.io/nip.io → <IP>.sslip.io;
+    an IP is its own site; the last two labels otherwise (with a few two-label public suffixes)."""
+    host = (host or "").lower().strip(".")
+    if not host:
+        return ""
+    try:
+        ipaddress.ip_address(host)
+        return host
+    except ValueError:
+        pass
+    labels = host.split(".")
+    for svc in ("sslip.io", "nip.io"):
+        if host.endswith("." + svc) and len(labels) >= 6:
+            return ".".join(labels[-6:])          # 127.0.0.1.sslip.io
+    if host == "localtest.me" or host.endswith(".localtest.me"):
+        return "localtest.me"
+    two = {"co.uk", "org.uk", "ac.uk", "com.au", "net.au", "co.jp", "com.br", "co.nz", "com.tr", "co.za", "com.cn"}
+    if len(labels) >= 3 and ".".join(labels[-2:]) in two:
+        return ".".join(labels[-3:])
+    return ".".join(labels[-2:]) if len(labels) >= 2 else host
+
+
+def site_of_url(url):
+    return site_of_host(urlparse(url or "").hostname or "")
+
+
+def host_matches(cookie_domain, host):
+    d = (cookie_domain or "").lstrip(".").lower()
+    h = (host or "").lower()
+    return h == d or h.endswith("." + d)
+
+
+def cookie_key(c):
+    return (c["name"], c["domain"].lstrip(".").lower(), c.get("path") or "/")
+
+
+def cookie_wire_key(c):
+    """The device's key: name|domain|path, lower case (CloudTransfer / Transfer.key)."""
+    return f"{c['name']}|{c['domain'].lstrip('.')}|{c.get('path') or '/'}".lower()
+
+
+def host_in_site(host, site):
+    """Whether a host belongs to the site the plugin named. The plugin owns the site rule (the public suffix list), so
+    this only asks "the site itself or a subdomain of it", which holds whatever the suffix rule was."""
+    h = (host or "").lstrip(".").lower()
+    s = (site or "").lower()
+    return bool(s) and (h == s or h.endswith("." + s))
+
+
+def in_site(c, site):
+    return host_in_site(c.get("domain"), site)
+
+
+def origin_in_site(origin, site):
+    u = urlparse(origin or "")
+    return u.scheme in ("http", "https") and host_in_site(u.hostname, site)
+
+
+def page_url_in_site(url, site):
+    """An http(s) address of the site: the only kind a takeover opens (a synced URL is the device's word)."""
+    u = urlparse(url or "")
+    return u.scheme in ("http", "https") and host_in_site(u.hostname, site)
+
+
+def generic_verdict(phone_sig, cloud_sig):
+    """Whether the cloud page is as signed in as the phone's. Every comparison uses a signal only when the phone
+    reported it: the devices send transfer.js's pageSignature() (passwordField, loginPath, path, host, title), not
+    the affordance and API signals the cloud computes (GENERIC_SIGNALS). Comparing a cloud-only signal against a
+    missing one read "absent" as "no" and refused signed-in pages whose links name the sign-in page (WordPress's
+    log-out link is wp-login.php?action=logout; an SPA's "Sign in" button hidden while signed in)."""
+    if not cloud_sig:
+        return False, "no page"
+    ps = phone_sig or {}
+    has = lambda k: k in ps                                                  # noqa: E731
+    if cloud_sig.get("wall") and not ps.get("wall"):
+        return False, f"the site served the cloud a challenge or block page the phone did not get ({cloud_sig['wall']})"
+    if has("lastAuth") and cloud_sig.get("lastAuth") == "denied" and ps.get("lastAuth") == "ok":
+        return False, "the cloud page's latest API call was refused (401/403); the phone's latest succeeded"
+    if has("authFailures") and (cloud_sig.get("authFailures") or 0) > (ps.get("authFailures") or 0):
+        return False, f"the cloud page's own API calls got {cloud_sig['authFailures']} 401/403 answers"
+    if has("signedOutText") and cloud_sig.get("signedOutText") and not ps.get("signedOutText"):
+        return False, "the cloud page says it is signed out; the phone's did not"
+    if has("passwordField") and cloud_sig.get("passwordField") and not ps.get("passwordField"):
+        return False, "the cloud landed on a page with a password field"
+    if has("loginPath") and cloud_sig.get("loginPath") and not ps.get("loginPath"):
+        return False, f"the cloud landed on a sign-in path ({cloud_sig.get('path')})"
+    if has("logoutAffordance") and ps.get("logoutAffordance") and not cloud_sig.get("logoutAffordance"):
+        return False, "the phone's page offers sign-out, the cloud's does not"
+    if has("loginAffordance") and cloud_sig.get("loginAffordance") and not ps.get("loginAffordance"):
+        return False, "the cloud's page offers sign-in, the phone's does not"
+    return True, "pages match"
+
+
+def probe_for(url):
+    u = urlparse(url or "")
+    if E.lab_host(u.hostname) and (u.hostname or "").startswith(("lab.", "a.lab.")) and u.path.startswith("/app/"):
+        return LAB_PROBE
+    return None
+
+
+async def import_state(es, bundle, page_url, page_state=None, site=None):
+    """Cookies of the site (the import filter: only the hand-off's site), storage of its origins (from a blank document of
+    each), then the page and its scroll/fields. Returns timings and counts, no values."""
+    t0 = time.time()
+    if site and not page_url_in_site(page_url, site):
+        return {"blocked": "the page's address is not an http(s) address of the site"}
+    ok, why = await NP.check_url(page_url)
+    if not ok:
+        return {"blocked": why}
+    cookies = [c for c in bundle.get("cookies", []) if site is None or in_site(c, site)]
+    res = await es.set_cookies(cookies)
+    t_ck = time.time()
+    seeded = {}
+    for origin, data in (bundle.get("origins") or {}).items():
+        if not data or (site and not origin_in_site(origin, site)):
+            continue
+        try:
+            seeded[origin] = await es.seed_origin(origin, data, replace=True)
+        except Exception as e:
+            seeded[origin] = {"error": type(e).__name__}
+    t_st = time.time()
+    nav = await es.goto(page_url)
+    t_ld = time.time()
+    restored = None
+    if page_state:
+        try:
+            restored = await es.restore_state(page_state)
+        except Exception as e:
+            restored = {"error": type(e).__name__}
+    return {"cookies": len(cookies), "cookie_failed": (res or {}).get("failed", []), "origins": len(seeded), "nav": nav,
+            "restored": restored, "partitions": {cookie_key(c): c["partition"] for c in cookies if c.get("partition")},
+            "timings": {"cookies_ms": ms(t0, t_ck), "storage_ms": ms(t_ck, t_st), "load_ms": ms(t_st, t_ld),
+                        "state_ms": ms(t_ld, time.time())}}
+
+
+async def export_state(es, site, partitions=None):
+    """The site's cookies, the current page's origin storage and page state, from a live engine session."""
+    u = await es.url()
+    url = u.get("url") or ""
+    cookies = [c for c in await es.cookies() if in_site(c, site)]
+    for c in cookies:
+        if not c.get("partition") and partitions and cookie_key(c) in partitions:
+            c["partition"] = partitions[cookie_key(c)]
+    origins = {}
+    if url.startswith("http"):
+        try:
+            origins[E.origin_of(url)] = await es.dump({})
+        except Exception as e:
+            origins[E.origin_of(url)] = {"error": type(e).__name__}
+    page_state = (origins.get(E.origin_of(url)) or {}).get("pageState") if url.startswith("http") else None
+    return {"url": url, "title": u.get("title"), "cookies": cookies, "origins": origins, "pageState": page_state}
+
+
+def fingerprint(state):
+    """A hash of a state's cookies and storage, to tell whether a command changed anything worth a checkpoint."""
+    h = hashlib.sha256()
+    for c in sorted(state.get("cookies") or [], key=lambda c: cookie_wire_key(c)):
+        h.update(cookie_wire_key(c).encode())
+        h.update((c.get("value") or "").encode())
+    for o, d in sorted((state.get("origins") or {}).items()):
+        h.update(o.encode())
+        for k in ("localStorage", "sessionStorage"):
+            for kk, vv in sorted(((d or {}).get(k) or {}).items()):
+                h.update(kk.encode())
+                h.update(str(vv).encode())
+    return h.hexdigest()
+
+
+async def check(es, phone_sig=None):
+    """The signed-in check: the lab's probe where known, else the generic detector against the phone's page."""
+    u = await es.url()
+    probe = probe_for(u.get("url") or "")
+    try:
+        sig = await es.eval(GENERIC_SIGNALS)
+    except Exception:
+        sig = None
+    if probe:
+        try:
+            r = await es.eval(probe, {"expect": None})
+        except Exception as e:
+            r = {"signedIn": False, "detail": f"probe error {type(e).__name__}"}
+        r = r or {"signedIn": False, "detail": "no answer"}
+        r["method"] = "site probe"
+        if sig and sig.get("wall") and r.get("signedIn") and not (phone_sig or {}).get("wall"):
+            r["signedIn"], r["detail"] = False, "the site served the cloud a challenge or block page"
+    else:
+        ok, why = generic_verdict(phone_sig, sig)
+        if not ok and sig:
+            await asyncio.sleep(1.0)
+            try:
+                sig = await es.eval(GENERIC_SIGNALS)
+                ok, why = generic_verdict(phone_sig, sig)
+            except Exception:
+                pass
+        r = {"signedIn": ok, "detail": why, "method": "generic detector"}
+    return r

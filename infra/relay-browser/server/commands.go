@@ -32,13 +32,13 @@ const (
 	stateExpired   = "expired"
 	stateCancelled = "cancelled"
 
-	reasonNoAck     = "no_ack"
-	reasonTimeout   = "timeout"
-	reasonAnswered  = "answered"
+	reasonNoAck    = "no_ack"
+	reasonTimeout  = "timeout"
+	reasonAnswered = "answered"
 	// reasonUnsupported: every device that saw the command lacked the feature it needs (featureFor), and none that
 	// has it claimed it within the ack window (docs/relay-widget-snapshot.md).
 	reasonUnsupported = "unsupported"
-	reasonCancelled = "cancelled"
+	reasonCancelled   = "cancelled"
 
 	// v1Device stands for every v1 client: they ack without saying who they are.
 	v1Device = "v1"
@@ -80,6 +80,8 @@ type commandRecord struct {
 	RefusedDevices []string `json:"refused_devices,omitempty"`
 	// Needs: a feature the command's args need beyond its action's (widget_snapshot with face: widget_snapshot_face).
 	Needs string `json:"needs,omitempty"`
+	// cloudCommand: site, target, held time (cloud_commands.go).
+	cloudCommand
 }
 
 func (r *commandRecord) terminal() bool {
@@ -165,6 +167,8 @@ func (p *Plugin) createCommand(cmd *newCommand, actor string) (*commandRecord, e
 		Deadline: now.Add(cmd.timeout).UnixMilli(), EvalLines: cmd.evalLines,
 		Task: cmd.in.Task, TaskTitle: cmd.in.TaskTitle, RootID: cmd.in.RootID, Needs: cmd.needs,
 	}
+	event := commandEvent(cmd, rec)
+	p.cloudPrepare(cmd, rec, event) // the cloud browser: its site, and held when the site is not on the phone
 	value, err := json.Marshal(rec)
 	if err != nil {
 		return nil, err
@@ -178,6 +182,15 @@ func (p *Plugin) createCommand(cmd *newCommand, actor string) (*commandRecord, e
 		return existing, err
 	}
 	p.bind(actor, cmd.in.ChannelID, cmd.in.UserID)
+	if p.cloudDispatch(cmd, rec) { // held, forwarded to the cloud, or answered by the plugin (cloud_commands.go)
+		return rec, nil
+	}
+	p.API.PublishWebSocketEvent("command", event, &model.WebsocketBroadcast{UserId: rec.User})
+	return rec, nil
+}
+
+// commandEvent: the command's WebSocket event for the person's devices.
+func commandEvent(cmd *newCommand, rec *commandRecord) map[string]any {
 	event := map[string]any{
 		"id":               rec.ID,
 		"action":           rec.Action,
@@ -200,8 +213,7 @@ func (p *Plugin) createCommand(cmd *newCommand, actor string) (*commandRecord, e
 	if rec.TaskTitle != "" {
 		event["task_title"] = rec.TaskTitle
 	}
-	p.API.PublishWebSocketEvent("command", event, &model.WebsocketBroadcast{UserId: rec.User})
-	return rec, nil
+	return event
 }
 
 // pluginFeatures are what this plugin supports beyond contract v2's base, sent in every command event so a device
@@ -232,6 +244,11 @@ func lacksFeature(action string, features []string) bool {
 // settle ends a record whose time is up (no ack in the ack window, no result by the deadline) or whose result was
 // written but not yet recorded, and tells the person's other clients. It returns the record as it is now.
 func (p *Plugin) settle(id string) (*commandRecord, error) {
+	if pre, _, _ := p.readCommand(id); pre != nil && p.cloudMissedAck(pre) {
+		// the person's phone is gone (no ack): the cloud takes the site over instead (cloud_commands.go)
+		rec, _, err := p.readCommand(id)
+		return rec, err
+	}
 	now := p.clock().UnixMilli()
 	rec, changed, err := p.updateCommand(id, func(r *commandRecord) bool {
 		switch r.State {
@@ -254,6 +271,11 @@ func (p *Plugin) settle(id string) (*commandRecord, error) {
 			} else {
 				return false
 			}
+		case stateHeld:
+			if now < r.Deadline {
+				return false
+			}
+			r.State, r.Reason = stateExpired, reasonTimeout
 		default:
 			return false
 		}
@@ -271,6 +293,7 @@ func (p *Plugin) ended(rec *commandRecord) {
 	p.API.PublishWebSocketEvent("resolved", map[string]any{"id": rec.ID, "reason": rec.Reason},
 		&model.WebsocketBroadcast{UserId: rec.User})
 	p.wake(rec.ID)
+	p.cloudEnded(rec)
 }
 
 // await waits up to limit for the command to end (re-reading the KV every poll interval, sooner on a local wake),
@@ -354,6 +377,7 @@ func (p *Plugin) view(w http.ResponseWriter, rec *commandRecord, result json.Raw
 		body["cancel_requested"] = true
 	}
 	taskView(body, rec)
+	result = p.cloudView(body, rec, result)
 	status := http.StatusOK
 	switch rec.State {
 	case stateDone:
@@ -491,7 +515,7 @@ func (p *Plugin) cancelCommand(id, actor string) (string, *commandRecord) {
 		case r.Bot != actor || r.terminal():
 			outcome = "already_finished"
 			return false
-		case r.State == stateSent:
+		case r.State == stateSent || r.State == stateHeld:
 			r.State, r.Reason, r.Ended = stateCancelled, reasonCancelled, now
 			outcome = "cancelled_before_run"
 			return true
@@ -512,6 +536,7 @@ func (p *Plugin) cancelCommand(id, actor string) (string, *commandRecord) {
 	} else if changed && rec.CancelRequested {
 		p.API.PublishWebSocketEvent("cancel", map[string]any{"id": id}, &model.WebsocketBroadcast{UserId: rec.User})
 		p.wake(id)
+		p.cloudCancelRequested(rec)
 	}
 	return outcome, rec
 }
@@ -551,6 +576,10 @@ func (p *Plugin) claim(actor, id, device string, contract int, features []string
 				answer = claimAnswer{status: http.StatusConflict, code: "expired", detail: "the ack came after the bot stopped waiting for one"}
 				return true
 			}
+			if code := cloudClaimRefusal(r, device); code != "" {
+				answer = claimAnswer{status: http.StatusConflict, code: code, detail: "this command runs on another holder of its site"}
+				return false
+			}
 			if lacksFeature(r.Action, features) || (r.Needs != "" && !hasFeature(features, r.Needs)) {
 				// Left for another device of the person; noted so the record ends unsupported, not no_ack.
 				answer = claimAnswer{status: http.StatusConflict, code: "unsupported", detail: "this device does not run " + r.Action}
@@ -576,6 +605,8 @@ func (p *Plugin) claim(actor, id, device string, contract int, features []string
 				answer = claimAnswer{status: http.StatusOK}
 			}
 			return false
+		case stateHeld:
+			answer = claimAnswer{status: http.StatusConflict, code: "routed_elsewhere", detail: "held while its site moves to or from the cloud browser"}
 		case stateCancelled:
 			answer = claimAnswer{status: http.StatusConflict, code: "cancelled", detail: "the bot cancelled it"}
 		case stateDone:
@@ -727,4 +758,5 @@ func (p *Plugin) afterResult(rec *commandRecord, body []byte) {
 			p.unbind(rec.Bot, rec.Channel, rec.User)
 		}
 	}
+	p.cloudAfterResult(rec, body)
 }

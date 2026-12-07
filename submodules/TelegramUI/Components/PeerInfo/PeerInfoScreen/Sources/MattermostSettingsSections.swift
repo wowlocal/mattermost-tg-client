@@ -40,4 +40,19 @@ extension MattermostFeatures {
 // flag ("flagged posts"), hence the flag.
 enum MattermostSettingsIcons {
     static let savedPosts = renderSettingsIcon(name: "Item List/Icons/Flag", backgroundColors: [UIColor(rgb: 0xff9500)])
+    /// Cloud browser: the settings tile (no bundle glyph: an empty name draws the background only) with SF Symbols'
+    /// cloud over it.
+    static let cloudBrowser: UIImage? = {
+        guard let background = renderSettingsIcon(name: "", backgroundColors: [UIColor(rgb: 0x32ade6)]) else {
+            return nil
+        }
+        let glyph = UIImage(systemName: "cloud.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15.0, weight: .semibold))?.withTintColor(.white, renderingMode: .alwaysOriginal)
+        let renderer = UIGraphicsImageRenderer(size: background.size)
+        return renderer.image { _ in
+            background.draw(at: .zero)
+            if let glyph {
+                glyph.draw(at: CGPoint(x: (background.size.width - glyph.size.width) / 2.0, y: (background.size.height - glyph.size.height) / 2.0))
+            }
+        }
+    }()
 }

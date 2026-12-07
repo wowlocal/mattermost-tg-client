@@ -15,6 +15,9 @@ public struct RelayAppNativeEnvironment {
     /// tap Done (`done`), close the browser (`closed`) or tap Stop (`stopped`), or nil at once when it cannot be
     /// shown (no window, the app in the background). It must return when the calling task is cancelled.
     public var presentForPerson: @MainActor (_ url: URL, _ appId: String, _ reason: String) async -> String?
+    /// The cloud browser's lease (docs/relay-cloud-handoff.md): waits while the cloud holds the URL's site; nil to go
+    /// on, else why not (the call fails `site_in_cloud`). Set by the session when the hand-off is set up.
+    public var siteLease: (@MainActor (URL) async -> String?)? = nil
 
     public init(
         dataStore: @escaping @MainActor (URL) -> WKWebsiteDataStore,
@@ -206,6 +209,9 @@ public final class RelayAppNative {
         guard let raw = descriptor["url"] as? String, let url = URL(string: raw), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https", url.host != nil else {
             return RelayAppNative.failure(400, "invalid_url", "relay.fetch needs an absolute http(s) URL, got \((descriptor["url"] as? String).map { "\"\($0.prefix(200))\"" } ?? "none")")
         }
+        if let refusal = await self.environment?.siteLease?(url) {
+            return RelayAppNative.failure(409, "site_in_cloud", refusal)
+        }
         let method = ((descriptor["method"] as? String) ?? "GET").uppercased()
         let redirectMode = (descriptor["redirect"] as? String) ?? "follow"
         let withCookies = (descriptor["credentials"] as? String) != "omit"
@@ -376,6 +382,9 @@ public final class RelayAppNative {
             return response
         }
         let started = Date()
+        if let url = request.url, let refusal = await self.environment?.siteLease?(url) {
+            return RelayAppNative.failure(200, "site_in_cloud", refusal)
+        }
         guard let page = await self.acquire(appId: appId, request: request, deadline: started.addingTimeInterval(request.timeout)) else {
             if Task.isCancelled {
                 return RelayAppNative.failure(499, "cancelled", "the app stopped waiting")

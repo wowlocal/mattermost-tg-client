@@ -1,0 +1,733 @@
+"""Cloud browser engines behind one interface, for the hand-off server (cloud_server.py).
+
+  chromium  Playwright Chromium headless (client hints off, the lab's certificate trusted by its SPKI pin)
+  webkit    Playwright WebKit headless
+  macwk     the Mac's own WKWebView, through the macwk_engine helper (JSON lines; server/macwk/)
+
+Every engine runs the shared page-side library (shared/transfer.js) for storage and page state, and the observer
+(shared/observer.js) at document start. Cookie values pass through here but are never logged.
+"""
+import asyncio
+import base64
+import json
+import shutil
+import tempfile
+import os
+import time
+from pathlib import Path
+from urllib.parse import urljoin, urlparse
+
+import netpolicy as NP
+
+ROOT = Path(__file__).resolve().parent.parent
+TRANSFER_JS = (ROOT / "js/transfer.js").read_text()
+OBSERVER_JS = (ROOT / "js/observer.js").read_text()
+SPKI = Path(os.environ.get("RELAY_CLOUD_LAB_SPKI", str(Path.home() / "relay-builds/cloud-handoff/lab-tls/spki.txt")))
+LAB_SUFFIXES = (".127.0.0.1.sslip.io", ".127.0.0.1.nip.io", ".localtest.me")
+CLOUD_PRELUDE = "globalThis.__relayCloud = true;"
+# Scope (2026-12-05): the cloud engine is honest about what it is. No automation-flag hiding, no posing as the phone
+# beyond what a site needs to render its mobile layout (viewport, touch). Sites that detect or refuse the cloud get
+# the page back on the phone (the signed-in check).
+
+
+def origin_of(url):
+    u = urlparse(url)
+    return f"{u.scheme}://{u.netloc}"
+
+
+def lab_host(host):
+    return any((host or "").endswith(s) for s in LAB_SUFFIXES)
+
+
+def body_fn(code, args):
+    """An async arrow taking one object whose keys become local names (what callAsyncJavaScript does natively)."""
+    names = "".join(f"const {k} = __a[{json.dumps(k)}];" for k in (args or {}))
+    return f"async (__a) => {{ {names} {code} }}"
+
+
+def to_pw_cookie(c, engine):
+    d = {"name": c["name"], "value": c["value"], "path": c.get("path") or "/",
+         "httpOnly": bool(c.get("httpOnly")), "secure": bool(c.get("secure"))}
+    dom = c["domain"]
+    d["domain"] = dom                                     # leading dot = domain cookie; none = host-only
+    if not c.get("session") and c.get("expires"):
+        d["expires"] = float(c["expires"])
+    ss = (c.get("sameSite") or "").lower()
+    if not ss:
+        # The phone cannot tell SameSite=None from an unset attribute (HTTPCookie.sameSitePolicy is nil for both).
+        # WebKit sends an unset cookie cross-site; Chromium would treat it as Lax. A Secure one becomes None so it
+        # behaves as on the phone; a non-Secure one cannot be None in Chromium and stays unset.
+        ss = "none" if d["secure"] else ""
+    if ss == "none" and not d["secure"]:
+        ss = ""
+    if ss in ("lax", "strict", "none"):
+        d["sameSite"] = ss.capitalize()
+    if c.get("partition") and engine == "chromium":
+        d["partitionKey"] = c["partition"]          # CHIPS: the top-level site
+    return d
+
+
+def from_pw_cookie(c):
+    out = {"name": c["name"], "value": c["value"], "domain": c["domain"], "path": c.get("path") or "/",
+           "secure": bool(c.get("secure")), "httpOnly": bool(c.get("httpOnly")),
+           "session": c.get("expires", -1) in (-1, None), "hostOnly": not c["domain"].startswith(".")}
+    if not out["session"]:
+        out["expires"] = float(c["expires"])
+    if c.get("sameSite") in ("Lax", "Strict", "None"):
+        out["sameSite"] = c["sameSite"].lower()
+    if c.get("partitionKey"):
+        out["partition"] = c["partitionKey"]
+    return out
+
+
+class EngineSession:
+    """One browsing context of one engine."""
+    kind = "?"
+
+    async def eval(self, code, args=None, page=None): ...
+    async def goto(self, url, timeout=25): ...
+    async def cookies(self): ...
+    async def set_cookies(self, cookies): ...
+    async def delete_cookies(self, cookies): ...
+    async def seed_origin(self, origin, data, replace=False): ...
+    async def snapshot(self, scale, quality): ...
+    async def input(self, ev): ...
+    async def url(self): ...
+    async def history(self): ...
+    async def close(self): ...
+
+    async def dump(self, opts=None):
+        return await self.eval(TRANSFER_JS + "\nreturn await __relayT.dump(opts);", {"opts": opts or {}})
+
+    async def restore_state(self, ps):
+        return await self.eval(TRANSFER_JS + "\nreturn await __relayT.restoreState(ps);", {"ps": ps})
+
+    async def signature(self):
+        return await self.eval(TRANSFER_JS + "\nreturn __relayT.pageSignature();", {})
+
+
+# ------------------------------------------------------------------------------------------------ Playwright
+
+def profiles_dir():
+    return Path(os.environ.get("CH_PROFILES") or tempfile.gettempdir())
+
+
+def pid_alive(pid):
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except (PermissionError, ValueError, OSError):
+        return True
+
+
+def clean_stale_profiles():
+    """Persistent WebKit profiles a crashed or killed service left (ch-wk-*): those of a process that is gone, or
+    without an owner and older than six hours. Another live service's profiles are left alone."""
+    removed = 0
+    for d in profiles_dir().glob("ch-wk-*"):
+        try:
+            owner = (d / ".relay-owner").read_text().strip()
+            stale = not pid_alive(owner)
+        except FileNotFoundError:
+            stale = time.time() - d.stat().st_mtime > 6 * 3600
+        except Exception:
+            continue
+        if stale:
+            shutil.rmtree(d, ignore_errors=True)
+            removed += 1
+    return removed
+
+
+def redirect_page(url):
+    """A navigation's checked redirect, as a page that replaces itself with the Location (no extra history entry)."""
+    j = json.dumps(url).replace("<", "\\u003c")
+    a = url.replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")
+    return (f'<!doctype html><meta http-equiv="refresh" content="0;url={a}">'
+            f'<script>location.replace({j})</script>')
+
+
+def redirect_headers(resp):
+    """The redirect's cookies go with the page that stands in for it."""
+    h = {"cache-control": "no-store"}
+    if resp.headers.get("set-cookie"):
+        h["set-cookie"] = resp.headers["set-cookie"]
+    return h
+
+
+class PlaywrightEngine:
+    def __init__(self, pw, kind):
+        self.pw, self.kind, self.browser = pw, kind, None
+        self.on_exit = None
+
+    async def start(self):
+        t = time.time()
+        self.cleaned = clean_stale_profiles()
+        if self.kind == "chromium":
+            args = []
+            if SPKI.exists():                         # trust the local lab's own certificate (lab hosts only)
+                args.append("--ignore-certificate-errors-spki-list=" + SPKI.read_text().strip())
+            # the full browser in new headless mode, not the stripped headless shell: the shell loses seeded Cache Storage
+            # (functional; its User-Agent still says HeadlessChrome)
+            self.browser = await self.pw.chromium.launch(args=args, channel="chromium")
+        else:
+            self.browser = await self.pw.webkit.launch()
+        self.start_ms = int((time.time() - t) * 1000)
+        return self
+
+    async def open(self, ua, viewport, notify, site=None):
+        kw = {"viewport": {"width": int(viewport["width"]), "height": int(viewport["height"])},
+              "device_scale_factor": 2, "has_touch": True,
+              # a service worker's requests would not pass the request guard: none run in a cloud page
+              "service_workers": "block"}
+        # A certificate WebKit cannot verify is accepted only in a session of a configured lab site (WebKit has no
+        # SPKI pin switch, and the switch is per context, so it covers that session's other hosts too: the lab's pages
+        # load their SDKs from public CDNs, which must keep working). Production has no lab hosts.
+        lab_tls = self.kind != "chromium" and bool(site) and NP.tls_errors_allowed(site)
+        if self.kind == "chromium":
+            kw["is_mobile"] = True
+        elif lab_tls:
+            kw["ignore_https_errors"] = True
+        if ua:
+            kw["user_agent"] = ua
+        profile = None
+        if self.kind == "webkit":
+            # WebKit's ephemeral contexts drop Cache Storage records on the next navigation (the cache name survives, its
+            # entries do not; measured on Linux WPE and macOS): a persistent profile per session, deleted on close
+            profile = tempfile.mkdtemp(prefix="ch-wk-", dir=os.environ.get("CH_PROFILES") or None)
+            (Path(profile) / ".relay-owner").write_text(str(os.getpid()))
+            try:
+                ctx = await self.pw.webkit.launch_persistent_context(profile, **kw)
+            except Exception:
+                shutil.rmtree(profile, ignore_errors=True)
+                raise
+        else:
+            ctx = await self.browser.new_context(**kw)
+        s = PWSession(self, ctx, notify)
+        s.profile = profile
+
+        def refuse(why):
+            s.blocked.append(why)
+            del s.blocked[:-20]
+
+        async def guard(route):
+            # Every request of the session (pages, frames, popups, subresources): http(s) to public hosts only, or a
+            # configured lab host (netpolicy.py). Playwright calls this only for the first URL of a redirect chain and
+            # cannot fulfil a 3xx, so the request is made here without following redirects and each Location is
+            # checked before it is requested: a navigation is sent on with a page that replaces itself with the
+            # Location (its next request comes back through this guard); a subresource's chain is followed here.
+            req = route.request
+            url = req.url
+            ok, why = await NP.check_url(url)
+            if not ok:
+                refuse(why)
+                await route.abort("blockedbyclient")
+                return
+            try:
+                resp = await route.fetch(max_redirects=0)
+                for _ in range(20):
+                    loc = resp.headers.get("location") if 300 <= resp.status < 400 else None
+                    if not loc:
+                        break
+                    nxt = urljoin(url, loc)
+                    ok, why = await NP.check_url(nxt)
+                    if not ok:
+                        refuse(f"a redirect to {why}")
+                        await route.abort("blockedbyclient")
+                        return
+                    keeps_method = resp.status in (307, 308) and req.method not in ("GET", "HEAD")
+                    if req.is_navigation_request() and not keeps_method:
+                        await route.fulfill(status=200, body=redirect_page(nxt), content_type="text/html; charset=utf-8",
+                                            headers=redirect_headers(resp))
+                        return
+                    url = nxt
+                    resp = await route.fetch(url=nxt, max_redirects=0,
+                                             **({} if keeps_method else {"method": "GET", "post_data": None}))
+            except Exception:
+                await route.abort("failed")
+                return
+            await route.fulfill(response=resp)
+
+        async def guard_ws(ws):
+            ok, _ = await NP.check_url("http" + ws.url[2:] if ws.url.startswith("ws") else ws.url)
+            if ok:
+                ws.connect_to_server()
+            else:
+                await ws.close()
+
+        try:
+            await ctx.route("**/*", guard)
+            if hasattr(ctx, "route_web_socket"):
+                await ctx.route_web_socket("**/*", guard_ws)
+            await ctx.expose_binding("__relayNotifyBinding", lambda src, body: notify({"page": 0, "body": body}))
+            await ctx.add_init_script(CLOUD_PRELUDE + "globalThis.__relayNotify = (x) => globalThis.__relayNotifyBinding(x);")
+            await ctx.add_init_script(OBSERVER_JS)
+            # a persistent context opens with its first page (closing it would end the browser): use that one
+            s.page = ctx.pages[0] if (profile and ctx.pages) else await ctx.new_page()
+        except Exception:
+            await s.close()                              # never leak a context (or its profile) that did not open
+            raise
+        s.pages.append(s.page)
+        s.watch(s.page)
+        ctx.on("page", s.on_popup)
+        return s
+
+
+class PWSession(EngineSession):
+    def __init__(self, engine, ctx, notify):
+        self.engine, self.ctx, self.notify = engine, ctx, notify
+        self.kind = engine.kind
+        self.pages, self.page, self.cdp = [], None, None
+        self.visited = []
+        self.blocked = []           # why requests were refused (netpolicy), the last 20
+
+    def watch(self, p):
+        p.on("framenavigated", lambda fr: fr == p.main_frame and self._nav(p, fr.url))
+
+    def _nav(self, p, url):
+        if url.startswith("http"):
+            self.visited.append(url)
+            del self.visited[:-50]
+        self.notify({"event": "nav", "url": url, "page": self.pages.index(p) if p in self.pages else -1})
+
+    def on_popup(self, p):
+        if p in self.pages:
+            return
+        self.pages.append(p)
+        self.watch(p)
+        p.on("close", lambda: self.pages.remove(p) if p in self.pages else None)
+        self.notify({"event": "popup", "url": p.url})
+
+    @property
+    def top(self):
+        return self.pages[-1] if self.pages else self.page
+
+    async def eval(self, code, args=None, page=None):
+        p = self.top if page is None else page
+        return await p.evaluate(body_fn(code, args or {}), args or {})
+
+    async def goto(self, url, timeout=25):
+        t = time.time()
+        status = None
+        ok, why = await NP.check_url(url)
+        if not ok:
+            return {"url": self.page.url, "status": f"blocked: {why}", "blocked": why, "ms": 0}
+        try:
+            r = await self.page.goto(url, wait_until="load", timeout=timeout * 1000)
+            status = r.status if r else None
+        except Exception as e:
+            status = f"error {type(e).__name__}"
+        return {"url": self.page.url, "status": status, "ms": int((time.time() - t) * 1000)}
+
+    async def cookies(self):
+        return [from_pw_cookie(c) for c in await self.ctx.cookies()]
+
+    async def set_cookies(self, cookies):
+        """One at a time with read-back, so one cookie the engine rejects cannot take the others with it."""
+        ok, failed = [], []
+        for c in cookies:
+            try:
+                await self.ctx.add_cookies([to_pw_cookie(c, self.kind)])
+                ok.append(c)
+            except Exception as e:
+                failed.append({"name": c["name"], "domain": c["domain"], "why": type(e).__name__})
+        have = {(c["name"], c["domain"].lstrip("."), c.get("path") or "/") for c in await self.cookies()}
+        dropped = [{"name": c["name"], "domain": c["domain"], "why": "not in the jar after import (evicted or rejected)"}
+                   for c in ok if (c["name"], c["domain"].lstrip("."), c.get("path") or "/") not in have]
+        return {"set": len(ok) - len(dropped), "failed": failed + dropped}
+
+    async def delete_cookies(self, cookies):
+        n = 0
+        for c in cookies:
+            try:
+                await self.ctx.clear_cookies(name=c["name"], domain=c["domain"], path=c.get("path") or "/")
+                n += 1
+            except Exception:
+                pass
+        return n
+
+    async def seed_origin(self, origin, data, replace=False):
+        # always the main tab: sessionStorage is per tab, so a helper page would seed the wrong one
+        p = self.page
+        seed_url = origin + "/__relay_seed__"
+
+        async def fulfil(route):
+            await route.fulfill(status=200, content_type="text/html", body="<!doctype html><title>seed</title>")
+        await p.route(seed_url, fulfil)
+        try:
+            await p.goto(seed_url)
+            r = await p.evaluate(body_fn(TRANSFER_JS + "\nreturn await __relayT.seed(data, opts);", {"data": 1, "opts": 1}),
+                                 {"data": data, "opts": {"replace": replace}})
+        finally:
+            await p.unroute(seed_url)
+        return r
+
+    async def snapshot(self, scale="css", quality=50):
+        p = self.top
+        if self.kind == "chromium":
+            if self.cdp is None or getattr(self, "_cdp_page", None) is not p:
+                self.cdp, self._cdp_page = await self.ctx.new_cdp_session(p), p
+            params = {"format": "jpeg", "quality": quality, "optimizeForSpeed": True}
+            if scale == "device":
+                m = (await self.cdp.send("Page.getLayoutMetrics"))["cssVisualViewport"]
+                params["clip"] = {"x": m["pageX"], "y": m["pageY"], "width": m["clientWidth"], "height": m["clientHeight"], "scale": 2}
+            r = await asyncio.wait_for(self.cdp.send("Page.captureScreenshot", params), 4)
+            return base64.b64decode(r["data"])
+        return await p.screenshot(type="jpeg", quality=quality, scale="device" if scale == "device" else "css", timeout=4000,
+                                  animations="allow", caret="initial")
+
+    async def input(self, ev):
+        p = self.top
+        vp = p.viewport_size or {"width": 390, "height": 844}
+        k = ev.get("type")
+        if k == "tap":
+            await p.touchscreen.tap(ev["x"] * vp["width"], ev["y"] * vp["height"])
+        elif k == "scroll":
+            await p.mouse.move(vp["width"] / 2, vp["height"] / 2)
+            await p.mouse.wheel(0, float(ev.get("dy", 0)))
+        elif k == "text":
+            await p.keyboard.type(ev.get("text", ""))
+        elif k == "key":
+            await p.keyboard.press(ev.get("key", "Enter"))
+        elif k == "back":
+            await p.go_back(wait_until="commit")
+
+    async def bot(self, a):
+        p = self.top
+        op = a["op"]
+        if op == "goto":
+            return await self.goto(a["url"])
+        if op == "click":
+            await p.click(a["selector"], timeout=10000)
+        elif op == "fill":
+            await p.fill(a["selector"], a.get("text", ""), timeout=10000)
+        elif op == "type":
+            if a.get("selector"):
+                await p.click(a["selector"], timeout=10000)
+            await p.keyboard.type(a.get("text", ""), delay=float(a.get("delay", 30)))
+        elif op == "press":
+            await p.keyboard.press(a.get("key", "Enter"))
+        elif op == "wait":
+            if a.get("selector"):
+                await p.wait_for_selector(a["selector"], timeout=float(a.get("ms", 10000)))
+            else:
+                await asyncio.sleep(float(a.get("ms", 1000)) / 1000)
+        elif op == "js":
+            return {"result": await self.eval(a["code"], a.get("args") or {})}
+        return {}
+
+    async def exec_command(self, event, eval_state=None, timeout=60):
+        """One bot command through the phone's executor ported to Python (executor_py, the Standard tier): the result
+        object as the phone would post it. One executor per session, as the Mac tier's, so the index map holds across
+        commands."""
+        import executor_py
+        if getattr(self, "agent", None) is None:
+            self.agent = executor_py.PyExecutor()
+        return await asyncio.wait_for(self.agent.execute(self.top, event, eval_state or {}), timeout + 15)
+
+    async def interrupt(self, reason):
+        if getattr(self, "agent", None) is not None:
+            self.agent.interrupt(reason)
+
+    async def url(self):
+        p = self.top
+        try:
+            title = await p.title()
+        except Exception:
+            title = ""
+        return {"url": p.url, "title": title, "pages": len(self.pages)}
+
+    async def history(self):
+        if self.kind == "chromium":
+            try:
+                cdp = await self.ctx.new_cdp_session(self.page)
+                h = await cdp.send("Page.getNavigationHistory")
+                await cdp.detach()
+                return [e["url"] for e in h["entries"][: h["currentIndex"]] if e["url"].startswith("http")][-5:]
+            except Exception:
+                pass
+        return [u for u in self.visited[:-1]][-5:]
+
+    async def replay_history(self, urls):
+        for u in urls[-3:]:
+            await self.goto(u, timeout=15)
+
+    async def memory_mb(self):
+        return None
+
+    async def close(self):
+        try:
+            await self.ctx.close()
+        except Exception:
+            pass
+        if getattr(self, "profile", None):
+            shutil.rmtree(self.profile, ignore_errors=True)
+
+
+# ------------------------------------------------------------------------------------------------ the Mac's WKWebView
+
+class MacWKEngine:
+    """The macwk_engine helper: one process, many sessions, JSON lines."""
+    kind = "macwk"
+    BIN = Path(os.environ.get("RELAY_CLOUD_MACWK", str(Path.home() / "relay-builds/cloudhandoff-cloud/macwk_engine")))
+
+    def __init__(self):
+        self.proc, self.seq, self.waiting, self.listeners = None, 0, {}, {}
+        self.on_exit = None        # async callback: the helper ended (its sessions with it)
+        self.alive = False
+        self.closing = False
+
+    async def start(self):
+        t = time.time()
+        await self._spawn()
+        await self.call("ping")
+        self.start_ms = int((time.time() - t) * 1000)
+        return self
+
+    async def _spawn(self):
+        self.proc = await asyncio.create_subprocess_exec(str(self.BIN), stdin=asyncio.subprocess.PIPE,
+                                                         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+                                                         limit=64 << 20)
+        self.alive = True
+        asyncio.create_task(self._read(self.proc))
+
+    async def _read(self, proc):
+        while True:
+            line = await proc.stdout.readline()
+            if not line:
+                if proc is not self.proc:
+                    return
+                self.alive = False
+                for f in self.waiting.values():
+                    if not f.done():
+                        f.set_exception(RuntimeError("macwk helper exited"))
+                self.waiting.clear()
+                self.listeners.clear()
+                if not self.closing:
+                    asyncio.create_task(self._respawn())
+                return
+            try:
+                m = json.loads(line)
+            except Exception:
+                continue
+            if "id" in m and m["id"] in self.waiting:
+                self.waiting.pop(m["id"]).set_result(m)
+            elif "event" in m:
+                cb = self.listeners.get(m.get("session"))
+                if cb:
+                    cb(m)
+
+    async def _respawn(self):
+        """The helper ended (a crash, a kill): its sessions are gone. The service gives their sites back; the helper
+        starts again (1 s, doubling up to a minute)."""
+        if self.on_exit:
+            try:
+                await self.on_exit()
+            except Exception:
+                pass
+        delay = 1.0
+        while not self.closing:
+            await asyncio.sleep(delay)
+            try:
+                await self._spawn()
+                await self.call("ping")
+                return
+            except Exception:
+                delay = min(60.0, delay * 2)
+
+    async def call(self, cmd, **kw):
+        if not self.alive:
+            raise RuntimeError("macwk helper is not running")
+        self.seq += 1
+        f = asyncio.get_running_loop().create_future()
+        self.waiting[self.seq] = f
+        self.proc.stdin.write((json.dumps({"id": self.seq, "cmd": cmd, **kw}) + "\n").encode())
+        await self.proc.stdin.drain()
+        m = await asyncio.wait_for(f, kw.get("timeout", 30) + 15)
+        if not m.get("ok"):
+            raise RuntimeError(f"macwk {cmd}: {m.get('error')}")
+        return m
+
+    async def open(self, ua, viewport, notify, site=None):
+        # the helper applies the address rule itself (a navigation policy and a content rule list) and accepts an
+        # unverifiable certificate only for the configured lab hosts (RELAY_CLOUD_ALLOW_LOOPBACK_HOSTS, inherited)
+        self.seq += 1
+        sid = f"s{self.seq}-{int(time.time())}"
+        s = MacWKSession(self, sid, notify)
+        self.listeners[sid] = s.on_event
+        prelude = CLOUD_PRELUDE + "globalThis.__relayNotify = (x) => window.webkit.messageHandlers.relay.postMessage(x);"
+        scripts = [prelude, OBSERVER_JS]
+        await self.call("open", session=sid, ua=ua, viewport=viewport, initScripts=scripts)
+        return s
+
+
+class MacWKSession(EngineSession):
+    kind = "macwk"
+
+    def __init__(self, engine, sid, notify):
+        self.engine, self.sid, self.notify = engine, sid, notify
+        self.visited, self.pages = [], 1
+
+    def on_event(self, m):
+        ev = m.get("event")
+        if ev == "message":
+            self.notify({"page": m.get("page", 0), "body": m.get("body")})
+        elif ev == "nav":
+            u = m.get("url") or ""
+            if u.startswith("http"):
+                self.visited.append(u)
+                del self.visited[:-50]
+            self.notify({"event": "nav", "url": u})
+        elif ev == "popup":
+            self.pages += 1
+            self.notify({"event": "popup", "url": m.get("url")})
+        elif ev == "pageClosed":
+            self.pages = max(1, self.pages - 1)
+
+    async def exec_command(self, event, eval_state=None, timeout=60):
+        """One bot command through the app's own executor (macwk_engine links RelayAgentBrowser): the result object
+        as the phone would post it."""
+        r = await self.engine.call("exec", session=self.sid, command=event, eval=eval_state or {}, timeout=timeout)
+        return r.get("result") or {"ok": False, "error": "no_result"}
+
+    async def interrupt(self, reason):
+        await self.engine.call("interrupt", session=self.sid, reason=reason)
+
+    async def eval(self, code, args=None, page=None):
+        kw = {"session": self.sid, "code": code, "args": args or {}}
+        if page is not None:
+            kw["page"] = page
+        return (await self.engine.call("eval", **kw)).get("result")
+
+    async def goto(self, url, timeout=25):
+        t = time.time()
+        ok, why = await NP.check_url(url)
+        if not ok:
+            return {"url": None, "status": f"blocked: {why}", "blocked": why, "ms": 0}
+        try:
+            m = await self.engine.call("load", session=self.sid, page=0, url=url, timeout=timeout)
+            return {"url": m.get("url"), "status": None, "ms": int((time.time() - t) * 1000)}
+        except Exception as e:
+            return {"url": url, "status": f"error {e}", "ms": int((time.time() - t) * 1000)}
+
+    async def cookies(self):
+        cs = (await self.engine.call("cookies", session=self.sid)).get("cookies", [])
+        for c in cs:
+            c.setdefault("hostOnly", not c["domain"].startswith("."))
+        return cs
+
+    async def set_cookies(self, cookies):
+        m = await self.engine.call("setCookies", session=self.sid, cookies=cookies)
+        have = {(c["name"], c["domain"].lstrip("."), c.get("path") or "/") for c in await self.cookies()}
+        dropped = [{"name": c["name"], "domain": c["domain"], "why": "not in the jar after import"}
+                   for c in cookies if (c["name"], c["domain"].lstrip("."), c.get("path") or "/") not in have]
+        return {"set": len(cookies) - len(dropped), "failed": dropped}
+
+    async def delete_cookies(self, cookies):
+        return (await self.engine.call("deleteCookies", session=self.sid, cookies=cookies)).get("deleted", 0)
+
+    async def seed_origin(self, origin, data, replace=False):
+        await self.engine.call("loadHTML", session=self.sid, page=0, baseURL=origin + "/__relay_seed__")
+        return await self.eval(TRANSFER_JS + "\nreturn await __relayT.seed(data, opts);", {"data": data, "opts": {"replace": replace}}, page=0)
+
+    async def snapshot(self, scale="css", quality=50):
+        m = await self.engine.call("snapshot", session=self.sid, scale=2 if scale == "device" else 1, quality=quality)
+        return base64.b64decode(m["jpeg"])
+
+    async def _vp(self):
+        return await self.eval("return {w: innerWidth, h: innerHeight};")
+
+    async def input(self, ev):
+        k = ev.get("type")
+        if k == "tap":
+            vp = await self._vp()
+            await self.engine.call("tap", session=self.sid, x=ev["x"] * vp["w"], y=ev["y"] * vp["h"])
+        elif k == "scroll":
+            await self.engine.call("scroll", session=self.sid, dy=float(ev.get("dy", 0)))
+        elif k == "text":
+            await self.engine.call("type", session=self.sid, text=ev.get("text", ""))
+        elif k == "key":
+            await self.engine.call("key", session=self.sid, key=ev.get("key", "Enter"))
+        elif k == "back":
+            await self.eval("history.back(); return true;")
+
+    async def bot(self, a):
+        op = a["op"]
+        if op == "goto":
+            return await self.goto(a["url"])
+        if op == "click":
+            r = await self.eval("const e = document.querySelector(sel); if (!e) return false; e.scrollIntoView({block: 'center'}); "
+                                "const b = e.getBoundingClientRect(); return {x: b.left + b.width / 2, y: b.top + b.height / 2};",
+                                {"sel": a["selector"]})
+            if not r:
+                raise RuntimeError("no element " + a["selector"])
+            await self.engine.call("tap", session=self.sid, x=r["x"], y=r["y"])
+        elif op == "fill":
+            await self.eval(TRANSFER_JS + "\nreturn await __relayT.restoreState({fields: [{sel, kind: 'input', value}]});",
+                            {"sel": a["selector"], "value": a.get("text", "")})
+        elif op == "type":
+            if a.get("selector"):
+                await self.bot({"op": "click", "selector": a["selector"]})
+            await self.engine.call("type", session=self.sid, text=a.get("text", ""))
+        elif op == "press":
+            await self.engine.call("key", session=self.sid, key=a.get("key", "Enter"))
+        elif op == "wait":
+            if a.get("selector"):
+                end = time.time() + float(a.get("ms", 10000)) / 1000
+                while time.time() < end and not await self.eval("return !!document.querySelector(s);", {"s": a["selector"]}):
+                    await asyncio.sleep(0.2)
+            else:
+                await asyncio.sleep(float(a.get("ms", 1000)) / 1000)
+        elif op == "js":
+            return {"result": await self.eval(a["code"], a.get("args") or {})}
+        return {}
+
+    async def url(self):
+        m = await self.engine.call("state", session=self.sid)
+        pages = m.get("pages") or [{}]
+        top = pages[m.get("top", 0)] if pages else {}
+        return {"url": top.get("url"), "title": top.get("title"), "pages": len(pages)}
+
+    async def history(self):
+        return self.visited[:-1][-5:]
+
+    async def replay_history(self, urls):
+        for u in urls[-3:]:
+            await self.goto(u, timeout=15)
+
+    async def close(self):
+        try:
+            await self.engine.call("close", session=self.sid)
+        except Exception:
+            pass
+        self.engine.listeners.pop(self.sid, None)
+
+
+# ------------------------------------------------------------------------------------------------ the iOS Simulator's WKWebView
+
+class IOSSimEngine(MacWKEngine):
+    """The prototype app in executor mode (CH_EXECUTOR=1) on a second simulator: iOS WKWebView, the phone's engine.
+    Same command protocol as macwk, carried over the server's HTTP queue (/v1/exec/next, /v1/exec/result)."""
+    kind = "iossim"
+
+    def __init__(self, server):
+        super().__init__()
+        self.server = server
+
+    async def start(self):
+        t = time.time()
+        await self.call("ping", timeout=20)
+        self.start_ms = int((time.time() - t) * 1000)
+        return self
+
+    async def call(self, cmd, **kw):
+        self.seq += 1
+        m = await self.server.exec_call({"id": self.seq, "cmd": cmd, **kw}, kw.get("timeout", 30) + 15)
+        for ev in m.pop("events", []) or []:
+            cb = self.listeners.get(ev.get("session"))
+            if cb:
+                cb(ev)
+        if not m.get("ok"):
+            raise RuntimeError(f"iossim {cmd}: {m.get('error')}")
+        return m

@@ -16,7 +16,8 @@ import RelayAgentSession
 // Debug remote (`tools/relay-remote.py <udid> agent-browser do=<…>`): the prompts' buttons and the bar's, through the
 // same code as the taps, and the coordinator's state. do: state, allow, allow-always, deny, done, stop, forget,
 // takeover, giveback, eval-once, eval-site, eval-deny, ws-reconnect (drop the WebSocket and connect again at once),
-// js (run test code in the page world of the browser on top or the minimized one).
+// js (run test code in the page world of the browser on top or the minimized one), cloud-state, cloud-commit,
+// cloud-bringback, cloud-fence, cloud-refresh (the cloud browser hand-off).
 extension RelayAgentBrowserCoordinator {
     func installDebugCommands() {
         let previous = MattermostDebugChatCommands.handler
@@ -252,6 +253,28 @@ extension RelayAgentBrowserCoordinator {
                         self.session.note(done ? "websocket: reconnect forced" : "websocket: no socket to reconnect")
                     }
                 }
+            // The cloud browser hand-off (docs/relay-cloud-handoff.md): `cloud-state` (its state under `cloud`),
+            // `cloud-commit` (commits as a hide would while Relay stays open), `cloud-bringback site=`,
+            // `cloud-fence on=1|0 [task=]` (fences a task's page as a commit does, without the plugin), `cloud-refresh`
+            // (the setting and the routes again).
+            case "cloud-state":
+                break
+            case "cloud-commit":
+                extra["committed"] = self.session.cloudDebugCommit()
+            case "cloud-bringback":
+                if let site = command["site"] as? String, !site.isEmpty {
+                    self.session.cloudDebugBringBack(site: site)
+                } else {
+                    error = "cloud-bringback needs site="
+                }
+            case "cloud-fence":
+                if !self.session.cloudDebugFence(task: command["task"] as? String, on: (command["on"] as? String ?? "1") != "0") {
+                    error = "no task, or the hand-off is not set up"
+                }
+            case "cloud-forget-refused":
+                self.session.cloudDebugForgetRefused()
+            case "cloud-refresh":
+                self.session.cloudDebugRefresh()
             case "state":
                 break
             default:
@@ -265,6 +288,9 @@ extension RelayAgentBrowserCoordinator {
                     var state = self.debugState()
                     for (key, value) in extra {
                         state[key] = value
+                    }
+                    if what.hasPrefix("cloud-") {
+                        state["cloud"] = self.session.cloudDebugState()
                     }
                     completion(error == nil, error, state)
                 }

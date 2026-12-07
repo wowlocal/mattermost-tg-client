@@ -238,6 +238,10 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
         items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 102, text: presentationData.strings.Relay_Saved_Title, icon: MattermostSettingsIcons.savedPosts, action: {
             interaction.openSettings(.mattermostSavedPosts)
         }))
+        // MATTERMOST: Cloud browser (docs/relay-cloud-handoff.md): agent pages keep running in the cloud while Relay is closed.
+        items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 103, text: "Cloud browser", icon: MattermostSettingsIcons.cloudBrowser, action: {
+            interaction.openSettings(.relayCloudBrowser)
+        }))
     }
     // MATTERMOST: no calls.
     if MattermostFeatures.calls {

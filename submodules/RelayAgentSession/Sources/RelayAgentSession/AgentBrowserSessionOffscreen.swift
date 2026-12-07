@@ -856,18 +856,25 @@ extension AgentBrowserSession {
                 return
             }
             let live = self.presenceTasks()
-            if live.count <= 1 {
+            if live.count <= 1, self.cloudRemoteStates().isEmpty {
                 self.watchAgentPage()
             } else {
                 self.showList()
             }
         }
         overlay.chip.onMenu = { [weak self] action, key in
+            // A task in the cloud (the hand-off's menu).
+            if self?.cloudPerform(action, key: key) == true {
+                return
+            }
             // The task the menu was opened on; the front task only if the chip named none.
             guard let self, let task = self.task(id: key) ?? (key.isEmpty ? self.frontTask() : nil) else { return }
             self.perform(action, on: task)
         }
         overlay.onRowAction = { [weak self] id, action in
+            if self?.cloudPerform(action, key: id) == true {
+                return
+            }
             guard let self, let task = self.task(id: id) else { return }
             self.perform(action, on: task)
         }
@@ -908,13 +915,17 @@ extension AgentBrowserSession {
         case .stopAndForget:
             self.hideList()
             self.stopBot(task.bot.botUserId, forget: true)
+        case .keepOnPhone:
+            self.cloudKeepOnPhone(task)
+        case .bringBack:
+            break
         }
     }
 
     /// Opens the task list (the chip's tap with two tasks or more; the "more" pill while watching).
     @discardableResult
     public func showList() -> Bool {
-        guard self.offscreenActive, !self.presenceTasks().isEmpty else {
+        guard self.offscreenActive, !self.presenceTasks().isEmpty || !self.cloudRemoteStates().isEmpty else {
             return false
         }
         self.listShown = true
@@ -965,12 +976,15 @@ extension AgentBrowserSession {
             }
             return
         }
+        self.cloudFollowPages()
         let live = self.presenceTasks()
+        // Tasks whose pages the cloud holds (docs/relay-cloud-handoff.md): in the chip's stack and the list, after these.
+        let remote = self.cloudRemoteStates()
         let watched = self.watchedTask()
         // A question the person swiped away waits behind the chip, with or without a page (the first command's
         // permission comes before any page): the chip is how it comes back.
         let waitingQuestion = self.presence?.hasPutAwayCards ?? false
-        let chipShown = (!live.isEmpty && watched == nil) || waitingQuestion
+        let chipShown = ((!live.isEmpty || !remote.isEmpty) && watched == nil) || waitingQuestion
         let others = live.filter { $0 !== watched }
         let pillCount = watched != nil ? others.count : 0
         let cards = !self.consentPrompts.isEmpty || !self.evalPrompts.isEmpty
@@ -997,13 +1011,16 @@ extension AgentBrowserSession {
             if let image = front.thumbnail {
                 overlay.chip.setThumbnail(image)
             }
+        } else if let first = remote.first, !waitingQuestion {
+            overlay.chip.update(first)
+            overlay.chip.forgettable = first.forgettable
         } else if waitingQuestion, let prompt = self.consentPrompts.values.first {
             var state = AgentPresenceState(botName: prompt.botName)
             state.pendingQuestion = true
             state.activity = "Waiting for your answer: tap to see the question"
             overlay.chip.update(state)
         }
-        let stackStates = ([self.frontTask()].compactMap { $0 } + live.filter { $0 !== self.frontTask() }).map { self.presenceState($0) }
+        let stackStates = ([self.frontTask()].compactMap { $0 } + live.filter { $0 !== self.frontTask() }).map { self.presenceState($0) } + remote
         overlay.chip.setStack(stackStates, accent: live.filter { $0.attentionPending || $0.handOver != nil }.count > 0 && live.count > 1)
         overlay.chipVisible = chipShown && !self.listShown
         overlay.setMorePill(count: pillCount, accent: others.contains { $0.attentionPending || $0.handOver != nil })
@@ -1014,10 +1031,10 @@ extension AgentBrowserSession {
         } else {
             overlay.morePillTop = nil
         }
-        if self.listShown, !live.isEmpty {
+        if self.listShown, !live.isEmpty || !remote.isEmpty {
             overlay.showList(live.map { task -> AgentPresenceRow in
                 AgentPresenceRow(state: self.presenceState(task), thumbnail: task.thumbnail, watched: task === watched)
-            }, anchor: watched == nil ? .chip : .pill)
+            } + remote.map { AgentPresenceRow(state: $0, thumbnail: nil, watched: false) }, anchor: watched == nil ? .chip : .pill)
         } else {
             self.listShown = false
             overlay.hideList()
@@ -1510,7 +1527,9 @@ extension AgentBrowserSession {
         self.lifecycleObservers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                let working = self.orderedTasks.filter { $0.executing || $0.keepAwake != nil }
+                // Task pages that move to the cloud continue there: their notification is the hand-off's.
+                let moving = self.cloudCommitOnHide()
+                let working = self.orderedTasks.filter { ($0.executing || $0.keepAwake != nil) && !moving.contains($0.key) }
                 self.beginBackgroundTaskIfWorking()
                 self.updateKeepAwake()
                 for task in self.orderedTasks {

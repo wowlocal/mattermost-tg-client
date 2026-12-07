@@ -1,0 +1,863 @@
+import Foundation
+
+// The messages of docs/relay-cloud-wire.md, as the phone sends and reads them. Times are Unix ms. Decoding is lenient
+// (a missing key takes its default) so a newer plugin's additions never break an older phone.
+
+/// The plugin's paths (relative to `/plugins/org.relaychat.browser/`) and its WebSocket event.
+public enum CloudPaths {
+    public static let config = "v2/config"
+    public static let settings = "v2/cloud/settings"
+    public static let ticket = "v2/cloud/ticket"
+    public static let commit = "v2/cloud/commit"
+    public static let unfence = "v2/cloud/unfence"
+    public static let bringBack = "v2/cloud/bringback"
+    public static let stop = "v2/cloud/stop"
+    /// `PUT {"device_id", "bots": [...], "tasks": [...]}`: the bots that may start new tasks without asking, and the
+    /// live tasks that may go on, whenever either changes (Allow, Always Allow, Stop, forget, ask next time, a task
+    /// opening or ending). The one place the name lives.
+    public static let allowedBots = "v2/cloud/allowed-bots"
+    /// `POST {"device_id", "site", "epoch"}`: this device took back a `pending_takeback` route (409: another did).
+    public static let adopted = "v2/cloud/adopted"
+
+    public static func routes(deviceId: String) -> String {
+        return "v2/cloud/routes?device_id=" + (deviceId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? deviceId)
+    }
+
+    /// `custom_org.relaychat.browser_cloud_route`: `{"route": {…}}` on every route change.
+    public static let routeEvent = "custom_org.relaychat.browser_cloud_route"
+}
+
+extension KeyedDecodingContainer {
+    func value<T: Decodable>(_ key: Key, _ fallback: T) -> T {
+        return ((try? self.decodeIfPresent(T.self, forKey: key)) ?? nil) ?? fallback
+    }
+
+    func optional<T: Decodable>(_ key: Key) -> T? {
+        return (try? self.decodeIfPresent(T.self, forKey: key)) ?? nil
+    }
+}
+
+// MARK: Settings
+
+/// `GET /v2/config`'s `cloud` object.
+public struct CloudConfig: Codable, Equatable {
+    /// Enabled, a secret and at least one tier URL.
+    public var available: Bool
+    /// The person passes `CloudAllowedUsers`.
+    public var allowed: Bool
+    /// The person is in `CloudAutoOnUsers`.
+    public var autoOn: Bool
+    public var tiers: [String]
+    /// The parity gate: Standard may run bot commands.
+    public var standardRunsCommands: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case available, allowed, tiers
+        case autoOn = "auto_on"
+        case standardRunsCommands = "standard_runs_commands"
+    }
+
+    public init(available: Bool = false, allowed: Bool = false, autoOn: Bool = false, tiers: [String] = [], standardRunsCommands: Bool = false) {
+        self.available = available
+        self.allowed = allowed
+        self.autoOn = autoOn
+        self.tiers = tiers
+        self.standardRunsCommands = standardRunsCommands
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.available = c.value(.available, false)
+        self.allowed = c.value(.allowed, false)
+        self.autoOn = c.value(.autoOn, false)
+        self.tiers = c.value(.tiers, [])
+        self.standardRunsCommands = c.value(.standardRunsCommands, false)
+    }
+
+    /// `GET /v2/config`'s body; nil when it has no `cloud` (a plugin before 0.16.0: the feature is not offered).
+    public static func decode(configBody data: Data) -> CloudConfig? {
+        struct Envelope: Decodable {
+            var cloud: CloudConfig?
+        }
+        return (try? JSONDecoder().decode(Envelope.self, from: data))?.cloud
+    }
+}
+
+public enum CloudTier: String, Codable, CaseIterable {
+    case auto
+    case standard
+    case reliable
+}
+
+/// `GET /v2/cloud/settings`.
+public struct CloudSettings: Codable, Equatable {
+    public var enabled: Bool
+    public var tier: CloudTier
+    /// Sites (registrable domains) the person keeps on the phone.
+    public var keptOnPhone: [String]
+    public var adminOn: Bool
+    public var setByPerson: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case enabled, tier
+        case keptOnPhone = "kept_on_phone"
+        case adminOn = "admin_on"
+        case setByPerson = "set_by_person"
+    }
+
+    public init(enabled: Bool = false, tier: CloudTier = .auto, keptOnPhone: [String] = [], adminOn: Bool = false, setByPerson: Bool = false) {
+        self.enabled = enabled
+        self.tier = tier
+        self.keptOnPhone = keptOnPhone
+        self.adminOn = adminOn
+        self.setByPerson = setByPerson
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.enabled = c.value(.enabled, false)
+        self.tier = CloudTier(rawValue: c.value(.tier, "auto")) ?? .auto
+        self.keptOnPhone = c.value(.keptOnPhone, [])
+        self.adminOn = c.value(.adminOn, false)
+        self.setByPerson = c.value(.setByPerson, false)
+    }
+}
+
+/// `PUT /v2/cloud/settings`: each field optional (nil fields are left out of the body).
+public struct CloudSettingsUpdate: Encodable, Equatable {
+    public var enabled: Bool?
+    public var tier: CloudTier?
+    public var keptOnPhone: [String]?
+
+    enum CodingKeys: String, CodingKey {
+        case enabled, tier
+        case keptOnPhone = "kept_on_phone"
+    }
+
+    public init(enabled: Bool? = nil, tier: CloudTier? = nil, keptOnPhone: [String]? = nil) {
+        self.enabled = enabled
+        self.tier = tier
+        self.keptOnPhone = keptOnPhone
+    }
+}
+
+/// What the device keeps of the setting between launches (Relay: the account's preferences,
+/// `applicationSpecificPreferencesKey(1002)`). The server is the source of truth; this is its last answer.
+public struct CloudSettingsCache: Codable, Equatable {
+    public var settings: CloudSettings
+    /// nil: never read (the server's `/v2/config` had no `cloud`, or it was not reached yet).
+    public var config: CloudConfig?
+    /// Unix ms of the last answer.
+    public var savedAt: Int64
+
+    public init(settings: CloudSettings = CloudSettings(), config: CloudConfig? = nil, savedAt: Int64 = 0) {
+        self.settings = settings
+        self.config = config
+        self.savedAt = savedAt
+    }
+
+    /// Stored as one JSON string: Postbox's preferences encoder has no single-value containers, so a nested enum
+    /// (`CloudTier`) or optional struct would hit its `preconditionFailure()` (a crash at launch, found on the
+    /// simulator 2026-12-06). The plain JSON round-trip keeps every field.
+    private struct Stored: Codable {
+        var settings: CloudSettings
+        var config: CloudConfig?
+        var savedAt: Int64
+    }
+
+    private enum StoredKeys: String, CodingKey {
+        case json
+    }
+
+    /// The fields' keys (a cache written before the JSON-string form).
+    enum CodingKeys: String, CodingKey {
+        case settings, config, savedAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        if let c = try? decoder.container(keyedBy: StoredKeys.self), let json = try? c.decode(String.self, forKey: .json),
+           let stored = try? JSONDecoder().decode(Stored.self, from: Data(json.utf8)) {
+            self.settings = stored.settings
+            self.config = stored.config
+            self.savedAt = stored.savedAt
+            return
+        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.settings = c.value(.settings, CloudSettings())
+        self.config = c.optional(.config)
+        self.savedAt = c.value(.savedAt, Int64(0))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: StoredKeys.self)
+        let data = try JSONEncoder().encode(Stored(settings: self.settings, config: self.config, savedAt: self.savedAt))
+        try c.encode(String(decoding: data, as: UTF8.self), forKey: .json)
+    }
+
+    /// The feature runs on this device: the server offers it, the person may use it, and the setting is on.
+    public var isOn: Bool {
+        guard let config = self.config, config.available, config.allowed else {
+            return false
+        }
+        return self.settings.enabled
+    }
+}
+
+// MARK: Ticket
+
+public struct CloudTicket: Codable, Equatable {
+    public var ticket: String
+    public var expiresAt: Int64
+    public var serviceURL: String
+    public var tier: String
+
+    enum CodingKeys: String, CodingKey {
+        case ticket, tier
+        case expiresAt = "expires_at"
+        case serviceURL = "service_url"
+    }
+
+    public init(ticket: String, expiresAt: Int64, serviceURL: String, tier: String) {
+        self.ticket = ticket
+        self.expiresAt = expiresAt
+        self.serviceURL = serviceURL
+        self.tier = tier
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.ticket = try c.decode(String.self, forKey: .ticket)
+        self.expiresAt = c.value(.expiresAt, Int64(0))
+        self.serviceURL = try c.decode(String.self, forKey: .serviceURL)
+        self.tier = c.value(.tier, "")
+    }
+
+    /// The ticket is valid 10 minutes; the device renews it at 8 (two minutes before it ends).
+    public func renewAt() -> Date {
+        return Date(timeIntervalSince1970: Double(self.expiresAt) / 1000.0 - 120.0)
+    }
+
+    /// The service URL's host is this device (the dev services on `http://127.0.0.1:8975` and `:8976`): the only place
+    /// a plain scheme is allowed.
+    public static func isLoopback(host: String?) -> Bool {
+        guard var host = host?.lowercased() else {
+            return false
+        }
+        if host.hasPrefix("["), host.hasSuffix("]") {
+            host = String(host.dropFirst().dropLast())
+        }
+        return host == "127.0.0.1" || host == "localhost" || host == "::1"
+    }
+
+    /// The service URL with `secure` (https/wss) or `plain` (http/ws) as its scheme: https and wss map to the secure
+    /// one; http and ws only on loopback. Nil for anything else (the ticket never travels in cleartext off the device).
+    func serviceComponents(secure: String, plain: String) -> URLComponents? {
+        guard var components = URLComponents(string: self.serviceURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))), let host = components.host, !host.isEmpty else {
+            return nil
+        }
+        let scheme = components.scheme?.lowercased() ?? ""
+        if scheme == "https" || scheme == "wss" {
+            components.scheme = secure
+        } else if (scheme == "http" || scheme == "ws"), CloudTicket.isLoopback(host: host) {
+            components.scheme = plain
+        } else {
+            return nil
+        }
+        return components
+    }
+
+    /// `{service_url}/v1/devices/ws?ticket=…`: wss for an https or wss service; ws only for a loopback one.
+    public var socketURL: URL? {
+        guard var components = self.serviceComponents(secure: "wss", plain: "ws") else {
+            return nil
+        }
+        components.path = (components.path.hasSuffix("/") ? String(components.path.dropLast()) : components.path) + "/v1/devices/ws"
+        components.queryItems = [URLQueryItem(name: "ticket", value: self.ticket)]
+        // A '+' in the ticket must not read as a space.
+        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        return components.url
+    }
+
+    /// `{service_url}/<path>` over https (http only for a loopback service); nil otherwise.
+    public func serviceURL(path: String) -> URL? {
+        guard let base = self.serviceComponents(secure: "https", plain: "http")?.url else {
+            return nil
+        }
+        return URL(string: base.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/" + path)
+    }
+}
+
+public struct CloudTicketRequest: Encodable {
+    public var deviceId: String
+
+    enum CodingKeys: String, CodingKey {
+        case deviceId = "device_id"
+    }
+
+    public init(deviceId: String) {
+        self.deviceId = deviceId
+    }
+}
+
+// MARK: Routes
+
+public enum CloudRouteState: String, Codable {
+    case phone
+    case committed
+    case moving
+    case cloud
+}
+
+/// A hand-over the bot made in the cloud: drawn as the request card after Bring back.
+public struct CloudHandover: Codable, Equatable {
+    public var id: String
+    public var message: String?
+    public var index: Int?
+
+    public init(id: String, message: String? = nil, index: Int? = nil) {
+        self.id = id
+        self.message = message
+        self.index = index
+    }
+}
+
+public struct CloudRouteTask: Codable, Equatable {
+    public var bot: String
+    public var botName: String
+    public var task: String
+    public var title: String?
+    public var channel: String
+    public var root: String
+    public var url: String?
+    public var handover: CloudHandover?
+    public var lastCommandAt: Int64?
+
+    enum CodingKeys: String, CodingKey {
+        case bot, task, title, channel, root, url, handover
+        case botName = "bot_name"
+        case lastCommandAt = "last_command_at"
+    }
+
+    public init(bot: String, botName: String = "", task: String, title: String? = nil, channel: String = "", root: String = "", url: String? = nil, handover: CloudHandover? = nil, lastCommandAt: Int64? = nil) {
+        self.bot = bot
+        self.botName = botName
+        self.task = task
+        self.title = title
+        self.channel = channel
+        self.root = root
+        self.url = url
+        self.handover = handover
+        self.lastCommandAt = lastCommandAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.bot = c.value(.bot, "")
+        self.botName = c.value(.botName, "")
+        self.task = c.value(.task, "")
+        self.title = c.optional(.title)
+        self.channel = c.value(.channel, "")
+        self.root = c.value(.root, "")
+        self.url = c.optional(.url)
+        self.handover = c.optional(.handover)
+        self.lastCommandAt = c.optional(.lastCommandAt)
+    }
+
+    /// `<bot>/<task>`, as the session keys tasks.
+    public var key: String {
+        return "\(self.bot)/\(self.task)"
+    }
+}
+
+/// `route:<person>:<site>`, as the plugin publishes it.
+public struct CloudRoute: Codable, Equatable {
+    public var site: String
+    public var state: CloudRouteState
+    /// `<device_id>` (phone, committed) or `cloud:<tier>` (moving, cloud).
+    public var device: String
+    public var epoch: Int64
+    public var since: Int64?
+    public var hideAt: Int64?
+    public var tier: String?
+    public var tasks: [CloudRouteTask]
+    /// The commit's answer for a site that was not committable (its route stays `phone`).
+    public var refused: String?
+    /// Why the last change happened (`person`, `handover`, `task_end`, `idle`, `need`, `away`, …).
+    public var reason: String?
+    /// The service's failure code when a move or a cloud run ended on `phone`: `refused` (the site would not
+    /// continue in the cloud: kept on the phone for 24 hours), `cloud_full`, `cloud_restarted` (transient).
+    public var failed: String?
+    /// A `phone` route the cloud gave back while no device of the person was there to take it (Relay closed): its
+    /// state waits in the mailbox until a device takes it back and says so (`POST /v2/cloud/adopted`).
+    public var pendingTakeback: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case site, state, device, epoch, since, tier, tasks, refused, reason, failed
+        case hideAt = "hide_at"
+        case pendingTakeback = "pending_takeback"
+    }
+
+    public init(site: String, state: CloudRouteState, device: String = "", epoch: Int64 = 0, since: Int64? = nil, hideAt: Int64? = nil, tier: String? = nil, tasks: [CloudRouteTask] = [], refused: String? = nil, pendingTakeback: Bool = false) {
+        self.site = site
+        self.state = state
+        self.device = device
+        self.epoch = epoch
+        self.since = since
+        self.hideAt = hideAt
+        self.tier = tier
+        self.tasks = tasks
+        self.refused = refused
+        self.pendingTakeback = pendingTakeback
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.site = c.value(.site, "")
+        self.state = CloudRouteState(rawValue: c.value(.state, "phone")) ?? .phone
+        self.device = c.value(.device, "")
+        self.epoch = c.value(.epoch, Int64(0))
+        self.since = c.optional(.since)
+        self.hideAt = c.optional(.hideAt)
+        self.tier = c.optional(.tier)
+        self.tasks = c.value(.tasks, [])
+        self.refused = c.optional(.refused)
+        self.reason = c.optional(.reason)
+        self.failed = c.optional(.failed)
+        self.pendingTakeback = c.value(.pendingTakeback, false)
+    }
+
+    /// A give-back no device took yet that this device should take: no device named, or this one.
+    public func awaitsTakeback(by deviceId: String) -> Bool {
+        return self.state == .phone && self.pendingTakeback && (self.device.isEmpty || self.device == deviceId)
+    }
+
+    /// The site would not continue in the cloud (the service's `refused`): the device keeps it on the phone for a day.
+    public var siteRefusedCloud: Bool {
+        return self.state == .phone && self.failed == "refused"
+    }
+
+    /// The phone of `deviceId` holds the site (the same as no route).
+    public func heldBy(device deviceId: String) -> Bool {
+        return self.state == .phone && (self.device.isEmpty || self.device == deviceId)
+    }
+
+    /// The cloud holds the site, or is taking it over.
+    public var inCloud: Bool {
+        return self.state == .moving || self.state == .cloud
+    }
+}
+
+/// `GET /v2/cloud/routes`, and the commit's and unfence's answers.
+public struct CloudRoutesResponse: Codable, Equatable {
+    public var routes: [CloudRoute]
+
+    public init(routes: [CloudRoute]) {
+        self.routes = routes
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.routes = c.value(.routes, [])
+    }
+}
+
+/// The `cloud_route` event's data, and `POST /v2/cloud/bringback`'s 202.
+public struct CloudRouteEnvelope: Codable, Equatable {
+    public var route: CloudRoute
+
+    public init(route: CloudRoute) {
+        self.route = route
+    }
+}
+
+// MARK: Hide and open
+
+/// What the bot's code may do without asking, as the phone decided it: a trusted bot (Always Allow, not stopped) or
+/// origins the person allowed for this bot. The cloud runs `eval` only within it; anything else is `needs_person`.
+public struct CloudEvalGrant: Codable, Equatable {
+    public var trusted: Bool
+    public var origins: [String]
+
+    public init(trusted: Bool = false, origins: [String] = []) {
+        self.trusted = trusted
+        self.origins = origins
+    }
+}
+
+public struct CloudCommitTask: Codable, Equatable {
+    public var bot: String
+    public var task: String
+    public var title: String
+    public var url: String
+    public var eval: CloudEvalGrant?
+
+    public init(bot: String, task: String, title: String, url: String, eval: CloudEvalGrant? = nil) {
+        self.bot = bot
+        self.task = task
+        self.title = title
+        self.url = url
+        self.eval = eval
+    }
+}
+
+public struct CloudCommitSite: Codable, Equatable {
+    public var site: String
+    public var tasks: [CloudCommitTask]
+
+    public init(site: String, tasks: [CloudCommitTask]) {
+        self.site = site
+        self.tasks = tasks
+    }
+}
+
+/// A command still running at the commit: the plugin answers it `app_backgrounded` with its phase.
+public struct CloudInterrupted: Codable, Equatable {
+    public enum Phase: String, Codable {
+        case executing
+        case delivering
+    }
+
+    public var id: String
+    public var phase: Phase
+
+    public init(id: String, phase: Phase) {
+        self.id = id
+        self.phase = phase
+    }
+}
+
+/// `POST /v2/cloud/commit`.
+public struct CloudCommitRequest: Codable, Equatable {
+    public var deviceId: String
+    public var hideAt: Int64
+    public var sites: [CloudCommitSite]
+    public var interrupted: [CloudInterrupted]
+    /// Claimed by this device, not started: the plugin re-targets them.
+    public var released: [String]
+    /// The bots that may start new tasks without asking (CloudAllowedBots); the plugin answers a new task of any other
+    /// bot `needs_person`.
+    public var allowedBots: [String]
+    /// The live tasks (`<bot>/<task>`, here or in the cloud) whose commands may go on, whatever their bot's mark.
+    public var continueTasks: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case sites, interrupted, released
+        case deviceId = "device_id"
+        case hideAt = "hide_at"
+        case allowedBots = "allowed_bots"
+        case continueTasks = "continue_tasks"
+    }
+
+    public init(deviceId: String, hideAt: Int64, sites: [CloudCommitSite], interrupted: [CloudInterrupted] = [], released: [String] = [], allowedBots: [String] = [], continueTasks: [String] = []) {
+        self.deviceId = deviceId
+        self.hideAt = hideAt
+        self.sites = sites
+        self.interrupted = interrupted
+        self.released = released
+        self.allowedBots = allowedBots
+        self.continueTasks = continueTasks
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.deviceId = c.value(.deviceId, "")
+        self.hideAt = c.value(.hideAt, Int64(0))
+        self.sites = c.value(.sites, [])
+        self.interrupted = c.value(.interrupted, [])
+        self.released = c.value(.released, [])
+        self.allowedBots = c.value(.allowedBots, [])
+        self.continueTasks = c.value(.continueTasks, [])
+    }
+}
+
+/// `PUT /v2/cloud/allowed-bots` (CloudPaths.allowedBots): either list changed.
+public struct CloudAllowedBotsRequest: Codable, Equatable {
+    public var deviceId: String
+    public var bots: [String]
+    /// `continue_tasks`'s list: the live tasks that may go on.
+    public var tasks: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case bots, tasks
+        case deviceId = "device_id"
+    }
+
+    public init(deviceId: String, bots: [String], tasks: [String] = []) {
+        self.deviceId = deviceId
+        self.bots = bots
+        self.tasks = tasks
+    }
+}
+
+/// What the plugin was last told of the person's consent: the bots that may start new tasks, and the tasks that may
+/// go on.
+public struct CloudConsent: Equatable {
+    public var bots: [String]
+    public var tasks: [String]
+
+    public init(bots: [String], tasks: [String]) {
+        self.bots = bots
+        self.tasks = tasks
+    }
+}
+
+/// The person's consent as the session holds it (no new rule, no new question):
+/// - `bots`: the bots that may start new tasks without asking: allowed in this session or Always Allow, and neither
+///   stopped (Stop with the bot's other tasks going on) nor marked to ask next time;
+/// - `tasks`: every live task (`<bot>/<task>`) on the phone or in the cloud, whose commands go on whatever its bot's
+///   mark (Stop ends one task; the bot's others go on, as on the phone).
+/// A bot is never allowed because of a task alone. Both sorted, so a change is a change of the set.
+public enum CloudAllowedBots {
+    public static func bots(allowedThisSession: Set<String>, alwaysAllowed: [String], askNextTime: [String], stopped: Set<String>) -> [String] {
+        let ask = Set(askNextTime)
+        return allowedThisSession.union(alwaysAllowed).filter { !$0.isEmpty && !ask.contains($0) && !stopped.contains($0) }.sorted()
+    }
+
+    /// The live task keys, phone and cloud together (a key with no bot is left out).
+    public static func tasks(phone: [String], cloud: [String]) -> [String] {
+        return Set(phone).union(cloud).filter { !$0.isEmpty && !$0.hasPrefix("/") }.sorted()
+    }
+}
+
+/// `POST /v2/cloud/adopted` (CloudPaths.adopted).
+public struct CloudAdoptedRequest: Codable, Equatable {
+    public var deviceId: String
+    public var site: String
+    public var epoch: Int64
+
+    enum CodingKeys: String, CodingKey {
+        case site, epoch
+        case deviceId = "device_id"
+    }
+
+    public init(deviceId: String, site: String, epoch: Int64) {
+        self.deviceId = deviceId
+        self.site = site
+        self.epoch = epoch
+    }
+}
+
+/// `POST /v2/cloud/unfence`.
+public struct CloudUnfenceRequest: Codable, Equatable {
+    public var deviceId: String
+    public var sites: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case sites
+        case deviceId = "device_id"
+    }
+
+    public init(deviceId: String, sites: [String]) {
+        self.deviceId = deviceId
+        self.sites = sites
+    }
+}
+
+public enum CloudBringBackReason: String, Codable {
+    case person
+    case handover
+    case taskEnd = "task_end"
+    case idle
+}
+
+/// `POST /v2/cloud/bringback`.
+public struct CloudBringBackRequest: Codable, Equatable {
+    public var deviceId: String
+    public var site: String
+    public var reason: CloudBringBackReason
+
+    enum CodingKeys: String, CodingKey {
+        case site, reason
+        case deviceId = "device_id"
+    }
+
+    public init(deviceId: String, site: String, reason: CloudBringBackReason) {
+        self.deviceId = deviceId
+        self.site = site
+        self.reason = reason
+    }
+}
+
+/// `POST /v2/cloud/stop`.
+public struct CloudStopRequest: Codable, Equatable {
+    public var bot: String
+    public var task: String
+
+    public init(bot: String, task: String) {
+        self.bot = bot
+        self.task = task
+    }
+}
+
+// MARK: Device ↔ service socket
+
+/// The app's state in the heartbeat.
+public enum CloudAppState: String, Codable {
+    case active
+    case inactive
+    case background
+}
+
+/// What the device sends on `{service_url}/v1/devices/ws`.
+public enum CloudSocketOutgoing: Equatable {
+    case hello(deviceId: String)
+    case heartbeat(CloudAppState)
+    /// `page` is `<bot>/<task>`; `base` is nil for a full sync.
+    case sync(site: String, page: String, seq: Int, base: Int?, full: Bool, delta: CloudJSON)
+
+    /// The text frame.
+    public func encoded() -> String {
+        var object: [String: Any]
+        switch self {
+        case let .hello(deviceId):
+            object = ["t": "hello", "device_id": deviceId]
+        case let .heartbeat(state):
+            object = ["t": "hb", "state": state.rawValue]
+        case let .sync(site, page, seq, base, full, delta):
+            object = ["t": "sync", "site": site, "page": page, "seq": seq, "base": base.map { $0 as Any } ?? NSNull(), "full": full, "d": delta.any]
+        }
+        let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data()
+        return String(data: data, encoding: .utf8) ?? "{}"
+    }
+}
+
+/// What the service sends: `synced`, `need_full`, `over_budget`.
+public struct CloudSocketIncoming: Codable, Equatable {
+    public enum Kind: String {
+        case synced
+        case needFull = "need_full"
+        case overBudget = "over_budget"
+    }
+
+    public var t: String
+    public var site: String?
+    public var page: String?
+    public var seq: Int?
+    public var detail: String?
+
+    public init(t: String, site: String? = nil, page: String? = nil, seq: Int? = nil, detail: String? = nil) {
+        self.t = t
+        self.site = site
+        self.page = page
+        self.seq = seq
+        self.detail = detail
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.t = c.value(.t, "")
+        self.site = c.optional(.site)
+        self.page = c.optional(.page)
+        self.seq = c.optional(.seq)
+        // `detail` may be any JSON: kept as text.
+        if let text: String = c.optional(.detail) {
+            self.detail = text
+        } else if let any: CloudJSON = c.optional(.detail) {
+            self.detail = CloudJSON.canonicalString(any.any)
+        } else {
+            self.detail = nil
+        }
+    }
+
+    public var kind: Kind? {
+        return Kind(rawValue: self.t)
+    }
+
+    public static func decode(_ text: String) -> CloudSocketIncoming? {
+        return try? JSONDecoder().decode(CloudSocketIncoming.self, from: Data(text.utf8))
+    }
+}
+
+// MARK: Mailbox
+
+/// `GET {service_url}/v1/mailbox/{site}`: the final state bundle (the prototype's export).
+public struct CloudMailbox: Codable, Equatable {
+    public struct Page: Codable, Equatable {
+        public var bot: String
+        public var task: String
+        public var url: String?
+        public var pageState: CloudJSON?
+        /// The task ended in the cloud (the bot closed it, Stop): its state is in the bundle, its page is never reopened.
+        public var ended: Bool
+
+        public init(bot: String, task: String, url: String? = nil, pageState: CloudJSON? = nil, ended: Bool = false) {
+            self.bot = bot
+            self.task = task
+            self.url = url
+            self.pageState = pageState
+            self.ended = ended
+        }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.bot = c.value(.bot, "")
+            self.task = c.value(.task, "")
+            self.url = c.optional(.url)
+            self.pageState = c.optional(.pageState)
+            self.ended = c.value(.ended, false)
+        }
+    }
+
+    public var site: String
+    public var epoch: Int64
+    public var url: String?
+    public var pages: [Page]
+    /// Encoded cookies (CloudCookieCodec's dictionaries).
+    public var cookies: [CloudJSON]
+    public var deleted: [CloudJSON]
+    /// origin → `{localStorage, sessionStorage, indexedDB, cacheStorage, …}` (transfer.js `dump`).
+    public var origins: [String: CloudJSON]
+    public var hosts: [String]
+
+    public init(site: String, epoch: Int64, url: String? = nil, pages: [Page] = [], cookies: [CloudJSON] = [], deleted: [CloudJSON] = [], origins: [String: CloudJSON] = [:], hosts: [String] = []) {
+        self.site = site
+        self.epoch = epoch
+        self.url = url
+        self.pages = pages
+        self.cookies = cookies
+        self.deleted = deleted
+        self.origins = origins
+        self.hosts = hosts
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.site = c.value(.site, "")
+        self.epoch = c.value(.epoch, Int64(0))
+        self.url = c.optional(.url)
+        self.pages = c.value(.pages, [])
+        self.cookies = c.value(.cookies, [])
+        self.deleted = c.value(.deleted, [])
+        self.origins = c.value(.origins, [:])
+        self.hosts = c.value(.hosts, [])
+    }
+
+    /// The entry of one task's page, if the cloud had one.
+    public func page(bot: String, task: String) -> Page? {
+        return self.pages.first { $0.bot == bot && $0.task == task }
+    }
+
+    /// Of `tasks` (the route's, or the take-back's), those whose page reopens: not one the bundle marks `ended`. None
+    /// left: the bundle is applied without a page (cookies and the origins' storage), never dropped.
+    public func reopening(_ tasks: [CloudRouteTask]) -> [CloudRouteTask] {
+        return tasks.filter { self.page(bot: $0.bot, task: $0.task)?.ended != true }
+    }
+}
+
+/// `POST /v1/mailbox/{site}/ack`.
+public struct CloudMailboxAck: Codable, Equatable {
+    public var epoch: Int64
+
+    public init(epoch: Int64) {
+        self.epoch = epoch
+    }
+}
+
+extension JSONEncoder {
+    /// The wire's bodies.
+    public static func cloud<T: Encodable>(_ value: T) -> Data? {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return try? encoder.encode(value)
+    }
+}

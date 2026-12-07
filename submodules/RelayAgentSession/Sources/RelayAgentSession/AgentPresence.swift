@@ -28,6 +28,9 @@ public struct AgentPresenceState: Equatable {
     public var key: String = ""
     public var title: String?
     public var forgettable = false
+    /// The task's page runs in the cloud browser (docs/relay-cloud-handoff.md): the cloud glyph, "in the cloud", and
+    /// the menu's Bring back and Keep on phone.
+    public var inCloud = false
 
     public init(botName: String, site: String = "", activity: String = "", working: Bool = false, awake: Bool = false, attention: String? = nil, pendingQuestion: Bool = false, personHasPage: Bool = false) {
         self.botName = botName
@@ -56,6 +59,9 @@ public struct AgentPresenceState: Equatable {
         if self.personHasPage {
             return "you have the page"
         }
+        if self.inCloud {
+            return "in the cloud"
+        }
         return self.working ? "working" : "idle"
     }
 
@@ -66,6 +72,8 @@ public struct AgentPresenceState: Equatable {
             activity = "Needs you: \(attention)"
         } else if self.personHasPage {
             activity = "You have the page"
+        } else if self.inCloud {
+            activity = self.activity.isEmpty ? "In the cloud" : self.activity
         } else {
             activity = self.activity.isEmpty ? (self.working ? "Working…" : (self.awake ? "Thinking about the next step" : "Idle")) : self.activity
         }
@@ -81,7 +89,7 @@ public struct AgentPresenceState: Equatable {
     public var text: String {
         var line = "\(self.label)"
         if !self.site.isEmpty {
-            line += self.personHasPage ? " · you have \(self.site)" : " is browsing \(self.site)"
+            line += self.personHasPage ? " · you have \(self.site)" : (self.inCloud ? " is using \(self.site) in the cloud" : " is browsing \(self.site)")
         }
         if let attention = self.attention {
             line += " · Needs you: \(attention)"
@@ -104,6 +112,33 @@ public enum AgentPresenceMenuAction {
     case takeOver
     case stop
     case stopAndForget
+    /// A task in the cloud: its site comes back to the phone.
+    case bringBack
+    /// Its site stays on the phone from now on (also in Settings › Cloud browser).
+    case keepOnPhone
+}
+
+extension AgentPresenceState {
+    /// The label with the cloud glyph after it while the page is in the cloud.
+    public func attributedLabel(_ text: String, font: UIFont, color: UIColor) -> NSAttributedString {
+        let string = NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])
+        if self.inCloud, let glyph = UIImage(systemName: "cloud.fill", withConfiguration: UIImage.SymbolConfiguration(font: font, scale: .small))?.withTintColor(.secondaryLabel, renderingMode: .alwaysOriginal) {
+            let attachment = NSTextAttachment(image: glyph)
+            string.append(NSAttributedString(string: " "))
+            string.append(NSAttributedString(attachment: attachment))
+        }
+        return string
+    }
+
+    /// The menu of a task in the cloud: Watch, Bring back to phone, Keep on phone, Stop.
+    public func cloudMenuActions(_ perform: @escaping (AgentPresenceMenuAction) -> Void) -> [UIAction] {
+        return [
+            UIAction(title: "Watch", image: UIImage(systemName: "eye")) { _ in perform(.watch) },
+            UIAction(title: "Bring Back to Phone", image: UIImage(systemName: "iphone.and.arrow.forward")) { _ in perform(.bringBack) },
+            UIAction(title: "Keep \(self.site.isEmpty ? "This Site" : self.site) on Phone", image: UIImage(systemName: "iphone")) { _ in perform(.keepOnPhone) },
+            UIAction(title: "Stop", image: UIImage(systemName: "stop.circle"), attributes: .destructive) { _ in perform(.stop) }
+        ]
+    }
 }
 
 /// A full-screen layer over the host's content that lets touches through except on the chip and the cards. The host
@@ -646,10 +681,16 @@ public final class AgentPresenceChip: UIControl {
         if state.title != nil {
             // A titled task: "Vitalik · flights" over "github.com · Typing in Search…" (the real site always shows).
             self.titleLabel.text = state.label
+            if state.inCloud {
+                self.titleLabel.attributedText = state.attributedLabel(state.label, font: self.titleLabel.font, color: self.titleLabel.textColor)
+            }
             self.activityLabel.text = state.siteLine
             self.activityLabel.textColor = state.attention != nil ? self.tintColor : .secondaryLabel
         } else {
             self.titleLabel.text = state.site.isEmpty ? state.botName : "\(state.botName) · \(state.site)"
+            if state.inCloud {
+                self.titleLabel.attributedText = state.attributedLabel(self.titleLabel.text ?? "", font: self.titleLabel.font, color: self.titleLabel.textColor)
+            }
             if let attention = state.attention {
                 self.activityLabel.text = "Needs you: \(attention)"
                 self.activityLabel.textColor = self.tintColor
@@ -761,6 +802,9 @@ extension AgentPresenceChip {
             guard let self else { return nil }
             // The task is the one shown now, when the menu opens.
             let key = self.presence.key
+            if self.presence.inCloud {
+                return UIMenu(children: self.presence.cloudMenuActions { [weak self] action in self?.onMenu?(action, key) })
+            }
             var actions: [UIMenuElement] = [
                 UIAction(title: "Watch", image: UIImage(systemName: "eye")) { [weak self] _ in self?.onMenu?(.watch, key) },
                 UIAction(title: "Take Over", image: UIImage(systemName: "hand.raised")) { [weak self] _ in self?.onMenu?(.takeOver, key) },

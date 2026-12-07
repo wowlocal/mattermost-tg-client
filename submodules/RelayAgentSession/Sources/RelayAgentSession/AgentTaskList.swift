@@ -174,6 +174,9 @@ final class AgentTaskRowView: UIControl {
         self.accessibilityIdentifier = "relay-agent-task-row-\(row.state.key)"
         self.menuButton.accessibilityIdentifier = "relay-agent-task-row-menu-\(row.state.key)"
         self.titleLabel.text = row.state.label + (row.watched ? " (watching)" : "")
+        if row.state.inCloud {
+            self.titleLabel.attributedText = row.state.attributedLabel(row.state.label, font: self.titleLabel.font, color: self.titleLabel.textColor)
+        }
         self.siteLabel.text = row.state.siteLine
         self.siteLabel.textColor = row.state.attention != nil ? self.tintColor : .secondaryLabel
         self.dot.backgroundColor = row.state.attention != nil ? self.tintColor : (row.state.working ? .systemBlue : .systemGray)
@@ -183,6 +186,16 @@ final class AgentTaskRowView: UIControl {
         }
         self.accessibilityLabel = row.state.rowAccessibilityLabel
         let key = row.state.key
+        if row.state.inCloud {
+            self.menuButton.menu = UIMenu(children: row.state.cloudMenuActions { [weak self] action in self?.onAction?(key, action) })
+            self.accessibilityCustomActions = [
+                UIAccessibilityCustomAction(name: "Watch") { [weak self] _ in self?.onAction?(key, .watch); return true },
+                UIAccessibilityCustomAction(name: "Bring back to phone") { [weak self] _ in self?.onAction?(key, .bringBack); return true },
+                UIAccessibilityCustomAction(name: "Stop") { [weak self] _ in self?.onAction?(key, .stop); return true }
+            ]
+            self.setNeedsLayout()
+            return
+        }
         var actions: [UIAction] = [
             UIAction(title: "Watch", image: UIImage(systemName: "eye")) { [weak self] _ in self?.onAction?(key, .watch) },
             UIAction(title: "Take Over", image: UIImage(systemName: "hand.raised")) { [weak self] _ in self?.onAction?(key, .takeOver) },

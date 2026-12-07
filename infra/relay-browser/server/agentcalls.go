@@ -1135,6 +1135,7 @@ func (p *Plugin) handlePresence(w http.ResponseWriter, r *http.Request, actor st
 		DeviceID string `json:"device_id"`
 	}
 	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in)
+	p.cloudSawPresence(actor, in.DeviceID)
 	ids := p.readIDList(wakeIndexKey(actor))
 	settled := []string{}
 	now := p.clock().UnixMilli()

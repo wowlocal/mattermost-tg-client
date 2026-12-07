@@ -60,6 +60,8 @@ public final class AgentBrowserSession: AgentBrowserHost {
     var knownBots = Set<String>()
     /// Notes for a task's next result (a window refused because its stack is full).
     var taskNotes: [AgentTaskKey: [String]] = [:]
+    /// The cloud browser hand-off (AgentBrowserSessionCloud.swift), once the host set it up.
+    var cloud: AgentSessionCloud?
 
     // MARK: Per account
 
@@ -71,12 +73,25 @@ public final class AgentBrowserSession: AgentBrowserHost {
     var cancelledIds = Set<String>()
     /// Bots the person allowed, for as long as any page they drive stays open (or a command of theirs is between its
     /// Allow and its page).
-    var allowedBots = Set<String>()
+    var allowedBots = Set<String>() {
+        didSet {
+            // The cloud mirrors this permission (docs/relay-cloud-wire.md, "Allowed bots").
+            self.cloudAllowedBotsChanged()
+        }
+    }
     /// Bots the person stopped (one of their tasks) while their other tasks go on: any new page asks again, even for an
     /// always-allowed bot, and their code is not trusted, until the person allows them again.
-    var stopMarked = Set<String>()
+    var stopMarked = Set<String>() {
+        didSet {
+            self.cloudAllowedBotsChanged()
+        }
+    }
     /// Bots allowed on this device for good (Always Allow), from the host's store.
-    var permissions = RelayAgentBrowserPermissions()
+    var permissions = RelayAgentBrowserPermissions() {
+        didSet {
+            self.cloudAllowedBotsChanged()
+        }
+    }
     private var permissionsLoaded = false
     private var permissionsWaiters: [CheckedContinuation<Void, Never>] = []
     /// Origins where a bot may run its code without asking again (Allow on This Site), by bot user id. They end
@@ -312,7 +327,8 @@ public final class AgentBrowserSession: AgentBrowserHost {
 
     /// Whether the bot has a live page in another task (its permission lasts while it does).
     func botHasLivePage(_ bot: String, except: AgentTask? = nil) -> Bool {
-        return self.tasks.values.contains { $0 !== except && $0.bot.botUserId == bot && $0.browser != nil }
+        // A page of the bot in the cloud counts too (docs/relay-cloud-handoff.md, finding 6).
+        return self.tasks.values.contains { $0 !== except && $0.bot.botUserId == bot && $0.browser != nil } || self.cloudHasRemoteTask(bot: bot)
     }
 
     /// The bot's permission (and its site grants) ends once nothing of it is left: no page, no other command past its
@@ -334,6 +350,9 @@ public final class AgentBrowserSession: AgentBrowserHost {
     // MARK: Events
 
     private func handle(_ event: AgentPluginEvent) {
+        if self.cloudHandle(event) {
+            return
+        }
         if event.name == RelayAppsManager.changedEvent {
             self.apps.handleEvent(data: event.data)
             // Widget relevance (SPEC.md §7): kind=events and kind=state pull that app's log or state.
@@ -392,6 +411,16 @@ public final class AgentBrowserSession: AgentBrowserHost {
         }
     }
 
+    /// The cloud hand-off released these claimed commands to the plugin (the commit): it publishes them again with the
+    /// same ids, and this device must take them then (docs/relay-cloud-wire.md, "Held").
+    func forgetSeen(_ ids: [String]) {
+        guard !ids.isEmpty else {
+            return
+        }
+        let forget = Set(ids)
+        self.seenIds.removeAll { forget.contains($0) }
+    }
+
     /// Claims the command for this device (contract v2: no other device runs it, and a late claim is refused) and
     /// queues it in its task, or refuses it at once while the person has that task's page.
     private func claimAndQueue(_ command: AgentBrowserCommand) async {
@@ -432,6 +461,14 @@ public final class AgentBrowserSession: AgentBrowserHost {
         }
         if self.resolvedIds.contains(command.id) {
             return
+        }
+        if let cloud = self.cloud, cloud.isRestoring(self.taskKey(for: command).id) {
+            // The task's page is being restored from the cloud's state: the command runs after the restore (at most
+            // 30 s), not on a half-applied page. The default task (`<bot>/`) too.
+            await cloud.waitForRestore(self.taskKey(for: command).id)
+            if self.resolvedIds.contains(command.id) {
+                return
+            }
         }
         if command.action == "widget_report" {
             // A post's widget as this device runs it: no prompt, no queue, nothing on screen changes; only for a bot
@@ -500,6 +537,11 @@ public final class AgentBrowserSession: AgentBrowserHost {
                 }
                 if response.status < 500 {
                     self.debugEvents.append("claim \(command.id.prefix(8)): \(response.status) \(object["error"] as? String ?? "")")
+                    if object["error"] as? String == "routed_elsewhere" {
+                        // Held or bound for the cloud (docs/relay-cloud-wire.md, "Held"): the plugin publishes it again
+                        // later with the same id, and this device must take it then.
+                        self.seenIds.removeAll { $0 == command.id }
+                    }
                     return nil
                 }
             }
@@ -2023,6 +2065,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
         for task in self.orderedTasks {
             self.stop(task)
         }
+        self.cloudStopAll()
         self.denyAllPrompts()
         self.savePermissions(updated)
         self.allowedBots.removeAll()

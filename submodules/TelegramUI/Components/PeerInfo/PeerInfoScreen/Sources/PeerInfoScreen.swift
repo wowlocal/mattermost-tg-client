@@ -194,6 +194,7 @@ enum PeerInfoSettingsSection {
     case wallet
     case about // MATTERMOST: About Relay
     case mattermostSavedPosts // MATTERMOST: Saved Posts (Phase 3C)
+    case relayCloudBrowser // MATTERMOST: Settings › Cloud browser (docs/relay-cloud-handoff.md)
     case mattermostStatus // MATTERMOST: Status (Phase 3F)
     case mattermostCustomStatus // MATTERMOST: Custom Status (Phase 3F)
     case mattermostUsername // MATTERMOST: Edit Profile → Username (Phase 3F)

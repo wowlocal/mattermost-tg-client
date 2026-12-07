@@ -1,0 +1,17 @@
+Relay Agent Browser page scripts for the cloud browser's Standard tier (Linux, Playwright WebKit), run by
+service/executor_py.py. Playwright has no isolated world, so these run in the page's main world under a random
+namespace per executor, composed as Relay Android's ScriptRuntime install()/call() compose them.
+
+prelude.js       Relay Android's document-start prelude (relay-android relay-agent-android/src/main/assets/relay-agent/
+                 prelude.js at 1c71a01e0), verbatim: captures the built-ins the agent's scripts use and keeps them in a
+                 frozen, non-enumerable property; async results wait in slots collected by polling.
+page-script.js   Gepetto's page script (https://github.com/haplollc/Gepetto, MIT, LICENSE-Gepetto) at
+                 0148340cf801e12390a656c9406b7d8538ab5b4e, Relay Android's copy (identical to iOS
+                 submodules/RelayAgentBrowser/Sources/RelayAgentBrowser/Vendor/PageScript.swift but for indentation).
+page-observe.js  iOS PageScriptObserve.swift's script, verbatim (written by parity/sync_js.py).
+page-extras.js   iOS PageScriptExtras.swift's script, verbatim (after page-agent, https://github.com/alibaba/page-agent,
+                 MIT, LICENSE-page-agent; written by parity/sync_js.py). Not Android's extras.js: that one predates
+                 PageScriptObserve and the driving work, and the phone's scripts are what the tier must match.
+
+The only change is made at load time: executor_py renames the namespace __gepetto to the executor's random name.
+parity/sync_js.py --check fails when these differ from the Swift sources; the parity gate runs it first.

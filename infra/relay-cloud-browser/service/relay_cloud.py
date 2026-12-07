@@ -1,0 +1,1200 @@
+#!/usr/bin/env python3
+"""Relay cloud browser: one tier of the cloud side of the hand-off (docs/relay-cloud-handoff.md, the wire in
+docs/relay-cloud-wire.md). One process per tier:
+
+    relay_cloud.py --tier reliable --engine macwk  --port 8976   # macOS, the app's own executor (macwk_engine)
+    relay_cloud.py --tier standard --engine webkit --port 8975   # Linux, Playwright WebKit (WPE)
+
+It keeps, per person and site: the **shadow** (the phone's page state, streamed as deltas while Relay is open), the
+**hold** (committed → moving → cloud → back to the phone, as the plugin's route says; the plugin owns the route), the
+cloud's **pages** (one engine session per task page) running the bot's commands, **checkpoints** after every command
+that changed cookies or storage, and the **mailbox** the phone takes the final state from.
+
+Auth: the plugin's calls carry X-Relay-Cloud-Secret; devices carry the plugin's ticket (HMAC of user, device, expiry).
+Never logs cookie, storage or typed values: names, counts, sizes, timings only.
+"""
+import argparse
+import asyncio
+import base64
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import time
+from pathlib import Path
+from urllib.parse import urlparse
+
+import aiohttp
+from aiohttp import WSMsgType, web
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+import engines as E
+import handoff as H
+
+MIN_SINCE_HIDE_S = 10.0       # no takeover sooner than this after the hide (Notification Center, a quick switch)
+NO_NEED_TAKEOVER_S = 60.0     # a committed site with no command waiting is taken over after this anyway
+IDLE_GIVEBACK_S = 180.0       # a cloud site with no command for this long goes back to the phone
+HB_TIMEOUT_S = 3.0            # the phone's heartbeat on the device socket
+STEP_WAIT_S = 20.0            # a give-back waits this long for the running step
+TAKEOVER_LIMIT_S = 18.0       # a takeover (opening, import, settle, the signed-in check) ends within this; the
+                              # plugin sends a route still moving after 30 s back to the phone
+BUDGET_PER_MIN = 256 << 10    # sync bytes per origin per minute
+BUDGET_TOTAL = 2 << 20        # shadow bytes per origin
+CAP_PER_PERSON = 6
+CAP_PER_SERVICE = 24
+SHADOWS_PER_PERSON = 32       # sites a person's phone may keep shadows of; the least recently synced goes first
+ROUTE_TRIES = 6               # a route call is tried again while the plugin cannot be reached (1 s, doubling)
+
+
+def now():
+    return time.time()
+
+
+def log(*a):
+    print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+
+# ------------------------------------------------------------------------------------------------ auth and storage
+
+class Auth:
+    def __init__(self, secret):
+        self.secret = secret.encode()
+
+    def check_secret(self, req):
+        got = req.headers.get("X-Relay-Cloud-Secret", "")
+        if not self.secret or not hmac.compare_digest(got.encode(), self.secret):
+            raise web.HTTPUnauthorized(text="secret")
+
+    def ticket(self, req):
+        """→ (user_id, device_id) from the plugin's ticket: v1.<user>.<device>.<exp_ms>.<sig>."""
+        t = req.query.get("ticket") or req.headers.get("X-Relay-Cloud-Ticket", "")
+        parts = t.split(".")
+        if len(parts) != 5 or parts[0] != "v1":
+            raise web.HTTPUnauthorized(text="ticket")
+        body = ".".join(parts[:4])
+        sig = base64.urlsafe_b64encode(hmac.new(self.secret, body.encode(), hashlib.sha256).digest()).rstrip(b"=").decode()
+        if not hmac.compare_digest(sig, parts[4]):
+            raise web.HTTPUnauthorized(text="ticket")
+        try:
+            if int(parts[3]) < now() * 1000:
+                raise web.HTTPUnauthorized(text="ticket expired")
+        except ValueError:
+            raise web.HTTPUnauthorized(text="ticket")
+        return parts[1], parts[2]
+
+
+class Store:
+    """Checkpoints and the mailbox on disk, sealed at rest with a key derived from the service secret."""
+
+    def __init__(self, root, secret):
+        self.root = Path(root)
+        (self.root / "box").mkdir(parents=True, exist_ok=True)
+        os.chmod(self.root, 0o700)
+        self.aead = AESGCM(hashlib.sha256(b"relay-cloud-store|" + secret.encode()).digest())
+
+    def _path(self, kind, user, site):
+        name = hashlib.sha256(f"{user}|{site}".encode()).hexdigest()[:32]
+        return self.root / "box" / f"{kind}-{name}.bin"
+
+    def put(self, kind, user, site, obj):
+        n = os.urandom(12)
+        data = n + self.aead.encrypt(n, json.dumps(obj).encode(), f"{kind}|{user}|{site}".encode())
+        p = self._path(kind, user, site)
+        tmp = p.with_suffix(".tmp")
+        tmp.write_bytes(data)
+        os.chmod(tmp, 0o600)
+        tmp.replace(p)
+
+    def get(self, kind, user, site):
+        p = self._path(kind, user, site)
+        if not p.exists():
+            return None
+        data = p.read_bytes()
+        try:
+            return json.loads(self.aead.decrypt(data[:12], data[12:], f"{kind}|{user}|{site}".encode()))
+        except Exception:
+            return None
+
+    def drop(self, kind, user, site):
+        self._path(kind, user, site).unlink(missing_ok=True)
+
+    def all(self, kind):
+        """Every (user, site, obj) of a kind written with put_indexed (the index file names user and site)."""
+        out = []
+        for idx in sorted((self.root / "box").glob(f"{kind}-*.idx")):
+            try:
+                meta = json.loads(idx.read_text())
+            except Exception:
+                continue
+            obj = self.get(kind, meta["user"], meta["site"])
+            if obj is not None:
+                out.append((meta["user"], meta["site"], obj))
+        return out
+
+    def put_indexed(self, kind, user, site, obj):
+        self.put(kind, user, site, obj)
+        self._path(kind, user, site).with_suffix(".idx").write_text(json.dumps({"user": user, "site": site}))
+
+    def drop_indexed(self, kind, user, site):
+        self.drop(kind, user, site)
+        self._path(kind, user, site).with_suffix(".idx").unlink(missing_ok=True)
+
+
+class Plugin:
+    """The plugin's service-facing routes (/v2/cloud/svc/...), with the secret."""
+
+    def __init__(self, base, secret):
+        self.base = base.rstrip("/")
+        self.secret = secret
+        self.http = None
+
+    async def start(self):
+        self.http = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=25))
+
+    async def call(self, method, path, body=None):
+        url = f"{self.base}/plugins/org.relaychat.browser{path}"
+        try:
+            async with self.http.request(method, url, json=body, headers={"X-Relay-Cloud-Secret": self.secret}) as r:
+                text = await r.text()
+                try:
+                    data = json.loads(text) if text else {}
+                except Exception:
+                    data = {"raw": text[:200]}
+                return r.status, data
+        except Exception as e:
+            return 0, {"error": type(e).__name__}
+
+    async def route(self, user, site, from_epoch, to, device, tier, reason, failed=None):
+        body = {"user_id": user, "site": site, "from_epoch": from_epoch, "to": to, "device": device, "tier": tier, "reason": reason}
+        if failed:
+            body["failed"] = failed
+        return await self.call("POST", "/v2/cloud/svc/route", body)
+
+    async def ack(self, cid, device, epoch):
+        return await self.call("POST", f"/v2/cloud/svc/commands/{cid}/ack", {"device": device, "epoch": epoch})
+
+    async def result(self, cid, result):
+        return await self.call("POST", f"/v2/cloud/svc/commands/{cid}/result", result)
+
+    async def release(self, cid, device, epoch):
+        """A command this tier will not run (its site is going back): the plugin holds it and re-targets it."""
+        return await self.call("POST", f"/v2/cloud/svc/commands/{cid}/release", {"device": device, "epoch": epoch})
+
+    async def presence(self, user):
+        st, r = await self.call("GET", f"/v2/cloud/svc/presence?user_id={user}")
+        return r if st == 200 else {"online": True}      # unknown: assume online (never take over on a guess)
+
+
+# ------------------------------------------------------------------------------------------------ shadows and holds
+
+class Shadow:
+    """The phone's state of one site, kept current by deltas (per page: url, page state, signature)."""
+
+    def __init__(self, user, site):
+        self.user, self.site = user, site
+        self.cookies = {}          # wire key -> cookie
+        self.origins = {}          # origin -> {localStorage, sessionStorage, indexedDB, cacheStorage}
+        self.pages = {}            # "bot/task" -> {url, pageState, phoneSignature, viewport, seq}
+        self.hosts = set()
+        self.last_sync = 0.0
+        self.bytes_window = {}     # origin -> [(t, bytes)]
+        self.over_budget = {}      # origin -> detail (only while the origin is over a budget)
+
+    def merge(self, page, d, full, nbytes):
+        if full:
+            # a full sync carries every cookie of the page's hosts: the site's cookies are one jar on the phone
+            self.cookies = {}
+        for c in d.get("cookies_up") or []:
+            k = c.pop("key", None) or H.cookie_wire_key(c)
+            if H.in_site(c, self.site) or not self.site:
+                self.cookies[k] = c
+        for k in d.get("cookies_del") or []:
+            self.cookies.pop(k, None)
+        for o, od in (d.get("origins") or {}).items():
+            if not H.origin_in_site(o, self.site):
+                continue                                   # the import filter starts here
+            cur = self.origins.setdefault(o, {"localStorage": {}, "sessionStorage": {}, "indexedDB": [], "cacheStorage": []})
+            for area, sk, dk in (("localStorage", "ls_set", "ls_del"), ("sessionStorage", "ss_set", "ss_del")):
+                if od.get(area + "_full") is not None:
+                    cur[area] = dict(od[area + "_full"])
+                cur[area].update(od.get(sk) or {})
+                for k in od.get(dk) or []:
+                    cur[area].pop(k, None)
+            for big in ("indexedDB", "cacheStorage", "idbSkipped", "cacheSkipped", "nonExtractableKeys"):
+                if big in od:
+                    cur[big] = od[big]
+            win = [(t, b) for t, b in self.bytes_window.get(o, []) if now() - t < 60] + [(now(), nbytes)]
+            self.bytes_window[o] = win
+            size = len(json.dumps(cur))
+            if sum(b for _, b in win) > BUDGET_PER_MIN or size > BUDGET_TOTAL:
+                self.over_budget[o] = f"{sum(b for _, b in win) >> 10} KB in a minute, {size >> 10} KB held"
+            else:
+                self.over_budget.pop(o, None)              # back under both budgets: the flag clears
+        pg = self.pages.setdefault(page, {})
+        for k in ("url", "pageState", "phoneSignature", "phoneProbe", "viewport", "observed"):
+            if k in d:
+                pg[k] = d[k]
+        for h in d.get("hosts") or []:
+            if H.host_in_site(h, self.site):
+                self.hosts.add(h)
+        self.last_sync = now()
+
+    def bundle(self):
+        return {"cookies": list(self.cookies.values()), "origins": self.origins, "hosts": sorted(self.hosts)}
+
+    def seed(self, final):
+        """The phone's state as it will be after it takes a give-back's final state back (the cloud's cookies and
+        storage win for what the cloud holds): a cloud start before the phone syncs again starts from the cloud's latest
+        state (a refresh token it rotated), never from what the phone had before the commit. No page has a base: each
+        page's next delta is asked for a full sync."""
+        self.cookies = {H.cookie_wire_key(c): dict(c) for c in final.get("cookies") or [] if H.in_site(c, self.site)}
+        self.origins = {}
+        for o, od in (final.get("origins") or {}).items():
+            if not od or od.get("error") or not H.origin_in_site(o, self.site):
+                continue
+            self.origins[o] = {"localStorage": dict(od.get("localStorage") or {}), "sessionStorage": dict(od.get("sessionStorage") or {}),
+                               "indexedDB": od.get("indexedDB") or [], "cacheStorage": od.get("cacheStorage") or []}
+            for big in ("idbSkipped", "cacheSkipped", "nonExtractableKeys"):
+                if big in od:
+                    self.origins[o][big] = od[big]
+        self.pages = {}
+        self.hosts = {h for h in final.get("hosts") or [] if H.host_in_site(h, self.site)}
+        self.bytes_window, self.over_budget = {}, {}
+        self.last_sync = now()
+
+
+class Hold:
+    """One site of one person on this tier: what the plugin's route says, and the cloud's pages for it."""
+
+    def __init__(self, user, site):
+        self.user, self.site = user, site
+        self.state = "idle"        # idle | committed | moving | cloud | returning
+        self.epoch = 0
+        self.device = ""
+        self.hide_at = 0.0
+        self.tasks = []            # [{bot, task, title, url, ...}]
+        self.need = False
+        self.eval = {}             # page -> {trusted, origins}
+        self.pages = {}            # "bot/task" -> {es, lock, partitions, fp, last, running}
+        self.last_command = 0.0
+        self.busy = asyncio.Lock()
+        self.reason = ""
+        self.jar = None            # the person's last state of this site (the cloud jar)
+        self.imported = set()      # wire keys of the cookies put into the cloud's pages (deletions are told back)
+        self.queued = {}           # command id -> page key: acked, waiting for the page's lock
+        self.cancelled = set()     # command ids the bot cancelled before they ran
+        self.pending_giveback = None   # (reason, device): a Bring back asked while committed or moving
+        self.pending_stops = set()     # page keys stopped while moving
+        self.opening = []              # engine sessions a running takeover opened (closed if it is cut short)
+        self.passkey = {}              # page key -> origin: the page asked for a passkey (WebAuthn), which is on the phone
+        self.closed = {}               # page key -> {"state": export_state(...), "last"}: a task's page that ended in the
+                                       # cloud (the bot's close, a Stop), for the give-back's mailbox
+
+    def summary(self):
+        return {"site": self.site, "state": self.state, "epoch": self.epoch, "pages": sorted(self.pages),
+                "since_hide_s": round(now() - self.hide_at, 1) if self.hide_at else None,
+                "need": self.need, "idle_s": round(now() - self.last_command, 1) if self.last_command else None,
+                "queued": len(self.queued), "pending_giveback": bool(self.pending_giveback)}
+
+
+class Device:
+    def __init__(self, user, device):
+        self.user, self.device = user, device
+        self.ws = None
+        self.last_hb = 0.0
+        self.closed_at = None
+        self.state = None
+
+
+# ------------------------------------------------------------------------------------------------ the service
+
+class Cloud:
+    def __init__(self, args):
+        self.args = args
+        secret = Path(args.secret_file).read_text().strip() if args.secret_file else os.environ.get("RELAY_CLOUD_SECRET", "").strip()
+        if not secret:
+            raise SystemExit("no service secret (--secret-file or RELAY_CLOUD_SECRET)")
+        self.tier = args.tier
+        self.device_name = f"cloud:{args.tier}"
+        self.auth = Auth(secret)
+        self.store = Store(args.state_dir, secret)
+        self.plugin = Plugin(args.plugin_url, secret)
+        self.shadows = {}          # (user, site) -> Shadow
+        self.holds = {}            # (user, site) -> Hold
+        self.devices = {}          # (user, device) -> Device
+        self.engine = None
+        self.events = []
+
+    # ---- lifecycle
+
+    async def start(self, app):
+        await self.plugin.start()
+        if self.args.engine == "macwk":
+            self.engine = await E.MacWKEngine().start()
+        else:
+            from playwright.async_api import async_playwright
+            self.pw = await async_playwright().start()
+            self.engine = await E.PlaywrightEngine(self.pw, self.args.engine).start()
+        self.engine.on_exit = self.engine_lost
+        log(f"relay-cloud {self.tier} ({self.args.engine}) on :{self.args.port}; engine up in {self.engine.start_ms} ms")
+        app["watch"] = asyncio.create_task(self.watchdog())
+        asyncio.create_task(self.give_back_checkpoints())
+
+    async def stop(self, app):
+        for h in list(self.holds.values()):
+            for key in list(h.pages):
+                await self.checkpoint(h, key)
+                await self.close_page(h, key)          # an engine session (and its profile) never outlives the service
+
+    def note(self, kind, user=None, **kw):
+        """An event for /v1/status (the person's id with it, so two people's runs can be told apart; the route is
+        secret-gated) and the log (a short hash of the person instead of the id)."""
+        ev = {"t": round(now(), 3), "kind": kind, **kw}
+        if user:
+            ev["user"] = user
+        self.events.append(ev)
+        del self.events[:-2000]
+        who = {"u": hashlib.sha256(user.encode()).hexdigest()[:8]} if user else {}
+        log(f"{kind} {json.dumps({**who, **{k: v for k, v in kw.items() if k not in ('detail',)}}, default=str)[:260]}")
+
+    def hold(self, user, site):
+        k = (user, site)
+        if k not in self.holds:
+            self.holds[k] = Hold(user, site)
+        return self.holds[k]
+
+    def shadow(self, user, site):
+        k = (user, site)
+        if k not in self.shadows:
+            mine = [(sh.last_sync, key) for key, sh in self.shadows.items() if key[0] == user]
+            if len(mine) >= SHADOWS_PER_PERSON:
+                # the person's least recently synced shadow goes (a later delta asks for a full sync)
+                self.shadows.pop(min(mine)[1], None)
+            self.shadows[k] = Shadow(user, site)
+        return self.shadows[k]
+
+    def live_pages(self, user=None):
+        return sum(len(h.pages) for (u, _), h in self.holds.items() if user is None or u == user)
+
+    def over_cap(self, user, more):
+        return self.live_pages() + more > CAP_PER_SERVICE or self.live_pages(user) + more > CAP_PER_PERSON
+
+    async def route_until_answered(self, user, site, from_epoch, to, device, reason, failed=None):
+        """A route call tried again while the plugin cannot be reached or fails (5xx): 1 s, doubling, ROUTE_TRIES in
+        all. A 409 (the epoch moved) or another 4xx is an answer."""
+        st, r = 0, {}
+        for i in range(ROUTE_TRIES):
+            if i:
+                await asyncio.sleep(min(30.0, 2.0 ** (i - 1)))
+            st, r = await self.plugin.route(user, site, from_epoch, to, device, self.tier, reason, failed=failed)
+            if st and st < 500:
+                break
+        return st, (r if isinstance(r, dict) else {})
+
+    @staticmethod
+    def back_on_phone(st, r):
+        """The route is the phone's after a route → phone call: it took (200), or it had moved there already (409)."""
+        return st == 200 or (st == 409 and (r.get("route") or {}).get("state") == "phone")
+
+    # ---- the watchdog: by-need takeover, idle give-back
+
+    async def watchdog(self):
+        while True:
+            await asyncio.sleep(0.25)
+            t = now()
+            for h in list(self.holds.values()):
+                if h.busy.locked():
+                    continue
+                if h.state == "committed":
+                    since = t - h.hide_at
+                    if since >= MIN_SINCE_HIDE_S and (h.need or since >= NO_NEED_TAKEOVER_S):
+                        asyncio.create_task(self.takeover(h, "need" if h.need else "no command in 60 s"))
+                elif h.state == "cloud" and h.last_command and t - h.last_command >= IDLE_GIVEBACK_S and not h.queued:
+                    asyncio.create_task(self.give_back(h, "idle"))
+            for d in self.devices.values():
+                if d.ws is not None and d.last_hb and t - d.last_hb > HB_TIMEOUT_S:
+                    d.state = "stale"
+
+    # ---- takeover
+
+    async def takeover(self, h, reason):
+        async with h.busy:
+            if h.state != "committed":
+                return
+            try:
+                ok = await asyncio.wait_for(self._takeover(h, reason), TAKEOVER_LIMIT_S)
+            except (Exception, asyncio.TimeoutError) as e:
+                # never left moving: whatever opened is closed and the site goes back (transient)
+                ok = False
+                self.note("takeover_error", user=h.user, site=h.site, error=type(e).__name__)
+                for es in h.opening:
+                    await self.safe_close(es)
+                for key in list(h.pages):
+                    await self.close_page(h, key)
+                if h.state in ("moving", "cloud"):
+                    await self.route_until_answered(h.user, h.site, h.epoch, "phone", h.device, "unavailable", failed="unavailable")
+                h.state = "idle"
+            h.opening = []
+            if not ok:
+                h.pending_giveback, h.pending_stops = None, set()
+        if ok:
+            await self.after_takeover(h)
+
+    async def _takeover(self, h, reason):
+        if self.over_cap(h.user, len(h.tasks)):
+            await self.route_until_answered(h.user, h.site, h.epoch, "phone", h.device, "cloud_full", failed="cloud_full")
+            h.state = "idle"
+            self.note("takeover_refused", user=h.user, site=h.site, why="cloud_full")
+            return False
+        t0 = now()
+        st, r = await self.plugin.route(h.user, h.site, h.epoch, "moving", self.device_name, self.tier, reason)
+        if st != 200:
+            self.note("takeover_lost", user=h.user, site=h.site, status=st)
+            h.state = "idle"
+            return False
+        h.epoch = (r.get("route") or {}).get("epoch", h.epoch + 1)
+        h.state = "moving"
+        sh = self.shadows.get((h.user, h.site))
+        bundle = sh.bundle() if sh and (sh.cookies or sh.origins) else (h.jar or self.store.get("jar", h.user, h.site) or {"cookies": [], "origins": {}})
+        failed, why = None, None
+        opened = []
+        es = None
+        for task in h.tasks:
+            key = f"{task['bot']}/{task['task']}"
+            if key in h.pending_stops:
+                continue
+            pg = (sh.pages.get(key) if sh else None) or {}
+            # only an http(s) address of the hold's site: the synced URL is the device's word (a file: URL or another
+            # host would be read back through frames and the mailbox)
+            url = next((u for u in (pg.get("url"), task.get("url")) if H.page_url_in_site(u, h.site)), None)
+            if not url:
+                continue
+            es = None
+            try:
+                es = await self.engine.open(None, pg.get("viewport") or {"width": 402, "height": 874}, self.page_events(h, key),
+                                            site=h.site)
+                h.opening.append(es)
+                imp = await H.import_state(es, bundle, url, pg.get("pageState"), site=h.site)
+                if imp.get("blocked"):
+                    # the site's address is not one a cloud page may load: it will not continue here
+                    failed, why = "refused", imp["blocked"]
+                    break
+                chk = await H.check(es, pg.get("phoneSignature"))
+            except Exception as e:
+                # an engine error or crash is transient: the next hide may try again (never the 24-hour memory)
+                failed, why = "unavailable", f"{type(e).__name__}: {str(e)[:120]}"
+                break
+            opened.append((key, es, imp))
+            es = None
+            if not chk.get("signedIn") and pg.get("phoneSignature") is not None:
+                failed, why = "refused", chk.get("detail")    # the site would not continue in the cloud
+                break
+        if es is not None:
+            await self.safe_close(es)
+        if failed or not opened:
+            for _, oes, _ in opened:
+                await self.safe_close(oes)
+            failed = failed or "unavailable"
+            await self.route_until_answered(h.user, h.site, h.epoch, "phone", h.device, failed, failed=failed)
+            h.state = "idle"
+            self.note("kept_on_phone", user=h.user, site=h.site, failed=failed, detail=why or "nothing to open", ms=int((now() - t0) * 1000))
+            return False
+        h.imported = {H.cookie_wire_key(c) for c in bundle.get("cookies", []) if H.in_site(c, h.site)}
+        for key, es, imp in opened:
+            h.pages[key] = {"es": es, "lock": asyncio.Lock(), "partitions": imp["partitions"], "fp": None, "last": now()}
+        st, r = await self.plugin.route(h.user, h.site, h.epoch, "cloud", self.device_name, self.tier, reason)
+        if st != 200:
+            for key in list(h.pages):
+                await self.close_page(h, key)
+            h.state = "idle"
+            self.note("takeover_lost", user=h.user, site=h.site, status=st)
+            return False
+        h.epoch = (r.get("route") or {}).get("epoch", h.epoch + 1)
+        h.state = "cloud"
+        h.last_command = now()
+        for key in h.pages:
+            await self.checkpoint(h, key)
+        self.note("takeover", user=h.user, site=h.site, reason=reason, pages=len(h.pages), ms=int((now() - t0) * 1000),
+                  since_hide_ms=int((now() - h.hide_at) * 1000) if h.hide_at else None,
+                  timings=[imp["timings"] for _, _, imp in opened])
+        return True
+
+    async def after_takeover(self, h):
+        """A Stop or a Bring back that came while the takeover ran is applied now."""
+        for key in list(h.pending_stops):
+            h.pending_stops.discard(key)
+            await self.stop_page(h, key)
+        if h.pending_giveback:
+            reason, device = h.pending_giveback
+            h.pending_giveback = None
+            await self.give_back(h, reason, device)
+        elif h.state == "cloud" and not h.pages:
+            await self.give_back(h, "task_end")
+
+    # ---- give-back
+
+    async def give_back(self, h, reason, device=None):
+        """Finish the running steps, write the final state into the mailbox, close the pages, route → the phone.
+        Every page's lock is held from before the export until the page is closed, so no queued command runs on a
+        page that is going (they are released to the plugin, which publishes them to the phone)."""
+        async with h.busy:
+            if h.state != "cloud":
+                return
+            h.state = "returning"
+            t0 = now()
+            held = []
+            for key, p in list(h.pages.items()):
+                if await self.take_lock(p, STEP_WAIT_S):
+                    held.append(p["lock"])
+                    continue
+                # the running step did not finish: interrupt it, then give it a moment to stop
+                try:
+                    await p["es"].interrupt("the page is going back to the person's phone")
+                except Exception:
+                    pass
+                if await self.take_lock(p, 5.0):
+                    held.append(p["lock"])
+            try:
+                final = await self.final_state(h)
+                if not final["pages"]:
+                    # nothing exported (every export failed): the checkpoint, written after the last command, is the
+                    # cloud's latest state; never replace it with a poorer one
+                    ck = self.store.get("ckpt", h.user, h.site)
+                    if ck and ck.get("pages"):
+                        final = self.final_of_checkpoint(h.site, ck, h.epoch)
+                        for page in final["pages"]:
+                            if f"{page.get('bot')}/{page.get('task')}" not in h.pages:
+                                page["ended"] = True
+                self.store.put_indexed("mail", h.user, h.site, final)
+                self.store.put("jar", h.user, h.site, {"cookies": final["cookies"], "origins": final["origins"], "t": now()})
+                self.store.put_indexed("ckpt", h.user, h.site, self.ckpt_of(h, final))   # kept until the route is back
+                for key in list(h.pages):
+                    await self.close_page(h, key)
+            finally:
+                for lock in held:
+                    lock.release()
+            await self.release_queued(h)
+            st, r = await self.route_until_answered(h.user, h.site, h.epoch, "phone", device or h.device, reason)
+            if self.back_on_phone(st, r):
+                self.store.drop_indexed("ckpt", h.user, h.site)
+                h.epoch = (r.get("route") or {}).get("epoch", h.epoch)
+            # else: the checkpoint stays; a later command, giveback or restart gives the site back from it
+            h.state = "idle"
+            h.need = False
+            h.imported = set()
+            h.passkey = {}
+            h.closed = {}
+            # the shadow starts over from the final state the phone takes back (the cloud's latest cookies and storage):
+            # a cloud start before the phone syncs again must not use what the phone had before the commit (a refresh
+            # token the cloud has spent since). No page has a base: the phone's next delta is asked for a full sync.
+            self.shadows.pop((h.user, h.site), None)
+            self.shadow(h.user, h.site).seed(final)
+            self.note("given_back", user=h.user, site=h.site, reason=reason, ms=int((now() - t0) * 1000), pages=len(final["pages"]),
+                      route_status=st)
+
+    @staticmethod
+    async def take_lock(p, timeout):
+        try:
+            await asyncio.wait_for(p["lock"].acquire(), timeout)
+            return True
+        except asyncio.TimeoutError:
+            return False
+
+    async def final_state(self, h):
+        """The site's state from every page: the jars merged (a cookie from the most recently active page wins), the
+        cookies the cloud deleted since the takeover, the pages' URLs and states, and the hosts seen."""
+        final = {"site": h.site, "epoch": h.epoch, "url": None, "pages": [], "cookies": [], "deleted": [], "origins": {},
+                 "hosts": []}
+        cookies = {}
+        hosts = set()
+        sh = self.shadows.get((h.user, h.site))
+        if sh:
+            hosts |= sh.hosts
+        states = []
+        # the pages of tasks that ended in the cloud first (their last state, by recency), the live pages after: a live
+        # page's cookie and storage win over an ended one's
+        for key, c in sorted(h.closed.items(), key=lambda kv: kv[1].get("last") or 0):
+            if key not in h.pages:
+                states.append((key, c["state"], True))
+        for key, p in sorted(h.pages.items(), key=lambda kv: kv[1].get("last") or 0):
+            try:
+                states.append((key, await H.export_state(p["es"], h.site, p.get("partitions")), False))
+            except Exception as e:
+                self.note("export_failed", user=h.user, site=h.site, page=key, error=type(e).__name__)
+        for key, st, ended in states:
+            bot, task = key.split("/", 1)
+            page = {"bot": bot, "task": task, "url": st["url"], "title": st.get("title"), "pageState": st["pageState"]}
+            if ended:
+                page["ended"] = True           # the task is over: its state comes back, its page is not reopened
+            final["pages"].append(page)
+            for c in st["cookies"]:
+                cookies[H.cookie_wire_key(c)] = c          # later (more recently active) pages win
+            final["origins"].update(st["origins"])
+            host = urlparse(st["url"] or "").hostname
+            if host and H.host_in_site(host, h.site):
+                hosts.add(host)
+        final["cookies"] = list(cookies.values())
+        exported = bool(final["pages"])
+        if exported:
+            for k in sorted(h.imported - set(cookies)):
+                name, domain, path = (k.split("|") + ["", "", "/"])[:3]
+                final["deleted"].append({"name": name, "domain": domain, "path": path or "/"})
+        if final["pages"]:
+            final["url"] = final["pages"][-1]["url"]
+        final["hosts"] = sorted(hosts)
+        return final
+
+    @staticmethod
+    def final_of_checkpoint(site, ck, epoch=None):
+        """A mailbox bundle from a checkpoint (the state after the last command)."""
+        cookies = ck.get("cookies") or {}
+        deleted = list(ck.get("deleted") or [])
+        if not deleted and ck.get("imported"):
+            for k in sorted(set(ck["imported"]) - set(cookies)):
+                name, domain, path = (k.split("|") + ["", "", "/"])[:3]
+                deleted.append({"name": name, "domain": domain, "path": path or "/"})
+        pages = list((ck.get("pages") or {}).values())
+        return {"site": site, "epoch": epoch if epoch is not None else ck.get("epoch"), "url": pages[-1].get("url") if pages else None,
+                "pages": pages, "cookies": list(cookies.values()), "deleted": deleted, "origins": ck.get("origins") or {},
+                "hosts": ck.get("hosts") or sorted({urlparse(p.get("url") or "").hostname for p in pages
+                                                    if urlparse(p.get("url") or "").hostname})}
+
+    def ckpt_of(self, h, final):
+        return {"site": h.site, "user": h.user, "device": h.device, "epoch": h.epoch,
+                "pages": {f"{p['bot']}/{p['task']}": p for p in final["pages"]},
+                "cookies": {H.cookie_wire_key(c): c for c in final["cookies"]}, "origins": final["origins"],
+                "deleted": final.get("deleted") or [], "hosts": final.get("hosts") or []}
+
+    async def release_queued(self, h):
+        """Commands acked but not run (waiting for a page that went): back to the plugin, which holds them and
+        publishes them with the route's change."""
+        for cid in list(h.queued):
+            h.queued.pop(cid, None)
+            st, _ = await self.plugin.release(cid, self.device_name, h.epoch)
+            self.note("released", user=h.user, site=h.site, id=cid[:8], status=st)
+
+    async def close_page(self, h, key, keep=False):
+        """Closes a page. `keep`: the task ended in the cloud (the bot's close, a Stop) while the hold stays: its last
+        state (cookies, its origin's storage, url and page state) is kept for the give-back, so a task-end mailbox
+        carries what the cloud changed (a rotated refresh token) instead of nothing."""
+        p = h.pages.pop(key, None)
+        if p:
+            if keep:
+                try:
+                    st = await asyncio.wait_for(H.export_state(p["es"], h.site, p.get("partitions")), 15)
+                    h.closed[key] = {"state": st, "last": p.get("last") or now()}
+                except (Exception, asyncio.TimeoutError) as e:
+                    self.note("export_failed", user=h.user, site=h.site, page=key, error=type(e).__name__)
+            await self.safe_close(p["es"])
+
+    @staticmethod
+    async def safe_close(es):
+        try:
+            await es.close()
+        except Exception:
+            pass
+
+    async def checkpoint(self, h, key):
+        """After a command that changed cookies or storage: the site's state on disk (a crash loses nothing)."""
+        p = h.pages.get(key)
+        if not p:
+            return
+        try:
+            st = await H.export_state(p["es"], h.site, p.get("partitions"))
+        except Exception:
+            return
+        fp = H.fingerprint(st)
+        if fp == p.get("fp"):
+            return
+        p["fp"] = fp
+        ck = self.store.get("ckpt", h.user, h.site) or {"site": h.site, "user": h.user, "device": h.device, "epoch": h.epoch,
+                                                         "pages": {}, "cookies": {}, "origins": {}}
+        bot, task = key.split("/", 1)
+        ck["pages"][key] = {"bot": bot, "task": task, "url": st["url"], "pageState": st["pageState"]}
+        for c in st["cookies"]:
+            ck["cookies"][H.cookie_wire_key(c)] = c
+        ck["origins"].update(st["origins"])
+        ck["epoch"], ck["device"] = h.epoch, h.device
+        ck["imported"] = sorted(h.imported)
+        self.store.put_indexed("ckpt", h.user, h.site, ck)
+
+    async def give_back_checkpoint(self, user, site, ck, epoch=None, device=None, failed="cloud_restarted"):
+        """A site held without a live page (a restart, the engine gone): its checkpoint into the mailbox, the route →
+        the phone. The checkpoint is dropped only once the route is the phone's. True when it is."""
+        final = self.final_of_checkpoint(site, ck, epoch)
+        self.store.put_indexed("mail", user, site, final)
+        st, r = await self.route_until_answered(user, site, epoch if epoch is not None else (ck.get("epoch") or 0), "phone",
+                                                device or ck.get("device") or "", failed, failed=failed)
+        back = self.back_on_phone(st, r)
+        if not back and st == 409 and (r.get("route") or {}).get("device") == self.device_name:
+            # the route is still this tier's at a later epoch (a takeover finished after the checkpoint)
+            ep = (r.get("route") or {}).get("epoch")
+            st, r = await self.route_until_answered(user, site, ep, "phone", device or ck.get("device") or "", failed, failed=failed)
+            back = self.back_on_phone(st, r)
+        if back:
+            self.store.drop_indexed("ckpt", user, site)
+        return back, st
+
+    async def give_back_checkpoints(self):
+        """At start: sites a crashed or restarted service held go back to the phone from their checkpoints. A site
+        whose route call fails keeps its checkpoint and is tried again (and at the next start)."""
+        await asyncio.sleep(1.0)
+        delay = 5.0
+        for _ in range(12):
+            left = 0
+            for user, site, ck in self.store.all("ckpt"):
+                h = self.holds.get((user, site))
+                if h and (h.pages or h.state in ("moving", "returning")):
+                    continue                                   # a live hold of this run writes its own
+                back, st = await self.give_back_checkpoint(user, site, ck)
+                self.note("restart_give_back", user=user, site=site, route_status=st, back=back)
+                left += 0 if back else 1
+            if not left:
+                return
+            await asyncio.sleep(delay)
+            delay = min(60.0, delay * 2)
+
+    async def orphan(self, user, site, epoch, device=""):
+        """The plugin says this tier holds a site this process has no page of (it restarted, or its engine went): the
+        site goes back to the phone, from its checkpoint when there is one."""
+        h = self.holds.get((user, site))
+        if h and (h.pages or h.state in ("moving", "returning", "committed")):
+            return
+        ck = self.store.get("ckpt", user, site)
+        if ck:
+            back, st = await self.give_back_checkpoint(user, site, ck, epoch=epoch, device=device)
+        else:
+            st, r = await self.route_until_answered(user, site, epoch, "phone", device, "cloud_restarted", failed="cloud_restarted")
+        self.note("orphan_given_back", user=user, site=site, epoch=epoch, route_status=st)
+
+    async def engine_lost(self):
+        """The engine process ended (the Mac helper crashed): its pages are gone. Every site with pages goes back to
+        the phone from its checkpoint (cloud_restarted); the engine restarts itself."""
+        for h in list(self.holds.values()):
+            if not h.pages and h.state != "moving":
+                continue
+            for key in list(h.pages):
+                h.pages.pop(key, None)                      # the sessions died with the process
+            h.queued.clear()
+            if h.state in ("cloud", "returning"):
+                epoch, device = h.epoch, h.device
+                h.state = "idle"
+                asyncio.create_task(self.orphan(h.user, h.site, epoch, device))
+        self.note("engine_lost")
+
+    # ---- plugin → service
+
+    async def body(self, req):
+        self.auth.check_secret(req)
+        return await req.json() if req.can_read_body else {}
+
+    def adopt(self, h, b):
+        """The plugin's committed body: the site waits for a takeover."""
+        h.state, h.epoch, h.device = "committed", int(b.get("epoch") or 0), b.get("device") or ""
+        h.hide_at = (b.get("hide_at") or now() * 1000) / 1000.0
+        h.tasks = b.get("tasks") or []
+        h.eval = b.get("eval") or {}
+        h.need = bool(b.get("need"))
+        h.pending_giveback, h.pending_stops = None, set()
+        h.passkey = {}
+        h.closed = {}
+
+    async def h_committed(self, req):
+        b = await self.body(req)
+        h = self.hold(b["user_id"], b["site"])
+        if h.state in ("moving", "cloud", "returning"):
+            return web.json_response({"ok": True, "state": h.state})
+        self.adopt(h, b)
+        self.note("committed", user=h.user, site=h.site, tasks=len(h.tasks), epoch=h.epoch)
+        return web.json_response({"ok": True})
+
+    async def h_need(self, req):
+        b = await self.body(req)
+        h = self.hold(b["user_id"], b["site"])
+        if h.state == "committed":
+            h.need = True
+        elif h.state == "idle" and b.get("tasks") is not None and int(b.get("epoch") or 0) > h.epoch:
+            # the plugin's route is committed and this process does not know it (a restart since the commit): the
+            # need carries the committed body
+            self.adopt(h, b)
+            h.need = True
+            self.note("committed", user=h.user, site=h.site, tasks=len(h.tasks), epoch=h.epoch, from_need=True)
+        return web.json_response({"ok": True, "state": h.state})
+
+    async def h_unfenced(self, req):
+        b = await self.body(req)
+        h = self.hold(b["user_id"], b["site"])
+        if h.state == "committed":
+            h.state, h.need = "idle", False
+            h.pending_giveback, h.pending_stops = None, set()
+            self.note("unfenced", user=h.user, site=h.site, after_ms=int((now() - h.hide_at) * 1000))
+        return web.json_response({"ok": True, "state": h.state})
+
+    async def h_giveback(self, req):
+        b = await self.body(req)
+        user, site = b["user_id"], b["site"]
+        h = self.hold(user, site)
+        reason, device = b.get("reason") or "person", b.get("device")
+        if h.state == "cloud":
+            asyncio.create_task(self.give_back(h, reason, device))
+            return web.json_response({"ok": True, "state": "returning"}, status=202)
+        if h.state in ("committed", "moving"):
+            # the takeover is running (the plugin already reads moving): given back as soon as it ends
+            h.pending_giveback = (reason, device)
+            return web.json_response({"ok": True, "state": h.state, "pending": True}, status=202)
+        if h.state == "idle" and not h.pages:
+            asyncio.create_task(self.orphan(user, site, int(b.get("epoch") or 0), device or ""))
+            return web.json_response({"ok": True, "state": "idle", "orphan": True}, status=202)
+        return web.json_response({"ok": True, "state": h.state})
+
+    async def h_stop(self, req):
+        b = await self.body(req)
+        user, key = b["user_id"], f"{b['bot']}/{b.get('task') or ''}"
+        stopped = None
+        for (u, site), h in list(self.holds.items()):
+            if u != user or (b.get("site") and site != b["site"]):
+                continue
+            had_task = any(f"{t['bot']}/{t['task']}" == key for t in h.tasks)
+            h.tasks = [t for t in h.tasks if f"{t['bot']}/{t['task']}" != key]
+            if h.state == "moving" or (h.state == "committed" and h.busy.locked()):
+                h.pending_stops.add(key)                 # closed when the takeover ends
+                stopped = key
+            elif key in h.pages:
+                await self.stop_page(h, key)
+                stopped = key
+                if not h.pages and h.state == "cloud":
+                    asyncio.create_task(self.give_back(h, "task_end"))
+            elif had_task:
+                stopped = key
+        return web.json_response({"ok": True, "stopped": stopped})
+
+    async def stop_page(self, h, key):
+        p = h.pages.get(key)
+        if not p:
+            return
+        p["closing"] = True           # commands queued on its lock answer stopped instead of running
+        try:
+            await p["es"].interrupt("the person stopped the task")
+        except Exception:
+            pass
+        got = await self.take_lock(p, 5.0)
+        try:
+            await self.checkpoint(h, key)
+            await self.close_page(h, key, keep=True)
+        finally:
+            if got:
+                p["lock"].release()
+
+    async def h_command(self, req):
+        b = await self.body(req)
+        user, site, cmd = b["user_id"], b["site"], b["command"]
+        h = self.hold(user, site)
+        asyncio.create_task(self.run_command(h, cmd, int(b.get("epoch") or h.epoch)))
+        return web.json_response({"ok": True}, status=202)
+
+    async def h_cancel(self, req):
+        b = await self.body(req)
+        cid = req.match_info["id"]
+        for h in self.holds.values():
+            if cid in h.queued:
+                h.cancelled.add(cid)                     # never runs; answered cancelled when its turn comes
+                return web.json_response({"ok": True, "outcome": "cancelled_queued"})
+            for key, p in h.pages.items():
+                if p.get("running") == cid:
+                    try:
+                        await p["es"].interrupt("the bot cancelled the command")
+                    except Exception:
+                        pass
+                    return web.json_response({"ok": True, "outcome": "cancel_requested_running"})
+        # not here yet (forwarded while the takeover finishes): answered cancelled when it arrives
+        for h in self.holds.values():
+            if h.state in ("moving", "committed") and h.user == b.get("user_id"):
+                h.cancelled.add(cid)
+        return web.json_response({"ok": True, "outcome": "not_running"})
+
+    def page_events(self, h, key):
+        """What a cloud page reports (observer.js through __relayNotify): a WebAuthn request (navigator.credentials
+        get/create with publicKey, refused in the page) marks the page; its command hands the page back to the phone,
+        which holds the passkey. Only the origin is kept."""
+        def on(ev):
+            body = ev.get("body") if isinstance(ev, dict) else None
+            if isinstance(body, dict) and body.get("type") == "passkey":
+                if key not in h.passkey:
+                    self.note("passkey", user=h.user, site=h.site, page=key, origin=str(body.get("origin") or "")[:200])
+                h.passkey[key] = str(body.get("origin") or "")[:200]
+        return on
+
+    def passkey_result(self, h, key):
+        """The command's answer when its page asked for a passkey: needs_person, with a hand-over the phone shows when
+        the site comes back (the service gives it back with reason handover)."""
+        origin = h.passkey.get(key) or h.site
+        msg = "The site asked for your passkey. It is on your phone: confirm there."
+        return {"ok": False, "error": "needs_person", "handover_kind": "passkey",
+                "handover_id": "pk-" + secrets.token_hex(12), "handover_message": msg,
+                "outcome": f"{origin} asked for a passkey, which is on the person's phone: the page goes back to their phone "
+                           "with a hand-over to confirm there; wait for the person, then read the page again"}
+
+    @staticmethod
+    def eval_grant(h, key):
+        """The phone's eval grant for a task page. It is the bot's in substance (trusted = its Always Allow; origins =
+        its per-site grants), so a task that joined the hold after the commit takes another task's of the same bot."""
+        grants = h.eval or {}
+        if key in grants:
+            return grants[key] or {}
+        bot = key.split("/", 1)[0] + "/"
+        for k, g in grants.items():
+            if k.startswith(bot) and g:
+                return g
+        return {}
+
+    async def h_status(self, req):
+        self.auth.check_secret(req)
+        user = req.query.get("user_id")
+        pages = []
+        for (u, site), h in self.holds.items():
+            if user and u != user:
+                continue
+            for key in list(h.pages):
+                bot, task = key.split("/", 1)
+                try:
+                    url = (await h.pages[key]["es"].url()).get("url")
+                except Exception:
+                    url = None
+                pages.append({"site": site, "bot": bot, "task": task, "url": url, "tier": self.tier, "state": h.state})
+        return web.json_response({"pages": pages, "holds": [h.summary() for (u, _), h in self.holds.items() if not user or u == user],
+                                  "events": [e for e in self.events if not user or e.get("user") == user][-int(req.query.get("n", 50)):]})
+
+    # ---- running a bot command
+
+    async def run_command(self, h, cmd, epoch):
+        cid = cmd.get("id")
+        task = cmd.get("task") or ""
+        key = f"{cmd.get('bot_user_id')}/{task}"
+        # a command forwarded while the takeover is finishing (the plugin reads cloud before this process does)
+        end = now() + 25
+        while (h.state == "moving" or (h.state == "committed" and h.busy.locked())) and now() < end:
+            await asyncio.sleep(0.1)
+        if h.state == "returning":
+            # the site is going back: not acked, released at once (the plugin holds it and publishes it to the phone)
+            st, _ = await self.plugin.release(cid, self.device_name, epoch)
+            self.note("released", user=h.user, site=h.site, id=(cid or "")[:8], status=st, why="returning")
+            return
+        if h.state != "cloud" or epoch != h.epoch:
+            if h.state == "idle" and not h.pages and epoch >= h.epoch:
+                # the plugin forwards to this tier a site this process does not hold (a restart): back to the phone
+                await self.orphan(h.user, h.site, epoch, h.device)
+            self.note("command_refused", user=h.user, site=h.site, id=(cid or "")[:8], state=h.state, epoch=epoch, hold_epoch=h.epoch)
+            return
+        if cid in h.cancelled:
+            h.cancelled.discard(cid)
+            await self.plugin.result(cid, {"ok": False, "error": "cancelled", "outcome": "the bot cancelled it", "runs_on": "cloud", "cloud_tier": self.tier})
+            return
+        st, r = await self.plugin.ack(cid, self.device_name, epoch)
+        if st != 200:
+            self.note("ack_refused", user=h.user, site=h.site, id=cid[:8], status=st, error=(r or {}).get("error"))
+            return
+        if key not in h.pages and cmd.get("action") == "close":
+            # never a page opened only to be closed: the cloud holds no page of this task (its page may be on a phone)
+            await self.plugin.result(cid, {"ok": False, "error": "no_browser", "outcome": "the cloud holds no page of this task",
+                                           "runs_on": "cloud", "cloud_tier": self.tier})
+            return
+        if key not in h.pages:
+            # a task of this site the cloud did not open yet (a new task, or one the phone had not synced)
+            if self.over_cap(h.user, 1):
+                await self.plugin.result(cid, {"ok": False, "error": "cloud_full", "outcome": "the cloud browser is full",
+                                               "runs_on": "cloud", "cloud_tier": self.tier})
+                return
+            es = None
+            try:
+                es = await self.engine.open(None, {"width": 402, "height": 874}, self.page_events(h, key), site=h.site)
+                sh = self.shadows.get((h.user, h.site))
+                bundle = sh.bundle() if sh and (sh.cookies or sh.origins) else (self.store.get("jar", h.user, h.site) or {"cookies": [], "origins": {}})
+                cookies = [c for c in bundle.get("cookies", []) if H.in_site(c, h.site)]
+                await es.set_cookies(cookies)
+            except Exception as e:
+                if es is not None:
+                    await self.safe_close(es)
+                await self.plugin.result(cid, {"ok": False, "error": "unavailable", "outcome": f"the cloud page could not open: {type(e).__name__}",
+                                               "runs_on": "cloud", "cloud_tier": self.tier})
+                return
+            if h.state != "cloud" or key in h.pages:
+                await self.safe_close(es)               # the site went meanwhile, or another command opened the page
+            else:
+                h.imported |= {H.cookie_wire_key(c) for c in cookies}
+                h.pages[key] = {"es": es, "lock": asyncio.Lock(), "partitions": {}, "fp": None, "last": now()}
+        p = h.pages.get(key)
+        if not p or h.state != "cloud":
+            if h.state == "returning":
+                await self.plugin.release(cid, self.device_name, epoch)
+            else:
+                await self.plugin.result(cid, {"ok": False, "error": "no_browser", "outcome": "the cloud holds no page of this task"})
+            return
+        h.queued[cid] = key
+        async with p["lock"]:
+            if cid not in h.queued:
+                return                                   # released by the give-back
+            h.queued.pop(cid, None)
+            if p.get("closing"):
+                # the person stopped the task while this waited (the lock is FIFO: it would run on the stopped page)
+                await self.plugin.result(cid, {"ok": False, "error": "stopped", "outcome": "the person stopped this task",
+                                               "runs_on": "cloud", "cloud_tier": self.tier})
+                return
+            if h.state != "cloud" or h.pages.get(key) is not p:
+                # the page went while this waited (give-back, Stop): the plugin re-targets it
+                await self.plugin.release(cid, self.device_name, epoch)
+                return
+            if cid in h.cancelled:
+                h.cancelled.discard(cid)
+                res = {"ok": False, "error": "cancelled", "outcome": "the bot cancelled it"}
+                t0 = now()
+            elif key in h.passkey:
+                # the page asked for a passkey before this command (on its own, or after the last result went out)
+                res, t0 = self.passkey_result(h, key), now()
+            else:
+                p["running"] = cid
+                h.last_command = now()
+                t0 = now()
+                ev = self.eval_grant(h, key)
+                if cmd.get("action") in ("page_text", "app_open", "widget_snapshot", "app_snapshot", "hub_snapshot"):
+                    res = {"ok": False, "error": "unsupported", "outcome": f"{cmd.get('action')} runs on the person's phone, not in the cloud"}
+                elif hasattr(p["es"], "exec_command"):
+                    try:
+                        res = await p["es"].exec_command(cmd, ev, timeout=max(5, (cmd.get("deadline", 0) / 1000 - now())))
+                    except Exception as e:
+                        res = {"ok": False, "error": "action_failed", "outcome": f"the cloud executor failed: {type(e).__name__}"}
+                else:
+                    res = {"ok": False, "error": "unsupported", "outcome": "this cloud tier does not run bot commands yet"}
+                if key not in h.passkey and cmd.get("action") not in ("snapshot", "status", "page_text", "close"):
+                    await asyncio.sleep(0.2)             # a WebAuthn request the step caused may still be on its way
+                if key in h.passkey:
+                    res = self.passkey_result(h, key)
+                if res.get("error") == "denied" and cmd.get("action") == "eval":
+                    res["error"] = "needs_person"
+                    res["outcome"] = "running this code needs the person's answer, and their phone is away: ask the person, or hand the page over"
+                p["running"] = None
+                p["last"] = h.last_command = now()
+            res["runs_on"], res["cloud_tier"] = "cloud", self.tier
+        st, _ = await self.plugin.result(cid, res)
+        self.note("command", user=h.user, site=h.site, action=cmd.get("action"), ok=res.get("ok"), error=res.get("error"),
+                  ms=int((now() - t0) * 1000), delivered=st)
+        await self.checkpoint(h, key)
+        if res.get("handover_id"):
+            # the bot needs the person: the page goes back to the phone, where the request card shows on open
+            asyncio.create_task(self.give_back(h, "handover"))
+        elif cmd.get("action") == "close" and res.get("ok"):
+            await self.close_page(h, key, keep=True)
+            if not h.pages:
+                asyncio.create_task(self.give_back(h, "task_end"))
+
+    # ---- device → service
+
+    async def h_ws(self, req):
+        user, device = self.auth.ticket(req)
+        d = self.devices.setdefault((user, device), Device(user, device))
+        ws = web.WebSocketResponse(heartbeat=None, max_msg_size=24 << 20)
+        await ws.prepare(req)
+        if d.ws is not None and not d.ws.closed:
+            await d.ws.close()
+        d.ws, d.closed_at, d.last_hb, d.state = ws, None, now(), "active"
+        try:
+            async for m in ws:
+                if m.type != WSMsgType.TEXT:
+                    continue
+                try:
+                    msg = json.loads(m.data)
+                except Exception:
+                    continue
+                d.last_hb = now()
+                t = msg.get("t")
+                if t == "hb":
+                    d.state = msg.get("state") or "active"
+                    continue
+                if t != "sync":
+                    continue
+                site, page = msg.get("site") or "", msg.get("page") or ""
+                if not site or not page:
+                    continue
+                sh = self.shadow(user, site)
+                pg = sh.pages.get(page) or {}
+                if not msg.get("full") and msg.get("base") != pg.get("seq"):
+                    await ws.send_str(json.dumps({"t": "need_full", "site": site, "page": page}))
+                    continue
+                sh.merge(page, msg.get("d") or {}, bool(msg.get("full")), len(m.data))
+                sh.pages[page]["seq"] = msg.get("seq")
+                over = {o: v for o, v in sh.over_budget.items()}
+                if over:
+                    await ws.send_str(json.dumps({"t": "over_budget", "site": site, "page": page, "detail": "; ".join(over.values())}))
+                await ws.send_str(json.dumps({"t": "synced", "site": site, "page": page, "seq": msg.get("seq")}))
+        finally:
+            if d.ws is ws:
+                d.ws, d.closed_at = None, now()
+        return ws
+
+    async def h_mailbox(self, req):
+        user, device = self.auth.ticket(req)
+        site = req.match_info["site"]
+        m = self.store.get("mail", user, site)
+        if req.method == "GET":
+            if m is None:
+                raise web.HTTPNotFound()
+            return web.json_response(m)
+        try:
+            b = await req.json() if req.can_read_body else {}
+        except Exception:
+            b = {}
+        if m is not None and b.get("epoch") is not None and int(b.get("epoch") or 0) == int(m.get("epoch") or 0):
+            # only the ack of this bundle's epoch deletes it (an older take-back's ack leaves a newer bundle)
+            self.store.drop_indexed("mail", user, site)
+            return web.json_response({"ok": True})
+        return web.json_response({"ok": m is None, "kept": m is not None, "epoch": (m or {}).get("epoch")},
+                                 status=200 if m is None else 409)
+
+    async def h_frame(self, req):
+        user, device = self.auth.ticket(req)
+        h = self.holds.get((user, req.match_info["site"]))
+        task = req.match_info["task"]
+        key = f"{req.match_info['bot']}/{'' if task == '_' else task}"      # "_" is the bot's default task (task "")
+        if not h or key not in h.pages:
+            raise web.HTTPNotFound()
+        jpg = await h.pages[key]["es"].snapshot("css", 60)
+        return web.Response(body=jpg, content_type="image/jpeg")
+
+    async def h_health(self, req):
+        return web.json_response({"ok": True, "tier": self.tier, "engine": self.args.engine, "pages": self.live_pages(),
+                                  "holds": len(self.holds)})
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--tier", choices=["standard", "reliable"], required=True)
+    ap.add_argument("--engine", choices=["macwk", "webkit", "chromium"], required=True)
+    ap.add_argument("--port", type=int, default=8975)
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--plugin-url", default=os.environ.get("RELAY_CLOUD_PLUGIN_URL", "http://127.0.0.1:8065"))
+    ap.add_argument("--secret-file", default=os.environ.get("RELAY_CLOUD_SECRET_FILE"))
+    ap.add_argument("--state-dir", default=os.environ.get("RELAY_CLOUD_STATE", str(Path.home() / "relay-builds/cloudhandoff-cloud/state")))
+    args = ap.parse_args()
+    cloud = Cloud(args)
+    app = web.Application(client_max_size=32 << 20)
+    app.on_startup.append(cloud.start)
+    app.on_cleanup.append(cloud.stop)
+    r = app.router
+    r.add_get("/health", cloud.h_health)
+    r.add_post("/v1/committed", cloud.h_committed)
+    r.add_post("/v1/need", cloud.h_need)
+    r.add_post("/v1/unfenced", cloud.h_unfenced)
+    r.add_post("/v1/giveback", cloud.h_giveback)
+    r.add_post("/v1/stop", cloud.h_stop)
+    r.add_post("/v1/commands", cloud.h_command)
+    r.add_post("/v1/commands/{id}/cancel", cloud.h_cancel)
+    r.add_get("/v1/status", cloud.h_status)
+    r.add_get("/v1/devices/ws", cloud.h_ws)
+    r.add_get("/v1/mailbox/{site}", cloud.h_mailbox)
+    r.add_post("/v1/mailbox/{site}/ack", cloud.h_mailbox)
+    r.add_get("/v1/frames/{site}/{bot}/{task}", cloud.h_frame)
+    web.run_app(app, host=args.host, port=args.port, print=None, access_log=None)
+
+
+if __name__ == "__main__":
+    main()

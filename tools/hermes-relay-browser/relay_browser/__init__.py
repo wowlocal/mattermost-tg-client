@@ -309,6 +309,10 @@ def _remember_unknown(target: tuple, command_id: str, action: str, why: str) -> 
         _unknown[target] = {"id": command_id, "action": action, "why": why}
 
 
+# The longest a tool call waits for a command the plugin holds while its page moves to the cloud.
+HELD_WAIT_MAX_S = 900
+
+
 def _run_v2(base: str, token: str, body: dict, timeout_s: float, label: str) -> dict:
     """Sends one command (v2) and waits for it in requests of at most ~25 s. On /stop it cancels the command and
     stops waiting. Returns the result (the client's object, or an error object)."""
@@ -337,6 +341,10 @@ def _run_v2(base: str, token: str, body: dict, timeout_s: float, label: str) -> 
             sent = True
             if status == 200:
                 return _finished(view)
+            if view.get("state") == "held" or view.get("held"):
+                # The cloud browser (plugin 0.16.0): the command waits while the page moves to the cloud; its deadline
+                # restarts when it is sent on, so wait out the hold too (the plugin bounds it by MaxTimeoutSeconds).
+                give_up = max(give_up, min(time.monotonic() + timeout_s + 15, activity["start"] + HELD_WAIT_MAX_S))
         elif status == 0 or status >= 500:
             pass  # the network or the server: ask again (the same id never sends the command twice)
         else:
@@ -536,6 +544,23 @@ def _format(action: str, result: dict):
         result["guidance"] = ("Your page for this task was closed (" + str(result["task_closed"]) + "). If you still "
                               "need it, open it again with client_browser_open" + (" at last_url" if result.get("last_url") else "")
                               + "; read it again before using any index.")
+    # The cloud browser (plugin 0.16.0, docs/relay-cloud-handoff.md): a page may run in the person's cloud browser while
+    # their phone is away. The tools work the same; the result says where the page runs.
+    if result.get("runs_on") == "cloud":
+        result["where"] = ("This page runs in the person's cloud browser while their phone is away (" +
+                           str(result.get("cloud_tier") or "cloud") + " tier); your tools work the same.")
+    if result.get("error") == "needs_person":
+        result["guidance"] = ("This step needs the person's answer and their phone is away: hand the page over "
+                              "(client_browser_hand_over, saying exactly what they should do), or ask them in the chat; end your turn.")
+    if result.get("error") in ("app_backgrounded", "interrupted") and result.get("cloud_continues"):
+        # The phone went away mid-step and the person's cloud browser takes the page over: the next command waits until
+        # the page is ready there (or back on the phone), so the task goes on.
+        result["guidance"] = ("The person's phone went to the background during this step, and their cloud browser takes "
+                              "the page over. Whether this step took effect is not known: read the page again "
+                              "(client_browser_snapshot) and continue; your next command runs when the page is ready.")
+    elif result.get("error") in ("cloud_full", "cloud_restarted", "app_backgrounded", "refused", "interrupted"):
+        result["guidance"] = ("The page could not continue in the cloud right now (" + str(result.get("error")) +
+                              "); it is back on the person's phone. Tell them briefly and continue when they open Relay; end your turn.")
     if result.get("error") == "client_unavailable":
         result["guidance"] = ("The person's Relay app is not open on their phone (or not connected). " + (
             "A wake is registered: when they open Relay (within 24 h) a message comes in this chat and you continue "

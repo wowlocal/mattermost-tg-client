@@ -1,0 +1,464 @@
+#!/usr/bin/env python3
+"""The service's hold logic without a browser: a fake engine and a fake plugin, the Cloud's methods called directly.
+
+    python tests/test_units.py
+
+Covers: a give-back waits for the running command and releases the queued ones (never run on a closed page); a
+command that reaches a site being given back is released, not run; a cancelled queued command never runs; a Bring
+back or Stop during the takeover is applied when it ends; an unknown hold (a restart) answers a giveback or a command
+by sending the site back to the phone; a failed route call keeps the checkpoint; the mailbox's deleted cookies, url
+and hosts; the jars merged by recency; the mailbox ack's epoch; the over-budget flag clears; shadows per person are
+capped; the shadow starts over after a give-back; a takeover's engine error is unavailable, a signed-out check is
+refused.
+"""
+import argparse
+import asyncio
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "service"))
+os.environ.setdefault("RELAY_CLOUD_ALLOW_LOOPBACK_HOSTS", "")
+import relay_cloud as RC  # noqa: E402
+
+SITE = "example.com"
+
+
+class FakeSession:
+    def __init__(self, engine, cookies=None, url="https://www.example.com/app"):
+        self.engine = engine
+        self.jar = {(c["name"], c["domain"], c.get("path") or "/"): dict(c) for c in (cookies or [])}
+        self.cur = url
+        self.closed = False
+        self.release = asyncio.Event()
+        self.ran = []
+        self.interrupted = False
+        self.ls = {}
+        self.fail_export = False
+
+    async def set_cookies(self, cookies):
+        for c in cookies:
+            self.jar[(c["name"], c["domain"], c.get("path") or "/")] = dict(c)
+        return {"set": len(cookies), "failed": []}
+
+    async def cookies(self):
+        return [dict(c) for c in self.jar.values()]
+
+    async def seed_origin(self, origin, data, replace=False):
+        self.seeded = getattr(self, "seeded", {})
+        self.seeded[origin] = data
+        return {}
+
+    async def goto(self, url, timeout=25):
+        self.cur = url
+        return {"url": url, "status": 200}
+
+    async def restore_state(self, ps):
+        return {}
+
+    async def url(self):
+        if self.fail_export:
+            raise RuntimeError("page gone")
+        return {"url": self.cur, "title": "t"}
+
+    async def dump(self, opts=None):
+        return {"localStorage": dict(self.ls), "sessionStorage": {}, "pageState": {"scrollY": 0}}
+
+    async def eval(self, code, args=None, page=None):
+        return {"signedIn": True}
+
+    async def exec_command(self, cmd, ev, timeout=60):
+        self.ran.append(cmd["id"])
+        if cmd.get("action") == "slow":
+            try:
+                await asyncio.wait_for(self.release.wait(), timeout)
+            except asyncio.TimeoutError:
+                pass
+        if cmd.get("action") == "passkey":
+            self.notify({"page": 0, "body": {"type": "passkey", "method": "get", "origin": "https://www.example.com"}})
+        if cmd.get("action") == "logout":
+            self.jar = {k: v for k, v in self.jar.items() if k[0] != "sid"}
+        if cmd.get("action") == "rotate":
+            self.ls["oidc.user"] = "rt-" + cmd["id"]     # the page rotated its refresh token (localStorage)
+        if cmd.get("action") == "setpref":
+            self.jar[("pref", "www.example.com", "/")] = {"name": "pref", "value": cmd["id"], "domain": "www.example.com", "path": "/"}
+        return {"ok": True, "outcome": "done"}
+
+    async def interrupt(self, reason):
+        self.interrupted = True
+        self.release.set()
+
+    async def close(self):
+        self.closed = True
+
+
+class FakeEngine:
+    def __init__(self):
+        self.sessions = []
+        self.fail_open = False
+        self.start_ms = 0
+        self.on_exit = None
+
+    async def open(self, ua, viewport, notify, site=None):
+        if self.fail_open:
+            raise RuntimeError("engine down")
+        s = FakeSession(self)
+        s.notify = notify
+        self.sessions.append(s)
+        return s
+
+
+class FakePlugin:
+    def __init__(self):
+        self.routes = {}
+        self.calls, self.acks, self.results, self.released = [], [], {}, []
+        self.down = False
+
+    async def start(self):
+        pass
+
+    async def route(self, user, site, from_epoch, to, device, tier, reason, failed=None):
+        self.calls.append((site, from_epoch, to, reason, failed))
+        if self.down:
+            return 0, {"error": "ClientConnectorError"}
+        r = self.routes.setdefault(site, {"site": site, "state": "phone", "epoch": 0, "device": "d1"})
+        if r["epoch"] != from_epoch:
+            return 409, {"route": dict(r)}
+        r.update({"state": to, "epoch": r["epoch"] + 1, "device": device, "failed": failed})
+        return 200, {"route": dict(r)}
+
+    async def ack(self, cid, device, epoch):
+        self.acks.append(cid)
+        return 200, {}
+
+    async def result(self, cid, res):
+        self.results[cid] = res
+        return 204, {}
+
+    async def release(self, cid, device, epoch):
+        self.released.append(cid)
+        return 200, {}
+
+    async def presence(self, user):
+        return {"online": False}
+
+
+def make_cloud():
+    state = tempfile.mkdtemp(prefix="relay-cloud-units-")
+    sf = Path(state) / "secret"
+    sf.write_text("unit-secret")
+    args = argparse.Namespace(tier="standard", engine="webkit", port=0, host="127.0.0.1", plugin_url="http://x",
+                              secret_file=str(sf), state_dir=str(Path(state) / "st"))
+    c = RC.Cloud(args)
+    c.plugin = FakePlugin()
+    c.engine = FakeEngine()
+    return c
+
+
+def cmd(cid, action="snapshot", task="t1"):
+    return {"id": cid, "action": action, "bot_user_id": "bot1", "task": task, "deadline": (RC.now() + 60) * 1000}
+
+
+async def in_cloud(c, tasks=("t1",), cookies=None):
+    """A hold taken over: committed with a shadow, then the takeover."""
+    sh = c.shadow("u1", SITE)
+    for t in tasks:
+        sh.merge(f"bot1/{t}", {"url": "https://www.example.com/app", "cookies_up": [dict(x) for x in (cookies or [])]}, True, 10)
+    c.plugin.routes[SITE] = {"site": SITE, "state": "committed", "epoch": 1, "device": "d1"}
+    h = c.hold("u1", SITE)
+    c.adopt(h, {"epoch": 1, "device": "d1", "hide_at": (RC.now() - 20) * 1000,
+                "tasks": [{"bot": "bot1", "task": t, "url": "https://www.example.com/app"} for t in tasks]})
+    await c.takeover(h, "need")
+    return h
+
+
+class T:
+    def __init__(self):
+        self.ok = self.fail = 0
+
+    def check(self, name, cond, detail=""):
+        if cond:
+            self.ok += 1
+            print(f"  ok   {name}")
+        else:
+            self.fail += 1
+            print(f"  FAIL {name} {detail}")
+
+
+async def main():
+    t = T()
+    RC.STEP_WAIT_S = 1.0
+    sid = {"name": "sid", "value": "good", "domain": "www.example.com", "path": "/"}
+
+    # 1. a give-back waits for the running command, then releases the queued one (never run on a closed page)
+    c = make_cloud()
+    h = await in_cloud(c, cookies=[sid])
+    t.check("taken over", h.state == "cloud" and c.plugin.routes[SITE]["state"] == "cloud", h.summary())
+    es = h.pages["bot1/t1"]["es"]
+    run1 = asyncio.create_task(c.run_command(h, cmd("c1", "slow"), h.epoch))
+    await asyncio.sleep(0.05)
+    run2 = asyncio.create_task(c.run_command(h, cmd("c2"), h.epoch))
+    await asyncio.sleep(0.05)
+    gb = asyncio.create_task(c.give_back(h, "person", "d1"))
+    await asyncio.sleep(0.1)
+    t.check("the give-back waits for the running step", not es.closed and h.state == "returning", h.summary())
+    es.release.set()
+    await asyncio.gather(run1, run2, gb)
+    t.check("the queued command never ran and was released", "c2" not in es.ran and "c2" in c.plugin.released and "c2" not in c.plugin.results,
+            (es.ran, c.plugin.released))
+    t.check("the running command finished and was answered", "c1" in c.plugin.results)
+    t.check("the route is the phone's and the checkpoint is gone", c.plugin.routes[SITE]["state"] == "phone"
+            and c.store.get("ckpt", "u1", SITE) is None, c.plugin.routes[SITE])
+
+    # 2. a command reaching a site being given back is released, not acked
+    c = make_cloud()
+    h = await in_cloud(c)
+    h.state = "returning"
+    await c.run_command(h, cmd("c3"), h.epoch)
+    t.check("a command during the give-back is released, not acked", "c3" in c.plugin.released and "c3" not in c.plugin.acks)
+    h.state = "cloud"
+
+    # 3. a queued command the bot cancelled never runs
+    es = h.pages["bot1/t1"]["es"]
+    run1 = asyncio.create_task(c.run_command(h, cmd("c4", "slow"), h.epoch))
+    await asyncio.sleep(0.05)
+    run2 = asyncio.create_task(c.run_command(h, cmd("c5"), h.epoch))
+    await asyncio.sleep(0.05)
+    for hh in c.holds.values():
+        if "c5" in hh.queued:
+            hh.cancelled.add("c5")
+    es.release.set()
+    await asyncio.gather(run1, run2)
+    t.check("a cancelled queued command never runs", "c5" not in es.ran and (c.plugin.results.get("c5") or {}).get("error") == "cancelled",
+            c.plugin.results.get("c5"))
+
+    # 4. a Bring back and a Stop during the takeover are applied when it ends
+    c = make_cloud()
+    sh = c.shadow("u1", SITE)
+    for task in ("t1", "t2"):
+        sh.merge(f"bot1/{task}", {"url": "https://www.example.com/app"}, True, 10)
+    c.plugin.routes[SITE] = {"site": SITE, "state": "committed", "epoch": 1, "device": "d1"}
+    h = c.hold("u1", SITE)
+    c.adopt(h, {"epoch": 1, "device": "d1", "hide_at": (RC.now() - 20) * 1000,
+                "tasks": [{"bot": "bot1", "task": x, "url": "https://www.example.com/app"} for x in ("t1", "t2")]})
+    h.pending_stops.add("bot1/t2")
+    h.pending_giveback = ("person", "d2")
+    await c.takeover(h, "need")
+    t.check("a Bring back asked during the takeover gives the site back after it", c.plugin.routes[SITE]["state"] == "phone"
+            and c.plugin.routes[SITE]["device"] == "d2" and h.state == "idle", c.plugin.routes[SITE])
+    t.check("a task stopped during the takeover was not opened", all(s.cur for s in c.engine.sessions) and len(c.engine.sessions) == 1,
+            len(c.engine.sessions))
+
+    # 5. an unknown hold (a restart): a giveback or a command sends the site back to the phone
+    c = make_cloud()
+    c.plugin.routes[SITE] = {"site": SITE, "state": "cloud", "epoch": 7, "device": "cloud:standard"}
+    await c.orphan("u1", SITE, 7, "d1")
+    t.check("a giveback for a hold this process does not know goes to the phone", c.plugin.routes[SITE]["state"] == "phone"
+            and c.plugin.routes[SITE]["failed"] == "cloud_restarted", c.plugin.routes[SITE])
+    c.plugin.routes[SITE] = {"site": SITE, "state": "cloud", "epoch": 9, "device": "cloud:standard"}
+    await c.run_command(c.hold("u1", SITE), cmd("c6"), 9)
+    t.check("a command for an unknown hold sends the site back, unacked", c.plugin.routes[SITE]["state"] == "phone"
+            and "c6" not in c.plugin.acks, c.plugin.routes[SITE])
+
+    # 6. a failed route call keeps the checkpoint; the mailbox has deleted cookies, url and hosts; jars by recency
+    c = make_cloud()
+    RC.ROUTE_TRIES = 2
+    h = await in_cloud(c, tasks=("t1", "t2"), cookies=[sid])
+    await c.run_command(h, cmd("c7", "setpref", "t1"), h.epoch)
+    await asyncio.sleep(0.01)
+    await c.run_command(h, cmd("c8", "setpref", "t2"), h.epoch)     # t2 is the more recently active page
+    for key in ("bot1/t1", "bot1/t2"):
+        h.pages[key]["es"].jar = {k: v for k, v in h.pages[key]["es"].jar.items() if k[0] != "sid"}   # the cloud signed out
+    c.plugin.down = True
+    await c.give_back(h, "person")
+    t.check("a give-back whose route call fails keeps the checkpoint", c.store.get("ckpt", "u1", SITE) is not None)
+    mail = c.store.get("mail", "u1", SITE) or {}
+    t.check("the mailbox names the cookie the cloud deleted", any(d.get("name") == "sid" for d in mail.get("deleted", [])), mail.get("deleted"))
+    t.check("the mailbox has url and hosts", mail.get("url", "").startswith("https://www.example.com") and "www.example.com" in mail.get("hosts", []),
+            (mail.get("url"), mail.get("hosts")))
+    pref = [x for x in mail.get("cookies", []) if x["name"] == "pref"]
+    t.check("the jars merge: the most recently active page's cookie wins", len(pref) == 1 and pref[0]["value"] == "c8", pref)
+    c.plugin.down = False
+    c.plugin.routes[SITE]["state"] = "cloud"
+    for user, site, ck in c.store.all("ckpt"):
+        await c.give_back_checkpoint(user, site, ck, epoch=c.plugin.routes[SITE]["epoch"])
+    t.check("the kept checkpoint goes back once the plugin answers", c.store.get("ckpt", "u1", SITE) is None
+            and c.plugin.routes[SITE]["state"] == "phone")
+    RC.ROUTE_TRIES = 6
+
+    # 7. the shadow starts over after a give-back: the final state, no page base (the next delta asks for a full sync)
+    sh7 = c.shadows.get(("u1", SITE))
+    t.check("the shadow starts over from the final state after the give-back", sh7 is not None and sh7.pages == {}
+            and "sid" not in {x["name"] for x in sh7.cookies.values()} and "pref" in {x["name"] for x in sh7.cookies.values()},
+            (sh7 and sh7.pages, sh7 and list(sh7.cookies)))
+
+    # 8. failure codes: an engine error is unavailable (transient), a signed-out check is refused
+    c = make_cloud()
+    c.engine.fail_open = True
+    h = await in_cloud(c)
+    t.check("an engine error reports unavailable, not refused", c.plugin.routes[SITE].get("failed") == "unavailable", c.plugin.routes[SITE])
+    c = make_cloud()
+    orig = RC.H.check
+
+    async def signed_out(es, sig=None):
+        return {"signedIn": False, "detail": "signed out"}
+    RC.H.check = signed_out
+    sh = c.shadow("u1", SITE)
+    sh.merge("bot1/t1", {"url": "https://www.example.com/app", "phoneSignature": {"logoutAffordance": True}}, True, 10)
+    c.plugin.routes[SITE] = {"site": SITE, "state": "committed", "epoch": 1, "device": "d1"}
+    h = c.hold("u1", SITE)
+    c.adopt(h, {"epoch": 1, "device": "d1", "hide_at": (RC.now() - 20) * 1000, "tasks": [{"bot": "bot1", "task": "t1"}]})
+    await c.takeover(h, "need")
+    RC.H.check = orig
+    t.check("a failed signed-in check reports refused", c.plugin.routes[SITE].get("failed") == "refused", c.plugin.routes[SITE])
+    t.check("no engine session is left open", all(s.closed for s in c.engine.sessions), [s.closed for s in c.engine.sessions])
+
+    # 9. the over-budget flag clears; shadows per person are capped
+    sh = RC.Shadow("u1", SITE)
+    big = "x" * (RC.BUDGET_TOTAL + 10)
+    sh.merge("bot1/t1", {"origins": {"https://www.example.com": {"ls_set": {"k": big}}}}, False, 10)
+    over = bool(sh.over_budget)
+    sh.bytes_window.clear()
+    sh.merge("bot1/t1", {"origins": {"https://www.example.com": {"ls_del": ["k"]}}}, False, 10)
+    t.check("the over-budget flag clears when the origin is back under", over and not sh.over_budget, sh.over_budget)
+    c = make_cloud()
+    for i in range(RC.SHADOWS_PER_PERSON + 5):
+        c.shadow("u1", f"s{i}.example")
+    t.check("shadows per person are capped", sum(1 for k in c.shadows if k[0] == "u1") == RC.SHADOWS_PER_PERSON)
+
+    # 10. a new-task page respects the cap
+    c = make_cloud()
+    h = await in_cloud(c)
+    RC.CAP_PER_PERSON, cap = 1, RC.CAP_PER_PERSON
+    await c.run_command(h, cmd("c9", "snapshot", "t9"), h.epoch)
+    RC.CAP_PER_PERSON = cap
+    t.check("a new task over the cap is answered cloud_full", (c.plugin.results.get("c9") or {}).get("error") == "cloud_full")
+
+    # 11. the signed-in check compares only what the phone reported (the devices send pageSignature() only)
+    device_sig = {"passwordField": False, "loginPath": False, "path": "/wp-admin/", "host": "wp.example.com", "title": "Dashboard"}
+    signed_in_cloud = {"loginAffordance": True, "logoutAffordance": True, "passwordField": False, "loginPath": False,
+                       "signedOutText": False, "authFailures": 0, "lastAuth": None, "wall": None}
+    ok, why = RC.H.generic_verdict(device_sig, signed_in_cloud)
+    t.check("a device signature without affordances does not refuse a signed-in page with a sign-in link", ok, why)
+    ok, why = RC.H.generic_verdict(device_sig, {**signed_in_cloud, "passwordField": True})
+    t.check("a cloud page with a password field the phone lacked is refused", not ok, why)
+    ok, why = RC.H.generic_verdict({**device_sig, "loginAffordance": False}, signed_in_cloud)
+    t.check("a reported affordance is still compared", not ok, why)
+    ok, why = RC.H.generic_verdict(device_sig, {**signed_in_cloud, "wall": "cf-chl"})
+    t.check("a challenge page in the cloud is refused", not ok, why)
+
+    # 12. a task that joined the hold takes the bot's eval grant from another task of the same bot
+    h = RC.Hold("u1", SITE)
+    h.eval = {"bot1/t1": {"trusted": True, "origins": []}, "bot2/t1": {"trusted": False, "origins": ["https://x"]}}
+    t.check("the bot's grant covers its joined task", RC.Cloud.eval_grant(h, "bot1/t9") == {"trusted": True, "origins": []})
+    t.check("another bot's grant does not", RC.Cloud.eval_grant(h, "bot3/t1") == {})
+    t.check("a task's own grant comes first", RC.Cloud.eval_grant(h, "bot2/t1")["origins"] == ["https://x"])
+
+    # 13. a command queued behind the running one when the person stops the task answers stopped, never runs
+    c = make_cloud()
+    h = await in_cloud(c)
+    es = h.pages["bot1/t1"]["es"]
+    run1 = asyncio.create_task(c.run_command(h, cmd("s1", "slow"), h.epoch))
+    await asyncio.sleep(0.05)
+    run2 = asyncio.create_task(c.run_command(h, cmd("s2"), h.epoch))
+    await asyncio.sleep(0.05)
+    await c.stop_page(h, "bot1/t1")
+    await asyncio.gather(run1, run2)
+    t.check("a queued command after Stop answers stopped and never runs", "s2" not in es.ran
+            and (c.plugin.results.get("s2") or {}).get("error") == "stopped", c.plugin.results.get("s2"))
+
+    # 14. a takeover that takes too long is cut short: its sessions closed, the site back on the phone (unavailable)
+    c = make_cloud()
+    RC.TAKEOVER_LIMIT_S, limit = 0.3, RC.TAKEOVER_LIMIT_S
+    orig_import = RC.H.import_state
+
+    async def slow_import(*a, **k):
+        await asyncio.sleep(5)
+    RC.H.import_state = slow_import
+    h = await in_cloud(c)
+    RC.H.import_state, RC.TAKEOVER_LIMIT_S = orig_import, limit
+    t.check("a takeover past its limit goes back unavailable and closes what it opened",
+            c.plugin.routes[SITE].get("failed") == "unavailable" and h.state == "idle" and all(s.closed for s in c.engine.sessions),
+            (c.plugin.routes[SITE], [s.closed for s in c.engine.sessions]))
+
+    # 15. a page that asks for a passkey: the step answers needs_person with a passkey hand-over, the site goes back
+    c = make_cloud()
+    h = await in_cloud(c)
+    await c.run_command(h, cmd("p1", "passkey"), h.epoch)
+    res = c.plugin.results.get("p1") or {}
+    t.check("a passkey request answers needs_person with a hand-over", res.get("error") == "needs_person"
+            and res.get("handover_kind") == "passkey" and str(res.get("handover_id", "")).startswith("pk-")
+            and "phone" in res.get("handover_message", ""), res)
+    for _ in range(50):
+        if c.plugin.routes[SITE]["state"] == "phone":
+            break
+        await asyncio.sleep(0.05)
+    t.check("the site goes back to the phone for the hand-over", c.plugin.routes[SITE]["state"] == "phone"
+            and any(call[2] == "phone" and call[3] == "handover" for call in c.plugin.calls), c.plugin.calls[-1:])
+
+    # 16. a task that ends in the cloud (the bot closes its last page): the task-end mailbox carries the page's last
+    # cookies and storage (a refresh token it rotated), the page marked ended; never an empty bundle
+    c = make_cloud()
+    h = await in_cloud(c, cookies=[sid])
+    await c.run_command(h, cmd("r1", "rotate"), h.epoch)
+    await c.run_command(h, cmd("x1", "close"), h.epoch)
+    for _ in range(50):
+        if c.plugin.routes[SITE]["state"] == "phone":
+            break
+        await asyncio.sleep(0.05)
+    mail = c.store.get("mail", "u1", SITE) or {}
+    ls = ((mail.get("origins") or {}).get("https://www.example.com") or {}).get("localStorage") or {}
+    t.check("a task-end give-back's mailbox has the closed page's storage", ls.get("oidc.user") == "rt-r1", mail.get("origins"))
+    t.check("and its cookies", any(x.get("name") == "sid" for x in mail.get("cookies", [])), mail.get("cookies"))
+    t.check("and the page, marked ended", [(p.get("task"), p.get("ended")) for p in mail.get("pages", [])] == [("t1", True)], mail.get("pages"))
+    t.check("the closed pages are forgotten after the give-back", h.closed == {} and h.state == "idle", h.closed)
+
+    # 17. the closed page's export fails: the mailbox comes from the checkpoint (the state after the last command), not empty
+    c = make_cloud()
+    h = await in_cloud(c, cookies=[sid])
+    await c.run_command(h, cmd("r2", "rotate"), h.epoch)
+    h.pages["bot1/t1"]["es"].fail_export = True
+    await c.run_command(h, cmd("x2", "close"), h.epoch)
+    for _ in range(50):
+        if c.plugin.routes[SITE]["state"] == "phone":
+            break
+        await asyncio.sleep(0.05)
+    mail = c.store.get("mail", "u1", SITE) or {}
+    ls = ((mail.get("origins") or {}).get("https://www.example.com") or {}).get("localStorage") or {}
+    t.check("an export that fails at the close falls back to the checkpoint", ls.get("oidc.user") == "rt-r2"
+            and [p.get("ended") for p in mail.get("pages", [])] == [True], (mail.get("origins"), mail.get("pages")))
+
+    # 18. a refresh token rotated in the cloud, then a give-back: the next cloud start (before the phone syncs again)
+    # starts from the rotated token, not from the phone's state before the commit (which the cloud has spent)
+    c = make_cloud()
+    sh = c.shadow("u1", SITE)
+    sh.merge("bot1/t1", {"url": "https://www.example.com/app", "cookies_up": [dict(sid)],
+                         "origins": {"https://www.example.com": {"localStorage_full": {"oidc.user": "rt-phone-before"}}}}, True, 10)
+    c.plugin.routes[SITE] = {"site": SITE, "state": "committed", "epoch": 1, "device": "d1"}
+    h = c.hold("u1", SITE)
+    c.adopt(h, {"epoch": 1, "device": "d1", "hide_at": (RC.now() - 20) * 1000, "tasks": [{"bot": "bot1", "task": "t1", "url": "https://www.example.com/app"}]})
+    await c.takeover(h, "need")
+    t.check("the first takeover starts from the phone's token", (h.pages["bot1/t1"]["es"].seeded.get("https://www.example.com") or {}).get("localStorage", {}).get("oidc.user") == "rt-phone-before",
+            h.pages["bot1/t1"]["es"].seeded)
+    h.pages["bot1/t1"]["es"].ls = {"oidc.user": "rt-cloud-rotated"}       # the cloud's page rotated it
+    await c.give_back(h, "person", "d1")
+    sh18 = c.shadows.get(("u1", SITE))
+    t.check("the shadow after the give-back holds the rotated token, no page base", sh18 is not None and sh18.pages == {}
+            and sh18.origins.get("https://www.example.com", {}).get("localStorage", {}).get("oidc.user") == "rt-cloud-rotated",
+            sh18 and sh18.origins)
+    # the phone does not sync again; the bot starts in the cloud (an away commit)
+    c.plugin.routes[SITE]["state"] = "committed"
+    c.adopt(h, {"epoch": c.plugin.routes[SITE]["epoch"], "device": "d1", "hide_at": (RC.now() - 20) * 1000,
+                "tasks": [{"bot": "bot1", "task": "t2", "url": "https://www.example.com/app"}]})
+    await c.takeover(h, "need")
+    es2 = (h.pages.get("bot1/t2") or {}).get("es")
+    got = ((es2.seeded if es2 else {}).get("https://www.example.com") or {}).get("localStorage", {}).get("oidc.user")
+    t.check("the next cloud start starts from the rotated token", got == "rt-cloud-rotated", (h.summary(), got))
+    t.check("and the cookies the cloud kept", es2 is not None and any(k[0] == "sid" for k in es2.jar), es2 and list(es2.jar))
+
+    print(f"{t.ok} passed, {t.fail} failed")
+    sys.exit(1 if t.fail else 0)
+
+
+asyncio.run(main())

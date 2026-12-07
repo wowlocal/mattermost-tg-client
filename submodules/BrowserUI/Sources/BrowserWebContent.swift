@@ -959,6 +959,7 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
             refresh = true
         }
         transition.setFrame(view: self.webView, frame: webViewFrame)
+        self.relayLayoutCloudStrip()
         
         if refresh {
             self.webView.reloadInputViews()
@@ -1122,6 +1123,9 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
                     }
                 })
             }
+        } else if self.relayCloudLeaseBlocks(navigationAction) {
+            // Relay: the cloud browser holds this site (RelayBrowserCloudLease.swift): the page waits for Use here.
+            decisionHandler(.cancel, preferences)
         } else {
             if let url = navigationAction.request.url?.absoluteString {
                 if self.relayHeadless, (navigationAction.targetFrame == nil || navigationAction.targetFrame?.isMainFrame == true), isTelegramMeLink(url) || url.hasPrefix("tg://") || !["http", "https", "tonsite", "about", "blob", "data"].contains(navigationAction.request.url?.scheme?.lowercased() ?? "") {

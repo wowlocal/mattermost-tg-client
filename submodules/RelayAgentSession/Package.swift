@@ -18,6 +18,7 @@ let package = Package(
     dependencies: [
         .package(path: "../RelayAgentBrowser"),
         .package(path: "../RelayApps"),
+        .package(path: "../RelayCloudHandoff"),
     ],
     targets: [
         .target(
@@ -25,6 +26,7 @@ let package = Package(
             dependencies: [
                 .product(name: "RelayAgentBrowser", package: "RelayAgentBrowser"),
                 .product(name: "RelayAppsCore", package: "RelayApps"),
+                .product(name: "RelayCloudHandoff", package: "RelayCloudHandoff"),
             ],
             path: "Sources/RelayAgentSession",
             swiftSettings: [

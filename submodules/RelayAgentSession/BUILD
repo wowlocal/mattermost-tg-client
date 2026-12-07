@@ -23,6 +23,7 @@ swift_library(
     deps = [
         "//submodules/RelayAgentBrowser:RelayAgentBrowser",
         "//submodules/RelayApps:RelayAppsCore",
+        "//submodules/RelayCloudHandoff:RelayCloudHandoff",
     ],
     visibility = ["//visibility:public"],
 )
@@ -49,6 +50,7 @@ swift_library(
         "//submodules/RelayAgentBrowser:RelayAgentBrowser",
         "//submodules/RelayApps:RelayAppsCore",
         "//submodules/RelayApps:RelayApps",
+        "//submodules/RelayCloudHandoff:RelayCloudHandoff",
         "//submodules/BrowserUI:BrowserUI",
         "//submodules/MattermostSyncCore:MattermostSyncCore",
         "//submodules/TelegramUI/Components/MessageWidget/WidgetCoreValues",

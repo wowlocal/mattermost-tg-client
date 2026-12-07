@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"encoding/gob"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -191,6 +193,12 @@ func (a *fakeAPI) GetUserStatus(string) (*model.Status, *model.AppError) {
 	return &model.Status{Status: a.status}, nil
 }
 func (a *fakeAPI) PublishWebSocketEvent(event string, data map[string]any, b *model.WebsocketBroadcast) {
+	// The real API sends the payload to the server with gob (plugin RPC): a value gob cannot encode (a struct not
+	// registered) breaks the plugin's RPC connection, after which every API call fails. Fail the test instead.
+	var buf bytes.Buffer
+	if err := gob.NewEncoder(&buf).Encode(&struct{ Data map[string]any }{data}); err != nil {
+		panic(fmt.Sprintf("PublishWebSocketEvent(%s): the payload does not cross the plugin RPC: %v", event, err))
+	}
 	a.mu.Lock()
 	a.events = append(a.events, event+">"+b.UserId)
 	a.payloads = append(a.payloads, data)
