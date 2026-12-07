@@ -105,7 +105,11 @@ no interaction, small, kept current, and each one has an end. A tap opens its li
   search, a folder tab) leaves no gap. VoiceOver reads the cards only while the band shows; a card's activation is
   its tap and its menu items are its custom actions. iOS: `ChatListNavigationBar.relayHubView`, `RelayHubInlineView`,
   `RelayHubChatList.swift`; Android draws the same in DialogsActivity's stories slot.
-- **Apps tab: the panel** (unchanged): a pull drops it from under the bar over a dimmed screen, past 70 pt it opens.
+- **The panel** (the Apps tab's pull; the launcher's Hub row and the debug open where the band cannot show: another
+  folder tab, Edit, search, the stories row; other screens): drops from under the bar over a dimmed screen, past
+  70 pt it opens. It draws the band's compact cards too (`RelayHubInlineView` in its sheet; one presentation
+  everywhere, as on Android). Until 2026-12-07 it drew the 96 pt template pictures, which the owner met on a folder
+  tab (TestFlight 32309) while the band drew compact cards.
 - **Tap:** the chat list title hint (up to three stacked bot avatars left of the title, a dot when a widget changed
   since the Hub was last opened, from the person's monotonic Hub `rev`), and the launcher menu's **Hub** row: on the
   chat list they scroll the band open; elsewhere the panel opens.
@@ -118,13 +122,15 @@ no interaction, small, kept current, and each one has an end. A tap opens its li
 - **Inline cards (the chat list's band):** native cards from the template fields, not pictures: two columns, 56 pt
   tall, 8 pt apart, 12 pt from the sides, at most 8 until "N more" (which counts the composition's overflow and the
   cards past 8) shows them all, an odd last card across the row (never a lone tile at the left).
-  Each has the bot's avatar, the title (small, secondary) and one value line (15 bold): `stat` value + unit, else
-  value + caption ("3 green", "€1240 left"); `progress` "step · 50%" (numbers from the server are finite-checked
-  and clamped: a percent to 0–100, a step index to the steps); `list` "first label · value +N"; a title-only
-  or custom html widget shows its title alone in the value's style. Why not the picture at a compact height: a
+  Each has the bot's avatar, the title (small, secondary) and one value line (15 bold): `stat` value + unit (no
+  space for %, ‰, °, °C, °F: "42%", "128 мс"), else value + caption ("€1240 left"); `progress` "step · 50%" (the
+  percent from the step when not given, a step out of range clamped, a percent clamped to 0–100; neither: the eta);
+  `list` "first label · value +N" (at most 4 rows, rows without a label skipped); numbers in full, never in exponent
+  form; texts trimmed; a title-only, custom html or unknown-template widget shows its title alone (fields.title, the
+  widget's title, the slug) in the value's style. The shared vectors: `infra/relay-browser/hub/compact-lines.json`. Why not the picture at a compact height: a
   96 pt render squeezed to 56 pt is unreadable and one cropped to its top shows only a title; the templates carry
   exactly a title and a value, so they read as the design draws them, in both themes, with nothing to wait for in
-  the pull. The html still draws the panel's tiles, the pictures and `hub_snapshot`. A footer line under the cards
+  the pull. The html still draws the pictures (`hub_snapshot`); the panel shows the same compact cards as the band. A footer line under the cards
   says "N more · N hidden for now · N bots muted · Unmute" when any applies (a tap: those actions).
   `RelayHubCardContent` / `RelayHubInlineMetrics` (pure, `HubInlineTests`; Android's `compactLine` the same cases).
 - **Sizes:** `s` = half width × 96 pt (2 per row), `m` = full width × 96 pt. 402 pt phone: 171×96 and 362×96. Glass

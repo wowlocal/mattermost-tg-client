@@ -79,3 +79,22 @@ A smaller alternative to part 1 is to accept `dm_threads: shared` (gateway/sessi
 to Telegram only) for Mattermost. That would key DM thread replies on the DM session, so a deployment could choose it.
 
 Tests: the unpatched adapter fails the first two tests (`FFPPP`); the patched one passes all five (`PPPPP`).
+
+## Second symptom: new topics interrupt each other's runs (2026-12-07)
+
+The same line has a worse effect under `busy_input_mode: interrupt`. Every top-level DM post (in a client that shows
+threads as topics: a new topic) is keyed to the one DM session `...:dm:<chan>`. `BasePlatformAdapter.handle_message`
+(gateway/platforms/base.py:3895, 3903-3907) derives that key and, while that session runs another topic's first turn,
+hands the post to `_handle_message_while_active`. The runner's busy path (gateway/run_busy.py:919,
+`gateway.busy.redirected_head`) then answers "↪ Redirected current run (… running: client_browser_open). I'll adjust
+using your correction." and folds the new request into the unrelated run. Production, 2026-12-07 14:59-15:06: four new
+topics (an API exploration, "what's in the browser", a family-widgets section, an embassy booking tracker) each
+redirected whatever topic's first turn was running. One run answered another topic's question in the wrong thread.
+Replies inside a topic were unaffected, since their `root_id` keys them to the thread.
+
+Part 1 of the patch fixes this too: each topic's first post gets `...:dm:<chan>:<post>`, its own busy guard. No plugin
+hook can do it: `pre_gateway_dispatch` fires in the runner (gateway/run_inbound.py:223), after the adapter's busy
+check. Our plugin therefore wraps `BasePlatformAdapter.handle_message` for its own profile's Mattermost adapter
+(relay_browser/topic_sessions.py) until Hermes has the fix. A plugin-facing alternative to the adapter change is to
+let `handle_message` run a registered per-platform "source recovery" before keying, not only Telegram's
+`_topic_recovery_fn` (base.py:3892-3894). Mattermost's rule would then be a plugin hook instead of a wrap.

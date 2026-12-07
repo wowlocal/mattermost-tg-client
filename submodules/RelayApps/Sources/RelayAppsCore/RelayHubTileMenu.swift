@@ -13,10 +13,27 @@ public enum RelayHubTileMenu {
         public var destructive: Bool
         public var checked: Bool?
         public var handler: () -> Void
+        /// A submenu's items (Hide for Now ▸ 1 Hour / Until Tomorrow / A Week); the handler is then unused.
+        public var children: [Item] = []
+
+        /// Leaf items, a submenu's as "Hide for Now: 1 Hour" (VoiceOver's custom actions).
+        public static func flatten(_ items: [Item]) -> [Item] {
+            return items.flatMap { item -> [Item] in
+                guard !item.children.isEmpty else {
+                    return [item]
+                }
+                return item.children.map { child in
+                    var child = child
+                    child.title = "\(item.title): \(child.title)"
+                    return child
+                }
+            }
+        }
     }
 
-    /// The inline Hub's card menu (the same on Android): Always Show (Smart Hub on) or Move to Top, Open Chat,
-    /// Mute <bot>, Smart Hub ✓, Remove.
+    /// The compact cards' menu, the band's and the panel's (the same on Android): Smart Hub on: Always Show, Open
+    /// Chat, Hide for Now ▸, Show Less Like This, Mute <bot>, Smart Hub ✓, Remove; off: Move to Top, Open Chat,
+    /// Mute <bot>, Smart Hub, Remove. No Size (every card is one size).
     public static func compactItems(tile: RelayHubTile, store: RelayHubStore, recompose: @escaping () -> Void, openChat: @escaping (RelayHubWidget) -> Void, setSmart: @escaping (Bool) -> Void) -> [Item] {
         let widget = tile.widget
         var items: [Item] = []
@@ -35,6 +52,19 @@ public enum RelayHubTileMenu {
         items.append(Item(title: "Open Chat with \(widget.botName)", image: "bubble.left", destructive: false, checked: nil) {
             openChat(widget)
         })
+        if store.hasRelevance, store.smartHub {
+            let options: [(String, RelevancePerson.SnoozeOption)] = [("1 Hour", .hour), ("Until Tomorrow", .tomorrow), ("A Week", .week)]
+            items.append(Item(title: "Hide for Now", image: "moon.zzz", destructive: false, checked: nil, handler: {}, children: options.map { title, option in
+                Item(title: title, image: "moon.zzz", destructive: false, checked: nil) {
+                    store.hideForNow(widget.id, option)
+                    recompose()
+                }
+            }))
+            items.append(Item(title: "Show Less Like This", image: "hand.thumbsdown", destructive: false, checked: nil) {
+                store.showLess(widget.id)
+                recompose()
+            })
+        }
         items.append(Item(title: "Mute \(widget.botName)", image: "speaker.slash", destructive: false, checked: nil) {
             Task { @MainActor in
                 await store.setMuted(bot: widget.bot, muted: true)
@@ -56,8 +86,15 @@ public enum RelayHubTileMenu {
 
     /// The items as a menu (Remove in a section of its own, last).
     public static func menu(tile: RelayHubTile, items: [Item]) -> UIMenu {
-        let actions: [UIAction] = items.map { item in
-            UIAction(title: item.title, image: UIImage(systemName: item.image), attributes: item.destructive ? .destructive : [], state: item.checked == true ? .on : .off) { _ in
+        let actions: [UIMenuElement] = items.map { item -> UIMenuElement in
+            if !item.children.isEmpty {
+                return UIMenu(title: item.title, image: UIImage(systemName: item.image), children: item.children.map { child in
+                    UIAction(title: child.title) { _ in
+                        child.handler()
+                    }
+                })
+            }
+            return UIAction(title: item.title, image: UIImage(systemName: item.image), attributes: item.destructive ? .destructive : [], state: item.checked == true ? .on : .off) { _ in
                 item.handler()
             }
         }
