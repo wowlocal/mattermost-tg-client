@@ -8,10 +8,10 @@ to the person's devices:
 
 ``RELAY_BROWSER_TOPIC_TITLES``: ``auto`` (default), ``tool`` (no automatic title), ``off`` (neither).
 
-Sessions: the Mattermost adapter keys a top-level DM post to the DM's own session (it makes a top-level post its own
-thread root in channels only) and computes the key before any plugin hook runs, so a topic's first turn stays in the
-DM's session and its later turns get the thread's session, told the earlier posts by ``thread_context.py``. Making a
-topic one session from its first turn needs the adapter change proposed in docs/relay-bot-topics.md.
+Sessions: ``topic_sessions.py`` keys a topic's first post (a top-level DM post) to the topic's own thread before the
+adapter derives its session key, so a topic is one session from its first turn and topics don't redirect each other's
+runs. ``is_topic_root_turn`` accepts both shapes: a thread equal to the post (that fix, or a Hermes that does it
+itself) and a top-level post without a thread (the fix turned off).
 """
 
 from __future__ import annotations

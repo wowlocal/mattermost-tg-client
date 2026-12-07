@@ -8,6 +8,10 @@ answers a top-level DM post inside a new thread, so the person's first reply und
 session that saw neither their root post nor the bot's answer (2026-12-03: "where should I open the order history,
 on Ozon...?" right after a Profi.ru request). With flat replies the same happens when the person replies in a thread.
 
+With ``topic_sessions.py`` on, a thread a person starts with a top-level post is its session from that post, so this
+finds nothing to tell (the first turn is the root post); it still matters for threads under the bot's own top-level
+posts (an app task's card, a reminder), for topics started before the fix and with ``RELAY_BROWSER_TOPIC_SESSIONS=off``.
+
 Until Hermes carries a thread's history itself, ``pre_llm_call`` on the first turn of a DM thread session (the session
 has no history yet and the turn's post is a reply) reads the thread from Mattermost with the bot's token and returns
 the posts before this one as a short fenced note. The note persists as the turn's ``api_content``, so it is told
