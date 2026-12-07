@@ -1174,6 +1174,12 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
     }
 
     public func debugState() -> [String: Any] {
+        #if DEBUG
+        let cardState: [String: Any] = self.card?.debugState() ?? ["up": false]
+        #else
+        // RelayAppCardPresenter.debugState() exists only in Debug builds.
+        let cardState: [String: Any] = ["up": self.card != nil]
+        #endif
         var state: [String: Any] = [
             "phase": self.phase.rawValue,
             "detent": self.detent.rawValue,
@@ -1201,7 +1207,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
             "pictureFallbackMs": RelayAppsDrawerPictures.fallbackMs,
             "pictureRejectionLog": RelayAppsDrawerPictures.rejectionLog,
             "lastAction": self.lastAction,
-            "card": self.card?.debugState() ?? ["up": false],
+            "card": cardState,
         ]
         if let detents = self.detents {
             state["detents"] = ["full": detents.fullY.map { Double($0) } ?? NSNull(), "half": detents.halfY.map { Double($0) } ?? NSNull(), "closed": Double(detents.height)] as [String: Any]
