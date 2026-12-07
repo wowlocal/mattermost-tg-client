@@ -110,15 +110,29 @@ public final class RelayAppsDrawerPictures {
             }
             return Picture(image: nil, stale: true)
         }
-        if let image = self.manager.widgets.snapshot(key), !RelaySnapshotSheet.looksNearlyBlank(image) {
-            return Picture(image: image, stale: false)
+        // The tab's picture in memory counts as fresh only when it is of the app's current head and data: the tab keeps
+        // an older one on a tile while its page reloads (and for widgets the push's load report rendered), and the
+        // drawer showed it after a push until a relaunch, never rendering the new version (2026-12-07, DHL, Roveband).
+        if let image = self.manager.widgets.currentSnapshot(key), !RelaySnapshotSheet.looksNearlyBlank(image) {
+            return Picture(image: image, stale: false, version: app?.headVersion, dataEtag: app?.dataEtag)
         }
+        var cachedPicture: Picture?
         if var cached = self.cache[key], cached.image != nil {
             // The app changed since (a new head or new data): shown, and refreshed.
             if let app, cached.version != nil, cached.version != app.headVersion || cached.dataEtag != app.dataEtag {
                 cached.stale = true
             }
-            return cached
+            if !cached.stale {
+                return cached
+            }
+            cachedPicture = cached
+        }
+        if let image = self.manager.widgets.snapshot(key), !RelaySnapshotSheet.looksNearlyBlank(image) {
+            // The tab's older picture: shown until the new one is rendered.
+            return Picture(image: image, stale: true)
+        }
+        if let cachedPicture {
+            return cachedPicture
         }
         self.load(key, headVersion: app?.headVersion, dataEtag: app?.dataEtag)
         return Picture(image: nil, stale: true)
@@ -196,6 +210,19 @@ public final class RelayAppsDrawerPictures {
         }
         self.log.append("refresh \(keys.count) keys, queued \(queued)")
         self.runNext()
+    }
+
+    /// The app got a new head or new data while the drawer is up: its widgets may render again (each key renders once
+    /// per drawer otherwise), and the rejections of its old version no longer hold.
+    public func appChanged(_ app: String) {
+        self.attempted = self.attempted.filter { $0.app != app }
+        for key in Array(self.rejectedAt.keys) where key.app == app {
+            self.rejectedAt[key] = nil
+        }
+        let prefix = "\(app)/"
+        for rejection in Array(RelayAppsDrawerPictures.rejections.keys) where rejection.hasPrefix(prefix) {
+            RelayAppsDrawerPictures.rejections[rejection] = nil
+        }
     }
 
     /// The drawer closed: nothing more is rendered (a render under way finishes and is kept), for good.
@@ -358,8 +385,14 @@ extension RelayWidgetHost {
             return RelayAppsDrawerPictures.Picture(image: nil, stale: true)
         }
         let image = decoded.preparingForDisplay() ?? decoded
-        let stale = meta.version != (headVersion ?? meta.version) || meta.dataEtag != (dataEtag ?? meta.dataEtag)
+        let stale = RelayWidgetHost.isStale(version: meta.version, dataEtag: meta.dataEtag, headVersion: headVersion, appDataEtag: dataEtag)
         return RelayAppsDrawerPictures.Picture(image: image, stale: stale)
+    }
+
+    /// A picture taken of `version` with `dataEtag` is older than the app's head or data (an unknown head or etag judges
+    /// nothing).
+    nonisolated static func isStale(version: String, dataEtag: String, headVersion: String?, appDataEtag: String?) -> Bool {
+        return version != (headVersion ?? version) || dataEtag != (appDataEtag ?? dataEtag)
     }
 
     /// Writes a picture where the tab reads it (the same files, the same meta), off the main thread.

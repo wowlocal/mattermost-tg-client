@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 @testable import RelayAppsCore
 
 /// The Apps drawer's pure parts against the shared fixture (infra/relay-browser/relevance/vectors/apps-drawer.json,
@@ -189,5 +190,41 @@ final class AppsDrawerTests: XCTestCase {
         XCTAssertEqual(tall.frame.height, 190.0)
         XCTAssertEqual(tall.frame.midX, 200.0, accuracy: 0.01)
         XCTAssertEqual(RelayFitWidthImageView.fit(CGSize(width: 400.0, height: 190.0), in: CGRect(x: 0.0, y: 0.0, width: 400.0, height: 190.0)).fit, .exact)
+    }
+}
+
+/// 2026-12-07: after `relay_app_push` the drawer kept showing the widget of the previous version until a relaunch. A
+/// picture counts as fresh only when it is of the app's current head and data.
+final class DrawerPictureFreshnessTests: XCTestCase {
+    func testPictureOfAnOlderHeadOrDataIsStale() {
+        XCTAssertFalse(RelayWidgetHost.isStale(version: "v8", dataEtag: "e1", headVersion: "v8", appDataEtag: "e1"))
+        // A push: a new head.
+        XCTAssertTrue(RelayWidgetHost.isStale(version: "v7", dataEtag: "e1", headVersion: "v8", appDataEtag: "e1"))
+        // A data push: a new etag.
+        XCTAssertTrue(RelayWidgetHost.isStale(version: "v8", dataEtag: "e1", headVersion: "v8", appDataEtag: "e2"))
+        // Nothing known about the app: nothing judged.
+        XCTAssertFalse(RelayWidgetHost.isStale(version: "v7", dataEtag: "e1", headVersion: nil, appDataEtag: nil))
+    }
+
+    func testStoredPictureIsJudgedAgainstTheHead() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("drawer-freshness-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let base = folder.appendingPathComponent("w-m-dark")
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8), format: format).image { context in
+            context.cgContext.setFillColor(UIColor.red.cgColor)
+            context.cgContext.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }
+        try XCTUnwrap(image.pngData()).write(to: base.appendingPathExtension("png"))
+        let meta = RelayWidgetHost.SnapshotMeta(version: "v7", dataEtag: "e1", width: 8, height: 8, takenAt: 0, rev: RelayWidgetHost.snapshotRevision)
+        try JSONEncoder().encode(meta).write(to: base.appendingPathExtension("json"))
+        let current = RelayWidgetHost.readStoredPicture(base: base, revision: RelayWidgetHost.snapshotRevision, scale: 1, headVersion: "v7", dataEtag: "e1")
+        XCTAssertNotNil(current.image)
+        XCTAssertFalse(current.stale)
+        let pushed = RelayWidgetHost.readStoredPicture(base: base, revision: RelayWidgetHost.snapshotRevision, scale: 1, headVersion: "v8", dataEtag: "e1")
+        XCTAssertNotNil(pushed.image)
+        XCTAssertTrue(pushed.stale)
     }
 }

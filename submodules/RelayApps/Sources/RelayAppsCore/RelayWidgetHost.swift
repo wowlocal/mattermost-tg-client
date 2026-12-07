@@ -1166,6 +1166,21 @@ public final class RelayWidgetHost {
         return entry.snapshot
     }
 
+    /// The widget's snapshot only when it is of the app's current head and data. `snapshot` may be older (a tile shows
+    /// its last picture while its page reloads after a push); surfaces that only show pictures (the Apps drawer, the
+    /// launcher's peek) take this one and judge anything older stale, so they render it again. 2026-12-07: the drawer
+    /// showed the DHL and Roveband widgets of the version before `relay_app_push` until Relay was relaunched.
+    public func currentSnapshot(_ key: Key) -> UIImage? {
+        guard let entry = self.entries[key], entry.snapshotTheme == self.theme.name, let image = entry.snapshot, let meta = entry.snapshotMeta else {
+            return nil
+        }
+        let app = self.manager?.app(key.app)
+        if RelayWidgetHost.isStale(version: meta.version, dataEtag: meta.dataEtag, headVersion: app?.headVersion, appDataEtag: app?.dataEtag) {
+            return nil
+        }
+        return image
+    }
+
     func liveWebView(_ key: Key) -> WKWebView? {
         guard let entry = self.entries[key], entry.ready != nil else {
             return nil
