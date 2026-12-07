@@ -32,6 +32,30 @@ public extension UITabBarItem {
     }
 }
 
+private var tabBarItemAccessoryTapKey: UInt8 = 0
+
+private final class TabBarAccessoryTapBox {
+    let action: () -> Void
+
+    init(_ action: @escaping () -> Void) {
+        self.action = action
+    }
+}
+
+public extension UITabBarItem {
+    /// What a tap on the round button does on a phone (a horizontal bar in a compact-width window), instead of
+    /// selecting the tab: Relay's Apps drawer (docs/relay-apps-drawer.md). nil: the tap selects the tab. A wide window
+    /// and the side bar always select it.
+    var tabBarAccessoryTap: (() -> Void)? {
+        get {
+            return (objc_getAssociatedObject(self, &tabBarItemAccessoryTapKey) as? TabBarAccessoryTapBox)?.action
+        }
+        set {
+            objc_setAssociatedObject(self, &tabBarItemAccessoryTapKey, newValue.map { TabBarAccessoryTapBox($0) }, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        }
+    }
+}
+
 /// Which items a bar draws in its row and which one as the round button.
 public struct TabBarAccessorySplit: Equatable {
     /// Indices (into the full item list) of the items in the bar's row, in order.

@@ -35,17 +35,14 @@ final class RelayAppsGridLayout: UICollectionViewLayout {
         self.preparedInset = self.sideInset
         self.metrics = RelayAppsGridMetrics(width: max(100.0, width - self.sideInset * 2.0))
         let placements = RelayAppsGridPacker.pack(self.items.map(\.span), columns: self.metrics.columns)
-        let rowPitch = RelayAppsGridMetrics.iconRowHeight + RelayAppsGridMetrics.rowGap
-        let columnPitch = self.metrics.columnWidth + RelayAppsGridMetrics.gutter
         // Centre the grid (the column width is rounded down to half points).
         let used = self.metrics.spanWidth(self.metrics.columns)
         let left = floor((width - used) / 2.0)
-        var frames: [CGRect] = []
+        // Icon rows and widget rows of their own heights (`RelayAppsGridMetrics.rows`).
+        let frames = self.metrics.frames(placements, left: left)
         var attributes: [UICollectionViewLayoutAttributes] = []
         var maxY: CGFloat = 0.0
-        for (index, placement) in placements.enumerated() {
-            let frame = CGRect(x: left + CGFloat(placement.column) * columnPitch, y: CGFloat(placement.row) * rowPitch, width: self.metrics.spanWidth(placement.columns), height: self.metrics.rowsHeight(placement.rows))
-            frames.append(frame)
+        for (index, frame) in frames.enumerated() {
             let item = UICollectionViewLayoutAttributes(forCellWith: IndexPath(item: index, section: 0))
             item.frame = frame
             attributes.append(item)

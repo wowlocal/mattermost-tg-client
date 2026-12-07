@@ -254,6 +254,13 @@ The bot's GET lists each device with these, plus `effective_rev` (the revision t
 - **Grid and card:**
   - `RelayAppsGridMetrics`: blocks of 4 columns, each up to 600 pt (8 / 12 / 16 columns), centred.
   - Live resizes reload the cells 0.15 s after the width settles.
+  - **Live pages:** the dashboard shows a dozen widgets at once. The widget host keeps every visible widget live on a
+    regular-width screen, up to 12 (`RelayWidgetHost.liveCap`; 8 on a phone). Within the cap, tiles with no picture of
+    the theme get pages first (`liveOrder`), and a tile still past the cap without one is rendered offscreen (the
+    drawer's detached capture) and stored. Before (2026-12-06) Tap Counter 1's widget, 10th in the order, never got a
+    page and showed its fallback for good. A touch-down on an interactive widget makes it live first (`promote`): that
+    tap opens the app, the next reaches the widget. `apps do=state` → `widgets`: `liveLimit`, `window`, `live`, `lru`,
+    `promoted`, `offscreenQueue`.
   - `RelayAppCardGeometry.restRect` keeps the card at most 640 (560 under 1060 pt) × 800, centred vertically when there
     is room.
   - On a wide window the tapped tile stays visible, dimmed, under the card, and hides again only while the card flies
@@ -272,11 +279,23 @@ The bot's GET lists each device with these, plus `effective_rev` (the revision t
 
 ## 3. No labels under widgets
 
-- **Widget tiles.** The name under them is gone and the glass fills the whole slot:
-  - S: 2 columns × 2 rows (171×210 on a 402 pt phone), M 362×210, L 362×436;
+- **Widget tiles.** The name under them is gone, and the tile keeps the home screen's proportions (owner, 2026-12-06:
+  the first version put the label's space into the tile, S 171×210, M 362×210, L 362×436, and the proportions read
+  wrong):
+  - `unit` = the S side = two columns and a gutter; S unit × unit (171×171 on a 402 pt phone), M four columns × unit
+    (362×171, about 2.1:1), L four columns × (2 unit + 16) (362×358: two S stacked line up with an L beside them);
+  - rows are sized to their content (`RelayAppsGridMetrics.rows`): an icon row 97 (icon and name), a widget row
+    (unit − 16) / 2, 16 between rows. A row of widgets only is exactly the widgets' height, so the freed label space
+    is less scrolling; an S beside four icons sits square at the top of the two icon rows' 210 pt slot; on a tablet,
+    where the unit is taller than two icon rows, the icon rows beside it grow;
+  - the iPad dashboard has the same unit at its column width; the drawer's S tiles and the card's start frame are the
+    same glass;
+  - the numbers are shared with Android: infra/relay-browser/relevance/vectors/tile-geometry.json, written by
+    tools/relay-tile-geometry-vectors.py (TileGeometryTests reads it);
   - the icon rows are unchanged, so "S + four icons" still packs;
   - VoiceOver keeps "<widget>, <app> widget", and the NEW badge stays;
-  - `SnapshotMeta.rev` is 3, so the old square pictures are not shown.
+  - `SnapshotMeta.rev` is 5, so pictures of the old shape are not shown (the drawer also skips a stored picture of
+    another size than its tile).
 - **Guidance and the Mac renderer** use the new sizes (`snapshots.py` `TILE_POINTS`), noting that older builds draw
   widgets square.
 - **Icon tiles** keep their name and the data's age.

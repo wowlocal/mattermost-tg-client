@@ -91,12 +91,17 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
     private let holder = UIView()
     /// The grabber at the card's top (the swipe's band).
     private let grabber = UIView()
+    /// The app's name on the controls' row (the band above the page held only the grabber and the controls).
+    private let titleLabel = UILabel()
+    /// The page starts under the controls' row (its safe area's top in the card).
+    static let controlsRowHeight: CGFloat = 50.0
     /// The card's picture while its app goes full screen, until the morph's own picture is in place.
     private var handoffPicture: UIView?
     private let sideInset: CGFloat
     private let clipMask = RelayMorphMaskView()
     private var glass: RelayGlassSurface?
-    private var picture: UIView?
+    /// The tile's picture, clipped to the glass's shape (`RelayMorphPicture`).
+    private var picture: RelayMorphPicture?
     private var animator: UIViewPropertyAnimator?
     /// In this view's coordinates.
     private var sourceRect: CGRect = .zero
@@ -106,7 +111,7 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
     private var hostLayout: RelayAppsHostLayout?
     private var keyboardTop: CGFloat?
     private var pan: UIPanGestureRecognizer?
-    private let tappedAt = Date()
+    let tappedAt = Date()
     /// ms since the tap: `start`, `first_load`, `open_done`, `close_start`, `close_done`, `fullscreen`.
     private(set) var marks: [String: Int] = [:]
     #if DEBUG
@@ -131,10 +136,15 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         self.dim.accessibilityTraits = .button
         self.dim.isAccessibilityElement = true
         self.dim.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.dimTapped)))
+        self.underBlur.isUserInteractionEnabled = false
+        self.addSubview(self.underBlur)
         self.addSubview(self.dim)
         self.holder.clipsToBounds = false
         self.holder.mask = self.clipMask
         self.holder.accessibilityIdentifier = "relay-app-card"
+        // One picture when it fades (Relay's group opacity is off: the page's layers blended one by one).
+        self.holder.layer.allowsGroupOpacity = true
+        self.appView.layer.allowsGroupOpacity = true
         self.addSubview(self.holder)
         self.grabber.backgroundColor = UIColor(white: 0.5, alpha: 0.45)
         self.grabber.layer.cornerRadius = 2.5
@@ -172,6 +182,7 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         self.restRect = self.computeRestRect(layout)
         self.sourceRect = self.convert(self.source.rect, from: nil)
         self.dim.frame = bounds
+        self.underBlur.frame = bounds
         if self.source.glass {
             let glass = RelayGlass.make()
             glass.isUserInteractionEnabled = false
@@ -184,7 +195,19 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         self.appView.attach()
         self.appView.cardFullScreen = { [weak self] in self?.goFullScreen() }
         self.appView.onCardLoad = { [weak self] in self?.appDidLoad() }
+        self.appView.onLoadError = { [weak self] in self?.appLoadFailed() }
+        self.appView.onRetryLoad = { [weak self] in
+            // The page loads again: it shows when it has drawn (`appDidLoad`).
+            self?.revealOnLoad = true
+        }
         self.holder.addSubview(self.grabber)
+        self.titleLabel.text = self.appView.manager.app(self.appView.appId)?.name
+        self.titleLabel.font = .systemFont(ofSize: 17.0, weight: .semibold)
+        self.titleLabel.textColor = self.isDark ? .white : .black
+        self.titleLabel.lineBreakMode = .byTruncatingTail
+        self.titleLabel.isAccessibilityElement = false
+        // On the app's view: it shows and fades with the page (over the tile's picture it doubled the picture's text).
+        self.appView.addSubview(self.titleLabel)
         // The swipe down (and up, to full screen) on the page's scroll view: WebKit's own touch handling comes first.
         let pan = UIPanGestureRecognizer(target: self, action: #selector(self.panned(_:)))
         pan.delegate = self
@@ -195,10 +218,9 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         self.place(in: self.sourceRect, radius: self.source.cornerRadius)
         self.appView.alpha = 0.0
         if let content = self.source.content {
-            content.frame = self.sourceRect
-            content.isUserInteractionEnabled = false
-            self.addSubview(content)
-            self.picture = content
+            let picture = RelayMorphPicture(content: content, shape: self.sourceRect, radius: self.source.cornerRadius, picture: self.sourceRect)
+            self.addSubview(picture)
+            self.picture = picture
         }
         self.owner?.cardSetTileHidden(self.item, true)
         self.mark("start")
@@ -221,6 +243,8 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         self.appView.update(layout: hostLayout, setFrame: { $0.frame = $1 })
         self.appView.layoutIfNeeded()
         self.grabber.frame = CGRect(x: floor((size.width - 36.0) / 2.0), y: 6.0, width: 36.0, height: 5.0)
+        // On the controls' row: the capsule is 88 × 34 at 12 pt from the right, 10 pt from the top.
+        self.titleLabel.frame = CGRect(x: 20.0, y: 10.0, width: max(0.0, size.width - 20.0 - 88.0 - 24.0), height: 34.0)
     }
 
     /// The app (laid out at the card's size) scaled to `rect`'s width, its top-left on `rect`'s, the mask cut to `rect`;
@@ -238,6 +262,8 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
             glass.frame = rect
             glass.updateGlass(size: rect.size, cornerRadius: radius, isDark: self.isDark)
         }
+        // The picture keeps the glass's shape: one tile, no corner of the glass beside the picture's.
+        self.picture?.setShape(rect, radius: radius)
     }
 
     /// The tile's picture at the card's width, at its top.
@@ -248,7 +274,22 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
 
     /// The demo's dim (0.6 there over a busy feed); a little lighter over the soft Apps backdrop.
     private var dimAlpha: CGFloat {
-        return self.isDark ? 0.55 : 0.4
+        return (self.isDark ? 0.55 : 0.4) * self.dimScale
+    }
+
+    /// Navigation: a card over the Apps drawer dims less (the drawer already dims the screen under it).
+    var dimScale: CGFloat = 1.0
+    /// Navigation: a card over the Apps drawer also blurs it, so no edge of the sheet or of a tile under the light dim
+    /// lines up with the card's (the sheet's corner beside the card's read as a double corner).
+    var blursUnder = false
+    private let underBlur = UIVisualEffectView(effect: nil)
+
+    /// The dim (and the blur over the drawer) on or off; animatable.
+    private func setDimmed(_ on: Bool) {
+        self.dim.alpha = on ? self.dimAlpha : 0.0
+        if self.blursUnder {
+            self.underBlur.effect = on ? UIBlurEffect(style: self.isDark ? .systemUltraThinMaterialDark : .systemUltraThinMaterialLight) : nil
+        }
     }
 
     private func startWhenReady() async {
@@ -273,20 +314,42 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         self.revealOnLoad = !ready
         let rest = self.restRect
         let tile = self.sourceRect
-        let pictureEnd = self.pictureRect(from: tile, in: rest)
+        // Not drawn yet: the picture rests under the title row and controls that come in over it (not under their text).
+        let pictureEnd = self.pictureRect(from: tile, in: rest).offsetBy(dx: 0.0, dy: ready ? 0.0 : RelayAppCardView.controlsRowHeight)
         #if DEBUG
         self.probe = RelayCardFrameProbe(name: "open")
         #endif
+        if !ready {
+            self.appView.setPageVisible(false)
+        }
+        if !ready, let picture = self.picture {
+            // The page has not drawn yet: its title row and controls come in with the card anyway, over the tile's
+            // picture (now under the app's view), which goes when the page draws (`revealApp`). The card showed only
+            // the enlarged picture for seconds.
+            if let glass = self.glass {
+                self.insertSubview(picture, aboveSubview: glass)
+            } else {
+                self.insertSubview(picture, belowSubview: self.holder)
+            }
+        }
         let animator = UIViewPropertyAnimator(duration: RelayAppCardView.openDuration * RelayAppCardView.slowFactor, timingParameters: RelayAppCardView.openTiming())
         animator.addAnimations {
             self.place(in: rest, radius: RelayAppCardGeometry.cornerRadius)
-            self.dim.alpha = self.dimAlpha
-            self.picture?.frame = pictureEnd
-            if ready {
-                UIView.animateKeyframes(withDuration: 0.0, delay: 0.0, options: [.allowUserInteraction]) {
+            self.setDimmed(true)
+            self.picture?.setPicture(pictureEnd)
+            // Never text over text: the picture goes first, the page comes as it does (at most 30 % of the page while
+            // the picture is over 30 %).
+            UIView.animateKeyframes(withDuration: 0.0, delay: 0.0, options: [.allowUserInteraction]) {
+                if ready {
+                    UIView.addKeyframe(withRelativeStartTime: 0.0, relativeDuration: 0.2) {
+                        self.picture?.alpha = 0.0
+                    }
+                    UIView.addKeyframe(withRelativeStartTime: 0.15, relativeDuration: 0.25) {
+                        self.appView.alpha = 1.0
+                    }
+                } else {
                     UIView.addKeyframe(withRelativeStartTime: 0.0, relativeDuration: 0.35) {
                         self.appView.alpha = 1.0
-                        self.picture?.alpha = 0.0
                     }
                 }
             }
@@ -303,12 +366,12 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
     private func runOpenWithoutMotion(ready: Bool) {
         self.revealOnLoad = !ready
         self.place(in: self.restRect, radius: RelayAppCardGeometry.cornerRadius)
-        self.picture?.frame = self.pictureRect(from: self.sourceRect, in: self.restRect)
+        self.picture?.setPicture(self.pictureRect(from: self.sourceRect, in: self.restRect))
         self.holder.alpha = 0.0
         self.glass?.alpha = 0.0
         self.appView.alpha = ready ? 1.0 : 0.0
         let animator = UIViewPropertyAnimator(duration: 0.25, curve: .easeOut) {
-            self.dim.alpha = self.dimAlpha
+            self.setDimmed(true)
             self.holder.alpha = 1.0
             self.glass?.alpha = 1.0
             if ready {
@@ -339,7 +402,9 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
     private func scrollPageToTop(again: Bool = true) {
         let scroll = self.appView.cardScrollView
         let top = -scroll.adjustedContentInset.top
-        if !scroll.isTracking, !scroll.isDragging, !scroll.isDecelerating, scroll.contentOffset.y > top + 0.5 {
+        // Either way: WebKit at times puts a page that loads after the card's safe area was set 50 pt down (offset -50,
+        // its own inset for the title row), so the page sat a row lower in some opens than in others.
+        if !scroll.isTracking, !scroll.isDragging, !scroll.isDecelerating, abs(scroll.contentOffset.y - top) > 0.5 {
             scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: top), animated: false)
         }
         if again {
@@ -373,9 +438,11 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
             self.picture?.removeFromSuperview()
             self.picture = nil
         } else {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) { [weak self] in
-                guard let self, self.revealOnLoad, self.state == .open else { return }
-                self.revealApp()
+            // The tile's picture and its spinner stay until the page draws; a page that never loads gets the error with
+            // Retry (after 4 s the empty page showed before: a blank glass card with only the title, 2026-12-06).
+            DispatchQueue.main.asyncAfter(deadline: .now() + RelayAppView.loadErrorTimeout) { [weak self] in
+                guard let self, self.revealOnLoad, self.state == .open, !self.appView.hasLoadedOnce else { return }
+                self.appView.showLoadError()
             }
         }
         #if DEBUG
@@ -414,16 +481,39 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         self.mark("first_load")
         if self.revealOnLoad, self.state == .opening || self.state == .open {
             self.revealApp()
+        } else if self.state == .opening || self.state == .open {
+            self.scrollPageToTop()
         }
+    }
+
+    /// The page failed or timed out: its error shows (in the app's view); the tile's picture goes.
+    private func appLoadFailed() {
+        self.revealOnLoad = false
+        let picture = self.picture
+        UIView.animate(withDuration: 0.2, animations: {
+            picture?.alpha = 0.0
+        }, completion: { [weak self] _ in
+            guard let self, self.picture === picture else { return }
+            self.picture?.removeFromSuperview()
+            self.picture = nil
+        })
     }
 
     private func revealApp() {
         self.revealOnLoad = false
         self.scrollPageToTop()
         let picture = self.picture
-        UIView.animate(withDuration: 0.2, animations: {
-            self.appView.alpha = 1.0
-            picture?.alpha = 0.0
+        // The picture goes first, then the page comes: never one's text over the other's.
+        UIView.animateKeyframes(withDuration: 0.3, delay: 0.0, options: [], animations: {
+            UIView.addKeyframe(withRelativeStartTime: 0.0, relativeDuration: 0.45) {
+                self.appView.alpha = 1.0
+                picture?.alpha = 0.0
+            }
+            // The page starts as the picture drops under ~25 % (at most one near-blank frame between them; the page
+            // stays under 30 % while the picture is over 30 %).
+            UIView.addKeyframe(withRelativeStartTime: 0.34, relativeDuration: 0.5) {
+                self.appView.setPageVisible(true)
+            }
         }, completion: { [weak self] _ in
             guard let self, self.state == .open, self.picture === picture else { return }
             self.picture?.removeFromSuperview()
@@ -439,6 +529,7 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         let bounds = CGRect(origin: .zero, size: layout.size)
         self.frame = bounds
         self.dim.frame = bounds
+        self.underBlur.frame = bounds
         guard self.state == .open else {
             return
         }
@@ -491,9 +582,15 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         case .opening:
             self.animator?.stopAnimation(true)
             self.animator = nil
-            self.makeCloseAnimator()?.startAnimation()
+            self.makeCloseAnimator(interactive: false)?.startAnimation()
         case .open:
-            self.makeCloseAnimator()?.startAnimation()
+            // Started once the set-up frame is on screen: its first frame is the card at rest (an 88 ms gap showed).
+            if let animator = self.makeCloseAnimator(interactive: false) {
+                CATransaction.flush()
+                RelayAfterFrames.run(after: 1) {
+                    animator.startAnimation()
+                }
+            }
         case .closing, .closed:
             break
         }
@@ -507,7 +604,9 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         self.handOver()
     }
 
-    private func makeCloseAnimator() -> UIViewPropertyAnimator? {
+    /// `interactive`: the swipe scrubs it (the fades follow the shrink's progress). Otherwise the fades run on their own
+    /// clock: as keyframes of the shrink's front-loaded curve the page vanished and the plate appeared within ~4 frames.
+    private func makeCloseAnimator(interactive: Bool = true) -> UIViewPropertyAnimator? {
         guard self.state == .open || self.state == .opening else {
             return nil
         }
@@ -531,11 +630,10 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         }
         self.closeTarget = target
         if let target, let content = target.content, self.picture == nil {
-            content.frame = self.pictureRect(from: target.rect, in: self.restRect)
-            content.alpha = 0.0
-            content.isUserInteractionEnabled = false
-            self.addSubview(content)
-            self.picture = content
+            let picture = RelayMorphPicture(content: content, shape: self.restRect, radius: RelayAppCardGeometry.cornerRadius, picture: self.pictureRect(from: target.rect, in: self.restRect))
+            picture.alpha = 0.0
+            self.addSubview(picture)
+            self.picture = picture
         }
         #if DEBUG
         self.probe = RelayCardFrameProbe(name: "close")
@@ -544,18 +642,26 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         let reduce = UIAccessibility.isReduceMotionEnabled
         let animator = UIViewPropertyAnimator(duration: RelayAppCardView.closeDuration * RelayAppCardView.slowFactor, timingParameters: RelayAppCardView.closeTiming())
         animator.addAnimations {
-            self.dim.alpha = 0.0
+            self.setDimmed(false)
             if reduce {
                 self.holder.alpha = 0.0
                 self.glass?.alpha = 0.0
                 self.picture?.alpha = 0.0
             } else if let target {
                 self.place(in: target.rect, radius: target.cornerRadius)
-                self.picture?.frame = target.rect
-                UIView.animateKeyframes(withDuration: 0.0, delay: 0.0, options: [.allowUserInteraction]) {
-                    UIView.addKeyframe(withRelativeStartTime: 0.6, relativeDuration: 0.4) {
-                        self.appView.alpha = 0.0
-                        self.picture?.alpha = 1.0
+                self.picture?.setPicture(target.rect)
+                // The live page (its controls with it) and the grabber fade out early in the shrink, then the tile's
+                // picture fades in: a crossfade late in the shrink showed both, the page's text through the picture's.
+                if interactive {
+                    UIView.animateKeyframes(withDuration: 0.0, delay: 0.0, options: [.allowUserInteraction]) {
+                        UIView.addKeyframe(withRelativeStartTime: 0.0, relativeDuration: 0.25) {
+                            self.appView.alpha = 0.0
+                            self.grabber.alpha = 0.0
+                            self.titleLabel.alpha = 0.0
+                        }
+                        UIView.addKeyframe(withRelativeStartTime: 0.2, relativeDuration: 0.3) {
+                            self.picture?.alpha = 1.0
+                        }
                     }
                 }
             } else {
@@ -580,11 +686,28 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
                 self.picture?.removeFromSuperview()
                 self.picture = nil
                 self.appView.alpha = 1.0
+                self.grabber.alpha = 1.0
+                self.titleLabel.alpha = 1.0
                 self.holder.alpha = 1.0
                 self.glass?.alpha = 1.0
                 #if DEBUG
                 self.endProbe("close")
                 #endif
+            }
+        }
+        if !interactive, !reduce, target != nil {
+            let slow = RelayAppCardView.slowFactor
+            // One after the other, overlapping only below 30 % each (an overlap at full strength showed both texts in a
+            // frame, pass 7).
+            UIView.animate(withDuration: 0.11 * slow, delay: 0.0, options: [.curveEaseOut, .allowUserInteraction]) {
+                self.appView.alpha = 0.0
+                self.grabber.alpha = 0.0
+                self.titleLabel.alpha = 0.0
+            }
+            // The picture starts as the page drops under ~25 % (ease-out: from ~45 ms), easing in so it stays under 30 %
+            // while the page is over it; no empty glass between them (4 frames of it at 90 ms, pass-7 frame check).
+            UIView.animate(withDuration: 0.16 * slow, delay: 0.04 * slow, options: [.curveEaseIn, .allowUserInteraction]) {
+                self.picture?.alpha = 1.0
             }
         }
         self.animator = animator
@@ -665,7 +788,7 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
             self.animator?.stopAnimation(true)
             self.animator = nil
             self.place(in: self.restRect, radius: RelayAppCardGeometry.cornerRadius)
-            self.dim.alpha = self.dimAlpha
+            self.setDimmed(true)
             self.appView.alpha = 1.0
             self.revealOnLoad = false
             self.finishOpen()
@@ -681,6 +804,7 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         guard let window = self.window else {
             self.state = .closed
             self.owner?.cardSetTileHidden(self.item, false)
+            self.titleLabel.removeFromSuperview()
             self.appView.removeFromSuperview()
             self.appView.prepareForFullScreen(morph: nil)
             owner.cardPresentFullScreen(self, appView: self.appView, morph: nil)
@@ -718,6 +842,7 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
             self.owner?.cardDidFinish(self)
         }
         self.state = .closed
+        self.titleLabel.removeFromSuperview()
         self.appView.removeFromSuperview()
         self.appView.prepareForFullScreen(morph: morph)
         self.holder.isHidden = true

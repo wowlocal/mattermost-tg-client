@@ -9,8 +9,9 @@ enum RelevanceFixtures {
     static let shared = repoRoot.appendingPathComponent("infra/relay-browser/relevance", isDirectory: true)
     static let vectors = shared.appendingPathComponent("vectors", isDirectory: true)
 
-    /// Files of the person's view, read by their own tests (RelevanceComposeTests, RelevanceReturnTests).
-    static let composition: Set<String> = ["compose-hub.json", "returns.json"]
+    /// Files of the person's view, read by their own tests (RelevanceComposeTests, RelevanceReturnTests,
+    /// AppsDrawerTests).
+    static let composition: Set<String> = ["compose-hub.json", "returns.json", "apps-drawer.json", "tile-geometry.json"]
 
     static func vectorFiles() -> [URL] {
         return ((try? FileManager.default.contentsOfDirectory(at: vectors, includingPropertiesForKeys: nil)) ?? [])

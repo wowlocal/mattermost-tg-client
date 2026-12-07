@@ -23,7 +23,7 @@ extension RelayAgentBrowserCoordinator {
 //   pin|unpin|show-now|show-less|end-snooze target=   the tile menu's and Hidden for now's actions
 //   forget target=                 every choice about the target goes (pin, hide, Show Now, snooze, Show Less)
 //   snooze target= option=hour|tomorrow|week      Hide for Now
-//   hidden act=present|showNow|alwaysShow|endSnooze [key=]   Hidden for now (the sheet, or a row's action; `act`,
+//   hidden act=present|dismiss|showNow|alwaysShow|endSnooze [key=]   Hidden for now (the sheet, or a row's action; `act`,
 //                                  since `action` names the debug command itself)
 //   apply                          the tab takes the verdicts again, as when it appears
 //   suggestions value=on|off       Suggestions on top

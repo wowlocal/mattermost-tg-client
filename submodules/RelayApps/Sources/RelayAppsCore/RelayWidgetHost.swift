@@ -105,7 +105,9 @@ public final class RelayWidgetHost {
 
     /// 2: taken in the window, after the page settled.
     /// 3: widgets fill their slot (no name under them), so pictures of the square tiles are not shown.
-    static let snapshotRevision = 3
+    /// 4: pictures from before the drawer's detached capture and the theme check (a plate, the other theme) go.
+    /// 5: the square tile proportions (S 171×171, was 171×210): every older picture is of the old shape.
+    static let snapshotRevision = 5
 
     final class Entry {
         let key: Key
@@ -130,6 +132,8 @@ public final class RelayWidgetHost {
         var snapshotFresh = false
         /// A snapshot was due while the page was outside the window: taken when it is back.
         var snapshotPending = false
+        /// Snapshots put off because the page had not taken the theme yet (at most 10 in a row).
+        var themeWaits = 0
         /// Counts the times something may have changed the page (`scheduleSnapshot`): a snapshot that was being
         /// taken across one is not fresh.
         var snapshotRequest = 0
@@ -156,8 +160,43 @@ public final class RelayWidgetHost {
     /// Snapshot files are written in order, off the main thread.
     static let diskQueue = DispatchQueue(label: "relay.widgets.snapshots", qos: .utility)
 
-    public static let maxLive = 8
+    nonisolated public static let maxLive = 8
     public static let lruSize = 4
+    /// The most live pages a regular-width screen (the iPad dashboard) keeps: it shows a dozen widgets at once.
+    nonisolated public static let maxLiveRegular = 12
+
+    /// How many pages may be live: 8 on a phone; on a regular-width screen as many as are visible, up to 12 (an iPad
+    /// has the memory, and a visible interactive widget then stays usable).
+    nonisolated public static func liveCap(visible: Int, regular: Bool) -> Int {
+        return regular ? max(RelayWidgetHost.maxLive, min(visible, RelayWidgetHost.maxLiveRegular)) : RelayWidgetHost.maxLive
+    }
+
+    /// The order the window's keys get live pages in: the key touched last (`promote`), then the keys whose tile has
+    /// no picture of this theme, then the stale ones, each in the window's order (nearest first). A tile past the cap
+    /// that never got a page never got a picture and showed its fallback for good (the iPad dashboard, 12 widgets at
+    /// once, 2026-12-06); now it gets a page first, and an offscreen render when it is still past the cap.
+    nonisolated public static func liveOrder(_ window: [Key], promoted: Key?, needsPicture: (Key) -> Int) -> [Key] {
+        let ranked = window.enumerated().map { index, key -> (Int, Int, Key) in
+            let rank = key == promoted ? -1 : (2 - needsPicture(key))
+            return (rank, index, key)
+        }
+        return ranked.sorted { $0.0 != $1.0 ? $0.0 < $1.0 : $0.1 < $1.1 }.map(\.2)
+    }
+
+    /// The live cap now (`liveCap`, set by the grid from its visible widgets and size class).
+    public var liveLimit: Int = RelayWidgetHost.maxLive {
+        didSet {
+            if self.liveLimit != oldValue {
+                self.applyWindow()
+            }
+        }
+    }
+    /// The widget touched last (touch-down on its tile): live first, so an interactive widget shown as a picture
+    /// past the cap works from the next touch (this tap opens the app, as a picture's tap does).
+    private var promoted: Key?
+    /// Tiles past the cap with no picture: rendered offscreen, one at a time (the drawer's detached capture).
+    private var offscreenQueue: [Key] = []
+    private var offscreenRunning = false
 
     private weak var manager: RelayAppsManager?
     private let directory: URL
@@ -454,7 +493,22 @@ public final class RelayWidgetHost {
         self.applyWindow()
     }
 
+    /// An `applyWindow` waits for the animation that runs (`RelayHighFrameRate.isAnimating`).
+    private var applyPending = false
+
     private func applyWindow() {
+        if RelayHighFrameRate.isAnimating {
+            // No page is made or torn down during a card, drawer or morph animation: once it is over.
+            if !self.applyPending {
+                self.applyPending = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + RelayHighFrameRate.quietIn + 0.02) { [weak self] in
+                    guard let self else { return }
+                    self.applyPending = false
+                    self.applyWindow()
+                }
+            }
+            return
+        }
         // No web view is made or torn down while the grid scrolls: creating one costs the main thread tens of ms
         // (a dropped frame or three, measured by the scroll benchmark); tiles show their snapshot until it stops.
         if self.isScrolling {
@@ -462,7 +516,10 @@ public final class RelayWidgetHost {
         }
         var live = 0
         var keep = Set<Key>()
-        for key in self.window {
+        let order = RelayWidgetHost.liveOrder(self.window, promoted: self.promoted, needsPicture: { key in
+            self.entries[key].map { self.needsPicture($0) } ?? 0
+        })
+        for key in order {
             guard let entry = self.entries[key] else {
                 continue
             }
@@ -475,7 +532,7 @@ public final class RelayWidgetHost {
             default:
                 needsPage = true
             }
-            if needsPage, live < RelayWidgetHost.maxLive {
+            if needsPage, live < self.liveLimit {
                 live += 1
                 keep.insert(key)
                 if let page = entry.page {
@@ -493,6 +550,14 @@ public final class RelayWidgetHost {
                 }
             }
         }
+        // Past the cap with no picture of this theme and no page: rendered offscreen (else the fallback stays).
+        let missing = self.window.filter { key in
+            guard !keep.contains(key), let entry = self.entries[key] else { return false }
+            return entry.page == nil && self.needsPicture(entry) == 2
+        }
+        if !missing.isEmpty {
+            self.queueOffscreen(missing)
+        }
         // Out of the window: detached (throttled), the most recent `lruSize` kept, the rest torn down.
         let others = self.entries.values.filter { $0.page != nil && !keep.contains($0.key) }.sorted { $0.lastUsed > $1.lastUsed }
         for (index, entry) in others.enumerated() {
@@ -503,6 +568,75 @@ public final class RelayWidgetHost {
             } else {
                 self.teardown(entry)
             }
+        }
+    }
+
+    /// 2: the tile has no picture of this theme (it shows its fallback); 1: its picture is stale; 0: it has one.
+    private func needsPicture(_ entry: Entry) -> Int {
+        if entry.snapshot == nil || entry.snapshotTheme != self.theme.name {
+            return 2
+        }
+        return entry.stale ? 1 : 0
+    }
+
+    /// Touch-down on a widget's tile: it gets a live page first (it may take another's place past the cap).
+    public func promote(_ key: Key) {
+        guard self.promoted != key else {
+            return
+        }
+        self.promoted = key
+        if self.window.contains(key), self.entries[key]?.page == nil {
+            self.applyWindow()
+        }
+    }
+
+    private func queueOffscreen(_ keys: [Key]) {
+        for key in keys where !self.offscreenQueue.contains(key) {
+            self.offscreenQueue.append(key)
+        }
+        self.runOffscreen()
+    }
+
+    private func runOffscreen() {
+        // Not while the tab is away (an app or a card is up: its first load does not share the machine with these).
+        guard !self.offscreenRunning, !self.pagesAway, !self.offscreenQueue.isEmpty else {
+            return
+        }
+        if RelayHighFrameRate.isAnimating {
+            DispatchQueue.main.asyncAfter(deadline: .now() + RelayHighFrameRate.quietIn + 0.02) { [weak self] in
+                self?.runOffscreen()
+            }
+            return
+        }
+        let key = self.offscreenQueue.removeFirst()
+        guard let entry = self.entries[key], entry.page == nil, self.needsPicture(entry) == 2, self.window.contains(key) else {
+            self.runOffscreen()
+            return
+        }
+        self.offscreenRunning = true
+        let theme = self.theme
+        let spec = entry.spec
+        let size = entry.size
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let shot = await self.offscreenSnapshot(app: key.app, spec: spec, size: key.size, frameSize: size, theme: theme, timeout: 6.0, stable: true)
+            self.offscreenRunning = false
+            self.count("offscreenRenders")
+            if let image = shot.image, (shot.report["rendered"] as? Bool) == true, !RelaySnapshotSheet.looksNearlyBlank(image), theme == self.theme, let entry = self.entries[key], entry.size == size, entry.ready == nil, self.needsPicture(entry) == 2 {
+                let version = shot.report["version"] as? String ?? ""
+                let dataEtag = self.manager?.app(key.app)?.dataEtag ?? ""
+                entry.snapshot = image
+                entry.snapshotTheme = theme.name
+                entry.snapshotMeta = SnapshotMeta(version: version, dataEtag: dataEtag, width: Double(size.width), height: Double(size.height), takenAt: Int64(Date().timeIntervalSince1970 * 1000.0), rev: RelayWidgetHost.snapshotRevision)
+                entry.snapshotFresh = false
+                entry.stale = false
+                entry.tile?.updateSnapshot(image)
+                self.storePicture(key, image: image, frame: size, version: version, dataEtag: dataEtag)
+                self.note("\(key): offscreen picture (past the live cap)")
+            } else {
+                self.note("\(key): offscreen picture not kept (\(shot.report["reason"] ?? shot.report["ready"] ?? "?"))")
+            }
+            self.runOffscreen()
         }
     }
 
@@ -574,6 +708,11 @@ public final class RelayWidgetHost {
                     self.scheduleSnapshot(entry, delay: 0.5)
                     return
                 }
+                if RelayHighFrameRate.isAnimating {
+                    // Nor during a card, drawer or morph animation.
+                    self.scheduleSnapshot(entry, delay: RelayHighFrameRate.quietIn + 0.05)
+                    return
+                }
                 Task { @MainActor in
                     await self.writeSnapshot(entry)
                     if self.policy == .snapshotOnly, !entry.spec.interactive, entry.snapshot != nil {
@@ -616,6 +755,19 @@ public final class RelayWidgetHost {
             return
         }
         let theme = self.theme.name
+        // The page has taken the theme (its colour scheme matches) before it is drawn as this theme's picture: a theme
+        // switch reaches the page asynchronously, and a picture taken just before stored the other theme's colours.
+        let dark = self.theme.isDark
+        let pageDark = (try? await page.webView.callAsyncJavaScript("await new Promise((r) => requestAnimationFrame(r)); return matchMedia('(prefers-color-scheme: dark)').matches;", arguments: [:], in: nil, contentWorld: .page)) as? Bool
+        guard page.widgetTheme == self.theme, pageDark == nil || pageDark == dark, theme == self.theme.name else {
+            entry.snapshotPending = true
+            entry.themeWaits += 1
+            if entry.themeWaits <= 10 {
+                self.scheduleSnapshot(entry, delay: 0.3)
+            }
+            return
+        }
+        entry.themeWaits = 0
         let configuration = WKSnapshotConfiguration()
         configuration.afterScreenUpdates = true
         configuration.rect = CGRect(origin: .zero, size: entry.size)
@@ -638,6 +790,10 @@ public final class RelayWidgetHost {
         entry.stale = false
         entry.tile?.updateSnapshot(image)
         self.count("snapshots")
+        // Past the cap, tiles still without a picture take the slot this page no longer needs first.
+        if self.window.contains(entry.key), self.window.contains(where: { key in self.entries[key].map { $0.page == nil && self.needsPicture($0) == 2 } ?? false }) {
+            self.applyWindow()
+        }
         let base = self.snapshotBase(entry.key, theme: theme)
         let json = try? JSONEncoder().encode(meta)
         // Encoding an L tile's PNG (1086 px square at 3x) takes the main thread ~10–20 ms: off it.
@@ -652,7 +808,7 @@ public final class RelayWidgetHost {
         }
     }
 
-    private func snapshotBase(_ key: Key, theme: String) -> URL {
+    func snapshotBase(_ key: Key, theme: String) -> URL {
         return self.directory.appendingPathComponent(key.app, isDirectory: true).appendingPathComponent("widgets", isDirectory: true).appendingPathComponent("\(key.widget)-\(key.size.rawValue)-\(theme)")
     }
 
@@ -671,6 +827,10 @@ public final class RelayWidgetHost {
         entry.snapshotMeta = meta
         let app = self.manager?.app(entry.key.app)
         if let meta = entry.snapshotMeta, meta.version != (app?.headVersion ?? meta.version) || meta.dataEtag != (app?.dataEtag ?? meta.dataEtag) {
+            entry.stale = true
+        }
+        // Taken at another size than this slot (another device width, a landscape drawer's render): stale.
+        if let meta = entry.snapshotMeta, abs(meta.width - Double(entry.size.width)) > 1.0 || abs(meta.height - Double(entry.size.height)) > 1.0 {
             entry.stale = true
         }
     }
@@ -882,6 +1042,7 @@ public final class RelayWidgetHost {
                 return
             }
             self.pagesAway = false
+            self.runOffscreen()
             // What was due while the tab was away, for the pages that stayed in their tiles: a refresh (the app was
             // closed), a snapshot (a theme change, new data). The pages that come back get theirs in `bringBack`.
             for entry in inWindow where entry.ready != nil && self.isOnScreen(entry) {
@@ -997,8 +1158,12 @@ public final class RelayWidgetHost {
     }
 
     /// The widget's current snapshot, for the morph's first frame.
+    /// Only a picture of the current theme (the launcher's peek showed a dark picture in light, 2026-12-06).
     public func snapshot(_ key: Key) -> UIImage? {
-        return self.entries[key]?.snapshot
+        guard let entry = self.entries[key], entry.snapshotTheme == self.theme.name else {
+            return nil
+        }
+        return entry.snapshot
     }
 
     func liveWebView(_ key: Key) -> WKWebView? {
@@ -1230,6 +1395,9 @@ public final class RelayWidgetHost {
         return [
             "policy": self.policy.rawValue,
             "theme": self.theme.name,
+            "liveLimit": self.liveLimit,
+            "promoted": self.promoted?.description ?? "",
+            "offscreenQueue": self.offscreenQueue.map(\.description),
             "tabVisible": self.tabVisible,
             "pagesAway": self.pagesAway,
             "tilesInWindow": self.entries.values.filter { $0.tile?.window != nil }.count,

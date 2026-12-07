@@ -28,6 +28,11 @@ import ChatTextInputPanelNode
 // - `composer-apps`: the tap on the composer's Apps icon / pill in the chat on top;
 // - `open-app app=<id> [widget=<id>]`: opens the app from the chat on top as the menu's row does (card or full screen);
 // - `card op=collapse|fullscreen|state`: the card over the chat;
+// - the Apps drawer (docs/relay-apps-drawer.md): `drawer-open` (as the round button's tap on a phone), `drawer-close`,
+//   `drawer-state`, `drawer-detent value=half|full|closed`, `drawer-search q=<text>` (full first), `drawer-card-close`,
+//   `drawer-tap id=<key>` (`app:<id>`, `widget:<app>/<widget>`, `browser`: the tile's tap), `drawer-debug
+//   reduceMotion=1|0|default compact=1|0|default` (overrides), `drawer-accessibility op=increment|decrement|close|
+//   escape` (VoiceOver's actions on the drawer); `state` has `drawer`;
 // - `hub-open`, `hub-state`: through `RelayHubBridge`; the Hub's own ops (`hub-close`, `hub-move`, `hub-size`,
 //   `hub-remove`, `hub-mute`, `hub-unmute`) go to `RelayDebugNav.hubHandler` once the Hub sets it.
 #if DEBUG
@@ -157,6 +162,7 @@ extension TelegramRootController {
         state["composer"] = composer
         state["card"] = RelayAppCardPresenter.current?.debugState() ?? ["up": false]
         state["hub"] = ["available": RelayHubBridge.isAvailable(), "unseen": RelayHubBridge.hasUnseenChanges(), "hintBots": RelayHubBridge.hintBotIds()] as [String: Any]
+        state["drawer"] = RelayAppsDrawerRelayHost.existing(accountId: accountId)?.debugState() ?? ["phase": "closed"]
         if let top = self.viewControllers.last {
             state["top"] = "\(type(of: top))"
         }
@@ -258,6 +264,113 @@ extension TelegramRootController {
             default:
                 finish(nil, 0.0)
             }
+        case "drawer-open":
+            let host = RelayAppsDrawerRelayHost.host(context: context, rootController: self)
+            finish(host.openDrawer() ? nil : "the drawer did not open (one is up, or no window)", 0.8)
+        case "drawer-close":
+            RelayAppsDrawerRelayHost.existing(accountId: context.account.id)?.closeDrawer(animated: true)
+            finish(nil, 0.6)
+        case "drawer-state":
+            finish(nil, 0.0)
+        case "drawer-debug":
+            // Overrides for checks without the system settings: reduceMotion=1|0|default, compact=1|0|default.
+            func flag(_ name: String) -> Bool?? {
+                switch command[name] as? String {
+                case "1": return .some(true)
+                case "0": return .some(false)
+                case "default": return .some(nil)
+                default: return nil
+                }
+            }
+            if let value = flag("reduceMotion") {
+                RelayAppsDrawerView.debugReduceMotion = value
+            }
+            if let value = flag("compact") {
+                RelayAppsDrawerView.debugCompactHeight = value
+            }
+            RelayAppsDrawerRelayHost.existing(accountId: context.account.id)?.drawer?.debugRelayout()
+            finish(nil, 0.5)
+        case "drawer-voiceover":
+            // What VoiceOver reaches with the drawer up: the topmost modal view and the elements in it.
+            func modal(_ view: UIView) -> UIView? {
+                if view.isHidden || view.alpha < 0.01 { return nil }
+                for subview in view.subviews.reversed() {
+                    if let found = modal(subview) { return found }
+                }
+                return view.accessibilityViewIsModal ? view : nil
+            }
+            func elements(_ object: NSObject, _ out: inout [String]) {
+                if out.count > 200 { return }
+                if let view = object as? UIView, view.isHidden || view.alpha < 0.01 { return }
+                if object.accessibilityElementsHidden { return }
+                if object.isAccessibilityElement {
+                    out.append((object.accessibilityLabel ?? "") + ((object.accessibilityValue).map { " [\($0)]" } ?? ""))
+                    return
+                }
+                if let view = object as? UIView {
+                    for subview in view.subviews { elements(subview, &out) }
+                }
+            }
+            var info: [String: Any] = [:]
+            if let window = self.view.window, let found = modal(window) {
+                var out: [String] = []
+                elements(found, &out)
+                var chain: [String] = []
+                var view: UIView? = found
+                while let current = view, chain.count < 8 {
+                    chain.append("\(type(of: current))(\(Int(current.frame.width))x\(Int(current.frame.height)), \(current.subviews.count) subviews, modal \(current.accessibilityViewIsModal), alpha \(current.alpha))")
+                    view = current.superview
+                }
+                info = ["modal": "\(type(of: found))", "chain": chain, "count": out.count, "elements": Array(out.prefix(40))]
+            }
+            completion(true, nil, ["voiceover": info])
+        case "drawer-accessibility":
+            // VoiceOver's adjust and Close on the drawer's header, as the rotor does them.
+            guard let drawer = RelayAppsDrawerRelayHost.existing(accountId: context.account.id)?.drawer else {
+                finish("no drawer", 0.0)
+                return
+            }
+            switch command["op"] as? String ?? "" {
+            case "increment":
+                drawer.debugAccessibility(.increment)
+            case "decrement":
+                drawer.debugAccessibility(.decrement)
+            case "close":
+                drawer.debugAccessibility(.close)
+            case "escape":
+                drawer.debugAccessibility(.escape)
+            default:
+                finish("op= increment|decrement|close|escape", 0.0)
+                return
+            }
+            finish(nil, 0.8)
+        case "drawer-detent":
+            guard let drawer = RelayAppsDrawerRelayHost.existing(accountId: context.account.id)?.drawer, let detent = RelayAppsDrawerDetents.Detent(rawValue: command["value"] as? String ?? "") else {
+                finish("no drawer, or value= is not half|full|closed", 0.0)
+                return
+            }
+            finish(drawer.setDetent(detent, animated: true) ? nil : "the drawer has no \(detent.rawValue) detent", 0.7)
+        case "drawer-search":
+            guard let drawer = RelayAppsDrawerRelayHost.existing(accountId: context.account.id)?.drawer else {
+                finish("no drawer", 0.0)
+                return
+            }
+            let searched = drawer.search(command["q"] as? String ?? "")
+            finish(searched ? nil : "no search field (\(RelayAppsDrawerModel.searchMinApps) apps needed)", 0.5)
+        case "drawer-tap":
+            guard let drawer = RelayAppsDrawerRelayHost.existing(accountId: context.account.id)?.drawer else {
+                finish("no drawer", 0.0)
+                return
+            }
+            let key = command["id"] as? String ?? ""
+            finish(drawer.debugTap(key: key) ? nil : "no tile \(key) in the drawer", 1.5)
+        case "drawer-card-close":
+            // The card over the drawer back into its tile (the dim's tap), animated.
+            guard let drawer = RelayAppsDrawerRelayHost.existing(accountId: context.account.id)?.drawer else {
+                finish("no drawer", 0.0)
+                return
+            }
+            finish(drawer.debugCollapseCard() ? nil : "no card over the drawer", 1.0)
         case "hub-open":
             guard RelayHubBridge.isAvailable() else {
                 finish("the Hub has nothing to show (or the server has no hub feature)", 0.0)

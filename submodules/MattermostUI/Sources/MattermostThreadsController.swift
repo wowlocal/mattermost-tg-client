@@ -641,7 +641,8 @@ private final class MattermostThreadItemNode: ListViewItemNode, ItemListItemNode
                 }
 
                 let separatorHeight = UIScreenPixel
-                self.separatorNode.frame = CGRect(x: leftInset, y: height - separatorHeight, width: params.width - leftInset, height: separatorHeight)
+                // Within the list's own side insets, as the row's content (it ran to the screen's edge).
+                self.separatorNode.frame = CGRect(x: leftInset, y: height - separatorHeight, width: params.width - leftInset - params.rightInset, height: separatorHeight)
                 self.highlightedBackgroundNode.frame = CGRect(x: 0.0, y: -UIScreenPixel, width: params.width, height: height + UIScreenPixel)
             })
         }

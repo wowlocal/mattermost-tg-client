@@ -31,7 +31,10 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
     private let morphMask = RelayMorphMaskView()
     private var morphDim: UIView?
     private var morphGlass: RelayGlassSurface?
-    private var morphSourceView: UIView?
+    /// The picture of what covered the tab (the drawer) under the plate (`RelayAppMorph.backdrop`).
+    private var morphBackdrop: UIView?
+    /// The tile's picture, clipped to the glass's shape (`RelayMorphPicture`).
+    private var morphSourceView: RelayMorphPicture?
     private var morphAnimator: UIViewPropertyAnimator?
     private var morphState: MorphState = .none
     /// The tile's rect at the tap, in this view's coordinates (set when the morph is set up).
@@ -80,16 +83,37 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         self.page.openExternal = { url in
             UIApplication.shared.open(url)
         }
-        self.page.onLoad = { [weak self] _ in
+        self.page.onLoad = { [weak self] report in
             guard let self else { return }
-            self.morph?.mark("first_load")
-            self.onCardLoad?()
-            self.sendPresentation()
-            if self.revealOnLoad, self.morphState == .opening || self.morphState == .open {
-                self.revealApp()
+            if report.failed != nil, !self.page.webView.isLoading {
+                // The page did not load (not a navigation another one replaced): an error with Retry, never a blank
+                // card or screen.
+                self.showLoadError()
+                return
             }
+            self.hideLoadError()
+            self.morph?.mark("first_load")
+            self.sendPresentation()
             self.manager.markSeen(self.appId)
             self.capsule.update(app: self.manager.app(self.appId), version: self.page.pinned?.version)
+            // The load event comes before WebKit has drawn the page: the tile's picture (the card's, the morph's plate)
+            // stays until its first frame is on screen (an empty, black web view showed for ~120 ms in the dark).
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                await self.page.waitForFirstPaint(timeout: 0.6)
+                let first = !self.hasPainted
+                self.hasPainted = true
+                if first {
+                    self.morph?.mark("first_paint")
+                }
+                self.onCardLoad?()
+                if self.revealOnLoad, self.morphState == .open {
+                    self.revealApp()
+                } else if self.revealOnLoad, self.morphState == .opening {
+                    // Not inside the growing plate: from 80 % of the growth (`finishOpen` reveals it at the latest).
+                    self.revealWhenGrown()
+                }
+            }
         }
         self.observer = self.manager.addObserver { [weak self] in
             guard let self else { return }
@@ -181,12 +205,17 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         self.backgroundColor = self.morph == nil ? self.theme.background : .clear
         self.manager.register(self)
         self.contentContainer.backgroundColor = self.theme.background
+        // Relay's Info.plist turns group opacity off (UIViewGroupOpacity NO): a fading app then blended each layer on its
+        // own (the page's text ghosting over the tab). It fades as one picture.
+        self.contentContainer.layer.allowsGroupOpacity = true
         self.addSubview(self.contentContainer)
         self.contentContainer.addSubview(self.page.webView)
         self.prewarmHolder?.removeFromSuperview()
         self.prewarmHolder = nil
         self.page.webView.isOpaque = false
         self.page.webView.backgroundColor = self.theme.background
+        // The page's `prefers-color-scheme` (and the default text colour, `RelayAppPage.colorSchemeScript`) is Relay's.
+        self.page.webView.overrideUserInterfaceStyle = self.theme.isDark ? .dark : .light
         self.contentContainer.addSubview(self.capsule)
         if self.morph != nil {
             self.morphState = .pending
@@ -257,8 +286,107 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
     // MARK: The expanded card (docs/relay-apps-layout.md)
 
     /// The page drew at least once.
+    #if DEBUG
+    /// The page's last load: started to finished (the card's wait for it).
+    var debugLastLoadMs: Int? {
+        return self.page.lastLoad?.durationMs
+    }
+
+    /// Since `since` (the tap): when the load was asked for, when WebKit started it, when it finished (ms; nil: not
+    /// yet), and whether it failed. A slow first load is told apart: asked late, started late (the web process), or
+    /// slow to finish (the page).
+    func debugLoadTimes(since: Date) -> [String: Any] {
+        let ms: (Date?) -> Any = { date in date.map { Int($0.timeIntervalSince(since) * 1000.0) } ?? NSNull() }
+        var out: [String: Any] = ["asked": ms(self.page.loadRequestedAt), "started": ms(self.page.lastLoad?.started), "finished": ms(self.page.lastLoad?.finished), "painted": self.hasPainted]
+        if let failed = self.page.lastLoad?.failed {
+            out["failed"] = failed
+        }
+        out["error"] = self.loadErrorView != nil
+        return out
+    }
+
+    /// The page's scroll geometry (the card's page sat 50 pt low at times).
+    var debugPageGeometry: [String: Any] {
+        let scroll = self.page.webView.scrollView
+        func list(_ i: UIEdgeInsets) -> [Double] { [Double(i.top), Double(i.left), Double(i.bottom), Double(i.right)] }
+        return ["contentInset": list(scroll.contentInset), "adjusted": list(scroll.adjustedContentInset), "scrollSafe": list(scroll.safeAreaInsets), "webSafe": list(self.page.webView.safeAreaInsets), "offsetY": Double(scroll.contentOffset.y), "behavior": scroll.contentInsetAdjustmentBehavior.rawValue]
+    }
+    #endif
+
+    /// The card hides the page until it has drawn (its title row and controls show over the tile's picture meanwhile),
+    /// so the page never draws over the picture.
+    func setPageVisible(_ visible: Bool) {
+        self.page.webView.alpha = visible ? 1.0 : 0.0
+    }
+
+    /// The page loaded and drew its first frame (`waitForFirstPaint` after the load).
+    private(set) var hasPainted = false
+
+    /// How long an open waits for the page's first load before it shows the error (the tile's picture and a spinner
+    /// meanwhile; it fell back to the empty page after 4 s before, a blank card, 2026-12-06).
+    static let loadErrorTimeout: TimeInterval = 12.0
+    private var loadErrorView: RelayAppLoadErrorView?
+    /// The page failed or timed out and the error shows (the card drops its picture then).
+    var onLoadError: (() -> Void)?
+    /// Retry was tapped: the page loads again (the card waits for it as at the open).
+    var onRetryLoad: (() -> Void)?
+    /// Loads since Retry was tapped, for the next timeout.
+    private var retryGeneration = 0
+
+    /// The error state over the page: the app's name, "Couldn't load", Retry.
+    func showLoadError() {
+        if let view = self.loadErrorView {
+            view.setLoading(false)
+            return
+        }
+        let view = RelayAppLoadErrorView(title: self.app?.name ?? self.appId, theme: self.theme) { [weak self] in
+            self?.retryLoad()
+        }
+        view.frame = self.contentContainer.bounds
+        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        self.contentContainer.insertSubview(view, belowSubview: self.capsule)
+        self.loadErrorView = view
+        self.setPageVisible(false)
+        if self.revealOnLoad, self.morphState == .open || self.morphState == .opening {
+            // The morph's plate goes; the error shows on the app's background.
+            self.revealOnLoad = false
+            self.removeMorphLayers()
+            self.contentContainer.alpha = 1.0
+        }
+        view.alpha = 0.0
+        UIView.animate(withDuration: 0.2) {
+            view.alpha = 1.0
+        }
+        self.onLoadError?()
+    }
+
+    private func hideLoadError() {
+        guard let view = self.loadErrorView else {
+            return
+        }
+        self.loadErrorView = nil
+        self.setPageVisible(true)
+        UIView.animate(withDuration: 0.2, animations: {
+            view.alpha = 0.0
+        }, completion: { _ in
+            view.removeFromSuperview()
+        })
+    }
+
+    private func retryLoad() {
+        self.loadErrorView?.setLoading(true)
+        self.retryGeneration += 1
+        let generation = self.retryGeneration
+        self.onRetryLoad?()
+        self.page.load()
+        DispatchQueue.main.asyncAfter(deadline: .now() + RelayAppView.loadErrorTimeout) { [weak self] in
+            guard let self, self.retryGeneration == generation, self.loadErrorView != nil else { return }
+            self.showLoadError()
+        }
+    }
+
     var hasLoadedOnce: Bool {
-        return self.page.lastLoad != nil
+        return self.hasPainted
     }
 
     /// Something in the page has the keyboard focus (a field).
@@ -273,7 +401,8 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
 
     /// In the card: no safe area (the card never reaches the display's edges, and a scaled view gets none).
     func holdCardSafeArea(_ hold: Bool) {
-        (self.page.webView as? RelayAppWebView)?.heldSafeAreaInsets = hold ? .zero : nil
+        // The page starts under the card's controls' row (its title and the capsule).
+        (self.page.webView as? RelayAppWebView)?.heldSafeAreaInsets = hold ? UIEdgeInsets(top: RelayAppCardView.controlsRowHeight, left: 0.0, bottom: 0.0, right: 0.0) : nil
     }
 
     /// The card's look (the page on the card's glass, ⤢ in the capsule) or the screen's.
@@ -313,6 +442,7 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
     /// card: as `attach()` sets up a morphing screen, for a view that is attached already. Nil `morph`: no morph (the
     /// tab is off screen); the screen comes with the navigation's own transition.
     func prepareForFullScreen(morph: RelayAppMorph?) {
+        self.page.webView.alpha = 1.0
         self.cardFullScreen = nil
         self.onCardLoad = nil
         self.holdCardSafeArea(false)
@@ -381,6 +511,14 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         let rect = self.convert(source.rect, from: nil)
         self.openRect = rect
         self.addMorphDim(bounds: bounds, alpha: 0.0)
+        if let backdrop = morph.backdrop {
+            backdrop.frame = self.convert(morph.backdropRect, from: nil)
+            backdrop.isUserInteractionEnabled = false
+            backdrop.layer.allowsGroupOpacity = true
+            self.insertSubview(backdrop, at: 0)
+            self.morphBackdrop = backdrop
+            morph.backdrop = nil
+        }
         if source.glass {
             let glass = self.makeGlass(frame: rect, cornerRadius: source.cornerRadius)
             self.insertSubview(glass, belowSubview: self.contentContainer)
@@ -390,10 +528,9 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         self.contentContainer.mask = self.morphMask
         self.contentContainer.alpha = 0.0
         if let content = source.content {
-            content.frame = rect
-            content.isUserInteractionEnabled = false
-            self.addSubview(content)
-            self.morphSourceView = content
+            let picture = RelayMorphPicture(content: content, shape: rect, radius: source.cornerRadius, picture: rect)
+            self.addSubview(picture)
+            self.morphSourceView = picture
         }
         morph.setTileHidden(true)
         self.holdSafeArea(atRest: false)
@@ -426,6 +563,7 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         let maskSize = CGSize(width: bounds.width, height: rect.height / scale)
         self.morphMask.frame = CGRect(origin: .zero, size: maskSize)
         self.morphMask.update(size: maskSize, topRadius: cornerRadius / scale, bottomRadius: cornerRadius / scale)
+        self.morphSourceView?.setShape(rect, radius: cornerRadius)
     }
 
     /// The app at full size, its mask with the host's corners (the display's, where the view reaches them).
@@ -435,6 +573,7 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         self.contentContainer.center = CGPoint(x: bounds.midX, y: bounds.midY)
         self.morphMask.frame = bounds
         self.morphMask.update(size: bounds.size, topRadius: self.validLayout?.topCornerRadius ?? 0.0, bottomRadius: self.validLayout?.bottomCornerRadius ?? 0.0)
+        self.morphSourceView?.setShape(bounds, radius: self.validLayout?.topCornerRadius ?? 0.0)
     }
 
     /// The glass behind the app at full size.
@@ -459,7 +598,7 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         }
         morph.mark("push")
         let started = Date()
-        while self.page.lastLoad == nil, Date().timeIntervalSince(started) < RelayAppMorph.readyGate {
+        while !self.hasPainted, Date().timeIntervalSince(started) < morph.waitsForLoad {
             try? await Task.sleep(nanoseconds: 10_000_000)
         }
         guard self.morphState == .waiting else {
@@ -475,7 +614,18 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         self.morphState = .opening
         morph.mark("morph_start")
         RelayHighFrameRate.hold(for: RelayAppMorph.duration * RelayAppMorph.slowFactor + 0.1)
-        let ready = self.page.lastLoad != nil
+        if let backdrop = self.morphBackdrop {
+            // The drawer's picture fades under the growing plate, as one picture (its tiles' glass with it).
+            UIView.animate(withDuration: 0.15 * RelayAppMorph.slowFactor, delay: 0.0, options: [.curveEaseOut], animations: {
+                backdrop.alpha = 0.0
+            }, completion: { [weak self, weak backdrop] _ in
+                backdrop?.removeFromSuperview()
+                if self?.morphBackdrop === backdrop {
+                    self?.morphBackdrop = nil
+                }
+            })
+        }
+        let ready = self.hasPainted
         self.revealOnLoad = !ready
         let bounds = self.bounds
         let sourceRect = self.openRect
@@ -484,12 +634,18 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
             self.placeContainerFull(bounds: bounds)
             self.morphDim?.alpha = 1.0
             self.placeGlassFull(bounds: bounds)
-            self.morphSourceView?.frame = RelayAppView.fullWidthRect(for: sourceRect, bounds: bounds)
+            self.morphSourceView?.setPicture(RelayAppView.fullWidthRect(for: sourceRect, bounds: bounds))
             if ready {
+                // The page shows only once the plate has (nearly) grown: a crossfade while it grew showed the page's
+                // text inside a translucent plate over the tab and the drawer.
                 UIView.animateKeyframes(withDuration: 0.0, delay: 0.0, options: []) {
-                    UIView.addKeyframe(withRelativeStartTime: 0.0, relativeDuration: 0.35) {
-                        self.contentContainer.alpha = 1.0
+                    // The plate goes, then the page comes: never text over text (the page at most 30 % while the
+                    // plate is over 30 %).
+                    UIView.addKeyframe(withRelativeStartTime: 0.8, relativeDuration: 0.1) {
                         self.morphSourceView?.alpha = 0.0
+                    }
+                    UIView.addKeyframe(withRelativeStartTime: 0.86, relativeDuration: 0.14) {
+                        self.contentContainer.alpha = 1.0
                     }
                 }
             }
@@ -528,8 +684,14 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
             self.morphDim?.alpha = 0.0
             self.placeLanding(RelayAppMorph.Source(rect: rect, content: nil, cornerRadius: radius, glass: self.morphGlass != nil), bounds: bounds)
             if self.morphSourceView != nil {
-                self.contentContainer.alpha = 0.0
-                self.morphSourceView?.alpha = 1.0
+                UIView.animateKeyframes(withDuration: 0.0, delay: 0.0, options: []) {
+                    UIView.addKeyframe(withRelativeStartTime: 0.0, relativeDuration: 0.4) {
+                        self.contentContainer.alpha = 0.0
+                    }
+                    UIView.addKeyframe(withRelativeStartTime: 0.3, relativeDuration: 0.4) {
+                        self.morphSourceView?.alpha = 1.0
+                    }
+                }
             }
         }
         animator.addCompletion { [weak self] _ in
@@ -545,14 +707,24 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
     private func finishOpen() {
         self.morphAnimator = nil
         self.morphState = .open
-        if self.revealOnLoad {
+        if self.revealOnLoad, self.hasPainted {
+            // It drew during the growth and waited for the plate to grow (`revealWhenGrown`).
+            self.morphDim?.removeFromSuperview()
+            self.revealApp()
+        } else if self.revealOnLoad {
             // The app has not drawn yet: the tile's picture (and the glass behind it) stays on the app's background
             // until it has (`revealApp`), instead of an empty screen. A load that never ends does not keep it.
             self.morphDim?.removeFromSuperview()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) { [weak self] in
-                guard let self, self.revealOnLoad, self.morphState == .open else { return }
-                self.revealApp()
+            DispatchQueue.main.asyncAfter(deadline: .now() + RelayAppView.loadErrorTimeout) { [weak self] in
+                // No load at all by then: the error with Retry (the empty page showed after 4 s before).
+                guard let self, self.revealOnLoad, self.morphState == .open, !self.hasPainted else { return }
+                self.showLoadError()
             }
+        } else if self.revealing {
+            // The page's reveal (from 80 % of the growth) is still fading in: it removes the plate when it ends. Cutting
+            // it here jumped from the half-faded plate to the page in one frame (a hard cut, seen at 10x; at 1x too
+            // whenever the page drew during the growth).
+            self.morphDim?.removeFromSuperview()
         } else {
             self.removeMorphLayers()
             self.contentContainer.alpha = 1.0
@@ -575,6 +747,8 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
     }
 
     private func removeMorphLayers() {
+        self.morphBackdrop?.removeFromSuperview()
+        self.morphBackdrop = nil
         self.morphDim?.removeFromSuperview()
         self.morphGlass?.removeFromSuperview()
         self.morphGlass = nil
@@ -582,19 +756,53 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         self.morphSourceView = nil
     }
 
+    /// The app drew while the plate grows: it fades in once the growth is at 80 % (or when the open finishes).
+    private func revealWhenGrown() {
+        guard self.revealOnLoad else {
+            return
+        }
+        if self.morphState == .open {
+            self.revealApp()
+            return
+        }
+        guard self.morphState == .opening, let animator = self.morphAnimator else {
+            return
+        }
+        if animator.fractionComplete >= 0.8 {
+            self.revealApp()
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.016) { [weak self] in
+                self?.revealWhenGrown()
+            }
+        }
+    }
+
     /// The app drew for the first time after its morph started without it: it fades in over the tile's picture.
     /// When the morph is over by then, the picture and the glass were kept only for this and go with the fade.
+    /// `revealApp`'s fade runs (`finishOpen` leaves the plate to it).
+    private var revealing = false
+
     private func revealApp() {
         self.revealOnLoad = false
+        self.revealing = true
         let picture = self.morphSourceView
         let glass = self.morphGlass
-        UIView.animate(withDuration: 0.2 * RelayAppMorph.slowFactor, animations: {
-            self.contentContainer.alpha = 1.0
-            picture?.alpha = 0.0
+        UIView.animateKeyframes(withDuration: 0.3 * RelayAppMorph.slowFactor, delay: 0.0, options: [], animations: {
+            // The plate goes, then the page comes (never text over text).
+            UIView.addKeyframe(withRelativeStartTime: 0.0, relativeDuration: 0.45) {
+                picture?.alpha = 0.0
+            }
+            // From the plate under ~25 %: at most one near-blank frame (the page under 30 % while the plate is over).
+            UIView.addKeyframe(withRelativeStartTime: 0.34, relativeDuration: 0.5) {
+                self.contentContainer.alpha = 1.0
+            }
         }, completion: { [weak self] _ in
+            guard let self else { return }
+            self.revealing = false
             // Still the layers of that open (not of a way back that started meanwhile).
-            guard let self, self.morphState == .open, self.morphSourceView === picture, self.morphGlass === glass else { return }
+            guard self.morphState == .open, self.morphSourceView === picture, self.morphGlass === glass else { return }
             self.removeMorphLayers()
+            self.contentContainer.alpha = 1.0
         })
     }
 
@@ -662,11 +870,10 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
             self.morphGlass = glass
         }
         if let target, let content = target.content {
-            content.frame = RelayAppView.fullWidthRect(for: target.rect, bounds: bounds)
-            content.alpha = 0.0
-            content.isUserInteractionEnabled = false
-            self.addSubview(content)
-            self.morphSourceView = content
+            let picture = RelayMorphPicture(content: content, shape: bounds, radius: self.validLayout?.topCornerRadius ?? 0.0, picture: RelayAppView.fullWidthRect(for: target.rect, bounds: bounds))
+            picture.alpha = 0.0
+            self.addSubview(picture)
+            self.morphSourceView = picture
         }
         if target != nil {
             // From here to the hand-over the tile's only picture is the one that flies.
@@ -682,12 +889,22 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         (self.superview ?? self).endEditing(true)
         let animator = UIViewPropertyAnimator(duration: RelayAppMorph.duration * RelayAppMorph.slowFactor, timingParameters: RelayAppMorph.timing())
         animator.addAnimations {
-            self.morphDim?.alpha = 0.0
+            // The list colour under the page stays until the page is (nearly) gone: the page's text never shows over
+            // the tab's rows (it ghosted over the chats for ~5 frames, pass 7).
+            UIView.animateKeyframes(withDuration: 0.0, delay: 0.0, options: []) {
+                UIView.addKeyframe(withRelativeStartTime: 0.33, relativeDuration: 0.67) {
+                    self.morphDim?.alpha = 0.0
+                }
+            }
             if let target {
                 self.placeLanding(target, bounds: bounds)
                 UIView.animateKeyframes(withDuration: 0.0, delay: 0.0, options: []) {
-                    UIView.addKeyframe(withRelativeStartTime: 0.65, relativeDuration: 0.35) {
+                    // The page dissolves early (under 30 % within the first third), then the tile's picture comes:
+                    // never the page's text over the picture's or over the tab.
+                    UIView.addKeyframe(withRelativeStartTime: 0.05, relativeDuration: 0.25) {
                         self.contentContainer.alpha = 0.0
+                    }
+                    UIView.addKeyframe(withRelativeStartTime: 0.25, relativeDuration: 0.25) {
                         self.morphSourceView?.alpha = 1.0
                     }
                 }
@@ -697,7 +914,8 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
                 let radius = max(self.validLayout?.topCornerRadius ?? 0.0, 24.0) / scale
                 self.morphMask.update(size: bounds.size, topRadius: radius, bottomRadius: radius)
                 UIView.animateKeyframes(withDuration: 0.0, delay: 0.0, options: []) {
-                    UIView.addKeyframe(withRelativeStartTime: 0.3, relativeDuration: 0.7) {
+                    // Under 30 % within the first third, over the list colour (above).
+                    UIView.addKeyframe(withRelativeStartTime: 0.0, relativeDuration: 0.3) {
                         self.contentContainer.alpha = 0.0
                     }
                 }
@@ -736,7 +954,7 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
             glass.frame = target.rect
             glass.updateGlass(size: target.rect.size, cornerRadius: target.cornerRadius, isDark: self.isDark)
         }
-        self.morphSourceView?.frame = target.rect
+        self.morphSourceView?.setPicture(target.rect)
     }
 
     /// The host's layout changed on the way back (a rotation, the keyboard going away under a minimized browser):
@@ -985,7 +1203,13 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
             switch self.morphState {
             case .open:
                 if let animator = self.makeCloseAnimator() {
-                    animator.startAnimation()
+                    // The first frame at full size and opacity: the set-up (the tab laid out under the app) is
+                    // committed first, and the animation starts on the next turn (started in the same turn, its first
+                    // frame on screen was already ~40 % faded and at 90 % scale).
+                    CATransaction.flush()
+                    RelayAfterFrames.run(after: 2) {
+                        animator.startAnimation()
+                    }
                     return
                 }
             case .opening:
@@ -1173,5 +1397,76 @@ private extension UIView {
             }
         }
         return nil
+    }
+}
+
+/// An app that did not load (failed, or nothing within `RelayAppView.loadErrorTimeout`): its name, "Couldn't load" and
+/// Retry, on the app's background; a spinner while a retry loads.
+final class RelayAppLoadErrorView: UIView {
+    private let titleLabel = UILabel()
+    private let messageLabel = UILabel()
+    private let button = UIButton(type: .system)
+    private let spinner = UIActivityIndicatorView(style: .medium)
+    private let retry: () -> Void
+
+    init(title: String, theme: RelayAppsTheme, retry: @escaping () -> Void) {
+        self.retry = retry
+        super.init(frame: .zero)
+        self.accessibilityIdentifier = "relay-app-load-error"
+        self.titleLabel.text = title
+        self.titleLabel.font = .systemFont(ofSize: 17.0, weight: .semibold)
+        self.titleLabel.textColor = theme.primaryText
+        self.titleLabel.textAlignment = .center
+        self.messageLabel.text = "Couldn't load"
+        self.messageLabel.font = .systemFont(ofSize: 15.0)
+        self.messageLabel.textColor = theme.secondaryText
+        self.messageLabel.textAlignment = .center
+        self.button.setTitle("Retry", for: .normal)
+        self.button.titleLabel?.font = .systemFont(ofSize: 15.0, weight: .semibold)
+        self.button.setTitleColor(.white, for: .normal)
+        self.button.backgroundColor = theme.accent
+        self.button.layer.cornerRadius = 17.0
+        self.button.addTarget(self, action: #selector(self.retryTapped), for: .touchUpInside)
+        self.spinner.color = theme.secondaryText
+        self.spinner.hidesWhenStopped = true
+        for view in [self.titleLabel, self.messageLabel, self.button, self.spinner] as [UIView] {
+            self.addSubview(view)
+        }
+    }
+
+    required init?(coder: NSCoder) {
+        preconditionFailure()
+    }
+
+    func setLoading(_ loading: Bool) {
+        self.button.isHidden = loading
+        self.messageLabel.text = loading ? "Loading…" : "Couldn't load"
+        if loading {
+            self.spinner.startAnimating()
+        } else {
+            self.spinner.stopAnimating()
+        }
+        self.setNeedsLayout()
+    }
+
+    @objc private func retryTapped() {
+        self.retry()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let width = self.bounds.width - 48.0
+        let title = self.titleLabel.sizeThatFits(CGSize(width: width, height: 60.0))
+        let message = self.messageLabel.sizeThatFits(CGSize(width: width, height: 40.0))
+        let label = self.button.titleLabel?.sizeThatFits(CGSize(width: width, height: 40.0)) ?? .zero
+        let button = CGSize(width: ceil(label.width) + 44.0, height: 34.0)
+        let total = title.height + 6.0 + message.height + 18.0 + max(button.height, 34.0)
+        var y = floor((self.bounds.height - total) / 2.0)
+        self.titleLabel.frame = CGRect(x: 24.0, y: y, width: width, height: title.height)
+        y += title.height + 6.0
+        self.messageLabel.frame = CGRect(x: 24.0, y: y, width: width, height: message.height)
+        y += message.height + 18.0
+        self.button.frame = CGRect(x: floor((self.bounds.width - button.width) / 2.0), y: y, width: button.width, height: max(button.height, 34.0))
+        self.spinner.center = self.button.center
     }
 }

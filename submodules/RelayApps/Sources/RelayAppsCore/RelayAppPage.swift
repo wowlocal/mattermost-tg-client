@@ -124,6 +124,8 @@ final class RelayAppPage: NSObject {
         controller.addUserScript(WKUserScript(source: RelayAppPage.bridgeScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         if case let .widget(spec, size) = purpose {
             controller.addUserScript(WKUserScript(source: RelayAppPage.widgetScript(spec: spec, size: size, theme: widgetTheme), injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        } else {
+            controller.addUserScript(WKUserScript(source: RelayAppPage.colorSchemeScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
         configuration.userContentController = controller
         self.webView = RelayAppWebView(frame: frame, configuration: configuration)
@@ -147,6 +149,10 @@ final class RelayAppPage: NSObject {
             self.webView.scrollView.isScrollEnabled = false
             self.webView.scrollView.bounces = false
             self.webView.scrollView.contentInsetAdjustmentBehavior = .never
+            if #available(iOS 15.0, *) {
+                // Not yet drawn areas stay transparent (in the dark theme WebKit's under-page colour is near black).
+                self.webView.underPageBackgroundColor = .clear
+            }
             self.webView.scrollView.showsVerticalScrollIndicator = false
             self.webView.scrollView.showsHorizontalScrollIndicator = false
             self.webView.allowsLinkPreview = false
@@ -172,6 +178,8 @@ final class RelayAppPage: NSObject {
     var startPath: String?
     /// The page was asked to load at least once (an app screen prewarmed on touch-down).
     private(set) var loadRequested = false
+    /// When `load` was first asked for (DEBUG timing: the asked → started → finished gaps of a slow first load).
+    private(set) var loadRequestedAt: Date?
 
     var rootURL: URL {
         if case .show = self.purpose, let path = self.startPath, path.hasPrefix("/"), path != "/", let url = URL(string: "\(RelayAppPage.scheme)://\(self.appId)\(path)") {
@@ -187,6 +195,9 @@ final class RelayAppPage: NSObject {
     /// Loads the app's cached head.
     func load() {
         self.loadRequested = true
+        if self.loadRequestedAt == nil {
+            self.loadRequestedAt = Date()
+        }
         self.webView.load(URLRequest(url: self.rootURL))
     }
 
@@ -313,6 +324,21 @@ final class RelayAppPage: NSObject {
     }
 
     /// Waits until a page load of `version` (any, when nil) has finished, at most `timeout`; its report, or nil.
+    /// Two animation frames in the page: its first frame has been drawn and committed. At most `timeout`.
+    func waitForFirstPaint(timeout: TimeInterval) async {
+        let webView = self.webView
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { @MainActor in
+                _ = try? await webView.callAsyncJavaScript("await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return 1;", arguments: [:], in: nil, contentWorld: .page)
+            }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+            }
+            await group.next()
+            group.cancelAll()
+        }
+    }
+
     func waitForLoad(version: String?, timeout: TimeInterval) async -> LoadReport? {
         if let last = self.lastLoad, self.current == nil, version == nil || last.version == version {
             return last
@@ -552,6 +578,20 @@ final class RelayAppPage: NSObject {
     // MARK: Scripts
 
     /// At document start in every load: console and error capture, scroll restore, `window.relay`.
+    /// App pages: `color-scheme: light dark` at the lowest specificity, so a page that sets no colours draws its text
+    /// for the theme (`prefers-color-scheme` follows the view's style). A page's own `color-scheme` meta or CSS wins.
+    /// Its black default text was unreadable on the card's dark glass and the dark screen.
+    static let colorSchemeScript = """
+    (function () {
+      var style = document.createElement('style');
+      style.textContent = ':where(html) { color-scheme: light dark; }';
+      (document.head || document.documentElement).appendChild(style);
+      document.addEventListener('DOMContentLoaded', function () {
+        if (document.querySelector('meta[name="color-scheme"]')) { style.remove(); }
+      });
+    })();
+    """
+
     static let bridgeScript = """
     (function () {
       if (window.__relayAppBridge) return;

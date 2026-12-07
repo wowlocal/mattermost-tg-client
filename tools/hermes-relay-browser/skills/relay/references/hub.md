@@ -72,7 +72,9 @@ the fields that changed (the tile's html reads them from `publicData`, so no new
 Raw html only when no template fits: Telegram-format widget HTML (≤ 32 KB, profile 1 as for chat widgets: no network,
 no inputs, nothing scrolls), values read from `JSON.parse(TelegramWidget.publicData)` (your `data`, ≤ 1024 bytes) and
 redrawn on `publicDataChanged`; keep `html` and `body` transparent, `body{margin:0}`, fit 96 pt high, use the
-`--tg-theme-*` colours. Android shows a raw-html Hub widget as its title only.
+`--tg-theme-*` colours. **Keep the bottom-right corner clear:** Relay draws your avatar there (18 pt, 8 pt in from the
+right and bottom edges), so anything on the bottom 30 px of the tile ends 30 px from the right. The templates do this
+for you. Android shows a raw-html Hub widget as its title only.
 
 ## Examples
 

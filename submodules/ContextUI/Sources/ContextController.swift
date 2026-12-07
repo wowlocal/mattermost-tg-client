@@ -79,6 +79,8 @@ public enum ContextMenuActionItemIconPosition {
 public enum ContextMenuActionBadgeColor {
     case accent
     case inactive
+    /// MATTERMOST: Relay's "NEW" (green, caps), as the Apps tab draws it.
+    case new
 }
 
 public struct ContextMenuActionBadge: Equatable {

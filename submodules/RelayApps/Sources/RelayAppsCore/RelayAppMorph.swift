@@ -57,6 +57,15 @@ public final class RelayAppMorph {
     /// Called once when the app covers the tab (the open finished, or the morph was abandoned): a card that went
     /// full screen removes its dim then (docs/relay-apps-layout.md).
     public var onOpened: (() -> Void)?
+    /// How long this morph waits for the app's first load (`readyGate`); the Apps drawer's starts at once (its plate
+    /// sat still before it grew).
+    public var waitsForLoad: TimeInterval = RelayAppMorph.readyGate
+    /// What covered the tab where the morph starts (the Apps drawer, as a picture of it) and its rect in window
+    /// coordinates: it goes under the morph's plate in the app's view and fades over the first 150 ms, so the plate
+    /// grows above it (it grew under the fading drawer before: a seam at the sheet's top edge, the drawer's labels
+    /// over the plate). The owner removes the real view when `setTileHidden(true)` comes (the plate's first frame).
+    public var backdrop: UIView?
+    public var backdropRect: CGRect = .zero
     /// Timing marks (ms since the tap): `push`, `morph_start`, `first_load`, `open_done`, `close_start`, `close_done`.
     public private(set) var marks: [String: Int] = [:]
     #if DEBUG
@@ -105,6 +114,18 @@ public final class RelayHighFrameRate: NSObject {
         self.shared.hold(seconds)
     }
 
+    /// A card, drawer or morph animation runs, or ended less than 300 ms ago (every one holds the high rate for its
+    /// length): picture renders, live-tile snapshots and page creation or teardown wait for it (each costs the main
+    /// thread frames; Android's pass-7 finding, the same rule).
+    public static var isAnimating: Bool {
+        return CACurrentMediaTime() < self.shared.until + 0.3
+    }
+
+    /// Seconds until `isAnimating` ends (0 when it has).
+    public static var quietIn: TimeInterval {
+        return max(0.0, self.shared.until + 0.3 - CACurrentMediaTime())
+    }
+
     private func hold(_ seconds: TimeInterval) {
         self.until = max(self.until, CACurrentMediaTime() + seconds)
         guard self.link == nil else { return }
@@ -120,6 +141,37 @@ public final class RelayHighFrameRate: NSObject {
         if link.timestamp > self.until {
             link.invalidate()
             self.link = nil
+        }
+    }
+}
+
+/// Runs a block once `frames` display frames have passed: an animation that starts after its set-up was presented
+/// begins at its first frame on screen (a close whose set-up laid out the tab started its first visible frame ~40 %
+/// along). The display link retains this object until it fires.
+@MainActor
+final class RelayAfterFrames: NSObject {
+    private var link: CADisplayLink?
+    private var remaining: Int
+    private let block: () -> Void
+
+    private init(frames: Int, block: @escaping () -> Void) {
+        self.remaining = max(1, frames)
+        self.block = block
+    }
+
+    static func run(after frames: Int, _ block: @escaping () -> Void) {
+        let waiter = RelayAfterFrames(frames: frames, block: block)
+        let link = CADisplayLink(target: waiter, selector: #selector(RelayAfterFrames.tick(_:)))
+        link.add(to: .main, forMode: .common)
+        waiter.link = link
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        self.remaining -= 1
+        if self.remaining <= 0 {
+            link.invalidate()
+            self.link = nil
+            self.block()
         }
     }
 }

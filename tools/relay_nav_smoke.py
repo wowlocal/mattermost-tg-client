@@ -12,7 +12,8 @@ from files and never printed.
 
     tools/relay_nav_smoke.py --udid <sim> --shots <dir> --sender-token-file <file> --person carol \\
         [--channel <team>/<channel-name>] [--bot <bot username with apps for the person>] [--axe <AXe binary>] \\
-        [--base http://127.0.0.1:8065] [--cases tabs,badges,apps-button,launcher,composer,pill]
+        [--base http://127.0.0.1:8065] [--cases tabs,badges,apps-button,launcher,composer,pill,drawer]
+        [--seed-token-file <bot token> --seed-apps 10]   # push test apps for --person first (the drawer needs > 8)
 
   tabs         the tab bar: Chats, Activity, Settings in the row and Apps as the round button (phone); on a vertical
                (iPad side) bar Apps is an ordinary item
@@ -22,6 +23,15 @@ from files and never printed.
   composer     an ordinary chat (--channel): the composer's Apps icon is there; its tap opens the launcher
   pill         the bot's DM (--bot): the Apps pill; its tap opens the bot's menu or, for one app, the app (card or
                full screen per its open mode); the card collapses
+  drawer-search  the search field at full only above 16 visible apps (apps-drawer.json search_min_apps): none with
+               the person's own apps; with --seed-token-file seeds "search-seed-*" apps up to 16 (none) and 17
+               (search, apps only), then deletes them
+  drawer-a11y  VoiceOver basics (the drawer is the modal; its header adjustable half/full; Close), Reduce Motion and a
+               compact height (full only) through the debug overrides
+  drawer       the Apps drawer (docs/relay-apps-drawer.md), phone: the button's tap opens it at half (the tab stays);
+               a pull (AXe drag on the header) grows it to full (search above 16 apps); an app opens by its open
+               mode (card over the drawer, or full screen); a widget's card collapses back to the drawer; a swipe down
+               closes it; the long press is still the launcher. iPad (side bar or a wide window): the tap opens the tab.
 
 Screenshots go to --shots with index.json; checks to checks.json there. Exit status 1 when a check fails.
 """
@@ -40,6 +50,16 @@ TOOLS = os.path.dirname(os.path.abspath(__file__))
 def http(base, token, method, path, body=None, timeout=20):
     data = None if body is None else json.dumps(body).encode()
     req = urllib.request.Request(base + "/api/v4" + path, data=data, method=method,
+                                 headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        raw = r.read()
+        return json.loads(raw) if raw else {}
+
+
+def plugin_http(base, token, method, path, body=None, timeout=20):
+    """The apps plugin's REST API (/plugins/org.relaychat.browser/v1/...)."""
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(base + "/plugins/org.relaychat.browser" + path, data=data, method=method,
                                  headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         raw = r.read()
@@ -193,20 +213,37 @@ class Smoke:
         self.check("badges.threads-team-button", bool(state.get("activity", {}).get("team")), "team %r" % state.get("activity", {}).get("team"))
         self.shot("threads", "Threads: the unread thread; the team menu button")
 
+    def is_phone(self, state):
+        """A horizontal bar in a narrow window: the round button's tap opens the Apps drawer there."""
+        apps = self.tab(state, "apps") or {}
+        frame = apps.get("frame") or [0, 0, 0, 0]
+        return state.get("tabBar") == "horizontal" and frame[0] + frame[2] < 700
+
     def case_apps_button(self):
         print("apps-button")
         self.back_to_root()
         self.nav("tab", name="chats")
         state = self.state()
         apps = self.tab(state, "apps") or {}
+        phone = self.is_phone(state)
         if self.a.axe and apps.get("frame"):
             self.tap_frame(apps["frame"])
             time.sleep(1.0)
+        elif phone:
+            self.nav("drawer-open")
         else:
             self.nav("apps-button")
-        state = self.state()
-        self.check("apps-button.selects-apps", state.get("selectedTab") == "apps", "selected %r" % state.get("selectedTab"))
-        self.shot("apps-tab", "the Apps tab after the button's tap; the button shows the selection")
+        # The drawer settles at half (a loaded machine can take over a second).
+        state, _ = self.wait_state(lambda s: not phone or s.get("drawer", {}).get("phase") == "open", timeout=4)
+        if phone:
+            # A phone: the drawer, and the tab stays where it was.
+            self.check("apps-button.opens-drawer", state.get("drawer", {}).get("phase") == "open" and state.get("selectedTab") == "chats",
+                       "drawer %s, selected %r" % (state.get("drawer", {}).get("phase"), state.get("selectedTab")))
+            self.shot("apps-drawer", "the button's tap on a phone: the Apps drawer at half")
+            self.nav("drawer-close")
+        else:
+            self.check("apps-button.selects-apps", state.get("selectedTab") == "apps", "selected %r" % state.get("selectedTab"))
+            self.shot("apps-tab", "the Apps tab after the button's tap; the button shows the selection")
         self.nav("tab", name="chats")
 
     def case_launcher(self):
@@ -301,6 +338,284 @@ class Smoke:
             self.shot("pill-app", "the bot's only app, full screen")
         self.back_to_root()
 
+    def seed_apps(self, count=None, prefix="drawer", start=0, icons_only=False):
+        """Pushes `count` (--seed-apps) test apps for --person as the bot of --seed-token-file (copies of
+        RelayLab/MockApps under new slugs "<prefix>-<source>-<n>" and names), so the drawer has more than 8 apps and
+        some widgets."""
+        import shutil
+        import tempfile
+        a = self.a
+        count = a.seed_apps if count is None else count
+        token = open(os.path.expanduser(a.seed_token_file)).read().strip()
+        person = http(a.base, token, "GET", "/users/username/" + a.person)
+        mocks = os.path.join(os.path.dirname(TOOLS), "RelayLab", "MockApps")
+        # pulse and shortcut-free have no icon (widgets only).
+        kinds = ("tap-counter", "mac-status", "reading-list") if icons_only else ("tap-counter", "mac-status", "reading-list", "pulse", "shortcut-free")
+        sources = [m for m in kinds if os.path.isdir(os.path.join(mocks, m))]
+        icons = ["🚀", "☕", "💶", "🌿", "🫘", "💧", "🔀", "⛅", "🧳", "📦", "💊", "🍳", "✅", "📖", "🗒️", "🏋️"]
+        work = tempfile.mkdtemp(prefix="relay-drawer-apps-")
+        folders = []
+        for index in range(start, start + count):
+            source = sources[index % len(sources)]
+            folder = os.path.join(work, "%s-%s-%d" % (prefix, source, index + 1))
+            shutil.copytree(os.path.join(mocks, source), folder)
+            meta_path = os.path.join(folder, "lab.json")
+            meta = json.load(open(meta_path)) if os.path.exists(meta_path) else {}
+            meta["name"] = "%s %d" % (meta.get("name", source.title()), index + 1)
+            meta["icon"] = icons[index % len(icons)]
+            json.dump(meta, open(meta_path, "w"))
+            folders.append(folder)
+        if not folders:
+            return
+        env = dict(os.environ, RELAY_BROWSER_MM_URL=a.base, RELAY_BROWSER_MM_TOKEN=token)
+        out = subprocess.run([sys.executable, os.path.join(TOOLS, "relay-lab-push.py"), "--user", person["id"], *folders], capture_output=True, text=True, env=env)
+        print("  seeded %d apps for %s: %s" % (len(folders), a.person, (out.stdout.strip().splitlines() or [out.stderr.strip()[-200:]])[-1]))
+        shutil.rmtree(work, ignore_errors=True)
+
+    def unseed_apps(self, prefix):
+        """Deletes the bot's apps for --person whose slug starts with "<prefix>-" (DELETE /v1/apps/{id})."""
+        a = self.a
+        token = open(os.path.expanduser(a.seed_token_file)).read().strip()
+        person = http(a.base, token, "GET", "/users/username/" + a.person)
+        listing = plugin_http(a.base, token, "GET", "/v1/apps?user_id=" + person["id"])
+        gone = 0
+        for app in listing.get("apps", []):
+            if (app.get("slug") or "").startswith(prefix + "-") and not app.get("deleted"):
+                plugin_http(a.base, token, "DELETE", "/v1/apps/" + app["id"])
+                gone += 1
+        print("  deleted %d seeded apps (%s-*)" % (gone, prefix))
+        return gone
+
+    def drawer(self):
+        return self.state().get("drawer", {})
+
+    def drawer_full(self):
+        """Opens the drawer and pulls it to full (the detent op); the drawer's state at full."""
+        self.nav("drawer-close")
+        self.nav("drawer-open")
+        time.sleep(0.8)
+        self.nav("drawer-detent", value="full")
+        time.sleep(0.5)
+        return self.drawer()
+
+    def case_drawer_search(self):
+        """The search field shows at full only with more than 16 visible apps (search_min_apps in
+        apps-drawer.json): none with the person's own apps (16 or fewer), then seeds apps up to 16 (still none) and
+        one more (17: search, apps only), then deletes the seed."""
+        print("drawer-search")
+        prefix = "search-seed"
+        if not self.is_phone(self.state()):
+            print("  (not a phone: no drawer)")
+            return
+        self.back_to_root()
+        self.nav("tab", name="chats")
+        d = self.drawer_full()
+        own = d.get("appCount", 0)
+        self.check("drawer-search.none-at-%d" % own, own > 16 or (not d.get("searchShown") and not d.get("searchable")),
+                   "%d apps: search %s searchable %s" % (own, d.get("searchShown"), d.get("searchable")))
+        self.shot("drawer-full-no-search", "%d apps: full without search, Suggested first" % own)
+        self.nav("drawer-close")
+        if not self.a.seed_token_file:
+            print("  (no --seed-token-file: the 16/17 boundary is not seeded)")
+            return
+        try:
+            seeded = 0
+            if own < 16:
+                # Numbered from 11: the drawer case's seed is 1-10 ("Mac Status 2" twice read as one app listed twice).
+                self.seed_apps(16 - own, prefix=prefix, start=10, icons_only=True)
+                seeded = 16 - own
+                time.sleep(4.0)
+                d = self.drawer_full()
+                self.check("drawer-search.none-at-16", d.get("appCount") == 16 and not d.get("searchShown"),
+                           "%s apps: search %s" % (d.get("appCount"), d.get("searchShown")))
+                self.nav("drawer-close")
+            have = max(own, 16)
+            self.seed_apps(max(1, 17 - have), prefix=prefix, start=10 + seeded, icons_only=True)
+            time.sleep(4.0)
+            d = self.drawer_full()
+            self.check("drawer-search.shown-at-17", d.get("appCount", 0) >= 17 and d.get("searchShown") and d.get("searchable"),
+                       "%s apps: search %s" % (d.get("appCount"), d.get("searchShown")))
+            self.shot("drawer-full-search", "%s apps: full with search" % d.get("appCount"))
+            names = [t["name"] for t in d.get("tiles", []) if t["key"].startswith("app:")]
+            needle = (names[-1] if names else "a")[:4]
+            if d.get("searchShown"):
+                self.nav("drawer-search", q=needle)
+            d = self.drawer()
+            self.check("drawer-search.apps-only", d.get("query") == needle and 0 < len(d.get("allApps", [])) and not d.get("moreWidgets")
+                       and not d.get("suggested"), "q %r -> %d apps, %d widgets" % (needle, len(d.get("allApps", [])), len(d.get("moreWidgets", []))))
+            self.shot("drawer-search-query", "search %r: apps only" % needle)
+            self.nav("drawer-search", q="")
+            self.nav("drawer-close")
+        finally:
+            gone = self.unseed_apps(prefix)
+        time.sleep(4.0)
+        d = self.drawer_full()
+        self.check("drawer-search.seed-deleted", gone > 0 and d.get("appCount") == own and not d.get("searchShown"),
+                   "%d deleted, %s apps, search %s" % (gone, d.get("appCount"), d.get("searchShown")))
+        self.nav("drawer-close")
+
+    def case_drawer(self):
+        print("drawer")
+        if self.a.seed_apps and self.a.seed_token_file:
+            self.seed_apps()
+            time.sleep(4.0)
+        self.back_to_root()
+        self.nav("tab", name="chats")
+        state = self.state()
+        apps = self.tab(state, "apps") or {}
+        if not self.is_phone(state):
+            # iPad side bar or a wide window: the button (or item) still opens the Apps tab.
+            if self.a.axe and apps.get("frame"):
+                self.tap_frame(apps["frame"])
+                time.sleep(1.0)
+            else:
+                self.nav("apps-button")
+            state = self.state()
+            self.check("drawer.ipad-tap-opens-tab", state.get("selectedTab") == "apps" and state.get("drawer", {}).get("phase") == "closed",
+                       "selected %r, drawer %s" % (state.get("selectedTab"), state.get("drawer", {}).get("phase")))
+            self.shot("drawer-ipad-tab", "iPad: the Apps item opens the full tab, no drawer")
+            self.nav("tab", name="chats")
+            return
+        # The tap: half, the tab stays.
+        if self.a.axe and apps.get("frame"):
+            self.tap_frame(apps["frame"])
+            time.sleep(1.2)
+        else:
+            self.nav("drawer-open")
+        state, _ = self.wait_state(lambda s: s.get("drawer", {}).get("phase") == "open", timeout=5)
+        d = state.get("drawer", {})
+        many = d.get("appCount", 0) > 8 or d.get("widgetCount", 0) > 2
+        self.check("drawer.tap-opens-half", d.get("phase") == "open" and d.get("detent") == "half" and state.get("selectedTab") == "chats",
+                   "phase %s detent %s selected %r" % (d.get("phase"), d.get("detent"), state.get("selectedTab")))
+        self.check("drawer.half-content", len(d.get("suggested", [])) <= 8 and len(d.get("topWidgets", [])) <= 2
+                   and (bool(d.get("hint")) == many), "suggested %d, top widgets %d, hint %r" % (len(d.get("suggested", [])), len(d.get("topWidgets", [])), d.get("hint")))
+        self.shot("drawer-half", "the drawer at half: Suggested and the top widgets")
+        # The pull: a real drag on the header (or the detent op).
+        if many:
+            header = d.get("headerFrame")
+            if self.a.axe and header:
+                x, y = header[0] + header[2] / 2.0, header[1] + 20.0
+                self.axe("swipe", "%.0f" % x, "%.0f" % y, "%.0f" % x, "%.0f" % max(80.0, y - 500.0), "--duration", "0.35")
+                time.sleep(1.0)
+            else:
+                self.nav("drawer-detent", value="full")
+            d = self.drawer()
+            self.check("drawer.pull-to-full", d.get("detent") == "full" and bool(d.get("searchShown")) == bool(d.get("searchable")),
+                       "detent %s, search %s (searchable %s)" % (d.get("detent"), d.get("searchShown"), d.get("searchable")))
+            self.shot("drawer-full", "the drawer at full: all apps, more widgets (search above 16 apps)")
+        # Search (drawer-search has the 16/17 boundary).
+        if many and d.get("searchable"):
+            names = [t["name"] for t in d.get("tiles", []) if t["key"].startswith("app:")]
+            needle = (names[-1] if names else "a")[:4]
+            self.nav("drawer-search", q=needle)
+            d = self.drawer()
+            matches = d.get("allApps", [])
+            self.check("drawer.search-filters", d.get("query") == needle and 0 < len(matches) <= d.get("appCount", 0)
+                       and not d.get("moreWidgets") and not d.get("suggested"), "q %r -> %d apps" % (needle, len(matches)))
+            self.shot("drawer-search", "search %r" % needle)
+            self.nav("drawer-search", q="")
+            self.nav("drawer-detent", value="half")
+        # An app by its open mode.
+        d = self.drawer()
+        modes = {app["id"]: app.get("openMode") for app in state.get("apps", [])}
+        app_key = next((k for k in d.get("suggested", []) if k.startswith("app:")), None)
+        if app_key:
+            mode = modes.get(app_key[4:], "")
+            self.nav("drawer-tap", id=app_key)
+            time.sleep(1.5)
+            state = self.state()
+            if mode == "expand":
+                card = state.get("drawer", {}).get("card", {})
+                self.check("drawer.app-card", card.get("up") and state.get("drawer", {}).get("phase") == "open", "card %s" % card)
+                self.shot("drawer-app-card", "%s: its card over the drawer" % app_key)
+                self.nav("card", op="collapse")
+                time.sleep(1.0)
+                self.check("drawer.card-back-to-drawer", self.drawer().get("phase") == "open", "phase %s" % self.drawer().get("phase"))
+            else:
+                self.check("drawer.app-full-screen", "RelayAppScreen" in state.get("top", "") and state.get("drawer", {}).get("phase") == "closed",
+                           "top %r drawer %s" % (state.get("top"), state.get("drawer", {}).get("phase")))
+                self.shot("drawer-app-full", "%s: full screen, the drawer gone" % app_key)
+                self.remote("back")
+                time.sleep(1.0)
+                self.nav("drawer-open")
+        # A widget's card, and back to the drawer.
+        d = self.drawer()
+        widget_key = next(iter(d.get("topWidgets", [])), None)
+        if widget_key:
+            tile = next((t for t in d.get("tiles", []) if t["key"] == widget_key), {})
+            self.check("drawer.widget-picture", tile.get("picture") is not None, "tile %s" % tile)
+            self.nav("drawer-tap", id=widget_key)
+            time.sleep(1.5)
+            d = self.drawer()
+            if d.get("lastAction", {}).get("action") == "card":
+                self.check("drawer.widget-card", d.get("card", {}).get("up"), "card %s" % d.get("card"))
+                self.shot("drawer-widget-card", "%s: its card over the drawer" % widget_key)
+                self.nav("card", op="collapse")
+                time.sleep(1.0)
+                self.check("drawer.widget-card-back", self.drawer().get("phase") == "open")
+        # Swipe down closes.
+        d = self.drawer()
+        header = d.get("headerFrame")
+        if self.a.axe and header and d.get("phase") == "open":
+            x, y = header[0] + header[2] / 2.0, header[1] + 20.0
+            self.axe("swipe", "%.0f" % x, "%.0f" % y, "%.0f" % x, "%.0f" % (y + 600.0), "--duration", "0.25")
+            time.sleep(1.0)
+        else:
+            self.nav("drawer-close")
+        self.check("drawer.closes", self.drawer().get("phase") == "closed", "phase %s" % self.drawer().get("phase"))
+        # The long press is still the launcher.
+        state = self.state()
+        apps = self.tab(state, "apps") or {}
+        if self.a.axe and apps.get("frame"):
+            self.tap_frame(apps["frame"], hold=0.9)
+            time.sleep(1.2)
+            state = self.state()
+            self.check("drawer.long-press-launcher", state.get("launcher", {}).get("menuUp") and state.get("drawer", {}).get("phase") == "closed",
+                       "launcher %s drawer %s" % (state.get("launcher", {}).get("menuUp"), state.get("drawer", {}).get("phase")))
+            self.shot("drawer-long-press", "the long press: the launcher, not the drawer")
+            self.nav("launcher-dismiss")
+
+    def case_drawer_a11y(self):
+        """VoiceOver basics (what the screen reader reaches: the drawer's modal; its header adjustable half/full with
+        Close), Reduce Motion and a compact height (landscape: full only) through the debug overrides."""
+        print("drawer-a11y")
+        self.back_to_root()
+        self.nav("tab", name="chats")
+        self.nav("drawer-open")
+        time.sleep(0.8)
+        voiceover = self.nav("drawer-voiceover").get("extra", {}).get("voiceover", {})
+        elements = voiceover.get("elements", [])
+        self.check("drawer.voiceover-modal", voiceover.get("modal") == "RelayAppsDrawerView" and elements[:1] == ["Apps [half height]"],
+                   "modal %r, first %r of %d" % (voiceover.get("modal"), elements[:1], voiceover.get("count", 0)))
+        a11y = self.drawer().get("accessibility", {})
+        self.check("drawer.voiceover-header", a11y.get("adjustable") and "Close" in a11y.get("actions", []), "%s" % a11y)
+        self.nav("drawer-accessibility", op="increment")
+        d = self.drawer()
+        self.check("drawer.voiceover-increment", d.get("detent") == "full" and d.get("accessibility", {}).get("value") == "full height", "detent %s" % d.get("detent"))
+        self.nav("drawer-accessibility", op="decrement")
+        self.check("drawer.voiceover-decrement", self.drawer().get("detent") == "half")
+        self.nav("drawer-accessibility", op="close")
+        self.check("drawer.voiceover-close", self.drawer().get("phase") == "closed")
+        # Reduce Motion: crossfades, same end states.
+        self.nav("drawer-debug", reduceMotion="1")
+        self.nav("drawer-open")
+        time.sleep(0.6)
+        ok = self.drawer().get("detent") == "half" and self.drawer().get("reduceMotion")
+        self.nav("drawer-detent", value="full")
+        ok = ok and self.drawer().get("detent") == "full"
+        self.nav("drawer-close")
+        ok = ok and self.drawer().get("phase") == "closed"
+        self.check("drawer.reduce-motion", ok)
+        # A compact height: full only.
+        self.nav("drawer-debug", reduceMotion="default", compact="1")
+        self.nav("drawer-open")
+        time.sleep(0.6)
+        d = self.drawer()
+        self.check("drawer.compact-full-only", d.get("detent") == "full" and (d.get("detents") or {}).get("half") is None, "detent %s detents %s" % (d.get("detent"), d.get("detents")))
+        self.shot("drawer-compact", "compact height (landscape override): the drawer opens at full")
+        self.nav("drawer-debug", compact="default")
+        self.nav("drawer-close")
+
     def run(self):
         cases = [c.strip() for c in self.a.cases.split(",") if c.strip()]
         for case in cases:
@@ -325,7 +640,9 @@ def main():
                                       "also the ordinary chat of the composer case)")
     ap.add_argument("--bot", help="username of a bot with apps for the person (the pill case)")
     ap.add_argument("--base", default="http://127.0.0.1:8065")
-    ap.add_argument("--cases", default="tabs,badges,apps-button,launcher,composer,pill")
+    ap.add_argument("--cases", default="tabs,badges,apps-button,launcher,composer,pill,drawer,drawer-search,drawer-a11y")
+    ap.add_argument("--seed-token-file", help="a bot's token: push --seed-apps test apps for --person before the drawer case")
+    ap.add_argument("--seed-apps", type=int, default=0, help="how many test apps to push (copies of RelayLab/MockApps)")
     a = ap.parse_args()
     if "badges" in a.cases and not a.sender_token_file:
         ap.error("the badges case needs --sender-token-file")

@@ -64,7 +64,9 @@ HUB_GUIDANCE = (
     "caption?, tone?}, list {title, rows: <= 4 of {label, value?, state? ok|warn|bad|info}}; tone is neutral, ok, warn, "
     "bad or info. Templates draw well in light and dark at both sizes, Android draws them natively, and an update sends "
     "only the changed fields. Raw html (Telegram-format widget HTML, values read from TelegramWidget.publicData = your "
-    "data) only when no template fits; Android shows a raw-html widget as its title only. If a write answers muted: "
+    "data) only when no template fits; Android shows a raw-html widget as its title only. Raw html must keep the tile's "
+    "bottom-right corner clear (the last 30 px of the bottom 30 px of the 96 px tile): Relay draws your avatar there, "
+    "so end the bottom line 30 px from the right. If a write answers muted: "
     "the person muted your Hub widgets (stored, not shown): do not post more or mention it unless they ask. "
     "removed_by_person: they removed that widget; do not bring it back unless they ask for it again (then "
     "after_removal: true). A tap opens link: your chat (default), {post}, {app, path?} or {url}. To look at it, "
@@ -86,6 +88,12 @@ HUB_GUIDANCE = (
 # - nothing is measured in script (scrollWidth there is the box's width, not the text's).
 # The same file renders the same in WebKit (the Mac fallback).
 
+# Relay draws the bot's avatar over the tile's bottom-trailing corner (iOS RelayHubPanel: 18 pt, 8 pt from the right
+# and bottom edges: x from width-26, y 70-88 of 96). Lines that reach into those rows end BADGE_INSET px from the right
+# (26 + a 4 px gap), so they ellipsize before it.
+BADGE_INSET = 30
+BADGE_TOP = 70
+
 _CSS = (
     ":root{--t:var(--tg-theme-text-color,#000);--h:var(--tg-theme-hint-color,#8a8a8e);--ok:#248a3d;--warn:#d68100;"
     "--bad:#d70015;--info:#007aff;--tr:rgba(128,128,128,.25)}"
@@ -100,7 +108,7 @@ _CSS = (
     "text-overflow:ellipsis}"
     ".q{left:auto;width:0;text-align:right;font-size:12px;font-weight:600;color:var(--h)}"
     ".h{font-size:13px;font-weight:600;color:var(--h)}"
-    ".c{font-size:12px;color:var(--h)}"
+    ".c{font-size:12px;color:var(--h);right:" + str(BADGE_INSET) + "px}"
     "i{position:absolute;left:12px;display:none;width:7px;height:7px;border-radius:4px}"
 )
 
@@ -114,8 +122,9 @@ _JS_COMMON = (
     "function dot(d,t,l){t=tn(t);$(d).style.display=t?'block':'none';if(t)$(d).style.background='var(--'+t+')';"
     "$(l).style.left=(t?24:12)+'px'}"
     # A short text r at the right of the line l: its width from its length (at most max of the line), l ends before it.
-    "function pair(l,r,v,fs,max){const s=str(v),w=s?Math.min(Math.ceil(s.length*fs*.62)+4,Math.floor(W()*max)):0;"
-    "T(r,s);$(r).style.width=w+'px';$(l).style.right=(12+(w?w+6:0))+'px'}"
+    # e: the line's right edge (12, or the badge's inset on the bottom rows).
+    "function pair(l,r,v,fs,max,e){e=e||12;const s=str(v),w=s?Math.min(Math.ceil(s.length*fs*.62)+4,Math.floor(W()*max)):0;"
+    "T(r,s);$(r).style.width=w+'px';$(r).style.right=e+'px';$(l).style.right=(e+(w?w+6:0))+'px'}"
     "function R(){const c=document.documentElement.classList,m=TW&&TW.colorScheme;c.toggle('dark',m=='dark');"
     "c.toggle('light',m=='light');draw(st())}"
 )
@@ -180,7 +189,8 @@ _PROGRESS = (
     "else if(hasP){bar(g,0,w,false);bar(g,0,Math.round(w*Math.max(0,Math.min(100,p))/100),true)}}" + _JS_BOOT + "</script>"
 )
 
-# list: title | up to four rows of a status dot, a label and a value.
+# list: title | up to four rows of a status dot, a label and a value. Every value ends BADGE_INSET px from the right
+# (rows 3-4 reach the avatar's rows; rows 1-2 follow so the value column stays one straight edge).
 _ROW_TOPS = (27, 43, 59, 75)
 _LIST = (
     "<style>" + _CSS +
@@ -192,7 +202,7 @@ _LIST = (
     "</div>"
     "<script>" + _JS_COMMON +
     "function draw(f){T('t',f.title);dot('k',f.tone,'t');const rows=(Array.isArray(f.rows)?f.rows:[]).slice(0,4);"
-    "for(let n=0;n<4;n++){const r=rows[n]||{};T('a'+n,r.label);dot('i'+n,r.state,'a'+n);pair('a'+n,'b'+n,r.value,12,.45)}}"
+    "for(let n=0;n<4;n++){const r=rows[n]||{};T('a'+n,r.label);dot('i'+n,r.state,'a'+n);pair('a'+n,'b'+n,r.value,12,.45," + str(BADGE_INSET) + ")}}"
     + _JS_BOOT + "</script>"
 )
 
@@ -788,6 +798,32 @@ def _with_own_tiles(out: dict, refusal: dict, base: str, token: str, user: str, 
 DEFAULT_EXPIRES_S = 24 * 3600
 
 
+# Template widgets whose stored html is this module's current html, by (person, slug, html_rev): checked once.
+_HTML_CURRENT: set[tuple[str, str, object]] = set()
+
+
+def _refresh_template_html(base: str, token: str, user: str, slug: str, current: dict | None, payload: dict) -> bool:
+    """A template widget posted with an older version of the template's html (e.g. before the avatar corner was kept
+    clear) gets the current html with its next update: a PATCH html, so link, expiry and relevance stay. True when it
+    was added to the payload."""
+    if not current or "html" in payload:
+        return False
+    template = payload.get("template") or current.get("template")
+    if template not in TEMPLATE_HTML or payload.get("template") == "":
+        return False
+    key = (user, slug, current.get("html_rev"))
+    if key in _HTML_CURRENT:
+        return False
+    html, problem = fetch_html(base, token, current.get("bot") or "", slug, user)
+    if problem or html is None:
+        return False
+    if html == render_template(template):
+        _HTML_CURRENT.add(key)
+        return False
+    payload["html"] = render_template(template)
+    return True
+
+
 def relay_hub_post(args: dict, **_kw):
     ctx, error = _ctx()
     if error:
@@ -849,6 +885,7 @@ def relay_hub_update(args: dict, **_kw):
     payload, problem = build_update(args, current)
     if problem:
         return json.dumps({"ok": False, "error": "bad_args", "detail": problem})
+    refreshed = _refresh_template_html(base, token, user, slug, current, payload)
     payload.update({"user_id": user, "channel_id": channel})
     if current is not None and "fields" in payload:
         payload["if_data_rev"] = current.get("data_rev")
@@ -866,6 +903,8 @@ def relay_hub_update(args: dict, **_kw):
     if status != 200:
         return json.dumps(_error(status, body, slug))
     out = _written(body)
+    if refreshed:
+        out["html_refreshed"] = "the tile had an older version of the template's html; it now has the current one"
     if "fields" in payload:
         out["fields"] = (body.get("widget") or {}).get("fields")
     return json.dumps(out)
@@ -942,7 +981,7 @@ SCHEMAS = {
         dict(_COMMON, **{
             "template": {"type": "string", "enum": list(TEMPLATES), "description": "stat (a number), progress (steps or a percent), list (up to 4 rows)"},
             "fields": _FIELDS,
-            "html": {"type": "string", "description": "Raw Telegram-format widget HTML (<= 32 KB) instead of a template; read values from TelegramWidget.publicData (your data) and redraw on publicDataChanged"},
+            "html": {"type": "string", "description": "Raw Telegram-format widget HTML (<= 32 KB) instead of a template; read values from TelegramWidget.publicData (your data) and redraw on publicDataChanged; lay it out in a fixed 96 px box and keep its bottom-right 30x30 px clear (your avatar is drawn there)"},
             "data": {"description": "Raw html only: the JSON value its publicData carries (<= 1024 bytes)"},
             "after_removal": {"type": "boolean", "description": "Only when the person removed this widget and has now asked for it again"},
             "permanent": {"type": "boolean", "description": "No end at all (rare: a tile that truly never ends). Without it and without expires_in a tile ends in 1 day"}}),

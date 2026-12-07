@@ -1,0 +1,2566 @@
+{
+ "about": "Apps drawer (docs/relay-apps-drawer.md): sections and snaps, written by tools/relay-apps-drawer-vectors.py (the reference rules are in its docstring). pt = dp; velocity pt/s, down positive; y = the sheet's top from the window's top. Compare numbers within 0.01.",
+ "search_min_apps": 17,
+ "sections": [
+  {
+   "name": "mock-24-apps-6-widgets",
+   "items": [
+    {
+     "key": "widget:deploys/today",
+     "kind": "widget",
+     "name": "Deploys today",
+     "app": "Deploys"
+    },
+    {
+     "key": "app:deploys",
+     "kind": "app",
+     "name": "Deploys"
+    },
+    {
+     "key": "app:standup",
+     "kind": "app",
+     "name": "Standup"
+    },
+    {
+     "key": "app:budget",
+     "kind": "app",
+     "name": "Budget"
+    },
+    {
+     "key": "browser",
+     "kind": "browser",
+     "name": "Browser"
+    },
+    {
+     "key": "widget:budget/month",
+     "kind": "widget",
+     "name": "December",
+     "app": "Budget"
+    },
+    {
+     "key": "app:plant-care",
+     "kind": "app",
+     "name": "Plant Care"
+    },
+    {
+     "key": "app:coffee",
+     "kind": "app",
+     "name": "Coffee"
+    },
+    {
+     "key": "app:water",
+     "kind": "app",
+     "name": "Water"
+    },
+    {
+     "key": "app:github-prs",
+     "kind": "app",
+     "name": "GitHub PRs"
+    },
+    {
+     "key": "widget:water/glasses",
+     "kind": "widget",
+     "name": "Water today",
+     "app": "Water"
+    },
+    {
+     "key": "app:weather",
+     "kind": "app",
+     "name": "Weather"
+    },
+    {
+     "key": "app:trip",
+     "kind": "app",
+     "name": "Trip"
+    },
+    {
+     "key": "app:parcel",
+     "kind": "app",
+     "name": "Parcel"
+    },
+    {
+     "key": "app:meds",
+     "kind": "app",
+     "name": "Meds"
+    },
+    {
+     "key": "app:recipes",
+     "kind": "app",
+     "name": "Recipes"
+    },
+    {
+     "key": "app:habits",
+     "kind": "app",
+     "name": "Habits"
+    },
+    {
+     "key": "app:reader",
+     "kind": "app",
+     "name": "Reader"
+    },
+    {
+     "key": "app:notes",
+     "kind": "app",
+     "name": "Notes"
+    },
+    {
+     "key": "widget:parcel/eta",
+     "kind": "widget",
+     "name": "Arriving",
+     "app": "Parcel"
+    },
+    {
+     "key": "app:gym",
+     "kind": "app",
+     "name": "Gym"
+    },
+    {
+     "key": "app:calendar",
+     "kind": "app",
+     "name": "Calendar"
+    },
+    {
+     "key": "app:music",
+     "kind": "app",
+     "name": "Music"
+    },
+    {
+     "key": "app:podcasts",
+     "kind": "app",
+     "name": "Podcasts"
+    },
+    {
+     "key": "app:flights",
+     "kind": "app",
+     "name": "Flights"
+    },
+    {
+     "key": "app:home",
+     "kind": "app",
+     "name": "Home"
+    },
+    {
+     "key": "app:crypto",
+     "kind": "app",
+     "name": "Crypto"
+    },
+    {
+     "key": "app:car",
+     "kind": "app",
+     "name": "Car"
+    },
+    {
+     "key": "widget:plant-care/due",
+     "kind": "widget",
+     "name": "To water",
+     "app": "Plant Care"
+    },
+    {
+     "key": "widget:weather/now",
+     "kind": "widget",
+     "name": "Now",
+     "app": "Weather"
+    },
+    {
+     "key": "app:secret-diary",
+     "kind": "app",
+     "name": "Secret Diary",
+     "hiddenIcon": true
+    },
+    {
+     "key": "app:tax-season",
+     "kind": "app",
+     "name": "Tax Season",
+     "relevanceHidden": true
+    },
+    {
+     "key": "widget:weather/rain",
+     "kind": "widget",
+     "name": "Rain radar",
+     "app": "Weather",
+     "relevanceHidden": true
+    }
+   ],
+   "expect": {
+    "suggested": [
+     "app:deploys",
+     "app:standup",
+     "app:budget",
+     "browser",
+     "app:plant-care",
+     "app:coffee",
+     "app:water",
+     "app:github-prs"
+    ],
+    "topWidgets": [
+     "widget:deploys/today",
+     "widget:budget/month"
+    ],
+    "allApps": [
+     "app:weather",
+     "app:trip",
+     "app:parcel",
+     "app:meds",
+     "app:recipes",
+     "app:habits",
+     "app:reader",
+     "app:notes",
+     "app:gym",
+     "app:calendar",
+     "app:music",
+     "app:podcasts",
+     "app:flights",
+     "app:home",
+     "app:crypto",
+     "app:car"
+    ],
+    "moreWidgets": [
+     "widget:water/glasses",
+     "widget:parcel/eta",
+     "widget:plant-care/due",
+     "widget:weather/now"
+    ],
+    "appCount": 24,
+    "widgetCount": 6,
+    "hint": "Pull up for all 24 apps and 6 widgets",
+    "singleDetent": false,
+    "empty": false,
+    "searchable": true
+   }
+  },
+  {
+   "name": "fits-at-half",
+   "items": [
+    {
+     "key": "app:deploys",
+     "kind": "app",
+     "name": "Deploys"
+    },
+    {
+     "key": "widget:deploys/today",
+     "kind": "widget",
+     "name": "Deploys today",
+     "app": "Deploys"
+    },
+    {
+     "key": "app:standup",
+     "kind": "app",
+     "name": "Standup"
+    },
+    {
+     "key": "app:budget",
+     "kind": "app",
+     "name": "Budget"
+    },
+    {
+     "key": "browser",
+     "kind": "browser",
+     "name": "Browser"
+    },
+    {
+     "key": "widget:budget/month",
+     "kind": "widget",
+     "name": "December",
+     "app": "Budget"
+    },
+    {
+     "key": "app:plant-care",
+     "kind": "app",
+     "name": "Plant Care"
+    }
+   ],
+   "expect": {
+    "suggested": [
+     "app:deploys",
+     "app:standup",
+     "app:budget",
+     "browser",
+     "app:plant-care"
+    ],
+    "topWidgets": [
+     "widget:deploys/today",
+     "widget:budget/month"
+    ],
+    "allApps": [],
+    "moreWidgets": [],
+    "appCount": 5,
+    "widgetCount": 2,
+    "hint": null,
+    "singleDetent": true,
+    "empty": false,
+    "searchable": false
+   }
+  },
+  {
+   "name": "exactly-8-icons-2-widgets",
+   "items": [
+    {
+     "key": "app:deploys",
+     "kind": "app",
+     "name": "Deploys"
+    },
+    {
+     "key": "app:standup",
+     "kind": "app",
+     "name": "Standup"
+    },
+    {
+     "key": "app:budget",
+     "kind": "app",
+     "name": "Budget"
+    },
+    {
+     "key": "app:plant-care",
+     "kind": "app",
+     "name": "Plant Care"
+    },
+    {
+     "key": "app:coffee",
+     "kind": "app",
+     "name": "Coffee"
+    },
+    {
+     "key": "app:water",
+     "kind": "app",
+     "name": "Water"
+    },
+    {
+     "key": "app:github-prs",
+     "kind": "app",
+     "name": "GitHub PRs"
+    },
+    {
+     "key": "browser",
+     "kind": "browser",
+     "name": "Browser"
+    },
+    {
+     "key": "widget:deploys/today",
+     "kind": "widget",
+     "name": "Deploys today",
+     "app": "Deploys"
+    },
+    {
+     "key": "widget:budget/month",
+     "kind": "widget",
+     "name": "December",
+     "app": "Budget"
+    }
+   ],
+   "expect": {
+    "suggested": [
+     "app:deploys",
+     "app:standup",
+     "app:budget",
+     "app:plant-care",
+     "app:coffee",
+     "app:water",
+     "app:github-prs",
+     "browser"
+    ],
+    "topWidgets": [
+     "widget:deploys/today",
+     "widget:budget/month"
+    ],
+    "allApps": [],
+    "moreWidgets": [],
+    "appCount": 8,
+    "widgetCount": 2,
+    "hint": null,
+    "singleDetent": true,
+    "empty": false,
+    "searchable": false
+   }
+  },
+  {
+   "name": "nine-icons",
+   "items": [
+    {
+     "key": "app:deploys",
+     "kind": "app",
+     "name": "Deploys"
+    },
+    {
+     "key": "app:standup",
+     "kind": "app",
+     "name": "Standup"
+    },
+    {
+     "key": "app:budget",
+     "kind": "app",
+     "name": "Budget"
+    },
+    {
+     "key": "app:plant-care",
+     "kind": "app",
+     "name": "Plant Care"
+    },
+    {
+     "key": "app:coffee",
+     "kind": "app",
+     "name": "Coffee"
+    },
+    {
+     "key": "app:water",
+     "kind": "app",
+     "name": "Water"
+    },
+    {
+     "key": "app:github-prs",
+     "kind": "app",
+     "name": "GitHub PRs"
+    },
+    {
+     "key": "app:weather",
+     "kind": "app",
+     "name": "Weather"
+    },
+    {
+     "key": "app:trip",
+     "kind": "app",
+     "name": "Trip"
+    }
+   ],
+   "expect": {
+    "suggested": [
+     "browser",
+     "app:deploys",
+     "app:standup",
+     "app:budget",
+     "app:plant-care",
+     "app:coffee",
+     "app:water",
+     "app:github-prs"
+    ],
+    "topWidgets": [],
+    "allApps": [
+     "app:weather",
+     "app:trip"
+    ],
+    "moreWidgets": [],
+    "appCount": 10,
+    "widgetCount": 0,
+    "hint": "Pull up for all 10 apps and 0 widgets",
+    "singleDetent": false,
+    "empty": false,
+    "searchable": false
+   }
+  },
+  {
+   "name": "three-widgets-no-icons",
+   "items": [
+    {
+     "key": "widget:deploys/today",
+     "kind": "widget",
+     "name": "Deploys today",
+     "app": "Deploys"
+    },
+    {
+     "key": "widget:budget/month",
+     "kind": "widget",
+     "name": "December",
+     "app": "Budget"
+    },
+    {
+     "key": "widget:water/glasses",
+     "kind": "widget",
+     "name": "Water today",
+     "app": "Water"
+    }
+   ],
+   "expect": {
+    "suggested": [
+     "browser"
+    ],
+    "topWidgets": [
+     "widget:deploys/today",
+     "widget:budget/month"
+    ],
+    "allApps": [],
+    "moreWidgets": [
+     "widget:water/glasses"
+    ],
+    "appCount": 1,
+    "widgetCount": 3,
+    "hint": "Pull up for all 1 apps and 3 widgets",
+    "singleDetent": false,
+    "empty": false,
+    "searchable": false
+   }
+  },
+  {
+   "name": "empty",
+   "items": [],
+   "expect": {
+    "suggested": [],
+    "topWidgets": [],
+    "allApps": [],
+    "moreWidgets": [],
+    "appCount": 0,
+    "widgetCount": 0,
+    "hint": null,
+    "singleDetent": true,
+    "empty": true,
+    "searchable": false
+   }
+  },
+  {
+   "name": "only-hidden",
+   "items": [
+    {
+     "key": "app:secret-diary",
+     "kind": "app",
+     "name": "Secret Diary",
+     "hiddenIcon": true
+    }
+   ],
+   "expect": {
+    "suggested": [],
+    "topWidgets": [],
+    "allApps": [],
+    "moreWidgets": [],
+    "appCount": 0,
+    "widgetCount": 0,
+    "hint": null,
+    "singleDetent": true,
+    "empty": true,
+    "searchable": false
+   }
+  },
+  {
+   "name": "search-name",
+   "items": [
+    {
+     "key": "widget:deploys/today",
+     "kind": "widget",
+     "name": "Deploys today",
+     "app": "Deploys"
+    },
+    {
+     "key": "app:deploys",
+     "kind": "app",
+     "name": "Deploys"
+    },
+    {
+     "key": "app:standup",
+     "kind": "app",
+     "name": "Standup"
+    },
+    {
+     "key": "app:budget",
+     "kind": "app",
+     "name": "Budget"
+    },
+    {
+     "key": "browser",
+     "kind": "browser",
+     "name": "Browser"
+    },
+    {
+     "key": "widget:budget/month",
+     "kind": "widget",
+     "name": "December",
+     "app": "Budget"
+    },
+    {
+     "key": "app:plant-care",
+     "kind": "app",
+     "name": "Plant Care"
+    },
+    {
+     "key": "app:coffee",
+     "kind": "app",
+     "name": "Coffee"
+    },
+    {
+     "key": "app:water",
+     "kind": "app",
+     "name": "Water"
+    },
+    {
+     "key": "app:github-prs",
+     "kind": "app",
+     "name": "GitHub PRs"
+    },
+    {
+     "key": "widget:water/glasses",
+     "kind": "widget",
+     "name": "Water today",
+     "app": "Water"
+    },
+    {
+     "key": "app:weather",
+     "kind": "app",
+     "name": "Weather"
+    },
+    {
+     "key": "app:trip",
+     "kind": "app",
+     "name": "Trip"
+    },
+    {
+     "key": "app:parcel",
+     "kind": "app",
+     "name": "Parcel"
+    },
+    {
+     "key": "app:meds",
+     "kind": "app",
+     "name": "Meds"
+    },
+    {
+     "key": "app:recipes",
+     "kind": "app",
+     "name": "Recipes"
+    },
+    {
+     "key": "app:habits",
+     "kind": "app",
+     "name": "Habits"
+    },
+    {
+     "key": "app:reader",
+     "kind": "app",
+     "name": "Reader"
+    },
+    {
+     "key": "app:notes",
+     "kind": "app",
+     "name": "Notes"
+    },
+    {
+     "key": "widget:parcel/eta",
+     "kind": "widget",
+     "name": "Arriving",
+     "app": "Parcel"
+    },
+    {
+     "key": "app:gym",
+     "kind": "app",
+     "name": "Gym"
+    },
+    {
+     "key": "app:calendar",
+     "kind": "app",
+     "name": "Calendar"
+    },
+    {
+     "key": "app:music",
+     "kind": "app",
+     "name": "Music"
+    },
+    {
+     "key": "app:podcasts",
+     "kind": "app",
+     "name": "Podcasts"
+    },
+    {
+     "key": "app:flights",
+     "kind": "app",
+     "name": "Flights"
+    },
+    {
+     "key": "app:home",
+     "kind": "app",
+     "name": "Home"
+    },
+    {
+     "key": "app:crypto",
+     "kind": "app",
+     "name": "Crypto"
+    },
+    {
+     "key": "app:car",
+     "kind": "app",
+     "name": "Car"
+    },
+    {
+     "key": "widget:plant-care/due",
+     "kind": "widget",
+     "name": "To water",
+     "app": "Plant Care"
+    },
+    {
+     "key": "widget:weather/now",
+     "kind": "widget",
+     "name": "Now",
+     "app": "Weather"
+    },
+    {
+     "key": "app:secret-diary",
+     "kind": "app",
+     "name": "Secret Diary",
+     "hiddenIcon": true
+    },
+    {
+     "key": "app:tax-season",
+     "kind": "app",
+     "name": "Tax Season",
+     "relevanceHidden": true
+    },
+    {
+     "key": "widget:weather/rain",
+     "kind": "widget",
+     "name": "Rain radar",
+     "app": "Weather",
+     "relevanceHidden": true
+    }
+   ],
+   "query": "co",
+   "expect": {
+    "suggested": [],
+    "topWidgets": [],
+    "allApps": [
+     "app:coffee"
+    ],
+    "moreWidgets": [],
+    "appCount": 1,
+    "widgetCount": 0,
+    "hint": null,
+    "singleDetent": false,
+    "empty": false,
+    "searchable": true
+   }
+  },
+  {
+   "name": "search-apps-only-no-widgets",
+   "items": [
+    {
+     "key": "widget:deploys/today",
+     "kind": "widget",
+     "name": "Deploys today",
+     "app": "Deploys"
+    },
+    {
+     "key": "app:deploys",
+     "kind": "app",
+     "name": "Deploys"
+    },
+    {
+     "key": "app:standup",
+     "kind": "app",
+     "name": "Standup"
+    },
+    {
+     "key": "app:budget",
+     "kind": "app",
+     "name": "Budget"
+    },
+    {
+     "key": "browser",
+     "kind": "browser",
+     "name": "Browser"
+    },
+    {
+     "key": "widget:budget/month",
+     "kind": "widget",
+     "name": "December",
+     "app": "Budget"
+    },
+    {
+     "key": "app:plant-care",
+     "kind": "app",
+     "name": "Plant Care"
+    },
+    {
+     "key": "app:coffee",
+     "kind": "app",
+     "name": "Coffee"
+    },
+    {
+     "key": "app:water",
+     "kind": "app",
+     "name": "Water"
+    },
+    {
+     "key": "app:github-prs",
+     "kind": "app",
+     "name": "GitHub PRs"
+    },
+    {
+     "key": "widget:water/glasses",
+     "kind": "widget",
+     "name": "Water today",
+     "app": "Water"
+    },
+    {
+     "key": "app:weather",
+     "kind": "app",
+     "name": "Weather"
+    },
+    {
+     "key": "app:trip",
+     "kind": "app",
+     "name": "Trip"
+    },
+    {
+     "key": "app:parcel",
+     "kind": "app",
+     "name": "Parcel"
+    },
+    {
+     "key": "app:meds",
+     "kind": "app",
+     "name": "Meds"
+    },
+    {
+     "key": "app:recipes",
+     "kind": "app",
+     "name": "Recipes"
+    },
+    {
+     "key": "app:habits",
+     "kind": "app",
+     "name": "Habits"
+    },
+    {
+     "key": "app:reader",
+     "kind": "app",
+     "name": "Reader"
+    },
+    {
+     "key": "app:notes",
+     "kind": "app",
+     "name": "Notes"
+    },
+    {
+     "key": "widget:parcel/eta",
+     "kind": "widget",
+     "name": "Arriving",
+     "app": "Parcel"
+    },
+    {
+     "key": "app:gym",
+     "kind": "app",
+     "name": "Gym"
+    },
+    {
+     "key": "app:calendar",
+     "kind": "app",
+     "name": "Calendar"
+    },
+    {
+     "key": "app:music",
+     "kind": "app",
+     "name": "Music"
+    },
+    {
+     "key": "app:podcasts",
+     "kind": "app",
+     "name": "Podcasts"
+    },
+    {
+     "key": "app:flights",
+     "kind": "app",
+     "name": "Flights"
+    },
+    {
+     "key": "app:home",
+     "kind": "app",
+     "name": "Home"
+    },
+    {
+     "key": "app:crypto",
+     "kind": "app",
+     "name": "Crypto"
+    },
+    {
+     "key": "app:car",
+     "kind": "app",
+     "name": "Car"
+    },
+    {
+     "key": "widget:plant-care/due",
+     "kind": "widget",
+     "name": "To water",
+     "app": "Plant Care"
+    },
+    {
+     "key": "widget:weather/now",
+     "kind": "widget",
+     "name": "Now",
+     "app": "Weather"
+    },
+    {
+     "key": "app:secret-diary",
+     "kind": "app",
+     "name": "Secret Diary",
+     "hiddenIcon": true
+    },
+    {
+     "key": "app:tax-season",
+     "kind": "app",
+     "name": "Tax Season",
+     "relevanceHidden": true
+    },
+    {
+     "key": "widget:weather/rain",
+     "kind": "widget",
+     "name": "Rain radar",
+     "app": "Weather",
+     "relevanceHidden": true
+    }
+   ],
+   "query": "  WEATHER ",
+   "expect": {
+    "suggested": [],
+    "topWidgets": [],
+    "allApps": [
+     "app:weather"
+    ],
+    "moreWidgets": [],
+    "appCount": 1,
+    "widgetCount": 0,
+    "hint": null,
+    "singleDetent": false,
+    "empty": false,
+    "searchable": true
+   }
+  },
+  {
+   "name": "search-hidden-icon",
+   "items": [
+    {
+     "key": "widget:deploys/today",
+     "kind": "widget",
+     "name": "Deploys today",
+     "app": "Deploys"
+    },
+    {
+     "key": "app:deploys",
+     "kind": "app",
+     "name": "Deploys"
+    },
+    {
+     "key": "app:standup",
+     "kind": "app",
+     "name": "Standup"
+    },
+    {
+     "key": "app:budget",
+     "kind": "app",
+     "name": "Budget"
+    },
+    {
+     "key": "browser",
+     "kind": "browser",
+     "name": "Browser"
+    },
+    {
+     "key": "widget:budget/month",
+     "kind": "widget",
+     "name": "December",
+     "app": "Budget"
+    },
+    {
+     "key": "app:plant-care",
+     "kind": "app",
+     "name": "Plant Care"
+    },
+    {
+     "key": "app:coffee",
+     "kind": "app",
+     "name": "Coffee"
+    },
+    {
+     "key": "app:water",
+     "kind": "app",
+     "name": "Water"
+    },
+    {
+     "key": "app:github-prs",
+     "kind": "app",
+     "name": "GitHub PRs"
+    },
+    {
+     "key": "widget:water/glasses",
+     "kind": "widget",
+     "name": "Water today",
+     "app": "Water"
+    },
+    {
+     "key": "app:weather",
+     "kind": "app",
+     "name": "Weather"
+    },
+    {
+     "key": "app:trip",
+     "kind": "app",
+     "name": "Trip"
+    },
+    {
+     "key": "app:parcel",
+     "kind": "app",
+     "name": "Parcel"
+    },
+    {
+     "key": "app:meds",
+     "kind": "app",
+     "name": "Meds"
+    },
+    {
+     "key": "app:recipes",
+     "kind": "app",
+     "name": "Recipes"
+    },
+    {
+     "key": "app:habits",
+     "kind": "app",
+     "name": "Habits"
+    },
+    {
+     "key": "app:reader",
+     "kind": "app",
+     "name": "Reader"
+    },
+    {
+     "key": "app:notes",
+     "kind": "app",
+     "name": "Notes"
+    },
+    {
+     "key": "widget:parcel/eta",
+     "kind": "widget",
+     "name": "Arriving",
+     "app": "Parcel"
+    },
+    {
+     "key": "app:gym",
+     "kind": "app",
+     "name": "Gym"
+    },
+    {
+     "key": "app:calendar",
+     "kind": "app",
+     "name": "Calendar"
+    },
+    {
+     "key": "app:music",
+     "kind": "app",
+     "name": "Music"
+    },
+    {
+     "key": "app:podcasts",
+     "kind": "app",
+     "name": "Podcasts"
+    },
+    {
+     "key": "app:flights",
+     "kind": "app",
+     "name": "Flights"
+    },
+    {
+     "key": "app:home",
+     "kind": "app",
+     "name": "Home"
+    },
+    {
+     "key": "app:crypto",
+     "kind": "app",
+     "name": "Crypto"
+    },
+    {
+     "key": "app:car",
+     "kind": "app",
+     "name": "Car"
+    },
+    {
+     "key": "widget:plant-care/due",
+     "kind": "widget",
+     "name": "To water",
+     "app": "Plant Care"
+    },
+    {
+     "key": "widget:weather/now",
+     "kind": "widget",
+     "name": "Now",
+     "app": "Weather"
+    },
+    {
+     "key": "app:secret-diary",
+     "kind": "app",
+     "name": "Secret Diary",
+     "hiddenIcon": true
+    },
+    {
+     "key": "app:tax-season",
+     "kind": "app",
+     "name": "Tax Season",
+     "relevanceHidden": true
+    },
+    {
+     "key": "widget:weather/rain",
+     "kind": "widget",
+     "name": "Rain radar",
+     "app": "Weather",
+     "relevanceHidden": true
+    }
+   ],
+   "query": "diary",
+   "expect": {
+    "suggested": [],
+    "topWidgets": [],
+    "allApps": [
+     "app:secret-diary"
+    ],
+    "moreWidgets": [],
+    "appCount": 1,
+    "widgetCount": 0,
+    "hint": null,
+    "singleDetent": false,
+    "empty": false,
+    "searchable": true
+   }
+  },
+  {
+   "name": "search-relevance-hidden",
+   "items": [
+    {
+     "key": "widget:deploys/today",
+     "kind": "widget",
+     "name": "Deploys today",
+     "app": "Deploys"
+    },
+    {
+     "key": "app:deploys",
+     "kind": "app",
+     "name": "Deploys"
+    },
+    {
+     "key": "app:standup",
+     "kind": "app",
+     "name": "Standup"
+    },
+    {
+     "key": "app:budget",
+     "kind": "app",
+     "name": "Budget"
+    },
+    {
+     "key": "browser",
+     "kind": "browser",
+     "name": "Browser"
+    },
+    {
+     "key": "widget:budget/month",
+     "kind": "widget",
+     "name": "December",
+     "app": "Budget"
+    },
+    {
+     "key": "app:plant-care",
+     "kind": "app",
+     "name": "Plant Care"
+    },
+    {
+     "key": "app:coffee",
+     "kind": "app",
+     "name": "Coffee"
+    },
+    {
+     "key": "app:water",
+     "kind": "app",
+     "name": "Water"
+    },
+    {
+     "key": "app:github-prs",
+     "kind": "app",
+     "name": "GitHub PRs"
+    },
+    {
+     "key": "widget:water/glasses",
+     "kind": "widget",
+     "name": "Water today",
+     "app": "Water"
+    },
+    {
+     "key": "app:weather",
+     "kind": "app",
+     "name": "Weather"
+    },
+    {
+     "key": "app:trip",
+     "kind": "app",
+     "name": "Trip"
+    },
+    {
+     "key": "app:parcel",
+     "kind": "app",
+     "name": "Parcel"
+    },
+    {
+     "key": "app:meds",
+     "kind": "app",
+     "name": "Meds"
+    },
+    {
+     "key": "app:recipes",
+     "kind": "app",
+     "name": "Recipes"
+    },
+    {
+     "key": "app:habits",
+     "kind": "app",
+     "name": "Habits"
+    },
+    {
+     "key": "app:reader",
+     "kind": "app",
+     "name": "Reader"
+    },
+    {
+     "key": "app:notes",
+     "kind": "app",
+     "name": "Notes"
+    },
+    {
+     "key": "widget:parcel/eta",
+     "kind": "widget",
+     "name": "Arriving",
+     "app": "Parcel"
+    },
+    {
+     "key": "app:gym",
+     "kind": "app",
+     "name": "Gym"
+    },
+    {
+     "key": "app:calendar",
+     "kind": "app",
+     "name": "Calendar"
+    },
+    {
+     "key": "app:music",
+     "kind": "app",
+     "name": "Music"
+    },
+    {
+     "key": "app:podcasts",
+     "kind": "app",
+     "name": "Podcasts"
+    },
+    {
+     "key": "app:flights",
+     "kind": "app",
+     "name": "Flights"
+    },
+    {
+     "key": "app:home",
+     "kind": "app",
+     "name": "Home"
+    },
+    {
+     "key": "app:crypto",
+     "kind": "app",
+     "name": "Crypto"
+    },
+    {
+     "key": "app:car",
+     "kind": "app",
+     "name": "Car"
+    },
+    {
+     "key": "widget:plant-care/due",
+     "kind": "widget",
+     "name": "To water",
+     "app": "Plant Care"
+    },
+    {
+     "key": "widget:weather/now",
+     "kind": "widget",
+     "name": "Now",
+     "app": "Weather"
+    },
+    {
+     "key": "app:secret-diary",
+     "kind": "app",
+     "name": "Secret Diary",
+     "hiddenIcon": true
+    },
+    {
+     "key": "app:tax-season",
+     "kind": "app",
+     "name": "Tax Season",
+     "relevanceHidden": true
+    },
+    {
+     "key": "widget:weather/rain",
+     "kind": "widget",
+     "name": "Rain radar",
+     "app": "Weather",
+     "relevanceHidden": true
+    }
+   ],
+   "query": "tax",
+   "expect": {
+    "suggested": [],
+    "topWidgets": [],
+    "allApps": [
+     "app:tax-season"
+    ],
+    "moreWidgets": [],
+    "appCount": 1,
+    "widgetCount": 0,
+    "hint": null,
+    "singleDetent": false,
+    "empty": false,
+    "searchable": true
+   }
+  },
+  {
+   "name": "search-no-match",
+   "items": [
+    {
+     "key": "widget:deploys/today",
+     "kind": "widget",
+     "name": "Deploys today",
+     "app": "Deploys"
+    },
+    {
+     "key": "app:deploys",
+     "kind": "app",
+     "name": "Deploys"
+    },
+    {
+     "key": "app:standup",
+     "kind": "app",
+     "name": "Standup"
+    },
+    {
+     "key": "app:budget",
+     "kind": "app",
+     "name": "Budget"
+    },
+    {
+     "key": "browser",
+     "kind": "browser",
+     "name": "Browser"
+    },
+    {
+     "key": "widget:budget/month",
+     "kind": "widget",
+     "name": "December",
+     "app": "Budget"
+    },
+    {
+     "key": "app:plant-care",
+     "kind": "app",
+     "name": "Plant Care"
+    },
+    {
+     "key": "app:coffee",
+     "kind": "app",
+     "name": "Coffee"
+    },
+    {
+     "key": "app:water",
+     "kind": "app",
+     "name": "Water"
+    },
+    {
+     "key": "app:github-prs",
+     "kind": "app",
+     "name": "GitHub PRs"
+    },
+    {
+     "key": "widget:water/glasses",
+     "kind": "widget",
+     "name": "Water today",
+     "app": "Water"
+    },
+    {
+     "key": "app:weather",
+     "kind": "app",
+     "name": "Weather"
+    },
+    {
+     "key": "app:trip",
+     "kind": "app",
+     "name": "Trip"
+    },
+    {
+     "key": "app:parcel",
+     "kind": "app",
+     "name": "Parcel"
+    },
+    {
+     "key": "app:meds",
+     "kind": "app",
+     "name": "Meds"
+    },
+    {
+     "key": "app:recipes",
+     "kind": "app",
+     "name": "Recipes"
+    },
+    {
+     "key": "app:habits",
+     "kind": "app",
+     "name": "Habits"
+    },
+    {
+     "key": "app:reader",
+     "kind": "app",
+     "name": "Reader"
+    },
+    {
+     "key": "app:notes",
+     "kind": "app",
+     "name": "Notes"
+    },
+    {
+     "key": "widget:parcel/eta",
+     "kind": "widget",
+     "name": "Arriving",
+     "app": "Parcel"
+    },
+    {
+     "key": "app:gym",
+     "kind": "app",
+     "name": "Gym"
+    },
+    {
+     "key": "app:calendar",
+     "kind": "app",
+     "name": "Calendar"
+    },
+    {
+     "key": "app:music",
+     "kind": "app",
+     "name": "Music"
+    },
+    {
+     "key": "app:podcasts",
+     "kind": "app",
+     "name": "Podcasts"
+    },
+    {
+     "key": "app:flights",
+     "kind": "app",
+     "name": "Flights"
+    },
+    {
+     "key": "app:home",
+     "kind": "app",
+     "name": "Home"
+    },
+    {
+     "key": "app:crypto",
+     "kind": "app",
+     "name": "Crypto"
+    },
+    {
+     "key": "app:car",
+     "kind": "app",
+     "name": "Car"
+    },
+    {
+     "key": "widget:plant-care/due",
+     "kind": "widget",
+     "name": "To water",
+     "app": "Plant Care"
+    },
+    {
+     "key": "widget:weather/now",
+     "kind": "widget",
+     "name": "Now",
+     "app": "Weather"
+    },
+    {
+     "key": "app:secret-diary",
+     "kind": "app",
+     "name": "Secret Diary",
+     "hiddenIcon": true
+    },
+    {
+     "key": "app:tax-season",
+     "kind": "app",
+     "name": "Tax Season",
+     "relevanceHidden": true
+    },
+    {
+     "key": "widget:weather/rain",
+     "kind": "widget",
+     "name": "Rain radar",
+     "app": "Weather",
+     "relevanceHidden": true
+    }
+   ],
+   "query": "zzz",
+   "expect": {
+    "suggested": [],
+    "topWidgets": [],
+    "allApps": [],
+    "moreWidgets": [],
+    "appCount": 0,
+    "widgetCount": 0,
+    "hint": null,
+    "singleDetent": false,
+    "empty": true,
+    "searchable": true
+   }
+  },
+  {
+   "name": "search-browser",
+   "items": [
+    {
+     "key": "widget:deploys/today",
+     "kind": "widget",
+     "name": "Deploys today",
+     "app": "Deploys"
+    },
+    {
+     "key": "app:deploys",
+     "kind": "app",
+     "name": "Deploys"
+    },
+    {
+     "key": "app:standup",
+     "kind": "app",
+     "name": "Standup"
+    },
+    {
+     "key": "app:budget",
+     "kind": "app",
+     "name": "Budget"
+    },
+    {
+     "key": "browser",
+     "kind": "browser",
+     "name": "Browser"
+    },
+    {
+     "key": "widget:budget/month",
+     "kind": "widget",
+     "name": "December",
+     "app": "Budget"
+    },
+    {
+     "key": "app:plant-care",
+     "kind": "app",
+     "name": "Plant Care"
+    },
+    {
+     "key": "app:coffee",
+     "kind": "app",
+     "name": "Coffee"
+    },
+    {
+     "key": "app:water",
+     "kind": "app",
+     "name": "Water"
+    },
+    {
+     "key": "app:github-prs",
+     "kind": "app",
+     "name": "GitHub PRs"
+    },
+    {
+     "key": "widget:water/glasses",
+     "kind": "widget",
+     "name": "Water today",
+     "app": "Water"
+    },
+    {
+     "key": "app:weather",
+     "kind": "app",
+     "name": "Weather"
+    },
+    {
+     "key": "app:trip",
+     "kind": "app",
+     "name": "Trip"
+    },
+    {
+     "key": "app:parcel",
+     "kind": "app",
+     "name": "Parcel"
+    },
+    {
+     "key": "app:meds",
+     "kind": "app",
+     "name": "Meds"
+    },
+    {
+     "key": "app:recipes",
+     "kind": "app",
+     "name": "Recipes"
+    },
+    {
+     "key": "app:habits",
+     "kind": "app",
+     "name": "Habits"
+    },
+    {
+     "key": "app:reader",
+     "kind": "app",
+     "name": "Reader"
+    },
+    {
+     "key": "app:notes",
+     "kind": "app",
+     "name": "Notes"
+    },
+    {
+     "key": "widget:parcel/eta",
+     "kind": "widget",
+     "name": "Arriving",
+     "app": "Parcel"
+    },
+    {
+     "key": "app:gym",
+     "kind": "app",
+     "name": "Gym"
+    },
+    {
+     "key": "app:calendar",
+     "kind": "app",
+     "name": "Calendar"
+    },
+    {
+     "key": "app:music",
+     "kind": "app",
+     "name": "Music"
+    },
+    {
+     "key": "app:podcasts",
+     "kind": "app",
+     "name": "Podcasts"
+    },
+    {
+     "key": "app:flights",
+     "kind": "app",
+     "name": "Flights"
+    },
+    {
+     "key": "app:home",
+     "kind": "app",
+     "name": "Home"
+    },
+    {
+     "key": "app:crypto",
+     "kind": "app",
+     "name": "Crypto"
+    },
+    {
+     "key": "app:car",
+     "kind": "app",
+     "name": "Car"
+    },
+    {
+     "key": "widget:plant-care/due",
+     "kind": "widget",
+     "name": "To water",
+     "app": "Plant Care"
+    },
+    {
+     "key": "widget:weather/now",
+     "kind": "widget",
+     "name": "Now",
+     "app": "Weather"
+    },
+    {
+     "key": "app:secret-diary",
+     "kind": "app",
+     "name": "Secret Diary",
+     "hiddenIcon": true
+    },
+    {
+     "key": "app:tax-season",
+     "kind": "app",
+     "name": "Tax Season",
+     "relevanceHidden": true
+    },
+    {
+     "key": "widget:weather/rain",
+     "kind": "widget",
+     "name": "Rain radar",
+     "app": "Weather",
+     "relevanceHidden": true
+    }
+   ],
+   "query": "brow",
+   "expect": {
+    "suggested": [],
+    "topWidgets": [],
+    "allApps": [
+     "browser"
+    ],
+    "moreWidgets": [],
+    "appCount": 1,
+    "widgetCount": 0,
+    "hint": null,
+    "singleDetent": false,
+    "empty": false,
+    "searchable": true
+   }
+  },
+  {
+   "name": "search-16-apps",
+   "items": [
+    {
+     "key": "app:deploys",
+     "kind": "app",
+     "name": "Deploys"
+    },
+    {
+     "key": "app:standup",
+     "kind": "app",
+     "name": "Standup"
+    },
+    {
+     "key": "app:budget",
+     "kind": "app",
+     "name": "Budget"
+    },
+    {
+     "key": "app:plant-care",
+     "kind": "app",
+     "name": "Plant Care"
+    },
+    {
+     "key": "app:coffee",
+     "kind": "app",
+     "name": "Coffee"
+    },
+    {
+     "key": "app:water",
+     "kind": "app",
+     "name": "Water"
+    },
+    {
+     "key": "app:github-prs",
+     "kind": "app",
+     "name": "GitHub PRs"
+    },
+    {
+     "key": "app:weather",
+     "kind": "app",
+     "name": "Weather"
+    },
+    {
+     "key": "app:trip",
+     "kind": "app",
+     "name": "Trip"
+    },
+    {
+     "key": "app:parcel",
+     "kind": "app",
+     "name": "Parcel"
+    },
+    {
+     "key": "app:meds",
+     "kind": "app",
+     "name": "Meds"
+    },
+    {
+     "key": "app:recipes",
+     "kind": "app",
+     "name": "Recipes"
+    },
+    {
+     "key": "app:habits",
+     "kind": "app",
+     "name": "Habits"
+    },
+    {
+     "key": "app:reader",
+     "kind": "app",
+     "name": "Reader"
+    },
+    {
+     "key": "app:notes",
+     "kind": "app",
+     "name": "Notes"
+    },
+    {
+     "key": "browser",
+     "kind": "browser",
+     "name": "Browser"
+    },
+    {
+     "key": "widget:deploys/today",
+     "kind": "widget",
+     "name": "Deploys today",
+     "app": "Deploys"
+    },
+    {
+     "key": "widget:budget/month",
+     "kind": "widget",
+     "name": "December",
+     "app": "Budget"
+    },
+    {
+     "key": "widget:water/glasses",
+     "kind": "widget",
+     "name": "Water today",
+     "app": "Water"
+    }
+   ],
+   "expect": {
+    "suggested": [
+     "app:deploys",
+     "app:standup",
+     "app:budget",
+     "app:plant-care",
+     "app:coffee",
+     "app:water",
+     "app:github-prs",
+     "app:weather"
+    ],
+    "topWidgets": [
+     "widget:deploys/today",
+     "widget:budget/month"
+    ],
+    "allApps": [
+     "app:trip",
+     "app:parcel",
+     "app:meds",
+     "app:recipes",
+     "app:habits",
+     "app:reader",
+     "app:notes",
+     "browser"
+    ],
+    "moreWidgets": [
+     "widget:water/glasses"
+    ],
+    "appCount": 16,
+    "widgetCount": 3,
+    "hint": "Pull up for all 16 apps and 3 widgets",
+    "singleDetent": false,
+    "empty": false,
+    "searchable": false
+   }
+  },
+  {
+   "name": "search-17-apps",
+   "items": [
+    {
+     "key": "app:deploys",
+     "kind": "app",
+     "name": "Deploys"
+    },
+    {
+     "key": "app:standup",
+     "kind": "app",
+     "name": "Standup"
+    },
+    {
+     "key": "app:budget",
+     "kind": "app",
+     "name": "Budget"
+    },
+    {
+     "key": "app:plant-care",
+     "kind": "app",
+     "name": "Plant Care"
+    },
+    {
+     "key": "app:coffee",
+     "kind": "app",
+     "name": "Coffee"
+    },
+    {
+     "key": "app:water",
+     "kind": "app",
+     "name": "Water"
+    },
+    {
+     "key": "app:github-prs",
+     "kind": "app",
+     "name": "GitHub PRs"
+    },
+    {
+     "key": "app:weather",
+     "kind": "app",
+     "name": "Weather"
+    },
+    {
+     "key": "app:trip",
+     "kind": "app",
+     "name": "Trip"
+    },
+    {
+     "key": "app:parcel",
+     "kind": "app",
+     "name": "Parcel"
+    },
+    {
+     "key": "app:meds",
+     "kind": "app",
+     "name": "Meds"
+    },
+    {
+     "key": "app:recipes",
+     "kind": "app",
+     "name": "Recipes"
+    },
+    {
+     "key": "app:habits",
+     "kind": "app",
+     "name": "Habits"
+    },
+    {
+     "key": "app:reader",
+     "kind": "app",
+     "name": "Reader"
+    },
+    {
+     "key": "app:notes",
+     "kind": "app",
+     "name": "Notes"
+    },
+    {
+     "key": "app:gym",
+     "kind": "app",
+     "name": "Gym"
+    },
+    {
+     "key": "browser",
+     "kind": "browser",
+     "name": "Browser"
+    },
+    {
+     "key": "widget:deploys/today",
+     "kind": "widget",
+     "name": "Deploys today",
+     "app": "Deploys"
+    },
+    {
+     "key": "widget:budget/month",
+     "kind": "widget",
+     "name": "December",
+     "app": "Budget"
+    },
+    {
+     "key": "widget:water/glasses",
+     "kind": "widget",
+     "name": "Water today",
+     "app": "Water"
+    }
+   ],
+   "expect": {
+    "suggested": [
+     "app:deploys",
+     "app:standup",
+     "app:budget",
+     "app:plant-care",
+     "app:coffee",
+     "app:water",
+     "app:github-prs",
+     "app:weather"
+    ],
+    "topWidgets": [
+     "widget:deploys/today",
+     "widget:budget/month"
+    ],
+    "allApps": [
+     "app:trip",
+     "app:parcel",
+     "app:meds",
+     "app:recipes",
+     "app:habits",
+     "app:reader",
+     "app:notes",
+     "app:gym",
+     "browser"
+    ],
+    "moreWidgets": [
+     "widget:water/glasses"
+    ],
+    "appCount": 17,
+    "widgetCount": 3,
+    "hint": "Pull up for all 17 apps and 3 widgets",
+    "singleDetent": false,
+    "empty": false,
+    "searchable": true
+   }
+  },
+  {
+   "name": "search-skips-widget-only",
+   "items": [
+    {
+     "key": "app:deploys",
+     "kind": "app",
+     "name": "Deploys"
+    },
+    {
+     "key": "app:standup",
+     "kind": "app",
+     "name": "Standup"
+    },
+    {
+     "key": "app:budget",
+     "kind": "app",
+     "name": "Budget"
+    },
+    {
+     "key": "browser",
+     "kind": "browser",
+     "name": "Browser"
+    },
+    {
+     "key": "app:quiet-notes",
+     "kind": "app",
+     "name": "Quiet Notes",
+     "widgetOnly": true
+    },
+    {
+     "key": "app:quiet-hours",
+     "kind": "app",
+     "name": "Quiet Hours"
+    }
+   ],
+   "query": "quiet",
+   "expect": {
+    "suggested": [],
+    "topWidgets": [],
+    "allApps": [
+     "app:quiet-hours"
+    ],
+    "moreWidgets": [],
+    "appCount": 1,
+    "widgetCount": 0,
+    "hint": null,
+    "singleDetent": false,
+    "empty": false,
+    "searchable": false
+   }
+  },
+  {
+   "name": "browser-first-when-missing",
+   "items": [
+    {
+     "key": "app:deploys",
+     "kind": "app",
+     "name": "Deploys"
+    },
+    {
+     "key": "app:standup",
+     "kind": "app",
+     "name": "Standup"
+    },
+    {
+     "key": "app:budget",
+     "kind": "app",
+     "name": "Budget"
+    },
+    {
+     "key": "app:plant-care",
+     "kind": "app",
+     "name": "Plant Care"
+    },
+    {
+     "key": "widget:deploys/today",
+     "kind": "widget",
+     "name": "Deploys today",
+     "app": "Deploys"
+    }
+   ],
+   "expect": {
+    "suggested": [
+     "browser",
+     "app:deploys",
+     "app:standup",
+     "app:budget",
+     "app:plant-care"
+    ],
+    "topWidgets": [
+     "widget:deploys/today"
+    ],
+    "allApps": [],
+    "moreWidgets": [],
+    "appCount": 5,
+    "widgetCount": 1,
+    "hint": null,
+    "singleDetent": true,
+    "empty": false,
+    "searchable": false
+   }
+  },
+  {
+   "name": "search-16-apps-plus-hidden",
+   "items": [
+    {
+     "key": "app:deploys",
+     "kind": "app",
+     "name": "Deploys"
+    },
+    {
+     "key": "app:standup",
+     "kind": "app",
+     "name": "Standup"
+    },
+    {
+     "key": "app:budget",
+     "kind": "app",
+     "name": "Budget"
+    },
+    {
+     "key": "app:plant-care",
+     "kind": "app",
+     "name": "Plant Care"
+    },
+    {
+     "key": "app:coffee",
+     "kind": "app",
+     "name": "Coffee"
+    },
+    {
+     "key": "app:water",
+     "kind": "app",
+     "name": "Water"
+    },
+    {
+     "key": "app:github-prs",
+     "kind": "app",
+     "name": "GitHub PRs"
+    },
+    {
+     "key": "app:weather",
+     "kind": "app",
+     "name": "Weather"
+    },
+    {
+     "key": "app:trip",
+     "kind": "app",
+     "name": "Trip"
+    },
+    {
+     "key": "app:parcel",
+     "kind": "app",
+     "name": "Parcel"
+    },
+    {
+     "key": "app:meds",
+     "kind": "app",
+     "name": "Meds"
+    },
+    {
+     "key": "app:recipes",
+     "kind": "app",
+     "name": "Recipes"
+    },
+    {
+     "key": "app:habits",
+     "kind": "app",
+     "name": "Habits"
+    },
+    {
+     "key": "app:reader",
+     "kind": "app",
+     "name": "Reader"
+    },
+    {
+     "key": "app:notes",
+     "kind": "app",
+     "name": "Notes"
+    },
+    {
+     "key": "browser",
+     "kind": "browser",
+     "name": "Browser"
+    },
+    {
+     "key": "app:tax-season",
+     "kind": "app",
+     "name": "Tax Season",
+     "relevanceHidden": true
+    },
+    {
+     "key": "app:secret-diary",
+     "kind": "app",
+     "name": "Secret Diary",
+     "hiddenIcon": true
+    }
+   ],
+   "expect": {
+    "suggested": [
+     "app:deploys",
+     "app:standup",
+     "app:budget",
+     "app:plant-care",
+     "app:coffee",
+     "app:water",
+     "app:github-prs",
+     "app:weather"
+    ],
+    "topWidgets": [],
+    "allApps": [
+     "app:trip",
+     "app:parcel",
+     "app:meds",
+     "app:recipes",
+     "app:habits",
+     "app:reader",
+     "app:notes",
+     "browser"
+    ],
+    "moreWidgets": [],
+    "appCount": 16,
+    "widgetCount": 0,
+    "hint": "Pull up for all 16 apps and 0 widgets",
+    "singleDetent": false,
+    "empty": false,
+    "searchable": false
+   }
+  }
+ ],
+ "snaps": [
+  {
+   "name": "phone-content",
+   "height": 956.0,
+   "safeTop": 62.0,
+   "safeBottom": 34.0,
+   "contentHalf": 430.0,
+   "expect": {
+    "full": 70.0,
+    "half": 492.0,
+    "closed": 956.0
+   },
+   "cases": [
+    {
+     "from": "half",
+     "y": 492.0,
+     "velocity": 0.0,
+     "target": "half"
+    },
+    {
+     "from": "half",
+     "y": 492.0,
+     "velocity": -1500.0,
+     "target": "full"
+    },
+    {
+     "from": "half",
+     "y": 492.0,
+     "velocity": -900.0,
+     "target": "half"
+    },
+    {
+     "from": "half",
+     "y": 250.0,
+     "velocity": 0.0,
+     "target": "full"
+    },
+    {
+     "from": "half",
+     "y": 300.0,
+     "velocity": 0.0,
+     "target": "half"
+    },
+    {
+     "from": "half",
+     "y": 560.0,
+     "velocity": 0.0,
+     "target": "half"
+    },
+    {
+     "from": "half",
+     "y": 600.0,
+     "velocity": 900.0,
+     "target": "closed"
+    },
+    {
+     "from": "half",
+     "y": 580.0,
+     "velocity": 0.0,
+     "target": "half"
+    },
+    {
+     "from": "half",
+     "y": 640.0,
+     "velocity": 0.0,
+     "target": "closed"
+    },
+    {
+     "from": "half",
+     "y": 700.0,
+     "velocity": 0.0,
+     "target": "closed"
+    },
+    {
+     "from": "full",
+     "y": 70.0,
+     "velocity": 0.0,
+     "target": "full"
+    },
+    {
+     "from": "full",
+     "y": 200.0,
+     "velocity": 3000.0,
+     "target": "half"
+    },
+    {
+     "from": "full",
+     "y": 760.0,
+     "velocity": 0.0,
+     "target": "half"
+    },
+    {
+     "from": "full",
+     "y": 300.0,
+     "velocity": 300.0,
+     "target": "half"
+    },
+    {
+     "from": "full",
+     "y": 120.0,
+     "velocity": 300.0,
+     "target": "full"
+    },
+    {
+     "from": "full",
+     "y": 100.0,
+     "velocity": -500.0,
+     "target": "full"
+    }
+   ],
+   "rubber": [
+    {
+     "y": 70.0,
+     "expect": 70.0
+    },
+    {
+     "y": 40.0,
+     "expect": 53.78
+    },
+    {
+     "y": 0.0,
+     "expect": 32.99
+    },
+    {
+     "y": -200.0,
+     "expect": -58.53
+    },
+    {
+     "y": 500.0,
+     "expect": 500.0
+    }
+   ]
+  },
+  {
+   "name": "phone-tall-content",
+   "height": 956.0,
+   "safeTop": 62.0,
+   "safeBottom": 34.0,
+   "contentHalf": 700.0,
+   "expect": {
+    "full": 70.0,
+    "half": 363.28,
+    "closed": 956.0
+   },
+   "cases": [
+    {
+     "from": "half",
+     "y": 363.28,
+     "velocity": 0.0,
+     "target": "half"
+    },
+    {
+     "from": "half",
+     "y": 363.28,
+     "velocity": 1200.0,
+     "target": "closed"
+    },
+    {
+     "from": "half",
+     "y": 363.28,
+     "velocity": -400.0,
+     "target": "half"
+    }
+   ],
+   "rubber": [
+    {
+     "y": 60.0,
+     "expect": 64.53
+    }
+   ]
+  },
+  {
+   "name": "phone-short-content",
+   "height": 874.0,
+   "safeTop": 62.0,
+   "safeBottom": 34.0,
+   "contentHalf": 200.0,
+   "expect": {
+    "full": 70.0,
+    "half": 480.7,
+    "closed": 874.0
+   },
+   "cases": [
+    {
+     "from": "half",
+     "y": 480.7,
+     "velocity": 0.0,
+     "target": "half"
+    },
+    {
+     "from": "half",
+     "y": 500.0,
+     "velocity": 400.0,
+     "target": "closed"
+    },
+    {
+     "from": "half",
+     "y": 300.0,
+     "velocity": -100.0,
+     "target": "half"
+    }
+   ],
+   "rubber": [
+    {
+     "y": 30.0,
+     "expect": 48.54
+    }
+   ]
+  },
+  {
+   "name": "phone-fallback",
+   "height": 874.0,
+   "safeTop": 62.0,
+   "safeBottom": 34.0,
+   "contentHalf": null,
+   "expect": {
+    "full": 70.0,
+    "half": 419.52,
+    "closed": 874.0
+   },
+   "cases": [
+    {
+     "from": "half",
+     "y": 419.52,
+     "velocity": 0.0,
+     "target": "half"
+    },
+    {
+     "from": "half",
+     "y": 420.0,
+     "velocity": 0.0,
+     "target": "half"
+    },
+    {
+     "from": "half",
+     "y": 700.0,
+     "velocity": 0.0,
+     "target": "closed"
+    }
+   ],
+   "rubber": [
+    {
+     "y": 0.0,
+     "expect": 33.12
+    }
+   ]
+  },
+  {
+   "name": "phone-single-detent",
+   "height": 874.0,
+   "safeTop": 62.0,
+   "safeBottom": 34.0,
+   "contentHalf": 380.0,
+   "singleDetent": true,
+   "expect": {
+    "full": null,
+    "half": 460.0,
+    "closed": 874.0
+   },
+   "cases": [
+    {
+     "from": "half",
+     "y": 460.0,
+     "velocity": 0.0,
+     "target": "half"
+    },
+    {
+     "from": "half",
+     "y": 460.0,
+     "velocity": -2000.0,
+     "target": "half"
+    },
+    {
+     "from": "half",
+     "y": 560.0,
+     "velocity": 0.0,
+     "target": "half"
+    },
+    {
+     "from": "half",
+     "y": 600.0,
+     "velocity": 0.0,
+     "target": "closed"
+    },
+    {
+     "from": "half",
+     "y": 470.0,
+     "velocity": 800.0,
+     "target": "closed"
+    }
+   ],
+   "rubber": [
+    {
+     "y": 400.0,
+     "expect": 428.2
+    },
+    {
+     "y": 200.0,
+     "expect": 337.11
+    },
+    {
+     "y": 600.0,
+     "expect": 600.0
+    }
+   ]
+  },
+  {
+   "name": "phone-compact-height",
+   "height": 402.0,
+   "safeTop": 0.0,
+   "safeBottom": 21.0,
+   "contentHalf": 300.0,
+   "compactHeight": true,
+   "expect": {
+    "full": 8.0,
+    "half": null,
+    "closed": 402.0
+   },
+   "cases": [
+    {
+     "from": "full",
+     "y": 8.0,
+     "velocity": 0.0,
+     "target": "full"
+    },
+    {
+     "from": "full",
+     "y": 60.0,
+     "velocity": 0.0,
+     "target": "full"
+    },
+    {
+     "from": "full",
+     "y": 120.0,
+     "velocity": 0.0,
+     "target": "closed"
+    },
+    {
+     "from": "full",
+     "y": 20.0,
+     "velocity": 600.0,
+     "target": "closed"
+    }
+   ],
+   "rubber": [
+    {
+     "y": 0.0,
+     "expect": 3.65
+    },
+    {
+     "y": -50.0,
+     "expect": -21.55
+    }
+   ]
+  }
+ ]
+}

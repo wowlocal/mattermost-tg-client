@@ -363,6 +363,9 @@ public final class TabBarComponent: Component {
     /// MATTERMOST: the item drawn as the round button right of a horizontal bar (Relay's Apps button,
     /// docs/relay-nav-activity-hub.md §1); an ordinary item on a vertical bar. Ignored while there is a search.
     public let accessoryItemId: AnyHashable?
+    /// MATTERMOST: a tap on the round button does this instead of selecting its tab (Relay's Apps drawer on a phone,
+    /// docs/relay-apps-drawer.md). nil: the tap selects the tab.
+    public let accessoryTapAction: (() -> Void)?
     
     public init(
         theme: PresentationTheme,
@@ -375,7 +378,8 @@ public final class TabBarComponent: Component {
         outerInsets: UIEdgeInsets,
         axis: Axis,
         isCompact: Bool,
-        accessoryItemId: AnyHashable? = nil
+        accessoryItemId: AnyHashable? = nil,
+        accessoryTapAction: (() -> Void)? = nil
     ) {
         self.theme = theme
         self.tintSelectedItem = tintSelectedItem
@@ -388,6 +392,7 @@ public final class TabBarComponent: Component {
         self.axis = axis
         self.isCompact = isCompact
         self.accessoryItemId = accessoryItemId
+        self.accessoryTapAction = accessoryTapAction
     }
     
     public static func ==(lhs: TabBarComponent, rhs: TabBarComponent) -> Bool {
@@ -422,6 +427,9 @@ public final class TabBarComponent: Component {
             return false
         }
         if lhs.accessoryItemId != rhs.accessoryItemId {
+            return false
+        }
+        if (lhs.accessoryTapAction == nil) != (rhs.accessoryTapAction == nil) {
             return false
         }
         return true
@@ -985,6 +993,11 @@ public final class TabBarComponent: Component {
                     guard let self, let component = self.component, let item = component.items.first(where: { $0.id == accessoryId }) else {
                         return
                     }
+                    if let accessoryTapAction = component.accessoryTapAction {
+                        // The drawer: the tab is not selected (no lens move, no override).
+                        accessoryTapAction()
+                        return
+                    }
                     self.overrideSelectedItemId = accessoryId
                     item.action(false)
                     self.state?.updated(transition: .spring(duration: 0.4), isLocal: true)
@@ -1091,7 +1104,8 @@ private final class TabBarAccessoryButtonView: UIView, UIGestureRecognizerDelega
                 showsTitle: false,
                 isSelected: isSelected,
                 tintSelectedItem: true,
-                isUnconstrained: false
+                isUnconstrained: false,
+                isRoundButton: true
             )),
             environment: {},
             containerSize: contentSize
@@ -1127,8 +1141,10 @@ private final class ItemComponent: Component {
     let isSelected: Bool
     let tintSelectedItem: Bool
     let isUnconstrained: Bool
+    /// MATTERMOST: drawn in the round accessory button (its badge stays inside the circle).
+    let isRoundButton: Bool
     
-    init(item: TabBarComponent.Item, theme: PresentationTheme, isSearchActive: Bool, showsTitle: Bool, isSelected: Bool, tintSelectedItem: Bool, isUnconstrained: Bool) {
+    init(item: TabBarComponent.Item, theme: PresentationTheme, isSearchActive: Bool, showsTitle: Bool, isSelected: Bool, tintSelectedItem: Bool, isUnconstrained: Bool, isRoundButton: Bool = false) {
         self.item = item
         self.theme = theme
         self.isSearchActive = isSearchActive
@@ -1136,6 +1152,7 @@ private final class ItemComponent: Component {
         self.isSelected = isSelected
         self.tintSelectedItem = tintSelectedItem
         self.isUnconstrained = isUnconstrained
+        self.isRoundButton = isRoundButton
     }
     
     static func ==(lhs: ItemComponent, rhs: ItemComponent) -> Bool {
@@ -1152,6 +1169,9 @@ private final class ItemComponent: Component {
             return false
         }
         if lhs.isSelected != rhs.isSelected {
+            return false
+        }
+        if lhs.isRoundButton != rhs.isRoundButton {
             return false
         }
         if lhs.tintSelectedItem != rhs.tintSelectedItem {
@@ -1475,7 +1495,13 @@ private final class ItemComponent: Component {
                 alphaTransition.setAlpha(view: titleView, alpha: (component.isSearchActive || !component.showsTitle) ? 0.0 : 1.0)
             }
 
-            if let badgeText = badgeValue, !badgeText.isEmpty {
+            if var badgeText = badgeValue, !badgeText.isEmpty {
+                // MATTERMOST: a titleless bar (iPad's compact bar) has narrow items: a long badge is capped ("99+") and
+                // drawn smaller, so it does not run into the next icon.
+                let narrow = !component.showsTitle && !component.isRoundButton
+                if narrow && badgeText.count > 3 {
+                    badgeText = (badgeText.hasPrefix("@") ? "@" : "") + "99+"
+                }
                 let badge: ComponentView<Empty>
                 var badgeTransition = transition
                 if let current = self.badge {
@@ -1489,16 +1515,31 @@ private final class ItemComponent: Component {
                     transition: badgeTransition,
                     component: AnyComponent(TextBadgeComponent(
                         text: badgeText,
-                        font: Font.regular(13.0),
+                        font: Font.regular(narrow ? 11.0 : 13.0),
                         background: component.theme.rootController.tabBar.badgeBackgroundColor,
                         foreground: component.theme.rootController.tabBar.badgeTextColor,
-                        insets: UIEdgeInsets(top: 0.0, left: 5.0, bottom: 1.0, right: 5.0)
+                        insets: UIEdgeInsets(top: 0.0, left: narrow ? 4.0 : 5.0, bottom: 1.0, right: narrow ? 4.0 : 5.0)
                     )),
                     environment: {},
                     containerSize: CGSize(width: 100.0, height: 100.0)
                 )
+                // MATTERMOST: the badge starts at the icon's top-right and grows to the right ("11.8K" and "@17" grew left
+                // over the whole icon); a short badge sits where it always did.
                 let contentWidth: CGFloat = 25.0
-                let badgeFrame = CGRect(origin: CGPoint(x: floor(availableSize.width / 2.0) + contentWidth - badgeSize.width - 1.0, y: 5.0 + badgeOffsetY), size: badgeSize)
+                let compactShift: CGFloat = component.showsTitle ? 0.0 : 6.0
+                // Never left of the icon's top-right (on iPad the items are narrow: clamped to the item, "@162" covered
+                // the bell); within the item when it fits.
+                let iconCorner = floor(availableSize.width / 2.0) + 6.0 + compactShift
+                let rightAligned = floor(availableSize.width / 2.0) + contentWidth - badgeSize.width - 1.0 + compactShift
+                var badgeX = max(iconCorner, min(rightAligned, availableSize.width - badgeSize.width - 2.0))
+                var badgeY = 5.0 + badgeOffsetY - compactShift
+                if component.isRoundButton {
+                    // Flush with the circle's edge (iPad's 48 pt button: it hung outside), and up to its top so it
+                    // covers less of the glyph.
+                    badgeX = min(badgeX, availableSize.width - badgeSize.width)
+                    badgeY = max(0.0, badgeY - 3.0)
+                }
+                let badgeFrame = CGRect(origin: CGPoint(x: badgeX, y: badgeY), size: badgeSize)
                 if let badgeView = badge.view {
                     if badgeView.superview == nil {
                         self.contextContainerView.contentView.addSubview(badgeView)

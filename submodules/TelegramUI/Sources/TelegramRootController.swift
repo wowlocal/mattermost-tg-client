@@ -337,6 +337,14 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         // Bot apps (RelayApps, docs/relay-agent-browser.md "Bot apps"): the web apps bots made for this person.
         let appsController = RelayAppsTabController(context: context)
         appsController.tabBarItem.tabBarIsAccessory = true
+        // The Apps drawer (docs/relay-apps-drawer.md): on a phone the round button's tap opens it over the screen
+        // instead of selecting the tab; the long press stays the launcher.
+        appsController.tabBarItem.tabBarAccessoryTap = { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                RelayAppsDrawerRelayHost.host(context: context, rootController: self).openDrawer()
+            }
+        }
         RelayAppsLauncher.install(root: self, context: context, appsController: appsController)
         return [activityController, appsController]
     }

@@ -248,6 +248,12 @@ public final class RelayAppsGridView: UIView {
     public override func didMoveToWindow() {
         super.didMoveToWindow()
         self.manager.nativeWidgets.setInWindow(self.window != nil)
+        // An app opened from the tab does not wait for the web stack to start.
+        if self.window != nil {
+            self.manager.warmProcess.hold("tab")
+        } else {
+            self.manager.warmProcess.release("tab")
+        }
         if self.window != nil {
             // After `willAppear`, when the host announced the appearance before the view was in the window.
             if self.card == nil {
@@ -270,29 +276,12 @@ public final class RelayAppsGridView: UIView {
         if let bench = self.benchItems {
             return bench
         }
-        let layout = self.manager.layout
-        let items = layout.items.filter { item in
-            switch item {
-            case .browser:
-                return true
-            case let .app(id):
-                return self.manager.app(id) != nil
-            case let .widget(app, widget, _):
-                return self.manager.app(app) != nil && layout.widget(app, widget) != nil
-            }
-        }
-        // The dashboard order a bot's layout asked for on this device (`widgets_first`): the widgets first, then the
-        // icons and the Browser, each in its order, at every width.
-        var ordered = items
-        if layout.widgetsFirst == true {
-            ordered = items.filter { $0.widgetKey != nil } + items.filter { $0.widgetKey == nil }
-        }
-        // Relevance (design §2.5): hidden tiles leave, at most two promoted ones (four on a tablet) come to the front,
-        // demoted ones go last; the stored layout itself never changes.
+        // The composition is RelayAppsComposition's (the Apps drawer shows the same list); the tab keeps its verdicts
+        // while it is looked at.
+        let composed = RelayAppsComposition.compose(manager: self.manager, relevance: self.relevance, verdicts: self.relevanceVerdicts)
         if self.relevanceVerdicts == nil {
-            self.relevanceVerdicts = self.relevance.appsVerdicts(for: ordered)
+            self.relevanceVerdicts = composed.verdicts
         }
-        let composed = self.relevance.composeApps(ordered, layout: layout, verdicts: self.relevanceVerdicts ?? [:])
         self.hiddenForNow = composed.hidden
         self.pinnedKeys = composed.pinned
         return composed.items
@@ -366,6 +355,21 @@ public final class RelayAppsGridView: UIView {
                     return nil
                 }) {
                     picture = self.manager.widgets.snapshot(RelayWidgetHost.Key(app: app, widget: widget, size: size))
+                }
+                if picture == nil {
+                    // Not on the tab now (hidden since launch): the native host's picture, or the drawer's picture
+                    // file, at the placed size or S.
+                    let summary = self.manager.app(app)
+                    for size in [self.manager.layout.items.lazy.compactMap { item -> RelayWidgetSize? in
+                        if case let .widget(a, w, size) = item, a == app, w == widget { return size }
+                        return nil
+                    }.first, RelayWidgetSize.s].compactMap({ $0 }) {
+                        let key = RelayWidgetHost.Key(app: app, widget: widget, size: size)
+                        picture = self.manager.nativeWidgets.snapshot(key) ?? self.manager.widgets.storedPicture(key, headVersion: summary?.headVersion, dataEtag: summary?.dataEtag).image
+                        if picture != nil {
+                            break
+                        }
+                    }
                 }
             case let .icon(app)?:
                 title = self.manager.app(app)?.name ?? app
@@ -553,6 +557,9 @@ public final class RelayAppsGridView: UIView {
             let distance = frame.intersects(visible) ? 0.0 : min(abs(frame.minY - visible.maxY), abs(frame.maxY - visible.minY))
             keyed.append((RelayWidgetHost.Key(app: app, widget: widget, size: size), distance))
         }
+        // A regular-width screen (the iPad dashboard) keeps every visible widget live, up to 12.
+        let visibleCount = keyed.filter { $0.1 == 0.0 }.count
+        self.manager.widgets.liveLimit = RelayWidgetHost.liveCap(visible: visibleCount, regular: self.traitCollection.horizontalSizeClass == .regular)
         self.manager.widgets.setWindow(keyed.sorted { $0.1 < $1.1 }.map(\.0))
     }
 
@@ -620,14 +627,14 @@ public final class RelayAppsGridView: UIView {
                 // picture, which is what the tile shows when the morph lands (nothing reloads behind it).
                 switch picture {
                 case .current:
-                    content = view.snapshotView(afterScreenUpdates: false) ?? self.manager.nativeWidgets.snapshot(key).map { RelayAppsGridView.pictureView($0, radius: radius) }
+                    content = (view as? RelayWidgetTileView)?.flatPicture() ?? self.manager.nativeWidgets.snapshot(key).map { RelayAppsGridView.pictureView($0, radius: radius) }
                 case .landing:
                     content = self.manager.nativeWidgets.snapshot(key).map { RelayAppsGridView.pictureView($0, radius: radius) }
                 }
             } else {
                 switch picture {
                 case .current:
-                    content = view.snapshotView(afterScreenUpdates: false) ?? self.manager.widgets.snapshot(key).map { RelayAppsGridView.pictureView($0, radius: radius) }
+                    content = (view as? RelayWidgetTileView)?.flatPicture() ?? self.manager.widgets.snapshot(key).map { RelayAppsGridView.pictureView($0, radius: radius) }
                 case .landing:
                     content = self.manager.widgets.landingPicture(key).map { RelayAppsGridView.pictureView($0, radius: radius) }
                 }
@@ -1218,6 +1225,17 @@ public final class RelayAppsGridView: UIView {
             self.presentHiddenSheet()
             return true
         }
+        if action == "dismiss" {
+            var top = self.window?.rootViewController
+            while let presented = top?.presentedViewController {
+                if presented is RelayAppsHiddenSheet {
+                    presented.dismiss(animated: false)
+                    return true
+                }
+                top = presented
+            }
+            return false
+        }
         guard let target = RelevanceTarget(key: key), self.hiddenForNow.contains(where: { $0.key == key }) else {
             return false
         }
@@ -1374,7 +1392,13 @@ extension RelayAppsGridView: UICollectionViewDataSource, UICollectionViewDelegat
 
     public func collectionView(_ collectionView: UICollectionView, didHighlightItemAt indexPath: IndexPath) {
         guard indexPath.item < self.items.count else { return }
-        self.prewarm(self.items[indexPath.item])
+        let item = self.items[indexPath.item]
+        if case let .widget(app, widget, size) = item, self.spec(app, widget)?.interactive == true {
+            // An interactive widget shown as a picture (past the live cap) gets its page now: this tap opens the
+            // app as a picture's tap does, the next one reaches the widget.
+            self.manager.widgets.promote(RelayWidgetHost.Key(app: app, widget: widget, size: size))
+        }
+        self.prewarm(item)
     }
 
     public func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {

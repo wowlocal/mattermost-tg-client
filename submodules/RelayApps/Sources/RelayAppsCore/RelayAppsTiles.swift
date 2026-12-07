@@ -27,6 +27,10 @@ final class RelayWidgetTileView: UIView {
     private(set) var showsNative = false
     private let snapshotView = UIImageView()
     private let placeholder = UILabel()
+    /// Under the placeholder's glyph: the widget's name, so a tile that has not drawn yet still says what it is.
+    private let placeholderTitle = UILabel()
+    /// The placeholder's strength: readable on dark glass too (QA review 37; it was 0.35).
+    private static let placeholderAlpha: CGFloat = 0.8
     private(set) var liveShown = false
     private var isDark = false
     var cornerRadius: CGFloat = 22.0 {
@@ -48,8 +52,13 @@ final class RelayWidgetTileView: UIView {
         self.snapshotView.alpha = 0.0
         self.placeholder.textAlignment = .center
         self.placeholder.font = .systemFont(ofSize: 30.0)
-        self.placeholder.alpha = 0.35
+        self.placeholder.alpha = RelayWidgetTileView.placeholderAlpha
         self.placeholder.isUserInteractionEnabled = false
+        self.placeholderTitle.textAlignment = .center
+        self.placeholderTitle.font = .systemFont(ofSize: 13.0, weight: .semibold)
+        self.placeholderTitle.numberOfLines = 1
+        self.placeholderTitle.lineBreakMode = .byTruncatingTail
+        self.placeholder.addSubview(self.placeholderTitle)
         self.addSubview(self.fill)
         self.addSubview(self.clip)
         self.clip.addSubview(self.webContainer)
@@ -125,6 +134,24 @@ final class RelayWidgetTileView: UIView {
         }
         self.snapshotView.frame = bounds
         self.placeholder.frame = bounds
+        // The glyph is centred; the name sits under it.
+        self.placeholderTitle.frame = CGRect(x: 12.0, y: bounds.midY + 22.0, width: max(0.0, bounds.width - 24.0), height: 18.0)
+    }
+
+    /// The tile as drawn now without its rounded clip (the morph clips it to the glass's shape at every frame): its
+    /// web or native content, snapshot and placeholder, each as it shows. A snapshot of the rounded tile scaled up
+    /// has corners larger than the card's, which showed the glass beside them.
+    func flatPicture() -> UIView {
+        let picture = UIView(frame: self.bounds)
+        picture.clipsToBounds = true
+        for view in self.clip.subviews where !view.isHidden && view.alpha > 0.01 {
+            guard let copy = view.snapshotView(afterScreenUpdates: false) else { continue }
+            copy.frame = view.frame
+            copy.alpha = view.alpha
+            copy.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            picture.addSubview(copy)
+        }
+        return picture
     }
 
     /// The widget runs natively: its view in the native container, nothing of the web renderer over it.
@@ -151,12 +178,17 @@ final class RelayWidgetTileView: UIView {
         self.nativeContainer.isHidden = true
         self.webContainer.isHidden = false
         if !self.liveShown {
-            self.placeholder.alpha = self.snapshotView.alpha > 0.0 ? 0.0 : 0.35
+            self.placeholder.alpha = self.snapshotView.alpha > 0.0 ? 0.0 : RelayWidgetTileView.placeholderAlpha
         }
     }
 
-    func setPlaceholder(_ text: String?) {
+    func setPlaceholder(_ text: String?, title: String? = nil, color: UIColor? = nil) {
         self.placeholder.text = text
+        self.placeholderTitle.text = title
+        if let color {
+            self.placeholder.textColor = color
+            self.placeholderTitle.textColor = color
+        }
     }
 
     /// The live web view comes into the tile (from the holder or another tile) without reloading.
@@ -168,16 +200,27 @@ final class RelayWidgetTileView: UIView {
         }
     }
 
-    /// Shows the snapshot over the web view (or the placeholder when there is none).
+    /// Shows the snapshot over the web view (or the placeholder when there is none). A tile showing its native view
+    /// keeps it: the web host may still hold this tile, and its snapshot or page over the native view drew the widget
+    /// twice (QA review 35).
     func showSnapshot(_ image: UIImage?, animated: Bool) {
         self.liveShown = false
+        if self.showsNative {
+            if let image {
+                self.snapshotView.image = image
+            }
+            self.snapshotView.alpha = 0.0
+            self.placeholder.alpha = 0.0
+            self.webContainer.isHidden = true
+            return
+        }
         if let image {
             self.snapshotView.image = image
             self.snapshotView.alpha = 1.0
             self.placeholder.alpha = 0.0
         } else {
             self.snapshotView.alpha = 0.0
-            self.placeholder.alpha = 0.35
+            self.placeholder.alpha = RelayWidgetTileView.placeholderAlpha
         }
     }
 
@@ -185,7 +228,7 @@ final class RelayWidgetTileView: UIView {
     func updateSnapshot(_ image: UIImage?) {
         if let image {
             self.snapshotView.image = image
-            if !self.liveShown {
+            if !self.liveShown, !self.showsNative {
                 self.snapshotView.alpha = 1.0
                 self.placeholder.alpha = 0.0
             }
@@ -195,7 +238,8 @@ final class RelayWidgetTileView: UIView {
     /// The live page is ready: the snapshot fades out over it.
     func revealLive(animated: Bool) {
         self.liveShown = true
-        self.webContainer.isHidden = false
+        // A native tile keeps its web container hidden: the web page under the native view was a second render.
+        self.webContainer.isHidden = self.showsNative
         if animated && self.snapshotView.alpha > 0.0 {
             UIView.animate(withDuration: 0.2) {
                 self.snapshotView.alpha = 0.0
@@ -208,7 +252,7 @@ final class RelayWidgetTileView: UIView {
     }
 
     func setLiveHidden(_ hidden: Bool) {
-        self.webContainer.isHidden = hidden
+        self.webContainer.isHidden = hidden || self.showsNative
         if hidden {
             self.liveShown = false
         }
@@ -222,7 +266,7 @@ final class RelayWidgetTileView: UIView {
         self.webContainer.subviews.forEach { $0.removeFromSuperview() }
         self.snapshotView.image = nil
         self.snapshotView.alpha = 0.0
-        self.placeholder.alpha = 0.35
+        self.placeholder.alpha = RelayWidgetTileView.placeholderAlpha
     }
 }
 
@@ -461,7 +505,7 @@ final class RelayWidgetCell: UICollectionViewCell, UIContextMenuInteractionDeleg
         self.interactive = spec.interactive
         self.tile.cornerRadius = RelayAppsGridMetrics.cornerRadius(size)
         self.tile.setGlass(glass, isDark: theme.isDark)
-        self.tile.setPlaceholder((app.icon?.isEmpty == false ? app.icon : nil) ?? String(app.name.prefix(1)).uppercased())
+        self.tile.setPlaceholder((app.icon?.isEmpty == false ? app.icon : nil) ?? String(app.name.prefix(1)).uppercased(), title: spec.name, color: theme.primaryText)
         self.badgeLabel.isHidden = !fresh
         self.setNeedsLayout()
         self.accessibilityIdentifier = "relay-widget-\(app.id)-\(spec.id)"
@@ -519,31 +563,32 @@ final class RelayWidgetCell: UICollectionViewCell, UIContextMenuInteractionDeleg
     }
 }
 
-/// The pin glyph of a tile the person asked to always show.
 /// The pin on an Always Show tile, the same on Apps and Hub tiles and on Android (lead decision): a white `pin.fill` on a
-/// small dark translucent circle with a 1.5 pt ring in the background colour, straddling the tile's top-trailing corner
-/// as the NEW badge does (its centre `inset` inside the corner, partly outside the tile, so it covers no widget text);
-/// with a badge in that corner it sits just leading of the badge on the same edge. Its superview must not clip it.
+/// small opaque dark circle with a 1.5 pt ring in the background colour, straddling the tile's top-trailing corner as
+/// the NEW badge does (centred on the top edge, `inset` in from the side, half outside the tile, so it covers no widget
+/// text); with a badge in that corner it sits `badgeGap` leading of the badge on the same edge. Its superview must not
+/// clip it.
 final class RelayTilePin: UIImageView {
     static let size: CGFloat = 20.0
     static let ringWidth: CGFloat = 1.5
-    /// The centre's distance inside the corner.
+    /// The centre's distance in from the tile's trailing side.
     static let tileInset: CGFloat = 2.0
     static let iconInset: CGFloat = 2.0
     /// Between the pin and a badge beside it.
-    static let badgeGap: CGFloat = 2.0
+    static let badgeGap: CGFloat = 5.0
 
-    /// The pin's frame on a tile whose frame is `tile`: centred `inset` inside the top-trailing corner (top-leading in
-    /// a right-to-left layout); with `badge` (a NEW or count badge in that corner), just leading of it, centred on its
-    /// middle.
+    /// The pin's frame on a tile whose frame is `tile`: centred on the top edge, `inset` in from the trailing side
+    /// (leading in a right-to-left layout); with `badge` (a NEW or count badge in that corner), `badgeGap` leading of it.
     static func frame(in tile: CGRect, inset: CGFloat, badge: CGRect? = nil, rightToLeft: Bool = UIApplication.shared.userInterfaceLayoutDirection == .rightToLeft) -> CGRect {
         let size = RelayTilePin.size
+        // Centred on the tile's top edge (QA review 36: lower, it sat on the widget's corner text), as high as a badge.
+        let centreY = min(tile.minY, badge?.midY ?? tile.minY)
         if let badge {
             let x = rightToLeft ? badge.maxX + RelayTilePin.badgeGap : badge.minX - RelayTilePin.badgeGap - size
-            return CGRect(x: x, y: badge.midY - size / 2.0, width: size, height: size)
+            return CGRect(x: x, y: centreY - size / 2.0, width: size, height: size)
         }
         let centreX = rightToLeft ? tile.minX + inset : tile.maxX - inset
-        return CGRect(x: centreX - size / 2.0, y: tile.minY + inset - size / 2.0, width: size, height: size)
+        return CGRect(x: centreX - size / 2.0, y: centreY - size / 2.0, width: size, height: size)
     }
 
     /// The ring's colour: the surface behind the tiles.
@@ -557,7 +602,8 @@ final class RelayTilePin: UIImageView {
         super.init(image: UIImage(systemName: "pin.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 9.0, weight: .bold)))
         self.contentMode = .center
         self.tintColor = .white
-        self.backgroundColor = UIColor(white: 0.0, alpha: 0.45)
+        // Opaque (QA review 36): a translucent disc showed the tile's edge through it as a seam.
+        self.backgroundColor = UIColor(red: 0.17, green: 0.17, blue: 0.18, alpha: 1.0)
         self.layer.cornerRadius = RelayTilePin.size / 2.0
         self.layer.borderWidth = RelayTilePin.ringWidth
         self.layer.borderColor = self.ring.cgColor

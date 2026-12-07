@@ -78,6 +78,13 @@ public enum RelayAppsOpening {
                 return image
             }
         }
+        // A widget the Apps tab has not drawn yet: the Apps drawer's picture of it on disk (possibly a little stale).
+        let pictures = RelayAppsDrawerPictures(manager: manager)
+        for size in sizes {
+            if let image = pictures.picture(RelayWidgetHost.Key(app: appId, widget: widget, size: size)).image {
+                return image
+            }
+        }
         return nil
     }
 }
