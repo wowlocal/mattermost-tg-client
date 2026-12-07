@@ -16,9 +16,11 @@ Snaps:  fullY = safeTop + 8; halfHeight = clamp(contentHalf + safeBottom, 45%, 8
 Sections: the composed list in order (the Browser prepended when it has none and something is visible: the Apps tab
         always shows it, first unless placed); hiddenIcon / relevanceHidden items only through search; widgetOnly apps
         (no page) never through search. No query: suggested =
-        the first 8 icons (apps and the Browser), topWidgets = the first 2 widgets (shown at their own sizes),
-        allApps / moreWidgets = the rest; counts of visible items; hint unless singleDetent (<= 8 icons and <= 2
-        widgets); empty = nothing visible.
+        the first 8 icons (apps and the Browser); the widgets (a widget's "size", default s) packed once, widget-only, in
+        layout order with the tab's packer (4 columns; S 2x2, M 4x2, L 4x4; S at even columns, M/L at 0) and grouped in
+        bands (runs of rows no widget spans out of); topWidgets = whole bands from the first until they hold >= 2
+        widgets, moreWidgets = the rest (each in layout order); allApps = the rest of the icons; counts of visible
+        items; hint unless singleDetent (<= 8 icons and moreWidgets empty); empty = nothing visible.
         Query (trimmed, case-insensitive substring): apps only (icons by name, hidden included; no widgets);
         suggested/topWidgets/moreWidgets empty, appCount = matches, widgetCount 0, hint null, singleDetent false,
         empty = no match. searchable (the search field shows at full) = visible icons >= search_min_apps (17: more
@@ -154,8 +156,10 @@ def app(id_, name, hidden_icon=False, relevance_hidden=False, widget_only=False)
     return item
 
 
-def widget(app_id, w, name, app_name, relevance_hidden=False):
+def widget(app_id, w, name, app_name, relevance_hidden=False, size=None):
     item = {"key": "widget:%s/%s" % (app_id, w), "kind": "widget", "name": name, "app": app_name}
+    if size:
+        item["size"] = size
     if relevance_hidden:
         item["relevanceHidden"] = True
     return item
@@ -165,6 +169,67 @@ BROWSER = {"key": "browser", "kind": "browser", "name": "Browser"}
 
 
 SEARCH_MIN_APPS = 17
+
+
+COLUMNS = 4
+SPANS = {"s": (2, 2), "m": (4, 2), "l": (4, 4)}
+
+
+def pack(spans, columns):
+    """RelayAppsGridPacker: first fit, row by row, in order; S starts at an even column, M and L at a multiple of 4."""
+    occupied = []
+
+    def free(c, r, w, h):
+        if c + w > columns:
+            return False
+        for rr in range(r, r + h):
+            if rr < len(occupied) and any(occupied[rr][cc] for cc in range(c, c + w)):
+                return False
+        return True
+
+    out = []
+    for w, h in spans:
+        w, h = min(w, columns), max(1, h)
+        step = 4 if w >= 4 else (2 if w >= 2 else 1)
+        row, placed = 0, None
+        while placed is None:
+            c = 0
+            while c + w <= columns:
+                if free(c, row, w, h):
+                    placed = (c, row, w, h)
+                    break
+                c += step
+            row += 1
+        c, r, w, h = placed
+        while len(occupied) < r + h:
+            occupied.append([False] * columns)
+        for rr in range(r, r + h):
+            for cc in range(c, c + w):
+                occupied[rr][cc] = True
+        out.append(placed)
+    return out
+
+
+def band_indices(widgets):
+    """Each widget's band in the widget-only packing (runs of rows no widget spans out of), top first."""
+    placed = pack([SPANS[w.get("size", "s")] for w in widgets], COLUMNS)
+    ranges = []
+    for lo, hi in sorted((p[1], p[1] + p[3]) for p in placed):
+        if ranges and lo < ranges[-1][1]:
+            ranges[-1] = (ranges[-1][0], max(ranges[-1][1], hi))
+        else:
+            ranges.append((lo, hi))
+    return [next(i for i, (lo, hi) in enumerate(ranges) if lo <= p[1] < hi) for p in placed]
+
+
+def top_bands(band_of):
+    """Whole bands from the first until they hold at least 2 widgets."""
+    count = 0
+    for band in range(max(band_of) + 1 if band_of else 0):
+        count += band_of.count(band)
+        if count >= 2:
+            return band + 1
+    return max(band_of) + 1 if band_of else 0
 
 
 def sections(items, query):
@@ -182,10 +247,13 @@ def sections(items, query):
                 "empty": not icons, "searchable": searchable}
     icons = [i for i in visible if icon(i)]
     widgets = [i for i in visible if not icon(i)]
-    top = 2
-    single = len(icons) <= 8 and len(widgets) <= top
-    return {"suggested": [i["key"] for i in icons[:8]], "topWidgets": [i["key"] for i in widgets[:top]],
-            "allApps": [i["key"] for i in icons[8:]], "moreWidgets": [i["key"] for i in widgets[top:]],
+    band_of = band_indices(widgets)
+    top = top_bands(band_of)
+    top_widgets = [w for w, b in zip(widgets, band_of) if b < top]
+    more = [w for w, b in zip(widgets, band_of) if b >= top]
+    single = len(icons) <= 8 and not more
+    return {"suggested": [i["key"] for i in icons[:8]], "topWidgets": [i["key"] for i in top_widgets],
+            "allApps": [i["key"] for i in icons[8:]], "moreWidgets": [i["key"] for i in more],
             "appCount": len(icons), "widgetCount": len(widgets),
             "hint": None if single else "Pull up for all %d apps and %d widgets" % (len(icons), len(widgets)),
             "singleDetent": single, "empty": not visible, "searchable": searchable}
@@ -240,6 +308,16 @@ SECTIONS = [
     # A widget-only app (no page) is not listed by search; the Browser goes first when the list does not place it.
     section("search-skips-widget-only", APPS[:3] + [BROWSER, app("quiet-notes", "Quiet Notes", widget_only=True), app("quiet-hours", "Quiet Hours")], "quiet"),
     section("browser-first-when-missing", APPS[:4] + WIDGETS[:1]),
+    # Widgets at their sizes (a widget's "size", default s): all widgets packed once, widget-only, in layout order with
+    # the tab's packer (4 columns); Top = whole bands from the first until they hold >= 2 widgets; More = the rest.
+    section("bands-m-s-s-l", APPS[:2] + [widget("parcel", "track", "Tracking", "Parcel", size="m"), widget("lights", "tree", "Tree", "Lights"),
+                                         widget("water", "glasses", "Water today", "Water"), widget("inbox", "list", "Inbox", "Inbox", size="l")]),
+    section("bands-m-s-fits", APPS[:2] + [widget("parcel", "track", "Tracking", "Parcel", size="m"), widget("lights", "tree", "Tree", "Lights")]),
+    section("bands-l-first", APPS[:3] + [widget("inbox", "list", "Inbox", "Inbox", size="l"), widget("parcel", "track", "Tracking", "Parcel", size="m"),
+                                         widget("lights", "tree", "Tree", "Lights")]),
+    section("bands-s-backfills-beside-s", APPS[:2] + [widget("lights", "tree", "Tree", "Lights"), widget("parcel", "track", "Tracking", "Parcel", size="m"),
+                                                      widget("water", "glasses", "Water today", "Water"), widget("weather", "now", "Now", "Weather")]),
+    section("bands-single-m", APPS[:2] + [widget("parcel", "track", "Tracking", "Parcel", size="m")]),
     section("search-16-apps-plus-hidden", APPS[:15] + [BROWSER, app("tax-season", "Tax Season", relevance_hidden=True), app("secret-diary", "Secret Diary", hidden_icon=True)]),
 ]
 
@@ -250,6 +328,7 @@ def main():
                  "(the reference rules are in its docstring). pt = dp; velocity pt/s, down positive; y = the sheet's top "
                  "from the window's top. Compare numbers within 0.01.",
         "search_min_apps": SEARCH_MIN_APPS,
+        "columns": COLUMNS,
         "sections": SECTIONS,
         "snaps": SNAPS,
     }

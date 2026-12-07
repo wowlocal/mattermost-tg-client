@@ -1,6 +1,7 @@
 {
  "about": "Apps drawer (docs/relay-apps-drawer.md): sections and snaps, written by tools/relay-apps-drawer-vectors.py (the reference rules are in its docstring). pt = dp; velocity pt/s, down positive; y = the sheet's top from the window's top. Compare numbers within 0.01.",
  "search_min_apps": 17,
+ "columns": 4,
  "sections": [
   {
    "name": "mock-24-apps-6-widgets",
@@ -2072,6 +2073,280 @@
     "allApps": [],
     "moreWidgets": [],
     "appCount": 5,
+    "widgetCount": 1,
+    "hint": null,
+    "singleDetent": true,
+    "empty": false,
+    "searchable": false
+   }
+  },
+  {
+   "name": "bands-m-s-s-l",
+   "items": [
+    {
+     "key": "app:deploys",
+     "kind": "app",
+     "name": "Deploys"
+    },
+    {
+     "key": "app:standup",
+     "kind": "app",
+     "name": "Standup"
+    },
+    {
+     "key": "widget:parcel/track",
+     "kind": "widget",
+     "name": "Tracking",
+     "app": "Parcel",
+     "size": "m"
+    },
+    {
+     "key": "widget:lights/tree",
+     "kind": "widget",
+     "name": "Tree",
+     "app": "Lights"
+    },
+    {
+     "key": "widget:water/glasses",
+     "kind": "widget",
+     "name": "Water today",
+     "app": "Water"
+    },
+    {
+     "key": "widget:inbox/list",
+     "kind": "widget",
+     "name": "Inbox",
+     "app": "Inbox",
+     "size": "l"
+    }
+   ],
+   "expect": {
+    "suggested": [
+     "browser",
+     "app:deploys",
+     "app:standup"
+    ],
+    "topWidgets": [
+     "widget:parcel/track",
+     "widget:lights/tree",
+     "widget:water/glasses"
+    ],
+    "allApps": [],
+    "moreWidgets": [
+     "widget:inbox/list"
+    ],
+    "appCount": 3,
+    "widgetCount": 4,
+    "hint": "Pull up for all 3 apps and 4 widgets",
+    "singleDetent": false,
+    "empty": false,
+    "searchable": false
+   }
+  },
+  {
+   "name": "bands-m-s-fits",
+   "items": [
+    {
+     "key": "app:deploys",
+     "kind": "app",
+     "name": "Deploys"
+    },
+    {
+     "key": "app:standup",
+     "kind": "app",
+     "name": "Standup"
+    },
+    {
+     "key": "widget:parcel/track",
+     "kind": "widget",
+     "name": "Tracking",
+     "app": "Parcel",
+     "size": "m"
+    },
+    {
+     "key": "widget:lights/tree",
+     "kind": "widget",
+     "name": "Tree",
+     "app": "Lights"
+    }
+   ],
+   "expect": {
+    "suggested": [
+     "browser",
+     "app:deploys",
+     "app:standup"
+    ],
+    "topWidgets": [
+     "widget:parcel/track",
+     "widget:lights/tree"
+    ],
+    "allApps": [],
+    "moreWidgets": [],
+    "appCount": 3,
+    "widgetCount": 2,
+    "hint": null,
+    "singleDetent": true,
+    "empty": false,
+    "searchable": false
+   }
+  },
+  {
+   "name": "bands-l-first",
+   "items": [
+    {
+     "key": "app:deploys",
+     "kind": "app",
+     "name": "Deploys"
+    },
+    {
+     "key": "app:standup",
+     "kind": "app",
+     "name": "Standup"
+    },
+    {
+     "key": "app:budget",
+     "kind": "app",
+     "name": "Budget"
+    },
+    {
+     "key": "widget:inbox/list",
+     "kind": "widget",
+     "name": "Inbox",
+     "app": "Inbox",
+     "size": "l"
+    },
+    {
+     "key": "widget:parcel/track",
+     "kind": "widget",
+     "name": "Tracking",
+     "app": "Parcel",
+     "size": "m"
+    },
+    {
+     "key": "widget:lights/tree",
+     "kind": "widget",
+     "name": "Tree",
+     "app": "Lights"
+    }
+   ],
+   "expect": {
+    "suggested": [
+     "browser",
+     "app:deploys",
+     "app:standup",
+     "app:budget"
+    ],
+    "topWidgets": [
+     "widget:inbox/list",
+     "widget:parcel/track"
+    ],
+    "allApps": [],
+    "moreWidgets": [
+     "widget:lights/tree"
+    ],
+    "appCount": 4,
+    "widgetCount": 3,
+    "hint": "Pull up for all 4 apps and 3 widgets",
+    "singleDetent": false,
+    "empty": false,
+    "searchable": false
+   }
+  },
+  {
+   "name": "bands-s-backfills-beside-s",
+   "items": [
+    {
+     "key": "app:deploys",
+     "kind": "app",
+     "name": "Deploys"
+    },
+    {
+     "key": "app:standup",
+     "kind": "app",
+     "name": "Standup"
+    },
+    {
+     "key": "widget:lights/tree",
+     "kind": "widget",
+     "name": "Tree",
+     "app": "Lights"
+    },
+    {
+     "key": "widget:parcel/track",
+     "kind": "widget",
+     "name": "Tracking",
+     "app": "Parcel",
+     "size": "m"
+    },
+    {
+     "key": "widget:water/glasses",
+     "kind": "widget",
+     "name": "Water today",
+     "app": "Water"
+    },
+    {
+     "key": "widget:weather/now",
+     "kind": "widget",
+     "name": "Now",
+     "app": "Weather"
+    }
+   ],
+   "expect": {
+    "suggested": [
+     "browser",
+     "app:deploys",
+     "app:standup"
+    ],
+    "topWidgets": [
+     "widget:lights/tree",
+     "widget:water/glasses"
+    ],
+    "allApps": [],
+    "moreWidgets": [
+     "widget:parcel/track",
+     "widget:weather/now"
+    ],
+    "appCount": 3,
+    "widgetCount": 4,
+    "hint": "Pull up for all 3 apps and 4 widgets",
+    "singleDetent": false,
+    "empty": false,
+    "searchable": false
+   }
+  },
+  {
+   "name": "bands-single-m",
+   "items": [
+    {
+     "key": "app:deploys",
+     "kind": "app",
+     "name": "Deploys"
+    },
+    {
+     "key": "app:standup",
+     "kind": "app",
+     "name": "Standup"
+    },
+    {
+     "key": "widget:parcel/track",
+     "kind": "widget",
+     "name": "Tracking",
+     "app": "Parcel",
+     "size": "m"
+    }
+   ],
+   "expect": {
+    "suggested": [
+     "browser",
+     "app:deploys",
+     "app:standup"
+    ],
+    "topWidgets": [
+     "widget:parcel/track"
+    ],
+    "allApps": [],
+    "moreWidgets": [],
+    "appCount": 3,
     "widgetCount": 1,
     "hint": null,
     "singleDetent": true,
