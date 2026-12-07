@@ -116,6 +116,14 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
         cards.heightChanged = { [weak self] in
             self?.cardsHeightChanged()
         }
+        // A card's menu is up: nothing is rebuilt under it, and the shade covers the sheet as for the tiles' menus.
+        cards.menuShown = { [weak self] shown in
+            if shown {
+                self?.menuWillShow()
+            } else {
+                self?.menuDidHide()
+            }
+        }
         self.cardsView = cards
         self.cardsBridge = bridge
         self.scrollView.addSubview(cards)
@@ -247,6 +255,11 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
         self.layoutTiles()
     }
 
+    /// The panel has cards to show.
+    var hasCards: Bool {
+        return self.cardsView.hasContent
+    }
+
     /// The cards' height at the panel's width.
     private var cardsHeight: CGFloat {
         return self.cardsView.contentHeight(width: self.column.width)
@@ -369,10 +382,7 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
         if self.phase == .open {
             self.updateLive()
         }
-        if self.phase == .open, tiles.isEmpty, self.composed.more.isEmpty, self.composed.hidden.isEmpty, self.store.mutedBots.isEmpty {
-            // The last widget went (removed, expired, muted from elsewhere): nothing left to show.
-            self.close(animated: true)
-        }
+        // The last card going closes the panel through its cards (RelayHubPanelCardsBridge.relayHubCollapse).
     }
 
     private func updateFooter() {
@@ -785,6 +795,9 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
 
     /// The tiles with their frames in window coordinates (for AXe taps).
     public func debugTiles() -> [[String: Any]] {
+        guard self.phase != .closed else {
+            return []
+        }
         return (self.cardsView.debugState()["tiles"] as? [[String: Any]]) ?? []
     }
 
@@ -1222,6 +1235,11 @@ final class RelayHubPanelCardsBridge: RelayHubPanelHost, RelayHubInlineScroller 
     func relayHubSetListOffset(_ offset: CGFloat, animated: Bool) {
     }
 
+    /// The cards' last card went (removed, muted, expired): the panel goes with it. Nothing else closes it.
     func relayHubCollapse() {
+        guard let panel = self.panel, panel.phase == .open, !panel.hasCards else {
+            return
+        }
+        panel.close(animated: true)
     }
 }

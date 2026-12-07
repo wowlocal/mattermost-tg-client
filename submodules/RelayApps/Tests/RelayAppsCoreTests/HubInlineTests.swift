@@ -10,7 +10,7 @@ final class HubInlineTests: XCTestCase {
 
     func testStatValueAndUnit() {
         XCTAssertEqual(self.line("stat", #"{"title":"Deploys","value":"3","unit":"green"}"#).value, "3 green")
-        XCTAssertEqual(self.line("stat", #"{"title":"Build","value":42,"unit":"%"}"#).value, "42 %", "a unit is set apart, as on Android")
+        XCTAssertEqual(self.line("stat", #"{"title":"Build","value":42,"unit":"%"}"#).value, "42%", "% is written against the number")
         XCTAssertEqual(self.line("stat", #"{"title":"Load","value":"64%"}"#).value, "64%")
         XCTAssertEqual(self.line("stat", #"{"title":"Deploys","value":"3","unit":"green"}"#).title, "Deploys")
     }
@@ -23,7 +23,7 @@ final class HubInlineTests: XCTestCase {
     func testProgressStepAndPercent() {
         XCTAssertEqual(self.line("progress", #"{"title":"Parcel","steps":["Packed","Shipped","Delivered"],"current":1,"percent":50}"#).value, "Shipped · 50%")
         XCTAssertEqual(self.line("progress", #"{"title":"Upload","percent":33.4}"#).value, "33%")
-        XCTAssertEqual(self.line("progress", #"{"title":"Trip","steps":["Booked","Packed"],"current":0}"#).value, "Booked")
+        XCTAssertEqual(self.line("progress", #"{"title":"Trip","steps":["Booked","Packed"],"current":0}"#).value, "Booked · 0%", "the percent from the step")
     }
 
     func testListFirstLabelValueAndCount() {
@@ -67,23 +67,72 @@ final class HubInlineTests: XCTestCase {
         XCTAssertEqual(RelayHubCardContent.percentText(-1e20), "0%")
         XCTAssertNil(RelayHubCardContent.percentText(.nan))
         XCTAssertNil(RelayHubCardContent.percentText(.infinity))
-        XCTAssertNil(RelayHubCardContent.percentText(-.infinity))
-        XCTAssertEqual(RelayHubCardContent.percentText(49.6), "50%")
-        XCTAssertNil(RelayHubCardContent.index(1e20, count: 3))
-        XCTAssertNil(RelayHubCardContent.index(-1e20, count: 3))
-        XCTAssertNil(RelayHubCardContent.index(.nan, count: 3))
-        XCTAssertNil(RelayHubCardContent.index(.infinity, count: 3))
-        XCTAssertEqual(RelayHubCardContent.index(2.7, count: 3), 2)
-        XCTAssertNil(RelayHubCardContent.index(3, count: 3))
-        // Through the JSON fields (1e999 parses as infinity).
-        XCTAssertEqual(self.line("progress", #"{"title":"P","steps":["a","b"],"current":1e20,"percent":1e20}"#).value, "100%")
-        XCTAssertEqual(self.line("progress", #"{"title":"P","steps":["a","b"],"current":-1e20,"percent":-1e20}"#).value, "0%")
-        XCTAssertEqual(self.line("progress", #"{"title":"P","percent":1e999}"#).value, "")
-        XCTAssertEqual(self.line("progress", #"{"title":"P","eta":"Thu"}"#).value, "Thu", "no step or percent: the eta, as on Android")
-        XCTAssertEqual(self.line("stat", #"{"title":"S","value":1e20,"unit":"x"}"#).value, "1e+20 x")
+        XCTAssertNil(RelayHubCardContent.text(Double.nan as NSNumber))
+        XCTAssertNil(RelayHubCardContent.text(Double.infinity as NSNumber))
+        XCTAssertEqual(RelayHubCardContent.numberText(1e20), "100000000000000000000")
+        XCTAssertEqual(RelayHubCardContent.numberText(-1e20), "-100000000000000000000")
+        XCTAssertEqual(RelayHubCardContent.numberText(1.0 / 3.0), "0.3333333333333333")
+        // Through the JSON fields (1e999 parses as infinity, or not at all: either way no trap).
+        XCTAssertEqual(self.line("progress", #"{"title":"P","steps":["a","b"],"current":1e20,"percent":1e20}"#).value, "b · 100%")
+        XCTAssertEqual(self.line("progress", #"{"title":"P","steps":["a","b"],"current":-1e20,"percent":-1e20}"#).value, "a · 0%")
+        XCTAssertTrue(["", "100%"].contains(self.line("progress", #"{"title":"P","percent":1e999}"#).value))
         XCTAssertEqual(self.line("stat", #"{"title":"S","value":1e999}"#).value, "")
-        XCTAssertEqual(self.line("stat", #"{"title":"S","value":2.5,"unit":"%"}"#).value, "2.5 %")
-        XCTAssertEqual(self.line("list", #"{"title":"L","rows":[{"label":"a","value":1e20}]}"#).value, "a · 1e+20")
+    }
+
+    /// The shared vectors (infra/relay-browser/hub/compact-lines.json): Android tests the same file.
+    func testSharedCompactLines() throws {
+        let url = RelevanceFixtures.repoRoot.appendingPathComponent("infra/relay-browser/hub/compact-lines.json")
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let cases = try XCTUnwrap(root["cases"] as? [[String: Any]])
+        XCTAssertGreaterThan(cases.count, 30)
+        let json: (Any?) -> String? = { value in
+            guard let value, !(value is NSNull), let data = try? JSONSerialization.data(withJSONObject: value) else {
+                return nil
+            }
+            return String(data: data, encoding: .utf8)
+        }
+        for item in cases {
+            let name = item["name"] as? String ?? "?"
+            let widget = try XCTUnwrap(item["widget"] as? [String: Any], name)
+            let expect = try XCTUnwrap(item["expect"] as? [String: Any], name)
+            let content = RelayHubCardContent.make(title: widget["title"] as? String ?? "", slug: widget["slug"] as? String ?? "", template: widget["template"] as? String, fields: json(widget["fields"]), data: json(widget["data"]))
+            XCTAssertEqual(content.title, expect["title"] as? String, "\(name): title")
+            XCTAssertEqual(content.value, expect["line"] as? String, "\(name): line")
+        }
+    }
+
+    /// The panel stays open through its own store's changes (a Show Less, a data update): only its last card going
+    /// closes it (review blocker: every notify closed it).
+    @MainActor
+    func testPanelStaysOpenThroughStoreChanges() async throws {
+        let transport = HubTests.FakeTransport()
+        transport.set("GET", "v2/config", json: ["features": ["hub"]])
+        let ms: Int64 = 1_800_000_000_000
+        let metas: [[String: Any]] = ["a", "b"].enumerated().map { index, slug in
+            ["bot": "bot1", "bot_display_name": "Bot", "channel_id": "dm", "slug": slug, "title": slug, "size": "s", "sizes": ["s", "m"], "template": "stat", "fields": ["title": slug, "value": 1], "data_rev": 1, "html_rev": 1, "created_at": ms + Int64(index), "updated_at": ms + Int64(index)]
+        }
+        transport.set("GET", "v1/hub", json: ["rev": 1, "widgets": metas])
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hub-panel-open-\(UUID().uuidString)", isDirectory: true)
+        self.addTeardownBlock {
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let store = RelayHubStore(account: RelayAppsAccountKey("panel-open"), transport: transport, directory: directory, observeApp: false)
+        store.relevance = RelayDefaultWidgetRelevance()
+        await store.pullNow(reason: "launch")
+        let frame = CGRect(x: 0.0, y: 0.0, width: 402.0, height: 874.0)
+        let panel = RelayHubPanel(store: store, theme: .system(dark: false), top: 180.0, column: frame, frame: frame)
+        panel.open(animated: false)
+        XCTAssertEqual(panel.phase, .open)
+        store.showLess("bot1.a")
+        XCTAssertEqual(panel.phase, .open, "Show Less keeps the panel")
+        _ = store.apply(RelayHubChange(bot: "bot1", slug: "a", kind: .update, rev: 2, dataRev: 2, fields: .some("{\"title\":\"a\",\"value\":2}")))
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(panel.phase, .open, "a data update keeps the panel")
+        panel.layoutIfNeeded()
+        XCTAssertEqual(panel.debugTiles().count, 2)
+        panel.close(animated: false)
+        XCTAssertEqual(panel.phase, .closed)
+        XCTAssertTrue(panel.debugTiles().isEmpty, "a closed panel reports no cards")
     }
 
     /// The owner's demo bot's widgets (TestFlight 32309: the panel on a folder tab drew them as 96 pt pictures, wide

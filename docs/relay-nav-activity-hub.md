@@ -122,10 +122,12 @@ no interaction, small, kept current, and each one has an end. A tap opens its li
 - **Inline cards (the chat list's band):** native cards from the template fields, not pictures: two columns, 56 pt
   tall, 8 pt apart, 12 pt from the sides, at most 8 until "N more" (which counts the composition's overflow and the
   cards past 8) shows them all, an odd last card across the row (never a lone tile at the left).
-  Each has the bot's avatar, the title (small, secondary) and one value line (15 bold): `stat` value + unit, else
-  value + caption ("3 green", "€1240 left"); `progress` "step · 50%" (numbers from the server are finite-checked
-  and clamped: a percent to 0–100, a step index to the steps); `list` "first label · value +N"; a title-only
-  or custom html widget shows its title alone in the value's style. Why not the picture at a compact height: a
+  Each has the bot's avatar, the title (small, secondary) and one value line (15 bold): `stat` value + unit (no
+  space for %, ‰, °, °C, °F: "42%", "128 мс"), else value + caption ("€1240 left"); `progress` "step · 50%" (the
+  percent from the step when not given, a step out of range clamped, a percent clamped to 0–100; neither: the eta);
+  `list` "first label · value +N" (at most 4 rows, rows without a label skipped); numbers in full, never in exponent
+  form; texts trimmed; a title-only, custom html or unknown-template widget shows its title alone (fields.title, the
+  widget's title, the slug) in the value's style. The shared vectors: `infra/relay-browser/hub/compact-lines.json`. Why not the picture at a compact height: a
   96 pt render squeezed to 56 pt is unreadable and one cropped to its top shows only a title; the templates carry
   exactly a title and a value, so they read as the design draws them, in both themes, with nothing to wait for in
   the pull. The html still draws the pictures (`hub_snapshot`); the panel shows the same compact cards as the band. A footer line under the cards

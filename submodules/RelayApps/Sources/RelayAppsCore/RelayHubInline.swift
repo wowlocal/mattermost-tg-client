@@ -31,106 +31,143 @@ public struct RelayHubCardContent: Equatable {
         self.tone = tone
     }
 
+    /// At most this many steps and rows are read (the templates' limits).
+    static let maxSteps = 6
+    static let maxRows = 4
+    /// Units written against the number ("42%", "21°", "20°C"); any other unit is set apart ("128 мс").
+    static let tightUnits: Set<String> = ["%", "‰", "°", "°C", "°F", "°С"]
+
+    /// The card's title and value line (the rules of infra/relay-browser/hub/compact-lines.json; Android's
+    /// `HubTemplate.compactLine` the same).
     public static func make(title widgetTitle: String, slug: String, template: String?, fields: String?, data: String? = nil) -> RelayHubCardContent {
-        let fallbackTitle = widgetTitle.isEmpty ? slug : widgetTitle
+        let trimmedTitle = widgetTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fallbackTitle = trimmedTitle.isEmpty ? slug : trimmedTitle
+        // The fields, else the data the server mirrors them into (as Android reads them); only for a template.
         let object: [String: Any] = {
-            // The fields, else the data the server mirrors them into (as Android reads them).
             guard let raw = template != nil ? (fields ?? data) : nil, let bytes = raw.data(using: .utf8), let parsed = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any] else {
                 return [:]
             }
             return parsed
         }()
-        let text: (Any?) -> String? = { value in
-            switch value {
-            case let string as String:
-                let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
-                return trimmed.isEmpty ? nil : trimmed
-            case let number as NSNumber:
-                if CFGetTypeID(number) == CFBooleanGetTypeID() || !number.doubleValue.isFinite {
-                    return nil
-                }
-                return RelayHubCardContent.numberText(number)
-            default:
-                return nil
-            }
-        }
-        let title = text(object["title"]) ?? fallbackTitle
-        let tone = text(object["tone"]) ?? "neutral"
+        let title = self.text(object["title"]) ?? fallbackTitle
+        let tone = self.text(object["tone"]) ?? "neutral"
+        let titleOnly = RelayHubCardContent(title: title, value: "", glyph: .widget, tone: tone)
         switch template {
         case "stat":
-            // Value and unit ("3 green"), else value and caption ("€1240 left"); exactly Android's compactLine (a unit is
-            // always set apart: a bot that wants "64%" sends value "64%").
-            guard let value = text(object["value"]) else {
-                return RelayHubCardContent(title: title, value: "", glyph: .stat, tone: tone)
+            // value + unit (no space for %, ‰, °), else value + caption; no value: the title alone.
+            guard let value = self.text(object["value"]) else {
+                return titleOnly
             }
             var line = value
-            if let unit = text(object["unit"]) {
-                line = value + " " + unit
-            } else if let caption = text(object["caption"]) {
+            if let unit = self.text(object["unit"]) {
+                line = self.tightUnits.contains(unit) ? value + unit : value + " " + unit
+            } else if let caption = self.text(object["caption"]) {
                 line = value + " " + caption
             }
             return RelayHubCardContent(title: title, value: line, glyph: .stat, tone: tone)
         case "progress":
-            // "step · 50%".
+            // step · percent; the percent comes from the step when not given; a step out of range is clamped;
+            // neither: the eta; nothing: the title alone.
+            let steps = Array(((object["steps"] as? [Any]) ?? []).compactMap { self.text($0) }.prefix(self.maxSteps))
+            var current: Int?
+            if !steps.isEmpty, let raw = object["current"] as? NSNumber, !self.isBool(raw), !raw.doubleValue.isNaN {
+                current = Int(min(Double(steps.count - 1), max(0.0, raw.doubleValue.rounded(.down))))
+            }
+            var percent: Double?
+            if let raw = object["percent"] as? NSNumber, !self.isBool(raw), !raw.doubleValue.isNaN {
+                percent = min(100.0, max(0.0, raw.doubleValue))
+            } else if steps.count > 1, let current {
+                percent = Double(current) * 100.0 / Double(steps.count - 1)
+            }
             var parts: [String] = []
-            if let steps = object["steps"] as? [Any], let current = RelayHubCardContent.index((object["current"] as? NSNumber)?.doubleValue, count: steps.count), let step = text(steps[current]) {
-                parts.append(step)
+            if let current {
+                parts.append(steps[current])
             }
-            if let percent = RelayHubCardContent.percentText((object["percent"] as? NSNumber)?.doubleValue) {
-                parts.append(percent)
+            if let percent {
+                parts.append("\(Int(percent.rounded()))%")
             }
-            if parts.isEmpty, let eta = text(object["eta"]) {
+            if parts.isEmpty, let eta = self.text(object["eta"]) {
                 parts.append(eta)
+            }
+            if parts.isEmpty {
+                return titleOnly
             }
             return RelayHubCardContent(title: title, value: parts.joined(separator: " · "), glyph: .progress, tone: tone)
         case "list":
-            // "first label · value +N".
-            let rows = (object["rows"] as? [[String: Any]]) ?? []
-            var value = ""
-            if let row = rows.first, let label = text(row["label"]) {
-                value = label
-                if let rowValue = text(row["value"]) {
-                    value += " · " + rowValue
+            // The first valid row: label · value, +N for the other valid rows (at most 4); rows without a label are
+            // skipped; none: the title alone.
+            let rows = Array(((object["rows"] as? [Any]) ?? []).compactMap { raw -> (label: String, value: String?)? in
+                guard let row = raw as? [String: Any], let label = self.text(row["label"]) else {
+                    return nil
                 }
-                if rows.count > 1 {
-                    value += " +\(rows.count - 1)"
-                }
+                return (label, self.text(row["value"]))
+            }.prefix(self.maxRows))
+            guard let first = rows.first else {
+                return titleOnly
             }
-            return RelayHubCardContent(title: title, value: value, glyph: .list, tone: tone)
+            var line = first.value.map { first.label + " · " + $0 } ?? first.label
+            if rows.count > 1 {
+                line += " +\(rows.count - 1)"
+            }
+            return RelayHubCardContent(title: title, value: line, glyph: .list, tone: tone)
         default:
-            // A title-only or custom html widget: its title alone.
-            return RelayHubCardContent(title: fallbackTitle, value: "", glyph: .widget, tone: "neutral")
+            // A custom html widget or an unknown template: the title alone.
+            return titleOnly
         }
     }
 
-    /// A percent from server data, safe for any number: finite only, clamped to 0…100, then rounded ("50%"). A bot's
-    /// 1e20 made `Int(percent.rounded())` trap, on every launch (the band composes at each navigation bar update).
+    /// Text from server data: a trimmed string, or a finite number written in full (never in exponent form); NaN,
+    /// infinities, booleans, empties and anything else: nil.
+    static func text(_ value: Any?) -> String? {
+        switch value {
+        case let string as String:
+            let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        case let number as NSNumber:
+            if self.isBool(number) || !number.doubleValue.isFinite {
+                return nil
+            }
+            return self.numberText(number.doubleValue)
+        default:
+            return nil
+        }
+    }
+
+    static func isBool(_ number: NSNumber) -> Bool {
+        return CFGetTypeID(number) == CFBooleanGetTypeID()
+    }
+
+    /// A number in full: integers whole ("1240", "100000000000000000000"), others in their shortest form without
+    /// trailing zeros ("2.5", "0.3333333333333333", as Java's BigDecimal.valueOf(n).toPlainString()), never in
+    /// exponent form.
+    static func numberText(_ value: Double) -> String {
+        if value == value.rounded() {
+            if abs(value) < 1e15 {
+                return String(Int64(value))
+            }
+            return String(format: "%.0f", value)
+        }
+        let shortest = "\(value)"
+        if !shortest.contains("e") {
+            return shortest
+        }
+        // A tiny number: written out, then trailing zeros dropped.
+        var text = String(format: "%.20f", value)
+        while text.hasSuffix("0") {
+            text.removeLast()
+        }
+        if text.hasSuffix(".") {
+            text.removeLast()
+        }
+        return text
+    }
+
+    /// A percent from server data, safe for any number: finite only, clamped to 0…100, then rounded ("50%").
     public static func percentText(_ value: Double?) -> String? {
         guard let value, value.isFinite else {
             return nil
         }
         return "\(Int(min(100.0, max(0.0, value)).rounded()))%"
-    }
-
-    /// An index from server data into `count` items: finite and in range only (never a trapping conversion).
-    public static func index(_ value: Double?, count: Int) -> Int? {
-        guard let value, value.isFinite, count > 0 else {
-            return nil
-        }
-        let floored = value.rounded(.down)
-        guard floored >= 0.0, floored < Double(count) else {
-            return nil
-        }
-        return Int(floored)
-    }
-
-    /// A number as text: integers without a fraction ("3", "1240"), others as written ("2.5"); never a trap.
-    static func numberText(_ number: NSNumber) -> String {
-        let value = number.doubleValue
-        if value.isFinite, value == value.rounded(), abs(value) < 1e15 {
-            return String(Int64(value))
-        }
-        return number.stringValue
     }
 
     public static func make(_ widget: RelayHubWidget) -> RelayHubCardContent {
@@ -214,6 +251,8 @@ public final class RelayHubInlineView: UIView {
     public private(set) var composed: RelayHubComposed = .empty
     /// The height changed (a new composition, a width): the list's inset follows.
     public var heightChanged: (() -> Void)?
+    /// A card's menu came up (true) or went (false): the panel keeps its tiles still meanwhile.
+    public var menuShown: ((Bool) -> Void)?
     /// How much of the band shows (0 closed … its height open; more while rubber-banding).
     public private(set) var reveal: CGFloat = 0.0
     private var expanded = false
@@ -481,10 +520,12 @@ public final class RelayHubInlineView: UIView {
 
     func menuWillShow() {
         self.menuUp = true
+        self.menuShown?(true)
     }
 
     func menuDidHide() {
         self.menuUp = false
+        self.menuShown?(false)
         if self.pendingRefresh {
             self.pendingRefresh = false
             self.storeChanged()
