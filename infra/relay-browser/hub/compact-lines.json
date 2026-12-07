@@ -87,6 +87,23 @@
    }
   },
   {
+   "name": "stat unit degree Cyrillic С is tight",
+   "widget": {
+    "title": "Москва",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "Москва",
+     "value": 18,
+     "unit": "°С"
+    }
+   },
+   "expect": {
+    "title": "Москва",
+    "line": "18°С"
+   }
+  },
+  {
    "name": "stat other units set apart",
    "widget": {
     "title": "Widget",
