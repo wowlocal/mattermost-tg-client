@@ -558,9 +558,17 @@ def _format(action: str, result: dict):
         result["guidance"] = ("The person's phone went to the background during this step, and their cloud browser takes "
                               "the page over. Whether this step took effect is not known: read the page again "
                               "(client_browser_snapshot) and continue; your next command runs when the page is ready.")
-    elif result.get("error") in ("cloud_full", "cloud_restarted", "app_backgrounded", "refused", "interrupted"):
+    elif result.get("error") in ("cloud_full", "cloud_restarted", "refused") or (
+            result.get("error") == "interrupted" and result.get("outcome")):
+        # The plugin's cloud answers (they carry its outcome); a local stop ("interrupted" without one) is not about
+        # the cloud.
         result["guidance"] = ("The page could not continue in the cloud right now (" + str(result.get("error")) +
                               "); it is back on the person's phone. Tell them briefly and continue when they open Relay; end your turn.")
+    elif result.get("error") == "app_backgrounded":
+        # Also without the cloud browser: Relay went to the background while the phone ran the step.
+        result["guidance"] = ("Relay went to the background during this step and the page is on the person's phone; "
+                              "whether the step took effect is not known. Tell them briefly and continue when they "
+                              "open Relay (read the page again first); end your turn.")
     if result.get("error") == "client_unavailable":
         result["guidance"] = ("The person's Relay app is not open on their phone (or not connected). " + (
             "A wake is registered: when they open Relay (within 24 h) a message comes in this chat and you continue "

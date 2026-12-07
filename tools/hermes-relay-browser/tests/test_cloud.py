@@ -25,9 +25,19 @@ class CloudResults(unittest.TestCase):
         self.assertIn("client_browser_hand_over", out["guidance"])
 
     def test_back_on_phone(self):
-        for code in ("cloud_full", "cloud_restarted", "app_backgrounded", "refused", "interrupted"):
+        for code in ("cloud_full", "cloud_restarted", "refused"):
             out = json.loads(rb._format("click", {"ok": False, "error": code}))
             self.assertIn("back on the person's phone", out["guidance"])
+        out = json.loads(rb._format("click", {"ok": False, "error": "interrupted", "outcome": "the page moved"}))
+        self.assertIn("back on the person's phone", out["guidance"])
+
+    def test_not_about_the_cloud(self):
+        """A local stop and a phone that went to the background without the cloud get no cloud wording."""
+        out = json.loads(rb._format("click", {"ok": False, "error": "interrupted", "detail": "stopped before the device answered"}))
+        self.assertNotIn("cloud", out.get("guidance", ""))
+        out = json.loads(rb._format("click", {"ok": False, "error": "app_backgrounded", "outcome": "Relay went to the background"}))
+        self.assertIn("went to the background", out["guidance"])
+        self.assertNotIn("cloud", out["guidance"])
 
     def test_backgrounded_with_cloud_continues(self):
         for code in ("app_backgrounded", "interrupted"):

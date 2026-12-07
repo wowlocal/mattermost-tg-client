@@ -899,6 +899,8 @@ def relay_hub_update(args: dict, **_kw):
         if problem or current is None:
             return json.dumps({"ok": False, "error": "stale", "detail": problem or "the widget changed meanwhile"})
         payload2.update({"user_id": user, "channel_id": channel, "if_data_rev": current.get("data_rev")})
+        if refreshed and "html" not in payload2:
+            payload2["html"] = payload["html"]  # the refresh goes with the retry, so html_refreshed stays true
         status, body = _with_rate_retry(lambda: _request("PATCH", url, token, payload2, 30))
     if status != 200:
         return json.dumps(_error(status, body, slug))

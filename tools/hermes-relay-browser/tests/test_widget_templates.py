@@ -105,7 +105,8 @@ class ExamplesTests(unittest.TestCase):
         self.assertIn("did you mean diff", bad["detail"])
         for name in T.TEMPLATES:
             self.assertIn(name + ":", T.TEMPLATE_GUIDANCE)
-        self.assertIn("Default to text", T.TEMPLATE_GUIDANCE)
+        self.assertIn("Show when showing beats telling", T.TEMPLATE_GUIDANCE)
+        self.assertIn("never send one", T.TEMPLATE_GUIDANCE)  # no markdown tables (skill 0.8.0)
 
     def test_live_templates_keep_their_state_and_static_ones_need_none(self):
         self.assertEqual({n for n, t in T.TEMPLATES.items() if t.live}, {"progress", "choice"})

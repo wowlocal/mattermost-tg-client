@@ -1390,9 +1390,11 @@ def relay_widget_templates(args: dict, **_kw):
 
 TEMPLATE_GUIDANCE = (
     "Inline widget templates: you give data, a template draws a native chat widget (light and dark, phone width); no "
-    "code from you. Default to text. Use a template only when (a) the person asks to see, show, draw or compare "
-    "something; (b) you report a change you just made (diff, before_after); (c) you give a multi-step guide they "
-    "will follow (steps); (d) a task runs across turns (progress) or you need an answer from a short list (choice). "
+    "code from you. Show when showing beats telling. Use a template when (a) the person asks to see, show, draw or "
+    "compare something; (b) the answer is rows or numbers: a comparison (table), numbers over time (chart), one "
+    "item's facts (details), even unasked (Relay does not render markdown tables: never send one); (c) you report a "
+    "change you just made (diff, before_after); (d) you give a multi-step guide they will follow (steps); (e) a task "
+    "runs across turns (progress) or you need an answer from a short list (choice). "
     "Not for small talk, a single fact or a short explanation. One widget per reply. Every value comes from what "
     "you know or your tools returned. The caption (required for static templates) is your conclusion in one "
     "sentence; it shows under the widget, so your reply must not repeat it. Templates: "

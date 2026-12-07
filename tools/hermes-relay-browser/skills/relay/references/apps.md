@@ -128,7 +128,8 @@ description. This is how to work with them.
   `get` again and check each device's `applied_rev` against its `effective_rev`, and read back its tiles, sizes and
   open modes; a widget only takes the sizes `tiles` lists for it (one with only M stays M everywhere).
 - **Design per form factor.** Keep the phone compact: S widgets, most used first, icons of apps whose widgets open
-  them hidden. On a tablet (iPad: the tab fills the window, 8 columns portrait and 12 landscape, widgets grow with the columns, keeping their shape)
+  them hidden. On a tablet (iPad: the tab fills the window, 8 columns portrait and 12 landscape, widgets grow with the
+  columns, keeping their shape)
   use bigger widgets (M and L for the ones worth reading), the glanceable ones first, and `widgets_first: true`
   (widgets, then a row of icons). Set both in one turn when the person asks for "the phone and the iPad".
 - **Generated tablet screens.** A tablet that has no layout of yours gets a generated one (`generated: true`) when it
