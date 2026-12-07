@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 @testable import RelayAppsCore
 
@@ -95,10 +96,145 @@ final class HubInlineTests: XCTestCase {
             let name = item["name"] as? String ?? "?"
             let widget = try XCTUnwrap(item["widget"] as? [String: Any], name)
             let expect = try XCTUnwrap(item["expect"] as? [String: Any], name)
-            let content = RelayHubCardContent.make(title: widget["title"] as? String ?? "", slug: widget["slug"] as? String ?? "", template: widget["template"] as? String, fields: json(widget["fields"]), data: json(widget["data"]))
+            let content = RelayHubCardContent.make(title: widget["title"] as? String ?? "", slug: widget["slug"] as? String ?? "", template: widget["template"] as? String, fields: json(widget["fields"]), data: json(widget["data"]), visual: json(widget["visual"]))
             XCTAssertEqual(content.title, expect["title"] as? String, "\(name): title")
             XCTAssertEqual(content.value, expect["line"] as? String, "\(name): line")
+            XCTAssertEqual(RelayHubCardFit.units(content.headline), expect["units"] as? Int, "\(name): units")
+            XCTAssertEqual(RelayHubCardFit.span(content, grid: 378.0).rawValue, expect["span_402"] as? String, "\(name): span")
+            Self.assertVisual(content.visual, expect["visual"], name)
         }
+    }
+
+    private static func assertVisual(_ visual: RelayHubCardVisual?, _ expected: Any?, _ name: String) {
+        guard let expected = expected as? [String: Any] else {
+            XCTAssertNil(visual, "\(name): no visual")
+            return
+        }
+        XCTAssertEqual(visual?.kind, expected["kind"] as? String, "\(name): visual kind")
+        let close: ([Double], [Double]) -> Bool = { a, b in a.count == b.count && zip(a, b).allSatisfy { abs($0 - $1) < 0.001 } }
+        switch visual {
+        case let .icon(text):
+            XCTAssertEqual(text, expected["text"] as? String, "\(name): icon")
+        case let .spark(values), let .bars(values):
+            let want = (expected["values"] as? [NSNumber] ?? []).map(\.doubleValue)
+            XCTAssertTrue(close(values, want), "\(name): \(values) vs \(want)")
+        case let .ring(value):
+            XCTAssertEqual(value, (expected["value"] as? NSNumber)?.doubleValue ?? -1.0, accuracy: 0.001, "\(name): ring")
+        case .none:
+            break
+        }
+    }
+
+    private func vectors() throws -> [String: Any] {
+        let url = RelevanceFixtures.repoRoot.appendingPathComponent("infra/relay-browser/hub/compact-lines.json")
+        return try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+    }
+
+    /// Option B's half/full decision and the rows (compact-lines.json `fit`, `grid`; Android tests the same file), and
+    /// the width table is the vectors' one.
+    func testSharedFitGridAndTable() throws {
+        let root = try self.vectors()
+        let widths = try XCTUnwrap(root["widths"] as? [String: Any])
+        let chars = Array(try XCTUnwrap(widths["chars"] as? String).unicodeScalars)
+        let em = try XCTUnwrap(widths["em"] as? [Int])
+        XCTAssertEqual(chars.count, em.count)
+        XCTAssertEqual(RelayHubCardFit.table.count, chars.count, "the table has the vectors' characters")
+        for (scalar, units) in zip(chars, em) {
+            XCTAssertEqual(RelayHubCardFit.table[scalar.value], units, "U+\(String(scalar.value, radix: 16))")
+        }
+        let fit = try XCTUnwrap(root["fit"] as? [[String: Any]])
+        XCTAssertGreaterThan(fit.count, 15)
+        for item in fit {
+            let name = item["name"] as? String ?? "?"
+            let text = try XCTUnwrap(item["text"] as? String)
+            let grid = CGFloat((item["grid"] as? NSNumber)?.doubleValue ?? 0.0)
+            let visual = item["visual"] as? Bool ?? false
+            XCTAssertEqual(RelayHubCardFit.units(text), item["units"] as? Int, "\(name): units")
+            XCTAssertEqual(RelayHubCardFit.halfTextWidth(grid: grid, visual: visual), item["half_text"] as? Int, "\(name): half text")
+            XCTAssertEqual(RelayHubCardFit.fitsHalf(text, grid: grid, visual: visual) ? "half" : "full", item["span"] as? String, "\(name): span")
+        }
+        let grids = try XCTUnwrap(root["grid"] as? [[String: Any]])
+        for item in grids {
+            let name = item["name"] as? String ?? "?"
+            let spans = (item["spans"] as? [String] ?? []).compactMap(RelayHubCardSpan.init(rawValue:))
+            let grid = CGFloat((item["grid"] as? NSNumber)?.doubleValue ?? 0.0)
+            let laid = RelayHubInlineMetrics.gridFrames(spans: spans, grid: grid)
+            let want = (item["frames"] as? [[NSNumber]] ?? []).map { CGRect(x: $0[0].doubleValue, y: $0[1].doubleValue, width: $0[2].doubleValue, height: $0[3].doubleValue) }
+            XCTAssertEqual(laid.frames, want, name)
+            XCTAssertEqual(laid.height, CGFloat((item["height"] as? NSNumber)?.doubleValue ?? -1.0), name)
+        }
+    }
+
+    /// The table never says "fits" for a text SF Pro Bold 15 draws wider than the estimate: a half card never
+    /// ellipsizes a headline the fit test let through.
+    func testEstimateIsNeverNarrowerThanTheFont() throws {
+        let root = try self.vectors()
+        var texts = (root["fit"] as? [[String: Any]] ?? []).compactMap { $0["text"] as? String }
+        for item in root["cases"] as? [[String: Any]] ?? [] {
+            if let expect = item["expect"] as? [String: Any], let line = expect["line"] as? String, let title = expect["title"] as? String {
+                texts.append(line.isEmpty ? title : line)
+            }
+        }
+        let font = UIFont.systemFont(ofSize: CGFloat(RelayHubCardFit.fontSize), weight: .bold)
+        for text in texts {
+            let real = (text as NSString).size(withAttributes: [.font: font]).width
+            let estimate = CGFloat(RelayHubCardFit.units(text) * RelayHubCardFit.fontSize) / 1000.0
+            XCTAssertGreaterThanOrEqual(estimate + 0.5, real, "\(text): estimate \(estimate) < SF \(real)")
+        }
+    }
+
+    /// Option B in the band: a long value takes the row, short ones stay two to a row, order kept; the visual's
+    /// slot only when the bot gave one.
+    @MainActor
+    func testBandLongValueTakesTheRow() async throws {
+        let transport = HubTests.FakeTransport()
+        transport.set("GET", "v2/config", json: ["features": ["hub", "hub_visual"]])
+        let ms: Int64 = 1_800_000_000_000
+        func meta(_ slug: String, _ fields: [String: Any], template: String, visual: [String: Any]?, offset: Int64) -> [String: Any] {
+            var out: [String: Any] = ["bot": "bot1", "bot_display_name": "Vitalik", "channel_id": "dm", "slug": slug, "title": slug, "size": "s", "sizes": ["s", "m"], "template": template, "fields": fields, "data_rev": 1, "html_rev": 1, "created_at": ms + offset, "updated_at": ms + offset]
+            if let visual {
+                out["visual"] = visual
+            }
+            return out
+        }
+        transport.set("GET", "v1/hub", json: ["rev": 1, "widgets": [
+            meta("a", ["title": "Загрузка", "percent": 78], template: "progress", visual: ["chart": "ring"], offset: 4),
+            meta("b", ["title": "Посылка DHL 8083", "rows": [["label": "Посылка прибыла в пункт выдачи"]]], template: "list", visual: ["icon": "📦"], offset: 3),
+            meta("c", ["title": "Тренд", "value": 128, "unit": "мс", "spark": [140, 131, 128]], template: "stat", visual: ["chart": "spark"], offset: 2),
+            meta("d", ["title": "Deploys", "value": "3", "unit": "green"], template: "stat", visual: nil, offset: 1),
+        ]])
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hub-wide-\(UUID().uuidString)", isDirectory: true)
+        self.addTeardownBlock {
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let store = RelayHubStore(account: RelayAppsAccountKey("wide"), transport: transport, directory: directory, observeApp: false)
+        store.relevance = RelayDefaultWidgetRelevance()
+        store.capacity = 12
+        await store.pullNow(reason: "launch")
+        let band = RelayHubInlineView(store: store, theme: .system(dark: false))
+        band.frame = CGRect(x: 0.0, y: 0.0, width: 402.0, height: 400.0)
+        band.recomposeNow()
+        band.layoutIfNeeded()
+        let order = band.tiles.map(\.widget.slug)
+        XCTAssertEqual(order.count, 4)
+        let spans = band.spans(width: 402.0)
+        let bySlug = Dictionary(uniqueKeysWithValues: zip(order, spans))
+        XCTAssertEqual(bySlug["b"], .full, "the long Russian value takes the row")
+        XCTAssertEqual(bySlug["a"], .half)
+        XCTAssertEqual(bySlug["d"], .half)
+        let laid = RelayHubInlineMetrics(width: 402.0).frames(spans: spans, footer: false)
+        let wide = laid.frames[order.firstIndex(of: "b")!]
+        XCTAssertEqual(wide.width, 378.0)
+        XCTAssertTrue(laid.frames.allSatisfy { $0.height == 56.0 })
+        XCTAssertEqual(band.contentHeight(width: 402.0), laid.height)
+        let content = Dictionary(uniqueKeysWithValues: band.tiles.map { ($0.widget.slug, RelayHubCardContent.make($0.widget)) })
+        XCTAssertEqual(content["a"]?.visual, .ring(0.78))
+        XCTAssertEqual(content["b"]?.visual, .icon("📦"))
+        XCTAssertEqual(content["c"]?.visual?.kind, "spark")
+        XCTAssertNil(content["d"]?.visual, "no visual: no slot")
+        // The menu's header says whose card it is (no avatar on the card).
+        let tile = try XCTUnwrap(band.tiles.first)
+        XCTAssertTrue(band.menu(for: tile).title.contains("from Vitalik"), band.menu(for: tile).title)
     }
 
     /// The panel stays open through its own store's changes (a Show Less, a data update): only its last card going

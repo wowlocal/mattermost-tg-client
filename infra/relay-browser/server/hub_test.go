@@ -798,3 +798,75 @@ func TestHubPersonReadPurgesDisallowedBots(t *testing.T) {
 		t.Fatalf("body kept")
 	}
 }
+
+// The card's visual (plugin 0.16.4, feature hub_visual): {icon} or {chart} matching the template's numbers, stored
+// normalized in the meta, listed to the person, changed by a PATCH (a meta event), cleared by null and by a replace
+// that leaves it out.
+func TestHubVisual(t *testing.T) {
+	p, api, _ := hubPlugin(t)
+	cfg := decode(do(p, botID, http.MethodGet, "/v2/config", ""))
+	if f := fmt.Sprint(cfg.body["features"]); !strings.Contains(f, "hub_visual") {
+		t.Fatalf("features %v", f)
+	}
+	visualOf := func() any {
+		ws := personHub(t, p)["widgets"].([]any)
+		return ws[0].(map[string]any)["visual"]
+	}
+	if v := hubPost(p, botID, map[string]any{"visual": map[string]any{"icon": " 📦 "}}); v.code != 200 {
+		t.Fatalf("icon: %d %s", v.code, v.raw)
+	}
+	if got := fmt.Sprint(visualOf()); got != "map[icon:📦]" {
+		t.Fatalf("stored icon %s", got)
+	}
+	for name, c := range map[string]struct {
+		template string
+		fields   map[string]any
+		visual   any
+		problem  string
+	}{
+		"text icon":        {"stat", nil, map[string]any{"icon": "OK"}, "not text"},
+		"long icon":        {"stat", nil, map[string]any{"icon": "📦📦📦📦📦📦📦📦📦"}, "at most 8"},
+		"empty icon":       {"stat", nil, map[string]any{"icon": " "}, "one emoji"},
+		"unknown chart":    {"stat", nil, map[string]any{"chart": "pie"}, "spark, bars or ring"},
+		"two kinds":        {"stat", nil, map[string]any{"icon": "📦", "chart": "ring"}, "visual is"},
+		"image":            {"stat", nil, map[string]any{"image": "https://x/a.png"}, "visual is"},
+		"not an object":    {"stat", nil, "📦", "visual is"},
+		"spark on a list":  {"list", map[string]any{"title": "L", "rows": []any{map[string]any{"label": "a"}}}, map[string]any{"chart": "spark"}, "stat template"},
+		"ring on raw html": {"", nil, map[string]any{"chart": "ring"}, "progress or stat"},
+	} {
+		in := map[string]any{"visual": c.visual}
+		if c.template == "" {
+			in["template"], in["fields"] = nil, nil
+		} else {
+			in["template"] = c.template
+			if c.fields != nil {
+				in["fields"] = c.fields
+			}
+		}
+		if v := hubPost(p, botID, in); v.code != 400 || !strings.Contains(v.raw, c.problem) {
+			t.Errorf("%s: %d %s", name, v.code, v.raw)
+		}
+	}
+	if v := hubPost(p, botID, map[string]any{"slug": "keycap", "visual": map[string]any{"icon": "1️⃣"}}); v.code != 200 {
+		t.Fatalf("keycap: %d %s", v.code, v.raw)
+	}
+	do(p, botID, http.MethodDelete, "/v1/hub/widgets/keycap?user_id="+personID+"&channel_id="+channelID, "")
+	before := len(api.hubEvents())
+	if v := hubPatch(p, "build", map[string]any{"visual": map[string]any{"chart": "ring"}}); v.code != 200 {
+		t.Fatalf("patch chart: %d %s", v.code, v.raw)
+	}
+	if got := fmt.Sprint(visualOf()); got != "map[chart:ring]" {
+		t.Fatalf("patched visual %s", got)
+	}
+	events := api.hubEvents()
+	if len(events) != before+1 || events[len(events)-1]["meta"] != true {
+		t.Fatalf("the visual change is a meta event: %v", events[before:])
+	}
+	if v := hubPatch(p, "build", map[string]any{"visual": nil}); v.code != 200 || visualOf() != nil {
+		t.Fatalf("null clears: %d %s %v", v.code, v.raw, visualOf())
+	}
+	hubPatch(p, "build", map[string]any{"visual": map[string]any{"chart": "spark"}})
+	if v := hubPost(p, botID, nil); v.code != 200 || visualOf() != nil {
+		t.Fatalf("a replace without visual has none: %d %v", v.code, visualOf())
+	}
+}

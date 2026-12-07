@@ -26,6 +26,8 @@ Cases:
  10. a tile tap opens the bot's chat (link {chat: true}); the panel is gone
  11. hub_snapshot (the bot's command): one PNG of its widgets, rendered offscreen
  12. a tab change while the Hub is open closes it (runs before 11)
+--inline also runs 18: option B (a long value takes the row, one line; short cards 2-up, order kept) and the bot's
+visual (icon, ring, spark, bars, none; no avatar; the menu names the bot), light and dark, band and panel.
 Screenshots, the snapshot PNG and checks.json go to --shots. The bot's smoke widgets are removed at the end
 (--keep leaves them).
 """
@@ -725,6 +727,9 @@ def inline_run(a, bot, dev):
     # 96 pt pictures (TestFlight 32309).
     demo_cases(a, bot, dev)
 
+    # Option B and the bot's visual (owner 2026-12-07): a long value takes the row, short ones stay 2-up; no avatar.
+    wide_cases(a, bot, dev)
+
     # An empty Hub: the pull is stock.
     for slug in INLINE_SLUGS:
         bot.delete(slug)
@@ -806,7 +811,7 @@ def demo_cases(a, bot, dev):
         dev.shot("demo-panel-folder")
         dev.hub("close")
         time.sleep(0.8)
-        dev.tap_text("All")
+        all_folder(dev, a.folder)
         time.sleep(1.0)
 
     # The panel on the Apps tab.
@@ -824,6 +829,136 @@ def demo_cases(a, bot, dev):
     for slug in [d[0] for d in DEMO] + ["demo-test"]:
         if not a.keep:
             bot.delete(slug)
+
+
+def all_folder(dev, folder):
+    """Selects the chat list's All folder: the pill left of `folder` (found by OCR)."""
+    env = dict(os.environ, AXE=dev.axe or "")
+    out = subprocess.run([sys.executable, str(TOOLS / "relay-axe.py"), dev.udid, "ocr"], capture_output=True, text=True, env=env).stdout
+    for line in out.splitlines():
+        if f'"{folder}"' in line and "@" in line:
+            pos, size = line.rsplit("@", 1)[1].split()
+            x, y = (int(v) for v in pos.split(","))
+            h = int(size.split("x")[1])
+            return dev.tap_xy(max(20, x - 80), y + h / 2)
+    note(f"all_folder: no {folder!r} on screen")
+    return False
+
+
+WIDE = [
+    # slug, title, template, fields, visual, the line, the span, the visual's kind
+    ("wide-ring", "Загрузка", "progress", {"title": "Загрузка", "percent": 64, "tone": "info"}, {"chart": "ring"}, "64%", "half", "ring"),
+    ("wide-plain", "Deploys", "stat", {"title": "Deploys", "value": "3", "unit": "green", "tone": "ok"}, None, "3 green", "half", ""),
+    ("wide-long", "Посылка DHL 8083", "list", {"title": "Посылка DHL 8083", "rows": [{"label": "Посылка прибыла в пункт выдачи"}]}, {"icon": "📦"}, "Посылка прибыла в пункт выдачи", "full", "icon"),
+    ("wide-spark", "Задержка API", "stat", {"title": "Задержка API", "value": 128, "unit": "мс", "spark": [140, 152, 135, 131, 128], "tone": "warn"}, {"chart": "spark"}, "128 мс", "half", "spark"),
+    ("wide-mid", "МИД · 20:20", "stat", {"title": "МИД · 20:20", "value": "21.12", "caption": "· нет слотов"}, None, "21.12 · нет слотов", "half", ""),
+    ("wide-bars", "Хранилище", "list", {"title": "Хранилище", "rows": [{"label": "Фото", "value": "54%"}, {"label": "Видео", "value": "31%"}, {"label": "Другое", "value": "15%"}]}, {"chart": "bars"}, "Фото · 54% +2", "half", "bars"),
+]
+
+
+def wide_cases(a, bot, dev):
+    """Option B (a headline too long for half the row takes the row, one line; order kept) and the visual (an emoji
+    or a chart from the fields; none: no slot); no avatar, the menu names the bot. Light and dark shots."""
+    status, config = bot.config()
+    if "hub_visual" not in (config.get("features") or []):
+        check("18. the plugin has hub_visual (0.16.4)", False, config.get("features"))
+        return
+    for slug in INLINE_SLUGS + [d[0] for d in DEMO] + ["demo-test"]:
+        bot.delete(slug)
+    posted = []
+    for slug, title, template, fields, visual, *_ in WIDE:
+        extra = {"visual": visual} if visual else {}
+        posted.append(bot.post(slug, title=title, template=template, fields=fields, html=STAT_HTML, size="s", sizes=["s", "m"], **extra))
+    check("18. the bot's six cards with visuals are accepted", all(s == 200 for s, _ in posted), [(s, (b.get("detail") or b.get("error"))) for s, b in posted if s != 200])
+    wait(lambda: all(widget_of(dev.hub("pull")[1], d[0]) for d in WIDE), timeout=20)
+    dev.hub("tab", value="chats")
+    if dev.axe:
+        # The band is on the main list only (demo_cases may leave a folder selected). Neither OCR nor the AX tree
+        # finds the short "All" pill: tap left of the folder tab OCR does find.
+        all_folder(dev, a.folder)
+        time.sleep(1.0)
+    dev.hub("inline-open")
+    dev.hub("inline-close")
+    time.sleep(0.8)
+    state = inline_pull(dev)
+    cards = inline_of(state).get("tiles") or []
+    ids = {f"{bot.id}.{d[0]}": d for d in WIDE}
+    got = {c.get("id"): c for c in cards}
+    width = (state.get("window") or {}).get("width") or 402
+    rows = []
+    for wid, d in ids.items():
+        c = got.get(wid) or {}
+        rows.append((d[0], c.get("card_value"), c.get("card_span"), c.get("card_visual"), round((c.get("frame") or {}).get("width") or 0)))
+    lines_ok = all((got.get(w) or {}).get("card_value") == d[5] for w, d in ids.items())
+    spans_ok = all((got.get(w) or {}).get("card_span") == d[6] for w, d in ids.items())
+    visual_ok = all((got.get(w) or {}).get("card_visual") == d[7] for w, d in ids.items())
+    check("18. the lines, spans (the long Russian value takes the row) and visuals", len(cards) == len(WIDE) and lines_ok and spans_ok and visual_ok, rows)
+    if len(cards) != len(WIDE):
+        dev.shot("wide-missing")
+        return
+    sys.path.insert(0, str(REPO / "infra" / "relay-browser" / "hub"))
+    import card_vectors  # the shared rules (compact-lines.json's generator)
+    spans = [c.get("card_span") for c in cards]
+    want_frames, _ = card_vectors.frames(spans, width - 24)
+    sizes = [(round(c["frame"]["width"]), round(c["frame"]["height"])) for c in cards]
+    check("18. the cards' widths are the shared rule's (a full card or a lone half card the whole grid), all 56 pt", sizes == [(f[2], f[3]) for f in want_frames], (sizes, want_frames))
+    want = [[cards[i].get("id") for i in row] for row in card_vectors.rows(spans)]
+    got_rows = {}
+    for c in cards:
+        got_rows.setdefault(round(c["frame"]["y"]), []).append(c)
+    rows_seen = [[c.get("id") for c in sorted(r, key=lambda c: c["frame"]["x"])] for _, r in sorted(got_rows.items())]
+    check("18. the rows follow the shared rule (half cards in order, a full card after the open pair)", rows_seen == want, (rows_seen, want))
+    lone = []
+    by_row = {}
+    for c in cards:
+        by_row.setdefault(round(c["frame"]["y"]), []).append(c)
+    for y, row in by_row.items():
+        if len(row) == 1 and row[0]["frame"]["width"] < (width - 24) / 2:
+            lone.append(row[0].get("id"))
+    check("18. never a lone half card at the left", not lone, lone)
+    dev.shot("wide-light")
+    long_card = got.get(f"{bot.id}.wide-long") or {}
+    bot_name = long_card.get("bot_name") or ""
+    if dev.axe and long_card.get("center"):
+        held = dev.hold_xy(long_card["center"]["x"], long_card["center"]["y"])
+        seen = held and dev.axe_cmd("wait-text", f"from {bot_name}", "--timeout", 4)
+        time.sleep(0.6)
+        dev.shot("wide-menu")
+        check("18. the card's menu names the bot (no avatar on the card)", seen, bot_name)
+        dev.tap_xy(width / 2, 70)  # outside the menu: it closes
+        time.sleep(1.0)
+    ok, st, err = dev.hub("inline-menu", id=f"{bot.id}.wide-ring")
+    menu = st.get("menu") or []
+    check("18. the menu still offers its actions", any(m.startswith("Open Chat") for m in menu) and "Remove" in menu and any(m.startswith("Mute") for m in menu), menu)
+    subprocess.run(["xcrun", "simctl", "ui", dev.udid, "appearance", "dark"], capture_output=True)
+    time.sleep(2.0)
+    dev.hub("inline-open")
+    time.sleep(0.8)
+    dev.shot("wide-dark")
+    dev.hub("inline-close")
+    # The panel (Apps tab) draws the same cards, dark.
+    dev.hub("tab", value="apps")
+    time.sleep(1.0)
+    dev.hub("open")
+    time.sleep(0.8)
+    panel = dev.state().get("panel") or {}
+    pcards = panel.get("tiles") or []
+    pgot = {c.get("id"): c for c in pcards}
+    check("18. the panel (Apps tab): the same spans and visuals", all((pgot.get(w) or {}).get("card_span") == d[6] and (pgot.get(w) or {}).get("card_visual") == d[7] for w, d in ids.items()), [(c.get("id"), c.get("card_span"), c.get("card_visual"), c["frame"]["width"]) for c in pcards])
+    dev.shot("wide-panel-dark")
+    dev.hub("close")
+    subprocess.run(["xcrun", "simctl", "ui", dev.udid, "appearance", "light"], capture_output=True)
+    time.sleep(1.5)
+    dev.hub("tab", value="apps")
+    time.sleep(0.5)
+    dev.hub("open")
+    time.sleep(0.8)
+    dev.shot("wide-panel-light")
+    dev.hub("close")
+    dev.hub("tab", value="chats")
+    if not a.keep:
+        for d in WIDE:
+            bot.delete(d[0])
 
 
 def finish(a):

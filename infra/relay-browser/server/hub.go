@@ -9,10 +9,10 @@ package main
 //	GET    /v1/hub                                  person: {widgets (all bots; muted ones flagged), muted_bots, rev}
 //	GET    /v1/hub/widgets/{bot}/{slug}/html        person or that bot (?user_id=): text/html, ETag = html_rev
 //	POST   /v1/hub/widgets {user_id, channel_id, slug, title, html, data?, template?, fields?, size?, sizes?, link?,
-//	                        stale_after?, expires_at?|expires_in?, relevance?, after_removal?}
+//	                        visual?, stale_after?, expires_at?|expires_in?, relevance?, after_removal?}
 //	                                                bot: create or replace → {ok, widget, created, visible, muted}
 //	PATCH  /v1/hub/widgets/{slug} {user_id, channel_id, data?, fields?, html?, template?, title?, size?, sizes?, link?,
-//	                        stale_after?, expires_at?|expires_in?, relevance?, if_data_rev?}
+//	                        visual?, stale_after?, expires_at?|expires_in?, relevance?, if_data_rev?}
 //	                                                bot → {ok, widget, visible, muted}; 429 {retry_after} for data
 //	                                                faster than one update per 2 s per widget
 //	DELETE /v1/hub/widgets/{slug}?user_id=&channel_id=   bot
@@ -38,6 +38,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/mattermost/mattermost/server/public/model"
 	"github.com/wowlocal/mattermost-tg-client/relay-browser/relevance"
@@ -79,7 +80,9 @@ type hubLink struct {
 	URL  string `json:"url,omitempty"`
 }
 
-// hubMeta: a widget in the person's index (no html, no data).
+// hubMeta: a widget in the person's index (no html, no data). Visual: the card's leading picture (plugin 0.16.4,
+// feature hub_visual): {icon: <emoji>} or {chart: spark | bars | ring} drawn by the device from the template's fields;
+// none: the card has no leading slot.
 type hubMeta struct {
 	ID         string          `json:"id"`
 	Bot        string          `json:"bot"`
@@ -90,6 +93,7 @@ type hubMeta struct {
 	Sizes      []string        `json:"sizes"`
 	Link       hubLink         `json:"link"`
 	Template   string          `json:"template,omitempty"`
+	Visual     json.RawMessage `json:"visual,omitempty"`
 	StaleAfter int             `json:"stale_after,omitempty"`
 	ExpiresAt  int64           `json:"expires_at,omitempty"`
 	Relevance  json.RawMessage `json:"relevance,omitempty"`
@@ -448,6 +452,9 @@ func hubView(m *hubMeta, b *hubBody, bot *model.User) map[string]any {
 	if m.Template != "" {
 		out["template"] = m.Template
 	}
+	if len(m.Visual) > 0 {
+		out["visual"] = m.Visual
+	}
 	if m.StaleAfter > 0 {
 		out["stale_after"] = m.StaleAfter
 	}
@@ -649,6 +656,7 @@ type hubInput struct {
 	Data         json.RawMessage `json:"data"`
 	Template     *string         `json:"template"`
 	Fields       json.RawMessage `json:"fields"`
+	Visual       json.RawMessage `json:"visual"`
 	Size         *string         `json:"size"`
 	Sizes        []string        `json:"sizes"`
 	Link         json.RawMessage `json:"link"`
@@ -960,6 +968,13 @@ func (p *Plugin) hubMetaChange(in *hubInput, m *hubMeta) string {
 	if exp != nil {
 		m.ExpiresAt = *exp
 	}
+	if present(in.Visual) {
+		v, problem := parseHubVisual(in.Visual, m.Template)
+		if problem != "" {
+			return problem
+		}
+		m.Visual = v
+	}
 	if present(in.Relevance) {
 		if string(in.Relevance) == "null" {
 			m.Relevance = nil
@@ -979,6 +994,50 @@ func (p *Plugin) hubMetaChange(in *hubInput, m *hubMeta) string {
 		}
 	}
 	return ""
+}
+
+// hubVisualCharts: a chart a device draws from the template's fields, and the templates that carry its numbers.
+var hubVisualCharts = map[string][]string{"spark": {"stat"}, "bars": {"stat", "list"}, "ring": {"progress", "stat"}}
+
+// parseHubVisual: the card's visual, normalized ({"icon":…} or {"chart":…}), nil for null; or the problem.
+func parseHubVisual(raw json.RawMessage, template string) (json.RawMessage, string) {
+	const shape = "visual is {icon: <one emoji>} or {chart: spark | bars | ring} (null: none)"
+	if string(raw) == "null" {
+		return nil, ""
+	}
+	var v map[string]any
+	if json.Unmarshal(raw, &v) != nil || v == nil || len(v) != 1 {
+		return nil, shape
+	}
+	if icon, ok := v["icon"]; ok {
+		s, _ := icon.(string)
+		s = strings.TrimSpace(s)
+		runes := []rune(s)
+		if len(runes) == 0 || len(runes) > 8 || len(s) > 32 {
+			return nil, "visual.icon is one emoji or symbol (at most 8 code points)"
+		}
+		keycap := strings.ContainsRune(s, 0x20E3) // 1️⃣: a digit, then U+FE0F U+20E3
+		for _, r := range runes {
+			if r < 0x80 && (r < 0x20 || !keycap && r >= '0' && r <= '9' || r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z') || unicode.IsLetter(r) {
+				return nil, "visual.icon is one emoji or symbol, not text (write words in the title or value)"
+			}
+		}
+		out, _ := json.Marshal(map[string]string{"icon": s})
+		return out, ""
+	}
+	if chart, ok := v["chart"]; ok {
+		s, _ := chart.(string)
+		templates, known := hubVisualCharts[s]
+		if !known {
+			return nil, "visual.chart is spark, bars or ring"
+		}
+		if !containsString(templates, template) {
+			return nil, fmt.Sprintf("visual.chart %s is drawn from the %s template's fields", s, strings.Join(templates, " or "))
+		}
+		out, _ := json.Marshal(map[string]string{"chart": s})
+		return out, ""
+	}
+	return nil, shape
 }
 
 // containsString is layout.go's.

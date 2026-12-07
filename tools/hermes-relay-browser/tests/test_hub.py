@@ -646,9 +646,48 @@ class GuidanceTests(unittest.TestCase):
 
     def test_plugin_yaml(self):
         text = (Path(hub.__file__).parent / "plugin.yaml").read_text()
-        self.assertIn("version: 0.24.3", text)
+        self.assertIn("version: 0.24.4", text)
         for name in ("relay_hub_post", "relay_hub_update", "relay_hub_remove", "relay_hub_list"):
             self.assertIn(f"  - {name}\n", text)
+
+    def test_visual(self):
+        P = hub.parse_visual
+        self.assertEqual(P({"icon": " 📦 "}), ({"icon": "📦"}, None))
+        self.assertEqual(P("📦"), ({"icon": "📦"}, None))
+        self.assertEqual(P("ring"), ({"chart": "ring"}, None))
+        self.assertEqual(P('{"chart": "Spark"}'), ({"chart": "spark"}, None))
+        self.assertIs(P(None)[0], None)
+        self.assertIs(P("none")[0], hub.CLEAR)
+        for bad in ({"icon": "OK"}, {"icon": "📦" * 9}, {"chart": "pie"}, {"icon": "📦", "chart": "ring"}, {"image": "x"}):
+            self.assertIsNotNone(P(bad)[1], bad)
+        post, problem = hub.build_post({"slug": "p", "title": "Parcel", "template": "progress", "fields": {"percent": 40},
+                                        "visual": "ring"})
+        self.assertIsNone(problem)
+        self.assertEqual(post["visual"], {"chart": "ring"})
+        post, problem = hub.build_post({"slug": "p", "title": "Parcel", "template": "list",
+                                        "fields": {"rows": [{"label": "a"}]}, "visual": {"chart": "spark"}})
+        self.assertIn("stat template", problem)
+        post, problem = hub.build_post({"slug": "p", "title": "Parcel", "html": "<div></div>", "visual": "📦"})
+        self.assertEqual(post["visual"], {"icon": "📦"})
+        post, problem = hub.build_post({"slug": "p", "title": "P", "template": "stat", "fields": {"value": 1}, "visual": "none"})
+        self.assertNotIn("visual", post)
+        cur = {"template": "stat", "fields": {"title": "T", "value": 1, "spark": [1, 2]}, "visual": {"chart": "spark"}}
+        upd, problem = hub.build_update({"slug": "t", "visual": None}, cur)
+        self.assertIsNone(upd)  # absent: nothing to change
+        upd, problem = hub.build_update({"slug": "t", "visual": "none"}, cur)
+        self.assertEqual(upd, {"visual": None})
+        upd, problem = hub.build_update({"slug": "t", "visual": {"icon": "📈"}}, cur)
+        self.assertEqual(upd, {"visual": {"icon": "📈"}})
+        # A new template that cannot draw the old chart drops it.
+        upd, problem = hub.build_update({"slug": "t", "template": "progress", "fields": {"percent": 5}}, cur)
+        self.assertIsNone(problem)
+        self.assertIsNone(upd["visual"])
+        upd, problem = hub.build_update({"slug": "t", "visual": "ring"}, dict(cur, fields={"value": 5, "unit": "%"}))
+        self.assertEqual(upd["visual"], {"chart": "ring"})
+        upd, problem = hub.build_update({"slug": "t", "visual": "bars"}, {"template": "progress", "fields": {"percent": 1}})
+        self.assertIn("stat or list", problem)
+        for name in ("relay_hub_post", "relay_hub_update"):
+            self.assertIn("visual", hub.SCHEMAS[name]["parameters"]["properties"])
 
     def test_guidance(self):
         g = hub.SCHEMAS["relay_hub_post"]["description"]
@@ -671,7 +710,7 @@ class GuidanceTests(unittest.TestCase):
     def test_skill(self):
         skill = ROOT / "skills" / "relay"
         ref = (skill / "references" / "hub.md").read_text()
-        for words in ("What the person sees", "one compact card", "about 20 characters", "about 14", "no prefix",
+        for words in ("What the person sees", "one compact card", "about 20 characters", "about 17", "no prefix",
                       "Демо · Состояние сервисов", "Сервисы", "An Apps widget instead", "the title alone",
                       "96 pt", "glanceable", "never notifies", "Never mirror", "One widget per topic", "2–3",
                       "muted", "removed_by_person", "stat", "progress", "list", "raw html", "build", "delivery",
@@ -680,13 +719,20 @@ class GuidanceTests(unittest.TestCase):
                       "once the topic is done and the person knows"):
             self.assertIn(words, ref)
         main = (skill / "SKILL.md").read_text()
-        self.assertRegex(main, r"(?m)^version: 0\.8\.1$")
+        self.assertRegex(main, r"(?m)^version: 0\.8\.2$")
         self.assertIn("compact card", main)
-        # One budget wording everywhere (the skill, its reference, the post tool).
-        budget = "keep titles ≤16 and values ≤12"
+        # One budget wording everywhere (the skill, its reference, the post tool); option B (2026-12-07): no strict
+        # 12-character rule, a long value takes the whole row.
         for text in (main, ref, hub.SCHEMAS["relay_hub_post"]["description"]):
-            self.assertIn(budget, text)
-            self.assertIn("about 20 characters", text)
+            norm = " ".join(text.split())
+            self.assertNotIn("values ≤12", norm)
+            self.assertRegex(norm, r"(?i)titles (of )?about 18(-| to )20 characters")
+            self.assertIn("2 × 14 Cyrillic or 2 × 16 Latin", norm)
+            self.assertIn("whole row", norm)
+            self.assertIn("short is better", norm.lower().replace("**", ""))
+            self.assertIn("most important", norm.lower())
+            for kind in ("spark", "ring", "bars", "icon"):
+                self.assertIn(kind, norm)
         for words in ("no space for `%`", "**42%**", "**128 мс**", "**hub · 33%**", "**Thu**", "rows without a label are skipped",
                       "never in\nexponent form"):
             self.assertIn(words, ref)

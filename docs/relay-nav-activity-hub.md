@@ -122,7 +122,19 @@ no interaction, small, kept current, and each one has an end. A tap opens its li
 - **Inline cards (the chat list's band):** native cards from the template fields, not pictures: two columns, 56 pt
   tall, 8 pt apart, 12 pt from the sides, at most 8 until "N more" (which counts the composition's overflow and the
   cards past 8) shows them all, an odd last card across the row (never a lone tile at the left).
-  Each has the bot's avatar, the title (small, secondary) and one value line (15 bold): `stat` value + unit (no
+  **Option B (owner 2026-12-07):** a card whose headline (its value line, else its title) does not fit half the row
+  takes the whole row, still one line ("…" only if it does not fit there either); short cards stay two to a row, in
+  order; a full card goes after the pair that is open when it comes (a half card waiting for its partner takes the
+  next half card), and a half card with no half card after it takes the row alone. Rows = full cards + ⌈halves / 2⌉. The fit test is not the font: a shared
+  width table (per character the wider of UIKit SF Pro Bold 15 and Roboto Medium 15, in 1/1000 em) decides it the
+  same on iOS and Android: fits when units × 15 ≤ (floor((grid − 8) / 2) − 24 − 40 with a visual) × 1000
+  (`RelayHubCardFit`, Android `HubCardFit`; rules and generator `infra/relay-browser/hub/card_vectors.py`).
+  **No bot avatar** on the card since then: the leading slot is the bot's optional `visual` (plugin 0.16.4, feature
+  `hub_visual`, a meta field): `{icon: <emoji>}` on a tone-tinted square, or `{chart: spark | bars | ring}` drawn
+  from the template's fields (stat spark; stat spark or a list's numeric rows; the progress percent or a stat in %),
+  30 pt (34 on a full card), tinted by the tone; none or nothing to draw: no slot, the text starts at 12 pt. The
+  menu's header says whose card it is ("<title>\nfrom <bot>").
+  Each has the optional visual, the title (small, secondary) and one value line (15 bold): `stat` value + unit (no
   space for %, ‰, °, °C, °F: "42%", "128 мс"), else value + caption ("€1240 left"); `progress` "step · 50%" (the
   percent from the step when not given, a step out of range clamped, a percent clamped to 0–100; neither: the eta);
   `list` "first label · value +N" (at most 4 rows, rows without a label skipped); numbers in full, never in exponent
@@ -132,7 +144,8 @@ no interaction, small, kept current, and each one has an end. A tap opens its li
   exactly a title and a value, so they read as the design draws them, in both themes, with nothing to wait for in
   the pull. The html still draws the pictures (`hub_snapshot`); the panel shows the same compact cards as the band. A footer line under the cards
   says "N more · N hidden for now · N bots muted · Unmute" when any applies (a tap: those actions).
-  `RelayHubCardContent` / `RelayHubInlineMetrics` (pure, `HubInlineTests`; Android's `compactLine` the same cases).
+  `RelayHubCardContent` / `RelayHubCardFit` / `RelayHubCardVisual` / `RelayHubInlineMetrics` (pure,
+  `HubInlineTests`; Android's `compactLine`, `HubCardFit`, `HubCardVisual`, `HubCardGrid` the same cases).
 - **Sizes:** `s` = half width × 96 pt (2 per row), `m` = full width × 96 pt. 402 pt phone: 171×96 and 362×96. Glass
   tiles like Apps, no labels; a small bot avatar in the corner.
 - **Format (client):** `html`: inline Telegram-format widget HTML (≤ 32 KB) with `data` (= the runtime's `publicData`,

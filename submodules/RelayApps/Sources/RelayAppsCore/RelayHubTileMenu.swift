@@ -101,7 +101,8 @@ public enum RelayHubTileMenu {
         let main = actions.enumerated().filter { !items[$0.offset].destructive }.map(\.element) as [UIMenuElement]
         let destructive = actions.enumerated().filter { items[$0.offset].destructive }.map(\.element) as [UIMenuElement]
         let widget = tile.widget
-        let name = "\(widget.title.isEmpty ? widget.slug : widget.title) · \(widget.botName)"
+        // The card draws no avatar (option B, 2026-12-07): the header says whose it is.
+        let name = "\(widget.title.isEmpty ? widget.slug : widget.title)\nfrom \(widget.botName)"
         let title = tile.reason.map { "\(name)\nShown: \($0)" } ?? name
         return UIMenu(title: title, children: main + (destructive.isEmpty ? [] : [UIMenu(title: "", options: .displayInline, children: destructive)]))
     }
@@ -164,7 +165,8 @@ public enum RelayHubTileMenu {
             },
         ]))
         // The title line: the verdict's reason when a rule placed the tile ("Shown: beans run out in about 3 days").
-        let name = "\(widget.title.isEmpty ? widget.slug : widget.title) · \(widget.botName)"
+        // The card draws no avatar (option B, 2026-12-07): the header says whose it is.
+        let name = "\(widget.title.isEmpty ? widget.slug : widget.title)\nfrom \(widget.botName)"
         let title = tile.reason.map { "\(name)\nShown: \($0)" } ?? name
         return UIMenu(title: title, children: children)
     }

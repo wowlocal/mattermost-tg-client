@@ -239,7 +239,7 @@ func commandEvent(cmd *newCommand, rec *commandRecord) map[string]any {
 // app_browse_debug, app_log: a bot debugging its app's data refresh on the person's phone (plugin 0.16.3,
 // docs/relay-agent-browser.md, "Debugging an app's data refresh"); snapshot_browse: app_snapshot / widget_snapshot
 // with browse: true (a device without it answers relay.browse with `snapshot` in the picture).
-var pluginFeatures = []string{"handover_declined", "widget_snapshot", "chat_widget_snapshot", "app_snapshot", "hub", "hub_snapshot", "relevance", "relevance_explain", "relevance_snapshot", "widget_snapshot_face", "app_tasks", "app_browse_debug", "app_log", "snapshot_browse"}
+var pluginFeatures = []string{"handover_declined", "widget_snapshot", "chat_widget_snapshot", "app_snapshot", "hub", "hub_snapshot", "relevance", "relevance_explain", "relevance_snapshot", "widget_snapshot_face", "app_tasks", "app_browse_debug", "app_log", "snapshot_browse", "hub_visual"}
 
 // featureFor names the device feature an action needs (docs/relay-widget-snapshot.md): a device whose ack does not
 // say it is refused the claim, so an older Relay never runs (or misreads) the command and another of the person's

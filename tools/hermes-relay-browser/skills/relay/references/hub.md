@@ -23,10 +23,12 @@ sees in the Hub.)
 ## What the person sees: one compact card (iOS and Android alike)
 
 Since December 2026 the Hub draws every widget as the same compact native card, on both platforms, in the chat
-list's band and in the panel alike: two cards to a row, 56 pt high, an odd last card across the whole row. `s` or `m`
-changes nothing on the card (it sizes only the picture). A card is:
+list's band and in the panel alike: 56 pt high, one line of title and one line of value. `s` or `m` changes nothing
+on the card (it sizes only the picture). A card is:
 
-- **the avatar**: your bot's avatar (nothing of yours to set);
+- **your visual** (optional, `visual`): an emoji, or a small chart drawn from your fields; without one there is no
+  slot and the text starts at the card's edge. There is no bot avatar on the card: the person sees whose card it is
+  in its long-press menu ("from <your name>");
 - **the title** (12 pt, grey, one line): the template's `fields.title`, else the widget's `title`, else its slug;
 - **the value line** (15 pt bold, one line), made from your fields:
 
@@ -38,46 +40,74 @@ changes nothing on the card (it sizes only the picture). A card is:
 | raw html, or another template | none: the title alone, in the bold style | **Тестовый виджет** |
 
 Numbers are written in full ("1240", "100000000000000000000"; fractions without trailing zeros, "2.5"), never in
-exponent form; texts are trimmed; a line that is too long ends in "…".
+exponent form; texts are trimmed.
 
-A card with no value line shows its title alone in the bold style. Not on the card: `caption` (when there is a unit),
-`delta`, `trend`, `spark`, `tone`, the other list rows, the `eta` (when there is a step or a percent), and anything a raw
-html widget draws.
+A card with no value line shows its title alone in the bold style. Not on the card as text: `caption` (when there is
+a unit), `delta`, `trend`, `spark`, `tone`, the other list rows, the `eta` (when there is a step or a percent), and
+anything a raw html widget draws (a `visual` chart can show the spark, the percent or the rows' numbers).
 
-**Budgets before "…"** (a 402 pt iPhone or a 412 dp Android phone, two cards to a row, about 125 pt of text): a
-title fits about 20 characters and a value line about 16 (Latin), about 18 and 14 (Cyrillic);
-keep titles ≤16 and values ≤12, so they fit on smaller phones too. A lone last card is about 2.5 times wider.
+**Short values go two to a row; a long one takes the whole row.** Cards sit two to a row in their order. A card whose
+value line (or, without one, its title) does not fit half the row takes the whole row by itself, still one line (it
+goes after the pair being filled, so no half row stays empty); it ends in "…" only if it does not fit even there. Measured on a 402 pt iPhone (a 412 dp Android phone is the same or
+a little wider), 15 pt bold:
 
-| line | Latin | Cyrillic |
+| value line | Latin | Cyrillic |
 |---|---|---|
-| title (12 pt) | about 20 characters | about 18 |
-| value line (15 pt bold) | about 16 | about 14 |
+| half the row, no visual | about 20 characters | about 17 |
+| half the row, with a visual | about 15 | about 13 |
+| the whole row (no visual / with one) | about 45 / 39 | about 38 / 34 |
+| the title (12 pt), half the row | about 20 to 27 | about 17 to 23 |
+
+So: **titles of about 18 to 20 characters**, and a value of **up to about 2 × 14 Cyrillic or 2 × 16 Latin** characters
+still reads whole (on its own row). Short is better: two short cards share a row, so the most important fact
+first and the fewest words that carry it; a row for one card is fine when the fact needs the words ("21.12 · нет
+слотов", "Данные приняты").
+
+### The visual: an emoji, a chart, or nothing
+
+`visual` (on `relay_hub_post` and `relay_hub_update`; server plugin 0.16.4) is one of:
+
+| `visual` | draws | when |
+|---|---|---|
+| `{"icon": "📦"}` | one emoji (or symbol) on a soft tinted square | the topic is recognised by a picture: 📦 a parcel, ✈️ a flight, 🛂 a visa slot, ☀️ the weather, 🧪 tests, 💊 pills, 🏦 money |
+| `{"chart": "spark"}` | a sparkline of the `stat`'s `spark` (≥ 2 numbers) | a number whose trend matters: a price, latency, a balance |
+| `{"chart": "ring"}` | a progress ring: the `progress` percent (or its step), or a `stat` with `unit: "%"` | something filling up: a build, an upload, a battery, a quota |
+| `{"chart": "bars"}` | small bars: the `stat`'s `spark`, or a `list`'s numeric row values ("54%", 31, …) | parts or a few recent values: storage by kind, steps per day |
+| none (leave it out, or `null` to drop it) | no slot: more room for the text | the value says it all, or nothing fits naturally; never decoration for its own sake |
+
+The chart's colour is the `tone`. A chart whose numbers are missing (a spark with one number, a ring without a
+percent) draws nothing, so the card has no slot: send the numbers with it. An emoji is one emoji (at most 8 code
+points), not text. A visual takes about 40 pt from a half card's text (the second row of the table above), so add one
+when it helps the glance, and leave it out when the value is long.
 
 ## Writing for the card
 
-- **A short title, no prefix.** The avatar already says it is yours; your bot's name, "Демо ·", "Status:" or the topic
+- **A short title, no prefix.** Your name is in the card's menu; your bot's name, "Демо ·", "Status:" or the topic
   twice only push the title into "…". "Демо · Состояние сервисов" → **Сервисы**; "Демо · Этапы сборки" → **Сборка**.
 - **The value reads at a glance.** One fact with its number: **3 green**, **64%**, **Tue 14:00**, **128 мс**,
   **API · ok +3**. Not a sentence ("Проверка выполнена успешно" → **ok**), not two facts in one line.
 - **Units: `%`, `‰` and `°` sit on the number, every other unit is set apart.** `{value: 64, unit: "%"}` → **64%**,
   `{value: 21, unit: "°C"}` → **21°C**, `{value: 128, unit: "мс"}` → **128 мс**. A unit is not a sentence either:
   `unit: "мс, медленнее обычного"` overflows.
-- **The most important thing goes in the line, not the caption.** The caption, the spark and the delta show only in
-  the picture. If "−12 мс" is the news, make it the value (`{value: "128", unit: "мс ↓12"}`), or leave it out.
+- **The most important thing goes in the line, not the caption.** The caption and the delta show only in the
+  picture (the spark can be the card's `visual`). If "−12 мс" is the news, make it the value
+  (`{value: "128", unit: "мс ↓12"}`), or leave it out.
 - **One fact per card.** Three numbers are three cards (or one Apps widget), not one line squeezed with all three.
 - **Which template:** `stat` for one number or short status (a price, a count, "passed"); `progress` for something
   moving through steps or toward 100% (a build's stages, a delivery, an upload); `list` only when the first row says
   it all and "+N" is enough for the rest (the worst service first: put the row that matters first, as only it shows).
-- **An Apps widget instead** when the point is the picture: a chart, a bar of parts, several rows read together, a
-  map, a schedule. The card would show only its first line. "Состав хранилища" (a bar of photo, video and other) is
-  an Apps widget; in the Hub it reads **Фото · 54% +2** at best.
+- **An Apps widget instead** when the point is the picture: a real chart, several rows read together, a map, a
+  schedule. The card shows one line and at most a tiny chart (`visual`). "Состав хранилища" in the Hub reads
+  **Фото · 54% +2** with `visual: {"chart": "bars"}`; anything more is an Apps widget.
 - **Raw html in the Hub only for a picture you also show elsewhere:** on the card it is the title alone.
 - **Owner's demo, before → after:**
   - "Демо · Состояние сервисов", list **API · В норме +3** → title **Сервисы**, the problem as the first row and a
     short value: `rows: [{label: "Экспорт", value: "✕", state: "bad"}, …]` → **Экспорт · ✕ +3**; when all is well,
     `[{label: "API", value: "ok"}, …]` → **API · ok +3**.
   - "Демо · Этапы сборки", progress **Тесты · 33%** → title **Сборка**, the same fields: **Тесты · 33%**.
-  - "Тренд" with value 128 and a spark → title **Задержка API**, `stat` **128 мс** (the spark is in the picture only).
+  - "Тренд" with value 128 and a spark → title **Задержка API**, `stat` **128 мс**, `visual: {"chart": "spark"}`.
+  - "МИД · 20:20" **21.12 · нет слотов** and "Посылка DHL 8083" **Данные приняты**: fine as they are (each takes
+    its own row when it does not fit half); `visual: {"icon": "🛂"}` and `{"icon": "📦"}` make them easier to spot.
   - "Тестовый виджет" (raw html) → a `stat` with a real value, or nothing.
 
 ## Rules
@@ -127,7 +157,8 @@ update sends only the fields that changed (the picture's html reads them from `p
   segments and the current step's name; a percent alone shows a bar.
 - `list`: `{title, rows: [≤ 4 {label, value?, state?: ok|warn|bad|info}]}`: a few lines with a status dot. Default
   size `m`.
-- `tone`: `neutral | ok | warn | bad | info` (a coloured dot, the spark, the delta, the progress colour).
+- `tone`: `neutral | ok | warn | bad | info` (a coloured dot, the spark, the delta, the progress colour, the card's
+  `visual`).
 - Fields are at most 1024 bytes as JSON; `title` defaults to the widget's title.
 - `relay_hub_update(fields=…)` merges: send only the keys that change; `null` drops a key.
 
@@ -142,16 +173,21 @@ for you. On the card (iOS and Android) a raw-html Hub widget is its title only.
 
 - **Build status** (CI you started for the person):
   `relay_hub_post(slug="build", title="CI main", template="stat", fields={value: "3/7", unit: "running",
-  tone: "info"}, link="https://ci.example/run/812", stale_after="15m", expires_in="6h")` (the card: **CI main** /
+  tone: "info"}, visual={"icon": "🧪"}, link="https://ci.example/run/812", stale_after="15m", expires_in="6h")` (the card: **CI main** /
   **3/7 running**), then on each stage `relay_hub_update(slug="build", fields={value: "5/7"})`, and at the end
   `relay_hub_update(slug="build", fields={value: "passed", unit: "42/42", tone: "ok"})` (**passed 42/42**). A
   `progress` with the CI's steps works as well (**tests · 50%**). A failure that blocks them: update the tile **and**
   send a message.
 - **Delivery tracker**: `template="progress", fields={title: "DHL parcel", steps: ["shipped", "hub", "out", "here"],
-  current: 1, eta: "Thu"}` (the card: **DHL parcel** / **hub · 33%**); update `current` as it moves; remove it once
-  delivered and seen.
-- **Weather**: `template="stat", fields={title: "Berlin", value: "21°", caption: "sunny", spark: [14, 17, 21, 19]}`
-  (the card: **Berlin** / **21° sunny**), `expires_in="1d"`; refresh it from a cron job, not every turn.
+  current: 1, eta: "Thu"}, visual={"icon": "📦"}` (the card: 📦 **DHL parcel** / **hub · 33%**); update `current` as
+  it moves; remove it once delivered and seen.
+- **Weather**: `template="stat", fields={title: "Berlin", value: "21°", caption: "sunny", spark: [14, 17, 21, 19]},
+  visual={"icon": "☀️"}` (the card: ☀️ **Berlin** / **21° sunny**), `expires_in="1d"`; refresh it from a cron job,
+  not every turn.
+- **A price with its trend**: `template="stat", fields={title: "BTC", value: "97 120", unit: "$", spark: [95, 96,
+  94, 97], tone: "ok"}, visual={"chart": "spark"}` (a green sparkline, **97 120 $**).
+- **An upload**: `template="progress", fields={title: "Бэкап фото", percent: 64}, visual={"chart": "ring"}` (a ring at
+  64%, **64%**).
 - **Agent's current task**: `slug="task", template="progress", fields={title: "Working on", steps: ["Hub server",
   "Templates", "Smoke bot"], current: 1}` (the card: **Working on** / **Templates · 50%**); advance `current` as you go;
   remove it when the work is done and reported. (A `list` would show only its first row.)
@@ -160,5 +196,5 @@ for you. On the card (iOS and Android) a raw-html Hub widget is its title only.
 
 `relay_widget_snapshot(hub="build")` (or `hub="all"`) renders your Hub widgets' html pictures offscreen on the phone
 (171×96 or 362×96 pt), light and dark; when the phone is away the Mac renders an approximate picture. The card the
-person sees is not that picture: check its title and value line against the table above (they come straight from
-your fields). Never open anything on the person's phone to check a Hub widget.
+person sees is not that picture: check its title, value line and visual against the tables above (they come straight
+from your fields). Never open anything on the person's phone to check a Hub widget.

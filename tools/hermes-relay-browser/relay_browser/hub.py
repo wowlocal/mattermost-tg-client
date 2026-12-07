@@ -10,10 +10,10 @@ so an update sends new ``fields`` only and the tile redraws without new HTML; An
 
 Tools (toolset ``relay_apps``):
 
-- ``relay_hub_post(slug, title, template? + fields? | html? + data?, size?, sizes?, link?, expires_in?, stale_after?,
-  relevance?, after_removal?)``: ``POST /v1/hub/widgets`` (create, or replace the same slug).
-- ``relay_hub_update(slug, fields? | data?, html?, template?, title?, size?, sizes?, link?, expires_in?, stale_after?,
-  relevance?)``: ``PATCH /v1/hub/widgets/{slug}``; ``fields`` are merged into the current ones (null drops a key).
+- ``relay_hub_post(slug, title, template? + fields? | html? + data?, size?, sizes?, link?, visual?, expires_in?,
+  stale_after?, relevance?, after_removal?)``: ``POST /v1/hub/widgets`` (create, or replace the same slug).
+- ``relay_hub_update(slug, fields? | data?, html?, template?, title?, size?, sizes?, link?, visual?, expires_in?,
+  stale_after?, relevance?)``: ``PATCH /v1/hub/widgets/{slug}``; ``fields`` are merged into the current ones (null drops a key).
 - ``relay_hub_remove(slug)``: ``DELETE /v1/hub/widgets/{slug}``.
 - ``relay_hub_list()``: ``GET /v1/hub?user_id=&channel_id=``: your widgets, whether the person muted you, the slugs they removed.
 
@@ -53,12 +53,18 @@ OLD_PLUGIN = "the server's Relay plugin is older than 0.13.0 (no Hub): tell the 
 HUB_GUIDANCE = (
     "The Hub is a band of compact cards in Relay (pulled down on the chat list; a panel of the same cards elsewhere) of "
     "small read-only widgets you place for the person. Each shows as one card, the same on iOS and Android whatever its "
-    "size: your avatar, the title and one bold value line made from the template's fields: stat = value + unit (no "
-    "space for %, ‰, °: \"64%\", \"128 мс\"; else value + caption), progress = current step · percent (the percent "
-    "from the step when not given; neither: the eta), list = the first row's label · value +N; raw html = the title "
-    "alone; caption, delta, spark and tone are not on the card. A title fits about 20 characters and a value line "
-    "about 16 (Latin), about 18 and 14 (Cyrillic); keep titles ≤16 and values ≤12, with no prefix, the key number in "
-    "the value line, one fact per card. (s = half width × 96 pt, m = full "
+    "size: your optional visual, the title and one bold value line made from the template's fields: stat = value + "
+    "unit (no space for %, ‰, °: \"64%\", \"128 мс\"; else value + caption), progress = current step · percent (the "
+    "percent from the step when not given; neither: the eta), list = the first row's label · value +N; raw html = the "
+    "title alone; caption, delta and tone are not text on the card. Short values go two to a row; a value too long "
+    "for half the row takes the whole row, still one line. Keep titles about 18-20 characters; a value up to about "
+    "2 × 14 Cyrillic or 2 × 16 Latin characters still reads whole (half a row holds about 20 Latin / 17 Cyrillic, 15 / "
+    "13 with a visual); most important fact first, short is better, no prefix, the key number in the value line, one "
+    "fact per card. visual (optional; no visual = no slot; there is no avatar, your name is in the card's menu): "
+    "{icon: one emoji} when the topic is recognised by a picture (📦 parcel, ✈️ flight, ☀️ weather), {chart: spark} "
+    "for a stat's trend (fields.spark), {chart: ring} for a progress percent (or a stat in %), {chart: bars} for a "
+    "stat's spark or a list's numeric rows; drawn in the tone's colour; leave it out when the value says it all. "
+    "(s = half width × 96 pt, m = full "
     "width × 96 pt only size the html picture relay_widget_snapshot shows.) Use it for something read at a glance, kept current "
     "by your updates, that has an end: a build or deploy status, a number that moves, a task's or a delivery's "
     "progress, the weather today, what you are working on now. Not for anything taller or interactive (that is an "
@@ -317,6 +323,46 @@ def parse_link(value) -> tuple[dict | None, str | None]:
     return None, "link is chat (default), an http(s) URL, post:<post id>, app:<app id>[/path], or {chat|post|app,path|url}"
 
 
+# The card's visual (server plugin 0.16.4): a chart drawn on the device from these templates' fields.
+VISUAL_CHARTS = {"spark": ("stat",), "bars": ("stat", "list"), "ring": ("progress", "stat")}
+VISUAL_SHAPE = ('visual is {"icon": "<one emoji>"}, {"chart": "spark" | "bars" | "ring"}, the shorthand "spark", '
+                '"bars", "ring" or an emoji, or null / "none" to drop it')
+CLEAR = object()
+
+
+def parse_visual(value) -> tuple[object, str | None]:
+    """The card's visual: {icon} | {chart}; CLEAR for null / "none"; None when absent; or the problem."""
+    if value is None:
+        return None, None
+    if isinstance(value, str) and value.strip().lower() in ("", "none", "null", "off"):
+        return (CLEAR if value.strip() else None), None
+    value = _json_arg(value)
+    if isinstance(value, str):
+        text = value.strip()
+        value = {"chart": text.lower()} if text.lower() in VISUAL_CHARTS else {"icon": text}
+    if not isinstance(value, dict) or len(value) != 1:
+        return None, VISUAL_SHAPE
+    if "icon" in value:
+        icon = str(value["icon"] or "").strip()
+        if not icon or len(icon) > 8 or re.search(r"[A-Za-z]", icon) or any(ch.isalpha() for ch in icon):
+            return None, "visual.icon is one emoji or symbol (at most 8 code points), not text"
+        return {"icon": icon}, None
+    if "chart" in value:
+        chart = str(value["chart"] or "").strip().lower()
+        if chart not in VISUAL_CHARTS:
+            return None, "visual.chart is spark, bars or ring"
+        return {"chart": chart}, None
+    return None, VISUAL_SHAPE
+
+
+def _check_visual(visual, template: str | None) -> str | None:
+    if isinstance(visual, dict) and "chart" in visual and template not in VISUAL_CHARTS[visual["chart"]]:
+        need = " or ".join(VISUAL_CHARTS[visual["chart"]])
+        return (f'visual {{"chart": "{visual["chart"]}"}} is drawn from the {need} template\'s fields '
+                f'(this widget is {template or "raw html"}): use an icon, another chart, or none')
+    return None
+
+
 def _number(value):
     if isinstance(value, bool):
         return None
@@ -524,6 +570,14 @@ def _meta_args(args: dict, payload: dict) -> str | None:
         if problem:
             return problem
         payload["relevance"] = relevance
+    if "visual" in args:
+        visual, problem = parse_visual(args["visual"])
+        if problem:
+            return problem
+        if visual is CLEAR:
+            payload["visual"] = None
+        elif visual is not None:
+            payload["visual"] = visual
     return None
 
 
@@ -580,6 +634,11 @@ def build_post(args: dict) -> tuple[dict | None, str | None]:
     else:
         return None, "give template + fields (preferred: stat, progress or list) or html + data"
     problem = _meta_args(args, payload)
+    if problem:
+        return None, problem
+    if payload.get("visual") is None:
+        payload.pop("visual", None)  # a new widget without a visual simply has none
+    problem = _check_visual(payload.get("visual"), template)
     if problem:
         return None, problem
     if "size" not in payload and "sizes" not in payload:
@@ -658,10 +717,17 @@ def build_update(args: dict, current: dict | None) -> tuple[dict | None, str | N
     problem = _meta_args(args, payload)
     if problem:
         return None, problem
+    final_template = payload.get("template", current_template) or None
+    if payload.get("visual") is not None:
+        problem = _check_visual(payload["visual"], final_template)
+        if problem:
+            return None, problem
+    elif "visual" not in payload and final_template != current_template and _check_visual(current.get("visual"), final_template):
+        payload["visual"] = None  # the new template cannot draw the old chart: drop it rather than show nothing
     if "relevance" in args and (args["relevance"] is None or str(args["relevance"]).strip().lower() in ("null", "none")):
         payload["relevance"] = None  # drop the widget's relevance: always a candidate again
     if not payload:
-        return None, "nothing to change: give fields (or data), or title, size, link, expires_in, stale_after"
+        return None, "nothing to change: give fields (or data), or title, size, link, visual, expires_in, stale_after"
     return payload, None
 
 
@@ -948,7 +1014,7 @@ def relay_hub_list(args: dict | None = None, **_kw):
     widgets = []
     for w in body.get("widgets") or []:
         item = {k: w[k] for k in ("slug", "title", "template", "size", "sizes", "link", "data_rev", "html_rev",
-                                  "updated_at", "expires_at", "stale_after") if w.get(k) not in (None, "", [])}
+                                  "updated_at", "expires_at", "stale_after", "visual") if w.get(k) not in (None, "", [])}
         if w.get("template"):
             item["fields"] = w.get("fields")
         else:
@@ -974,6 +1040,7 @@ _COMMON = {
     "size": {"type": "string", "enum": list(SIZES), "description": "s = half width × 96 pt (default; list: m), m = full width × 96 pt"},
     "sizes": {"type": "array", "items": {"type": "string", "enum": list(SIZES)}, "description": "The sizes the person may switch it to (default both)"},
     "link": {"type": ["object", "string"], "description": "What a tap opens: \"chat\" (your chat with them, default), an https URL, \"post:<post id>\", \"app:<app id>[/path]\", or {chat|post|app,path|url}"},
+    "visual": {"type": ["object", "string", "null"], "description": "Optional picture at the card's left: {\"icon\": \"📦\"} (one emoji: the topic at a glance), or {\"chart\": \"spark\"} (stat fields.spark), {\"chart\": \"ring\"} (progress percent, or a stat in %), {\"chart\": \"bars\"} (stat spark or a list's numeric rows), drawn in the tone's colour; shorthand \"ring\" / \"📦\". Leave it out when the value says it all; null or \"none\" drops it (update). Server plugin 0.16.4."},
     "expires_in": {"type": ["integer", "string"], "description": "Seconds (or 30m, 6h, 2d) until it disappears by itself: give every widget an end that is not removed when its topic is over"},
     "stale_after": {"type": ["integer", "string"], "description": "Seconds (or 15m, 1h) without an update after which the tile dims (it shows the data may be old)"},
     "relevance": {"type": "object", "description": "Optional relevance spec: when the widget shows and how high it ranks in the Hub ({\"rules\": [{id, when, do?, priority?, size?, reason?}], \"otherwise\"} or {\"recipe\": ...}; see relay_relevance and the relevance reference). Compiled here; errors come back to fix. Leave it out for a widget that is always useful."},

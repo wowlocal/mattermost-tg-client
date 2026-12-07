@@ -114,6 +114,8 @@ public struct RelayHubWidget: Equatable, Codable {
     /// `stat` | `progress` | `list` when Hermes rendered the html from a template; `fields` its JSON text.
     public var template: String?
     public var fields: String?
+    /// The card's leading picture (plugin 0.16.4): `{icon}` or `{chart}` as JSON text, nil when none.
+    public var visual: String?
     /// The runtime's `publicData` (JSON text, at most 1024 bytes), nil when none.
     public var data: String?
     public var dataRev: Int64
@@ -129,7 +131,7 @@ public struct RelayHubWidget: Equatable, Codable {
     /// The person muted the bot (the list flags its widgets; the panel hides them).
     public var muted: Bool
 
-    public init(id: String, bot: String, botUsername: String = "", botDisplayName: String = "", channelId: String = "", slug: String, title: String = "", size: RelayHubSize = .s, sizes: [RelayHubSize]? = nil, link: RelayHubLink = .chat, template: String? = nil, fields: String? = nil, data: String? = nil, dataRev: Int64 = 0, htmlRev: String = "", staleAfter: Double? = nil, expiresAt: Date? = nil, relevance: String? = nil, createdAt: Date, updatedAt: Date? = nil, muted: Bool = false) {
+    public init(id: String, bot: String, botUsername: String = "", botDisplayName: String = "", channelId: String = "", slug: String, title: String = "", size: RelayHubSize = .s, sizes: [RelayHubSize]? = nil, link: RelayHubLink = .chat, template: String? = nil, fields: String? = nil, visual: String? = nil, data: String? = nil, dataRev: Int64 = 0, htmlRev: String = "", staleAfter: Double? = nil, expiresAt: Date? = nil, relevance: String? = nil, createdAt: Date, updatedAt: Date? = nil, muted: Bool = false) {
         self.id = id
         self.bot = bot
         self.botUsername = botUsername
@@ -142,6 +144,7 @@ public struct RelayHubWidget: Equatable, Codable {
         self.link = link
         self.template = template
         self.fields = fields
+        self.visual = visual
         self.data = data
         self.dataRev = dataRev
         self.htmlRev = htmlRev
@@ -241,6 +244,7 @@ public struct RelayHubWidget: Equatable, Codable {
             link: RelayHubLink(json: object["link"]),
             template: RelayHubJSON.string(object["template"]).flatMap { $0.isEmpty ? nil : $0 },
             fields: RelayHubJSON.jsonText(object["fields"]),
+            visual: RelayHubJSON.jsonText(object["visual"]),
             data: RelayHubJSON.jsonText(object["data"]),
             dataRev: RelayHubJSON.int64(object["data_rev"]) ?? 0,
             htmlRev: RelayHubJSON.rev(object["html_rev"]) ?? "",

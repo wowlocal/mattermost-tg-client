@@ -23,12 +23,20 @@ public struct RelayHubCardContent: Equatable {
     public var glyph: Glyph
     /// `neutral`, `ok`, `warn`, `bad`, `info`.
     public var tone: String
+    /// The bot's leading picture (`visual`), nil: none (no slot).
+    public var visual: RelayHubCardVisual?
 
-    public init(title: String, value: String, glyph: Glyph, tone: String) {
+    public init(title: String, value: String, glyph: Glyph, tone: String, visual: RelayHubCardVisual? = nil) {
         self.title = title
         self.value = value
         self.glyph = glyph
         self.tone = tone
+        self.visual = visual
+    }
+
+    /// The line in the value's style: the value, else the title (the half/full decision measures it).
+    public var headline: String {
+        return self.value.isEmpty ? self.title : self.value
     }
 
     /// At most this many steps and rows are read (the templates' limits).
@@ -39,16 +47,23 @@ public struct RelayHubCardContent: Equatable {
 
     /// The card's title and value line (the rules of infra/relay-browser/hub/compact-lines.json; Android's
     /// `HubTemplate.compactLine` the same).
-    public static func make(title widgetTitle: String, slug: String, template: String?, fields: String?, data: String? = nil) -> RelayHubCardContent {
-        let trimmedTitle = widgetTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        let fallbackTitle = trimmedTitle.isEmpty ? slug : trimmedTitle
-        // The fields, else the data the server mirrors them into (as Android reads them); only for a template.
+    public static func make(title widgetTitle: String, slug: String, template: String?, fields: String?, data: String? = nil, visual: String? = nil) -> RelayHubCardContent {
         let object: [String: Any] = {
             guard let raw = template != nil ? (fields ?? data) : nil, let bytes = raw.data(using: .utf8), let parsed = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any] else {
                 return [:]
             }
             return parsed
         }()
+        var (content, percent) = self.line(title: widgetTitle, slug: slug, template: template, object: object)
+        content.visual = RelayHubCardVisual.make(visual: visual, template: template, fields: object, percent: percent)
+        return content
+    }
+
+    /// The title and value line from the parsed fields, and a progress's percent (the ring's).
+    private static func line(title widgetTitle: String, slug: String, template: String?, object: [String: Any]) -> (RelayHubCardContent, Double?) {
+        let trimmedTitle = widgetTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fallbackTitle = trimmedTitle.isEmpty ? slug : trimmedTitle
+        // `object`: the fields, else the data the server mirrors them into (as Android reads them); only for a template.
         let title = self.text(object["title"]) ?? fallbackTitle
         let tone = self.text(object["tone"]) ?? "neutral"
         let titleOnly = RelayHubCardContent(title: title, value: "", glyph: .widget, tone: tone)
@@ -56,7 +71,7 @@ public struct RelayHubCardContent: Equatable {
         case "stat":
             // value + unit (no space for %, ‰, °), else value + caption; no value: the title alone.
             guard let value = self.text(object["value"]) else {
-                return titleOnly
+                return (titleOnly, nil)
             }
             var line = value
             if let unit = self.text(object["unit"]) {
@@ -64,7 +79,7 @@ public struct RelayHubCardContent: Equatable {
             } else if let caption = self.text(object["caption"]) {
                 line = value + " " + caption
             }
-            return RelayHubCardContent(title: title, value: line, glyph: .stat, tone: tone)
+            return (RelayHubCardContent(title: title, value: line, glyph: .stat, tone: tone), nil)
         case "progress":
             // step · percent; the percent comes from the step when not given; a step out of range is clamped;
             // neither: the eta; nothing: the title alone.
@@ -90,9 +105,9 @@ public struct RelayHubCardContent: Equatable {
                 parts.append(eta)
             }
             if parts.isEmpty {
-                return titleOnly
+                return (titleOnly, nil)
             }
-            return RelayHubCardContent(title: title, value: parts.joined(separator: " · "), glyph: .progress, tone: tone)
+            return (RelayHubCardContent(title: title, value: parts.joined(separator: " · "), glyph: .progress, tone: tone), percent)
         case "list":
             // The first valid row: label · value, +N for the other valid rows (at most 4); rows without a label are
             // skipped; none: the title alone.
@@ -103,16 +118,16 @@ public struct RelayHubCardContent: Equatable {
                 return (label, self.text(row["value"]))
             }.prefix(self.maxRows))
             guard let first = rows.first else {
-                return titleOnly
+                return (titleOnly, nil)
             }
             var line = first.value.map { first.label + " · " + $0 } ?? first.label
             if rows.count > 1 {
                 line += " +\(rows.count - 1)"
             }
-            return RelayHubCardContent(title: title, value: line, glyph: .list, tone: tone)
+            return (RelayHubCardContent(title: title, value: line, glyph: .list, tone: tone), nil)
         default:
             // A custom html widget or an unknown template: the title alone.
-            return titleOnly
+            return (titleOnly, nil)
         }
     }
 
@@ -171,12 +186,14 @@ public struct RelayHubCardContent: Equatable {
     }
 
     public static func make(_ widget: RelayHubWidget) -> RelayHubCardContent {
-        return self.make(title: widget.title, slug: widget.slug, template: widget.template, fields: widget.fields, data: widget.data)
+        return self.make(title: widget.title, slug: widget.slug, template: widget.template, fields: widget.fields, data: widget.data, visual: widget.visual)
     }
 }
 
-/// The inline Hub's layout, pure (Android's the same): compact cards two to a row, 56 pt tall, at most 8; an odd last
-/// card spans the row (never a lone tile at the left).
+/// The inline Hub's layout, pure (Android's `HubCardGrid` the same; vectors: compact-lines.json `grid`): compact cards
+/// 56 pt tall, at most 8; half cards two to a row in order; a full card (a headline too long for half the row, option
+/// B) takes its own row after the pair open when it comes; a half card with no half partner spans the row (never a
+/// lone tile at the left).
 public struct RelayHubInlineMetrics: Equatable {
     public static let cardHeight: CGFloat = 56.0
     public static let gap: CGFloat = 8.0
@@ -193,32 +210,78 @@ public struct RelayHubInlineMetrics: Equatable {
         self.width = width
     }
 
-    /// The frames of `count` cards in order (top-left origin), and the content's height (with a footer row when
-    /// `footer`; 0 with neither).
+    /// The grid's width: the band's width less its side insets (the fit test's `grid`).
+    public var grid: CGFloat {
+        return max(0.0, self.width - RelayHubInlineMetrics.sideInset * 2.0)
+    }
+
+    /// The frames of `count` half cards in order (top-left origin), and the content's height.
     public func frames(count: Int, footer: Bool) -> (frames: [CGRect], height: CGFloat) {
-        let count = min(count, RelayHubInlineMetrics.maxCards)
-        let inner = max(0.0, self.width - RelayHubInlineMetrics.sideInset * 2.0)
-        let half = floor((inner - RelayHubInlineMetrics.gap) / 2.0)
-        var frames: [CGRect] = []
-        for index in 0 ..< count {
-            let row = index / 2
-            let y = RelayHubInlineMetrics.topInset + CGFloat(row) * (RelayHubInlineMetrics.cardHeight + RelayHubInlineMetrics.gap)
-            if index == count - 1, index % 2 == 0 {
-                frames.append(CGRect(x: RelayHubInlineMetrics.sideInset, y: y, width: inner, height: RelayHubInlineMetrics.cardHeight))
-            } else {
-                let x = RelayHubInlineMetrics.sideInset + (index % 2 == 0 ? 0.0 : inner - half)
-                frames.append(CGRect(x: x, y: y, width: half, height: RelayHubInlineMetrics.cardHeight))
-            }
+        return self.frames(spans: Array(repeating: .half, count: max(0, count)), footer: footer)
+    }
+
+    /// The frames of the cards in order (top-left origin, at most 8), and the content's height (with a footer row
+    /// when `footer`; 0 without cards).
+    public func frames(spans: [RelayHubCardSpan], footer: Bool) -> (frames: [CGRect], height: CGFloat) {
+        let grid = RelayHubInlineMetrics.gridFrames(spans: Array(spans.prefix(RelayHubInlineMetrics.maxCards)), grid: self.grid)
+        guard !grid.frames.isEmpty else {
+            return ([], 0.0)
         }
-        let rows = (count + 1) / 2
-        var height: CGFloat = 0.0
-        if rows > 0 {
-            height = RelayHubInlineMetrics.topInset + CGFloat(rows) * RelayHubInlineMetrics.cardHeight + CGFloat(rows - 1) * RelayHubInlineMetrics.gap + RelayHubInlineMetrics.bottomInset
-            if footer {
-                height += RelayHubInlineMetrics.footerHeight
-            }
+        let frames = grid.frames.map { $0.offsetBy(dx: RelayHubInlineMetrics.sideInset, dy: RelayHubInlineMetrics.topInset) }
+        var height = RelayHubInlineMetrics.topInset + grid.height + RelayHubInlineMetrics.bottomInset
+        if footer {
+            height += RelayHubInlineMetrics.footerHeight
         }
         return (frames, height)
+    }
+
+    /// The rows, as card indexes: half cards pair in order; a full card takes its own row, after the pair that is open
+    /// when it comes (a half card waiting for a partner takes the next half card rather than standing alone); a half
+    /// card with no half card after it takes the row alone. Nothing else moves (compact-lines.json `grid`).
+    public static func rows(spans: [RelayHubCardSpan]) -> [[Int]] {
+        var rows: [[Int]] = []
+        var pending: Int?
+        var deferred: [Int] = []
+        for (index, span) in spans.enumerated() {
+            if span == .full {
+                if pending == nil {
+                    rows.append([index])
+                } else {
+                    deferred.append(index)
+                }
+            } else if let first = pending {
+                rows.append([first, index])
+                rows.append(contentsOf: deferred.map { [$0] })
+                pending = nil
+                deferred = []
+            } else {
+                pending = index
+            }
+        }
+        if let pending {
+            rows.append([pending])
+        }
+        rows.append(contentsOf: deferred.map { [$0] })
+        return rows
+    }
+
+    /// The cards' frames (in the cards' order) from the grid's origin: half = floor((grid - 8) / 2); the right card
+    /// from half + 8 to the grid's whole width; rows 56 + 8 apart.
+    public static func gridFrames(spans: [RelayHubCardSpan], grid: CGFloat) -> (frames: [CGRect], height: CGFloat) {
+        let whole = floor(grid)
+        let half = floor((grid - self.gap) / 2.0)
+        var frames = Array(repeating: CGRect.zero, count: spans.count)
+        var y: CGFloat = 0.0
+        for row in self.rows(spans: spans) {
+            if row.count == 2 {
+                frames[row[0]] = CGRect(x: 0.0, y: y, width: half, height: self.cardHeight)
+                frames[row[1]] = CGRect(x: half + self.gap, y: y, width: whole - half - self.gap, height: self.cardHeight)
+            } else {
+                frames[row[0]] = CGRect(x: 0.0, y: y, width: whole, height: self.cardHeight)
+            }
+            y += self.cardHeight + self.gap
+        }
+        return (frames, spans.isEmpty ? 0.0 : y - self.gap)
     }
 }
 
@@ -331,7 +394,13 @@ public final class RelayHubInlineView: UIView {
         guard self.hasContent else {
             return 0.0
         }
-        return RelayHubInlineMetrics(width: width).frames(count: self.tiles.count, footer: self.footerText != nil).height
+        return RelayHubInlineMetrics(width: width).frames(spans: self.spans(width: width), footer: self.footerText != nil).height
+    }
+
+    /// Each shown card's span at `width` (a headline too long for half the row takes the row).
+    func spans(width: CGFloat) -> [RelayHubCardSpan] {
+        let grid = RelayHubInlineMetrics(width: width).grid
+        return self.tiles.map { RelayHubCardFit.span(RelayHubCardContent.make($0.widget), grid: grid) }
     }
 
     public func setTheme(_ theme: RelayAppsTheme) {
@@ -467,9 +536,11 @@ public final class RelayHubInlineView: UIView {
             }
         }
         let tiles = self.tiles
-        let laid = RelayHubInlineMetrics(width: width).frames(count: tiles.count, footer: self.footerText != nil)
+        let spans = self.spans(width: width)
+        let laid = RelayHubInlineMetrics(width: width).frames(spans: spans, footer: self.footerText != nil)
         for (index, tile) in tiles.enumerated() {
             if index < laid.frames.count {
+                self.cards[tile.id]?.span = spans[index]
                 self.cards[tile.id]?.frame = laid.frames[index]
                 self.cards[tile.id]?.isHidden = false
             } else {
@@ -678,9 +749,13 @@ public final class RelayHubInlineView: UIView {
                 return [
                     "id": tile.id,
                     "bot": tile.widget.bot,
+                    "bot_name": tile.widget.botName,
                     "title": tile.widget.title,
                     "card_title": content.title,
                     "card_value": content.value,
+                    "card_span": view.span.rawValue,
+                    "card_visual": content.visual?.kind ?? "",
+                    "card_units": RelayHubCardFit.units(content.headline),
                     "size": tile.size.rawValue,
                     "stale": tile.stale,
                     "moved": tile.moved,
@@ -726,42 +801,42 @@ public final class RelayHubInlineView: UIView {
     }
 }
 
-/// One compact card: the bot's avatar (a tone-tinted glyph until it loads), the title (small, secondary) and the value
-/// line (15 bold); a card with no value line shows its title alone in the value's style. Dimmed when stale. A tap opens the link, a long press is the menu, a vertical drag moves the list.
+/// One compact card (option B, owner 2026-12-07): the bot's optional visual (an emoji or a small chart from the
+/// template's fields; none: no slot and the text starts at the padding), the title (small, secondary) and the value
+/// line (15 bold), one line each; a card with no value line shows its title alone in the value's style. A headline
+/// too long for half the row makes the card span the row (`span`). No bot avatar: the bot's name is in the menu's
+/// header. Dimmed when stale. A tap opens the link, a long press is the menu, a vertical drag moves the list.
 @MainActor
 final class RelayHubCardView: UIView, UIContextMenuInteractionDelegate, UIGestureRecognizerDelegate {
     private weak var inline: RelayHubInlineView?
     private(set) var tile: RelayHubTile?
-    private let iconView = UIView()
-    private let glyphView = UIImageView()
+    private let visualView = RelayHubCardVisualView()
     private let titleLabel = UILabel()
     private let valueLabel = UILabel()
     private let pinView = UIImageView(image: UIImage(systemName: "pin.fill"))
-    private let avatarView = UIImageView()
-    private var avatarBot: String?
     private var theme: RelayAppsTheme = .system(dark: false)
     private var hasValue = true
+    /// Half a row or the whole row (the inline view sets it with the frame).
+    var span: RelayHubCardSpan = .half {
+        didSet {
+            if span != oldValue {
+                self.setNeedsLayout()
+            }
+        }
+    }
 
     init(inline: RelayHubInlineView) {
         self.inline = inline
         super.init(frame: .zero)
         self.layer.cornerRadius = RelayHubInlineMetrics.cornerRadius
         self.layer.cornerCurve = .continuous
-        self.iconView.layer.cornerRadius = 15.0
-        self.iconView.layer.cornerCurve = .continuous
-        self.iconView.isUserInteractionEnabled = false
-        self.addSubview(self.iconView)
-        self.glyphView.contentMode = .center
-        self.glyphView.tintColor = .white
-        self.iconView.addSubview(self.glyphView)
-        self.avatarView.clipsToBounds = true
-        self.avatarView.layer.cornerRadius = 15.0
-        self.avatarView.isUserInteractionEnabled = false
-        self.addSubview(self.avatarView)
+        self.visualView.isUserInteractionEnabled = false
+        self.visualView.isHidden = true
+        self.addSubview(self.visualView)
         self.titleLabel.font = .systemFont(ofSize: 12.0, weight: .regular)
         self.titleLabel.lineBreakMode = .byTruncatingTail
         self.addSubview(self.titleLabel)
-        self.valueLabel.font = .systemFont(ofSize: 15.0, weight: .bold)
+        self.valueLabel.font = .systemFont(ofSize: CGFloat(RelayHubCardFit.fontSize), weight: .bold)
         self.valueLabel.lineBreakMode = .byTruncatingTail
         self.addSubview(self.valueLabel)
         self.pinView.contentMode = .scaleAspectFit
@@ -785,25 +860,10 @@ final class RelayHubCardView: UIView, UIContextMenuInteractionDelegate, UIGestur
         self.theme = theme
         let content = RelayHubCardContent.make(tile.widget)
         self.accessibilityIdentifier = "relay-hub-card-\(tile.id)"
-        self.accessibilityLabel = "\(content.title), \(content.value), \(tile.widget.botName)\(tile.stale ? ", not updated lately" : "")"
+        self.accessibilityLabel = "\(content.title), \(content.value), from \(tile.widget.botName)\(tile.stale ? ", not updated lately" : "")"
         self.backgroundColor = theme.isDark ? UIColor(white: 1.0, alpha: 0.09) : UIColor(white: 0.0, alpha: 0.05)
-        let tint: UIColor
-        switch content.tone {
-        case "ok": tint = .systemGreen
-        case "warn": tint = .systemOrange
-        case "bad": tint = .systemRed
-        case "info": tint = .systemBlue
-        default: tint = theme.accent
-        }
-        self.iconView.backgroundColor = tint
-        let symbol: String
-        switch content.glyph {
-        case .stat: symbol = "chart.bar.fill"
-        case .progress: symbol = "clock.arrow.circlepath"
-        case .list: symbol = "list.bullet"
-        case .widget: symbol = "square.grid.2x2.fill"
-        }
-        self.glyphView.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 13.0, weight: .semibold))
+        self.visualView.update(visual: content.visual, tint: RelayHubCardVisualView.tint(tone: content.tone, theme: theme), dark: theme.isDark)
+        self.visualView.isHidden = content.visual == nil
         self.hasValue = !content.value.isEmpty
         if self.hasValue {
             self.titleLabel.text = content.title
@@ -814,19 +874,6 @@ final class RelayHubCardView: UIView, UIContextMenuInteractionDelegate, UIGestur
             self.valueLabel.text = content.title
         }
         self.titleLabel.isHidden = !self.hasValue
-        if self.avatarBot != tile.widget.bot {
-            self.avatarBot = tile.widget.bot
-            self.avatarView.image = nil
-            let bot = tile.widget.bot
-            RelayHubPresenter.avatar?(bot, 30.0) { [weak self] image in
-                guard let self, self.avatarBot == bot else {
-                    return
-                }
-                self.avatarView.image = image
-                self.iconView.isHidden = image != nil
-            }
-        }
-        self.iconView.isHidden = self.avatarView.image != nil
         self.titleLabel.textColor = theme.secondaryText
         self.valueLabel.textColor = theme.primaryText
         self.pinView.isHidden = !tile.pinned
@@ -855,16 +902,19 @@ final class RelayHubCardView: UIView, UIContextMenuInteractionDelegate, UIGestur
     override func layoutSubviews() {
         super.layoutSubviews()
         let bounds = self.bounds
-        let icon: CGFloat = 30.0
-        self.iconView.frame = CGRect(x: 10.0, y: floor((bounds.height - icon) / 2.0), width: icon, height: icon)
-        self.glyphView.frame = self.iconView.bounds
-        self.avatarView.frame = self.iconView.frame
-        let left = self.iconView.frame.maxX + 10.0
-        let right: CGFloat = self.pinView.isHidden ? 10.0 : 24.0
-        let textWidth = max(0.0, bounds.width - left - right)
+        let padding = RelayHubCardFit.padding
+        var left = padding
+        if !self.visualView.isHidden {
+            let size = self.span == .full ? RelayHubCardFit.wideVisualSize : RelayHubCardFit.visualSize
+            self.visualView.frame = CGRect(x: padding, y: floor((bounds.height - size) / 2.0), width: size, height: size)
+            left = padding + size + RelayHubCardFit.visualGap
+        }
+        // The value line has the card's whole text width (the fit test's); the pin takes room from the title only.
+        let textWidth = max(0.0, bounds.width - left - padding)
+        let titleWidth = max(0.0, textWidth - (self.pinView.isHidden ? 0.0 : 12.0))
         if self.hasValue {
             let top = floor((bounds.height - 15.0 - 2.0 - 19.0) / 2.0)
-            self.titleLabel.frame = CGRect(x: left, y: top, width: textWidth, height: 15.0)
+            self.titleLabel.frame = CGRect(x: left, y: top, width: titleWidth, height: 15.0)
             self.valueLabel.frame = CGRect(x: left, y: top + 17.0, width: textWidth, height: 19.0)
         } else {
             self.valueLabel.frame = CGRect(x: left, y: floor((bounds.height - 19.0) / 2.0), width: textWidth, height: 19.0)
@@ -918,6 +968,123 @@ final class RelayHubCardView: UIView, UIContextMenuInteractionDelegate, UIGestur
             }
         } else {
             self.inline?.menuDidHide()
+        }
+    }
+}
+
+/// The card's visual: an emoji on a tinted square, or a spark, bars or a ring drawn in the tone's colour.
+final class RelayHubCardVisualView: UIView {
+    private var visual: RelayHubCardVisual?
+    private var tint: UIColor = .systemBlue
+    private var dark = false
+    private let iconLabel = UILabel()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        self.isOpaque = false
+        self.backgroundColor = .clear
+        self.contentMode = .redraw
+        self.iconLabel.textAlignment = .center
+        self.iconLabel.adjustsFontSizeToFitWidth = true
+        self.iconLabel.minimumScaleFactor = 0.5
+        self.addSubview(self.iconLabel)
+    }
+
+    required init?(coder: NSCoder) {
+        preconditionFailure()
+    }
+
+    /// The tone's colour (neutral: the theme's accent), as the status dots.
+    static func tint(tone: String, theme: RelayAppsTheme) -> UIColor {
+        switch tone {
+        case "ok": return .systemGreen
+        case "warn": return .systemOrange
+        case "bad": return .systemRed
+        case "info": return .systemBlue
+        default: return theme.accent
+        }
+    }
+
+    func update(visual: RelayHubCardVisual?, tint: UIColor, dark: Bool) {
+        self.visual = visual
+        self.tint = tint
+        self.dark = dark
+        if case let .icon(text) = visual {
+            self.iconLabel.text = text
+            self.iconLabel.isHidden = false
+        } else {
+            self.iconLabel.text = nil
+            self.iconLabel.isHidden = true
+        }
+        self.setNeedsLayout()
+        self.setNeedsDisplay()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        self.iconLabel.font = .systemFont(ofSize: floor(self.bounds.height * 0.62))
+        self.iconLabel.frame = self.bounds.insetBy(dx: 2.0, dy: 2.0)
+        self.setNeedsDisplay()
+    }
+
+    override func draw(_ rect: CGRect) {
+        guard let visual = self.visual, let context = UIGraphicsGetCurrentContext() else {
+            return
+        }
+        let bounds = self.bounds
+        switch visual {
+        case .icon:
+            let fill = self.tint.withAlphaComponent(self.dark ? 0.24 : 0.16)
+            fill.setFill()
+            UIBezierPath(roundedRect: bounds, cornerRadius: bounds.height * 0.3).fill()
+        case let .spark(values):
+            let box = bounds.insetBy(dx: 2.0, dy: 4.0)
+            let step = values.count > 1 ? box.width / CGFloat(values.count - 1) : 0.0
+            let points = values.enumerated().map { index, value in
+                CGPoint(x: box.minX + CGFloat(index) * step, y: box.maxY - CGFloat(value) * box.height)
+            }
+            let path = UIBezierPath()
+            for (index, point) in points.enumerated() {
+                if index == 0 {
+                    path.move(to: point)
+                } else {
+                    path.addLine(to: point)
+                }
+            }
+            path.lineWidth = 2.0
+            path.lineJoinStyle = .round
+            path.lineCapStyle = .round
+            self.tint.setStroke()
+            path.stroke()
+            if let last = points.last {
+                self.tint.setFill()
+                UIBezierPath(ovalIn: CGRect(x: last.x - 2.5, y: last.y - 2.5, width: 5.0, height: 5.0)).fill()
+            }
+        case let .bars(values):
+            let box = bounds.insetBy(dx: 1.0, dy: 3.0)
+            let gap: CGFloat = values.count > 6 ? 1.0 : 2.0
+            let width = max(1.0, (box.width - gap * CGFloat(values.count - 1)) / CGFloat(values.count))
+            for (index, value) in values.enumerated() {
+                let height = max(2.0, CGFloat(value) * box.height)
+                let bar = CGRect(x: box.minX + CGFloat(index) * (width + gap), y: box.maxY - height, width: width, height: height)
+                self.tint.withAlphaComponent(index == values.count - 1 ? 1.0 : 0.55).setFill()
+                UIBezierPath(roundedRect: bar, byRoundingCorners: [.topLeft, .topRight], cornerRadii: CGSize(width: min(2.0, width / 2.0), height: min(2.0, width / 2.0))).fill()
+            }
+        case let .ring(value):
+            let line: CGFloat = 3.5
+            let center = CGPoint(x: bounds.midX, y: bounds.midY)
+            let radius = min(bounds.width, bounds.height) / 2.0 - line / 2.0 - 1.0
+            context.setLineWidth(line)
+            context.setLineCap(.round)
+            context.setStrokeColor(self.tint.withAlphaComponent(0.2).cgColor)
+            context.addArc(center: center, radius: radius, startAngle: 0.0, endAngle: .pi * 2.0, clockwise: false)
+            context.strokePath()
+            if value > 0.0 {
+                let start = -CGFloat.pi / 2.0
+                context.setStrokeColor(self.tint.cgColor)
+                context.addArc(center: center, radius: radius, startAngle: start, endAngle: start + CGFloat(value) * .pi * 2.0, clockwise: false)
+                context.strokePath()
+            }
         }
     }
 }
