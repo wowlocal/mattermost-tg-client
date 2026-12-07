@@ -31,6 +31,8 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
     private let morphMask = RelayMorphMaskView()
     private var morphDim: UIView?
     private var morphGlass: RelayGlassSurface?
+    /// The picture of what covered the tab (the drawer) under the plate (`RelayAppMorph.backdrop`).
+    private var morphBackdrop: UIView?
     /// The tile's picture, clipped to the glass's shape (`RelayMorphPicture`).
     private var morphSourceView: RelayMorphPicture?
     private var morphAnimator: UIViewPropertyAnimator?
@@ -509,6 +511,14 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         let rect = self.convert(source.rect, from: nil)
         self.openRect = rect
         self.addMorphDim(bounds: bounds, alpha: 0.0)
+        if let backdrop = morph.backdrop {
+            backdrop.frame = self.convert(morph.backdropRect, from: nil)
+            backdrop.isUserInteractionEnabled = false
+            backdrop.layer.allowsGroupOpacity = true
+            self.insertSubview(backdrop, at: 0)
+            self.morphBackdrop = backdrop
+            morph.backdrop = nil
+        }
         if source.glass {
             let glass = self.makeGlass(frame: rect, cornerRadius: source.cornerRadius)
             self.insertSubview(glass, belowSubview: self.contentContainer)
@@ -604,6 +614,17 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         self.morphState = .opening
         morph.mark("morph_start")
         RelayHighFrameRate.hold(for: RelayAppMorph.duration * RelayAppMorph.slowFactor + 0.1)
+        if let backdrop = self.morphBackdrop {
+            // The drawer's picture fades under the growing plate, as one picture (its tiles' glass with it).
+            UIView.animate(withDuration: 0.15 * RelayAppMorph.slowFactor, delay: 0.0, options: [.curveEaseOut], animations: {
+                backdrop.alpha = 0.0
+            }, completion: { [weak self, weak backdrop] _ in
+                backdrop?.removeFromSuperview()
+                if self?.morphBackdrop === backdrop {
+                    self?.morphBackdrop = nil
+                }
+            })
+        }
         let ready = self.hasPainted
         self.revealOnLoad = !ready
         let bounds = self.bounds
@@ -699,6 +720,11 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
                 guard let self, self.revealOnLoad, self.morphState == .open, !self.hasPainted else { return }
                 self.showLoadError()
             }
+        } else if self.revealing {
+            // The page's reveal (from 80 % of the growth) is still fading in: it removes the plate when it ends. Cutting
+            // it here jumped from the half-faded plate to the page in one frame (a hard cut, seen at 10x; at 1x too
+            // whenever the page drew during the growth).
+            self.morphDim?.removeFromSuperview()
         } else {
             self.removeMorphLayers()
             self.contentContainer.alpha = 1.0
@@ -721,6 +747,8 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
     }
 
     private func removeMorphLayers() {
+        self.morphBackdrop?.removeFromSuperview()
+        self.morphBackdrop = nil
         self.morphDim?.removeFromSuperview()
         self.morphGlass?.removeFromSuperview()
         self.morphGlass = nil
@@ -751,8 +779,12 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
 
     /// The app drew for the first time after its morph started without it: it fades in over the tile's picture.
     /// When the morph is over by then, the picture and the glass were kept only for this and go with the fade.
+    /// `revealApp`'s fade runs (`finishOpen` leaves the plate to it).
+    private var revealing = false
+
     private func revealApp() {
         self.revealOnLoad = false
+        self.revealing = true
         let picture = self.morphSourceView
         let glass = self.morphGlass
         UIView.animateKeyframes(withDuration: 0.3 * RelayAppMorph.slowFactor, delay: 0.0, options: [], animations: {
@@ -765,9 +797,12 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
                 self.contentContainer.alpha = 1.0
             }
         }, completion: { [weak self] _ in
+            guard let self else { return }
+            self.revealing = false
             // Still the layers of that open (not of a way back that started meanwhile).
-            guard let self, self.morphState == .open, self.morphSourceView === picture, self.morphGlass === glass else { return }
+            guard self.morphState == .open, self.morphSourceView === picture, self.morphGlass === glass else { return }
             self.removeMorphLayers()
+            self.contentContainer.alpha = 1.0
         })
     }
 
@@ -857,7 +892,7 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
             // The list colour under the page stays until the page is (nearly) gone: the page's text never shows over
             // the tab's rows (it ghosted over the chats for ~5 frames, pass 7).
             UIView.animateKeyframes(withDuration: 0.0, delay: 0.0, options: []) {
-                UIView.addKeyframe(withRelativeStartTime: 0.25, relativeDuration: 0.75) {
+                UIView.addKeyframe(withRelativeStartTime: 0.33, relativeDuration: 0.67) {
                     self.morphDim?.alpha = 0.0
                 }
             }

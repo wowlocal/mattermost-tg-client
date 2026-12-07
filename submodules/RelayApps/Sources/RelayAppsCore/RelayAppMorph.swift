@@ -60,6 +60,12 @@ public final class RelayAppMorph {
     /// How long this morph waits for the app's first load (`readyGate`); the Apps drawer's starts at once (its plate
     /// sat still before it grew).
     public var waitsForLoad: TimeInterval = RelayAppMorph.readyGate
+    /// What covered the tab where the morph starts (the Apps drawer, as a picture of it) and its rect in window
+    /// coordinates: it goes under the morph's plate in the app's view and fades over the first 150 ms, so the plate
+    /// grows above it (it grew under the fading drawer before: a seam at the sheet's top edge, the drawer's labels
+    /// over the plate). The owner removes the real view when `setTileHidden(true)` comes (the plate's first frame).
+    public var backdrop: UIView?
+    public var backdropRect: CGRect = .zero
     /// Timing marks (ms since the tap): `push`, `morph_start`, `first_load`, `open_done`, `close_start`, `close_done`.
     public private(set) var marks: [String: Int] = [:]
     #if DEBUG

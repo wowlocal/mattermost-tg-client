@@ -79,6 +79,8 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
     private var card: RelayAppCardPresenter?
     /// The drawer fades away under an app's morph (`fadeOutForMorph`).
     private var fadingForMorph = false
+    /// A full-screen open's morph carries the drawer's picture; the drawer goes at the plate's first frame.
+    private var morphBackdropPending = false
     private var animator: UIViewPropertyAnimator?
     /// The detent the last settled position was (the "from" of a release).
     private var settledDetent: RelayAppsDrawerDetents.Detent = .closed
@@ -1009,10 +1011,13 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
             // The way back lands on the tile while the drawer is still there; after it, the app scales away.
             guard let source, source.window != nil else { return nil }
             return RelayAppMorph.Source(rect: source.convert(source.bounds, to: nil), content: RelayAppsDrawerView.flatPicture(source), cornerRadius: radius, glass: false)
-        }, setTileHidden: { [weak source] hidden in
-            // At the start the icon stays: the plate grows under the fading drawer, and a hidden icon left a hole in
-            // the drawer for a frame before the plate covered it. It fades with the sheet.
-            if !hidden {
+        }, setTileHidden: { [weak self, weak source] hidden in
+            if hidden, let self, self.morphBackdropPending {
+                // The plate's first frame: the drawer's picture is under it in the app's view now (the morph's
+                // backdrop); the real drawer goes in this same turn, so no frame has both.
+                self.morphBackdropPending = false
+                self.removeNow()
+            } else if !hidden {
                 source?.alpha = 1.0
             }
         })
@@ -1021,9 +1026,25 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
             self?.removeNow()
         }
         morph.waitsForLoad = 0.0
+        // The drawer as a picture under the morph's plate (the plate grew under the fading drawer before: a seam at
+        // the sheet's top edge, the drawer's labels over the plate, its tiles' glass dropping in one frame).
+        if let picture = self.snapshotView(afterScreenUpdates: false) {
+            morph.backdrop = picture
+            morph.backdropRect = self.convert(self.bounds, to: nil)
+            self.morphBackdropPending = true
+            self.isUserInteractionEnabled = false
+        }
         appView.morph = morph
         self.host?.relayAppsDrawerPresent(appView, animated: false)
-        self.fadeOutForMorph()
+        if !self.morphBackdropPending {
+            self.fadeOutForMorph()
+        } else {
+            // Should the morph never start, the drawer still goes (as `fadeOutForMorph`'s fallback).
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5 * max(1.0, RelayAppMorph.slowFactor)) { [weak self] in
+                guard let self, self.phase != .closed, self.morphBackdropPending else { return }
+                self.removeNow()
+            }
+        }
     }
 
     /// The app's morph runs in its screen, under the drawer: the drawer fades out as it starts (it went only when the

@@ -699,14 +699,14 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
             let slow = RelayAppCardView.slowFactor
             // One after the other, overlapping only below 30 % each (an overlap at full strength showed both texts in a
             // frame, pass 7).
-            UIView.animate(withDuration: 0.09 * slow, delay: 0.0, options: [.curveEaseOut, .allowUserInteraction]) {
+            UIView.animate(withDuration: 0.11 * slow, delay: 0.0, options: [.curveEaseOut, .allowUserInteraction]) {
                 self.appView.alpha = 0.0
                 self.grabber.alpha = 0.0
                 self.titleLabel.alpha = 0.0
             }
             // The picture starts as the page drops under ~25 % (ease-out: from ~45 ms), easing in so it stays under 30 %
             // while the page is over it; no empty glass between them (4 frames of it at 90 ms, pass-7 frame check).
-            UIView.animate(withDuration: 0.15 * slow, delay: 0.05 * slow, options: [.curveEaseIn, .allowUserInteraction]) {
+            UIView.animate(withDuration: 0.16 * slow, delay: 0.04 * slow, options: [.curveEaseIn, .allowUserInteraction]) {
                 self.picture?.alpha = 1.0
             }
         }
