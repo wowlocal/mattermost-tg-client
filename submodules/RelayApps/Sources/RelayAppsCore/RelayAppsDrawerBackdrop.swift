@@ -6,12 +6,14 @@ import UIKit
 ///
 /// The owner (TestFlight 32296): "background blur is too much". A stock UIBlurEffect (.dark / .light) at full strength
 /// (its tint and saturation) under a 0.45 black dim took the screen nearly to black; the design (Fable, 2026-12-07) is a
-/// plain Gaussian blur of radius 8 pt with no tint and no saturation boost, and a lighter black dim: 0.30 in the dark
+/// plain Gaussian blur (sigma 6 pt, calibrated against the design's renders) with no tint and no saturation boost, and a lighter black dim: 0.30 in the dark
 /// theme, 0.22 in the light, the same at half and full. Reduce Transparency: no blur, a 0.40 dim.
 @MainActor
 public enum RelayAppsDrawerBackdrop {
-    /// The Gaussian blur's radius (the filter's `inputRadius`), in points.
-    public static var blurRadius: CGFloat = 8.0
+    /// The Gaussian blur's radius (the filter's `inputRadius`), in points. It is a sigma: at 8 the drawer matched a
+    /// CIGaussianBlur of sigma 24 px on a 3x screenshot. The design's reference renders (Fable's target-ios-dark/light)
+    /// match sigma 6 pt (18 px at 3x), so 6, not the 8 Fable wrote down.
+    public static var blurRadius: CGFloat = 6.0
     /// The black dim at the drawer's resting level (half and full), per theme.
     public static var dimDark: CGFloat = 0.30
     public static var dimLight: CGFloat = 0.22
