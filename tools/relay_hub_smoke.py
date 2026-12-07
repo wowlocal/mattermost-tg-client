@@ -287,6 +287,7 @@ def main():
     ap.add_argument("--user", default=os.environ.get("RELAY_HUB_PERSON_ID"), help="the person's user id")
     ap.add_argument("--channel", default=os.environ.get("RELAY_HUB_CHANNEL"), help="the bot's DM with the person")
     ap.add_argument("--axe", default=os.environ.get("AXE"), help="AXe binary (real touches)")
+    ap.add_argument("--folder", default="Engineering", help="--inline: a folder tab other than All on the person's chat list (the panel case)")
     ap.add_argument("--dark-shots", action="store_true", help="--inline: a dark-theme shot of the open band too")
     ap.add_argument("--keep", action="store_true", help="leave the smoke widgets in the person's Hub")
     ap.add_argument("--inline", action="store_true", help="the chat list's inline Hub (docs §5.1, redesigned after TestFlight 32304): real pulls, cards, menu, empty Hub; runs instead of cases 1-12")
@@ -719,6 +720,11 @@ def inline_run(a, bot, dev):
         subprocess.run(["xcrun", "simctl", "ui", dev.udid, "appearance", "light"], capture_output=True)
         time.sleep(1.5)
 
+    # The owner's demo shapes (wide m lists and progress, small progress/stat, a custom html one): compact cards in
+    # the band, and in the panel (a folder tab other than All, from the launcher's Hub row; the Apps tab), never the
+    # 96 pt pictures (TestFlight 32309).
+    demo_cases(a, bot, dev)
+
     # An empty Hub: the pull is stock.
     for slug in INLINE_SLUGS:
         bot.delete(slug)
@@ -727,6 +733,97 @@ def inline_run(a, bot, dev):
     state = inline_pull(dev)
     check("10. an empty Hub: a pull opens nothing", not inline_of(state).get("available") and (inline_of(state).get("reveal") or 0) <= 0.5 and not state.get("panel"), (inline_of(state).get("available"), inline_of(state).get("reveal")))
     inline_pull(dev, distance=200, up=True)
+
+
+DEMO = [
+    ("demo-storage", "Демо · Состав хранилища", "m", "list", {"title": "Состав хранилища", "rows": [{"label": "Фото", "value": "54%"}, {"label": "Видео", "value": "31%"}, {"label": "Другое", "value": "15%"}]}, "Фото · 54% +2"),
+    ("demo-services", "Демо · Состояние сервисов", "m", "list", {"title": "Сервисы", "rows": [{"label": "API", "value": "В норме", "state": "ok"}, {"label": "Очередь", "value": "Задержка", "state": "warn"}, {"label": "Экспорт", "value": "Ошибка", "state": "bad"}, {"label": "Бэкап", "value": "В очереди"}]}, "API · В норме +3"),
+    ("demo-build", "Демо · Этапы сборки", "m", "progress", {"title": "Сборка", "steps": ["Сборка", "Тесты", "Выкладка"], "current": 1, "percent": 33, "eta": "≈ 4 мин"}, "Тесты · 33%"),
+    ("demo-load", "Демо · Загрузка", "s", "progress", {"title": "Загрузка", "percent": 64}, "64%"),
+    ("demo-latency", "Демо · Задержка", "s", "stat", {"title": "Задержка", "value": 128, "unit": "мс", "delta": "−12 мс", "spark": [140, 135, 131, 128]}, "128 мс"),
+]
+
+
+def nav(dev, what, **kw):
+    argv = [sys.executable, str(TOOLS / "relay-remote.py"), dev.udid, "nav", "do=" + what] + [f"{k}={v}" for k, v in kw.items()]
+    out = subprocess.run(argv, capture_output=True, text=True, env=dict(os.environ, RELAY_REMOTE_TIMEOUT="30"))
+    try:
+        return json.loads(out.stdout).get("extra", {})
+    except ValueError:
+        return {}
+
+
+def compact(cards, width):
+    """All cards compact: 56 pt; two to a row (an odd last one across the row)."""
+    if not cards:
+        return False
+    half = (width - 24 - 8) // 2
+    ok = all(abs(c["frame"]["height"] - 56) < 1 for c in cards)
+    for i, c in enumerate(cards):
+        w = c["frame"]["width"]
+        last_odd = i == len(cards) - 1 and len(cards) % 2 == 1
+        ok = ok and (abs(w - (width - 24)) < 2 if last_odd else abs(w - half) < 2)
+    return ok
+
+
+def demo_cases(a, bot, dev):
+    # The Hub to the demo widgets alone (at most 8 cards show before "N more").
+    for slug in INLINE_SLUGS:
+        bot.delete(slug)
+    for slug, title, size, template, fields, _ in DEMO:
+        bot.post(slug, title=title, template=template, fields=fields, html=STAT_HTML, size=size, sizes=["s", "m"])
+    bot.post("demo-test", title="Тестовый виджет", html=COUNT_HTML, data={"n": 1, "label": "Тест"}, size="s", sizes=["s", "m"])
+    wait(lambda: all(widget_of(dev.hub("pull")[1], s) for s in [d[0] for d in DEMO] + ["demo-test"]), timeout=20)
+    ids = {d[0]: f"{bot.id}.{d[0]}" for d in DEMO}
+    expected = {ids[d[0]]: d[5] for d in DEMO}
+    width = (dev.state().get("window") or {}).get("width") or 402
+
+    def lines_ok(cards):
+        got = {c.get("id"): c.get("card_value") for c in cards}
+        return all(got.get(k) == v for k, v in expected.items()) and got.get(f"{bot.id}.demo-test") == ""
+
+    dev.hub("inline-open")
+    cards = inline_of(dev.state()).get("tiles") or []
+    check("15. demo widgets in the band: compact cards (wide ones too), the lines", compact(cards, width) and lines_ok(cards), [(c.get("card_title"), c.get("card_value"), c["frame"]["width"], c["frame"]["height"]) for c in cards])
+    dev.shot("demo-band")
+    dev.hub("inline-close")
+
+    # The panel from the launcher's Hub row on a folder tab other than All.
+    if dev.axe:
+        folder_ok = dev.tap_text(a.folder)
+        time.sleep(1.5)
+        apps = next((t for t in nav(dev, "state").get("tabs", []) if t.get("name") == "apps"), {})
+        frame = apps.get("frame")
+        opened = False
+        if folder_ok and frame:
+            dev.hold_xy(frame[0] + frame[2] / 2, frame[1] + frame[3] / 2, seconds=0.9)
+            opened = dev.tap_text("Hub")
+        wait(lambda: (dev.state().get("panel") or {}).get("phase") == "open", timeout=5)
+        state = dev.state()
+        panel = state.get("panel") or {}
+        cards = panel.get("tiles") or []
+        check(f"16. the panel on the {a.folder} folder (launcher's Hub row): compact cards, not pictures", opened and panel.get("sheet") and compact(cards, width) and lines_ok(cards), (opened, panel.get("phase"), [(c.get("card_value"), c["frame"]["width"], c["frame"]["height"]) for c in cards]))
+        dev.shot("demo-panel-folder")
+        dev.hub("close")
+        time.sleep(0.8)
+        dev.tap_text("All")
+        time.sleep(1.0)
+
+    # The panel on the Apps tab.
+    dev.hub("tab", value="apps")
+    time.sleep(1.0)
+    dev.hub("open")
+    state = dev.state()
+    panel = state.get("panel") or {}
+    cards = panel.get("tiles") or []
+    column = (panel.get("column") or {}).get("width") or width
+    check("17. the panel on the Apps tab: compact cards", panel.get("sheet") and compact(cards, column) and lines_ok(cards), (panel.get("phase"), column, [(c.get("card_value"), c["frame"]["width"], c["frame"]["height"]) for c in cards]))
+    dev.shot("demo-panel-apps")
+    dev.hub("close")
+    dev.hub("tab", value="chats")
+    for slug in [d[0] for d in DEMO] + ["demo-test"]:
+        if not a.keep:
+            bot.delete(slug)
 
 
 def finish(a):

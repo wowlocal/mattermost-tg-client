@@ -981,6 +981,10 @@ def register(ctx) -> None:
     # Bot topics (docs/relay-bot-topics.md): topic titles (automatic, and the relay_topic_title tool).
     from . import topics
     topics.register(ctx)
+    # Topic sessions (topic_sessions.py): a topic's first post keys its own session, so topics don't redirect each
+    # other's runs.
+    from . import topic_sessions
+    topic_sessions.register(ctx)
     # App tasks (docs/relay-widget-tasks.md): a widget sends the bot on a job in its own topic.
     from . import app_tasks
     app_tasks.register(ctx)

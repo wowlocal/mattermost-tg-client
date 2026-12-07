@@ -1,0 +1,787 @@
+{
+ "about": "The Hub's compact card (docs/relay-nav-activity-hub.md §5.2): its title and its one value line per widget, the same on iOS (RelayHubCardContent, HubInlineTests) and Android (HubTemplate.compactLine). widget.fields and widget.data are JSON objects (null: none); expect.line \"\" is no value line (the title alone).",
+ "cases": [
+  {
+   "name": "stat value and unit",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "Deploys",
+     "value": "3",
+     "unit": "green"
+    }
+   },
+   "expect": {
+    "title": "Deploys",
+    "line": "3 green"
+   }
+  },
+  {
+   "name": "stat unit percent is tight",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "Build",
+     "value": 42,
+     "unit": "%"
+    }
+   },
+   "expect": {
+    "title": "Build",
+    "line": "42%"
+   }
+  },
+  {
+   "name": "stat unit per mille is tight",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "Errors",
+     "value": 1.5,
+     "unit": "‰"
+    }
+   },
+   "expect": {
+    "title": "Errors",
+    "line": "1.5‰"
+   }
+  },
+  {
+   "name": "stat unit degree is tight",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "Berlin",
+     "value": 21,
+     "unit": "°"
+    }
+   },
+   "expect": {
+    "title": "Berlin",
+    "line": "21°"
+   }
+  },
+  {
+   "name": "stat unit degree C is tight",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "Berlin",
+     "value": 20,
+     "unit": "°C"
+    }
+   },
+   "expect": {
+    "title": "Berlin",
+    "line": "20°C"
+   }
+  },
+  {
+   "name": "stat unit degree Cyrillic С is tight",
+   "widget": {
+    "title": "Москва",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "Москва",
+     "value": 18,
+     "unit": "°С"
+    }
+   },
+   "expect": {
+    "title": "Москва",
+    "line": "18°С"
+   }
+  },
+  {
+   "name": "stat other units set apart",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "Задержка",
+     "value": 128,
+     "unit": "мс"
+    }
+   },
+   "expect": {
+    "title": "Задержка",
+    "line": "128 мс"
+   }
+  },
+  {
+   "name": "stat caption without a unit",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "Budget",
+     "value": "€1240",
+     "caption": "left"
+    }
+   },
+   "expect": {
+    "title": "Budget",
+    "line": "€1240 left"
+   }
+  },
+  {
+   "name": "stat unit wins over caption",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "Load",
+     "value": 64,
+     "unit": "%",
+     "caption": "of quota"
+    }
+   },
+   "expect": {
+    "title": "Load",
+    "line": "64%"
+   }
+  },
+  {
+   "name": "stat value already with its unit",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "Load",
+     "value": "64%"
+    }
+   },
+   "expect": {
+    "title": "Load",
+    "line": "64%"
+   }
+  },
+  {
+   "name": "stat no value: the title alone",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "Only",
+     "caption": "x"
+    }
+   },
+   "expect": {
+    "title": "Only",
+    "line": ""
+   }
+  },
+  {
+   "name": "stat huge integer written in full",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "S",
+     "value": 1e+20,
+     "unit": "x"
+    }
+   },
+   "expect": {
+    "title": "S",
+    "line": "100000000000000000000 x"
+   }
+  },
+  {
+   "name": "stat fraction without trailing zeros",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "S",
+     "value": 2.5
+    }
+   },
+   "expect": {
+    "title": "S",
+    "line": "2.5"
+   }
+  },
+  {
+   "name": "stat small fraction never in exponent form",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "S",
+     "value": 1e-07
+    }
+   },
+   "expect": {
+    "title": "S",
+    "line": "0.0000001"
+   }
+  },
+  {
+   "name": "stat text trimmed",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "  Deploys ",
+     "value": "  7 ",
+     "unit": " green "
+    }
+   },
+   "expect": {
+    "title": "Deploys",
+    "line": "7 green"
+   }
+  },
+  {
+   "name": "stat boolean value is not a value",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "stat",
+    "fields": {
+     "title": "S",
+     "value": true
+    }
+   },
+   "expect": {
+    "title": "S",
+    "line": ""
+   }
+  },
+  {
+   "name": "progress step and percent",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "progress",
+    "fields": {
+     "title": "Сборка",
+     "steps": [
+      "Сборка",
+      "Тесты",
+      "Выкладка"
+     ],
+     "current": 1,
+     "percent": 33,
+     "eta": "≈ 4 мин"
+    }
+   },
+   "expect": {
+    "title": "Сборка",
+    "line": "Тесты · 33%"
+   }
+  },
+  {
+   "name": "progress percent from the step",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "progress",
+    "fields": {
+     "title": "DHL parcel",
+     "steps": [
+      "shipped",
+      "hub",
+      "out",
+      "here"
+     ],
+     "current": 1
+    }
+   },
+   "expect": {
+    "title": "DHL parcel",
+    "line": "hub · 33%"
+   }
+  },
+  {
+   "name": "progress last step from the step",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "progress",
+    "fields": {
+     "title": "P",
+     "steps": [
+      "a",
+      "b",
+      "c"
+     ],
+     "current": 2
+    }
+   },
+   "expect": {
+    "title": "P",
+    "line": "c · 100%"
+   }
+  },
+  {
+   "name": "progress percent alone",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "progress",
+    "fields": {
+     "title": "Загрузка",
+     "percent": 64
+    }
+   },
+   "expect": {
+    "title": "Загрузка",
+    "line": "64%"
+   }
+  },
+  {
+   "name": "progress percent rounded",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "progress",
+    "fields": {
+     "title": "P",
+     "percent": 49.6
+    }
+   },
+   "expect": {
+    "title": "P",
+    "line": "50%"
+   }
+  },
+  {
+   "name": "progress percent clamped high",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "progress",
+    "fields": {
+     "title": "P",
+     "percent": 1e+20
+    }
+   },
+   "expect": {
+    "title": "P",
+    "line": "100%"
+   }
+  },
+  {
+   "name": "progress percent clamped low",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "progress",
+    "fields": {
+     "title": "P",
+     "percent": -1e+20
+    }
+   },
+   "expect": {
+    "title": "P",
+    "line": "0%"
+   }
+  },
+  {
+   "name": "progress current clamped high",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "progress",
+    "fields": {
+     "title": "P",
+     "steps": [
+      "a",
+      "b",
+      "c"
+     ],
+     "current": 1e+20
+    }
+   },
+   "expect": {
+    "title": "P",
+    "line": "c · 100%"
+   }
+  },
+  {
+   "name": "progress current clamped low",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "progress",
+    "fields": {
+     "title": "P",
+     "steps": [
+      "a",
+      "b",
+      "c"
+     ],
+     "current": -5
+    }
+   },
+   "expect": {
+    "title": "P",
+    "line": "a · 0%"
+   }
+  },
+  {
+   "name": "progress current floored",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "progress",
+    "fields": {
+     "title": "P",
+     "steps": [
+      "a",
+      "b",
+      "c"
+     ],
+     "current": 1.7,
+     "percent": 40
+    }
+   },
+   "expect": {
+    "title": "P",
+    "line": "b · 40%"
+   }
+  },
+  {
+   "name": "progress one step, no percent",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "progress",
+    "fields": {
+     "title": "P",
+     "steps": [
+      "Packed"
+     ],
+     "current": 0
+    }
+   },
+   "expect": {
+    "title": "P",
+    "line": "Packed"
+   }
+  },
+  {
+   "name": "progress steps without a current",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "progress",
+    "fields": {
+     "title": "P",
+     "steps": [
+      "a",
+      "b"
+     ],
+     "percent": 10
+    }
+   },
+   "expect": {
+    "title": "P",
+    "line": "10%"
+   }
+  },
+  {
+   "name": "progress eta alone",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "progress",
+    "fields": {
+     "title": "Trip",
+     "eta": "Thu"
+    }
+   },
+   "expect": {
+    "title": "Trip",
+    "line": "Thu"
+   }
+  },
+  {
+   "name": "progress eta not shown beside a step",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "progress",
+    "fields": {
+     "title": "P",
+     "steps": [
+      "a",
+      "b"
+     ],
+     "current": 0,
+     "eta": "Thu"
+    }
+   },
+   "expect": {
+    "title": "P",
+    "line": "a · 0%"
+   }
+  },
+  {
+   "name": "progress nothing: the title alone",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "progress",
+    "fields": {
+     "title": "P"
+    }
+   },
+   "expect": {
+    "title": "P",
+    "line": ""
+   }
+  },
+  {
+   "name": "list first row and the count",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "list",
+    "fields": {
+     "title": "Builds",
+     "rows": [
+      {
+       "label": "Staging",
+       "value": "412",
+       "state": "ok"
+      },
+      {
+       "label": "Prod",
+       "value": "409"
+      },
+      {
+       "label": "TF"
+      }
+     ]
+    }
+   },
+   "expect": {
+    "title": "Builds",
+    "line": "Staging · 412 +2"
+   }
+  },
+  {
+   "name": "list a row without a value",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "list",
+    "fields": {
+     "title": "Builds",
+     "rows": [
+      {
+       "label": "Staging"
+      }
+     ]
+    }
+   },
+   "expect": {
+    "title": "Builds",
+    "line": "Staging"
+   }
+  },
+  {
+   "name": "list bad rows skipped",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "list",
+    "fields": {
+     "title": "L",
+     "rows": [
+      {
+       "value": "x"
+      },
+      "junk",
+      {
+       "label": "  "
+      },
+      {
+       "label": "API",
+       "value": "ok"
+      },
+      {
+       "label": "Queue"
+      }
+     ]
+    }
+   },
+   "expect": {
+    "title": "L",
+    "line": "API · ok +1"
+   }
+  },
+  {
+   "name": "list at most four rows",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "list",
+    "fields": {
+     "title": "L",
+     "rows": [
+      {
+       "label": "a"
+      },
+      {
+       "label": "b"
+      },
+      {
+       "label": "c"
+      },
+      {
+       "label": "d"
+      },
+      {
+       "label": "e"
+      },
+      {
+       "label": "f"
+      }
+     ]
+    }
+   },
+   "expect": {
+    "title": "L",
+    "line": "a +3"
+   }
+  },
+  {
+   "name": "list number value",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "list",
+    "fields": {
+     "title": "L",
+     "rows": [
+      {
+       "label": "Users",
+       "value": 1240
+      }
+     ]
+    }
+   },
+   "expect": {
+    "title": "L",
+    "line": "Users · 1240"
+   }
+  },
+  {
+   "name": "list no valid rows: the title alone",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "list",
+    "fields": {
+     "title": "L",
+     "rows": [
+      {
+       "value": "x"
+      }
+     ]
+    }
+   },
+   "expect": {
+    "title": "L",
+    "line": ""
+   }
+  },
+  {
+   "name": "custom html: the widget's title",
+   "widget": {
+    "title": "Counter",
+    "slug": "slug",
+    "template": null,
+    "fields": null
+   },
+   "expect": {
+    "title": "Counter",
+    "line": ""
+   }
+  },
+  {
+   "name": "custom html without a title: the slug",
+   "widget": {
+    "title": "  ",
+    "slug": "smoke-count",
+    "template": null,
+    "fields": null
+   },
+   "expect": {
+    "title": "smoke-count",
+    "line": ""
+   }
+  },
+  {
+   "name": "unknown template: fields.title",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "chart",
+    "fields": {
+     "title": "Revenue"
+    }
+   },
+   "expect": {
+    "title": "Revenue",
+    "line": ""
+   }
+  },
+  {
+   "name": "unknown template without fields.title: the widget's title",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "chart",
+    "fields": {
+     "value": 5
+    }
+   },
+   "expect": {
+    "title": "Widget",
+    "line": ""
+   }
+  },
+  {
+   "name": "template without fields: its data",
+   "widget": {
+    "title": "Widget",
+    "slug": "slug",
+    "template": "stat",
+    "fields": null,
+    "data": {
+     "value": 5,
+     "unit": "ok"
+    }
+   },
+   "expect": {
+    "title": "Widget",
+    "line": "5 ok"
+   }
+  }
+ ]
+}

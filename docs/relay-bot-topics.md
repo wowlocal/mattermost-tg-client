@@ -108,10 +108,16 @@ Hermes side (our plugin `tools/hermes-relay-browser/relay_browser`, never Hermes
   `PUT`s it. It runs beside the turn, so the title usually lands before the answer.
 - **Tool `relay_topic_title(title)`:** the bot renames the current topic (the current thread, else the turn's post)
   when the subject changes or the person asks. In toolset `relay_browser`.
-- **Sessions (not changed):** a topic's first turn runs in the DM's shared session (the adapter makes a top-level DM
-  post no thread root), its later turns in the thread's session, told the earlier posts by `thread_context.py`. A plugin
-  can't change that: the adapter keys the session before any plugin hook runs (see the review below); the fix is the
-  adapter change proposed there.
+- **Sessions (plugin 0.24.2, `topic_sessions.py`):** each topic is one session from its first post, so topics run side
+  by side and only a post in the same topic can redirect that topic's run. Before, a topic's first post ran in the DM's
+  shared session (the adapter makes a top-level DM post a thread root in channels only), so a new topic arriving while
+  another topic's first turn ran was folded into it ("↪ Redirected current run", 2026-12-07: PlayStation, VkusVill,
+  Profi.ru and Drinkit tangled). No plugin hook runs before the adapter's key (`pre_gateway_dispatch` fires in the
+  runner, after the adapter's busy check), so the plugin wraps `BasePlatformAdapter.handle_message` for its own
+  profile's Mattermost adapter and sets a top-level DM post's `thread_id` to the post itself in reply mode `thread`,
+  as the adapter does for channel posts. Live on plugin load, no gateway restart; `RELAY_BROWSER_TOPIC_SESSIONS=off`
+  turns it off. A top-level `/stop` or `/new` is now its own topic: send it inside the topic it is for. The core fix
+  it stands in for: `tools/hermes-relay-browser/upstream/mattermost-dm-thread-sessions.patch`.
 
 ## Android
 
