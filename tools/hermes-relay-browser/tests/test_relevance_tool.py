@@ -166,7 +166,7 @@ class SkillReference(unittest.TestCase):
 
     def test_skill_points_to_it(self):
         skill = (ROOT / "skills" / "relay" / "SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("version: 0.8.0", skill)
+        self.assertIn("version: 0.8.1", skill)
         self.assertIn("references/relevance.md", skill)
         self.assertIn("references/relevance.md", (ROOT / "skills" / "relay" / "references" / "hub.md").read_text(encoding="utf-8"))
 

@@ -128,8 +128,7 @@ no interaction, small, kept current, and each one has an end. A tap opens its li
   or custom html widget shows its title alone in the value's style. Why not the picture at a compact height: a
   96 pt render squeezed to 56 pt is unreadable and one cropped to its top shows only a title; the templates carry
   exactly a title and a value, so they read as the design draws them, in both themes, with nothing to wait for in
-  the pull. The html still draws the pictures (`hub_snapshot`, the launcher's peek); the panel shows the same
-  compact cards as the band. A footer line under the cards
+  the pull. The html still draws the pictures (`hub_snapshot`); the panel shows the same compact cards as the band. A footer line under the cards
   says "N more · N hidden for now · N bots muted · Unmute" when any applies (a tap: those actions).
   `RelayHubCardContent` / `RelayHubInlineMetrics` (pure, `HubInlineTests`; Android's `compactLine` the same cases).
 - **Sizes:** `s` = half width × 96 pt (2 per row), `m` = full width × 96 pt. 402 pt phone: 171×96 and 362×96. Glass

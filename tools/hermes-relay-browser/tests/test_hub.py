@@ -646,13 +646,14 @@ class GuidanceTests(unittest.TestCase):
 
     def test_plugin_yaml(self):
         text = (Path(hub.__file__).parent / "plugin.yaml").read_text()
-        self.assertIn("version: 0.24.0", text)
+        self.assertIn("version: 0.24.1", text)
         for name in ("relay_hub_post", "relay_hub_update", "relay_hub_remove", "relay_hub_list"):
             self.assertIn(f"  - {name}\n", text)
 
     def test_guidance(self):
         g = hub.SCHEMAS["relay_hub_post"]["description"]
-        for words in ("96 pt", "at a glance", "Never mirror an Apps widget", "never notifies", "send a message",
+        for words in ("96 pt", "compact card", "one bold value line", "value + unit", "the title alone", "no prefix",
+                      "at a glance", "Never mirror an Apps widget", "never notifies", "send a message",
                       "One widget per topic", "relay_hub_update", "At most 2-3", "muted", "removed_by_person",
                       "after_removal", "expires_in", "Prefer a template", "Raw html", "relay_widget_snapshot(hub="):
             self.assertIn(words, g)
@@ -670,14 +671,17 @@ class GuidanceTests(unittest.TestCase):
     def test_skill(self):
         skill = ROOT / "skills" / "relay"
         ref = (skill / "references" / "hub.md").read_text()
-        for words in ("96 pt", "glanceable", "never notifies", "Never mirror", "One widget per topic", "2–3",
+        for words in ("What the person sees", "one compact card", "about 20 characters", "about 14", "no prefix",
+                      "Демо · Состояние сервисов", "Сервисы", "An Apps widget instead", "the title alone",
+                      "96 pt", "glanceable", "never notifies", "Never mirror", "One widget per topic", "2–3",
                       "muted", "removed_by_person", "stat", "progress", "list", "raw html", "build", "delivery",
                       "weather", "current task", "Apps widget", "chat widget", "never from your own estimate",
                       "an ETA that has passed is not completion", "only when the template must change",
                       "once the topic is done and the person knows"):
             self.assertIn(words, ref)
         main = (skill / "SKILL.md").read_text()
-        self.assertRegex(main, r"(?m)^version: 0\.8\.0$")
+        self.assertRegex(main, r"(?m)^version: 0\.8\.1$")
+        self.assertIn("compact card", main)
         self.assertIn("references/hub.md", main)
         for name in ("relay_hub_post", "relay_hub_update", "relay_hub_remove", "relay_hub_list"):
             self.assertIn(name, main)

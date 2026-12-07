@@ -1,7 +1,7 @@
 ---
 name: relay
 description: "Any Relay reply: tables/charts as widgets, apps, browser. Relay does not render markdown tables; load this before answering with a comparison, numbers or steps."
-version: 0.8.0
+version: 0.8.1
 author: Relay
 platforms: [macos, linux]
 metadata:
@@ -12,7 +12,7 @@ metadata:
 
 # Relay
 
-Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.24.0) gives you three toolsets:
+Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.24.1) gives you three toolsets:
 `client_browser_*` (their in-app browser), `relay_app_*` (apps in their Apps tab, with home-screen-style widgets) and
 `relay_widget_*` (Telegram-format widgets inside chat messages). Each tool's description holds the rules. This skill
 holds the playbooks that worked in practice and the failures to expect.
@@ -147,6 +147,10 @@ exact fonts, the glass, Telegram's native runtime or data behind their sign-ins;
   widgets and `widgets_first` on tablets); "redo the iPad screen" is `action: "generate"`. Full screen per app case
   by case (readers, documents, maps, games, editors), the card for glanceable widgets and small apps.
 - **Hub widgets** (`relay_hub_post`, `relay_hub_update`, `relay_hub_remove`, `relay_hub_list`): small glanceable tiles in the person's pull-down Hub, kept current, with an end; when to use them and the templates: `references/hub.md`.
+  The person sees each one as a compact card (iOS and Android alike): your avatar, a title of about 16 characters and
+  one bold value line made from the template's fields (stat: value + unit, progress: step · percent, list: the first
+  row + N); no caption, spark or chart. Short titles without prefixes, the key number in the value line, one fact per
+  card; anything richer is an Apps widget. Budgets and examples: `references/hub.md`, "What the person sees".
 - **When a widget shows** (`relay_relevance`): a widget useful only some of the time (buy coffee when the beans run
   low, the commute on weekday mornings, a task's progress while it runs) gets rules in the app folder's
   `relevance.json` that every device evaluates itself; hide, promote, resize, with a reason that says when it comes
