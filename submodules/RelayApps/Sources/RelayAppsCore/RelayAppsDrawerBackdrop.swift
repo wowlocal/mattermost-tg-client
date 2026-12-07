@@ -1,0 +1,93 @@
+import UIKit
+
+/// The Apps drawer's backdrop (docs/relay-apps-drawer.md, "Backdrop"): what the screen under the sheet looks like. One
+/// factory for every place that draws it (the drawer, and the picture of it a full-screen morph carries), so they never
+/// differ.
+///
+/// The owner (TestFlight 32296): "background blur is too much". A stock UIBlurEffect (.dark / .light) at full strength
+/// (its tint and saturation) under a 0.45 black dim took the screen nearly to black; the design (Fable, 2026-12-07) is a
+/// plain Gaussian blur of radius 8 pt with no tint and no saturation boost, and a lighter black dim: 0.30 in the dark
+/// theme, 0.22 in the light, the same at half and full. Reduce Transparency: no blur, a 0.40 dim.
+@MainActor
+public enum RelayAppsDrawerBackdrop {
+    /// The Gaussian blur's radius (the filter's `inputRadius`), in points.
+    public static var blurRadius: CGFloat = 8.0
+    /// The black dim at the drawer's resting level (half and full), per theme.
+    public static var dimDark: CGFloat = 0.30
+    public static var dimLight: CGFloat = 0.22
+    /// The dim with Reduce Transparency (no blur).
+    public static var dimNoBlur: CGFloat = 0.40
+    /// The blur is whole from this share of the way from closed to half.
+    public static var blurRamp: CGFloat = 0.6
+
+    static var reduceTransparency: Bool {
+        return UIAccessibility.isReduceTransparencyEnabled
+    }
+
+    /// A blur view with only the Gaussian filter at `blurRadius` (the tint and saturation layers off), as Telegram's
+    /// NavigationBackgroundView builds its own. Apply again after a trait change (UIKit may rebuild the filters).
+    public static func makeBlur() -> UIVisualEffectView {
+        let view = UIVisualEffectView(effect: UIBlurEffect(style: .light))
+        view.isUserInteractionEnabled = false
+        self.configure(view)
+        return view
+    }
+
+    public static func configure(_ view: UIVisualEffectView) {
+        if view.effect == nil {
+            view.effect = UIBlurEffect(style: .light)
+        }
+        for subview in view.subviews where subview.description.contains("VisualEffectSubview") {
+            subview.isHidden = true
+        }
+        if let sublayer = view.layer.sublayers?.first, let filters = sublayer.filters {
+            sublayer.backgroundColor = nil
+            sublayer.isOpaque = false
+            sublayer.filters = filters.filter { filter in
+                guard let filter = filter as? NSObject else {
+                    return true
+                }
+                guard String(describing: filter) == "gaussianBlur" else {
+                    return false
+                }
+                filter.setValue(self.blurRadius as NSNumber, forKey: "inputRadius")
+                return true
+            }
+        }
+        view.isHidden = self.reduceTransparency
+    }
+
+    /// The dim's alpha at `level` (0 closed … 1 at half and above, following the sheet).
+    public static func dimAlpha(dark: Bool, level: CGFloat) -> CGFloat {
+        let level = max(0.0, min(1.0, level))
+        if self.reduceTransparency {
+            return self.dimNoBlur * level
+        }
+        return (dark ? self.dimDark : self.dimLight) * level
+    }
+
+    /// The blur's alpha at `level`: whole from `blurRamp` of the way to half.
+    public static func blurAlpha(level: CGFloat) -> CGFloat {
+        if self.reduceTransparency {
+            return 0.0
+        }
+        return max(0.0, min(1.0, level / self.blurRamp))
+    }
+
+    /// The sheet's top hairline (its top edge and corners): 0.5 pt, white 0.12 in the dark theme, black 0.08 in the light.
+    public static func hairlineColor(dark: Bool) -> UIColor {
+        return dark ? UIColor(white: 1.0, alpha: 0.12) : UIColor(white: 0.0, alpha: 0.08)
+    }
+
+    /// The hairline's path along a sheet's top edge and its rounded top corners.
+    public static func hairlinePath(width: CGFloat, cornerRadius: CGFloat) -> CGPath {
+        let path = UIBezierPath()
+        let inset: CGFloat = 0.25
+        let radius = max(0.0, cornerRadius - inset)
+        path.move(to: CGPoint(x: inset, y: cornerRadius))
+        path.addArc(withCenter: CGPoint(x: cornerRadius, y: cornerRadius), radius: radius, startAngle: .pi, endAngle: .pi * 1.5, clockwise: true)
+        path.addLine(to: CGPoint(x: width - cornerRadius, y: inset))
+        path.addArc(withCenter: CGPoint(x: width - cornerRadius, y: cornerRadius), radius: radius, startAngle: .pi * 1.5, endAngle: 0.0, clockwise: true)
+        return path.cgPath
+    }
+}

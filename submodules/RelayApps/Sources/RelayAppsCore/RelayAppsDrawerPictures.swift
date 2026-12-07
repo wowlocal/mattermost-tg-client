@@ -60,7 +60,9 @@ public final class RelayAppsDrawerPictures {
     /// Keys rendered (or tried) in this drawer.
     private var attempted: Set<RelayWidgetHost.Key> = []
     /// The drawer's tile size (pictures are rendered and stored at it): a stored picture of another size is not shown.
-    public var tileSize: CGSize?
+    /// The tile size of a key (its own size class on the tab's portrait grid); a stored picture of another size is not
+    /// shown (it would be stretched or cut).
+    public var tileSize: ((RelayWidgetHost.Key) -> CGSize)?
     /// A refreshed picture is ready (the drawer shows it).
     public var onPicture: ((RelayWidgetHost.Key, UIImage) -> Void)?
     /// DEBUG: refreshes done, and what each render said.
@@ -89,15 +91,13 @@ public final class RelayAppsDrawerPictures {
         self.manager = manager
     }
 
-    /// The key the drawer shows a widget at: its S picture when the spec allows S (the drawer's tiles are S), else the
-    /// size the tab places it at (shown scaled to fill).
+    /// The key the drawer shows a widget at: the size the tab places it at (the drawer's tiles have the tab's sizes;
+    /// an S square showed a wide widget's picture scaled to fill, cropped on both sides, TestFlight 32296).
     public func key(for item: RelayAppsGridItem) -> RelayWidgetHost.Key? {
         guard case let .widget(app, widget, placed) = item else {
             return nil
         }
-        let spec = self.manager.layout.widget(app, widget)
-        let size: RelayWidgetSize = spec?.sizes.contains(.s) == true ? .s : placed
-        return RelayWidgetHost.Key(app: app, widget: widget, size: size)
+        return RelayWidgetHost.Key(app: app, widget: widget, size: placed)
     }
 
     /// What the drawer shows now for `key`: the live host's picture in memory, else the file on disk.
@@ -133,7 +133,7 @@ public final class RelayAppsDrawerPictures {
         let base = host.snapshotBase(key, theme: host.theme.name)
         let revision = RelayWidgetHost.snapshotRevision
         let scale = UIScreen.main.scale
-        let tileSize = self.tileSize
+        let tileSize = self.tileSize?(key)
         // The theme the file is of: the read lands in that theme's cache, and is shown only while it is still the theme
         // (a read that finished after a switch showed the other theme's picture).
         let scope = self.cacheScope
@@ -168,6 +168,11 @@ public final class RelayAppsDrawerPictures {
     /// Renders the stale pictures of `items` (at `frame`, the drawer's tile size), one at a time, after the sheet
     /// settles; each finished picture goes to `onPicture`.
     public func refresh(_ keys: [RelayWidgetHost.Key], frame: CGSize) {
+        self.refresh(keys, frameFor: { _ in frame })
+    }
+
+    /// Each key renders at its own frame (`frameFor`: the tile's size for its size class).
+    public func refresh(_ keys: [RelayWidgetHost.Key], frameFor: (RelayWidgetHost.Key) -> CGSize) {
         guard !self.cancelled else {
             // The drawer closed: a settle that finishes later starts nothing.
             return
@@ -177,6 +182,7 @@ public final class RelayAppsDrawerPictures {
         let fresh = keys.filter { !self.attempted.contains($0) && (RelayAppsDrawerPictures.rejections[self.rejectionKey($0)] ?? 0) < RelayAppsDrawerPictures.maxRejections }
         var queued = 0
         for key in fresh {
+            let frame = frameFor(key)
             let picture = self.picture(key)
             if self.loading.contains(key) {
                 // Its file is being read: it is queued then if it turns out stale.

@@ -61,7 +61,10 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
     private var validSize: CGSize?
 
     private let dim = UIView()
-    private let blur = UIVisualEffectView(effect: nil)
+    /// The backdrop's blur (RelayAppsDrawerBackdrop: a plain Gaussian, no tint).
+    private let blur = RelayAppsDrawerBackdrop.makeBlur()
+    /// The sheet's top hairline (its edge over a white list in the light theme).
+    private let hairline = CAShapeLayer()
     private let sheet = UIView()
     private let gradient = CAGradientLayer()
     private let header = RelayAppsDrawerHeaderView()
@@ -70,7 +73,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
     private let hintLabel = UILabel()
     private let searchField = UITextField()
     private let emptyLabel = UILabel()
-    private let layout = UICollectionViewFlowLayout()
+    private let layout = RelayAppsDrawerLayout()
     private let collectionView: UICollectionView
     private var headerPan: UIPanGestureRecognizer?
 
@@ -97,7 +100,9 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.searchable = self.sections.searchable
         self.collectionView = UICollectionView(frame: .zero, collectionViewLayout: self.layout)
         super.init(frame: .zero)
-        self.pictures.tileSize = self.portraitWidgetSize
+        self.pictures.tileSize = { [weak self] key in
+            return self?.portraitTileSize(key.size) ?? .zero
+        }
         self.accessibilityViewIsModal = true
         self.accessibilityIdentifier = "relay-apps-drawer"
 
@@ -116,6 +121,10 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.sheet.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
         self.sheet.clipsToBounds = true
         self.sheet.layer.insertSublayer(self.gradient, at: 0)
+        self.hairline.fillColor = nil
+        self.hairline.lineWidth = 0.5
+        self.hairline.strokeColor = RelayAppsDrawerBackdrop.hairlineColor(dark: theme.isDark).cgColor
+        self.sheet.layer.addSublayer(self.hairline)
         self.addSubview(self.sheet)
 
         self.handle.layer.cornerRadius = 2.5
@@ -147,8 +156,9 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.header.addGestureRecognizer(headerPan)
         self.headerPan = headerPan
 
-        self.layout.minimumLineSpacing = 0.0
-        self.layout.minimumInteritemSpacing = 0.0
+        self.layout.sections = { [weak self] in
+            return self?.layoutSections() ?? []
+        }
         self.collectionView.backgroundColor = .clear
         self.collectionView.alwaysBounceVertical = true
         self.collectionView.contentInsetAdjustmentBehavior = .never
@@ -208,7 +218,9 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
             self.handle.backgroundColor = UIColor(white: 0.0, alpha: 0.2)
             self.searchField.backgroundColor = UIColor(white: 0.0, alpha: 0.06)
         }
-        self.blur.effect = self.dimLevel > 0.0 ? UIBlurEffect(style: self.theme.isDark ? .dark : .light) : nil
+        RelayAppsDrawerBackdrop.configure(self.blur)
+        self.setDim(self.dimLevel)
+        self.hairline.strokeColor = RelayAppsDrawerBackdrop.hairlineColor(dark: self.theme.isDark).cgColor
         self.titleLabel.textColor = self.textColor
         self.hintLabel.textColor = self.secondaryColor
         self.emptyLabel.textColor = self.secondaryColor
@@ -298,6 +310,8 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
 
     public override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
+        // UIKit may rebuild a visual effect's filters on a trait change: the plain Gaussian again.
+        RelayAppsDrawerBackdrop.configure(self.blur)
         if previousTraitCollection?.verticalSizeClass != self.traitCollection.verticalSizeClass {
             // Landscape and back: the detents change (compact height: full only).
             self.validSize = nil
@@ -315,14 +329,24 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         var contentHalf: CGFloat?
         let lastSection = all.topWidgets.isEmpty ? 0 : 1
         let lastCount = lastSection == 1 ? all.topWidgets.count : all.suggested.count
-        if self.query.isEmpty, lastCount > 0, let attributes = self.layout.layoutAttributesForItem(at: IndexPath(item: lastCount - 1, section: lastSection)) {
-            contentHalf = RelayAppsDrawerView.headerHeight + attributes.frame.maxY + 16.0
+        // Half shows the content through the first widget row (a band of the tab's rows: an L whole, two S side by
+        // side), the top widgets at their own sizes; a second top widget in a row of its own is below, a scroll away.
+        let bottom = (0 ..< lastCount).compactMap { self.layout.layoutAttributesForItem(at: IndexPath(item: $0, section: lastSection))?.frame.maxY }.max()
+        let firstRow = lastSection == 1 ? (self.layout.firstBandBottom.count > 1 ? self.layout.firstBandBottom[1] : nil) ?? bottom : bottom
+        var allContent: CGFloat?
+        if self.query.isEmpty, lastCount > 0, let firstRow, let bottom {
+            contentHalf = RelayAppsDrawerView.headerHeight + firstRow + 16.0
+            allContent = RelayAppsDrawerView.headerHeight + bottom + 16.0
         } else if all.empty {
             contentHalf = RelayAppsDrawerView.headerHeight + 120.0
+            allContent = contentHalf
         }
         // One detent only when everything really fits at half: on a short phone (or a large text size) eight icons and
-        // two widgets overflow the 62% cap, and then the full detent stays so the rest can be pulled up.
-        let fits = contentHalf.map { $0 + safe.bottom <= size.height * RelayAppsDrawerDetents.halfRange.upperBound } ?? false
+        // two widgets overflow the cap, and then the full detent stays so the rest can be pulled up.
+        let fits = allContent.map { $0 + safe.bottom <= size.height * RelayAppsDrawerDetents.halfRange.upperBound } ?? false
+        if all.singleDetent, fits {
+            contentHalf = allContent
+        }
         self.detents = RelayAppsDrawerDetents(height: size.height, safeTop: safe.top, safeBottom: safe.bottom, contentHalf: contentHalf, compactHeight: self.isCompactHeight, singleDetent: all.singleDetent && fits)
     }
 
@@ -335,6 +359,8 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         let sheetHeight = size.height - top
         self.sheet.frame = CGRect(x: 0.0, y: self.sheetY, width: size.width, height: max(sheetHeight, size.height - self.sheetY))
         self.gradient.frame = self.sheet.bounds
+        self.hairline.frame = self.sheet.bounds
+        self.hairline.path = RelayAppsDrawerBackdrop.hairlinePath(width: size.width, cornerRadius: self.sheet.layer.cornerRadius)
         let width = size.width
         let headerHeight = self.currentHeaderHeight
         self.header.frame = CGRect(x: 0.0, y: 0.0, width: width, height: headerHeight)
@@ -358,14 +384,11 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.setDim(level)
     }
 
+    /// `level`: 0 closed … 1 at half (and above), following the sheet (RelayAppsDrawerBackdrop's values).
     private func setDim(_ level: CGFloat) {
-        let wasZero = self.dimLevel <= 0.0
         self.dimLevel = level
-        self.dim.alpha = 0.45 * level
-        if wasZero != (level <= 0.0) {
-            self.blur.effect = level > 0.0 ? UIBlurEffect(style: self.theme.isDark ? .dark : .light) : nil
-        }
-        self.blur.alpha = level
+        self.dim.alpha = RelayAppsDrawerBackdrop.dimAlpha(dark: self.theme.isDark, level: level)
+        self.blur.alpha = RelayAppsDrawerBackdrop.blurAlpha(level: level)
     }
 
     // MARK: Opening and closing
@@ -819,45 +842,27 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         return self.itemsIn(section).count
     }
 
-    /// The tab's S slot on this device in portrait (where the pictures are rendered and stored).
-    private var portraitWidgetSize: CGSize {
+    /// The tab's tile of `size` on this device in portrait (where the pictures are rendered and stored: the tab's own
+    /// files, so the drawer shows what the tab shows).
+    private func portraitTileSize(_ size: RelayWidgetSize) -> CGSize {
         let screen = self.window?.screen.bounds ?? UIScreen.main.bounds
         let width = max(100.0, min(screen.width, screen.height) - RelayAppsGridMetrics.gutter * 2.0)
-        return RelayAppsGridMetrics(width: width).glassSize(.s)
+        return RelayAppsGridMetrics(width: width).glassSize(size)
     }
 
-    private var widgetSize: CGSize {
-        let width = max(100.0, self.bounds.width - RelayAppsGridMetrics.gutter * 2.0)
-        return RelayAppsGridMetrics(width: width).glassSize(.s)
-    }
-
-    public func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
-        let item = self.itemsIn(indexPath.section)[indexPath.item]
-        if item.isIcon {
-            return CGSize(width: floor((collectionView.bounds.width - 20.0) / 4.0), height: RelayAppsDrawerView.iconRowHeight)
+    /// The layout's sections: icons, or widgets packed on their own with the tab's packer and metrics (no holes where
+    /// the tab has icons; the tab's sizes), one packing per section (RelayAppsDrawerLayout).
+    private func layoutSections() -> [RelayAppsDrawerLayout.Section] {
+        let width = self.collectionView.bounds.width
+        return (0 ..< 4).map { section in
+            let items = self.itemsIn(section)
+            let header = self.title(of: section) == nil ? 0.0 : RelayAppsDrawerView.sectionHeaderHeight
+            if section == 1 || section == 3 {
+                let sizes = items.map(\.widgetSize)
+                return RelayAppsDrawerLayout.Section(header: header, icons: 0, widgets: RelayAppsDrawerLayout.packed(sizes, width: width))
+            }
+            return RelayAppsDrawerLayout.Section(header: header, icons: items.count, widgets: nil)
         }
-        return self.widgetSize
-    }
-
-    public func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, insetForSectionAt section: Int) -> UIEdgeInsets {
-        if self.itemsIn(section).isEmpty {
-            return .zero
-        }
-        let icons = section == 0 || section == 2
-        return icons ? UIEdgeInsets(top: 4.0, left: 10.0, bottom: 4.0, right: 10.0) : UIEdgeInsets(top: 8.0, left: RelayAppsGridMetrics.gutter, bottom: 8.0, right: RelayAppsGridMetrics.gutter)
-    }
-
-    public func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, minimumInteritemSpacingForSectionAt section: Int) -> CGFloat {
-        return (section == 1 || section == 3) ? RelayAppsGridMetrics.gutter - 1.0 : 0.0
-    }
-
-    public func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, minimumLineSpacingForSectionAt section: Int) -> CGFloat {
-        // Widget rows: the gutter between them as between their columns (a 12 pt gap read tighter than the 20 pt one).
-        return (section == 1 || section == 3) ? RelayAppsGridMetrics.gutter : 4.0
-    }
-
-    public func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, referenceSizeForHeaderInSection section: Int) -> CGSize {
-        return self.title(of: section) == nil ? .zero : CGSize(width: collectionView.bounds.width, height: RelayAppsDrawerView.sectionHeaderHeight)
     }
 
     public func collectionView(_ collectionView: UICollectionView, viewForSupplementaryElementOfKind kind: String, at indexPath: IndexPath) -> UICollectionReusableView {
@@ -887,10 +892,21 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         if let gridItem = item.gridItem, let key = self.pictures.key(for: gridItem) {
             picture = self.pictures.picture(key).image
             cell.key = key
+            if picture == nil {
+                // Its own size has no picture yet: another size's, fit (never cropped), M, then L, then S; its own
+                // replaces it when it arrives.
+                for size in [RelayWidgetSize.m, .l, .s] where size != key.size {
+                    if let other = self.pictures.picture(RelayWidgetHost.Key(app: key.app, widget: key.widget, size: size)).image {
+                        picture = other
+                        break
+                    }
+                }
+            }
         }
         if picture == nil, case let .widget(app, _, _) = item.gridItem, let summary = self.manager.app(app) {
             placeholder = RelayAppIcon.image(summary, size: 44.0)
         }
+        cell.widgetSize = item.widgetSize
         cell.set(picture: picture, placeholder: placeholder, label: "\(item.name), \(item.app ?? "") widget", caption: item.name, captionColor: self.textColor, isDark: self.theme.isDark)
         return cell
     }
@@ -906,10 +922,12 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
     /// After the sheet settles: the shown widgets whose picture is missing or old render again, one at a time.
     private func refreshPictures() {
         let shown = self.detent == .full ? self.sections.topWidgets + self.sections.moreWidgets : self.sections.topWidgets
-        // Only S pictures are rendered, at the portrait grid's S size (the tab's own S slot): an M/L-only widget's
-        // picture is the tab's (read, never written here), and a landscape drawer must not write landscape geometry.
-        let keys = shown.compactMap { $0.gridItem.flatMap { self.pictures.key(for: $0) } }.filter { $0.size == .s }
-        self.pictures.refresh(keys, frame: self.portraitWidgetSize)
+        // Each at its own size class, at the portrait grid's tile for it (the tab's own slot and files): never the
+        // landscape geometry, never another size's picture squeezed into this one.
+        let keys = shown.compactMap { $0.gridItem.flatMap { self.pictures.key(for: $0) } }
+        self.pictures.refresh(keys, frameFor: { [weak self] key in
+            return self?.portraitTileSize(key.size) ?? .zero
+        })
     }
 
     // MARK: Taps
@@ -950,7 +968,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
                 return
             }
             RelayAppsRecents.recents(for: self.manager).noteWidget(app: app, widget: widget)
-            self.openCard(appId: app, path: spec?.open, source: cell, radius: RelayAppsGridMetrics.cornerRadius(.s))
+            self.openCard(appId: app, path: spec?.open, source: cell, radius: RelayAppsGridMetrics.cornerRadius((cell as? RelayAppsDrawerWidgetCell)?.widgetSize ?? .s))
         case nil:
             break
         }
@@ -1054,12 +1072,13 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.isUserInteractionEnabled = false
         // Over the morph's first 150 ms while it grows (a cut left the plate still for a moment; a later, slower fade
         // ghosted the drawer's tiles over the screen under it).
-        // The blur's effect animates out on its own: under a fading parent (this view's alpha) a visual effect dropped
-        // in one frame and the drawer jumped to ~40 %. The sheet and the dim fade, as one picture each.
+        // The blur fades by its own alpha (under a fading parent, this view's alpha, a visual effect dropped in one
+        // frame and the drawer jumped to ~40 %; a new effect would bring the stock tint back: RelayAppsDrawerBackdrop).
+        // The sheet and the dim fade, as one picture each.
         self.fadingForMorph = true
         self.sheet.layer.allowsGroupOpacity = true
         UIView.animate(withDuration: 0.15 * RelayAppMorph.slowFactor, delay: 0.0, options: [.beginFromCurrentState, .curveEaseOut]) {
-            self.blur.effect = nil
+            self.blur.alpha = 0.0
             self.dim.alpha = 0.0
             self.sheet.alpha = 0.0
         }
@@ -1078,7 +1097,8 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
             return nil
         }
         let container = UIView(frame: self.bounds)
-        let blur = UIVisualEffectView(effect: self.blur.effect)
+        // The drawer's own backdrop (the same factory): the morph never jumps to another blur.
+        let blur = RelayAppsDrawerBackdrop.makeBlur()
         blur.frame = self.blur.frame
         blur.alpha = self.blur.alpha
         let dim = UIView(frame: self.dim.frame)
@@ -1091,7 +1111,8 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
             container.addSubview(view)
         }
         return (container, {
-            blur.effect = nil
+            // The blur's alpha (its filter is fixed; a new effect would bring the stock tint back).
+            blur.alpha = 0.0
             dim.alpha = 0.0
             sheet.alpha = 0.0
         })
@@ -1226,6 +1247,11 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
                 var tile: [String: Any] = ["key": item.key, "name": item.name, "frame": [frame.minX, frame.minY, frame.width, frame.height].map { Double($0) }]
                 if let widget = cell as? RelayAppsDrawerWidgetCell {
                     tile["picture"] = widget.hasPicture
+                    tile["size"] = widget.widgetSize.rawValue
+                    let pictureSize = widget.pictureSize
+                    tile["pictureW"] = Double(pictureSize.width)
+                    tile["pictureH"] = Double(pictureSize.height)
+                    tile["pictureFit"] = widget.pictureFit
                 }
                 tiles.append(tile)
             }
@@ -1394,19 +1420,35 @@ final class RelayAppsDrawerIconCell: UICollectionViewCell {
 
 final class RelayAppsDrawerWidgetCell: UICollectionViewCell {
     var key: RelayWidgetHost.Key?
+    /// The tile's size class (its corner radius; the tile's frame comes from the layout).
+    var widgetSize: RelayWidgetSize = .s {
+        didSet {
+            self.setNeedsLayout()
+        }
+    }
     private let glass: RelayGlassSurface
-    private let pictureView = UIImageView()
+    /// The picture fit to the tile's width, top-aligned (never centre-cropped: a picture of another shape loses only
+    /// its bottom).
+    private let pictureView = RelayFitWidthImageView()
     private let placeholderView = UIImageView()
     /// The widget's name under the placeholder (a lone icon in an empty tile said nothing).
     private let captionLabel = UILabel()
     private(set) var hasPicture = false
+
+    /// The picture's size in points (zero without one) and how it is drawn (exact, width, height, none).
+    var pictureSize: CGSize {
+        return self.pictureView.image?.size ?? .zero
+    }
+
+    var pictureFit: String {
+        return self.pictureView.fitName
+    }
 
     override init(frame: CGRect) {
         self.glass = RelayGlass.make()
         super.init(frame: frame)
         self.glass.isUserInteractionEnabled = false
         self.contentView.addSubview(self.glass)
-        self.pictureView.contentMode = .scaleAspectFill
         self.pictureView.clipsToBounds = true
         self.pictureView.layer.cornerRadius = RelayAppsGridMetrics.cornerRadius(.s)
         self.pictureView.layer.cornerCurve = .continuous
@@ -1439,7 +1481,7 @@ final class RelayAppsDrawerWidgetCell: UICollectionViewCell {
         self.captionLabel.isHidden = picture != nil
         self.hasPicture = picture != nil
         self.accessibilityLabel = label
-        self.glass.updateGlass(size: self.bounds.size, cornerRadius: RelayAppsGridMetrics.cornerRadius(.s), isDark: isDark)
+        self.glass.updateGlass(size: self.bounds.size, cornerRadius: RelayAppsGridMetrics.cornerRadius(self.widgetSize), isDark: isDark)
         self.setNeedsLayout()
     }
 
@@ -1447,7 +1489,9 @@ final class RelayAppsDrawerWidgetCell: UICollectionViewCell {
         super.layoutSubviews()
         let bounds = self.contentView.bounds
         self.glass.frame = bounds
-        self.glass.updateGlass(size: bounds.size, cornerRadius: RelayAppsGridMetrics.cornerRadius(.s), isDark: self.traitCollection.userInterfaceStyle == .dark)
+        let radius = RelayAppsGridMetrics.cornerRadius(self.widgetSize)
+        self.glass.updateGlass(size: bounds.size, cornerRadius: radius, isDark: self.traitCollection.userInterfaceStyle == .dark)
+        self.pictureView.layer.cornerRadius = radius
         self.pictureView.frame = bounds
         self.placeholderView.frame = bounds
         self.captionLabel.frame = CGRect(x: 12.0, y: bounds.height - 34.0, width: bounds.width - 24.0, height: 20.0)

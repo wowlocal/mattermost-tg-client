@@ -71,12 +71,79 @@ final class RelayMorphPicture: UIView {
         return field
     }
 
-    /// A picture without corners: an image filling its view.
+    /// A picture without corners: the image fit to its view's width, top-aligned (never centre-cropped).
     static func flat(_ image: UIImage) -> UIView {
-        let view = UIImageView(image: image)
-        view.contentMode = .scaleAspectFill
+        let view = RelayFitWidthImageView()
+        view.image = image
         view.clipsToBounds = true
         return view
+    }
+}
+
+/// An image fit to the view's width and top-aligned, or, when that would overflow the view's height, fit to its height
+/// (top-aligned, centred across): never cropped, never offset (a wide picture in a square, scaled to fill, lost both
+/// sides: the drawer in TestFlight 32296). A picture of the tile's own shape fills it exactly.
+final class RelayFitWidthImageView: UIView {
+    private let imageView = UIImageView()
+
+    var image: UIImage? {
+        get { self.imageView.image }
+        set {
+            self.imageView.image = newValue
+            self.setNeedsLayout()
+        }
+    }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        self.clipsToBounds = true
+        self.isUserInteractionEnabled = false
+        self.imageView.contentMode = .scaleToFill
+        self.addSubview(self.imageView)
+    }
+
+    required init?(coder: NSCoder) {
+        preconditionFailure()
+    }
+
+    enum Fit: String {
+        /// The tile's own shape (within half a point).
+        case exact
+        case width
+        case height
+    }
+
+    /// The image's frame in a view of `bounds`: full width at the top, or full height centred across.
+    static func imageFrame(_ imageSize: CGSize, in bounds: CGRect) -> CGRect {
+        return self.fit(imageSize, in: bounds).frame
+    }
+
+    static func fit(_ imageSize: CGSize, in bounds: CGRect) -> (frame: CGRect, fit: Fit) {
+        guard imageSize.width > 0.0, imageSize.height > 0.0, bounds.width > 0.0, bounds.height > 0.0 else {
+            return (bounds, .exact)
+        }
+        let height = bounds.width * imageSize.height / imageSize.width
+        if abs(height - bounds.height) <= 0.5 {
+            return (bounds, .exact)
+        }
+        if height <= bounds.height {
+            return (CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: height), .width)
+        }
+        let width = bounds.height * imageSize.width / imageSize.height
+        return (CGRect(x: bounds.minX + (bounds.width - width) / 2.0, y: bounds.minY, width: width, height: bounds.height), .height)
+    }
+
+    /// How the image is drawn now (exact, width, height; none without an image).
+    var fitName: String {
+        guard let image = self.imageView.image else {
+            return "none"
+        }
+        return RelayFitWidthImageView.fit(image.size, in: self.bounds).fit.rawValue
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        self.imageView.frame = RelayFitWidthImageView.imageFrame(self.imageView.image?.size ?? .zero, in: self.bounds)
     }
 }
 

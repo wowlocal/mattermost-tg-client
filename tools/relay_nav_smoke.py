@@ -389,6 +389,42 @@ class Smoke:
     def drawer(self):
         return self.state().get("drawer", {})
 
+    def tab_widget_frames(self):
+        """The Apps tab's widget glass frames by drawer key (`widget:<app>/<widget>`): (size, [x, y, w, h])."""
+        self.nav("tab", name="apps")
+        time.sleep(1.0)
+        tiles = self.remote("apps", "do=widgets").get("extra", {}).get("tiles", [])
+        self.nav("tab", name="chats")
+        time.sleep(0.5)
+        out = {}
+        for t in tiles:
+            item = t.get("item", "")
+            if item.startswith("widget:") and item.count(":") == 2:
+                key, size = item.rsplit(":", 1)
+                out[key] = (size, t.get("frame"))
+        return out
+
+    def check_drawer_sizes(self, d, tab, label):
+        """Every drawer widget has the tab's size class, width and height (within 2 pt; the drawer packs its widgets
+        on their own, so x and y may differ), and its picture is never cropped or offset (pictureFit exact, width or
+        height; TestFlight 32296)."""
+        bad = []
+        seen = 0
+        for t in d.get("tiles", []):
+            if not t.get("key", "").startswith("widget:"):
+                continue
+            seen += 1
+            size, frame = tab.get(t["key"], (None, None))
+            mine = t.get("frame") or [0, 0, 0, 0]
+            if size is None or frame is None:
+                bad.append("%s not on the tab" % t["key"])
+                continue
+            if t.get("size") != size or any(abs(mine[i] - frame[i]) > 2.0 for i in (2, 3)):
+                bad.append("%s %s %s vs tab %s %s" % (t["key"], t.get("size"), [round(v) for v in mine], size, frame))
+            if t.get("picture") and t.get("pictureFit") not in ("exact", "width", "height"):
+                bad.append("%s pictureFit %r" % (t["key"], t.get("pictureFit")))
+        self.check("drawer.sizes-match-tab-" + label, seen > 0 and not bad, "%d widgets; %s" % (seen, "; ".join(bad[:4]) or "all match"))
+
     def drawer_full(self):
         """Opens the drawer and pulls it to full (the detent op); the drawer's state at full."""
         self.nav("drawer-close")
@@ -476,6 +512,7 @@ class Smoke:
             self.shot("drawer-ipad-tab", "iPad: the Apps item opens the full tab, no drawer")
             self.nav("tab", name="chats")
             return
+        tab_frames = self.tab_widget_frames()
         # The tap: half, the tab stays.
         if self.a.axe and apps.get("frame"):
             self.tap_frame(apps["frame"])
@@ -490,6 +527,8 @@ class Smoke:
         self.check("drawer.half-content", len(d.get("suggested", [])) <= 8 and len(d.get("topWidgets", [])) <= 2
                    and (bool(d.get("hint")) == many), "suggested %d, top widgets %d, hint %r" % (len(d.get("suggested", [])), len(d.get("topWidgets", [])), d.get("hint")))
         self.shot("drawer-half", "the drawer at half: Suggested and the top widgets")
+        if d.get("widgetCount", 0) > 0:
+            self.check_drawer_sizes(d, tab_frames, "half")
         # The pull: a real drag on the header (or the detent op).
         if many:
             header = d.get("headerFrame")
@@ -503,6 +542,8 @@ class Smoke:
             self.check("drawer.pull-to-full", d.get("detent") == "full" and bool(d.get("searchShown")) == bool(d.get("searchable")),
                        "detent %s, search %s (searchable %s)" % (d.get("detent"), d.get("searchShown"), d.get("searchable")))
             self.shot("drawer-full", "the drawer at full: all apps, more widgets (search above 16 apps)")
+            if d.get("widgetCount", 0) > 0:
+                self.check_drawer_sizes(d, tab_frames, "full")
         # Search (drawer-search has the 16/17 boundary).
         if many and d.get("searchable"):
             names = [t["name"] for t in d.get("tiles", []) if t["key"].startswith("app:")]

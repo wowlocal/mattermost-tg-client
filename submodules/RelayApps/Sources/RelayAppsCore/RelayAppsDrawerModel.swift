@@ -43,6 +43,14 @@ public struct RelayAppsDrawerItem: Equatable {
         return self.kind != .widget
     }
 
+    /// A widget's size on the Apps tab (the drawer shows it at that size); S for anything else.
+    public var widgetSize: RelayWidgetSize {
+        if case let .widget(_, _, size)? = self.gridItem {
+            return size
+        }
+        return .s
+    }
+
     /// Shown without a search.
     public var isVisible: Bool {
         return !self.hiddenIcon && !self.relevanceHidden
@@ -53,7 +61,7 @@ public struct RelayAppsDrawerItem: Equatable {
 public struct RelayAppsDrawerSections: Equatable {
     /// The first 8 icons.
     public var suggested: [RelayAppsDrawerItem]
-    /// The first 2 widgets.
+    /// The first 2 widgets (shown at their own sizes, packed on their own with the tab's packer and metrics).
     public var topWidgets: [RelayAppsDrawerItem]
     /// The rest of the icons ("All apps · N" at full height); with a search, the matching icons.
     public var allApps: [RelayAppsDrawerItem]
@@ -174,7 +182,9 @@ public struct RelayAppsDrawerDetents: Equatable {
     public static let rubberCoefficient: CGFloat = 0.55
     /// The sheet closes when the projected top is below the lowest detent by this share of that detent's height.
     public static let closeShare: CGFloat = 0.25
-    public static let halfRange: ClosedRange<CGFloat> = 0.45 ... 0.62
+    /// Content-based within 45–62 %; when the content through the first widget row needs more (an L), the cap widens
+    /// to fit it, up to 80 % (the same as a clamp to 45–80 %; Android's AppsDrawerDetents has the same rule).
+    public static let halfRange: ClosedRange<CGFloat> = 0.45 ... 0.80
     public static let halfFallback: CGFloat = 0.52
     public static let fullGap: CGFloat = 8.0
 

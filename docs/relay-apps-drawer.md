@@ -6,6 +6,12 @@ Android `relay-apps-drawer` from `relay-newera` 1c71a01e0 (worktree `relay-andro
 
 ## Behaviour (phone; iPad and wide windows unchanged)
 - **Tap** on the round Apps button opens the drawer over the current root screen (dim + blur behind; the screen stays).
+  **Backdrop** (Fable, 2026-12-07; the owner found the stock blur too heavy in TestFlight 32296): a plain Gaussian
+  blur of radius 8 pt, no tint, no saturation boost (iOS: the UIVisualEffectView with only its `gaussianBlur` filter,
+  as Telegram's NavigationBackgroundView), and a black dim of 0.30 (dark theme) / 0.22 (light), the same at half and
+  full. Both follow the sheet from closed to half (blur whole at 60 % of the way); Reduce Transparency: no blur, dim
+  0.40. One factory (`RelayAppsDrawerBackdrop`) draws it for the drawer and for the picture a full-screen morph
+  carries. The sheet has a 0.5 pt top hairline (white 0.12 dark, black 0.08 light).
   Tap the button again, tap the dim, swipe down, VoiceOver escape / Android back: close. **Long press**: today's
   launcher menu, unchanged. Badge unchanged. iPad side-bar item and a tap on a wide-window button: the full tab.
 - **Detents:** half = 52% of the window height (bottom-anchored, above the tab bar's area), full = the status bar's
@@ -13,8 +19,8 @@ Android `relay-apps-drawer` from `relay-newera` 1c71a01e0 (worktree `relay-andro
   `projected = y + v * 0.2 s` decay), rubber band above full (0.55 coefficient) and below closed nothing.
 - **Content:** a header (handle, "Apps", hint "Pull up for all N apps and M widgets" at half; at full the hint is
   replaced by a search field "Search N apps" that filters icons live, widgets by name too), then
-  **Suggested** (top 8 apps, 4 per row, 60 pt icons with labels and the app badge), **top 2 widgets** (two columns,
-  the widget's S picture), and at full **All apps · N** (the rest, layout order) and **More widgets** (the rest).
+  **Suggested** (top 8 apps, 4 per row, 60 pt icons with labels and the app badge), **top 2 widgets** (at their own
+  sizes, as on the Apps tab), and at full **All apps · N** (the rest, layout order) and **More widgets** (the rest).
 - **Order:** the Apps tab's own composed order (the bot layouts + the person's arrangement + relevance compose: pins,
   promoted, demoted, relevance-hidden removed). Apps and widgets are taken from that one list in order; "Suggested" is
   the first 8 icons, "top widgets" the first 2 widgets. Relevance-hidden items are absent (no "Hidden for now" here).
@@ -66,11 +72,22 @@ Android `relay-apps-drawer` from `relay-newera` 1c71a01e0 (worktree `relay-andro
 - Order: extract the Apps tab's composition (filter, `widgets_first`, verdicts, `composeApps`) out of
   `RelayAppsGridView.currentItems()` into Core, used by both; one fresh list at open, frozen while open; "All apps" and
   "More widgets" follow the same list; no recents mixed in.
-- Widgets: pictures only, real S geometry (171×171 on 402 pt, docs/relay-apps-layout.md §3). A disk read by key that needs no grid; after the sheet
-  settles, a one-at-a-time refresh in the widget host's hidden holder writes the same files when the meta's dataEtag or
-  version differs. M/L widgets: an S render when the spec allows S, else the placed picture scaled to fill.
-- Half detent = content through the top widgets + bottom inset, clamped to 45–62% (52% fallback); one detent and no
-  hint when everything fits (≤ 8 apps, ≤ 2 widgets). Empty state.
+- Widgets: pictures only, each at the size the tab places it (S, M or L) with the tab's geometry. Each widget section
+  (Top: the first 2 widgets; More widgets: the rest) is its widgets packed on their own with the tab's packer and
+  metrics (`RelayAppsGridPacker` + `RelayAppsGridMetrics.frames` + the tab's centring, tile-geometry.json): the tab's
+  sizes and corner radii, no holes where the tab has icons (x may differ from the tab's). Its bands (runs of packer
+  rows no widget spans out of: an L's rows together, two S side by side) stack with the tab's 16 pt row gap. (Every
+  widget was an S square until TestFlight 32296, and an M's picture drawn into it scaled to fill lost both sides: the
+  left crop the owner saw.) Pictures: the key is the tile's own size, rendered and stored at the portrait grid's tile
+  for that size (the tab's files). A missing one falls back to another size's picture (M, then L, then S), drawn fit
+  to the tile's width from the top, or to its height (top-aligned, centred across) when the width fit would overflow:
+  never cropped or offset. A disk read by key that needs no grid; after the sheet settles, a one-at-a-time refresh in
+  the widget host's hidden holder writes the same files when the meta's
+  dataEtag or version differs. Debug state per widget tile: `size`, `pictureW`, `pictureH`, `pictureFit`
+  (exact / width / height).
+- Half detent = content through the first band of Top + bottom inset, 45–62 % by
+  content; when that needs more (an L), the cap widens to fit it, up to 80 % (a clamp to 45–80 %; 52 % fallback). One
+  detent and no hint when everything fits (≤ 8 apps, ≤ 2 widgets, and all of it within 80 %). Empty state.
 - Gestures: drive the sheet from the collection view's own pan (no `isScrollEnabled` toggling); hand off scroll → sheet
   within one gesture only; momentum never moves the sheet; a downward release never skips a detent (full → half).
 - Close on pushes the drawer didn't start (reuse the Hub's screen watch); drawer and Hub exclude each other.
