@@ -193,7 +193,7 @@ service returns (its checkpoints go back to the phone, `cloud_restarted`). Cover
 | `cloudstandardurl` | `http://127.0.0.1:18975` |
 | `cloudreliableurl` | `http://127.0.0.1:18976` |
 | `cloudpublicstandardurl`, `cloudpublicreliableurl` | empty (phones go through the plugin) |
-| `cloudallowedusers` | `misha` |
+| `cloudallowedusers` | `misha` (never leave it empty: an empty list allows every person on the server) |
 | `cloudautoonusers` | empty (the per-person setting stays off until misha turns it on in Relay) |
 | `cloudstandardrunscommands` | `true` |
 
