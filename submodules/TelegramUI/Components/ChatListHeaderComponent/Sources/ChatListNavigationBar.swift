@@ -344,6 +344,10 @@ public final class ChatListNavigationBar: Component {
             if point.y >= self.currentHeight {
                 return nil
             }
+            // Relay's Hub band first: the header's content view spans its rows and would take a card's touches.
+            if self.relayHubReveal > 0.0, self.relayHubClip.frame.contains(point), let result = self.relayHubClip.hitTest(self.convert(point, to: self.relayHubClip), with: event) {
+                return result
+            }
             for view in self.subviews.reversed() {
                 if let result = view.hitTest(self.convert(point, to: view), with: event), result.isUserInteractionEnabled {
                     return result

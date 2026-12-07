@@ -408,7 +408,19 @@ final class RelayHubChatListInline: RelayHubInlineScroller, RelayHubInlineContro
         if offset < 0.0, let height = self.glue?.inlineHeightOnMain {
             self.prepareInset(height)
         }
-        let _ = list.scrollToOffsetFromTop(offset, animated: animated)
+        if !list.scrollToOffsetFromTop(offset, animated: animated) {
+            // The list is scrolled away from its top (its first row is not laid out): to the top first, then the band.
+            list.scrollToPosition(.top(adjustForTempInset: false), animated: false)
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let list = self.node?.mainContainerNode.currentItemNode else {
+                    return
+                }
+                if offset < 0.0, let height = self.glue?.inlineHeightOnMain {
+                    self.prepareInset(height)
+                }
+                let _ = list.scrollToOffsetFromTop(offset, animated: animated)
+            }
+        }
     }
 
     func relayHubCollapse() {
