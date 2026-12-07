@@ -32,24 +32,26 @@ changes nothing on the card (it sizes only the picture). A card is:
 
 | template | the value line | example fields → line |
 |---|---|---|
-| `stat` | `value` + " " + `unit`; without a unit, `value` + " " + `caption`; without a value, none | `{value: "3", unit: "green"}` → **3 green**; `{value: "€1240", caption: "left"}` → **€1240 left**; `{value: "64%"}` → **64%** |
-| `progress` | the current step's label · the percent; either alone; neither: the `eta` | `{steps: [..,"Тесты",..], current: 1, percent: 33}` → **Тесты · 33%**; `{percent: 64}` → **64%** |
-| `list` | the **first** row's `label` · `value`, then +N for the other rows | `[{label: "API", value: "ok"}, 3 more]` → **API · ok +3** |
-| raw html | none: the title alone, in the bold style | **Тестовый виджет** |
+| `stat` | `value` + `unit` (no space for `%`, `‰`, `°`, `°C`, `°F`; one space for any other unit); without a unit, `value` + " " + `caption`; without a value, none | `{value: 42, unit: "%"}` → **42%**; `{value: 21, unit: "°"}` → **21°**; `{value: 128, unit: "мс"}` → **128 мс**; `{value: "3", unit: "green"}` → **3 green**; `{value: "€1240", caption: "left"}` → **€1240 left** |
+| `progress` | the current step's label · the percent. Without a `percent`, it comes from the step (step 2 of 4 is 33%); a `current` out of range is the nearest step; only steps or only a percent: that one; neither: the `eta`; nothing: none | `{steps: [..,"Тесты",..], current: 1, percent: 33}` → **Тесты · 33%**; `{steps: ["shipped", "hub", "out", "here"], current: 1}` → **hub · 33%**; `{percent: 64}` → **64%**; `{eta: "Thu"}` → **Thu** |
+| `list` | the **first** row with a `label`: `label` · `value`, then +N for the other rows (at most 4 rows; rows without a label are skipped) | `[{label: "API", value: "ok"}, 3 more]` → **API · ok +3** |
+| raw html, or another template | none: the title alone, in the bold style | **Тестовый виджет** |
+
+Numbers are written in full ("1240", "100000000000000000000"; fractions without trailing zeros, "2.5"), never in
+exponent form; texts are trimmed; a line that is too long ends in "…".
 
 A card with no value line shows its title alone in the bold style. Not on the card: `caption` (when there is a unit),
 `delta`, `trend`, `spark`, `tone`, the other list rows, the `eta` (when there is a step or a percent), and anything a raw
 html widget draws.
 
-**Budgets before "…"** (a 402 pt iPhone or a 412 dp Android phone, two cards to a row, about 125 pt of text):
+**Budgets before "…"** (a 402 pt iPhone or a 412 dp Android phone, two cards to a row, about 125 pt of text): a
+title fits about 20 characters and a value line about 16 (Latin), about 18 and 14 (Cyrillic);
+keep titles ≤16 and values ≤12, so they fit on smaller phones too. A lone last card is about 2.5 times wider.
 
 | line | Latin | Cyrillic |
 |---|---|---|
 | title (12 pt) | about 20 characters | about 18 |
 | value line (15 pt bold) | about 16 | about 14 |
-
-A lone last card is about 2.5 times wider. Aim for a title of at most 16 characters and a value line of at most 12, so
-it fits on smaller phones too.
 
 ## Writing for the card
 
@@ -57,6 +59,9 @@ it fits on smaller phones too.
   twice only push the title into "…". "Демо · Состояние сервисов" → **Сервисы**; "Демо · Этапы сборки" → **Сборка**.
 - **The value reads at a glance.** One fact with its number: **3 green**, **64%**, **Tue 14:00**, **128 мс**,
   **API · ok +3**. Not a sentence ("Проверка выполнена успешно" → **ok**), not two facts in one line.
+- **Units: `%`, `‰` and `°` sit on the number, every other unit is set apart.** `{value: 64, unit: "%"}` → **64%**,
+  `{value: 21, unit: "°C"}` → **21°C**, `{value: 128, unit: "мс"}` → **128 мс**. A unit is not a sentence either:
+  `unit: "мс, медленнее обычного"` overflows.
 - **The most important thing goes in the line, not the caption.** The caption, the spark and the delta show only in
   the picture. If "−12 мс" is the news, make it the value (`{value: "128", unit: "мс ↓12"}`), or leave it out.
 - **One fact per card.** Three numbers are three cards (or one Apps widget), not one line squeezed with all three.
@@ -68,9 +73,10 @@ it fits on smaller phones too.
   an Apps widget; in the Hub it reads **Фото · 54% +2** at best.
 - **Raw html in the Hub only for a picture you also show elsewhere:** on the card it is the title alone.
 - **Owner's demo, before → after:**
-  - "Демо · Состояние сервисов", list API · В норме +3 → title **Сервисы**, rows with the problem first:
-    **Экспорт · ошибка +3** (or `stat` **API ok · +3**).
-  - "Демо · Этапы сборки", progress **Тесты · 33%** → title **Сборка**, same fields: **Тесты · 33%**.
+  - "Демо · Состояние сервисов", list **API · В норме +3** → title **Сервисы**, the problem as the first row and a
+    short value: `rows: [{label: "Экспорт", value: "✕", state: "bad"}, …]` → **Экспорт · ✕ +3**; when all is well,
+    `[{label: "API", value: "ok"}, …]` → **API · ok +3**.
+  - "Демо · Этапы сборки", progress **Тесты · 33%** → title **Сборка**, the same fields: **Тесты · 33%**.
   - "Тренд" with value 128 and a spark → title **Задержка API**, `stat` **128 мс** (the spark is in the picture only).
   - "Тестовый виджет" (raw html) → a `stat` with a real value, or nothing.
 
@@ -116,7 +122,7 @@ Prefer a template: the card's value line comes only from template fields, both p
 update sends only the fields that changed (the picture's html reads them from `publicData`, so no new html is sent).
 
 - `stat`: `{title, value, unit?, caption?, delta?, trend?: up|down|flat, spark?: [≤ 12 numbers], tone?}`: one number
-  or short text shown big. Weather: `{title: "Berlin", value: "21°", caption: "Sunny · H 24° L 13°"}`.
+  or short text shown big. Weather: `{title: "Berlin", value: "21°", caption: "sunny"}` (the card: **21° sunny**).
 - `progress`: `{title, steps?: [≤ 6 labels], current?: index, percent?: 0–100, eta?, caption?, tone?}`: steps show
   segments and the current step's name; a percent alone shows a bar.
 - `list`: `{title, rows: [≤ 4 {label, value?, state?: ok|warn|bad|info}]}`: a few lines with a status dot. Default
@@ -135,18 +141,19 @@ for you. On the card (iOS and Android) a raw-html Hub widget is its title only.
 ## Examples
 
 - **Build status** (CI you started for the person):
-  `relay_hub_post(slug="build", title="CI main", template="stat", fields={value: "running", caption: "step 3 of 7",
-  tone: "info"}, link="https://ci.example/run/812", stale_after="15m", expires_in="6h")`, then on each stage
-  `relay_hub_update(slug="build", fields={value: "passed", tone: "ok", caption: "42 tests, 3 min"})` (the card:
-  **CI main** / **passed 42 tests, 3 min** is too long: keep the caption short or put the count in the value,
-  `{value: "passed", unit: "42/42"}`). A failure that blocks them: update the tile **and** send a message.
+  `relay_hub_post(slug="build", title="CI main", template="stat", fields={value: "3/7", unit: "running",
+  tone: "info"}, link="https://ci.example/run/812", stale_after="15m", expires_in="6h")` (the card: **CI main** /
+  **3/7 running**), then on each stage `relay_hub_update(slug="build", fields={value: "5/7"})`, and at the end
+  `relay_hub_update(slug="build", fields={value: "passed", unit: "42/42", tone: "ok"})` (**passed 42/42**). A
+  `progress` with the CI's steps works as well (**tests · 50%**). A failure that blocks them: update the tile **and**
+  send a message.
 - **Delivery tracker**: `template="progress", fields={title: "DHL parcel", steps: ["shipped", "hub", "out", "here"],
-  current: 1, eta: "Thu"}` (the card: **DHL parcel** / **hub**); update `current` as it moves; remove it once
+  current: 1, eta: "Thu"}` (the card: **DHL parcel** / **hub · 33%**); update `current` as it moves; remove it once
   delivered and seen.
 - **Weather**: `template="stat", fields={title: "Berlin", value: "21°", caption: "sunny", spark: [14, 17, 21, 19]}`
   (the card: **Berlin** / **21° sunny**), `expires_in="1d"`; refresh it from a cron job, not every turn.
 - **Agent's current task**: `slug="task", template="progress", fields={title: "Working on", steps: ["Hub server",
-  "Templates", "Smoke bot"], current: 1}` (the card: **Working on** / **Templates**); advance `current` as you go;
+  "Templates", "Smoke bot"], current: 1}` (the card: **Working on** / **Templates · 50%**); advance `current` as you go;
   remove it when the work is done and reported. (A `list` would show only its first row.)
 
 ## Looking at it

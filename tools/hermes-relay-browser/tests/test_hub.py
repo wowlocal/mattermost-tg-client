@@ -682,6 +682,14 @@ class GuidanceTests(unittest.TestCase):
         main = (skill / "SKILL.md").read_text()
         self.assertRegex(main, r"(?m)^version: 0\.8\.1$")
         self.assertIn("compact card", main)
+        # One budget wording everywhere (the skill, its reference, the post tool).
+        budget = "keep titles ≤16 and values ≤12"
+        for text in (main, ref, hub.SCHEMAS["relay_hub_post"]["description"]):
+            self.assertIn(budget, text)
+            self.assertIn("about 20 characters", text)
+        for words in ("no space for `%`", "**42%**", "**128 мс**", "**hub · 33%**", "**Thu**", "rows without a label are skipped",
+                      "never in\nexponent form"):
+            self.assertIn(words, ref)
         self.assertIn("references/hub.md", main)
         for name in ("relay_hub_post", "relay_hub_update", "relay_hub_remove", "relay_hub_list"):
             self.assertIn(name, main)
