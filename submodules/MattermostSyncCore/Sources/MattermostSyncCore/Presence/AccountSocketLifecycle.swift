@@ -30,6 +30,18 @@ public actor AccountSocketLifecycle {
         self.verify = verify
     }
 
+    /// The app became active `secondsAway` after it went to the background (nil: it was not seen going). A socket
+    /// that is not connected is checked at once, however short the trip (it reconnects now instead of waiting out its
+    /// backoff, up to a minute); a connected one after 10 s away, when it may be dead without knowing it. Before
+    /// 2026-12-07 the 10 s rule applied to every socket, so a socket kept in the background (call signalling) that was
+    /// waiting to reconnect was not checked after a short trip (to iOS Settings, say).
+    public nonisolated static func checksOnActivation(secondsAway: Double?, connected: Bool) -> Bool {
+        if !connected {
+            return true
+        }
+        return (secondsAway ?? 0) >= 10.0
+    }
+
     public nonisolated static func requiresSocket(mobile: Bool, foreground: Bool, callSignalling: Bool, stopped: Bool) -> Bool {
         return !stopped && (!mobile || foreground || callSignalling)
     }

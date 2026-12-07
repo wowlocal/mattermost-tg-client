@@ -185,6 +185,12 @@ public final class MattermostAccountSync: @unchecked Sendable {
     /// Phase 4B: the WebSocket waits out its backoff (`reconnectSoon`); when the last early reconnect was asked for.
     let isWaitingToReconnect = MMLocked<Bool>(false)
     private let lastEarlyReconnect = MMLocked<Double>(0)
+    /// The connection story for diagnostics (`ConnectionTimeline`): bootstrap attempts, socket states, foreground
+    /// returns, path changes. In the debug state and the log (`connection: …`).
+    let connectionTimeline = MMLocked<ConnectionTimeline>(ConnectionTimeline(startedAt: CFAbsoluteTimeGetCurrent()))
+    /// The bootstrap's retry wait ends early (foreground, network back, the server answered): set by `wakeBootstrap`.
+    private let bootstrapWake = MMLocked<Bool>(false)
+    private let isBootstrapped = MMLocked<Bool>(false)
     private var chatObserver: ChatObserver?
 
     init(account: Account, client: MattermostClient, store: MattermostSyncStore, server: MattermostServerInfo) {
@@ -264,22 +270,30 @@ public final class MattermostAccountSync: @unchecked Sendable {
         // Ephemeral answers last until a reload in Mattermost (4F).
         await self.removeEphemeralMessages()
         await self.writeSyntheticConfiguration()
-        // Bootstrap until it succeeds (the server may be unreachable at launch).
+        // Bootstrap until it succeeds (the server may be unreachable at launch). The WebSocket starts after it, so
+        // until then the app shows "Connecting…".
         var attempt = 0
         while !Task.isCancelled {
+            let started = CFAbsoluteTimeGetCurrent()
+            // A wake that arrives while this attempt runs (the app came back from Settings) cuts the next wait short.
+            self.bootstrapWake.with { $0 = false }
+            self.noteConnection("bootstrap", "attempt \(attempt + 1)")
             do {
                 try await self.bootstrap()
+                self.noteConnection("bootstrap", "done in \(String(format: "%.1f", CFAbsoluteTimeGetCurrent() - started)) s")
                 break
             } catch {
                 attempt += 1
                 let delay = min(30.0, pow(2.0, Double(min(attempt, 5))))
                 MMLog.log("bootstrap failed (\(error)); retrying in \(Int(delay)) s")
-                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                self.noteConnection("bootstrap", "failed after \(String(format: "%.1f", CFAbsoluteTimeGetCurrent() - started)) s (\(error)); retrying in \(Int(delay)) s")
+                await self.waitBeforeBootstrapRetry(delay)
             }
         }
         if Task.isCancelled {
             return
         }
+        self.isBootstrapped.with { $0 = true }
         self.bootstrapped.set(true)
         // The consumers need the channel map that the bootstrap wrote.
         self.startOperationConsumers()
@@ -292,6 +306,41 @@ public final class MattermostAccountSync: @unchecked Sendable {
         await self.refreshSyntheticConfiguration()
         // Phase 3F: own status, profile fields and notification preferences for Settings.
         await self.refreshOwnProfile()
+    }
+
+    /// Waits `delay` seconds before the next bootstrap attempt, or less when `wakeBootstrap` is called meanwhile.
+    private func waitBeforeBootstrapRetry(_ delay: Double) async {
+        let deadline = CFAbsoluteTimeGetCurrent() + delay
+        while !Task.isCancelled, CFAbsoluteTimeGetCurrent() < deadline {
+            if self.bootstrapWake.with({ value -> Bool in
+                let woken = value
+                value = false
+                return woken
+            }) {
+                return
+            }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+    }
+
+    /// The bootstrap (before the WebSocket starts) retries now instead of waiting out its backoff (up to 30 s).
+    func wakeBootstrap(reason: String) {
+        guard !self.isStopped, !self.isBootstrapped.current else {
+            return
+        }
+        self.bootstrapWake.with { $0 = true }
+        self.noteConnection("bootstrap", "retry now (\(reason))")
+    }
+
+    /// Records a step of the connection story (`ConnectionTimeline`) and logs it. `connected` true ends an outage,
+    /// false starts one.
+    func noteConnection(_ kind: String, _ detail: String, connected: Bool? = nil, log: Bool = true) {
+        let line = self.connectionTimeline.with { timeline in
+            return timeline.record(kind, detail, at: CFAbsoluteTimeGetCurrent(), connected: connected)
+        }
+        if log {
+            MMLog.log("connection: \(line)")
+        }
     }
 
     func addTask(_ task: Task<Void, Never>) {
@@ -380,6 +429,7 @@ public final class MattermostAccountSync: @unchecked Sendable {
         switch state {
         case let .connected(info):
             MMLog.log("websocket connected (connection \(info.connectionId), resumed: \(info.resumed))")
+            self.noteConnection("ws", "connected (resumed: \(info.resumed))", connected: true)
             self.isConnected.with { $0 = true }
             self.isWaitingToReconnect.with { $0 = false }
             self.connectionGeneration.with { $0 += 1 }
@@ -405,18 +455,22 @@ public final class MattermostAccountSync: @unchecked Sendable {
                     await self?.refreshOwnProfile()
                 })
             }
-        case .connecting:
+        case let .connecting(attempt):
+            self.noteConnection("ws", "connecting, attempt \(attempt)", connected: false)
             self.isConnected.with { $0 = false }
             self.isWaitingToReconnect.with { $0 = false }
             self.account.network.mattermostSetConnectionState(isConnected: false, isNetworkAvailable: true)
-        case .waitingToReconnect:
+        case let .waitingToReconnect(attempt, delay):
+            self.noteConnection("ws", "waiting \(String(format: "%.1f", delay)) s before attempt \(attempt)", connected: false)
             self.isConnected.with { $0 = false }
             self.isWaitingToReconnect.with { $0 = true }
             self.account.network.mattermostSetConnectionState(isConnected: false, isNetworkAvailable: true)
         case .disconnected:
+            self.noteConnection("ws", "disconnected", connected: false)
             self.isConnected.with { $0 = false }
             self.account.network.mattermostSetConnectionState(isConnected: false, isNetworkAvailable: true)
         case .unauthorized:
+            self.noteConnection("ws", "unauthorized", connected: false)
             self.isConnected.with { $0 = false }
             MMLog.log("websocket: the server rejected the session token")
             self.account.network.mattermostSetConnectionState(isConnected: false, isNetworkAvailable: true)
@@ -430,6 +484,8 @@ public final class MattermostAccountSync: @unchecked Sendable {
     func appBecameActive(afterBackground seconds: Double) {
         guard !self.isStopped else { return }
         MMLog.log("foreground: active after \(Int(seconds)) s; scheduling socket verification")
+        self.noteConnection("foreground", "after \(Int(seconds)) s away, connected: \(self.isConnected.current); checking the socket")
+        self.wakeBootstrap(reason: "foreground")
         self.updateSocketIntent(verify: true)
     }
 
@@ -438,12 +494,17 @@ public final class MattermostAccountSync: @unchecked Sendable {
     func reconnectNow(reason: String) {
         guard !self.isStopped else { return }
         MMLog.log("websocket: reconnect requested (\(reason))")
+        self.noteConnection("ws", "reconnect requested (\(reason))")
         self.updateSocketIntent(reconnect: true)
     }
 
     /// Phase 4B: the server answered a REST request, or the network path came back, while the WebSocket waits out
     /// its backoff (up to a minute after a long outage): reconnect now, at most every 5 s.
-    func reconnectSoon(reason: String) {
+    func reconnectSoon(reason: String, wakesBootstrap: Bool = true) {
+        if wakesBootstrap {
+            // Before the WebSocket exists the bootstrap's retry wait is what holds "Connecting…".
+            self.wakeBootstrap(reason: reason)
+        }
         guard !self.isStopped, self.isWaitingToReconnect.current else {
             return
         }
@@ -459,6 +520,7 @@ public final class MattermostAccountSync: @unchecked Sendable {
             return
         }
         MMLog.log("websocket: reconnecting now (\(reason))")
+        self.noteConnection("ws", "reconnecting early (\(reason))")
         self.updateSocketIntent(reconnect: true)
     }
 
