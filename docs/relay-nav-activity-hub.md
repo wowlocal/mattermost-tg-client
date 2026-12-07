@@ -105,7 +105,11 @@ no interaction, small, kept current, and each one has an end. A tap opens its li
   search, a folder tab) leaves no gap. VoiceOver reads the cards only while the band shows; a card's activation is
   its tap and its menu items are its custom actions. iOS: `ChatListNavigationBar.relayHubView`, `RelayHubInlineView`,
   `RelayHubChatList.swift`; Android draws the same in DialogsActivity's stories slot.
-- **Apps tab: the panel** (unchanged): a pull drops it from under the bar over a dimmed screen, past 70 pt it opens.
+- **The panel** (the Apps tab's pull; the launcher's Hub row and the debug open where the band cannot show: another
+  folder tab, Edit, search, the stories row; other screens): drops from under the bar over a dimmed screen, past
+  70 pt it opens. It draws the band's compact cards too (`RelayHubInlineView` in its sheet; one presentation
+  everywhere, as on Android). Until 2026-12-07 it drew the 96 pt template pictures, which the owner met on a folder
+  tab (TestFlight 32309) while the band drew compact cards.
 - **Tap:** the chat list title hint (up to three stacked bot avatars left of the title, a dot when a widget changed
   since the Hub was last opened, from the person's monotonic Hub `rev`), and the launcher menu's **Hub** row: on the
   chat list they scroll the band open; elsewhere the panel opens.
@@ -124,7 +128,8 @@ no interaction, small, kept current, and each one has an end. A tap opens its li
   or custom html widget shows its title alone in the value's style. Why not the picture at a compact height: a
   96 pt render squeezed to 56 pt is unreadable and one cropped to its top shows only a title; the templates carry
   exactly a title and a value, so they read as the design draws them, in both themes, with nothing to wait for in
-  the pull. The html still draws the panel's tiles, the pictures and `hub_snapshot`. A footer line under the cards
+  the pull. The html still draws the pictures (`hub_snapshot`, the launcher's peek); the panel shows the same
+  compact cards as the band. A footer line under the cards
   says "N more · N hidden for now · N bots muted · Unmute" when any applies (a tap: those actions).
   `RelayHubCardContent` / `RelayHubInlineMetrics` (pure, `HubInlineTests`; Android's `compactLine` the same cases).
 - **Sizes:** `s` = half width × 96 pt (2 per row), `m` = full width × 96 pt. 402 pt phone: 171×96 and 362×96. Glass

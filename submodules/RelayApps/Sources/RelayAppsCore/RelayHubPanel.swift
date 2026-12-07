@@ -61,6 +61,11 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
     /// (no seam at the sheet's bottom edge); the lifted tile stays bright above it.
     private let menuShade = UIView()
     private var tileViews: [String: RelayHubTileView] = [:]
+    /// The cards: the same compact native cards as the chat list's inline band (RelayHubInlineView: one
+    /// presentation everywhere, as on Android). The owner saw this panel's 96 pt template pictures on a folder tab
+    /// (TestFlight 32309) while the band drew compact cards; the pictures stay for `hub_snapshot` and the peek.
+    private var cardsView: RelayHubInlineView!
+    private var cardsBridge: RelayHubPanelCardsBridge?
     private var observer: Int?
     private var visibleHeight: CGFloat = 0.0
     private var liveTimer: Foundation.Timer?
@@ -104,6 +109,16 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
         self.scrollView.delegate = self
         self.scrollView.accessibilityIdentifier = "relay-hub-scroll"
         self.sheetView.addSubview(self.scrollView)
+        let cards = RelayHubInlineView(store: store, theme: theme)
+        let bridge = RelayHubPanelCardsBridge(panel: self)
+        cards.host = bridge
+        cards.scroller = bridge
+        cards.heightChanged = { [weak self] in
+            self?.cardsHeightChanged()
+        }
+        self.cardsView = cards
+        self.cardsBridge = bridge
+        self.scrollView.addSubview(cards)
 
         self.footerButton.titleLabel?.font = .systemFont(ofSize: 13.0, weight: .regular)
         self.footerButton.accessibilityIdentifier = "relay-hub-unmute"
@@ -174,24 +189,10 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
 
     /// The footer's rows, in order: "N more", "N hidden for now", "N bots muted · Unmute".
     private var footerRows: [UIButton] {
-        var rows: [UIButton] = []
-        if !self.expanded && !self.composed.more.isEmpty {
-            rows.append(self.moreButton)
-        }
-        if !self.composed.hidden.isEmpty {
-            rows.append(self.hiddenButton)
-        }
-        if !self.store.mutedBots.isEmpty {
-            rows.append(self.footerButton)
-        }
-        // Smart Hub is not a row of the Hub (the owner, TestFlight 32304): it is in a tile's long-press menu.
-        return rows
+        // The cards' own footer line says "N more · N hidden for now · N bots muted · Unmute" (as the band's).
+        return []
     }
 
-    private var footerHeight: CGFloat {
-        let count = self.footerRows.count
-        return count == 0 ? 0.0 : CGFloat(count) * 34.0 + 10.0
-    }
 
     /// The tiles on the panel: the composition's, and the ones behind "N more" once it was tapped.
     private var tiles: [RelayHubTile] {
@@ -200,9 +201,8 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
 
     /// The sheet's height when open: its tiles and footer, at most what fits above the bottom 15 % of the screen.
     private var fullHeight: CGFloat {
-        let frames = self.metrics.frames(self.tiles.map(\.size))
-        // The bottom: the grabber (5 pt) with 10 pt below it.
-        let content = self.contentTop + frames.height + (self.tiles.isEmpty ? 0.0 : 16.0) + self.footerHeight + 22.0
+        // The cards (and their own footer line), then the grabber (5 pt) with 10 pt below it.
+        let content = self.contentTop + self.cardsHeight + 22.0
         let available = max(120.0, self.bounds.height - self.localTop - self.bounds.height * 0.15)
         return min(content, available)
     }
@@ -247,22 +247,27 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
         self.layoutTiles()
     }
 
+    /// The cards' height at the panel's width.
+    private var cardsHeight: CGFloat {
+        return self.cardsView.contentHeight(width: self.column.width)
+    }
+
+    private func cardsHeightChanged() {
+        guard self.phase == .open || self.phase == .opening else {
+            self.setNeedsLayout()
+            return
+        }
+        UIView.animate(withDuration: 0.3, delay: 0.0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0.0, options: [.allowUserInteraction, .beginFromCurrentState], animations: {
+            self.visibleHeight = self.fullHeight
+            self.layoutPanel()
+        })
+        self.cardsView.setReveal(self.cardsHeight)
+    }
+
     private func layoutTiles() {
         let metrics = self.metrics
-        let frames = metrics.frames(self.tiles.map(\.size))
-        for (index, tile) in self.tiles.enumerated() {
-            guard let view = self.tileViews[tile.id], index < frames.frames.count else {
-                continue
-            }
-            let frame = frames.frames[index].offsetBy(dx: 0.0, dy: self.contentTop)
-            if view.bounds.size != frame.size {
-                view.frame = frame
-                view.setNeedsLayout()
-            } else {
-                view.frame = frame
-            }
-        }
-        var y = self.contentTop + frames.height + (self.tiles.isEmpty ? 0.0 : 16.0)
+        self.cardsView.frame = CGRect(x: 0.0, y: self.contentTop, width: self.column.width, height: self.cardsHeight)
+        var y = self.contentTop + self.cardsHeight
         let rows = self.footerRows
         for button in [self.moreButton, self.hiddenButton, self.footerButton, self.smartButton] {
             button.isHidden = !rows.contains(button)
@@ -325,7 +330,8 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
     }
 
     private func rebuild(animated: Bool) {
-        let tiles = self.tiles
+        // Compact cards (cardsView) instead of picture tiles: no tile views.
+        let tiles: [RelayHubTile] = []
         let ids = Set(tiles.map(\.id))
         for (id, view) in self.tileViews where !ids.contains(id) {
             self.store.host.undisplay(id)
@@ -545,6 +551,7 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
         }
         self.theme = theme
         self.applyTheme()
+        self.cardsView.setTheme(theme)
         self.rebuild(animated: false)
     }
 
@@ -559,6 +566,7 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
         // Rubber band past the full height.
         let visible = distance <= full ? distance : full + (distance - full) * 0.35
         self.visibleHeight = visible
+        self.cardsView.setReveal(visible > 0.5 ? self.cardsHeight : 0.0)
         self.layoutPanel()
     }
 
@@ -570,6 +578,7 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
         self.phase = .opening
         self.isUserInteractionEnabled = true
         self.store.markSeen()
+        self.cardsView.setReveal(self.cardsHeight)
         let finish: () -> Void = { [weak self] in
             guard let self, self.phase == .opening else {
                 return
@@ -612,6 +621,7 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
                 return
             }
             self.phase = .closed
+            self.cardsView.setReveal(0.0)
             self.store.host.undisplayAll()
             self.removeFromSuperview()
             self.host?.relayHubPanelDidClose(self)
@@ -731,10 +741,7 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
 
     /// The menu's titles (Debug remote): "Size ▸ Small|Wide" for the submenu.
     public func menuTitles(_ id: String) -> [String]? {
-        guard let tile = self.tiles.first(where: { $0.id == id }) else {
-            return nil
-        }
-        return RelayHubPanel.titles(self.menu(for: tile).children)
+        return self.cardsView.menuTitles(id)
     }
 
     static func titles(_ elements: [UIMenuElement]) -> [String] {
@@ -778,31 +785,7 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
 
     /// The tiles with their frames in window coordinates (for AXe taps).
     public func debugTiles() -> [[String: Any]] {
-        return self.tiles.compactMap { tile -> [String: Any]? in
-            guard let view = self.tileViews[tile.id] else {
-                return nil
-            }
-            let frame = view.convert(view.bounds, to: nil)
-            return [
-                "id": tile.id,
-                "bot": tile.widget.bot,
-                "title": tile.widget.title,
-                "size": tile.size.rawValue,
-                "stale": tile.stale,
-                "moved": tile.moved,
-                "pinned": tile.pinned,
-                "section": tile.section,
-                "priority": tile.verdict.score.map { Int($0) } ?? NSNull(),
-                "reason": tile.reason ?? NSNull(),
-                "live": view.isLive,
-                "live_drawn": view.liveDrawn,
-                "picture": view.hasPicture,
-                "fallback": view.showsFallback,
-                "frame": ["x": frame.minX, "y": frame.minY, "width": frame.width, "height": frame.height],
-                "center": ["x": frame.midX, "y": frame.midY],
-                "on_screen": frame.intersects(self.clipView.convert(self.clipView.bounds, to: nil)),
-            ]
-        }
+        return (self.cardsView.debugState()["tiles"] as? [[String: Any]]) ?? []
     }
 
     public func debugState() -> [String: Any] {
@@ -842,11 +825,7 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
 
     /// "N more" (Debug remote).
     public func debugExpand() -> Bool {
-        guard !self.expanded, !self.composed.more.isEmpty else {
-            return false
-        }
-        self.moreTapped()
-        return true
+        return self.cardsView.debugExpand()
     }
 
     /// The Hidden for Now sheet's row action, as the person's (Debug remote): `show-now`, `always-show`,
@@ -871,11 +850,10 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
 
     /// A tile's tap, as the person's (Debug remote).
     public func debugTap(_ id: String) -> Bool {
-        guard let tile = self.tiles.first(where: { $0.id == id }) else {
+        guard self.phase == .open else {
             return false
         }
-        self.tileTapped(tile)
-        return true
+        return self.cardsView.debugTap(id)
     }
 }
 
@@ -1205,5 +1183,45 @@ public final class RelayHubHintLabelView: UIControl {
 
     public override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         return self.bounds.insetBy(dx: -6.0, dy: -6.0).contains(point)
+    }
+}
+
+/// The panel's cards reach the panel's host through it: a card's link or Open Chat closes the panel first (as a
+/// tile's did); the cards' list scroll is the band's only (none here).
+@MainActor
+final class RelayHubPanelCardsBridge: RelayHubPanelHost, RelayHubInlineScroller {
+    private weak var panel: RelayHubPanel?
+
+    init(panel: RelayHubPanel) {
+        self.panel = panel
+    }
+
+    func relayHubOpen(_ widget: RelayHubWidget) {
+        guard let panel = self.panel, panel.phase == .open else {
+            return
+        }
+        panel.close(animated: true)
+        panel.host?.relayHubOpen(widget)
+    }
+
+    func relayHubOpenChat(_ widget: RelayHubWidget) {
+        guard let panel = self.panel else {
+            return
+        }
+        panel.close(animated: true)
+        panel.host?.relayHubOpenChat(widget)
+    }
+
+    func relayHubPanelDidClose(_ panel: RelayHubPanel) {
+    }
+
+    func relayHubListOffset() -> CGFloat? {
+        return nil
+    }
+
+    func relayHubSetListOffset(_ offset: CGFloat, animated: Bool) {
+    }
+
+    func relayHubCollapse() {
     }
 }

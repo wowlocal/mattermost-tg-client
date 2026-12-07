@@ -31,10 +31,11 @@ public struct RelayHubCardContent: Equatable {
         self.tone = tone
     }
 
-    public static func make(title widgetTitle: String, slug: String, template: String?, fields: String?) -> RelayHubCardContent {
+    public static func make(title widgetTitle: String, slug: String, template: String?, fields: String?, data: String? = nil) -> RelayHubCardContent {
         let fallbackTitle = widgetTitle.isEmpty ? slug : widgetTitle
         let object: [String: Any] = {
-            guard let raw = template != nil ? fields : nil, let bytes = raw.data(using: .utf8), let parsed = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any] else {
+            // The fields, else the data the server mirrors them into (as Android reads them).
+            guard let raw = template != nil ? (fields ?? data) : nil, let bytes = raw.data(using: .utf8), let parsed = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any] else {
                 return [:]
             }
             return parsed
@@ -57,15 +58,18 @@ public struct RelayHubCardContent: Equatable {
         let tone = text(object["tone"]) ?? "neutral"
         switch template {
         case "stat":
-            // Value and unit ("42%", "3 green"), else value and caption ("€1240 left").
-            var value = text(object["value"]) ?? ""
-            if let unit = text(object["unit"]) {
-                let tight = unit.count <= 2 && unit.unicodeScalars.allSatisfy { !CharacterSet.letters.contains($0) }
-                value = value.isEmpty ? unit : value + (tight ? unit : " " + unit)
-            } else if let caption = text(object["caption"]) {
-                value = value.isEmpty ? caption : value + " " + caption
+            // Value and unit ("3 green"), else value and caption ("€1240 left"); exactly Android's compactLine (a unit is
+            // always set apart: a bot that wants "64%" sends value "64%").
+            guard let value = text(object["value"]) else {
+                return RelayHubCardContent(title: title, value: "", glyph: .stat, tone: tone)
             }
-            return RelayHubCardContent(title: title, value: value, glyph: .stat, tone: tone)
+            var line = value
+            if let unit = text(object["unit"]) {
+                line = value + " " + unit
+            } else if let caption = text(object["caption"]) {
+                line = value + " " + caption
+            }
+            return RelayHubCardContent(title: title, value: line, glyph: .stat, tone: tone)
         case "progress":
             // "step · 50%".
             var parts: [String] = []
@@ -74,6 +78,9 @@ public struct RelayHubCardContent: Equatable {
             }
             if let percent = RelayHubCardContent.percentText((object["percent"] as? NSNumber)?.doubleValue) {
                 parts.append(percent)
+            }
+            if parts.isEmpty, let eta = text(object["eta"]) {
+                parts.append(eta)
             }
             return RelayHubCardContent(title: title, value: parts.joined(separator: " · "), glyph: .progress, tone: tone)
         case "list":
@@ -127,7 +134,7 @@ public struct RelayHubCardContent: Equatable {
     }
 
     public static func make(_ widget: RelayHubWidget) -> RelayHubCardContent {
-        return self.make(title: widget.title, slug: widget.slug, template: widget.template, fields: widget.fields)
+        return self.make(title: widget.title, slug: widget.slug, template: widget.template, fields: widget.fields, data: widget.data)
     }
 }
 
@@ -786,7 +793,7 @@ final class RelayHubCardView: UIView, UIContextMenuInteractionDelegate, UIGestur
         self.alpha = tile.stale ? 0.55 : 1.0
         // VoiceOver: the tap opens the link; the long-press menu's items are its actions.
         if let inline = self.inline {
-            self.accessibilityCustomActions = inline.menuItems(for: tile).map { item in
+            self.accessibilityCustomActions = RelayHubTileMenu.Item.flatten(inline.menuItems(for: tile)).map { item in
                 UIAccessibilityCustomAction(name: item.title) { _ in
                     item.handler()
                     return true
@@ -838,6 +845,10 @@ final class RelayHubCardView: UIView, UIContextMenuInteractionDelegate, UIGestur
     /// Only a vertical drag is the list's (a horizontal one is nothing here).
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         if let pan = gestureRecognizer as? UIPanGestureRecognizer {
+            // In the panel the cards move nothing (the sheet's swipe up closes it).
+            guard self.inline?.scroller?.relayHubListOffset() != nil else {
+                return false
+            }
             let velocity = pan.velocity(in: self)
             return abs(velocity.y) > abs(velocity.x)
         }
