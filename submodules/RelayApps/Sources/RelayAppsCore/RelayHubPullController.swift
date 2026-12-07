@@ -180,12 +180,44 @@ public protocol RelayHubInlineControl: AnyObject {
 /// hands presentations to the window's root as Display's `ViewController` does. Its view lets touches through where
 /// the panel has none (it covers the screen only while the panel is up anyway).
 public final class RelayHubPanelHostController: UIViewController {
+    private final class Weak {
+        weak var controller: RelayHubPanelHostController?
+
+        init(_ controller: RelayHubPanelHostController) {
+            self.controller = controller
+        }
+    }
+
+    private static var made: [Weak] = []
+
+    /// The host whose view is up over the screen now (the Apps drawer's, the Hub panel's), newest first. A question
+    /// for the person while one is up must present through it: Display's window presentations (`.window(.root)`)
+    /// land under it (the drawer covered the automatic-purchases question, 2026-12-07).
+    public static var covering: RelayHubPanelHostController? {
+        self.made.removeAll { $0.controller == nil }
+        return self.made.reversed().lazy.compactMap(\.controller).first { $0.isViewLoaded && $0.view.window != nil && $0.view.superview != nil }
+    }
+
+    public override init(nibName nibNameOrNil: String?, bundle nibBundleOrNil: Bundle?) {
+        super.init(nibName: nibNameOrNil, bundle: nibBundleOrNil)
+        RelayHubPanelHostController.made.removeAll { $0.controller == nil }
+        RelayHubPanelHostController.made.append(Weak(self))
+    }
+
+    public required init?(coder: NSCoder) {
+        preconditionFailure()
+    }
+
     public override func loadView() {
         self.view = RelayHubPassthroughView()
     }
 
     public override func present(_ viewControllerToPresent: UIViewController, animated flag: Bool, completion: (() -> Void)? = nil) {
-        if let root = self.view.window?.rootViewController, root !== self {
+        if var root = self.view.window?.rootViewController, root !== self {
+            // Over whatever the root presents already (UIKit refuses a second presentation from the same controller).
+            while let presented = root.presentedViewController, !presented.isBeingDismissed {
+                root = presented
+            }
             root.present(viewControllerToPresent, animated: flag, completion: completion)
         } else {
             super.present(viewControllerToPresent, animated: flag, completion: completion)

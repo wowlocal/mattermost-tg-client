@@ -1,0 +1,73 @@
+import XCTest
+import UIKit
+import WebKit
+@testable import RelayAppsCore
+
+/// The drawer's interactive widgets (docs/relay-apps-drawer.md, "Interactive widgets"): the owner's dns-cart button did
+/// nothing in the drawer (2026-12-07), whose tiles were pictures only. Which tiles get a live page, and that a tile
+/// whose page shows hands the touch to the page (and before that, to the tile).
+@MainActor
+final class DrawerLiveWidgetTests: XCTestCase {
+    private func key(_ app: String, _ widget: String = "w", _ size: RelayWidgetSize = .m) -> RelayWidgetHost.Key {
+        return RelayWidgetHost.Key(app: app, widget: widget, size: size)
+    }
+
+    func testOnlyInteractiveWebWidgetsInOrderUpToTheCap() {
+        let shown: [RelayAppsDrawerLiveWidgets.Candidate] = [
+            .init(key: self.key("price"), interactive: false, web: true),
+            .init(key: self.key("cart"), interactive: true, web: true),
+            .init(key: self.key("native"), interactive: true, web: false),
+            .init(key: self.key("a"), interactive: true, web: true),
+            .init(key: self.key("cart"), interactive: true, web: true),
+            .init(key: self.key("b"), interactive: true, web: true),
+            .init(key: self.key("c"), interactive: true, web: true),
+            .init(key: self.key("d"), interactive: true, web: true),
+        ]
+        XCTAssertEqual(RelayAppsDrawerLiveWidgets.liveKeys(shown), [self.key("cart"), self.key("a"), self.key("b"), self.key("c")])
+        XCTAssertEqual(RelayAppsDrawerLiveWidgets.liveKeys(shown, limit: 1), [self.key("cart")])
+        XCTAssertEqual(RelayAppsDrawerLiveWidgets.liveKeys(Array(shown.prefix(1))), [])
+        XCTAssertEqual(RelayAppsDrawerLiveWidgets.maxLive, 4)
+        // Touched while it showed its picture (past the cap): first, the last of the others goes.
+        XCTAssertEqual(RelayAppsDrawerLiveWidgets.liveKeys(shown, promoted: self.key("d")), [self.key("d"), self.key("cart"), self.key("a"), self.key("b")])
+        // A promoted key that cannot be live changes nothing.
+        XCTAssertEqual(RelayAppsDrawerLiveWidgets.liveKeys(shown, promoted: self.key("native")), [self.key("cart"), self.key("a"), self.key("b"), self.key("c")])
+    }
+
+    func testTheShownPageTakesTheTouch() {
+        let cell = RelayAppsDrawerWidgetCell(frame: CGRect(x: 0.0, y: 0.0, width: 338.0, height: 158.0))
+        cell.widgetSize = .m
+        cell.set(picture: UIImage(), placeholder: nil, label: "Cart, cart widget", caption: nil, captionColor: .white, isDark: true)
+        cell.layoutIfNeeded()
+        let centre = CGPoint(x: 169.0, y: 79.0)
+        func hitsPage(_ webView: WKWebView) -> Bool {
+            var view = cell.hitTest(centre, with: nil)
+            while let current = view {
+                if current === webView { return true }
+                view = current.superview
+            }
+            return false
+        }
+        // A picture: the tile's (the cell's selection opens its card, or nothing).
+        XCTAssertTrue(cell.isAccessibilityElement)
+        let webView = WKWebView(frame: .zero)
+        cell.adoptLive(webView)
+        XCTAssertEqual(webView.frame.size, cell.contentView.bounds.size)
+        XCTAssertFalse(hitsPage(webView), "a page that has not shown yet takes no touch")
+        cell.showLive(true, animated: false)
+        XCTAssertTrue(cell.liveShown)
+        XCTAssertTrue(hitsPage(webView), "the shown page takes the touch")
+        XCTAssertFalse(cell.isAccessibilityElement, "VoiceOver reaches the page's controls")
+        // A new picture (a refresh) keeps the page in front.
+        cell.set(picture: UIImage(), placeholder: nil, label: "Cart, cart widget", caption: nil, captionColor: .white, isDark: true)
+        XCTAssertTrue(hitsPage(webView))
+        // The page leaves (the drawer closed, the tile reused): the tile is a picture again.
+        XCTAssertTrue(cell.releaseLive() === webView)
+        XCTAssertFalse(cell.liveShown)
+        XCTAssertNil(webView.superview)
+        XCTAssertFalse(hitsPage(webView))
+        XCTAssertTrue(cell.isAccessibilityElement)
+        // Shown is only ever for an adopted page.
+        cell.showLive(true, animated: false)
+        XCTAssertFalse(cell.liveShown)
+    }
+}

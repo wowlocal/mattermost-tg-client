@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import WebKit
 
 /// What the Apps drawer asks of its host (Relay: `RelayAppsDrawerRelayHost`).
 @MainActor
@@ -15,7 +16,9 @@ public protocol RelayAppsDrawerHost: AnyObject {
 /// The Apps drawer (docs/relay-apps-drawer.md): a sheet over the current screen, opened by a tap on the round Apps
 /// button on phones. Half height shows Suggested (the first 8 icons of the Apps tab's composed order) and the top 2
 /// widgets; a pull (or any upward drag on the content) grows it to full height with search, every app and every widget.
-/// The list is the tab's, taken once when the drawer opens and frozen while it is open. Widgets are pictures only.
+/// The list is the tab's, taken once when the drawer opens and frozen while it is open. Widgets are pictures, except
+/// interactive ones, which get a live page of the drawer's own once the sheet settles (`RelayAppsDrawerLiveWidgets`):
+/// their controls work here as on the tab.
 ///
 /// One pan drives the sheet: the collection view's own (and the header's). Below the top detent every drag moves the
 /// sheet and the list stays at its top; at the top detent the list scrolls, and a downward drag that reaches the list's
@@ -89,6 +92,13 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
     private var settledDetent: RelayAppsDrawerDetents.Detent = .closed
     /// DEBUG: what the last tap did.
     public private(set) var lastAction: [String: Any] = [:]
+    /// Interactive widgets' live pages (their tiles take the taps once a page shows).
+    private let live: RelayAppsDrawerLiveWidgets
+    /// Where a live page loads until its tile adopts it (in the window, so it runs; invisible, no touches).
+    private let liveHolder = UIView(frame: CGRect(x: 0.0, y: 0.0, width: 1.0, height: 1.0))
+    /// The interactive widget touched last while it showed its picture: it gets a page first (as the tab's
+    /// `promote`), so its next touch reaches its controls even past the cap.
+    private var livePromoted: RelayWidgetHost.Key?
 
     public init(manager: RelayAppsManager, theme: RelayAppsTheme) {
         self.manager = manager
@@ -99,7 +109,19 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.sections = RelayAppsDrawerModel.sections(self.items, query: nil)
         self.searchable = self.sections.searchable
         self.collectionView = UICollectionView(frame: .zero, collectionViewLayout: self.layout)
+        self.live = RelayAppsDrawerLiveWidgets(manager: manager)
         super.init(frame: .zero)
+        self.liveHolder.clipsToBounds = true
+        self.liveHolder.isUserInteractionEnabled = false
+        self.liveHolder.accessibilityElementsHidden = true
+        self.liveHolder.alpha = 0.01
+        self.addSubview(self.liveHolder)
+        self.live.onShown = { [weak self] key in
+            self?.liveShown(key)
+        }
+        self.live.onOpen = { [weak self] key, path in
+            self?.liveAskedToOpen(key, path: path)
+        }
         self.pictures.tileSize = { [weak self] key in
             return self?.portraitTileSize(key.size) ?? .zero
         }
@@ -196,6 +218,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
     public func setTheme(_ theme: RelayAppsTheme) {
         self.theme = theme
         self.applyTheme()
+        self.live.setTheme(theme.widgetTheme)
         self.collectionView.reloadData()
     }
 
@@ -432,6 +455,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.phase = .closed
         self.detent = .closed
         self.pictures.cancel()
+        self.live.tearDownAll()
         self.card?.collapseNow()
         self.card = nil
         self.endEditing(true)
@@ -479,6 +503,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
                 self.settledDetent = target
                 self.updateSearchVisibility(animated: true)
                 self.refreshPictures()
+                self.updateLivePages()
                 self.header.accessibilityValue = target == .full ? "full height" : "half height"
             }
         }
@@ -767,6 +792,10 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.updateTexts()
         self.collectionView.reloadData()
         self.collectionView.contentOffset.y = self.listTop
+        if self.phase == .open {
+            // The widgets a search lists (or lists no more) get or lose their pages now, not at the next settle.
+            self.updateLivePages()
+        }
     }
 
     public func textFieldShouldReturn(_ textField: UITextField) -> Bool {
@@ -926,6 +955,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         }
         cell.widgetSize = item.widgetSize
         cell.set(picture: picture, placeholder: placeholder, label: "\(item.name), \(item.app ?? "") widget", caption: item.name, captionColor: self.textColor, isDark: self.theme.isDark)
+        self.attachLive(cell)
         return cell
     }
 
@@ -946,6 +976,103 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.pictures.refresh(keys, frameFor: { [weak self] key in
             return self?.portraitTileSize(key.size) ?? .zero
         })
+    }
+
+    // MARK: Interactive widgets (live pages)
+
+    /// After the sheet settles: the interactive web widgets it shows (Top at half; More widgets too at full) get
+    /// their pages, the first `RelayAppsDrawerLiveWidgets.maxLive`; the others' pages go.
+    private func updateLivePages() {
+        let shown = self.detent == .full ? self.sections.topWidgets + self.sections.moreWidgets : self.sections.topWidgets
+        var specs: [RelayWidgetHost.Key: RelayWidgetSpec] = [:]
+        let candidates = shown.compactMap { item -> RelayAppsDrawerLiveWidgets.Candidate? in
+            guard case let .widget(app, widget, _)? = item.gridItem, let gridItem = item.gridItem, let key = self.pictures.key(for: gridItem), let spec = self.manager.layout.widget(app, widget) else {
+                return nil
+            }
+            specs[key] = spec
+            return RelayAppsDrawerLiveWidgets.Candidate(key: key, interactive: spec.interactive, web: !self.manager.usesNativeWidget(app: app, spec: spec))
+        }
+        let keys = RelayAppsDrawerLiveWidgets.liveKeys(candidates, promoted: self.livePromoted)
+        self.live.update(keys.compactMap { key in specs[key].map { (key: key, spec: $0, size: self.portraitTileSize(key.size)) } }, holder: self.liveHolder)
+        for cell in self.collectionView.visibleCells {
+            if let cell = cell as? RelayAppsDrawerWidgetCell {
+                self.attachLive(cell)
+            }
+        }
+    }
+
+    /// The cell's live page (adopted, shown once ready and settled), or none (a page it had goes back to the holder).
+    private func attachLive(_ cell: RelayAppsDrawerWidgetCell, animated: Bool = false) {
+        guard let key = cell.key, let entry = self.live.entry(key) else {
+            if let webView = cell.releaseLive() {
+                self.liveHolder.addSubview(webView)
+            }
+            return
+        }
+        if let webView = cell.liveWebView, webView !== entry.page.webView, let released = cell.releaseLive() {
+            self.liveHolder.addSubview(released)
+        }
+        cell.adoptLive(entry.page.webView)
+        cell.showLive(entry.shown, animated: animated)
+    }
+
+    private func liveShown(_ key: RelayWidgetHost.Key) {
+        for cell in self.collectionView.visibleCells {
+            if let cell = cell as? RelayAppsDrawerWidgetCell, cell.key == key {
+                self.attachLive(cell, animated: true)
+            }
+        }
+    }
+
+    /// A live widget asked to open its app (a tap outside its controls, a link, `relay.widget.open`): its card, as a
+    /// tap on its picture opens it (the page itself declines for a widget that opens nothing).
+    private func liveAskedToOpen(_ key: RelayWidgetHost.Key, path: String) {
+        guard self.card == nil, self.phase == .open, self.manager.hasPage(key.app), self.manager.layout.widget(key.app, key.widget)?.opensApp != false else {
+            return
+        }
+        let cell = self.collectionView.visibleCells.first { ($0 as? RelayAppsDrawerWidgetCell)?.key == key } as? RelayAppsDrawerWidgetCell
+        RelayAppsRecents.recents(for: self.manager).noteWidget(app: key.app, widget: key.widget)
+        self.searchField.resignFirstResponder()
+        self.openCard(appId: key.app, path: path, source: cell, radius: RelayAppsGridMetrics.cornerRadius(cell?.widgetSize ?? key.size))
+    }
+
+    /// A tile whose live page shows: its taps are the page's (the cell neither highlights nor opens the card).
+    private func isLiveShown(_ indexPath: IndexPath) -> Bool {
+        guard let cell = self.collectionView.cellForItem(at: indexPath) as? RelayAppsDrawerWidgetCell else {
+            return false
+        }
+        return cell.liveShown
+    }
+
+    public func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
+        return !self.isLiveShown(indexPath)
+    }
+
+    public func collectionView(_ collectionView: UICollectionView, shouldHighlightItemAt indexPath: IndexPath) -> Bool {
+        return !self.isLiveShown(indexPath)
+    }
+
+    public func collectionView(_ collectionView: UICollectionView, didHighlightItemAt indexPath: IndexPath) {
+        // An interactive widget still showing its picture (past the cap, or its page not made yet): its page now. This
+        // touch is a picture's (its card, or nothing); the next one reaches its controls.
+        let items = self.itemsIn(indexPath.section)
+        guard self.phase == .open, indexPath.item < items.count, case let .widget(app, widget, _)? = items[indexPath.item].gridItem,
+              let gridItem = items[indexPath.item].gridItem, let key = self.pictures.key(for: gridItem), self.live.entry(key) == nil,
+              let spec = self.manager.layout.widget(app, widget), spec.interactive, !self.manager.usesNativeWidget(app: app, spec: spec) else {
+            return
+        }
+        self.livePromoted = key
+        self.updateLivePages()
+    }
+
+    /// DEBUG: JS in the drawer's live page of a widget (`widget:<app>/<widget>`).
+    public func debugEvaluateWidget(key: String, code: String) async throws -> Any? {
+        for section in 0 ..< 4 {
+            if let item = self.itemsIn(section).first(where: { $0.key == key }), let gridItem = item.gridItem, let widgetKey = self.pictures.key(for: gridItem) {
+                return try await self.live.evaluate(widgetKey, code: code)
+            }
+        }
+        throw NSError(domain: "RelayAppsDrawerView", code: 1, userInfo: [NSLocalizedDescriptionKey: "no widget \(key) in the drawer"])
     }
 
     // MARK: Taps
@@ -1246,6 +1373,8 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
             "pictureFallbackMs": RelayAppsDrawerPictures.fallbackMs,
             "pictureRejectionLog": RelayAppsDrawerPictures.rejectionLog,
             "lastAction": self.lastAction,
+            "liveWidgets": self.live.entries.values.map { ["key": $0.key.description, "ready": $0.ready, "shown": $0.shown] as [String: Any] },
+            "liveLog": self.live.log,
             "card": cardState,
             "backdrop": RelayAppsDrawerBackdrop.describe(self.blur).merging(["dim": Double(self.dim.alpha)], uniquingKeysWith: { _, new in new }),
         ]
@@ -1271,6 +1400,16 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
                     tile["pictureW"] = Double(pictureSize.width)
                     tile["pictureH"] = Double(pictureSize.height)
                     tile["pictureFit"] = widget.pictureFit
+                    if let key = widget.key, let entry = self.live.entry(key) {
+                        tile["live"] = true
+                        tile["liveReady"] = entry.shown && widget.liveShown
+                        if let webView = widget.liveWebView, webView.superview != nil {
+                            let live = webView.convert(webView.bounds, to: window)
+                            tile["liveFrame"] = [live.minX, live.minY, live.width, live.height].map { Double($0) }
+                        }
+                    } else {
+                        tile["live"] = false
+                    }
                 }
                 tiles.append(tile)
             }
@@ -1453,6 +1592,11 @@ final class RelayAppsDrawerWidgetCell: UICollectionViewCell {
     /// The widget's name under the placeholder (a lone icon in an empty tile said nothing).
     private let captionLabel = UILabel()
     private(set) var hasPicture = false
+    /// An interactive widget's live page (`RelayAppsDrawerLiveWidgets`): over the glass, under the picture until it
+    /// shows; then the picture goes and the page takes the touches.
+    private let liveContainer = UIView()
+    private(set) weak var liveWebView: WKWebView?
+    private(set) var liveShown = false
 
     /// The picture's size in points (zero without one) and how it is drawn (exact, width, height, none).
     var pictureSize: CGSize {
@@ -1468,6 +1612,10 @@ final class RelayAppsDrawerWidgetCell: UICollectionViewCell {
         super.init(frame: frame)
         self.glass.isUserInteractionEnabled = false
         self.contentView.addSubview(self.glass)
+        self.liveContainer.clipsToBounds = true
+        self.liveContainer.layer.cornerCurve = .continuous
+        self.liveContainer.isUserInteractionEnabled = false
+        self.contentView.addSubview(self.liveContainer)
         self.pictureView.clipsToBounds = true
         self.pictureView.layer.cornerRadius = RelayAppsGridMetrics.cornerRadius(.s)
         self.pictureView.layer.cornerCurve = .continuous
@@ -1501,7 +1649,58 @@ final class RelayAppsDrawerWidgetCell: UICollectionViewCell {
         self.hasPicture = picture != nil
         self.accessibilityLabel = label
         self.glass.updateGlass(size: self.bounds.size, cornerRadius: RelayAppsGridMetrics.cornerRadius(self.widgetSize), isDark: isDark)
+        self.applyLive()
         self.setNeedsLayout()
+    }
+
+    // MARK: Live page
+
+    func adoptLive(_ webView: WKWebView) {
+        if webView.superview !== self.liveContainer {
+            webView.removeFromSuperview()
+            self.liveContainer.addSubview(webView)
+        }
+        webView.frame = self.liveContainer.bounds
+        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        self.liveWebView = webView
+    }
+
+    /// The page leaves the tile (another tile's now, or gone); returned when this tile still had it.
+    func releaseLive() -> WKWebView? {
+        let webView = self.liveWebView.flatMap { $0.superview === self.liveContainer ? $0 : nil }
+        webView?.removeFromSuperview()
+        self.liveWebView = nil
+        self.liveShown = false
+        self.applyLive()
+        return webView
+    }
+
+    func showLive(_ shown: Bool, animated: Bool) {
+        let shown = shown && self.liveWebView?.superview === self.liveContainer
+        guard shown != self.liveShown else { return }
+        self.liveShown = shown
+        if animated {
+            UIView.transition(with: self.contentView, duration: 0.2, options: [.transitionCrossDissolve, .allowUserInteraction], animations: {
+                self.applyLive()
+            })
+        } else {
+            self.applyLive()
+        }
+    }
+
+    /// Live: the page shows and takes the touches; VoiceOver reaches its controls, as on the tab.
+    private func applyLive() {
+        let live = self.liveShown
+        if live {
+            // The page shows under a finger that pressed the picture: the press's shrink goes.
+            self.contentView.transform = .identity
+        }
+        self.liveContainer.isUserInteractionEnabled = live
+        self.pictureView.alpha = live ? 0.0 : 1.0
+        self.placeholderView.alpha = live ? 0.0 : 1.0
+        self.captionLabel.alpha = live ? 0.0 : 1.0
+        self.isAccessibilityElement = !live
+        self.accessibilityTraits = live ? [] : .button
     }
 
     override func layoutSubviews() {
@@ -1512,12 +1711,16 @@ final class RelayAppsDrawerWidgetCell: UICollectionViewCell {
         self.glass.updateGlass(size: bounds.size, cornerRadius: radius, isDark: self.traitCollection.userInterfaceStyle == .dark)
         self.pictureView.layer.cornerRadius = radius
         self.pictureView.frame = bounds
+        self.liveContainer.layer.cornerRadius = radius
+        self.liveContainer.frame = bounds
         self.placeholderView.frame = bounds
         self.captionLabel.frame = CGRect(x: 12.0, y: bounds.height - 34.0, width: bounds.width - 24.0, height: 20.0)
     }
 
     override var isHighlighted: Bool {
         didSet {
+            // A live page takes its own touches (no press); a press that began on the picture still ends.
+            guard !self.liveShown || !self.isHighlighted else { return }
             UIView.animate(withDuration: 0.12) {
                 self.contentView.transform = self.isHighlighted ? CGAffineTransform(scaleX: 0.96, y: 0.96) : .identity
             }

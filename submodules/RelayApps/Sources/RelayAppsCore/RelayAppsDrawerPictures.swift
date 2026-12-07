@@ -1,8 +1,9 @@
 import Foundation
 import UIKit
 
-/// The Apps drawer's widget pictures (docs/relay-apps-drawer.md, "Rendering"): pictures only, never live pages, so the
-/// drawer opens at once and takes no page from the Apps tab. A picture is the one the tab keeps on disk for that
+/// The Apps drawer's widget pictures (docs/relay-apps-drawer.md, "Rendering"): pictures, not the tab's live pages, so
+/// the drawer opens at once and takes no page from the Apps tab (interactive widgets get pages of the drawer's own once
+/// the sheet settles: RelayAppsDrawerLiveWidgets). A picture is the one the tab keeps on disk for that
 /// widget, size and theme (or the native renderer's); after the sheet settles, a one-at-a-time refresh renders the
 /// widgets whose picture is missing or older than the app's head and data (an offscreen page in the widget host's
 /// holder) and writes the same files the tab reads.

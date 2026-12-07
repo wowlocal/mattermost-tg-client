@@ -364,6 +364,33 @@ extension TelegramRootController {
             }
             let key = command["id"] as? String ?? ""
             finish(drawer.debugTap(key: key) ? nil : "no tile \(key) in the drawer", 1.5)
+        case "drawer-widget-js":
+            // `id=widget:<app>/<widget> code=`: JS in the drawer's live page of an interactive widget (its button's
+            // rect for a real touch, its status after it); the value is the state's `drawerWidgetJs`.
+            guard let drawer = RelayAppsDrawerRelayHost.existing(accountId: context.account.id)?.drawer else {
+                finish("no drawer", 0.0)
+                return
+            }
+            let key = command["id"] as? String ?? ""
+            let code = command["code"] as? String ?? "return null"
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                var error: String?
+                var value: Any = NSNull()
+                do {
+                    let result = try await drawer.debugEvaluateWidget(key: key, code: code)
+                    if let result, JSONSerialization.isValidJSONObject([result]) {
+                        value = result
+                    } else {
+                        value = result.map { "\($0)" } ?? NSNull()
+                    }
+                } catch let e {
+                    error = "\(e)"
+                }
+                var state = self.relayDebugNavState(context: context)
+                state["drawerWidgetJs"] = value
+                completion(error == nil, error, state)
+            }
         case "drawer-card-close":
             // The card over the drawer back into its tile (the dim's tap), animated.
             guard let drawer = RelayAppsDrawerRelayHost.existing(accountId: context.account.id)?.drawer else {

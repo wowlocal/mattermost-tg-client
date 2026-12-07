@@ -36,7 +36,28 @@ Android `relay-apps-drawer` from `relay-newera` 1c71a01e0 (worktree `relay-andro
 - **Rendering:** widget tiles use the Apps grid's pictures (the saved snapshot for that size and theme; native
   `renderer: telegram` widgets via the native host's picture); a missing picture shows the app icon on glass and
   asks the offscreen snapshot pipeline for one. No live web views in the drawer (it opens instantly and doesn't steal
-  the grid's live pages). Look: frosted dark gradient (light variant for the light theme), as the mock.
+  the grid's live pages), except for interactive widgets (below). Look: frosted dark gradient (light variant for the
+  light theme), as the mock.
+- **Interactive widgets** (owner, 2026-12-07): a picture has no controls, so the phone-price `dns-cart` widget's
+  "Добавить в корзину" did nothing in the drawer (`"opens": false`: the tile's tap opened nothing, `lastAction`
+  "the widget opens nothing") while it worked on the Apps tab. Each interactive web widget the drawer shows (Top at
+  half, More widgets too at full; Telegram-rendered widgets stay pictures) gets a page of the drawer's own once the
+  sheet settles, never during its move, at most 4 (`RelayAppsDrawerLiveWidgets.maxLive`, the first in the drawer's
+  order). The tab's live pages stay with the tab. The tile shows its picture until the page is ready and settled
+  (as the tab reveals a page), then the page, which takes the touches: `relay.agent.task` (its `tapped` user
+  activation, its confirmation), `api.open`, `relay.widget.*`, data pushes (`relay:data`) work as on the tab. Its
+  tile no longer highlights or opens the card itself; the page's own open (a tap outside its controls, a link,
+  `relay.widget.open`) opens the card as the picture's tap did. A touch on an interactive widget still showing its
+  picture (past the cap, or its page not made yet) promotes it, as the tab's `promote`: it gets a page first, and
+  its next touch reaches its controls. A new version of the app reloads the page; a search re-picks the pages at
+  once. A use counts as on the tab (relevance, recents, the browsing context). The automatic-purchases question
+  (`confirm: 'none'`) used to present through Display's `.window(.root)`, which lands under the drawer: nobody could
+  answer and the call waited two minutes. While the drawer or the Hub is up it is a system alert through their
+  `RelayHubPanelHostController` (`covering`), above them. The drawer's drag still starts on a live widget (the collection view's pan), and all pages
+  go when the drawer closes. Debug: per tile `live`, `liveReady`, `liveFrame`; `liveWidgets`, `liveLog`; `nav
+  do=drawer-widget-js id=widget:<app>/<widget> code=`. Android: the same (`RelayAppsDrawer`). Smoke: nav smoke
+  `drawer-widget` (the fixture `tools/relay-drawer-widget-fixtures/drawer-cart`, a copy of the owner's widget with a
+  harmless task).
 - **Accessibility:** a modal (iOS `accessibilityViewIsModal`, Android `importantForAccessibility` on the rest =
   no-hide-descendants), a Close action, the sheet's value "half height" / "full height" with increment/decrement
   actions to change detent; reduce motion: crossfade instead of slide.
@@ -73,7 +94,7 @@ Android `relay-apps-drawer` from `relay-newera` 1c71a01e0 (worktree `relay-andro
 - Order: extract the Apps tab's composition (filter, `widgets_first`, verdicts, `composeApps`) out of
   `RelayAppsGridView.currentItems()` into Core, used by both; one fresh list at open, frozen while open; "All apps" and
   "More widgets" follow the same list; no recents mixed in.
-- Widgets: pictures only, each at the size the tab places it (S, M or L) with the tab's geometry. All the widgets are
+- Widgets: pictures (interactive ones live once the sheet settles: "Interactive widgets" above), each at the size the tab places it (S, M or L) with the tab's geometry. All the widgets are
   packed once, on their own, in layout order, with the tab's packer and metrics (`RelayAppsGridPacker` + `RelayAppsGridMetrics.frames` + the tab's centring, tile-geometry.json): the tab's
   sizes and corner radii, no holes where the tab has icons (x may differ from the tab's). The packing's bands (runs
   of packer rows no widget spans out of: an L's rows together, two S side by side) go whole to a section: Top takes

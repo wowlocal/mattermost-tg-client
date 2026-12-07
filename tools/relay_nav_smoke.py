@@ -12,7 +12,7 @@ from files and never printed.
 
     tools/relay_nav_smoke.py --udid <sim> --shots <dir> --sender-token-file <file> --person carol \\
         [--channel <team>/<channel-name>] [--bot <bot username with apps for the person>] [--axe <AXe binary>] \\
-        [--base http://127.0.0.1:8065] [--cases tabs,badges,apps-button,launcher,composer,pill,drawer]
+        [--base http://127.0.0.1:8065] [--cases tabs,badges,apps-button,launcher,composer,pill,drawer,drawer-widget]
         [--seed-token-file <bot token> --seed-apps 10]   # push test apps for --person first (the drawer needs > 8)
 
   tabs         the tab bar: Chats, Activity, Settings in the row and Apps as the round button (phone); on a vertical
@@ -28,6 +28,10 @@ from files and never printed.
                (search, apps only), then deletes them
   drawer-a11y  VoiceOver basics (the drawer is the modal; its header adjustable half/full; Close), Reduce Motion and a
                compact height (full only) through the debug overrides
+  drawer-widget  an interactive widget's button (--drawer-widget, default the drawer-cart fixture) touched for real on the
+               Apps tab and in the drawer at half: each starts a task (cancelled at once); the drawer still grows from a
+               drag on the live widget and closes with a swipe down (needs --axe and the person's token); with the bot's
+               token, a fresh copy's confirm: 'none' question shows over the drawer and its answer reaches the page
   drawer       the Apps drawer (docs/relay-apps-drawer.md), phone: the button's tap opens it at half (the tab stays);
                a pull (AXe drag on the header) grows it to full (search above 16 apps); an app opens by its open
                mode (card over the drawer, or full screen); a widget's card collapses back to the drawer; a swipe down
@@ -350,7 +354,7 @@ class Smoke:
         import tempfile
         a = self.a
         count = a.seed_apps if count is None else count
-        token = open(os.path.expanduser(a.seed_token_file)).read().strip()
+        token = self.seed_token()
         person = http(a.base, token, "GET", "/users/username/" + a.person)
         mocks = os.path.join(os.path.dirname(TOOLS), "RelayLab", "MockApps")
         # pulse and shortcut-free have no icon (widgets only).
@@ -379,7 +383,7 @@ class Smoke:
     def unseed_apps(self, prefix):
         """Deletes the bot's apps for --person whose slug starts with "<prefix>-" (DELETE /v1/apps/{id})."""
         a = self.a
-        token = open(os.path.expanduser(a.seed_token_file)).read().strip()
+        token = self.seed_token()
         person = http(a.base, token, "GET", "/users/username/" + a.person)
         listing = plugin_http(a.base, token, "GET", "/v1/apps?user_id=" + person["id"])
         gone = 0
@@ -661,6 +665,232 @@ class Smoke:
         self.nav("drawer-debug", compact="default")
         self.nav("drawer-close")
 
+    # The interactive widget in the drawer (owner, 2026-12-07: the phone-price dns-cart button did nothing there and
+    # worked on the Apps tab).
+
+    def seed_token(self):
+        """The bot's token (--seed-token-file, else RELAY_NAV_SEED_TOKEN), or None."""
+        if self.a.seed_token_file:
+            return open(os.path.expanduser(self.a.seed_token_file)).read().strip()
+        return os.environ.get("RELAY_NAV_SEED_TOKEN", "").strip() or None
+
+    def person_token(self):
+        if self.a.person_token_file:
+            return open(os.path.expanduser(self.a.person_token_file)).read().strip()
+        return os.environ.get("RELAY_NAV_PERSON_TOKEN", "").strip() or None
+
+    def person_tasks(self, app):
+        """The person's tasks for the app (GET /v2/app-tasks), or None without a token or on an error."""
+        token = self.person_token()
+        if not token:
+            return None
+        try:
+            out = plugin_http(self.a.base, token, "GET", "/v2/app-tasks?app_id=" + urllib.parse.quote(app))
+        except Exception as e:  # noqa: BLE001 (a smoke: say it and go on)
+            print("  tasks: %s" % e)
+            return None
+        return out.get("tasks", []) if isinstance(out, dict) else (out or [])
+
+    def cancel_tasks(self, app, ids=None):
+        """Cancels the app's queued, running or waiting tasks (or just `ids`): the bot never works on the smoke's."""
+        token = self.person_token()
+        for t in self.person_tasks(app) or []:
+            if (ids is None and t.get("state") in ("queued", "running", "needs_you")) or (ids is not None and t.get("id") in ids):
+                try:
+                    plugin_http(self.a.base, token, "POST", "/v2/app-tasks/%s/cancel" % t["id"], {})
+                except Exception as e:  # noqa: BLE001
+                    print("  cancel %s: %s" % (t.get("id"), e))
+
+    def drawer_widget_js(self, key, code):
+        """JS in the drawer's live page of a widget (`nav do=drawer-widget-js`): (ok, value or error)."""
+        r = self.nav("drawer-widget-js", id=key, code=code)
+        return r.get("ok"), (r.get("extra", {}).get("drawerWidgetJs") if r.get("ok") else r.get("error"))
+
+    BUTTON_RECT = ("const r = document.getElementById('start').getBoundingClientRect(); "
+                   "return {x: r.x, y: r.y, w: r.width, h: r.height, text: document.getElementById('start').textContent, "
+                   "disabled: document.getElementById('start').disabled, status: document.getElementById('status').textContent}")
+
+    def tap_widget_button(self, where, app, tile_frame, rect):
+        """A real touch on the widget's button (`rect` in the tile) in `tile_frame` (window points); the new tasks the
+        person's list got (each cancelled at once). The widget may also say the call ran without a task (the bot is
+        offline: "Hermes не в сети"), which the caller reads from its status."""
+        before = {t.get("id") for t in (self.person_tasks(app) or [])}
+        x = tile_frame[0] + rect["x"] + rect["w"] / 2.0
+        y = tile_frame[1] + rect["y"] + rect["h"] / 2.0
+        self.axe("tap-xy", "%.1f" % x, "%.1f" % y)
+        print("  %s: touch at %.0f,%.0f" % (where, x, y))
+        new = []
+        deadline = time.time() + 12.0
+        while time.time() < deadline:
+            time.sleep(1.0)
+            new = [t for t in (self.person_tasks(app) or []) if t.get("id") not in before]
+            if new:
+                break
+        if new:
+            self.cancel_tasks(app, ids={t["id"] for t in new})
+        return new
+
+    def case_drawer_widget(self):
+        """An interactive widget's control works in the drawer as on the Apps tab: --drawer-widget <app>/<widget>
+        (default drawer-cart/dns-cart: tools/relay-drawer-widget-fixtures/drawer-cart, a copy of the owner's widget with a
+        harmless task, pushed for --person), the person's token (--person-token-file or RELAY_NAV_PERSON_TOKEN) to list
+        and cancel the tasks, --axe for real touches. The widget is moved to the tab's top (so the drawer shows it at
+        half); its button is touched on the tab, then in the drawer, and each touch must start a task (cancelled at
+        once). The drawer's own gestures still work over the live widget: a drag up that starts on it grows the sheet
+        to full; a swipe down on the header closes it."""
+        print("drawer-widget")
+        if not self.a.axe:
+            print("  (needs --axe: real touches)")
+            return
+        app, widget = self.a.drawer_widget.split("/", 1)
+        key = "widget:%s/%s" % (app, widget)
+        self.back_to_root()
+        state = self.state()
+        if not self.is_phone(state):
+            print("  (not a phone: no drawer)")
+            return
+        self.cancel_tasks(app)
+        # The Apps tab: the live page's button (its rect in the tile is the drawer's too: same size, same page).
+        self.nav("tab", name="apps")
+        time.sleep(1.5)
+        moved = self.remote("apps", "do=move", "app=" + app, "widget=" + widget, "to=1")
+        if not moved.get("ok"):
+            print("  move: %s" % moved.get("error"))
+        time.sleep(2.5)
+        self.remote("apps", "do=reveal", "app=" + app, "widget=" + widget)
+        time.sleep(1.0)
+        tiles = self.remote("apps", "do=widgets").get("extra", {}).get("tiles", [])
+        tile = next((t for t in tiles if t.get("item", "").startswith("widget:%s/%s:" % (app, widget))), None)
+        r = self.remote("apps", "do=widget-js", "app=" + app, "widget=" + widget, "code=" + self.BUTTON_RECT)
+        rect = r.get("extra", {}).get("value") if r.get("ok") else None
+        if not self.check("drawer-widget.tab-live", tile is not None and isinstance(rect, dict) and rect.get("w"),
+                          "tile %s rect %s %s" % (tile and tile.get("frame"), rect, r.get("error") or "")):
+            return
+        self.check("drawer-widget.tab-enabled", not rect.get("disabled"), "button %r disabled=%s status %r" % (rect.get("text"), rect.get("disabled"), rect.get("status")))
+        self.shot("drawer-widget-tab", "the Apps tab: the interactive widget, before the touch")
+        new = self.tap_widget_button("tab", app, tile["frame"], rect)
+        after = self.remote("apps", "do=widget-js", "app=" + app, "widget=" + widget, "code=" + self.BUTTON_RECT).get("extra", {}).get("value") or {}
+        self.shot("drawer-widget-tab-tapped", "the Apps tab: after the touch (%s)" % after.get("status"))
+        self.check("drawer-widget.tab-starts-task", bool(new) or "Hermes" in (after.get("status") or ""),
+                   "new tasks %s, status %r" % ([t.get("state") for t in new], after.get("status")))
+        time.sleep(1.5)
+        # The drawer at half: the same widget, live, its button touched for real.
+        self.nav("tab", name="chats")
+        time.sleep(1.0)
+        self.nav("drawer-close")
+        apps = self.tab(self.state(), "apps") or {}
+        self.tap_frame(apps["frame"])
+        state, _ = self.wait_state(lambda s: s.get("drawer", {}).get("phase") == "open", timeout=5)
+        # The live page: ready a moment after the sheet settles (older builds have pictures only: no `live`).
+        d, _ = self.wait_state(lambda s: any(t.get("key") == key and t.get("liveReady") for t in s.get("drawer", {}).get("tiles", [])), timeout=8)
+        d = d.get("drawer", {})
+        dtile = next((t for t in d.get("tiles", []) if t.get("key") == key), None)
+        self.check("drawer-widget.drawer-shows", dtile is not None, "tiles %s" % [t.get("key") for t in d.get("tiles", [])])
+        if dtile is None:
+            self.nav("drawer-close")
+            return
+        self.check("drawer-widget.drawer-live", bool(dtile.get("liveReady")), "tile %s" % {k: dtile.get(k) for k in ("live", "liveReady", "picture", "frame")})
+        ok, drect = self.drawer_widget_js(key, self.BUTTON_RECT)
+        if ok and isinstance(drect, dict) and drect.get("w"):
+            self.check("drawer-widget.drawer-enabled", not drect.get("disabled"), "button %r disabled=%s status %r" % (drect.get("text"), drect.get("disabled"), drect.get("status")))
+        else:
+            print("  drawer-widget-js: %s (the tab's rect is used)" % drect)
+            drect = rect
+        self.shot("drawer-widget-drawer", "the drawer at half: the interactive widget, before the touch")
+        new = self.tap_widget_button("drawer", app, dtile.get("liveFrame") or dtile["frame"], drect)
+        ok, after = self.drawer_widget_js(key, self.BUTTON_RECT)
+        status = (after or {}).get("status") if ok and isinstance(after, dict) else None
+        d = self.drawer()
+        self.shot("drawer-widget-drawer-tapped", "the drawer: after the touch (%s)" % status)
+        self.check("drawer-widget.drawer-starts-task", bool(new) or "Hermes" in (status or ""),
+                   "new tasks %s, status %r, lastAction %s, phase %s" % ([t.get("state") for t in new], status, d.get("lastAction"), d.get("phase")))
+        self.check("drawer-widget.drawer-stays", d.get("phase") == "open" and not d.get("card", {}).get("up"), "phase %s card %s" % (d.get("phase"), d.get("card")))
+        # The sheet's own gestures over the live widget: a drag up from it grows the sheet, a swipe down closes.
+        if d.get("detent") == "half" and (d.get("detents") or {}).get("full") is not None:
+            f = dtile["frame"]
+            x, y = f[0] + f[2] / 2.0, f[1] + f[3] / 2.0
+            self.axe("swipe", "%.0f" % x, "%.0f" % y, "%.0f" % x, "%.0f" % max(80.0, y - 400.0), "--duration", "0.3")
+            time.sleep(1.0)
+            self.check("drawer-widget.drag-on-widget-grows", self.drawer().get("detent") == "full", "detent %s" % self.drawer().get("detent"))
+        header = self.drawer().get("headerFrame")
+        if header:
+            x, y = header[0] + header[2] / 2.0, header[1] + 20.0
+            self.axe("swipe", "%.0f" % x, "%.0f" % y, "%.0f" % x, "%.0f" % (y + 700.0), "--duration", "0.25")
+            time.sleep(1.2)
+            if self.drawer().get("phase") != "closed":
+                header = self.drawer().get("headerFrame") or header
+                x, y = header[0] + header[2] / 2.0, header[1] + 20.0
+                self.axe("swipe", "%.0f" % x, "%.0f" % y, "%.0f" % x, "%.0f" % (y + 700.0), "--duration", "0.25")
+                time.sleep(1.2)
+        self.check("drawer-widget.swipe-closes", self.drawer().get("phase") == "closed", "phase %s" % self.drawer().get("phase"))
+        self.cancel_tasks(app)
+        self.drawer_widget_confirm(app)
+
+    CONFIRM_NONE = ("window.__confirmOut = 'pending'; relay.agent.task({name: 'drawer-confirm', title: 'Drawer confirm check', "
+                    "url: 'https://example.com/', instructions: 'Open the page and reply with its title. Do not click, type or buy anything.', "
+                    "success: 'Return title (the page title).', data: {sku: 'drawer-tap'}, confirm: 'none', into: 'drawer_confirm_result', "
+                    "status_key: 'drawer_confirm_status', result_keys: ['title']})"
+                    ".then(v => window.__confirmOut = JSON.stringify(v), e => window.__confirmOut = 'error ' + (e && e.code)); return 'asked'")
+
+    def drawer_widget_confirm(self, app):
+        """The automatic-purchases question (a `confirm: 'none'` task of an app the person has not decided on) shows
+        over the drawer and its answer reaches the page (2026-12-07: it was presented under the drawer, and the
+        call waited for an answer nobody could give). Needs the bot's token (--seed-token-file or
+        RELAY_NAV_SEED_TOKEN): a fresh copy of the fixture (no stored choice) is pushed, answered "Ask Before Paying"
+        (nothing starts), and deleted."""
+        import shutil
+        import tempfile
+        token = self.seed_token()
+        if not token:
+            print("  (no bot token: the confirm step is skipped)")
+            return
+        person = http(self.a.base, token, "GET", "/users/username/" + self.a.person)
+        source = os.path.join(TOOLS, "relay-drawer-widget-fixtures", "drawer-cart")
+        work = tempfile.mkdtemp(prefix="relay-drawer-confirm-")
+        folder = os.path.join(work, "drawer-confirm-%d" % int(time.time()))
+        shutil.copytree(source, folder)
+        out = subprocess.run([sys.executable, os.path.join(TOOLS, "relay-lab-push.py"), "--user", person["id"], folder], capture_output=True,
+                             text=True, env=dict(os.environ, RELAY_BROWSER_MM_URL=self.a.base, RELAY_BROWSER_MM_TOKEN=token))
+        shutil.rmtree(work, ignore_errors=True)
+        pushed = next((l.split(":")[0] for l in out.stdout.splitlines() if ": version" in l), None)
+        if not self.check("drawer-widget.confirm-pushed", pushed, (out.stdout + out.stderr).strip()[-200:]):
+            return
+        key = "widget:%s/dns-cart" % pushed
+        try:
+            self.remote("apps", "do=pull")
+            time.sleep(5.0)
+            self.nav("tab", name="apps")
+            time.sleep(1.5)
+            self.remote("apps", "do=move", "app=" + pushed, "widget=dns-cart", "to=1")
+            time.sleep(1.5)
+            self.nav("tab", name="chats")
+            self.nav("drawer-open")
+            d, _ = self.wait_state(lambda s: any(t.get("key") == key and t.get("liveReady") for t in s.get("drawer", {}).get("tiles", [])), timeout=10)
+            tile = next((t for t in d.get("drawer", {}).get("tiles", []) if t.get("key") == key and t.get("liveReady")), None)
+            if not self.check("drawer-widget.confirm-live", tile is not None, "tiles %s" % [t.get("key") for t in d.get("drawer", {}).get("tiles", [])]):
+                return
+            # A touch on the page, off its controls (the user activation `relay.agent.task` needs), then the task.
+            self.axe("tap-xy", "%.1f" % (tile["frame"][0] + 20.0), "%.1f" % (tile["frame"][1] + 12.0))
+            time.sleep(0.8)
+            self.drawer_widget_js(key, self.CONFIRM_NONE)
+            time.sleep(2.5)
+            shown = "Ask Before Paying" in self.axe("ocr").stdout
+            self.shot("drawer-widget-confirm", "confirm: 'none' from the drawer: the question over the drawer")
+            self.check("drawer-widget.confirm-over-drawer", shown and self.drawer().get("phase") == "open", "question on screen %s, drawer %s" % (shown, self.drawer().get("phase")))
+            if shown:
+                self.axe("tap-text", "Ask Before Paying", "--timeout", "3")
+                time.sleep(2.5)
+            ok, answer = self.drawer_widget_js(key, "return window.__confirmOut")
+            self.check("drawer-widget.confirm-answer-reaches-page", ok and answer == "error confirm_declined" and self.drawer().get("phase") == "open",
+                       "page %r, drawer %s" % (answer, self.drawer().get("phase")))
+        finally:
+            self.cancel_tasks(pushed)
+            self.nav("drawer-close")
+            try:
+                plugin_http(self.a.base, token, "DELETE", "/v1/apps/" + pushed)
+            except Exception as e:  # noqa: BLE001
+                print("  delete %s: %s" % (pushed, e))
+
     def run(self):
         cases = [c.strip() for c in self.a.cases.split(",") if c.strip()]
         for case in cases:
@@ -688,6 +918,9 @@ def main():
     ap.add_argument("--cases", default="tabs,badges,apps-button,launcher,composer,pill,drawer,drawer-search,drawer-a11y")
     ap.add_argument("--seed-token-file", help="a bot's token: push --seed-apps test apps for --person before the drawer case")
     ap.add_argument("--seed-apps", type=int, default=0, help="how many test apps to push (copies of RelayLab/MockApps)")
+    ap.add_argument("--drawer-widget", default="drawer-cart/dns-cart", help="<app>/<widget>: the interactive widget of the drawer-widget case")
+    ap.add_argument("--person-token-file", help="the person's token (the drawer-widget case lists and cancels their tasks; "
+                                                "else RELAY_NAV_PERSON_TOKEN; never printed)")
     a = ap.parse_args()
     if "badges" in a.cases and not a.sender_token_file:
         ap.error("the badges case needs --sender-token-file")
