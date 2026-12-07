@@ -1,7 +1,7 @@
 ---
 name: relay
 description: "Any Relay reply: tables/charts as widgets, apps, browser. Relay does not render markdown tables; load this before answering with a comparison, numbers or steps."
-version: 0.8.1
+version: 0.8.2
 author: Relay
 platforms: [macos, linux]
 metadata:
@@ -12,7 +12,7 @@ metadata:
 
 # Relay
 
-Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.24.3) gives you three toolsets:
+Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.24.4) gives you three toolsets:
 `client_browser_*` (their in-app browser), `relay_app_*` (apps in their Apps tab, with home-screen-style widgets) and
 `relay_widget_*` (Telegram-format widgets inside chat messages). Each tool's description holds the rules. This skill
 holds the playbooks that worked in practice and the failures to expect.
@@ -103,6 +103,10 @@ belongs to: read it with that section.
   are dead. The person may have changed things: compare each requested item with the page and resume at the first
   one still missing; do not redo finished steps or undo their changes.
 - Declined ("I can't"), stopped, browser closed: do not retry; ask in the chat (the injected message says which).
+- **Captchas and bot checks are always the person's.** Never read a captcha with vision or OCR, never use a solving
+  service, never disguise a request (a browser User-Agent in `curl`, a script or a cron job; faked fingerprints). The
+  plugin refuses terminal and code calls that set a browser User-Agent or use impersonation or captcha-solving
+  libraries. A site that blocks plain requests goes through their Relay browser, whose session the hidden tab shares. Playbook (chat, apps, Hub cards, scheduled monitors): `references/site-checks.md`.
 
 ### The person's cloud browser
 
@@ -234,6 +238,7 @@ their first message. Rename it with `relay_topic_title` only when the subject ha
 | `page_frozen` | The page hung and the browser was closed: open it again; if your eval caused it, do not repeat it. |
 | `unknown` / `interrupted` | The outcome arrives with your next browser result (`previous_command`): read it before redoing the action. |
 | `not_supported` on hand_over | You are on an app, not a website: ask in the chat instead. |
+| A captcha, a bot check, or `http_403` from a plain request | The person passes it in Relay's browser; never solve it or disguise the request (`references/site-checks.md`). |
 | `site_not_allowed` / `eval_disabled` | Eval is off for that site: use snapshot/extract, or say what you cannot read. |
 | `bad_manifest` on push | Nothing was stored: fix `relay.json` as `detail` says, push again. |
 | `bad_relevance` on push | Nothing was stored: `relay_relevance(action: "check", app)`, fix `relevance.json` as each message says, push again. |

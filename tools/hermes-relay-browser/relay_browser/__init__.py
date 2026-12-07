@@ -994,6 +994,9 @@ def register(ctx) -> None:
     # The relay skill's shipped text (skill_guard.py): skill_manage may add to it, not delete or reword it.
     from . import skill_guard
     skill_guard.register(ctx)
+    # No bot-wall evasion (botwall_guard.py): terminal/code calls that set a browser User-Agent are refused.
+    from . import botwall_guard
+    botwall_guard.register(ctx)
     # The Relay platform hint (relay_client.py): no markdown tables in Relay, use the widget templates.
     from . import relay_client
     relay_client.register(ctx)

@@ -646,7 +646,7 @@ class GuidanceTests(unittest.TestCase):
 
     def test_plugin_yaml(self):
         text = (Path(hub.__file__).parent / "plugin.yaml").read_text()
-        self.assertIn("version: 0.24.3", text)
+        self.assertIn("version: 0.24.4", text)
         for name in ("relay_hub_post", "relay_hub_update", "relay_hub_remove", "relay_hub_list"):
             self.assertIn(f"  - {name}\n", text)
 
@@ -680,7 +680,7 @@ class GuidanceTests(unittest.TestCase):
                       "once the topic is done and the person knows"):
             self.assertIn(words, ref)
         main = (skill / "SKILL.md").read_text()
-        self.assertRegex(main, r"(?m)^version: 0\.8\.1$")
+        self.assertRegex(main, r"(?m)^version: 0\.8\.2$")
         self.assertIn("compact card", main)
         # One budget wording everywhere (the skill, its reference, the post tool).
         budget = "keep titles ≤16 and values ≤12"
