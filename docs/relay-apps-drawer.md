@@ -7,7 +7,8 @@ Android `relay-apps-drawer` from `relay-newera` 1c71a01e0 (worktree `relay-andro
 ## Behaviour (phone; iPad and wide windows unchanged)
 - **Tap** on the round Apps button opens the drawer over the current root screen (dim + blur behind; the screen stays).
   **Backdrop** (Fable, 2026-12-07; the owner found the stock blur too heavy in TestFlight 32296): a plain Gaussian
-  blur, sigma 6 pt (`inputRadius` is a sigma: 8 read blurrier than Fable's reference renders), no tint, no saturation boost (iOS: the UIVisualEffectView with only its `gaussianBlur` filter,
+  blur, sigma 6 pt (`inputRadius` is a sigma; 6 matches Fable's reference renders; applied again whenever UIKit
+  rebuilds the effect, `RelayBackdropBlurView`), no tint, no saturation boost (iOS: the UIVisualEffectView with only its `gaussianBlur` filter,
   as Telegram's NavigationBackgroundView), and a black dim of 0.30 (dark theme) / 0.22 (light), the same at half and
   full. Both follow the sheet from closed to half (blur whole at 60 % of the way); Reduce Transparency: no blur, dim
   0.40. One factory (`RelayAppsDrawerBackdrop`) draws it for the drawer and for the picture a full-screen morph

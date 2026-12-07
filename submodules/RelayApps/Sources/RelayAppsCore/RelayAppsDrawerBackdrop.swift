@@ -10,9 +10,9 @@ import UIKit
 /// theme, 0.22 in the light, the same at half and full. Reduce Transparency: no blur, a 0.40 dim.
 @MainActor
 public enum RelayAppsDrawerBackdrop {
-    /// The Gaussian blur's radius (the filter's `inputRadius`), in points. It is a sigma: at 8 the drawer matched a
-    /// CIGaussianBlur of sigma 24 px on a 3x screenshot. The design's reference renders (Fable's target-ios-dark/light)
-    /// match sigma 6 pt (18 px at 3x), so 6, not the 8 Fable wrote down.
+    /// The Gaussian blur's radius (the filter's `inputRadius`), in points: a sigma (6 renders as a CIGaussianBlur of
+    /// sigma 18 px on a 3x screenshot). The design's reference renders (Fable's target-ios-dark/light) match 6 pt:
+    /// sharpness (mean luma gradient / luma std behind the sheet) dark 0.0194 vs 0.0197, light 0.0289 vs 0.0281.
     public static var blurRadius: CGFloat = 6.0
     /// The black dim at the drawer's resting level (half and full), per theme.
     public static var dimDark: CGFloat = 0.30
