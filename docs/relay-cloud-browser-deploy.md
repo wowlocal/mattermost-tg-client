@@ -107,28 +107,49 @@ exposed to the internet.
 
 | Piece | What |
 | --- | --- |
-| `run-prod.sh start\|stop [standard\|reliable\|all]`, `run-prod.sh status` | builds and runs both tiers; status = both `/health`s and the tunnel's LaunchAgent |
-| Standard | container `relay-cloud-browser-prod` (image `relay-cloud-browser:prod`), `-p 127.0.0.1:8975:8975` only, `--restart unless-stopped`, `--cap-add NET_ADMIN` for the firewall only (dropped before the service starts), volume `relay-cloud-prod-state` |
-| Reliable | the Mac helper on `127.0.0.1:8976`, in `tmux -L cloud-prod` (a loop restarts it), log `~/relay-builds/cloudhandoff-prod/logs/reliable.log`, state `~/relay-builds/cloudhandoff-prod/state-reliable` |
+| `run-prod.sh start\|stop [standard\|reliable\|all]`, `run-prod.sh status` | builds and runs both tiers; status = both `/health`s, the two LaunchAgents, the tunnel log's last lines |
+| Standard | container `relay-cloud-browser-prod` (image `relay-cloud-browser:prod`), `-p 127.0.0.1:8975:8975` only, `--restart unless-stopped`, IPv6 off (`--sysctl net.ipv6.conf.all.disable_ipv6=1`), `--cap-add NET_ADMIN` for the firewall only (dropped before the service starts), volume `relay-cloud-prod-state` |
+| Reliable | `prod/reliable.sh` on `127.0.0.1:8976`: the LaunchAgent `dev.relaychat.cloud-reliable` (`KeepAlive`, survives a reboot) or, before it is loaded, `tmux -L cloud-prod`; log `~/relay-builds/cloudhandoff-prod/logs/reliable.log`, state `…/state-reliable` |
 | Secret | `~/.config/relay-cloud-browser/prod-secret` (created by `run-prod.sh`, mode 600); the same value goes into the plugin's `CloudServiceSecret`. Never print it; copy it with `pbcopy < ~/.config/relay-cloud-browser/prod-secret` |
-| `prod/tunnel.sh` + `prod/dev.relaychat.cloud-tunnel.plist` | `ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o BatchMode=yes -R 127.0.0.1:18975:127.0.0.1:8975 -R 127.0.0.1:18976:127.0.0.1:8976 ubuntu@89.232.177.236` (key `~/.ssh/relay_chat_my_max`); LaunchAgent with `KeepAlive`, `ThrottleInterval 20`, log `~/relay-builds/cloudhandoff-prod/logs/tunnel.log` |
-| `prod/install-tunnel.sh` | writes the LaunchAgent with this checkout's paths; does not load it |
+| `prod/tunnel.sh` + LaunchAgent `dev.relaychat.cloud-tunnel` | `ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o BatchMode=yes -o StrictHostKeyChecking=yes -R 127.0.0.1:18975:127.0.0.1:8975 -R 127.0.0.1:18976:127.0.0.1:8976 relaytunnel@89.232.177.236` with the key `~/.ssh/relay_tunnel` (both settable: `RELAY_TUNNEL_ACCOUNT`, `RELAY_TUNNEL_HOST`, `RELAY_TUNNEL_KEY`); `KeepAlive`, `ThrottleInterval 20`; log `…/logs/tunnel.log`, kept under ~1 MB |
+| `prod/install-agents.sh` | writes both LaunchAgents with this checkout's paths; does not load them |
 | `prod/check-device-proxy.py` | the end-to-end check through the plugin (ticket → socket sync → mailbox → a bad ticket) |
 
 No lab hosts (`RELAY_CLOUD_ALLOW_LOOPBACK_HOSTS` empty), no dev forwards. The dev tiers (`run-local.sh`) use the same
 ports: stop them before `run-prod.sh start` (it refuses a taken port), or set `RELAY_CLOUD_PROD_STANDARD_PORT` /
-`RELAY_CLOUD_PROD_RELIABLE_PORT` (and the tunnel's `-R` targets follow the same variables).
+`RELAY_CLOUD_PROD_RELIABLE_PORT` (the tunnel's `-R` targets follow the same variables).
 
-### The stale listener
+**Reboot.** The mini must not sleep (System Settings › Energy: prevent automatic sleeping; or `sudo pmset -a sleep 0`)
+and must log the owner in after a restart (automatic login, or someone logs in): both LaunchAgents live in the GUI
+login's domain (WebKit needs the window server). OrbStack must start at login (OrbStack › Settings › Start at login);
+the Standard container then comes back by itself (`--restart unless-stopped`).
+
+### The tunnel's account and the stale listener
+
+The tunnel runs unattended, in the same login as the Reliable helper (which is not network-isolated), so its key must
+not be an admin key. **Release step (needs the owner's go):** on the mini `ssh-keygen -t ed25519 -N "" -f
+~/.ssh/relay_tunnel -C relay-tunnel@mini`; on the host
+
+```sh
+sudo adduser --system --group --shell /usr/sbin/nologin --home /home/relaytunnel relaytunnel
+sudo install -d -o relaytunnel -g relaytunnel -m 700 /home/relaytunnel/.ssh
+echo 'restrict,port-forwarding,permitlisten="127.0.0.1:18975",permitlisten="127.0.0.1:18976" ssh-ed25519 AAAA… relay-tunnel@mini' \
+  | sudo install -o relaytunnel -g relaytunnel -m 600 /dev/stdin /home/relaytunnel/.ssh/authorized_keys
+```
+
+(`restrict` turns off the shell, the pty and every forward but these two listeners; the account has no password and
+no sudo. If `sshd_config` has `AllowUsers`/`AllowGroups`, add `relaytunnel` there.)
 
 The host's sshd has `ClientAliveInterval 0`: when the mini's side of a tunnel dies (sleep, a network change), the
-host never notices, and the old session keeps `127.0.0.1:18975`/`18976` bound; with `ExitOnForwardFailure` every new
-tunnel would exit at once. **Client side (in place):** `prod/tunnel.sh` first runs a short remote command that frees
-those two ports when (and only when) the process holding them is an `sshd`/`sshd-session` of the same account (`ss -p`
-lists only the account's own processes, so it can only be an old tunnel), then starts the tunnel; launchd retries
-every 20 s. `ServerAliveInterval 15` / `CountMax 3` make the mini's ssh exit within ~45 s of a dead link. **Server
-side (recommended at release, needs the owner):** in `/etc/ssh/sshd_config`, `ClientAliveInterval 30` and
-`ClientAliveCountMax 3`, then `sudo systemctl reload ssh`: the host then drops a dead session within ~90 s by itself.
+host never notices, and the old session keeps `127.0.0.1:18975`/`18976` bound; `ExitOnForwardFailure` then makes
+every new tunnel exit at once. **Required release step:** in `/etc/ssh/sshd_config` (or a file in
+`/etc/ssh/sshd_config.d/`) set `ClientAliveInterval 30` and `ClientAliveCountMax 3`, check with `sudo sshd -t`, then
+`sudo systemctl reload ssh`: the host drops a dead session within ~90 s, and launchd's retries (every 20 s) bring the
+tunnel back. On the mini's side `ServerAliveInterval 15` / `CountMax 3` end a dead ssh within ~45 s.
+
+**Fallback (not recommended):** `RELAY_TUNNEL_ACCOUNT=ubuntu RELAY_TUNNEL_KEY=~/.ssh/relay_chat_my_max` in the
+LaunchAgent's environment. The risk: that key logs in as `ubuntu`, which has sudo on the host; anything that runs as
+the owner on the mini (the Reliable helper's WebKit included, if it were ever exploited) could use it unattended.
 
 ### Isolation
 
@@ -142,7 +163,9 @@ side (recommended at release, needs the owner):** in `/etc/ssh/sshd_config`, `Cl
   connections to the service, and the public internet. Measured from inside as `relay`: 192.168.0.1:80,
   192.168.0.50:22 (the mini's LAN), 10.0.4.21:22, 100.123.168.127:22 (the mini's tailnet), host.docker.internal:22
   and :8065, 0.250.250.254:8065 (OrbStack's host), 169.254.169.254:80 → "No route to host";
-  [fd7a:115c:a1e0::1]:22 → unreachable; https://example.com → 200; a cloud page opens https://example.com and is
+  [fd7a:115c:a1e0::1]:22 → unreachable (and since then IPv6 is off in the container and every IPv6 destination but
+  loopback, replies and DNS is refused; ip6tables unusable while the namespace has an IPv6 address stops the
+  container); https://example.com → 200; a cloud page opens https://example.com and is
   refused http://192.168.0.1/; `iptables -F` as `relay` → permission denied; the rules are back after
   `docker restart`. The service's own port on the container's loopback stays reachable (the service's address rule
   refuses loopback for pages).
@@ -176,22 +199,38 @@ service returns (its checkpoints go back to the phone, `cloud_restarted`). Cover
 
 ### Release steps
 
-1. **Back up** the plugin's configuration on the host (`mmctl config get PluginSettings.Plugins.org.relaychat.browser
-   > ~/relay-browser-config-$(date +%F).json`, or a copy of `config.json`/the database config).
+**Prerequisites:** the host's key in the mini's `~/.ssh/known_hosts` (`ssh-keyscan 89.232.177.236`, its fingerprint
+checked against `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the host, since the tunnel uses
+`StrictHostKeyChecking=yes`); a personal access token of `misha` for the verification step (System Console ›
+Integrations › Bot accounts / personal access tokens, revoked after).
+
+1. **Back up** the plugin's configuration and bundle on the host. The configuration contains the service secret:
+   ```sh
+   umask 077
+   mmctl config get PluginSettings.Plugins.org.relaychat.browser > ~/relay-browser-config-$(date +%F).json
+   sudo tar -czf ~/relay-browser-plugin-$(date +%F).tgz -C /opt/mattermost/plugins org.relaychat.browser
+   sudo chown "$USER" ~/relay-browser-plugin-*.tgz && chmod 600 ~/relay-browser-*
+   ```
 2. **Install the plugin** build with the device proxy (version check: `GET /plugins/org.relaychat.browser/v2/config`).
-3. **On the mini:** stop the dev tiers (`docker stop relay-cloud-browser`; the tmux `cloud-handoff` window
-   `reliable`), then `infra/relay-cloud-browser/run-prod.sh start` and `run-prod.sh status` (both `up`).
-4. **The tunnel:** `infra/relay-cloud-browser/prod/install-tunnel.sh`, then
-   `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.relaychat.cloud-tunnel.plist`; `run-prod.sh status`
-   shows it running, `tail ~/relay-builds/cloudhandoff-prod/logs/tunnel.log` shows "up". On the host:
+3. **On the mini:** stop the dev tiers (`docker stop relay-cloud-browser`; `tmux -L cloud-handoff kill-window -t
+   cloud-handoff:reliable`), then `infra/relay-cloud-browser/run-prod.sh start` (it creates the secret on first run) and
+   `run-prod.sh status` (both `up`).
+4. **The agents:** `infra/relay-cloud-browser/prod/install-agents.sh`, then `launchctl bootstrap gui/$(id -u)
+   ~/Library/LaunchAgents/dev.relaychat.cloud-reliable.plist` (after `run-prod.sh stop reliable`, so the tmux copy is
+   gone) and, once the `relaytunnel` account exists (above), `launchctl bootstrap gui/$(id -u)
+   ~/Library/LaunchAgents/dev.relaychat.cloud-tunnel.plist`. `run-prod.sh status` shows both running; on the host
    `curl -s http://127.0.0.1:18975/health` and `:18976/health` answer.
-5. **(Recommended) sshd:** `ClientAliveInterval 30`, `ClientAliveCountMax 3`, `systemctl reload ssh` (see above).
+5. **sshd** (required): `ClientAliveInterval 30`, `ClientAliveCountMax 3`, `sshd -t`, `systemctl reload ssh`.
 6. **Configure the plugin** with the table above (System Console › Plugins › Relay Agent Browser).
-7. **Verify:** `MM_URL=https://chat.my-max.ru MM_TOKEN=<misha's personal access token> python3
+7. **(Optional) nginx logs:** the socket's URL carries the ticket (`?ticket=`, valid 10 minutes). To keep it out of
+   the access log, give `location ^~ /plugins/org.relaychat.browser/v2/cloud/device/` a `log_format` without `$args`
+   (or `access_log off`), with the same `proxy_pass` and upgrade headers as `location /`.
+8. **Verify:** `MM_URL=https://chat.my-max.ru MM_TOKEN=<misha's token> python3
    infra/relay-cloud-browser/prod/check-device-proxy.py` → ticket 200 with the plugin path, socket "synced", mailbox
    404, bad ticket 401; in Relay (misha) Settings › Cloud browser on; a bot task, hide Relay, the cloud continues
    (`runs_on: cloud`), open Relay, Bring back.
-8. **Rollback:** set `cloudhandoffenabled` to `false` (every committed site is un-fenced, every cloud site given back;
-   devices stop offering it), `launchctl bootout gui/$(id -u)/dev.relaychat.cloud-tunnel`, `run-prod.sh stop`; restore
-   the backed-up plugin configuration if needed, and reinstall the previous plugin build.
-
+9. **Rollback:** set `cloudhandoffenabled` to `false` (every committed site is un-fenced, every cloud site given back;
+   devices stop offering it); `launchctl bootout gui/$(id -u)/dev.relaychat.cloud-tunnel` and
+   `…/dev.relaychat.cloud-reliable`; `run-prod.sh stop`; restore the configuration
+   (`mmctl config patch` with the backup) and, if needed, the previous plugin bundle (`mmctl plugin add` of the
+   backed-up directory repacked, or untar it into `/opt/mattermost/plugins` and restart the plugin).

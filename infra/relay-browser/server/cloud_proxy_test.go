@@ -181,6 +181,8 @@ func TestCloudProxyHTTPAndRefusals(t *testing.T) {
 	before := len(u.paths)
 	for _, path := range []string{"/v2/cloud/device/standard/v1/status", "/v2/cloud/device/standard/v1/committed",
 		"/v2/cloud/device/standard/v1/mailbox/..%2fstatus", "/v2/cloud/device/standard/v1/mailbox/a/b/c",
+		"/v2/cloud/device/standard/v1/mailbox/..", "/v2/cloud/device/standard/v1/mailbox/../ack",
+		"/v2/cloud/device/standard/v1/frames/../" + botID + "/t1", "/v2/cloud/device/standard/v1/mailbox/.",
 		"/v2/cloud/device/other/v1/mailbox/example.com", "/v2/cloud/device/standard/health",
 		"/v2/cloud/device/standard/v1/frames/example.com/notabot/t1"} {
 		if code, _, _ := get(path, true); code != http.StatusNotFound {
@@ -200,6 +202,46 @@ func TestCloudProxyHTTPAndRefusals(t *testing.T) {
 	req.Header.Set("X-Relay-Cloud-Ticket", ticket)
 	if res, _ := http.DefaultClient.Do(req); res == nil || res.StatusCode != http.StatusMethodNotAllowed {
 		t.Fatalf("POST mailbox: %v", res)
+	}
+}
+
+// Behind a server with read and write timeouts (Mattermost's are 300 s), the piped socket outlives them: the hijacked
+// connection's deadlines are cleared. And an answer over the cap is a 502, never a truncated 200.
+func TestCloudProxySocketOutlivesServerTimeouts(t *testing.T) {
+	p, _, _, ticket := proxySetup(t)
+	front := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { p.ServeHTTP(nil, w, r) }))
+	front.Config.ReadTimeout, front.Config.WriteTimeout = 700*time.Millisecond, 700*time.Millisecond
+	front.Start()
+	defer front.Close()
+	c, res, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(front.URL, "http")+"/v2/cloud/device/standard/v1/devices/ws?ticket="+ticket, nil)
+	if err != nil {
+		t.Fatalf("dial: %v %v", err, res)
+	}
+	defer c.Close()
+	end := time.Now().Add(2500 * time.Millisecond)
+	for i := 0; time.Now().Before(end); i++ {
+		msg := fmt.Sprintf("m%d", i)
+		if err := c.WriteMessage(websocket.TextMessage, []byte(msg)); err != nil {
+			t.Fatalf("write %d: %v", i, err)
+		}
+		_ = c.SetReadDeadline(time.Now().Add(2 * time.Second))
+		if _, data, err := c.ReadMessage(); err != nil || string(data) != "echo:"+msg {
+			t.Fatalf("read %d: %q %v", i, data, err)
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+}
+
+func TestCloudProxyAnswerOverTheCap(t *testing.T) {
+	_, _, front, ticket := proxySetup(t)
+	old := cloudProxyAnswer
+	cloudProxyAnswer = 10
+	defer func() { cloudProxyAnswer = old }()
+	req, _ := http.NewRequest("GET", front.URL+"/v2/cloud/device/standard/v1/mailbox/example.com", nil)
+	req.Header.Set("X-Relay-Cloud-Ticket", ticket)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil || res.StatusCode != http.StatusBadGateway {
+		t.Fatalf("over the cap: %v %v", err, res)
 	}
 }
 

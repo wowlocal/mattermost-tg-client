@@ -41,9 +41,8 @@ const (
 	cloudProxyIdle = 90 * time.Second
 	// cloudProxyMaxSockets: piped sockets open at once on this node.
 	cloudProxyMaxSockets = 256
-	// cloudProxyBody / cloudProxyAnswer: the largest request body and answer forwarded (the service takes 32 MB).
+	// cloudProxyBody: the largest request body forwarded.
 	cloudProxyBody    = 64 << 10
-	cloudProxyAnswer  = 48 << 20
 	cloudProxyTimeout = 60 * time.Second
 )
 
@@ -52,6 +51,9 @@ var (
 	proxyIDRe   = regexp.MustCompile(`^[a-z0-9]{26}$`)
 	proxyTaskRe = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,64}$`)
 )
+
+// cloudProxyAnswer: the largest answer forwarded (the service takes 32 MB in; a var: a test lowers it).
+var cloudProxyAnswer = 48 << 20
 
 // proxySockets: piped sockets now open (all users).
 var proxySockets atomic.Int64
@@ -75,7 +77,7 @@ func devicePath(path string) (tier, svcPath string, ws bool, ok bool) {
 	parts := strings.Split(svc, "/")
 	segOK := func(s string, re *regexp.Regexp) bool {
 		u, err := url.PathUnescape(s)
-		return err == nil && u == s && re.MatchString(s)
+		return err == nil && u == s && s != "." && s != ".." && re.MatchString(s)
 	}
 	switch {
 	case len(parts) == 3 && parts[0] == "v1" && parts[1] == "devices" && parts[2] == "ws":
@@ -186,7 +188,13 @@ func (p *Plugin) proxyHTTP(w http.ResponseWriter, r *http.Request, base, svcPath
 		return
 	}
 	defer res.Body.Close()
-	if res.ContentLength > cloudProxyAnswer {
+	// read whole (bounded) before answering: an answer over the cap is a 502, never a truncated 200
+	data, err := io.ReadAll(io.LimitReader(res.Body, int64(cloudProxyAnswer)+1))
+	if err != nil {
+		fail(w, http.StatusBadGateway, "cloud_unavailable", "the cloud service's answer broke off")
+		return
+	}
+	if len(data) > cloudProxyAnswer {
 		fail(w, http.StatusBadGateway, "too_large", "the cloud service's answer is too large")
 		return
 	}
@@ -194,7 +202,7 @@ func (p *Plugin) proxyHTTP(w http.ResponseWriter, r *http.Request, base, svcPath
 		w.Header().Set("Content-Type", ct)
 	}
 	w.WriteHeader(res.StatusCode)
-	_, _ = io.Copy(w, io.LimitReader(res.Body, cloudProxyAnswer))
+	_, _ = w.Write(data)
 }
 
 // proxySocket: the upgrade is made upstream first (its answer decides); on 101 the device's connection is hijacked,
@@ -273,6 +281,9 @@ func (p *Plugin) proxySocket(w http.ResponseWriter, r *http.Request, base, svcPa
 		return
 	}
 	defer client.Close()
+	// The server's read and write timeouts stay on a hijacked connection (Mattermost's ReadTimeout/WriteTimeout,
+	// 300 s): cleared on both sides; idleness is this pipe's own (cloudProxyIdle).
+	_ = client.SetDeadline(time.Time{})
 	_ = upConn.SetDeadline(time.Time{})
 	var head strings.Builder
 	head.WriteString("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n")

@@ -25,24 +25,27 @@ if [ "${RELAY_CLOUD_EGRESS_FIREWALL:-0}" = "1" ]; then
   v4 -A OUTPUT -o lo -j ACCEPT
   v4 -A OUTPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
   for ns in $nameservers; do
-    case "$ns" in
-      *:*) v6 -A OUTPUT -d "$ns" -p udp --dport 53 -j ACCEPT; v6 -A OUTPUT -d "$ns" -p tcp --dport 53 -j ACCEPT ;;
-      *)   v4 -A OUTPUT -d "$ns" -p udp --dport 53 -j ACCEPT; v4 -A OUTPUT -d "$ns" -p tcp --dport 53 -j ACCEPT ;;
-    esac
+    case "$ns" in *:*) ;; *) v4 -A OUTPUT -d "$ns" -p udp --dport 53 -j ACCEPT; v4 -A OUTPUT -d "$ns" -p tcp --dport 53 -j ACCEPT ;; esac
   done
   for net in 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.0.0.0/24 192.0.2.0/24 \
              192.88.99.0/24 192.168.0.0/16 198.18.0.0/15 198.51.100.0/24 203.0.113.0/24 224.0.0.0/4 240.0.0.0/4; do
     v4 -A OUTPUT -d "$net" -j REJECT --reject-with icmp-admin-prohibited
   done
-  if v6 -L OUTPUT >/dev/null 2>&1; then
+  # IPv6: nothing but loopback, replies and DNS to an IPv6 resolver. A global IPv6 address of the LAN or of this Mac
+  # must not be reachable either, and a public site over IPv6 has an IPv4 address too (run-prod.sh also turns IPv6
+  # off with a sysctl). Fail closed: ip6tables unusable while the namespace has a non-loopback IPv6 address stops here.
+  if v6 -F OUTPUT 2>/dev/null; then
     v6 -A OUTPUT -o lo -j ACCEPT
     v6 -A OUTPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
-    for net in ::/128 ::1/128 ::ffff:0:0/96 64:ff9b::/96 100::/64 2001:db8::/32 2002::/16 fc00::/7 fe80::/10 ff00::/8; do
-      v6 -A OUTPUT -d "$net" -j REJECT
+    for ns in $nameservers; do
+      case "$ns" in *:*) v6 -A OUTPUT -d "$ns" -p udp --dport 53 -j ACCEPT; v6 -A OUTPUT -d "$ns" -p tcp --dport 53 -j ACCEPT ;; esac
     done
+    v6 -A OUTPUT -j REJECT
+  elif awk '$6 != "lo" {found = 1} END {exit !found}' /proc/net/if_inet6 2>/dev/null; then
+    echo "entrypoint: IPv6 addresses but no ip6tables: refusing to start" >&2
+    exit 1
   else
-    # no IPv6 in this namespace: nothing reaches anything over it
-    echo "entrypoint: no ip6tables in this namespace (IPv6 off)" >&2
+    echo "entrypoint: no IPv6 in this namespace" >&2
   fi
   echo "entrypoint: egress firewall on (private, loopback, link-local and metadata addresses refused)" >&2
 fi

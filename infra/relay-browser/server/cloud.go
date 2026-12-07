@@ -135,14 +135,14 @@ func (p *Plugin) cloudReachable(tier string) bool {
 	}
 	now := p.clock()
 	p.cloud.healthMu.Lock()
-	if h, ok := p.cloud.health[tier]; ok && now.Sub(h.at) < 15*time.Second {
+	if h, ok := p.cloud.health[base]; ok && now.Sub(h.at) < 15*time.Second {
 		p.cloud.healthMu.Unlock()
 		return h.ok
 	}
 	p.cloud.healthMu.Unlock()
 	ok := false
 	if req, err := http.NewRequest(http.MethodGet, base+"/health", nil); err == nil {
-		req.Header.Set(cloudSecretHeader, cfg.CloudServiceSecret)
+		// /health needs no secret, and gets none
 		client := &http.Client{Timeout: 2 * time.Second}
 		if res, err := client.Do(req); err == nil {
 			_ = res.Body.Close()
@@ -153,7 +153,7 @@ func (p *Plugin) cloudReachable(tier string) bool {
 	if p.cloud.health == nil {
 		p.cloud.health = map[string]cloudHealth{}
 	}
-	p.cloud.health[tier] = cloudHealth{at: now, ok: ok}
+	p.cloud.health[base] = cloudHealth{at: now, ok: ok}
 	p.cloud.healthMu.Unlock()
 	return ok
 }
@@ -528,7 +528,7 @@ type cloudState struct {
 	stop chan struct{}
 	// siteURL: the Site URL (test seam; default the server's ServiceSettings.SiteURL).
 	siteURL string
-	// health: each tier's last health answer (cloudReachable).
+	// health: each tier URL's last health answer (cloudReachable).
 	healthMu sync.Mutex
 	health   map[string]cloudHealth
 }

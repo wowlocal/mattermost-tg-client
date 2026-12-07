@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- The reverse tunnel to chat.my-max.ru (prod/tunnel.sh). Installed by prod/install-tunnel.sh (paths filled in),
+<!-- The reverse tunnel to chat.my-max.ru (prod/tunnel.sh). Installed by prod/install-agents.sh (paths filled in),
      NOT loaded by it: launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.relaychat.cloud-tunnel.plist -->
 <plist version="1.0">
 <dict>
   <key>Label</key><string>dev.relaychat.cloud-tunnel</string>
   <key>ProgramArguments</key>
-  <array><string>/bin/sh</string><string>__TUNNEL__</string></array>
+  <array><string>/bin/sh</string><string>__DIR__/tunnel.sh</string></array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>ThrottleInterval</key><integer>20</integer>
