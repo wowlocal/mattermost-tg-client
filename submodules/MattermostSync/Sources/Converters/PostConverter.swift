@@ -85,6 +85,9 @@ enum PostConverter {
         // "Forwarded from" header; reactions, replies, pin and thread are the forward's own.
         let forwarded = ForwardedPost.original(of: post)
         let content = forwarded?.post ?? post
+        // A forward the server copied (docs/relay-forward-copy.md): the post's own text and files, under the original's
+        // "Forwarded from" header.
+        let copiedForward = forwarded == nil ? post.props[RelayForwardMarker.propsKey].flatMap { RelayForwardMarker(propsValue: $0.foundationObject) } : nil
         let flags: StoreMessageFlags = isIncoming ? [.Incoming] : []
         let authorId = context.authorOverride(post) ?? context.userPeerId(post.userId)
 
@@ -301,7 +304,7 @@ enum PostConverter {
                 tags: tags,
                 globalTags: [],
                 localTags: [],
-                forwardInfo: forwarded.map { PostConverter.forwardInfo($0, context: context) },
+                forwardInfo: forwarded.map { PostConverter.forwardInfo($0, context: context) } ?? copiedForward.map { PostConverter.forwardInfo($0, postCreateAt: post.createAt, context: context) },
                 authorId: authorId,
                 text: partText,
                 attributes: attributes,
@@ -323,6 +326,24 @@ enum PostConverter {
             sourceMessageId: source,
             date: mmSeconds(forwarded.post.createAt),
             authorSignature: authorId == nil ? (context.userDisplayName(forwarded.post.userId) ?? forwarded.preview.channelDisplayName) : nil,
+            psaType: nil,
+            flags: []
+        )
+    }
+
+    /// The "Forwarded from" header of a forward the server copied (`RelayForwardMarker`): the original's author (by name
+    /// when the sync doesn't know them) and date; tapping it opens the original when it is stored.
+    static func forwardInfo(_ marker: RelayForwardMarker, postCreateAt: Int64, context: PostConversionContext) -> StoreMessageForwardInfo {
+        // A webhook's or bot's override name is the author shown, not the account that posted.
+        let authorId = marker.fromOverride ? nil : context.userPeerId(marker.fromUserId)
+        let source = marker.fromChannelId.isEmpty ? nil : context.forwardedMessageId(marker.fromChannelId, marker.originalPostId)
+        let name = marker.fromOverride ? marker.displayName : (context.userDisplayName(marker.fromUserId) ?? marker.displayName)
+        return StoreMessageForwardInfo(
+            authorId: authorId,
+            sourceId: nil,
+            sourceMessageId: source,
+            date: mmSeconds(marker.originalCreateAt > 0 ? marker.originalCreateAt : postCreateAt),
+            authorSignature: authorId == nil ? (name.isEmpty ? nil : name) : nil,
             psaType: nil,
             flags: []
         )

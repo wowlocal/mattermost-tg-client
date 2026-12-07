@@ -72,6 +72,9 @@ type configuration struct {
 	// WidgetBots: the bots whose widgets Relay draws and whose widget requests are served, as usernames or user ids
 	// (comma or space separated); empty means every bot.
 	WidgetBots string
+	// ForwardCopyEnabled: POST /v2/forward copies forwarded posts with their files (forward.go) and /v2/config
+	// advertises forward_copy. nil (never saved) means the default, true.
+	ForwardCopyEnabled *bool
 	// cloudConfig: the cloud browser hand-off's settings (cloud.go).
 	cloudConfig
 }
@@ -143,6 +146,8 @@ type Plugin struct {
 
 	// cloud: the cloud browser hand-off's client and goroutines (cloud.go).
 	cloud cloudState
+	// forward: the forward route's rate window and per-person lock (forward.go).
+	forward forwardState
 }
 
 func (p *Plugin) OnActivate() error {
@@ -262,7 +267,8 @@ func (p *Plugin) ServeHTTP(_ *plugin.Context, w http.ResponseWriter, r *http.Req
 			"widgets_enabled": p.config().widgetsEnabled(),
 			// features: what this plugin supports beyond contract v2's base (bots check widget_snapshot before
 			// sending a snapshot: an older plugin forwards any action to every device, an older Relay included).
-			"features": p.cloudFeatures(pluginFeatures),
+			// forward_copy: POST /v2/forward (plugin 0.16.1, forward.go).
+			"features": p.withForwardFeature(p.cloudFeatures(pluginFeatures)),
 			"cloud":    p.cloudConfigView(actor)}
 		// widget_bots: only these bots' widgets are drawn (absent: every bot's).
 		if ids := p.widgetBotIDs(); ids != nil {
@@ -322,6 +328,8 @@ func (p *Plugin) ServeHTTP(_ *plugin.Context, w http.ResponseWriter, r *http.Req
 		p.serveAppTasks(w, r, actor, path)
 	case strings.HasPrefix(path, "/v2/cloud/"):
 		p.serveCloud(w, r, actor, path)
+	case path == "/v2/forward":
+		p.serveForward(w, r, actor)
 
 	case path == "/v1/commands" && r.Method == http.MethodPost:
 		p.handleCommandV1(w, r, actor)

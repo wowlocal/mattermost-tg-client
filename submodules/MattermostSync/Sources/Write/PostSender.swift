@@ -185,10 +185,27 @@ final class PostSender: MattermostMessageSender {
         guard let channelId = await sync.ensureChannel(forPeerId: messageId.peerId) else {
             throw SendFailure.unknownChat
         }
-        // 4H: a forward goes as the forwarded post's permalink; its files stay where they are.
-        if await sync.isPermalinkForward(messageId) {
+        // 4H: a forward goes as the forwarded post's permalink; its files stay where they are. A forward the server copies
+        // (docs/relay-forward-copy.md) gets copies of the files the message shows instead of uploading them again.
+        switch await sync.forwardPlan(of: messageId) {
+        case .permalink?:
             progress(1.0)
             return
+        case let .serverCopy(postId)?:
+            if let sources = await sync.forwardedFileIds(of: messageId), case let .copied(result) = try await sync.copyForward(messageId: messageId, postId: postId, channelId: channelId, files: sources) {
+                let files = result.files.sorted(by: { $0.key < $1.key }).map { UploadedFile(mediaIndex: $0.key, fileId: $0.value) }
+                self.uploads.with { $0[messageId] = files }
+                // Kept with the message's pending row, like uploads (4F).
+                let globallyUniqueId = message.globallyUniqueId ?? Int64(messageId.id)
+                await sync.postbox.mmTransaction { _ in
+                    sync.store.setPendingUploads(MattermostPendingPost(pendingPostId: String(globallyUniqueId), channelId: channelId, globallyUniqueId: globallyUniqueId, localMessageId: messageId.id, uploadedFiles: files.map { MattermostPendingUpload(mediaIndex: $0.mediaIndex, fileId: $0.fileId) }))
+                }
+                progress(1.0)
+                return
+            }
+            // The server has no forward copy (or a file isn't the server's): the message's files are uploaded again.
+        case nil:
+            break
         }
         // Uploaded by an earlier run of the app (4F): the file ids are in the message's pending row.
         if self.uploadedFiles(messageId: messageId).isEmpty, let stored = sync.store.pendingPost(channelId: channelId, localMessageId: messageId.id), !stored.uploadedFiles.isEmpty {
@@ -307,6 +324,11 @@ final class PostSender: MattermostMessageSender {
             MMLog.log("send: \(messageId) is gone; nothing to send")
             return
         }
+        // A forward the server copies names its author even without files (a text forward uploads nothing, and the ids
+        // of a restarted send come from the pending row): ask for the copy's marker alone.
+        if sync.forwardCopyProps(messageIds: messageIds) == nil, case let .serverCopy(postId)? = await sync.forwardPlan(of: messageId), let channelId = sync.channelId(forPeerId: messageId.peerId) {
+            _ = try await sync.copyForward(messageId: messageId, postId: postId, channelId: channelId, files: [:])
+        }
         // Files in message order, each message's files in media order (Mattermost keeps `file_ids` order).
         let fileIds = messageIds.flatMap { id in (files[id] ?? []).sorted(by: { $0.mediaIndex < $1.mediaIndex }).map { $0.fileId } }
         guard await sync.ensureChannel(forPeerId: messageId.peerId) != nil, let draft = await sync.outgoingDraft(messageId: messageId, fileIds: fileIds, groupMessageIds: messageIds, uploadedFiles: files) else {
@@ -361,8 +383,10 @@ final class PostSender: MattermostMessageSender {
                     uploads.removeValue(forKey: id)
                 }
             }
+            sync.dropForwardCopyResults(messageIds)
         case let .failure(error):
             self.inFlight.with { _ = $0.remove(pendingPostId) }
+            sync.dropForwardCopyResults(messageIds)
             await sync.postbox.mmTransaction { _ in
                 sync.store.removePendingPost(pendingPostId: pendingPostId)
             }

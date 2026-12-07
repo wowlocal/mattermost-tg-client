@@ -185,10 +185,17 @@ extension MattermostAccountSync {
                 props[VideoFilesMarker.propsKey] = videos
             }
             // 4H: Telegram's forward (with the sender's name) goes as Mattermost's forward: the permalink alone.
-            if let permalink = self.forwardPermalink(of: message, channelId: channelId, transaction: transaction) {
+            if case let .permalink(permalink)? = self.forwardPlan(of: message, channelId: channelId, transaction: transaction) {
                 markdown = PermalinkForward.message(permalink: permalink)
                 fileIds = []
                 props = [:]
+            } else if let copied = self.forwardCopyProps(messageIds: groupMessages.map { $0.id }) {
+                // The server's copy of a forward (docs/relay-forward-copy.md): the author marker and the media markers of
+                // the copied files; channel-wide mentions of the forwarded text don't page the target again.
+                for (key, value) in copied {
+                    props[key] = value
+                }
+                markdown = RelayForwardCopy.quietingChannelMentions(markdown)
             }
             var rootId = ""
             if let reply = message.attributes.first(where: { $0 is ReplyMessageAttribute }) as? ReplyMessageAttribute, reply.messageId.peerId == messageId.peerId {

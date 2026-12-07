@@ -509,6 +509,10 @@ func referencedUserIds(_ posts: [Post]) -> Set<String> {
         for participant in post.participants ?? [] {
             result.insert(participant.id)
         }
+        // The original author of a forward the server copied (its "Forwarded from" header).
+        if let value = post.props[RelayForwardMarker.propsKey], let marker = RelayForwardMarker(propsValue: value.foundationObject) {
+            result.insert(marker.fromUserId)
+        }
         // The author of a linked post (a permalink preview's title, 3E).
         for embed in post.metadata?.embeds ?? [] where embed.type == "permalink" {
             if let userId = embed.permalink?.post?.userId, !userId.isEmpty {

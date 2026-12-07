@@ -285,6 +285,10 @@ public final class MattermostAccountSync: @unchecked Sendable {
         self.startOperationConsumers()
         self.startSocket()
         self.startOutgoingReadPolling()
+        // Whether the server copies forwards (docs/relay-forward-copy.md), before the first forward picker asks.
+        self.addTask(Task { [weak self] in
+            await self?.refreshForwardCopyFeature()
+        })
         await self.refreshSyntheticConfiguration()
         // Phase 3F: own status, profile fields and notification preferences for Settings.
         await self.refreshOwnProfile()
