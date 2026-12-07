@@ -557,7 +557,7 @@ class NoSilenceAfterWidgetTests(unittest.TestCase):
 
     def test_the_skill_never_asks_for_silence_after_a_widget(self):
         skill = (self.SKILL / "SKILL.md").read_text()
-        section = skill[skill.index("Default to text. Post a **template**"):skill.index("## 4. Topics")]
+        section = skill[skill.index("### Inline widgets: show what you mean"):skill.index("## 4. Topics")]
         self._assert_never_asks_for_silence(section, "SKILL.md inline widgets")
         ref = (self.SKILL / "references" / "inline-widgets.md").read_text()
         self._assert_never_asks_for_silence(ref, "inline-widgets.md")

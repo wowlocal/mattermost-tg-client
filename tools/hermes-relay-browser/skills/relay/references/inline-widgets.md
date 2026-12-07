@@ -9,9 +9,11 @@ text.
 
 ## 1. Show or tell?
 
-**Default to text.** Use a template only when one of these holds:
+**Show when showing beats telling.** Use a template when one of these holds:
 
 - **They ask to see it**: "show me", "draw", "visually", "compare them side by side", "what does it look like".
+- **The answer is rows or numbers**: a comparison of options (`table`), numbers over time (`chart`), one item's facts
+  (`details`), even when they did not say "table" or "chart". Relay does not render markdown tables: never send one.
 - **You report a change you just made**: a file or settings you edited (`diff`), a layout or a list you changed
   (`before_after`).
 - **A multi-step guide they will follow** (set up, migrate, release): `steps`.

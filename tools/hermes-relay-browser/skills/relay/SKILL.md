@@ -1,6 +1,6 @@
 ---
 name: relay
-description: "Relay: their phone browser, Apps-tab apps, chat widgets, showing things visually in chat."
+description: "Any Relay reply: tables/charts as widgets, apps, browser. Relay does not render markdown tables; load this before answering with a comparison, numbers or steps."
 version: 0.8.0
 author: Relay
 platforms: [macos, linux]
@@ -187,8 +187,9 @@ exact fonts, the glass, Telegram's native runtime or data behind their sign-ins;
 
 ### Inline widgets: show what you mean
 
-Default to text. Post a **template** filled with your data (`relay_widget_template(name, data, caption)`, no HTML)
-only when the person asks to see or compare something, you report a change you just made, you give a multi-step guide
+Show when showing beats telling: rows, numbers, options, steps or a change read faster as a picture than as prose.
+Post a **template** filled with your data (`relay_widget_template(name, data, caption)`, no HTML) when the person
+asks to see or compare something (even without saying "table" or "chart"), you report a change you just made, you give a multi-step guide
 they will follow, a task runs across turns, or you need an answer from a short list. Templates: `before_after`,
 `diff` (code, settings or files), `steps`, `details`, `table`, `chart` (bar or line), `progress` (live), `flow`,
 `sequence`, `annotated`, `choice` (live), `code`; `relay_widget_templates(name)` gives one's schema and example. The
@@ -197,6 +198,10 @@ or a question. A person's message always gets that line: `[SILENT]` there posts 
 picture. Custom HTML (`relay_widget_post`) only when no template fits. Playbook, which template fits which
 explanation, and data examples: `references/inline-widgets.md`. "Show me how X works" or "what
 changed" means a picture in the chat, not a live demo in their browser (open their browser only for a site).
+
+Relay does not render markdown tables: they arrive as rows of pipes. Tabular data or a comparison always goes in
+`table` (or `chart` for numbers over time, `details` for one item's facts), never a markdown table, also in follow-ups.
+Pick the template from the data, then caption the conclusion ("Air 13: lightest, inside budget").
 
 ## 4. Topics (threads as tabs)
 
