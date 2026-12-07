@@ -5,8 +5,9 @@ import Foundation
 /// read why a refresh failed on the phone (`app_log`) without asking the person to tap anything.
 ///
 /// What an entry may hold is deliberately narrow: a URL keeps its scheme, host and path only (a query or a fragment can
-/// carry a token), and nothing from headers or cookies is ever recorded. Kept in memory per app and written to
-/// `<directory>/<app>/native-log.json`, so it survives a relaunch and goes with the app.
+/// carry a token, also inside a message), and nothing from headers or cookies is ever recorded. Kept in memory per app
+/// and written to `<directory>/<app>/native/log.json` (a folder of its own: the app's top level is its version files,
+/// which an update prunes), so it survives a relaunch and an update and goes with the app.
 @MainActor
 public final class RelayAppActivityLog {
     public struct Entry: Equatable {
@@ -34,7 +35,7 @@ public final class RelayAppActivityLog {
             self.ms = ms
             self.blockers = blockers.flatMap { $0.isEmpty ? nil : Array($0.prefix(8)) }
             self.title = title.flatMap { $0.isEmpty ? nil : RelayAppActivityLog.clip($0, 80) }
-            self.message = message.flatMap { $0.isEmpty ? nil : RelayAppActivityLog.clip($0, 200) }
+            self.message = message.flatMap { $0.isEmpty ? nil : RelayAppActivityLog.clip(RelayAppActivityLog.redactURLs(in: $0), 200) }
             self.session = session
             self.text = text.map { RelayAppActivityLog.clip($0, 500) }
             self.level = level
@@ -84,6 +85,19 @@ public final class RelayAppActivityLog {
         return String((components.string ?? raw).prefix(300))
     }
 
+    /// `text` with every http(s) URL in it redacted (`redact`): an error message can quote the address it failed on.
+    public nonisolated static func redactURLs(in text: String) -> String {
+        guard text.contains("http"), let regex = try? NSRegularExpression(pattern: "https?://[^\\s\"'<>]+", options: [.caseInsensitive]) else {
+            return text
+        }
+        var out = text
+        for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
+            guard let range = Range(match.range, in: out) else { continue }
+            out.replaceSubrange(range, with: RelayAppActivityLog.redact(String(out[range])))
+        }
+        return out
+    }
+
     nonisolated static func clip(_ text: String, _ count: Int) -> String {
         let single = text.replacingOccurrences(of: "\n", with: " ")
         return single.count <= count ? single : String(single.prefix(count - 1)) + "…"
@@ -120,7 +134,7 @@ public final class RelayAppActivityLog {
         guard let directory = self.directory, !app.isEmpty, !app.contains("/"), !app.hasPrefix(".") else {
             return nil
         }
-        return directory.appendingPathComponent(app, isDirectory: true).appendingPathComponent("native-log.json")
+        return directory.appendingPathComponent(app, isDirectory: true).appendingPathComponent("native", isDirectory: true).appendingPathComponent("log.json")
     }
 
     private func load(_ app: String) -> [Entry] {
@@ -140,9 +154,11 @@ public final class RelayAppActivityLog {
             return
         }
         // The app's folder exists only for apps the device has (a debug run without an app is kept in memory).
-        guard FileManager.default.fileExists(atPath: file.deletingLastPathComponent().path) else {
+        let appFolder = file.deletingLastPathComponent().deletingLastPathComponent()
+        guard FileManager.default.fileExists(atPath: appFolder.path) else {
             return
         }
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         if let data = try? JSONSerialization.data(withJSONObject: list.map { $0.json }) {
             try? data.write(to: file, options: .atomic)
         }

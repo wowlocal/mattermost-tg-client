@@ -162,13 +162,13 @@ final class HiddenTabTests: XCTestCase {
     func testDebugReportOfASuccessKeepsTheValueShort() {
         let trace = RelayAppNative.BrowseTrace()
         trace.waitForMatched = true
-        let answer: [String: Any] = ["ok": true, "url": "https://x.example/", "status": 200, "title": "X", "session": "isolated", "value": ["rub": 2528, "long": String(repeating: "y", count: 6000)]]
+        let answer: [String: Any] = ["ok": true, "url": "https://x.example/", "status": 200, "title": "X", "session": "isolated", "value": [2528, String(repeating: "y", count: 6000)]]
         let report = RelayAppNative.debugReport(answer: answer, trace: trace, requestURL: "https://x.example/", finalURL: nil, text: "", console: [], cookiesBefore: nil, cookiesAfter: [], totalMs: 10)
         XCTAssertEqual(report["outcome"] as? String, "ok")
         XCTAssertEqual(report["session"] as? String, "isolated")
         XCTAssertNil(report["message"])
         XCTAssertLessThanOrEqual((report["value"] as? String ?? "").count, 4001)
-        XCTAssertTrue((report["value"] as? String ?? "").contains("\"rub\":2528"))
+        XCTAssertTrue((report["value"] as? String ?? "").hasPrefix("[2528,"))
         XCTAssertEqual(((report["cookies"] as? [String: Any])?["before"] as? [String: Any])?["count"] as? Int, 0)
     }
 
@@ -201,6 +201,108 @@ final class HiddenTabTests: XCTestCase {
         XCTAssertTrue((report["value"] as? String ?? "").contains("[cookie]"))
         // A short value ("1") is not scrubbed: it would blank out every digit 1 in the text.
         XCTAssertEqual(RelayAppNative.scrub("1 item", secrets: secrets), "1 item")
+    }
+
+    // MARK: Review fixes (2026-12-07)
+
+    func testAChallengeCountsOnlyOnceItStays() {
+        var watch = RelayAppNative.ChallengeWatch()
+        let t0 = Date()
+        XCTAssertEqual(watch.observe(["challenge"], now: t0), [])
+        XCTAssertTrue(watch.isShowing)
+        XCTAssertEqual(watch.observe(["challenge"], now: t0.addingTimeInterval(3)), [])
+        // It cleared (the site's check passed): the clock starts again.
+        XCTAssertEqual(watch.observe([], now: t0.addingTimeInterval(4)), [])
+        XCTAssertFalse(watch.isShowing)
+        XCTAssertEqual(watch.observe(["challenge"], now: t0.addingTimeInterval(5)), [])
+        XCTAssertEqual(watch.observe(["challenge", "captcha"], now: t0.addingTimeInterval(5 + RelayAppNative.challengePersistence)), ["challenge", "captcha"])
+        XCTAssertEqual(watch.last, ["challenge", "captcha"])
+    }
+
+    func testTheProbeIgnoresInvisibleRecaptchaAndTheBadge() async throws {
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
+        let html = """
+        <html><body><h1>Product</h1>
+        <iframe id="v3" src="https://www.google.com/recaptcha/api2/anchor?k=x&size=invisible" width="256" height="60"></iframe>
+        <div class="grecaptcha-badge"><iframe src="https://www.google.com/recaptcha/api2/anchor?k=y" width="256" height="60"></iframe></div>
+        <iframe src="https://www.google.com/recaptcha/api2/anchor?k=z" width="10" height="10"></iframe>
+        </body></html>
+        """
+        func probe() async throws -> [String: Any] {
+            return try await webView.callAsyncJavaScript(RelayAppHiddenPage.challengeProbe, arguments: [:], in: nil, contentWorld: .defaultClient) as? [String: Any] ?? [:]
+        }
+        webView.loadHTMLString(html, baseURL: URL(string: "https://shop.example/"))
+        for _ in 0 ..< 50 where webView.isLoading {
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        let quiet = try await probe()
+        XCTAssertEqual((quiet["frames"] as? NSNumber)?.intValue, 0, "\(quiet)")
+        XCTAssertEqual(quiet["words"] as? Bool, false)
+        _ = try await webView.callAsyncJavaScript("const f = document.createElement('iframe'); f.src = 'https://www.google.com/recaptcha/api2/bframe?k=x'; f.width = 300; f.height = 480; document.body.appendChild(f); return 1", arguments: [:], in: nil, contentWorld: .defaultClient)
+        let visible = try await probe()
+        XCTAssertEqual((visible["frames"] as? NSNumber)?.intValue, 1, "\(visible)")
+    }
+
+    func testTheDebugReportHidesQueriesAndTokens() {
+        let jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U"
+        let answer: [String: Any] = ["ok": true, "url": "https://id.example/callback?code=SECRETCODE#access_token=SECRET", "title": "t", "status": 200, "value": ["token": jwt]]
+        let report = RelayAppNative.debugReport(answer: answer, trace: RelayAppNative.BrowseTrace(), requestURL: "https://id.example/start?state=abc", finalURL: nil, text: "Bearer \(jwt)", console: [["level": "log", "text": jwt]], cookiesBefore: [], cookiesAfter: [], totalMs: 1)
+        let raw = "\(report)"
+        XCTAssertEqual(report["url"] as? String, "https://id.example/callback")
+        XCTAssertEqual(report["requested_url"] as? String, "https://id.example/start")
+        XCTAssertFalse(raw.contains("SECRETCODE"))
+        XCTAssertFalse(raw.contains(jwt))
+        XCTAssertEqual(report["text"] as? String, "Bearer [token]")
+    }
+
+    func testLogMessagesNeverKeepAQuery() {
+        let entry = RelayAppActivityLog.Entry(kind: "fetch", origin: "app", code: "invalid_url", message: "relay.fetch needs an absolute http(s) URL, got \"https://api.example/v1?key=SECRET\" and http://x.example/a?b=c")
+        XCTAssertFalse((entry.message ?? "").contains("SECRET"))
+        XCTAssertTrue((entry.message ?? "").contains("https://api.example/v1"))
+        XCTAssertFalse((entry.message ?? "").contains("b=c"))
+    }
+
+    func testTheLogLivesOutsideTheVersionFiles() throws {
+        let directory = self.temporaryDirectory(apps: ["new-year"])
+        let log = RelayAppActivityLog(directory: directory)
+        log.append(RelayAppActivityLog.Entry(kind: "browse", origin: "app", code: "wait_timeout"), app: "new-year")
+        let folder = directory.appendingPathComponent("new-year", isDirectory: true)
+        try Data("{}".utf8).write(to: folder.appendingPathComponent("v1.json"))
+        try Data("{}".utf8).write(to: folder.appendingPathComponent("data.json"))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("native/log.json").path))
+        let entries = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey])
+        // What an update prunes: only v1.json.
+        XCTAssertEqual(RelayAppsManager.versionFiles(entries).map(\.lastPathComponent), ["v1.json"])
+        for file in RelayAppsManager.versionFiles(entries) {
+            try FileManager.default.removeItem(at: file)
+        }
+        XCTAssertEqual(RelayAppActivityLog(directory: directory).entries(app: "new-year").count, 1)
+    }
+
+    func testRelayLogIsRateLimited() async {
+        let native = RelayAppNative()
+        var request = URLRequest(url: URL(string: "relayapp://new-year/__relay/log")!)
+        request.httpMethod = "POST"
+        request.httpBody = try! JSONSerialization.data(withJSONObject: ["text": "tick"])
+        var limited = 0
+        for _ in 0 ..< (RelayAppNative.logLinesPerMinute + 5) {
+            let response = await native.respond(appId: "new-year", path: "/__relay/log", request: request)
+            if (self.error(response)["error"] as? String) == "rate_limited" {
+                limited += 1
+            }
+        }
+        XCTAssertEqual(limited, 5)
+        XCTAssertEqual(native.activity.entries(app: "new-year").filter { $0.kind == "log" }.count, RelayAppActivityLog.limit)
+    }
+
+    func testASnapshotNeverClosesTheAppsKeptPages() async {
+        let native = RelayAppNative()
+        var request = URLRequest(url: URL(string: "relayapp://new-year/__relay/browse/close")!)
+        request.httpMethod = "POST"
+        request.httpBody = try! JSONSerialization.data(withJSONObject: ["keep": NSNull()])
+        let response = await native.respond(appId: "new-year", path: "/__relay/browse/close", request: request, origin: "snapshot")
+        XCTAssertEqual(self.error(response)["closed"] as? Int, 0)
     }
 
     // MARK: Snapshots

@@ -28,6 +28,7 @@ TOOLSET = "relay_apps"
 OLDER = "0.16.3"
 DEFAULT_TIMEOUT_MS = 30000
 MAX_TIMEOUT_MS = 120000
+KEEP_PICTURES = 30
 
 # What each code means, for the bot reading a report or the log (also in the skill's references/apps.md).
 CODES = {
@@ -74,6 +75,9 @@ def _save_picture(image_b64: str, app: str, mime: str) -> str | None:
         name = re.sub(r"[^a-z0-9_-]", "-", (app or "debug").lower())[:40]
         path = folder / f"{name}-{time.strftime('%Y%m%d-%H%M%S')}.{ext}"
         path.write_bytes(base64.b64decode(image_b64))
+        # Pictures of the person's pages: keep only the last few.
+        for old in sorted(folder.glob("*.*"), key=lambda p: p.stat().st_mtime)[:-KEEP_PICTURES]:
+            old.unlink(missing_ok=True)
         return str(path)
     except Exception:
         return None
@@ -144,7 +148,9 @@ def relay_app_browse_debug(args: dict, **kw):
     fn = args.get("fn")
     if isinstance(fn, str) and fn.strip():
         if not _looks_like_function(fn):
-            fn = "async function () {\n" + fn + "\n}"
+            # A bare expression ("document.title") is returned; a body with its own return is kept as it is.
+            body = fn if re.search(r"\breturn\b", fn) else "return (" + fn.strip().rstrip(";") + ");"
+            fn = "async function () {\n" + body + "\n}"
         device_args["fn"] = fn
     try:
         timeout_ms = int(args.get("timeout_ms") or DEFAULT_TIMEOUT_MS)

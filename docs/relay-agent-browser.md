@@ -825,11 +825,13 @@ session, world, kept, reused, person?, person_ms?, load_timed_out?}`.
   false` answers `needs_person` with `blockers` instead of showing anything; so does an app in the background.
   `opts.personTimeout` (default 10 minutes) bounds the person's time.
 - **Site checks (`challenge`).** A bot check (a short page the server answered 403/429/503, a short page with a check's
-  wording such as "Just a moment", "Checking your browser", "Доступ ограничен", or a captcha frame, which adds
-  `captcha`; `RelayAppNative.challengeBlockers`, read in the isolated world) is waited out first: most clear by
-  themselves (Ozon's took 2-4 s from a clean store). Only one still there after 6 s, or at `waitFor`'s timeout, counts:
-  `needs_person` with `challenge` (with `interactive` it is shown to the person once: "Complete the check on <host>").
-  Without `waitFor`, `fn` runs once the check has gone, not on it. Relay never tries to get around a check.
+  wording such as "Just a moment", "Checking your browser", "Доступ ограничен", or a visible captcha frame of at least
+  40 × 40, which adds `captcha`; reCAPTCHA v3's invisible frame and badge do not count; `RelayAppNative.
+  challengeBlockers`, read in the isolated world, every probe bounded to 2 s) is waited out first: most clear by
+  themselves (Ozon's took 2-4 s from a clean store). Only one still there after 6 s (`ChallengeWatch`), or at the
+  timeout, counts: `needs_person` with `challenge` (with `interactive` it is shown to the person once: "Complete the
+  check on <host>"). Without `waitFor`, `fn` runs once the check has gone, never on it. Relay never tries to get around
+  a check.
 - Every failure also carries what the page showed when it gave up: `url` (final), `status` (the main frame's HTTP
   status), `title`, `phase` (`load`, `settle`, `wait`, `run`, `person`), `ms`, `waited_ms`, `session`; a
   `wait_timeout` on a page that loaded says so in `message` ("the page loaded: <title>, HTTP 200; the content the app
@@ -865,9 +867,11 @@ widget showed "Проверяем…" for those 20 s and its error line only the
 So bots get:
 - **The activity log** (`RelayAppActivityLog`): per app, the last 50 `relay.fetch` / `relay.browse` outcomes
   (`kind`, `origin` app/widget/snapshot/debug, URL without query or fragment, `status`, `code`, `ms`, `blockers`,
-  `title`, `message`, `session`) and the app's own `relay.log(...)` lines (`relay.log.warn`, `.error`; `POST
-  /__relay/log`, 500 characters), kept in `<apps dir>/<app>/native-log.json`. A `relay.fetch` that got an HTTP error
-  is logged `http_<status>`. Bot command `app_log {app, last?, clear?}` (Hermes `relay_app_log`).
+  `title`, `message` with any URL in it redacted, `session`) and the app's own `relay.log(...)` lines
+  (`relay.log.debug`, `.info`, `.warn`, `.error`; `POST /__relay/log`, 500 characters, at most 60 a minute per app,
+  then one line saying how many were dropped), kept in `<apps dir>/<app>/native/log.json` (a folder of its own: an
+  update prunes the app's version files). A `relay.fetch` that got an HTTP error is logged `http_<status>`. Bot
+  command `app_log {app, last?, clear?}` (Hermes `relay_app_log`).
 - **`app_browse_debug {app?, url, wait_for?, fn?, session?, interactive? (false), timeout_ms?, screenshot?}`** (Hermes
   `relay_app_browse_debug`): a hidden-tab browse on the phone now, as the app runs it (its pages, its log with
   origin `debug`), answering a report: `outcome` (`ok` or the code), `message`, `url`, `status`, `title`,
@@ -875,11 +879,15 @@ So bots get:
   `value` (fn's JSON, 4,000 characters), `text` (the page's first 2,000), `console` (console calls and uncaught errors
   of the page during the run, 50 lines; captured only in a debug run), `cookies` `{host, before, after}` with names
   and count only, and a JPEG of the hidden page. Every value of the session's cookies for the page's host (6
-  characters or more, and its percent-decoded spelling) is replaced by `[cookie]` in everything the report carries:
-  Ozon's console prints its `xcid` (measured). Only the app's own bot; without `app`, a bot with an app on the device.
+  characters or more, and its percent-decoded spelling) is replaced by `[cookie]` in everything the report carries
+  (Ozon's console prints its `xcid`, measured), JWT-shaped strings by `[token]`, and the report's URLs lose their query
+  and fragment. Beyond that it is best effort: `fn` is the bot's own code, and what it returns is the bot's to read.
+  The page reads after the run are bounded (2 s each, the picture 3 s) and skipped on a page that crashed or froze, so a
+  debug run always gives its hidden page back. Only the app's own bot; without `app`, a bot with an app on the device.
 - **Snapshots that browse:** `app_snapshot` / `widget_snapshot` with `browse: true` let the page's `relay.browse` run
-  (forced `interactive: false`), wait until its native calls have finished for 400 ms (`browse_wait_ms`, default
-  25 s, at most 60 s) and add `native` (the calls made, from the log) to the report. Without it, `snapshot` as before.
+  (forced `interactive: false`; it never keeps a page nor closes one the app keeps), wait until its native calls have
+  finished for 400 ms (`browse_wait_ms`, default 25 s, at most 60 s) and add `native` (the calls made, from the log) to
+  the report. Without it, `snapshot` as before.
 - Server plugin 0.16.3: `app_browse_debug`, `app_log` are offscreen, phone-only (never the cloud browser) and need the
   device features of the same names (`snapshot_browse` for the snapshot option); Hermes 0.24.3.
 

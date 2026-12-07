@@ -251,7 +251,7 @@ def _phone(action: str, args: dict, user: str, caller_task_id: str | None, rende
     supported, why = _server_supports(action, older)
     if not supported:
         return None, why
-    result = _command_result(action, args, timeout_s=min(300.0, snapshot_timeout_s(renders) + extra_s), caller_task_id=caller_task_id)
+    result = _command_result(action, args, timeout_s=min(600.0, snapshot_timeout_s(renders) + extra_s), caller_task_id=caller_task_id)
     error = result.get("error")
     if result.get("ok") or (error and error not in FALLBACK_ERRORS and error != "interrupted"):
         if result.get("ok"):

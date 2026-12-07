@@ -418,7 +418,7 @@ public final class RelayAppsManager {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         // Keep only the head and the one before (a screen may still show it until it reloads).
         if let old = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey]) {
-            let versions = old.filter { $0.pathExtension == "json" && $0.lastPathComponent != "data.json" }
+            let versions = RelayAppsManager.versionFiles(old)
             let sorted = versions.sorted { a, b in
                 let da = (try? a.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
                 let db = (try? b.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
@@ -432,6 +432,17 @@ public final class RelayAppsManager {
         self.snapshots[id] = snapshot
         self.note("fetched \(id) \(version): \(snapshot.files.count) files, \(snapshot.totalBytes) bytes, \(Int(Date().timeIntervalSince(started) * 1000)) ms")
         return true
+    }
+
+    /// The version files among an app folder's entries (`<version>.json`): not `data.json`, not a folder such as the
+    /// activity log's `native/`, so pruning old versions never takes them.
+    nonisolated static func versionFiles(_ entries: [URL]) -> [URL] {
+        return entries.filter { url in
+            guard url.pathExtension == "json", url.lastPathComponent != "data.json" else {
+                return false
+            }
+            return (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true
+        }
     }
 
     private func fetchData(_ id: String) async {

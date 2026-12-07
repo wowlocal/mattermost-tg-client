@@ -82,8 +82,9 @@ class BrowseDebugTests(Base):
         self.assertIs(args["interactive"], False)
         self.assertEqual(args["timeout_ms"], 20000)
         self.assertTrue(args["wait_for"].startswith("function readOffer"))
-        # A body that is not a function becomes one.
+        # A body that is not a function becomes one; a bare expression is returned.
         self.assertTrue(args["fn"].startswith("async function () {"))
+        self.assertIn("return (readOffer);", args["fn"])
         self.assertLessEqual(self.command.call_args[1]["timeout_s"], 60)
         s = summary(out)
         self.assertIn("wait_for never matched", s["meaning"])
@@ -91,6 +92,15 @@ class BrowseDebugTests(Base):
         self.assertTrue(Path(s["picture_saved"]).exists())
         self.assertEqual(out["content"][1]["image_url"]["url"], f"data:image/jpeg;base64,{JPEG}")
         self.assertNotIn("image_base64", s)
+
+    def test_pictures_are_pruned(self):
+        self.command.return_value = {"ok": True, "report": {"outcome": "ok"}, "image_base64": JPEG}
+        for i in range(appdebug.KEEP_PICTURES + 3):
+            (Path(self.tmp.name) / f"old-{i}.jpg").write_bytes(b"x")
+        appdebug.relay_app_browse_debug({"url": URL, "fn": "return document.title"})
+        self.assertIn("return document.title", self.command.call_args[0][1]["fn"])
+        self.assertNotIn("return (", self.command.call_args[0][1]["fn"])
+        self.assertEqual(len(list(Path(self.tmp.name).glob("*.*"))), appdebug.KEEP_PICTURES)
 
     def test_argument_errors(self):
         self.assertEqual(summary(appdebug.relay_app_browse_debug({"url": "ozon.ru"}))["error"], "bad_args")
