@@ -335,23 +335,65 @@ class RealHermesTests(FreshState):
 
     @classmethod
     def setUpClass(cls):
+        # Everything Hermes adds (its checkout on sys.path, its modules, environment) is taken back afterwards: a
+        # later test must not import Hermes' ``tools`` by accident (apps' folder lookup then asks Hermes' file tools).
+        cls._saved_path, cls._saved_modules, cls._saved_env = list(sys.path), set(sys.modules), dict(os.environ)
         # The default data root: another HERMES_HOME makes Hermes prepare a runtime for it and relaunch.
         cls._home = tempfile.TemporaryDirectory()
-        if str(HERMES) not in sys.path:
-            sys.path.insert(0, str(HERMES))
-        head = subprocess.run(["git", "-C", str(HERMES), "show", "HEAD:plugins/platforms/mattermost/adapter.py"],
-                              capture_output=True, text=True, check=True).stdout
-        path = Path(cls._home.name) / "mm_adapter_head.py"
-        path.write_text(head)
-        spec = importlib.util.spec_from_file_location("relay_test_mm_adapter_head", path)
-        cls.mm = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(cls.mm)
-        from gateway.platforms.base import BasePlatformAdapter
-        cls.Base = BasePlatformAdapter
+        try:
+            if str(HERMES) not in sys.path:
+                sys.path.insert(0, str(HERMES))
+            head = subprocess.run(["git", "-C", str(HERMES), "show", "HEAD:plugins/platforms/mattermost/adapter.py"],
+                                  capture_output=True, text=True, check=True).stdout
+            path = Path(cls._home.name) / "mm_adapter_head.py"
+            path.write_text(head)
+            spec = importlib.util.spec_from_file_location("relay_test_mm_adapter_head", path)
+            cls.mm = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(cls.mm)
+            from gateway.platforms.base import BasePlatformAdapter
+            cls.Base = BasePlatformAdapter
+            why = cls._harness_problem()
+        except Exception as e:  # a Hermes these tests can't load
+            why = f"can't load this Hermes's Mattermost adapter: {type(e).__name__}: {e}"
+        if why:
+            cls._restore()
+            raise unittest.SkipTest(why)
+
+    @classmethod
+    def _harness_problem(cls) -> str:
+        """Why these tests can't judge this Hermes, or "". They stub the two exits of ``handle_message`` (a new run,
+        the busy path); two posts to a flat bot share the DM's session, so they must take one each. Another Hermes
+        (an older checkout routes busy posts elsewhere) can't be judged by these stubs."""
+        original = cls.Base.__dict__["handle_message"]
+        try:
+            a = cls.adapter(cls, "off")
+            cls.post(cls, a, TOPIC_A)
+            cls.post(cls, a, TOPIC_B)
+        finally:
+            cls.Base.handle_message = original
+        if (len(a.started), len(a.busy)) != (1, 1):
+            return (f"{HERMES}'s handle_message does not route a busy post through _handle_message_while_active "
+                    f"(started {len(a.started)}, busy {len(a.busy)}): these tests stub that shape (Hermes 3e33ec2a9d)")
+        return ""
+
+    @classmethod
+    def _restore(cls):
+        sys.path[:] = cls._saved_path
+        root = str(HERMES.resolve())
+        for name in set(sys.modules) - cls._saved_modules:
+            module = sys.modules.get(name)
+            places = [getattr(module, "__file__", None) or "", *list(getattr(module, "__path__", None) or [])]
+            if name.startswith("relay_test_mm_adapter") or any(
+                    str(place) and str(Path(str(place)).resolve()).startswith(root) for place in places):
+                del sys.modules[name]
+        for key in set(os.environ) - set(cls._saved_env):
+            del os.environ[key]
+        os.environ.update(cls._saved_env)
+        cls._home.cleanup()
 
     @classmethod
     def tearDownClass(cls):
-        cls._home.cleanup()
+        cls._restore()
 
     def setUp(self):
         super().setUp()
