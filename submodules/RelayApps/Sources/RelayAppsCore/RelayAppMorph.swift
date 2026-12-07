@@ -66,6 +66,9 @@ public final class RelayAppMorph {
     /// over the plate). The owner removes the real view when `setTileHidden(true)` comes (the plate's first frame).
     public var backdrop: UIView?
     public var backdropRect: CGRect = .zero
+    /// Inside the fade's animation block: fades the backdrop's parts (a blur's effect must animate itself, not under
+    /// a fading parent). Nil: the backdrop's alpha goes to 0.
+    public var backdropFade: (() -> Void)?
     /// Timing marks (ms since the tap): `push`, `morph_start`, `first_load`, `open_done`, `close_start`, `close_done`.
     public private(set) var marks: [String: Int] = [:]
     #if DEBUG

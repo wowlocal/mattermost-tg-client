@@ -1028,8 +1028,9 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         morph.waitsForLoad = 0.0
         // The drawer as a picture under the morph's plate (the plate grew under the fading drawer before: a seam at
         // the sheet's top edge, the drawer's labels over the plate, its tiles' glass dropping in one frame).
-        if let picture = self.snapshotView(afterScreenUpdates: false) {
-            morph.backdrop = picture
+        if let backdrop = self.morphBackdrop() {
+            morph.backdrop = backdrop.view
+            morph.backdropFade = backdrop.fade
             morph.backdropRect = self.convert(self.bounds, to: nil)
             self.morphBackdropPending = true
             self.isUserInteractionEnabled = false
@@ -1068,6 +1069,32 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
             guard let self, self.phase != .closed, self.fadingForMorph else { return }
             self.removeNow()
         }
+    }
+
+    /// The drawer for the morph's backdrop: a live blur like its own (a snapshot of a visual effect comes out empty:
+    /// the blur dropped in one frame), its dim, and a picture of the sheet; `fade` takes them away together.
+    private func morphBackdrop() -> (view: UIView, fade: () -> Void)? {
+        guard let sheet = self.sheet.snapshotView(afterScreenUpdates: false) else {
+            return nil
+        }
+        let container = UIView(frame: self.bounds)
+        let blur = UIVisualEffectView(effect: self.blur.effect)
+        blur.frame = self.blur.frame
+        blur.alpha = self.blur.alpha
+        let dim = UIView(frame: self.dim.frame)
+        dim.backgroundColor = self.dim.backgroundColor
+        dim.alpha = self.dim.alpha
+        sheet.frame = self.sheet.frame
+        sheet.layer.allowsGroupOpacity = true
+        for view in [blur, dim, sheet] as [UIView] {
+            view.isUserInteractionEnabled = false
+            container.addSubview(view)
+        }
+        return (container, {
+            blur.effect = nil
+            dim.alpha = 0.0
+            sheet.alpha = 0.0
+        })
     }
 
     /// A tile's or an icon's picture without its corners: the card and the morph clip it to their own shape at every
