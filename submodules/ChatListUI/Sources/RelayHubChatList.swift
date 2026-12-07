@@ -78,9 +78,18 @@ final class RelayHubChatListGlue {
         }
     }
 
+    /// The stories row shows here (the slot is the row's then).
+    @MainActor
+    private var storiesShow: Bool {
+        guard let controller = self.node?.controller, let subscriptions = controller.orderedStorySubscriptions else {
+            return false
+        }
+        return shouldDisplayStoriesInChatListHeader(storySubscriptions: subscriptions, isHidden: controller.location == .chatList(groupId: .archive))
+    }
+
     @MainActor
     fileprivate var inlineHeightOnMain: CGFloat? {
-        guard self.isAvailable, let node = self.node, let adapter = self.adapter else {
+        guard self.isAvailable, !self.storiesShow, let node = self.node, let adapter = self.adapter else {
             return nil
         }
         let height = adapter.view.contentHeight(width: node.bounds.width)
@@ -107,15 +116,25 @@ final class RelayHubChatListGlue {
                 bar.relayHubRevealChanged = RelayHubChatListGlue.revealHandler(adapter)
             }
             if bar.relayHubHeight != height {
+                let previous = bar.relayHubHeight
+                let wasOpen = previous > 0.0 && bar.relayHubReveal >= previous - 1.0
                 bar.relayHubHeight = height
-                // A band that shows follows its new height (the list's inset with it).
+                // A band that shows follows its new height: the list's inset, the bar's layout now, and a band that
+                // was open whole stays open whole ("N more", a card that went, a data change).
                 let container = node.mainContainerNode
-                if container.tempTopInset > 0.0, container.currentItemNode.startedScrollingAtUpperBound {
+                let list = container.currentItemNode
+                if container.tempTopInset > 0.0 {
                     container.tempTopInset = height
+                } else if list.tempTopInset > 0.0 {
+                    list.tempTopInset = height
                 }
-                bar.applyCurrentScroll(transition: .immediate)
+                bar.relayHubRelayout()
+                if wasOpen {
+                    let _ = list.scrollToOffsetFromTop(-height, animated: true)
+                }
             }
         } else if bar.relayHubView != nil {
+            let wasShowing = bar.relayHubReveal > 0.0
             bar.relayHubView = nil
             bar.relayHubHeight = 0.0
             bar.relayHubRevealChanged = nil
@@ -123,6 +142,11 @@ final class RelayHubChatListGlue {
             if RelayHubPresenter.inline === self.inlineAdapter {
                 RelayHubPresenter.inline = nil
             }
+            // The band went while it showed (Edit, search, a folder tab, the last card): no gap stays above the list.
+            if wasShowing, !self.storiesShow {
+                node.scrollToTopIfStoriesAreExpanded()
+            }
+            bar.relayHubRelayout()
         }
     }
 
@@ -135,8 +159,25 @@ final class RelayHubChatListGlue {
         }
     }
 
+    /// This drag began with the band open whole: only then does a further pull reveal the archive (a second pull).
+    private var dragBeganOpen = true
+
     func dragBegan() {
         self.pastSnap = false
+        MainActor.assumeIsolated {
+            let bar = self.node?.navigationBarView.view as? ChatListNavigationBar.View
+            if let bar, bar.relayHubView != nil, bar.relayHubHeight > 0.0 {
+                self.dragBeganOpen = bar.relayHubReveal >= bar.relayHubHeight - 1.0
+            } else {
+                self.dragBeganOpen = true
+            }
+        }
+    }
+
+    /// The archive may be revealed in this drag: no band, or the band was open whole when it began (the pull that
+    /// opens the band never also reveals the archive; a second pull, past the open band, does).
+    var archiveAllowedInThisDrag: Bool {
+        return self.dragBeganOpen
     }
 
     /// The pull reveals `reveal` points of the band: one haptic where a release would snap it open.
@@ -367,14 +408,19 @@ final class RelayHubChatListInline: RelayHubInlineScroller, RelayHubInlineContro
         return self.view
     }
 
+    var listOffset: CGFloat? {
+        return self.relayHubListOffset()
+    }
+
+    /// To the top with the band revealed, as Telegram's own `scrollToStories` (`ChatListNode.scrollToPosition`): from
+    /// a list scrolled a little or far (its top not loaded) alike, the list's inset set on the list itself.
     @discardableResult
     func openInline() -> Bool {
-        guard let height = self.glue?.inlineHeightOnMain else {
+        guard let height = self.glue?.inlineHeightOnMain, let list = self.node?.mainContainerNode.currentItemNode else {
             return false
         }
         self.glue?.installInlineOnMain()
-        self.prepareInset(height)
-        self.relayHubSetListOffset(-height, animated: true)
+        list.scrollToPosition(.topRevealing(height: height), animated: true)
         return true
     }
 
@@ -408,19 +454,7 @@ final class RelayHubChatListInline: RelayHubInlineScroller, RelayHubInlineContro
         if offset < 0.0, let height = self.glue?.inlineHeightOnMain {
             self.prepareInset(height)
         }
-        if !list.scrollToOffsetFromTop(offset, animated: animated) {
-            // The list is scrolled away from its top (its first row is not laid out): to the top first, then the band.
-            list.scrollToPosition(.top(adjustForTempInset: false), animated: false)
-            DispatchQueue.main.async { [weak self] in
-                guard let self, let list = self.node?.mainContainerNode.currentItemNode else {
-                    return
-                }
-                if offset < 0.0, let height = self.glue?.inlineHeightOnMain {
-                    self.prepareInset(height)
-                }
-                let _ = list.scrollToOffsetFromTop(offset, animated: animated)
-            }
-        }
+        let _ = list.scrollToOffsetFromTop(offset, animated: animated)
     }
 
     func relayHubCollapse() {

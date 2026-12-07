@@ -98,8 +98,12 @@ no interaction, small, kept current, and each one has an end. A tap opens its li
   under it, and a release snaps it open (past half its height, one light haptic there) or closed through the list's
   own scroll-ended snap (`contentScrollingEnded`). Scrolling the list up folds it behind the bar. A drag that starts
   on a card moves the list the same way. The main list only (not the archive, a folder tab, selection or search).
-  No cards: no band, the pull is stock. Revealing it whole marks the Hub seen (the hint's dot goes). The archive
-  still reveals on a further 70 pt pull. iOS: `ChatListNavigationBar.relayHubView`, `RelayHubInlineView`,
+  No cards: no band, the pull is stock; the stories row, when it shows, keeps the slot. Revealing it whole marks the
+  Hub seen (the hint's dot goes). The archive takes a second pull: a drag that began with the band open whole
+  reveals it 70 pt past the band; the pull that opens the band never does. A band whose height changes while it
+  shows ("N more", a card that went) lays out again and stays open whole; one that goes while it shows (Edit,
+  search, a folder tab) leaves no gap. VoiceOver reads the cards only while the band shows; a card's activation is
+  its tap and its menu items are its custom actions. iOS: `ChatListNavigationBar.relayHubView`, `RelayHubInlineView`,
   `RelayHubChatList.swift`; Android draws the same in DialogsActivity's stories slot.
 - **Apps tab: the panel** (unchanged): a pull drops it from under the bar over a dimmed screen, past 70 pt it opens.
 - **Tap:** the chat list title hint (up to three stacked bot avatars left of the title, a dot when a widget changed
@@ -112,9 +116,11 @@ no interaction, small, kept current, and each one has an end. A tap opens its li
 
 ### 5.2 Widgets
 - **Inline cards (the chat list's band):** native cards from the template fields, not pictures: two columns, 56 pt
-  tall, 8 pt apart, 12 pt from the sides, at most 8, an odd last card across the row (never a lone tile at the left).
+  tall, 8 pt apart, 12 pt from the sides, at most 8 until "N more" (which counts the composition's overflow and the
+  cards past 8) shows them all, an odd last card across the row (never a lone tile at the left).
   Each has the bot's avatar, the title (small, secondary) and one value line (15 bold): `stat` value + unit, else
-  value + caption ("3 green", "€1240 left"); `progress` "step · 50%"; `list` "first label · value +N"; a title-only
+  value + caption ("3 green", "€1240 left"); `progress` "step · 50%" (numbers from the server are finite-checked
+  and clamped: a percent to 0–100, a step index to the steps); `list` "first label · value +N"; a title-only
   or custom html widget shows its title alone in the value's style. Why not the picture at a compact height: a
   96 pt render squeezed to 56 pt is unreadable and one cropped to its top shows only a title; the templates carry
   exactly a title and a value, so they read as the design draws them, in both themes, with nothing to wait for in

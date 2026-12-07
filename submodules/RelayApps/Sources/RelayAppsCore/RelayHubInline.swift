@@ -45,10 +45,10 @@ public struct RelayHubCardContent: Equatable {
                 let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
                 return trimmed.isEmpty ? nil : trimmed
             case let number as NSNumber:
-                if CFGetTypeID(number) == CFBooleanGetTypeID() {
+                if CFGetTypeID(number) == CFBooleanGetTypeID() || !number.doubleValue.isFinite {
                     return nil
                 }
-                return number.stringValue
+                return RelayHubCardContent.numberText(number)
             default:
                 return nil
             }
@@ -69,11 +69,11 @@ public struct RelayHubCardContent: Equatable {
         case "progress":
             // "step · 50%".
             var parts: [String] = []
-            if let steps = object["steps"] as? [Any], let current = (object["current"] as? NSNumber)?.intValue, current >= 0, current < steps.count, let step = text(steps[current]) {
+            if let steps = object["steps"] as? [Any], let current = RelayHubCardContent.index((object["current"] as? NSNumber)?.doubleValue, count: steps.count), let step = text(steps[current]) {
                 parts.append(step)
             }
-            if let percent = (object["percent"] as? NSNumber)?.doubleValue {
-                parts.append("\(Int(percent.rounded()))%")
+            if let percent = RelayHubCardContent.percentText((object["percent"] as? NSNumber)?.doubleValue) {
+                parts.append(percent)
             }
             return RelayHubCardContent(title: title, value: parts.joined(separator: " · "), glyph: .progress, tone: tone)
         case "list":
@@ -94,6 +94,36 @@ public struct RelayHubCardContent: Equatable {
             // A title-only or custom html widget: its title alone.
             return RelayHubCardContent(title: fallbackTitle, value: "", glyph: .widget, tone: "neutral")
         }
+    }
+
+    /// A percent from server data, safe for any number: finite only, clamped to 0…100, then rounded ("50%"). A bot's
+    /// 1e20 made `Int(percent.rounded())` trap, on every launch (the band composes at each navigation bar update).
+    public static func percentText(_ value: Double?) -> String? {
+        guard let value, value.isFinite else {
+            return nil
+        }
+        return "\(Int(min(100.0, max(0.0, value)).rounded()))%"
+    }
+
+    /// An index from server data into `count` items: finite and in range only (never a trapping conversion).
+    public static func index(_ value: Double?, count: Int) -> Int? {
+        guard let value, value.isFinite, count > 0 else {
+            return nil
+        }
+        let floored = value.rounded(.down)
+        guard floored >= 0.0, floored < Double(count) else {
+            return nil
+        }
+        return Int(floored)
+    }
+
+    /// A number as text: integers without a fraction ("3", "1240"), others as written ("2.5"); never a trap.
+    static func numberText(_ number: NSNumber) -> String {
+        let value = number.doubleValue
+        if value.isFinite, value == value.rounded(), abs(value) < 1e15 {
+            return String(Int64(value))
+        }
+        return number.stringValue
     }
 
     public static func make(_ widget: RelayHubWidget) -> RelayHubCardContent {
@@ -208,9 +238,26 @@ public final class RelayHubInlineView: UIView {
         preconditionFailure()
     }
 
-    /// The tiles shown: the composition's, and the ones behind "N more" once it was asked for.
+    deinit {
+        if let observer = self.observer {
+            let store = self.store
+            relayOnMain {
+                store.removeObserver(observer)
+            }
+        }
+    }
+
+    /// The tiles shown: the composition's first 8; all of them, the ones behind "N more" too, once it was asked for.
     public var tiles: [RelayHubTile] {
-        return Array((self.composed.tiles + (self.expanded ? self.composed.more : [])).prefix(RelayHubInlineMetrics.maxCards))
+        if self.expanded {
+            return self.composed.tiles + self.composed.more
+        }
+        return Array(self.composed.tiles.prefix(RelayHubInlineMetrics.maxCards))
+    }
+
+    /// What "N more" counts: the composition's overflow and the cards past the first 8 (Smart Hub off too).
+    public var moreCount: Int {
+        return self.composed.tiles.count + self.composed.more.count - self.tiles.count
     }
 
     /// Anything to show: no cards and no footer means the pull behaves exactly as stock (no band).
@@ -220,8 +267,8 @@ public final class RelayHubInlineView: UIView {
 
     private var footerText: String? {
         var parts: [String] = []
-        if !self.expanded && !self.composed.more.isEmpty {
-            parts.append("\(self.composed.more.count) more")
+        if self.moreCount > 0 {
+            parts.append("\(self.moreCount) more")
         }
         if !self.composed.hidden.isEmpty {
             parts.append("\(self.composed.hidden.count) hidden for now")
@@ -253,6 +300,8 @@ public final class RelayHubInlineView: UIView {
     public func setReveal(_ reveal: CGFloat) {
         let wasClosed = self.reveal <= 0.5
         self.reveal = reveal
+        // VoiceOver reads the cards only while the band shows.
+        self.accessibilityElementsHidden = reveal <= 0.5
         if wasClosed, reveal > 0.5 {
             // A reveal starts: what shows is composed now, and kept.
             self.recomposeNow()
@@ -404,7 +453,11 @@ public final class RelayHubInlineView: UIView {
     }
 
     func menu(for tile: RelayHubTile) -> UIMenu {
-        return RelayHubTileMenu.makeCompact(tile: tile, store: self.store, recompose: { [weak self] in
+        return RelayHubTileMenu.menu(tile: tile, items: self.menuItems(for: tile))
+    }
+
+    func menuItems(for tile: RelayHubTile) -> [RelayHubTileMenu.Item] {
+        return RelayHubTileMenu.compactItems(tile: tile, store: self.store, recompose: { [weak self] in
             self?.recompose()
         }, openChat: { [weak self] widget in
             self?.scroller?.relayHubCollapse()
@@ -435,7 +488,7 @@ public final class RelayHubInlineView: UIView {
     @objc private func footerTapped() {
         let muted = self.store.mutedBots
         let hidden = self.composed.hidden
-        if !self.expanded, !self.composed.more.isEmpty, hidden.isEmpty, muted.isEmpty {
+        if self.moreCount > 0, hidden.isEmpty, muted.isEmpty {
             self.showMore()
             return
         }
@@ -443,8 +496,8 @@ public final class RelayHubInlineView: UIView {
             return
         }
         let sheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
-        if !self.expanded, !self.composed.more.isEmpty {
-            sheet.addAction(UIAlertAction(title: "Show \(self.composed.more.count) More", style: .default) { [weak self] _ in
+        if self.moreCount > 0 {
+            sheet.addAction(UIAlertAction(title: "Show \(self.moreCount) More", style: .default) { [weak self] _ in
                 self?.showMore()
             })
         }
@@ -472,7 +525,7 @@ public final class RelayHubInlineView: UIView {
     }
 
     private func showMore() {
-        guard !self.expanded, !self.composed.more.isEmpty else {
+        guard self.moreCount > 0 else {
             return
         }
         self.expanded = true
@@ -617,7 +670,7 @@ public final class RelayHubInlineView: UIView {
     }
 
     public func debugExpand() -> Bool {
-        guard !self.expanded, !self.composed.more.isEmpty else {
+        guard self.moreCount > 0 else {
             return false
         }
         self.showMore()
@@ -731,7 +784,24 @@ final class RelayHubCardView: UIView, UIContextMenuInteractionDelegate, UIGestur
         self.pinView.isHidden = !tile.pinned
         self.pinView.tintColor = theme.secondaryText
         self.alpha = tile.stale ? 0.55 : 1.0
+        // VoiceOver: the tap opens the link; the long-press menu's items are its actions.
+        if let inline = self.inline {
+            self.accessibilityCustomActions = inline.menuItems(for: tile).map { item in
+                UIAccessibilityCustomAction(name: item.title) { _ in
+                    item.handler()
+                    return true
+                }
+            }
+        }
         self.setNeedsLayout()
+    }
+
+    override func accessibilityActivate() -> Bool {
+        guard let tile = self.tile else {
+            return false
+        }
+        self.inline?.cardTapped(tile)
+        return true
     }
 
     override func layoutSubviews() {

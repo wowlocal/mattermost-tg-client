@@ -653,6 +653,57 @@ def inline_run(a, bot, dev):
     check("9. a swipe up hides the band", inline_of(state).get("phase") == "closed", (inline_of(state).get("phase"), inline_of(state).get("reveal")))
     dev.hub("inline-close")
 
+    # A bot's out-of-range number (1e20) must not crash: the card reads 100%.
+    status, _ = bot.post("inline-progress", title="Parcel", template="progress", fields={"title": "Parcel", "steps": ["Packed", "Shipped"], "current": 1e20, "percent": 1e20}, html=STAT_HTML, size="s", sizes=["s", "m"], link={"chat": True})
+    wait(lambda: (widget_of(dev.hub("pull")[1], "inline-progress") or {}).get("fields") and True, timeout=8)
+    dev.hub("inline-open")
+    line = wait(lambda: (inline_card(dev.state(), ids["inline-progress"]) or {}).get("card_value"), timeout=8)
+    ok, st, err = dev.hub("state")
+    check("11. a bot's percent 1e20 does not crash (the card reads 100%)", status == 200 and ok and line == "100%", (status, err, line))
+
+    # "N more" while open: the band lays out again at its new height, still open whole.
+    bot.post("inline-list", title="Builds", template="list", fields={"title": "Builds", "rows": [{"label": "Staging", "value": "412"}]}, html=STAT_HTML, size="s", sizes=["s", "m"])
+    wait(lambda: widget_of(dev.hub("pull")[1], "inline-list"), timeout=8)
+    dev.hub("inline-close")
+    dev.hub("capacity", value=2)
+    time.sleep(0.5)
+    dev.hub("inline-open")
+    before = inline_of(dev.state())
+    footer = before.get("footer") or {}
+    if dev.axe and footer.get("center"):
+        dev.tap_xy(footer["center"]["x"], footer["center"]["y"])
+    else:
+        dev.hub("expand")
+    time.sleep(1.5)
+    after = inline_of(dev.state())
+    check("12. \"N more\" while open: the band grows and stays open whole", "more" in (footer.get("title") or "") and (after.get("full_height") or 0) > (before.get("full_height") or 0) and abs((after.get("reveal") or 0) - (after.get("full_height") or -1)) < 1.5 and len(after.get("tiles") or []) > len(before.get("tiles") or []), (footer.get("title"), before.get("full_height"), after.get("full_height"), after.get("reveal")))
+    dev.shot("inline-more-expanded")
+    dev.hub("capacity", value=12)
+    dev.hub("inline-close")
+
+    # Opening from a list scrolled a little.
+    time.sleep(1.0)
+    state = dev.state()
+    width = (state.get("window") or {}).get("width") or 402
+    top = (state.get("chat_list") or {}).get("top") or 200
+    dev.swipe(width / 2, top + 400, width / 2, top + 250, duration=0.4)
+    time.sleep(1.5)
+    scrolled = inline_of(dev.state()).get("list_offset")
+    dev.hub("inline-open")
+    inline = inline_of(dev.state())
+    check("13. opening from a slightly scrolled list reveals the band open", (scrolled or 0) > 4 and inline.get("phase") == "open", (scrolled, inline.get("phase"), inline.get("reveal"), inline.get("full_height")))
+
+    # Edit while open: the band goes and no gap stays above the list.
+    if dev.axe:
+        dev.tap_text("Edit")
+        time.sleep(1.5)
+        inline = inline_of(dev.state())
+        check("14. Edit while open: the band goes, no gap above the list", not inline.get("available") and (inline.get("list_offset") or 0) >= -1.0, (inline.get("available"), inline.get("list_offset")))
+        dev.shot("inline-edit")
+        dev.tap_text("Done")
+        time.sleep(1.0)
+    dev.hub("inline-close")
+
     # Dark.
     if a.dark_shots:
         subprocess.run(["xcrun", "simctl", "ui", dev.udid, "appearance", "dark"], capture_output=True)

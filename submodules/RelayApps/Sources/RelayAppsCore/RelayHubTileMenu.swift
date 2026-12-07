@@ -6,47 +6,67 @@ import UIKit
 /// the owner's TestFlight 32304 feedback), Mute <bot>, Remove.
 @MainActor
 public enum RelayHubTileMenu {
+    /// One item of the inline Hub's card menu: the menu shows it, VoiceOver offers it as a custom action.
+    public struct Item {
+        public var title: String
+        public var image: String
+        public var destructive: Bool
+        public var checked: Bool?
+        public var handler: () -> Void
+    }
+
     /// The inline Hub's card menu (the same on Android): Always Show (Smart Hub on) or Move to Top, Open Chat,
     /// Mute <bot>, Smart Hub ✓, Remove.
-    public static func makeCompact(tile: RelayHubTile, store: RelayHubStore, recompose: @escaping () -> Void, openChat: @escaping (RelayHubWidget) -> Void, setSmart: @escaping (Bool) -> Void) -> UIMenu {
+    public static func compactItems(tile: RelayHubTile, store: RelayHubStore, recompose: @escaping () -> Void, openChat: @escaping (RelayHubWidget) -> Void, setSmart: @escaping (Bool) -> Void) -> [Item] {
         let widget = tile.widget
-        var children: [UIMenuElement] = []
+        var items: [Item] = []
         if store.hasRelevance, store.smartHub {
             let pinned = store.isPinned(widget.id)
-            children.append(UIAction(title: pinned ? "Stop Always Showing" : "Always Show", image: UIImage(systemName: pinned ? "pin.slash" : "pin")) { _ in
+            items.append(Item(title: pinned ? "Stop Always Showing" : "Always Show", image: pinned ? "pin.slash" : "pin", destructive: false, checked: nil) {
                 store.setAlwaysShow(widget.id, !pinned)
                 recompose()
             })
         } else {
-            children.append(UIAction(title: "Move to Top", image: UIImage(systemName: "arrow.up.to.line")) { _ in
+            items.append(Item(title: "Move to Top", image: "arrow.up.to.line", destructive: false, checked: nil) {
                 store.moveToTop(widget.id)
                 recompose()
             })
         }
-        children.append(UIAction(title: "Open Chat with \(widget.botName)", image: UIImage(systemName: "bubble.left")) { _ in
+        items.append(Item(title: "Open Chat with \(widget.botName)", image: "bubble.left", destructive: false, checked: nil) {
             openChat(widget)
         })
-        children.append(UIAction(title: "Mute \(widget.botName)", image: UIImage(systemName: "speaker.slash")) { _ in
+        items.append(Item(title: "Mute \(widget.botName)", image: "speaker.slash", destructive: false, checked: nil) {
             Task { @MainActor in
                 await store.setMuted(bot: widget.bot, muted: true)
             }
         })
         if store.hasRelevance {
             let on = store.smartHub
-            children.append(UIAction(title: "Smart Hub", image: UIImage(systemName: "sparkles"), state: on ? .on : .off) { _ in
+            items.append(Item(title: "Smart Hub", image: "sparkles", destructive: false, checked: on) {
                 setSmart(!on)
             })
         }
-        children.append(UIMenu(title: "", options: .displayInline, children: [
-            UIAction(title: "Remove", image: UIImage(systemName: "trash"), attributes: .destructive) { _ in
-                Task { @MainActor in
-                    await store.remove(widget.id)
-                }
-            },
-        ]))
+        items.append(Item(title: "Remove", image: "trash", destructive: true, checked: nil) {
+            Task { @MainActor in
+                await store.remove(widget.id)
+            }
+        })
+        return items
+    }
+
+    /// The items as a menu (Remove in a section of its own, last).
+    public static func menu(tile: RelayHubTile, items: [Item]) -> UIMenu {
+        let actions: [UIAction] = items.map { item in
+            UIAction(title: item.title, image: UIImage(systemName: item.image), attributes: item.destructive ? .destructive : [], state: item.checked == true ? .on : .off) { _ in
+                item.handler()
+            }
+        }
+        let main = actions.enumerated().filter { !items[$0.offset].destructive }.map(\.element) as [UIMenuElement]
+        let destructive = actions.enumerated().filter { items[$0.offset].destructive }.map(\.element) as [UIMenuElement]
+        let widget = tile.widget
         let name = "\(widget.title.isEmpty ? widget.slug : widget.title) · \(widget.botName)"
         let title = tile.reason.map { "\(name)\nShown: \($0)" } ?? name
-        return UIMenu(title: title, children: children)
+        return UIMenu(title: title, children: main + (destructive.isEmpty ? [] : [UIMenu(title: "", options: .displayInline, children: destructive)]))
     }
 
     public static func make(tile: RelayHubTile, store: RelayHubStore, recompose: @escaping () -> Void, openChat: @escaping (RelayHubWidget) -> Void, setSmart: @escaping (Bool) -> Void) -> UIMenu {

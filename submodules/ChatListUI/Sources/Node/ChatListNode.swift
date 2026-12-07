@@ -1211,6 +1211,8 @@ public enum ChatListGlobalScrollOption {
 
 public enum ChatListNodeScrollPosition {
     case top(adjustForTempInset: Bool)
+    /// To the top with a band of `height` revealed above the first row (Relay's Hub, as the stories row's reveal).
+    case topRevealing(height: CGFloat)
 }
 
 public enum ChatListNodeEmptyState: Equatable {
@@ -3765,6 +3767,9 @@ public final class ChatListNode: ListViewImpl {
                 additionalDelta = ChatListNavigationBar.storiesScrollHeight
                 self.tempTopInset = ChatListNavigationBar.storiesScrollHeight
             }
+        case let .topRevealing(height):
+            additionalDelta = height
+            self.tempTopInset = height
         }
         
         if let list = self.chatListView?.originalList {

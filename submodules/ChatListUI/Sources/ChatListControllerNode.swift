@@ -2297,7 +2297,7 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
                             manuallyAllow = true
                         }
                         
-                        if manuallyAllow, case let .known(value) = offset, value + listView.tempTopInset <= -self.relayHub.archiveThreshold {
+                        if manuallyAllow, self.relayHub.archiveAllowedInThisDrag, case let .known(value) = offset, value + listView.tempTopInset <= -self.relayHub.archiveThreshold {
                             overscrollHiddenChatItemsAllowed = true
                         }
                     }

@@ -231,6 +231,21 @@ public final class ChatListNavigationBar: Component {
     }
     
     public static let searchScrollHeight: CGFloat = searchScrollHeightValue()
+
+    /// The stories row shows (other people's stories, or the account's own posted or pending one): Relay's Hub band
+    /// then stays away (the slot is the row's).
+    public static func storiesShow(_ subscriptions: EngineStorySubscriptions?) -> Bool {
+        guard let subscriptions else {
+            return false
+        }
+        if !subscriptions.items.isEmpty {
+            return true
+        }
+        if let accountItem = subscriptions.accountItem, accountItem.hasPending || accountItem.storyCount != 0 {
+            return true
+        }
+        return false
+    }
     public static let storiesScrollHeight: CGFloat = storiesHeightValue()
 
     public final class View: UIView {
@@ -301,6 +316,15 @@ public final class ChatListNavigationBar: Component {
         public private(set) var relayHubReveal: CGFloat = 0.0
         /// Called with the reveal whenever it changes.
         public var relayHubRevealChanged: ((CGFloat) -> Void)?
+
+        /// Lays the band out again at the current scroll (its height changed while it shows: "N more", a card that
+        /// went). `applyCurrentScroll` does nothing unless a scroll was deferred.
+        public func relayHubRelayout() {
+            guard let rawScrollOffset = self.rawScrollOffset else {
+                return
+            }
+            self.applyScroll(offset: rawScrollOffset, allowAvatarsExpansion: self.currentAllowAvatarsExpansion, forceUpdate: true, transition: .immediate)
+        }
         private let relayHubClip = RelayHubClipView()
 
         private var currentHeight: CGFloat = 0.0
@@ -344,9 +368,10 @@ public final class ChatListNavigationBar: Component {
             if point.y >= self.currentHeight {
                 return nil
             }
-            // Relay's Hub band first: the header's content view spans its rows and would take a card's touches.
-            if self.relayHubReveal > 0.0, self.relayHubClip.frame.contains(point), let result = self.relayHubClip.hitTest(self.convert(point, to: self.relayHubClip), with: event) {
-                return result
+            // Relay's Hub band first: the header's content view spans its rows and would take a card's touches. A touch
+            // between the cards is nobody's here, so the list under the bar gets the drag.
+            if self.relayHubReveal > 0.0, self.relayHubClip.frame.contains(point) {
+                return self.relayHubClip.hitTest(self.convert(point, to: self.relayHubClip), with: event)
             }
             for view in self.subviews.reversed() {
                 if let result = view.hitTest(self.convert(point, to: view), with: event), result.isUserInteractionEnabled {
@@ -465,7 +490,7 @@ public final class ChatListNavigationBar: Component {
             
             // Relay's Hub band: the part of the pull past the list's top, while no stories row takes it.
             var relayHubReveal: CGFloat = 0.0
-            if self.relayHubView != nil, self.relayHubHeight > 0.0, component.activeSearch == nil, (component.storySubscriptions?.items.isEmpty ?? true) {
+            if self.relayHubView != nil, self.relayHubHeight > 0.0, component.activeSearch == nil, !ChatListNavigationBar.storiesShow(component.storySubscriptions) {
                 relayHubReveal = max(0.0, -clippedScrollOffset)
             }
             

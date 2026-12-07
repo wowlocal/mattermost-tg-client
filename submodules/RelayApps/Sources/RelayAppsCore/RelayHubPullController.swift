@@ -166,6 +166,8 @@ public protocol RelayHubInlineControl: AnyObject {
     /// The inline Hub can show here now (the main list on screen, cards to show).
     var inlineAvailable: Bool { get }
     var inlineView: RelayHubInlineView? { get }
+    /// The chat list's offset from its top (negative: into the band), for the debug state.
+    var listOffset: CGFloat? { get }
     /// Scrolls the list to reveal the band (the hint's tap, the launcher's Hub row). False: not available.
     @discardableResult
     func openInline() -> Bool

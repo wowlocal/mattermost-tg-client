@@ -59,4 +59,28 @@ final class HubInlineTests: XCTestCase {
         XCTAssertEqual(metrics.frames(count: 0, footer: true).height, 0.0)
         XCTAssertEqual(metrics.frames(count: 2, footer: true).height, 4.0 + 56.0 + 10.0 + 30.0)
     }
+
+    /// Server numbers never trap (a bot's percent 1e20 crashed every launch): finite only, clamped, rounded.
+    func testNumbersFromServerDataNeverTrap() {
+        XCTAssertEqual(RelayHubCardContent.percentText(1e20), "100%")
+        XCTAssertEqual(RelayHubCardContent.percentText(-1e20), "0%")
+        XCTAssertNil(RelayHubCardContent.percentText(.nan))
+        XCTAssertNil(RelayHubCardContent.percentText(.infinity))
+        XCTAssertNil(RelayHubCardContent.percentText(-.infinity))
+        XCTAssertEqual(RelayHubCardContent.percentText(49.6), "50%")
+        XCTAssertNil(RelayHubCardContent.index(1e20, count: 3))
+        XCTAssertNil(RelayHubCardContent.index(-1e20, count: 3))
+        XCTAssertNil(RelayHubCardContent.index(.nan, count: 3))
+        XCTAssertNil(RelayHubCardContent.index(.infinity, count: 3))
+        XCTAssertEqual(RelayHubCardContent.index(2.7, count: 3), 2)
+        XCTAssertNil(RelayHubCardContent.index(3, count: 3))
+        // Through the JSON fields (1e999 parses as infinity).
+        XCTAssertEqual(self.line("progress", #"{"title":"P","steps":["a","b"],"current":1e20,"percent":1e20}"#).value, "100%")
+        XCTAssertEqual(self.line("progress", #"{"title":"P","steps":["a","b"],"current":-1e20,"percent":-1e20}"#).value, "0%")
+        XCTAssertEqual(self.line("progress", #"{"title":"P","percent":1e999}"#).value, "")
+        XCTAssertEqual(self.line("stat", #"{"title":"S","value":1e20,"unit":"x"}"#).value, "1e+20 x")
+        XCTAssertEqual(self.line("stat", #"{"title":"S","value":1e999}"#).value, "")
+        XCTAssertEqual(self.line("stat", #"{"title":"S","value":2.5,"unit":"%"}"#).value, "2.5%")
+        XCTAssertEqual(self.line("list", #"{"title":"L","rows":[{"label":"a","value":1e20}]}"#).value, "a · 1e+20")
+    }
 }

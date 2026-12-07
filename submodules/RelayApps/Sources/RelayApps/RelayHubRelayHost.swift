@@ -458,6 +458,7 @@ public final class RelayHubRelayHost: RelayHubPanelHost {
         if let inline = RelayHubPresenter.inline {
             var state = inline.inlineView?.debugState() ?? [:]
             state["available"] = inline.inlineAvailable
+            state["list_offset"] = inline.listOffset.map { Double($0) } ?? NSNull()
             out["inline"] = state
         } else {
             out["inline"] = ["available": false]
