@@ -173,8 +173,11 @@ pauses on an interruption and resumes when the interrupter deactivates with `not
 
 - `HiddenWebPage` for an audio tab: built on `MutableContextWrapper(applicationContext)` (review 10: a destroyed
   activity is not leaked; the base is swapped on attach), `setMediaPlaybackRequiresUserGesture(false)` (Android's
-  `evaluateJavascript` is not a gesture; the tap rule stands in), the same observer script through a `RelayMedia`
-  JavaScript interface. Tabs without `audio`: `setMediaPlaybackRequiresUserGesture(true)` stays.
+  `evaluateJavascript` is not a gesture; the tap rule stands in), the same observer script reporting through a
+  WebMessageListener (`__relayTab`, main frame only for media). Tabs without `audio`:
+  `setMediaPlaybackRequiresUserGesture(true)` stays, and `AudioContext` / `speechSynthesis.speak` are refused.
+- Android 13+ builds the media controls from the session's `PlaybackState`, so Stop is a custom action there
+  (`relay.stop`), not a notification button.
 - `RelayBackgroundTabsService` (TMessagesProj): one foreground service, `foregroundServiceType="mediaPlayback|
   specialUse"`, **started at `open`** (the tap rule means Relay is in front, review 9) and held while an audio or
   keepalive tab lives; the type follows the tabs with a second `startForeground`. MediaStyle notification for an audio
