@@ -154,15 +154,20 @@ pauses on an interruption and resumes when the interrupter deactivates with `not
   on audio tabs and `false` afterwards (WebKit resumes what it suspended). Relay's own voice/music playback interrupts
   WebKit's session as another app would; an auto-advance during a voice message can take the audio back (accepted).
 - **Keep-alive (review 6):** while an audio tab plays and for 30 s after it pauses, Relay pushes a
-  `ManagedAudioSession` holder `.play(mixWithOthers: true)` and plays a silent `AVAudioPlayer` loop, so a gap between
-  tracks or a network stall does not let iOS suspend Relay. Mixable: it never interrupts WebKit's session. A newer
-  Relay holder (a voice message, a call) deactivates it (the silent player stops; that audio keeps Relay running);
-  when it is active again the player restarts. DEBUG switch `keepAlive: on | off` for the device check.
+  `ManagedAudioSession` holder `.play(mixWithOthers: true, once)` and plays a silent `AVAudioPlayer` loop, so a gap
+  between tracks or a network stall does not let iOS suspend Relay. Mixable: it never interrupts WebKit's session. It
+  is pushed only while none of Relay's own audio is active (no call, recording or playback holder: pushing over a
+  recording would stop it). A newer Relay holder (a voice message, a call) displaces it for good: the silent player
+  stops, that audio keeps Relay running, and when it ends `ManagedAudioSession` deactivates the session with
+  `notifyOthersOnDeactivation`, which lets WebKit resume the page; the pool's next tick (2 s) pushes the holder again.
+  DEBUG switch `bgtabs do=keepalive on=0|1` for the device check.
 - **Now Playing:** WebKit's own (it publishes Media Session metadata and handles remote commands). Relay does not
   write `MPNowPlayingInfoCenter` in v1 (review 4); if the device check shows no entry, a Relay-side entry is the
   follow-up.
-- Crash or jetsam of the web content process, or the watchdog seeing `none` for an audio tab that was playing and
-  whose process is gone: the keep-alive stops, the tab reports `crashed` and closes (review 17).
+- Crash or jetsam of the web content process (WebKit's termination callback, checked on every 2 s tick): the tab
+  closes with reason `crashed` and the keep-alive's tail runs out. A GPU-process crash fires no callback: the media
+  state poll then reads `none`, the tab shows as not playing (`ready`) and the keep-alive ends after its tail; it is not
+  reported as `crashed` (review 17, partly).
 
 ### Android
 
@@ -323,3 +328,26 @@ Rejected or changed:
    from the parallel Hub work); the capsule sits bottom centre, the chip on the side edges.
 18. iOS `keepalive` through silent audio: rejected: it would keep Relay running, but WebKit still suspends a
    backgrounded app's web content process, so the page would not run; the table says why.
+
+## Device check (owner, ~15 minutes, iPhone with a debug or TestFlight build of this branch)
+
+Needs an app with `"background": ["audio"]` whose «Слушать» button calls `relay.background.open('player',
+'https://music.apple.com/…', {capabilities: ['audio'], fn: <press Play>})` (Vitalik's Apple Music app after he moves it,
+or the skill's example). Note for each step what you hear and see.
+
+1. Tap «Слушать». The music plays; a capsule appears at the bottom: the app, "Playing · Song — Artist", ⏸, ✕.
+2. Close the app's card, then switch to Chats. Still playing; the capsule stays.
+3. Lock the phone. Still playing? Is there a lock-screen player (title, artwork, ⏯, ⏭)? Do ⏯ and ⏭ work?
+4. Wait for two track changes while locked (the gap is where iOS could suspend Relay). Still playing?
+5. Unlock, open a chat, play a voice message. The music pauses for it; after it ends, does the music come back?
+6. Record a voice message. No music while recording; afterwards it resumes or stays paused (say which).
+7. Get a call (or make one). The music never plays over the call; after the call, note whether it resumes.
+8. Ring/silent switch to silent: still plays.
+9. Tap the capsule: the list shows the tab with Play/Pause, Show Page, Open App, Stop. Tap Show Page: Relay's browser
+   opens music.apple.com signed in. Back, tap Stop: the music stops and the capsule goes.
+10. Start it again, then long-press the app's tile: "Stop Background Tab" stops it.
+11. Start it again and leave the phone locked 20 minutes. Still playing?
+
+If 3 or 4 fail: debug builds can turn the keep-alive off and on (`tools/relay-remote.py <udid> bgtabs do=keepalive
+on=0|1`, `bgtabs do=state` shows the holder and the silent player); tell us which way it failed. If there is no
+lock-screen player in 3, WebKit does not publish one for Relay and a Relay-side Now Playing entry is the follow-up.

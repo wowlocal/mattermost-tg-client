@@ -110,7 +110,7 @@ public final class RelayAppsManager {
         }
         // Background tabs (docs/relay-background-tabs.md): what the head declares, events to the app's surfaces.
         self.native.backgroundTabs.declared = { [weak self] id in
-            return self?.headSnapshot(id)?.manifest.background ?? []
+            return self?.headSnapshot(id)?.manifest.background
         }
         self.native.backgroundTabs.dispatch = { id, detail in
             RelayAppPage.dispatchBackgroundEvent(appId: id, detail: detail)

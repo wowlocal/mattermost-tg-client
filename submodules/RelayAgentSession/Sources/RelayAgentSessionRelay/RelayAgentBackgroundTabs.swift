@@ -8,6 +8,7 @@ import TelegramCore
 import AccountContext
 import TelegramAudio
 import MattermostSync
+import MattermostUI
 import RelayAppsCore
 import RelayAgentSession
 
@@ -29,7 +30,10 @@ final class RelayBackgroundTabsHost: RelayBackgroundAudioHosting {
     private weak var audioSession: ManagedAudioSession?
     private var callDisposable: Disposable?
     private var loggedOutDisposable: Disposable?
+    private var playbackDisposable: Disposable?
     private var inCall = false
+    /// Relay's own audio session plays (a voice message, music, a video) while our holder is not in the stack.
+    private var relayPlaybackActive = false
     private var holder: Disposable?
     private var player: AVAudioPlayer?
     private var keepAliveWanted = false
@@ -64,6 +68,13 @@ final class RelayBackgroundTabsHost: RelayBackgroundAudioHosting {
                 self.background.tick()
             }
         })
+        self.playbackDisposable?.dispose()
+        self.playbackDisposable = (context.sharedContext.mediaManager.audioSession.isPlaybackActive()
+        |> deliverOnMainQueue).start(next: { [weak self] value in
+            MainActor.assumeIsolated {
+                self?.relayPlaybackActive = value
+            }
+        })
         self.loggedOutDisposable?.dispose()
         self.loggedOutDisposable = (context.account.loggedOut
         |> deliverOnMainQueue).start(next: { [weak self] loggedOut in
@@ -76,6 +87,7 @@ final class RelayBackgroundTabsHost: RelayBackgroundAudioHosting {
         if self.overlay.hasTabs {
             self.setIndicatorShown(true)
         }
+        self.setKeepAlive(self.keepAliveWanted)
     }
 
     /// Another account took the screen: this one's tabs end (they would play and show under the wrong account).
@@ -90,14 +102,18 @@ final class RelayBackgroundTabsHost: RelayBackgroundAudioHosting {
         return self.inCall || (self.audioSession?.getIsRecordingActive() ?? false)
     }
 
+    /// Asked on every tick of the pool (idempotent). The holder is pushed only while nothing of Relay's own audio is
+    /// active: pushing it over a recording would stop the recorder, over a voice message would pause it. A newer
+    /// holder displaces it for good (`once`): when that audio ends, `ManagedAudioSession` deactivates the session with
+    /// `notifyOthersOnDeactivation`, which is what lets WebKit resume the page; the next tick pushes ours again.
     func setKeepAlive(_ on: Bool) {
         self.keepAliveWanted = on
         let effective = on && RelayBackgroundTabsHost.keepAliveEnabled
-        if effective, self.holder == nil, let audioSession = self.audioSession {
+        let relayBusy = self.relayAudioBusy || self.relayPlaybackActive
+        if effective, self.holder == nil, !relayBusy, let audioSession = self.audioSession {
             self.note("keep-alive: holder pushed")
-            // Mixable: never interrupts WebKit's session of the page. A newer holder (a voice message, a call)
-            // deactivates it; its audio then keeps Relay running, and this one comes back when it ends.
-            self.holder = audioSession.push(audioSessionType: .play(mixWithOthers: true), activate: { [weak self] _ in
+            // Mixable: never interrupts WebKit's session of the page.
+            self.holder = audioSession.push(audioSessionType: .play(mixWithOthers: true), once: true, activate: { [weak self] _ in
                 Queue.mainQueue().async {
                     MainActor.assumeIsolated {
                         self?.startPlayer()
@@ -107,7 +123,11 @@ final class RelayBackgroundTabsHost: RelayBackgroundAudioHosting {
                 return Signal { subscriber in
                     Queue.mainQueue().async {
                         MainActor.assumeIsolated {
-                            self?.stopPlayer(reason: "deactivated")
+                            guard let self else { return }
+                            self.stopPlayer(reason: "deactivated")
+                            // Displaced (`once`: the stack drops it): pushed again when Relay's own audio is over.
+                            self.holder = nil
+                            self.note("keep-alive: holder displaced")
                         }
                         subscriber.putCompletion()
                     }
@@ -206,6 +226,7 @@ final class RelayBackgroundTabsHost: RelayBackgroundAudioHosting {
             "indicator": self.controller != nil,
             "capsule": self.overlay.debugText,
             "inCall": self.inCall,
+            "relayPlaybackActive": self.relayPlaybackActive,
             "keepAliveWanted": self.keepAliveWanted,
             "keepAliveEnabled": RelayBackgroundTabsHost.keepAliveEnabled,
             "holder": self.holder != nil,

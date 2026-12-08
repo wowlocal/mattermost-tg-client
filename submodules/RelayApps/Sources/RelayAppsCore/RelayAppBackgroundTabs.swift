@@ -59,6 +59,7 @@ public final class RelayAppBackgroundTabs {
         public internal(set) var media: [String: Any] = [:]
         var lastMessage: Any?
         var messageTimes: [Date] = []
+        var pendingMessage: Any?
         var suspendedForRelayAudio = false
         var closed = false
 
@@ -111,8 +112,8 @@ public final class RelayAppBackgroundTabs {
             self.updateKeepAlive()
         }
     }
-    /// The capabilities the app's head declares (the manager sets it).
-    var declared: @MainActor (String) -> Set<String> = { _ in [] }
+    /// The capabilities the app's head declares (the manager sets it); nil while the head is not on the device.
+    var declared: @MainActor (String) -> Set<String>? = { _ in [] }
     /// Sends a `relay:background` event to the app's open surfaces (the manager sets it).
     var dispatch: @MainActor (String, [String: Any]) -> Void = { _, _ in }
     /// The app's name, emoji and colour for the indicator (the manager sets it).
@@ -293,6 +294,8 @@ public final class RelayAppBackgroundTabs {
         case "status":
             if let name = RelayAppBackgroundTabs.validName(descriptor["name"]) {
                 let tab = self.tabs.first { $0.appId == appId && $0.name == name }
+                // Reading a tab is using it (a page or a live Hub card that follows it keeps it from the idle rule).
+                tab?.lastUsed = Date()
                 return RelayAppNative.json(200, ["ok": true, "tab": tab.map { self.status($0) } ?? NSNull()])
             }
             return RelayAppNative.json(200, ["ok": true, "tabs": self.tabs(appId: appId).map { self.status($0) }])
@@ -328,7 +331,7 @@ public final class RelayAppBackgroundTabs {
         if let capabilityProblem {
             return RelayAppNative.failure(400, "bad_args", "relay.background.open: \(capabilityProblem)")
         }
-        let declared = self.declared(appId)
+        let declared = self.declared(appId) ?? []
         let missing = capabilities.subtracting(declared)
         if !missing.isEmpty {
             self.logEntry(nil, appId: appId, op: "open", origin: origin, code: "not_declared")
@@ -347,13 +350,17 @@ public final class RelayAppBackgroundTabs {
             return response
         }
         var existing = self.tabs.first { $0.appId == appId && $0.name == name }
-        if let tab = existing, (capabilities.contains("audio") && !tab.isAudio) || tab.page.session != request.session || tab.page.crashed || tab.page.isBroken {
-            // A tab that must become audible, or another session: a fresh web view (its configuration is fixed).
-            self.close(tab, reason: "app", origin: origin)
+        // A tab that must become audible, or another session, needs a fresh web view (its configuration is fixed):
+        // checked first, and the working tab is closed only once the new one is about to be made.
+        let replaced = existing.flatMap { tab -> Tab? in
+            return (capabilities.contains("audio") && !tab.isAudio) || tab.page.session != request.session || tab.page.crashed || tab.page.isBroken ? tab : nil
+        }
+        if replaced != nil {
             existing = nil
         }
         let tab: Tab
         let created: Bool
+        var browseRequest = request
         if let existing {
             tab = existing
             created = false
@@ -363,16 +370,21 @@ public final class RelayAppBackgroundTabs {
                 self.logEntry(nil, appId: appId, op: "open", origin: origin, code: "needs_tap")
                 return RelayAppNative.failure(200, "needs_tap", "relay.background.open with audio starts only after the person tapped the page: call it in the button's click handler")
             }
-            if let problem = RelayAppBackgroundTabs.limitProblem(appId: appId, alive: self.tabs.map { $0.appId }) {
+            if let problem = RelayAppBackgroundTabs.limitProblem(appId: appId, alive: self.tabs.filter { $0 !== replaced }.map { $0.appId }) {
                 self.logEntry(nil, appId: appId, op: "open", origin: origin, code: "limit", message: problem)
                 return RelayAppNative.failure(200, "limit", problem)
             }
-            guard let url = request.url else {
+            guard let url = request.url ?? replaced?.page.loadedURL else {
                 return RelayAppNative.failure(400, "bad_args", "no background tab \"\(name)\" is open: relay.background.open needs a url to make one")
             }
             guard let environment = self.native?.environment else {
                 return RelayAppNative.failure(200, "load_failed", "Relay has no window for a background tab")
             }
+            if let replaced {
+                self.close(replaced, reason: "app", origin: origin)
+            }
+            // A replaced tab with no url given loads the address the old one was on.
+            browseRequest.url = url
             let store = request.session == .isolated ? WKWebsiteDataStore.nonPersistent() : environment.dataStore(url)
             let handlers = RelayBackgroundTabHandlers()
             let audio = capabilities.contains("audio")
@@ -387,6 +399,9 @@ public final class RelayAppBackgroundTabs {
             handlers.onMessage = { [weak self, weak tab] body in
                 guard let self, let tab else { return }
                 self.messagePosted(tab, body)
+            }
+            if !audio {
+                RelayAppBackgroundTabs.silence(page.webView)
             }
             created = true
             self.tabs.append(tab)
@@ -408,7 +423,15 @@ public final class RelayAppBackgroundTabs {
         }
         tab.busy = true
         let started = Date()
-        let response = await self.native?.browse(on: tab.page, appId: appId, request: request, started: started, trace: RelayAppNative.BrowseTrace()) ?? RelayAppNative.failure(200, "load_failed", "Relay has no native helpers")
+        // Its own task: the calling page may go (the person closes the card right after the tap) and its request be
+        // cancelled; the tab still loads, waits for the person if needed, and runs fn.
+        let work = Task { @MainActor [weak self] () -> RelayAppPage.Response in
+            guard let native = self?.native else {
+                return RelayAppNative.failure(200, "load_failed", "Relay has no native helpers")
+            }
+            return await native.browse(on: tab.page, appId: appId, request: browseRequest, started: started, trace: RelayAppNative.BrowseTrace())
+        }
+        let response = await work.value
         tab.busy = false
         tab.lastUsed = Date()
         let meta = (try? JSONSerialization.jsonObject(with: RelayAppNative.metaPrefix(response.body))) as? [String: Any] ?? [:]
@@ -417,9 +440,10 @@ public final class RelayAppBackgroundTabs {
         guard ok else {
             let code = meta["error"] as? String ?? "failed"
             self.logEntry(tab, appId: appId, op: "open", origin: origin, code: code, message: meta["message"] as? String, ms: ms)
-            if created || tab.page.crashed || tab.page.isBroken {
+            if tab.page.crashed || tab.page.isBroken || (created && code != "needs_person") {
                 self.close(tab, reason: tab.page.crashed ? "crashed" : "app", origin: origin, log: false)
             } else if code == "needs_person" {
+                // Kept: the indicator says "Needs you" and Show Page lets the person sign in; the next open goes on.
                 tab.state = "needs_person"
                 self.emit(tab, kind: "state")
             }
@@ -510,7 +534,10 @@ public final class RelayAppBackgroundTabs {
         try? await Task.sleep(nanoseconds: 300_000_000)
         self.pollMedia(tab)
         try? await Task.sleep(nanoseconds: 150_000_000)
-        return RelayAppNative.json(200, ["ok": outcome != nil, "via": outcome ?? NSNull(), "tab": self.status(tab)])
+        if outcome == nil {
+            return RelayAppNative.json(200, ["ok": false, "error": "no_answer", "message": "the page did not answer the media action", "tab": self.status(tab)])
+        }
+        return RelayAppNative.json(200, ["ok": true, "via": outcome ?? NSNull(), "tab": self.status(tab)])
     }
 
     /// Runs a media action in the tab (the page's Media Session handler, else its element); playing one pauses the
@@ -588,9 +615,18 @@ public final class RelayAppBackgroundTabs {
 
     /// The app's head changed: tabs whose capabilities it no longer declares go.
     func headChanged(_ appId: String) {
-        let declared = self.declared(appId)
+        guard let declared = self.declared(appId) else {
+            return
+        }
         for tab in self.tabs(appId: appId) where !tab.capabilities.isSubset(of: declared) {
-            self.close(tab, reason: "capability", origin: "relay")
+            if tab.capabilities.subtracting(declared) == ["keepalive"] {
+                // Only keepalive went: the tab stays, under the idle rule again.
+                tab.capabilities.remove("keepalive")
+                self.note("\(appId)/\(tab.name) lost keepalive")
+                self.emit(tab, kind: "state")
+            } else {
+                self.close(tab, reason: "capability", origin: "relay")
+            }
         }
     }
 
@@ -642,15 +678,31 @@ public final class RelayAppBackgroundTabs {
         guard !tab.closed, let text = body as? String, text.utf8.count <= RelayAppBackgroundTabs.maxMessageBytes else {
             return
         }
-        let now = Date()
-        tab.messageTimes = tab.messageTimes.filter { now.timeIntervalSince($0) < 1.0 }
-        guard tab.messageTimes.count < 4 else {
-            return
-        }
-        tab.messageTimes.append(now)
         guard let value = try? JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed]) else {
             return
         }
+        let now = Date()
+        tab.lastUsed = now
+        tab.messageTimes = tab.messageTimes.filter { now.timeIntervalSince($0) < 1.0 }
+        guard tab.messageTimes.count < 4 else {
+            // Over 4 a second: the newest waits and goes out when the second is over (a burst ends on its last value).
+            let first = tab.pendingMessage == nil
+            tab.pendingMessage = value
+            if first, let oldest = tab.messageTimes.first {
+                let delay = max(0.05, 1.0 - now.timeIntervalSince(oldest))
+                Task { @MainActor [weak self, weak tab] in
+                    try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                    guard let self, let tab, !tab.closed, let pending = tab.pendingMessage else { return }
+                    tab.pendingMessage = nil
+                    tab.messageTimes.append(Date())
+                    tab.lastMessage = pending
+                    self.emit(tab, kind: "message", data: pending)
+                }
+            }
+            return
+        }
+        tab.messageTimes.append(now)
+        tab.pendingMessage = nil
         tab.lastMessage = value
         self.emit(tab, kind: "message", data: value)
     }
@@ -745,9 +797,10 @@ public final class RelayAppBackgroundTabs {
         let wanted = RelayAppBackgroundTabs.keepAliveWanted(now: Date(), audioTabs: audio)
         if wanted != self.keepAliveOn {
             self.keepAliveOn = wanted
-            self.audioHost?.setKeepAlive(wanted)
             self.note("keep-alive \(wanted ? "on" : "off")")
         }
+        // Every time: the host's holder may have been displaced (a voice message, a call) and must come back.
+        self.audioHost?.setKeepAlive(wanted)
     }
 
     // MARK: Web view configuration and scripts
@@ -765,6 +818,7 @@ public final class RelayAppBackgroundTabs {
             controller.addUserScript(WKUserScript(source: RelayAppBackgroundTabs.mediaScript, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
         } else {
             controller.addUserScript(WKUserScript(source: RelayAppBackgroundTabs.silenceScript, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
+            controller.addUserScript(WKUserScript(source: RelayAppBackgroundTabs.silenceScript, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: RelayAppHiddenPage.isolatedWorld))
         }
     }
 
@@ -786,7 +840,7 @@ public final class RelayAppBackgroundTabs {
         post: (data) => {
           let s;
           try { s = JSON.stringify(data === undefined ? null : data); } catch (e) { return false; }
-          if (!h || typeof s !== 'string' || s.length > 65536) return false;
+          if (!h || typeof s !== 'string' || new TextEncoder().encode(s).length > 65536) return false;
           h.postMessage(s);
           return true;
         }
@@ -801,6 +855,7 @@ public final class RelayAppBackgroundTabs {
       for (const name of ['AudioContext', 'webkitAudioContext']) {
         try { Object.defineProperty(window, name, {value: deny, configurable: false, writable: false}); } catch (e) {}
       }
+      try { if (window.speechSynthesis) Object.defineProperty(window.speechSynthesis, 'speak', {value: deny, configurable: false, writable: false}); } catch (e) {}
     })();
     """
 

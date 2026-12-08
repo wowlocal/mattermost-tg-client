@@ -853,6 +853,14 @@ session, world, kept, reused, person?, person_ms?, load_timed_out?}`.
 - DEBUG: `apps do=state` has `native` (`pages`, `stats`, `log`, `userAgent`) and `personPage` (the bar's text);
   `apps do=person-done|person-stop` answer the bar, `apps do=browser-tile` opens the Browser tile's browser.
 
+### Background tabs: `relay.background` (2026-12-08)
+
+App-owned hidden tabs that outlive the app's screens (music the person starts, a signed-in page kept warm), with
+`open`, `eval`, `media`, `status`, `close`, `on`, capabilities declared in `relay.json` `"background"` (`audio`,
+`keepalive`), an indicator with Stop over Relay, and the keep-alive while an audio tab plays. A pool of their own: the
+`relay.browse` rules above (4 pages, the 5-minute sweep, the app's last screen) do not apply to them. Design, platform
+table and review: docs/relay-background-tabs.md.
+
 ### Debugging an app's data refresh (2026-12-07)
 
 The Ёлка incident (owner's DM, 2026-12-07 13:12-13:39): the Ozon price widget's `relay.fetch` got 403 and its
