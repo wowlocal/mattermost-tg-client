@@ -906,6 +906,19 @@ public final class RelayWidgetHost {
         self.applyWindow()
     }
 
+    /// A live Hub card's run of this widget changed what it caches (docs/relay-hub-live.md §5): a ready page
+    /// refreshes (`onRefresh` or a reload, behind its snapshot), any other renders again when it shows.
+    public func sourceDidRefresh(app: String, widget: String) {
+        for entry in self.entries.values where entry.key.app == app && entry.key.widget == widget {
+            if entry.page != nil, entry.ready != nil {
+                self.refresh(entry)
+            } else {
+                entry.stale = true
+            }
+        }
+        self.applyWindow()
+    }
+
     /// New data: a page that listens gets `relay:data`, any other reloads; the snapshot follows.
     func dataDidChange(_ app: String) {
         for entry in self.entries.values where entry.key.app == app {

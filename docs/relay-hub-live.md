@@ -341,3 +341,59 @@ offscreen run in snapshot mode with browse, a local overlay) but not ready as wr
 
 Not taken: nothing of substance. The hint-avatar order (sorted by `updatedAt`, so live cards may lead it) is left as is:
 the hint's dot is what matters and it no longer moves with live checks.
+
+## Server 0.16.5 as built (2026-12-08)
+
+`infra/relay-browser/server/hub.go` (+ `hub_live_test.go`), feature `hub_live` in `/v2/config` and the command
+features. Hermes 0.25.0 / skill 0.9.0 as §7. As planned, plus these details:
+
+- **Bind:** `live: {app, widget, every?}` on POST / PATCH; `every` integer seconds 300 … 86400 (default 900; Hermes
+  turns "15m" into seconds). Refusals: 400 `bad_widget` (shape, `every`, raw html), 400 `unknown_app` (missing,
+  deleted, another bot's or another person's app), 400 `unknown_widget` (with `widgets: [ids]` of the head). No head:
+  accepted, `warning` in the answer (POST and PATCH). The view (person's and bot's lists, write answers) carries `live`
+  and `checked_at` (only when set).
+- **checked_at is cleared** by a re-post, and also by a PATCH that changes the source (another app or widget), unbinds
+  it (`live: null`) or turns the card into raw html (which drops `live`). A change of `every` alone keeps it.
+- **Body** (`hubw:…`) gains `checked_at`, `device_at` (the 20 s limit), `born` (the meta's, written by POST) and
+  `live` (the source `app/widget` the checks belong to, written by POST and by a PATCH that changes the source).
+- **PUT …/live** order of checks: 404 `hub_widget_not_found` (no such widget, expired, the caller is the bot) → 409
+  `not_live` → 400 `bad_fields` (absent/null, not an object, the template's rules, > 1024 bytes, also after the stored
+  title is added) → inside the body's compare-and-set: no body → 404; `born` differs → 409 `replaced`; the body's
+  source differs from the meta's → 409 `not_live`; stamp ≤ `checked_at` → 200 `{ok, stale: true, checked_at,
+  data_rev, changed: false}` (no write, no event); then 429 `rate_limited` (`retry_after` s, `retry_after_ms`; only
+  accepted writes count). A stale write is answered before the rate limit.
+- Stamp: `now − age_ms`, `age_ms` < 0 → 0, `age_ms` > now → stamp 0 (always stale). The title is inserted first when
+  the device's fields lack `title` (the device's key order kept otherwise). "Changed" compares the JSON values (key
+  order ignored), so a device's different key order does not draw a `data_rev`. `updated_at` becomes
+  `max(updated_at, stamp)` (not the server's now: a value from an hour ago does not make the card look fresh to old
+  devices). `data_at` (the bot's 2 s limit) is not touched.
+- After the write the index is read again: widget gone → its body is deleted (no orphan), 404; re-posted (born or
+  created_at differ) → 409 `replaced`, no event.
+- Event: `{bot, slug, id, kind: "update", data_rev, checked_at, fields?, data?}`; no `rev`, no `html_rev`, no `meta`.
+  `fields` / `data` only when the fields changed. Muted bot: written, no event.
+
+## iOS and Android as built (2026-12-08)
+
+- **iOS** (`RelayAppsCore`): `RelayHubLive.swift` (binding, local state, due rule, outcome, stamp and needs texts),
+  `RelayHubLiveRunner.swift` (`RelayHubCardRun`: the run's collected calls, the browse timeout clamp and answers; the
+  runner: triggers, queue, one run at a time, the offscreen page, `runBackground(budget:)`), `RelayHubStore` (`records`
+  as the server has them, `widgets` with the local value applied, `live.json`, the PUT, events without `rev`),
+  `RelayAppPage` (`relay.widget.card` / `needsPerson`, origin `card` / `card-tap`), `RelayAppNative.respond` (the origin
+  switch, `busy` instead of evicting a kept page), `RelayHubInline` (stamp, needs label, tap → the person's run, the
+  reveal trigger, spans frozen while shown), `RelayWidgetHost.sourceDidRefresh`, pictures keyed by `pictureRev`.
+  TelegramUI: `RelayBackgroundRefresh` participant registry (`addParticipant(name:priority:run:)`, 28 s task budget,
+  the task completes after the participants), debug remote `nav do=hub-live op=state|reveal|run|background`.
+- **The person's tap on a fetch-based needs-you** (the page called `needsPerson({url})`, no hidden tab was shown):
+  the page opens in Relay's browser (`presentForPerson`, the bar with Done), then the widget runs once more. Android
+  does the same.
+- **Android** (`relay-hub-live`, `db85b94c6`, `094d41a8f`): `HubLive` + `HubStore` local state and PUT (relay-agent),
+  `widget.js` card/needsPerson, `WidgetHost.runCard`, `RelayHubLive` (triggers, runner queue), card painter stamp and
+  needs label, `DEBUG_NAV op=hub-live do=state|run|tap|reveal`. Foreground only. A tile's `card()` never clears a
+  needs-you (only a run does).
+- **Checked:** Swift RelayAppsCore 246 tests (Mac Catalyst), Go suite (`-race`), Hermes 506, Android relay-agent 687;
+  iOS sim build and Android debug build on mbp-128; smoke `tools/relay_hub_live_smoke.py` on an iOS 26.5 simulator
+  (13/13: bind, run → server fields and `checked_at`, no `rev` move, needs_person [login] kept local, band with
+  stamp and `⚠ sign in`, background participant run and skip, static card untouched) and the same server flow plus
+  reveal on the Android emulator. Screenshots: `~/relay-builds/hub-live/shots/`.
+- **Not verified:** real iOS background behaviour (WebKit in a `BGAppRefreshTask` on a device), the person's tap flow
+  end to end (it shows Relay's browser), a real site (ZONT) with a real sign-in.

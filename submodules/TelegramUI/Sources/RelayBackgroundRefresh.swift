@@ -4,6 +4,7 @@ import BackgroundTasks
 import SwiftSignalKit
 import TelegramCore
 import MattermostSync
+import RelayAppsCore
 
 // MATTERMOST: background catch-up (Phase 4B). A `BGAppRefreshTask` with the identifier `<bundle id>.refresh`
 // (already in Info.plist's `BGTaskSchedulerPermittedIdentifiers`; `UIBackgroundModes` has `fetch`) catches every
@@ -17,6 +18,38 @@ import MattermostSync
 enum RelayBackgroundRefresh {
     private static var identifier: String?
 
+    /// What else runs in the task after the accounts' catch-up, in priority order (higher first), each given the time
+    /// left of `taskBudget` (docs/relay-hub-live.md §3; the background-tabs plan registers into the same list).
+    struct Participant {
+        var name: String
+        var priority: Int
+        var run: @MainActor (_ budget: TimeInterval) async -> Void
+    }
+
+    private static var participants: [Participant] = []
+    /// iOS gives a refresh task about 30 s; the task completes before that.
+    static let taskBudget: TimeInterval = 28.0
+
+    static func addParticipant(name: String, priority: Int, run: @escaping @MainActor (_ budget: TimeInterval) async -> Void) {
+        self.participants.removeAll { $0.name == name }
+        self.participants.append(Participant(name: name, priority: priority, run: run))
+    }
+
+    /// The participants after the catch-up, while time is left.
+    @MainActor
+    private static func runParticipants(started: Date) async {
+        for participant in self.participants.sorted(by: { $0.priority > $1.priority }) {
+            let left = self.taskBudget - Date().timeIntervalSince(started)
+            if left < 1.0 || Task.isCancelled {
+                self.log("no time left for \(participant.name)")
+                break
+            }
+            let begun = Date()
+            await participant.run(left)
+            self.log("\(participant.name): \(Int(Date().timeIntervalSince(begun) * 1000)) ms")
+        }
+    }
+
     /// Registers the task handler; must run before `application(_:didFinishLaunchingWithOptions:)` returns.
     static func register(baseAppBundleId: String) {
         let identifier = "\(baseAppBundleId).refresh"
@@ -27,6 +60,11 @@ enum RelayBackgroundRefresh {
         self.log("registered \(identifier): \(registered)")
         NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main, using: { _ in
             self.schedule()
+        })
+        // Live Hub cards: their widgets run offscreen while at least 8 s are left (docs/relay-hub-live.md §3).
+        self.addParticipant(name: "hub-live", priority: 10, run: { budget in
+            let ran = await RelayHubLiveRunner.runBackground(budget: budget)
+            self.log("hub-live: \(ran) card(s) checked")
         })
     }
 
@@ -55,8 +93,11 @@ enum RelayBackgroundRefresh {
                 self.log("\(task.identifier) completed (success: \(success))")
             }
         }
-        let work = Task {
+        let started = Date()
+        let work = Task { @MainActor in
             let ok = await MattermostSync.backgroundRefresh(timeout: 25.0)
+            // The task completes only after the participants (it would suspend the app in the middle of their work).
+            await self.runParticipants(started: started)
             complete(ok)
         }
         task.expirationHandler = {
@@ -72,8 +113,9 @@ enum RelayBackgroundRefresh {
         let started = CFAbsoluteTimeGetCurrent()
         let status = UIApplication.shared.backgroundRefreshStatus.rawValue
         let state = UIApplication.shared.applicationState.rawValue
-        Task {
+        Task { @MainActor in
             let ok = await MattermostSync.backgroundRefresh(timeout: 25.0)
+            await self.runParticipants(started: Date(timeIntervalSinceReferenceDate: started))
             DispatchQueue.main.async {
                 completion(["caughtUp": ok, "ms": Int((CFAbsoluteTimeGetCurrent() - started) * 1000.0), "backgroundRefreshStatus": status, "applicationState": state])
             }

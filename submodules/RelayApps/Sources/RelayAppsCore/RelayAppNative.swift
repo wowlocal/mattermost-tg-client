@@ -123,12 +123,20 @@ public final class RelayAppNative {
             guard let body, var descriptor = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] else {
                 return RelayAppNative.failure(400, "bad_args", "the body must be the browse descriptor as JSON")
             }
-            if origin == "snapshot" {
-                // A bot's offscreen look: the hidden tab runs, but nothing is ever shown to the person, and it never
-                // takes over a page the app keeps.
+            if origin == "snapshot" || origin == RelayHubCardRun.origin {
+                // A bot's offscreen look, or a live Hub card's run (docs/relay-hub-live.md §4): the hidden tab runs,
+                // but nothing is ever shown to the person, and it never takes over a page the app keeps.
                 descriptor["interactive"] = false
                 descriptor["show"] = false
                 descriptor["keep"] = nil
+            } else if origin == RelayHubCardRun.tapOrigin {
+                // The person tapped a card that needs them: the page is shown to them (Relay's bar, Done).
+                descriptor["interactive"] = true
+                descriptor["keep"] = nil
+            }
+            if origin == RelayHubCardRun.origin || origin == RelayHubCardRun.tapOrigin, self.pages.count >= RelayAppNative.maxPages, !self.pages.contains(where: { $0.key == nil && !$0.busy }) {
+                // A card run never closes a page an app keeps open for its own follow-up calls.
+                return RelayAppNative.failure(200, "busy", "relay.browse: Relay's hidden tabs are all in use; the card is checked again later", extra: ["url": descriptor["url"] as? String ?? ""])
             }
             return await self.browse(appId: appId, descriptor: descriptor, origin: origin)
         case "/__relay/log":

@@ -130,8 +130,15 @@ public struct RelayHubWidget: Equatable, Codable {
     public var updatedAt: Date
     /// The person muted the bot (the list flags its widgets; the panel hides them).
     public var muted: Bool
+    /// A live card's source widget (plugin 0.16.5, docs/relay-hub-live.md), nil for a static card.
+    public var live: RelayHubLiveBinding?
+    /// When a device last confirmed the fields from the source (the server's `checked_at`, or this device's newer
+    /// value as the store hands the widget out).
+    public var checkedAt: Date?
+    /// This device's state of a live card (needs the person, an error), set by the store; never from the server.
+    public var liveCard: RelayHubLiveCard?
 
-    public init(id: String, bot: String, botUsername: String = "", botDisplayName: String = "", channelId: String = "", slug: String, title: String = "", size: RelayHubSize = .s, sizes: [RelayHubSize]? = nil, link: RelayHubLink = .chat, template: String? = nil, fields: String? = nil, visual: String? = nil, data: String? = nil, dataRev: Int64 = 0, htmlRev: String = "", staleAfter: Double? = nil, expiresAt: Date? = nil, relevance: String? = nil, createdAt: Date, updatedAt: Date? = nil, muted: Bool = false) {
+    public init(id: String, bot: String, botUsername: String = "", botDisplayName: String = "", channelId: String = "", slug: String, title: String = "", size: RelayHubSize = .s, sizes: [RelayHubSize]? = nil, link: RelayHubLink = .chat, template: String? = nil, fields: String? = nil, visual: String? = nil, data: String? = nil, dataRev: Int64 = 0, htmlRev: String = "", staleAfter: Double? = nil, expiresAt: Date? = nil, relevance: String? = nil, createdAt: Date, updatedAt: Date? = nil, muted: Bool = false, live: RelayHubLiveBinding? = nil, checkedAt: Date? = nil) {
         self.id = id
         self.bot = bot
         self.botUsername = botUsername
@@ -154,6 +161,22 @@ public struct RelayHubWidget: Equatable, Codable {
         self.createdAt = createdAt
         self.updatedAt = updatedAt ?? createdAt
         self.muted = muted
+        self.live = live
+        self.checkedAt = checkedAt
+    }
+
+    /// What a picture of the widget's state is keyed by: `dataRev`, and for a live card also its check time (a
+    /// device's newer value does not move `dataRev`).
+    public var pictureRev: Int64 {
+        guard self.live != nil, let checkedAt = self.checkedAt else {
+            return self.dataRev
+        }
+        return self.dataRev &* 1_000_003 &+ Int64((checkedAt.timeIntervalSince1970 * 1000.0).rounded())
+    }
+
+    /// `created_at` in ms: with the id, what a live card's local state belongs to.
+    public var createdMs: Int64 {
+        return Int64((self.createdAt.timeIntervalSince1970 * 1000.0).rounded())
     }
 
     /// The name the person knows the bot by.
@@ -253,7 +276,9 @@ public struct RelayHubWidget: Equatable, Codable {
             relevance: RelayHubJSON.jsonText(object["relevance"]),
             createdAt: created,
             updatedAt: RelayHubJSON.date(object["updated_at"]) ?? created,
-            muted: (object["muted"] as? Bool) ?? false
+            muted: (object["muted"] as? Bool) ?? false,
+            live: RelayHubLiveBinding(json: object["live"]),
+            checkedAt: RelayHubJSON.date(object["checked_at"])
         )
     }
 }
@@ -331,6 +356,8 @@ public struct RelayHubChange: Equatable {
     public var htmlRev: String?
     /// Title, size, link, expiry, staleness, relevance or template changed: the list has them.
     public var meta: Bool
+    /// A device's live check (plugin 0.16.5): when it confirmed the fields. Such events carry no `rev`.
+    public var checkedAt: Date?
 
     public var id: String {
         return "\(self.bot).\(self.slug)"
@@ -365,6 +392,7 @@ public struct RelayHubChange: Equatable {
         }
         change.htmlRev = RelayHubJSON.rev(object["html_rev"])
         change.meta = (object["meta"] as? Bool) ?? false
+        change.checkedAt = RelayHubJSON.date(object["checked_at"])
         return change
     }
 }

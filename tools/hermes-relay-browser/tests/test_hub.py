@@ -46,6 +46,26 @@ class FakePlugin:
         self.rate_limit_next = 0  # answer the next N data writes 429
         self.stale_next = 0
         self.full = False
+        # Live cards (plugin 0.16.5): the feature, and the bot's apps with their widgets (None: no version yet).
+        self.live = True
+        self.apps: dict[str, list | None] = {"zont": ["pressure", "log"], "fresh": None}
+
+    def live_refusal(self, live):
+        """The plugin's checks of a live source: (status, body) or None."""
+        if live is None:
+            return None
+        if live["app"] not in self.apps:
+            return 400, {"ok": False, "error": "unknown_app", "detail": f"live.app {live['app']} is not one of your apps for this person"}
+        widgets = self.apps[live["app"]]
+        if widgets is not None and live["widget"] not in widgets:
+            return 400, {"ok": False, "error": "unknown_widget", "widgets": widgets,
+                         "detail": f"the app {live['app']} (v1) has no widget {live['widget']} in its relay.json"}
+        return None
+
+    def live_warning(self, live):
+        if live and self.apps.get(live["app"], []) is None:
+            return f"the app {live['app']} has no version yet"
+        return None
 
     def __call__(self, method, url, token, body=None, timeout_s=60):
         self.calls.append((method, url, copy.deepcopy(body)))
@@ -65,14 +85,22 @@ class FakePlugin:
             if self.rate_limit_next:
                 self.rate_limit_next -= 1
                 return 429, {"ok": False, "error": "rate_limited", "retry_after": 0.01}
+            refusal = self.live_refusal(body.get("live"))
+            if refusal:
+                return refusal
             old = self.widgets.get(slug)
             w = {"id": BOT + "." + slug, "bot": BOT, "slug": slug, "title": body["title"], "size": body.get("size", "s"),
                  "sizes": body.get("sizes") or [body.get("size", "s")], "template": body.get("template"),
                  "fields": body.get("fields"), "data": body.get("data", body.get("fields")),
                  "data_rev": (old or {}).get("data_rev", 0) + 1, "html_rev": (old or {}).get("html_rev", 0) + (0 if old and old.get("_html") == body["html"] else 1),
                  "_html": body["html"]}
+            if body.get("live"):
+                w["live"] = dict({"every": 900}, **body["live"])  # a re-post has no checked_at
             self.widgets[slug] = w
-            return 200, {"ok": True, "widget": w, "created": old is None, "visible": not self.muted, "muted": self.muted}
+            out = {"ok": True, "widget": w, "created": old is None, "visible": not self.muted, "muted": self.muted}
+            if self.live_warning(body.get("live")):
+                out["warning"] = self.live_warning(body.get("live"))
+            return 200, out
         if method == "PATCH" and path.startswith("/v1/hub/widgets/"):
             slug = path.rsplit("/", 1)[1]
             w = self.widgets.get(slug)
@@ -88,9 +116,20 @@ class FakePlugin:
                 return 409, {"ok": False, "error": "stale", "data_rev": w["data_rev"]}
             if body.get("if_data_rev") is not None and body["if_data_rev"] != w["data_rev"]:
                 return 409, {"ok": False, "error": "stale", "data_rev": w["data_rev"]}
+            refusal = self.live_refusal(body.get("live"))
+            if refusal:
+                return refusal
             for key in ("title", "size", "sizes", "link", "stale_after", "template"):
                 if key in body:
                     w[key] = body[key] or None
+            if "live" in body:
+                if body["live"]:
+                    w["live"] = dict({"every": 900}, **body["live"])
+                else:
+                    w.pop("live", None)
+                w.pop("checked_at", None)
+            if not w.get("template"):
+                w.pop("live", None)
             if "html" in body:
                 w["_html"] = body["html"]
                 w["html_rev"] += 1
@@ -106,7 +145,8 @@ class FakePlugin:
             slug = path.split("/v1/hub/widgets/", 1)[1].split("?", 1)[0]
             return 200, {"ok": True, "removed": self.widgets.pop(slug, None) is not None}
         if method == "GET" and path == "/v2/config":
-            return 200, {"features": ["widget_snapshot", "chat_widget_snapshot", "app_snapshot", "hub", "hub_snapshot"]}
+            return 200, {"features": ["widget_snapshot", "chat_widget_snapshot", "app_snapshot", "hub", "hub_snapshot"]
+                         + (["hub_visual", "hub_live"] if self.live else ["hub_visual"])}
         return 404, {"ok": False, "error": "not_found", "detail": "unknown route"}
 
 
@@ -119,6 +159,7 @@ class Base(unittest.TestCase):
                    mock.patch.object(hub.time, "sleep", lambda s: None),
                    mock.patch.object(hub, "fetch_html", side_effect=self.stored_html)]
         hub._HTML_CURRENT.clear()
+        hub._FEATURES.clear()
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
@@ -646,7 +687,7 @@ class GuidanceTests(unittest.TestCase):
 
     def test_plugin_yaml(self):
         text = (Path(hub.__file__).parent / "plugin.yaml").read_text()
-        self.assertIn("version: 0.24.4", text)
+        self.assertIn("version: 0.25.0", text)
         for name in ("relay_hub_post", "relay_hub_update", "relay_hub_remove", "relay_hub_list"):
             self.assertIn(f"  - {name}\n", text)
 
@@ -743,7 +784,7 @@ class GuidanceTests(unittest.TestCase):
                       "once the topic is done and the person knows"):
             self.assertIn(words, ref)
         main = (skill / "SKILL.md").read_text()
-        self.assertRegex(main, r"(?m)^version: 0\.8\.2$")
+        self.assertRegex(main, r"(?m)^version: 0\.9\.0$")
         self.assertIn("compact card", main)
         # One budget wording everywhere (the skill, its reference, the post tool); option B (2026-12-07): no strict
         # 12-character rule, a long value takes the whole row.
@@ -763,6 +804,159 @@ class GuidanceTests(unittest.TestCase):
         self.assertIn("references/hub.md", main)
         for name in ("relay_hub_post", "relay_hub_update", "relay_hub_remove", "relay_hub_list"):
             self.assertIn(name, main)
+
+
+# MARK: live cards (server plugin 0.16.5, docs/relay-hub-live.md)
+
+
+class LiveTests(Base):
+    def post(self, **extra):
+        args = {"slug": "pressure", "title": "Котёл", "template": "stat", "fields": {"value": "1.4", "unit": "бар"}}
+        args.update(extra)
+        return self.call(hub.relay_hub_post, args)
+
+    def test_parse_live(self):
+        P = hub.parse_live
+        self.assertEqual(P({"app": "zont", "widget": "pressure"}), ({"app": "zont", "widget": "pressure"}, None))
+        self.assertEqual(P({"app": "zont", "widget": "pressure", "every": "15m"})[0]["every"], 900)
+        self.assertEqual(P({"app": "zont", "widget": "pressure", "every": "1h"})[0]["every"], 3600)
+        self.assertEqual(P({"app": "zont", "widget": "pressure", "every": 300})[0]["every"], 300)
+        self.assertEqual(P({"app": "zont", "widget": "pressure", "every": "24h"})[0]["every"], 86400)
+        self.assertEqual(P("zont/pressure"), ({"app": "zont", "widget": "pressure"}, None))
+        self.assertEqual(P('{"app": "zont", "widget": "pressure"}')[0], {"app": "zont", "widget": "pressure"})
+        self.assertIs(P(None)[0], None)
+        self.assertIs(P("none")[0], hub.CLEAR)
+        for bad in ({"app": "zont"}, {"widget": "w"}, "zont", {"app": "a/b", "widget": "w"}, {"app": "z", "widget": "W!"},
+                    {"app": "z", "widget": "w", "every": "4m"}, {"app": "z", "widget": "w", "every": "25h"},
+                    {"app": "z", "widget": "w", "every": "soon"}, [1]):
+            self.assertIsNotNone(P(bad)[1], bad)
+        self.assertIn("5m to 24h", P({"app": "z", "widget": "w", "every": 60})[1])
+
+    def test_post_live(self):
+        out = self.post(live={"app": "zont", "widget": "pressure", "every": "30m"})
+        self.assertTrue(out["ok"], out)
+        body = self.sent("POST")[0][2]
+        self.assertEqual(body["live"], {"app": "zont", "widget": "pressure", "every": 1800})
+        self.assertEqual(out["live"], {"app": "zont", "widget": "pressure", "every": 1800})
+        self.assertIn("relay.widget.card(", out["live_hint"])
+        self.assertIn("until a phone runs the widget", out["live_hint"])
+        self.assertIn("relay.widget.card &&", out["live_hint"])
+        self.assertNotIn("warning", out)
+        # No version yet: the server's warning comes through.
+        out = self.post(slug="fresh", live="fresh/today")
+        self.assertTrue(out["ok"], out)
+        self.assertIn("no version yet", out["warning"])
+        # Unknown names: the server's refusals, with the app's widget ids.
+        out = self.post(live={"app": "nope", "widget": "x"})
+        self.assertEqual(out["error"], "unknown_app")
+        self.assertIn("relay_app_list", out["detail"])
+        out = self.post(live={"app": "zont", "widget": "today"})
+        self.assertEqual(out["error"], "unknown_widget")
+        self.assertEqual(out["widgets"], ["pressure", "log"])
+        self.assertIn("relay_app_push", out["detail"])
+
+    def test_live_needs_a_template(self):
+        out = self.call(hub.relay_hub_post, {"slug": "w", "title": "W", "html": "<b>x</b>", "live": "zont/pressure"})
+        self.assertEqual(out["error"], "bad_args")
+        self.assertIn("template", out["detail"])
+        self.assertEqual(self.sent("POST"), [])
+
+    def test_a_server_without_hub_live(self):
+        self.plugin.live = False
+        out = self.post(live="zont/pressure")
+        self.assertEqual(out["error"], "not_supported")
+        self.assertIn("update the server plugin", out["detail"])
+        self.assertIn("0.16.5", out["detail"])
+        self.assertEqual(self.sent("POST"), [])
+        # A card without live still posts.
+        self.assertTrue(self.post()["ok"])
+        self.plugin.calls.clear()
+        out = self.call(hub.relay_hub_update, {"slug": "pressure", "live": "zont/pressure"})
+        self.assertEqual(out["error"], "not_supported")
+        self.assertEqual(self.sent("PATCH"), [])
+        # Once the server has it, the next call sees it (a missing feature is not remembered).
+        self.plugin.live = True
+        self.assertTrue(self.call(hub.relay_hub_update, {"slug": "pressure", "live": "zont/pressure"})["ok"])
+
+    def test_update_binds_and_unbinds(self):
+        self.post()
+        self.plugin.calls.clear()
+        out = self.call(hub.relay_hub_update, {"slug": "pressure", "live": {"app": "zont", "widget": "pressure"}})
+        self.assertTrue(out["ok"], out)
+        self.assertEqual(self.sent("PATCH")[0][2]["live"], {"app": "zont", "widget": "pressure"})
+        self.assertIn("relay.widget.card(", out["live_hint"])
+        # The bot's own fields on a live card: told the next check replaces them.
+        out = self.call(hub.relay_hub_update, {"slug": "pressure", "fields": {"caption": "норма"}})
+        self.assertIn("next phone check", out["live_note"])
+        out = self.call(hub.relay_hub_update, {"slug": "pressure", "live": "none"})
+        self.assertTrue(out["ok"], out)
+        self.assertIsNone(self.sent("PATCH")[-1][2]["live"])
+        self.assertIn("unbound", out["live"])
+        self.assertNotIn("live", self.plugin.widgets["pressure"])
+        # live=None is absent (nothing to change), as for visual.
+        upd, problem = hub.build_update({"slug": "pressure", "live": None}, {"template": "stat", "fields": {"value": 1}})
+        self.assertIsNone(upd)
+        # Not on a raw html card, nor together with a switch to raw html.
+        upd, problem = hub.build_update({"slug": "w", "live": "zont/pressure"}, {"template": None, "data": 1})
+        self.assertIn("template", problem)
+        upd, problem = hub.build_update({"slug": "w", "html": "<b>x</b>", "live": "zont/pressure"}, {"template": "stat"})
+        self.assertIn("template", problem)
+
+    def test_list_shows_the_checks(self):
+        self.post(live="zont/pressure")
+        self.post(slug="static")
+        listed = {w["slug"]: w for w in self.call(hub.relay_hub_list)["widgets"]}
+        self.assertEqual(listed["pressure"]["live"], {"app": "zont", "widget": "pressure", "every": 900})
+        self.assertEqual(listed["pressure"]["checked"], "not checked by a phone yet")
+        self.assertNotIn("checked", listed["static"])
+        self.assertNotIn("live", listed["static"])
+        self.plugin.widgets["pressure"]["checked_at"] = int((hub.time.time() - 600) * 1000)
+        listed = {w["slug"]: w for w in self.call(hub.relay_hub_list)["widgets"]}
+        self.assertEqual(listed["pressure"]["checked"], "checked 10 min ago")
+        self.assertIn("checked_at", listed["pressure"])
+
+    def test_schemas_and_guidance(self):
+        for name in ("relay_hub_post", "relay_hub_update"):
+            desc = hub.SCHEMAS[name]["parameters"]["properties"]["live"]["description"]
+            for words in ("relay.widget.card(", "5m to 24h", "0.16.5", "template cards only"):
+                self.assertIn(words, desc)
+        g = hub.SCHEMAS["relay_hub_post"]["description"]
+        for words in ("compact projection, not a mirror", "live={app, widget, every?}", "relay.widget.card(",
+                      "only for sources only you can reach"):
+            self.assertIn(words, g)
+        self.assertIn("when a phone last checked", hub.SCHEMAS["relay_hub_list"]["description"])
+        for words in ("relay.widget.card(fields, {at})", "relay.widget.needsPerson({blocker, url})",
+                      "relay.widget.card &&", "older Relay builds"):
+            self.assertIn(words, apps.WIDGET_GUIDANCE)
+
+    def test_skill(self):
+        skill = ROOT / "skills" / "relay"
+        ref = (skill / "references" / "hub.md").read_text()
+        live = ref[ref.index("## Live cards"):ref.index("## Templates (preferred)")]
+        for words in ("0.16.5", "update the server plugin", "relay.widget.card(fields)", "{at: savedAt}",
+                      "relay.widget.card && relay.widget.card(...)", "widget-only", "relay.widget.onRefresh",
+                      "relay.fetch", "relay.browse", "only\nfor a source only you can reach", "`document.hidden` is true",
+                      "`keep` on `relay.browse` is ignored", "`relay.agent` calls, `relay.event` and `relay.state` writes do nothing",
+                      "relay.widget.needsPerson", "not checked by a phone yet", "⚠ sign\nin", "live=\"none\"",
+                      "relay_hub_post(slug=\"pressure\"", "live={app: \"zont\", widget: \"pressure\""):
+            self.assertIn(" ".join(words.split()), " ".join(live.split()), words)
+        # The example widget fetches on load and in onRefresh and reports the card's fields.
+        self.assertIn("relay.widget.onRefresh(refresh);\nrefresh();", live)
+        self.assertIn('relay.widget.card && relay.widget.card({value: p.toFixed(1), unit: "бар"', live)
+        self.assertIn('"page": false', live)
+        rules = ref[ref.index("## Rules"):ref.index("## Live cards")]
+        self.assertIn("is not a mirror", rules)
+        self.assertIn("A value the phone can fetch is a live card", rules)
+        apps_md = (skill / "references" / "apps.md").read_text()
+        self.assertIn("relay.widget.card(fields, {at})", apps_md)
+        self.assertIn("A Hub card instead of a scheduled push", apps_md)
+        checks = (skill / "references" / "site-checks.md").read_text()
+        self.assertIn("On a live Hub card", checks)
+        self.assertIn("needs-person state is automatic", checks)
+        self.assertIn("do not poll the site yourself", checks)
+        main = (skill / "SKILL.md").read_text()
+        self.assertIn("`references/hub.md`, \"Live cards\"", main)
+        self.assertIn("plugin (0.25.0)", main)
 
 
 # MARK: the smoke bot (tools/relay-hub-bot.py)
@@ -801,6 +995,10 @@ class HubBotTests(unittest.TestCase):
                                            "--fields", '{"value": 1}', "--expires-in", "2h", "--link", "chat", "--after-removal"])
         self.assertEqual(self.bot.tool_args(ns), {"slug": "build", "title": "CI", "template": "stat", "fields": {"value": 1},
                                                   "expires_in": "2h", "link": "chat", "after_removal": True})
+        ns = self.bot.parser().parse_args(["--user", "carol", "post", "--slug", "p", "--title", "P", "--fields", '{"value": 1}',
+                                           "--live", "zont/pressure", "--visual", "ring"])
+        self.assertEqual(self.bot.tool_args(ns)["live"], "zont/pressure")
+        self.assertEqual(self.bot.tool_args(ns)["visual"], "ring")
         ns = self.bot.parser().parse_args(["update", "--slug", "w", "--html", "-", "--data", "21"])
         self.assertEqual(self.bot.tool_args(ns, io.StringIO("<b>x</b>")), {"slug": "w", "html": "<b>x</b>", "data": 21})
 

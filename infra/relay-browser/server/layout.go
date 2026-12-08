@@ -530,13 +530,13 @@ func checkLayoutTiles(at string, tiles []layoutTile, apps map[string]*appRecord,
 // it. Open modes are on each app's record (PATCH /v1/apps/{id} {"open_mode"}).
 func (p *Plugin) handleSetLayout(w http.ResponseWriter, r *http.Request, actor string) {
 	var in struct {
-		UserID       string            `json:"user_id"`
-		ChannelID    string            `json:"channel_id"`
-		Target       string            `json:"target"`
-		Tiles        *[]layoutTile     `json:"tiles"`
-		Hidden       []layoutTile      `json:"hidden"`
+		UserID       string             `json:"user_id"`
+		ChannelID    string             `json:"channel_id"`
+		Target       string             `json:"target"`
+		Tiles        *[]layoutTile      `json:"tiles"`
+		Hidden       []layoutTile       `json:"hidden"`
 		OpenModes    map[string]*string `json:"open_modes"`
-		WidgetsFirst *bool             `json:"widgets_first"`
+		WidgetsFirst *bool              `json:"widgets_first"`
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxLayoutBody+1))
 	if err != nil || len(body) > maxLayoutBody || json.Unmarshal(body, &in) != nil {

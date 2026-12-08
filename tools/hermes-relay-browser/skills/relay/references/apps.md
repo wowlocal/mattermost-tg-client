@@ -31,6 +31,9 @@ description. This is how to work with them.
 
 - **Pushed** (`relay_app_data_put`): the value is the JSON itself. The app reads `relay.data(key)` → `{value,
   updatedAt}`, listens with `relay.onData`, and shows the age, updated on a timer so a stopped feed is visible.
+- **A Hub card instead of a scheduled push** when the point is one value kept current and the phone can fetch it:
+  a widget that fetches it and calls `relay.widget.card(...)`, bound to a card with `live` (`references/hub.md`,
+  "Live cards"). The phone keeps it current without you or a cron job.
 - **Scheduled pushes** (data that must stay fresh while the app is closed, or needs your credentials): a script in
   `$HERMES_HOME/scripts/` that `PUT`s the value as the body of `/plugins/org.relaychat.browser/v1/apps/<id>/data/<key>`
   (no `{value: …}` wrapper), reading the token from the profile's environment, never printing it, and printing nothing
@@ -155,6 +158,12 @@ description. This is how to work with them.
   the app's own record format, and update the tile only after the write succeeded, or a stale tile overwrites newer
   entries. Re-read in `relay.widget.onRefresh`; handle midnight while it stays visible.
 - Small tile: `"default": "s"`; the main action gets the width.
+- A widget that backs a live Hub card calls `relay.widget.card(fields, {at})` with the card's template fields after
+  each good fetch (`at`: the value's own time when it shows a cached one), and `relay.widget.needsPerson({blocker,
+  url})` when its own `relay.fetch` lands on a sign-in page. Guard both (`relay.widget.card && …`): older Relay
+  builds lack them. The phone also runs it offscreen as a card run, where `document.hidden` is true, `keep` is
+  ignored and `relay.agent`, `relay.event` and `relay.state` writes do nothing (`references/hub.md`, "Live cards").
+  A tile on screen that calls `card()` updates its card too.
 
 ## Task buttons (a widget that sends you on a job)
 

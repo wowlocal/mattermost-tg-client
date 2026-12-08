@@ -1,7 +1,7 @@
 ---
 name: relay
 description: "Any Relay reply: tables/charts as widgets, apps, browser. Relay does not render markdown tables; load this before answering with a comparison, numbers or steps."
-version: 0.8.2
+version: 0.9.0
 author: Relay
 platforms: [macos, linux]
 metadata:
@@ -12,7 +12,7 @@ metadata:
 
 # Relay
 
-Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.24.4) gives you three toolsets:
+Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.25.0) gives you three toolsets:
 `client_browser_*` (their in-app browser), `relay_app_*` (apps in their Apps tab, with home-screen-style widgets) and
 `relay_widget_*` (Telegram-format widgets inside chat messages). Each tool's description holds the rules. This skill
 holds the playbooks that worked in practice and the failures to expect.
@@ -158,7 +158,9 @@ exact fonts, the glass, Telegram's native runtime or data behind their sign-ins;
   line. Titles about 18-20 characters; a value up to about 2 × 14 Cyrillic or 2 × 16 Latin characters still reads
   whole (half a row holds about 17 / 20, 13 / 15 with a visual). Most important fact first, no prefixes, one fact per
   card, short is better; anything richer is an Apps widget. Rules, budgets and examples: `references/hub.md`, "What
-  the person sees".
+  the person sees". A value the phone can fetch (`relay.fetch`, `relay.browse`) goes on a live card: an Apps widget
+  that calls `relay.widget.card(...)`, bound with `live={app, widget}`, which the phone keeps current without you
+  (`references/hub.md`, "Live cards"); a cron job only for sources only you can reach.
 - **When a widget shows** (`relay_relevance`): a widget useful only some of the time (buy coffee when the beans run
   low, the commute on weekday mornings, a task's progress while it runs) gets rules in the app folder's
   `relevance.json` that every device evaluates itself; hide, promote, resize, with a reason that says when it comes

@@ -457,6 +457,10 @@ public final class RelayAppsManager {
     }
 
     private func tellScreens(_ id: String, headChanged: Bool, dataChanged: Bool) {
+        if headChanged || dataChanged {
+            // A live Hub card backed by one of this app's widgets runs it (docs/relay-hub-live.md §3).
+            RelayHubLiveRunner.existing(account: self.account)?.appChanged(id)
+        }
         if headChanged {
             self.widgets.headDidChange(id)
             if self.nativeWidgets.headDidChange(id) {

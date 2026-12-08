@@ -190,7 +190,8 @@ public final class RelayAppsRelevance {
     private func hubChanged() {
         guard let manager = self.manager else { return }
         let widgets = RelayHubStore.store(for: manager).widgets
-        let signature = widgets.map { "\($0.id)|\($0.relevance?.hashValue ?? 0)|\($0.dataRev)|\($0.updatedAt.timeIntervalSince1970)" }.joined(separator: ",")
+        // A live card's newer local value (docs/relay-hub-live.md §8) does not move `dataRev`: its data and check time count.
+        let signature = widgets.map { "\($0.id)|\($0.relevance?.hashValue ?? 0)|\($0.dataRev)|\($0.updatedAt.timeIntervalSince1970)|\($0.data?.hashValue ?? 0)|\($0.checkedAt?.timeIntervalSince1970 ?? 0)" }.joined(separator: ",")
         guard signature != self.hubSignature else { return }
         self.hubSignature = signature
         self.engine.setHubWidgets(widgets.map { widget in

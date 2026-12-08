@@ -25,12 +25,19 @@ The person's rule: you never get past a site's check by pretending to be someone
 - **On a Hub card:** the last confirmed value with its own time in the title («МИД 20:20» / «нет 15.12 15:00»),
   short as always; a time that stops moving shows it is not fresh. Say "needs the person" in the Apps widget (the
   compact card shows no `tone`), or as the card's value («нужен код») when there is no confirmed value yet.
+- **On a live Hub card** (`live={app, widget}`, `references/hub.md`): the needs-person state is automatic. When the
+  widget's `relay.browse` answers `needs_person` (or the widget calls `relay.widget.needsPerson`), the phone keeps
+  the last value, shows "⚠ sign in" / "⚠ code" / "⚠ check" on that device, and a tap shows the page to the person.
+  So do not write «нужен код» into the card's value, do not put the time in the title (the card shows when it was
+  checked), and do not poll the site yourself.
 
 ## Scheduled monitors
 
 - Prefer the app refreshing itself through Relay: `relay.browse` on load and in `relay.widget.onRefresh`, in the
   person's session, so it passes where your Mac is blocked. Do not scrape the site from your Mac when it blocks plain
   requests.
+- For one value on a Hub card, make it a live card backed by that widget: the phone checks it even while the
+  person is not looking at the Apps tab, and no cron job is needed.
 - A cron script that does make plain requests sends them as they are (no browser headers). When it meets a captcha or
   a check, it does not touch the image: it pushes "needs the person" to the app data or the card, keeps the last
   confirmed result and its time, and stays quiet otherwise; the app's next refresh in the person's session fills in

@@ -105,9 +105,15 @@ final class RelayAppPage: NSObject {
     /// A snapshot the bot asked to exercise `relay.browse` (`browse: true`): the hidden tab runs, with
     /// `interactive: false` forced (never shown to the person).
     var snapshotAllowsBrowse = false
+    /// A live Hub card's run of this widget (docs/relay-hub-live.md §4): a snapshot page whose `relay.widget.card` /
+    /// `needsPerson` calls and browse answers are collected here.
+    var cardRun: RelayHubCardRun?
 
     /// Where this page's native helper calls come from, for the app's activity log.
     var nativeOrigin: String {
+        if let run = self.cardRun {
+            return run.interactive ? RelayHubCardRun.tapOrigin : RelayHubCardRun.origin
+        }
         if self.snapshotMode {
             return "snapshot"
         }
@@ -531,6 +537,23 @@ final class RelayAppPage: NSObject {
             self.widgetAskedToOpen(path, how: "relay.widget.open")
         case "widget-used":
             self.onWidgetUsed?()
+        case "widget-card":
+            // relay.widget.card(fields, {at}) (docs/relay-hub-live.md §2): a card run collects it; a tile on screen
+            // updates the bound cards (at most once a minute each); a plain snapshot drops it.
+            guard let fields = RelayHubLive.fieldsText(object["fields"]) else {
+                self.appendConsole("warn: relay.widget.card: fields must be an object of the card's template fields (at most 1024 bytes as JSON)")
+                return
+            }
+            let at = RelayHubLive.pageTime(object["at"])
+            if let run = self.cardRun {
+                run.cards.append(RelayHubLive.CardCall(fields: fields, calledAt: Date(), at: at))
+            } else if !self.snapshotMode, let spec = self.widgetSpec, let manager = self.manager {
+                RelayHubLiveRunner.existing(account: manager.account)?.tileCard(app: self.appId, widget: spec.spec.id, fields: fields, at: at)
+            }
+        case "widget-needs-person":
+            if let run = self.cardRun {
+                run.needs.append(RelayHubLive.NeedsCall(blocker: object["blocker"] as? String, url: object["url"] as? String))
+            }
         default:
             break
         }
@@ -1033,7 +1056,20 @@ final class RelayAppPage: NSObject {
               return req('snooze', {widget: W.id, duration: Number(what)});
             },
             dismiss: () => window.__relayRelevanceRequest('dismiss', {widget: W.id}),
-            done: (props) => window.__relayRelevanceRequest('done', {widget: W.id, props: props === undefined ? null : props})
+            done: (props) => window.__relayRelevanceRequest('done', {widget: W.id, props: props === undefined ? null : props}),
+            // Live Hub cards (docs/relay-hub-live.md §2): the bound card's template fields, posted at once (no frame:
+            // a background run has none); {at} is the value's own time (a cached value keeps its time).
+            card: (fields, opts) => {
+              let at = null;
+              if (opts && opts.at != null) { const v = opts.at instanceof Date ? opts.at.getTime() : Number(opts.at); if (isFinite(v)) at = v; }
+              let plain = null;
+              try { plain = JSON.parse(JSON.stringify(fields)); } catch (e) {}
+              post({type: 'widget-card', fields: plain, at: at});
+            },
+            needsPerson: (o) => {
+              o = o || {};
+              post({type: 'widget-needs-person', blocker: o.blocker == null ? null : String(o.blocker), url: o.url == null ? null : String(o.url)});
+            }
           };
           window.__relayRelevance = (v) => {
             relay.widget.relevance = v;
@@ -1201,8 +1237,11 @@ final class RelayAppSchemeHandler: NSObject, WKURLSchemeHandler {
                 let appId = page.appId
                 let path = url.path
                 let origin = page.nativeOrigin
+                let run = page.cardRun
+                let sent = run.map { $0.prepare(request, path: path) } ?? request
                 self.running[key] = Task { @MainActor [weak self] in
-                    let response = await native.respond(appId: appId, path: path, request: request, origin: origin)
+                    let response = await native.respond(appId: appId, path: path, request: sent, origin: origin)
+                    run?.answered(path: path, response: response)
                     guard let self, self.running.removeValue(forKey: key) != nil else {
                         return
                     }
