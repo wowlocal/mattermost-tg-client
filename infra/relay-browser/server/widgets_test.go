@@ -463,3 +463,56 @@ func TestBenchReports(t *testing.T) {
 		t.Fatalf("empty: %d %s", w.Code, w.Body.String())
 	}
 }
+
+// Background tab capabilities (docs/relay-background-tabs.md §2): "background" and its alias "background_audio".
+func TestBackgroundInTheManifest(t *testing.T) {
+	p, _ := appsPlugin()
+	createApp(t, p, "Music", "music")
+	good := []struct {
+		manifest string
+		want     string // fmt.Sprint of the version's background; "<nil>": absent
+	}{
+		{`{"background": ["audio"]}`, "[audio]"},
+		{`{"background": ["keepalive", "audio"]}`, "[audio keepalive]"},
+		{`{"background": []}`, "<nil>"},
+		{`{"background_audio": true}`, "[audio]"},
+		{`{"background_audio": false}`, "<nil>"},
+		{`{"background": ["keepalive"], "background_audio": true}`, "[audio keepalive]"},
+		{`{"background": ["audio"], "background_audio": true}`, "[audio]"},
+		{`{"name": "x"}`, "<nil>"},
+	}
+	for _, c := range good {
+		code, out := pushFiles(t, p, "music", map[string]string{"index.html": "<p>", "relay.json": c.manifest})
+		if code != http.StatusOK {
+			t.Fatalf("%s: %d %v", c.manifest, code, out)
+		}
+		if got := fmt.Sprint(out["version"].(map[string]any)["background"]); got != c.want {
+			t.Errorf("%s: background %s, want %s", c.manifest, got, c.want)
+		}
+	}
+	bad := []struct{ manifest, detail string }{
+		{`{"background": "audio"}`, "background lists audio and/or keepalive"},
+		{`{"background": [1]}`, "background lists audio and/or keepalive"},
+		{`{"background": null}`, "background lists audio and/or keepalive"},
+		{`{"background": ["video"]}`, `"video" is not one of them`},
+		{`{"background": ["audio", "audio"]}`, `"audio" is listed twice`},
+		{`{"background_audio": "yes"}`, "background_audio must be true or false"},
+		{`{"background_audio": null}`, "background_audio must be true or false"},
+	}
+	for _, c := range bad {
+		code, out := pushFiles(t, p, "music", map[string]string{"index.html": "<p>", "relay.json": c.manifest})
+		if code != http.StatusBadRequest || out["error"] != "bad_manifest" || !strings.Contains(fmt.Sprint(out["detail"]), c.detail) {
+			t.Errorf("%s: %d %v (want %q)", c.manifest, code, out, c.detail)
+		}
+	}
+	// The app (GET /v1/apps/{id}) and the app list carry it in the versions.
+	if code, out := pushFiles(t, p, "music", map[string]string{"index.html": "<p>", "relay.json": `{"background": ["audio"]}`}); code != http.StatusOK {
+		t.Fatalf("push: %d %v", code, out)
+	}
+	if w := do(p, botID, http.MethodGet, "/v1/apps/music", ""); !strings.Contains(w.Body.String(), `"background":["audio"]`) {
+		t.Fatalf("app view: %s", w.Body.String())
+	}
+	if w := do(p, personID, http.MethodGet, "/v1/apps", ""); !strings.Contains(w.Body.String(), `"background":["audio"]`) {
+		t.Fatalf("app list: %s", w.Body.String())
+	}
+}

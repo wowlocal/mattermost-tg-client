@@ -201,6 +201,154 @@ relay.agent.task.onUpdate(task.id, render);   // state: queued, running, needs_y
   `unsupported` (an older server plugin).
 - A working example: `tools/relay-widget-tasks-demo/coffee` in the Relay repo (a widget, a settings page).
 
+## Background tabs (`relay.background`)
+
+A background tab is a hidden page that belongs to the app, not to one of its screens: it keeps running when the
+person closes the app's card or page, goes to another tab or opens the Hub, and any page, widget or card of the same
+app reattaches to it by name. `relay.browse(…, {keep})` pages are a cache instead: they close with the app's last
+screen and after 5 minutes idle. Relay shows every background tab in a small indicator with Stop: nothing of yours
+runs hidden from the person. Supported since server plugin 0.16.5 / Hermes plugin 0.24.5.
+
+**Which one, and which capability:**
+- Music or a podcast the person starts (Apple Music, Yandex Music, a radio stream): `capabilities: ['audio']`.
+- A signed-in page kept open while the person uses Relay, a long task the person started on a site (an upload, a
+  checkout, a queue position), a page whose values stream into the app or into a live Hub card: no capability. Add
+  `keepalive` only when it must go on after Relay leaves the screen; only Android honours it (table below).
+- Values that must refresh while Relay is closed: not a background tab (it does not run then on iOS). Use a live Hub
+  card or a scheduled push ("Data" above).
+
+Declare the capabilities at the top of `relay.json`; the push refuses unknown names, duplicates and other types with
+`bad_manifest`:
+
+```json
+{"background": ["audio"]}
+```
+
+`"background_audio": true` is the same as `["audio"]`. A tab without capabilities needs no declaration.
+`relay_app_list` shows the head's `background`. A new version that drops a capability ends what depends on it (its
+audio tab closes; a keepalive tab falls back to the idle rule).
+
+**The API** (in every app page and widget):
+
+```js
+const r = await relay.background.open('player', url, {
+  capabilities: ['audio'], label: 'Apple Music',   // label: what the indicator shows (default: the site's host)
+  fn, args, waitFor, timeout, session, interactive, world,  // as relay.browse; fn runs once the page settles
+  reload: false,                                   // an open tab of that name is reused unless reload or a new url
+});                                                // → {ok, value, tab: <status>}
+await relay.background.eval('player', fn, {args, timeout, world});  // fn in the tab → its value
+await relay.background.media('player', 'toggle');  // play | pause | toggle | next | previous | seek (value: seconds)
+await relay.background.status('player');           // <status> or null; status() → the app's tabs
+await relay.background.close('player');            // close() closes all of the app's tabs → {ok, closed}
+relay.background.on(e => render(e));               // {name, kind: 'state'|'media'|'message'|'closed', status, reason?}
+```
+
+- Status: `{name, url, title, label, capabilities, state, since, last_used, session, media?, last_message?}`.
+  `state`: `loading | ready | playing | paused | needs_person | crashed | closed`. `media`: `{playing, title, artist,
+  album, artwork, position, duration, actions}` from the site's Media Session (display only; `playing` is Relay's
+  own measurement).
+- A `closed` event carries `reason`: `app | person | idle | memory | crashed | removed | account | limit |
+  capability`. Show it ("Stopped in Relay", "Closed after 30 min idle").
+- **Values streaming in:** code you install with `relay.background.eval(name, fn, {world: 'isolated'})` (a world the
+  site's own scripts cannot reach) can call `relayTab.post(data)`, e.g. from a `MutationObserver` on a price or a
+  counter. Each post reaches the app's open pages and widgets as a `message` event (`e.data`) and stays as the tab's
+  `last_message` (at most 64 KB of JSON, 4 posts a second), which a live Hub card reads through `status`.
+- **Errors** (`RelayBackgroundError`, `.code`): relay.browse's codes, plus `not_declared` (a capability the head's
+  `relay.json` does not list: push it first), `needs_tap` (opening an audio tab needs the person's tap in the calling
+  page; reattaching to one that is open does not), `limit` (2 tabs per app, 4 in all; one plays at a time, starting
+  another pauses it), `no_tab` (eval or media on a name that is not open: open it again), `snapshot` (a snapshot may
+  only call `status`). A live Hub card's run may call `status` and `eval` on an open tab, never `open`, `media` or
+  `close`.
+- Every open, eval, media and close, and why a tab closed, is in `relay_app_log` (kind `background`).
+
+**Lifetime.** The tab outlives the card, the page, the Apps tab and the Hub. It ends when the app closes it, the
+person taps Stop in Relay's indicator (or Stop Background Tab in the app's menu), nobody has used it for 30 minutes
+(unless it is playing or has `keepalive`), the app is deleted, the account signs out or switches, the site's page
+crashes (`crashed`), or Relay quits. Tabs never come back after a relaunch; the site's sign-in does (it lives in the
+browser session).
+
+**The UI pattern** (Play / Stop / a status line):
+- On load, render from `relay.background.status(name)`: the tab may still be playing from an earlier visit. Then
+  `relay.background.on` and render again on every event for your name.
+- Call `open` directly in the button's click handler (not after another `await` or from a timer): opening an audio
+  tab needs the person's tap (`needs_tap`).
+- Feature-detect: without `relay.background` the person runs an older Relay build. Fall back to `relay.browse(url,
+  fn, {keep: 'player'})` and say on screen that it stops when the app is closed.
+- Say the state in words ("▶ Song — Artist", "Paused", "Sign in needed: tap Show page in Relay's indicator",
+  "Stopped") and keep Stop visible while the tab lives.
+
+**What does not work:**
+- On iOS, once Relay leaves the screen (another app, the home screen, locked), only audio elements keep playing.
+  Video with a picture (YouTube) and Web Audio (`AudioContext`) stop. Prefer a site's audio-only player.
+- No periodic background refresh: on iOS a tab does not run while Relay is in the background. For values that must
+  update then, use a live Hub card or a scheduled push.
+- `keepalive` on iOS keeps the tab from the idle rule, nothing more.
+
+| capability | foreground (Relay on screen) | background (another app, home screen) | locked |
+| --- | --- | --- | --- |
+| none | runs | iOS: suspended a few seconds after Relay leaves the screen, resumes on return (sockets usually drop; the site reconnects). Android: runs while the process lives (timers throttled, Doze may cut the network; no guarantee) | as background |
+| `audio` | plays | iOS: audio elements keep playing; video with a picture and Web Audio pause; lock-screen controls come from the site's Media Session; after a phone call, resuming is best effort. Android: keeps playing, with a media notification (play/pause, next, previous, Stop) | as background |
+| `keepalive` | never closed as idle | iOS: suspended like none (iOS suspends a backgrounded app's web pages). Android: a foreground service keeps the page running; with the screen off the CPU may sleep and timers stop (the socket stays; Doze applies) | as background |
+
+**Example: an Apple Music player.** `relay.json`: `{"background": ["audio"]}`. The play button's selector is the
+site's: check it on the phone with `relay_app_browse_debug` first. The page has buttons `listen` («Слушать»),
+`toggle` and `stop` and a `line` element.
+
+```js
+const NAME = 'player', URL = 'https://music.apple.com/…', PLAY = '<the site\'s play button>';
+const startPlaying = () => { document.querySelector(PLAY)?.click(); return true; };
+async function render(s) {
+  if (s === undefined) s = await relay.background.status(NAME);
+  const m = s && s.media;
+  line.textContent = !s ? 'Stopped' : s.state === 'needs_person' ? 'Sign in to Apple Music: Show page in Relay'
+    : m && m.title ? `${m.playing ? '▶' : '⏸'} ${m.title} — ${m.artist || ''}` : s.state;
+  toggle.hidden = stop.hidden = !s;
+  toggle.textContent = m && m.playing ? 'Pause' : 'Play';
+}
+listen.onclick = async () => {               // «Слушать»: open right in the tap's handler
+  if (!relay.background) {                   // older Relay: stops when the app closes
+    line.textContent = 'Plays while the app is open (update Relay to keep it playing)';
+    return relay.browse(URL, startPlaying, {keep: 'player', waitFor: PLAY});
+  }
+  try {
+    const r = await relay.background.open(NAME, URL, {capabilities: ['audio'], label: 'Apple Music',
+      waitFor: PLAY, fn: startPlaying});
+    render(r.tab);
+  } catch (e) { line.textContent = `Could not start (${e.code}): ${e.message}`; }
+};
+toggle.onclick = () => relay.background.media(NAME, 'toggle');
+stop.onclick = () => relay.background.close(NAME);
+if (relay.background) {
+  relay.background.on(e => { if (e.name === NAME) render(e.kind === 'closed' ? null : e.status); });
+  render();
+}
+```
+
+**Example: a signed-in page kept warm, a value read from it.** No capability needed.
+
+```js
+const NAME = 'bank';
+async function balance() {
+  if (!await relay.background.status(NAME)) {
+    await relay.background.open(NAME, 'https://bank.example/accounts', {label: 'Bank', waitFor: '.balance'});
+  }
+  try {
+    return await relay.background.eval(NAME, () => document.querySelector('.balance')?.textContent.trim() ?? null);
+  } catch (e) {
+    if (e.code === 'no_tab') return null;    // closed meanwhile (Stop, idle): the next call opens it again
+    throw e;
+  }
+}
+// Or stream it: install an observer once, in the isolated world, and listen.
+await relay.background.eval(NAME, () => {
+  const el = document.querySelector('.balance');
+  const post = () => relayTab.post({balance: el.textContent.trim()});
+  new MutationObserver(post).observe(el, {subtree: true, childList: true, characterData: true});
+  post();
+}, {world: 'isolated'});
+relay.background.on(e => { if (e.name === NAME && e.kind === 'message') show(e.data.balance); });
+```
+
 ## Checking how it looks and runs (offscreen)
 
 - The push result is the phone's load report: fix `phone.errors` and the `guidance` line before saying you are done.

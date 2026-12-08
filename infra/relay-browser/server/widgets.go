@@ -19,8 +19,13 @@ package main
 // A widget may also carry a Telegram-format entry (docs/relay-telegram-widgets.md §4.1): tg_entry (an HTML file
 // beside entry, Telegram's widget profile 1), renderer (web | telegram: telegram needs tg_entry), data (the app data
 // key its publicData shows) and queries (the handler of its TelegramWidget.request: widgetposts.go).
+//
+// Background tabs (docs/relay-background-tabs.md §2): "background" lists what the app's background tabs
+// (relay.background) may do, "audio" and/or "keepalive"; "background_audio": true is the same as ["audio"]. The
+// effective list goes into the version's info (appVersionInfo.Background). A tab without capabilities needs neither.
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"path"
@@ -133,6 +138,9 @@ func parseManifest(files map[string][]byte) ([]widgetInfo, string) {
 		}
 	}
 	if problem := checkOpenModeAndCard(doc); problem != "" {
+		return nil, problem
+	}
+	if _, problem := manifestDocBackground(doc); problem != "" {
 		return nil, problem
 	}
 	list, ok := doc["widgets"]
@@ -389,4 +397,60 @@ func manifestOpenMode(files map[string][]byte) string {
 		return doc.OpenMode
 	}
 	return ""
+}
+
+// Background tab capabilities (docs/relay-background-tabs.md §2), in the order the effective list uses.
+var backgroundCapabilities = []string{"audio", "keepalive"}
+
+const backgroundListProblem = "background lists audio and/or keepalive (what the app's background tabs, relay.background, may do), e.g. \"background\": [\"audio\"]"
+
+// manifestDocBackground: the effective background capabilities of a relay.json ("background" plus "background_audio":
+// true as "audio"), in backgroundCapabilities order, nil for none; or the problem, worded for the bot.
+func manifestDocBackground(doc map[string]json.RawMessage) ([]string, string) {
+	want := map[string]bool{}
+	if raw, ok := doc["background"]; ok {
+		var names []string
+		if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) || json.Unmarshal(raw, &names) != nil {
+			return nil, backgroundListProblem + ": a list of strings"
+		}
+		for _, name := range names {
+			known := false
+			for _, c := range backgroundCapabilities {
+				known = known || name == c
+			}
+			if !known {
+				return nil, fmt.Sprintf("%s: %q is not one of them", backgroundListProblem, name)
+			}
+			if want[name] {
+				return nil, fmt.Sprintf("%s: %q is listed twice", backgroundListProblem, name)
+			}
+			want[name] = true
+		}
+	}
+	if raw, ok := doc["background_audio"]; ok {
+		var audio *bool
+		if json.Unmarshal(raw, &audio) != nil || audio == nil {
+			return nil, "background_audio must be true or false (true is the same as \"background\": [\"audio\"])"
+		}
+		if *audio {
+			want["audio"] = true
+		}
+	}
+	var out []string
+	for _, c := range backgroundCapabilities {
+		if want[c] {
+			out = append(out, c)
+		}
+	}
+	return out, ""
+}
+
+// manifestBackground: the version's effective background capabilities (nil when none, or relay.json is unreadable).
+func manifestBackground(files map[string][]byte) []string {
+	var doc map[string]json.RawMessage
+	if raw, ok := files[manifestFile]; ok && json.Unmarshal(raw, &doc) == nil {
+		list, _ := manifestDocBackground(doc)
+		return list
+	}
+	return nil
 }
