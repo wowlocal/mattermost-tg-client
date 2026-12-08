@@ -51,8 +51,6 @@ Upstream edits are kept small and marked `// MATTERMOST:`. Background and design
 
 Pinned to Telegram‑iOS upstream commit `5c20d095` (tag `upstream-pin`) and **Xcode 27.0**. See [docs/BUILD.md](docs/BUILD.md) for the exact commands, the simulator setup and the debug hooks. A local Mattermost server with seed data is in [infra/dev-server/](infra/dev-server/README.md); the push proxy is in [infra/push-proxy/](infra/push-proxy/README.md).
 
-The [Hermes Kido runbook](infra/hermes-kido/README.md) covers the four local execution guests used for isolated agent testing.
-
 The Swift packages build and test on their own:
 
 ```sh
