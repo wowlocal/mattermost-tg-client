@@ -36,6 +36,9 @@ description. This is how to work with them.
   (no `{value: …}` wrapper), reading the token from the profile's environment, never printing it, and printing nothing
   on success. Schedule it as a cron job with `no_agent=true`. Test with `hermes cron run <job-id>` and check the key's
   `updated_at` in `relay_app_list(app)`: a manual shell run does not test the cron environment.
+  A site that blocks plain requests or shows a check is not scraped from your Mac: the app refreshes itself through
+  Relay (`relay.browse` on load and in `relay.widget.onRefresh`), and a cron script sends plain requests only,
+  without browser headers, and pushes "needs the person" when it meets a check (`references/site-checks.md`).
 - **On open** (`relay.fetch` for APIs and HTML, `relay.browse` only when the page needs its own JavaScript): fetch on
   load and when the app becomes visible again, one handler for both and for a refresh button, guarded against
   overlap. Show the time of the last successful fetch, not the opening time. A missing field is not zero. On failure
