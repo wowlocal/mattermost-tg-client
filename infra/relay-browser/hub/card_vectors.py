@@ -159,7 +159,8 @@ def visual(widget: dict) -> dict | None:
         if template != "stat" or len(spark) < 2:
             return None
         lo, hi = min(spark), max(spark)
-        return {"kind": "spark", "values": [_r(0.5 if hi == lo else (x - lo) / (hi - lo)) for x in spark]}
+        # Halved first: a range near ±1e308 overflows to infinity otherwise.
+        return {"kind": "spark", "values": [_r(0.5 if hi == lo else (x / 2 - lo / 2) / (hi / 2 - lo / 2)) for x in spark]}
     if chart == "bars":
         values = []
         if template == "stat":

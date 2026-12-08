@@ -974,6 +974,14 @@ func (p *Plugin) hubMetaChange(in *hubInput, m *hubMeta) string {
 			return problem
 		}
 		m.Visual = v
+	} else if len(m.Visual) > 0 {
+		// A template change the chart cannot be drawn from drops it (no slot rather than an empty one).
+		var v struct {
+			Chart string `json:"chart"`
+		}
+		if json.Unmarshal(m.Visual, &v) == nil && v.Chart != "" && !containsString(hubVisualCharts[v.Chart], m.Template) {
+			m.Visual = nil
+		}
 	}
 	if present(in.Relevance) {
 		if string(in.Relevance) == "null" {
@@ -1018,7 +1026,8 @@ func parseHubVisual(raw json.RawMessage, template string) (json.RawMessage, stri
 		}
 		keycap := strings.ContainsRune(s, 0x20E3) // 1️⃣: a digit, then U+FE0F U+20E3
 		for _, r := range runes {
-			if r < 0x80 && (r < 0x20 || !keycap && r >= '0' && r <= '9' || r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z') || unicode.IsLetter(r) {
+			letterlike := r >= 0x2100 && r <= 0x214F // ℹ️ and its block are symbols, though Unicode calls some letters
+			if r < 0x80 && (r < 0x20 || !keycap && r >= '0' && r <= '9' || r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z') || unicode.IsLetter(r) && !letterlike {
 				return nil, "visual.icon is one emoji or symbol, not text (write words in the title or value)"
 			}
 		}

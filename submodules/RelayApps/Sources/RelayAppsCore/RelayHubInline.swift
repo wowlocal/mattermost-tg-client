@@ -223,7 +223,8 @@ public struct RelayHubInlineMetrics: Equatable {
     /// The frames of the cards in order (top-left origin, at most 8), and the content's height (with a footer row
     /// when `footer`; 0 without cards).
     public func frames(spans: [RelayHubCardSpan], footer: Bool) -> (frames: [CGRect], height: CGFloat) {
-        let grid = RelayHubInlineMetrics.gridFrames(spans: Array(spans.prefix(RelayHubInlineMetrics.maxCards)), grid: self.grid)
+        // `spans` are the tiles shown: the first 8, or all of them once "N more" was asked for.
+        let grid = RelayHubInlineMetrics.gridFrames(spans: spans, grid: self.grid)
         guard !grid.frames.isEmpty else {
             return ([], 0.0)
         }
@@ -541,6 +542,8 @@ public final class RelayHubInlineView: UIView {
         for (index, tile) in tiles.enumerated() {
             if index < laid.frames.count {
                 self.cards[tile.id]?.span = spans[index]
+                // A lone half card spans the row too: its visual is the row's size, as on Android.
+                self.cards[tile.id]?.wide = laid.frames[index].width >= RelayHubInlineMetrics(width: width).grid - 1.0
                 self.cards[tile.id]?.frame = laid.frames[index]
                 self.cards[tile.id]?.isHidden = false
             } else {
@@ -816,10 +819,11 @@ final class RelayHubCardView: UIView, UIContextMenuInteractionDelegate, UIGestur
     private let pinView = UIImageView(image: UIImage(systemName: "pin.fill"))
     private var theme: RelayAppsTheme = .system(dark: false)
     private var hasValue = true
-    /// Half a row or the whole row (the inline view sets it with the frame).
-    var span: RelayHubCardSpan = .half {
+    /// The fit decision (debug state), and whether the card has the whole row (a full card or a lone half one).
+    var span: RelayHubCardSpan = .half
+    var wide = false {
         didSet {
-            if span != oldValue {
+            if wide != oldValue {
                 self.setNeedsLayout()
             }
         }
@@ -905,7 +909,7 @@ final class RelayHubCardView: UIView, UIContextMenuInteractionDelegate, UIGestur
         let padding = RelayHubCardFit.padding
         var left = padding
         if !self.visualView.isHidden {
-            let size = self.span == .full ? RelayHubCardFit.wideVisualSize : RelayHubCardFit.visualSize
+            let size = self.wide ? RelayHubCardFit.wideVisualSize : RelayHubCardFit.visualSize
             self.visualView.frame = CGRect(x: padding, y: floor((bounds.height - size) / 2.0), width: size, height: size)
             left = padding + size + RelayHubCardFit.visualGap
         }

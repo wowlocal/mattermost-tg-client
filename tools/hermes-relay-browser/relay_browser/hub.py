@@ -344,7 +344,9 @@ def parse_visual(value) -> tuple[object, str | None]:
         return None, VISUAL_SHAPE
     if "icon" in value:
         icon = str(value["icon"] or "").strip()
-        if not icon or len(icon) > 8 or re.search(r"[A-Za-z]", icon) or any(ch.isalpha() for ch in icon):
+        keycap = "\u20e3" in icon  # 1️⃣: a digit, then U+FE0F U+20E3
+        if (not icon or len(icon) > 8 or re.search(r"[A-Za-z]", icon) or (not keycap and re.search(r"[0-9]", icon))
+                or any(ch.isalpha() and not 0x2100 <= ord(ch) <= 0x214F for ch in icon)):
             return None, "visual.icon is one emoji or symbol (at most 8 code points), not text"
         return {"icon": icon}, None
     if "chart" in value:
@@ -717,12 +719,12 @@ def build_update(args: dict, current: dict | None) -> tuple[dict | None, str | N
     problem = _meta_args(args, payload)
     if problem:
         return None, problem
-    final_template = payload.get("template", current_template) or None
+    final_template = payload.get("template", current.get("template")) or None
     if payload.get("visual") is not None:
         problem = _check_visual(payload["visual"], final_template)
         if problem:
             return None, problem
-    elif "visual" not in payload and final_template != current_template and _check_visual(current.get("visual"), final_template):
+    elif "visual" not in payload and final_template != (current.get("template") or None) and _check_visual(current.get("visual"), final_template):
         payload["visual"] = None  # the new template cannot draw the old chart: drop it rather than show nothing
     if "relevance" in args and (args["relevance"] is None or str(args["relevance"]).strip().lower() in ("null", "none")):
         payload["relevance"] = None  # drop the widget's relevance: always a candidate again
@@ -944,7 +946,8 @@ def relay_hub_update(args: dict, **_kw):
     if problem:
         return json.dumps({"ok": False, "error": "bad_args", "detail": problem})
     current = None
-    needs_current = any((args or {}).get(k) not in (None, "") for k in ("fields", "template", "html", "title", "data"))
+    # A visual is checked against the widget's template (a chart needs its numbers), so it needs the current widget.
+    needs_current = any((args or {}).get(k) not in (None, "") for k in ("fields", "template", "html", "title", "data", "visual"))
     if needs_current:
         status, body = _bot_hub(base, token, user, channel)
         if status != 200:

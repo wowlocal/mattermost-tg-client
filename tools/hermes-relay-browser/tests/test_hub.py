@@ -688,6 +688,30 @@ class GuidanceTests(unittest.TestCase):
         self.assertIn("stat or list", problem)
         for name in ("relay_hub_post", "relay_hub_update"):
             self.assertIn("visual", hub.SCHEMAS[name]["parameters"]["properties"])
+        self.assertEqual(P("ℹ️"), ({"icon": "ℹ️"}, None))
+        self.assertEqual(P("1️⃣"), ({"icon": "1️⃣"}, None))
+        self.assertIsNotNone(P({"icon": 5})[1])
+        # Switching a template widget to raw html drops a chart it can no longer draw.
+        upd, problem = hub.build_update({"slug": "t", "html": "<div></div>"}, cur)
+        self.assertIsNone(problem)
+        self.assertIsNone(upd["visual"])
+
+    def test_update_with_only_a_chart_visual_reads_the_widget(self):
+        # Review finding: relay_hub_update(visual="ring") alone never fetched the widget, so its template was unknown.
+        listed = {"widgets": [{"slug": "load", "template": "progress", "fields": {"title": "Load", "percent": 40}}]}
+        sent = []
+
+        def fake_request(method, url, token, body=None, *_a, **_kw):
+            if method == "GET":
+                return 200, listed
+            sent.append((method, url, body))
+            return 200, {"ok": True, "widget": {"slug": "load"}}
+
+        with mock.patch.object(hub, "_ctx", return_value=(("http://mm", "t", "u", "c"), None)), \
+                mock.patch.object(hub, "_request", side_effect=fake_request):
+            out = json.loads(hub.relay_hub_update({"slug": "load", "visual": "ring"}))
+        self.assertTrue(out.get("ok"), out)
+        self.assertEqual(sent[-1][2].get("visual"), {"chart": "ring"})
 
     def test_guidance(self):
         g = hub.SCHEMAS["relay_hub_post"]["description"]

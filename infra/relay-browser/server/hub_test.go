@@ -803,7 +803,7 @@ func TestHubPersonReadPurgesDisallowedBots(t *testing.T) {
 // normalized in the meta, listed to the person, changed by a PATCH (a meta event), cleared by null and by a replace
 // that leaves it out.
 func TestHubVisual(t *testing.T) {
-	p, api, _ := hubPlugin(t)
+	p, api, clock := hubPlugin(t)
 	cfg := decode(do(p, botID, http.MethodGet, "/v2/config", ""))
 	if f := fmt.Sprint(cfg.body["features"]); !strings.Contains(f, "hub_visual") {
 		t.Fatalf("features %v", f)
@@ -865,7 +865,18 @@ func TestHubVisual(t *testing.T) {
 	if v := hubPatch(p, "build", map[string]any{"visual": nil}); v.code != 200 || visualOf() != nil {
 		t.Fatalf("null clears: %d %s %v", v.code, v.raw, visualOf())
 	}
+	// A template the chart cannot be drawn from drops the chart; an icon stays.
 	hubPatch(p, "build", map[string]any{"visual": map[string]any{"chart": "spark"}})
+	clock.advance(3 * time.Second)
+	if v := hubPatch(p, "build", map[string]any{"template": "progress", "fields": map[string]any{"title": "B", "percent": 5}}); v.code != 200 || visualOf() != nil {
+		t.Fatalf("template change keeps an undrawable chart: %d %s %v", v.code, v.raw, visualOf())
+	}
+	hubPatch(p, "build", map[string]any{"visual": map[string]any{"icon": "ℹ️"}})
+	clock.advance(3 * time.Second)
+	if v := hubPatch(p, "build", map[string]any{"template": "stat", "fields": map[string]any{"title": "B", "value": 1}}); v.code != 200 || fmt.Sprint(visualOf()) != "map[icon:ℹ️]" {
+		t.Fatalf("an icon survives a template change: %d %s %v", v.code, v.raw, visualOf())
+	}
+	clock.advance(3 * time.Second)
 	if v := hubPost(p, botID, nil); v.code != 200 || visualOf() != nil {
 		t.Fatalf("a replace without visual has none: %d %v", v.code, visualOf())
 	}

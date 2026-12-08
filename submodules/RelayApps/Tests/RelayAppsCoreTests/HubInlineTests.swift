@@ -56,8 +56,9 @@ final class HubInlineTests: XCTestCase {
         XCTAssertEqual(three.frames[2].height, 56.0)
         XCTAssertEqual(three.height, 4.0 + 56.0 * 2 + 8.0 + 10.0)
         XCTAssertEqual(metrics.frames(count: 1, footer: false).frames[0].width, 416.0)
-        // At most 8 cards; nothing to show: no band.
-        XCTAssertEqual(metrics.frames(count: 11, footer: false).frames.count, 8)
+        // The metrics lay out what they are given (the band gives the first 8, or all once "N more" was tapped);
+        // nothing to show: no band.
+        XCTAssertEqual(metrics.frames(count: 11, footer: false).frames.count, 11)
         XCTAssertEqual(metrics.frames(count: 0, footer: true).height, 0.0)
         XCTAssertEqual(metrics.frames(count: 2, footer: true).height, 4.0 + 56.0 + 10.0 + 30.0)
     }
@@ -232,6 +233,14 @@ final class HubInlineTests: XCTestCase {
         XCTAssertEqual(content["b"]?.visual, .icon("📦"))
         XCTAssertEqual(content["c"]?.visual?.kind, "spark")
         XCTAssertNil(content["d"]?.visual, "no visual: no slot")
+        // Review: a spark over huge numbers stays finite; a blank unit is not "no unit".
+        let huge = RelayHubCardContent.make(title: "T", slug: "t", template: "stat", fields: #"{"value":1,"spark":[-1e308,1e308,0]}"#, visual: #"{"chart":"spark"}"#)
+        if case let .spark(values) = huge.visual {
+            XCTAssertTrue(values.allSatisfy { $0.isFinite }, "\(values)")
+        } else {
+            XCTFail("spark")
+        }
+        XCTAssertNil(RelayHubCardContent.make(title: "T", slug: "t", template: "stat", fields: #"{"value":"42%","unit":" "}"#, visual: #"{"chart":"ring"}"#).visual)
         // The menu's header says whose card it is (no avatar on the card).
         let tile = try XCTUnwrap(band.tiles.first)
         XCTAssertTrue(band.menu(for: tile).title.contains("from Vitalik"), band.menu(for: tile).title)

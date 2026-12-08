@@ -166,7 +166,8 @@ public enum RelayHubCardVisual: Equatable {
             guard template == "stat", spark.count >= 2, let low = spark.min(), let high = spark.max() else {
                 return nil
             }
-            return .spark(spark.map { high == low ? 0.5 : ($0 - low) / (high - low) })
+            // Halved first: a range near ±1e308 would overflow to infinity (and the points to NaN).
+            return .spark(spark.map { high == low ? 0.5 : ($0 / 2.0 - low / 2.0) / (high / 2.0 - low / 2.0) })
         case "bars":
             var values: [Double] = []
             if template == "stat" {
@@ -189,10 +190,13 @@ public enum RelayHubCardVisual: Equatable {
             if template == "progress" {
                 value = percent
             } else if template == "stat" {
-                let unit = (fields["unit"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-                if unit == "%" {
+                // As card_vectors.py: a string unit that trims to "%", or no unit at all (absent, null or "") and a
+                // value written with its "%".
+                let rawUnit = fields["unit"]
+                let noUnit = rawUnit == nil || rawUnit is NSNull || (rawUnit as? String) == ""
+                if let unit = rawUnit as? String, unit.trimmingCharacters(in: .whitespacesAndNewlines) == "%" {
                     value = self.leadingNumber(fields["value"])
-                } else if unit == nil || unit == "", let text = fields["value"] as? String, text.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("%") {
+                } else if noUnit, let text = fields["value"] as? String, text.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("%") {
                     value = self.leadingNumber(text)
                 }
             }
