@@ -80,6 +80,8 @@ public final class RelayAppNative {
     private(set) var stats: [String: Int] = [:]
 
     private var memoryObserver: NSObjectProtocol?
+    /// The apps' background tabs (`relay.background`, docs/relay-background-tabs.md): a pool of their own.
+    public let backgroundTabs = RelayAppBackgroundTabs()
 
     init() {
         // Idle kept pages go first when memory runs short (a hidden page is a whole web content process).
@@ -91,8 +93,10 @@ public final class RelayAppNative {
                     self.note("browse: memory warning, closed \(idle.count) idle kept page(s)")
                 }
                 idle.forEach { self.close($0) }
+                self.backgroundTabs.memoryWarning()
             }
         }
+        self.backgroundTabs.native = self
     }
 
     func note(_ text: String) {
@@ -140,6 +144,8 @@ public final class RelayAppNative {
             }
             self.activity.append(RelayAppActivityLog.Entry(kind: "log", origin: origin, code: "ok", text: text, level: level), app: appId)
             return RelayAppNative.json(200, ["ok": true])
+        case _ where path.hasPrefix(RelayAppBackgroundTabs.pathPrefix):
+            return await self.backgroundTabs.respond(appId: appId, op: String(path.dropFirst(RelayAppBackgroundTabs.pathPrefix.count)), body: body, origin: origin)
         case "/__relay/browse/close":
             if origin == "snapshot" {
                 return RelayAppNative.json(200, ["ok": true, "closed": 0])
@@ -666,7 +672,8 @@ public final class RelayAppNative {
         return []
     }
 
-    private func browse(on page: RelayAppHiddenPage, appId: String, request: BrowseRequest, started: Date, trace: BrowseTrace) async -> RelayAppPage.Response {
+    /// The browse flow on `page` (load, settle, waitFor, blockers and the person, fn); also a background tab's `open`.
+    func browse(on page: RelayAppHiddenPage, appId: String, request: BrowseRequest, started: Date, trace: BrowseTrace) async -> RelayAppPage.Response {
         var deadline = started.addingTimeInterval(request.timeout)
         func remaining() -> TimeInterval {
             return max(0.5, deadline.timeIntervalSinceNow)
@@ -1264,7 +1271,9 @@ final class RelayAppHiddenPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     private let capturesConsole: Bool
     private var loadContinuation: CheckedContinuation<String?, Never>?
 
-    init(appId: String, key: String?, session: RelayAppNative.BrowseRequest.Session = .shared, dataStore: WKWebsiteDataStore, applicationName: String, host: UIView?, captureConsole: Bool = false) {
+    /// `configure`: a background tab's additions to the configuration before the web view is made (its media rules,
+    /// scripts and handlers, `RelayAppBackgroundTabs`).
+    init(appId: String, key: String?, session: RelayAppNative.BrowseRequest.Session = .shared, dataStore: WKWebsiteDataStore, applicationName: String, host: UIView?, captureConsole: Bool = false, configure: (@MainActor (WKWebViewConfiguration) -> Void)? = nil) {
         self.appId = appId
         self.key = key
         self.session = session
@@ -1283,6 +1292,7 @@ final class RelayAppHiddenPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         configuration.allowsInlineMediaPlayback = true
         // A hidden page never plays sound by itself.
         configuration.mediaTypesRequiringUserActionForPlayback = .all
+        configure?(configuration)
         let size = host?.window?.bounds.size ?? host?.bounds.size ?? CGSize(width: 390.0, height: 844.0)
         self.webView = WKWebView(frame: CGRect(origin: .zero, size: CGSize(width: max(320.0, size.width), height: max(480.0, size.height))), configuration: configuration)
         self.holder = UIView(frame: CGRect(x: 0.0, y: 0.0, width: 1.0, height: 1.0))

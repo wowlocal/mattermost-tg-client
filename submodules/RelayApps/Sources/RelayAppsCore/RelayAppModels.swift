@@ -211,13 +211,53 @@ public struct RelayAppManifest: Equatable {
     public var openMode: RelayAppOpenMode?
     /// `"card_height"`: the expanded card's height in points (240…900); nil: the default.
     public var cardHeight: Double?
+    /// `"background"` (and the alias `"background_audio": true`): what the app's background tabs may do
+    /// (docs/relay-background-tabs.md): `audio`, `keepalive`. Unknown names are skipped.
+    public var background: Set<String>
 
-    public init(widgets: [RelayWidgetSpec], page: Bool = true, showIcon: Bool = true, openMode: RelayAppOpenMode? = nil, cardHeight: Double? = nil) {
+    public init(widgets: [RelayWidgetSpec], page: Bool = true, showIcon: Bool = true, openMode: RelayAppOpenMode? = nil, cardHeight: Double? = nil, background: Set<String> = []) {
         self.widgets = widgets
         self.page = page
         self.showIcon = showIcon
         self.openMode = openMode
         self.cardHeight = cardHeight
+        self.background = background
+    }
+
+    /// The background capabilities a device knows.
+    public static let backgroundCapabilities: Set<String> = ["audio", "keepalive"]
+
+    /// `"background"` / `"background_audio"` of a parsed relay.json: the known capabilities and what was wrong.
+    static func parseBackground(_ object: [String: Any]) -> (Set<String>, [String]) {
+        var result = Set<String>()
+        var problems: [String] = []
+        if let raw = object["background"] {
+            if let list = raw as? [Any] {
+                for item in list {
+                    guard let name = item as? String else {
+                        problems.append("background must be a list of names")
+                        continue
+                    }
+                    if RelayAppManifest.backgroundCapabilities.contains(name) {
+                        result.insert(name)
+                    } else {
+                        problems.append("background: unknown capability \(name)")
+                    }
+                }
+            } else {
+                problems.append("background must be a list of names (audio, keepalive)")
+            }
+        }
+        if let raw = object["background_audio"] {
+            if let flag = RelayAppManifest.jsonBool(raw) {
+                if flag {
+                    result.insert("audio")
+                }
+            } else {
+                problems.append("background_audio must be true or false")
+            }
+        }
+        return (result, problems)
     }
 
     public func widget(_ id: String) -> RelayWidgetSpec? {
@@ -273,12 +313,14 @@ public struct RelayAppManifest: Equatable {
                 problems.append("card_height must be a number of points from 240 to 900")
             }
         }
+        let (background, backgroundProblems) = RelayAppManifest.parseBackground(object)
+        problems.append(contentsOf: backgroundProblems)
         let needsWidget = (page ? [] : ["page: false needs at least one widget"]) + (showIcon ? [] : ["show_icon: false needs at least one widget"])
         guard let raw = object["widgets"] else {
-            return (RelayAppManifest(widgets: [], page: page, showIcon: showIcon, openMode: openMode, cardHeight: cardHeight), problems + needsWidget)
+            return (RelayAppManifest(widgets: [], page: page, showIcon: showIcon, openMode: openMode, cardHeight: cardHeight, background: background), problems + needsWidget)
         }
         guard let list = raw as? [Any] else {
-            return (RelayAppManifest(widgets: [], page: page, showIcon: showIcon, openMode: openMode, cardHeight: cardHeight), problems + ["widgets must be a list"])
+            return (RelayAppManifest(widgets: [], page: page, showIcon: showIcon, openMode: openMode, cardHeight: cardHeight, background: background), problems + ["widgets must be a list"])
         }
         var widgets: [RelayWidgetSpec] = []
         for (index, item) in list.enumerated() {
@@ -376,7 +418,7 @@ public struct RelayAppManifest: Equatable {
         if widgets.isEmpty {
             problems.append(contentsOf: needsWidget)
         }
-        return (RelayAppManifest(widgets: widgets, page: page, showIcon: showIcon, openMode: openMode, cardHeight: cardHeight), problems)
+        return (RelayAppManifest(widgets: widgets, page: page, showIcon: showIcon, openMode: openMode, cardHeight: cardHeight, background: background), problems)
     }
 
     /// A JSON `true` / `false` (JSONSerialization gives NSNumber for both bools and numbers: only a bool counts).
