@@ -296,6 +296,20 @@ tests), `relay-agent-android` (`HiddenWebPage` audio config + observer + applica
 6. **Android**: a WebView re-attached after its activity died, OEM battery killers, Android 14+ FGS rules (the service
    starts at `open` in the foreground; `specialUse` needs the manifest property).
 
+## Status (2026-12-08)
+
+- iOS: implemented (`RelayAppBackgroundTabs.swift`, `RelayBackgroundIndicator.swift`, `RelayAgentBackgroundTabs.swift`,
+  hooks); SwiftPM `RelayAppsCore` tests pass (BackgroundTabsTests); the simulator app builds on mbp-128; simulator
+  smoke `tools/relay_background_tabs_smoke.py` (MacBook side: `tools/relay_background_tabs_sim_setup.sh`, a dedicated
+  clone of the signed-in Relay sim). Independent Opus review done; its fixes are in.
+- Server plugin 0.16.5 and Hermes 0.24.5 (skill 0.8.3): done, tests pass.
+- Android (`relay-background-tabs`): see the branch.
+- Waits for a device: everything in "Device check" below (background and lock-screen behaviour cannot be checked on a
+  simulator).
+- **Note for the live Hub cards merge:** this plan no longer adds the `RelayBackgroundRefresh` participant registry
+  (review 7): the Hub branch adds it. Origin `card` gets `status` **and** `eval` on `/__relay/background/*` (not
+  status only), so a card run can read a kept-warm tab.
+
 ## Review (Fable, 2026-12-08) and what changed
 
 Accepted:

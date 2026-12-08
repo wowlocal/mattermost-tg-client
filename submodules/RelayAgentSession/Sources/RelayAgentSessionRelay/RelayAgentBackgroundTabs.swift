@@ -237,7 +237,8 @@ final class RelayBackgroundTabsHost: RelayBackgroundAudioHosting {
 
     // MARK: DEBUG remote
 
-    /// `tools/relay-remote.py <udid> bgtabs do=state|media|stop|stop-all|keepalive [app=] [name=] [action=] [on=]`.
+    /// `tools/relay-remote.py <udid> bgtabs do=state|media|stop|stop-all|keepalive|idle-limit|tick [app=] [name=] [op=] [on=]`
+    /// (`op`, not `action`: the remote's own key).
     func runDebugCommand(_ command: [String: Any], completion: @escaping (Bool, String?, [String: Any]) -> Void) {
         let what = command["do"] as? String ?? "state"
         let app = (command["app"] as? String)?.lowercased() ?? ""
@@ -251,7 +252,7 @@ final class RelayBackgroundTabsHost: RelayBackgroundAudioHosting {
                 break
             case "media":
                 if let tab {
-                    extra["via"] = await self.background.perform(command["action"] as? String ?? "toggle", value: (command["value"] as? String).flatMap(Double.init), on: tab) ?? NSNull()
+                    extra["via"] = await self.background.perform(command["op"] as? String ?? "toggle", value: (command["value"] as? String).flatMap(Double.init), on: tab) ?? NSNull()
                     try? await Task.sleep(nanoseconds: 400_000_000)
                     self.background.pollMedia(tab)
                     try? await Task.sleep(nanoseconds: 200_000_000)
