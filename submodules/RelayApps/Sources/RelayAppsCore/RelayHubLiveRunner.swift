@@ -227,28 +227,50 @@ public final class RelayHubLiveRunner {
     }
 
     private func enqueue(_ id: String, _ trigger: RelayHubLiveTrigger) {
-        guard self.current != id, !self.queue.contains(where: { $0.id == id }) else {
-            return
-        }
         if trigger == .tap {
+            // The person's tap: first in line; a run of that card now is followed by it (never dropped).
+            if self.current == id {
+                self.pendingTaps.insert(id)
+                return
+            }
+            self.queue.removeAll { $0.id == id }
             self.queue.insert((id, trigger), at: 0)
         } else {
+            guard self.current != id, !self.queue.contains(where: { $0.id == id }) else {
+                return
+            }
             self.queue.append((id, trigger))
         }
         self.pump()
     }
 
+    /// Taps on a card that was running: run again for the person once that run ends.
+    private var pendingTaps: Set<String> = []
+
+    /// Starts the next queued run when the slot is free; the slot is taken here, before the run's task starts, so a
+    /// burst of jobs runs one after another, each with its whole budget.
     private func pump() {
         guard !self.busy, !self.queue.isEmpty else {
             return
         }
         let job = self.queue.removeFirst()
+        self.busy = true
+        self.current = job.id
         Task { @MainActor in
             if let widget = self.store.widget(job.id), job.trigger == .tap || self.isDue(widget, job.trigger, now: Date()) {
-                _ = await self.run(widget, trigger: job.trigger, budget: job.trigger == .tap ? RelayHubLive.personBudget : RelayHubLive.foregroundBudget)
+                _ = await self.held(widget, trigger: job.trigger, budget: job.trigger == .tap ? RelayHubLive.personBudget : RelayHubLive.foregroundBudget)
             }
-            self.pump()
+            self.release(job.id)
         }
+    }
+
+    private func release(_ id: String) {
+        self.busy = false
+        self.current = nil
+        if self.pendingTaps.remove(id) != nil {
+            self.queue.insert((id, .tap), at: 0)
+        }
+        self.pump()
     }
 
     private func runBackground(until deadline: Date) async -> Int {
@@ -257,6 +279,9 @@ public final class RelayHubLiveRunner {
         due.sort { (self.store.liveLastGood($0.id) ?? .distantPast) < (self.store.liveLastGood($1.id) ?? .distantPast) }
         var ran = 0
         for widget in due {
+            if Task.isCancelled {
+                break
+            }
             let left = deadline.timeIntervalSinceNow
             guard left >= RelayHubLive.backgroundMinimum else {
                 break
@@ -274,19 +299,28 @@ public final class RelayHubLiveRunner {
     /// background launch before the UI exists).
     @discardableResult
     public func run(_ widget: RelayHubWidget, trigger: RelayHubLiveTrigger, budget: TimeInterval) async -> RelayHubLive.Outcome? {
-        let deadline = Date().addingTimeInterval(budget)
+        // Waiting for the slot does not eat the run's budget; giving up when the wait alone would.
+        let giveUp = Date().addingTimeInterval(budget)
         while self.busy {
-            if Date() >= deadline {
+            if Date() >= giveUp || Task.isCancelled {
                 return nil
             }
             try? await Task.sleep(nanoseconds: 200_000_000)
         }
+        let left = trigger == .background ? giveUp.timeIntervalSinceNow : budget
+        guard left >= (trigger == .background ? RelayHubLive.backgroundMinimum - 1.0 : 1.0) else {
+            return nil
+        }
         self.busy = true
         self.current = widget.id
-        defer {
-            self.busy = false
-            self.current = nil
-        }
+        let outcome = await self.held(widget, trigger: trigger, budget: left)
+        self.release(widget.id)
+        return outcome
+    }
+
+    /// A run in the held slot; the budget counts from now.
+    private func held(_ widget: RelayHubWidget, trigger: RelayHubLiveTrigger, budget: TimeInterval) async -> RelayHubLive.Outcome? {
+        let deadline = Date().addingTimeInterval(budget)
         let outcome = await self.perform(widget, trigger: trigger, deadline: deadline)
         if trigger == .tap, let outcome, outcome.status == .needsPerson, let url = outcome.url.flatMap(URL.init(string:)), let live = widget.live, let environment = self.manager?.native.environment, self.lastRunShowedNothing {
             // The widget said it needs the person (`needsPerson({url})`, a fetch-based sign-in) and no hidden tab was
@@ -348,7 +382,15 @@ public final class RelayHubLiveRunner {
             }
         }
         var quietSince: Date?
-        while Date() < deadline {
+        // A page that did not load reports nothing: no wait.
+        let loaded = load != nil && load?.failed == nil
+        while loaded && Date() < deadline {
+            if Task.isCancelled {
+                // The background task expired: no outcome (the app is being suspended; this is not the source's
+                // failure).
+                self.note("\(widget.id): cancelled")
+                return nil
+            }
             let reported = !run.cards.isEmpty || !run.needs.isEmpty || run.browses.contains(where: { $0.code == "needs_person" })
             if reported && page.nativeInFlight == 0 {
                 let since = quietSince ?? Date()

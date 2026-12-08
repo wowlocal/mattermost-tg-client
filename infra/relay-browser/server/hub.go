@@ -389,8 +389,8 @@ func (p *Plugin) hubRev(user string) int64 {
 	return n
 }
 
-// hubTestHook: tests run a concurrent write at a named point ("patch_meta", "body_delete", "live_body"); nil in the
-// plugin.
+// hubTestHook: tests run a concurrent write at a named point ("patch_meta", "body_delete", "live_body",
+// "live_written"); nil in the plugin.
 var hubTestHook func(point string)
 
 func hubHook(point string) {
@@ -1860,6 +1860,7 @@ func (p *Plugin) handleHubLiveWrite(w http.ResponseWriter, r *http.Request, acto
 	stale, changed := false, false
 	var storedChecked int64
 	storedRev := 0
+	var prior hubBody // the body as this write found it, to put back if the card changed under the write
 	hubHook("live_body")
 	body, err := p.updateHubBody(actor, bot, slug, func(b *hubBody) error {
 		refusal, refusalStatus, stale, changed = nil, 0, false, false
@@ -1882,6 +1883,7 @@ func (p *Plugin) handleHubLiveWrite(w http.ResponseWriter, r *http.Request, acto
 				"retry_after_ms": wait, "detail": "at most one device write per 20 s per widget"}, http.StatusTooManyRequests
 			return errHubUnchanged
 		}
+		prior = *b // a shallow copy: the write below replaces values, never changes them in place
 		next := hubKeepTitle(fields, b.Fields)
 		if len(next) > hubMaxData {
 			refusal, refusalStatus = map[string]any{"ok": false, "error": "bad_fields", "detail": fmt.Sprintf(
@@ -1913,8 +1915,10 @@ func (p *Plugin) handleHubLiveWrite(w http.ResponseWriter, r *http.Request, acto
 		writeAppError(w, err)
 		return
 	}
-	// Removed (or removed and posted again) between the read and the write: a body this write changed must not outlive
-	// the widget, and nothing is announced.
+	// Removed (or removed and posted again, or given another template or source) between the read and the write: a body
+	// this write changed must not outlive the widget, fields checked against another template are taken back, and
+	// nothing is announced.
+	hubHook("live_written")
 	y, _, err := p.readHub(actor)
 	if err != nil {
 		writeAppError(w, err)
@@ -1928,6 +1932,10 @@ func (p *Plugin) handleHubLiveWrite(w http.ResponseWriter, r *http.Request, acto
 	case after.Born != m.Born || after.CreatedAt != m.CreatedAt:
 		writeAppError(w, errHubReplaced)
 		return
+	case after.Template != m.Template || after.Live.key() != m.Live.key():
+		p.revertHubLiveWrite(actor, bot, slug, body, &prior)
+		fail(w, http.StatusConflict, "not_live", "the card's template or source changed meanwhile: read the Hub again")
+		return
 	}
 	if !y.muted(bot) {
 		event := map[string]any{"bot": bot, "slug": slug, "id": m.ID, "kind": "update", "data_rev": body.DataRev,
@@ -1939,6 +1947,19 @@ func (p *Plugin) handleHubLiveWrite(w http.ResponseWriter, r *http.Request, acto
 		p.hubChanged(actor, event)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "checked_at": body.CheckedAt, "data_rev": body.DataRev, "changed": changed})
+}
+
+// revertHubLiveWrite puts back the body a device write replaced, by compare-and-set, only while the body is still the
+// one that write left (any later write, the bot's included, wins).
+func (p *Plugin) revertHubLiveWrite(user, bot, slug string, written, prior *hubBody) {
+	_, _ = p.updateHubBody(user, bot, slug, func(b *hubBody) error {
+		if b.HTMLRev == 0 || b.DataRev != written.DataRev || b.CheckedAt != written.CheckedAt || b.DeviceAt != written.DeviceAt ||
+			string(b.Fields) != string(written.Fields) {
+			return errHubUnchanged
+		}
+		*b = *prior
+		return nil
+	})
 }
 
 // hubKeepTitle: a device's fields with the stored fields' title when they have none (the device's key order kept).

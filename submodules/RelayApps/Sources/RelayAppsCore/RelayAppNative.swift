@@ -149,7 +149,7 @@ public final class RelayAppNative {
             self.activity.append(RelayAppActivityLog.Entry(kind: "log", origin: origin, code: "ok", text: text, level: level), app: appId)
             return RelayAppNative.json(200, ["ok": true])
         case "/__relay/browse/close":
-            if origin == "snapshot" {
+            if origin == "snapshot" || origin == RelayHubCardRun.origin || origin == RelayHubCardRun.tapOrigin {
                 return RelayAppNative.json(200, ["ok": true, "closed": 0])
             }
             let descriptor = body.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] } ?? [:]
@@ -405,6 +405,8 @@ public final class RelayAppNative {
         var reload: Bool
         var personTimeout: TimeInterval
         var session: Session = .shared
+        /// A live Hub card's run (docs/relay-hub-live.md §4): waits for a free page rather than closing one an app keeps.
+        var neverEvict = false
     }
 
     static func parseBrowse(_ d: [String: Any]) -> ParsedBrowse {
@@ -483,10 +485,11 @@ public final class RelayAppNative {
     /// debug report reads the page there) and returns the values to keep out of the activity log (cookie values).
     func browse(appId: String, descriptor: [String: Any], origin: String, debugConsole: Bool = false, inspect: ((RelayAppHiddenPage, BrowseTrace) async -> [String])?) async -> (response: RelayAppPage.Response, trace: BrowseTrace) {
         let trace = BrowseTrace()
-        let request: BrowseRequest
+        var request: BrowseRequest
         switch RelayAppNative.parseBrowse(descriptor) {
         case let .success(value):
             request = value
+            request.neverEvict = origin == RelayHubCardRun.origin || origin == RelayHubCardRun.tapOrigin
         case let .failure(response):
             self.logBrowse(appId: appId, origin: origin, url: descriptor["url"] as? String, response: response, session: nil)
             return (response, trace)
@@ -565,7 +568,7 @@ public final class RelayAppNative {
                 page.busy = true
                 self.pages.append(page)
                 return page
-            } else if let idle = self.pages.filter({ !$0.busy }).min(by: { $0.lastUsed < $1.lastUsed }) {
+            } else if !request.neverEvict, let idle = self.pages.filter({ !$0.busy }).min(by: { $0.lastUsed < $1.lastUsed }) {
                 self.note("browse: closing idle kept page \(idle.appId)/\(idle.key ?? "") for a new one")
                 self.close(idle)
                 continue

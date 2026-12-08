@@ -408,12 +408,14 @@ public final class RelayHubInlineView: UIView {
         let grid = RelayHubInlineMetrics(width: width).grid
         let showing = self.reveal > 0.5
         return self.tiles.map { tile in
-            if showing, let frozen = self.frozenSpans[tile.id] {
+            // Keyed by the width too: a measurement at another width (the list's inset) never fixes this one's.
+            let key = "\(tile.id)@\(Int(width.rounded()))"
+            if showing, let frozen = self.frozenSpans[key] {
                 return frozen
             }
             let span = RelayHubCardFit.span(RelayHubCardContent.make(tile.widget), grid: grid)
             if showing {
-                self.frozenSpans[tile.id] = span
+                self.frozenSpans[key] = span
             }
             return span
         }
@@ -982,7 +984,7 @@ final class RelayHubCardView: UIView, UIContextMenuInteractionDelegate, UIGestur
             }
             stampWidth = min(textWidth * 0.6, ceil(self.stampLabel.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 15.0)).width))
         }
-        let pinRoom: CGFloat = self.pinView.isHidden ? 0.0 : 15.0
+        let pinRoom: CGFloat = self.pinView.isHidden ? 0.0 : (stampWidth > 0.0 ? 15.0 : 12.0)
         let titleWidth = max(0.0, textWidth - pinRoom - (stampWidth > 0.0 ? stampWidth + 6.0 : 0.0))
         if self.hasValue {
             let top = floor((bounds.height - 15.0 - 2.0 - 19.0) / 2.0)

@@ -878,6 +878,26 @@ class LiveTests(Base):
         self.plugin.live = True
         self.assertTrue(self.call(hub.relay_hub_update, {"slug": "pressure", "live": "zont/pressure"})["ok"])
 
+    def test_an_unreachable_config_is_not_a_yes(self):
+        # Review finding: an unreachable /v2/config counted as "supported", so an old server dropped live silently.
+        real = self.plugin.__call__
+
+        def config_down(method, url, token, body=None, timeout_s=60):
+            if url.endswith("/v2/config"):
+                return 0, {}
+            return real(method, url, token, body, timeout_s)
+
+        hub._FEATURES.clear()
+        with mock.patch.object(hub, "_request", side_effect=config_down):
+            out = self.post(live="zont/pressure")
+        self.assertEqual(out["error"], "server_unreachable")
+        self.assertIn("0.16.5", out["detail"])
+        self.assertEqual(self.sent("POST"), [])
+        with mock.patch.object(hub, "_request", side_effect=lambda m, u, *a, **k: (502, {}) if u.endswith("/v2/config") else real(m, u, *a, **k)):
+            self.assertEqual(self.post(live="zont/pressure")["error"], "server_unreachable")
+        # Reachable again: it goes through.
+        self.assertTrue(self.post(live="zont/pressure")["ok"])
+
     def test_update_binds_and_unbinds(self):
         self.post()
         self.plugin.calls.clear()
@@ -893,9 +913,17 @@ class LiveTests(Base):
         self.assertIsNone(self.sent("PATCH")[-1][2]["live"])
         self.assertIn("unbound", out["live"])
         self.assertNotIn("live", self.plugin.widgets["pressure"])
-        # live=None is absent (nothing to change), as for visual.
+        # An explicit null unbinds too (JSON null in the tool's arguments).
         upd, problem = hub.build_update({"slug": "pressure", "live": None}, {"template": "stat", "fields": {"value": 1}})
-        self.assertIsNone(upd)
+        self.assertEqual((upd, problem), ({"live": None}, None))
+        self.call(hub.relay_hub_update, {"slug": "pressure", "live": "zont/pressure"})
+        out = self.call(hub.relay_hub_update, {"slug": "pressure", "live": None})
+        self.assertTrue(out["ok"], out)
+        self.assertIsNone(self.sent("PATCH")[-1][2]["live"])
+        self.assertNotIn("live", self.plugin.widgets["pressure"])
+        # Absent: nothing about live is sent.
+        upd, problem = hub.build_update({"slug": "pressure", "title": "Boiler"}, {"template": "stat", "fields": {"value": 1}})
+        self.assertNotIn("live", upd)
         # Not on a raw html card, nor together with a switch to raw html.
         upd, problem = hub.build_update({"slug": "w", "live": "zont/pressure"}, {"template": None, "data": 1})
         self.assertIn("template", problem)

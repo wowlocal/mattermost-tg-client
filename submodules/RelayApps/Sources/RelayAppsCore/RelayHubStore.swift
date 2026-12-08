@@ -469,12 +469,25 @@ public final class RelayHubStore {
                 widgets[index].fields = old.fields
                 widgets[index].dataRev = old.dataRev
             }
-            // A live check an event brought that the list (read before it) does not have yet stays too.
-            if let old = previous[widgets[index].id], let oldChecked = old.checkedAt, oldChecked > (widgets[index].checkedAt ?? .distantPast) {
-                widgets[index].checkedAt = oldChecked
+            if let old = previous[widgets[index].id] {
+                if old.live != widgets[index].live || (old.checkedAt != nil && widgets[index].checkedAt == nil) {
+                    // Another source, unbound, or re-posted (the server cleared its check): this device's value and
+                    // state for the old source go.
+                    self.resetLive.insert(widgets[index].id)
+                } else if let oldChecked = old.checkedAt, let listed = widgets[index].checkedAt, oldChecked > listed {
+                    // A live check an event brought that the list (read before it) does not have yet stays too.
+                    widgets[index].checkedAt = oldChecked
+                }
             }
         }
         self.records = widgets
+        if !self.resetLive.isEmpty {
+            for id in self.resetLive {
+                self.liveStates[id] = nil
+            }
+            self.resetLive.removeAll()
+            self.saveLive()
+        }
         self.pruneLive()
         self.mutedBots = list.mutedBots
         if self.seenRev == 0 && self.rev == 0 {
@@ -766,21 +779,24 @@ public final class RelayHubStore {
 
     /// What a run found: a good value goes on the card at once (and to the server when due); a needs-person or an
     /// error keeps the last good value and counts toward the backoff.
-    public func recordLive(_ id: String, outcome: RelayHubLive.Outcome) {
+    public func recordLive(_ id: String, outcome: RelayHubLive.Outcome, fromTile: Bool = false) {
         guard let record = self.records.first(where: { $0.id == id }), record.live != nil else {
             return
         }
         let now = self.now()
         var send = false
+        let shown = self.applyLive(record).fields
         self.updateLive(id) { local in
-            local.lastAttempt = local.lastAttempt ?? now
+            if !fromTile {
+                local.lastAttempt = local.lastAttempt ?? now
+            }
             switch outcome.status {
             case .ok:
                 if let fields = outcome.fields {
                     let merged = RelayHubLive.merged(fields: fields, keepingTitleOf: record.fields)
                     let at = min(outcome.at ?? now, now)
                     if at > (self.liveLastGood(id) ?? .distantPast) {
-                        let changed = merged != (local.fields ?? record.fields)
+                        let changed = merged != shown
                         let serverOld = record.checkedAt.map { now.timeIntervalSince($0) > (record.live?.every ?? RelayHubLiveBinding.defaultEvery) * RelayHubLive.resendFraction } ?? true
                         local.fields = merged
                         local.at = at
@@ -789,6 +805,11 @@ public final class RelayHubStore {
                             send = true
                         }
                     }
+                }
+                if fromTile {
+                    // A tile cannot tell whether its own fetch met a sign-in: it never clears a needs-you or an error
+                    // (only a run does).
+                    break
                 }
                 local.status = .ok
                 local.blockers = []
@@ -819,12 +840,17 @@ public final class RelayHubStore {
             if let last = self.liveState(record.id)?.lastTileCard, now.timeIntervalSince(last) < RelayHubLive.minimumGap {
                 continue
             }
+            if self.liveState(record.id)?.status == .needsPerson {
+                continue
+            }
             self.updateLive(record.id) { $0.lastTileCard = now }
-            self.recordLive(record.id, outcome: RelayHubLive.Outcome(status: .ok, fields: fields, at: at.map { min($0, now) } ?? now))
+            self.recordLive(record.id, outcome: RelayHubLive.Outcome(status: .ok, fields: fields, at: at.map { min($0, now) } ?? now), fromTile: true)
         }
     }
 
     private var liveSending: Set<String> = []
+    /// Live cards whose source changed in the list being applied.
+    private var resetLive: Set<String> = []
 
     /// `PUT /v1/hub/widgets/{bot}/{slug}/live {fields, age_ms}` for every pending value (plugin feature `hub_live`).
     func sendPendingLive() {
@@ -850,10 +876,17 @@ public final class RelayHubStore {
                 switch status {
                 case 200:
                     self.updateLive(id) { $0.pending = false }
-                    if let object = response.flatMap({ (try? JSONSerialization.jsonObject(with: $0.body)) as? [String: Any] }), let checked = RelayHubJSON.date(object["checked_at"]), let index = self.records.firstIndex(where: { $0.id == id }), checked > (self.records[index].checkedAt ?? .distantPast), object["stale"] as? Bool != true {
-                        // The server's stamp (its clock) for this value; the local value stays until a list has it.
+                    if let object = response.flatMap({ (try? JSONSerialization.jsonObject(with: $0.body)) as? [String: Any] }), let checked = RelayHubJSON.date(object["checked_at"]), let index = self.records.firstIndex(where: { $0.id == id }), checked > (self.records[index].checkedAt ?? .distantPast) {
+                        // The server's stamp (its clock) for this value. Accepted: the record now holds this value (the
+                        // server's clock may be ahead of this device's). Stale: another device's newer check, which
+                        // its event or the next list brings.
                         self.records[index].checkedAt = checked
+                        if object["stale"] as? Bool != true {
+                            self.records[index].fields = fields
+                            self.records[index].data = fields
+                        }
                         self.save()
+                        self.notify()
                     }
                 case 400, 404, 409:
                     // The server will not take it (bad fields, the card unbound or gone): the card shows the server's

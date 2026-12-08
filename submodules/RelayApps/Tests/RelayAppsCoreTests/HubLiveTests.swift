@@ -275,6 +275,51 @@ final class HubLiveTests: XCTestCase {
     }
 
     @MainActor
+    func testATileNeverClearsANeedsYou() async throws {
+        let transport = FakeTransport()
+        transport.set("GET", "v2/config", json: ["features": ["hub"]])
+        transport.set("GET", "v1/hub", json: ["rev": 4, "widgets": [self.liveMeta()]])
+        let store = await self.makeStore(transport)
+        store.recordLive("bot1.pressure", outcome: RelayHubLive.Outcome(status: .needsPerson, blockers: ["login"]))
+        store.tileCard(app: "zont", widget: "pressure", fields: #"{"value":1.9}"#, at: nil)
+        let widget = try XCTUnwrap(store.widget("bot1.pressure"))
+        XCTAssertEqual(widget.liveCard?.status, .needsPerson, "only a run clears it")
+        XCTAssertEqual(RelayHubCardContent.make(widget).value, "1.2 бар")
+        // An error is not cleared by a tile either, but its value is taken.
+        store.recordLive("bot1.pressure", outcome: RelayHubLive.Outcome(status: .error, reason: "network"))
+        store.tileCard(app: "zont", widget: "pressure", fields: #"{"value":2.1}"#, at: nil)
+        let after = try XCTUnwrap(store.widget("bot1.pressure"))
+        XCTAssertEqual(RelayHubCardContent.make(after).value, "2.1")
+        XCTAssertEqual(after.liveCard?.status, .error)
+        XCTAssertEqual(store.liveState("bot1.pressure")?.failures, 1)
+    }
+
+    @MainActor
+    func testANewSourceOrAClearedCheckDropsTheLocalValue() async throws {
+        let transport = FakeTransport()
+        transport.set("GET", "v2/config", json: ["features": ["hub"]])
+        transport.set("GET", "v1/hub", json: ["rev": 4, "widgets": [self.liveMeta(checkedAt: 1_799_999_000_000)]])
+        let store = await self.makeStore(transport)
+        store.recordLive("bot1.pressure", outcome: RelayHubLive.Outcome(status: .ok, fields: #"{"value":1.4}"#, at: self.t0.addingTimeInterval(-5)))
+        XCTAssertEqual(RelayHubCardContent.make(try XCTUnwrap(store.widget("bot1.pressure"))).value, "1.4")
+        // The bot re-posts the card (the server clears checked_at; created_at is kept).
+        transport.set("GET", "v1/hub", json: ["rev": 5, "widgets": [self.liveMeta(fields: ["title": "Давление", "value": "—"])]])
+        await store.pullNow(reason: "test")
+        XCTAssertNil(store.liveState("bot1.pressure"))
+        let widget = try XCTUnwrap(store.widget("bot1.pressure"))
+        XCTAssertEqual(RelayHubCardContent.make(widget).value, "—")
+        XCTAssertNil(widget.checkedAt)
+        // Another source.
+        store.recordLive("bot1.pressure", outcome: RelayHubLive.Outcome(status: .needsPerson, blockers: ["captcha"]))
+        var other = self.liveMeta(fields: ["title": "Давление", "value": "—"])
+        other["live"] = ["app": "zont", "widget": "temperature", "every": 900]
+        transport.set("GET", "v1/hub", json: ["rev": 6, "widgets": [other]])
+        await store.pullNow(reason: "test")
+        XCTAssertNil(store.liveState("bot1.pressure"))
+        XCTAssertNil(store.widget("bot1.pressure")?.liveCard)
+    }
+
+    @MainActor
     func testARefusedValueIsDropped() async throws {
         let transport = FakeTransport()
         transport.set("GET", "v2/config", json: ["features": ["hub", "hub_live"]])

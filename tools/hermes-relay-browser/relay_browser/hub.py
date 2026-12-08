@@ -597,7 +597,7 @@ def _meta_args(args: dict, payload: dict) -> str | None:
 
 
 LIVE_SHAPE = ('live is {"app": "<your app id>", "widget": "<its widget id in relay.json>", "every": "15m"} (every: '
-              '5m to 24h, default 15m), the shorthand "<app>/<widget>", or "none" to unbind it')
+              '5m to 24h, default 15m), the shorthand "<app>/<widget>", or null / "none" to unbind it')
 
 
 def parse_live(value) -> tuple[object, str | None]:
@@ -796,8 +796,8 @@ def build_update(args: dict, current: dict | None) -> tuple[dict | None, str | N
         live, problem = parse_live(args["live"])
         if problem:
             return None, problem
-        if live is CLEAR:
-            payload["live"] = None  # unbind: the card keeps its last fields and is static again (None: absent)
+        if live is CLEAR or args["live"] is None:
+            payload["live"] = None  # unbind (null or "none"): the card keeps its last fields and is static again
         elif isinstance(live, dict):
             if not final_template:
                 return None, ("live needs a template card (stat, progress or list): the source widget writes its "
@@ -863,19 +863,30 @@ FEATURES_TTL_S = 300.0
 _FEATURES: dict[str, float] = {}
 
 
-def _server_has(base: str, token: str, feature: str) -> bool:
+def _server_has(base: str, token: str, feature: str) -> tuple[bool, str]:
+    """(True, "") when the server plugin lists the feature; else (False, why). An unreachable server is a no: an older
+    plugin would drop the field silently."""
     key = base + " " + feature
     at = _FEATURES.get(key)
     if at is not None and time.monotonic() - at < FEATURES_TTL_S:
-        return True
+        return True, ""
     status, config = _request("GET", f"{base}{PLUGIN_ROOT}/v2/config", token, None, 10)
-    if status == 0:
-        return True  # not reachable now: the write's own answer says so
     features = config.get("features") if status == 200 and isinstance(config, dict) else None
     if isinstance(features, list) and feature in features:
         _FEATURES[key] = time.monotonic()
-        return True
-    return False
+        return True, ""
+    if status == 200 or status == 404:
+        return False, ""
+    return False, f"could not read the server plugin's features (/v2/config: {'no answer' if not status else f'HTTP {status}'}); try again"
+
+
+def _live_refusal(base: str, token: str) -> dict | None:
+    ok, why = _server_has(base, token, "hub_live")
+    if ok:
+        return None
+    if why:
+        return {"ok": False, "error": "server_unreachable", "detail": why + " (live cards need server plugin 0.16.5)"}
+    return {"ok": False, "error": "not_supported", "detail": OLD_PLUGIN_LIVE}
 
 
 def _with_rate_retry(send) -> tuple[int, dict]:
@@ -1014,8 +1025,9 @@ def relay_hub_post(args: dict, **_kw):
     payload, problem = build_post(args)
     if problem:
         return json.dumps({"ok": False, "error": "bad_args", "detail": problem})
-    if "live" in payload and not _server_has(base, token, "hub_live"):
-        return json.dumps({"ok": False, "error": "not_supported", "detail": OLD_PLUGIN_LIVE})
+    refusal = _live_refusal(base, token) if "live" in payload else None
+    if refusal:
+        return json.dumps(refusal)
     # Hub tiles are temporary: a post without an end gets one day (the eval saw tiles posted with none), unless the
     # bot says it truly never ends.
     defaulted_expiry = False
@@ -1072,8 +1084,9 @@ def relay_hub_update(args: dict, **_kw):
     payload, problem = build_update(args, current)
     if problem:
         return json.dumps({"ok": False, "error": "bad_args", "detail": problem})
-    if "live" in payload and not _server_has(base, token, "hub_live"):
-        return json.dumps({"ok": False, "error": "not_supported", "detail": OLD_PLUGIN_LIVE})
+    refusal = _live_refusal(base, token) if "live" in payload else None
+    if refusal:
+        return json.dumps(refusal)
     refreshed = _refresh_template_html(base, token, user, slug, current, payload)
     payload.update({"user_id": user, "channel_id": channel})
     if current is not None and "fields" in payload:
@@ -1169,7 +1182,7 @@ _COMMON = {
     "visual": {"type": ["object", "string", "null"], "description": "Optional picture at the card's left: {\"icon\": \"📦\"} (one emoji: the topic at a glance), or {\"chart\": \"spark\"} (stat fields.spark), {\"chart\": \"ring\"} (progress percent, or a stat in %), {\"chart\": \"bars\"} (stat spark or a list's numeric rows), drawn in the tone's colour; shorthand \"ring\" / \"📦\". Leave it out when the value says it all; null or \"none\" drops it (update). Server plugin 0.16.4."},
     "expires_in": {"type": ["integer", "string"], "description": "Seconds (or 30m, 6h, 2d) until it disappears by itself: give every widget an end that is not removed when its topic is over"},
     "stale_after": {"type": ["integer", "string"], "description": "Seconds (or 15m, 1h) without an update after which the tile dims (it shows the data may be old)"},
-    "live": {"type": ["object", "string"], "description": "Make it a live card (template cards only): {\"app\": \"<your app id>\", \"widget\": \"<its widget id>\", \"every\": \"15m\"} names an Apps widget of yours that the person's phone runs (on Hub reveal, in background refresh) to write this card's fields: the widget fetches its value (relay.fetch, or relay.browse in the person's session) on load and in relay.widget.onRefresh and calls relay.widget.card({...the card's template fields}). every: how often (5m to 24h, default 15m). Shorthand \"app/widget\"; \"none\" unbinds it (update). Server plugin 0.16.5."},
+    "live": {"type": ["object", "string", "null"], "description": "Make it a live card (template cards only): {\"app\": \"<your app id>\", \"widget\": \"<its widget id>\", \"every\": \"15m\"} names an Apps widget of yours that the person's phone runs (on Hub reveal, in background refresh) to write this card's fields: the widget fetches its value (relay.fetch, or relay.browse in the person's session) on load and in relay.widget.onRefresh and calls relay.widget.card({...the card's template fields}). every: how often (5m to 24h, default 15m). Shorthand \"app/widget\"; null or \"none\" unbinds it (update). Server plugin 0.16.5."},
     "relevance": {"type": "object", "description": "Optional relevance spec: when the widget shows and how high it ranks in the Hub ({\"rules\": [{id, when, do?, priority?, size?, reason?}], \"otherwise\"} or {\"recipe\": ...}; see relay_relevance and the relevance reference). Compiled here; errors come back to fix. Leave it out for a widget that is always useful."},
 }
 

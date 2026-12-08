@@ -356,7 +356,7 @@ func TestHubLiveSourceChangeClearsTheCheck(t *testing.T) {
 // Concurrency: a widget removed, removed and posted again, or given another source between the device write's read and
 // its body write never gets the write (nor an orphan body).
 func TestHubLiveWriteRaces(t *testing.T) {
-	p, _, clock := livePlugin(t)
+	p, api, clock := livePlugin(t)
 	t.Cleanup(func() { hubTestHook = nil })
 	deleteURL := "/v1/hub/widgets/build?user_id=" + personID + "&channel_id=" + channelID
 	value := map[string]any{"fields": map[string]any{"value": 5}, "age_ms": 0}
@@ -429,5 +429,26 @@ func TestHubLiveWriteRaces(t *testing.T) {
 	}
 	if b, _, _ := p.readHubBody(personID, botID, "build"); b != nil {
 		t.Fatalf("orphan body %+v", b)
+	}
+
+	// Another template meanwhile (the bot's PATCH wrote its body and its meta before the device's write landed): the
+	// device's fields, checked against the old template, are taken back and nothing is announced.
+	clock.advance(3 * time.Second)
+	hubPost(p, botID, map[string]any{"live": liveSource(nil)})
+	clock.advance(3 * time.Second)
+	events := len(api.hubEvents())
+	v = race(func() {
+		if v := hubPatch(p, "build", map[string]any{"template": "progress", "fields": map[string]any{"title": "B", "percent": 40}}); v.code != 200 {
+			t.Errorf("template change: %d %s", v.code, v.raw)
+		}
+	})
+	if v.code != 409 || v.str("error") != "not_live" {
+		t.Fatalf("template changed: %d %s", v.code, v.raw)
+	}
+	if w := personWidget(t, p, "build"); w["checked_at"] != nil || fmt.Sprint(w["fields"]) != "map[percent:40 title:B]" || w["template"] != "progress" {
+		t.Fatalf("the device's stat fields stayed on a progress card: %v", w)
+	}
+	if ev := api.hubEvents(); len(ev) != events+1 || ev[len(ev)-1]["checked_at"] != nil {
+		t.Fatalf("events (only the bot's PATCH): %v", ev[events:])
 	}
 }
