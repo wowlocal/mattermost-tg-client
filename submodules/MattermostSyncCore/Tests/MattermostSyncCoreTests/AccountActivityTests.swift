@@ -25,6 +25,34 @@ final class AccountActivityTests: XCTestCase {
         XCTFail("Activity did not start")
     }
 
+    func testActivationChecksADisconnectedSocketAtOnce() {
+        // Not connected: checked whatever the time away (a short trip to Settings, or no background seen).
+        XCTAssertTrue(AccountSocketLifecycle.checksOnActivation(secondsAway: 2, connected: false))
+        XCTAssertTrue(AccountSocketLifecycle.checksOnActivation(secondsAway: nil, connected: false))
+        // Connected: only after 10 s away.
+        XCTAssertFalse(AccountSocketLifecycle.checksOnActivation(secondsAway: 3, connected: true))
+        XCTAssertFalse(AccountSocketLifecycle.checksOnActivation(secondsAway: nil, connected: true))
+        XCTAssertTrue(AccountSocketLifecycle.checksOnActivation(secondsAway: 10, connected: true))
+    }
+
+    func testConnectionTimeline() {
+        var timeline = ConnectionTimeline(capacity: 4, startedAt: 100)
+        XCTAssertEqual(timeline.record("bootstrap", "attempt 1", at: 101), "bootstrap attempt 1 (+1.0s not connected)")
+        XCTAssertEqual(timeline.record("ws", "connected", at: 103.5, connected: true), "ws connected (not connected for 3.5s)")
+        XCTAssertNil(timeline.notConnectedSince)
+        XCTAssertEqual(timeline.record("foreground", "after 4 s", at: 110), "foreground after 4 s")
+        XCTAssertEqual(timeline.record("ws", "waitingToReconnect attempt 2 in 1.0s", at: 120, connected: false), "ws waitingToReconnect attempt 2 in 1.0s (+0.0s not connected)")
+        XCTAssertEqual(timeline.record("ws", "connecting attempt 2", at: 121, connected: false), "ws connecting attempt 2 (+1.0s not connected)")
+        XCTAssertEqual(timeline.notConnectedSince, 120)
+        XCTAssertEqual(timeline.longestOutage, 3.5)
+        // The capacity keeps the newest.
+        XCTAssertEqual(timeline.events.count, 4)
+        XCTAssertEqual(timeline.events.first?.kind, "ws")
+        XCTAssertEqual(timeline.lines(now: 122).last, "-1.0s ws connecting attempt 2 [+1.0s]")
+        timeline.record("ws", "connected", at: 400, connected: true)
+        XCTAssertEqual(timeline.longestOutage, 280)
+    }
+
     func testSocketPolicyDoesNotDependOnPrimaryPresence() {
         XCTAssertTrue(AccountSocketLifecycle.requiresSocket(mobile: true, foreground: true, callSignalling: false, stopped: false))
         XCTAssertTrue(AccountSocketLifecycle.requiresSocket(mobile: true, foreground: false, callSignalling: true, stopped: false))

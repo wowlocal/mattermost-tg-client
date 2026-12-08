@@ -143,6 +143,10 @@ public enum MattermostSync {
         var configuration = MattermostClient.Configuration(serverURL: url, userAgent: self.userAgent)
         configuration.onDiagnostic = { message in
             MMLog.log("network account=\(accountId.int64): \(message)")
+            if message.hasPrefix("websocket") {
+                // Why a socket attempt failed, in the connection story (already logged above).
+                MattermostSync.sync(accountId: accountId)?.noteConnection("ws", message, log: false)
+            }
         }
         configuration.onUnauthorized = {
             MattermostSync.reportUnauthorized(accountId: accountId)
@@ -151,7 +155,8 @@ public enum MattermostSync {
         configuration.onServerReached = {
             // Every account on this server: one account's answer says the server is back for all of them.
             for sync in MattermostSync.accounts.with({ Array($0.values) }) where sync.server.url == serverURL {
-                sync.reconnectSoon(reason: "the server answered a request")
+                // The bootstrap's own requests answer all the time: they don't cut its retry wait short.
+                sync.reconnectSoon(reason: "the server answered a request", wakesBootstrap: false)
             }
         }
         let client = MattermostClient(configuration: configuration, token: token)
@@ -301,6 +306,11 @@ public enum MattermostSync {
                 value = satisfied
                 return previous
             }
+            if previous != satisfied {
+                for sync in self.accounts.with({ Array($0.values) }) {
+                    sync.noteConnection("path", "\(path.status) via \(path.availableInterfaces.map { $0.name }.joined(separator: ","))")
+                }
+            }
             if satisfied && previous == false {
                 for sync in self.accounts.with({ Array($0.values) }) {
                     sync.reconnectSoon(reason: "the network is back")
@@ -313,20 +323,19 @@ public enum MattermostSync {
 
     /// Phase 4B: after more than 10 s in the background, every running account checks that its WebSocket
     /// survived the suspension (a dead one would otherwise only be noticed by the next 30-second ping).
+    /// A socket that is not connected is checked whatever the time away (`AccountSocketLifecycle.checksOnActivation`):
+    /// it reconnects now instead of waiting out its backoff, and a bootstrap still retrying retries now.
     private static func checkConnectionsOnActivation() {
-        guard let since = self.enteredBackgroundAt.with({ value -> Double? in
+        let since = self.enteredBackgroundAt.with({ value -> Double? in
             let since = value
             value = nil
             return since
-        }) else {
-            return
-        }
-        let seconds = CFAbsoluteTimeGetCurrent() - since
-        if seconds < 10.0 {
-            return
-        }
+        })
+        let seconds = since.map { CFAbsoluteTimeGetCurrent() - $0 }
         for sync in self.accounts.with({ Array($0.values) }) {
-            sync.appBecameActive(afterBackground: seconds)
+            if AccountSocketLifecycle.checksOnActivation(secondsAway: seconds, connected: sync.isConnected.current) {
+                sync.appBecameActive(afterBackground: seconds ?? 0)
+            }
         }
     }
 
@@ -538,6 +547,22 @@ public enum MattermostSync {
     #if DEBUG
     /// For debug checks (MattermostUI's debug remote): loaded accounts, Keychain tokens and account
     /// directories on disk.
+    /// The account's connection story (`ConnectionTimeline`): connected or since when not, the longest outage that ended,
+    /// and the latest events.
+    static func connectionDebugState(accountId: AccountRecordId) -> [String: Any] {
+        guard let sync = self.sync(accountId: accountId) else {
+            return [:]
+        }
+        let now = CFAbsoluteTimeGetCurrent()
+        let timeline = sync.connectionTimeline.current
+        return [
+            "connected": sync.isConnected.current,
+            "notConnectedFor": timeline.notConnectedSince.map { now - $0 } ?? 0,
+            "longestOutage": timeline.longestOutage,
+            "timeline": Array(timeline.lines(now: now).suffix(40))
+        ]
+    }
+
     public static func debugState() -> [String: Any] {
         let accounts = self.registry.with { registry -> [[String: Any]] in
             return registry.map { id, registered -> [String: Any] in
@@ -547,7 +572,8 @@ public enum MattermostSync {
                     "serverURL": registered.server.url,
                     "userId": registered.server.userId,
                     "running": self.sync(accountId: id) != nil,
-                    "expired": self.expiredSession(accountId: id) != nil
+                    "expired": self.expiredSession(accountId: id) != nil,
+                    "connection": self.connectionDebugState(accountId: id)
                 ]
             }
         }

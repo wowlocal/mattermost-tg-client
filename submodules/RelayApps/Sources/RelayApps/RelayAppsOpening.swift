@@ -74,11 +74,13 @@ public enum RelayAppsOpening {
         }
         for size in sizes {
             let key = RelayWidgetHost.Key(app: appId, widget: widget, size: size)
-            if let image = manager.widgets.snapshot(key) ?? manager.nativeWidgets.snapshot(key) {
+            // Only a picture of the current head and data (an older one stays on a tile while its page reloads).
+            if let image = manager.widgets.currentSnapshot(key) ?? manager.nativeWidgets.snapshot(key) {
                 return image
             }
         }
-        // A widget the Apps tab has not drawn yet: the Apps drawer's picture of it on disk (possibly a little stale).
+        // A widget the Apps tab has not drawn (or not since a push): the Apps drawer's picture of it, the newest there is
+        // (possibly a little stale).
         let pictures = RelayAppsDrawerPictures(manager: manager)
         for size in sizes {
             if let image = pictures.picture(RelayWidgetHost.Key(app: appId, widget: widget, size: size)).image {

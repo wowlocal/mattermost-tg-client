@@ -99,6 +99,10 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
     /// The interactive widget touched last while it showed its picture: it gets a page first (as the tab's
     /// `promote`), so its next touch reaches its controls even past the cap.
     private var livePromoted: RelayWidgetHost.Key?
+    /// Each app's head and data etag as the pictures were last judged against: a change while the drawer is up (a push
+    /// with the drawer open, or under an app opened from it) renders that app's widgets again.
+    private var appStates: [String: String] = [:]
+    private var appsObserver: Int?
 
     public init(manager: RelayAppsManager, theme: RelayAppsTheme) {
         self.manager = manager
@@ -200,6 +204,10 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
 
         self.pictures.onPicture = { [weak self] key, image in
             self?.pictureArrived(key, image)
+        }
+        self.appStates = RelayAppsDrawerView.appStates(manager)
+        self.appsObserver = manager.addObserver { [weak self] in
+            self?.appsChanged()
         }
         NotificationCenter.default.addObserver(self, selector: #selector(self.keyboardChanged(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(self.keyboardChanged(_:)), name: UIResponder.keyboardWillHideNotification, object: nil)
@@ -455,6 +463,10 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.phase = .closed
         self.detent = .closed
         self.pictures.cancel()
+        if let appsObserver = self.appsObserver {
+            self.manager.removeObserver(appsObserver)
+            self.appsObserver = nil
+        }
         self.live.tearDownAll()
         self.card?.collapseNow()
         self.card = nil
@@ -967,6 +979,34 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         }
     }
 
+    static func appStates(_ manager: RelayAppsManager) -> [String: String] {
+        return Dictionary(manager.apps.map { ($0.id, "\($0.head ?? "")|\($0.dataEtag ?? "")") }, uniquingKeysWith: { a, _ in a })
+    }
+
+    /// A new head or new data of an app whose widgets the drawer shows: their pictures render again (the older picture
+    /// shows until the new one arrives).
+    private func appsChanged() {
+        guard self.phase != .closed else {
+            return
+        }
+        let states = RelayAppsDrawerView.appStates(self.manager)
+        let changed = states.keys.filter { states[$0] != self.appStates[$0] && self.appStates[$0] != nil }
+        self.appStates = states
+        guard !changed.isEmpty else {
+            return
+        }
+        for app in changed {
+            self.pictures.appChanged(app)
+        }
+        self.appChangeCount += 1
+        if self.phase == .open {
+            self.refreshPictures()
+        }
+    }
+
+    /// DEBUG: how many head or data changes the open drawer re-rendered for.
+    private var appChangeCount = 0
+
     /// After the sheet settles: the shown widgets whose picture is missing or old render again, one at a time.
     private func refreshPictures() {
         let shown = self.detent == .full ? self.sections.topWidgets + self.sections.moreWidgets : self.sections.topWidgets
@@ -1366,6 +1406,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
             "compactHeight": self.isCompactHeight,
             "accessibility": ["modal": self.accessibilityViewIsModal, "label": self.header.accessibilityLabel ?? "", "value": self.header.accessibilityValue ?? "", "adjustable": self.header.accessibilityTraits.contains(.adjustable), "actions": (self.header.accessibilityCustomActions ?? []).map(\.name)] as [String: Any],
             "picturesRefreshed": self.pictures.refreshed,
+            "appChanges": self.appChangeCount,
             "picturesLog": self.pictures.log,
             "pictureRejections": RelayAppsDrawerPictures.rejectionCount,
             "pictureCaptureCounts": RelayAppsDrawerPictures.captureCounts,
@@ -1400,6 +1441,9 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
                     tile["pictureW"] = Double(pictureSize.width)
                     tile["pictureH"] = Double(pictureSize.height)
                     tile["pictureFit"] = widget.pictureFit
+                    if let key = widget.key {
+                        tile["pictureStale"] = self.pictures.picture(key).stale
+                    }
                     if let key = widget.key, let entry = self.live.entry(key) {
                         tile["live"] = true
                         tile["liveReady"] = entry.shown && widget.liveShown

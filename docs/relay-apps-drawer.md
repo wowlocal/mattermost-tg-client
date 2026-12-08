@@ -58,6 +58,16 @@ Android `relay-apps-drawer` from `relay-newera` 1c71a01e0 (worktree `relay-andro
   do=drawer-widget-js id=widget:<app>/<widget> code=`. Android: the same (`RelayAppsDrawer`). Smoke: nav smoke
   `drawer-widget` (the fixture `tools/relay-drawer-widget-fixtures/drawer-cart`, a copy of the owner's widget with a
   harmless task).
+- **A new version or new data** (2026-12-07 demos: after `relay_app_push` the DHL and Roveband widgets kept their
+  old pictures in the drawer until Relay was relaunched, while the open app reloaded at once). A picture counts as
+  fresh only when it was taken of the app's current head and data etag: the Apps tab's picture in memory
+  (`RelayWidgetHost.currentSnapshot`; the tab keeps an older one on a tile while its page reloads, and for widgets
+  the push's load report rendered), the drawer's cache and the stored files are all judged the same way
+  (`RelayWidgetHost.isStale`). An older picture still shows until the new one is rendered. While the drawer is up it
+  watches the apps: a new head or data etag of an app lets that app's widgets render again (each key renders once per
+  drawer otherwise) and refreshes the shown ones, also under an app opened from the drawer (the render waits for it to
+  close). The launcher's peek takes only a current picture from the tab, else the drawer's. Debug: per tile
+  `pictureStale`, and `appChanges`. Smoke: `tools/relay_demo_fixes_smoke.py --cases app-update`.
 - **Accessibility:** a modal (iOS `accessibilityViewIsModal`, Android `importantForAccessibility` on the rest =
   no-hide-descendants), a Close action, the sheet's value "half height" / "full height" with increment/decrement
   actions to change detent; reduce motion: crossfade instead of slide.

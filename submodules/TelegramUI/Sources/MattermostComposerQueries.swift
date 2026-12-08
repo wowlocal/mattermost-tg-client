@@ -11,6 +11,7 @@ import ChatInterfaceState
 import AlertUI
 import PresentationDataUtils
 import MattermostSync
+import MattermostSyncCore
 
 // MATTERMOST: the composer's autocomplete and slash commands on a Mattermost server, in Telegram's own
 // suggestion panels (Phase 3D):
@@ -118,9 +119,36 @@ func mattermostContextQueryResult(context: AccountContext, chatLocation: ChatLoc
         } else {
             initial = .single({ _ in return .commands(empty) })
         }
-        return initial |> then(MattermostComposer.commandSuggestions(accountId: accountId, peerId: peerId, threadId: chatLocation.threadId, userInput: query)
-        |> map { suggestions -> (ChatPresentationInputQueryResult?) -> ChatPresentationInputQueryResult? in
-            let commands = suggestions.map { suggestion -> ChatInputTextCommand in
+        // In a bot's DM its own commands (Hermes: /approve, /stop, …) come first, then the server's.
+        let isBotChat = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
+        |> map { peer -> Bool in
+            if case let .user(user)? = peer {
+                return user.botInfo != nil
+            }
+            return false
+        }
+        let botCommands = { (exclude: Set<String>) -> [ChatInputTextCommand] in
+            return SlashCommand.botCommandSuggestions(query, exclude: exclude).map { command in
+                return .command(PeerCommand(mattermostPeer: mattermostCommandPeer(command.trigger), command: BotCommand(text: command.trigger, description: command.description)))
+            }
+        }
+        // The bot's commands show at once (the server's suggestions wait for the bootstrap and a request).
+        let botFirst: Signal<(ChatPresentationInputQueryResult?) -> ChatPresentationInputQueryResult?, ChatContextQueryError> = isBotChat
+        |> mapToSignal { isBotChat -> Signal<(ChatPresentationInputQueryResult?) -> ChatPresentationInputQueryResult?, NoError> in
+            let commands = isBotChat ? botCommands([]) : []
+            if commands.isEmpty {
+                return .complete()
+            }
+            return .single({ _ in return .commands(ChatInputQueryCommandsResult(commands: commands, accountPeer: nil, hasShortcuts: false, query: query)) })
+        }
+        |> castError(ChatContextQueryError.self)
+        return initial |> then(botFirst) |> then(combineLatest(MattermostComposer.commandSuggestions(accountId: accountId, peerId: peerId, threadId: chatLocation.threadId, userInput: query), isBotChat)
+        |> map { suggestions, isBotChat -> (ChatPresentationInputQueryResult?) -> ChatPresentationInputQueryResult? in
+            var commands: [ChatInputTextCommand] = []
+            if isBotChat {
+                commands = botCommands(Set(suggestions.map { String($0.complete.split(separator: " ").first ?? "").lowercased() }))
+            }
+            commands += suggestions.map { suggestion -> ChatInputTextCommand in
                 let description = suggestion.hint.isEmpty ? suggestion.description : (suggestion.description.isEmpty ? suggestion.hint : "\(suggestion.hint)  \(suggestion.description)")
                 return .command(PeerCommand(mattermostPeer: mattermostCommandPeer(suggestion.complete), command: BotCommand(text: suggestion.complete, description: description)))
             }
@@ -151,6 +179,8 @@ extension ChatControllerNode {
         let replySubject = self.chatPresentationInterfaceState.interfaceState.replyMessageSubject
         let context = self.context
         weak let controller = controller
+        // A DM with a bot: a command the server doesn't know is the bot's own and goes out as a message.
+        let isBotChat = (self.chatPresentationInterfaceState.renderedPeer?.chatMainPeer as? TelegramUser)?.botInfo != nil
 
         self.collapseInput()
         if let textInputPanelNode = self.textInputPanelNode {
@@ -175,6 +205,18 @@ extension ChatControllerNode {
 
         let _ = (MattermostComposer.executeCommand(accountId: context.account.id, peerId: peerId, threadId: threadId, replyToMessageId: replySubject?.messageId, text: text)
         |> deliverOnMainQueue).startStandalone(next: { [weak self] result in
+            if case .notFound = result, SlashCommand.unknownCommandAction(isBotChat: isBotChat) == .sendAsMessage {
+                // A bot's own commands (Hermes: /approve, /deny, /stop, /new, /status…) are messages to the bot, not
+                // server commands: sent as typed, in the topic or thread it was typed in, without asking.
+                let message: EnqueueMessage = .message(text: text, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: threadId, replyToMessageId: replySubject?.subjectModel, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
+                if let self {
+                    self.sendMessages([message], nil, nil, nil, false, false)
+                } else {
+                    // The chat closed before the server answered: the person still expects it to go out.
+                    let _ = enqueueMessages(account: context.account, peerId: peerId, messages: [message]).startStandalone()
+                }
+                return
+            }
             guard let self, let controller else {
                 return
             }
