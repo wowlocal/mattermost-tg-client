@@ -9,17 +9,28 @@ package main
 //	GET    /v1/hub                                  person: {widgets (all bots; muted ones flagged), muted_bots, rev}
 //	GET    /v1/hub/widgets/{bot}/{slug}/html        person or that bot (?user_id=): text/html, ETag = html_rev
 //	POST   /v1/hub/widgets {user_id, channel_id, slug, title, html, data?, template?, fields?, size?, sizes?, link?,
-//	                        visual?, stale_after?, expires_at?|expires_in?, relevance?, after_removal?}
-//	                                                bot: create or replace → {ok, widget, created, visible, muted}
+//	                        visual?, live?, stale_after?, expires_at?|expires_in?, relevance?, after_removal?}
+//	                                                bot: create or replace → {ok, widget, created, visible, muted,
+//	                                                warning?}
 //	PATCH  /v1/hub/widgets/{slug} {user_id, channel_id, data?, fields?, html?, template?, title?, size?, sizes?, link?,
-//	                        visual?, stale_after?, expires_at?|expires_in?, relevance?, if_data_rev?}
-//	                                                bot → {ok, widget, visible, muted}; 429 {retry_after} for data
-//	                                                faster than one update per 2 s per widget
+//	                        visual?, live?, stale_after?, expires_at?|expires_in?, relevance?, if_data_rev?}
+//	                                                bot → {ok, widget, visible, muted, warning?}; 429 {retry_after}
+//	                                                for data faster than one update per 2 s per widget
 //	DELETE /v1/hub/widgets/{slug}?user_id=&channel_id=   bot
 //	DELETE /v1/hub/widgets/{bot}/{slug}             person: remove (tombstone 7 d)
+//	PUT    /v1/hub/widgets/{bot}/{slug}/live {fields, age_ms}
+//	                                                person (a device's check of a live card, plugin 0.16.5)
+//	                                                → {ok, checked_at, data_rev, changed} | {ok, stale, checked_at};
+//	                                                429 {retry_after} faster than one per 20 s per widget
 //	PUT    /v1/hub/mute {bot, muted}                person
 //	plugin → WS custom_org.relaychat.browser_hub_changed {bot, slug, id, kind: post|update|remove|mute, rev,
 //	                                                data_rev?, data?, fields?, html_rev?, meta?, by?, muted?}
+//	                                                (a device's live write: kind update, data_rev, checked_at,
+//	                                                fields?, data?, and no rev: the person's rev does not move)
+//
+// Live cards (docs/relay-hub-live.md, plugin 0.16.5, feature hub_live): a template widget's meta may name an Apps
+// widget of the same bot and person as its source (live: {app, widget, every}); the person's devices run it and write
+// the card's fields with PUT …/live, which stamps checked_at (the server's now − age_ms). Bot writes never move it.
 //
 // Storage: hub:<user> (the index, compare-and-set) holds each widget's meta without html or data, the muted bots and
 // the tombstones; hubw:<user>:<bot>:<slug> holds {html, html_rev, data, fields, data_rev}, so a data tick never
@@ -61,6 +72,11 @@ const (
 	hubMaxSpark     = 12
 	hubMaxSteps     = 6
 	hubMaxRows      = 4
+	// Live cards: how often a device checks the source (seconds: default and bounds), and its write rate per widget.
+	hubLiveEvery      = 900
+	hubLiveMinEvery   = 300
+	hubLiveMaxEvery   = 24 * 3600
+	hubLiveWriteEvery = 20 * time.Second
 )
 
 var (
@@ -102,6 +118,24 @@ type hubMeta struct {
 	// Born: a number from the person's counter (hubseq) given when the slug is created, so a PATCH can tell a widget
 	// removed and posted again within the same millisecond from the one it read. 0 on widgets from before it.
 	Born int `json:"born,omitempty"`
+	// Live: the Apps widget whose runs on the person's devices write this card's fields (plugin 0.16.5); template
+	// widgets only.
+	Live *hubLive `json:"live,omitempty"`
+}
+
+// hubLive: a live card's source, an Apps widget of the same bot for the same person, checked every Every seconds.
+type hubLive struct {
+	App    string `json:"app"`
+	Widget string `json:"widget"`
+	Every  int    `json:"every"`
+}
+
+// key: the source (app and widget) without the period; "" for none.
+func (l *hubLive) key() string {
+	if l == nil {
+		return ""
+	}
+	return l.App + "/" + l.Widget
 }
 
 func (m *hubMeta) expired(now int64) bool { return m.ExpiresAt > 0 && m.ExpiresAt <= now }
@@ -183,6 +217,16 @@ type hubBody struct {
 	// DataAt: the last data write (ms), for the 2 s coalescing.
 	DataAt    int64 `json:"data_at,omitempty"`
 	UpdatedAt int64 `json:"updated_at"`
+	// Born: the meta's Born when the body was last posted, so a device write never lands in a widget removed and
+	// posted again meanwhile (0 on bodies from before 0.16.5: not compared).
+	Born int `json:"born,omitempty"`
+	// Live: the source (hubLive.key) the body's checks belong to; a device write is refused when the meta's differs.
+	Live string `json:"live,omitempty"`
+	// CheckedAt: when a device last confirmed the fields from the live source (ms, the server's stamp). Only device
+	// writes set it; a re-post or a new source clears it.
+	CheckedAt int64 `json:"checked_at,omitempty"`
+	// DeviceAt: the last accepted device write (ms, the server's clock), for the 20 s limit.
+	DeviceAt int64 `json:"device_at,omitempty"`
 }
 
 func hubKey(user string) string                { return "hub:" + user }
@@ -237,6 +281,9 @@ var errHubUnchanged = &appError{http.StatusOK, "unchanged", ""}
 
 // errHubGone: a widget's body is missing (removed meanwhile).
 var errHubGone = &appError{http.StatusNotFound, "hub_widget_not_found", "the widget was removed meanwhile"}
+
+// errHubReplaced: a widget was removed and posted again under the same slug since it was read.
+var errHubReplaced = &appError{http.StatusConflict, "replaced", "the widget was removed and posted again meanwhile: read it again (relay_hub_list)"}
 
 func (p *Plugin) readHubBody(user, bot, slug string) (*hubBody, []byte, error) {
 	raw, err := p.kvGet(hubBodyKey(user, bot, slug))
@@ -342,7 +389,8 @@ func (p *Plugin) hubRev(user string) int64 {
 	return n
 }
 
-// hubTestHook: tests run a concurrent write at a named point ("patch_meta", "body_delete"); nil in the plugin.
+// hubTestHook: tests run a concurrent write at a named point ("patch_meta", "body_delete", "live_body",
+// "live_written"); nil in the plugin.
 var hubTestHook func(point string)
 
 func hubHook(point string) {
@@ -432,6 +480,8 @@ func (p *Plugin) serveHub(w http.ResponseWriter, r *http.Request, actor, path st
 			p.handleHubPersonRemove(w, actor, parts[0], parts[1])
 		case len(parts) == 3 && parts[2] == "html" && r.Method == http.MethodGet:
 			p.handleHubHTML(w, r, actor, parts[0], parts[1])
+		case len(parts) == 3 && parts[2] == "live" && r.Method == http.MethodPut:
+			p.handleHubLiveWrite(w, r, actor, parts[0], parts[1])
 		default:
 			fail(w, http.StatusNotFound, "not_found", "unknown route")
 		}
@@ -464,7 +514,13 @@ func hubView(m *hubMeta, b *hubBody, bot *model.User) map[string]any {
 	if len(m.Relevance) > 0 {
 		out["relevance"] = m.Relevance
 	}
+	if m.Live != nil {
+		out["live"] = m.Live
+	}
 	if b != nil {
+		if b.CheckedAt > 0 {
+			out["checked_at"] = b.CheckedAt
+		}
 		if len(b.Data) > 0 {
 			out["data"] = b.Data
 		}
@@ -657,6 +713,7 @@ type hubInput struct {
 	Template     *string         `json:"template"`
 	Fields       json.RawMessage `json:"fields"`
 	Visual       json.RawMessage `json:"visual"`
+	Live         json.RawMessage `json:"live"`
 	Size         *string         `json:"size"`
 	Sizes        []string        `json:"sizes"`
 	Link         json.RawMessage `json:"link"`
@@ -1001,7 +1058,90 @@ func (p *Plugin) hubMetaChange(in *hubInput, m *hubMeta) string {
 			m.Relevance = rel
 		}
 	}
+	if present(in.Live) {
+		l, problem := parseHubLive(in.Live)
+		if problem != "" {
+			return problem
+		}
+		m.Live = l
+	}
+	if m.Live != nil && m.Template == "" {
+		// The source writes the card's fields, so only a template widget is live; a change to raw html drops it.
+		if present(in.Live) && string(in.Live) != "null" {
+			return "live needs a template widget (stat, progress or list): the source widget writes the card's fields"
+		}
+		m.Live = nil
+	}
 	return ""
+}
+
+// parseHubLive: a live card's source ({app, widget, every?}; every defaults to 900 s), nil for null; or the problem.
+// Whether the app and its widget exist is checkHubLiveSource's.
+func parseHubLive(raw json.RawMessage) (*hubLive, string) {
+	if string(raw) == "null" {
+		return nil, ""
+	}
+	var v struct {
+		App    *string  `json:"app"`
+		Widget *string  `json:"widget"`
+		Every  *float64 `json:"every"`
+	}
+	if json.Unmarshal(raw, &v) != nil || v.App == nil || v.Widget == nil {
+		return nil, "live is {app: <your app's id>, widget: <its widget id in relay.json>, every?: seconds} (null: none)"
+	}
+	l := &hubLive{App: strings.TrimSpace(*v.App), Widget: strings.TrimSpace(*v.Widget), Every: hubLiveEvery}
+	if l.App == "" || len(l.App) > 64 || strings.ContainsAny(l.App, "/: \t\n") {
+		return nil, "live.app is the id of one of your apps for this person (relay_app_list)"
+	}
+	if !widgetIDPattern.MatchString(l.Widget) {
+		return nil, "live.widget is a widget id from the app's relay.json (1 to 30 of a-z, 0-9 and -)"
+	}
+	if v.Every != nil {
+		n := *v.Every
+		if n != float64(int(n)) || n < hubLiveMinEvery || n > hubLiveMaxEvery {
+			return nil, fmt.Sprintf("live.every is seconds from %d (5 min) to %d (24 h); default %d (15 min)",
+				hubLiveMinEvery, hubLiveMaxEvery, hubLiveEvery)
+		}
+		l.Every = int(n)
+	}
+	return l, ""
+}
+
+// checkHubLiveSource: the live source names an app of the bot for the person (not deleted) and, when the app has a
+// head, a widget the head's relay.json declares. A refusal (400 unknown_app, or unknown_widget with the ids), or a
+// warning when the app has no version yet (accepted: the card shows the bot's fields until a version brings it).
+func (p *Plugin) checkHubLiveSource(user, bot string, l *hubLive) (warning string, refusal map[string]any) {
+	rec, _, err := p.readApp(l.App)
+	if err != nil || rec == nil || rec.Deleted || rec.Bot != bot || rec.User != user {
+		return "", map[string]any{"ok": false, "error": "unknown_app",
+			"detail": "live.app " + l.App + " is not one of your apps for this person (relay_app_list)"}
+	}
+	info := rec.version("head")
+	if rec.Head == "" || info == nil {
+		return fmt.Sprintf("the app %s has no version yet: the card shows your fields until a version declares the widget %s and a phone runs it",
+			l.App, l.Widget), nil
+	}
+	widgets := info.Widgets
+	if widgets == nil {
+		// A version recorded without its widgets: read its relay.json.
+		if snap, err := p.readSnapshot(rec, info); err == nil && snap != nil {
+			widgets, _ = parseManifest(snap.Files)
+		}
+	}
+	ids := []string{}
+	for _, w := range widgets {
+		if w.ID == l.Widget {
+			return "", nil
+		}
+		ids = append(ids, w.ID)
+	}
+	detail := fmt.Sprintf("the app %s (%s) has no widget %s in its relay.json", l.App, rec.Head, l.Widget)
+	if len(ids) > 0 {
+		detail += "; its widgets: " + strings.Join(ids, ", ")
+	} else {
+		detail += "; it declares no widgets (add one to relay.json and push)"
+	}
+	return "", map[string]any{"ok": false, "error": "unknown_widget", "detail": detail, "widgets": ids}
 }
 
 // hubVisualCharts: a chart a device draws from the template's fields, and the templates that carry its numbers.
@@ -1176,6 +1316,14 @@ func (p *Plugin) handleHubPost(w http.ResponseWriter, r *http.Request, actor str
 		bad(problem)
 		return
 	}
+	warning := ""
+	if next.Live != nil {
+		var refusal map[string]any
+		if warning, refusal = p.checkHubLiveSource(in.UserID, actor, next.Live); refusal != nil {
+			writeJSON(w, http.StatusBadRequest, refusal)
+			return
+		}
+	}
 	// A replace that changes the data counts as a data update (at most one per 2 s per widget).
 	if old, _, _ := p.readHubBody(in.UserID, actor, in.Slug); old != nil && old.DataRev > 0 {
 		nextData := data
@@ -1293,6 +1441,8 @@ func (p *Plugin) handleHubPost(w http.ResponseWriter, r *http.Request, actor str
 		} else {
 			b.Fields = fields
 		}
+		// A re-post starts the card's checks over (its source as given, never checked yet).
+		b.Born, b.Live, b.CheckedAt = next.Born, next.Live.key(), 0
 		b.UpdatedAt = now
 		return nil
 	})
@@ -1310,6 +1460,9 @@ func (p *Plugin) handleHubPost(w http.ResponseWriter, r *http.Request, actor str
 	}
 	out := hubWriteAnswer(next, body, muted, now)
 	out["created"] = created
+	if warning != "" {
+		out["warning"] = warning
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -1378,10 +1531,20 @@ func (p *Plugin) handleHubPatch(w http.ResponseWriter, r *http.Request, actor, s
 		bad(problem)
 		return
 	}
+	warning := ""
+	if next.Live != nil && present(in.Live) {
+		var refusal map[string]any
+		if warning, refusal = p.checkHubLiveSource(in.UserID, actor, next.Live); refusal != nil {
+			writeJSON(w, http.StatusBadRequest, refusal)
+			return
+		}
+	}
+	// A new source (or none) starts the card's checks over.
+	newSource := next.Live.key() != current.Live.key()
 	metaChanged := metaDiffers(current, &next)
 	dataAsked := data != nil || fields != nil
 	if !metaChanged && !dataAsked && in.HTML == nil {
-		bad("nothing to change: give data or fields, html, or a meta field (title, size, sizes, link, stale_after, expires_in, relevance)")
+		bad("nothing to change: give data or fields, html, or a meta field (title, size, sizes, link, visual, live, stale_after, expires_in, relevance)")
 		return
 	}
 	// The body first: the data rate limit and if_data_rev are decided there.
@@ -1437,6 +1600,12 @@ func (p *Plugin) handleHubPatch(w http.ResponseWriter, r *http.Request, actor, s
 			b.HTML = *in.HTML
 			b.HTMLRev = n
 			changedHTML = true
+		}
+		if newSource {
+			if b.Born != 0 && current.Born != 0 && b.Born != current.Born {
+				return errHubReplaced // never give the source read from the old widget to one posted again meanwhile
+			}
+			b.Live, b.CheckedAt = next.Live.key(), 0
 		}
 		if !changedData && !changedHTML && !metaChanged {
 			return errHubUnchanged
@@ -1513,6 +1682,9 @@ func (p *Plugin) handleHubPatch(w http.ResponseWriter, r *http.Request, actor, s
 	if !changedData && !changedHTML && !metaChanged {
 		out := hubWriteAnswer(&next, body, muted, now)
 		out["not_modified"] = true
+		if warning != "" {
+			out["warning"] = warning
+		}
 		writeJSON(w, http.StatusOK, out)
 		return
 	}
@@ -1531,7 +1703,11 @@ func (p *Plugin) handleHubPatch(w http.ResponseWriter, r *http.Request, actor, s
 		}
 		p.hubChanged(in.UserID, event)
 	}
-	writeJSON(w, http.StatusOK, hubWriteAnswer(&next, body, muted, now))
+	out := hubWriteAnswer(&next, body, muted, now)
+	if warning != "" {
+		out["warning"] = warning
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // decodedJSON: a stored JSON value as plain Go values (the WebSocket event crosses the plugin RPC, which carries
@@ -1619,6 +1795,211 @@ func (p *Plugin) handleHubPersonRemove(w http.ResponseWriter, actor, bot, slug s
 	p.hubChanged(actor, map[string]any{"bot": bot, "slug": slug, "id": hubWidgetID(bot, slug), "kind": "remove", "rev": rev,
 		"by": "person"})
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "removed_until": until, "rev": rev})
+}
+
+// PUT /v1/hub/widgets/{bot}/{slug}/live {fields, age_ms}: one of the person's devices ran a live card's source and
+// reports the card's fields (docs/relay-hub-live.md §1). The fields replace the card's (its title kept when they have
+// none) and are checked against the template; the server stamps checked_at = now − age_ms, so device clocks do not
+// matter, and a stamp not newer than the stored one changes nothing (another device was there first). The event
+// carries no rev: a check never lights the Hub's "updated" dot.
+func (p *Plugin) handleHubLiveWrite(w http.ResponseWriter, r *http.Request, actor, bot, slug string) {
+	notFound := func() { fail(w, http.StatusNotFound, "hub_widget_not_found", "no such Hub widget") }
+	if !model.IsValidId(bot) || !widgetIDPattern.MatchString(slug) || bot == actor {
+		notFound()
+		return
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 8<<10+1))
+	if err != nil || len(raw) > 8<<10 {
+		fail(w, http.StatusRequestEntityTooLarge, "too_large", "the request is at most 8 KB")
+		return
+	}
+	var in struct {
+		Fields json.RawMessage `json:"fields"`
+		AgeMS  *float64        `json:"age_ms"`
+	}
+	if json.Unmarshal(raw, &in) != nil {
+		fail(w, http.StatusBadRequest, "bad_request", "a JSON object {fields: {…the card's template fields}, age_ms: how old the value is}")
+		return
+	}
+	x, _, err := p.readHub(actor)
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	now := p.clock().UnixMilli()
+	m := x.get(bot, slug)
+	if m == nil || m.expired(now) {
+		notFound()
+		return
+	}
+	if m.Live == nil || m.Template == "" {
+		fail(w, http.StatusConflict, "not_live", "the card has no live source (the bot did not bind one, or unbound it)")
+		return
+	}
+	badFields := func(detail string) { fail(w, http.StatusBadRequest, "bad_fields", detail) }
+	if !present(in.Fields) || string(in.Fields) == "null" {
+		badFields("fields is required: the card's " + m.Template + " template fields")
+		return
+	}
+	fields, problem := compactJSON("fields", in.Fields, hubMaxData, true)
+	if problem == "" {
+		problem = checkHubFields(m.Template, fields)
+	}
+	if problem != "" {
+		badFields(problem)
+		return
+	}
+	// The server's stamp: now − age_ms, within [0, now].
+	age := 0.0
+	if in.AgeMS != nil && *in.AgeMS > 0 {
+		age = min(*in.AgeMS, float64(now))
+	}
+	stamp := now - int64(age)
+	var refusal map[string]any
+	refusalStatus := 0
+	stale, changed := false, false
+	var storedChecked int64
+	storedRev := 0
+	var prior hubBody // the body as this write found it, to put back if the card changed under the write
+	hubHook("live_body")
+	body, err := p.updateHubBody(actor, bot, slug, func(b *hubBody) error {
+		refusal, refusalStatus, stale, changed = nil, 0, false, false
+		storedChecked, storedRev = b.CheckedAt, b.DataRev
+		switch {
+		case b.HTMLRev == 0:
+			return errHubGone // no body: removed meanwhile (never write an orphan body)
+		case b.Born != 0 && m.Born != 0 && b.Born != m.Born:
+			return errHubReplaced
+		case b.Live != m.Live.key():
+			refusal, refusalStatus = map[string]any{"ok": false, "error": "not_live",
+				"detail": "the card's source changed meanwhile: read the Hub again"}, http.StatusConflict
+			return errHubUnchanged
+		case stamp <= b.CheckedAt:
+			stale = true
+			return errHubUnchanged
+		}
+		if wait := b.DeviceAt + hubLiveWriteEvery.Milliseconds() - now; b.DeviceAt > 0 && wait > 0 {
+			refusal, refusalStatus = map[string]any{"ok": false, "error": "rate_limited", "retry_after": float64(wait) / 1000,
+				"retry_after_ms": wait, "detail": "at most one device write per 20 s per widget"}, http.StatusTooManyRequests
+			return errHubUnchanged
+		}
+		prior = *b // a shallow copy: the write below replaces values, never changes them in place
+		next := hubKeepTitle(fields, b.Fields)
+		if len(next) > hubMaxData {
+			refusal, refusalStatus = map[string]any{"ok": false, "error": "bad_fields", "detail": fmt.Sprintf(
+				"fields is %d bytes as JSON with the card's title; at most %d", len(next), hubMaxData)}, http.StatusBadRequest
+			return errHubUnchanged
+		}
+		if !jsonEqual(next, b.Fields) {
+			// A new value: a data_rev from the person's counter, as a bot's fields write draws (no 2 s limit here).
+			n, err := p.nextHubSeq(actor)
+			if err != nil {
+				return err
+			}
+			b.Fields, b.Data, b.DataRev = next, next, n
+			changed = true
+		}
+		b.CheckedAt, b.DeviceAt = stamp, now
+		b.UpdatedAt = max(b.UpdatedAt, stamp)
+		return nil
+	})
+	switch {
+	case refusal != nil:
+		writeJSON(w, refusalStatus, refusal)
+		return
+	case stale:
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "stale": true, "checked_at": storedChecked, "data_rev": storedRev,
+			"changed": false})
+		return
+	case err != nil:
+		writeAppError(w, err)
+		return
+	}
+	// Removed (or removed and posted again, or given another template or source) between the read and the write: a body
+	// this write changed must not outlive the widget, fields checked against another template are taken back, and
+	// nothing is announced.
+	hubHook("live_written")
+	y, _, err := p.readHub(actor)
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	switch after := y.get(bot, slug); {
+	case after == nil:
+		p.deleteHubBody(actor, bot, slug)
+		fail(w, http.StatusNotFound, "hub_widget_not_found", "the widget was removed meanwhile")
+		return
+	case after.Born != m.Born || after.CreatedAt != m.CreatedAt:
+		writeAppError(w, errHubReplaced)
+		return
+	case after.Template != m.Template || after.Live.key() != m.Live.key():
+		p.revertHubLiveWrite(actor, bot, slug, body, &prior)
+		fail(w, http.StatusConflict, "not_live", "the card's template or source changed meanwhile: read the Hub again")
+		return
+	}
+	if !y.muted(bot) {
+		event := map[string]any{"bot": bot, "slug": slug, "id": m.ID, "kind": "update", "data_rev": body.DataRev,
+			"checked_at": body.CheckedAt}
+		if changed {
+			event["data"] = decodedJSON(body.Data)
+			event["fields"] = decodedJSON(body.Fields)
+		}
+		p.hubChanged(actor, event)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "checked_at": body.CheckedAt, "data_rev": body.DataRev, "changed": changed})
+}
+
+// revertHubLiveWrite puts back the body a device write replaced, by compare-and-set, only while the body is still the
+// one that write left (any later write, the bot's included, wins).
+func (p *Plugin) revertHubLiveWrite(user, bot, slug string, written, prior *hubBody) {
+	_, _ = p.updateHubBody(user, bot, slug, func(b *hubBody) error {
+		if b.HTMLRev == 0 || b.DataRev != written.DataRev || b.CheckedAt != written.CheckedAt || b.DeviceAt != written.DeviceAt ||
+			string(b.Fields) != string(written.Fields) {
+			return errHubUnchanged
+		}
+		*b = *prior
+		return nil
+	})
+}
+
+// hubKeepTitle: a device's fields with the stored fields' title when they have none (the device's key order kept).
+func hubKeepTitle(fields, stored json.RawMessage) json.RawMessage {
+	var dev, old map[string]json.RawMessage
+	if json.Unmarshal(fields, &dev) != nil || json.Unmarshal(stored, &old) != nil {
+		return fields
+	}
+	if _, has := dev["title"]; has {
+		return fields
+	}
+	title, ok := old["title"]
+	if !ok || string(title) == "null" {
+		return fields
+	}
+	var buf bytes.Buffer
+	if json.Compact(&buf, title) != nil {
+		return fields
+	}
+	out := `{"title":` + buf.String()
+	if len(dev) > 0 {
+		out += "," + string(fields[1:])
+	} else {
+		out += "}"
+	}
+	return json.RawMessage(out)
+}
+
+// jsonEqual: the same JSON value (key order aside); nothing equals only nothing.
+func jsonEqual(a, b json.RawMessage) bool {
+	if len(a) == 0 || len(b) == 0 {
+		return len(a) == len(b)
+	}
+	var va, vb any
+	if json.Unmarshal(a, &va) != nil || json.Unmarshal(b, &vb) != nil {
+		return string(a) == string(b)
+	}
+	ja, _ := json.Marshal(va)
+	jb, _ := json.Marshal(vb)
+	return string(ja) == string(jb)
 }
 
 // PUT /v1/hub/mute {bot, muted}: the person mutes or unmutes a bot's Hub widgets on every device.

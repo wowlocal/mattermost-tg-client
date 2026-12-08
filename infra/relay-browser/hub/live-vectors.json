@@ -1,0 +1,559 @@
+{
+  "about": "Live Hub cards (docs/relay-hub-live.md §3, §4): the due rule and the outcome of a card run, shared by iOS (RelayHubLive) and Android (HubLive). Times are ms since 1970, `every` is seconds. A `null` means absent.",
+  "rules": {
+    "due": [
+      "excluded (muted, expired, removed, snoozed or hidden by the person, no live, app or widget not on the device) → false",
+      "tap (the person's tap on a needs-you card) → true",
+      "lastAttempt within 60 s of now → false",
+      "status needs_person: background → false; app_change → false; reveal → now − lastAttempt ≥ min(1800 s × 2^(failures − 1), 86400 s)",
+      "app_change → status error: now − lastAttempt ≥ errorBackoff; else true (every is ignored)",
+      "reveal: threshold = min(every, 300 s); background: threshold = every",
+      "lastGood ≠ null and now − lastGood < threshold → false",
+      "status error → now − lastAttempt ≥ errorBackoff, errorBackoff = min(120 s × 2^(failures − 1), every)",
+      "else true (failures < 1 counts as 1)"
+    ],
+    "outcome": [
+      "a helper answered needs_person, or the page called needsPerson() → needs_person; blockers: the union in order; url: the first one given; card() ignored",
+      "else helpers were called and none is ok → error, reason = the first helper's code; card() ignored",
+      "else the last card() → ok with its fields and at = min(its at, its call time) (at absent: its call time)",
+      "else error, reason timeout when the run hit its budget, else no_card"
+    ]
+  },
+  "due": [
+    {
+      "name": "never checked, reveal",
+      "now": 1000000000,
+      "every": 900,
+      "lastGood": null,
+      "lastAttempt": null,
+      "status": "none",
+      "failures": 0,
+      "trigger": "reveal",
+      "excluded": false,
+      "due": true
+    },
+    {
+      "name": "excluded",
+      "now": 1000000000,
+      "every": 900,
+      "lastGood": null,
+      "lastAttempt": null,
+      "status": "none",
+      "failures": 0,
+      "trigger": "reveal",
+      "excluded": true,
+      "due": false
+    },
+    {
+      "name": "fresh for a reveal (2 min old)",
+      "now": 1000000000,
+      "every": 900,
+      "lastGood": 999880000,
+      "lastAttempt": 999880000,
+      "status": "ok",
+      "failures": 0,
+      "trigger": "reveal",
+      "excluded": false,
+      "due": false
+    },
+    {
+      "name": "reveal refreshes after 5 min even with every 15 min",
+      "now": 1000000000,
+      "every": 900,
+      "lastGood": 999690000,
+      "lastAttempt": 999690000,
+      "status": "ok",
+      "failures": 0,
+      "trigger": "reveal",
+      "excluded": false,
+      "due": true
+    },
+    {
+      "name": "background waits for every",
+      "now": 1000000000,
+      "every": 900,
+      "lastGood": 999690000,
+      "lastAttempt": 999690000,
+      "status": "ok",
+      "failures": 0,
+      "trigger": "background",
+      "excluded": false,
+      "due": false
+    },
+    {
+      "name": "background after every",
+      "now": 1000000000,
+      "every": 900,
+      "lastGood": 999100000,
+      "lastAttempt": 999100000,
+      "status": "ok",
+      "failures": 0,
+      "trigger": "background",
+      "excluded": false,
+      "due": true
+    },
+    {
+      "name": "another device checked lately (lastGood fresh, no own attempt)",
+      "now": 1000000000,
+      "every": 900,
+      "lastGood": 999900000,
+      "lastAttempt": null,
+      "status": "none",
+      "failures": 0,
+      "trigger": "background",
+      "excluded": false,
+      "due": false
+    },
+    {
+      "name": "attempt within a minute blocks a reveal",
+      "now": 1000000000,
+      "every": 900,
+      "lastGood": 990000000,
+      "lastAttempt": 999970000,
+      "status": "ok",
+      "failures": 0,
+      "trigger": "reveal",
+      "excluded": false,
+      "due": false
+    },
+    {
+      "name": "error backoff 1: 2 min not yet",
+      "now": 1000000000,
+      "every": 900,
+      "lastGood": 990000000,
+      "lastAttempt": 999910000,
+      "status": "error",
+      "failures": 1,
+      "trigger": "reveal",
+      "excluded": false,
+      "due": false
+    },
+    {
+      "name": "error backoff 1: 2 min passed",
+      "now": 1000000000,
+      "every": 900,
+      "lastGood": 990000000,
+      "lastAttempt": 999879000,
+      "status": "error",
+      "failures": 1,
+      "trigger": "reveal",
+      "excluded": false,
+      "due": true
+    },
+    {
+      "name": "error backoff 3: 8 min not yet",
+      "now": 1000000000,
+      "every": 900,
+      "lastGood": 990000000,
+      "lastAttempt": 999600000,
+      "status": "error",
+      "failures": 3,
+      "trigger": "background",
+      "excluded": false,
+      "due": false
+    },
+    {
+      "name": "error backoff capped at every",
+      "now": 1000000000,
+      "every": 600,
+      "lastGood": 990000000,
+      "lastAttempt": 999399000,
+      "status": "error",
+      "failures": 9,
+      "trigger": "background",
+      "excluded": false,
+      "due": true
+    },
+    {
+      "name": "needs person: never in background",
+      "now": 1000000000,
+      "every": 900,
+      "lastGood": 900000000,
+      "lastAttempt": 900000000,
+      "status": "needs_person",
+      "failures": 1,
+      "trigger": "background",
+      "excluded": false,
+      "due": false
+    },
+    {
+      "name": "needs person: no run on an app change",
+      "now": 1000000000,
+      "every": 900,
+      "lastGood": 900000000,
+      "lastAttempt": 900000000,
+      "status": "needs_person",
+      "failures": 1,
+      "trigger": "app_change",
+      "excluded": false,
+      "due": false
+    },
+    {
+      "name": "needs person: reveal after 30 min (failures 1)",
+      "now": 1000000000,
+      "every": 900,
+      "lastGood": 900000000,
+      "lastAttempt": 998199000,
+      "status": "needs_person",
+      "failures": 1,
+      "trigger": "reveal",
+      "excluded": false,
+      "due": true
+    },
+    {
+      "name": "needs person: reveal waits 1 h at failures 2",
+      "now": 1000000000,
+      "every": 900,
+      "lastGood": 900000000,
+      "lastAttempt": 998199000,
+      "status": "needs_person",
+      "failures": 2,
+      "trigger": "reveal",
+      "excluded": false,
+      "due": false
+    },
+    {
+      "name": "needs person: backoff capped at 24 h",
+      "now": 1000000000,
+      "every": 900,
+      "lastGood": 800000000,
+      "lastAttempt": 913599000,
+      "status": "needs_person",
+      "failures": 20,
+      "trigger": "reveal",
+      "excluded": false,
+      "due": true
+    },
+    {
+      "name": "needs person: the person's tap always runs",
+      "now": 1000000000,
+      "every": 900,
+      "lastGood": 900000000,
+      "lastAttempt": 999990000,
+      "status": "needs_person",
+      "failures": 4,
+      "trigger": "tap",
+      "excluded": false,
+      "due": true
+    },
+    {
+      "name": "app change ignores every",
+      "now": 1000000000,
+      "every": 3600,
+      "lastGood": 999900000,
+      "lastAttempt": 999900000,
+      "status": "ok",
+      "failures": 0,
+      "trigger": "app_change",
+      "excluded": false,
+      "due": true
+    },
+    {
+      "name": "app change within a minute of the last attempt",
+      "now": 1000000000,
+      "every": 3600,
+      "lastGood": 999950000,
+      "lastAttempt": 999950000,
+      "status": "ok",
+      "failures": 0,
+      "trigger": "app_change",
+      "excluded": false,
+      "due": false
+    },
+    {
+      "name": "app change inside an error backoff",
+      "now": 1000000000,
+      "every": 900,
+      "lastGood": 990000000,
+      "lastAttempt": 999800000,
+      "status": "error",
+      "failures": 2,
+      "trigger": "app_change",
+      "excluded": false,
+      "due": false
+    }
+  ],
+  "outcome": [
+    {
+      "name": "a card, fetch ok",
+      "cards": [
+        {
+          "fields": {
+            "value": 1.4,
+            "unit": "бар"
+          },
+          "calledAt": 1000,
+          "at": null
+        }
+      ],
+      "needsPerson": [],
+      "helpers": [
+        {
+          "kind": "fetch",
+          "code": "ok"
+        }
+      ],
+      "timedOut": false,
+      "want": {
+        "status": "ok",
+        "fields": {
+          "value": 1.4,
+          "unit": "бар"
+        },
+        "at": 1000
+      }
+    },
+    {
+      "name": "the last card wins",
+      "cards": [
+        {
+          "fields": {
+            "value": "cached"
+          },
+          "calledAt": 1000,
+          "at": 500
+        },
+        {
+          "fields": {
+            "value": "fresh"
+          },
+          "calledAt": 2000,
+          "at": null
+        }
+      ],
+      "needsPerson": [],
+      "helpers": [
+        {
+          "kind": "browse",
+          "code": "ok"
+        }
+      ],
+      "timedOut": false,
+      "want": {
+        "status": "ok",
+        "fields": {
+          "value": "fresh"
+        },
+        "at": 2000
+      }
+    },
+    {
+      "name": "a card's own time",
+      "cards": [
+        {
+          "fields": {
+            "value": 3
+          },
+          "calledAt": 5000,
+          "at": 4000
+        }
+      ],
+      "needsPerson": [],
+      "helpers": [],
+      "timedOut": false,
+      "want": {
+        "status": "ok",
+        "fields": {
+          "value": 3
+        },
+        "at": 4000
+      }
+    },
+    {
+      "name": "a card's time in the future is its call time",
+      "cards": [
+        {
+          "fields": {
+            "value": 3
+          },
+          "calledAt": 5000,
+          "at": 9000
+        }
+      ],
+      "needsPerson": [],
+      "helpers": [],
+      "timedOut": false,
+      "want": {
+        "status": "ok",
+        "fields": {
+          "value": 3
+        },
+        "at": 5000
+      }
+    },
+    {
+      "name": "browse needs the person: the cached card is ignored",
+      "cards": [
+        {
+          "fields": {
+            "value": "old"
+          },
+          "calledAt": 1000,
+          "at": null
+        }
+      ],
+      "needsPerson": [],
+      "helpers": [
+        {
+          "kind": "browse",
+          "code": "needs_person",
+          "blockers": [
+            "login"
+          ],
+          "url": "https://my.zont.online/login?next=%2F"
+        }
+      ],
+      "timedOut": false,
+      "want": {
+        "status": "needs_person",
+        "blockers": [
+          "login"
+        ],
+        "url": "https://my.zont.online/login?next=%2F"
+      }
+    },
+    {
+      "name": "a check (challenge, captcha)",
+      "cards": [],
+      "needsPerson": [],
+      "helpers": [
+        {
+          "kind": "fetch",
+          "code": "http_403"
+        },
+        {
+          "kind": "browse",
+          "code": "needs_person",
+          "blockers": [
+            "challenge",
+            "captcha"
+          ],
+          "url": "https://example.com/"
+        }
+      ],
+      "timedOut": false,
+      "want": {
+        "status": "needs_person",
+        "blockers": [
+          "challenge",
+          "captcha"
+        ],
+        "url": "https://example.com/"
+      }
+    },
+    {
+      "name": "the page says it needs the person",
+      "cards": [
+        {
+          "fields": {
+            "value": 1
+          },
+          "calledAt": 1000,
+          "at": null
+        }
+      ],
+      "needsPerson": [
+        {
+          "blocker": "login",
+          "url": "https://a.example/"
+        }
+      ],
+      "helpers": [
+        {
+          "kind": "fetch",
+          "code": "ok"
+        }
+      ],
+      "timedOut": false,
+      "want": {
+        "status": "needs_person",
+        "blockers": [
+          "login"
+        ],
+        "url": "https://a.example/"
+      }
+    },
+    {
+      "name": "no helper succeeded: the cached card is ignored",
+      "cards": [
+        {
+          "fields": {
+            "value": "cached"
+          },
+          "calledAt": 1000,
+          "at": null
+        }
+      ],
+      "needsPerson": [],
+      "helpers": [
+        {
+          "kind": "fetch",
+          "code": "network"
+        }
+      ],
+      "timedOut": false,
+      "want": {
+        "status": "error",
+        "reason": "network"
+      }
+    },
+    {
+      "name": "one of two helpers succeeded",
+      "cards": [
+        {
+          "fields": {
+            "value": 7
+          },
+          "calledAt": 1000,
+          "at": null
+        }
+      ],
+      "needsPerson": [],
+      "helpers": [
+        {
+          "kind": "fetch",
+          "code": "http_500"
+        },
+        {
+          "kind": "fetch",
+          "code": "ok"
+        }
+      ],
+      "timedOut": false,
+      "want": {
+        "status": "ok",
+        "fields": {
+          "value": 7
+        },
+        "at": 1000
+      }
+    },
+    {
+      "name": "no card",
+      "cards": [],
+      "needsPerson": [],
+      "helpers": [
+        {
+          "kind": "fetch",
+          "code": "ok"
+        }
+      ],
+      "timedOut": false,
+      "want": {
+        "status": "error",
+        "reason": "no_card"
+      }
+    },
+    {
+      "name": "no card at the budget",
+      "cards": [],
+      "needsPerson": [],
+      "helpers": [],
+      "timedOut": true,
+      "want": {
+        "status": "error",
+        "reason": "timeout"
+      }
+    }
+  ]
+}

@@ -112,7 +112,12 @@ when it helps the glance, and leave it out when the value is long.
 
 ## Rules
 
-- **Never mirror an Apps widget into the Hub.** If the person has it in Apps, it is already there.
+- **Never mirror an Apps widget into the Hub.** If the person has it in Apps, it is already there. A card *backed by*
+  a widget (`live`, below) is not a mirror: it is the widget's one-line projection, and the widget can be
+  widget-only with no tile the person keeps.
+- **A value the phone can fetch is a live card.** Prefer `live` over a cron job for anything the phone can reach
+  (`relay.fetch`, or `relay.browse` in the person's session); a cron job with `relay_hub_update` only for sources
+  only you can reach.
 - **The Hub never notifies.** Nothing pings when a widget changes. If the person must act (a build failed and blocks
   them, a delivery needs a signature), send a message as well.
 - **One widget per topic.** The slug is the topic (`build`, `delivery`, `weather`, `task`). Update it with
@@ -145,6 +150,108 @@ when it helps the glance, and leave it out when the value is long.
   finished tile behind for `expires_in` to clear.
 - **Updates are cheap but not a stream.** At most one data update per 2 s per widget (the tool waits once for a short
   limit). Send the newest value only; a glance does not need every tick.
+
+## Live cards: the phone keeps the card current
+
+Server plugin 0.16.5 or newer (`not_supported`, "update the server plugin", otherwise). A template card can name an
+Apps widget of yours as its **source**: `live={app, widget, every?}`. The person's phone runs that widget offscreen
+(when they reveal the Hub, in iOS background refresh, after you push a new version of the app), the widget calls
+`relay.widget.card(fields)` with the card's template fields, and the card shows them at once with the time it was
+checked. The phone also sends them to the server, so their other devices and your `relay_hub_list` see them. Neither
+you nor the Mac is needed: the card stays current while Hermes is down.
+
+**When:** anything the phone can fetch: an API or a page with `relay.fetch`, or a page behind the person's sign-in or
+a site check with `relay.browse` (their session passes where your Mac is blocked). A cron job with `relay_hub_update`
+only for a source only you can reach (your files and tools, a server on your network).
+
+**How:**
+
+1. An Apps widget (widget-only is fine: `{"page": false, "widgets": [...]}`) that fetches on load and in
+   `relay.widget.onRefresh`, draws its tile as usual, and calls `relay.widget.card({...})` with the card's template
+   fields (the same keys as `fields`: a stat's `value`, `unit`, `tone`, …). A cached value goes with its own time:
+   `relay.widget.card(fields, {at: savedAt})`. Guard the call: `relay.widget.card && relay.widget.card(...)` (older
+   Relay builds lack it).
+2. `relay_hub_post(..., template=..., fields={...the first values...}, live={app: "<app id>", widget: "<widget
+   id>"})`. `every` is how often the phone checks: default `"15m"`, `"5m"` to `"24h"`. The answer's `warning` says
+   when the app has no version yet; `unknown_app` or `unknown_widget` (with the app's widget ids) when a name is
+   wrong. Raw html cards cannot be live.
+3. `relay_hub_list` shows each live card's `live` and `checked` ("checked 3 min ago", or "not checked by a phone yet"
+   until a phone ran it). Until then the card shows your first fields.
+
+**What the person sees:** the value with a small time in the card's title row ("14:05", "Mon" for an older day).
+When the site needs them on that phone (a sign-in, a code, a check), the card keeps the last value and says "⚠ sign
+in", "⚠ code" or "⚠ check"; a tap runs the widget once with the page shown, they sign in or pass the check and tap
+Done, and the card updates. Neither you nor Relay ever solves it.
+
+**A card run is not a tile on screen:**
+
+- `document.hidden` is true. Never wait for visibility before fetching.
+- `keep` on `relay.browse` is ignored: each run loads the page fresh.
+- `relay.agent` calls, `relay.event` and `relay.state` writes do nothing there: a run never wakes you, so the value
+  comes from the web, not from you.
+- The run ends soon after `card()` once the helper calls are quiet, or after about 25 s: fetch, then call `card()`
+  once with the result.
+- A `card()` is ignored when a `relay.browse` in the run needed the person or every fetch failed (a cached value
+  would look fresh): just show the cached value on the tile. When your own `relay.fetch` lands on a sign-in page,
+  call `relay.widget.needsPerson({blocker: "login", url})`.
+- Your own fields writes still work, but the next phone check replaces the fields with the widget's.
+
+`relay_hub_update(slug, live="none")` unbinds it (the card keeps its last fields); a new `live` or a re-post starts the
+checks over.
+
+**Example: the boiler pressure behind the person's ZONT sign-in.** The app `zont`, widget-only, `relay.json`:
+
+```json
+{"page": false, "widgets": [{"id": "pressure", "name": "Pressure", "entry": "pressure.html", "sizes": ["s"]}]}
+```
+
+`pressure.html` (the selector is the site's: find it with `relay_app_browse_debug`):
+
+```html
+<!doctype html><meta name="viewport" content="width=device-width">
+<style>html,body{background:transparent;margin:0;font:600 15px system-ui;color:var(--relay-text)}
+#v{font-size:34px}#t{color:var(--relay-secondary);font-size:12px}</style>
+<div id="v">–</div><div id="t"></div>
+<script>
+const KEY = "pressure";
+function show(p, at, note) {
+  document.getElementById("v").textContent = p.toFixed(1) + " бар";
+  document.getElementById("t").textContent =
+    new Date(at).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}) + (note ? " · " + note : "");
+}
+async function refresh() {
+  try {
+    const p = await relay.browse("https://my.zont.online/", () => {
+      const el = document.querySelector(".pressure-value");
+      return el ? parseFloat(el.textContent.replace(",", ".")) : null;
+    }, {interactive: false, waitFor: ".pressure-value"});
+    if (typeof p !== "number" || !isFinite(p)) throw new Error("no value on the page");
+    const at = Date.now();
+    localStorage.setItem(KEY, JSON.stringify({p, at}));
+    show(p, at);
+    relay.widget.card && relay.widget.card({value: p.toFixed(1), unit: "бар", tone: p < 1 ? "warn" : "ok"});
+  } catch (e) {
+    const saved = JSON.parse(localStorage.getItem(KEY) || "null");
+    const note = e.code === "needs_person" ? "нужен вход" : (e.code || e.message);
+    if (saved) show(saved.p, saved.at, note);
+    else document.getElementById("t").textContent = note;
+  }
+  relay.widget.ready();
+}
+relay.widget.onRefresh(refresh);
+refresh();
+</script>
+```
+
+Then `relay_app_push` the folder, and:
+
+```
+relay_hub_post(slug="pressure", title="Котёл", template="stat", fields={value: "1.4", unit: "бар"},
+  visual={"icon": "🔥"}, live={app: "zont", widget: "pressure", every: "15m"}, stale_after="2h", permanent=true)
+```
+
+The card: 🔥 **Котёл** / **1.4 бар** with "14:05" beside the title. `stale_after` dims it when no phone has checked it
+for 2 h; `permanent` because the boiler has no end.
 
 ## Templates (preferred) vs raw html
 
@@ -182,8 +289,8 @@ for you. On the card (iOS and Android) a raw-html Hub widget is its title only.
   current: 1, eta: "Thu"}, visual={"icon": "📦"}` (the card: 📦 **DHL parcel** / **hub · 33%**); update `current` as
   it moves; remove it once delivered and seen.
 - **Weather**: `template="stat", fields={title: "Berlin", value: "21°", caption: "sunny", spark: [14, 17, 21, 19]},
-  visual={"icon": "☀️"}` (the card: ☀️ **Berlin** / **21° sunny**), `expires_in="1d"`; refresh it from a cron job,
-  not every turn.
+  visual={"icon": "☀️"}` (the card: ☀️ **Berlin** / **21° sunny**), `expires_in="1d"`; keep it current as a live card
+  (a widget that fetches the forecast, `live={app, widget}`), not every turn.
 - **A price with its trend**: `template="stat", fields={title: "BTC", value: "97 120", unit: "$", spark: [95, 96,
   94, 97], tone: "ok"}, visual={"chart": "spark"}` (a green sparkline, **97 120 $**).
 - **An upload**: `template="progress", fields={title: "Бэкап фото", percent: 64}, visual={"chart": "ring"}` (a ring at

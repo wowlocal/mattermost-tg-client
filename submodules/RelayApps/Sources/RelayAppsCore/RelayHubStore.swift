@@ -31,7 +31,10 @@ public final class RelayHubStore {
 
     /// The store of the apps manager's account, on the manager's transport.
     public static func store(for manager: RelayAppsManager) -> RelayHubStore {
-        return self.store(account: manager.account, transport: manager.transport)
+        let store = self.store(account: manager.account, transport: manager.transport)
+        // Live cards run the manager's widgets (docs/relay-hub-live.md).
+        RelayHubLiveRunner.attach(manager: manager, store: store)
+        return store
     }
 
     public static func existing(account: RelayAppsAccountKey) -> RelayHubStore? {
@@ -42,6 +45,8 @@ public final class RelayHubStore {
     public static let changedEvent = "custom_org.relaychat.browser_hub_changed"
     /// The plugin's feature name in `/v2/config` `features` (and the commands' features).
     public static let feature = "hub"
+    /// Live cards' device writes (`PUT …/live`, plugin 0.16.5).
+    public static let liveFeatureName = "hub_live"
 
     public let account: RelayAppsAccountKey
     let transport: RelayPluginTransport
@@ -50,8 +55,17 @@ public final class RelayHubStore {
 
     /// The plugin's `hub` feature: nil before the first answer (and no answer on disk).
     public private(set) var featureEnabled: Bool?
-    /// Every widget the list had (muted ones flagged), with its data.
-    public private(set) var widgets: [RelayHubWidget] = []
+    /// Every widget the list had (muted ones flagged), with its data, as the server has them.
+    private(set) var records: [RelayHubWidget] = []
+    /// Every widget the list had (muted ones flagged), with its data, and a live card's newer value from this device
+    /// applied (docs/relay-hub-live.md §1): what the cards, the composition and the relevance engine read.
+    public var widgets: [RelayHubWidget] {
+        return self.records.map(self.applyLive)
+    }
+    /// This device's state of each live card, by widget id (`live.json`).
+    private(set) var liveStates: [String: RelayHubLiveLocal] = [:]
+    /// The plugin's `hub_live` feature (0.16.5): live checks go to the server; without it they stay on this device.
+    public private(set) var liveFeature = false
     public private(set) var mutedBots: [RelayHubMutedBot] = []
     /// The person's monotonic Hub revision, and the one they saw when they last opened the Hub.
     public private(set) var rev: Int64 = 0
@@ -207,7 +221,8 @@ public final class RelayHubStore {
             return RelayHubComposer.arranged(widgets: self.widgets, layout: self.layout, relevance: self.effectiveRelevance, now: now)
         }
         let smart = self.smartHub
-        return RelayHubComposer.compose(widgets: self.widgets, layout: self.layout, pins: source.hubPins, verdicts: smart ? source.hubVerdicts(for: self.widgets.map(\.id)) : [:], scenes: smart ? source.hubScenes() : [:], capacity: self.capacity, smart: smart, previous: self.layout.lastShown ?? [], now: now)
+        let widgets = self.widgets
+        return RelayHubComposer.compose(widgets: widgets, layout: self.layout, pins: source.hubPins, verdicts: smart ? source.hubVerdicts(for: widgets.map(\.id)) : [:], scenes: smart ? source.hubScenes() : [:], capacity: self.capacity, smart: smart, previous: self.layout.lastShown ?? [], now: now)
     }
 
     /// The panel appeared with these tiles: at the next appearance they get the stickiness bonus.
@@ -225,7 +240,7 @@ public final class RelayHubStore {
     }
 
     public func widget(_ id: String) -> RelayHubWidget? {
-        return self.widgets.first { $0.id == id }
+        return self.records.first { $0.id == id }.map(self.applyLive)
     }
 
     /// The feature is on and at least one widget shows: the pull, the hint and the menu row exist.
@@ -398,6 +413,7 @@ public final class RelayHubStore {
         self.lastSyncFailed = false
         self.note("pull (\(reason)): \(list.widgets.count) widgets, rev \(list.rev), \(list.mutedBots.count) muted")
         self.notify()
+        self.sendPendingLive()
         for widget in self.widgets where !widget.muted && !widget.isExpired(now: self.now()) {
             _ = await self.ensureHTML(widget)
         }
@@ -412,6 +428,11 @@ public final class RelayHubStore {
         self.lastConfig = self.now()
         let features = (object["features"] as? [Any])?.compactMap { $0 as? String } ?? []
         let enabled = features.contains(RelayHubStore.feature)
+        let live = features.contains(RelayHubStore.liveFeatureName)
+        if live != self.liveFeature {
+            self.liveFeature = live
+            self.save()
+        }
         if enabled != self.featureEnabled {
             self.featureEnabled = enabled
             self.note("config: hub \(enabled ? "on" : "off")")
@@ -422,7 +443,7 @@ public final class RelayHubStore {
 
     /// The list replaces what the device had (a bot's replace keeps its id, so the person's place and size stay).
     func apply(_ list: RelayHubList) {
-        let previous = Dictionary(self.widgets.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let previous = Dictionary(self.records.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let now = self.now()
         let listed = Set(list.widgets.map(\.id))
         // A tombstone goes once a list no longer has the widget, or after a minute.
@@ -448,8 +469,26 @@ public final class RelayHubStore {
                 widgets[index].fields = old.fields
                 widgets[index].dataRev = old.dataRev
             }
+            if let old = previous[widgets[index].id] {
+                if old.live != widgets[index].live || (old.checkedAt != nil && widgets[index].checkedAt == nil) {
+                    // Another source, unbound, or re-posted (the server cleared its check): this device's value and
+                    // state for the old source go.
+                    self.resetLive.insert(widgets[index].id)
+                } else if let oldChecked = old.checkedAt, let listed = widgets[index].checkedAt, oldChecked > listed {
+                    // A live check an event brought that the list (read before it) does not have yet stays too.
+                    widgets[index].checkedAt = oldChecked
+                }
+            }
         }
-        self.widgets = widgets
+        self.records = widgets
+        if !self.resetLive.isEmpty {
+            for id in self.resetLive {
+                self.liveStates[id] = nil
+            }
+            self.resetLive.removeAll()
+            self.saveLive()
+        }
+        self.pruneLive()
         self.mutedBots = list.mutedBots
         if self.seenRev == 0 && self.rev == 0 {
             // The first list on this device is not news.
@@ -490,10 +529,10 @@ public final class RelayHubStore {
     /// Applies an event; true when a pull must follow.
     @discardableResult
     func apply(_ change: RelayHubChange) -> Bool {
-        guard change.kind == .update, let index = self.widgets.firstIndex(where: { $0.id == change.id }) else {
+        guard change.kind == .update, let index = self.records.firstIndex(where: { $0.id == change.id }) else {
             return true
         }
-        var widget = self.widgets[index]
+        var widget = self.records[index]
         var changed = false
         let carriesData = change.data != nil || change.fields != nil
         if carriesData, change.dataRev.map({ $0 > widget.dataRev }) ?? true {
@@ -509,6 +548,11 @@ public final class RelayHubStore {
             widget.updatedAt = self.now()
             changed = true
         }
+        if let checkedAt = change.checkedAt, checkedAt > (widget.checkedAt ?? .distantPast) {
+            // A device's live check: the fields (when they changed) came above; no `rev`, so the dot stays.
+            widget.checkedAt = checkedAt
+            changed = true
+        }
         var fetchHTML = false
         if let htmlRev = change.htmlRev, htmlRev != widget.htmlRev {
             widget.htmlRev = htmlRev
@@ -518,7 +562,7 @@ public final class RelayHubStore {
         }
         // Every write the person sees moves `rev` by one (data ticks too): a gap means an event was missed. The meta
         // (title, size, link, ends, relevance) comes only with the list.
-        var needsPull = change.meta || (!carriesData && change.htmlRev == nil)
+        var needsPull = change.meta || (!carriesData && change.htmlRev == nil && change.checkedAt == nil)
         if let rev = change.rev {
             if rev > self.rev + 1 {
                 needsPull = true
@@ -528,7 +572,7 @@ public final class RelayHubStore {
             }
         }
         if changed {
-            self.widgets[index] = widget
+            self.records[index] = widget
             self.save()
             self.notify()
         }
@@ -620,7 +664,7 @@ public final class RelayHubStore {
         guard let widget = self.widget(id) else {
             return false
         }
-        self.widgets.removeAll { $0.id == id }
+        self.records.removeAll { $0.id == id }
         self.removedLocally[id] = self.now()
         self.host.forget(id)
         self.save()
@@ -639,8 +683,8 @@ public final class RelayHubStore {
     @discardableResult
     public func setMuted(bot: String, muted: Bool) async -> Bool {
         let name = self.widgets.first(where: { $0.bot == bot })?.botName ?? self.mutedBots.first(where: { $0.bot == bot })?.name ?? bot
-        for index in self.widgets.indices where self.widgets[index].bot == bot {
-            self.widgets[index].muted = muted
+        for index in self.records.indices where self.records[index].bot == bot {
+            self.records[index].muted = muted
         }
         if muted {
             if !self.mutedBots.contains(where: { $0.bot == bot }) {
@@ -660,6 +704,212 @@ public final class RelayHubStore {
         return ok
     }
 
+    // MARK: Live cards (docs/relay-hub-live.md)
+
+    /// The widget as the cards read it: a live card's newer local value applied (its fields, the data mirror, the
+    /// check time; `updatedAt` at least the check, so a card kept current never dims), and this device's status. The
+    /// `dataRev` stays the server's (the ordering guards and caches key on it; pictures add `checkedAt`).
+    func applyLive(_ record: RelayHubWidget) -> RelayHubWidget {
+        guard record.live != nil else {
+            return record
+        }
+        var widget = record
+        if let local = self.liveStates[record.id], local.createdAt == record.createdMs {
+            if let fields = local.fields, let at = local.at, at > (record.checkedAt ?? .distantPast) {
+                widget.fields = fields
+                widget.data = fields
+                widget.checkedAt = at
+            }
+            if local.status == .needsPerson || local.status == .error {
+                widget.liveCard = RelayHubLiveCard(status: local.status, blockers: local.blockers)
+            }
+        }
+        if let checked = widget.checkedAt, checked > widget.updatedAt {
+            widget.updatedAt = checked
+        }
+        return widget
+    }
+
+    /// This device's state of a live card (for the current incarnation of the widget), nil when none.
+    public func liveState(_ id: String) -> RelayHubLiveLocal? {
+        guard let record = self.records.first(where: { $0.id == id }), let local = self.liveStates[id], local.createdAt == record.createdMs else {
+            return nil
+        }
+        return local
+    }
+
+    /// The last good value's time: this device's or the server's (another device's check counts).
+    public func liveLastGood(_ id: String) -> Date? {
+        guard let record = self.records.first(where: { $0.id == id }) else {
+            return nil
+        }
+        let local = self.liveState(id)?.at
+        switch (local, record.checkedAt) {
+        case let (.some(a), .some(b)):
+            return max(a, b)
+        case let (a, b):
+            return a ?? b
+        }
+    }
+
+    /// Drops the local states of widgets that are gone or were posted again.
+    private func pruneLive() {
+        let current = Dictionary(self.records.map { ($0.id, $0.createdMs) }, uniquingKeysWith: { a, _ in a })
+        let kept = self.liveStates.filter { current[$0.key] == $0.value.createdAt }
+        if kept.count != self.liveStates.count {
+            self.liveStates = kept
+            self.saveLive()
+        }
+    }
+
+    private func updateLive(_ id: String, _ change: (inout RelayHubLiveLocal) -> Void) {
+        guard let record = self.records.first(where: { $0.id == id }) else {
+            return
+        }
+        var local = self.liveStates[id].flatMap { $0.createdAt == record.createdMs ? $0 : nil } ?? RelayHubLiveLocal(createdAt: record.createdMs)
+        change(&local)
+        self.liveStates[id] = local
+        self.saveLive()
+    }
+
+    /// A run started (the backoff counts from here).
+    public func noteLiveAttempt(_ id: String) {
+        self.updateLive(id) { $0.lastAttempt = self.now() }
+    }
+
+    /// What a run found: a good value goes on the card at once (and to the server when due); a needs-person or an
+    /// error keeps the last good value and counts toward the backoff.
+    public func recordLive(_ id: String, outcome: RelayHubLive.Outcome, fromTile: Bool = false) {
+        guard let record = self.records.first(where: { $0.id == id }), record.live != nil else {
+            return
+        }
+        let now = self.now()
+        var send = false
+        let shown = self.applyLive(record).fields
+        self.updateLive(id) { local in
+            if !fromTile {
+                local.lastAttempt = local.lastAttempt ?? now
+            }
+            switch outcome.status {
+            case .ok:
+                if let fields = outcome.fields {
+                    let merged = RelayHubLive.merged(fields: fields, keepingTitleOf: record.fields)
+                    let at = min(outcome.at ?? now, now)
+                    if at > (self.liveLastGood(id) ?? .distantPast) {
+                        let changed = merged != shown
+                        let serverOld = record.checkedAt.map { now.timeIntervalSince($0) > (record.live?.every ?? RelayHubLiveBinding.defaultEvery) * RelayHubLive.resendFraction } ?? true
+                        local.fields = merged
+                        local.at = at
+                        if changed || serverOld {
+                            local.pending = true
+                            send = true
+                        }
+                    }
+                }
+                if fromTile {
+                    // A tile cannot tell whether its own fetch met a sign-in: it never clears a needs-you or an error
+                    // (only a run does).
+                    break
+                }
+                local.status = .ok
+                local.blockers = []
+                local.url = nil
+                local.reason = nil
+                local.failures = 0
+            case .needsPerson, .error:
+                local.failures = local.status == outcome.status ? local.failures + 1 : 1
+                local.status = outcome.status
+                local.blockers = outcome.blockers
+                local.url = outcome.url
+                local.reason = outcome.reason
+            case .none:
+                break
+            }
+        }
+        self.note("live \(id): \(outcome.status.rawValue)\(outcome.reason.map { " (\($0))" } ?? "")")
+        self.notify()
+        if send {
+            self.sendPendingLive()
+        }
+    }
+
+    /// A tile on screen called `relay.widget.card(...)`: at most once a minute per card, never a run.
+    public func tileCard(app: String, widget widgetId: String, fields: String, at: Date?) {
+        let now = self.now()
+        for record in self.records where record.live?.app == app && record.live?.widget == widgetId {
+            if let last = self.liveState(record.id)?.lastTileCard, now.timeIntervalSince(last) < RelayHubLive.minimumGap {
+                continue
+            }
+            if self.liveState(record.id)?.status == .needsPerson {
+                continue
+            }
+            self.updateLive(record.id) { $0.lastTileCard = now }
+            self.recordLive(record.id, outcome: RelayHubLive.Outcome(status: .ok, fields: fields, at: at.map { min($0, now) } ?? now), fromTile: true)
+        }
+    }
+
+    private var liveSending: Set<String> = []
+    /// Live cards whose source changed in the list being applied.
+    private var resetLive: Set<String> = []
+
+    /// `PUT /v1/hub/widgets/{bot}/{slug}/live {fields, age_ms}` for every pending value (plugin feature `hub_live`).
+    func sendPendingLive() {
+        guard self.liveFeature else {
+            return
+        }
+        for (id, local) in self.liveStates where local.pending && !self.liveSending.contains(id) {
+            guard let record = self.records.first(where: { $0.id == id }), record.createdMs == local.createdAt, record.live != nil, let fields = local.fields, let at = local.at, let object = try? JSONSerialization.jsonObject(with: Data(fields.utf8)) else {
+                continue
+            }
+            self.liveSending.insert(id)
+            let age = max(0, Int64(self.now().timeIntervalSince(at) * 1000.0))
+            let body = try? JSONSerialization.data(withJSONObject: ["fields": object, "age_ms": age])
+            Task { @MainActor in
+                let response = await self.transport.request(method: "PUT", path: "v1/hub/widgets/\(record.bot)/\(record.slug)/live", body: body, timeout: 20.0)
+                self.liveSending.remove(id)
+                let status = response?.status ?? 0
+                self.note("live \(id): PUT \(status == 0 ? "no answer" : "\(status)")")
+                guard self.liveState(id)?.at == at else {
+                    // A newer value came meanwhile: it is pending on its own.
+                    return
+                }
+                switch status {
+                case 200:
+                    self.updateLive(id) { $0.pending = false }
+                    if let object = response.flatMap({ (try? JSONSerialization.jsonObject(with: $0.body)) as? [String: Any] }), let checked = RelayHubJSON.date(object["checked_at"]), let index = self.records.firstIndex(where: { $0.id == id }), checked > (self.records[index].checkedAt ?? .distantPast) {
+                        // The server's stamp (its clock) for this value. Accepted: the record now holds this value (the
+                        // server's clock may be ahead of this device's). Stale: another device's newer check, which
+                        // its event or the next list brings.
+                        self.records[index].checkedAt = checked
+                        if object["stale"] as? Bool != true {
+                            self.records[index].fields = fields
+                            self.records[index].data = fields
+                        }
+                        self.save()
+                        self.notify()
+                    }
+                case 400, 404, 409:
+                    // The server will not take it (bad fields, the card unbound or gone): the card shows the server's
+                    // value again, and the bot sees why in the app's log.
+                    self.updateLive(id) { local in
+                        local.pending = false
+                        local.fields = nil
+                        local.at = nil
+                    }
+                    let detail = response.flatMap { (try? JSONSerialization.jsonObject(with: $0.body)) as? [String: Any] }.flatMap { $0["detail"] as? String } ?? "status \(status)"
+                    self.liveRejected?(record, detail)
+                    self.notify()
+                default:
+                    // 429, a server error or no network: kept, sent with the next pull.
+                    break
+                }
+            }
+        }
+    }
+
+    /// The server refused a live value (the runner writes it to the app's log for the bot).
+    public var liveRejected: ((RelayHubWidget, String) -> Void)?
+
     // MARK: Disk
 
     private struct HubFile: Codable {
@@ -669,6 +919,11 @@ public final class RelayHubStore {
         var widgets: [RelayHubWidget]
         var mutedBots: [RelayHubMutedBot]
         var syncedAt: Date?
+        var liveFeature: Bool?
+    }
+
+    private var liveURL: URL {
+        return self.directory.appendingPathComponent("live.json")
     }
 
     private var hubURL: URL {
@@ -684,17 +939,27 @@ public final class RelayHubStore {
             self.featureEnabled = file.feature
             self.rev = file.rev
             self.seenRev = file.seenRev
-            self.widgets = file.widgets
+            self.records = file.widgets
             self.mutedBots = file.mutedBots
+            self.liveFeature = file.liveFeature ?? false
             self.lastSync = file.syncedAt
         }
         if let raw = try? Data(contentsOf: self.layoutURL), let layout = try? JSONDecoder().decode(RelayHubLayoutState.self, from: raw) {
             self.layout = layout
         }
+        if let raw = try? Data(contentsOf: self.liveURL), let states = try? JSONDecoder().decode([String: RelayHubLiveLocal].self, from: raw) {
+            self.liveStates = states
+        }
+    }
+
+    private func saveLive() {
+        if let raw = try? JSONEncoder().encode(self.liveStates) {
+            try? raw.write(to: self.liveURL, options: .atomic)
+        }
     }
 
     private func save() {
-        let file = HubFile(feature: self.featureEnabled, rev: self.rev, seenRev: self.seenRev, widgets: self.widgets, mutedBots: self.mutedBots, syncedAt: self.lastSync)
+        let file = HubFile(feature: self.featureEnabled, rev: self.rev, seenRev: self.seenRev, widgets: self.records, mutedBots: self.mutedBots, syncedAt: self.lastSync, liveFeature: self.liveFeature)
         if let raw = try? JSONEncoder().encode(file) {
             try? raw.write(to: self.hubURL, options: .atomic)
         }
@@ -748,6 +1013,21 @@ public final class RelayHubStore {
             if let expiresAt = widget.expiresAt {
                 item["expires_at"] = Int64(expiresAt.timeIntervalSince1970 * 1000.0)
             }
+            if let live = widget.live {
+                var state: [String: Any] = ["app": live.app, "widget": live.widget, "every": live.every]
+                state["checked_at"] = widget.checkedAt.map { Int64($0.timeIntervalSince1970 * 1000.0) } ?? NSNull()
+                if let local = self.liveState(widget.id) {
+                    state["status"] = local.status.rawValue
+                    state["at"] = local.at.map { Int64($0.timeIntervalSince1970 * 1000.0) } ?? NSNull()
+                    state["blockers"] = local.blockers
+                    state["url"] = local.url ?? NSNull()
+                    state["reason"] = local.reason ?? NSNull()
+                    state["failures"] = local.failures
+                    state["pending"] = local.pending
+                    state["last_attempt"] = local.lastAttempt.map { Int64($0.timeIntervalSince1970 * 1000.0) } ?? NSNull()
+                }
+                item["live"] = state
+            }
             if let hidden {
                 item["hidden"] = hidden.rawValue
             }
@@ -766,6 +1046,7 @@ public final class RelayHubStore {
             "order": tiles.map(\.id),
             "relevance": self.hubSource != nil,
             "smart_hub": self.smartHub,
+            "live_feature": self.liveFeature,
             "capacity": self.capacity,
             "tile_sizes": tiles.map(\.size.rawValue),
             "layout": ["order": self.layout.order, "sizes": self.layout.sizes.mapValues(\.rawValue)] as [String: Any],

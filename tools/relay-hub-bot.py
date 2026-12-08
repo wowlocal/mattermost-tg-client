@@ -6,6 +6,7 @@ widgets against a Mattermost server with a bot's token, through the Hermes plugi
     tools/relay-hub-bot.py --url https://mm.example --token $BOT_TOKEN --user carol --channel dm \\
         post --slug build --title "CI main" --template stat --fields '{"value": 42, "unit": "tests", "tone": "ok"}'
     tools/relay-hub-bot.py ... update --slug build --fields '{"value": 43, "spark": [40, 41, 43]}'
+    tools/relay-hub-bot.py ... post --slug pressure --title Pressure --fields '{"value": 1}' --live zont/pressure
     tools/relay-hub-bot.py ... remove --slug build
     tools/relay-hub-bot.py ... list
     tools/relay-hub-bot.py html --template progress          # the template's widget HTML (no server)
@@ -49,6 +50,8 @@ def parser() -> argparse.ArgumentParser:
         sp.add_argument("--expires-in", help="seconds or 30m / 2h / 1d")
         sp.add_argument("--stale-after", help="seconds or 15m / 1h")
         sp.add_argument("--relevance", help="JSON object")
+        sp.add_argument("--visual", help='{"icon": "📦"} | {"chart": "ring"} | ring | 📦 | none')
+        sp.add_argument("--live", help='a live card\'s source: {"app": "<id>", "widget": "<id>", "every": "15m"} | app/widget | none (update)')
 
     post = sub.add_parser("post", help="create or replace a widget")
     meta(post)
@@ -98,7 +101,7 @@ def _read_html(value: str | None, stdin=None) -> str | None:
 def tool_args(ns: argparse.Namespace, stdin=None) -> dict:
     """The Hermes tool's arguments from the command line (absent options left out)."""
     out: dict = {}
-    for key in ("slug", "title", "size", "sizes", "link", "expires_in", "stale_after", "template"):
+    for key in ("slug", "title", "size", "sizes", "link", "expires_in", "stale_after", "template", "visual", "live"):
         value = getattr(ns, key, None)
         if value not in (None, ""):
             out[key] = value

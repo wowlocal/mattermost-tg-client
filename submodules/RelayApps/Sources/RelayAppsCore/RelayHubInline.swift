@@ -326,6 +326,11 @@ public final class RelayHubInlineView: UIView {
     private var menuUp = false
     private var pendingRefresh = false
     private var layoutWidth: CGFloat = 0.0
+    /// The band is revealed whole (the live cards' reveal trigger fires when it becomes so).
+    private var revealedWhole = false
+    /// Each card's half/full span while the band shows: a live value that would change it takes effect at the next
+    /// reveal, so no card jumps under the finger (docs/relay-hub-live.md §6).
+    private var frozenSpans: [String: RelayHubCardSpan] = [:]
 
     public init(store: RelayHubStore, theme: RelayAppsTheme) {
         self.store = store
@@ -401,7 +406,19 @@ public final class RelayHubInlineView: UIView {
     /// Each shown card's span at `width` (a headline too long for half the row takes the row).
     func spans(width: CGFloat) -> [RelayHubCardSpan] {
         let grid = RelayHubInlineMetrics(width: width).grid
-        return self.tiles.map { RelayHubCardFit.span(RelayHubCardContent.make($0.widget), grid: grid) }
+        let showing = self.reveal > 0.5
+        return self.tiles.map { tile in
+            // Keyed by the width too: a measurement at another width (the list's inset) never fixes this one's.
+            let key = "\(tile.id)@\(Int(width.rounded()))"
+            if showing, let frozen = self.frozenSpans[key] {
+                return frozen
+            }
+            let span = RelayHubCardFit.span(RelayHubCardContent.make(tile.widget), grid: grid)
+            if showing {
+                self.frozenSpans[key] = span
+            }
+            return span
+        }
     }
 
     public func setTheme(_ theme: RelayAppsTheme) {
@@ -430,8 +447,17 @@ public final class RelayHubInlineView: UIView {
             }
         }
         let full = self.contentHeight(width: self.bounds.width)
-        if full > 0.0, reveal >= full - 1.0 {
+        let wasWhole = self.revealedWhole
+        self.revealedWhole = full > 0.0 && reveal >= full - 1.0
+        if self.revealedWhole {
             self.store.markSeen()
+            if !wasWhole {
+                // Live cards that are due check their sources now (docs/relay-hub-live.md §3).
+                RelayHubLiveRunner.existing(account: self.store.account)?.revealed()
+            }
+        }
+        if reveal <= 0.5 {
+            self.frozenSpans = [:]
         }
     }
 
@@ -531,6 +557,7 @@ public final class RelayHubInlineView: UIView {
         let width = self.bounds.width
         if width != self.layoutWidth {
             let before = self.contentHeight(width: self.layoutWidth)
+            self.frozenSpans = [:]
             self.layoutWidth = width
             if self.contentHeight(width: width) != before {
                 self.heightChanged?()
@@ -566,6 +593,11 @@ public final class RelayHubInlineView: UIView {
 
     func cardTapped(_ tile: RelayHubTile) {
         guard self.reveal > 0.5 else {
+            return
+        }
+        // A live card that needs the person on this device: its widget runs once with the page shown to them
+        // (docs/relay-hub-live.md §6); the Hub stays where it is.
+        if RelayHubLiveRunner.existing(account: self.store.account)?.tapped(tile.id) == true {
             return
         }
         self.scroller?.relayHubCollapse()
@@ -817,6 +849,10 @@ final class RelayHubCardView: UIView, UIContextMenuInteractionDelegate, UIGestur
     private let titleLabel = UILabel()
     private let valueLabel = UILabel()
     private let pinView = UIImageView(image: UIImage(systemName: "pin.fill"))
+    /// A live card's trailing stamp ("14:05", "checked 14:05") or this device's needs-you label (docs/relay-hub-live.md §6).
+    private let stampLabel = UILabel()
+    private var stampDate: Date?
+    private var needsText: String?
     private var theme: RelayAppsTheme = .system(dark: false)
     private var hasValue = true
     /// The fit decision (debug state), and whether the card has the whole row (a full card or a lone half one).
@@ -846,6 +882,11 @@ final class RelayHubCardView: UIView, UIContextMenuInteractionDelegate, UIGestur
         self.pinView.contentMode = .scaleAspectFit
         self.pinView.isHidden = true
         self.addSubview(self.pinView)
+        self.stampLabel.font = .monospacedDigitSystemFont(ofSize: 12.0, weight: .regular)
+        self.stampLabel.textAlignment = .right
+        self.stampLabel.isHidden = true
+        self.stampLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        self.addSubview(self.stampLabel)
         self.isAccessibilityElement = true
         self.accessibilityTraits = .button
         self.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.tapped)))
@@ -864,7 +905,23 @@ final class RelayHubCardView: UIView, UIContextMenuInteractionDelegate, UIGestur
         self.theme = theme
         let content = RelayHubCardContent.make(tile.widget)
         self.accessibilityIdentifier = "relay-hub-card-\(tile.id)"
-        self.accessibilityLabel = "\(content.title), \(content.value), from \(tile.widget.botName)\(tile.stale ? ", not updated lately" : "")"
+        // A live card: its stamp, or what this device needs the person for (a title-only card has no title row).
+        self.stampDate = nil
+        self.needsText = nil
+        if tile.widget.live != nil, !content.value.isEmpty {
+            if tile.widget.liveCard?.status == .needsPerson {
+                self.needsText = "⚠ " + RelayHubLive.needsLabel(blockers: tile.widget.liveCard?.blockers ?? [])
+            } else {
+                self.stampDate = tile.widget.checkedAt
+            }
+        }
+        var liveSpoken = ""
+        if self.needsText != nil {
+            liveSpoken = ", needs you: \(RelayHubLive.needsLabel(blockers: tile.widget.liveCard?.blockers ?? []))"
+        } else if let checked = self.stampDate {
+            liveSpoken = ", checked at \(RelayHubLive.stampText(checked: checked, now: Date(), wide: false))"
+        }
+        self.accessibilityLabel = "\(content.title), \(content.value)\(liveSpoken), from \(tile.widget.botName)\(tile.stale ? ", not updated lately" : "")"
         self.backgroundColor = theme.isDark ? UIColor(white: 1.0, alpha: 0.09) : UIColor(white: 0.0, alpha: 0.05)
         self.visualView.update(visual: content.visual, tint: RelayHubCardVisualView.tint(tone: content.tone, theme: theme), dark: theme.isDark)
         self.visualView.isHidden = content.visual == nil
@@ -882,6 +939,8 @@ final class RelayHubCardView: UIView, UIContextMenuInteractionDelegate, UIGestur
         self.valueLabel.textColor = theme.primaryText
         self.pinView.isHidden = !tile.pinned
         self.pinView.tintColor = theme.secondaryText
+        self.stampLabel.isHidden = self.stampDate == nil && self.needsText == nil
+        self.stampLabel.textColor = self.needsText != nil ? RelayHubCardVisualView.tint(tone: "warn", theme: theme) : theme.secondaryText
         self.alpha = tile.stale ? 0.55 : 1.0
         // VoiceOver: the tap opens the link; the long-press menu's items are its actions.
         if let inline = self.inline {
@@ -913,17 +972,34 @@ final class RelayHubCardView: UIView, UIContextMenuInteractionDelegate, UIGestur
             self.visualView.frame = CGRect(x: padding, y: floor((bounds.height - size) / 2.0), width: size, height: size)
             left = padding + size + RelayHubCardFit.visualGap
         }
-        // The value line has the card's whole text width (the fit test's); the pin takes room from the title only.
+        // The value line has the card's whole text width (the fit test's); the pin and a live card's stamp take room
+        // from the title only (the stamp is never cut: the title is).
         let textWidth = max(0.0, bounds.width - left - padding)
-        let titleWidth = max(0.0, textWidth - (self.pinView.isHidden ? 0.0 : 12.0))
+        var stampWidth: CGFloat = 0.0
+        if !self.stampLabel.isHidden {
+            if let needs = self.needsText {
+                self.stampLabel.text = needs
+            } else if let checked = self.stampDate {
+                self.stampLabel.text = RelayHubLive.stampText(checked: checked, now: Date(), wide: self.wide)
+            }
+            stampWidth = min(textWidth * 0.6, ceil(self.stampLabel.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 15.0)).width))
+        }
+        let pinRoom: CGFloat = self.pinView.isHidden ? 0.0 : (stampWidth > 0.0 ? 15.0 : 12.0)
+        let titleWidth = max(0.0, textWidth - pinRoom - (stampWidth > 0.0 ? stampWidth + 6.0 : 0.0))
         if self.hasValue {
             let top = floor((bounds.height - 15.0 - 2.0 - 19.0) / 2.0)
             self.titleLabel.frame = CGRect(x: left, y: top, width: titleWidth, height: 15.0)
             self.valueLabel.frame = CGRect(x: left, y: top + 17.0, width: textWidth, height: 19.0)
+            self.stampLabel.frame = CGRect(x: bounds.width - padding - stampWidth, y: top, width: stampWidth, height: 15.0)
         } else {
             self.valueLabel.frame = CGRect(x: left, y: floor((bounds.height - 19.0) / 2.0), width: textWidth, height: 19.0)
         }
-        self.pinView.frame = CGRect(x: bounds.width - 20.0, y: 8.0, width: 11.0, height: 11.0)
+        if stampWidth > 0.0 {
+            // The pin before the stamp.
+            self.pinView.frame = CGRect(x: self.stampLabel.frame.minX - 15.0, y: self.stampLabel.frame.minY + 2.0, width: 11.0, height: 11.0)
+        } else {
+            self.pinView.frame = CGRect(x: bounds.width - 20.0, y: 8.0, width: 11.0, height: 11.0)
+        }
     }
 
     @objc private func tapped() {

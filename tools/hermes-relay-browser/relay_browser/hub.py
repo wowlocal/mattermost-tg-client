@@ -10,12 +10,16 @@ so an update sends new ``fields`` only and the tile redraws without new HTML; An
 
 Tools (toolset ``relay_apps``):
 
-- ``relay_hub_post(slug, title, template? + fields? | html? + data?, size?, sizes?, link?, visual?, expires_in?,
+- ``relay_hub_post(slug, title, template? + fields? | html? + data?, size?, sizes?, link?, visual?, live?, expires_in?,
   stale_after?, relevance?, after_removal?)``: ``POST /v1/hub/widgets`` (create, or replace the same slug).
-- ``relay_hub_update(slug, fields? | data?, html?, template?, title?, size?, sizes?, link?, visual?, expires_in?,
+- ``relay_hub_update(slug, fields? | data?, html?, template?, title?, size?, sizes?, link?, visual?, live?, expires_in?,
   stale_after?, relevance?)``: ``PATCH /v1/hub/widgets/{slug}``; ``fields`` are merged into the current ones (null drops a key).
 - ``relay_hub_remove(slug)``: ``DELETE /v1/hub/widgets/{slug}``.
 - ``relay_hub_list()``: ``GET /v1/hub?user_id=&channel_id=``: your widgets, whether the person muted you, the slugs they removed.
+
+Live cards (server plugin 0.16.5, feature ``hub_live``; docs/relay-hub-live.md): ``live={app, widget, every?}`` names
+an Apps widget of yours as the card's source. The person's phone runs it offscreen, the widget calls
+``relay.widget.card(fields)``, and the card's fields (and ``checked_at``) come from those runs.
 
 The picture: ``relay_widget_snapshot(hub=<slug>|"all")`` (snapshots.py).
 """
@@ -49,6 +53,10 @@ SLUG_RE = re.compile(r"^[a-z0-9-]{1,30}$")
 # A data update within 2 s of the last one is refused (429): the tool waits once when the wait is this short.
 RATE_WAIT_MAX_S = 2.5
 OLD_PLUGIN = "the server's Relay plugin is older than 0.13.0 (no Hub): tell the person, or use an Apps widget"
+# Live cards: how often the phone checks the source (server plugin 0.16.5: 300 s to 24 h, 900 by default).
+LIVE_MIN_S, LIVE_MAX_S, LIVE_DEFAULT_S = 300, 24 * 3600, 900
+OLD_PLUGIN_LIVE = ("the server's org.relaychat.browser plugin is older than 0.16.5 (no live Hub cards): update the "
+                   "server plugin; until then keep the card current with relay_hub_update")
 
 HUB_GUIDANCE = (
     "The Hub is a band of compact cards in Relay (pulled down on the chat list; a panel of the same cards elsewhere) of "
@@ -69,7 +77,12 @@ HUB_GUIDANCE = (
     "by your updates, that has an end: a build or deploy status, a number that moves, a task's or a delivery's "
     "progress, the weather today, what you are working on now. Not for anything taller or interactive (that is an "
     "Apps widget, relay_app_push) or for the answer to this message (that is a chat widget or text). Never mirror an "
-    "Apps widget into the Hub. The Hub never notifies: if the person must act, send a message as well. One widget per "
+    "Apps widget into the Hub (a card backed by one with live is its compact projection, not a mirror). Live cards: "
+    "for a value the phone can fetch itself (relay.fetch, or relay.browse in the person's session), give the card "
+    "live={app, widget, every?}: an Apps widget of yours (widget-only is fine) that fetches on load and in "
+    "relay.widget.onRefresh and calls relay.widget.card({...the card's template fields}); the person's phone runs it "
+    "and the card shows its value with the time it was checked, and says when the site needs the person. A cron "
+    "job with relay_hub_update only for sources only you can reach. The Hub never notifies: if the person must act, send a message as well. One widget per "
     "topic (its slug): update it (relay_hub_update) instead of posting again, and end it when it is over "
     "(expires_in, or relay_hub_remove when done). At most 2-3 widgets of yours unless the person asks for more "
     "(6 per bot is the hard limit). Prefer a template: stat {title, value, unit?, caption?, delta?, trend? up|down|flat, "
@@ -583,6 +596,49 @@ def _meta_args(args: dict, payload: dict) -> str | None:
     return None
 
 
+LIVE_SHAPE = ('live is {"app": "<your app id>", "widget": "<its widget id in relay.json>", "every": "15m"} (every: '
+              '5m to 24h, default 15m), the shorthand "<app>/<widget>", or null / "none" to unbind it')
+
+
+def parse_live(value) -> tuple[object, str | None]:
+    """A live card's source {app, widget, every?} (every: seconds, or "15m", "1h"); CLEAR for null / "none"; None when
+    absent; or the problem."""
+    if value is None:
+        return None, None
+    if isinstance(value, str) and value.strip().lower() in ("", "none", "null", "off", "false"):
+        return (CLEAR if value.strip() else None), None
+    value = _json_arg(value)
+    if isinstance(value, str):
+        app, sep, widget = value.strip().partition("/")
+        if not sep:
+            app, sep, widget = value.strip().partition(":")
+        value = {"app": app, "widget": widget} if sep else None
+    if not isinstance(value, dict):
+        return None, LIVE_SHAPE
+    app = str(value.get("app") or "").strip()
+    widget = str(value.get("widget") or "").strip()
+    if not app or not widget or re.search(r"[/:\s]", app) or len(app) > 64:
+        return None, LIVE_SHAPE
+    if not SLUG_RE.match(widget):
+        return None, "live.widget is a widget id from the app's relay.json (1-30 of a-z, 0-9, -)"
+    out = {"app": app, "widget": widget}
+    every, problem = parse_duration(value.get("every"), "live.every")
+    if problem:
+        return None, problem
+    if every is not None:
+        if not LIVE_MIN_S <= every <= LIVE_MAX_S:
+            return None, "live.every is how often the phone checks the source: 5m to 24h (default 15m)"
+        out["every"] = every
+    return out, None
+
+
+def _live_hint(live: dict) -> str:
+    return (f"Live: the card shows your fields until a phone runs the widget {live.get('widget')} of the app "
+            f"{live.get('app')}, which must call relay.widget.card({{...the card's template fields}}) on load and in "
+            "relay.widget.onRefresh (guard it: relay.widget.card && relay.widget.card(...), older Relay builds lack it). "
+            "relay_hub_list shows when a phone last checked it (checked_at).")
+
+
 def _slug(args: dict) -> tuple[str | None, str | None]:
     raw = str(args.get("slug") or "").strip().lower()
     slug = re.sub(r"[^a-z0-9-]+", "-", raw).strip("-")[:30]
@@ -643,6 +699,14 @@ def build_post(args: dict) -> tuple[dict | None, str | None]:
     problem = _check_visual(payload.get("visual"), template)
     if problem:
         return None, problem
+    live, problem = parse_live(args.get("live"))
+    if problem:
+        return None, problem
+    if isinstance(live, dict):
+        if not template:
+            return None, ("live needs a template card (stat, progress or list): the source widget writes its fields, "
+                          "raw html has none")
+        payload["live"] = live
     if "size" not in payload and "sizes" not in payload:
         payload["size"] = "m" if template == "list" else "s"
         payload["sizes"] = ["s", "m"]
@@ -728,8 +792,19 @@ def build_update(args: dict, current: dict | None) -> tuple[dict | None, str | N
         payload["visual"] = None  # the new template cannot draw the old chart: drop it rather than show nothing
     if "relevance" in args and (args["relevance"] is None or str(args["relevance"]).strip().lower() in ("null", "none")):
         payload["relevance"] = None  # drop the widget's relevance: always a candidate again
+    if "live" in args:
+        live, problem = parse_live(args["live"])
+        if problem:
+            return None, problem
+        if live is CLEAR or args["live"] is None:
+            payload["live"] = None  # unbind (null or "none"): the card keeps its last fields and is static again
+        elif isinstance(live, dict):
+            if not final_template:
+                return None, ("live needs a template card (stat, progress or list): the source widget writes its "
+                              "fields, raw html has none")
+            payload["live"] = live
     if not payload:
-        return None, "nothing to change: give fields (or data), or title, size, link, visual, expires_in, stale_after"
+        return None, "nothing to change: give fields (or data), or title, size, link, visual, live, expires_in, stale_after"
     return payload, None
 
 
@@ -772,7 +847,46 @@ def _error(status: int, body: dict, slug: str | None = None) -> dict:
         out["detail"] = f"you have no Hub widget {slug or ''} for this person: relay_hub_post it first (relay_hub_list shows yours)"
     elif code == "bot_not_allowed":
         out["detail"] = "this server does not let you place widgets (its WidgetBots setting); tell the person"
+    elif code == "unknown_app":
+        out["detail"] = ((body.get("detail") or "live.app is not one of your apps") +
+                         ". The card's source is an app you made for this person (relay_app_list shows them).")
+    elif code == "unknown_widget":
+        out["widgets"] = body.get("widgets") or []
+        out["detail"] = ((body.get("detail") or "the app has no such widget") +
+                         ". Use one of its widget ids, or add the widget to relay.json and relay_app_push first.")
     return out
+
+
+# The server plugin's features (GET /v2/config), per server: a feature it has is remembered for a few minutes; one it
+# lacks is asked again next time (the server plugin may have been updated meanwhile).
+FEATURES_TTL_S = 300.0
+_FEATURES: dict[str, float] = {}
+
+
+def _server_has(base: str, token: str, feature: str) -> tuple[bool, str]:
+    """(True, "") when the server plugin lists the feature; else (False, why). An unreachable server is a no: an older
+    plugin would drop the field silently."""
+    key = base + " " + feature
+    at = _FEATURES.get(key)
+    if at is not None and time.monotonic() - at < FEATURES_TTL_S:
+        return True, ""
+    status, config = _request("GET", f"{base}{PLUGIN_ROOT}/v2/config", token, None, 10)
+    features = config.get("features") if status == 200 and isinstance(config, dict) else None
+    if isinstance(features, list) and feature in features:
+        _FEATURES[key] = time.monotonic()
+        return True, ""
+    if status == 200 or status == 404:
+        return False, ""
+    return False, f"could not read the server plugin's features (/v2/config: {'no answer' if not status else f'HTTP {status}'}); try again"
+
+
+def _live_refusal(base: str, token: str) -> dict | None:
+    ok, why = _server_has(base, token, "hub_live")
+    if ok:
+        return None
+    if why:
+        return {"ok": False, "error": "server_unreachable", "detail": why + " (live cards need server plugin 0.16.5)"}
+    return {"ok": False, "error": "not_supported", "detail": OLD_PLUGIN_LIVE}
 
 
 def _with_rate_retry(send) -> tuple[int, dict]:
@@ -799,6 +913,10 @@ def _written(body: dict, extra: dict | None = None) -> dict:
         out["template"] = widget["template"]
     if widget.get("expires_at"):
         out["expires_at"] = widget["expires_at"]
+    if widget.get("live"):
+        out["live"] = widget["live"]
+    if body.get("warning"):
+        out["warning"] = body["warning"]
     if extra:
         out.update(extra)
     if body.get("muted"):
@@ -907,6 +1025,9 @@ def relay_hub_post(args: dict, **_kw):
     payload, problem = build_post(args)
     if problem:
         return json.dumps({"ok": False, "error": "bad_args", "detail": problem})
+    refusal = _live_refusal(base, token) if "live" in payload else None
+    if refusal:
+        return json.dumps(refusal)
     # Hub tiles are temporary: a post without an end gets one day (the eval saw tiles posted with none), unless the
     # bot says it truly never ends.
     defaulted_expiry = False
@@ -934,6 +1055,8 @@ def relay_hub_post(args: dict, **_kw):
         out["stale"] = ("If you will keep this tile updated, also give stale_after (e.g. 2h) so it dims when your "
                         "updates stop.")
     out["check"] = f"relay_widget_snapshot(hub=\"{payload['slug']}\") shows it; update it with relay_hub_update(slug=\"{payload['slug']}\", fields=...)"
+    if payload.get("live"):
+        out["live_hint"] = _live_hint(payload["live"])
     return json.dumps(out)
 
 
@@ -947,7 +1070,7 @@ def relay_hub_update(args: dict, **_kw):
         return json.dumps({"ok": False, "error": "bad_args", "detail": problem})
     current = None
     # A visual is checked against the widget's template (a chart needs its numbers), so it needs the current widget.
-    needs_current = any((args or {}).get(k) not in (None, "") for k in ("fields", "template", "html", "title", "data", "visual"))
+    needs_current = any((args or {}).get(k) not in (None, "") for k in ("fields", "template", "html", "title", "data", "visual", "live"))
     if needs_current:
         status, body = _bot_hub(base, token, user, channel)
         if status != 200:
@@ -961,6 +1084,9 @@ def relay_hub_update(args: dict, **_kw):
     payload, problem = build_update(args, current)
     if problem:
         return json.dumps({"ok": False, "error": "bad_args", "detail": problem})
+    refusal = _live_refusal(base, token) if "live" in payload else None
+    if refusal:
+        return json.dumps(refusal)
     refreshed = _refresh_template_html(base, token, user, slug, current, payload)
     payload.update({"user_id": user, "channel_id": channel})
     if current is not None and "fields" in payload:
@@ -985,6 +1111,13 @@ def relay_hub_update(args: dict, **_kw):
         out["html_refreshed"] = "the tile had an older version of the template's html; it now has the current one"
     if "fields" in payload:
         out["fields"] = (body.get("widget") or {}).get("fields")
+    if payload.get("live"):
+        out["live_hint"] = _live_hint(payload["live"])
+    elif "live" in payload:
+        out["live"] = "unbound: the card keeps its last fields and changes only with your updates"
+    elif "fields" in payload and (current or {}).get("live"):
+        out["live_note"] = ("This card is live: the next phone check replaces these fields with the widget's "
+                            "relay.widget.card(...) values.")
     return json.dumps(out)
 
 
@@ -1017,7 +1150,10 @@ def relay_hub_list(args: dict | None = None, **_kw):
     widgets = []
     for w in body.get("widgets") or []:
         item = {k: w[k] for k in ("slug", "title", "template", "size", "sizes", "link", "data_rev", "html_rev",
-                                  "updated_at", "expires_at", "stale_after", "visual") if w.get(k) not in (None, "", [])}
+                                  "updated_at", "expires_at", "stale_after", "visual", "live", "checked_at")
+                if w.get(k) not in (None, "", [])}
+        if w.get("live"):
+            item["checked"] = f"checked {_ago(w['checked_at'])}" if w.get("checked_at") else "not checked by a phone yet"
         if w.get("template"):
             item["fields"] = w.get("fields")
         else:
@@ -1046,6 +1182,7 @@ _COMMON = {
     "visual": {"type": ["object", "string", "null"], "description": "Optional picture at the card's left: {\"icon\": \"📦\"} (one emoji: the topic at a glance), or {\"chart\": \"spark\"} (stat fields.spark), {\"chart\": \"ring\"} (progress percent, or a stat in %), {\"chart\": \"bars\"} (stat spark or a list's numeric rows), drawn in the tone's colour; shorthand \"ring\" / \"📦\". Leave it out when the value says it all; null or \"none\" drops it (update). Server plugin 0.16.4."},
     "expires_in": {"type": ["integer", "string"], "description": "Seconds (or 30m, 6h, 2d) until it disappears by itself: give every widget an end that is not removed when its topic is over"},
     "stale_after": {"type": ["integer", "string"], "description": "Seconds (or 15m, 1h) without an update after which the tile dims (it shows the data may be old)"},
+    "live": {"type": ["object", "string", "null"], "description": "Make it a live card (template cards only): {\"app\": \"<your app id>\", \"widget\": \"<its widget id>\", \"every\": \"15m\"} names an Apps widget of yours that the person's phone runs (on Hub reveal, in background refresh) to write this card's fields: the widget fetches its value (relay.fetch, or relay.browse in the person's session) on load and in relay.widget.onRefresh and calls relay.widget.card({...the card's template fields}). every: how often (5m to 24h, default 15m). Shorthand \"app/widget\"; null or \"none\" unbinds it (update). Server plugin 0.16.5."},
     "relevance": {"type": "object", "description": "Optional relevance spec: when the widget shows and how high it ranks in the Hub ({\"rules\": [{id, when, do?, priority?, size?, reason?}], \"otherwise\"} or {\"recipe\": ...}; see relay_relevance and the relevance reference). Compiled here; errors come back to fix. Leave it out for a widget that is always useful."},
 }
 
@@ -1087,7 +1224,8 @@ SCHEMAS = {
         {"slug": _COMMON["slug"]}, ["slug"]),
     "relay_hub_list": _schema(
         "relay_hub_list",
-        "Your widgets in the person's Hub (slug, template, fields or data, size, expiry), whether the person muted "
+        "Your widgets in the person's Hub (slug, template, fields or data, size, expiry; a live card's source and when "
+        "a phone last checked it), whether the person muted "
         "your Hub widgets, and the slugs they removed (do not bring those back unless they ask). Check it before "
         "posting a new topic: update an existing widget instead of adding another.",
         {}),

@@ -129,7 +129,7 @@ public final class RelayHubWidgetHost {
             guard let view = self.makeView(widget, size: size, theme: self.theme) else {
                 return nil
             }
-            entry = Entry(id: widget.id, htmlRev: widget.revisionKey, view: view, size: size, publicData: widget.publicData, dataRev: widget.dataRev)
+            entry = Entry(id: widget.id, htmlRev: widget.revisionKey, view: view, size: size, publicData: widget.publicData, dataRev: widget.pictureRev)
             self.entries[widget.id] = entry
             self.note("\(widget.id): live (\(self.entries.count) kept)")
         }
@@ -215,9 +215,9 @@ public final class RelayHubWidgetHost {
                 continue
             }
             let value = widget.publicData
-            if value != entry.publicData || widget.dataRev != entry.dataRev {
+            if value != entry.publicData || widget.pictureRev != entry.dataRev {
                 entry.publicData = value
-                entry.dataRev = widget.dataRev
+                entry.dataRev = widget.pictureRev
                 entry.view.setPublicData(value)
                 self.note("\(entry.id): publicData \(value?.utf8.count ?? 0) bytes (data_rev \(widget.dataRev))")
                 if entry.displayed {
@@ -263,7 +263,7 @@ public final class RelayHubWidgetHost {
     /// The best picture of the widget in this theme: of its current state when there is one, else the newest older
     /// one (a picture a tick old beats an empty tile during the pull).
     public func picture(for widget: RelayHubWidget, dark: Bool) -> UIImage? {
-        let exact = self.pictureName(widget.id, htmlRev: widget.revisionKey, dataRev: widget.dataRev, dark: dark)
+        let exact = self.pictureName(widget.id, htmlRev: widget.revisionKey, dataRev: widget.pictureRev, dark: dark)
         if let image = self.pictures[exact] {
             return image
         }
@@ -289,7 +289,7 @@ public final class RelayHubWidgetHost {
 
     /// Whether the widget's current state has a picture in this theme.
     public func hasCurrentPicture(_ widget: RelayHubWidget, dark: Bool) -> Bool {
-        let name = self.pictureName(widget.id, htmlRev: widget.revisionKey, dataRev: widget.dataRev, dark: dark)
+        let name = self.pictureName(widget.id, htmlRev: widget.revisionKey, dataRev: widget.pictureRev, dark: dark)
         return self.pictures[name] != nil || FileManager.default.fileExists(atPath: self.directory.appendingPathComponent(name).path)
     }
 
@@ -401,7 +401,7 @@ public final class RelayHubWidgetHost {
             if RelaySnapshotSheet.looksBlank(image) {
                 report["blank"] = true
             } else if view.problem == nil {
-                self.savePicture(image, id: widget.id, htmlRev: widget.revisionKey, dataRev: widget.dataRev, dark: theme.isDark)
+                self.savePicture(image, id: widget.id, htmlRev: widget.revisionKey, dataRev: widget.pictureRev, dark: theme.isDark)
             }
         }
         report["total_ms"] = Int(Date().timeIntervalSince(started) * 1000.0)

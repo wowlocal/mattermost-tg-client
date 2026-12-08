@@ -407,6 +407,48 @@ extension TelegramRootController {
             finish(nil, 1.0)
         case "hub-state":
             finish(nil, 0.0)
+        case "hub-live":
+            // Live Hub cards (docs/relay-hub-live.md): `op=state` (default), `op=reveal` (the reveal trigger),
+            // `op=run id=<bot.slug> trigger=reveal|tap|app_change|background`, `op=background budget=<s>` (the
+            // background participant, run in the foreground: its logic, not iOS's background behaviour).
+            let manager = RelayAppsManager.manager(accountId: context.account.id)
+            let store = RelayHubStore.store(for: manager)
+            let runner = RelayHubLiveRunner.attach(manager: manager, store: store)
+            let reply: ([String: Any]) -> Void = { [weak self] extra in
+                guard let self else { return }
+                var state = self.relayDebugNavState(context: context)
+                var live = runner.debugState()
+                for (key, value) in extra {
+                    live[key] = value
+                }
+                live["hub"] = store.debugState()["widgets"]
+                state["hubLive"] = live
+                completion(true, nil, state)
+            }
+            switch command["op"] as? String ?? "state" {
+            case "reveal":
+                runner.revealed()
+                Queue.mainQueue().after(1.0) { reply([:]) }
+            case "run":
+                let id = command["id"] as? String ?? ""
+                guard let widget = store.widget(id) else {
+                    finish("no Hub widget \(id)", 0.0)
+                    return
+                }
+                let trigger = RelayHubLiveTrigger(rawValue: command["trigger"] as? String ?? "reveal") ?? .reveal
+                Task { @MainActor in
+                    let outcome = await runner.run(widget, trigger: trigger, budget: trigger == .tap ? RelayHubLive.personBudget : RelayHubLive.foregroundBudget)
+                    reply(["outcome": outcome.map { ["status": $0.status.rawValue, "reason": $0.reason ?? NSNull(), "fields": $0.fields ?? NSNull(), "blockers": $0.blockers, "url": $0.url ?? NSNull()] as [String: Any] } ?? NSNull()])
+                }
+            case "background":
+                let budget = (command["budget"] as? NSNumber)?.doubleValue ?? Double(command["budget"] as? String ?? "") ?? 25.0
+                Task { @MainActor in
+                    let ran = await RelayHubLiveRunner.runBackground(budget: budget)
+                    reply(["background_ran": ran])
+                }
+            default:
+                reply([:])
+            }
         default:
             if what.hasPrefix("hub-"), let handler = RelayDebugNav.hubHandler, handler(what, command, { [weak self] ok, error, extra in
                 guard let self else { return }
