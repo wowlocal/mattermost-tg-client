@@ -6,6 +6,14 @@ Status: **plan, revision 2** (after the Fable design review; what changed and wh
 0.16.4 → **0.16.5**, Hermes plugin 0.24.4 → **0.25.0**, skill 0.8.2 → **0.9.0** (the background-tabs branch, which
 also claims 0.16.5, takes the next number at whichever merge comes second).
 
+**Shipped together (2026-12-08):** live Hub cards and background tabs were merged on `relay/integrate-live-bg` /
+`relay-integrate-live-bg` and released as **server plugin 0.16.6, Hermes plugin 0.25.1, skill 0.9.1** (0.16.5 and
+0.25.0 / 0.24.5 were never released). A card run (origin `card` / `card-tap`, a snapshot page) may call
+`relay.background.status` and `eval` on an open background tab, never `open`, `media` or `close`
+(`RelayAppSchemeHandler.refusedInSnapshot(cardRun:)` and `RelayAppBackgroundTabs.allowed`), and the run's deadline
+clamps the eval's timeout as it does a browse's. Hub's `RelayBackgroundRefresh` participant registry is the only
+scheduler; background tabs register nothing.
+
 ## The problem
 
 - A Hub card is stored fields (`template` + `fields`, docs/relay-nav-activity-hub.md §5.2). It changes only when the bot

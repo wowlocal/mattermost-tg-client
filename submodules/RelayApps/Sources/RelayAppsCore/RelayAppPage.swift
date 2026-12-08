@@ -158,6 +158,7 @@ final class RelayAppPage: NSObject {
         super.init()
         self.schemeHandler.page = self
         self.messageProxy.page = self
+        RelayAppPage.live.add(self)
         self.webView.navigationDelegate = self
         self.webView.allowsBackForwardNavigationGestures = false
         if #available(iOS 16.4, *) {
@@ -332,6 +333,20 @@ final class RelayAppPage: NSObject {
                     self.load()
                 }
             }
+        }
+    }
+
+    /// Every page alive (apps, cards, widgets, snapshots), for events that reach all of an app's surfaces.
+    static let live = NSHashTable<RelayAppPage>.weakObjects()
+
+    /// A `relay:background` event (docs/relay-background-tabs.md) in every loaded page of `appId` but snapshots.
+    static func dispatchBackgroundEvent(appId: String, detail: [String: Any]) {
+        guard let json = try? JSONSerialization.data(withJSONObject: detail), let text = String(data: json, encoding: .utf8) else {
+            return
+        }
+        let script = "window.dispatchEvent(new CustomEvent('relay:background', {detail: \(text)})); 0"
+        for page in RelayAppPage.live.allObjects where page.appId == appId && !page.snapshotMode && page.loads > 0 {
+            page.webView.evaluateJavaScript(script, completionHandler: nil)
         }
     }
 
@@ -796,6 +811,44 @@ final class RelayAppPage: NSObject {
         return opts.detail ? out : out.value;
       };
       relay.browse.close = async (key) => (await fetch('/__relay/browse/close', {method: 'POST', body: JSON.stringify({keep: key == null ? null : String(key)})})).json();
+      // Background tabs (docs/relay-background-tabs.md): hidden pages the app owns, by name, that outlive its screens.
+      const bgError = (out) => { const e = helperError(Error, 'relay.background', out); e.name = 'RelayBackgroundError'; return e; };
+      const bgCall = async (op, body, signal) => {
+        let r, out;
+        try {
+          r = await fetch('/__relay/background/' + op, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body), signal: signal});
+        } catch (e) {
+          if (e && e.name === 'AbortError') throw e;
+          throw bgError({error: 'bridge', message: String(e && e.message || e)});
+        }
+        try { out = await r.json(); } catch (e) { throw bgError({error: 'bridge', message: 'no answer (' + r.status + ')'}); }
+        if (!out.ok) throw bgError(out);
+        return out;
+      };
+      relay.background = {
+        open: async (name, url, opts) => {
+          opts = opts || {};
+          const ua = navigator.userActivation;
+          const desc = {name: String(name), url: url == null ? null : String(url instanceof URL ? url.href : url),
+            capabilities: Array.isArray(opts.capabilities) ? opts.capabilities.map(String) : [], args: opts.args || [],
+            world: opts.world === 'isolated' ? 'isolated' : 'page', timeout: opts.timeout, interactive: opts.interactive !== false,
+            reload: !!opts.reload, show: !!opts.show, personTimeout: opts.personTimeout, tapped: ua ? !!(ua.isActive || ua.hasBeenActive) : true};
+          if (opts.fn != null) desc.fn = fnSource(opts.fn, 'fn');
+          if (opts.label != null) desc.label = String(opts.label);
+          if (opts.session != null) desc.session = String(opts.session);
+          if (opts.waitFor != null) desc.waitFor = typeof opts.waitFor === 'string' ? {selector: opts.waitFor} : {fn: fnSource(opts.waitFor, 'waitFor')};
+          return bgCall('open', desc, opts.signal);
+        },
+        eval: async (name, fn, opts) => {
+          opts = opts || {};
+          const out = await bgCall('eval', {name: String(name), fn: fnSource(fn, 'fn'), args: opts.args || [], world: opts.world === 'isolated' ? 'isolated' : 'page', timeout: opts.timeout}, opts.signal);
+          return opts.detail ? out : out.value;
+        },
+        media: async (name, action, value) => (await bgCall('media', {name: String(name), action: String(action), value: value})).tab,
+        status: async (name) => { const out = await bgCall('status', name == null ? {} : {name: String(name)}); return name == null ? out.tabs : out.tab; },
+        close: async (name) => bgCall('close', name == null ? {} : {name: String(name)}),
+        on: (fn) => { const h = (e) => fn(e.detail); window.addEventListener('relay:background', h); return () => window.removeEventListener('relay:background', h); }
+      };
       // relay.log (docs/relay-agent-browser.md, "Debugging an app's data refresh"): a line in the app's activity log,
       // which its bot reads with relay_app_log. relay.log.debug / .info / .warn / .error set the level (as on Android).
       const logLine = (level, args) => {
@@ -1197,7 +1250,7 @@ final class RelayAppSchemeHandler: NSObject, WKURLSchemeHandler {
     /// stopped (the page went away, the app aborted it) is cancelled and never answered (WebKit raises on that).
     private var running: [ObjectIdentifier: Task<Void, Never>] = [:]
 
-    static let nativePaths: Set<String> = ["/__relay/fetch", "/__relay/browse", "/__relay/browse/close", "/__relay/log"]
+    static let nativePaths: Set<String> = Set(["/__relay/fetch", "/__relay/browse", "/__relay/browse/close", "/__relay/log"]).union(RelayAppBackgroundTabs.paths)
     static let agentPath = "/__relay/agent"
     /// `relay.event`, `relay.state`, `relay.widget.relevance` (RelayAppsRelevance.bridge).
     static let relevancePath = "/__relay/relevance"
@@ -1211,7 +1264,7 @@ final class RelayAppSchemeHandler: NSObject, WKURLSchemeHandler {
                 urlSchemeTask.didFailWithError(URLError(.badURL))
                 return
             }
-            if let page = self.page, page.snapshotMode, url.host?.lowercased() == page.appId, RelayAppSchemeHandler.refusedInSnapshot(path: url.path, body: request.httpBody, allowsBrowse: page.snapshotAllowsBrowse) {
+            if let page = self.page, page.snapshotMode, url.host?.lowercased() == page.appId, RelayAppSchemeHandler.refusedInSnapshot(path: url.path, body: request.httpBody, allowsBrowse: page.snapshotAllowsBrowse, cardRun: page.cardRun != nil) {
                 RelayAppSchemeHandler.send(RelayAppSchemeHandler.snapshotRefusal(url.path), url: url, to: urlSchemeTask)
                 return
             }
@@ -1258,10 +1311,18 @@ final class RelayAppSchemeHandler: NSObject, WKURLSchemeHandler {
     /// bot asked for it (`browse: true`: then it runs, never shown to the person, `RelayAppNative.respond`), and
     /// `relay.agent` calls other than `status` and `tools` (`tell` wakes the bot, `call` and `ask` spend its tools and
     /// model). The body is read from `httpBody` only (reading a body stream here would leave the helper an empty one):
-    /// a body WebKit sends as a stream is refused, which is the safe side.
-    static func refusedInSnapshot(path: String, body: Data?, allowsBrowse: Bool = false) -> Bool {
+    /// a body WebKit sends as a stream is refused, which is the safe side. `cardRun`: a live Hub card's run (a snapshot
+    /// page too), which may also run code in an open background tab (docs/relay-background-tabs.md §4).
+    static func refusedInSnapshot(path: String, body: Data?, allowsBrowse: Bool = false, cardRun: Bool = false) -> Bool {
         if path == "/__relay/browse" || path == "/__relay/browse/close" {
             return !allowsBrowse
+        }
+        // Background tabs: a snapshot may read their status, never open, run code in, play or close one; a card run
+        // may read and eval (so a kept-warm tab can feed a live card), never open, play or close one. The origin
+        // policy (`RelayAppBackgroundTabs.allowed`) says the same for origin `card`.
+        if path.hasPrefix(RelayAppBackgroundTabs.pathPrefix) {
+            let op = String(path.dropFirst(RelayAppBackgroundTabs.pathPrefix.count))
+            return !(op == "status" || (cardRun && op == "eval"))
         }
         guard path == RelayAppSchemeHandler.agentPath else {
             return false
@@ -1272,7 +1333,7 @@ final class RelayAppSchemeHandler: NSObject, WKURLSchemeHandler {
     }
 
     static func snapshotRefusal(_ path: String) -> RelayAppPage.Response {
-        let what = path == RelayAppSchemeHandler.agentPath ? "relay.agent" : "relay.browse"
+        let what = path == RelayAppSchemeHandler.agentPath ? "relay.agent" : (path.hasPrefix(RelayAppBackgroundTabs.pathPrefix) ? "relay.background" : "relay.browse")
         let object: [String: Any] = ["ok": false, "error": "snapshot", "message": "\(what) does not run in a snapshot (a bot's offscreen look at the app)", "detail": "\(what) does not run in a snapshot"]
         let body = (try? JSONSerialization.data(withJSONObject: object)) ?? Data()
         return RelayAppPage.Response(status: 200, headers: ["Content-Type": "application/json"], body: body)

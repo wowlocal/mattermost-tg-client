@@ -1163,7 +1163,7 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
         if let updated = app?.dataUpdatedAt, updated > 0 {
             title += " · data \(relayAppAge(sinceMs: updated))"
         }
-        return UIMenu(title: title, children: relayAppTaskMenu(agent: self.manager.agent, appId: self.appId) + [
+        return UIMenu(title: title, children: relayBackgroundTabsMenu(self.manager.native.backgroundTabs, appId: self.appId) + relayAppTaskMenu(agent: self.manager.agent, appId: self.appId) + [
             UIAction(title: "Ask \(botName)", image: UIImage(systemName: "bubble.left")) { [weak self] _ in
                 self?.askBot()
             },

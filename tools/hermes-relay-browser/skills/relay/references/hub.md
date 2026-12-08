@@ -153,7 +153,7 @@ when it helps the glance, and leave it out when the value is long.
 
 ## Live cards: the phone keeps the card current
 
-Server plugin 0.16.5 or newer (`not_supported`, "update the server plugin", otherwise). A template card can name an
+Server plugin 0.16.6 or newer (`not_supported`, "update the server plugin", otherwise). A template card can name an
 Apps widget of yours as its **source**: `live={app, widget, every?}`. The person's phone runs that widget offscreen
 (when they reveal the Hub, in iOS background refresh, after you push a new version of the app), the widget calls
 `relay.widget.card(fields)` with the card's template fields, and the card shows them at once with the time it was
@@ -186,7 +186,11 @@ Done, and the card updates. Neither you nor Relay ever solves it.
 **A card run is not a tile on screen:**
 
 - `document.hidden` is true. Never wait for visibility before fetching.
-- `keep` on `relay.browse` is ignored: each run loads the page fresh.
+- `keep` on `relay.browse` is ignored: each run loads the page fresh. A **background tab** the app keeps open
+  (`references/apps.md`, "Background tabs") can feed the card instead: the run may call `relay.background.status(name)`
+  (its `last_message`) and `relay.background.eval(name, fn)`, never `open`, `media` or `close`. The tab lives only
+  while Relay runs, so `status` null or `no_tab` is normal in a background check: fall back to `relay.fetch` or
+  `relay.browse`.
 - `relay.agent` calls, `relay.event` and `relay.state` writes do nothing there: a run never wakes you, so the value
   comes from the web, not from you.
 - The run ends soon after `card()` once the helper calls are quiet, or after about 25 s: fetch, then call `card()`

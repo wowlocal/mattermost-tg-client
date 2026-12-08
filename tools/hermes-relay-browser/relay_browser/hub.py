@@ -17,7 +17,7 @@ Tools (toolset ``relay_apps``):
 - ``relay_hub_remove(slug)``: ``DELETE /v1/hub/widgets/{slug}``.
 - ``relay_hub_list()``: ``GET /v1/hub?user_id=&channel_id=``: your widgets, whether the person muted you, the slugs they removed.
 
-Live cards (server plugin 0.16.5, feature ``hub_live``; docs/relay-hub-live.md): ``live={app, widget, every?}`` names
+Live cards (server plugin 0.16.6, feature ``hub_live``; docs/relay-hub-live.md): ``live={app, widget, every?}`` names
 an Apps widget of yours as the card's source. The person's phone runs it offscreen, the widget calls
 ``relay.widget.card(fields)``, and the card's fields (and ``checked_at``) come from those runs.
 
@@ -53,9 +53,9 @@ SLUG_RE = re.compile(r"^[a-z0-9-]{1,30}$")
 # A data update within 2 s of the last one is refused (429): the tool waits once when the wait is this short.
 RATE_WAIT_MAX_S = 2.5
 OLD_PLUGIN = "the server's Relay plugin is older than 0.13.0 (no Hub): tell the person, or use an Apps widget"
-# Live cards: how often the phone checks the source (server plugin 0.16.5: 300 s to 24 h, 900 by default).
+# Live cards: how often the phone checks the source (server plugin 0.16.6: 300 s to 24 h, 900 by default).
 LIVE_MIN_S, LIVE_MAX_S, LIVE_DEFAULT_S = 300, 24 * 3600, 900
-OLD_PLUGIN_LIVE = ("the server's org.relaychat.browser plugin is older than 0.16.5 (no live Hub cards): update the "
+OLD_PLUGIN_LIVE = ("the server's org.relaychat.browser plugin is older than 0.16.6 (no live Hub cards): update the "
                    "server plugin; until then keep the card current with relay_hub_update")
 
 HUB_GUIDANCE = (
@@ -885,7 +885,7 @@ def _live_refusal(base: str, token: str) -> dict | None:
     if ok:
         return None
     if why:
-        return {"ok": False, "error": "server_unreachable", "detail": why + " (live cards need server plugin 0.16.5)"}
+        return {"ok": False, "error": "server_unreachable", "detail": why + " (live cards need server plugin 0.16.6)"}
     return {"ok": False, "error": "not_supported", "detail": OLD_PLUGIN_LIVE}
 
 
@@ -1182,7 +1182,7 @@ _COMMON = {
     "visual": {"type": ["object", "string", "null"], "description": "Optional picture at the card's left: {\"icon\": \"📦\"} (one emoji: the topic at a glance), or {\"chart\": \"spark\"} (stat fields.spark), {\"chart\": \"ring\"} (progress percent, or a stat in %), {\"chart\": \"bars\"} (stat spark or a list's numeric rows), drawn in the tone's colour; shorthand \"ring\" / \"📦\". Leave it out when the value says it all; null or \"none\" drops it (update). Server plugin 0.16.4."},
     "expires_in": {"type": ["integer", "string"], "description": "Seconds (or 30m, 6h, 2d) until it disappears by itself: give every widget an end that is not removed when its topic is over"},
     "stale_after": {"type": ["integer", "string"], "description": "Seconds (or 15m, 1h) without an update after which the tile dims (it shows the data may be old)"},
-    "live": {"type": ["object", "string", "null"], "description": "Make it a live card (template cards only): {\"app\": \"<your app id>\", \"widget\": \"<its widget id>\", \"every\": \"15m\"} names an Apps widget of yours that the person's phone runs (on Hub reveal, in background refresh) to write this card's fields: the widget fetches its value (relay.fetch, or relay.browse in the person's session) on load and in relay.widget.onRefresh and calls relay.widget.card({...the card's template fields}). every: how often (5m to 24h, default 15m). Shorthand \"app/widget\"; null or \"none\" unbinds it (update). Server plugin 0.16.5."},
+    "live": {"type": ["object", "string", "null"], "description": "Make it a live card (template cards only): {\"app\": \"<your app id>\", \"widget\": \"<its widget id>\", \"every\": \"15m\"} names an Apps widget of yours that the person's phone runs (on Hub reveal, in background refresh) to write this card's fields: the widget fetches its value (relay.fetch, or relay.browse in the person's session) on load and in relay.widget.onRefresh and calls relay.widget.card({...the card's template fields}). every: how often (5m to 24h, default 15m). Shorthand \"app/widget\"; null or \"none\" unbinds it (update). Server plugin 0.16.6."},
     "relevance": {"type": "object", "description": "Optional relevance spec: when the widget shows and how high it ranks in the Hub ({\"rules\": [{id, when, do?, priority?, size?, reason?}], \"otherwise\"} or {\"recipe\": ...}; see relay_relevance and the relevance reference). Compiled here; errors come back to fix. Leave it out for a widget that is always useful."},
 }
 

@@ -449,7 +449,7 @@ class ToolTests(unittest.TestCase):
 
     def test_plugin_yaml(self):
         text = (Path(widgets.__file__).parent / "plugin.yaml").read_text()
-        self.assertIn("version: 0.25.0", text)
+        self.assertIn("version: 0.25.1", text)
         self.assertIn("  - relay_widget_post\n", text)
         self.assertIn("  - relay_widget_update\n", text)
 
@@ -888,3 +888,15 @@ class SelfImprovementFixTests(unittest.TestCase):
             custom.mkdir()
             with mock.patch.dict(apps._pushed_folders, {"water-tracker-2": custom}):
                 self.assertEqual(apps._summary(app)["folder"], str(custom))
+
+    def test_background_capabilities_in_the_summary_and_guidance(self):
+        # The head's relay.json "background" (server plugin 0.16.6 stores it in the version info).
+        from relay_browser import apps
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(apps, "_workspace", lambda: Path(tmp)):
+            app = {"id": "music", "name": "Music", "head": "v2",
+                   "versions": [{"id": "v1"}, {"id": "v2", "background": ["audio"]}]}
+            self.assertEqual(apps._summary(app)["background"], ["audio"])
+            app["head"] = "v1"
+            self.assertNotIn("background", apps._summary(app))
+        for needle in ("relay.background.open", '"background": ["audio", "keepalive"]', "Background tabs"):
+            self.assertIn(needle, apps.APP_GUIDANCE)

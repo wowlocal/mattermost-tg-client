@@ -25,7 +25,8 @@ final class RelayHubCardRun {
 
     /// A browse's descriptor with its timeout clamped to what is left of the run (the person's run keeps its own).
     func prepare(_ request: URLRequest, path: String) -> URLRequest {
-        guard !self.interactive, path == "/__relay/browse", let body = request.httpBody, var descriptor = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] else {
+        // A browse, or an eval in a background tab (docs/relay-background-tabs.md §4), ends with the run.
+        guard !self.interactive, path == "/__relay/browse" || path == RelayAppBackgroundTabs.pathPrefix + "eval", let body = request.httpBody, var descriptor = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] else {
             return request
         }
         let left = max(1000.0, (self.deadline.timeIntervalSinceNow - 0.5) * 1000.0)

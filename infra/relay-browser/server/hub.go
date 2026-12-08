@@ -19,7 +19,7 @@ package main
 //	DELETE /v1/hub/widgets/{slug}?user_id=&channel_id=   bot
 //	DELETE /v1/hub/widgets/{bot}/{slug}             person: remove (tombstone 7 d)
 //	PUT    /v1/hub/widgets/{bot}/{slug}/live {fields, age_ms}
-//	                                                person (a device's check of a live card, plugin 0.16.5)
+//	                                                person (a device's check of a live card, plugin 0.16.6)
 //	                                                → {ok, checked_at, data_rev, changed} | {ok, stale, checked_at};
 //	                                                429 {retry_after} faster than one per 20 s per widget
 //	PUT    /v1/hub/mute {bot, muted}                person
@@ -28,7 +28,7 @@ package main
 //	                                                (a device's live write: kind update, data_rev, checked_at,
 //	                                                fields?, data?, and no rev: the person's rev does not move)
 //
-// Live cards (docs/relay-hub-live.md, plugin 0.16.5, feature hub_live): a template widget's meta may name an Apps
+// Live cards (docs/relay-hub-live.md, plugin 0.16.6, feature hub_live): a template widget's meta may name an Apps
 // widget of the same bot and person as its source (live: {app, widget, every}); the person's devices run it and write
 // the card's fields with PUT …/live, which stamps checked_at (the server's now − age_ms). Bot writes never move it.
 //
@@ -118,7 +118,7 @@ type hubMeta struct {
 	// Born: a number from the person's counter (hubseq) given when the slug is created, so a PATCH can tell a widget
 	// removed and posted again within the same millisecond from the one it read. 0 on widgets from before it.
 	Born int `json:"born,omitempty"`
-	// Live: the Apps widget whose runs on the person's devices write this card's fields (plugin 0.16.5); template
+	// Live: the Apps widget whose runs on the person's devices write this card's fields (plugin 0.16.6); template
 	// widgets only.
 	Live *hubLive `json:"live,omitempty"`
 }
@@ -218,7 +218,7 @@ type hubBody struct {
 	DataAt    int64 `json:"data_at,omitempty"`
 	UpdatedAt int64 `json:"updated_at"`
 	// Born: the meta's Born when the body was last posted, so a device write never lands in a widget removed and
-	// posted again meanwhile (0 on bodies from before 0.16.5: not compared).
+	// posted again meanwhile (0 on bodies from before 0.16.6: not compared).
 	Born int `json:"born,omitempty"`
 	// Live: the source (hubLive.key) the body's checks belong to; a device write is refused when the meta's differs.
 	Live string `json:"live,omitempty"`

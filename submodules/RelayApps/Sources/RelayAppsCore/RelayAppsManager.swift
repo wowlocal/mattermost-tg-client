@@ -108,6 +108,17 @@ public final class RelayAppsManager {
         self.native.appName = { [weak self] id in
             return self?.app(id)?.name ?? id
         }
+        // Background tabs (docs/relay-background-tabs.md): what the head declares, events to the app's surfaces.
+        self.native.backgroundTabs.declared = { [weak self] id in
+            return self?.headSnapshot(id)?.manifest.background
+        }
+        self.native.backgroundTabs.dispatch = { id, detail in
+            RelayAppPage.dispatchBackgroundEvent(appId: id, detail: detail)
+        }
+        self.native.backgroundTabs.appInfo = { [weak self] id in
+            let app = self?.app(id)
+            return (app?.name ?? id, app?.icon ?? "", app?.color ?? "")
+        }
         self.foregroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.pull(reason: "foreground")
@@ -511,6 +522,8 @@ public final class RelayAppsManager {
     }
 
     private func forgetLocally(_ id: String) {
+        // Both deletion paths (the pull's tombstone, the person's Delete) end the app's background tabs.
+        self.native.backgroundTabs.closeApp(id, reason: "removed")
         self.widgets.forget(app: id)
         self.nativeWidgets.forget(app: id)
         try? FileManager.default.removeItem(at: self.directory.appendingPathComponent(id, isDirectory: true))
@@ -720,6 +733,8 @@ public final class RelayAppsManager {
                 let before = state.manifests[app.id]?.widgets ?? []
                 let widgets = snapshot.manifest.widgets
                 state.manifests[app.id] = RelayAppsLayoutState.AppWidgets(version: head, widgets: widgets, parser: RelayAppManifest.parserRevision, page: snapshot.manifest.page ? nil : false, showIcon: snapshot.manifest.showIcon ? nil : false, openMode: snapshot.manifest.openMode, cardHeight: snapshot.manifest.cardHeight)
+                // A new head may drop a capability its background tabs use.
+                self.native.backgroundTabs.headChanged(app.id)
                 for spec in before where !widgets.contains(where: { $0.id == spec.id }) {
                     self.widgets.forget(app: app.id, widget: spec.id)
                 }
@@ -916,6 +931,7 @@ public final class RelayAppsManager {
             "lastSyncFailed": self.lastSyncFailed,
             "log": self.log,
             "native": self.native.debugState(),
+            "background": self.native.backgroundTabs.debugState(),
             "warmProcess": self.warmProcess.debugState(),
             "agent": self.agent.debugState(),
             "layout": self.layout.items.map(\.debugName),

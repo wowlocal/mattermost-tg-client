@@ -117,6 +117,31 @@ final class HubLiveTests: XCTestCase {
         XCTAssertTrue(RelayAppSchemeHandler.refusedInSnapshot(path: RelayAppSchemeHandler.agentPath, body: Data(#"{"op":"call"}"#.utf8), allowsBrowse: true), "relay.agent never runs in a card run")
     }
 
+    /// A card run reads and evals an open background tab (a kept-warm session feeds the card); it never opens, plays
+    /// or closes one (docs/relay-background-tabs.md §4). A bot's plain snapshot only reads.
+    @MainActor
+    func testCardRunsMayReadAndEvalBackgroundTabs() {
+        for op in RelayAppBackgroundTabs.ops {
+            let path = RelayAppBackgroundTabs.pathPrefix + op
+            XCTAssertEqual(RelayAppSchemeHandler.refusedInSnapshot(path: path, body: nil, allowsBrowse: true, cardRun: true), !(op == "status" || op == "eval"), path)
+            XCTAssertEqual(RelayAppSchemeHandler.refusedInSnapshot(path: path, body: nil, allowsBrowse: true, cardRun: false), op != "status", path)
+            XCTAssertEqual(RelayAppBackgroundTabs.allowed(op: op, origin: RelayHubCardRun.origin), op == "status" || op == "eval", op)
+            XCTAssertEqual(RelayAppBackgroundTabs.allowed(op: op, origin: RelayHubCardRun.tapOrigin), op == "status" || op == "eval", op)
+        }
+    }
+
+    @MainActor
+    func testCardRunClampsABackgroundEvalTimeout() throws {
+        let run = RelayHubCardRun(deadline: Date().addingTimeInterval(5.0), interactive: false)
+        let path = RelayAppBackgroundTabs.pathPrefix + "eval"
+        var request = URLRequest(url: URL(string: "relayapp://music" + path)!)
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["name": "player", "fn": "() => 1"])
+        let descriptor = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(run.prepare(request, path: path).httpBody)) as? [String: Any])
+        XCTAssertLessThanOrEqual((descriptor["timeout"] as? NSNumber)?.doubleValue ?? 0, 5000.0)
+        let status = RelayAppBackgroundTabs.pathPrefix + "status"
+        XCTAssertEqual(run.prepare(request, path: status).httpBody, request.httpBody, "only browse and eval are clamped")
+    }
+
     @MainActor
     func testCardRunClampsTheBrowseTimeoutAndReadsAnswers() throws {
         let run = RelayHubCardRun(deadline: Date().addingTimeInterval(5.0), interactive: false)

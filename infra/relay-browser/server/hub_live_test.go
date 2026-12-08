@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// Live Hub cards (docs/relay-hub-live.md §1, §10; plugin 0.16.5, feature hub_live): a template card names an Apps
+// Live Hub cards (docs/relay-hub-live.md §1, §10; plugin 0.16.6, feature hub_live): a template card names an Apps
 // widget of the same bot and person as its source; the person's devices write its fields with PUT …/live, stamped by
 // the server, without moving the person's rev.
 

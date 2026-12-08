@@ -1,7 +1,7 @@
 ---
 name: relay
 description: "Any Relay reply: tables/charts as widgets, apps, browser. Relay does not render markdown tables; load this before answering with a comparison, numbers or steps."
-version: 0.9.0
+version: 0.9.1
 author: Relay
 platforms: [macos, linux]
 metadata:
@@ -12,7 +12,7 @@ metadata:
 
 # Relay
 
-Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.25.0) gives you three toolsets:
+Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.25.1) gives you three toolsets:
 `client_browser_*` (their in-app browser), `relay_app_*` (apps in their Apps tab, with home-screen-style widgets) and
 `relay_widget_*` (Telegram-format widgets inside chat messages). Each tool's description holds the rules. This skill
 holds the playbooks that worked in practice and the failures to expect.
@@ -139,6 +139,8 @@ exact fonts, the glass, Telegram's native runtime or data behind their sign-ins;
 
 - **Apps-tab apps** (`relay_app_*`): full playbook in `references/apps.md`: the folder and its real id, `relay.json`
   widgets, `relay.data` and cron pushes, `relay.fetch`/`relay.browse`/`relay.agent`, testing and phone checks.
+  Something that must go on after the person closes the app (music they start, a signed-in page kept warm): a
+  background tab, `relay.background` + `"background"` in `relay.json` (`references/apps.md`, "Background tabs").
   Adding a widget to an app the person already uses is welcome: it shares the app's storage and data.
   Just a tile with nothing to open (a status light, a counter, today's number)? A **widget-only app**
   (`"page": false` in `relay.json`, no `index.html`): see `references/apps.md`.

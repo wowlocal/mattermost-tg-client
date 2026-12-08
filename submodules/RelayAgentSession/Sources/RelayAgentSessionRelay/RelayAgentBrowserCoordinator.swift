@@ -38,6 +38,7 @@ public final class RelayAgentBrowserCoordinator {
         // offscreen.md, "Several accounts").
         for (id, other) in self.coordinators where id != accountId {
             other.session.suspendOffscreen(reason: "another account is active")
+            other.backgroundTabsHost?.accountLeft()
         }
         if let existing = self.coordinators[accountId] {
             existing.attach(owner: owner, context: context, rootController: rootController, rootTabController: rootTabController, mainWindow: mainWindow)
@@ -45,6 +46,7 @@ public final class RelayAgentBrowserCoordinator {
             // The process-wide hooks (the keep-awake's idle-timer extension) follow the account on screen.
             existing.installOffscreen()
             existing.installHub()
+            existing.installBackgroundTabs()
             return
         }
         let coordinator = RelayAgentBrowserCoordinator(accountId: accountId)
@@ -79,6 +81,8 @@ public final class RelayAgentBrowserCoordinator {
     var postedNotifications: [String] = []
     /// The cloud browser setting's cache (RelayAgentCloud.swift).
     var cloudSettingsDisposable: Disposable?
+    /// The apps' background tabs: the indicator and the audio host (RelayAgentBackgroundTabs.swift).
+    var backgroundTabsHost: RelayBackgroundTabsHost?
 
     private init(accountId: AccountRecordId) {
         self.accountId = accountId
@@ -104,6 +108,7 @@ public final class RelayAgentBrowserCoordinator {
         self.installRelevance()
         self.installAppTasks()
         self.installCloud()
+        self.installBackgroundTabs()
         #if DEBUG
         self.installDebugCommands()
         self.installHubDebugCommands()

@@ -135,6 +135,10 @@ APP_GUIDANCE = (
     "(a CSS selector, or a function that returns truthy) waits for content built by JavaScript; opts.timeout (ms, "
     "default 30000); opts.keep: true or a name reuses the same tab for follow-up calls (pass url null to stay on its "
     "page), relay.browse.close(name) frees it; opts.detail: true returns {value, url, title, status, ms, session, person}. "
+    "relay.background.open(name, url, {capabilities, label, fn, …}) keeps an app-owned hidden tab that outlives the "
+    "app's screens and cards (music the person starts, a signed-in page kept warm), with eval, media, status, close "
+    "and on; the capabilities it may use are declared in relay.json \"background\": [\"audio\", \"keepalive\"] "
+    "(push checks them); when and how: the relay skill's references/apps.md, \"Background tabs\". "
     "Session: by default the hidden tab uses the person's own in-app browser session for every website (their "
     "cookies, localStorage and sign-ins: signed in to a shop in Relay's browser, the app's hidden tab is too, and the "
     "cookies the site sets there come back to the browser); opts.session: 'isolated' opts out (a clean throwaway "
@@ -266,6 +270,9 @@ def _summary(a: dict, task_id: str | None = None) -> dict:
         out["show_icon"] = a["show_icon"]
     elif head and head.get("show_icon") is False:
         out["show_icon"] = False
+    if head and head.get("background"):
+        # The head's relay.json "background" (plugin 0.16.6): what its background tabs may do (audio, keepalive).
+        out["background"] = head["background"]
     widgets = (head or {}).get("widgets") or []
     if widgets:
         # The same shape as relay_app_list(app)'s widgets (a list), short.

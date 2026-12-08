@@ -71,6 +71,9 @@ type appVersionInfo struct {
 	ShowIcon *bool `json:"show_icon,omitempty"`
 	// OpenMode: the version's relay.json "open_mode" (expand | fullscreen; absent: expand), docs/relay-apps-layout.md.
 	OpenMode string `json:"open_mode,omitempty"`
+	// Background: the version's relay.json background tab capabilities (audio, keepalive; "background_audio": true
+	// counts as audio), docs/relay-background-tabs.md §2; absent: none.
+	Background []string `json:"background,omitempty"`
 	// Relevance: the version's relevance.lock.json (relevance/SPEC.md): which targets have a compiled spec.
 	Relevance *relevance.LockInfo `json:"relevance,omitempty"`
 	// iconReset: storing this version cleared the record's show_icon false (no widget of it opens the app).
@@ -703,7 +706,7 @@ func (p *Plugin) storeVersion(id, actor, base, message, from string, files map[s
 		if base != "" && base != a.Head {
 			return &appError{http.StatusConflict, "head_moved", fmt.Sprintf("the app's head is %s, not %s (base_version); pull it first", a.Head, base)}
 		}
-		info = appVersionInfo{ID: "v" + strconv.Itoa(a.Seq+1), Created: now, Size: size, Files: len(files), Message: trimRunes(message, 200), From: from, By: actor, Key: key, Widgets: widgets, Page: page, ShowIcon: showIcon, OpenMode: manifestOpenMode(files), Relevance: lockInfo}
+		info = appVersionInfo{ID: "v" + strconv.Itoa(a.Seq+1), Created: now, Size: size, Files: len(files), Message: trimRunes(message, 200), From: from, By: actor, Key: key, Widgets: widgets, Page: page, ShowIcon: showIcon, OpenMode: manifestOpenMode(files), Background: manifestBackground(files), Relevance: lockInfo}
 		// The bot hid the icon on the record, and this version has no widget that opens the app: without the icon the
 		// app would be out of reach, so the record follows relay.json again (the push says so).
 		if a.ShowIcon != nil && !*a.ShowIcon && !opensTheApp(widgets, page == nil) {

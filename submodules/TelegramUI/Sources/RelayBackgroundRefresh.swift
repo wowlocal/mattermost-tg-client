@@ -19,7 +19,8 @@ enum RelayBackgroundRefresh {
     private static var identifier: String?
 
     /// What else runs in the task after the accounts' catch-up, in priority order (higher first), each given the time
-    /// left of `taskBudget` (docs/relay-hub-live.md §3; the background-tabs plan registers into the same list).
+    /// left of `taskBudget` (docs/relay-hub-live.md §3). Background tabs register none (they schedule nothing; a card run
+    /// may read or eval one, docs/relay-background-tabs.md §4).
     struct Participant {
         var name: String
         var priority: Int

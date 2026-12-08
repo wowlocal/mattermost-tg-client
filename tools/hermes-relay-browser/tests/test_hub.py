@@ -46,7 +46,7 @@ class FakePlugin:
         self.rate_limit_next = 0  # answer the next N data writes 429
         self.stale_next = 0
         self.full = False
-        # Live cards (plugin 0.16.5): the feature, and the bot's apps with their widgets (None: no version yet).
+        # Live cards (plugin 0.16.6): the feature, and the bot's apps with their widgets (None: no version yet).
         self.live = True
         self.apps: dict[str, list | None] = {"zont": ["pressure", "log"], "fresh": None}
 
@@ -687,7 +687,7 @@ class GuidanceTests(unittest.TestCase):
 
     def test_plugin_yaml(self):
         text = (Path(hub.__file__).parent / "plugin.yaml").read_text()
-        self.assertIn("version: 0.25.0", text)
+        self.assertIn("version: 0.25.1", text)
         for name in ("relay_hub_post", "relay_hub_update", "relay_hub_remove", "relay_hub_list"):
             self.assertIn(f"  - {name}\n", text)
 
@@ -784,7 +784,7 @@ class GuidanceTests(unittest.TestCase):
                       "once the topic is done and the person knows"):
             self.assertIn(words, ref)
         main = (skill / "SKILL.md").read_text()
-        self.assertRegex(main, r"(?m)^version: 0\.9\.0$")
+        self.assertRegex(main, r"(?m)^version: 0\.9\.1$")
         self.assertIn("compact card", main)
         # One budget wording everywhere (the skill, its reference, the post tool); option B (2026-12-07): no strict
         # 12-character rule, a long value takes the whole row.
@@ -806,7 +806,7 @@ class GuidanceTests(unittest.TestCase):
             self.assertIn(name, main)
 
 
-# MARK: live cards (server plugin 0.16.5, docs/relay-hub-live.md)
+# MARK: live cards (server plugin 0.16.6, docs/relay-hub-live.md)
 
 
 class LiveTests(Base):
@@ -866,7 +866,7 @@ class LiveTests(Base):
         out = self.post(live="zont/pressure")
         self.assertEqual(out["error"], "not_supported")
         self.assertIn("update the server plugin", out["detail"])
-        self.assertIn("0.16.5", out["detail"])
+        self.assertIn("0.16.6", out["detail"])
         self.assertEqual(self.sent("POST"), [])
         # A card without live still posts.
         self.assertTrue(self.post()["ok"])
@@ -891,7 +891,7 @@ class LiveTests(Base):
         with mock.patch.object(hub, "_request", side_effect=config_down):
             out = self.post(live="zont/pressure")
         self.assertEqual(out["error"], "server_unreachable")
-        self.assertIn("0.16.5", out["detail"])
+        self.assertIn("0.16.6", out["detail"])
         self.assertEqual(self.sent("POST"), [])
         with mock.patch.object(hub, "_request", side_effect=lambda m, u, *a, **k: (502, {}) if u.endswith("/v2/config") else real(m, u, *a, **k)):
             self.assertEqual(self.post(live="zont/pressure")["error"], "server_unreachable")
@@ -946,7 +946,7 @@ class LiveTests(Base):
     def test_schemas_and_guidance(self):
         for name in ("relay_hub_post", "relay_hub_update"):
             desc = hub.SCHEMAS[name]["parameters"]["properties"]["live"]["description"]
-            for words in ("relay.widget.card(", "5m to 24h", "0.16.5", "template cards only"):
+            for words in ("relay.widget.card(", "5m to 24h", "0.16.6", "template cards only"):
                 self.assertIn(words, desc)
         g = hub.SCHEMAS["relay_hub_post"]["description"]
         for words in ("compact projection, not a mirror", "live={app, widget, every?}", "relay.widget.card(",
@@ -961,7 +961,7 @@ class LiveTests(Base):
         skill = ROOT / "skills" / "relay"
         ref = (skill / "references" / "hub.md").read_text()
         live = ref[ref.index("## Live cards"):ref.index("## Templates (preferred)")]
-        for words in ("0.16.5", "update the server plugin", "relay.widget.card(fields)", "{at: savedAt}",
+        for words in ("0.16.6", "update the server plugin", "relay.widget.card(fields)", "{at: savedAt}",
                       "relay.widget.card && relay.widget.card(...)", "widget-only", "relay.widget.onRefresh",
                       "relay.fetch", "relay.browse", "only\nfor a source only you can reach", "`document.hidden` is true",
                       "`keep` on `relay.browse` is ignored", "`relay.agent` calls, `relay.event` and `relay.state` writes do nothing",
@@ -984,7 +984,7 @@ class LiveTests(Base):
         self.assertIn("do not poll the site yourself", checks)
         main = (skill / "SKILL.md").read_text()
         self.assertIn("`references/hub.md`, \"Live cards\"", main)
-        self.assertIn("plugin (0.25.0)", main)
+        self.assertIn("plugin (0.25.1)", main)
 
 
 # MARK: the smoke bot (tools/relay-hub-bot.py)
