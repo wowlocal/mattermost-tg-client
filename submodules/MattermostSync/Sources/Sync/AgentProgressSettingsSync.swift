@@ -22,7 +22,7 @@ extension MattermostAccountSync {
             guard let self else {
                 return
             }
-            MMLog.log("agent progress: reasoning \(preferences.showReasoning ? "shown" : "hidden"), after the answer \(preferences.keepAfterAnswer.map { $0 ? "kept" : "removed" } ?? "as the bot says")")
+            MMLog.log("agent progress: reasoning \(preferences.effectiveReasoningMode), after the answer \(preferences.keepAfterAnswer.map { $0 ? "kept" : "removed" } ?? "as the bot says"), details \(preferences.showDetails ?? true), live summary \(preferences.effectiveLiveSummary) every \(preferences.effectiveCadence) s")
             self.addTask(Task { [weak self] in
                 await self?.rerenderRichContent(reason: "agent progress settings")
             })

@@ -54,6 +54,19 @@ public struct RelayProgressProps: Hashable, Sendable {
         }
     }
 
+    /// A live summary line (0.25.4, the person's opt-in): what the agent is doing, in a few plain words.
+    public struct Summary: Hashable, Sendable {
+        public var icon: String
+        public var text: String
+        public var t: Double
+
+        public init(icon: String, text: String, t: Double) {
+            self.icon = icon
+            self.text = text
+            self.t = t
+        }
+    }
+
     public var version: Int
     public var id: String
     public var seg: Int
@@ -71,10 +84,11 @@ public struct RelayProgressProps: Hashable, Sendable {
     public var current: (icon: String, text: String)?
     public var steps: [Step]
     public var reasoning: [Reasoning]
+    public var summaries: [Summary] = []
     public var dropped: Int
 
     public static func == (lhs: RelayProgressProps, rhs: RelayProgressProps) -> Bool {
-        return lhs.version == rhs.version && lhs.id == rhs.id && lhs.seg == rhs.seg && lhs.state == rhs.state && lhs.lang == rhs.lang && lhs.removeAfterAnswer == rhs.removeAfterAnswer && lhs.started == rhs.started && lhs.finished == rhs.finished && lhs.summary == rhs.summary && lhs.current?.icon == rhs.current?.icon && lhs.current?.text == rhs.current?.text && lhs.steps == rhs.steps && lhs.reasoning == rhs.reasoning && lhs.dropped == rhs.dropped
+        return lhs.version == rhs.version && lhs.id == rhs.id && lhs.seg == rhs.seg && lhs.state == rhs.state && lhs.lang == rhs.lang && lhs.removeAfterAnswer == rhs.removeAfterAnswer && lhs.started == rhs.started && lhs.finished == rhs.finished && lhs.summary == rhs.summary && lhs.current?.icon == rhs.current?.icon && lhs.current?.text == rhs.current?.text && lhs.steps == rhs.steps && lhs.reasoning == rhs.reasoning && lhs.summaries == rhs.summaries && lhs.dropped == rhs.dropped
     }
 
     public func hash(into hasher: inout Hasher) {
@@ -176,6 +190,14 @@ public struct RelayProgressProps: Hashable, Sendable {
             reasoning.append(Reasoning(text: entryText, t: number(entry["t"], 0 ... 1e7) ?? 0))
         }
         self.reasoning = reasoning
+        var summaries: [Summary] = []
+        for raw in (object["summaries"] as? [Any] ?? []).suffix(Self.maxReasoning) {
+            guard let entry = raw as? [String: Any], let entryText = text(entry["text"], 120) else {
+                continue
+            }
+            summaries.append(Summary(icon: text(entry["icon"], 8) ?? "💭", text: entryText, t: number(entry["t"], 0 ... 1e7) ?? 0))
+        }
+        self.summaries = summaries
         self.dropped = number(object["dropped"], small).map { Int($0) } ?? 0
         if self.steps.isEmpty && self.current == nil {
             return nil
@@ -194,10 +216,28 @@ public struct AgentProgressSettings: Hashable, Sendable, Codable {
     public var showReasoning: Bool
     /// Keep the steps (the collapsed summary) after the answer; nil follows the bot's default.
     public var keepAfterAnswer: Bool?
+    /// Each step's technical line (the tool and its arguments) in the expanded history.
+    public var showDetails: Bool
+    /// The live summaries (0.25.4) between the steps in the expanded history.
+    public var showSummaries: Bool
 
-    public init(showReasoning: Bool = false, keepAfterAnswer: Bool? = nil) {
+    public init(showReasoning: Bool = false, keepAfterAnswer: Bool? = nil, showDetails: Bool = true, showSummaries: Bool = false) {
         self.showReasoning = showReasoning
         self.keepAfterAnswer = keepAfterAnswer
+        self.showDetails = showDetails
+        self.showSummaries = showSummaries
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case showReasoning, keepAfterAnswer, showDetails, showSummaries
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.showReasoning = try container.decodeIfPresent(Bool.self, forKey: .showReasoning) ?? false
+        self.keepAfterAnswer = try container.decodeIfPresent(Bool.self, forKey: .keepAfterAnswer)
+        self.showDetails = try container.decodeIfPresent(Bool.self, forKey: .showDetails) ?? true
+        self.showSummaries = try container.decodeIfPresent(Bool.self, forKey: .showSummaries) ?? false
     }
 }
 
@@ -285,20 +325,27 @@ public enum AgentProgressBlock {
         if props.dropped > 0 {
             appendLine(props.lang == "ru" ? "… ещё \(props.dropped) раньше" : "… \(props.dropped) earlier", secondary: true)
         }
-        // Steps and reasoning in time order (reasoning comes before the step it led to).
-        var reasoning = settings.showReasoning ? props.reasoning[...] : []
+        // Steps, reasoning and live summaries in time order (reasoning and summaries come before the step after them).
+        var notes: [(t: Double, line: String)] = []
+        if settings.showReasoning {
+            notes += props.reasoning.map { (t: $0.t, line: "🧠 " + $0.text) }
+        }
+        if settings.showSummaries {
+            notes += props.summaries.map { (t: $0.t, line: "\($0.icon) \($0.text)") }
+        }
+        var pending = notes.enumerated().sorted { ($0.element.t, $0.offset) < ($1.element.t, $1.offset) }.map { $0.element }[...]
         for step in props.steps {
-            while let next = reasoning.first, next.t <= step.t {
-                appendLine("🧠 " + next.text, secondary: true)
-                reasoning = reasoning.dropFirst()
+            while let next = pending.first, next.t <= step.t {
+                appendLine(next.line, secondary: true)
+                pending = pending.dropFirst()
             }
             appendLine("\(step.icon) \(step.text)" + (step.count > 1 ? " ×\(step.count)" : "") + (step.isError ? " ⚠︎" : ""), secondary: false)
-            if let detail = step.detail {
+            if settings.showDetails, let detail = step.detail {
                 appendLine(detail, secondary: true)
             }
         }
-        for entry in reasoning {
-            appendLine("🧠 " + entry.text, secondary: true)
+        for entry in pending {
+            appendLine(entry.line, secondary: true)
         }
         entities.insert(TextEntity(range: 0 ..< length(text), type: .collapsedQuote(lines: 1)), at: 0)
         return Rendered(text: text, entities: entities, hidden: hidden)

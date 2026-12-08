@@ -57,6 +57,21 @@ VERSION = 1
 
 SWITCH = "RELAY_BROWSER_PROGRESS"
 REASONING = "RELAY_BROWSER_PROGRESS_REASONING"
+SUMMARY = "RELAY_BROWSER_PROGRESS_SUMMARY"
+SUMMARY_CADENCE = "RELAY_BROWSER_PROGRESS_SUMMARY_CADENCE"
+SUMMARY_CLASSIFIER = "RELAY_BROWSER_PROGRESS_SUMMARY_CLASSIFIER"  # rules (default) | none (the model alone: a test)
+# The person's options ride on the posts they send in a bot's DM from Relay (docs/relay-agent-progress.md, 0.25.4).
+PREFS_KEY = "relay_progress_prefs"
+SUMMARY_TASK = "relay_browser_progress_summary"
+SUMMARY_LEVELS = ("off", "rules", "llm")
+REASONING_LEVELS = ("hidden", "short", "full")
+MAX_SUMMARIES = 30
+# A narration (say, relay_task_update) this fresh suppresses a summary; a summary this much older than its cadence no
+# longer heads the line.
+NARRATION_FRESH_S = 5.0
+# The model tier's budget per turn: at most this many calls, and none after this many timeouts in a row.
+MAX_LLM_CALLS = 20
+MAX_LLM_TIMEOUTS_IN_A_ROW = 2
 AFTER = "RELAY_BROWSER_PROGRESS_AFTER"
 HEARTBEAT = "RELAY_BROWSER_PROGRESS_HEARTBEAT"
 LANG = "RELAY_BROWSER_PROGRESS_LANG"
@@ -616,12 +631,35 @@ def summary_text(steps: int, seconds: float, lang: str, state: str = "done") -> 
     return f"{mark} {count} · {duration_text(seconds, lang)}"
 
 
+def _shorten_reasoning(text: str) -> str:
+    """Short reasoning: the first sentence of a piece, at most 120 characters, redacted."""
+    clean = re.sub(r"\s+", " ", _redact(str(text or ""))).strip()
+    first = re.split(r"(?<=[.!?…])\s", clean, maxsplit=1)[0]
+    return _clip(first, 120)
+
+
 def _redact(text: str) -> str:
     try:
         from agent.redact import redact_sensitive_text  # type: ignore
         return redact_sensitive_text(text)
     except Exception:
         return text
+
+
+_SECRET_ASSIGN = re.compile(r"(?i)\b(api[_-]?key|access[_-]?token|token|secret|password|passwd|pwd|cookie|session(?:id)?"
+                            r"|authorization|bearer|пароль|токен)\b(\s*[:=]\s*|\s+)(\S+)")
+_OPAQUE = re.compile(r"\b(?=[A-Za-z0-9_\-]*\d)[A-Za-z0-9_\-]{24,}\b")
+_CARD = re.compile(r"\b(?:\d[ -]?){13,19}\b")
+_EMAIL = re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b")
+
+
+def _scrub(text: str) -> str:
+    """For what goes to the summary model, after Hermes' redaction: credential assignments, long opaque tokens, card
+    numbers and e-mail addresses become «…» (cheap, over-eager on purpose)."""
+    text = _SECRET_ASSIGN.sub(lambda m: f"{m.group(1)}{m.group(2)}…", text)
+    text = _OPAQUE.sub("…", text)
+    text = _CARD.sub("…", text)
+    return _EMAIL.sub("…", text)
 
 
 def _detail(tool: str, preview: str | None, args: dict | None) -> str:
@@ -636,10 +674,28 @@ class Turn:
     """The steps of one turn, fed from the agent's thread (progress events) and read from the event loop (posts)."""
 
     def __init__(self, lang: str = "en", reasoning: bool = True, after: str = "collapse",
-                 now: Callable[[], float] = time.time) -> None:
+                 now: Callable[[], float] = time.time, *, reasoning_mode: str | None = None,
+                 summary_mode: str = "off", cadence: float = 10.0) -> None:
         self.id = uuid.uuid4().hex[:16]
         self.lang = lang
-        self.reasoning_on = reasoning
+        # What the props carry of the model's reasoning (hidden | short | full); it is still read for the summary.
+        self.reasoning_mode = reasoning_mode if reasoning_mode in REASONING_LEVELS else ("full" if reasoning else "hidden")
+        self.summary_mode = summary_mode if summary_mode in SUMMARY_LEVELS else "off"
+        self.cadence = max(3.0, float(cadence or 10.0))
+        self.reasoning_on = self.reasoning_mode != "hidden" or self.summary_mode != "off"
+        self.summaries: list[dict] = []
+        self.activity = 0  # bumped by every new step or piece of reasoning: a summary needs something new
+        self.summarized_activity = 0
+        self.summarized_at = 0.0  # monotonic-free: turn time (s) of the last summary attempt
+        self.summarized_reasoning = 0  # reasoning entries (by index) already in a summary window
+        self.last_note_t = -1e9
+        self.summary_live = False  # the newest summary still says what is going on (heads the line)
+        self.metrics: Any = None
+        self.options: dict = {}
+        self.llm_busy = False
+        self.llm_off = False  # the model tier gave up for this turn (budget, timeouts)
+        self.llm_timeouts_in_a_row = 0
+        self._typed: list[str] = []  # what the agent typed this turn: never in a summary window
         self.after = after if after in ("collapse", "remove") else "collapse"
         self._now = now
         self.started = now()
@@ -703,6 +759,22 @@ class Turn:
             note = icon == "💬"  # the agent's own words (relay_task_update, a browser call's ``say``)
             step = {"icon": icon, "text": text, "detail": _detail(tool, preview, args),
                     "kind": "note" if note else "tool", "t": self._t(), "_tool": tool}
+            # For the summary window: the element's label, a pressed key or a template's name, never typed text.
+            label = ""
+            try:
+                label = str(self.labels.get(int((args or {}).get("index")), "")) if (args or {}).get("index") is not None else ""
+            except (TypeError, ValueError):
+                label = ""
+            step["_label"] = _clip(label, 60)
+            step["_key"] = _clip(str((args or {}).get("key") or (args or {}).get("name") or ""), 30)
+            step["_typed"] = tool.endswith("browser_type")
+            if step["_typed"]:
+                typed = str((args or {}).get("text") or "").strip()
+                if len(typed) >= 3 and typed not in self._typed:
+                    self._typed = (self._typed + [typed])[-20:]
+            self.activity += 1
+            if note:
+                self.last_note_t = step["t"]
             if note and tool != "relay_task_update":
                 step["kind"] = "tool"  # a browser step in the agent's words still counts as a step
                 step["said"] = True
@@ -732,6 +804,7 @@ class Turn:
         if text:
             with self.lock:
                 self._append({"icon": "💬", "text": text, "kind": "note", "t": self._t(), "_tool": "note"})
+                self.last_note_t = self._t()
 
     def reasoning_available(self, text: str | None, append: bool = False) -> None:
         """A piece of the model's reasoning: a whole summary (``reasoning.available``), or a streamed delta
@@ -740,13 +813,83 @@ class Turn:
             return
         with self.lock:
             at = len(self.steps)
+            self.activity += 1
             if append and self.reasoning and self.reasoning[-1]["at"] == at:
                 entry = self.reasoning[-1]
                 entry["text"] = (entry["text"] + str(text))[: REASONING_CHARS * 2]
             else:
                 self.reasoning.append({"t": self._t(), "text": str(text), "at": at})
                 if len(self.reasoning) > MAX_REASONING:
-                    del self.reasoning[: len(self.reasoning) - MAX_REASONING]
+                    cut = len(self.reasoning) - MAX_REASONING
+                    del self.reasoning[:cut]
+                    self.summarized_reasoning = max(0, self.summarized_reasoning - cut)
+
+    # -- the live summary (progress_summary.py) -----------------------------------------------------------------------
+
+    def summary_due(self) -> bool:
+        """A summary now? Live summary on, the turn running, ``cadence`` seconds since the last one, something new
+        since, and no fresher narration of the agent's own."""
+        with self.lock:
+            if self.summary_mode == "off" or self.finished is not None or not self.steps:
+                return False
+            now = self._t()
+            if now - self.summarized_at < self.cadence or self.activity == self.summarized_activity:
+                return False
+            return now - self.last_note_t >= NARRATION_FRESH_S
+
+    def summary_window(self) -> Any:
+        """The recent steps (plain words, typed text withheld) and the reasoning since the last summary, redacted."""
+        from .progress_summary import Window, WindowStep
+        with self.lock:
+            steps = []
+            for s in self.steps[-4:]:
+                text = s.get("text", "")
+                if s.get("_typed"):
+                    text = _say("type_", self.lang)
+                steps.append(WindowStep(tool=s.get("_tool", ""), text=_scrub(text), label=s.get("_label", ""),
+                                        key=s.get("_key", ""), error=bool(s.get("err"))))
+            fresh = self.reasoning[self.summarized_reasoning:]
+            reasoning = " ".join(r["text"] for r in fresh)
+            for typed in self._typed:
+                reasoning = reasoning.replace(typed, "…")
+            reasoning = _scrub(_redact(reasoning))[-800:]
+            # Only new work counts: housekeeping alone (a skill read, a tool search) is no reason to say something.
+            self.summarized_at = self._t()
+            self.summarized_activity = self.activity
+            self.summarized_reasoning = len(self.reasoning)
+            return Window(steps=steps, reasoning=reasoning, lang=self.lang)
+
+    def add_summary(self, text: str, icon: str, src: str, why: str) -> None:
+        with self.lock:
+            if self.finished is not None or not text:
+                return
+            self.summary_live = True
+            if self.summaries and self.summaries[-1]["text"] == text:
+                self.summaries[-1]["t"] = self._t()  # still true: keep it heading the line
+            else:
+                self.summaries.append({"t": self._t(), "text": text, "icon": icon, "src": src, "why": why})
+                if len(self.summaries) > MAX_SUMMARIES:
+                    del self.summaries[: len(self.summaries) - MAX_SUMMARIES]
+            self.version += 1
+
+    def summary_unsure(self) -> None:
+        """A summary attempt found nothing to say (rules unsure, no model): the line falls back to the step."""
+        with self.lock:
+            if self.summary_live:
+                self.summary_live = False
+                self.version += 1
+
+    def _summary_head(self, head: dict | None) -> dict | None:
+        """The newest summary heads the line until another replaces it or an attempt comes back unsure; the agent's
+        own words (a narration the headline still holds) always win."""
+        if not self.summaries or not self.summary_live or self.summary_mode == "off" or self.finished is not None:
+            return head
+        if head is not None and (head.get("kind") == "note" or head.get("said")):
+            return head
+        latest = self.summaries[-1]
+        if self.last_note_t > latest["t"]:
+            return head
+        return latest
 
     def finish(self, state: str = "done") -> None:
         with self.lock:
@@ -807,6 +950,8 @@ class Turn:
                 finished = post.get("closed_at") if post is not None else None
             seg_started = self.started + (steps[0]["t"] if (post is not None and start and steps) else 0)
             head = self._headline(steps)
+            if self._ends_turn(post) and state == "running":
+                head = self._summary_head(head)
             if post is not None and post.get("draft"):
                 seg = len(self.posts) + 1
             elif post in self.posts:
@@ -830,12 +975,20 @@ class Turn:
                 out["finished"] = int(finished * 1000)
                 count = sum(int(s.get("n", 1)) + int(s.get("m", 0)) for s in steps if s.get("kind") == "tool")
                 out["summary"] = summary_text(count, max(0.0, finished - seg_started), self.lang, state)
-            if full and self.reasoning_on and self.reasoning:
-                lo, hi = start, start + len(steps)
-                mine = [{"t": r["t"], "text": _clip(r["text"], REASONING_CHARS)} for r in self.reasoning
+            lo, hi = start, start + len(steps)
+            if full and self.reasoning_mode != "hidden" and self.reasoning:
+                mine = [{"t": r["t"], "text": _shorten_reasoning(r["text"]) if self.reasoning_mode == "short"
+                         else _clip(r["text"], REASONING_CHARS)} for r in self.reasoning
                         if post is None or lo <= r["at"] <= hi]
+                mine = [r for r in mine if r["text"]]
                 if mine:
                     out["reasoning"] = mine
+                    out["reasoning_mode"] = self.reasoning_mode
+            if self.summaries:
+                t_lo = steps[0]["t"] if steps and post is not None and start else 0.0
+                lane = [{k: v for k, v in s.items()} for s in self.summaries if s["t"] >= t_lo]
+                if lane:
+                    out["summaries"] = lane
             return out
 
     def post_for(self, message_id: str) -> dict | None:
@@ -883,7 +1036,7 @@ class Turn:
         """What a running line shows: the steps, their repeats and errors, and the headline (durations aside, so a
         finished tool alone is no reason to write)."""
         with self.lock:
-            head = self._headline(self.steps)
+            head = self._summary_head(self._headline(self.steps))
             return (len(self.steps), self.dropped, tuple((s.get("text"), s.get("n", 1), bool(s.get("err"))) for s in self.steps[-3:]),
                     head.get("text") if head else None)
 
@@ -1068,6 +1221,90 @@ def _is_mattermost(adapter: Any) -> bool:
     return str(getattr(platform, "value", platform) or "").lower() == "mattermost"
 
 
+def parse_prefs(value: Any) -> dict | None:
+    """The person's options from ``props.relay_progress_prefs`` (an object, or that object as JSON), normalized; None
+    when there are none."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return None
+    if not isinstance(value, dict):
+        return None
+    out: dict[str, Any] = {}
+    summary = str(value.get("summary") or "").lower()
+    out["summary"] = summary if summary in SUMMARY_LEVELS else "off"
+    try:
+        cadence = float(value.get("cadence") or 10)
+    except (TypeError, ValueError):
+        cadence = 10.0
+    out["cadence"] = 5.0 if cadence <= 7.5 else 10.0
+    reasoning = str(value.get("reasoning") or "").lower()
+    out["reasoning"] = reasoning if reasoning in REASONING_LEVELS else "hidden"
+    try:
+        out["at"] = int(value.get("at") or 0)  # when the person changed them (ms): the newest change wins
+    except (TypeError, ValueError):
+        out["at"] = 0
+    return out
+
+
+class PrefsStore:
+    """The newest options each person sent (by Mattermost user id), kept in memory and in the profile's
+    ``relay_browser/progress_prefs.json`` so a restart keeps them."""
+
+    MAX = 500
+
+    def __init__(self, path: Any = None) -> None:
+        self.path = path
+        self._lock = threading.Lock()
+        self._prefs: dict[str, dict] = {}
+        try:
+            if path is not None and path.exists():
+                data = json.loads(path.read_text())
+                if isinstance(data, dict):
+                    self._prefs = {str(k): v for k, v in data.items() if isinstance(v, dict)}
+        except Exception:
+            logger.debug("relay_progress: reading %s failed", path, exc_info=True)
+
+    def get(self, user_id: str) -> dict | None:
+        with self._lock:
+            found = self._prefs.get(str(user_id or ""))
+            return dict(found) if found else None
+
+    def set(self, user_id: str, prefs: dict) -> bool:
+        if not user_id:
+            return False
+        with self._lock:
+            known = self._prefs.get(user_id)
+            if known == prefs:
+                return False
+            if known is not None and int(known.get("at") or 0) > int(prefs.get("at") or 0):
+                return False  # an older choice (another device that was not changed since)
+            self._prefs.pop(user_id, None)
+            self._prefs[user_id] = dict(prefs)
+            while len(self._prefs) > self.MAX:
+                self._prefs.pop(next(iter(self._prefs)))
+            snapshot = dict(self._prefs)
+        try:
+            if self.path is not None:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                tmp = self.path.with_suffix(".tmp")
+                tmp.write_text(json.dumps(snapshot))
+                tmp.replace(self.path)
+        except Exception:
+            logger.debug("relay_progress: writing %s failed", self.path, exc_info=True)
+        return True
+
+
+_LEVEL_ORDER = {"off": 0, "hidden": 0, "rules": 1, "short": 1, "llm": 2, "full": 2}
+
+
+def effective(person: str, cap: str, levels: tuple[str, ...]) -> str:
+    """The lower of the person's choice and the bot's cap."""
+    p, c = _LEVEL_ORDER.get(person, 0), _LEVEL_ORDER.get(cap, 0)
+    return levels[min(p, c)]
+
+
 _TURN_ATTR = "_relay_progress_turn"
 _CLAIMS = "_relay_progress_claims"
 
@@ -1083,9 +1320,21 @@ class Entry:
 
     def __init__(self, profile: str, *, reasoning: bool = True, after: str = "collapse", heartbeat: str = "fold",
                  lang: str = "auto", profile_of: Callable[[Any], str] | None = None,
-                 uses_relay: Callable[[str], bool] | None = None) -> None:
+                 uses_relay: Callable[[str], bool] | None = None, summary_cap: str = "rules",
+                 reasoning_cap: str | None = None, min_cadence: float = 5.0, prefs: PrefsStore | None = None,
+                 classifier: Any = None, summarizer: Any = None) -> None:
         self.profile = profile
         self.reasoning = reasoning
+        # The bot's caps (kill switches): a person's choice never goes above them.
+        self.summary_cap = summary_cap if summary_cap in SUMMARY_LEVELS else "off"
+        self.reasoning_cap = reasoning_cap if reasoning_cap in REASONING_LEVELS else ("full" if reasoning else "hidden")
+        self.min_cadence = max(3.0, float(min_cadence))
+        self.prefs = prefs or PrefsStore()
+        if classifier is None:
+            from .progress_summary import RulesClassifier
+            classifier = RulesClassifier()
+        self.classifier = classifier
+        self.summarizer = summarizer  # tier 2 (ModelSummarizer), None when the plugin has no ctx.llm
         self.after = after
         self.heartbeat = heartbeat
         self.lang = lang
@@ -1098,6 +1347,126 @@ class Entry:
         self._live: dict[str, Turn] = {}  # session_key -> the turn whose progress post is up
         self._by_session_id: dict[str, Turn] = {}  # session_id -> the running turn (streamed reasoning)
         self._tasks: set = set()
+
+    log_path: Any = None
+    LOG_MAX_BYTES = 2_000_000
+
+    def _log_turn(self, turn: Turn, state: str) -> None:
+        """One line per turn in ``<profile>/relay_browser/progress.jsonl`` for the playtest: the options in effect,
+        the classifier's and the model's counts and latency, and the summaries shown."""
+        if self.log_path is None:
+            return
+        options = turn.options or {}
+        entry = {
+            "at": int(time.time()), "turn": turn.id, "profile": self.profile, "person": options.get("user", "")[:8],
+            "state": state, "steps": len(turn.steps), "seconds": round((turn.finished or turn.started) - turn.started, 1),
+            "summary": turn.summary_mode, "cadence": turn.cadence, "reasoning": turn.reasoning_mode,
+            "caps": {"summary": self.summary_cap, "reasoning": self.reasoning_cap}, "person_set": bool(options.get("person")),
+            "metrics": turn.metrics.as_dict() if turn.metrics is not None else None,
+            "summaries": [{"t": s["t"], "text": s["text"], "src": s["src"]} for s in turn.summaries],
+        }
+        try:
+            self.log_path.parent.mkdir(parents=True, exist_ok=True)
+            if self.log_path.exists() and self.log_path.stat().st_size > self.LOG_MAX_BYTES:
+                self.log_path.replace(self.log_path.with_suffix(".jsonl.1"))
+            with open(self.log_path, "a") as f:
+                f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        except Exception:
+            logger.debug("relay_progress: writing %s failed", self.log_path, exc_info=True)
+
+    # -- the person's options -----------------------------------------------------------------------------------------
+
+    def options_for(self, user_id: str) -> dict:
+        """The options a turn runs with: the person's last choice (Relay sends it on their posts), capped by the bot."""
+        person = self.prefs.get(user_id) or {}
+        return {
+            "summary": effective(person.get("summary", "off"), self.summary_cap, SUMMARY_LEVELS),
+            "reasoning": effective(person.get("reasoning", "hidden"), self.reasoning_cap, REASONING_LEVELS),
+            "cadence": max(self.min_cadence, float(person.get("cadence") or 10.0)),
+            "person": person or None,
+            "user": user_id,
+        }
+
+    def on_dispatch(self, event: Any = None, **_kw) -> None:
+        """``pre_gateway_dispatch``: a post that carries the person's options updates them (from the next turn)."""
+        try:
+            post = getattr(event, "raw_message", None)
+            if not isinstance(post, dict):
+                return
+            prefs = parse_prefs((post.get("props") or {}).get(PREFS_KEY))
+            if prefs is not None and self.prefs.set(str(post.get("user_id") or ""), prefs):
+                logger.info("relay_browser: progress options of %s: %s", str(post.get("user_id") or "")[:8], prefs)
+        except Exception:
+            logger.debug("relay_progress: reading a post's options failed", exc_info=True)
+        return None
+
+    # -- the live summary (the side task) -------------------------------------------------------------------------------
+
+    async def _summarize(self, turn: Turn) -> None:
+        """One summary if one is due: the rules first, the model when they say ``other`` and the person chose it."""
+        from .progress_summary import text_for
+        if not turn.summary_due():
+            return
+        window = turn.summary_window()
+        verdict = self.classifier.classify(window)
+        metrics = turn.metrics
+        if not verdict.is_other:
+            metrics.rules_hits += 1
+            icon, text = text_for(verdict.key, turn.lang)
+            turn.add_summary(text, "💭" if verdict.why == "reasoning" else icon, "rules", verdict.why)
+            metrics.summaries += 1
+            return
+        metrics.rules_misses += 1
+        if turn.summary_mode != "llm" or self.summarizer is None or turn.llm_off:
+            turn.summary_unsure()
+            return
+        if turn.llm_busy:
+            return
+        if metrics.llm_calls >= MAX_LLM_CALLS:
+            turn.llm_off = True
+            turn.summary_unsure()
+            return
+        turn.llm_busy = True
+        self._spawn(self._ask_model(turn, window))
+
+    async def _ask_model(self, turn: Turn, window: Any) -> None:
+        metrics = turn.metrics
+        started = time.monotonic()
+        called = True
+        try:
+            metrics.llm_calls += 1
+            result = await self.summarizer.summarize(window)
+            turn.llm_timeouts_in_a_row = 0
+            metrics.llm_tokens_in += result.tokens_in
+            metrics.llm_tokens_out += result.tokens_out
+            if result.text:
+                metrics.llm_ok += 1
+                metrics.summaries += 1
+                turn.add_summary(result.text, "💭" if window.reasoning else "✨", "llm",
+                                 "reasoning" if window.reasoning else "tools")
+            else:
+                metrics.llm_failures += 1
+        except asyncio.TimeoutError:
+            # The line stays as it was; two in a row and the model is left alone for this turn.
+            metrics.llm_timeouts += 1
+            turn.llm_timeouts_in_a_row += 1
+            if turn.llm_timeouts_in_a_row >= MAX_LLM_TIMEOUTS_IN_A_ROW:
+                turn.llm_off = True
+        except asyncio.CancelledError:
+            raise
+        except RuntimeError as e:
+            # Too many calls still running (abandoned ones count): skipped, not a call.
+            called = False
+            metrics.llm_calls -= 1
+            metrics.llm_skipped += 1
+            logger.debug("relay_progress: summary skipped: %s", e)
+        except Exception as e:
+            metrics.llm_failures += 1
+            logger.debug("relay_progress: summary model call failed: %s", e)
+        finally:
+            if called:
+                metrics.llm_ms.append(int((time.monotonic() - started) * 1000))
+            turn.llm_busy = False
 
     # -- which turns --------------------------------------------------------------------------------------------------
 
@@ -1148,7 +1517,12 @@ class Entry:
                             self._langs.pop(next(iter(self._langs)))
                     else:
                         lang = self._langs.get(key, "en")
-            turn = Turn(lang=lang, reasoning=self.reasoning, after=self.after)
+            options = self.options_for(str(getattr(getattr(ctx, "source", None), "user_id", "") or ""))
+            turn = Turn(lang=lang, after=self.after, reasoning_mode=options["reasoning"],
+                        summary_mode=options["summary"], cadence=options["cadence"])
+            from .progress_summary import Metrics
+            turn.metrics = Metrics()
+            turn.options = options
             turn.session_key = key
             turn.session_id = str(getattr(ctx, "session_id", "") or "")
             source = getattr(ctx, "source", None)
@@ -1376,6 +1750,11 @@ class Entry:
                 post = turn.open_post()
                 if post is None:
                     continue
+                if turn.summary_mode != "off":
+                    try:
+                        await self._summarize(turn)
+                    except Exception:
+                        logger.debug("relay_progress: summary failed", exc_info=True)
                 age = time.time() - post.get("written_at", 0)
                 if not ((turn.signature() != post.get("written") and age >= REFRESH_AFTER_S) or age >= KEEPALIVE_S):
                     continue
@@ -1430,6 +1809,17 @@ class Entry:
         except Exception:
             pass
         turn.finish(state)
+        try:
+            options = getattr(turn, "options", {}) or {}
+            logger.info("relay_browser: progress turn %s (%s, %d steps, %.0f s): summary %s every %.0f s, reasoning %s "
+                        "(caps %s/%s; person %s); %s", turn.id, state, len(turn.steps),
+                        (turn.finished or turn.started) - turn.started, turn.summary_mode, turn.cadence,
+                        turn.reasoning_mode, self.summary_cap, self.reasoning_cap,
+                        "set" if options.get("person") else "default",
+                        turn.metrics.line() if turn.metrics is not None else "-")
+            self._log_turn(turn, state)
+        except Exception:
+            pass
         if not turn.posts:
             return
         if turn.after == "remove" and state == "done":
@@ -1525,11 +1915,55 @@ def register(ctx) -> None:
     heartbeat = (_override(HEARTBEAT) or "fold").strip().lower()
     lang = (_override(LANG) or "auto").strip().lower()
     from .topic_sessions import adapter_profile
-    entry = Entry(profile, reasoning=_on(_override(REASONING), True),
+    # The bot's cap: rules unless the operator allows the model (each call is a main-model request).
+    summary_cap = (_override(SUMMARY) or "rules").strip().lower()
+    summary_cap = {"on": "llm", "true": "llm", "1": "llm"}.get(summary_cap, summary_cap)
+    reasoning_raw = (_override(REASONING) or "full").strip().lower()
+    reasoning_cap = {"on": "full", "true": "full", "1": "full", "off": "hidden", "false": "hidden", "0": "hidden",
+                     "none": "hidden"}.get(reasoning_raw, reasoning_raw)
+    try:
+        min_cadence = float(_override(SUMMARY_CADENCE) or 5)
+    except ValueError:
+        min_cadence = 5.0
+    home = None
+    try:
+        from . import _profile_home
+        home = _profile_home()
+    except Exception:
+        home = None
+    from pathlib import Path
+    prefs = PrefsStore(Path(home) / "relay_browser" / "progress_prefs.json" if home is not None else None)
+    log_path = Path(home) / "relay_browser" / "progress.jsonl" if home is not None else None
+    summarizer = None
+    if summary_cap == "llm" and getattr(ctx, "llm", None) is not None:
+        try:
+            ctx.register_auxiliary_task(
+                SUMMARY_TASK, defaults={"reasoning_effort": "none", "max_concurrency": 2, "timeout": 3},
+                display_name="Relay progress summaries",
+                description="The live summary on an agent's progress line in Relay, when the person chose "
+                            "'Rules + LLM': at most 8 plain words, every 5-10 s at most, 3 s timeout. Point it at a "
+                            "fast, cheap model if you like (unset: the main model).")
+            from .progress_summary import ModelSummarizer
+            summarizer = ModelSummarizer(ctx.llm, SUMMARY_TASK)
+        except Exception as e:
+            logger.warning("relay_browser: progress summaries without a model (%s)", e)
+    entry = Entry(profile, reasoning=reasoning_cap != "hidden",
                   after=after if after in ("collapse", "remove") else "collapse",
                   heartbeat=heartbeat if heartbeat in ("fold", "keep") else "fold",
                   lang=lang if lang in ("auto", "ru", "en") else "auto", profile_of=adapter_profile,
-                  uses_relay=uses_relay)
+                  uses_relay=uses_relay, summary_cap=summary_cap if summary_cap in SUMMARY_LEVELS else "off",
+                  reasoning_cap=reasoning_cap if reasoning_cap in REASONING_LEVELS else "full",
+                  min_cadence=min_cadence, prefs=prefs, summarizer=summarizer)
+    entry.log_path = log_path
+    if (_override(SUMMARY_CLASSIFIER) or "rules").strip().lower() == "none":
+        from .progress_summary import NoClassifier
+        entry.classifier = NoClassifier()
+    logger.info("relay_browser: progress summaries: cap %s, classifier %s, model %s, reasoning cap %s",
+                entry.summary_cap, entry.classifier.name, "yes" if summarizer is not None else "no", entry.reasoning_cap)
+    try:
+        ctx.register_hook("pre_gateway_dispatch", entry.on_dispatch)
+    except Exception as e:
+        logger.warning("relay_browser: progress options from posts unavailable (%s)", e)
     installed: list[Callable[[], None]] = []
     try:
         ctx.on_unload(lambda: installed and installed.pop()())
@@ -1542,7 +1976,7 @@ def register(ctx) -> None:
     # A model that streams its reasoning (openai-codex) sends no ``reasoning.available``: its deltas reach plugins only
     # when config.yaml opts in (plugins.stream_reasoning_deltas). Registered only then: an on_stream_delta observer
     # otherwise costs every stream a queue hop for nothing.
-    if entry.reasoning:
+    if entry.reasoning or entry.summary_cap != "off":  # the summary reads the reasoning too
         try:
             from agent.plugin_stream_hooks import stream_reasoning_deltas_enabled  # type: ignore
             if stream_reasoning_deltas_enabled():

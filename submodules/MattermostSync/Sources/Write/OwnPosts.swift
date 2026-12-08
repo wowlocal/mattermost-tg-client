@@ -207,10 +207,22 @@ extension MattermostAccountSync {
             // Relay (docs/relay-agent-browser.md, "Browsing context"), when it changed since the last one in that
             // thread (docs/relay-agent-tasks.md: what a DM was told is kept per channel and thread root). The DM's bot
             // is named so only its own tasks' titles go out.
-            if channelState.kind == .direct, (transaction.getPeer(messageId.peerId) as? TelegramUser)?.botInfo != nil,
+            let toBot = channelState.kind == .direct && (transaction.getPeer(messageId.peerId) as? TelegramUser)?.botInfo != nil
+            if toBot,
                let data = MattermostSync.relayContextProvider?(self.account.id, channelId, rootId, self.userId(forPeerId: messageId.peerId)),
                let value = try? JSONDecoder().decode(JSONValue.self, from: data), case .object = value {
                 props[MattermostSync.relayContextPropsKey] = value
+            }
+            // Agent progress options (experimental, docs/relay-agent-progress.md "0.25.4"): once the person changed them
+            // in Settings, every post to a bot carries them; the plugin keeps the newest change (`at`) per person.
+            if toBot, let preferences = transaction.getPreferencesEntry(key: RelayAgentProgressPreferences.key)?.get(RelayAgentProgressPreferences.self), let changedAt = preferences.changedAt {
+                props[RelayAgentProgressPreferences.propsKey] = .object([
+                    "v": .int(1),
+                    "summary": .string(preferences.effectiveLiveSummary),
+                    "cadence": .int(Int64(preferences.effectiveCadence)),
+                    "reasoning": .string(preferences.effectiveReasoningMode),
+                    "at": .int(changedAt),
+                ])
             }
             let globallyUniqueId = message.globallyUniqueId ?? Int64(messageId.id)
             let pendingPostId = String(globallyUniqueId)

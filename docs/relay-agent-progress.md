@@ -319,3 +319,116 @@ name); `tool_call` reads as the tool it calls; `relay_task_update` without words
 still does not know is folded into the step before it (counted in the summary as `m`; the first step of a turn reads
 «Начинаю работу»), so no line says nothing. `tests/fixtures/progress_devbot_turns.json` replays the three recorded
 dev-bot turns and asserts no generic line.
+
+## 0.25.4: live summary and per-person options (plan, draft 2)
+
+Owner: an opt-in short live summary of what the agent is doing and thinking, refreshed every 5–10 s ("jev with
+fallback to llm": rules first, the model when the rules are unsure), and every progress choice switchable per person
+from Relay at runtime, for a playtest.
+
+### Per-person options and how the plugin learns them
+
+Relay › Settings › Agent progress (experimental), on iOS and Android, kept on the device:
+
+| Option | Values | Read by |
+| --- | --- | --- |
+| Live summary | Off (default) · Rules only · Rules + LLM fallback | plugin |
+| Summary cadence | 5 s · 10 s (default 10 s) | plugin |
+| Reasoning | Hidden (default) · Short · Full | plugin (what it sends) and client (what it shows) |
+| After the answer | Collapse to «✓ N шагов · M мин» (default) · Remove | client |
+| Technical details in the expanded view | On (default) · Off | client |
+
+Transport: **`props.relay_progress_prefs` on every post the person sends in a bot's DM** from Relay,
+`{"v":1,"summary":"off|rules|llm","cadence":5|10,"reasoning":"hidden|short|full"}`, next to `relay_context`
+(`OwnPosts.swift`, `RelayWrite.java`). The plugin's `pre_gateway_dispatch` hook stores the newest value per person
+(the post's `user_id`) in memory and in `<profile>/relay_browser/progress_prefs.json`; a turn takes its person's
+options when it starts. A change applies from the person's next message (a turn the plugin starts itself, a hand-over
+coming back or a widget tap, uses the last known options). Rejected: a Mattermost preference (the bot gets 403 on
+`/users/{id}/preferences`, it is no admin) and the server plugin's KV (a Go change and a production deploy for
+three values). Consequence: the options are per device that last wrote, not synced between devices.
+
+Bot side (`.env`), the caps and kill switches: `RELAY_BROWSER_PROGRESS_SUMMARY` off|rules|llm (default **rules**: a
+model call per summary is something the operator allows; `off` means never, whatever the person chose), `RELAY_BROWSER_PROGRESS_REASONING`
+off|short|full (`on` = full; default full), `RELAY_BROWSER_PROGRESS_SUMMARY_CADENCE` minimum seconds (default 5).
+Effective = the lower of the person's choice and the cap.
+
+### The summarizer
+
+Runs in the plugin's side task (`_keep_current`, every second), never in the agent's thread:
+
+- **When:** live summary on; the turn running with a progress post; at least `cadence` seconds since the last
+  summary; new tool activity or reasoning since then; no narration (`say`, `relay_task_update`) newer than 5 s.
+- **Window:** the last 4 steps (tool, plain text; typed text replaced by «Ввожу текст») and the reasoning since the
+  last summary (last 800 characters), through Hermes' `redact_sensitive_text`. Never details, URLs' query strings,
+  typed values or page text.
+- **Tier 1, rules (`RulesClassifier`, swappable behind `classify(window) -> Verdict(key, confidence)`):** keyword and
+  regex features over tool names, tool arguments (labels, keys, template names) and the reasoning text, scored per
+  category; the best category wins when its score passes a threshold and beats the runner-up by a margin, else
+  `other`. Categories and their strings (ru/en): «Ищу на сайте», «Ищу в интернете», «Читаю страницу», «Жду, пока
+  загрузится страница», «Сравниваю варианты», «Проверяю цену», «Заполняю форму», «Добавляю в корзину», «Перехожу на
+  нужную страницу», «Считаю данные», «Составляю ответ», «Проверяю результат», «Исправляю ошибку».
+- **Tier 2, the model (only "Rules + LLM" and `other`):** `ctx.llm.acomplete` on a plugin auxiliary task
+  `relay_browser_progress_summary` (unconfigured, it is Hermes' main model, as the owner asked; an operator can point it
+  at a cheaper one), `max_tokens` 30, `timeout` 3 s inside `asyncio.wait_for(3.5)`, one call in flight per turn; on a
+  timeout or an unusable answer (empty, over 8 words after trimming, tool-like tokens) the line stays as it was. Prompt:
+  "Say in at most 8 plain words, in <language>, what the assistant is doing for the person right now. No technical
+  terms, tool names or quotes." with the window as JSON data.
+- **Output:** a `summaries` lane in props, `[{t, text, src: rules|llm, why: tools|reasoning}]` (last 30). While a
+  summary is fresher than the newest narration and younger than 2 × cadence + 2 s it is the line's `current`, with
+  «💭» when reasoning led to it; the steps stay the history; the expanded view shows the summaries interleaved (dim).
+- **Short reasoning:** the first sentence of each reasoning piece (≤ 120 characters), no model; Full sends the raw
+  text as before; Hidden sends none (reasoning is still read for the summary when the live summary is on).
+
+### Metrics (per turn, `relay_browser: progress turn …` at INFO)
+
+Options in effect (summary, cadence, reasoning, caps), summaries made, rules hits and misses (`other`), LLM calls,
+successes, timeouts and failures, latency (mean, max), the LLM's tokens when Hermes returns usage.
+
+### Tests
+
+Classifier unit tests over the recorded dev-bot turns (each step window gets a category or `other`; no category
+string contains a tool name), cadence and freshness rules with a fake clock, the LLM tier with a fake `ctx.llm`
+(success, timeout keeps the line, junk rejected, one in flight), prefs from a dispatched post (and the caps), the props
+lanes. Live: one dev-bot run with the summary on (Rules + LLM), screenshots when mbp-128 is back; the cost and
+latency from the turn's metrics line.
+
+### Review (Fable, short) and decisions
+
+| Finding | Decision |
+| --- | --- |
+| `ctx.llm.acomplete` routes synchronously before its first await (a Codex OAuth refresh can block the shared event loop) | The sync `ctx.llm.complete` on a helper thread (context copied), awaited ≤ 3 s, abandoned past that; at most 2 live calls (abandoned included), else skipped |
+| Cost unbounded; a Codex route ignores `max_tokens` and thinks at its default effort | Task defaults `reasoning_effort: none` (Hermes steps up to `low` where refused), `max_concurrency: 2`, `timeout: 3`; ≤ 20 calls per turn; none after 2 timeouts in a row |
+| Cap defaulting to `llm` exposes production to main-model calls | Default cap `rules`; `llm` set in the dev bot's `.env` for the playtest |
+| A new summary never reached the post (signature ignored it; age rule expired it before the 45 s keepalive) | The line's head is in the signature; a summary stays until replaced or until an attempt comes back unsure (rules-only `other`), which falls back to the step |
+| A summary overrode the agent's own words | Narration the headline still holds always wins |
+| A second device at defaults would reset the choice | `at` (ms of the change) in the prefs; the store keeps the newest |
+| Raw reasoning can quote typed values or page text | The turn's typed values are cut from the window; Hermes' redaction plus a cheap scrub (credential assignments, long tokens, card numbers, e-mails); steps are plain words only |
+| Playtest metrics thin; `last_usage` shared across turns | Per-turn `relay_browser/progress.jsonl` (person, turn, options, caps, counts, latency, tokens, the summaries); usage returned per call |
+| The dev bot (openai-codex) sends no reasoning without `plugins.stream_reasoning_deltas` | Noted: «💭», Short and Full are testable live only with that config line; unit tests cover them |
+
+### Built (0.25.4)
+
+- Plugin: `relay_browser/progress_summary.py` (the `Classifier`/`Summarizer` interfaces, `RulesClassifier`,
+  `NoClassifier`, `ModelSummarizer`, `Metrics`); in `progress.py` the person's options (`parse_prefs`, `PrefsStore`,
+  `effective`, `Entry.on_dispatch` on `pre_gateway_dispatch`), the summary state on `Turn` (`summary_due`,
+  `summary_window`, `add_summary`, `summary_unsure`, the `summaries` lane, Short reasoning), the side task's
+  `_summarize`/`_ask_model`, the per-turn log line and `progress.jsonl`. Env: `RELAY_BROWSER_PROGRESS_SUMMARY`
+  (off|rules|llm, default rules), `RELAY_BROWSER_PROGRESS_REASONING` (hidden|short|full, `on` = full),
+  `RELAY_BROWSER_PROGRESS_SUMMARY_CADENCE` (minimum seconds, default 5), `RELAY_BROWSER_PROGRESS_SUMMARY_CLASSIFIER`
+  (rules|none; none sends every summary to the model, to measure it). Auxiliary task `relay_browser_progress_summary`.
+- iOS: Settings › «Ход работы агентов (эксперимент)» / "Agent progress (experimental)" with the five options;
+  `RelayAgentProgressPreferences` gains `liveSummary`, `summaryCadence`, `reasoningMode`, `showDetails`, `changedAt`;
+  `OwnPosts` adds `props.relay_progress_prefs` to a post to a bot once an option was changed; the renderer shows the
+  summaries (when the live summary is on) and the technical lines (when on) in the expanded view.
+- Android: the same screen (`RelayAgentProgressActivity`), `RelayAgentProgressPrefs`, `RelayWrite.createPost`, and
+  `AgentProgressBlock` (summaries lane, details switch).
+
+### Measured (dev bot, openai-codex, 2026-12-08)
+
+- Rules + LLM, cadence 5 s, a 4-minute price comparison: 6 summaries, 6 rules hits / 0 other, 0 model calls; the line
+  went «🧮 Считаю данные» → «⚖️ Сравниваю варианты» → «✅ Проверяю результат», then «✓ 6 шагов · 4 мин».
+- Model only (`CLASSIFIER=none`), a 25-second review search: 3 calls, 3 usable, mean 1.53 s, max 1.61 s, 439 tokens in /
+  42 out (about 146 / 14 per call): «✨ Ищу обзоры и отзывы о наушниках Sony» → «Изучаю обзоры наушников для вас» →
+  «Изучаю обзоры наушников Sony».
+- Recorded turns (fixture): the rules decide 19 of 26 windows (73 %); the rest would go to the model.
+- Bound: ≤ 20 calls per turn (≈ 3k tokens in, 300 out at most), ≤ 2 live calls per profile.

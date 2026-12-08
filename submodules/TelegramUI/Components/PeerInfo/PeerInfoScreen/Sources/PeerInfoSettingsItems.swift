@@ -243,7 +243,7 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
             interaction.openSettings(.relayCloudBrowser)
         }))
         // MATTERMOST: Agent progress (docs/relay-agent-progress.md): how agents' steps show in the chat.
-        items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 104, text: presentationData.strings.primaryComponent.languageCode.hasPrefix("ru") ? "Ход работы агентов" : "Agent progress", icon: MattermostSettingsIcons.agentProgress, action: {
+        items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 104, text: presentationData.strings.primaryComponent.languageCode.hasPrefix("ru") ? "Ход работы агентов (эксперимент)" : "Agent progress (experimental)", icon: MattermostSettingsIcons.agentProgress, action: {
             interaction.openSettings(.relayAgentProgress)
         }))
     }

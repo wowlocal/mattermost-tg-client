@@ -85,6 +85,20 @@ final class AgentProgressBlockTests: XCTestCase {
         XCTAssertEqual(shown[4], "💬 Ищу iPhone 18 Pro в каталоге DNS")
     }
 
+    func testSummariesAndDetailsFollowTheSettings() throws {
+        var object = sample()
+        object["summaries"] = [["t": 4.9, "text": "Сравниваю варианты", "icon": "💭", "src": "rules"]]
+        let props = try XCTUnwrap(RelayProgressProps(propsValue: object))
+        XCTAssertEqual(props.summaries.count, 1)
+        XCTAssertFalse(AgentProgressBlock.render(props).text.contains("Сравниваю варианты"))
+        let shown = AgentProgressBlock.render(props, settings: AgentProgressSettings(showSummaries: true)).text
+        XCTAssertTrue(shown.contains("💭 Сравниваю варианты"))
+        let withDetails = AgentProgressBlock.render(props).text
+        let noDetails = AgentProgressBlock.render(props, settings: AgentProgressSettings(showDetails: false)).text
+        XCTAssertLessThan(noDetails.count, withDetails.count)
+        XCTAssertFalse(noDetails.contains("client_browser"))
+    }
+
     func testHiddenAfterTheAnswer() throws {
         let kept = try XCTUnwrap(RelayProgressProps(propsValue: sample(state: "done")))
         XCTAssertFalse(AgentProgressBlock.render(kept).hidden)

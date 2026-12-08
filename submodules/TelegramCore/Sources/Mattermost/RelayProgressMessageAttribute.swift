@@ -61,13 +61,43 @@ public extension Message {
 public struct RelayAgentProgressPreferences: Codable, Equatable {
     public static let key: ValueBoxKey = applicationSpecificPreferencesKey(1003)
 
-    /// Show the model's reasoning in the expanded history.
+    /// Show the model's reasoning in the expanded history (the client side of `reasoningMode`).
     public var showReasoning: Bool
     /// Keep the steps (collapsed to the summary) after the answer; nil follows the bot's default.
     public var keepAfterAnswer: Bool?
+    // Agent progress (experimental, 0.25.4): the options the Hermes plugin reads from the person's posts to a bot
+    // (`props.relay_progress_prefs`); nil is the default. docs/relay-agent-progress.md, "0.25.4".
+    /// "off" (default), "rules", "llm".
+    public var liveSummary: String?
+    /// Seconds between summaries: 5 or 10 (default).
+    public var summaryCadence: Int32?
+    /// "hidden" (default), "short", "full".
+    public var reasoningMode: String?
+    /// Each step's technical line in the expanded history (default on).
+    public var showDetails: Bool?
+    /// When the person last changed an option the plugin reads (ms since 1970): the newest change wins there.
+    public var changedAt: Int64?
 
     public init(showReasoning: Bool = false, keepAfterAnswer: Bool? = nil) {
         self.showReasoning = showReasoning
         self.keepAfterAnswer = keepAfterAnswer
     }
+
+    public var effectiveLiveSummary: String {
+        return ["rules", "llm"].contains(self.liveSummary ?? "") ? self.liveSummary! : "off"
+    }
+
+    public var effectiveCadence: Int32 {
+        return self.summaryCadence == 5 ? 5 : 10
+    }
+
+    public var effectiveReasoningMode: String {
+        if let mode = self.reasoningMode, ["hidden", "short", "full"].contains(mode) {
+            return mode
+        }
+        return self.showReasoning ? "full" : "hidden"
+    }
+
+    /// The post props key the plugin reads (docs/relay-agent-progress.md, "0.25.4").
+    public static let propsKey = "relay_progress_prefs"
 }

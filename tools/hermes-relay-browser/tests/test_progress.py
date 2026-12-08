@@ -428,6 +428,7 @@ class WrapperTests(unittest.TestCase):
         return runner
 
     def test_props_ride_on_the_same_requests(self):
+        self.entry.prefs.set("person", {"summary": "off", "cadence": 10.0, "reasoning": "full"})
         adapter = FakeMattermostAdapter("dev")
         runner = self.run_turn(adapter, [("client_browser_open", "dns-shop.ru", {"url": "https://dns-shop.ru"}),
                                          ("client_browser_click", None, {"index": 7})])

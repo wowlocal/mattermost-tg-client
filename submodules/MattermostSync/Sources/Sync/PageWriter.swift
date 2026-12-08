@@ -211,7 +211,7 @@ extension MattermostAccountSync {
             return transaction.getMessage(MessageId(peerId: chatPeerId, namespace: Namespaces.Message.Cloud, id: localId))?.attributes.first(where: { $0 is RelayProgressMessageAttribute }) as? RelayProgressMessageAttribute
         }
         if let preferences = transaction.getPreferencesEntry(key: RelayAgentProgressPreferences.key)?.get(RelayAgentProgressPreferences.self) {
-            context.progressSettings = AgentProgressSettings(showReasoning: preferences.showReasoning, keepAfterAnswer: preferences.keepAfterAnswer)
+            context.progressSettings = AgentProgressSettings(showReasoning: preferences.effectiveReasoningMode != "hidden", keepAfterAnswer: preferences.keepAfterAnswer, showDetails: preferences.showDetails ?? true, showSummaries: preferences.effectiveLiveSummary != "off")
         }
         // Voice messages (5A): the local "played" state survives rewrites; waveforms computed here fill in.
         context.existingConsumed = { localId in
