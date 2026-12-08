@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """End-to-end check of live Hub cards (docs/relay-hub-live.md) on an iOS simulator with a debug build of Relay signed
-in to mmdev (server plugin 0.16.5 with `hub_live`), without a model:
+in to mmdev (server plugin 0.16.6 with `hub_live`), without a model:
 
     RELAY_BROWSER_MM_URL=http://127.0.0.1:8065 RELAY_BROWSER_MM_TOKEN=<bot token> \\
     tools/relay_hub_live_smoke.py --udid <sim> --user <person id> --channel <the bot's DM> --shots DIR

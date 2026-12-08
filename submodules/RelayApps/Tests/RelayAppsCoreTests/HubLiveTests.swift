@@ -128,6 +128,11 @@ final class HubLiveTests: XCTestCase {
             XCTAssertEqual(RelayAppBackgroundTabs.allowed(op: op, origin: RelayHubCardRun.origin), op == "status" || op == "eval", op)
             XCTAssertEqual(RelayAppBackgroundTabs.allowed(op: op, origin: RelayHubCardRun.tapOrigin), op == "status" || op == "eval", op)
         }
+        // An eval a card run gave up on never closes the person's tab; the app's own one still does.
+        XCTAssertFalse(RelayAppBackgroundTabs.closesOnFrozenEval(origin: RelayHubCardRun.origin))
+        XCTAssertFalse(RelayAppBackgroundTabs.closesOnFrozenEval(origin: RelayHubCardRun.tapOrigin))
+        XCTAssertTrue(RelayAppBackgroundTabs.closesOnFrozenEval(origin: "app"))
+        XCTAssertTrue(RelayAppBackgroundTabs.closesOnFrozenEval(origin: "widget"))
     }
 
     @MainActor

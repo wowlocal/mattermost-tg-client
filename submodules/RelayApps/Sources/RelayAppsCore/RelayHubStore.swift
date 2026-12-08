@@ -45,7 +45,7 @@ public final class RelayHubStore {
     public static let changedEvent = "custom_org.relaychat.browser_hub_changed"
     /// The plugin's feature name in `/v2/config` `features` (and the commands' features).
     public static let feature = "hub"
-    /// Live cards' device writes (`PUT …/live`, plugin 0.16.5).
+    /// Live cards' device writes (`PUT …/live`, plugin 0.16.6).
     public static let liveFeatureName = "hub_live"
 
     public let account: RelayAppsAccountKey
@@ -64,7 +64,7 @@ public final class RelayHubStore {
     }
     /// This device's state of each live card, by widget id (`live.json`).
     private(set) var liveStates: [String: RelayHubLiveLocal] = [:]
-    /// The plugin's `hub_live` feature (0.16.5): live checks go to the server; without it they stay on this device.
+    /// The plugin's `hub_live` feature (0.16.6): live checks go to the server; without it they stay on this device.
     public private(set) var liveFeature = false
     public private(set) var mutedBots: [RelayHubMutedBot] = []
     /// The person's monotonic Hub revision, and the one they saw when they last opened the Hub.

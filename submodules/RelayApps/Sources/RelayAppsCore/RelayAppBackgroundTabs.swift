@@ -175,6 +175,12 @@ public final class RelayAppBackgroundTabs {
         }
     }
 
+    /// Whether an eval that got no answer closes the tab as crashed: not from a live Hub card's run (origin `card`,
+    /// `card-tap`), whose timeout is cut to the run's budget and may end before a suspended tab wakes.
+    nonisolated static func closesOnFrozenEval(origin: String) -> Bool {
+        return origin != "card" && origin != "card-tap"
+    }
+
     /// Why a new tab cannot be made: 2 per app, 4 in all (the tab it replaces does not count).
     nonisolated static func limitProblem(appId: String, alive: [String]) -> String? {
         if alive.filter({ $0 == appId }).count >= RelayAppBackgroundTabs.maxPerApp {
@@ -510,6 +516,12 @@ public final class RelayAppBackgroundTabs {
             }
             return RelayAppNative.failure(200, code, message, extra: stack.isEmpty ? [:] : ["stack": stack])
         case .frozen:
+            guard RelayAppBackgroundTabs.closesOnFrozenEval(origin: origin) else {
+                // A live Hub card's run, its timeout cut to what is left of the run (in background refresh the tab's
+                // process may still be waking): the person's tab stays; the app's own next eval decides.
+                self.logEntry(tab, appId: appId, op: "eval", origin: origin, code: "timeout", message: "the tab did not answer within the card run; kept open", ms: ms)
+                return RelayAppNative.failure(200, "timeout", "fn did not finish within the card run; the background tab stays open")
+            }
             self.logEntry(tab, appId: appId, op: "eval", origin: origin, code: "timeout", message: "the page's JavaScript stopped answering", ms: ms)
             self.close(tab, reason: "crashed", origin: origin, log: false)
             return RelayAppNative.failure(200, "timeout", "fn did not finish and the page's JavaScript stopped answering; the background tab was closed")

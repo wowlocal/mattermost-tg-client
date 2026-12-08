@@ -190,7 +190,7 @@ Done, and the card updates. Neither you nor Relay ever solves it.
   (`references/apps.md`, "Background tabs") can feed the card instead: the run may call `relay.background.status(name)`
   (its `last_message`) and `relay.background.eval(name, fn)`, never `open`, `media` or `close`. The tab lives only
   while Relay runs, so `status` null or `no_tab` is normal in a background check: fall back to `relay.fetch` or
-  `relay.browse`.
+  `relay.browse`. An eval that runs out of the run's time answers `timeout` and leaves the tab open.
 - `relay.agent` calls, `relay.event` and `relay.state` writes do nothing there: a run never wakes you, so the value
   comes from the web, not from you.
 - The run ends soon after `card()` once the helper calls are quiet, or after about 25 s: fetch, then call `card()`

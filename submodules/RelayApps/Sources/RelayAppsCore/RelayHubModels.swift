@@ -130,7 +130,7 @@ public struct RelayHubWidget: Equatable, Codable {
     public var updatedAt: Date
     /// The person muted the bot (the list flags its widgets; the panel hides them).
     public var muted: Bool
-    /// A live card's source widget (plugin 0.16.5, docs/relay-hub-live.md), nil for a static card.
+    /// A live card's source widget (plugin 0.16.6, docs/relay-hub-live.md), nil for a static card.
     public var live: RelayHubLiveBinding?
     /// When a device last confirmed the fields from the source (the server's `checked_at`, or this device's newer
     /// value as the store hands the widget out).
@@ -356,7 +356,7 @@ public struct RelayHubChange: Equatable {
     public var htmlRev: String?
     /// Title, size, link, expiry, staleness, relevance or template changed: the list has them.
     public var meta: Bool
-    /// A device's live check (plugin 0.16.5): when it confirmed the fields. Such events carry no `rev`.
+    /// A device's live check (plugin 0.16.6): when it confirmed the fields. Such events carry no `rev`.
     public var checkedAt: Date?
 
     public var id: String {

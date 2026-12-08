@@ -236,8 +236,9 @@ SCHEMAS = {
     "relay_app_log": _schema(
         "relay_app_log",
         "Your app's recent native helper activity on the person's phone: the last relay.fetch / relay.browse outcomes "
-        "(kind, origin app/widget/snapshot/debug, URL without its query, HTTP status, code, ms, blockers, page title, "
-        "message) and the lines the app wrote with relay.log(...), oldest first, with what each failing code means. "
+        "(kind, origin app/widget/snapshot/debug, or card/card-tap for a live Hub card's run, URL without its query, HTTP "
+        "status, code, ms, blockers, page title, message), its background tabs' opens, evals, media and closes (kind "
+        "background, with why a tab closed) and the lines the app wrote with relay.log(...), oldest first, with what each failing code means. "
         "Read it first when an app's data does not refresh. " + DEBUG_GUIDANCE,
         {"app": {"type": "string", "description": "Your app's id (or name)"},
          "last": {"type": "integer", "description": "How many entries (default 20, at most 50)"},
