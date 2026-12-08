@@ -39,6 +39,13 @@ public enum TextEntityType: Hashable, Sendable {
     /// The colour of a block quote over the same range (`0xRRGGBB`): a Slack-style attachment's colour bar (4F;
     /// Telegram: `MattermostCustomEntity.quoteColor`). Renderers without it show the theme's quote colour.
     case quoteColor(rgb: UInt32)
+    /// A block quote that is collapsed to its first `lines` lines until tapped (Telegram's expandable quote, with a
+    /// per-quote line count: `MattermostCustomEntity.collapsedLines`). Only Relay's own rendering produces it (an
+    /// agent's progress post, docs/relay-agent-progress.md), never markdown.
+    case collapsedQuote(lines: Int)
+    /// Secondary text (smaller and dimmer: a progress step's technical detail; Telegram:
+    /// `MattermostCustomEntity.secondary`). Renderers without it show plain text.
+    case secondary
 
     /// Stable order used to sort entities that share a range (outer first).
     var sortRank: Int {
@@ -60,6 +67,8 @@ public enum TextEntityType: Hashable, Sendable {
         case .hashtag: return 14
         case .customEmoji: return 15
         case .quoteColor: return 16
+        case .collapsedQuote: return 0
+        case .secondary: return 17
         }
     }
 }

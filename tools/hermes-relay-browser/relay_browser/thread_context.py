@@ -96,6 +96,15 @@ def _is_progress_line(line: str) -> bool:
     return any(rest == verb or rest.startswith(verb + " ") for verb in VERBS)
 
 
+def _is_status(post: dict) -> bool:
+    """A status post by its text, or a progress post in plain words (``props.relay_progress``, progress.py), whose
+    text ("✓ 14 шагов · 2 мин") reads like an answer."""
+    props = post.get("props") or {}
+    if isinstance(props, dict) and props.get("relay_progress"):
+        return True
+    return is_status_post(post.get("message") or "")
+
+
 def is_status_post(text: str) -> bool:
     """A bot post that only reports progress: every line is a Hermes progress line (a terminal tool's code block
     after its header counts with it). Answers that merely start with an emoji ("✅ Готово", "👍", an emoji list) are
@@ -171,7 +180,7 @@ def lines_of(posts: list[dict], person: str, bot: str, turn_text: str | None = N
             and p.get("user_id") in (person, bot)
             and not (p.get("user_id") == person and str((p.get("props") or {}).get("from_webhook", "")).lower() == "true")]
     answers = [i for i, p in enumerate(kept) if p.get("user_id") == bot
-               and transcript_of(p.get("message") or "") is None and not is_status_post(p.get("message") or "")
+               and transcript_of(p.get("message") or "") is None and not _is_status(p)
                and (p.get("message") or "").strip()]
     last_answer = answers[-1] if answers else -1
     turn = None if turn_text is None else _normalized(turn_text)
@@ -184,7 +193,7 @@ def lines_of(posts: list[dict], person: str, bot: str, turn_text: str | None = N
                 if said and not (i > last_answer and i > 0 and _in_turn(said, turn)):
                     out.append(f"person (voice message, transcribed): {_clip(said, PERSON_POST_CHARS)}")
                 continue
-            if not text or is_status_post(text):
+            if not text or _is_status(post):
                 continue
             out.append(f"you: {_clip(text, BOT_POST_CHARS)}")
             continue

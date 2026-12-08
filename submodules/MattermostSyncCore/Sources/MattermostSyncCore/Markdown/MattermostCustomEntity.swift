@@ -84,4 +84,27 @@ public enum MattermostCustomEntity {
         }
         return UInt32(hex, radix: 16)
     }
+
+    // MARK: Agent progress (docs/relay-agent-progress.md)
+
+    /// "MC" + the line count: over a collapsible block quote, the number of lines it shows while collapsed (Telegram
+    /// shows 3).
+    private static let collapsedLinesBase: Int32 = 0x4D43_0000
+    /// "MS": secondary text (a progress step's technical detail), smaller and dimmer.
+    public static let secondary: Int32 = 0x4D53_0001
+
+    /// The custom entity type that collapses a block quote over the same range to `lines` lines (1–9).
+    public static func collapsedLines(_ lines: Int) -> Int32 {
+        return collapsedLinesBase + Int32(min(9, max(1, lines)))
+    }
+
+    /// The collapsed line count of a custom entity type, nil for other types.
+    public static func collapsedLineCount(_ type: Int32) -> Int? {
+        let lines = Int(type - collapsedLinesBase)
+        return (1 ... 9).contains(lines) ? lines : nil
+    }
+
+    /// The font scale and opacity of secondary text.
+    public static let secondaryScale: Double = 0.85
+    public static let secondaryAlpha: Double = 0.6
 }

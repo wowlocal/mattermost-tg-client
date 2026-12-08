@@ -221,6 +221,9 @@ extension PeerInfoScreenNode {
             push(relayCloudBrowserController(context: self.context, request: { method, path, body in
                 return await MattermostSync.agentBrowserRequest(accountId: accountId, method: method, path: path, body: body, timeout: 10.0)
             }))
+        case .relayAgentProgress:
+            // MATTERMOST: Settings › Agent progress (SettingsUI's RelayAgentProgressController).
+            push(relayAgentProgressController(context: self.context))
         case .mattermostSavedPosts:
             // MATTERMOST: Saved Posts (Phase 3C).
             push(MattermostPostListController(context: self.context, kind: .saved))

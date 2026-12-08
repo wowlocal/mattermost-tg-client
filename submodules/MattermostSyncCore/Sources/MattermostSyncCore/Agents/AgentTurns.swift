@@ -190,9 +190,11 @@ public struct AgentTurns: Sendable {
 
     /// A post by the bot in its DM (`rootId` empty: top-level). Plugin posts (`props.from_plugin`) are not the
     /// bot's model talking and are ignored.
-    public mutating func botPosted(channelId: String, botUserId: String, postId: String, rootId: String, message: String, at: Int64) -> [AgentTurnEffect] {
+    /// `isProgress`: the post carries `props.relay_progress` (docs/relay-agent-progress.md): it is the progress post
+    /// whatever its text says (its fallback text, "✓ 14 шагов · 2 мин", reads like an answer).
+    public mutating func botPosted(channelId: String, botUserId: String, postId: String, rootId: String, message: String, at: Int64, isProgress: Bool = false) -> [AgentTurnEffect] {
         var effects: [AgentTurnEffect] = []
-        let kind = AgentProgressText.kind(of: message)
+        let kind = isProgress ? .progress : AgentProgressText.kind(of: message)
         if !rootId.isEmpty {
             // A reply under one of the person's roots: the bot answers in threads.
             if (self.ownRoots[channelId] ?? []).contains(rootId) {
@@ -227,8 +229,9 @@ public struct AgentTurns: Sendable {
     }
 
     /// An edit of a bot post: the progress post growing is the bot working.
-    public mutating func botEdited(channelId: String, postId: String, message: String, at: Int64) {
-        guard var turn = self.turns[channelId], turn.progressPostId == postId, AgentProgressText.kind(of: message) == .progress else {
+    /// `isProgress` as in `botPosted`.
+    public mutating func botEdited(channelId: String, postId: String, message: String, at: Int64, isProgress: Bool = false) {
+        guard var turn = self.turns[channelId], turn.progressPostId == postId, isProgress || AgentProgressText.kind(of: message) == .progress else {
             return
         }
         if let answer = turn.lastAnswerAt, at - answer < self.timing.answerSettle {

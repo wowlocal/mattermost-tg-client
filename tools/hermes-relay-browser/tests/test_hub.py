@@ -687,7 +687,7 @@ class GuidanceTests(unittest.TestCase):
 
     def test_plugin_yaml(self):
         text = (Path(hub.__file__).parent / "plugin.yaml").read_text()
-        self.assertIn("version: 0.25.1", text)
+        self.assertIn("version: 0.25.2", text)
         for name in ("relay_hub_post", "relay_hub_update", "relay_hub_remove", "relay_hub_list"):
             self.assertIn(f"  - {name}\n", text)
 
@@ -784,7 +784,7 @@ class GuidanceTests(unittest.TestCase):
                       "once the topic is done and the person knows"):
             self.assertIn(words, ref)
         main = (skill / "SKILL.md").read_text()
-        self.assertRegex(main, r"(?m)^version: 0\.9\.1$")
+        self.assertRegex(main, r"(?m)^version: 0\.9\.2$")
         self.assertIn("compact card", main)
         # One budget wording everywhere (the skill, its reference, the post tool); option B (2026-12-07): no strict
         # 12-character rule, a long value takes the whole row.
@@ -984,7 +984,7 @@ class LiveTests(Base):
         self.assertIn("do not poll the site yourself", checks)
         main = (skill / "SKILL.md").read_text()
         self.assertIn("`references/hub.md`, \"Live cards\"", main)
-        self.assertIn("plugin (0.25.1)", main)
+        self.assertIn("plugin (0.25.2)", main)
 
 
 # MARK: the smoke bot (tools/relay-hub-bot.py)

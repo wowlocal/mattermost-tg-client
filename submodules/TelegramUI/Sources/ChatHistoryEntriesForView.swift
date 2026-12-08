@@ -153,6 +153,11 @@ func chatHistoryEntriesForView(
         if pendingRemovedMessages.contains(message.id) {
             continue
         }
+        // MATTERMOST: an agent's finished progress post that the person (or the bot) removes after the answer
+        // (docs/relay-agent-progress.md §5).
+        if MattermostBackend.isEnabled, message.relayProgress?.hidden == true {
+            continue
+        }
         
         if case let .replyThread(replyThreadMessage) = location, replyThreadMessage.isForumPost {
             for media in message.media {

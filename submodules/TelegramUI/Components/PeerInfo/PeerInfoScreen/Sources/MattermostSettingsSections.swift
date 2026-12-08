@@ -55,4 +55,18 @@ enum MattermostSettingsIcons {
             }
         }
     }()
+    /// Agent progress (docs/relay-agent-progress.md): the settings tile with SF Symbols' list of steps.
+    static let agentProgress: UIImage? = {
+        guard let background = renderSettingsIcon(name: "", backgroundColors: [UIColor(rgb: 0x5856d6)]) else {
+            return nil
+        }
+        let glyph = UIImage(systemName: "list.bullet.indent", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14.0, weight: .semibold))?.withTintColor(.white, renderingMode: .alwaysOriginal)
+        let renderer = UIGraphicsImageRenderer(size: background.size)
+        return renderer.image { _ in
+            background.draw(at: .zero)
+            if let glyph {
+                glyph.draw(at: CGPoint(x: (background.size.width - glyph.size.width) / 2.0, y: (background.size.height - glyph.size.height) / 2.0))
+            }
+        }
+    }()
 }

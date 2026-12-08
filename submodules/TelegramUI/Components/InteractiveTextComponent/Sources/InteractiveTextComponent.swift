@@ -55,6 +55,17 @@ private let expandableBlockMaskImage: UIImage = {
     return generateBlockMaskImage()
 }()
 
+// MATTERMOST: the collapsed mask of a one-line quote (agent progress): opaque, so the line keeps its full contrast, with
+// a clear bottom strip (the block's own padding under the line) so the tops of the next line's glyphs (emoji rise
+// above their line) never peek in; the lines below are cut by the mask's frame.
+private let singleLineBlockMaskImage: UIImage = {
+    return generateImage(CGSize(width: 4.0, height: 12.0), opaque: false, rotatedContext: { size, context in
+        context.clear(CGRect(origin: .zero, size: size))
+        context.setFillColor(UIColor.black.cgColor)
+        context.fill(CGRect(origin: .zero, size: CGSize(width: size.width, height: 9.0)))
+    })!.resizableImage(withCapInsets: UIEdgeInsets(top: 1.0, left: 1.0, bottom: 4.0, right: 1.0), resizingMode: .stretch)
+}()
+
 private final class InteractiveTextNodeStrikethrough {
     enum Style {
         case single
@@ -1645,6 +1656,11 @@ open class InteractiveTextNode: ASDisplayNode, TextNodeProtocol, UIGestureRecogn
                 switch blockQuote.kind {
                 case .quote:
                     additionalSegmentRightInset = blockQuoteIconInset
+                    if blockQuote.isCollapsible && blockQuote.collapsedLineCount == 1 {
+                        // MATTERMOST: a quote collapsed to one line (agent progress) keeps its text clear of the
+                        // chevron, which sits on that line.
+                        additionalSegmentRightInset = 24.0
+                    }
                 case .code:
                     if segment.title != nil {
                         additionalSegmentRightInset = blockQuoteIconInset
@@ -1740,8 +1756,17 @@ open class InteractiveTextNode: ASDisplayNode, TextNodeProtocol, UIGestureRecogn
                 }
             }
             
-            if isCollapsed, calculatedSegment.lines.count > 3 {
-                let lastLine = calculatedSegment.lines[2]
+            let collapsedLineCount = segment.blockQuote?.collapsedLineCount ?? 3
+            // MATTERMOST: a one-line collapsed quote whose first line ends its paragraph needs no "…" (the chevron says
+            // there is more); Telegram's own three-line quotes keep the token.
+            var collapsedLineIsWhole = false
+            if collapsedLineCount != 3, isCollapsed, calculatedSegment.lines.count > collapsedLineCount, let lineRange = calculatedSegment.lines[collapsedLineCount - 1].range {
+                let end = lineRange.location + lineRange.length
+                let string = attributedString.string as NSString
+                collapsedLineIsWhole = end >= string.length || string.character(at: max(0, end - 1)) == 0x0A || string.character(at: end) == 0x0A
+            }
+            if isCollapsed, calculatedSegment.lines.count > collapsedLineCount, !collapsedLineIsWhole {
+                let lastLine = calculatedSegment.lines[collapsedLineCount - 1]
                 if !lastLine.isTruncated, let lineRange = lastLine.range, let lineFont = attributedString.attribute(.font, at: lineRange.lowerBound, effectiveRange: nil) as? UIFont {
                     var truncationTokenAttributes: [NSAttributedString.Key : AnyObject] = [:]
                     truncationTokenAttributes[NSAttributedString.Key.font] = lineFont
@@ -1762,7 +1787,7 @@ open class InteractiveTextNode: ASDisplayNode, TextNodeProtocol, UIGestureRecogn
                         var lineWidth = CTLineGetTypographicBounds(updatedLine, &lineAscent, &lineDescent, nil)
                         lineWidth = min(lineWidth, lastLine.constrainedWidth)
                         
-                        calculatedSegment.lines[2] = InteractiveTextNodeLine(
+                        calculatedSegment.lines[collapsedLineCount - 1] = InteractiveTextNodeLine(
                             line: updatedLine,
                             constrainedWidth: lastLine.constrainedWidth,
                             frame: CGRect(origin: lastLine.frame.origin, size: CGSize(width: lineWidth, height: lineAscent + lineDescent)),
@@ -1889,6 +1914,7 @@ open class InteractiveTextNode: ASDisplayNode, TextNodeProtocol, UIGestureRecogn
             
             let blockIndex = segment.id
             var isCollapsed = false
+            let collapsedLineCount = segment.blockQuote?.collapsedLineCount ?? 3
             if let blockIndex, let blockQuote = segment.blockQuote {
                 if blockQuote.isCollapsible {
                     isCollapsed = !expandedBlocks.contains(blockIndex)
@@ -1906,7 +1932,7 @@ open class InteractiveTextNode: ASDisplayNode, TextNodeProtocol, UIGestureRecogn
                 if i != 0 {
                     segmentHeight += line.frame.height * lineSpacingFactor
                 }
-                if isCollapsed && lineCount > 3 {
+                if isCollapsed && lineCount > collapsedLineCount {
                 } else {
                     effectiveSegmentHeight += line.frame.height * lineSpacingFactor
                 }
@@ -1915,7 +1941,7 @@ open class InteractiveTextNode: ASDisplayNode, TextNodeProtocol, UIGestureRecogn
                 line.frame.size.width += max(0.0, segment.additionalWidth)
                 
                 segmentHeight += line.frame.height
-                if isCollapsed && lineCount > 3 {
+                if isCollapsed && lineCount > collapsedLineCount {
                 } else {
                     effectiveSegmentHeight += line.frame.height
                     visibleLineCount = i + 1
@@ -2042,7 +2068,7 @@ open class InteractiveTextNode: ASDisplayNode, TextNodeProtocol, UIGestureRecogn
                     secondaryTintColor: segment.secondaryTintColor,
                     tertiaryTintColor: segment.tertiaryTintColor,
                     backgroundColor: blockQuote.backgroundColor,
-                    isCollapsed: (blockQuote.isCollapsible && segmentLines.count > 3) ? isCollapsed : nil
+                    isCollapsed: (blockQuote.isCollapsible && segmentLines.count > blockQuote.collapsedLineCount) ? isCollapsed : nil
                 )
             }
             
@@ -3201,7 +3227,8 @@ final class TextContentItemLayer: SimpleLayer {
             case .code:
                 quoteTypeIcon = codeIcon
             case .quote:
-                quoteTypeIcon = quoteIcon
+                // MATTERMOST: a quote collapsed to one line (agent progress) has the chevron on that line, no quote mark.
+                quoteTypeIcon = blockQuote.data.collapsedLineCount == 1 && blockQuote.data.isCollapsible ? nil : quoteIcon
             }
             
             if let quoteTypeIcon {
@@ -3231,7 +3258,9 @@ final class TextContentItemLayer: SimpleLayer {
                 animation.animator.updateTransform(layer: blockExpandArrow, transform: CATransform3DMakeRotation(isCollapsed ? 0.0 : CGFloat.pi, 0.0, 0.0, 1.0), completion: nil)
                 
                 let contentMaskFrame = CGRect(origin: CGPoint(x: 0.0, y: contentFrame.minY - blockBackgroundFrame.minY), size: CGSize(width: contentFrame.width, height: blockBackgroundFrame.height))
-                contentMask = RenderMask(image: expandableBlockMaskImage, isOpaque: !isCollapsed, frame: contentMaskFrame)
+                // MATTERMOST: a one-line collapsed quote would lose its only line to the bottom fade: a hard edge.
+                let maskImage = blockQuote.data.collapsedLineCount == 1 ? singleLineBlockMaskImage : expandableBlockMaskImage
+                contentMask = RenderMask(image: maskImage, isOpaque: !isCollapsed, frame: contentMaskFrame)
                 effectiveContentFrame.size.height = ceil(contentMaskFrame.height - contentMaskFrame.minY)
             } else {
                 if let blockExpandArrow = self.blockExpandArrow {

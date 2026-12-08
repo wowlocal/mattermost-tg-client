@@ -54,6 +54,11 @@ struct PostConversionContext {
     /// The stored widget of a message (by local id): an older post (a catch-up page landing after a newer WebSocket
     /// edit) never rolls the widget's state back (§3.2, "Ordering").
     var existingWidget: (Int32) -> RelayWidgetMessageAttribute? = { _ in nil }
+    /// The stored progress of a message (by local id): an older post never rolls a finished turn back
+    /// (docs/relay-agent-progress.md, "Ordering").
+    var existingProgress: (Int32) -> RelayProgressMessageAttribute? = { _ in nil }
+    /// The person's choices for progress posts (Settings › Agent progress).
+    var progressSettings = AgentProgressSettings()
     /// What this device knows of a bot's typed approval prompt (by post id): open, sent or closed.
     var approvalState: (String) -> AgentApprovalState = { _ in .open }
     /// Whether a bot's typed prompts get buttons: the partner of this DM, or (in channels and groups) a bot the
@@ -117,8 +122,21 @@ enum PostConverter {
             }
             commonAttributes.append(ReplyMessageAttribute(messageId: rootMessageId, threadMessageId: context.kind != .saved ? rootMessageId : nil, quote: nil, isQuote: false, innerSubject: nil))
         }
+        // An agent's progress post in plain words (docs/relay-agent-progress.md): a bot's own post (never a forward's
+        // original) with `props.relay_progress`; its text is drawn from the props, not from its fallback message.
+        var progress: (props: RelayProgressProps, raw: String, updateAt: Int64)?
+        if forwarded == nil, post.type.isEmpty, context.isBot(post.userId), let value = post.props[RelayProgressProps.propsKey]?.foundationObject {
+            let raw = (value as? String) ?? ((try? JSONSerialization.data(withJSONObject: value)).flatMap { String(data: $0, encoding: .utf8) } ?? "")
+            if let props = RelayProgressProps(propsValue: raw) {
+                progress = (props, raw, post.updateAt)
+                if let localId = localIds[layout.textPartIndex], let existing = context.existingProgress(localId), existing.postId == post.id, existing.updateAt > post.updateAt, let stored = RelayProgressProps(propsValue: existing.props) {
+                    progress = (stored, existing.props, existing.updateAt)
+                }
+            }
+        }
         if post.editAt > 0 {
-            commonAttributes.append(EditedMessageAttribute(date: mmSeconds(post.editAt), isHidden: false))
+            // A progress post is edited all the time: that is how it shows the steps, not an edit to mark.
+            commonAttributes.append(EditedMessageAttribute(date: mmSeconds(post.editAt), isHidden: progress != nil))
         }
 
         // The primary message's extras: reply count, reactions, pinned flag.
@@ -171,7 +189,12 @@ enum PostConverter {
                 let rows = AttachmentConverter.rows(prompt.rows(state: context.approvalState(post.id)), fingerprint: AgentApprovalPrompt.fingerprint(content.message))
                 primaryAttributes.append(ReplyMarkupMessageAttribute(rows: rows, flags: [.inline], placeholder: nil))
             }
-            let formatted = builder.formatted
+            var formatted = builder.formatted
+            if let progress {
+                let rendered = AgentProgressBlock.render(progress.props, settings: context.progressSettings)
+                formatted = FormattedText(text: rendered.text, entities: rendered.entities)
+                textAttributes.append(RelayProgressMessageAttribute(postId: post.id, props: progress.raw, updateAt: progress.updateAt, isFinished: progress.props.isFinished, hidden: rendered.hidden))
+            }
             text = formatted.text
             let customEmojiNames = Set((content.metadata?.emojis ?? []).map { $0.name.lowercased() })
             var entities: [MessageTextEntity] = []
@@ -188,6 +211,10 @@ enum PostConverter {
                 }
                 if let converted = textEntity(entity, context: context) {
                     entities.append(converted)
+                }
+                if case let .collapsedQuote(lines) = entity.type {
+                    // Telegram's expandable quote shows 3 lines collapsed; TextFormat sets this quote's own count.
+                    entities.append(MessageTextEntity(range: entity.range, type: .Custom(type: MattermostCustomEntity.collapsedLines(lines))))
                 }
                 // The Links tab (`.webPage` tag) lists messages with links, as Telegram's tagging does.
                 switch entity.type {
@@ -258,7 +285,7 @@ enum PostConverter {
                 if !text.isEmpty {
                     textAttributes.append(InvertMediaMessageAttribute())
                 }
-            } else if !hasWidget, media[layout.textPartIndex].isEmpty, !text.isEmpty, let preview = LinkPreviewConverter.webpage(post: content, context: context) {
+            } else if !hasWidget, progress == nil, media[layout.textPartIndex].isEmpty, !text.isEmpty, let preview = LinkPreviewConverter.webpage(post: content, context: context) {
                 // A link preview (3E) on the text message when it carries no file or attachment image: Telegram
                 // shows one media per message.
                 media[layout.textPartIndex].append(preview.webpage)
@@ -565,6 +592,11 @@ enum PostConverter {
         case let .quoteColor(rgb):
             // An attachment's colour bar (4F): TextFormat colours the block quote over the same range.
             type = .Custom(type: MattermostCustomEntity.quoteColor(rgb: rgb))
+        case .collapsedQuote:
+            // An agent's progress (docs/relay-agent-progress.md); the line count goes in a custom entity beside it.
+            type = .BlockQuote(isCollapsed: true)
+        case .secondary:
+            type = .Custom(type: MattermostCustomEntity.secondary)
         }
         return MessageTextEntity(range: entity.range, type: type)
     }

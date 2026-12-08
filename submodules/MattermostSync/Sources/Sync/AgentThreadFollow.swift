@@ -134,9 +134,11 @@ extension MattermostAccountSync {
             return
         }
         let runtime = self.agentRuntime
-        let effects = runtime.turns.with { $0.botPosted(channelId: post.channelId, botUserId: post.userId, postId: post.id, rootId: post.rootId, message: post.message, at: MattermostAccountSync.nowMs()) }
+        // A progress post in plain words (docs/relay-agent-progress.md) is progress whatever its fallback text says.
+        let isProgress = RelayProgressProps(propsValue: post.props[RelayProgressProps.propsKey]?.foundationObject) != nil
+        let effects = runtime.turns.with { $0.botPosted(channelId: post.channelId, botUserId: post.userId, postId: post.id, rootId: post.rootId, message: post.message, at: MattermostAccountSync.nowMs(), isProgress: isProgress) }
         // The answer ends the "working" in the DM's title at once (a remote typing activity otherwise lasts 8 s).
-        if AgentProgressText.kind(of: post.message) == .answer, let botPeerId = self.userPeerId(post.userId) {
+        if !isProgress, AgentProgressText.kind(of: post.message) == .answer, let botPeerId = self.userPeerId(post.userId) {
             self.account.mattermostRemoveRemoteInputActivity(chatPeerId: PeerActivitySpace(peerId: bot.peerId, category: .global), peerId: botPeerId, activity: .typingText)
         }
         await self.applyAgentEffects(effects, channelId: post.channelId, peerId: bot.peerId)
@@ -148,7 +150,12 @@ extension MattermostAccountSync {
         guard post.userId != self.ownUserId, self.agentBot(channelId: post.channelId) != nil else {
             return
         }
-        self.agentRuntime.turns.with { $0.botEdited(channelId: post.channelId, postId: post.id, message: post.message, at: MattermostAccountSync.nowMs()) }
+        let progress = RelayProgressProps(propsValue: post.props[RelayProgressProps.propsKey]?.foundationObject)
+        // A progress post's last edit (the turn ended: the summary) is not the bot working.
+        if progress?.isFinished == true {
+            return
+        }
+        self.agentRuntime.turns.with { $0.botEdited(channelId: post.channelId, postId: post.id, message: post.message, at: MattermostAccountSync.nowMs(), isProgress: progress != nil) }
         await self.reconcileAgentTurns()
     }
 

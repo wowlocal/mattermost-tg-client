@@ -172,7 +172,9 @@ class ToolTests(Base):
 
     def test_not_in_a_task(self):
         self.env["HERMES_SESSION_THREAD_ID"] = OTHER
-        self.assertEqual(json.loads(app_tasks.handle_update({"progress": "x"}))["error"], "not_in_task")
+        # A progress line outside a task is narration (docs/relay-agent-progress.md): noted, nothing sent.
+        self.assertEqual(json.loads(app_tasks.handle_update({"progress": "x"})), {"ok": True, "noted": True})
+        self.assertEqual(json.loads(app_tasks.handle_update({"state": "done", "result": {}}))["error"], "not_in_task")
 
     def test_empty_update(self):
         self.assertEqual(json.loads(app_tasks.handle_update({}))["error"], "bad_args")

@@ -52,7 +52,10 @@ SCHEMAS = {
             "Report on the app task this conversation runs (a <relay_task> block names it): a short progress line "
             "the person's widget shows, and the end: done with the result the task's success criteria ask for "
             "(written into the app's data), or failed with one sentence the person reads. Hand-overs need no call "
-            "(the task shows 'needs you' by itself while the person has the page). Only in a task's topic."),
+            "(the task shows 'needs you' by itself while the person has the page). Also in any other "
+            "conversation, progress alone narrates what you are doing: one short sentence in the person's language "
+            "(e.g. 'Ищу iPhone 18 Pro в каталоге DNS'), no tool names, every few steps; it shows on their progress "
+            "line in Relay and costs nothing."),
         "parameters": {
             "type": "object",
             "properties": {
@@ -245,8 +248,13 @@ def _tool_result(payload: dict) -> str:
 def handle_update(args: dict, **_kw) -> str:
     task = current_task(fresh=True)
     if not task:
+        # Outside an app task a progress line is narration only (docs/relay-agent-progress.md): progress.py reads it
+        # from the call's arguments and shows it on the person's progress line. Nothing else to do.
+        if args.get("progress") and args.get("state") in (None, "", "running"):
+            return _tool_result({"ok": True, "noted": True})
         return _tool_result({"ok": False, "error": "not_in_task", "detail": "this conversation runs no app task (only "
-                                                                            "a task's own topic does)"})
+                                                                            "a task's own topic does); outside a task "
+                                                                            "only a progress line can be given"})
     body = {k: args[k] for k in ("state", "progress", "result", "error") if args.get(k) not in (None, "")}
     if not body:
         return _tool_result({"ok": False, "error": "bad_args", "detail": "give progress, or state done with result, or "

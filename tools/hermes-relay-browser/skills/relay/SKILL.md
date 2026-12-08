@@ -1,7 +1,7 @@
 ---
 name: relay
 description: "Any Relay reply: tables/charts as widgets, apps, browser. Relay does not render markdown tables; load this before answering with a comparison, numbers or steps."
-version: 0.9.1
+version: 0.9.2
 author: Relay
 platforms: [macos, linux]
 metadata:
@@ -12,7 +12,7 @@ metadata:
 
 # Relay
 
-Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.25.1) gives you three toolsets:
+Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.25.2) gives you three toolsets:
 `client_browser_*` (their in-app browser), `relay_app_*` (apps in their Apps tab, with home-screen-style widgets) and
 `relay_widget_*` (Telegram-format widgets inside chat messages). Each tool's description holds the rules. This skill
 holds the playbooks that worked in practice and the failures to expect.
@@ -69,6 +69,11 @@ belongs to: read it with that section.
    additions are seen in the catalogue, not verified. Leave unrelated items (also ones the person added) alone, and
    stop before checkout unless asked. Totals with exact decimal arithmetic, labelled "subtotal".
 8. **Finish.** `client_browser_close` when the task is done, unless they want the page left open.
+   **Narrate.** While you work, Relay shows the person one line: what you are doing now (it expands into every
+   step). At each new phase of the task (searching, comparing, filling the form, checking out; every 3–5 calls, not
+   every call) put one short sentence in the person's language in that browser call's `say` («Ищу iPhone 18 Pro в
+   каталоге DNS», «Сравниваю две модели», «Заполняю адрес доставки»). Outside the browser, `relay_task_update` with
+   only `progress` does the same. Say what you do for them: no tool names, indexes, selectors or code.
 9. **No index for what you see.** Icon buttons, map pins, canvas apps and some custom controls may have no `[N]`.
    First look for it: an element whose name is empty shows a `hint` (its icon and the text beside it, e.g.
    `hint="plus, next to “People”"`). If it is not listed, `client_browser_screenshot` with `annotate: true` (boxes

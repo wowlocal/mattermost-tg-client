@@ -227,6 +227,8 @@ public final class MattermostAccountSync: @unchecked Sendable {
         // Bot topics: the forum DMs as last known (BotTopicsSync.swift).
         self.restoreBotTopics()
         self.restoreRichContent()
+        // Agent progress: a change of the person's choices re-renders progress posts (AgentProgressSettingsSync.swift).
+        self.observeAgentProgressSettings()
         // 4H: users named as last known.
         self.restoreNameFormat()
         // Channel pictures as last chosen, so the bootstrap writes the channels with them.

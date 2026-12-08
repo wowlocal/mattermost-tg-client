@@ -203,7 +203,7 @@ class RegistrationTests(unittest.TestCase):
         manifest = (Path(relay_browser.__file__).parent / "plugin.yaml").read_text()
         self.assertIn("- relay_app_browse_debug", manifest)
         self.assertIn("- relay_app_log", manifest)
-        self.assertIn("version: 0.25.1", manifest)
+        self.assertIn("version: 0.25.2", manifest)
         self.assertIn("session: 'isolated'", apps.APP_GUIDANCE)
         self.assertIn("relay_app_browse_debug", apps.APP_GUIDANCE)
 

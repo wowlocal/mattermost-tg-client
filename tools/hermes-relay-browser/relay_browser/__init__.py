@@ -901,8 +901,14 @@ _TASK_PROPERTY = {"type": "string", "description": (
     "Leave out normally: each conversation already has its own page. Only when you run several browser jobs at once "
     "in this conversation (e.g. through subagents), give each job its own short name (1-3 words, e.g. 'flights') "
     "and use it on every call for that job; the person sees it.")}
+# Agent progress (docs/relay-agent-progress.md): the person's progress line in Relay. Optional; never sent to the phone.
+_SAY_PROPERTY = {"type": "string", "description": (
+    "Optional, at a new phase of the task (every few calls, not every call): one short sentence in the person's "
+    "language saying what you are doing for them, e.g. 'Ищу iPhone 18 Pro в каталоге DNS'. No tool names, indexes, "
+    "selectors or code. It shows on their progress line in Relay.")}
 for _name, _schema_value in SCHEMAS.items():
     _schema_value["parameters"]["properties"]["task"] = _TASK_PROPERTY
+    _schema_value["parameters"]["properties"]["say"] = _SAY_PROPERTY
 SCHEMAS["client_browser_open"]["parameters"]["properties"]["title"] = {
     "type": "string", "description": ("1-3 words naming what you are doing, e.g. 'flights' or 'GitHub licence'; the "
                                       "person sees it beside your name on their phone. Give it on your first open.")}
@@ -911,7 +917,9 @@ SCHEMAS["client_browser_open"]["parameters"]["properties"]["title"] = {
 def _handler(action: str, timeout_s: float = DEFAULT_TIMEOUT_S):
     def handle(args: dict, task_id: str | None = None, **_kw):
         # task_id: Hermes's id of the agent calling (a delegate_task child's own id), never sent anywhere.
-        return _command(action, dict(args or {}), timeout_s, task_id)
+        args = dict(args or {})
+        args.pop("say", None)  # the progress line (progress.py), not part of the command
+        return _command(action, args, timeout_s, task_id)
     return handle
 
 
@@ -985,6 +993,10 @@ def register(ctx) -> None:
     # other's runs.
     from . import topic_sessions
     topic_sessions.register(ctx)
+    # Agent progress (docs/relay-agent-progress.md): the progress post carries the turn's steps in plain words
+    # (props.relay_progress), which Relay shows as one collapsible line.
+    from . import progress
+    progress.register(ctx)
     # App tasks (docs/relay-widget-tasks.md): a widget sends the bot on a job in its own topic.
     from . import app_tasks
     app_tasks.register(ctx)
