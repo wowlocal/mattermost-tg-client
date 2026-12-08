@@ -39,6 +39,20 @@ ALL_TOOLS = (
        "mcp_github_search_issues", "mcp_notion_create_page", "some_unknown_tool"]
 )
 
+GENERIC = {"Выполняю шаг", "Working on a step"}
+# Hermes' own tools (~/.hermes/hermes-agent tools/, 2026-12-08) and the ones the bots called in the last 30 days.
+HERMES_BUILTINS = [
+    "annotate_preview", "browser_cdp", "browser_dialog", "browser_exec", "browser_vault", "clarify", "close_terminal",
+    "computer_use", "cronjob_manage", "delegate_task", "desktop_preview", "desktop_project", "drive_preview",
+    "execute_code", "feishu_doc_read", "feishu_drive_add_comment", "focus_pane", "gui_tour", "image_generate",
+    "manage_catalog", "manage_connections", "memory", "patch", "plugin_structured_output", "process_manage",
+    "react_to_message", "read_file", "read_terminal", "read_window_below", "search_files", "secrets",
+    "session_search", "session_title", "set_theme", "setup_beat", "show_tip", "skill_manage", "skill_view",
+    "skills_list", "terminal", "text_to_speech", "todo", "todo_list", "tool_call", "tool_describe", "tool_search",
+    "video_analyze", "video_generate", "vision_analyze", "web_extract", "web_search", "write_file", "x_search",
+    "allowlist", "send_message", "cronjob",
+]
+
 OBSERVATION = json.dumps({
     "ok": True,
     "page": "URL: https://www.dns-shop.ru/search/?q=iphone\nTITLE: iPhone 18 Pro — DNS\nSCROLL: top\n"
@@ -52,7 +66,9 @@ class PhraseTests(unittest.TestCase):
     def test_no_tool_names_in_any_phrase(self):
         for lang in ("ru", "en"):
             for tool in ALL_TOOLS:
-                icon, text, _ = progress.phrase(tool, {}, lang)
+                if (icon_text := progress.phrase(tool, {}, lang)) == progress.MERGE:
+                    continue  # folded into the step before it
+                icon, text, _ = icon_text
                 self.assertTrue(text, tool)
                 self.assertTrue(icon, tool)
                 self.assertNotIn("_", text, f"{tool} → {text}")
@@ -621,11 +637,62 @@ class EveryToolHasAPhraseTests(unittest.TestCase):
         manifest = (Path(__file__).resolve().parent.parent / "relay_browser" / "plugin.yaml").read_text()
         tools = re.findall(r"^  - ((?:client_browser|relay)_\w+)$", manifest, re.M)
         self.assertGreater(len(tools), 30)
-        generic = {progress.phrase("some_unknown_tool", {}, lang)[1] for lang in ("ru", "en")}
         for tool in tools:
             args = {"progress": "x"} if tool == "relay_task_update" else {}
             for lang in ("ru", "en"):
-                self.assertNotIn(progress.phrase(tool, args, lang)[1], generic, f"{tool} ({lang}) has no phrase")
+                text = progress.phrase(tool, args, lang)[1]
+                self.assertTrue(text, f"{tool} ({lang}) has no phrase")
+                self.assertNotIn(text, GENERIC, f"{tool} ({lang}) has no phrase")
+
+    def test_hermes_builtins(self):
+        for tool in HERMES_BUILTINS:
+            for lang in ("ru", "en"):
+                text = progress.phrase(tool, {}, lang)[1]
+                self.assertTrue(text, f"{tool} ({lang}) has no phrase")
+                self.assertNotIn(text, GENERIC)
+                self.assertNotIn("_", text, tool)
+
+
+class NoGenericStepsTests(unittest.TestCase):
+    """The dev bot's real turns (recorded 2026-12-08 on mmdev, tests/fixtures/progress_devbot_turns.json) replayed:
+    no step reads «Выполняю шаг»."""
+
+    def test_recorded_turns(self):
+        turns = json.loads((Path(__file__).resolve().parent / "fixtures" / "progress_devbot_turns.json").read_text())
+        self.assertGreaterEqual(len(turns), 3)
+        for turn in turns:
+            t = progress.Turn(lang=turn.get("lang") or "ru")
+            for step in turn["steps"]:
+                t.tool_started(step["tool"], step.get("preview") or None, {})
+            t.finish()
+            props = t.props(full=True)
+            texts = [s["text"] for s in props["steps"]]
+            for text in texts:
+                self.assertNotIn(text, GENERIC, texts)
+                self.assertNotRegex(text, r"client_|relay_|tool_|_", texts)
+            self.assertTrue(props["summary"].startswith("✓"))
+
+    def test_unknown_tools_fold_into_the_previous_step(self):
+        t = progress.Turn(lang="ru")
+        t.tool_started("some_future_tool", None, {})
+        t.tool_started("web_search", None, {"query": "x"})
+        t.tool_started("another_future_tool", None, {})
+        t.tool_started("another_future_tool", None, {})
+        props = t.props()
+        self.assertEqual([s["text"] for s in props["steps"]], ["Начинаю работу", "Ищу в интернете: «x»"])
+        self.assertEqual(props["steps"][1]["m"], 2)
+        t.finish()
+        self.assertTrue(t.props()["summary"].startswith("✓ 4 шага"))
+
+    def test_tool_call_bridge_reads_the_inner_call(self):
+        args = {"calls": [{"name": "client_browser_open", "arguments": {"url": "https://ozon.ru/x"}}]}
+        self.assertEqual(progress.phrase("tool_call", args, "ru")[1], "Открываю ozon.ru")
+        self.assertEqual(progress.phrase("tool_call", {}, "ru")[1], "Подбираю нужный инструмент")
+
+    def test_task_update_without_words(self):
+        self.assertEqual(progress.phrase("relay_task_update", {"state": "done", "result": {}}, "ru")[1],
+                         "Отмечаю задачу выполненной")
+        self.assertEqual(progress.phrase("relay_task_update", {}, "ru"), progress.MERGE)
 
 
 class ThreadContextTests(unittest.TestCase):
@@ -657,6 +724,10 @@ class RealHermesTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        # Opt-in: importing Hermes puts its own `tools` package on the path, which the other suites' imports would
+        # then pick up (they expect Hermes absent). Run alone: RELAY_PROGRESS_REAL_HERMES=1 with Hermes' runtime.
+        if os.environ.get("RELAY_PROGRESS_REAL_HERMES") != "1":
+            raise unittest.SkipTest("set RELAY_PROGRESS_REAL_HERMES=1 (and run this class alone)")
         root = Path(os.environ.get("HERMES_AGENT_DIR", str(Path.home() / ".hermes" / "hermes-agent")))
         if not (root / "gateway" / "run_turn_runner.py").exists():
             raise unittest.SkipTest("no Hermes checkout")

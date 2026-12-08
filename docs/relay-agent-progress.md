@@ -309,3 +309,13 @@ mapped after it.
    config change. Optional `.env`: `RELAY_BROWSER_PROGRESS=off` turns it off; `RELAY_BROWSER_PROGRESS_AFTER=remove`
    deletes progress posts after the answer; reasoning for openai-codex needs `plugins.stream_reasoning_deltas: true`.
 3. The server plugin (0.16.6) is unchanged.
+
+## 0.25.3: no generic steps
+
+«Выполняю шаг» came from tools the phrase map did not know (`tool_search`/`tool_describe` and Hermes' own
+`browser_exec` in the recorded dev-bot turns; `computer_use` in the bots' last 30 days of tool calls). Every Hermes
+built-in now has a phrase (terminal reads, previews, X search, video, connections, UI tips, Feishu and other services by
+name); `tool_call` reads as the tool it calls; `relay_task_update` without words says done or failed. A tool the map
+still does not know is folded into the step before it (counted in the summary as `m`; the first step of a turn reads
+«Начинаю работу»), so no line says nothing. `tests/fixtures/progress_devbot_turns.json` replays the three recorded
+dev-bot turns and asserts no generic line.

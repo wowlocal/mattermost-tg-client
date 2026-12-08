@@ -233,6 +233,25 @@ _W: dict[str, tuple[str, str]] = {
     "github_": ("Работаю с GitHub", "Working on GitHub"),
     "mcp": ("Работаю с {server}", "Using {server}"),
     "generic": ("Выполняю шаг", "Working on a step"),
+    "start": ("Начинаю работу", "Getting started"),
+    "computer": ("Работаю на компьютере", "Working on the computer"),
+    "computer_app": ("Работаю в «{app}» на компьютере", "Working in “{app}” on the computer"),
+    "computer_look": ("Смотрю на экран компьютера", "Looking at the computer's screen"),
+    "process": ("Слежу за запущенной командой", "Watching a running command"),
+    "preview": ("Готовлю предпросмотр", "Preparing a preview"),
+    "project": ("Работаю с проектом", "Working on the project"),
+    "react": ("Ставлю реакцию", "Reacting to a message"),
+    "session_title": ("Называю разговор", "Naming the conversation"),
+    "ui": ("Настраиваю интерфейс", "Adjusting the interface"),
+    "x_search": ("Ищу в X: «{query}»", "Searching X: “{query}”"),
+    "x_search_": ("Ищу в X", "Searching X"),
+    "video_look": ("Смотрю видео", "Watching a video"),
+    "connections": ("Настраиваю подключения", "Setting up connections"),
+    "secrets": ("Беру сохранённые ключи доступа", "Getting saved credentials"),
+    "format": ("Оформляю ответ", "Formatting the answer"),
+    "service": ("Работаю с {service}", "Using {service}"),
+    "task_done": ("Отмечаю задачу выполненной", "Marking the task done"),
+    "task_failed": ("Сообщаю, что не получилось", "Reporting what went wrong"),
     "tools": ("Подбираю нужный инструмент", "Finding the right tool"),
     "browse": ("Работаю в браузере", "Working in the browser"),
     "browse_site": ("Работаю в браузере на {site}", "Working in the browser on {site}"),
@@ -251,6 +270,7 @@ _ICONS = {
 
 # Steps that rarely tell the person anything new: listed in the history, never the headline while a better one exists.
 _QUIET = {"look", "look_title", "scroll", "shot", "snapshot", "skill", "skill_", "skills", "memory", "todo", "tools",
+          "start", "process", "react", "session_title", "ui", "format", "secrets", "computer_look",
           "topic_title", "widget_state", "console", "app_log", "hub_list", "app_list"}
 
 
@@ -277,6 +297,14 @@ _GITHUB_VERBS = (
     ("update", ("Обновляю на GitHub", "Updating on GitHub")),
     ("merge", ("Сливаю на GitHub", "Merging on GitHub")),
 )
+
+
+# phrase() for a step that adds nothing a person can read: the turn folds it into the step before it.
+MERGE: tuple[str, str, bool] = ("", "", True)
+
+# Tools of other services, by the first word of their name: "Работаю с Feishu".
+_SERVICES = {"feishu": "Feishu", "notion": "Notion", "slack": "Slack", "linear": "Linear", "jira": "Jira",
+             "gmail": "Gmail", "gdrive": "Google Drive", "calendar": "Calendar", "figma": "Figma"}
 
 
 def phrase(tool: str, args: dict | None, lang: str = "en", labels: dict | None = None,
@@ -352,7 +380,15 @@ def phrase(tool: str, args: dict | None, lang: str = "en", labels: dict | None =
         # Hermes' own browser (browser_exec and the rest): where, not how.
         site = site_of(args.get("url") or "")
         return out("browse_site" if site else "browse", "open", site=site)
-    if tool in ("tool_search", "tool_describe", "tool_call", "tools_list"):
+    if tool == "tool_call":
+        # Hermes' bridge to deferred tools: the step is the tool it calls.
+        calls = args.get("calls")
+        first = calls[0] if isinstance(calls, list) and calls and isinstance(calls[0], dict) else None
+        if first is not None and first.get("name") and first.get("name") != "tool_call":
+            inner = first.get("arguments")
+            return phrase(str(first["name"]), inner if isinstance(inner, dict) else {}, lang, labels, title)
+        return out("tools", "generic")
+    if tool in ("tool_search", "tool_describe", "tools_list"):
         return out("tools", "generic")
 
     app = _q(args.get("app") or args.get("app_id") or args.get("name") or "")
@@ -396,7 +432,12 @@ def phrase(tool: str, args: dict | None, lang: str = "en", labels: dict | None =
         return out("topic_title", "topic_title")
     if tool == "relay_task_update":
         text = _clip(args.get("progress") or args.get("error") or "", TEXT_CHARS)
-        return ("💬", text, False) if text else out("generic", "generic")
+        if text:
+            return "💬", text, False
+        state = args.get("state")
+        if state in ("done", "failed"):
+            return out("task_done" if state == "done" else "task_failed", "app")
+        return MERGE
 
     if tool == "web_search":
         query = _q(args.get("query") or "", 50)
@@ -466,7 +507,40 @@ def phrase(tool: str, args: dict | None, lang: str = "en", labels: dict | None =
         parts = tool[4:].split("_", 1)
         if len(parts) == 2 and parts[1]:
             return out("mcp", "mcp", server=parts[0].capitalize())
-    return out("generic", "generic")
+    if tool == "computer_use":
+        action = str(args.get("action") or "")
+        app = _q(args.get("app") or "")
+        if action in ("screenshot", "observe", "get_screen", "list_apps", "list_windows"):
+            return out("computer_look", "computer")
+        return out("computer_app" if app else "computer", "computer", app=app)
+    if tool in ("process_manage", "read_terminal", "close_terminal", "read_window_below", "focus_pane"):
+        return out("process", "terminal")
+    if tool in ("desktop_preview", "drive_preview", "annotate_preview"):
+        return out("preview", "snapshot")
+    if tool == "desktop_project":
+        return out("project", "file")
+    if tool == "react_to_message":
+        return out("react", "send")
+    if tool == "session_title":
+        return out("session_title", "topic_title")
+    if tool in ("set_theme", "show_tip", "gui_tour", "setup_beat"):
+        return out("ui", "generic")
+    if tool == "x_search":
+        query = _q(args.get("query") or "", 50)
+        return out("x_search" if query else "x_search_", "search", query=query)
+    if tool == "video_analyze":
+        return out("video_look", "video")
+    if tool in ("manage_connections", "manage_catalog", "allowlist"):
+        return out("connections", "mcp")
+    if tool == "secrets":
+        return out("secrets", "mcp")
+    if tool == "plugin_structured_output":
+        return out("format", "write")
+    service = _SERVICES.get(tool.split("_", 1)[0])
+    if service:
+        return out("service", "mcp", service=service)
+    # Anything else (a tool this map does not know yet) is folded into the step before it: no line says nothing.
+    return MERGE
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -616,6 +690,16 @@ class Turn:
     def tool_started(self, tool: str, preview: str | None, args: dict | None) -> None:
         with self.lock:
             icon, text, quiet = phrase(tool, args, self.lang, self.labels, self.title)
+            if not text:
+                # A step with nothing to say (a tool the map does not know): folded into the step before it, which
+                # counts it; the first step of a turn reads «Начинаю работу».
+                previous = next((s for s in reversed(self.steps) if s.get("kind") == "tool"), None)
+                if previous is not None:
+                    previous["m"] = int(previous.get("m", 0)) + 1
+                    self.version += 1
+                    return
+                icon, text = _ICONS["generic"], _say("start", self.lang)
+                quiet = True
             note = icon == "💬"  # the agent's own words (relay_task_update, a browser call's ``say``)
             step = {"icon": icon, "text": text, "detail": _detail(tool, preview, args),
                     "kind": "note" if note else "tool", "t": self._t(), "_tool": tool}
@@ -744,7 +828,7 @@ class Turn:
                 out["dropped"] = self.dropped
             if finished is not None:
                 out["finished"] = int(finished * 1000)
-                count = sum(int(s.get("n", 1)) for s in steps if s.get("kind") == "tool")
+                count = sum(int(s.get("n", 1)) + int(s.get("m", 0)) for s in steps if s.get("kind") == "tool")
                 out["summary"] = summary_text(count, max(0.0, finished - seg_started), self.lang, state)
             if full and self.reasoning_on and self.reasoning:
                 lo, hi = start, start + len(steps)

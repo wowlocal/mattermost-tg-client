@@ -1,0 +1,150 @@
+[
+ {
+  "lang": "ru",
+  "summary": "✓ 17 шагов · 3 мин",
+  "steps": [
+   {
+    "tool": "web_search",
+    "preview": "iPhone 17 Pro 256 ГБ Deep Blue цена к...",
+    "recorded_text": "Ищу в интернете: «iPhone 17 Pro 256 ГБ Deep Blue цена купить М.Виде…»"
+   },
+   {
+    "tool": "web_extract",
+    "preview": "https://manyphone.ru/catalog/apple-ip...",
+    "recorded_text": "Читаю manyphone.ru"
+   },
+   {
+    "tool": "web_search",
+    "preview": "site:applestore72.ru/products iPhone ...",
+    "recorded_text": "Ищу в интернете: «site:applestore72.ru/products iPhone 17 Pro 256 Г…»"
+   },
+   {
+    "tool": "skill_view",
+    "preview": "relay",
+    "recorded_text": "Читаю инструкцию «relay»"
+   },
+   {
+    "tool": "tool_search",
+    "preview": "Searching tools · relay_widget_template",
+    "recorded_text": "Выполняю шаг"
+   },
+   {
+    "tool": "tool_describe",
+    "preview": "Reading tool details · 3 tools",
+    "recorded_text": "Выполняю шаг"
+   },
+   {
+    "tool": "execute_code",
+    "preview": "from hermes_tools import web_extract ...",
+    "recorded_text": "Считаю и обрабатываю данные"
+   },
+   {
+    "tool": "relay_widget_templates",
+    "preview": "table",
+    "recorded_text": "Собираю таблицу"
+   },
+   {
+    "tool": "execute_code",
+    "preview": "a='https://applestore72.ru/products/s...",
+    "recorded_text": "Считаю и обрабатываю данные"
+   },
+   {
+    "tool": "browser_exec",
+    "preview": "Checking the ManyPhone product price",
+    "recorded_text": "Выполняю шаг"
+   },
+   {
+    "tool": "execute_code",
+    "preview": "import urllib.request,re u='https://m...",
+    "recorded_text": "Считаю и обрабатываю данные"
+   },
+   {
+    "tool": "web_search",
+    "preview": "купить iPhone 17 Pro 256 Deep Blue eS...",
+    "recorded_text": "Ищу в интернете: «купить iPhone 17 Pro 256 Deep Blue eSIM цена в на…»"
+   },
+   {
+    "tool": "execute_code",
+    "preview": "b='https://store-apple.msk.ru/iphone/...",
+    "recorded_text": "Считаю и обрабатываю данные"
+   },
+   {
+    "tool": "relay_widget_template",
+    "preview": "table",
+    "recorded_text": "Собираю таблицу"
+   },
+   {
+    "tool": "relay_widget_state",
+    "preview": "",
+    "recorded_text": "Смотрю состояние виджета"
+   }
+  ]
+ },
+ {
+  "lang": "ru",
+  "summary": "✓ 6 шагов · 23 с",
+  "steps": [
+   {
+    "tool": "tool_describe",
+    "preview": "Reading tool details · 2 tools",
+    "recorded_text": "Подбираю нужный инструмент"
+   },
+   {
+    "tool": "client_browser_open",
+    "preview": "",
+    "recorded_text": "Открываю ru.wikipedia.org"
+   },
+   {
+    "tool": "client_browser_click",
+    "preview": "",
+    "recorded_text": "Нажимаю «Найти»"
+   },
+   {
+    "tool": "client_browser_type",
+    "preview": "[0]",
+    "recorded_text": "Ввожу «iPhone 17 Pro»"
+   },
+   {
+    "tool": "client_browser_snapshot",
+    "preview": "",
+    "recorded_text": "Смотрю страницу «Википедия — свободная энциклопедия»"
+   },
+   {
+    "tool": "client_browser_click",
+    "preview": "",
+    "recorded_text": "Нажимаю на странице"
+   }
+  ]
+ },
+ {
+  "lang": "ru",
+  "summary": "✓ 7 шагов · 1 мин",
+  "steps": [
+   {
+    "tool": "web_search",
+    "preview": "site:apple.com MacBook Air 13 M5 M4 t...",
+    "recorded_text": "Ищу в интернете: «site:apple.com MacBook Air 13 M5 M4 technical spe…»"
+   },
+   {
+    "tool": "web_search",
+    "preview": "site:support.apple.com MacBook Air (1...",
+    "recorded_text": "Ищу в интернете: «site:support.apple.com MacBook Air (13-inch, M4,…»"
+   },
+   {
+    "tool": "execute_code",
+    "preview": "from hermes_tools import web_extract ...",
+    "recorded_text": "Считаю и обрабатываю данные"
+   },
+   {
+    "tool": "relay_widget_template",
+    "preview": "table",
+    "recorded_text": "Собираю таблицу"
+   },
+   {
+    "tool": "relay_widget_state",
+    "preview": "",
+    "recorded_text": "Смотрю состояние виджета"
+   }
+  ]
+ }
+]
