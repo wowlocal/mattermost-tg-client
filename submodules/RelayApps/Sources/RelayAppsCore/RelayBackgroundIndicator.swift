@@ -335,7 +335,10 @@ public final class RelayBackgroundIndicatorOverlay: UIView {
         self.dim.frame = bounds
         let width = min(280.0, bounds.width - 32.0)
         let height: CGFloat = 50.0
-        let bottom = max(self.bottomTaken, self.safeInsets.bottom + 56.0)
+        // Over the tab bar (iOS 26's floating bar is ~62 pt over the safe area). The overlay's own layout may report no
+        // bottom inset (a root overlay), so the window's counts too.
+        let safeBottom = max(self.safeInsets.bottom, self.window?.safeAreaInsets.bottom ?? 0.0)
+        let bottom = max(self.bottomTaken, safeBottom + 62.0)
         self.capsule.frame = CGRect(x: floor((bounds.width - width) / 2.0), y: bounds.height - bottom - height - 10.0, width: width, height: height)
         self.capsule.layer.cornerRadius = height / 2.0
         self.iconLabel.frame = CGRect(x: 8.0, y: 9.0, width: 32.0, height: 32.0)
