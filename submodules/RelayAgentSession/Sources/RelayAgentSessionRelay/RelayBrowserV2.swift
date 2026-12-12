@@ -137,7 +137,8 @@ extension RelayAgentBrowserCoordinator {
     private func agentPost(_ event: MattermostAgentPostEvent) {
         if let props = event.progress {
             self.channelProgress[event.channelId] = (props, event.at)
-        } else if !event.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        } else if !event.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, AgentProgressText.kind(of: event.message) == .answer {
+            // Only the bot's answer: not Hermes' tool lines, its «💾 Self-improvement review» notice or a transcript.
             self.channelAnswer[event.channelId] = (event.message, event.at)
         }
         for task in self.session.dockedTasks() where task.channelId == event.channelId {

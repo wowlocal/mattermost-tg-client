@@ -32,7 +32,9 @@ class DrivingTests(unittest.TestCase):
         g = relay_browser.GUIDANCE
         self.assertIn("A missing [N] is not a reason to hand the page over, unless tap_at answers not_reachable", g)
         self.assertIn("Hand over only what only the person should do", g)
-        self.assertIn("be sure the person asked for exactly that", g)
+        # The brakes (docs/relay-browser-v2.md, 2.4): a consequential step is confirmed on the page, checkout included.
+        self.assertIn("call client_browser_confirm and end your turn", g)
+        self.assertIn("also when they asked you to buy", g)
         self.assertNotIn("A popup or overlay you cannot get past: ask the person to take over", g)
         desc = relay_browser.SCHEMAS["client_browser_hand_over"]["description"]
         self.assertIn("Not for a button or field without an [index]", desc)

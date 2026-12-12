@@ -87,6 +87,8 @@ belongs to: read it with that section.
    not ready: fill what it needs first.
 11. **Brakes.** Before anything that submits, sends, buys, deletes, invites someone or changes access (App Store
    Connect roles, sharing), be sure the person asked for exactly that, with these values; otherwise ask in the chat.
+   On a page, that question is `client_browser_confirm` (below), and the checkout step of a purchase is always
+   confirmed, even when they asked you to buy, unless they said to do that exact step without asking.
 
 ### Handing over and getting it back
 
