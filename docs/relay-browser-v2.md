@@ -609,3 +609,51 @@ it). Not yet: an APK and an emulator run (the worktree's native submodules are n
 - RelayBrowserKit 18/18 (Mojo). RelayAgentSession 100 tests, one failing test that fails on the base too
   (`testTheClaimSaysTheDeviceRunsTasks`). Plugin suite 572 OK (local; 0.26.0 not deployed).
 - Bazel debug_sim_arm64 build of the merged tree: OK.
+
+## Built: Phase 3.3 on iOS, the full Relay-хаб (2026-12-12)
+
+Branch `relay/browser-v3-hub` (worktree `ios-browserv2-hub`, from `relay/browser-v2` @ 2d5b379067). The tab overview and
+the island (3.1, 3.2) are built in their own worktree.
+
+- **Order** (the lab's `start-relay-*`): «Сейчас идёт» · «Избранное» · «Из ваших чатов» · «Попросить <бот>» ·
+  «Приложения». «Недавние» shows only while there are no favourites (they start empty), in the favourites' place.
+- **«Сейчас идёт»**: the lab's cards (176 × 134): avatar with an orange ring (needs you) or the agent's arc (spins while
+  a command runs), bot, title, state line, «Открыть» (orange, needs you) / «Смотреть»; background tabs as «Фон» cards.
+  Needs-you first. «Все · N» opens ⧉'s list (`showTabs`; the tab overview replaces it when 3.1 merges). A waiting
+  task's line is its last step.
+- **«Избранное»** (preference 1004): «Изменить» shakes the tiles; ⊖ removes, a long-press drag moves (only while
+  editing; outside it the long press is the context menu, which also offers «Изменить»); «Готово» saves with
+  `RelayBrowserFavorites.apply(shown:edited:)` (sites past the first eight keep their place). A refresh that comes while
+  editing waits for «Готово». Brand tiles for known sites (`SiteBadge`), else the letter on a host colour.
+- **«Из ваших чатов»** (local DB): `searchMessages(location: .general, tags: .webPage)` is **not** usable — for
+  Mattermost it goes to the server's search and an empty query returns nothing (`SearchMessages.swift:313`,
+  `MessageSearch.swift:211`). MattermostSync's `PostConverter` tags every post with a URL entity `.webPage` (preview
+  card or not), so the coordinator takes the 30 newest chats (`engine.messages.chatList(.root, 30)`) and each chat's
+  `.webPage` tag history view (10 newest, `trackHoles: false`: local only), live while a start page is shown. A
+  message's links: its loaded preview's URL and title, else `.Url` entities (title = the message's words around the
+  link) and `.TextUrl` (title = the link text); Mattermost channel links (`/_redirect/`) are skipped. Rows: title,
+  «site · sender · «chat» · 2 ч» (no chat for a DM), ≤ 3, one per address; «Все» opens a sheet with every link; a tap
+  opens the link in this browser.
+- **«Попросить <бот>»** (the bot's name in the accusative: «Виталика»; Latin names as written): the default bot is the
+  bot of the most recent live task (`AgentBrowserSession.latestTaskBot()`), else the last bot that drove the browser
+  (`RelayBrowsingContext.latestDrivingBot()`, persisted visits); none → no section. Chips (`StartAsk`, static per
+  kind): shop → «Собрать корзину», «Найти дешевле», «Проверить статус заказа»; tracking → «Проверить статус заказа»;
+  other → «Что нового на <site>»; on the hub each site's first chip in favourites-then-recent order, then second
+  chips, ≤ 4 («Собрать корзину · DNS»). A chip opens the bot's DM (`MattermostSync.relayCallPeerId(userId:)`) with
+  `updateTextInputState` = «Собери корзину на dns-shop.ru: » and the keyboard up; nothing is sent.
+- **«Приложения»**: `RelayAppsManager.apps` with a page and a shown icon, ≤ 5, their emoji/letter on their colour; a
+  tap is the coordinator's `openApp`.
+- **Typing** (`start-relay-typing`): `BrowserScreen.relayTypingFactory` + `RelayBrowserTypingView`. The address field
+  reports its text (`Action.relayAddressQuery`); while the address is edited over the start page (phone only) the
+  node lays the app's view from under the status bar to the bar on the keyboard and Telegram's address list is not
+  added; everywhere else Telegram's list is unchanged. `StartSuggestions` (RelayBrowserKit): «Сайты» (favourites and
+  the person's visits, ranked: address prefix, a host word's prefix, contains, title; favourites, then visits this
+  week, then newest; ≤ 4; «Избранное · 14 раз за неделю», «Корзина · вчера»), «Попросить <бот> · <top site>» (all its
+  chips), «Из ваших чатов» (matching links, ≤ 3), «Поиск» (the text, DuckDuckGo as the field's Go). An empty field
+  lists the person's sites. The bar's placeholder is «Поиск или адрес».
+- **Debug remote**: state `startPageSections` ([{name, rows}]), `startEditing`, `startEditHosts`, `startChatsListShown`,
+  `startTyping` {query, sections}, `defaultBot`, `chatLinks`; commands `start-edit on=1|0`, `start-edit-move from= to=`,
+  `start-edit-remove host=`, `start-ask n=`, `start-chats-all on=1|0`, `pop`.
+- **Shots**: `tools/relay-browser-v2-shots.py` `start` (carol posts three links in Town Square for the run, deleted
+  after; an MFA hand-over and a DNS task; dark and light via `simctl ui appearance`, restored) and `start-typing`
+  (a real tap on the bar and `axe type dns`).

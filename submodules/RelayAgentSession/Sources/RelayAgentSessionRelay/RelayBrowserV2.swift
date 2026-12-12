@@ -92,6 +92,11 @@ extension RelayAgentBrowserCoordinator {
                 RelayAgentBrowserCoordinator.coordinators[screen.relayAccountId]?.showTabs(from: screen)
             }
         }
+        BrowserScreen.relayTypingFactory = { screen in
+            return MainActor.assumeIsolated {
+                return RelayAgentBrowserCoordinator.coordinators[screen.relayAccountId]?.makeTypingSuggestions(for: screen)
+            }
+        }
         self.installIsland()
     }
 
@@ -297,7 +302,26 @@ extension RelayAgentBrowserCoordinator {
             self.favorites.remove(url: site.url)
             self.saveFavorites()
         }
+        view.onEditFavorites = { [weak self] shown, edited in
+            guard let self else { return }
+            self.favorites.apply(shown: shown, edited: edited)
+            self.saveFavorites()
+        }
+        view.onShowAllLive = { [weak self, weak screen] in
+            guard let self, let screen else { return }
+            self.showTabs(from: screen)
+        }
+        view.onAsk = { [weak self, weak screen] chip in
+            self?.ask(chip, from: screen)
+        }
+        view.onOpenApp = { [weak self] appId in
+            _ = self?.openApp(appId)
+        }
+        view.allChatLinks = { [weak self] in
+            return self?.chatLinks ?? []
+        }
         self.startPages.append(RelayStartPageEntry(view: view, screen: screen))
+        self.startChatLinks()
         self.refresh(view)
         self.startStartPageTimer()
         return view
@@ -321,7 +345,209 @@ extension RelayAgentBrowserCoordinator {
         }
         let favorites = self.favorites.items.map { StartPageModel.Site(url: $0.url, title: $0.title) }
         let recent = (self.browsing.personsRecentVisits()).map { StartPageModel.Site(url: $0.url, title: $0.title) }
-        return StartPageModel(live: self.session.startPageTasks(), background: background, favorites: favorites, recent: recent)
+        return StartPageModel(live: self.session.startPageTasks(), background: background, favorites: favorites, recent: recent, chatLinks: self.chatLinks, askBot: self.defaultBot()?.name, apps: self.startPageApps())
+    }
+
+    // MARK: The Relay hub (docs/relay-browser-v2.md, 3.3)
+
+    /// The bot «Попросить …» asks: the bot of the most recent agent task, else the last bot that drove the browser.
+    func defaultBot() -> (userId: String, name: String)? {
+        if let bot = self.session.latestTaskBot() {
+            return bot
+        }
+        if let bot = self.browsing.latestDrivingBot() {
+            if bot.name.isEmpty, let app = self.apps.apps.first(where: { $0.botUserId == bot.userId }) {
+                return (bot.userId, app.botName)
+            }
+            return bot
+        }
+        return nil
+    }
+
+    /// The person's Relay apps with a page and a shown icon, as the Apps tab lists them.
+    func startPageApps() -> [StartPageModel.App] {
+        return self.apps.apps.filter { self.apps.hasPage($0.id) && !self.apps.iconHidden($0.id) }.map { app in
+            return StartPageModel.App(id: app.id, name: app.name, glyph: app.icon ?? "", color: RelayAgentBrowserCoordinator.hexColor(app.color))
+        }
+    }
+
+    static func hexColor(_ text: String?) -> UInt32? {
+        guard var hex = text?.trimmingCharacters(in: .whitespaces), !hex.isEmpty else {
+            return nil
+        }
+        if hex.hasPrefix("#") {
+            hex.removeFirst()
+        }
+        guard hex.count == 6, let value = UInt32(hex, radix: 16) else {
+            return nil
+        }
+        return value
+    }
+
+    /// A chip: the default bot's chat opens with the request typed in, not sent.
+    func ask(_ chip: StartAsk.Chip, from screen: BrowserScreen?) {
+        guard let context = self.context, let navigationController = self.rootController, let bot = self.defaultBot(),
+              let peerId = MattermostSync.relayCallPeerId(accountId: self.accountId, userId: bot.userId) else {
+            return
+        }
+        screen?.relayCloseAddressBar()
+        let text = AgentStrings(AgentBrowserSession.chromeLanguage).askRequest(chip)
+        let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
+        |> deliverOnMainQueue).startStandalone(next: { peer in
+            guard let peer else {
+                return
+            }
+            context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: context, chatLocation: .peer(peer), updateTextInputState: ChatTextInputState(inputText: NSAttributedString(string: text)), activateInput: .text, keepStack: .always))
+        })
+    }
+
+    /// Links in the person's 30 most recent chats, from the local database: Mattermost posts with a link carry the
+    /// `.webPage` tag (MattermostSync's PostConverter tags any URL entity, preview or not), so each chat's tagged history
+    /// view gives its newest links. Server search is not used (it needs words to search for).
+    func startChatLinks() {
+        guard self.chatLinksDisposable == nil, let context = self.context else {
+            return
+        }
+        let account = context.account
+        let peers = context.engine.messages.chatList(group: .root, count: 30)
+        |> map { list -> [EnginePeer] in
+            return list.items.compactMap { $0.renderedPeer.peer }
+        }
+        |> distinctUntilChanged(isEqual: { $0.map(\.id) == $1.map(\.id) })
+        let links = peers
+        |> mapToSignal { peers -> Signal<[StartPageModel.ChatLink], NoError> in
+            guard !peers.isEmpty else {
+                return .single([])
+            }
+            let views = peers.map { peer -> Signal<[StartPageModel.ChatLink], NoError> in
+                return account.viewTracker.aroundMessageHistoryViewForLocation(.peer(peerId: peer.id, threadId: nil), index: .upperBound, anchorIndex: .upperBound, count: 10, trackHoles: false, fixedCombinedReadStates: nil, tag: .tag(.webPage))
+                |> map { view -> [StartPageModel.ChatLink] in
+                    return view.0.entries.flatMap { RelayAgentBrowserCoordinator.chatLinks(in: EngineMessage($0.message), chat: peer) }
+                }
+                |> distinctUntilChanged
+            }
+            return combineLatest(views)
+            |> map { lists -> [StartPageModel.ChatLink] in
+                return StartPageModel.chatLinks(lists.flatMap { $0 })
+            }
+        }
+        self.chatLinksDisposable = (links
+        |> deliverOnMainQueue).start(next: { [weak self] links in
+            MainActor.assumeIsolated {
+                guard let self, self.chatLinks != links else { return }
+                self.chatLinks = links
+                self.refreshStartPages()
+            }
+        })
+    }
+
+    func stopChatLinks() {
+        self.chatLinksDisposable?.dispose()
+        self.chatLinksDisposable = nil
+    }
+
+    /// The links of one message: its preview's page, else its links (a bare address, or a link under text), without
+    /// Mattermost's own channel links.
+    nonisolated static func chatLinks(in message: EngineMessage, chat: EnginePeer) -> [StartPageModel.ChatLink] {
+        let sender = message.author.map { RelayAgentBrowserCoordinator.firstName($0) } ?? ""
+        let chatName: String
+        if case .user = chat {
+            chatName = ""
+        } else {
+            chatName = RelayAgentBrowserCoordinator.firstName(chat)
+        }
+        let date = Double(message.timestamp)
+        var result: [StartPageModel.ChatLink] = []
+        var seen = Set<String>()
+        func add(_ url: String, _ title: String) {
+            guard StartPageModel.isWebSite(url), !url.contains("/_redirect/"), seen.insert(url).inserted else {
+                return
+            }
+            result.append(StartPageModel.ChatLink(url: url, title: title, sender: sender, chat: chatName, date: date))
+        }
+        for media in message.media {
+            if let webpage = media as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content {
+                add(content.url, content.title ?? content.websiteName ?? "")
+            }
+        }
+        let text = message.text as NSString
+        for attribute in message.attributes {
+            guard let entities = attribute as? TextEntitiesMessageAttribute else { continue }
+            for entity in entities.entities {
+                let range = NSRange(location: entity.range.lowerBound, length: entity.range.count)
+                guard range.location >= 0, range.location + range.length <= text.length else { continue }
+                let piece = text.substring(with: range)
+                switch entity.type {
+                case .Url:
+                    let url = piece.contains("://") ? piece : "https://" + piece
+                    add(url, result.isEmpty ? RelayAgentBrowserCoordinator.textAround(message.text, without: piece) : "")
+                case let .TextUrl(url):
+                    add(url, piece)
+                default:
+                    break
+                }
+            }
+        }
+        return result
+    }
+
+    /// The message's words without the link, when they say something (a title for a bare address).
+    nonisolated static func textAround(_ text: String, without link: String) -> String {
+        let rest = text.replacingOccurrences(of: link, with: " ").components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
+        let trimmed = rest.trimmingCharacters(in: CharacterSet(charactersIn: " :—-–·,"))
+        return trimmed.count >= 3 ? String(trimmed.prefix(90)) : ""
+    }
+
+    /// «Аня»: a person's first name (else the username), a chat's title.
+    nonisolated static func firstName(_ peer: EnginePeer) -> String {
+        switch peer {
+        case let .user(user):
+            if let first = user.firstName, !first.isEmpty {
+                return first
+            }
+            if let last = user.lastName, !last.isEmpty {
+                return last
+            }
+            return user.addressName ?? ""
+        case let .channel(channel):
+            return channel.title
+        case let .legacyGroup(group):
+            return group.title
+        case let .community(community):
+            return community.title
+        case .secretChat:
+            return ""
+        }
+    }
+
+    /// The suggestions while the address is edited over the start page (3.3): the person's sites, requests for the top
+    /// one, chat links, the web search.
+    func makeTypingSuggestions(for screen: BrowserScreen) -> (UIView & RelayBrowserTypingView)? {
+        guard !screen.relayHeadless, !screen.relayIsAgentPage, !self.session.isAgentPage(screen) else {
+            return nil
+        }
+        let view = RelayStartSuggestionsView()
+        view.strings = AgentStrings(AgentBrowserSession.chromeLanguage)
+        view.provider = { [weak self, weak view] query in
+            guard let self else {
+                return StartSuggestions(query: query, favorites: [], visits: [], chatLinks: [], askBot: nil, now: Date().timeIntervalSince1970)
+            }
+            view?.strings = AgentStrings(AgentBrowserSession.chromeLanguage)
+            let favorites = self.favorites.items.map { StartPageModel.Site(url: $0.url, title: $0.title) }
+            let visits = self.browsing.personsVisits().map { StartSuggestions.Visit(url: $0.url, title: $0.title, at: $0.at) }
+            return StartSuggestions(query: query, favorites: favorites, visits: visits, chatLinks: self.chatLinks, askBot: self.defaultBot()?.name, now: Date().timeIntervalSince1970)
+        }
+        view.onOpenSite = { [weak screen] url in
+            screen?.relayOpen(url: url)
+        }
+        view.onSearch = { [weak screen] text in
+            screen?.relayOpen(typed: text)
+        }
+        view.onAsk = { [weak self, weak screen] chip in
+            self?.ask(chip, from: screen)
+        }
+        self.startChatLinks()
+        return RelayStartTypingHost(content: view)
     }
 
     private func refresh(_ view: RelayStartPageView) {
@@ -352,6 +578,7 @@ extension RelayAgentBrowserCoordinator {
                 if self.startPages.isEmpty {
                     timer.invalidate()
                     self.startPageTimer = nil
+                    self.stopChatLinks()
                     return
                 }
                 self.refreshStartPages()
@@ -388,5 +615,29 @@ extension RelayAgentBrowserCoordinator {
         _ = presentationData
         screen.present(controller, in: .window(.root))
         return true
+    }
+}
+
+/// The browser's typing view (BrowserUI's protocol) around the Telegram-free suggestions.
+final class RelayStartTypingHost: UIView, RelayBrowserTypingView {
+    let content: RelayStartSuggestionsView
+
+    init(content: RelayStartSuggestionsView) {
+        self.content = content
+        super.init(frame: .zero)
+        self.addSubview(content)
+    }
+
+    required init?(coder: NSCoder) {
+        preconditionFailure()
+    }
+
+    func relayUpdate(query: String) {
+        self.content.update(query: query)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        self.content.frame = self.bounds
     }
 }

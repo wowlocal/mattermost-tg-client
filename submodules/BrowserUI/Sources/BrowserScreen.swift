@@ -44,6 +44,9 @@ private final class BrowserScreenComponent: CombinedComponent {
     /// ⧉ in the bar (`BrowserScreen.relayShowTabs` is set).
     let relayShowsTabs: Bool
     let relayStrings: AgentStrings
+    /// The address is edited over the start page: the app's suggestions show instead of Telegram's address list
+    /// (`BrowserScreen.relayTypingFactory`, docs/relay-browser-v2.md, 3.3).
+    let relayStartTyping: Bool
     
     init(
         context: AccountContext,
@@ -57,7 +60,8 @@ private final class BrowserScreenComponent: CombinedComponent {
         relayBottomChrome: Bool = false,
         relayAgentDot: Bool = false,
         relayShowsTabs: Bool = false,
-        relayStrings: AgentStrings = AgentStrings(.en)
+        relayStrings: AgentStrings = AgentStrings(.en),
+        relayStartTyping: Bool = false
     ) {
         self.context = context
         self.contentState = contentState
@@ -71,6 +75,7 @@ private final class BrowserScreenComponent: CombinedComponent {
         self.relayAgentDot = relayAgentDot
         self.relayShowsTabs = relayShowsTabs
         self.relayStrings = relayStrings
+        self.relayStartTyping = relayStartTyping
     }
     
     static func ==(lhs: BrowserScreenComponent, rhs: BrowserScreenComponent) -> Bool {
@@ -92,7 +97,7 @@ private final class BrowserScreenComponent: CombinedComponent {
         if lhs.panelCollapseFraction != rhs.panelCollapseFraction {
             return false
         }
-        if lhs.relayBottomChrome != rhs.relayBottomChrome || lhs.relayAgentDot != rhs.relayAgentDot || lhs.relayShowsTabs != rhs.relayShowsTabs || lhs.relayStrings != rhs.relayStrings {
+        if lhs.relayBottomChrome != rhs.relayBottomChrome || lhs.relayAgentDot != rhs.relayAgentDot || lhs.relayShowsTabs != rhs.relayShowsTabs || lhs.relayStrings != rhs.relayStrings || lhs.relayStartTyping != rhs.relayStartTyping {
             return false
         }
         return true
@@ -470,7 +475,7 @@ private final class BrowserScreenComponent: CombinedComponent {
                 )
             }
             
-            if context.component.presentationState.addressFocused {
+            if context.component.presentationState.addressFocused && !(context.component.relayStartTyping && !isTablet) {
                 let controller = environment.controller
                 let addressList = addressList.update(
                     component: BrowserAddressListComponent(
@@ -625,6 +630,8 @@ public class BrowserScreen: ViewController, MinimizableController {
         case saveToFiles
         /// Relay: ⧉ in the bottom bar (`BrowserScreen.relayShowTabs`).
         case relayShowTabs
+        /// Relay: the address field's text changed while it is edited (the start page's suggestions follow it).
+        case relayAddressQuery(String)
     }
 
     final class Node: ViewControllerTracingNode {
@@ -644,6 +651,10 @@ public class BrowserScreen: ViewController, MinimizableController {
         /// Relay: focuses the address field (`BrowserScreen.relayFocusAddressOnAppear`).
         func relayOpenAddressBar() {
             self.performAction.invoke(.openAddressBar)
+        }
+
+        func relayCloseAddressBar() {
+            self.performAction.invoke(.closeAddressBar)
         }
         
         fileprivate let componentHost = ComponentView<ViewControllerComponentContainer.Environment>()
@@ -984,6 +995,7 @@ public class BrowserScreen: ViewController, MinimizableController {
                 case .openBookmarks:
                     self.openBookmarks()
                 case .openAddressBar:
+                    self.relayAddressQuery = ""
                     self.updatePresentationState(transition: .spring(duration: 0.4), { state in
                         var updatedState = state
                         updatedState.addressFocused = true
@@ -1020,6 +1032,11 @@ public class BrowserScreen: ViewController, MinimizableController {
                     if let controller = self.controller {
                         self.view.endEditing(true)
                         BrowserScreen.relayShowTabs?(controller)
+                    }
+                case let .relayAddressQuery(query):
+                    self.relayAddressQuery = query
+                    if let typing = self.relayTyping, !typing.isHidden {
+                        typing.relayUpdate(query: query)
                     }
                 }
             }
@@ -1657,7 +1674,7 @@ public class BrowserScreen: ViewController, MinimizableController {
             if result == self.componentHost.view {
                 // Relay: the agent's panel and the start page lie under the chrome's (full-screen) host view; a touch
                 // on them is theirs, not the page's.
-                for overlay in [self.relayAccessory, self.relayStartPage] {
+                for overlay in [self.relayAccessory, self.relayStartPage, self.relayTyping as UIView?] {
                     guard let overlay, overlay.superview === self.view, !overlay.isHidden, overlay.alpha > 0.01, overlay.isUserInteractionEnabled else {
                         continue
                     }
@@ -1850,7 +1867,8 @@ public class BrowserScreen: ViewController, MinimizableController {
                         relayBottomChrome: relayBottomChrome,
                         relayAgentDot: self.relayAccessoryShown,
                         relayShowsTabs: BrowserScreen.relayShowTabs != nil,
-                        relayStrings: BrowserScreen.relayStrings()
+                        relayStrings: BrowserScreen.relayStrings(),
+                        relayStartTyping: self.relayStartTyping
                     )
                 ),
                 environment: {
@@ -2042,9 +2060,37 @@ public class BrowserScreen: ViewController, MinimizableController {
 
         /// Whether the top page is the blank start page (not an agent's page: those never show the start page).
         var relayShowsStartPage: Bool {
+            return !self.presentationState.addressFocused && self.relayOnStartPage
+        }
+
+        /// The address is edited over the start page (Phase 3, 3.3): the app's suggestions instead of Telegram's list.
+        var relayStartTyping: Bool {
+            guard BrowserScreen.relayTypingFactory != nil, self.presentationState.addressFocused, let (layout, _) = self.validLayout, !layout.metrics.isTablet else {
+                return false
+            }
+            return self.relayOnStartPage
+        }
+
+        /// The address field's text while it is edited.
+        private(set) var relayAddressQuery = ""
+
+        /// The suggestions while the address is edited over the start page, made once by
+        /// `BrowserScreen.relayTypingFactory`.
+        private var relayTyping: (UIView & RelayBrowserTypingView)?
+        private var relayTypingMade = false
+
+        var relayTypingView: (UIView & RelayBrowserTypingView)? {
+            guard let typing = self.relayTyping, !typing.isHidden else {
+                return nil
+            }
+            return typing
+        }
+
+        /// The blank start page is the top page, whether or not the address field is focused.
+        private var relayOnStartPage: Bool {
             // Only a screen that asked for it (the Apps tab's Browser tile, the drawer): never a popup filled by its
             // opener, never an agent's page, never while the agent's panel is docked (docs/relay-browser-v2.md, review).
-            guard let controller = self.controller, controller.relayWantsStartPage, !controller.relayHeadless, !controller.relayIsAgentPage, self.relayAccessory == nil, !self.presentationState.addressFocused, self.content.count == 1, let content = self.content.last as? BrowserWebContent else {
+            guard let controller = self.controller, controller.relayWantsStartPage, !controller.relayHeadless, !controller.relayIsAgentPage, self.relayAccessory == nil, self.content.count == 1, let content = self.content.last as? BrowserWebContent else {
                 return false
             }
             // A page was ever shown here (back to a blank page is not the start).
@@ -2113,6 +2159,33 @@ public class BrowserScreen: ViewController, MinimizableController {
                 }
             } else if let startPage = self.relayStartPage {
                 startPage.isHidden = true
+            }
+            // The suggestions while the address is edited over the start page: from under the status bar to the bar
+            // riding on the keyboard (the bar's row spans the screen; the list keeps the band).
+            if self.relayStartTyping {
+                if !self.relayTypingMade, let controller = self.controller {
+                    self.relayTypingMade = true
+                    self.relayTyping = BrowserScreen.relayTypingFactory?(controller)
+                    if let typing = self.relayTyping {
+                        self.view.insertSubview(typing, aboveSubview: self.contentContainerView)
+                    }
+                }
+                if let typing = self.relayTyping {
+                    let top = layout.statusBarHeight ?? layout.safeInsets.top
+                    let bottomInset = (layout.inputHeight ?? 0.0) > 0.0 ? (layout.inputHeight ?? 0.0) : layout.intrinsicInsets.bottom
+                    let bottom = layout.size.height - bottomInset - BrowserChromeInsets.relayBarHeight
+                    let frame = CGRect(x: layout.safeInsets.left, y: top, width: max(0.0, layout.size.width - layout.safeInsets.left - layout.safeInsets.right), height: max(0.0, bottom - top))
+                    typing.overrideUserInterfaceStyle = self.presentationData.theme.overallDarkAppearance ? .dark : .light
+                    if typing.isHidden {
+                        typing.isHidden = false
+                        typing.relayUpdate(query: self.relayAddressQuery)
+                        typing.frame = frame
+                    } else {
+                        transition.setFrame(view: typing, frame: frame)
+                    }
+                }
+            } else if let typing = self.relayTyping {
+                typing.isHidden = true
             }
         }
     }
@@ -2277,6 +2350,32 @@ public class BrowserScreen: ViewController, MinimizableController {
     public func relayOpen(url: String) {
         guard self.isNodeLoaded else { return }
         self.node.relayNavigate(url: url)
+    }
+
+    /// Relay: opens what the person typed as the address field would (an address, else a web search).
+    public func relayOpen(typed text: String) {
+        guard self.isNodeLoaded else { return }
+        // The web content makes an address explicit itself (`navigateTo(address:)`).
+        self.node.relayNavigate(url: relayBrowserAddress(text, explicit: { $0 }))
+    }
+
+    /// Relay: ends editing the address (the start page's suggestions opened something else, a bot's chat).
+    public func relayCloseAddressBar() {
+        guard self.isNodeLoaded else { return }
+        self.node.relayCloseAddressBar()
+    }
+
+    /// Relay (docs/relay-browser-v2.md, 3.3): what shows while the address is edited over the start page, instead of
+    /// Telegram's address list (which stays everywhere else). Made once per screen; nil keeps Telegram's list.
+    public static var relayTypingFactory: ((BrowserScreen) -> (UIView & RelayBrowserTypingView)?)?
+
+    /// Relay: the start page's suggestions shown now, and the address text they follow (the debug remote).
+    public var relayTypingView: UIView? {
+        return self.isNodeLoaded ? self.node.relayTypingView : nil
+    }
+
+    public var relayAddressQuery: String {
+        return self.isNodeLoaded ? self.node.relayAddressQuery : ""
     }
 
     /// Relay (docs/relay-browser-v2.md, 2.1): a web page's controls in one bar at the bottom `‹ · [🔒 host] · ⧉ · ⋯`,

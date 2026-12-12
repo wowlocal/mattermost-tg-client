@@ -95,6 +95,9 @@ public final class RelayAgentBrowserCoordinator {
     var channelAnswer: [String: (text: String, at: Int64)] = [:]
     /// Phase 3 (RelayTabOverviewController.swift): the tab overview while it is shown.
     var overviewController: RelayTabOverviewController?
+    /// Phase 3 (3.3): links people sent in the person's chats, newest first, while a start page is shown.
+    var chatLinks: [StartPageModel.ChatLink] = []
+    var chatLinksDisposable: Disposable?
 
     private init(accountId: AccountRecordId) {
         self.accountId = accountId

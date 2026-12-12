@@ -173,6 +173,45 @@ extension RelayAgentBrowserCoordinator {
             case "favorite-clear":
                 self.favorites = RelayBrowserFavorites()
                 self.saveFavorites()
+            // Phase 3 (3.3): the hub's «Изменить» (`start-edit on=1|0`, `start-edit-move from= to=`,
+            // `start-edit-remove host=`), a chip (`start-ask n=`), «Все» under the chat links (`start-chats-all`).
+            case "start-edit", "start-edit-move", "start-edit-remove", "start-ask", "start-chats-all":
+                guard let startPage = self.startPages.compactMap({ $0.view }).first(where: { $0.window != nil && !$0.isHidden }) else {
+                    error = "no start page shown"
+                    break
+                }
+                switch what {
+                case "start-edit":
+                    let ok = (command["on"] as? String ?? "1") != "0" ? startPage.beginEditingFavorites() : startPage.endEditingFavorites()
+                    if !ok {
+                        error = "no favourites to edit, or already in that mode"
+                    }
+                case "start-edit-move":
+                    if !startPage.moveFavorite(from: Int(command["from"] as? String ?? "") ?? -1, to: Int(command["to"] as? String ?? "") ?? -1) {
+                        error = "not editing, or no such tiles"
+                    }
+                case "start-edit-remove":
+                    if !startPage.removeFavorite(host: command["host"] as? String ?? "") {
+                        error = "not editing, or no such tile"
+                    }
+                case "start-ask":
+                    if !startPage.performAsk(index: Int(command["n"] as? String ?? "0") ?? 0) {
+                        error = "no such chip"
+                    }
+                default:
+                    if (command["on"] as? String ?? "1") != "0" {
+                        startPage.showAllChatLinks()
+                    } else if !startPage.dismissAllChatLinks() {
+                        error = "the list is not shown"
+                    }
+                }
+            case "pop":
+                // The top screen goes (back from the bot's chat a chip opened, or a start page).
+                if let root = self.rootController, root.viewControllers.count > 1 {
+                    _ = root.popViewController(animated: false)
+                } else {
+                    error = "nothing to pop"
+                }
             case "browser-tile":
                 // As the Apps tab's Browser tile opens it (RelayAppsTabController.relayAppsOpenBrowser).
                 if let context = self.context, let root = self.rootController {
@@ -747,6 +786,15 @@ extension RelayAgentBrowserCoordinator {
         state["usesIsland"] = AgentBrowserSession.usesIsland
         if let startPage = self.startPages.compactMap({ $0.view }).first(where: { $0.window != nil && !$0.isHidden }) {
             state["startPage"] = startPage.debugText
+            state["startPageSections"] = startPage.debugSections
+            state["startEditing"] = startPage.isEditingFavorites
+            state["startEditHosts"] = startPage.editingFavoriteHosts
+            state["startChatsListShown"] = startPage.chatLinksSheetShown
+        }
+        state["defaultBot"] = self.defaultBot()?.name ?? ""
+        state["chatLinks"] = self.chatLinks.prefix(8).map { "\($0.title) — \($0.url) — \($0.sender) — \($0.chat)" }
+        if let top = self.rootController?.viewControllers.last as? BrowserScreen, let typing = top.relayTypingView as? RelayStartTypingHost {
+            state["startTyping"] = ["query": typing.content.query, "sections": typing.content.debugSections] as [String: Any]
         }
         if let top = self.rootController?.viewControllers.last as? BrowserScreen {
             state["topShowsStartPage"] = top.relayShowsStartPage

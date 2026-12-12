@@ -363,3 +363,9 @@ final class RelayBrowserBottomBarComponent: Component {
         return view.update(component: self, availableSize: availableSize, transition: transition)
     }
 }
+
+/// Relay (docs/relay-browser-v2.md, 3.3): the start page's suggestions while the address is edited over it
+/// (`BrowserScreen.relayTypingFactory`). The browser owns the frame and tells it the typed text.
+public protocol RelayBrowserTypingView: AnyObject {
+    func relayUpdate(query: String)
+}
