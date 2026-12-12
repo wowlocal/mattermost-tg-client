@@ -558,7 +558,9 @@ extension RelayAgentBrowserCoordinator {
             self?.ask(chip, from: screen)
         }
         self.startChatLinks()
-        return RelayStartTypingHost(content: view)
+        let host = RelayStartTypingHost(content: view)
+        self.typingViews.add(host)
+        return host
     }
 
     private func refresh(_ view: RelayStartPageView) {
@@ -597,7 +599,7 @@ extension RelayAgentBrowserCoordinator {
                 let visible = self.startPages.contains { entry in
                     guard let view = entry.view else { return false }
                     return view.window != nil && !view.isHidden
-                }
+                } || self.typingViews.allObjects.contains { $0.window != nil && !$0.isHidden }
                 if !visible {
                     self.stopChatLinks()
                     return

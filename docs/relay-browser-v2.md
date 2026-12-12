@@ -708,4 +708,6 @@ byte-identical), restored to 0.25.4 / skill 0.9.2 after. carol in the DM, the DN
 - RelayBrowserKit 42/42 (Mojo). Session XCTests (by the 3.1/3.2 author): IslandTests 6/6, BrowserV2Tests 11/11,
   OffscreenStateTests 15/15, TaskTests 42/43 (the known base failure).
 - Server plugin 0.16.7 (ad92c2426f): a confirmation's end notice in the conversation's language. Go tests OK (Docker).
-- The review fixes are not yet in a build (Bazel on the mini was paused for the release builds).
+- Final build of relay/browser-v3 with the review fixes: the full simulator pass found that the chat links' new
+  lifetime (review 3) dropped them while typing (the start page is covered then); the typing view now counts as on
+  screen. All scenarios after the fix: 69/69 (start + start-typing 17/17 rerun, the other 52 unchanged).

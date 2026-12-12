@@ -97,6 +97,8 @@ public final class RelayAgentBrowserCoordinator {
     var overviewController: RelayTabOverviewController?
     /// Phase 3 (3.3): links people sent in the person's chats, newest first, while a start page is shown.
     var chatLinks: [StartPageModel.ChatLink] = []
+    /// The typing suggestions over a start page (they show the chat links too while the start page is covered).
+    let typingViews = NSHashTable<UIView>.weakObjects()
     var chatLinksDisposable: Disposable?
 
     private init(accountId: AccountRecordId) {
