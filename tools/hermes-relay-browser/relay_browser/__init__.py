@@ -976,7 +976,8 @@ def _confirm_handler(args: dict, task_id: str | None = None, **_kw):
     for key in ("task", "title_task"):
         if key in args:
             command[key] = args[key]
-    result = _command("hand_over", command, HAND_OVER_TIMEOUT_S, task_id)
+    # The raw result (not the formatted text _command returns): its handover_id names the watch to tag.
+    result = _command_result("hand_over", command, HAND_OVER_TIMEOUT_S, task_id)
     handover_id = result.get("handover_id") if isinstance(result, dict) else None
     if handover_id:
         with _watch_lock:
@@ -984,7 +985,7 @@ def _confirm_handler(args: dict, task_id: str | None = None, **_kw):
             if watch is not None:
                 watch["confirm_title"] = title
                 _save_watches()
-    return result
+    return _format("hand_over", result)
 
 
 _TOOLS = (
