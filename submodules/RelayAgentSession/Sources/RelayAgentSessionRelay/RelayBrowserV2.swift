@@ -12,7 +12,8 @@ import RelayAppsCore
 import RelayBrowserKit
 
 // Relay browser v2, Phase 1 (docs/relay-browser-v2.md): the agent's panel docked under the page, the start page instead
-// of `about:blank` and a keyboard, favourites, and ✕ on an agent's page asking first.
+// of `about:blank` and a keyboard, favourites, and ✕ on an agent's page asking first. Phase 2 (2.1): the bottom bar's
+// ⧉ (the task list until Phase 3's tab overview) and Relay's words in the browser's chrome.
 
 /// The person's favourite sites, per account (D6): Relay's own preference, local only.
 extension RelayBrowserFavorites {
@@ -78,6 +79,35 @@ extension RelayAgentBrowserCoordinator {
                 return isFavorite ? strings.removeFromFavorites : strings.addToFavorites
             }
         )
+        BrowserScreen.relayStrings = {
+            return MainActor.assumeIsolated {
+                return AgentStrings(AgentBrowserSession.chromeLanguage)
+            }
+        }
+        BrowserScreen.relayShowTabs = { screen in
+            MainActor.assumeIsolated {
+                RelayAgentBrowserCoordinator.coordinators[screen.relayAccountId]?.showTabs(from: screen)
+            }
+        }
+    }
+
+    // MARK: ⧉ in the bottom bar (2.1)
+
+    /// Phase 2's tabs: the session's task list (the agents' pages), until Phase 3's tab overview. With no agent page
+    /// to list it says so instead of doing nothing.
+    func showTabs(from screen: BrowserScreen) {
+        // The list shows only beside other pages (a single watched page has no chip and no list).
+        if self.session.showList(), self.session.listShown {
+            return
+        }
+        guard let context = self.context else {
+            return
+        }
+        let strings = AgentStrings(AgentBrowserSession.chromeLanguage)
+        let controller = textAlertController(context: context, title: strings.noOtherTabs, text: strings.noOtherTabsText, actions: [
+            TextAlertAction(type: .defaultAction, title: strings.ok, action: {})
+        ])
+        screen.present(controller, in: .window(.root))
     }
 
     // MARK: Favourites

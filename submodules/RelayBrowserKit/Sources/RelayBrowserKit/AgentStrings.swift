@@ -136,6 +136,19 @@ public struct AgentStrings: Hashable, Sendable {
     public var stopTask: String { t("Остановить задачу", "Stop the Task") }
     public var cancel: String { t("Отмена", "Cancel") }
 
+    // MARK: The bottom bar and its ⋯ menu (Phase 2, 2.1; Telegram's own items keep Telegram's strings)
+
+    public var minimizeToChat: String { t("Свернуть в чат", "Minimize to Chat") }
+    public var tabs: String { t("Вкладки", "Tabs") }
+    public var menu: String { t("Меню", "Menu") }
+    public var addressBar: String { t("Адрес", "Address") }
+    public var showBar: String { t("Показать панель", "Show the toolbar") }
+    public var clearBrowsingHistory: String { t("Очистить историю", "Clear Browsing History") }
+    public var browsingHistoryCleared: String { t("История очищена. Боты больше не видят страницы, которые вы открывали.", "Browsing history cleared. Bots no longer see the pages you visited.") }
+    public var noOtherTabs: String { t("Других вкладок пока нет", "No other tabs yet") }
+    public var noOtherTabsText: String { t("Здесь появятся страницы, которые открывают боты.", "Pages that bots open will appear here.") }
+    public var ok: String { t("ОК", "OK") }
+
     // MARK: The start page
 
     public var happeningNow: String { t("Сейчас идёт", "Happening now") }

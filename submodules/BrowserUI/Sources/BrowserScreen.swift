@@ -35,6 +35,15 @@ private final class BrowserScreenComponent: CombinedComponent {
     let performAction: ActionSlot<BrowserScreen.Action>
     let performHoldAction: (UIView, ContextGesture?, BrowserScreen.Action) -> Void
     let panelCollapseFraction: CGFloat
+    /// Relay's bottom chrome (docs/relay-browser-v2.md, 2.1): the header's controls in one bar at the bottom
+    /// (`BrowserScreen.relayBottomChrome`, a web page on a phone, find in page closed); the header keeps only the
+    /// status bar's backdrop.
+    let relayBottomChrome: Bool
+    /// The agent's panel is docked: its dot in the collapsed host capsule.
+    let relayAgentDot: Bool
+    /// ⧉ in the bar (`BrowserScreen.relayShowTabs` is set).
+    let relayShowsTabs: Bool
+    let relayStrings: AgentStrings
     
     init(
         context: AccountContext,
@@ -44,7 +53,11 @@ private final class BrowserScreenComponent: CombinedComponent {
         canShare: Bool,
         performAction: ActionSlot<BrowserScreen.Action>,
         performHoldAction: @escaping (UIView, ContextGesture?, BrowserScreen.Action) -> Void,
-        panelCollapseFraction: CGFloat
+        panelCollapseFraction: CGFloat,
+        relayBottomChrome: Bool = false,
+        relayAgentDot: Bool = false,
+        relayShowsTabs: Bool = false,
+        relayStrings: AgentStrings = AgentStrings(.en)
     ) {
         self.context = context
         self.contentState = contentState
@@ -54,6 +67,10 @@ private final class BrowserScreenComponent: CombinedComponent {
         self.performAction = performAction
         self.performHoldAction = performHoldAction
         self.panelCollapseFraction = panelCollapseFraction
+        self.relayBottomChrome = relayBottomChrome
+        self.relayAgentDot = relayAgentDot
+        self.relayShowsTabs = relayShowsTabs
+        self.relayStrings = relayStrings
     }
     
     static func ==(lhs: BrowserScreenComponent, rhs: BrowserScreenComponent) -> Bool {
@@ -75,6 +92,9 @@ private final class BrowserScreenComponent: CombinedComponent {
         if lhs.panelCollapseFraction != rhs.panelCollapseFraction {
             return false
         }
+        if lhs.relayBottomChrome != rhs.relayBottomChrome || lhs.relayAgentDot != rhs.relayAgentDot || lhs.relayShowsTabs != rhs.relayShowsTabs || lhs.relayStrings != rhs.relayStrings {
+            return false
+        }
         return true
     }
     
@@ -89,6 +109,7 @@ private final class BrowserScreenComponent: CombinedComponent {
         let navigationBar = Child(BrowserNavigationBarComponent.self)
         let sideColumnCloseButton = Child(GlassBarButtonComponent.self)
         let toolbar = Child(BrowserToolbarComponent.self)
+        let relayBar = Child(RelayBrowserBottomBarComponent.self)
         let addressList = Child(BrowserAddressListComponent.self)
         
         let navigationBarExternalState = BrowserNavigationBarComponent.ExternalState()
@@ -105,7 +126,7 @@ private final class BrowserScreenComponent: CombinedComponent {
             let relayStartURL = context.component.contentState?.url ?? ""
             let canOpenIn = !(context.component.contentState?.url.hasPrefix("tonsite") ?? false) && !(context.component.contentState?.contentType == .webPage && (relayStartURL.isEmpty || relayStartURL == "about:blank"))
             
-            let navigationContent: AnyComponentWithIdentity<BrowserNavigationBarEnvironment>?
+            var navigationContent: AnyComponentWithIdentity<BrowserNavigationBarEnvironment>?
             var navigationLeftItems: [AnyComponentWithIdentity<Empty>]
             var navigationRightItems: [AnyComponentWithIdentity<Empty>]
             var showsSideColumnClose = false
@@ -342,11 +363,21 @@ private final class BrowserScreenComponent: CombinedComponent {
             
             let collapseFraction = context.component.presentationState.isSearching ? 0.0 : context.component.panelCollapseFraction
             
+            // Relay's bottom chrome: the header keeps only the status bar's height (its backdrop is the screen's, the
+            // page's colour); everything else is in the bottom bar, the close button too (⋯ → Закрыть).
+            let relayBottom = context.component.relayBottomChrome
+            if relayBottom {
+                navigationContent = nil
+                navigationLeftItems = []
+                navigationRightItems = []
+                showsSideColumnClose = false
+            }
+            
             let navigationBar = navigationBar.update(
                 component: BrowserNavigationBarComponent(
                     theme: environment.theme,
                     topInset: environment.statusBarHeight,
-                    height: environment.navigationHeight - environment.statusBarHeight + 8.0,
+                    height: relayBottom ? 0.0 : environment.navigationHeight - environment.statusBarHeight + 8.0,
                     leftInset: environment.safeInsets.left,
                     rightInset: environment.safeInsets.right,
                     trailingButtonsInset: environment.navigationBarTrailingButtonsInset,
@@ -355,7 +386,7 @@ private final class BrowserScreenComponent: CombinedComponent {
                     leftItems: navigationLeftItems,
                     rightItems: navigationRightItems,
                     centerItem: navigationContent,
-                    collapseFraction: collapseFraction,
+                    collapseFraction: relayBottom ? 0.0 : collapseFraction,
                     activate: {
                         performAction.invoke(.expand)
                     }
@@ -404,8 +435,13 @@ private final class BrowserScreenComponent: CombinedComponent {
                 toolbarBottomInset = environment.safeInsets.bottom
             }
             
+            // Relay: the bottom bar rides on the keyboard while its address is edited (as find in page does).
+            let relayBarBottomInset: CGFloat = context.component.presentationState.addressFocused && environment.inputHeight > 0.0 ? environment.inputHeight : environment.safeInsets.bottom
+            
             if isTablet && !context.component.presentationState.isSearching {
                 
+            } else if relayBottom {
+                // Added after the address list (below), so the list opens above it, not over it.
             } else {
                 // The bottom toolbar spans iPhone Duo's side strip; it keeps clear only of a corner block at the bottom.
                 let toolbarSideInsets = environment.bottomEdgeSideInsets()
@@ -448,7 +484,8 @@ private final class BrowserScreenComponent: CombinedComponent {
                         performAction: performAction,
                         presentInGlobalOverlay: { c in
                             controller()?.presentInGlobalOverlay(c)
-                        }
+                        },
+                        relayBottomInset: relayBottom ? BrowserChromeInsets.relayBarHeight + relayBarBottomInset : nil
                     ),
                     availableSize: context.availableSize,
                     transition: context.transition
@@ -468,6 +505,48 @@ private final class BrowserScreenComponent: CombinedComponent {
                         .disappear(.default(alpha: true))
                     )
                 }
+            }
+            
+            if relayBottom {
+                // The row spans iPhone Duo's side strip, clear only of a bottom corner block, like the toolbar it
+                // replaces.
+                let relayBarSideInsets = environment.bottomEdgeSideInsets()
+                let relayBar = relayBar.update(
+                    component: RelayBrowserBottomBarComponent(
+                        theme: environment.theme,
+                        strings: environment.strings,
+                        relayStrings: context.component.relayStrings,
+                        metrics: environment.metrics,
+                        lottieSettings: context.component.context.lottieRenderingSettings,
+                        url: context.component.contentState?.url ?? "",
+                        isSecure: context.component.contentState?.isSecure ?? false,
+                        readingProgress: context.component.contentState?.readingProgress ?? 0.0,
+                        loadingProgress: context.component.contentState?.estimatedProgress,
+                        isEditing: context.component.presentationState.addressFocused,
+                        canGoBack: context.component.contentState?.canGoBack ?? false,
+                        showsTabs: context.component.relayShowsTabs,
+                        agentDot: context.component.relayAgentDot,
+                        collapseFraction: collapseFraction,
+                        bottomInset: relayBarBottomInset,
+                        leftInset: relayBarSideInsets.left,
+                        rightInset: relayBarSideInsets.right,
+                        moreTag: settingsTag,
+                        performAction: performAction
+                    ),
+                    availableSize: context.availableSize,
+                    transition: context.transition
+                )
+                context.add(relayBar
+                    .position(CGPoint(x: context.availableSize.width / 2.0, y: context.availableSize.height - relayBar.size.height / 2.0))
+                    .appear(ComponentTransition.Appear { _, view, transition in
+                        transition.animatePosition(view: view, from: CGPoint(x: 0.0, y: view.frame.height), to: CGPoint(), additive: true)
+                    })
+                    .disappear(ComponentTransition.Disappear { view, transition, completion in
+                        transition.animatePosition(view: view, from: CGPoint(), to: CGPoint(x: 0.0, y: view.frame.height), additive: true, completion: { _ in
+                            completion()
+                        })
+                    })
+                )
             }
             
             context.add(navigationBar
@@ -544,6 +623,8 @@ public class BrowserScreen: ViewController, MinimizableController {
         case navigateTo(String, Bool)
         case expand
         case saveToFiles
+        /// Relay: ⧉ in the bottom bar (`BrowserScreen.relayShowTabs`).
+        case relayShowTabs
     }
 
     final class Node: ViewControllerTracingNode {
@@ -935,6 +1016,11 @@ public class BrowserScreen: ViewController, MinimizableController {
                     if let content = self.content.last as? BrowserWebContent {
                         content.requestSaveToFiles()
                     }
+                case .relayShowTabs:
+                    if let controller = self.controller {
+                        self.view.endEditing(true)
+                        BrowserScreen.relayShowTabs?(controller)
+                    }
                 }
             }
             
@@ -945,6 +1031,8 @@ public class BrowserScreen: ViewController, MinimizableController {
                 }
                 self.presentationData = presentationData
                 self.controller?.statusBar.statusBarStyle = presentationData.theme.rootController.statusBarStyle.style
+                // Relay: the bottom chrome sets it again from the page's colour.
+                self.relayStatusBarStyle = nil
                 for content in self.content {
                     content.updatePresentationData(presentationData)
                 }
@@ -962,6 +1050,10 @@ public class BrowserScreen: ViewController, MinimizableController {
             
             self.contentContainerView.clipsToBounds = true
             self.view.addSubview(self.contentContainerView)
+            // Relay's bottom chrome: the status bar's backdrop in the page's colour (hidden otherwise).
+            self.relayStatusBackdrop.isHidden = true
+            self.relayStatusBackdrop.isUserInteractionEnabled = false
+            self.view.addSubview(self.relayStatusBackdrop)
         }
         
         func updatePresentationState(transition: ComponentTransition = .immediate, _ f: (BrowserPresentationState) -> BrowserPresentationState) {
@@ -1283,6 +1375,8 @@ public class BrowserScreen: ViewController, MinimizableController {
             }
             
             let source: ContextContentSource = .reference(BrowserReferenceContentSource(controller: controller, sourceView: referenceView))
+            // Relay: the bottom bar's ⋯ has the lab's menu (rec-menu), minimize and close included.
+            let relayMenu = self.relayBottomChromeShown
             
             let items: Signal<ContextController.Items, NoError> = combineLatest(
                 queue: Queue.mainQueue(),
@@ -1347,6 +1441,10 @@ public class BrowserScreen: ViewController, MinimizableController {
                     default:
                         break
                     }
+                }
+                
+                if relayMenu && contentState.contentType == .webPage {
+                    return ContextController.Items(content: .list(self.relayMenuItems(contentState: contentState, fontItem: fontItem, canShare: canShare, canOpenIn: canOpenIn, openInTitle: openInTitle, openInUrl: openInUrl)))
                 }
                 
                 var items: [ContextMenuItem] = []
@@ -1437,16 +1535,9 @@ public class BrowserScreen: ViewController, MinimizableController {
                     }
                 }
                 // Relay: forget what bots could learn about this browsing (docs/relay-agent-browser.md).
-                if BrowserScreen.relayClearHistory != nil {
+                if let clearHistory = self.relayClearHistoryItem() {
                     items.append(.separator)
-                    items.append(.action(ContextMenuActionItem(text: "Clear Browsing History", textColor: .destructive, icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Delete"), color: theme.contextMenu.destructiveColor) }, action: { [weak self] (_, action) in
-                        action(.default)
-                        guard let self, let controller = self.controller else {
-                            return
-                        }
-                        BrowserScreen.relayClearHistory?(controller)
-                        controller.present(UndoOverlayController(presentationData: self.presentationData, content: .info(title: nil, text: "Browsing history cleared. Bots no longer see the pages you visited.", timeout: nil, customUndoText: nil), elevatedLayout: false, action: { _ in return false }), in: .current)
-                    })))
+                    items.append(clearHistory)
                 }
                 return ContextController.Items(content: .list(items))
             }
@@ -1460,8 +1551,121 @@ public class BrowserScreen: ViewController, MinimizableController {
             self.controller?.present(contextController, in: .window(.root))
         }
         
+        /// Relay: "Clear Browsing History" (docs/relay-agent-browser.md), in Relay's words.
+        private func relayClearHistoryItem() -> ContextMenuItem? {
+            guard BrowserScreen.relayClearHistory != nil else {
+                return nil
+            }
+            let relayStrings = BrowserScreen.relayStrings()
+            return .action(ContextMenuActionItem(text: relayStrings.clearBrowsingHistory, textColor: .destructive, icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Delete"), color: theme.contextMenu.destructiveColor) }, action: { [weak self] (_, action) in
+                action(.default)
+                guard let self, let controller = self.controller else {
+                    return
+                }
+                BrowserScreen.relayClearHistory?(controller)
+                controller.present(UndoOverlayController(presentationData: self.presentationData, content: .info(title: nil, text: relayStrings.browsingHistoryCleared, timeout: nil, customUndoText: nil), elevatedLayout: false, action: { _ in return false }), in: .current)
+            }))
+        }
+
+        /// Relay's ⋯ in the bottom bar (docs/relay-browser-v2.md, 2.1; the lab's rec-menu): Свернуть в чат · Закрыть ·
+        /// A− 100% A+ · Найти на странице · Режим чтения · Обновить · Поделиться · Открыть в Safari · В избранное /
+        /// Убрать · Сохранить в Файлы · Очистить историю. Telegram's items keep Telegram's strings; close goes through
+        /// `relayCloseOverride` and minimize through `relayMinimizeOverride` as the header's buttons did.
+        private func relayMenuItems(contentState: BrowserContentState, fontItem: BrowserFontSizeContextMenuItem, canShare: Bool, canOpenIn: Bool, openInTitle: String, openInUrl: String) -> [ContextMenuItem] {
+            let performAction = self.performAction
+            let strings = self.presentationData.strings
+            let relayStrings = BrowserScreen.relayStrings()
+            let relayBlank = contentState.url.isEmpty || contentState.url == "about:blank"
+            var items: [ContextMenuItem] = []
+
+            // The menu goes first, then the browser (minimizing or closing under a dismissing menu).
+            items.append(.action(ContextMenuActionItem(text: relayStrings.minimizeToChat, icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Collapse"), color: theme.contextMenu.primaryColor) }, action: { (_, action) in
+                action(.default)
+                Queue.mainQueue().after(0.2) {
+                    performAction.invoke(.minimize)
+                }
+            })))
+            items.append(.action(ContextMenuActionItem(text: strings.Common_Close, icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Clear"), color: theme.contextMenu.primaryColor) }, action: { (_, action) in
+                action(.default)
+                Queue.mainQueue().after(0.2) {
+                    performAction.invoke(.close)
+                }
+            })))
+            items.append(.separator)
+            items.append(.custom(fontItem, false))
+            items.append(.separator)
+
+            items.append(.action(ContextMenuActionItem(text: strings.InstantPage_Search, icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Instant View/Settings/Search"), color: theme.contextMenu.primaryColor) }, action: { (_, action) in
+                performAction.invoke(.updateSearchActive(true))
+                action(.default)
+            })))
+            let isInstantViewAvailable = contentState.hasInstantView
+            items.append(.action(ContextMenuActionItem(text: strings.WebBrowser_ShowInstantView, textColor: isInstantViewAvailable ? .primary : .disabled, icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Boost"), color: isInstantViewAvailable ? theme.contextMenu.primaryColor : theme.contextMenu.primaryColor.withAlphaComponent(0.3)) }, action: isInstantViewAvailable ? { (_, action) in
+                performAction.invoke(.toggleInstantView(true))
+                action(.default)
+            } : nil)))
+            // Not in the lab's menu, but the bar has no other way to reload.
+            if !relayBlank {
+                items.append(.action(ContextMenuActionItem(text: strings.WebBrowser_Reload, icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Instant View/Settings/Reload"), color: theme.contextMenu.primaryColor) }, action: { (_, action) in
+                    performAction.invoke(.reload)
+                    action(.default)
+                })))
+            }
+            if canShare && !relayBlank {
+                items.append(.action(ContextMenuActionItem(text: strings.WebBrowser_Share, icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Share"), color: theme.contextMenu.primaryColor) }, action: { (_, action) in
+                    performAction.invoke(.share)
+                    action(.default)
+                })))
+            }
+            if canOpenIn {
+                items.append(.action(ContextMenuActionItem(text: strings.InstantPage_OpenInBrowser(openInTitle).string, icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Browser"), color: theme.contextMenu.primaryColor) }, action: { [weak self] (_, action) in
+                    self?.context.sharedContext.applicationBindings.openUrl(openInUrl)
+                    action(.default)
+                })))
+            }
+            if !relayBlank {
+                if let favorites = BrowserScreen.relayFavorites, let browser = self.controller {
+                    let url = contentState.url
+                    let title = contentState.title
+                    let isFavorite = favorites.contains(browser, url)
+                    items.append(.action(ContextMenuActionItem(text: favorites.title(browser, isFavorite), icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: isFavorite ? "Chat/Context Menu/Unfave" : "Chat/Context Menu/Fave"), color: theme.contextMenu.primaryColor) }, action: { [weak browser] (_, action) in
+                        action(.default)
+                        if let browser {
+                            favorites.toggle(browser, url, title)
+                        }
+                    })))
+                } else {
+                    items.append(.action(ContextMenuActionItem(text: strings.WebBrowser_AddBookmark, icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Fave"), color: theme.contextMenu.primaryColor) }, action: { (_, action) in
+                        performAction.invoke(.addBookmark)
+                        action(.default)
+                    })))
+                }
+                items.append(.action(ContextMenuActionItem(text: strings.Conversation_SaveToFiles, icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Save"), color: theme.contextMenu.primaryColor) }, action: { (_, action) in
+                    performAction.invoke(.saveToFiles)
+                    action(.default)
+                })))
+            }
+            if let clearHistory = self.relayClearHistoryItem() {
+                items.append(.separator)
+                items.append(clearHistory)
+            }
+            return items
+        }
+
         override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
             let result = super.hitTest(point, with: event)
+            if result == self.componentHost.view {
+                // Relay: the agent's panel and the start page lie under the chrome's (full-screen) host view; a touch
+                // on them is theirs, not the page's.
+                for overlay in [self.relayAccessory, self.relayStartPage] {
+                    guard let overlay, overlay.superview === self.view, !overlay.isHidden, overlay.alpha > 0.01, overlay.isUserInteractionEnabled else {
+                        continue
+                    }
+                    if let hit = overlay.hitTest(self.view.convert(point, to: overlay), with: event) {
+                        return hit
+                    }
+                }
+            }
             if result == self.componentHost.view, let content = self.content.last {
                 return content.hitTest(self.view.convert(point, to: content), with: event)
             }
@@ -1625,6 +1829,7 @@ public class BrowserScreen: ViewController, MinimizableController {
             if let state = self.contentState, state.contentType == .webPage, state.url.isEmpty || state.url == "about:blank" {
                 canShare = false
             }
+            let relayBottomChrome = self.relayUsesBottomChrome(layout: layout)
 
             let componentSize = self.componentHost.update(
                 transition: transition,
@@ -1641,7 +1846,11 @@ public class BrowserScreen: ViewController, MinimizableController {
                                 self.performHoldAction(view: view, gesture: gesture, action: action)
                             }
                         },
-                        panelCollapseFraction: self.scrollingPanelOffsetFraction
+                        panelCollapseFraction: self.scrollingPanelOffsetFraction,
+                        relayBottomChrome: relayBottomChrome,
+                        relayAgentDot: self.relayAccessoryShown,
+                        relayShowsTabs: BrowserScreen.relayShowTabs != nil,
+                        relayStrings: BrowserScreen.relayStrings()
                     )
                 ),
                 environment: {
@@ -1685,7 +1894,8 @@ public class BrowserScreen: ViewController, MinimizableController {
                             scrollingPanelOffsetFraction: self.scrollingPanelOffsetFraction,
                             hasBottomPanel: !layout.metrics.isTablet || self.presentationState.isSearching,
                             accessoryHeight: isTop ? accessoryHeight : 0.0,
-                            keyboardHeight: isTop ? accessoryKeyboard : 0.0
+                            keyboardHeight: isTop ? accessoryKeyboard : 0.0,
+                            relayBottomChrome: relayBottomChrome
                         )
                     ))
                 )
@@ -1718,6 +1928,81 @@ public class BrowserScreen: ViewController, MinimizableController {
             self.navigationBarHeight = environment.navigationHeight
             self.toolbarHeight = 49.0
             self.relayLayoutOverlays(layout: layout, accessoryHeight: accessoryHeight, accessoryWidth: accessoryFrameWidth, transition: transition)
+            self.relayLayoutStatusBackdrop(layout: layout, isShown: relayBottomChrome, transition: transition)
+        }
+
+        // MARK: Relay: the bottom chrome (docs/relay-browser-v2.md, 2.1)
+
+        /// The status bar's backdrop while the header is gone: the page's own colour under the clock.
+        private let relayStatusBackdrop = UIView()
+        private var relayStatusBarStyle: StatusBarStyle?
+
+        /// Relay's bottom bar instead of Telegram's header and toolbar: a web page (Instant View, PDF, markdown and
+        /// documents keep Telegram's chrome) on a phone (iPad keeps the top chrome, decision 15), find in page closed
+        /// (it keeps Telegram's search field and arrows).
+        func relayUsesBottomChrome(layout: ContainerViewLayout) -> Bool {
+            return BrowserScreen.relayBottomChrome && !layout.metrics.isTablet && self.toolbarMode == .webPage && !self.presentationState.isSearching
+        }
+
+        var relayBottomChromeShown: Bool {
+            guard let (layout, _) = self.validLayout else {
+                return false
+            }
+            return self.relayUsesBottomChrome(layout: layout)
+        }
+
+        var relayChromeCollapse: CGFloat {
+            return self.scrollingPanelOffsetFraction
+        }
+
+        /// The page's colour at its top: its `theme-color`, else the colour WebKit shows past its edge; the theme's on
+        /// the blank start page.
+        private func relayPageTopColor() -> UIColor {
+            let fallback = self.presentationData.theme.list.plainBackgroundColor
+            guard let webContent = self.content.last as? BrowserWebContent, !self.relayShowsStartPage else {
+                return fallback
+            }
+            let url = self.contentState?.url ?? ""
+            if url.isEmpty || url == "about:blank" {
+                return fallback
+            }
+            if #available(iOS 15.0, *) {
+                if let color = webContent.webView.themeColor {
+                    return color
+                }
+                if let color = webContent.webView.underPageBackgroundColor {
+                    return color
+                }
+            }
+            return fallback
+        }
+
+        private func relayLayoutStatusBackdrop(layout: ContainerViewLayout, isShown: Bool, transition: ComponentTransition) {
+            let height = layout.navigationBarStatusBarHeight ?? 0.0
+            let style: StatusBarStyle
+            if isShown && height > 0.0 {
+                let color = self.relayPageTopColor()
+                self.relayStatusBackdrop.isHidden = false
+                self.relayStatusBackdrop.backgroundColor = color
+                transition.setFrame(view: self.relayStatusBackdrop, frame: CGRect(x: 0.0, y: 0.0, width: layout.size.width, height: height))
+                // The clock stays readable on the page's colour.
+                var red: CGFloat = 0.0
+                var green: CGFloat = 0.0
+                var blue: CGFloat = 0.0
+                var alpha: CGFloat = 0.0
+                if color.getRed(&red, green: &green, blue: &blue, alpha: &alpha), alpha > 0.5 {
+                    style = 0.299 * red + 0.587 * green + 0.114 * blue > 0.6 ? .Black : .White
+                } else {
+                    style = self.presentationData.theme.rootController.statusBarStyle.style
+                }
+            } else {
+                self.relayStatusBackdrop.isHidden = true
+                style = self.presentationData.theme.rootController.statusBarStyle.style
+            }
+            if self.relayStatusBarStyle != style {
+                self.relayStatusBarStyle = style
+                self.controller?.statusBar.statusBarStyle = style
+            }
         }
 
         // MARK: Relay: the agent dock and the start page (docs/relay-browser-v2.md, D3 and 1.7)
@@ -1994,6 +2279,32 @@ public class BrowserScreen: ViewController, MinimizableController {
         self.node.relayNavigate(url: url)
     }
 
+    /// Relay (docs/relay-browser-v2.md, 2.1): a web page's controls in one bar at the bottom `‹ · [🔒 host] · ⧉ · ⋯`,
+    /// collapsing to a host capsule as the page scrolls; the header keeps only the status bar's backdrop. Web pages on
+    /// a phone only: Instant View, PDF, markdown and documents, iPad (decision 15) and find in page keep Telegram's
+    /// chrome.
+    public static var relayBottomChrome = true
+
+    /// Relay: ⧉ in the bottom bar opens the agent's tabs (Phase 2: the session's task list; Phase 3: the tab overview).
+    /// Nil hides the button.
+    public static var relayShowTabs: ((BrowserScreen) -> Void)?
+
+    /// Relay: the language of Relay's own words in the browser's chrome (the ⋯ menu's Relay items, the bar's labels),
+    /// set by the app to the agent chrome's language (docs/relay-browser-v2.md, D1). Telegram's own items keep
+    /// Telegram's strings.
+    public static var relayStrings: () -> AgentStrings = {
+        return AgentStrings(AgentLanguage.device(Locale.preferredLanguages))
+    }
+
+    /// Relay: whether the bottom chrome is shown now, and how far it is collapsed (0…1), for the debug remote.
+    public var relayBottomChromeShown: Bool {
+        return self.isNodeLoaded && self.node.relayBottomChromeShown
+    }
+
+    public var relayChromeCollapse: CGFloat {
+        return self.isNodeLoaded ? self.node.relayChromeCollapse : 0.0
+    }
+
     /// Relay (docs/relay-browser-v2.md, review 14): ✕ on a page an agent drives. True when the app handled it (it asks
     /// «Свернуть / Остановить задачу»); false closes as usual.
     public static var relayCloseOverride: ((BrowserScreen) -> Bool)?
@@ -2230,7 +2541,9 @@ public class BrowserScreen: ViewController, MinimizableController {
     public func makeContentSnapshotView() -> UIView? {
         if let contentSnapshot = self.node.content.last?.makeContentSnapshotView(), let layout = self.validLayout {
             if let wrapperView = self.view.snapshotView(afterScreenUpdates: false) {
-                contentSnapshot.frame = contentSnapshot.frame.offsetBy(dx: 0.0, dy: self.navigationLayout(layout: layout).navigationFrame.height)
+                // Relay's bottom chrome: the page starts under the status bar, not under a header.
+                let topInset = self.node.relayBottomChromeShown ? (layout.navigationBarStatusBarHeight ?? 0.0) : self.navigationLayout(layout: layout).navigationFrame.height
+                contentSnapshot.frame = contentSnapshot.frame.offsetBy(dx: 0.0, dy: topInset)
                 wrapperView.addSubview(contentSnapshot)
                 return wrapperView
             } else {
@@ -2266,6 +2579,9 @@ private final class BrowserContentComponent: Component {
     /// ends above them. Zero without an accessory, which leaves every frame as before.
     let accessoryHeight: CGFloat
     let keyboardHeight: CGFloat
+    /// Relay's bottom chrome (docs/relay-browser-v2.md, 2.1): the page starts under the status bar and ends above the
+    /// bottom bar (RelayBrowserKit `BrowserChromeInsets.relayContentBottom`).
+    let relayBottomChrome: Bool
     
     init(
         content: BrowserContent,
@@ -2274,7 +2590,8 @@ private final class BrowserContentComponent: Component {
         scrollingPanelOffsetFraction: CGFloat,
         hasBottomPanel: Bool,
         accessoryHeight: CGFloat = 0.0,
-        keyboardHeight: CGFloat = 0.0
+        keyboardHeight: CGFloat = 0.0,
+        relayBottomChrome: Bool = false
     ) {
         self.content = content
         self.insets = insets
@@ -2283,6 +2600,7 @@ private final class BrowserContentComponent: Component {
         self.hasBottomPanel = hasBottomPanel
         self.accessoryHeight = accessoryHeight
         self.keyboardHeight = keyboardHeight
+        self.relayBottomChrome = relayBottomChrome
     }
     
     static func ==(lhs: BrowserContentComponent, rhs: BrowserContentComponent) -> Bool {
@@ -2304,6 +2622,9 @@ private final class BrowserContentComponent: Component {
         if lhs.accessoryHeight != rhs.accessoryHeight || lhs.keyboardHeight != rhs.keyboardHeight {
             return false
         }
+        if lhs.relayBottomChrome != rhs.relayBottomChrome {
+            return false
+        }
         return true
     }
 
@@ -2322,12 +2643,19 @@ private final class BrowserContentComponent: Component {
             }
             
             let collapsedHeight: CGFloat = 54.0
-            let topInset: CGFloat = component.navigationBarHeight * (1.0 - component.scrollingPanelOffsetFraction) + (component.insets.top + collapsedHeight) * component.scrollingPanelOffsetFraction
+            var topInset: CGFloat = component.navigationBarHeight * (1.0 - component.scrollingPanelOffsetFraction) + (component.insets.top + collapsedHeight) * component.scrollingPanelOffsetFraction
+            var fullTopInset: CGFloat = component.insets.top + component.navigationBarHeight
             // RELAY: one expression for the toolbar and the agent dock (RelayBrowserKit `BrowserChromeInsets`; with no
             // accessory it is the stock `(49 + bottom) * (1 - fraction)` and `49 + bottom`).
-            let bottom = BrowserChromeInsets.contentBottom(hasBottomPanel: component.hasBottomPanel, safeBottom: component.insets.bottom, collapse: component.scrollingPanelOffsetFraction, accessory: component.accessoryHeight, keyboard: component.keyboardHeight)
+            var bottom = BrowserChromeInsets.contentBottom(hasBottomPanel: component.hasBottomPanel, safeBottom: component.insets.bottom, collapse: component.scrollingPanelOffsetFraction, accessory: component.accessoryHeight, keyboard: component.keyboardHeight)
+            if component.relayBottomChrome {
+                // RELAY: the bottom bar; the top keeps only the status bar.
+                topInset = BrowserChromeInsets.relayContentTop(statusBar: component.insets.top)
+                fullTopInset = topInset
+                bottom = BrowserChromeInsets.relayContentBottom(safeBottom: component.insets.bottom, collapse: component.scrollingPanelOffsetFraction, accessory: component.accessoryHeight, keyboard: component.keyboardHeight)
+            }
             let insets = UIEdgeInsets(top: topInset, left: component.insets.left, bottom: bottom.insets, right: component.insets.right)
-            let fullInsets = UIEdgeInsets(top: component.insets.top + component.navigationBarHeight, left: component.insets.left, bottom: bottom.full, right: component.insets.right)
+            let fullInsets = UIEdgeInsets(top: fullTopInset, left: component.insets.left, bottom: bottom.full, right: component.insets.right)
             (component.content as? BrowserWebContent)?.relayAccessoryHeight = component.accessoryHeight
                         
             component.content.updateLayout(size: availableSize, insets: insets, fullInsets: fullInsets, safeInsets: component.insets, transition: transition)
