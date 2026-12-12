@@ -233,4 +233,8 @@ final class BrowserV2Tests: XCTestCase {
         XCTAssertEqual(bar.mode, .done)
         XCTAssertTrue(bar.debugText.contains("✓ 9 шагов · 4 мин") && bar.debugText.contains("[To chat]"), bar.debugText)
     }
+
+    func testTheDonePanelShowsTheAnswerWithoutMarkdown() {
+        XCTAssertEqual(RelayAgentBrowserBar.plainMarkdown("MSI за **62 999 ₽** на [DNS](https://dns-shop.ru), `код`"), "MSI за 62 999 ₽ на DNS, код")
+    }
 }

@@ -401,8 +401,21 @@ public final class RelayAgentBrowserBar: UIView {
         self.mode = .done
         self.doneSummary = summary
         self.doneFailed = failed
-        self.messageLabel.text = AgentText.clean(answer, max: 400)
+        self.messageLabel.text = AgentText.clean(RelayAgentBrowserBar.plainMarkdown(answer), max: 400)
         self.refresh()
+    }
+
+    /// The bot's answer is Mattermost markdown; the panel shows it as plain text («**62 999 ₽**» → «62 999 ₽»).
+    static func plainMarkdown(_ text: String) -> String {
+        var out = text
+        for mark in ["**", "__", "~~", "`"] {
+            out = out.replacingOccurrences(of: mark, with: "")
+        }
+        // [title](url) → title
+        if let regex = try? NSRegularExpression(pattern: "\\[([^\\]]+)\\]\\([^)]+\\)") {
+            out = regex.stringByReplacingMatches(in: out, range: NSRange(out.startIndex..., in: out), withTemplate: "$1")
+        }
+        return out
     }
 
     private var doneSummary = ""
