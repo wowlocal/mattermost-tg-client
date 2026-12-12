@@ -38,6 +38,22 @@ ROWS2 = [
     ("start", "start-relay-dark", "The Browser tile: the start page", "With the bottom bar. (The full hub is Phase 3.)"),
 ]
 
+# Phase 3: the tab overview, the island, the full Relay hub (lab | Phase 3).
+ROWS3 = [
+    ("rec-tabs", "rec-tabs", "⧉: the tab overview",
+     "«Задачи агента» (needs-you first, orange; the page it was opened from, blue), «Фоновые», «Ваши»; «Стоп», «+», «Готово»; the expanded island over it."),
+    ("rec-mfa-3", "rec-mfa-3", "The island: needs you",
+     "Expanded under the status bar: «Нужны вы · Запись МИД · Минск», the message, «Открыть»; clear of the back button."),
+    ("rec-dns-4", "rec-dns-4", "The island: the agent works", "Compact over the chat: the avatar with a spinner and the step's icon."),
+    ("st-bg-island", "st-bg-island", "The island: background tabs only", "«🌐 ▶2»."),
+    ("start-relay-dark", "start-relay-dark", "The Relay hub (dark)",
+     "«Сейчас идёт» (needs-you first), «Избранное» + «Изменить», «Из ваших чатов», «Попросить …», «Приложения»."),
+    ("start-relay-light", "start-relay-light", "The Relay hub (light)", ""),
+    ("start-relay-typing", "start-relay-typing", "Typing in the bottom field",
+     "«Сайты», «Попросить … · dns-shop.ru», «Из ваших чатов», «Поиск»."),
+    ("start-relay-ask", "start-relay-dark", "A chip: the bot's chat with the request typed in (not sent)", ""),
+]
+
 
 def main():
     p = argparse.ArgumentParser()
@@ -54,12 +70,12 @@ def main():
     if a.checks and os.path.exists(a.checks):
         checks = json.load(open(a.checks))
     rows = []
-    for shot, ref, title, note in (ROWS2 if a.phase == "2" else ROWS):
+    for shot, ref, title, note in ({"2": ROWS2, "3": ROWS3}.get(a.phase, ROWS)):
         cells = [f'<figure><img src="../screens/png/{ref}.png" loading="lazy"><figcaption>Lab · {ref}</figcaption></figure>']
-        for label in (("before", "after") if a.phase != "2" else ("after", "p2")):
+        for label in {"2": ("after", "p2"), "3": ("p3",)}.get(a.phase, ("before", "after")):
             path = f"shots/{label}-{shot}.png"
             if os.path.exists(os.path.join(a.out, path)):
-                cells.append(f'<figure><img src="{path}" loading="lazy"><figcaption>{ {"p2": "Phase 2", "after": "Phase 1 (released)"}.get(label, label.capitalize()) if a.phase == "2" else label.capitalize()} (simulator)</figcaption></figure>')
+                cells.append(f'<figure><img src="{path}" loading="lazy"><figcaption>{ {"p2": "Phase 2", "p3": "Phase 3", "after": "Phase 1 (released)"}.get(label, label.capitalize()) if a.phase in ("2", "3") else label.capitalize()} (simulator)</figcaption></figure>')
             else:
                 cells.append(f'<figure class="missing"><div>no {label} shot</div><figcaption>{label.capitalize()}</figcaption></figure>')
         rows.append(f'<section><h2>{html.escape(title)}</h2><p>{html.escape(note)}</p><div class="row">{"".join(cells)}</div></section>')

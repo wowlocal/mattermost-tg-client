@@ -676,3 +676,36 @@ byte-identical), restored to 0.25.4 / skill 0.9.2 after. carol in the DM, the DN
   what to change. The notes: "The person allowed it once: …" / "The person declined: …".
 - Left: the server's chat notice still reads «CJ gave the page back» / «couldn't do it…» for a confirmation (server
   plugin text; a later server change can name allow/decline).
+
+## Built: Phase 3.1 and 3.2 on iOS (2026-12-12)
+
+`relay/browser-v3-tabs` (f715baed0d), merged with 3.3 into `relay/browser-v3`.
+
+- **Tab overview** (`RelayTabOverviewController`, model `TabOverviewModel` in RelayBrowserKit): ⧉ opens a full-screen
+  overlay. «Задачи агента» (thumbnails, «Нужны вы» first in orange, the page it was opened from in blue, 📱/☁, «Стоп»
+  with a question), «Фоновые» (the apps' background tabs, «DHL · 1 мин»), «Ваши» (the person's minimized browsers),
+  ✕ per card, «+» (a start page), «Готово», the footer «Виталик · 2 · фон · 2». A card's tap watches / shows /
+  maximizes; long-press holds the old chip's and capsule's menus. `RelayTabOverviewController.enabled = false` brings
+  back the task list, the capsule and the menu without «Все вкладки».
+- **Island** (`RelayIslandView`, model and layout `RelayIslandModel` / `RelayIslandLayout`): under the status bar
+  and Dynamic Island, centred in the band (iOS 27 draws its glass over anything that wraps the hardware island, so
+  it does not wrap it as the lab does). Compact: avatar with a spinner, the step's icon, ▶N. Expanded for needs-you
+  (narrower than the band by 64 pt a side: the back button and trailing buttons stay free), swipe up to collapse.
+  Replaces the chip, its stack, the "more" pill and the background capsule; `AgentBrowserSession.usesIsland`
+  brings them back.
+
+### Phase 3: review and results
+
+- Independent review (Opus): 5 should-fix, 4 nits, no blockers. Fixed (8b900a83a5): the island menu leaves the
+  overview first; the overview's off switch fully restores Phase 2; the hub's 30 chat-link views run only while a
+  start page is on screen; the overview's first pictures after layout; Russian name forms, «Открыть» for an address,
+  the English footer, «Новая вкладка». Open (owner/device): the compact island covers the top centre of a chat's
+  title and of the person's own page (it cannot be dragged away like the chip); the ask chip replaces an unsent
+  draft in the bot's chat.
+- Simulator, all scenarios (dns, confirm, mfa, done, bar, tabs, island, start, start-typing): 67/67 (the start
+  scenario now closes the earlier pages first: a full run filled the page pool). Report:
+  `~/prototypes/relay-browser-lab/v2/phase3.html`.
+- RelayBrowserKit 42/42 (Mojo). Session XCTests (by the 3.1/3.2 author): IslandTests 6/6, BrowserV2Tests 11/11,
+  OffscreenStateTests 15/15, TaskTests 42/43 (the known base failure).
+- Server plugin 0.16.7 (ad92c2426f): a confirmation's end notice in the conversation's language. Go tests OK (Docker).
+- The review fixes are not yet in a build (Bazel on the mini was paused for the release builds).
