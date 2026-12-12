@@ -15,6 +15,8 @@ final class TaskTests: XCTestCase {
     private var plugin: FakePlugin!
 
     override func setUp() async throws {
+        // These pin the Phase 1–2 chip, its stack and the "more" pill (the island's off switch); IslandTests the island.
+        AgentBrowserSession.usesIsland = false
         AgentBrowserSession.applicationState = { .active }
         AgentKeepAwake.shared.systemHold = { return {} }
         let account = RelayAppsAccountKey("tasks-\(UUID().uuidString.prefix(8))")

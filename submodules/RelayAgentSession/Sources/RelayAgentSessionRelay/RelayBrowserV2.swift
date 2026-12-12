@@ -92,13 +92,82 @@ extension RelayAgentBrowserCoordinator {
                 RelayAgentBrowserCoordinator.coordinators[screen.relayAccountId]?.showTabs(from: screen)
             }
         }
+        self.installIsland()
+    }
+
+    // MARK: The island (docs/relay-browser-v2.md, 3.2)
+
+    static func coordinator(of session: AgentBrowserSession) -> RelayAgentBrowserCoordinator? {
+        return RelayAgentBrowserCoordinator.coordinators.values.first { $0.session === session }
+    }
+
+    /// The island shows the apps' background tabs (▶N, their menu) and opens the tab overview; the capsule stays away
+    /// while it does (RelayAgentBackgroundTabs.swift).
+    private func installIsland() {
+        AgentBrowserSession.islandBackground = { session in
+            return MainActor.assumeIsolated {
+                guard let coordinator = RelayAgentBrowserCoordinator.coordinator(of: session) else {
+                    return (0, "")
+                }
+                let pool = coordinator.apps.native.backgroundTabs
+                let tabs = pool.tabs
+                guard let front = tabs.first(where: { $0.playing }) ?? tabs.first(where: { $0.isAudio }) ?? tabs.first else {
+                    return (0, "")
+                }
+                let icon = pool.appInfo(front.appId).icon
+                return (tabs.count, icon.isEmpty ? (front.isAudio ? "📻" : "🌐") : icon)
+            }
+        }
+        AgentBrowserSession.islandMenuExtras = { session in
+            return MainActor.assumeIsolated {
+                guard let coordinator = RelayAgentBrowserCoordinator.coordinator(of: session) else {
+                    return []
+                }
+                let pool = coordinator.apps.native.backgroundTabs
+                let strings = AgentStrings(AgentBrowserSession.chromeLanguage)
+                var items: [UIMenuElement] = pool.tabs.map { tab in
+                    let info = pool.appInfo(tab.appId)
+                    let name = tab.label.isEmpty || tab.label == tab.host ? info.name : tab.label
+                    return UIMenu(title: tab.host.isEmpty ? name : "\(name) · \(tab.host)", options: .displayInline, children: coordinator.backgroundTabMenu(tab, strings: strings, beforeShow: { coordinator.closeOverview() }))
+                }
+                if pool.tabs.count > 1 {
+                    items.append(UIAction(title: strings.stopAllBackgroundTabs, image: UIImage(systemName: "stop.circle"), attributes: .destructive) { _ in
+                        pool.stopAll()
+                    })
+                }
+                return items
+            }
+        }
+        AgentBrowserSession.showOverview = { session in
+            return MainActor.assumeIsolated {
+                guard let coordinator = RelayAgentBrowserCoordinator.coordinator(of: session) else {
+                    return false
+                }
+                let top = coordinator.rootController?.viewControllers.last as? BrowserScreen
+                return coordinator.showOverview(from: top)
+            }
+        }
+        AgentBrowserSession.overviewShown = { session in
+            return MainActor.assumeIsolated {
+                return RelayAgentBrowserCoordinator.coordinator(of: session)?.overviewController != nil
+            }
+        }
+        AgentBrowserSession.islandWillOpenTask = { session in
+            MainActor.assumeIsolated {
+                RelayAgentBrowserCoordinator.coordinator(of: session)?.closeOverview()
+            }
+        }
     }
 
     // MARK: ⧉ in the bottom bar (2.1)
 
-    /// Phase 2's tabs: the session's task list (the agents' pages), until Phase 3's tab overview. With no agent page
-    /// to list it says so instead of doing nothing.
+    /// ⧉: the tab overview (Phase 3); with it off, the session's task list (the agents' pages), and with no agent
+    /// page to list it says so instead of doing nothing.
     func showTabs(from screen: BrowserScreen) {
+        // Phase 3: the tab overview (every page the person has); the task list is the fallback without it.
+        if self.showOverview(from: screen) {
+            return
+        }
         // The list shows only beside other pages (a single watched page has no chip and no list).
         if self.session.showList(), self.session.listShown {
             return

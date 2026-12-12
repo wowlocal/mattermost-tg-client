@@ -1526,6 +1526,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
     func agentStep(task: AgentTask, _ activity: AgentBrowserActivity) -> String {
         let step = AgentStepPhrase.step(AgentActivity(action: activity.action, label: activity.label, value: activity.value, title: activity.title), language: self.language(task))
         task.lastStep = step.line
+        task.stepIcon = step.icon
         if !step.quiet, task.steps.last != step.line {
             task.steps.append(step.line)
             if task.steps.count > 8 {

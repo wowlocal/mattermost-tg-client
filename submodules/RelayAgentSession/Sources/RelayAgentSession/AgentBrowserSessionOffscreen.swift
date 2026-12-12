@@ -910,6 +910,18 @@ extension AgentBrowserSession {
         overlay.onCardsChanged = { [weak self] in
             self?.updatePresence()
         }
+        overlay.island.onTap = { [weak self] in
+            self?.islandTapped()
+        }
+        overlay.island.onOpen = { [weak self] in
+            self?.islandTapped()
+        }
+        overlay.island.onCollapse = { [weak self] in
+            self?.collapseIsland()
+        }
+        overlay.island.menuProvider = { [weak self] in
+            return self?.islandMenu()
+        }
         self.presence = overlay
         return overlay
     }
@@ -997,17 +1009,21 @@ extension AgentBrowserSession {
         // A question the person swiped away waits behind the chip, with or without a page (the first command's
         // permission comes before any page): the chip is how it comes back.
         let waitingQuestion = self.presence?.hasPutAwayCards ?? false
-        let chipShown = ((!live.isEmpty || !remote.isEmpty) && watched == nil) || waitingQuestion
+        // Phase 3 (docs/relay-browser-v2.md, 3.2): the island replaces the chip, its stack and the "more" pill.
+        let usesIsland = AgentBrowserSession.usesIsland
+        let chipShown = !usesIsland && (((!live.isEmpty || !remote.isEmpty) && watched == nil) || waitingQuestion)
         let others = live.filter { $0 !== watched }
-        let pillCount = watched != nil ? others.count : 0
+        let pillCount = watched != nil && !usesIsland ? others.count : 0
         let cards = !self.consentPrompts.isEmpty || !self.evalPrompts.isEmpty
         let anyAttention = self.orderedTasks.contains { $0.attentionPending }
-        if !chipShown, !cards, pillCount == 0, !(self.presence?.attentionShown ?? false), !anyAttention, !(self.presence?.toastShown ?? false) {
+        let island = usesIsland ? self.islandModel() : RelayIslandModel(tasks: [])
+        if !chipShown, !cards, pillCount == 0, island.mode == .hidden, !waitingQuestion, !(self.presence?.attentionShown ?? false), !anyAttention, !(self.presence?.toastShown ?? false) {
             self.listShown = false
             if let presence = self.presence {
                 presence.hideList()
                 presence.chipVisible = false
                 presence.setMorePill(count: 0, accent: false)
+                presence.updateIsland(island, strings: self.islandStrings())
                 host.hidePresence(presence)
             }
             return
@@ -1037,6 +1053,8 @@ extension AgentBrowserSession {
         overlay.chip.setStack(stackStates, accent: live.filter { $0.attentionPending || $0.handOver != nil }.count > 0 && live.count > 1)
         overlay.chipVisible = chipShown && !self.listShown
         overlay.setMorePill(count: pillCount, accent: others.contains { $0.attentionPending || $0.handOver != nil })
+        overlay.updateIsland(island, strings: self.islandStrings())
+        self.scheduleIslandRefresh()
         if let watched, let webView = watched.browser?.agentPageWebView, webView.window != nil {
             // The page starts under the browser's header: its top plus the scroll view's top inset.
             let frame = webView.convert(webView.bounds, to: nil)
@@ -1665,6 +1683,12 @@ extension AgentBrowserSession {
             state["stage"] = focus?.browser == nil ? "none" : "app"
         }
         state["stagePages"] = self.stage.pages.count
+        if let presence = self.presence, presence.superview != nil, presence.islandVisible {
+            let geometry = presence.effectiveIslandGeometry
+            state["island"] = ["mode": presence.island.model.mode.rawValue, "text": presence.island.debugText, "frame": [presence.island.frame.minX, presence.island.frame.minY, presence.island.frame.width, presence.island.frame.height].map { Double($0) }, "statusHeight": Double(geometry.statusHeight), "dynamicIsland": geometry.hasDynamicIsland, "band": [Double(geometry.band.minX), Double(geometry.band.maxX)]] as [String: Any]
+        } else {
+            state["island"] = ["mode": "hidden", "text": "hidden"]
+        }
         if let presence = self.presence {
             state["presence"] = presence.debugText
             state["chipVisible"] = presence.chipVisible && presence.superview != nil
@@ -1836,6 +1860,11 @@ extension AgentBrowserSession {
             // Between commands the chat's line is the freshest (a narration, a search); during one, the device's step.
             if !task.executing, !task.personHas, let current = feed.current, !current.isEmpty {
                 bar.update(activity: current + "…")
+                // The island shows the chat's icon too («⏳ Жду отклики мастеров»).
+                if let space = current.firstIndex(of: " "), current.distance(from: current.startIndex, to: space) <= 4 {
+                    task.stepIcon = String(current[..<space])
+                    self.updatePresence()
+                }
             }
             return
         }
@@ -1851,4 +1880,282 @@ extension AgentBrowserSession {
 
     /// «В чат» on the done panel opens the task's conversation (set by the app).
     public static var openChat: ((AgentBrowserSession, String) -> Void)?
+}
+
+// MARK: The island (docs/relay-browser-v2.md, 3.2)
+
+extension AgentBrowserSession {
+    /// The island replaces the chip, its stack, the "more" pill and (in Relay) the background tabs' capsule. Off: the
+    /// Phase 1–2 chip comes back (the app's capsule too).
+    public static var usesIsland = true
+    /// Set by the app: its background tabs for the island («▶2») — how many, and the front one's glyph.
+    public static var islandBackground: ((AgentBrowserSession) -> (count: Int, icon: String))?
+    /// Set by the app: the background tabs' items in the island's long-press menu.
+    public static var islandMenuExtras: ((AgentBrowserSession) -> [UIMenuElement])?
+    /// Set by the app: the tab overview (3.1); true when it opened. Nil, or false: the task list as before.
+    public static var showOverview: ((AgentBrowserSession) -> Bool)?
+    /// Set by the app: whether its tab overview is shown now.
+    public static var overviewShown: ((AgentBrowserSession) -> Bool)?
+    /// Set by the app: the island is about to show a task's page (the overview, if open, goes first).
+    public static var islandWillOpenTask: ((AgentBrowserSession) -> Void)?
+
+    /// A command ran this recently: the island's avatar still spins (commands come a few seconds apart).
+    static let islandWorkingWindow: TimeInterval = 20.0
+
+    func islandWorking(_ task: AgentTask, now: Date = Date()) -> Bool {
+        if task.executing || task.runningCommand != nil || !task.queue.isEmpty {
+            return true
+        }
+        return task.lastCommandEndedAt.map { now.timeIntervalSince($0) < AgentBrowserSession.islandWorkingWindow } ?? false
+    }
+
+    /// The island's state: every agent page the person is not looking at, then the cloud's, and the app's background
+    /// tabs.
+    func islandModel() -> RelayIslandModel {
+        // While the tab overview covers the watched page, that page is away too (rec-tabs: its request expanded).
+        let watched = (AgentBrowserSession.overviewShown?(self) ?? false) ? nil : self.watchedTask()
+        var tasks: [RelayIslandModel.Task] = []
+        for task in self.presenceTasks() where task !== watched {
+            let state: StartPageModel.LiveTask.State
+            if task.handOver != nil {
+                state = .needsYou
+            } else if task.takenOverSince != nil {
+                state = .personHasPage
+            } else if self.islandWorking(task) {
+                state = .working
+            } else {
+                state = .waiting
+            }
+            let site = task.browser?.agentPageWebView?.url?.host ?? ""
+            let collapsed = task.handOver != nil && task.islandCollapsed == task.handOver?.id
+            tasks.append(RelayIslandModel.Task(id: task.key.id, bot: task.botName, title: task.title ?? "", site: site, state: state, icon: task.stepIcon, message: task.handOverMessage ?? "", collapsed: collapsed))
+        }
+        for remote in self.cloudRemoteStates() {
+            let state: StartPageModel.LiveTask.State = remote.attention != nil ? .needsYou : (remote.working ? .working : .waiting)
+            tasks.append(RelayIslandModel.Task(id: remote.key, bot: remote.botName, title: remote.title ?? "", site: remote.site, state: state, icon: "☁️", message: remote.attention ?? ""))
+        }
+        let background: (count: Int, icon: String) = AgentBrowserSession.islandBackground?(self) ?? (count: 0, icon: "")
+        return RelayIslandModel(tasks: tasks, backgroundCount: background.count, backgroundIcon: background.icon, pendingQuestion: self.presence?.hasPutAwayCards ?? false)
+    }
+
+    func islandStrings() -> AgentStrings {
+        let watched = self.watchedTask()
+        if let front = self.frontTask(), front !== watched {
+            return self.strings(front)
+        }
+        return AgentStrings(AgentBrowserSession.chromeLanguage)
+    }
+
+    /// While a task's avatar spins only because a command ended recently, the island is drawn again when that ends.
+    private func scheduleIslandRefresh() {
+        let now = Date()
+        let ends = self.presenceTasks().compactMap { task -> Date? in
+            guard !task.executing, task.runningCommand == nil, task.queue.isEmpty, let ended = task.lastCommandEndedAt else { return nil }
+            let end = ended.addingTimeInterval(AgentBrowserSession.islandWorkingWindow)
+            return end > now ? end : nil
+        }
+        guard let next = ends.min(), let presence = self.presence else {
+            return
+        }
+        presence.scheduleIslandRefresh(after: next.timeIntervalSince(now) + 0.1) { [weak self] in
+            self?.updatePresence()
+        }
+    }
+
+    /// Tap: a question put away first; the request waiting on the person; the only task; else the tab overview (the
+    /// task list without one).
+    func islandTapped() {
+        guard let presence = self.presence else {
+            return
+        }
+        if presence.restorePutAwayCards() {
+            return
+        }
+        let model = self.islandModel()
+        if let front = model.front, front.state == .needsYou || (model.tasks.count == 1 && model.backgroundCount == 0) {
+            self.openIslandTask(front.id)
+            return
+        }
+        if AgentBrowserSession.showOverview?(self) == true {
+            return
+        }
+        if model.tasks.count == 1, let front = model.front {
+            self.openIslandTask(front.id)
+        } else if !model.tasks.isEmpty {
+            self.showList()
+        }
+    }
+
+    private func openIslandTask(_ id: String) {
+        AgentBrowserSession.islandWillOpenTask?(self)
+        if let task = self.task(id: id) {
+            self.watch(task)
+        } else {
+            _ = self.cloudPerform(.watch, key: id)
+        }
+    }
+
+    /// Swiped up: the request's island goes compact (✋ stays) until the next request.
+    func collapseIsland() {
+        for task in self.presenceTasks() where task.handOver != nil {
+            task.islandCollapsed = task.handOver?.id
+        }
+        self.updatePresence()
+    }
+
+    /// Touch and hold: each task's Watch / Take over / Stop (the chip's menu), the cloud's, the app's background tabs,
+    /// «Все вкладки», «Остановить все».
+    func islandMenu() -> UIMenu? {
+        let strings = self.islandStrings()
+        var children: [UIMenuElement] = []
+        for task in self.presenceTasks() {
+            let state = self.presenceState(task)
+            let key = task.key.id
+            let taskStrings = state.strings
+            let actions: [UIMenuElement] = [
+                UIAction(title: taskStrings.watch, image: UIImage(systemName: "eye")) { [weak self] _ in
+                    guard let self, let task = self.task(id: key) else { return }
+                    self.perform(.watch, on: task)
+                },
+                UIAction(title: taskStrings.takeOver, image: UIImage(systemName: "hand.raised")) { [weak self] _ in
+                    guard let self, let task = self.task(id: key) else { return }
+                    self.perform(.takeOver, on: task)
+                },
+                UIAction(title: taskStrings.stop, image: UIImage(systemName: "stop.circle"), attributes: .destructive) { [weak self] _ in
+                    guard let self, let task = self.task(id: key) else { return }
+                    self.perform(.stop, on: task)
+                }
+            ]
+            let title = state.site.isEmpty ? state.label : "\(state.label) · \(state.site)"
+            children.append(UIMenu(title: title, options: .displayInline, children: actions))
+        }
+        for remote in self.cloudRemoteStates() {
+            let key = remote.key
+            children.append(UIMenu(title: remote.label, options: .displayInline, children: remote.cloudMenuActions { [weak self] action in
+                _ = self?.cloudPerform(action, key: key)
+            }))
+        }
+        let extras = AgentBrowserSession.islandMenuExtras?(self) ?? []
+        if !extras.isEmpty {
+            children.append(UIMenu(title: "", options: .displayInline, children: extras))
+        }
+        var footer: [UIMenuElement] = []
+        if AgentBrowserSession.showOverview != nil {
+            footer.append(UIAction(title: strings.allTabs, image: UIImage(systemName: "square.on.square")) { [weak self] _ in
+                guard let self else { return }
+                _ = AgentBrowserSession.showOverview?(self)
+            })
+        }
+        if !self.presenceTasks().isEmpty {
+            footer.append(UIAction(title: strings.stopAll, image: UIImage(systemName: "xmark.octagon"), attributes: .destructive) { [weak self] _ in
+                self?.stopAllAgentTasks()
+            })
+        }
+        if !footer.isEmpty {
+            children.append(UIMenu(title: "", options: .displayInline, children: footer))
+        }
+        return children.isEmpty ? nil : UIMenu(children: children)
+    }
+
+    /// The app's background tabs changed: the island follows.
+    public func refreshIsland() {
+        self.updatePresence()
+    }
+
+    /// Whether the island shows (the app's background capsule then stays away): on, and the offscreen presence is.
+    public var islandActive: Bool {
+        return AgentBrowserSession.usesIsland && self.offscreenActive
+    }
+
+    /// The island's state for DEBUG tools: its mode and words, hidden when not shown.
+    public var islandDebugText: (mode: String, text: String) {
+        guard let presence = self.presence, presence.superview != nil, presence.islandVisible else {
+            return ("hidden", "hidden")
+        }
+        return (presence.island.model.mode.rawValue, presence.island.debugText)
+    }
+
+    /// The island's tap, from DEBUG tools.
+    public func debugTapIsland() -> Bool {
+        guard let presence = self.presence, presence.islandVisible else {
+            return false
+        }
+        self.islandTapped()
+        return true
+    }
+
+    /// Puts the overlay (and the island in it) back on top of what the host presented since (the tab overview).
+    public func raisePresence() {
+        guard let presence = self.presence, let host = self.presenceHost, presence.superview != nil else {
+            return
+        }
+        host.hidePresence(presence)
+        host.showPresence(presence)
+    }
+}
+
+// MARK: The tab overview (docs/relay-browser-v2.md, 3.1)
+
+extension AgentBrowserSession {
+    /// «Задачи агента»: every live agent page (the start page's tasks) and the cloud's.
+    public func overviewTasks() -> [StartPageModel.LiveTask] {
+        var tasks = self.startPageTasks()
+        for remote in self.cloudRemoteStates() {
+            let state: StartPageModel.LiveTask.State = remote.attention != nil ? .needsYou : (remote.working ? .working : .waiting)
+            tasks.append(StartPageModel.LiveTask(id: remote.key, bot: remote.botName, title: remote.title ?? "", site: remote.site, state: state, line: remote.attention ?? remote.activity, inCloud: true))
+        }
+        return tasks
+    }
+
+    /// The task whose page `page` is (its card is the current one), if any.
+    public func taskId(owning page: AgentPageHost) -> String? {
+        return self.orderedTasks.first { $0.owns(page) }?.key.id
+    }
+
+    /// A card's tap: the task's page in front (watched), or the cloud task's.
+    @discardableResult
+    public func openOverviewTask(id: String) -> Bool {
+        if self.task(id: id) != nil {
+            return self.openTask(id: id)
+        }
+        return self.cloudPerform(.watch, key: id)
+    }
+
+    /// A card's ✕: that task stops (its page closes).
+    public func stopOverviewTask(id: String) {
+        if let task = self.task(id: id) {
+            self.stop(task)
+            self.updatePresence()
+        } else {
+            _ = self.cloudPerform(.stop, key: id)
+        }
+    }
+
+    /// A card's Take over (its long-press menu).
+    public func takeOverOverviewTask(id: String) {
+        if let task = self.task(id: id) {
+            self.perform(.takeOver, on: task)
+        }
+    }
+
+    /// «Стоп» on the agents' group and «Остановить все» in the island's menu: as the task list's Stop All.
+    public func stopAllAgentTasks() {
+        self.hideList()
+        self.stop(forget: false)
+    }
+
+    /// A picture of the task's page for its card: the top of the page at `width` points, nil without a page.
+    public func overviewThumbnail(id: String, width: CGFloat, aspect: CGFloat, completion: @escaping (UIImage?) -> Void) {
+        guard let webView = self.task(id: id)?.browser?.agentPageWebView, webView.bounds.width > 0.0 else {
+            completion(nil)
+            return
+        }
+        let configuration = WKSnapshotConfiguration()
+        configuration.afterScreenUpdates = false
+        configuration.rect = CGRect(x: 0.0, y: 0.0, width: webView.bounds.width, height: min(webView.bounds.height, webView.bounds.width * aspect))
+        configuration.snapshotWidth = NSNumber(value: Double(width))
+        webView.takeSnapshot(with: configuration) { image, _ in
+            completion(image)
+        }
+    }
 }

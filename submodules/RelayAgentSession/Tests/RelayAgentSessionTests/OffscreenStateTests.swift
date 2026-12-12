@@ -259,6 +259,8 @@ final class OffscreenStateTests: XCTestCase {
     private var plugin: FakePlugin!
 
     override func setUp() async throws {
+        // These pin the Phase 1–2 chip, its stack and the "more" pill (the island's off switch); IslandTests the island.
+        AgentBrowserSession.usesIsland = false
         AgentBrowserSession.applicationState = { .active }
         // No system idle timer in a test process: the keep-awake's hold is counted only.
         AgentKeepAwake.shared.systemHold = { return {} }

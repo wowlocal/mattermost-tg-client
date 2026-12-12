@@ -179,6 +179,49 @@ public struct AgentStrings: Hashable, Sendable {
     public var removeFromFavorites: String { t("Убрать из избранного", "Remove from Favorites") }
     public var startEmpty: String { t("Откройте сайт или попросите бота в чате что-нибудь сделать в браузере.", "Open a site, or ask a bot in a chat to do something in the browser.") }
 
+    // MARK: The tab overview (Phase 3, 3.1)
+
+    public var overviewAgentTasks: String { t("Задачи агента", "Agent tasks") }
+    public var overviewBackground: String { t("Фоновые", "Background") }
+    public var overviewYours: String { t("Ваши", "Yours") }
+    /// The footer's short word for background tabs: «Виталик · 2 · фон · 2».
+    public var overviewBackgroundShort: String { t("фон", "bg") }
+    public var newTab: String { t("Новая вкладка", "New Tab") }
+    public var closeTab: String { t("Закрыть вкладку", "Close Tab") }
+    public var noTabs: String { t("Вкладок нет", "No tabs") }
+    public var opening: String { t("открывается", "opening") }
+    public var stopAllAgentTasksTitle: String { t("Остановить все задачи агента?", "Stop all agent tasks?") }
+    public var stopAllAgentTasksText: String { t("Боты закроют свои страницы и спросят разрешения снова.", "The bots close their pages and ask for permission again.") }
+
+    /// «Виталик · ждёт», «Виталик · работает».
+    public func botState(_ bot: String, _ state: String) -> String {
+        return bot.isEmpty ? state : "\(bot) · \(state)"
+    }
+
+    /// How long a background tab has been open: «30 мин», «2 ч» (at least a minute).
+    public func ageShort(_ seconds: TimeInterval) -> String {
+        let minutes = max(1, Int(seconds / 60.0))
+        if minutes < 60 {
+            return t("\(minutes) мин", "\(minutes) min")
+        }
+        return t("\(minutes / 60) ч", "\(minutes / 60) h")
+    }
+
+    // MARK: The island (Phase 3, 3.2) and its long-press menu
+
+    public var allTabs: String { t("Все вкладки", "All Tabs") }
+    public var showPage: String { t("Показать страницу", "Show Page") }
+    public var play: String { t("Играть", "Play") }
+    public var pause: String { t("Пауза", "Pause") }
+    public var stopBackgroundTab: String { t("Остановить фоновую вкладку", "Stop Background Tab") }
+    public var stopAllBackgroundTabs: String { t("Остановить все фоновые", "Stop All Background Tabs") }
+    /// The island's VoiceOver hint.
+    public var islandHint: String { t("Коснитесь, чтобы открыть. Удерживайте для меню.", "Tap to open. Touch and hold for the menu.") }
+    /// «2 фоновые вкладки» for VoiceOver.
+    public func backgroundTabsCount(_ n: Int) -> String {
+        return t("\(n) \(AgentStrings.ruTabs(n))", "\(n) background tab\(n == 1 ? "" : "s")")
+    }
+
     /// «1 раз», «2 раза», «5 раз».
     static func ruTimes(_ n: Int) -> String {
         let mod10 = n % 10
@@ -187,5 +230,18 @@ public struct AgentStrings: Hashable, Sendable {
             return "раза"
         }
         return "раз"
+    }
+
+    /// «1 фоновая вкладка», «2 фоновые вкладки», «5 фоновых вкладок».
+    static func ruTabs(_ n: Int) -> String {
+        let mod10 = n % 10
+        let mod100 = n % 100
+        if mod10 == 1 && mod100 != 11 {
+            return "фоновая вкладка"
+        }
+        if (2 ... 4).contains(mod10) && !(12 ... 14).contains(mod100) {
+            return "фоновые вкладки"
+        }
+        return "фоновых вкладок"
     }
 }

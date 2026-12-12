@@ -183,6 +183,38 @@ extension RelayAgentBrowserCoordinator {
                 } else {
                     error = "no root controller"
                 }
+            // Phase 3 (docs/relay-browser-v2.md, 3.1 and 3.2): `tabs on=1|0` opens the tab overview as ⧉ on the browser on
+            // top does (or closes it); `tabs-tap group=agent|background|yours index=N [close=1]` taps a card (or its ✕);
+            // `tabs-stop` asks «Стоп» on the agents' group; `island-tap` taps the island; `island on=1|0` switches it
+            // (off: the Phase 1–2 chip and capsule).
+            case "tabs":
+                if (command["on"] as? String ?? "1") != "0" {
+                    if !self.showOverview(from: self.rootController?.viewControllers.last as? BrowserScreen) {
+                        error = "the overview is off"
+                    }
+                } else {
+                    self.closeOverview()
+                }
+            case "tabs-tap":
+                let group = TabOverviewModel.Group(rawValue: command["group"] as? String ?? "agent") ?? .agent
+                let index = Int(command["index"] as? String ?? "0") ?? 0
+                if !(self.overviewController?.debugTap(group: group, index: index, close: (command["close"] as? String ?? "0") == "1") ?? false) {
+                    error = "no such card"
+                }
+            case "tabs-stop":
+                if let overview = self.overviewController {
+                    overview.debugStopAll()
+                } else {
+                    error = "no overview"
+                }
+            case "island-tap":
+                if !self.session.debugTapIsland() {
+                    error = "no island"
+                }
+            case "island":
+                AgentBrowserSession.usesIsland = (command["on"] as? String ?? "1") != "0"
+                self.session.refreshIsland()
+                self.backgroundTabsHost?.refreshIndicator()
             case "language":
                 // `lang=ru|en|auto` pins the agent's words; `remember=ru|en|clear` sets the remembered conversation
                 // language (the start page's).
@@ -710,6 +742,9 @@ extension RelayAgentBrowserCoordinator {
         state["idleTimerDisabled"] = UIApplication.shared.isIdleTimerDisabled
         state["taskKeys"] = self.session.taskKeys()
         state["favorites"] = self.favorites.items.map(\.url)
+        // Phase 3: the tab overview (shown, its groups and cards, the footer) and the island (mode, words, frame).
+        state["overview"] = self.overviewController?.debugState ?? ["shown": false]
+        state["usesIsland"] = AgentBrowserSession.usesIsland
         if let startPage = self.startPages.compactMap({ $0.view }).first(where: { $0.window != nil && !$0.isHidden }) {
             state["startPage"] = startPage.debugText
         }
