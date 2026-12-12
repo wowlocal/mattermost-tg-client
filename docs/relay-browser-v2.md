@@ -609,3 +609,22 @@ it). Not yet: an APK and an emulator run (the worktree's native submodules are n
 - RelayBrowserKit 18/18 (Mojo). RelayAgentSession 100 tests, one failing test that fails on the base too
   (`testTheClaimSaysTheDeviceRunsTasks`). Plugin suite 572 OK (local; 0.26.0 not deployed).
 - Bazel debug_sim_arm64 build of the merged tree: OK.
+
+### Phase 2: real-model confirm runs (dev bot `relaybrowser`, plugin 0.26.0, 2026-12-12)
+
+Plugin symlinked into the profile, reloaded with the gateway's `reload-plugins` control call (no restart, config.yaml
+byte-identical), restored to 0.25.4 / skill 0.9.2 after. carol in the DM, the DNS stand-in, simulator taps by AXe.
+
+- `lang`: every command carried `lang=ru`; a task titled «RTX 5070» (Latin) latched Russian from it.
+- Found and fixed:
+  1. GUIDANCE still said "ask in the chat" before buying, and «Купи…» counted as asked: the bot clicked checkout
+     unasked. GUIDANCE and the skill's brakes now name `client_browser_confirm`, checkout included.
+  2. The dev bot's DM had one session since 2026-12-06: its deferred tools are called by name with the
+     descriptions read then, so new tool text does not reach an old session (`/new` + `/approve` gives a fresh one).
+  3. `client_browser_confirm` read `_command`'s formatted text, so the watch never got the confirm title and the bot
+     got the hand-over's generic notes; it now reads the raw result (the unit test faked the wrong function).
+  4. The done panel took Hermes' «💾 Self-improvement review» as the answer, and showed markdown raw.
+- After the fixes: allow → the bot clicked «Перейти к оформлению» once and reported; decline → it did not, and asked
+  what to change. The notes: "The person allowed it once: …" / "The person declined: …".
+- Left: the server's chat notice still reads «CJ gave the page back» / «couldn't do it…» for a confirmation (server
+  plugin text; a later server change can name allow/decline).
