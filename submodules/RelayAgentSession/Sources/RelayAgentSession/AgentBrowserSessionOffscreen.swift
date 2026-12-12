@@ -1692,6 +1692,7 @@ extension AgentBrowserSession {
                 "botName": task.botName,
                 "task": task.key.task,
                 "title": task.title ?? "",
+                "language": task.language?.rawValue ?? "",
                 "url": page?.agentPageWebView?.url?.absoluteString ?? "",
                 "live": page != nil,
                 "evictable": self.isEvictable(task),

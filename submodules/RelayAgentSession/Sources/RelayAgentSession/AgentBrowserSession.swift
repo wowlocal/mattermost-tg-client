@@ -171,6 +171,13 @@ public final class AgentBrowserSession: AgentBrowserHost {
 
     func logCommand(_ task: AgentTask, _ command: AgentBrowserCommand, _ phase: String, _ result: AgentBrowserResult? = nil) {
         var entry: [String: Any] = ["t": Int(Date().timeIntervalSince1970 * 1000), "task": task.key.id, "id": String(command.id.prefix(12)), "action": command.action, "phase": phase]
+        if phase == "start" {
+            // The conversation's language the plugin sent (0.26.0), and whether the command asks to confirm a step.
+            entry["lang"] = command.string("lang") ?? ""
+            if command.jsonArgs["confirm"] != nil {
+                entry["confirm"] = true
+            }
+        }
         if let result {
             entry["ok"] = result.ok
             entry["error"] = result.error ?? ""
