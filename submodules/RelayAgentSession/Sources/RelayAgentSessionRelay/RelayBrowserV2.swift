@@ -109,9 +109,18 @@ extension RelayAgentBrowserCoordinator {
     /// The island shows the apps' background tabs (▶N, their menu) and opens the tab overview; the capsule stays away
     /// while it does (RelayAgentBackgroundTabs.swift).
     private func installIsland() {
+        AgentBrowserSession.overviewAvailable = { _ in
+            return MainActor.assumeIsolated { RelayTabOverviewController.enabled }
+        }
+        AgentBrowserSession.islandActiveChanged = { session in
+            MainActor.assumeIsolated {
+                RelayAgentBrowserCoordinator.coordinator(of: session)?.backgroundTabsHost?.refreshIndicator()
+            }
+        }
         AgentBrowserSession.islandBackground = { session in
             return MainActor.assumeIsolated {
-                guard let coordinator = RelayAgentBrowserCoordinator.coordinator(of: session) else {
+                // With the overview off the capsule keeps the background tabs (RelayAgentBackgroundTabs.capsuleReplaced).
+                guard RelayTabOverviewController.enabled, let coordinator = RelayAgentBrowserCoordinator.coordinator(of: session) else {
                     return (0, "")
                 }
                 let pool = coordinator.apps.native.backgroundTabs
@@ -444,6 +453,8 @@ extension RelayAgentBrowserCoordinator {
     func stopChatLinks() {
         self.chatLinksDisposable?.dispose()
         self.chatLinksDisposable = nil
+        // Not shown again until they are read again (no stale links in a start page or the typing suggestions).
+        self.chatLinks = []
     }
 
     /// The links of one message: its preview's page, else its links (a bare address, or a link under text), without
@@ -581,6 +592,17 @@ extension RelayAgentBrowserCoordinator {
                     self.stopChatLinks()
                     return
                 }
+                // A start page kept by a browser that moved on (navigated, minimized) is not on screen: the 30 chats'
+                // link views stop until one shows again (review 3).
+                let visible = self.startPages.contains { entry in
+                    guard let view = entry.view else { return false }
+                    return view.window != nil && !view.isHidden
+                }
+                if !visible {
+                    self.stopChatLinks()
+                    return
+                }
+                self.startChatLinks()
                 self.refreshStartPages()
             }
         }

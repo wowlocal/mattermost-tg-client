@@ -68,8 +68,10 @@ final class RelayBackgroundTabsHost: RelayBackgroundAudioHosting {
     private var observer: Int?
 
     /// The island replaces the capsule (its ▶N, its long-press menu, the tab overview).
+    /// The island shows the background tabs (▶N) only while the tab overview is on (where they are reached); with it
+    /// off the capsule stays.
     var capsuleReplaced: Bool {
-        return self.coordinator?.session.islandActive ?? false
+        return (self.coordinator?.session.islandActive ?? false) && RelayTabOverviewController.enabled
     }
 
     /// The account's context, again after it changed (a relaunch of the authorized context).

@@ -168,6 +168,8 @@ public final class AgentBrowserSession: AgentBrowserHost {
     /// Every command's start and end per task, newest last (DEBUG state `commandLog`: the real-model scenario reads
     /// the tasks' overlap and cross-talk from it).
     var commandLog: [[String: Any]] = []
+    /// The island's last shown state (islandActiveChanged).
+    var lastIslandActive: Bool?
 
     func logCommand(_ task: AgentTask, _ command: AgentBrowserCommand, _ phase: String, _ result: AgentBrowserResult? = nil) {
         var entry: [String: Any] = ["t": Int(Date().timeIntervalSince1970 * 1000), "task": task.key.id, "id": String(command.id.prefix(12)), "action": command.action, "phase": phase]

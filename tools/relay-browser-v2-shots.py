@@ -378,7 +378,10 @@ def main():
         # and one that waits, so the default bot («Попросить …») is the tasks' bot.
         reset_favorites()
         seed_chat_links()
-        # Tasks of their own (the earlier scenarios' pages have moved on).
+        # Tasks of their own (the earlier scenarios' pages have moved on). After a full run the phone's page pool is
+        # full (busy): the bot closes its earlier pages first.
+        cmd("close", {"all": True})
+        time.sleep(1.0)
         out = open_page(BASE + "/mfa.html", "mfa-hub", "Запись МИД · Минск")
         field = index_of(out.get("observation"), "Enter the code")
         if field is not None:

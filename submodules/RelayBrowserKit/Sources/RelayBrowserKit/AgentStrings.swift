@@ -185,7 +185,7 @@ public struct AgentStrings: Hashable, Sendable {
     public var overviewBackground: String { t("Фоновые", "Background") }
     public var overviewYours: String { t("Ваши", "Yours") }
     /// The footer's short word for background tabs: «Виталик · 2 · фон · 2».
-    public var overviewBackgroundShort: String { t("фон", "bg") }
+    public var overviewBackgroundShort: String { t("фон", "background") }
     public var newTab: String { t("Новая вкладка", "New Tab") }
     public var closeTab: String { t("Закрыть вкладку", "Close Tab") }
     public var noTabs: String { t("Вкладок нет", "No tabs") }
@@ -233,6 +233,8 @@ public struct AgentStrings: Hashable, Sendable {
     public var sites: String { t("Сайты", "Sites") }
     public var search: String { t("Поиск", "Search") }
     public var searchDuckDuckGo: String { t("Искать в DuckDuckGo", "Search DuckDuckGo") }
+    /// The typed text is an address (dns-shop.ru): the row opens it.
+    public var openAddress: String { t("Открыть", "Open") }
     /// A background tab's card («Фон»).
     public var background: String { t("Фон", "Background") }
     public var remove: String { t("Убрать", "Remove") }
@@ -359,6 +361,12 @@ public struct AgentStrings: Hashable, Sendable {
         guard !trimmed.isEmpty, !trimmed.contains(" "), let last = trimmed.last,
               trimmed.unicodeScalars.allSatisfy({ (0x0400 ... 0x04FF).contains($0.value) || $0 == "-" }) else {
             return trimmed
+        }
+        // Names whose vowel drops or changes, and feminine names on -ь (unchanged): review 8.
+        let irregular: [String: String] = ["Павел": "Павла", "Пётр": "Петра", "Петр": "Петра", "Лев": "Льва",
+                                           "Любовь": "Любовь", "Нинель": "Нинель", "Адель": "Адель"]
+        if let form = irregular[trimmed] {
+            return form
         }
         let stem = String(trimmed.dropLast())
         switch last {

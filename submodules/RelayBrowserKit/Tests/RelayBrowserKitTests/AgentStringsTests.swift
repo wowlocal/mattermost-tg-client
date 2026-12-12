@@ -27,3 +27,15 @@ struct AgentStringsTests {
         #expect(AgentStrings(.en).clearBrowsingHistory == "Clear Browsing History")
     }
 }
+
+struct AskBotNameTests {
+    @Test func russianNamesInTheAccusative() {
+        let ru = AgentStrings(.ru)
+        #expect(ru.askBot("Виталик") == "Попросить Виталика")
+        #expect(ru.askBot("Павел") == "Попросить Павла")
+        #expect(ru.askBot("Лев") == "Попросить Льва")
+        #expect(ru.askBot("Любовь") == "Попросить Любовь")
+        #expect(ru.askBot("Маша") == "Попросить Машу")
+        #expect(ru.askBot("Agent Browser") == "Попросить Agent Browser")
+    }
+}

@@ -108,6 +108,11 @@ final class RelayTabOverviewController: ViewController {
                 self.contentView.transform = .identity
             })
         }
+        // The first pictures, now that the cards have a size (review 4).
+        if self.lastPictures == .distantPast, self.contentView.bounds.width > 64.0 {
+            self.lastPictures = Date()
+            self.takePictures()
+        }
     }
 
     // MARK: The model
@@ -136,7 +141,11 @@ final class RelayTabOverviewController: ViewController {
             }
             screens[id] = WeakScreen(screen: screen)
             let page = screen.relayPage
-            yours.append(TabOverviewModel.OwnTab(id: id, title: page?.title ?? "", url: page?.url ?? "", current: current))
+            // A blank page (the start page) reads «Новая вкладка» (review 9).
+            let url = page?.url ?? ""
+            let blank = url.isEmpty || url == "about:blank"
+            let title = blank ? AgentStrings(AgentBrowserSession.chromeLanguage).newTab : (page?.title ?? "")
+            yours.append(TabOverviewModel.OwnTab(id: id, title: title, url: blank ? "" : url, current: current))
         }
         if let from = self.openedFrom, !from.isMinimized {
             own(from, current: true)
@@ -153,7 +162,8 @@ final class RelayTabOverviewController: ViewController {
         let strings = AgentStrings(AgentBrowserSession.chromeLanguage)
         self.contentView.update(sections: model.sections(strings), footer: model.footer(strings), strings: strings)
         // The pictures: at once, then every few seconds (the agents' pages change).
-        if Date().timeIntervalSince(self.lastPictures) > 3.0 {
+        // Not before the first layout (width 0: the cards' size would be negative); containerLayoutUpdated takes them.
+        if self.contentView.bounds.width > 64.0, Date().timeIntervalSince(self.lastPictures) > 3.0 {
             self.lastPictures = Date()
             self.takePictures()
         }

@@ -59,7 +59,7 @@ struct TabOverviewModelTests {
 
     @Test func footer() {
         #expect(self.lab().footer(AgentStrings(.ru)) == "Виталик · 2 · фон · 2")
-        #expect(self.lab().footer(AgentStrings(.en)) == "Виталик · 2 · bg · 2")
+        #expect(self.lab().footer(AgentStrings(.en)) == "Виталик · 2 · background · 2")
         var two = self.lab()
         two.agent.append(StartPageModel.LiveTask(id: "z/1", bot: "Зоя", title: "", site: "a.ru", state: .working, line: ""))
         // Bots in the grid's order: Виталик's needing page first, then Зоя's working one, then Виталик's idle one.

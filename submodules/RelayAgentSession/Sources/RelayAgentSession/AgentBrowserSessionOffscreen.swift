@@ -992,6 +992,11 @@ extension AgentBrowserSession {
     /// has an offscreen page and none is watched (or a question waits); while one is watched, the pill names the
     /// others.
     func updatePresence() {
+        let active = self.islandActive
+        if self.lastIslandActive != active {
+            self.lastIslandActive = active
+            AgentBrowserSession.islandActiveChanged?(self)
+        }
         guard let host = self.presenceHost else {
             return
         }
@@ -1908,6 +1913,10 @@ extension AgentBrowserSession {
     public static var overviewShown: ((AgentBrowserSession) -> Bool)?
     /// Set by the app: the island is about to show a task's page (the overview, if open, goes first).
     public static var islandWillOpenTask: ((AgentBrowserSession) -> Void)?
+    /// Whether the tab overview is on (its off switch): the island's «Все вкладки» shows only then.
+    public static var overviewAvailable: ((AgentBrowserSession) -> Bool)?
+    /// The island came or went (the app's background capsule follows it).
+    public static var islandActiveChanged: ((AgentBrowserSession) -> Void)?
 
     /// A command ran this recently: the island's avatar still spins (commands come a few seconds apart).
     static let islandWorkingWindow: TimeInterval = 20.0
@@ -2025,10 +2034,13 @@ extension AgentBrowserSession {
             let actions: [UIMenuElement] = [
                 UIAction(title: taskStrings.watch, image: UIImage(systemName: "eye")) { [weak self] _ in
                     guard let self, let task = self.task(id: key) else { return }
+                    // The page opens under the overview otherwise (the island stays over it).
+                    AgentBrowserSession.islandWillOpenTask?(self)
                     self.perform(.watch, on: task)
                 },
                 UIAction(title: taskStrings.takeOver, image: UIImage(systemName: "hand.raised")) { [weak self] _ in
                     guard let self, let task = self.task(id: key) else { return }
+                    AgentBrowserSession.islandWillOpenTask?(self)
                     self.perform(.takeOver, on: task)
                 },
                 UIAction(title: taskStrings.stop, image: UIImage(systemName: "stop.circle"), attributes: .destructive) { [weak self] _ in
@@ -2042,7 +2054,11 @@ extension AgentBrowserSession {
         for remote in self.cloudRemoteStates() {
             let key = remote.key
             children.append(UIMenu(title: remote.label, options: .displayInline, children: remote.cloudMenuActions { [weak self] action in
-                _ = self?.cloudPerform(action, key: key)
+                guard let self else { return }
+                if action == .watch {
+                    AgentBrowserSession.islandWillOpenTask?(self)
+                }
+                _ = self.cloudPerform(action, key: key)
             }))
         }
         let extras = AgentBrowserSession.islandMenuExtras?(self) ?? []
@@ -2050,7 +2066,7 @@ extension AgentBrowserSession {
             children.append(UIMenu(title: "", options: .displayInline, children: extras))
         }
         var footer: [UIMenuElement] = []
-        if AgentBrowserSession.showOverview != nil {
+        if AgentBrowserSession.overviewAvailable?(self) ?? (AgentBrowserSession.showOverview != nil) {
             footer.append(UIAction(title: strings.allTabs, image: UIImage(systemName: "square.on.square")) { [weak self] _ in
                 guard let self else { return }
                 _ = AgentBrowserSession.showOverview?(self)

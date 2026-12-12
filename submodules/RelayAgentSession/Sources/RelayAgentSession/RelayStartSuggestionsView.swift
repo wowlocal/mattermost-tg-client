@@ -7,6 +7,21 @@ import RelayBrowserKit
 /// frame (from under the status bar to the bar on the keyboard) and passes the typed text; `provider` makes the
 /// suggestions for it.
 public final class RelayStartSuggestionsView: UIView {
+    /// «dns-shop.ru», «https://…»: the bar opens it rather than searching (review 8).
+    static func looksLikeAddress(_ text: String) -> Bool {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        if t.contains(" ") || t.isEmpty {
+            return false
+        }
+        if t.hasPrefix("http://") || t.hasPrefix("https://") {
+            return true
+        }
+        guard let dot = t.lastIndex(of: "."), t.index(after: dot) < t.endIndex else {
+            return false
+        }
+        return t[t.index(after: dot)...].count >= 2
+    }
+
     public var provider: ((String) -> StartSuggestions)?
     public var strings = AgentStrings(.en)
     public var onOpenSite: ((String) -> Void)?
@@ -117,7 +132,7 @@ public final class RelayStartSuggestionsView: UIView {
                     let row = RelayHubRow(
                         icon: icon,
                         title: RelayHubRow.highlighted(text, query: query, font: titleFont, color: RelayHubPalette.text, highlight: RelayHubPalette.link),
-                        detail: NSAttributedString(string: strings.searchDuckDuckGo, attributes: [.font: detailFont, .foregroundColor: RelayHubPalette.muted]),
+                        detail: NSAttributedString(string: RelayStartSuggestionsView.looksLikeAddress(text) ? strings.openAddress : strings.searchDuckDuckGo, attributes: [.font: detailFont, .foregroundColor: RelayHubPalette.muted]),
                         trailing: nil,
                         identifier: "relay-typing-search-\(index)"
                     )
