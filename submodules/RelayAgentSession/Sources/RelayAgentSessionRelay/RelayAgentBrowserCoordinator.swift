@@ -7,6 +7,7 @@ import TelegramCore
 import AccountContext
 import BrowserUI
 import MattermostSync
+import MattermostSyncCore
 import RelayAgentBrowser
 import RelayApps
 import RelayAppsCore
@@ -88,6 +89,10 @@ public final class RelayAgentBrowserCoordinator {
     var favorites = RelayBrowserFavorites()
     var startPages: [RelayStartPageEntry] = []
     var startPageTimer: Foundation.Timer?
+    /// The dock's progress feed (RelayBrowserV2.swift): each bot DM's latest progress post and answer.
+    var agentPostsDisposable: Disposable?
+    var channelProgress: [String: (props: RelayProgressProps, at: Int64)] = [:]
+    var channelAnswer: [String: (text: String, at: Int64)] = [:]
 
     private init(accountId: AccountRecordId) {
         self.accountId = accountId

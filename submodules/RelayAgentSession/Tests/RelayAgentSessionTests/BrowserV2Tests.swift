@@ -197,4 +197,40 @@ final class BrowserV2Tests: XCTestCase {
         XCTAssertEqual(live.first?.state, .needsYou)
         b.handOver = nil
     }
+
+    // MARK: Phase 2: confirm and done (docs/relay-browser-v2.md, 2.2 and 2.4)
+
+    func testAConfirmShowsTheSummaryAndAllowingTellsTheBot() async throws {
+        AgentBrowserSession.languageOverride = .ru
+        let (task, made) = await self.page("a")
+        let dock = FakeDockPage(made)
+        self.session.removeBar(task)
+        self.session.showBar(task, on: dock)
+        let confirm: [String: Any] = ["title": "Перейти к оформлению?", "rows": [["label": "Итого", "value": "89 998 ₽"]], "effect": "Нажму и остановлюсь перед оплатой.", "kind": "checkout"]
+        self.plugin.send("hand_over", id: "h1", args: ["reason": "confirm", "message": "Перейти к оформлению?", "confirm": confirm], task: "a")
+        await self.until(5.0) { task.handOverConfirm != nil }
+        XCTAssertEqual(task.handOverConfirm?.title, "Перейти к оформлению?")
+        // The hand-over shows the bar on the task's own page (here the fake one, so it floats).
+        let bar = try XCTUnwrap(task.bar)
+        XCTAssertTrue(bar.debugText.contains("confirm: Перейти к оформлению? Итого=89 998 ₽"), bar.debugText)
+        XCTAssertTrue(bar.debugText.contains("[Allow Once]") && bar.debugText.contains("[Decline]"), bar.debugText)
+        XCTAssertTrue(self.session.finishHandOver(task: "bot1/a"))
+        XCTAssertNil(task.handOverConfirm)
+        XCTAssertTrue(task.giveBack?.note.contains("allowed it once: Перейти к оформлению?") == true, "\(String(describing: task.giveBack))")
+    }
+
+    func testTheChatsFeedDrivesTheDockAndEndsInTheDonePanel() async throws {
+        AgentBrowserSession.languageOverride = .ru
+        let (task, made) = await self.page("a")
+        let dock = FakeDockPage(made)
+        self.session.removeBar(task)
+        self.session.showBar(task, on: dock)
+        let bar = try XCTUnwrap(dock.accessory as? RelayAgentBrowserBar)
+        XCTAssertEqual(self.session.dockedTasks().map(\.id), ["bot1/a"])
+        self.session.updateProgress(task: "bot1/a", AgentProgressFeed(running: true, failed: false, current: "💬 Ищу RTX 5070", steps: ["🌐 Открываю dns-shop.ru", "💬 Ищу RTX 5070"], summary: "", answer: ""))
+        XCTAssertTrue(bar.debugText.contains("Ищу RTX 5070"), bar.debugText)
+        self.session.updateProgress(task: "bot1/a", AgentProgressFeed(running: false, failed: false, current: nil, steps: [], summary: "✓ 9 шагов · 4 мин", answer: "Добавил RTX 5070 в корзину."))
+        XCTAssertEqual(bar.mode, .done)
+        XCTAssertTrue(bar.debugText.contains("✓ 9 шагов · 4 мин") && bar.debugText.contains("[To chat]"), bar.debugText)
+    }
 }

@@ -803,6 +803,9 @@ public final class AgentBrowserSession: AgentBrowserHost {
         }
         task.executing = true
         task.executingEpoch = epoch
+        if task.bar?.mode == .done {
+            task.bar?.showDriving()
+        }
         task.takenOverDuringRun = false
         task.capRefused = nil
         self.updateCover(task)
@@ -1457,8 +1460,9 @@ public final class AgentBrowserSession: AgentBrowserHost {
         // the page back", and the bot would carry on as if it were done. Kept with the hand-over (the store), since it
         // is tapped after the command ended.
         task.handOverCanDecline = self.store.personWaits[command.id]?.canDecline ?? command.features.contains("handover_declined")
+        task.handOverConfirm = AgentConfirm.parse(json: command.jsonArgs["confirm"])
         self.givePersonThePage(task, browser)
-        task.bar?.showHandOver(reason: task.handOverMessage ?? reason, canDecline: task.handOverCanDecline)
+        task.bar?.showHandOver(reason: task.handOverMessage ?? reason, canDecline: task.handOverCanDecline, confirm: task.handOverConfirm, site: browser.agentPageWebView?.url?.host ?? "")
         self.startPersonTimer(task)
         self.updateCover(task)
         if self.offscreenActive, browser.agentPageApp == nil {
@@ -1515,6 +1519,13 @@ public final class AgentBrowserSession: AgentBrowserHost {
     func agentStep(task: AgentTask, _ activity: AgentBrowserActivity) -> String {
         let step = AgentStepPhrase.step(AgentActivity(action: activity.action, label: activity.label, value: activity.value, title: activity.title), language: self.language(task))
         task.lastStep = step.line
+        if !step.quiet, task.steps.last != step.line {
+            task.steps.append(step.line)
+            if task.steps.count > 8 {
+                task.steps.removeFirst(task.steps.count - 8)
+            }
+            task.bar?.update(steps: task.steps)
+        }
         task.bar?.update(activity: step.line + "…")
         task.activity = step.text
         self.updatePresence()
@@ -1812,9 +1823,14 @@ public final class AgentBrowserSession: AgentBrowserHost {
             return false
         }
         let seconds = Int(Date().timeIntervalSince(handOver.since).rounded())
+        let confirm = task.handOverConfirm
         self.endPersonControl(task, state: "done")
         self.resetPersonInput(task)
-        task.giveBack = (note: "The person had the page for \(seconds)s and tapped Done; the page may have changed.", seconds: seconds)
+        if let confirm {
+            task.giveBack = (note: "The person allowed it once: \(confirm.title) Go ahead with exactly that step, nothing more.", seconds: seconds)
+        } else {
+            task.giveBack = (note: "The person had the page for \(seconds)s and tapped Done; the page may have changed.", seconds: seconds)
+        }
         task.bar?.showDriving()
         self.updateCover(task)
         self.runNext(task)
@@ -1829,9 +1845,14 @@ public final class AgentBrowserSession: AgentBrowserHost {
             return false
         }
         let seconds = Int(Date().timeIntervalSince(handOver.since).rounded())
+        let confirm = task.handOverConfirm
         self.endPersonControl(task, state: "declined")
         self.resetPersonInput(task)
-        task.giveBack = (note: "The person had the page for \(seconds)s and tapped I can't: they could not do what you asked. Ask them in the chat what went wrong; do not retry the same thing.", seconds: seconds)
+        if let confirm {
+            task.giveBack = (note: "The person declined: \(confirm.title) Do not do it; ask them in the chat what they want instead.", seconds: seconds)
+        } else {
+            task.giveBack = (note: "The person had the page for \(seconds)s and tapped I can't: they could not do what you asked. Ask them in the chat what went wrong; do not retry the same thing.", seconds: seconds)
+        }
         task.bar?.showDriving()
         self.updateCover(task)
         self.runNext(task)
@@ -1905,6 +1926,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
         }
         task.handOverMessage = nil
         task.handOverIndex = nil
+        task.handOverConfirm = nil
         if let page = task.personControlPage {
             task.personControlPage = nil
             self.offscreenScreens?.setPersonHasPage(page, false)
@@ -1976,6 +1998,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
     /// during the command keeps it up until the command returns (it stops before acting: docs/relay-browser-v2.md,
     /// review 1), so the person's touches never race it. A tap on it pauses the agent (D4).
     func updateCover(_ task: AgentTask) {
+        self.updateGlow(task)
         let wanted = task.executing && (!task.personHas || task.takenOverDuringRun)
         guard wanted, let webView = task.browser?.agentPageWebView else {
             self.removeCover(task)
@@ -1993,6 +2016,51 @@ public final class AgentBrowserSession: AgentBrowserHost {
         }
         webView.addSubview(cover)
         task.cover = cover
+    }
+
+    // MARK: The glow (docs/relay-browser-v2.md, 2.3)
+
+    /// Around the task's page while the agent drives it (a command runs or ran in the last 20 s; purple) or needs the
+    /// person (a hand-over; orange); none while the person has the page otherwise, or on a bot's app.
+    func updateGlow(_ task: AgentTask) {
+        let mode: RelayAgentPageGlow.Mode?
+        if task.handOver != nil {
+            // A question to allow a step is the agent's own (purple); a hand-over needs the person (orange).
+            mode = task.handOverConfirm != nil ? .driving : .needsYou
+        } else if task.personHas {
+            mode = nil
+        } else if task.executing || task.runningCommand != nil || (task.lastCommandEndedAt.map { Date().timeIntervalSince($0) < 20.0 } ?? false) {
+            mode = .driving
+        } else {
+            mode = nil
+        }
+        guard let mode, let page = task.browser, page.agentPageApp == nil, let webView = page.agentPageWebView else {
+            task.glow?.removeFromSuperview()
+            task.glow = nil
+            return
+        }
+        if let glow = task.glow, glow.superview === webView {
+            glow.set(mode: mode)
+            return
+        }
+        task.glow?.removeFromSuperview()
+        let glow = RelayAgentPageGlow(frame: webView.bounds)
+        glow.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        glow.set(mode: mode)
+        // Under the cover (which takes the taps), over the page.
+        if let cover = task.cover, cover.superview === webView {
+            webView.insertSubview(glow, belowSubview: cover)
+        } else {
+            webView.addSubview(glow)
+        }
+        task.glow = glow
+        // The purple glow goes on its own once the agent has been quiet for a while.
+        if mode == .driving {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 21.0) { [weak self, weak task] in
+                guard let self, let task else { return }
+                self.updateGlow(task)
+            }
+        }
     }
 
     // MARK: Touch pauses the agent (docs/relay-browser-v2.md, D4; review 5 and 6)
@@ -2013,6 +2081,12 @@ public final class AgentBrowserSession: AgentBrowserHost {
         guard self.takeOver(task) else {
             task.pausedByTouch = false
             return false
+        }
+        if let webView = browser.agentPageWebView {
+            let page = AgentPage(webView: webView)
+            Task { @MainActor in
+                await page.hidePointer()
+            }
         }
         self.debugEvents.append("task \(task.key.id): paused by a touch on the page")
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -2147,11 +2221,24 @@ public final class AgentBrowserSession: AgentBrowserHost {
             guard let self, let task else { return }
             self.declineHandOver(task)
         }
+        bar.onClosePage = { [weak self, weak task] in
+            guard let self, let task, let page = task.browser else { return }
+            self.removeBar(task)
+            page.agentPageClose()
+        }
+        bar.onOpenChat = { [weak self, weak task] in
+            guard let self, let task else { return }
+            if self.offscreenActive, let page = task.browser, self.offscreenScreens?.isWatched(page) == true {
+                self.unwatchAgentPage()
+            }
+            AgentBrowserSession.openChat?(self, task.channelId)
+        }
         bar.showsMinimize = self.offscreenActive
         bar.update(subtitle: self.dockSubtitle(task))
         if !task.lastStep.isEmpty {
             bar.update(activity: task.lastStep)
         }
+        bar.update(steps: task.steps)
         let bot = task.bot.botUserId
         Task { @MainActor [weak self, weak bar] in
             guard let image = await self?.presenceHost?.botAvatar(botUserId: bot) else { return }
@@ -2187,7 +2274,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
         if task.takenOverSince != nil {
             bar.showPersonHasPage(refused: task.refusedWhilePersonHasPage)
         } else if task.handOver != nil {
-            bar.showHandOver(reason: task.handOverMessage ?? "", canDecline: task.handOverCanDecline)
+            bar.showHandOver(reason: task.handOverMessage ?? "", canDecline: task.handOverCanDecline, confirm: task.handOverConfirm, site: browser.agentPageWebView?.url?.host ?? "")
         }
         if task.requestCard != nil {
             bar.isHidden = true
@@ -2210,6 +2297,8 @@ public final class AgentBrowserSession: AgentBrowserHost {
         }
         task.bar?.removeFromSuperview()
         task.bar = nil
+        task.glow?.removeFromSuperview()
+        task.glow = nil
         self.removeTouchPause(task)
     }
 

@@ -1169,7 +1169,7 @@ extension AgentBrowserSession {
             // Docked under the page (docs/relay-browser-v2.md, 1.1): the dock is the request («Ваш ход», the message,
             // «Готово» / «Не могу»), nothing covers the page, and the field is spotlit above it.
             bar.isHidden = false
-            bar.showHandOver(reason: task.handOverMessage ?? "", canDecline: task.handOverCanDecline)
+            bar.showHandOver(reason: task.handOverMessage ?? "", canDecline: task.handOverCanDecline, confirm: task.handOverConfirm, site: webView.url?.host ?? "")
             let bot = handOver.bot
             Task { @MainActor [weak self, weak bar] in
                 guard let image = await self?.presenceHost?.botAvatar(botUserId: bot) else { return }
@@ -1236,7 +1236,9 @@ extension AgentBrowserSession {
         }
         let page = AgentPage(webView: webView)
         Task { @MainActor [weak task] in
-            if !(await page.spotlight(index)) {
+            // A question to allow a step rings the button in the agent's purple; a hand-over the field in orange.
+            let color = task?.handOverConfirm != nil ? AgentPage.ringColor : "#FF9F0A"
+            if !(await page.spotlight(index, color: color)) {
                 await page.scrollIntoView(index)
                 await page.highlight(index)
             }
@@ -1783,4 +1785,69 @@ extension AgentBrowserSession {
         }
         return (task.key.id, task.label, self.strings(task), self.offscreenScreens?.isWatched(page) == true)
     }
+}
+
+// MARK: The chat's progress line in the dock (docs/relay-browser-v2.md, 2.2)
+
+/// What the task's conversation shows on its progress line (the bot's `relay_progress` post), as the app read it from
+/// the chat: the dock's narration, its steps and, once the turn ended, the summary and the bot's answer.
+public struct AgentProgressFeed: Equatable {
+    public var running: Bool
+    public var failed: Bool
+    /// The current step («💬 Ищу RTX 5070 подешевле…»), nil when none.
+    public var current: String?
+    /// The non-housekeeping steps, oldest first.
+    public var steps: [String]
+    /// «✓ 9 шагов · 4 мин» once finished.
+    public var summary: String
+    /// The bot's answer after the turn, empty when none yet.
+    public var answer: String
+
+    public init(running: Bool, failed: Bool, current: String?, steps: [String], summary: String, answer: String) {
+        self.running = running
+        self.failed = failed
+        self.current = current
+        self.steps = steps
+        self.summary = summary
+        self.answer = answer
+    }
+}
+
+extension AgentBrowserSession {
+    /// The tasks whose panel is docked on a page now: the app reads their chats' progress posts for them.
+    public func dockedTasks() -> [(id: String, channelId: String, since: Date)] {
+        return self.orderedTasks.compactMap { task in
+            guard task.bar != nil, task.dockedOn != nil else { return nil }
+            return (task.key.id, task.channelId, task.startedAt)
+        }
+    }
+
+    /// The task's chat says this (newest progress post of its conversation since the task began).
+    public func updateProgress(task id: String, _ feed: AgentProgressFeed) {
+        guard let task = self.task(id: id), let bar = task.bar else {
+            return
+        }
+        if feed.running {
+            task.doneShown = nil
+            if !feed.steps.isEmpty {
+                bar.update(steps: feed.steps)
+            }
+            // Between commands the chat's line is the freshest (a narration, a search); during one, the device's step.
+            if !task.executing, !task.personHas, let current = feed.current, !current.isEmpty {
+                bar.update(activity: current + "…")
+            }
+            return
+        }
+        // The turn ended: the done panel, unless the agent still has the page (a hand-over, a command, the person).
+        let key = feed.summary + "\u{1}" + feed.answer
+        guard task.doneShown != key, !task.executing, task.runningCommand == nil, task.queue.isEmpty, !task.personHas else {
+            return
+        }
+        task.doneShown = key
+        bar.showDone(summary: feed.summary, answer: feed.answer, failed: feed.failed)
+        self.updateGlow(task)
+    }
+
+    /// «В чат» on the done panel opens the task's conversation (set by the app).
+    public static var openChat: ((AgentBrowserSession, String) -> Void)?
 }

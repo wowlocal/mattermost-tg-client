@@ -436,9 +436,12 @@ public final class AgentPage {
     /// middle of the page's view once the page has its new height (the dock under it). False when the index names no
     /// element here (or one in a frame of another site).
     @discardableResult
-    public func spotlight(_ index: Int) async -> Bool {
-        return await self.call("relaySpotlight", [index]) as? Bool ?? false
+    public func spotlight(_ index: Int, color: String = "#FF9F0A") async -> Bool {
+        return await self.call("relaySpotlight", [index, color]) as? Bool ?? false
     }
+
+    /// The agent's pointer leaves the page (the person has it).
+    public func hidePointer() async { _ = await self.call("relayHidePointer") }
 
     /// Takes the spotlight off.
     public func clearSpotlight() async { _ = await self.call("relayClearSpotlight") }

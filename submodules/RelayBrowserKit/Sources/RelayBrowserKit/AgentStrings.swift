@@ -128,6 +128,22 @@ public struct AgentStrings: Hashable, Sendable {
     public var runOnce: String { t("Выполнить один раз", "Run Once") }
     public var allowOnSite: String { t("Разрешить на этом сайте до закрытия браузера", "Allow on This Site Until I Close the Browser") }
 
+    // MARK: Confirming a consequential step (docs/relay-browser-v2.md, 2.4)
+
+    /// «Виталик спрашивает · dns-shop.ru».
+    public func asks(_ bot: String, site: String) -> String {
+        let who = t("\(bot) спрашивает", "\(bot) asks")
+        return site.isEmpty ? who : "\(who) · \(site)"
+    }
+    public var whatHappens: String { t("Что произойдёт: ", "What happens: ") }
+    public var allowOnce: String { t("Разрешить один раз", "Allow Once") }
+    public var decline: String { t("Отклонить", "Decline") }
+
+    // MARK: The done panel (2.2)
+
+    public var toChat: String { t("В чат", "To Chat") }
+    public var closePage: String { t("Закрыть", "Close") }
+
     // MARK: Closing an agent's page (docs/relay-browser-v2.md, review 14)
 
     public func closeAgentPageTitle(_ label: String) -> String { t("\(label) работает на этой странице", "\(label) is working on this page") }

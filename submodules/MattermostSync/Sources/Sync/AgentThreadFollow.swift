@@ -31,7 +31,25 @@ final class AgentTurnsRuntime {
     }
 }
 
+/// A bot's post or edit in its DM (docs/relay-browser-v2.md, 2.2): the agent's dock under a page shows the progress
+/// line of the task's conversation and, once the turn ended, the answer.
+public struct MattermostAgentPostEvent: Sendable {
+    public let channelId: String
+    public let botUserId: String
+    public let postId: String
+    public let rootId: String
+    /// The post's `relay_progress` (a progress post), nil for any other post.
+    public let progress: RelayProgressProps?
+    public let message: String
+    public let at: Int64
+}
+
 public extension MattermostSync {
+    /// Every bot post and edit of an account's bot DMs, as they arrive.
+    static func agentPostEvents(accountId: AccountRecordId) -> Signal<MattermostAgentPostEvent, NoError> {
+        return MattermostAccountSync.agentPostPipe(accountId: accountId).signal()
+    }
+
     /// Agent turn events of an account, for its chat screens.
     static func agentEvents(accountId: AccountRecordId) -> Signal<MattermostAgentEvent, NoError> {
         return MattermostAccountSync.agentRuntimePipe(accountId: accountId).signal()
@@ -42,6 +60,23 @@ extension MattermostAccountSync {
     static let agentStyleCursor = "agent_reply_styles"
     private static let agentRuntimes = MMLocked<[AccountRecordId: AgentTurnsRuntime]>([:])
     private static let agentPipes = MMLocked<[AccountRecordId: ValuePipe<MattermostAgentEvent>]>([:])
+
+    private static let agentPostPipes = MMLocked<[AccountRecordId: ValuePipe<MattermostAgentPostEvent>]>([:])
+
+    static func agentPostPipe(accountId: AccountRecordId) -> ValuePipe<MattermostAgentPostEvent> {
+        return self.agentPostPipes.with { pipes in
+            if let pipe = pipes[accountId] {
+                return pipe
+            }
+            let pipe = ValuePipe<MattermostAgentPostEvent>()
+            pipes[accountId] = pipe
+            return pipe
+        }
+    }
+
+    private func emitAgentPost(_ post: Post, botUserId: String, progress: RelayProgressProps?) {
+        MattermostAccountSync.agentPostPipe(accountId: self.account.id).putNext(MattermostAgentPostEvent(channelId: post.channelId, botUserId: botUserId, postId: post.id, rootId: post.rootId, progress: progress, message: post.message, at: MattermostAccountSync.nowMs()))
+    }
 
     static func agentRuntimePipe(accountId: AccountRecordId) -> ValuePipe<MattermostAgentEvent> {
         return self.agentPipes.with { pipes in
@@ -135,7 +170,9 @@ extension MattermostAccountSync {
         }
         let runtime = self.agentRuntime
         // A progress post in plain words (docs/relay-agent-progress.md) is progress whatever its fallback text says.
-        let isProgress = RelayProgressProps(propsValue: post.props[RelayProgressProps.propsKey]?.foundationObject) != nil
+        let progressProps = RelayProgressProps(propsValue: post.props[RelayProgressProps.propsKey]?.foundationObject)
+        let isProgress = progressProps != nil
+        self.emitAgentPost(post, botUserId: bot.botUserId, progress: progressProps)
         let effects = runtime.turns.with { $0.botPosted(channelId: post.channelId, botUserId: post.userId, postId: post.id, rootId: post.rootId, message: post.message, at: MattermostAccountSync.nowMs(), isProgress: isProgress) }
         // The answer ends the "working" in the DM's title at once (a remote typing activity otherwise lasts 8 s).
         if !isProgress, AgentProgressText.kind(of: post.message) == .answer, let botPeerId = self.userPeerId(post.userId) {
@@ -147,10 +184,13 @@ extension MattermostAccountSync {
     }
 
     func agentEdited(_ post: Post) async {
-        guard post.userId != self.ownUserId, self.agentBot(channelId: post.channelId) != nil else {
+        guard post.userId != self.ownUserId, let bot = self.agentBot(channelId: post.channelId) else {
             return
         }
         let progress = RelayProgressProps(propsValue: post.props[RelayProgressProps.propsKey]?.foundationObject)
+        if bot.botUserId == post.userId {
+            self.emitAgentPost(post, botUserId: bot.botUserId, progress: progress)
+        }
         // A progress post's last edit (the turn ended: the summary) is not the bot working.
         if progress?.isFinished == true {
             return

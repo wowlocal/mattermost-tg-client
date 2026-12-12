@@ -69,6 +69,19 @@ public final class RelayAgentBrowserBar: UIView {
     public var showsMinimize = false {
         didSet {
             self.minimizeButton.isHidden = !self.showsMinimize || self.isDocked
+        self.grabber.isHidden = !self.isDocked
+        let shown = self.showsSteps ? Array(self.steps.suffix(RelayAgentBrowserBar.shownSteps)) : []
+        for (index, label) in self.stepLabels.enumerated() {
+            if index < shown.count {
+                let isCurrent = index == shown.count - 1
+                label.text = shown[index] + (isCurrent ? "…" : "")
+                label.font = isCurrent ? .systemFont(ofSize: 13.0, weight: .semibold) : .systemFont(ofSize: 13.0)
+                label.textColor = isCurrent ? .label : .secondaryLabel
+                label.isHidden = false
+            } else {
+                label.isHidden = true
+            }
+        }
             self.setNeedsLayout()
         }
     }
@@ -83,7 +96,14 @@ public final class RelayAgentBrowserBar: UIView {
         case driving
         case handedOver
         case personHasPage
+        /// The bot's turn ended (its progress post says done): the summary and its answer (2.2).
+        case done
     }
+
+    /// «В чат» on the done panel: the conversation the task belongs to.
+    public var onOpenChat: (() -> Void)?
+    /// «Закрыть» on the done panel: the page closes.
+    public var onClosePage: (() -> Void)?
 
     public private(set) var mode = Mode.driving
     public private(set) var strings: AgentStrings
@@ -94,6 +114,19 @@ public final class RelayAgentBrowserBar: UIView {
     private var refused = 0
     private var codeGrantLine: String?
     private var forgettable = false
+    /// The last steps (oldest first; the current one last), shown under the headline while driving (docs/relay-browser-v2.md,
+    /// 2.2); the grabber folds them away, for every page of the session.
+    private var steps: [String] = []
+    /// A consequential step the bot asks to allow (2.4): the hand-over form shows the request's summary.
+    private var confirm: AgentConfirm?
+    private var confirmSite = ""
+    private let confirmTitle = UILabel()
+    private let effectLabel = UILabel()
+    private var rowViews: [(label: UILabel, value: UILabel)] = []
+    public static var stepsFolded = false
+    private let grabber = UIView()
+    private var stepLabels: [UILabel] = []
+    private static let shownSteps = 4
 
     private let avatar = UIImageView()
     private let initials = UILabel()
@@ -122,9 +155,10 @@ public final class RelayAgentBrowserBar: UIView {
             }
             configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
                 var attributes = attributes
-                attributes.font = UIFont.systemFont(ofSize: 16.0, weight: .semibold)
+                attributes.font = UIFont.systemFont(ofSize: 15.0, weight: .semibold)
                 return attributes
             }
+            configuration.titleLineBreakMode = .byTruncatingTail
             let button = UIButton(configuration: configuration)
             button.accessibilityIdentifier = identifier
             return button
@@ -189,10 +223,45 @@ public final class RelayAgentBrowserBar: UIView {
         self.resumeButton.addAction(UIAction { [weak self] _ in self?.onGiveBack?() }, for: .touchUpInside)
         self.addSubview(self.resumeButton)
 
-        self.doneButton.addAction(UIAction { [weak self] _ in self?.onDone?() }, for: .touchUpInside)
-        self.cantButton.addAction(UIAction { [weak self] _ in self?.onCant?() }, for: .touchUpInside)
+        self.doneButton.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            if self.mode == .done { self.onOpenChat?() } else { self.onDone?() }
+        }, for: .touchUpInside)
+        self.cantButton.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            if self.mode == .done { self.onClosePage?() } else { self.onCant?() }
+        }, for: .touchUpInside)
         self.addSubview(self.doneButton)
         self.addSubview(self.cantButton)
+
+        self.confirmTitle.font = .systemFont(ofSize: 19.0, weight: .bold)
+        self.confirmTitle.textColor = .label
+        self.confirmTitle.numberOfLines = 2
+        self.confirmTitle.isHidden = true
+        self.confirmTitle.accessibilityIdentifier = "relay-agent-confirm-title"
+        self.addSubview(self.confirmTitle)
+        self.effectLabel.numberOfLines = 4
+        self.effectLabel.isHidden = true
+        self.addSubview(self.effectLabel)
+        self.grabber.backgroundColor = UIColor.tertiaryLabel
+        self.grabber.layer.cornerRadius = 2.5
+        self.grabber.isUserInteractionEnabled = false
+        self.addSubview(self.grabber)
+        for _ in 0 ..< RelayAgentBrowserBar.shownSteps {
+            let label = UILabel()
+            label.font = .systemFont(ofSize: 13.0)
+            label.textColor = .secondaryLabel
+            label.lineBreakMode = .byTruncatingTail
+            label.isHidden = true
+            self.addSubview(label)
+            self.stepLabels.append(label)
+        }
+        let fold = UITapGestureRecognizer(target: self, action: #selector(self.toggleSteps))
+        fold.cancelsTouchesInView = false
+        self.addGestureRecognizer(fold)
+        let swipe = UIPanGestureRecognizer(target: self, action: #selector(self.swipeSteps(_:)))
+        swipe.cancelsTouchesInView = false
+        self.addGestureRecognizer(swipe)
 
         self.addInteraction(UIContextMenuInteraction(delegate: self))
         self.applyStyle()
@@ -249,6 +318,36 @@ public final class RelayAgentBrowserBar: UIView {
         ]) : nil
     }
 
+    /// The last steps, oldest first (the current one last).
+    public func update(steps: [String]) {
+        guard steps != self.steps else { return }
+        self.steps = steps
+        if self.mode == .driving {
+            self.refresh()
+        }
+    }
+
+    private var showsSteps: Bool {
+        return self.isDocked && self.mode == .driving && !RelayAgentBrowserBar.stepsFolded && self.steps.count > 1
+    }
+
+    /// A tap on the grabber's strip (the top 18 pt) folds or unfolds the steps.
+    @objc private func toggleSteps(_ recognizer: UITapGestureRecognizer) {
+        guard self.isDocked, self.mode == .driving, recognizer.location(in: self).y < 18.0 else { return }
+        RelayAgentBrowserBar.stepsFolded.toggle()
+        self.refresh()
+    }
+
+    /// A swipe down folds them, up unfolds them.
+    @objc private func swipeSteps(_ recognizer: UIPanGestureRecognizer) {
+        guard recognizer.state == .ended, self.isDocked, self.mode == .driving else { return }
+        let dy = recognizer.translation(in: self).y
+        if abs(dy) > 24.0 {
+            RelayAgentBrowserBar.stepsFolded = dy > 0.0
+            self.refresh()
+        }
+    }
+
     public func setAvatar(_ image: UIImage?) {
         guard let image else { return }
         self.avatar.image = image
@@ -260,13 +359,54 @@ public final class RelayAgentBrowserBar: UIView {
         self.refresh()
     }
 
-    /// `canDecline`: «Не могу» shows only where the plugin knows its end state.
-    public func showHandOver(reason: String, canDecline: Bool = false) {
+    /// `canDecline`: «Не могу» shows only where the plugin knows its end state. `confirm`: the bot asks to allow a
+    /// consequential step (the summary, «Отклонить» / «Разрешить один раз»); `site` is the page's real host.
+    public func showHandOver(reason: String, canDecline: Bool = false, confirm: AgentConfirm? = nil, site: String = "") {
         self.mode = .handedOver
         self.messageLabel.text = AgentText.clean(reason, max: 400)
-        self.canDecline = canDecline
+        self.canDecline = canDecline || confirm != nil
+        self.confirm = confirm
+        self.confirmSite = site
+        for row in self.rowViews {
+            row.label.removeFromSuperview()
+            row.value.removeFromSuperview()
+        }
+        self.rowViews = []
+        if let confirm {
+            self.confirmTitle.text = confirm.title
+            for row in confirm.rows {
+                let label = UILabel()
+                label.text = row.label
+                label.font = .systemFont(ofSize: 14.0)
+                label.textColor = .secondaryLabel
+                let value = UILabel()
+                value.text = row.value
+                value.font = .systemFont(ofSize: 14.0, weight: .semibold)
+                value.textColor = .label
+                value.textAlignment = .right
+                value.lineBreakMode = .byTruncatingTail
+                self.addSubview(label)
+                self.addSubview(value)
+                self.rowViews.append((label, value))
+            }
+            let effect = NSMutableAttributedString(string: self.strings.whatHappens, attributes: [.font: UIFont.systemFont(ofSize: 13.0, weight: .semibold), .foregroundColor: UIColor.label])
+            effect.append(NSAttributedString(string: confirm.effect, attributes: [.font: UIFont.systemFont(ofSize: 13.0), .foregroundColor: UIColor.secondaryLabel]))
+            self.effectLabel.attributedText = confirm.effect.isEmpty ? nil : effect
+        }
         self.refresh()
     }
+
+    /// The bot's turn ended: «✓ 9 шагов · 4 мин», its answer, «Закрыть» / «В чат».
+    public func showDone(summary: String, answer: String, failed: Bool) {
+        self.mode = .done
+        self.doneSummary = summary
+        self.doneFailed = failed
+        self.messageLabel.text = AgentText.clean(answer, max: 400)
+        self.refresh()
+    }
+
+    private var doneSummary = ""
+    private var doneFailed = false
 
     /// `refused`: the bot's commands turned away meanwhile (it is told when the person resumes).
     public func showPersonHasPage(refused: Int) {
@@ -295,8 +435,18 @@ public final class RelayAgentBrowserBar: UIView {
             self.titleLabel.textColor = .label
             self.subtitleLabel.text = self.subtitle.isEmpty ? self.name : self.subtitle
         case .handedOver:
-            self.titleLabel.text = "✋ " + self.strings.yourTurn
-            self.titleLabel.textColor = RelayAgentBrowserBar.attention
+            if self.confirm != nil {
+                self.titleLabel.text = self.strings.asks(self.botName, site: self.confirmSite)
+                self.titleLabel.textColor = .secondaryLabel
+                self.subtitleLabel.text = self.subtitle.isEmpty ? self.name : self.subtitle
+            } else {
+                self.titleLabel.text = "✋ " + self.strings.yourTurn
+                self.titleLabel.textColor = RelayAgentBrowserBar.attention
+                self.subtitleLabel.text = self.subtitle.isEmpty ? self.name : self.subtitle
+            }
+        case .done:
+            self.titleLabel.text = self.doneSummary
+            self.titleLabel.textColor = self.doneFailed ? .systemRed : .systemGreen
             self.subtitleLabel.text = self.subtitle.isEmpty ? self.name : self.subtitle
         case .personHasPage:
             self.titleLabel.text = "✋ " + self.strings.youHaveThePage
@@ -308,10 +458,44 @@ public final class RelayAgentBrowserBar: UIView {
         // Docked, the page's own ✕ offers «Свернуть» and Stop sits in the long-press menu while the person has the
         // page: the row keeps room for the words (the lab's dock: ✋ ■, or «Продолжить» alone).
         self.minimizeButton.isHidden = !self.showsMinimize || self.isDocked
+        self.grabber.isHidden = !self.isDocked
+        let shown = self.showsSteps ? Array(self.steps.suffix(RelayAgentBrowserBar.shownSteps)) : []
+        for (index, label) in self.stepLabels.enumerated() {
+            if index < shown.count {
+                let isCurrent = index == shown.count - 1
+                label.text = shown[index] + (isCurrent ? "…" : "")
+                label.font = isCurrent ? .systemFont(ofSize: 13.0, weight: .semibold) : .systemFont(ofSize: 13.0)
+                label.textColor = isCurrent ? .label : .secondaryLabel
+                label.isHidden = false
+            } else {
+                label.isHidden = true
+            }
+        }
         self.stopButton.isHidden = self.isDocked && self.mode == .personHasPage
-        self.messageLabel.isHidden = self.mode != .handedOver
-        self.doneButton.isHidden = self.mode != .handedOver
-        self.cantButton.isHidden = self.mode != .handedOver || !self.canDecline
+        let confirming = self.mode == .handedOver && self.confirm != nil
+        let done = self.mode == .done
+        self.messageLabel.isHidden = (self.mode != .handedOver && !done) || confirming || (done && (self.messageLabel.text ?? "").isEmpty)
+        self.confirmTitle.isHidden = !confirming
+        self.effectLabel.isHidden = !confirming || self.effectLabel.attributedText == nil
+        for row in self.rowViews {
+            row.label.isHidden = !confirming
+            row.value.isHidden = !confirming
+        }
+        self.doneButton.isHidden = self.mode != .handedOver && !done
+        self.cantButton.isHidden = (self.mode != .handedOver || !self.canDecline) && !done
+        // The confirm form: «Разрешить один раз» in the agent's purple, «Отклонить» beside it.
+        self.doneButton.configuration?.title = confirming ? self.strings.allowOnce : self.strings.done
+        self.doneButton.configuration?.baseBackgroundColor = confirming ? RelayAgentBrowserBar.accent : RelayAgentBrowserBar.attention
+        self.doneButton.configuration?.baseForegroundColor = confirming ? .white : .black
+        self.cantButton.configuration?.title = confirming ? self.strings.decline : self.strings.cant
+        if done {
+            self.doneButton.configuration?.title = self.strings.toChat
+            self.doneButton.configuration?.baseBackgroundColor = .systemBlue
+            self.doneButton.configuration?.baseForegroundColor = .white
+            self.cantButton.configuration?.title = self.strings.closePage
+        }
+        self.stopButton.isHidden = self.stopButton.isHidden || done
+        self.takeOverButton.isHidden = self.takeOverButton.isHidden || done
         self.applyStyle()
         self.setNeedsLayout()
         self.invalidateIntrinsicContentSize()
@@ -330,7 +514,7 @@ public final class RelayAgentBrowserBar: UIView {
     }
 
     private func applyStyle() {
-        let attention = self.mode == .handedOver
+        let attention = self.mode == .handedOver && self.confirm == nil
         self.backgroundColor = UIColor { traits in
             let dark = traits.userInterfaceStyle == .dark
             if attention {
@@ -361,11 +545,26 @@ public final class RelayAgentBrowserBar: UIView {
 
     /// The panel's height for a width.
     public func preferredHeight(width: CGFloat) -> CGFloat {
-        guard self.mode == .handedOver else {
+        guard self.mode == .handedOver || self.mode == .done else {
+            if self.showsSteps {
+                return RelayAgentBrowserBar.header + CGFloat(min(self.steps.count, RelayAgentBrowserBar.shownSteps)) * 19.0 + 10.0
+            }
             return RelayAgentBrowserBar.header
         }
-        let text = min(self.messageLabel.sizeThatFits(CGSize(width: width - 2.0 * RelayAgentBrowserBar.side, height: .greatestFiniteMagnitude)).height, 5.0 * 20.0)
+        let inner = width - 2.0 * RelayAgentBrowserBar.side
+        if self.confirm != nil && self.mode == .handedOver {
+            return RelayAgentBrowserBar.header - 6.0 + self.confirmBodyHeight(width: inner) + 46.0 + 14.0
+        }
+        let text = min(self.messageLabel.sizeThatFits(CGSize(width: inner, height: .greatestFiniteMagnitude)).height, 5.0 * 20.0)
         return RelayAgentBrowserBar.header - 6.0 + (text > 0.0 ? text + 12.0 : 0.0) + 46.0 + 14.0
+    }
+
+    /// The confirm form's title, rows and "what happens" line.
+    private func confirmBodyHeight(width: CGFloat) -> CGFloat {
+        let title = min(self.confirmTitle.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height, 52.0)
+        let rows = CGFloat(self.rowViews.count) * 30.0
+        let effect = self.effectLabel.attributedText == nil ? 0.0 : min(self.effectLabel.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height, 72.0) + 10.0
+        return title + 10.0 + (rows > 0.0 ? rows + 10.0 : 0.0) + effect + 4.0
     }
 
     public override func sizeThatFits(_ size: CGSize) -> CGSize {
@@ -386,6 +585,12 @@ public final class RelayAgentBrowserBar: UIView {
             self.invalidateIntrinsicContentSize()
         }
         let side = RelayAgentBrowserBar.side
+        self.grabber.frame = CGRect(x: floor((bounds.width - 36.0) / 2.0), y: 5.0, width: 36.0, height: 5.0)
+        var stepY = RelayAgentBrowserBar.header - 2.0
+        for label in self.stepLabels where !label.isHidden {
+            label.frame = CGRect(x: side + 4.0, y: stepY, width: bounds.width - 2.0 * side - 8.0, height: 18.0)
+            stepY += 19.0
+        }
         self.avatar.frame = CGRect(x: side, y: 14.0, width: 36.0, height: 36.0)
         self.initials.frame = self.avatar.bounds
         // The buttons on the right of the header row, right to left.
@@ -407,13 +612,39 @@ public final class RelayAgentBrowserBar: UIView {
         let textWidth = max(0.0, right - textX)
         self.titleLabel.frame = CGRect(x: textX, y: 12.0, width: textWidth, height: 22.0)
         self.subtitleLabel.frame = CGRect(x: textX, y: 34.0, width: textWidth, height: 17.0)
-        guard self.mode == .handedOver else {
+        guard self.mode == .handedOver || self.mode == .done else {
+            return
+        }
+        if self.confirm != nil && self.mode == .handedOver {
+            let inner = bounds.width - 2.0 * side
+            var y = RelayAgentBrowserBar.header - 6.0
+            let titleHeight = min(self.confirmTitle.sizeThatFits(CGSize(width: inner, height: .greatestFiniteMagnitude)).height, 52.0)
+            self.confirmTitle.frame = CGRect(x: side, y: y, width: inner, height: titleHeight)
+            y += titleHeight + 10.0
+            for row in self.rowViews {
+                let labelWidth = min(row.label.sizeThatFits(CGSize(width: inner, height: 20.0)).width, inner * 0.45)
+                row.label.frame = CGRect(x: side, y: y + 5.0, width: labelWidth, height: 20.0)
+                row.value.frame = CGRect(x: side + labelWidth + 8.0, y: y + 5.0, width: inner - labelWidth - 8.0, height: 20.0)
+                y += 30.0
+            }
+            if !self.rowViews.isEmpty {
+                y += 10.0
+            }
+            if self.effectLabel.attributedText != nil {
+                let height = min(self.effectLabel.sizeThatFits(CGSize(width: inner, height: .greatestFiniteMagnitude)).height, 72.0)
+                self.effectLabel.frame = CGRect(x: side, y: y, width: inner, height: height)
+                y += height + 10.0
+            }
+            y += 4.0
+            let half = (inner - 10.0) / 2.0
+            self.cantButton.frame = CGRect(x: side, y: y, width: half, height: 46.0)
+            self.doneButton.frame = CGRect(x: side + half + 10.0, y: y, width: half, height: 46.0)
             return
         }
         let textHeight = min(self.messageLabel.sizeThatFits(CGSize(width: bounds.width - 2.0 * side, height: .greatestFiniteMagnitude)).height, 5.0 * 20.0)
         self.messageLabel.frame = CGRect(x: side, y: RelayAgentBrowserBar.header - 6.0, width: bounds.width - 2.0 * side, height: textHeight)
         let buttonsY = RelayAgentBrowserBar.header - 6.0 + (textHeight > 0.0 ? textHeight + 12.0 : 0.0)
-        let buttons = self.cantButton.isHidden ? [self.doneButton] : [self.doneButton, self.cantButton]
+        let buttons = self.cantButton.isHidden ? [self.doneButton] : (self.mode == .done ? [self.cantButton, self.doneButton] : [self.doneButton, self.cantButton])
         let width = (bounds.width - 2.0 * side - 10.0 * CGFloat(buttons.count - 1)) / CGFloat(buttons.count)
         for (index, button) in buttons.enumerated() {
             button.frame = CGRect(x: side + CGFloat(index) * (width + 10.0), y: buttonsY, width: width, height: 46.0)
@@ -426,11 +657,16 @@ public final class RelayAgentBrowserBar: UIView {
         case .driving:
             buttons = ["[Take over]"]
         case .handedOver:
-            buttons = ["[Done]"] + (self.canDecline ? ["[I can't]"] : [])
+            buttons = self.confirm != nil ? ["[Decline]", "[Allow Once]"] : ["[Done]"] + (self.canDecline ? ["[I can't]"] : [])
         case .personHasPage:
             buttons = ["[Give back]"]
+        case .done:
+            buttons = ["[Close]", "[To chat]"]
         }
-        let message = self.mode == .handedOver ? (self.messageLabel.text ?? "") : ""
+        var message = self.mode == .handedOver ? (self.messageLabel.text ?? "") : ""
+        if let confirm = self.confirm, self.mode == .handedOver {
+            message = "confirm: " + confirm.title + " " + confirm.rows.map { "\($0.label)=\($0.value)" }.joined(separator: ", ") + " · " + confirm.effect
+        }
         return ([self.titleLabel.text ?? "", self.subtitleLabel.text ?? "", message, self.codeGrantLine ?? ""] + buttons + [self.stopButton.menu == nil ? "[Stop]" : "[Stop (hold: Forget)]", self.isDocked ? "(docked)" : "(floating)"]).filter { !$0.isEmpty }.joined(separator: " | ")
     }
 }
@@ -459,5 +695,60 @@ extension RelayAgentBrowserBar: UIContextMenuInteractionDelegate {
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in
             UIMenu(children: children)
         }
+    }
+}
+
+/// A soft glow around the page while the agent drives it (purple) or needs the person (orange): docs/relay-browser-v2.md,
+/// 2.3. On the web view, under the cover; it never takes a touch.
+public final class RelayAgentPageGlow: UIView {
+    public enum Mode: Equatable {
+        case driving
+        case needsYou
+    }
+
+    private let shape = CAShapeLayer()
+    public private(set) var mode: Mode = .driving
+
+    public override init(frame: CGRect) {
+        super.init(frame: frame)
+        self.isUserInteractionEnabled = false
+        self.accessibilityIdentifier = "relay-agent-page-glow"
+        self.shape.fillColor = UIColor.clear.cgColor
+        self.shape.lineWidth = 3.0
+        self.shape.shadowOffset = .zero
+        self.shape.shadowRadius = 9.0
+        self.shape.shadowOpacity = 0.9
+        self.layer.addSublayer(self.shape)
+        self.apply()
+        let breathe = CABasicAnimation(keyPath: "opacity")
+        breathe.fromValue = 0.45
+        breathe.toValue = 1.0
+        breathe.duration = 1.4
+        breathe.autoreverses = true
+        breathe.repeatCount = .infinity
+        breathe.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        self.shape.add(breathe, forKey: "breathe")
+    }
+
+    required init?(coder: NSCoder) {
+        preconditionFailure()
+    }
+
+    public func set(mode: Mode) {
+        guard mode != self.mode else { return }
+        self.mode = mode
+        self.apply()
+    }
+
+    private func apply() {
+        let color = self.mode == .needsYou ? RelayAgentBrowserBar.attention : RelayAgentBrowserBar.accent
+        self.shape.strokeColor = color.withAlphaComponent(0.85).cgColor
+        self.shape.shadowColor = color.cgColor
+    }
+
+    public override func layoutSubviews() {
+        super.layoutSubviews()
+        self.shape.frame = self.bounds
+        self.shape.path = UIBezierPath(roundedRect: self.bounds.insetBy(dx: 1.5, dy: 1.5), cornerRadius: 10.0).cgPath
     }
 }

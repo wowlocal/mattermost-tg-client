@@ -89,6 +89,7 @@ final class AgentTask {
     /// The page whose bottom accessory the bar is (docs/relay-browser-v2.md, D3); nil when it floats.
     weak var dockedOn: AgentPageHost?
     var cover: RelayAgentBrowserCover?
+    var glow: RelayAgentPageGlow?
     var urlObservation: NSKeyValueObservation?
     var requestCard: AgentRequestCard?
 
@@ -97,6 +98,8 @@ final class AgentTask {
     var handOverMessage: String?
     var handOverIndex: Int?
     var handOverCanDecline = false
+    /// The hand-over asks to allow a consequential step (docs/relay-browser-v2.md, 2.4).
+    var handOverConfirm: AgentConfirm?
     var takenOverSince: Date?
     var takeOverId: String?
     var refusedWhilePersonHasPage = 0
@@ -118,6 +121,12 @@ final class AgentTask {
     var language: AgentLanguage?
     /// The last step shown («👆 Нажимаю «В корзину»»): the dock keeps it between commands.
     var lastStep = ""
+    /// The task's last steps in the person's words (the dock's list), oldest first.
+    var steps: [String] = []
+    /// When the task began (the chat's progress posts older than this are not its own).
+    let startedAt = Date()
+    /// The done panel shown for this feed (its summary and answer), so a repeated feed does not show it again.
+    var doneShown: String?
     /// The person paused the agent by touching the page (a Take over from a tap, not the button): commands that come
     /// meanwhile wait a little for «Продолжить» (review 6) instead of being refused at once.
     var pausedByTouch = false

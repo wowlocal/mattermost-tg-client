@@ -114,6 +114,15 @@ _HAND_OVER_ENDED = {
                 "whether to continue the task."),
 }
 
+# A confirmation (client_browser_confirm: a hand-over that asks to allow one consequential step,
+# docs/relay-browser-v2.md 2.4): what the agent is told for each answer; the other ends read as a hand-over's.
+_CONFIRM_ENDED = {
+    "done": ("[relay_browser] The person allowed it once: {title} Do exactly that step now (read the page again "
+             "first), nothing beyond it; ask again before any other consequential step."),
+    "declined": ("[relay_browser] The person declined: {title} Do not do it. Ask them in the chat what they would "
+                 "like instead."),
+}
+
 # What the agent is told when the person's Relay app is open again after a command found it closed (the presence
 # wake): a constant text.
 _WAKE_PRESENT = ("[relay_browser] The person's Relay app is open again on their phone. If you were waiting for it to "
@@ -470,8 +479,17 @@ def _command_result(action: str, args: dict, timeout_s: float = DEFAULT_TIMEOUT_
     busy_until = time.monotonic() + BUSY_RETRY_FOR_S
     is_interrupted = _interrupt_check()
     while True:
+        command_args = {k: v for k, v in args.items() if v is not None}
+        # The conversation's language (the progress line's), so the phone words its browser chrome in it.
+        try:
+            from .progress import session_lang
+            lang = session_lang(_session("HERMES_SESSION_KEY"))
+        except Exception:
+            lang = None
+        if lang and "lang" not in command_args:
+            command_args["lang"] = lang
         body = {"id": str(uuid.uuid4()), "user_id": user, "channel_id": channel, "action": action,
-                "args": {k: v for k, v in args.items() if v is not None}, "timeout_ms": int(timeout_s * 1000)}
+                "args": command_args, "timeout_ms": int(timeout_s * 1000)}
         if task:
             body["task"] = task
         if task_title:
@@ -722,6 +740,8 @@ def _finish_watch(watch: dict, state: str) -> None:
             logger.info("relay_browser: wake %s ended %s", watch["id"][:10], state)
             return
         text = _WAKE_PRESENT
+    elif watch.get("confirm_title") and state in _CONFIRM_ENDED:
+        text = _CONFIRM_ENDED[state].format(title=watch["confirm_title"])
     else:
         text = _HAND_OVER_ENDED.get(state, _HAND_OVER_ENDED["expired"])
     ok = False
@@ -864,6 +884,22 @@ SCHEMAS = {
                      "continue once you're in.' Shown on the card over the page and in the notification."},
          "index": {"type": "integer", "description": "Optional: the [index] of the field or button they should use "
                    "(from the latest result); it is ringed on the page"}}, ["reason"]),
+    "client_browser_confirm": _schema(
+        "client_browser_confirm",
+        "Ask the person to allow ONE consequential step before you take it: placing or checking out an order, "
+        "choosing a contractor or offer, sending a message or form on their behalf, publishing, deleting. They see a "
+        "summary under the page (the site, your rows, what will happen) with Decline / Allow once. Returns at once; "
+        "end your turn. A message comes in this chat with their answer: allowed (then do exactly that step) or "
+        "declined (do not). Payments, sign-ins and codes are never confirmed: hand those over "
+        "(client_browser_hand_over). On a phone too old for this, they see your title and effect as a hand-over.",
+        {"title": {"type": "string", "description": "The question, in the person's language, e.g. 'Перейти к оформлению?'"},
+         "rows": {"type": "array", "description": "Up to 6 facts that matter, e.g. [{\"label\":\"Товары\",\"value\":\"RTX 5070, БП 750 Вт\"},{\"label\":\"Итого\",\"value\":\"89 998 ₽\"}]",
+                  "items": {"type": "object", "properties": {"label": {"type": "string"}, "value": {"type": "string"}}}},
+         "effect": {"type": "string", "description": "What happens if they allow it, and where you stop, e.g. "
+                    "'Виталик нажмёт «Перейти к оформлению» и остановится перед оплатой.'"},
+         "kind": {"type": "string", "enum": ["checkout", "choose", "send", "publish", "delete"]},
+         "index": {"type": "integer", "description": "Optional: the [index] of the button you would tap (ringed on the page)"}},
+        ["title", "effect"]),
     "client_browser_close": _schema(
         "client_browser_close", "Close your browser page for this conversation's task on the person's phone when the task "
         "is finished (each conversation has its own page).",
@@ -923,6 +959,32 @@ def _handler(action: str, timeout_s: float = DEFAULT_TIMEOUT_S):
     return handle
 
 
+def _confirm_handler(args: dict, task_id: str | None = None, **_kw):
+    """client_browser_confirm: a hand-over that carries the summary (`confirm`), so the plugin's hand-over record, the
+    watcher and the end states carry it; the watch remembers the title for the answer's note."""
+    args = dict(args or {})
+    args.pop("say", None)
+    title = " ".join(str(args.get("title") or "").split())[:120]
+    effect = " ".join(str(args.get("effect") or "").split())[:300]
+    rows = [r for r in (args.get("rows") or []) if isinstance(r, dict)][:6]
+    confirm = {"title": title, "rows": rows, "effect": effect, "kind": args.get("kind") or "other"}
+    command = {"reason": "confirm", "message": f"{title} {effect}".strip()[:400], "confirm": confirm}
+    if isinstance(args.get("index"), int):
+        command["index"] = args["index"]
+    for key in ("task", "title_task"):
+        if key in args:
+            command[key] = args[key]
+    result = _command("hand_over", command, HAND_OVER_TIMEOUT_S, task_id)
+    handover_id = result.get("handover_id") if isinstance(result, dict) else None
+    if handover_id:
+        with _watch_lock:
+            watch = _watches.get(handover_id)
+            if watch is not None:
+                watch["confirm_title"] = title
+                _save_watches()
+    return result
+
+
 _TOOLS = (
     ("client_browser_open", "open", "🌐"),
     ("client_browser_snapshot", "snapshot", "👀"),
@@ -962,6 +1024,8 @@ def register(ctx) -> None:
     for name, action, emoji in _TOOLS:
         timeout = {"hand_over": HAND_OVER_TIMEOUT_S, "eval": EVAL_TIMEOUT_S, "page_text": PAGE_TEXT_TIMEOUT_S}.get(action, DEFAULT_TIMEOUT_S)
         ctx.register_tool(name=name, toolset=TOOLSET, schema=SCHEMAS[name], handler=_handler(action, timeout), emoji=emoji)
+    ctx.register_tool(name="client_browser_confirm", toolset=TOOLSET, schema=SCHEMAS["client_browser_confirm"],
+                      handler=_confirm_handler, emoji="✅")
     # Bot apps (toolset relay_apps): docs/relay-agent-browser.md, "Bot apps".
     from . import apps
     apps.register(ctx)

@@ -547,3 +547,32 @@ vanishing (cleared at once before the bot's own screenshot).
   asked as carol to put the cheapest RTX 5070 in the cart on the DNS stand-in: done in 7 steps, «✓ 7 шагов». The run
   found the Latin-title bug (the bot titled the task "RTX 5070", which latched English): a title now only ever says
   Russian (`AgentLanguage.detectName`), English needs a sentence of the bot's.
+
+## Built: Phase 2 on iOS (in progress, 2026-12-12)
+
+Split: the bottom bar (2.1) in its own worktree and branch (`relay/browser-v2-bar`, to be merged); the rest here.
+
+- **Dock (2.2)**: a grabber; the last four steps under the headline while driving (the current one in bold, as the
+  lab's); a tap on the grabber's strip or a swipe folds them (remembered for the session). The **progress feed**:
+  MattermostSync's new `agentPostEvents` (every bot post and edit in a bot DM, from the existing `agentPosted` /
+  `agentEdited` hooks: no extra query) → the adapter keeps each DM's latest `relay_progress` and the bot's latest answer
+  → `AgentBrowserSession.updateProgress(task:_:)`: while the turn runs, the chat's steps (narration and non-browser
+  steps included) replace the device's, and between commands the chat's current line is the headline; once the turn
+  ended (and the agent does not have the page), the **done panel**: «✓ 9 шагов · 4 мин» in green (red when failed), the
+  bot's answer, «Закрыть» / «В чат» (opens the DM). A new command takes the panel back to driving. Task ↔ chat by the
+  command's channel and the task's start time (one bot DM; two parallel tasks of one bot in one DM share a feed).
+- **Cursor and glow (2.3)**: the page script's pointer (an arrow that glides to the element with the ring and label, a
+  ripple where it lands; hidden when the person gets the page; gone before the bot's screenshot); `RelayAgentPageGlow`
+  on the web view under the cover: purple while the agent drives (a command runs or ran in the last 20 s), orange
+  while it needs the person, none otherwise.
+- **Confirm (2.4)**: `client_browser_confirm` (plugin 0.26.0) sends a `hand_over` whose args carry `confirm` {title,
+  rows ≤ 6, effect, kind} and `index`: the server, the hand-over record, the 24 h watcher and the end states are the
+  hand-over's (no server change), and an older Relay shows it as an ordinary hand-over with the title and effect. The
+  dock's confirm form: «Виталик спрашивает · dns-shop.ru», the title, the rows, «Что произойдёт: …», «Отклонить» /
+  «Разрешить один раз» (purple; the glow stays purple); allow ends it `done`, decline `declined`; the bot's next result
+  and the plugin's note say "allowed it once: …, do exactly that step" / "declined: …, do not do it".
+- **Plugin 0.26.0** (`tools/hermes-relay-browser`): `client_browser_confirm`, confirm-aware notes, `args.lang` on every
+  command from the progress session's language (`progress.session_lang`; the device latches it first), the progress
+  phrase «Спрашиваю разрешения: …», skill 0.9.3 (three tiers; «Продолжить» instead of Give back). Not deployed anywhere
+  yet. `_step` (the plugin's own rendered phrase on each command) is not needed now that the device reads the chat's
+  progress post.

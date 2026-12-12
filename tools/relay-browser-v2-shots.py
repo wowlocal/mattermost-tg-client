@@ -135,6 +135,27 @@ def main():
             job.join(30)
         shot("dns-after")
 
+    if "confirm" in only:
+        # Phase 2 (2.4): the bot asks to allow one consequential step; the summary in the dock, the button ringed.
+        print("confirm")
+        out = open_page(BASE + "/dns.html", "dns", "DNS · корзина")
+        state("watch", task=key("dns"))
+        time.sleep(1.2)
+        idx = index_of(cmd("snapshot", {"full": True}, task="dns").get("observation"), "Перейти к оформлению")
+        confirm = {"title": "Перейти к оформлению?", "kind": "checkout",
+                   "rows": [{"label": "Сайт", "value": "dns-shop.ru"}, {"label": "Товары", "value": "RTX 5070, БП 750 Вт"}, {"label": "Итого", "value": "89 998 ₽"}],
+                   "effect": "Виталик нажмёт «Перейти к оформлению» и остановится перед оплатой. Платить он не будет."}
+        out = cmd("hand_over", {"reason": "confirm", "message": confirm["title"] + " " + confirm["effect"], "index": idx, "confirm": confirm}, task="dns")
+        check("confirm: asked", out.get("ok"), out)
+        time.sleep(1.5)
+        s = state()
+        shot("dns-6-confirm")
+        bar = json.dumps(s, ensure_ascii=False)
+        check("confirm: the dock shows the summary with Allow Once / Decline", "confirm: Перейти к оформлению?" in bar and "[Allow Once]" in bar, bar[:300])
+        state("done")
+        time.sleep(0.8)
+        check("confirm: allowed, the agent drives again", "[Take over]" in json.dumps(state(), ensure_ascii=False))
+
     if "mfa" in only:
         print("mfa")
         out = open_page(BASE + "/mfa.html", "mfa", "Запись МИД · Минск")

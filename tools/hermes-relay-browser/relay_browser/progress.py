@@ -188,6 +188,8 @@ _W: dict[str, tuple[str, str]] = {
     "hand_over": ("Передаю страницу вам: {reason}", "Handing the page to you: {reason}"),
     "hand_over_": ("Передаю страницу вам", "Handing the page to you"),
     "close": ("Закрываю страницу", "Closing the page"),
+    "confirm": ("Спрашиваю разрешения: {title}", "Asking you to allow: {title}"),
+    "confirm_": ("Спрашиваю разрешения", "Asking you to allow a step"),
     "eval": ("Проверяю: {purpose}", "Checking: {purpose}"),
     "eval_": ("Проверяю данные страницы", "Checking the page's data"),
     "console": ("Смотрю журнал приложения", "Reading the app's log"),
@@ -386,6 +388,9 @@ def phrase(tool: str, args: dict | None, lang: str = "en", labels: dict | None =
         return out("hand_over" if reason else "hand_over_", "hand_over", reason=reason)
     if name == "browser_close":
         return out("close", "close")
+    if name == "browser_confirm":
+        title = _clip(args.get("title") or "", 70)
+        return out("confirm" if title else "confirm_", "hand_over", title=title)
     if name == "browser_eval":
         purpose = _clip(args.get("purpose") or "", 70)
         return out("eval" if purpose else "eval_", "eval", purpose=purpose)
@@ -1055,6 +1060,24 @@ class Turn:
 # Frozen layout: lock, entries (profile -> entry), originals ({(class, name): (function, defined_on_class)}), wrappers
 # ({(class, name): wrapper}), api (ContextVar: the active override of the adapter's next request).
 _STATE = "_relay_browser_progress_state_v1"
+
+
+def session_lang(session_key: str) -> str | None:
+    """The language of a session's conversation ("ru" or "en") as the progress line detected it, None when unknown:
+    the device words its browser chrome in it (docs/relay-browser-v2.md, D1)."""
+    if not session_key:
+        return None
+    try:
+        state = _state()
+        for entry in tuple(state.entries.values()):
+            forced = entry.lang if entry.lang in ("ru", "en") else None
+            with entry._lock:
+                lang = entry._langs.get(session_key)
+            if lang or forced:
+                return lang or forced
+    except Exception:
+        return None
+    return None
 
 
 def _state() -> types.ModuleType:

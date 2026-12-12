@@ -1013,6 +1013,37 @@ enum PageScriptExtras {
         if (!isFinite(l) || !isFinite(t)) return null;
         return { left: l, top: t, width: w, height: h };
       }
+      // The agent's pointer (docs/relay-browser-v2.md, 2.3): an arrow that glides to the element before the act, with a
+      // ripple where it lands; it stays where it was between steps, so the person sees where the next one comes from.
+      var pointerAt = null;
+      function relayPointer(rect, color) {
+        var o = relayOverlay();
+        var p = o.querySelector('.__relay_pointer');
+        var x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+        if (!p) {
+          p = document.createElement('div');
+          p.className = '__relay_pointer';
+          p.innerHTML = '<svg width="22" height="26" viewBox="0 0 22 26"><path d="M2 2 L2 21 L7.5 16 L11 24 L14.5 22.5 L11 15 L19 15 Z" fill="#111" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>';
+          var start = pointerAt || { x: window.innerWidth - 40, y: window.innerHeight - 60 };
+          p.style.cssText = 'position:absolute;left:' + start.x + 'px;top:' + start.y + 'px;width:22px;height:26px;' +
+            'transition:left .28s cubic-bezier(.2,.8,.2,1),top .28s cubic-bezier(.2,.8,.2,1),opacity .3s ease;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35));';
+          o.appendChild(p);
+          p.getBoundingClientRect();
+        }
+        p.style.opacity = '1';
+        p.style.left = x + 'px';
+        p.style.top = y + 'px';
+        pointerAt = { x: x, y: y };
+        setTimeout(function () {
+          var r = document.createElement('div');
+          r.className = '__relay_ripple';
+          r.style.cssText = 'position:absolute;left:' + (x - 14) + 'px;top:' + (y - 14) + 'px;width:28px;height:28px;border-radius:14px;' +
+            'border:2px solid ' + color + ';opacity:.9;transform:scale(.4);transition:transform .45s ease-out,opacity .45s ease-out;';
+          relayOverlay().appendChild(r);
+          requestAnimationFrame(function () { r.style.transform = 'scale(1.6)'; r.style.opacity = '0'; });
+          setTimeout(function () { r.remove(); }, 520);
+        }, 300);
+      }
       var relayBaseHighlight = NS.highlight, relayBaseHighlightAt = NS.highlightAt, relayBaseClear = NS.clearHighlight;
       function relayDropFading() {
         var o = document.getElementById('__gep_overlay'); if (!o) return;
@@ -1021,13 +1052,17 @@ enum PageScriptExtras {
       NS.highlight = function (target, accent, label) {
         relayDropFading();
         var ok = relayBaseHighlight(target, accent, '');
-        if (ok && label) { var r = relayRingRect(); if (r) relayLabelAt(r, label, accent || '#7B61FF'); }
+        var r = ok ? relayRingRect() : null;
+        if (r && label) relayLabelAt(r, label, accent || '#7B61FF');
+        if (r) relayPointer(r, accent || '#7B61FF');
         return ok;
       };
       NS.highlightAt = function (x, y, m, accent, label) {
         relayDropFading();
         var ok = relayBaseHighlightAt(x, y, m, accent);
-        if (ok && label) { var r = relayRingRect(); if (r) relayLabelAt(r, label, accent || '#7B61FF'); }
+        var r = ok ? relayRingRect() : null;
+        if (r && label) relayLabelAt(r, label, accent || '#7B61FF');
+        if (r) relayPointer(r, accent || '#7B61FF');
         return ok;
       };
       // The ring and its label stay a moment after the step (the person reads what the agent just did), then fade;
@@ -1038,6 +1073,7 @@ enum PageScriptExtras {
         if (now === 'now' || !marks.length) {
           if (relayBaseClear) relayBaseClear();
           relayRemove('__relay_label');
+          if (now === 'now') relayRemove('__relay_pointer');
           return true;
         }
         marks.forEach(function (m) { m.classList.add('__relay_fading'); m.style.transition = 'opacity .5s ease .7s'; m.style.opacity = '0'; });
@@ -1062,19 +1098,22 @@ enum PageScriptExtras {
         var t = e.target;
         if (t && (t === spot.el || (spot.el.contains && spot.el.contains(t)))) {
           spot.dim = false;
-          spot.ring.style.boxShadow = '0 0 0 4px rgba(255,159,10,.35)';
+          spot.ring.style.boxShadow = '0 0 0 4px ' + spot.color + '59';
         }
       }
-      NS.relaySpotlight = function (index) {
+      NS.relayHidePointer = function () { relayRemove('__relay_pointer'); pointerAt = null; return true; };
+      NS.relaySpotlight = function (index, color) {
+        color = color || '#FF9F0A';
+        NS.relayHidePointer();
         NS.relayClearSpotlight();
         var el = NS.elementForIndex(index);
         if (!el) return false;
         var ring = document.createElement('div');
         ring.className = '__relay_spot';
-        ring.style.cssText = 'position:absolute;border:2.5px solid #FF9F0A;border-radius:10px;box-sizing:border-box;' +
-          'box-shadow:0 0 0 4px rgba(255,159,10,.35),0 0 0 200vmax rgba(0,0,0,.35);transition:box-shadow .3s ease;';
+        ring.style.cssText = 'position:absolute;border:2.5px solid ' + color + ';border-radius:10px;box-sizing:border-box;' +
+          'box-shadow:0 0 0 4px ' + color + '59,0 0 0 200vmax rgba(0,0,0,.35);transition:box-shadow .3s ease;';
         relayOverlay().appendChild(ring);
-        spot = { el: el, ring: ring, raf: 0, dim: true };
+        spot = { el: el, ring: ring, raf: 0, dim: true, color: color };
         document.addEventListener('focusin', spotFocus, true);
         spotPlace();
         // Into the middle of the page's view once the page has its new height (the dock under it is laid out on the

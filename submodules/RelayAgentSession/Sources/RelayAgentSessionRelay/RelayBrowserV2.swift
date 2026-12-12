@@ -4,6 +4,8 @@ import SwiftSignalKit
 import Display
 import TelegramCore
 import AccountContext
+import MattermostSync
+import MattermostSyncCore
 import BrowserUI
 import PresentationDataUtils
 import RelayAgentBrowser
@@ -46,6 +48,7 @@ final class RelayStartPageEntry {
 extension RelayAgentBrowserCoordinator {
     func installBrowserV2() {
         self.loadFavorites()
+        self.installProgressFeed()
         BrowserScreen.relayStartPageFactory = { screen in
             return MainActor.assumeIsolated {
                 return RelayAgentBrowserCoordinator.coordinators[screen.relayAccountId]?.makeStartPage(for: screen)
@@ -78,6 +81,65 @@ extension RelayAgentBrowserCoordinator {
                 return isFavorite ? strings.removeFromFavorites : strings.addToFavorites
             }
         )
+    }
+
+    // MARK: The dock's progress feed (docs/relay-browser-v2.md, 2.2)
+
+    /// The bot DMs' progress posts and answers: the dock of a task in that chat shows the chat's line, its steps and, once
+    /// the turn ended, the summary and the answer.
+    private func installProgressFeed() {
+        AgentBrowserSession.openChat = { session, channelId in
+            MainActor.assumeIsolated {
+                for coordinator in RelayAgentBrowserCoordinator.coordinators.values where coordinator.session === session {
+                    coordinator.openChat(channelId: channelId)
+                }
+            }
+        }
+        self.agentPostsDisposable?.dispose()
+        self.agentPostsDisposable = (MattermostSync.agentPostEvents(accountId: self.accountId)
+        |> deliverOnMainQueue).start(next: { [weak self] event in
+            MainActor.assumeIsolated {
+                self?.agentPost(event)
+            }
+        })
+    }
+
+    private func agentPost(_ event: MattermostAgentPostEvent) {
+        if let props = event.progress {
+            self.channelProgress[event.channelId] = (props, event.at)
+        } else if !event.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            self.channelAnswer[event.channelId] = (event.message, event.at)
+        }
+        for task in self.session.dockedTasks() where task.channelId == event.channelId {
+            guard let progress = self.channelProgress[event.channelId], Double(progress.at) / 1000.0 >= task.since.timeIntervalSince1970 - 60.0 else {
+                continue
+            }
+            let props = progress.props
+            let steps = props.steps.filter { !$0.isQuiet }.suffix(4).map { "\($0.icon) \($0.text)" }
+            let current = props.current.map { "\($0.icon) \($0.text)" }
+            var answer = ""
+            if let reply = self.channelAnswer[event.channelId], reply.at >= progress.at {
+                answer = reply.text
+            }
+            let running = props.state == .running
+            let summary = props.summary ?? AgentProgressBlock.summary(props)
+            self.session.updateProgress(task: task.id, AgentProgressFeed(running: running, failed: props.state == .failed, current: current, steps: Array(steps), summary: summary, answer: answer))
+        }
+    }
+
+    /// «В чат»: the task's conversation.
+    func openChat(channelId: String) {
+        guard let context = self.context, let navigationController = self.rootController,
+              let topic = MattermostSync.taskTopic(accountId: self.accountId, channelId: channelId, rootPostId: "") else {
+            return
+        }
+        let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: topic.peerId))
+        |> deliverOnMainQueue).startStandalone(next: { peer in
+            guard let peer else {
+                return
+            }
+            context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: context, chatLocation: .peer(peer), keepStack: .always))
+        })
     }
 
     // MARK: Favourites

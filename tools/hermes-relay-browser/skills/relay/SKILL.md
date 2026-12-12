@@ -1,7 +1,7 @@
 ---
 name: relay
 description: "Any Relay reply: tables/charts as widgets, apps, browser. Relay does not render markdown tables; load this before answering with a comparison, numbers or steps."
-version: 0.9.2
+version: 0.9.3
 author: Relay
 platforms: [macos, linux]
 metadata:
@@ -100,8 +100,15 @@ belongs to: read it with that section.
   you never type passwords or codes, and never ask for them in chat.
 - Then end your turn with a short reply. A `[relay_browser]` message arrives when they tap Done; until then every
   command answers `person_in_control`.
-- A result with `person_in_control`, `taken_over` or `waiting_for_person`: the person has the page (Take over). Do not
-  hand over again or retry; tell them what is needed and that they tap **Give back**, and end the turn.
+- A result with `person_in_control`, `taken_over` or `waiting_for_person`: the person has the page (Take over, or a
+  tap on the page paused you). Do not hand over again or retry; tell them what is needed and that they tap
+  **Продолжить** (Resume) under the page, and end the turn.
+- Three tiers. Ordinary steps (open, search, read, fill a form, add to a cart) you just do. Before ONE consequential
+  step (placing or checking out an order, choosing a contractor or offer, sending a message or form for them,
+  publishing, deleting) ask with `client_browser_confirm`: a `title` in their language, up to six `rows` of facts
+  (items, total, recipient), the `effect` (what you will press and where you stop), the button's `index`; end your
+  turn and act only on the `[relay_browser]` answer (allowed: exactly that step; declined: not at all). Payments,
+  sign-ins and codes are never confirmed: hand them over.
 - `blockers` in a result are a hint, not a verdict: a public page can carry a login form. If the page already shows
   what was asked, answer from it.
 - **After they give it back:** fresh `client_browser_snapshot` (`full: true` if rows may be off screen), old indexes
