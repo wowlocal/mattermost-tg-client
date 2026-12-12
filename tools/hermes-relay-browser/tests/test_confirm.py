@@ -15,7 +15,7 @@ from relay_browser import progress  # noqa: E402
 class ConfirmTest(unittest.TestCase):
     def setUp(self) -> None:
         self.sent = []
-        self._command = relay_browser._command
+        self._command = relay_browser._command_result
 
         def fake(action, args, timeout_s, task_id=None):
             self.sent.append((action, args))
@@ -23,12 +23,13 @@ class ConfirmTest(unittest.TestCase):
                 relay_browser._watches["h1"] = {"id": "h1", "session_key": "s"}
             return {"ok": True, "handover_id": "h1", "waiting_for_person": True}
 
-        relay_browser._command = fake
+        # The handler reads the raw result (_command formats it into text, which has no handover_id).
+        relay_browser._command_result = fake
         self._save = relay_browser._save_watches
         relay_browser._save_watches = lambda: None
 
     def tearDown(self) -> None:
-        relay_browser._command = self._command
+        relay_browser._command_result = self._command
         relay_browser._save_watches = self._save
         relay_browser._watches.pop("h1", None)
 
@@ -36,7 +37,7 @@ class ConfirmTest(unittest.TestCase):
         result = relay_browser._confirm_handler({
             "title": "Перейти к оформлению?", "effect": "Нажму «Перейти к оформлению» и остановлюсь перед оплатой.",
             "rows": [{"label": "Итого", "value": "89 998 ₽"}, "junk"], "kind": "checkout", "index": 7, "say": "x"})
-        self.assertTrue(result["ok"])
+        self.assertIsInstance(result, str, "the model gets the formatted result")
         action, args = self.sent[0]
         self.assertEqual(action, "hand_over")
         self.assertEqual(args["index"], 7)
