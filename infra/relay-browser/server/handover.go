@@ -40,6 +40,27 @@ var handOverEnds = map[string]string{
 	"app_lost":       "%s's Relay app closed before they gave the page back",
 }
 
+// The end notice of a confirmation (client_browser_confirm: a hand_over with args.confirm, plugin 0.16.7), in the
+// conversation's language: «Разрешить один раз» ends it done, «Отклонить» declined. Other ends read as above.
+var confirmEnds = map[string]map[string]string{
+	"ru": {"done": "%s разрешает это один раз", "declined": "%s отклоняет"},
+	"en": {"done": "%s allowed it once", "declined": "%s declined"},
+}
+
+// endNotice: the note posted when a hand-over ends.
+func endNotice(h *handOverRecord) string {
+	if h.Confirm {
+		lang := h.Lang
+		if lang == "" {
+			lang = "en"
+		}
+		if text, ok := confirmEnds[lang][h.State]; ok {
+			return text
+		}
+	}
+	return handOverEnds[h.State]
+}
+
 type handOverRecord struct {
 	ID      string `json:"id"`
 	State   string `json:"state"`
@@ -53,6 +74,9 @@ type handOverRecord struct {
 	// 0.9.0); empty for the default task, or a hand-over ended before its record existed.
 	TaskTitle string `json:"task_title,omitempty"`
 	RootID    string `json:"root_id,omitempty"`
+	// Confirm, Lang: the hand-over asks to allow one step, and the conversation's language (from the command).
+	Confirm bool   `json:"confirm,omitempty"`
+	Lang    string `json:"lang,omitempty"`
 }
 
 func handOverKey(id string) string { return "ho:" + id }
@@ -96,7 +120,8 @@ func (p *Plugin) startHandOverFromResult(rec *commandRecord, result map[string]a
 		return
 	}
 	h := handOverRecord{ID: id, State: handOverActive, Kind: kind, Bot: rec.Bot, User: rec.User, Channel: rec.Channel,
-		Started: p.clock().UnixMilli(), TaskTitle: rec.TaskTitle, RootID: rec.RootID}
+		Started: p.clock().UnixMilli(), TaskTitle: rec.TaskTitle, RootID: rec.RootID,
+		Confirm: rec.Confirm && kind == kindHandOver && rec.Action == "hand_over", Lang: rec.Lang}
 	value, _ := json.Marshal(h)
 	if _, err := p.kvSet(handOverKey(id), nil, value, handOverTTL); err != nil {
 		p.API.LogWarn("relay browser: hand-over not stored", "id", id, "error", err.Error())
@@ -195,7 +220,7 @@ func (p *Plugin) handleEndHandOver(w http.ResponseWriter, r *http.Request, actor
 			continue
 		}
 		note := p.personName(actor)
-		if _, err := p.createNote(h.Bot, h.Channel, h.RootID, sprintf(handOverEnds[h.State], note)+taskNote(h.TaskTitle)); err != nil {
+		if _, err := p.createNote(h.Bot, h.Channel, h.RootID, sprintf(endNotice(h), note)+taskNote(h.TaskTitle)); err != nil {
 			p.API.LogWarn("relay browser: hand-over note not posted", "error", err.Error())
 		}
 		p.wake(handOverKey(id))

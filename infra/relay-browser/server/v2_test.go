@@ -562,3 +562,42 @@ func TestV1BotWithV2Client(t *testing.T) {
 		t.Fatalf("got %d %s", w.Code, w.Body)
 	}
 }
+
+// A confirmation (Hermes client_browser_confirm, plugin 0.16.7): a hand_over with args.confirm ends with "allowed it
+// once" / "declined", in the conversation's language (args.lang); without lang it is English.
+func TestV2ConfirmEndNotice(t *testing.T) {
+	cases := []struct{ lang, state, want string }{
+		{"ru", "done", "uppp разрешает это один раз"},
+		{"ru", "declined", "uppp отклоняет"},
+		{"", "done", "uppp allowed it once"},
+		{"en", "declined", "uppp declined"},
+		{"ru", "stopped", "uppp stopped the agent"},
+	}
+	for i, c := range cases {
+		api := onlineAPI()
+		p := newV2(api)
+		id := fmt.Sprintf("bbbbbbbb-aaaa-4bbb-8ccc-0000000001%02d", i)
+		args := map[string]any{"reason": "confirm", "confirm": map[string]any{"title": "Перейти к оформлению?"}}
+		if c.lang != "" {
+			args["lang"] = c.lang
+		}
+		b, _ := json.Marshal(map[string]any{"id": id, "user_id": personID, "channel_id": channelID, "action": "hand_over",
+			"args": args, "timeout_ms": 5000})
+		decode(do(p, botID, "POST", "/v2/commands?wait=0", string(b)))
+		ack(p, id, deviceA)
+		result(p, id, deviceA, `{"ok":true,"outcome":"handed over","handover_id":"`+id+`","handover_kind":"hand_over"}`)
+		if v := decode(do(p, personID, "POST", "/v2/handovers/"+id+"/end", `{"state":"`+c.state+`"}`)); v.code != 200 {
+			t.Fatalf("%d end: %d %s", i, v.code, v.raw)
+		}
+		if posts := api.postMessages(); len(posts) != 1 || posts[0] != c.want {
+			t.Fatalf("%d posts %q, want %q", i, posts, c.want)
+		}
+	}
+	// A plain hand-over keeps its text.
+	if ok, lang := confirmArgs("hand_over", json.RawMessage(`{"reason":"x","lang":"ru"}`)); ok || lang != "ru" {
+		t.Fatalf("plain hand-over: %v %q", ok, lang)
+	}
+	if ok, _ := confirmArgs("click", json.RawMessage(`{"confirm":{"title":"x"}}`)); ok {
+		t.Fatal("only a hand_over confirms")
+	}
+}

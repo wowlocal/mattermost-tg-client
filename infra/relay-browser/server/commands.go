@@ -73,6 +73,10 @@ type commandRecord struct {
 	Task      string `json:"task,omitempty"`
 	TaskTitle string `json:"task_title,omitempty"`
 	RootID    string `json:"root_id,omitempty"`
+	// Confirm, Lang (plugin 0.16.7): a hand_over that asks the person to allow one step (args.confirm, Hermes
+	// client_browser_confirm) and the conversation's language (args.lang): its end notice says allowed or declined.
+	Confirm bool   `json:"confirm,omitempty"`
+	Lang    string `json:"lang,omitempty"`
 	// ClientFeatures: what the claiming device said it supports in its ack (nil before a claim or from a device
 	// that said nothing).
 	ClientFeatures []string `json:"client_features,omitempty"`
@@ -179,6 +183,7 @@ func (p *Plugin) createCommand(cmd *newCommand, actor string) (*commandRecord, e
 		Deadline: now.Add(cmd.timeout).UnixMilli(), EvalLines: cmd.evalLines,
 		Task: cmd.in.Task, TaskTitle: cmd.in.TaskTitle, RootID: cmd.in.RootID, Needs: cmd.needs,
 	}
+	rec.Confirm, rec.Lang = confirmArgs(cmd.in.Action, cmd.in.Args)
 	event := commandEvent(cmd, rec)
 	p.cloudPrepare(cmd, rec, event) // the cloud browser: its site, and held when the site is not on the phone
 	if len(rec.Event) == 0 && releasable[rec.Action] {
@@ -815,4 +820,23 @@ func (p *Plugin) afterResult(rec *commandRecord, body []byte) {
 	}
 	p.cloudAfterResult(rec, body)
 	p.routeSawResult(rec, body)
+}
+
+// confirmArgs: whether a hand_over asks to allow one step (args.confirm with a title) and the conversation's
+// language (args.lang, "ru" or "en"; anything else is "").
+func confirmArgs(action string, raw json.RawMessage) (bool, string) {
+	var args struct {
+		Confirm *struct {
+			Title string `json:"title"`
+		} `json:"confirm"`
+		Lang string `json:"lang"`
+	}
+	if len(raw) == 0 || json.Unmarshal(raw, &args) != nil {
+		return false, ""
+	}
+	lang := ""
+	if args.Lang == "ru" || args.Lang == "en" {
+		lang = args.Lang
+	}
+	return action == "hand_over" && args.Confirm != nil && args.Confirm.Title != "", lang
 }
