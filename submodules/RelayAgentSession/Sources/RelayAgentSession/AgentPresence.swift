@@ -154,6 +154,20 @@ extension AgentPresenceState {
 /// and tells it the safe area and how much of the bottom is taken (tab bar, keyboard).
 public final class AgentPresenceOverlay: UIView {
     public let chip = AgentPresenceChip()
+    /// The one indicator (docs/relay-browser-v2.md, 3.2) that replaces the chip, its stack and the "more" pill while
+    /// `AgentBrowserSession.usesIsland` is on.
+    public let island = RelayIslandView()
+    /// Where the island goes: the host's top geometry (status height, iPhone Duo's corner blocks, the Dynamic Island).
+    /// Nil: worked out from the safe area.
+    public var islandGeometry: RelayIslandLayout.Geometry? {
+        didSet {
+            if oldValue != self.islandGeometry {
+                self.setNeedsLayout()
+            }
+        }
+    }
+    /// The island is shown (its model's mode is not hidden).
+    public private(set) var islandVisible = false
     private let glow = AgentEdgeGlowView()
     private var cards: [AgentPromptCard] = []
     /// Cards waiting for the one shown (one question at a time, docs/relay-agent-tasks.md "Prompts").
@@ -223,6 +237,8 @@ public final class AgentPresenceOverlay: UIView {
         }
         self.chip.isHidden = true
         self.addSubview(self.chip)
+        self.island.isHidden = true
+        self.addSubview(self.island)
         let pan = UIPanGestureRecognizer(target: self, action: #selector(self.panChip(_:)))
         self.chip.addGestureRecognizer(pan)
         self.morePill.isHidden = true
@@ -277,10 +293,85 @@ public final class AgentPresenceOverlay: UIView {
         self.setNeedsLayout()
     }
 
+    /// Shows the island with `model` (hidden when its mode is), animating between compact and expanded.
+    public func updateIsland(_ model: RelayIslandModel, strings: AgentStrings) {
+        let visible = model.mode != .hidden
+        let modeChanged = model.mode != self.island.model.mode
+        let wasVisible = self.islandVisible
+        self.islandVisible = visible
+        self.island.update(model, strings: strings)
+        guard visible else {
+            if wasVisible {
+                UIView.animate(withDuration: 0.2, animations: { self.island.alpha = 0.0 }, completion: { _ in
+                    if !self.islandVisible {
+                        self.island.isHidden = true
+                    }
+                })
+            }
+            return
+        }
+        self.island.isHidden = false
+        if !wasVisible {
+            self.layoutIsland()
+            self.island.alpha = 0.0
+            self.island.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+            UIView.animate(withDuration: 0.35, delay: 0.0, usingSpringWithDamping: 0.75, initialSpringVelocity: 0.0) {
+                self.island.alpha = 1.0
+                self.island.transform = .identity
+            }
+        } else if modeChanged {
+            UIView.animate(withDuration: 0.35, delay: 0.0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.0) {
+                self.island.alpha = 1.0
+                self.layoutIsland()
+                self.island.layoutIfNeeded()
+            }
+        } else {
+            self.island.alpha = 1.0
+            self.layoutIsland()
+        }
+    }
+
+    private var islandRefresh: DispatchWorkItem?
+
+    /// Calls `refresh` once after `seconds` (the last call wins): the island stops spinning when a task's recent
+    /// command is long enough ago.
+    public func scheduleIslandRefresh(after seconds: TimeInterval, _ refresh: @escaping () -> Void) {
+        self.islandRefresh?.cancel()
+        let item = DispatchWorkItem(block: refresh)
+        self.islandRefresh = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: item)
+    }
+
+    /// The geometry the island is placed with: the host's, else from the safe area (a Dynamic Island on a portrait
+    /// phone whose status area is at least 51 pt).
+    public var effectiveIslandGeometry: RelayIslandLayout.Geometry {
+        if let geometry = self.islandGeometry {
+            return geometry
+        }
+        let bounds = self.bounds
+        return RelayIslandLayout.Geometry(width: bounds.width, statusHeight: self.safeInsets.top, safeLeft: self.safeInsets.left, safeRight: self.safeInsets.right, hasDynamicIsland: self.safeInsets.top >= 51.0 && bounds.width < bounds.height && UIDevice.current.userInterfaceIdiom == .phone)
+    }
+
+    private func layoutIsland() {
+        guard self.islandVisible, self.island.transform.isIdentity else {
+            return
+        }
+        let geometry = self.effectiveIslandGeometry
+        let frame: CGRect
+        if self.island.model.mode == .expanded {
+            frame = RelayIslandLayout.expandedFrame(geometry)
+        } else {
+            let widths = self.island.compactContentWidths
+            frame = RelayIslandLayout.compactFrame(geometry, leading: widths.leading, trailing: widths.trailing)
+        }
+        self.island.frame = frame
+    }
+
     public override func layoutSubviews() {
         super.layoutSubviews()
         let bounds = self.bounds
         self.glow.frame = bounds
+        self.layoutIsland()
         let size = self.chip.sizeThatFits(CGSize(width: min(bounds.width - 32.0, 300.0), height: 60.0))
         let top = self.safeInsets.top + 60.0
         let bottom = bounds.height - max(self.bottomTaken, self.safeInsets.bottom) - 12.0 - size.height
@@ -572,6 +663,9 @@ public final class AgentPresenceOverlay: UIView {
         var parts: [String] = []
         if !self.chip.isHidden {
             parts.append("chip: \(self.chip.accessibilityLabel ?? "")")
+        }
+        if self.islandVisible {
+            parts.append("island: \(self.island.debugText)")
         }
         for card in self.cards {
             parts.append("card: \(card.debugText)")

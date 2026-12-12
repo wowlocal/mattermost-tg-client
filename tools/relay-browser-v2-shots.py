@@ -13,6 +13,12 @@ Scenarios (each a task with a Russian title, so the agent's words are Russian):
   mfa    open the booking form, hand the code field over (spotlight, «Ваш ход»), the person types it and taps Done,
          the agent confirms, a tap on the page pauses the agent («Страница у вас · Продолжить»), resume
   start  the Apps tab's Browser tile: the start page (live tasks, favourites, recent), no keyboard
+  tabs   Phase 3 (3.1): two agent pages (МИД needs the person, DNS waits), two background tabs (DHL, Roveband), one
+         minimized browser of the person's; ⧉ on the МИД page opens the overview (rec-tabs, the expanded island over it);
+         ✕ on a background card, a tap on the DNS card watches it
+  island Phase 3 (3.2): over the chat, the compact island while DNS works (rec-dns-4), the expanded one for the МИД
+         request (rec-mfa-3; clear of the back button), its tap opens the page; with only background tabs, «🌐 ▶2»
+         (st-bg-island)
 """
 import argparse, functools, http.server, importlib.util, json, os, socket, subprocess, sys, threading, time
 
@@ -23,6 +29,9 @@ spec.loader.exec_module(smoke)
 
 PORT = 8895
 BASE = f"http://127.0.0.1:{PORT}"
+# Phase 3's own pages (dhl, roveband, github), served from this checkout by the script (8895 may serve another one).
+PORT3 = 8896
+BASE3 = f"http://127.0.0.1:{PORT3}"
 
 
 def serve_fixtures():
@@ -40,6 +49,17 @@ def serve_fixtures():
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
 
+def serve_phase3_fixtures():
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+    try:
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT3), functools.partial(Quiet, directory=os.path.join(HERE, "relay-browser-v2-fixtures")))
+    except OSError:
+        return
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--user", required=True)
@@ -54,6 +74,7 @@ def main():
     token = os.environ["RELAY_BROWSER_MM_TOKEN"]
     os.makedirs(a.out, exist_ok=True)
     serve_fixtures()
+    serve_phase3_fixtures()
     checks = []
 
     def check(name, ok, detail=""):
@@ -78,6 +99,29 @@ def main():
             extra["error"] = result.get("error")
             print(f"  remote do={what}: {extra['error']}")
         return extra
+
+    def remote(action, **kw):
+        """Another debug remote action (`bgtabs`); its extra."""
+        out = subprocess.run([sys.executable, os.path.join(HERE, "relay-remote.py"), a.udid, action] + [f"{k}={v}" for k, v in kw.items()], capture_output=True, text=True)
+        try:
+            result = json.loads(out.stdout)
+        except ValueError:
+            return {"error": out.stderr.strip() or out.stdout.strip()}
+        extra = result.get("extra", {})
+        if not result.get("ok"):
+            extra["error"] = result.get("error")
+            print(f"  remote {action} {kw.get('do', '')}: {extra['error']}")
+        return extra
+
+    def island():
+        return state().get("island") or {}
+
+    def background_tabs():
+        """DHL and Roveband as an app's background tabs (kept, not audio: an audio tab needs the app's tap)."""
+        remote("bgtabs", **{"do": "stop-all"})
+        for app, name, url, label in (("roveband", "radio", BASE3 + "/roveband.html", "Roveband"), ("dhl", "track", BASE3 + "/dhl.html", "DHL")):
+            out = remote("bgtabs", **{"do": "open", "app": app, "name": name, "url": url, "label": label})
+            check(f"background tab {label} opened", not out.get("error"), out.get("error"))
 
     def shot(name):
         smoke.screenshot(a.udid, os.path.join(a.out, f"{a.label}-{name}.png"))
@@ -278,6 +322,126 @@ def main():
         shot("start")
         check("start: the start page shows", s.get("topShowsStartPage") is True, s.get("startPage"))
         check("start: it lists the live tasks and favourites", "live:" in str(s.get("startPage")) and "favorites:" in str(s.get("startPage")), s.get("startPage"))
+
+    if "tabs" in only:
+        print("tabs")
+        state("island", on="1")
+        state("stop-all")
+        state("tabs", on="0")
+        time.sleep(1.0)
+        # The person's own page, minimized («Ваши»).
+        state("browse", url=BASE3 + "/github.html")
+        time.sleep(2.5)
+        state("minimize")
+        time.sleep(1.5)
+        background_tabs()
+        out = open_page(BASE + "/dns.html", "dns", "DNS · корзина")
+        check("tabs: the DNS page opened", out.get("ok"), out)
+        out = open_page(BASE + "/mfa.html", "mfa", "Запись МИД · Минск")
+        check("tabs: the МИД page opened", out.get("ok"), out)
+        field = index_of(out.get("observation"), "Enter the code")
+        out = cmd("hand_over", {"message": "Введи код с картинки и нажми Confirm.", "index": field}, task="mfa")
+        check("tabs: the МИД page handed over", out.get("ok"), out)
+        state("watch", task=key("mfa"))
+        time.sleep(2.0)
+        # ⧉ on the МИД page.
+        state("tabs", on="1")
+        time.sleep(4.0)
+        s = state()
+        shot("rec-tabs")
+        overview = s.get("overview") or {}
+        groups = overview.get("groups") or {}
+        check("tabs: the overview is shown", overview.get("shown") is True, overview)
+        check("tabs: three groups in order", overview.get("order") == ["agent", "background", "yours"], overview.get("order"))
+        agent = groups.get("agent") or []
+        check("tabs: «Задачи агента»: МИД first, «Нужны вы», current", len(agent) == 2 and "Нужны вы" in agent[0] and "(current)" in agent[0], agent)
+        check("tabs: DNS waits («· ждёт»)", len(agent) == 2 and "ждёт" in agent[1], agent)
+        bg = groups.get("background") or []
+        check("tabs: «Фоновые»: Roveband and «DHL · N мин»", len(bg) == 2 and any("DHL · " in x and "мин" in x for x in bg), bg)
+        check("tabs: «Ваши»: the minimized github page", any("127.0.0.1" in x for x in groups.get("yours") or []), groups.get("yours"))
+        check("tabs: footer «<bot> · 2 · фон · 2»", str(overview.get("footer", "")).endswith(" · 2 · фон · 2"), overview.get("footer"))
+        check("tabs: the agents' pages have pictures", all("(picture)" in x for x in agent), agent)
+        isl = s.get("island") or {}
+        check("tabs: the МИД request's island is expanded over the overview", isl.get("mode") == "expanded" and "Запись МИД" in str(isl.get("text")), isl)
+        # ✕ on the first background card.
+        state("tabs-tap", group="background", index="0", close="1")
+        time.sleep(1.5)
+        groups = (state().get("overview") or {}).get("groups") or {}
+        check("tabs: ✕ stopped a background tab", len(groups.get("background") or []) == 1, groups.get("background"))
+        # A tap on the DNS card watches its page.
+        state("tabs-tap", group="agent", index="1")
+        time.sleep(2.5)
+        s = state()
+        check("tabs: the overview closed", not (s.get("overview") or {}).get("shown"), s.get("overview"))
+        watched = [t for t in (s.get("tasks") or []) if t.get("watched")]
+        check("tabs: the DNS page is watched", any(str(t.get("key", "")).endswith("/dns") for t in watched), [t.get("key") for t in watched])
+        shot("tabs-after-open")
+        state("unwatch")
+        time.sleep(1.0)
+
+    if "island" in only:
+        print("island")
+        state("island", on="1")
+        state("tabs", on="0")
+        state("stop-all")
+        time.sleep(1.0)
+        background_tabs()
+        out = open_page(BASE + "/dns.html", "dns", "DNS · корзина")
+        check("island: the DNS page opened", out.get("ok"), out)
+        state("unwatch")
+        time.sleep(1.5)
+        # The chat underneath: rec-dns-4 shows the island over the bot's DM.
+        idx = index_of(out.get("observation"), "В корзину")
+        job = smoke.background(lambda: cmd("click", {"index": idx}, task="dns")) if idx is not None else None
+        time.sleep(1.0)
+        isl = island()
+        shot("rec-dns-4")
+        check("island: compact while DNS works (spinner, step icon, ▶2)", isl.get("mode") == "compact" and "(spin)" in str(isl.get("text")) and "▶2" in str(isl.get("text")), isl)
+        if isl.get("dynamicIsland"):
+            frame = isl.get("frame") or [0, 0, 0, 0]
+            check("island: compact just under the Dynamic Island, centred", frame[1] >= 48 and abs(frame[0] + frame[2] / 2 - 201) <= 1, frame)
+        if job:
+            job.join(30)
+        s = state()
+        check("island: the chip is gone", not s.get("chipVisible"), s.get("presence"))
+        out = open_page(BASE + "/mfa.html", "mfa", "Запись МИД · Минск")
+        state("unwatch")
+        time.sleep(1.0)
+        field = index_of(out.get("observation"), "Enter the code")
+        out = cmd("hand_over", {"message": "Введи код с картинки и нажми Confirm. Я продолжу и проверю слоты на 21 декабря — записывать не буду.", "index": field}, task="mfa")
+        check("island: the МИД page handed over", out.get("ok"), out)
+        time.sleep(1.5)
+        isl = island()
+        shot("rec-mfa-3")
+        check("island: expanded «Нужны вы · Запись МИД · Минск» with «Открыть»", isl.get("mode") == "expanded" and "Нужны вы · Запись МИД · Минск" in str(isl.get("text")) and "[Открыть]" in str(isl.get("text")), isl)
+        frame = isl.get("frame") or [0, 0, 0, 0]
+        if isl.get("dynamicIsland"):
+            check("island: expanded just under the Dynamic Island", frame[1] >= 48, frame)
+        check("island: clear of the navigation bar's back button (x ≥ 64)", len(frame) == 4 and frame[0] >= 64 and frame[0] + frame[2] <= 402 - 64, frame)
+        bg = remote("bgtabs", **{"do": "state"})
+        check("island: the background capsule stays away", (bg.get("host") or {}).get("indicator") is False, bg.get("host"))
+        state("island-tap")
+        time.sleep(2.5)
+        s = state()
+        watched = [t for t in (s.get("tasks") or []) if t.get("watched")]
+        check("island: its tap opened the МИД page", any(str(t.get("key", "")).endswith("/mfa") for t in watched), [t.get("key") for t in watched])
+        check("island: compact again for the rest (DNS, ▶2)", (s.get("island") or {}).get("mode") == "compact", s.get("island"))
+        state("request-cant")
+        state("unwatch")
+        time.sleep(1.0)
+        # Only background tabs: «🌐 ▶2».
+        state("stop-all")
+        time.sleep(1.5)
+        isl = island()
+        shot("st-bg-island")
+        check("island: background tabs only («▶2»)", isl.get("mode") == "compact" and "▶2" in str(isl.get("text")), isl)
+        # The off switch brings the chip and the capsule back.
+        state("island", on="0")
+        time.sleep(1.0)
+        bg = remote("bgtabs", **{"do": "state"})
+        check("island: off brings the capsule back", (bg.get("host") or {}).get("indicator") is True, bg.get("host"))
+        state("island", on="1")
+        remote("bgtabs", **{"do": "stop-all"})
 
     with open(os.path.join(a.out, f"{a.label}-checks.json"), "w") as f:
         json.dump(checks, f, ensure_ascii=False, indent=1)

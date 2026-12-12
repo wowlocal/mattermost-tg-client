@@ -93,6 +93,8 @@ public final class RelayAgentBrowserCoordinator {
     var agentPostsDisposable: Disposable?
     var channelProgress: [String: (props: RelayProgressProps, at: Int64)] = [:]
     var channelAnswer: [String: (text: String, at: Int64)] = [:]
+    /// Phase 3 (RelayTabOverviewController.swift): the tab overview while it is shown.
+    var overviewController: RelayTabOverviewController?
 
     private init(accountId: AccountRecordId) {
         self.accountId = accountId

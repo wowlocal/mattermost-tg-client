@@ -11,6 +11,7 @@ import AccountContext
 import BrowserUI
 import RelayAgentBrowser
 import RelayAgentSession
+import RelayBrowserKit
 
 // Relay's side of the agent's offscreen pages (docs/relay-agent-offscreen.md): the agent's `BrowserScreen` lives on the
 // session's stage at the back of the main window's root container, headless (nothing it raises shows over the
@@ -403,6 +404,26 @@ final class RelayAgentPresenceController: ViewController {
         // the safe area).
         let bottom = max(layout.inputHeight ?? 0.0, layout.safeInsets.bottom + 56.0)
         self.overlay.updateGeometry(safeInsets: layout.safeInsets, bottomTaken: bottom)
+        self.overlay.islandGeometry = RelayAgentPresenceController.islandGeometry(layout)
+    }
+
+    /// The island's place (docs/relay-browser-v2.md, 3.2): the status height the navigation bars lay out below (iPhone
+    /// Duo's compact 16 beside its status island), the top corner blocks (docs/iphone-duo-layout.md), the Dynamic
+    /// Island on a portrait phone that has one.
+    static func islandGeometry(_ layout: ContainerViewLayout) -> RelayIslandLayout.Geometry {
+        let statusHeight = layout.navigationBarStatusBarHeight ?? layout.statusBarHeight ?? layout.safeInsets.top
+        let portrait = layout.size.width < layout.size.height
+        // An overlay's layout may carry a reduced safe top; the status bar's height says whether the top is the island's.
+        let hasIsland = layout.deviceMetrics.hasDynamicIsland && portrait && layout.reservedCorners == .none && max(layout.safeInsets.top, layout.statusBarHeight ?? 0.0) >= 51.0
+        return RelayIslandLayout.Geometry(
+            width: layout.size.width,
+            statusHeight: statusHeight,
+            safeLeft: layout.safeInsets.left,
+            safeRight: layout.safeInsets.right,
+            topLeftBlock: layout.reservedCorners.topLeft?.width ?? 0.0,
+            topRightBlock: layout.reservedCorners.topRight?.width ?? 0.0,
+            hasDynamicIsland: hasIsland
+        )
     }
 }
 

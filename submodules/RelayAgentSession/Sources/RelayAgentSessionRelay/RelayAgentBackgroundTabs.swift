@@ -54,6 +54,22 @@ final class RelayBackgroundTabsHost: RelayBackgroundAudioHosting {
             _ = self?.coordinator?.openApp(appId)
         }
         background.audioHost = self
+        // The island (docs/relay-browser-v2.md, 3.2) shows the tabs instead of the capsule; the tab overview lists them.
+        self.observer = background.addObserver { [weak self] in
+            guard let self, let coordinator = self.coordinator else { return }
+            coordinator.session.refreshIsland()
+            coordinator.refreshOverview()
+            if self.capsuleReplaced {
+                self.setIndicatorShown(false)
+            }
+        }
+    }
+
+    private var observer: Int?
+
+    /// The island replaces the capsule (its ▶N, its long-press menu, the tab overview).
+    var capsuleReplaced: Bool {
+        return self.coordinator?.session.islandActive ?? false
     }
 
     /// The account's context, again after it changed (a relaunch of the authorized context).
@@ -205,7 +221,7 @@ final class RelayBackgroundTabsHost: RelayBackgroundAudioHosting {
     // MARK: The indicator
 
     private func setIndicatorShown(_ shown: Bool) {
-        if shown {
+        if shown, !self.capsuleReplaced {
             if let controller = self.controller, controller.isPresented {
                 return
             }
@@ -221,10 +237,16 @@ final class RelayBackgroundTabsHost: RelayBackgroundAudioHosting {
         }
     }
 
+    /// The island was switched on or off: the capsule follows.
+    func refreshIndicator() {
+        self.setIndicatorShown(self.overlay.hasTabs)
+    }
+
     func debugState() -> [String: Any] {
         return [
             "indicator": self.controller != nil,
             "capsule": self.overlay.debugText,
+            "capsuleReplaced": self.capsuleReplaced,
             "inCall": self.inCall,
             "relayPlaybackActive": self.relayPlaybackActive,
             "keepAliveWanted": self.keepAliveWanted,
@@ -274,6 +296,15 @@ final class RelayBackgroundTabsHost: RelayBackgroundAudioHosting {
                 RelayAppBackgroundTabs.idleLimit = Double("\(command["s"] ?? "1800")") ?? 1800.0
             case "tick":
                 self.background.tick()
+            #if DEBUG
+            // `open app= name= url= [label=]`: a background tab as the app's page opens one (the overview's checks).
+            case "open":
+                if let url = command["url"] as? String, !app.isEmpty, !name.isEmpty {
+                    error = await self.background.debugOpen(appId: app, name: name, url: url, label: command["label"] as? String ?? "")
+                } else {
+                    error = "open needs app= name= url="
+                }
+            #endif
             default:
                 error = "unknown do=\(what)"
             }

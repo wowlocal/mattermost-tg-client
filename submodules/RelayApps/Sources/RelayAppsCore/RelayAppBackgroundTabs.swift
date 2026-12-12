@@ -94,6 +94,11 @@ public final class RelayAppBackgroundTabs {
             return self.page.webView.url?.host ?? self.page.loadedURL?.host ?? ""
         }
 
+        /// The tab's web view (the tab overview's picture of it: docs/relay-browser-v2.md, 3.1).
+        public var webView: WKWebView {
+            return self.page.webView
+        }
+
         /// The media's title for the indicator: "Song — Artist", else the page's title.
         public var mediaLine: String {
             let title = (self.media["title"] as? String) ?? ""
@@ -1001,6 +1006,20 @@ public final class RelayAppBackgroundTabs {
     }
 
     // MARK: DEBUG
+
+    #if DEBUG
+    /// Opens a background tab as an app's page would (`relay.background.open {name, url, label}`), for the debug remote
+    /// (`bgtabs do=open`): the tab overview's and the island's checks. Nil when it opened, else the error.
+    public func debugOpen(appId: String, name: String, url: String, label: String) async -> String? {
+        let body = try? JSONSerialization.data(withJSONObject: ["name": name, "url": url, "label": label])
+        let response = await self.respond(appId: appId, op: "open", body: body, origin: "app")
+        let meta = (try? JSONSerialization.jsonObject(with: RelayAppNative.metaPrefix(response.body))) as? [String: Any] ?? [:]
+        if meta["ok"] as? Bool == true {
+            return nil
+        }
+        return (meta["error"] as? String).map { "\($0): \(meta["message"] as? String ?? "")" } ?? "status \(response.status)"
+    }
+    #endif
 
     public func debugState() -> [String: Any] {
         return [

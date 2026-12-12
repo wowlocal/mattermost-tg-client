@@ -123,6 +123,10 @@ final class AgentTask {
     var lastStep = ""
     /// The task's last steps in the person's words (the dock's list), oldest first.
     var steps: [String] = []
+    /// The current step's icon («⌨️»; the chat's line's between commands): the island's right side.
+    var stepIcon = ""
+    /// The hand-over whose expanded island the person swiped away (it stays compact until the next request).
+    var islandCollapsed: String?
     /// When the task began (the chat's progress posts older than this are not its own).
     let startedAt = Date()
     /// The done panel shown for this feed (its summary and answer), so a repeated feed does not show it again.
