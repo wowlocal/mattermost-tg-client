@@ -22,6 +22,7 @@ swift_library(
     ],
     deps = [
         "//submodules/RelayAgentBrowser:RelayAgentBrowser",
+        "//submodules/RelayBrowserKit:RelayBrowserKit",
         "//submodules/RelayApps:RelayAppsCore",
         "//submodules/RelayCloudHandoff:RelayCloudHandoff",
     ],
@@ -48,6 +49,7 @@ swift_library(
         "//submodules/MattermostUI:MattermostUI",
         "//submodules/PresentationDataUtils:PresentationDataUtils",
         "//submodules/RelayAgentBrowser:RelayAgentBrowser",
+        "//submodules/RelayBrowserKit:RelayBrowserKit",
         "//submodules/RelayApps:RelayAppsCore",
         "//submodules/RelayApps:RelayApps",
         "//submodules/RelayCloudHandoff:RelayCloudHandoff",

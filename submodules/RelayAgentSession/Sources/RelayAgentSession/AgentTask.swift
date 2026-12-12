@@ -1,4 +1,5 @@
 import Foundation
+import RelayBrowserKit
 import UIKit
 import WebKit
 import RelayAgentBrowser
@@ -85,6 +86,8 @@ final class AgentTask {
     weak var session: AgentBrowserSession?
 
     var bar: RelayAgentBrowserBar?
+    /// The page whose bottom accessory the bar is (docs/relay-browser-v2.md, D3); nil when it floats.
+    weak var dockedOn: AgentPageHost?
     var cover: RelayAgentBrowserCover?
     var urlObservation: NSKeyValueObservation?
     var requestCard: AgentRequestCard?
@@ -110,6 +113,18 @@ final class AgentTask {
 
     // The chip and the list.
     var activity = ""
+    /// The language of this task's chrome, latched once a text of the conversation tells it (docs/relay-browser-v2.md,
+    /// review 9); nil until then.
+    var language: AgentLanguage?
+    /// The last step shown («👆 Нажимаю «В корзину»»): the dock keeps it between commands.
+    var lastStep = ""
+    /// The person paused the agent by touching the page (a Take over from a tap, not the button): commands that come
+    /// meanwhile wait a little for «Продолжить» (review 6) instead of being refused at once.
+    var pausedByTouch = false
+    var heldCommands: [AgentBrowserCommand] = []
+    var heldTimers: [String: Foundation.Timer] = [:]
+    /// A tap on the page between commands pauses the agent (review 5): the recognizer on the task's web view.
+    var touchPause: AgentTouchPause?
     var thumbnail: UIImage?
 
     // Keep-awake.
@@ -161,6 +176,8 @@ final class AgentTask {
     }
 
     func invalidateTimers() {
+        self.heldTimers.values.forEach { $0.invalidate() }
+        self.heldTimers.removeAll()
         self.keepAwakeTimer?.invalidate()
         self.keepAwakeTimer = nil
         self.idleCloseTimer?.invalidate()
@@ -205,6 +222,10 @@ final class AgentTaskHost: AgentBrowserHost {
 
     func agentActivity(_ text: String) {
         self.session?.agentActivity(task: self.task, text)
+    }
+
+    func agentStep(_ activity: AgentBrowserActivity) -> String {
+        return self.session?.agentStep(task: self.task, activity) ?? ""
     }
 
     func agentApproveEval(_ request: AgentEvalRequest) async -> AgentEvalApproval {
@@ -256,5 +277,40 @@ final class AgentPageLocks {
 
     func isHeld(_ page: AgentPageHost) -> Bool {
         return self.held.contains(ObjectIdentifier(page))
+    }
+}
+
+/// A tap on the task's page between commands (docs/relay-browser-v2.md, D4 and review 5): a recognizer that never
+/// cancels the page's own touches and fails as soon as the finger moves, so scrolling and pinching never pause.
+@MainActor
+final class AgentTouchPause: NSObject, UIGestureRecognizerDelegate {
+    let recognizer: UITapGestureRecognizer
+    weak var view: UIView?
+    private let onTap: () -> Void
+
+    init(view: UIView, onTap: @escaping () -> Void) {
+        self.recognizer = UITapGestureRecognizer()
+        self.view = view
+        self.onTap = onTap
+        super.init()
+        self.recognizer.cancelsTouchesInView = false
+        self.recognizer.delaysTouchesEnded = false
+        self.recognizer.addTarget(self, action: #selector(self.tapped(_:)))
+        self.recognizer.delegate = self
+        view.addGestureRecognizer(self.recognizer)
+    }
+
+    func remove() {
+        self.view?.removeGestureRecognizer(self.recognizer)
+    }
+
+    @objc private func tapped(_ recognizer: UITapGestureRecognizer) {
+        if recognizer.state == .ended {
+            self.onTap()
+        }
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        return true
     }
 }

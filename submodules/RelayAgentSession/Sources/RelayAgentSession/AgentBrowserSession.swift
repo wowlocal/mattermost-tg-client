@@ -1,4 +1,5 @@
 import Foundation
+import RelayBrowserKit
 import UIKit
 import WebKit
 import RelayAgentBrowser
@@ -506,7 +507,14 @@ public final class AgentBrowserSession: AgentBrowserHost {
             return
         }
         let task = self.task(for: command)
+        self.noteLanguage(task, command)
         if self.personHasPage(task) {
+            if task.pausedByTouch {
+                // A tap paused the agent: the command waits a little for «Продолжить» (docs/relay-browser-v2.md,
+                // review 6) rather than ending the bot's turn at once.
+                self.holdWhilePaused(task, command)
+                return
+            }
             self.refuseWhilePersonHasPage(task, command)
             self.dropTaskIfDone(task)
             return
@@ -601,6 +609,13 @@ public final class AgentBrowserSession: AgentBrowserHost {
                 let command = task.queue.remove(at: index)
                 self.deliver(.failure("cancelled", "the bot cancelled this command before it ran"), for: command)
                 self.dropTaskIfDone(task)
+                return
+            }
+            // Held while a touch paused the agent (docs/relay-browser-v2.md, review 6).
+            if let index = task.heldCommands.firstIndex(where: { $0.id == id }) {
+                let command = task.heldCommands.remove(at: index)
+                task.heldTimers.removeValue(forKey: id)?.invalidate()
+                self.deliver(.failure("cancelled", "the bot cancelled this command before it ran"), for: command)
                 return
             }
         }
@@ -1443,7 +1458,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
         // is tapped after the command ended.
         task.handOverCanDecline = self.store.personWaits[command.id]?.canDecline ?? command.features.contains("handover_declined")
         self.givePersonThePage(task, browser)
-        task.bar?.showHandOver(reason: task.handOverMessage ?? reason)
+        task.bar?.showHandOver(reason: task.handOverMessage ?? reason, canDecline: task.handOverCanDecline)
         self.startPersonTimer(task)
         self.updateCover(task)
         if self.offscreenActive, browser.agentPageApp == nil {
@@ -1485,9 +1500,86 @@ public final class AgentBrowserSession: AgentBrowserHost {
     }
 
     func agentActivity(task: AgentTask, _ text: String) {
-        task.bar?.update(activity: text)
+        // An empty line ends the command: the dock keeps the last step (without its "…"); the chip says it thinks.
+        if text.isEmpty {
+            task.bar?.update(activity: task.lastStep)
+        } else {
+            task.bar?.update(activity: text)
+        }
         task.activity = text
         self.updatePresence()
+    }
+
+    /// The step a command takes, in the task's language and the chat's words (docs/relay-browser-v2.md, D2): the dock
+    /// and the chip show it; its text goes beside the ring.
+    func agentStep(task: AgentTask, _ activity: AgentBrowserActivity) -> String {
+        let step = AgentStepPhrase.step(AgentActivity(action: activity.action, label: activity.label, value: activity.value, title: activity.title), language: self.language(task))
+        task.lastStep = step.line
+        task.bar?.update(activity: step.line + "…")
+        task.activity = step.text
+        self.updatePresence()
+        return step.text
+    }
+
+    // MARK: Language (docs/relay-browser-v2.md, D1 and review 9)
+
+    /// Pins every agent string (tests and the DEBUG remote), whatever the conversation's language.
+    public static var languageOverride: AgentLanguage?
+    private static let rememberedLanguageKey = "relay.agent.language"
+
+    /// The person's last conversation language with a bot (the start page and other chrome without a conversation).
+    public static var rememberedLanguage: AgentLanguage? {
+        return UserDefaults.standard.string(forKey: AgentBrowserSession.rememberedLanguageKey).flatMap(AgentLanguage.init(rawValue:))
+    }
+
+    /// Sets (or clears, nil) the remembered conversation language (the DEBUG remote, tests).
+    public static func setRememberedLanguage(_ language: AgentLanguage?) {
+        if let language {
+            UserDefaults.standard.set(language.rawValue, forKey: AgentBrowserSession.rememberedLanguageKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: AgentBrowserSession.rememberedLanguageKey)
+        }
+    }
+
+    /// The chrome language when no conversation says it.
+    public static var chromeLanguage: AgentLanguage {
+        return AgentBrowserSession.languageOverride ?? AgentLanguage.resolve(progressLang: nil, texts: [], remembered: AgentBrowserSession.rememberedLanguage, preferredLanguages: Locale.preferredLanguages)
+    }
+
+    func language(_ task: AgentTask) -> AgentLanguage {
+        if let override = AgentBrowserSession.languageOverride {
+            return override
+        }
+        if let language = task.language {
+            return language
+        }
+        return AgentLanguage.resolve(progressLang: AgentLanguage.detectName(task.title)?.rawValue, texts: [], remembered: AgentBrowserSession.rememberedLanguage, preferredLanguages: Locale.preferredLanguages)
+    }
+
+    func strings(_ task: AgentTask) -> AgentStrings {
+        return AgentStrings(self.language(task))
+    }
+
+    /// Latches the task's language from the first text of the conversation that tells it: the task's title, a hand-over
+    /// message, an eval's purpose.
+    func noteLanguage(_ task: AgentTask, _ command: AgentBrowserCommand) {
+        guard task.language == nil else {
+            return
+        }
+        // A plugin that knows the conversation's language says it (`lang`); else the conversation's own sentences (a
+        // hand-over message, an eval's purpose); the task's title only when it is Russian (a Latin title is usually a
+        // brand: "RTX 5070"). Never what it types: a search says nothing about the conversation.
+        let said = command.string("lang").flatMap(AgentLanguage.init(rawValue:))
+        let sentences: [String?] = [command.string("message"), command.string("reason"), command.string("purpose")]
+        for language in [said, AgentLanguage.detectName(command.taskTitle)] + sentences.map({ AgentLanguage.detect($0) }) {
+            if let language {
+                task.language = language
+                UserDefaults.standard.set(language.rawValue, forKey: AgentBrowserSession.rememberedLanguageKey)
+                task.bar?.update(strings: AgentStrings(language))
+                self.updatePresence()
+                return
+            }
+        }
     }
 
     func agentInterruption(task: AgentTask) -> String? {
@@ -1647,7 +1739,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
         }
         let detail = task.handOver != nil
             ? "the person is still doing what you handed the page over for; a message comes in this chat when they are done: wait for it"
-            : "the person took the page over; a message comes in this chat when they give it back: wait for it (or ask them in the chat to tap Give back)"
+            : "the person took the page over; a message comes in this chat when they give it back: wait for it (or ask them in the chat to tap Resume, «Продолжить», under the page)"
         var result = AgentBrowserResult.failure("person_in_control", detail)
         result.extra["handover_id"] = wait.id
         result.extra["handover_kind"] = wait.kind
@@ -1678,7 +1770,11 @@ public final class AgentBrowserSession: AgentBrowserHost {
         }
         let waiting = task.queue
         task.queue.removeAll()
-        waiting.forEach { self.refuseWhilePersonHasPage(task, $0) }
+        if task.pausedByTouch {
+            waiting.forEach { self.holdWhilePaused(task, $0) }
+        } else {
+            waiting.forEach { self.refuseWhilePersonHasPage(task, $0) }
+        }
         self.givePersonThePage(task, browser)
         task.bar?.showPersonHasPage(refused: task.refusedWhilePersonHasPage)
         self.startPersonTimer(task)
@@ -1696,11 +1792,14 @@ public final class AgentBrowserSession: AgentBrowserHost {
             return false
         }
         let seconds = Int(Date().timeIntervalSince(since).rounded())
+        let held = self.takeHeldCommands(task)
         self.endPersonControl(task, state: "done")
         self.resetPersonInput(task)
         task.giveBack = (note: "The person took the page for \(seconds)s and gave it back; the page may have changed.", seconds: seconds)
         task.bar?.showDriving()
         self.updateCover(task)
+        // Commands that waited while a touch paused the agent run now, before any that come later.
+        task.queue.insert(contentsOf: held, at: 0)
         self.runNext(task)
         return true
     }
@@ -1792,8 +1891,13 @@ public final class AgentBrowserSession: AgentBrowserHost {
         task.takeOverId = nil
         task.refusedWhilePersonHasPage = 0
         task.personHeldUnwatchedSince = nil
+        task.pausedByTouch = false
         task.personTimer?.invalidate()
         task.personTimer = nil
+        if state != "done", !task.heldCommands.isEmpty {
+            let held = self.takeHeldCommands(task)
+            held.forEach { self.deliver(.failure(state == "stopped" ? "stopped" : "no_browser", "the person \(state == "stopped" ? "stopped you" : "closed the page") while your command waited"), for: $0) }
+        }
         for wait in self.store.takePersonWaits(task: task.key.id) {
             // "I can't" is the hand-over's own answer, where its plugin knows it; any other wait ends done.
             let ended = state == "declined" && !(wait.kind == "hand_over" && wait.canDecline) ? "done" : state
@@ -1868,9 +1972,11 @@ public final class AgentBrowserSession: AgentBrowserHost {
 
     // MARK: Cover
 
-    /// Up while a command acts on the task's page, except while the person has it (Take over, a hand-over).
+    /// Up while a command acts on the task's page, except while the person has it (Take over, a hand-over); a Take over
+    /// during the command keeps it up until the command returns (it stops before acting: docs/relay-browser-v2.md,
+    /// review 1), so the person's touches never race it. A tap on it pauses the agent (D4).
     func updateCover(_ task: AgentTask) {
-        let wanted = task.executing && !task.personHas
+        let wanted = task.executing && (!task.personHas || task.takenOverDuringRun)
         guard wanted, let webView = task.browser?.agentPageWebView else {
             self.removeCover(task)
             return
@@ -1879,14 +1985,103 @@ public final class AgentBrowserSession: AgentBrowserHost {
             return
         }
         self.removeCover(task)
-        let cover = RelayAgentBrowserCover(frame: webView.bounds, botName: task.botName)
+        let cover = RelayAgentBrowserCover(frame: webView.bounds, botName: task.botName, strings: self.strings(task))
         cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        cover.onTouch = { [weak task] in
-            guard let task else { return }
-            task.bar?.showHint("\(task.botName) is working — tap Take over to help")
+        cover.onTap = { [weak self, weak task] in
+            guard let self, let task else { return }
+            self.pauseByTouch(task)
         }
         webView.addSubview(cover)
         task.cover = cover
+    }
+
+    // MARK: Touch pauses the agent (docs/relay-browser-v2.md, D4; review 5 and 6)
+
+    /// A tap on the task's page: the agent pauses and the page is the person's («Страница у вас · Продолжить»). Only
+    /// while the task is live (a command runs or ran within `keepAwakeGap`), never while a consent or code question is
+    /// up, on a bot's app, or when the person already has the page.
+    @discardableResult
+    func pauseByTouch(_ task: AgentTask) -> Bool {
+        guard !task.personHas, let browser = task.browser, browser.agentPageApp == nil, !self.hasPrompt(of: task) else {
+            return false
+        }
+        let live = task.executing || task.runningCommand != nil || !task.queue.isEmpty || (task.lastCommandEndedAt.map { Date().timeIntervalSince($0) < self.keepAwakeGap } ?? false)
+        guard live else {
+            return false
+        }
+        task.pausedByTouch = true
+        guard self.takeOver(task) else {
+            task.pausedByTouch = false
+            return false
+        }
+        self.debugEvents.append("task \(task.key.id): paused by a touch on the page")
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        return true
+    }
+
+    /// The tap recognizer on the task's web view (between commands; the cover takes taps during one).
+    /// The DEBUG remote and the Lab: as if the person tapped the task's page.
+    @discardableResult
+    public func pauseByTouch(task id: String?) -> Bool {
+        guard let task = self.task(id: id) ?? self.focusTask() else {
+            return false
+        }
+        return self.pauseByTouch(task)
+    }
+
+    func installTouchPause(_ task: AgentTask) {
+        guard let webView = task.browser?.agentPageWebView, task.browser?.agentPageApp == nil else {
+            self.removeTouchPause(task)
+            return
+        }
+        if let pause = task.touchPause, pause.view === webView {
+            return
+        }
+        self.removeTouchPause(task)
+        task.touchPause = AgentTouchPause(view: webView) { [weak self, weak task] in
+            guard let self, let task else { return }
+            self.pauseByTouch(task)
+        }
+    }
+
+    func removeTouchPause(_ task: AgentTask) {
+        task.touchPause?.remove()
+        task.touchPause = nil
+    }
+
+    /// A command that came while a touch paused the agent: it waits up to `pauseHold` (within its own deadline) for
+    /// «Продолжить», then is refused as any command while the person has the page.
+    static var pauseHold: TimeInterval = 15.0
+
+    func holdWhilePaused(_ task: AgentTask, _ command: AgentBrowserCommand) {
+        task.heldCommands.append(command)
+        self.debugEvents.append("task \(task.key.id): \(command.action) held while paused by touch")
+        // Each command its own wait, within its own deadline (a later one never extends an earlier one's).
+        let wait = max(0.5, min(AgentBrowserSession.pauseHold, command.deadline.timeIntervalSinceNow - 3.0))
+        let id = command.id
+        task.heldTimers[id] = Foundation.Timer.scheduledTimer(withTimeInterval: wait, repeats: false) { [weak self, weak task] _ in
+            MainActor.assumeIsolated {
+                guard let self, let task else { return }
+                task.heldTimers[id] = nil
+                guard let index = task.heldCommands.firstIndex(where: { $0.id == id }) else { return }
+                let held = task.heldCommands.remove(at: index)
+                if self.personHasPage(task) {
+                    self.refuseWhilePersonHasPage(task, held)
+                } else {
+                    task.queue.append(held)
+                    self.runNext(task)
+                }
+            }
+        }
+    }
+
+    /// The held commands leave the hold (resumed, stopped, closed): their timers go.
+    func takeHeldCommands(_ task: AgentTask) -> [AgentBrowserCommand] {
+        let held = task.heldCommands
+        task.heldCommands.removeAll()
+        task.heldTimers.values.forEach { $0.invalidate() }
+        task.heldTimers.removeAll()
+        return held
     }
 
     func removeCover(_ task: AgentTask) {
@@ -1906,12 +2101,16 @@ public final class AgentBrowserSession: AgentBrowserHost {
             bar.update(name: name)
             return
         }
-        task.bar?.removeFromSuperview()
+        if let bar = task.bar, bar.isDocked, bar.superview != nil, task.dockedOn === browser {
+            bar.update(name: name)
+            return
+        }
+        self.removeBar(task)
         // Offscreen off, tasks share the visible browser: one bar on a page, the running task's.
-        for other in self.orderedTasks where other !== task && other.bar?.superview === browser.agentPageContainerView {
+        for other in self.orderedTasks where other !== task && (other.bar?.superview === browser.agentPageContainerView || other.dockedOn === browser) {
             self.removeBar(other)
         }
-        let bar = RelayAgentBrowserBar(name: name)
+        let bar = RelayAgentBrowserBar(name: name, strings: self.strings(task))
         task.urlObservation = browser.agentPageWebView?.observe(\.url, options: [.new]) { [weak self, weak task] _, _ in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
@@ -1944,24 +2143,51 @@ public final class AgentBrowserSession: AgentBrowserHost {
         bar.onMinimize = { [weak self] in
             self?.unwatchAgentPage()
         }
+        bar.onCant = { [weak self, weak task] in
+            guard let self, let task else { return }
+            self.declineHandOver(task)
+        }
         bar.showsMinimize = self.offscreenActive
-        bar.translatesAutoresizingMaskIntoConstraints = false
-        let container = browser.agentPageContainerView
-        container.addSubview(bar)
-        // Over the browser's toolbar; above the keyboard while one is up (the person typing on the page during a
-        // hand-over must still reach Done / Give back).
-        let resting = bar.bottomAnchor.constraint(equalTo: container.safeAreaLayoutGuide.bottomAnchor, constant: -64.0)
-        resting.priority = .defaultHigh
-        NSLayoutConstraint.activate([
-            bar.leadingAnchor.constraint(equalTo: container.safeAreaLayoutGuide.leadingAnchor, constant: 12.0),
-            bar.trailingAnchor.constraint(equalTo: container.safeAreaLayoutGuide.trailingAnchor, constant: -12.0),
-            resting,
-            bar.bottomAnchor.constraint(lessThanOrEqualTo: container.keyboardLayoutGuide.topAnchor, constant: -8.0)
-        ])
+        bar.update(subtitle: self.dockSubtitle(task))
+        if !task.lastStep.isEmpty {
+            bar.update(activity: task.lastStep)
+        }
+        let bot = task.bot.botUserId
+        Task { @MainActor [weak self, weak bar] in
+            guard let image = await self?.presenceHost?.botAvatar(botUserId: bot) else { return }
+            bar?.setAvatar(image)
+        }
+        // Docked under the page (docs/relay-browser-v2.md, D3): the page gets shorter instead of covered. A page that
+        // cannot dock gets the floating bar over the toolbar, as before.
+        bar.isDocked = true
+        if browser.agentPageSetAccessory(bar) {
+            task.dockedOn = browser
+            bar.onHeightChange = { [weak browser] in
+                browser?.agentPageAccessoryNeedsLayout()
+            }
+        } else {
+            bar.isDocked = false
+            bar.translatesAutoresizingMaskIntoConstraints = false
+            let container = browser.agentPageContainerView
+            container.addSubview(bar)
+            // Over the browser's toolbar; above the keyboard while one is up (the person typing on the page during a
+            // hand-over must still reach Done / Give back).
+            let resting = bar.bottomAnchor.constraint(equalTo: container.safeAreaLayoutGuide.bottomAnchor, constant: -64.0)
+            resting.priority = .defaultHigh
+            NSLayoutConstraint.activate([
+                bar.leadingAnchor.constraint(equalTo: container.safeAreaLayoutGuide.leadingAnchor, constant: 12.0),
+                bar.trailingAnchor.constraint(equalTo: container.safeAreaLayoutGuide.trailingAnchor, constant: -12.0),
+                resting,
+                bar.bottomAnchor.constraint(lessThanOrEqualTo: container.keyboardLayoutGuide.topAnchor, constant: -8.0)
+            ])
+        }
         task.bar = bar
+        self.installTouchPause(task)
         bar.update(forgettable: self.permissions.alwaysAllowed.contains(task.bot.botUserId))
         if task.takenOverSince != nil {
             bar.showPersonHasPage(refused: task.refusedWhilePersonHasPage)
+        } else if task.handOver != nil {
+            bar.showHandOver(reason: task.handOverMessage ?? "", canDecline: task.handOverCanDecline)
         }
         if task.requestCard != nil {
             bar.isHidden = true
@@ -1969,10 +2195,22 @@ public final class AgentBrowserSession: AgentBrowserHost {
         self.updateCodeGrantOnBar(task)
     }
 
+    /// «Виталик · DNS · корзина · на телефоне» (or «в облаке»).
+    func dockSubtitle(_ task: AgentTask) -> String {
+        let strings = self.strings(task)
+        // A bar is only ever on the phone's own page: a task in the cloud shows the person "Use here" instead.
+        return "\(task.label) · \(strings.onPhone)"
+    }
+
     func removeBar(_ task: AgentTask) {
         task.urlObservation = nil
+        if let page = task.dockedOn {
+            _ = page.agentPageSetAccessory(nil)
+            task.dockedOn = nil
+        }
         task.bar?.removeFromSuperview()
         task.bar = nil
+        self.removeTouchPause(task)
     }
 
     // MARK: Stop

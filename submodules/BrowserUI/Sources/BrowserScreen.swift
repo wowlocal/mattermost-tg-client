@@ -1,4 +1,5 @@
 import Foundation
+import RelayBrowserKit
 import LottieSettings
 import UIKit
 import SwiftSignalKit
@@ -100,7 +101,9 @@ private final class BrowserScreenComponent: CombinedComponent {
             let performHoldAction = context.component.performHoldAction
             
             let isTablet = environment.metrics.isTablet
-            let canOpenIn = !(context.component.contentState?.url.hasPrefix("tonsite") ?? false)
+            // Relay: not for the blank start page either (nothing to open elsewhere).
+            let relayStartURL = context.component.contentState?.url ?? ""
+            let canOpenIn = !(context.component.contentState?.url.hasPrefix("tonsite") ?? false) && !(context.component.contentState?.contentType == .webPage && (relayStartURL.isEmpty || relayStartURL == "about:blank"))
             
             let navigationContent: AnyComponentWithIdentity<BrowserNavigationBarEnvironment>?
             var navigationLeftItems: [AnyComponentWithIdentity<Empty>]
@@ -638,6 +641,10 @@ public class BrowserScreen: ViewController, MinimizableController {
                 }
                 switch action {
                 case .close:
+                    // Relay: ✕ on a page an agent drives asks first (docs/relay-browser-v2.md, review 14).
+                    if let controller = self.controller, BrowserScreen.relayCloseOverride?(controller) == true {
+                        return
+                    }
                     self.controller?.dismiss()
                 case .reload:
                     content.reload()
@@ -908,6 +915,7 @@ public class BrowserScreen: ViewController, MinimizableController {
                         return updatedState
                     })
                 case let .navigateTo(address, addToRecent):
+                    self.relayStartPageLeavingSince = Date()
                     if let content = self.content.last as? BrowserWebContent {
                         content.navigateTo(address: address)
                         if addToRecent {
@@ -1329,7 +1337,7 @@ public class BrowserScreen: ViewController, MinimizableController {
                     openInUrl = url
                 }
                 
-                let canOpenIn = !(self.contentState?.url.hasPrefix("tonsite") ?? false)
+                let canOpenIn = !(self.contentState?.url.hasPrefix("tonsite") ?? false) && !(self.contentState?.contentType == .webPage && ((self.contentState?.url ?? "").isEmpty || self.contentState?.url == "about:blank"))
                 let toolbarMode = self.toolbarMode
                 var canShare = true
                 if let controller = self.controller {
@@ -1384,7 +1392,9 @@ public class BrowserScreen: ViewController, MinimizableController {
                     })))
                 }
                 
-                if canShare && !layout.metrics.isTablet {
+                // Relay: the blank start page has nothing to share, bookmark or open elsewhere (review 11).
+                let relayBlank = contentState.contentType == .webPage && (contentState.url.isEmpty || contentState.url == "about:blank")
+                if canShare && !layout.metrics.isTablet && !relayBlank {
                     items.append(.action(ContextMenuActionItem(text: self.presentationData.strings.WebBrowser_Share, icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Share"), color: theme.contextMenu.primaryColor) }, action: { (controller, action) in
                         performAction.invoke(.share)
                         action(.default)
@@ -1398,13 +1408,26 @@ public class BrowserScreen: ViewController, MinimizableController {
                     })))
                 }
                 
-                if toolbarMode != .markdown && [.webPage, .instantPage].contains(contentState.contentType) {
+                if toolbarMode != .markdown && [.webPage, .instantPage].contains(contentState.contentType) && !relayBlank {
                     items.append(.separator)
                     
-                    items.append(.action(ContextMenuActionItem(text: self.presentationData.strings.WebBrowser_AddBookmark, icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Fave"), color: theme.contextMenu.primaryColor) }, action: { (controller, action) in
-                        performAction.invoke(.addBookmark)
-                        action(.default)
-                    })))
+                    if let favorites = BrowserScreen.relayFavorites, let browser = self.controller, contentState.contentType == .webPage {
+                        // Relay: one concept, favourites (docs/relay-browser-v2.md, D6), instead of Telegram's bookmarks.
+                        let url = contentState.url
+                        let title = contentState.title
+                        let isFavorite = favorites.contains(browser, url)
+                        items.append(.action(ContextMenuActionItem(text: favorites.title(browser, isFavorite), icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Fave"), color: theme.contextMenu.primaryColor) }, action: { [weak browser] (_, action) in
+                            action(.default)
+                            if let browser {
+                                favorites.toggle(browser, url, title)
+                            }
+                        })))
+                    } else {
+                        items.append(.action(ContextMenuActionItem(text: self.presentationData.strings.WebBrowser_AddBookmark, icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Fave"), color: theme.contextMenu.primaryColor) }, action: { (controller, action) in
+                            performAction.invoke(.addBookmark)
+                            action(.default)
+                        })))
+                    }
                     
                     if contentState.contentType == .webPage {
                         items.append(.action(ContextMenuActionItem(text: self.presentationData.strings.Conversation_SaveToFiles, icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Save"), color: theme.contextMenu.primaryColor) }, action: { (controller, action) in
@@ -1598,6 +1621,10 @@ public class BrowserScreen: ViewController, MinimizableController {
                     break
                 }
             }
+            // Relay: the blank start page has nothing to share (review 11).
+            if let state = self.contentState, state.contentType == .webPage, state.url.isEmpty || state.url == "about:blank" {
+                canShare = false
+            }
 
             let componentSize = self.componentHost.update(
                 transition: transition,
@@ -1632,8 +1659,18 @@ public class BrowserScreen: ViewController, MinimizableController {
             }
             transition.setFrame(view: self.contentContainerView, frame: CGRect(origin: .zero, size: layout.size))
                 
+            // RELAY: the agent dock under the top page (docs/relay-browser-v2.md, D3): shown on a web page while the
+            // browser's own fields (address, find in page) do not have the keyboard.
+            let accessoryFrameWidth = self.relayAccessoryWidth(layout: layout)
+            var accessoryHeight: CGFloat = 0.0
+            if let accessory = self.relayAccessory, self.relayAccessoryShown {
+                accessoryHeight = ceil(accessory.sizeThatFits(CGSize(width: accessoryFrameWidth, height: .greatestFiniteMagnitude)).height)
+            }
+            let accessoryKeyboard = accessoryHeight > 0.0 ? (layout.inputHeight ?? 0.0) : 0.0
+
             var items: [AnyComponentWithIdentity<Empty>] = []
             for content in self.content {
+                let isTop = content === self.content.last
                 items.append(
                     AnyComponentWithIdentity(id: content.uuid, component: AnyComponent(
                         BrowserContentComponent(
@@ -1646,7 +1683,9 @@ public class BrowserScreen: ViewController, MinimizableController {
                             ),
                             navigationBarHeight: navigationBarHeight,
                             scrollingPanelOffsetFraction: self.scrollingPanelOffsetFraction,
-                            hasBottomPanel: !layout.metrics.isTablet || self.presentationState.isSearching
+                            hasBottomPanel: !layout.metrics.isTablet || self.presentationState.isSearching,
+                            accessoryHeight: isTop ? accessoryHeight : 0.0,
+                            keyboardHeight: isTop ? accessoryKeyboard : 0.0
                         )
                     ))
                 )
@@ -1678,9 +1717,121 @@ public class BrowserScreen: ViewController, MinimizableController {
             
             self.navigationBarHeight = environment.navigationHeight
             self.toolbarHeight = 49.0
+            self.relayLayoutOverlays(layout: layout, accessoryHeight: accessoryHeight, accessoryWidth: accessoryFrameWidth, transition: transition)
+        }
+
+        // MARK: Relay: the agent dock and the start page (docs/relay-browser-v2.md, D3 and 1.7)
+
+        /// Docked under the page: the agent's panel. Its frame is the browser's (CLAUDE.md, "View frame ownership").
+        var relayAccessory: UIView? {
+            didSet {
+                guard oldValue !== self.relayAccessory else {
+                    return
+                }
+                oldValue?.removeFromSuperview()
+                if let accessory = self.relayAccessory {
+                    accessory.alpha = 0.0
+                    self.view.insertSubview(accessory, aboveSubview: self.contentContainerView)
+                }
+                self.requestLayout(transition: .spring(duration: 0.4))
+            }
+        }
+
+        /// The start page over a blank page, made once by `BrowserScreen.relayStartPageFactory`.
+        private var relayStartPage: UIView?
+        private var relayStartPageMade = false
+
+        /// The dock shows on a web page, not while the address field or find in page has the keyboard.
+        var relayAccessoryShown: Bool {
+            guard self.relayAccessory != nil, !self.presentationState.addressFocused, !self.presentationState.isSearching else {
+                return false
+            }
+            return self.content.last is BrowserWebContent
+        }
+
+        /// A panel that grows upward keeps the band (docs/iphone-duo-layout.md): the web view's width, at most 520 pt
+        /// wide (iPad).
+        private func relayAccessoryWidth(layout: ContainerViewLayout) -> CGFloat {
+            return min(520.0, max(0.0, layout.size.width - layout.safeInsets.left - layout.safeInsets.right))
+        }
+
+        /// Whether the top page is the blank start page (not an agent's page: those never show the start page).
+        var relayShowsStartPage: Bool {
+            // Only a screen that asked for it (the Apps tab's Browser tile, the drawer): never a popup filled by its
+            // opener, never an agent's page, never while the agent's panel is docked (docs/relay-browser-v2.md, review).
+            guard let controller = self.controller, controller.relayWantsStartPage, !controller.relayHeadless, !controller.relayIsAgentPage, self.relayAccessory == nil, !self.presentationState.addressFocused, self.content.count == 1, let content = self.content.last as? BrowserWebContent else {
+                return false
+            }
+            // A page was ever shown here (back to a blank page is not the start).
+            if content.webView.backForwardList.currentItem != nil, content.webView.url?.absoluteString != "about:blank" {
+                return false
+            }
+            let url = self.contentState?.url ?? ""
+            if !url.isEmpty && url != "about:blank" {
+                self.relayStartPageLeavingSince = nil
+                return false
+            }
+            // A navigation from the start page has begun: it goes at once, and comes back if nothing loads in 4 s.
+            if let since = self.relayStartPageLeavingSince {
+                if content.webView.isLoading || Date().timeIntervalSince(since) < 4.0 {
+                    return false
+                }
+                self.relayStartPageLeavingSince = nil
+            }
+            return true
+        }
+
+        private var relayStartPageLeavingSince: Date?
+
+        func relayNavigate(url: String) {
+            self.relayStartPageLeavingSince = Date()
+            Queue.mainQueue().after(4.2) { [weak self] in
+                self?.requestLayout(transition: .easeInOut(duration: 0.2))
+            }
+            self.performAction.invoke(.navigateTo(url, true))
+            self.requestLayout(transition: .easeInOut(duration: 0.2))
+        }
+
+        private func relayLayoutOverlays(layout: ContainerViewLayout, accessoryHeight: CGFloat, accessoryWidth: CGFloat, transition: ComponentTransition) {
+            // The page's frame now (the content laid out above): the dock sits on its bottom edge, the start page over it.
+            var pageFrame: CGRect?
+            if let webView = (self.content.last as? BrowserWebContent)?.webView, webView.superview != nil {
+                pageFrame = webView.convert(webView.bounds, to: self.view)
+            }
+            if let accessory = self.relayAccessory {
+                if accessoryHeight > 0.0, let pageFrame {
+                    // Centred on the page (the band: iPhone Duo's side strip stays clear; iPad: at most 520 pt wide).
+                    let width = min(pageFrame.width, accessoryWidth)
+                    let frame = CGRect(x: pageFrame.minX + floor((pageFrame.width - width) / 2.0), y: pageFrame.maxY, width: width, height: accessoryHeight)
+                    if accessory.alpha == 0.0 {
+                        accessory.frame = frame.offsetBy(dx: 0.0, dy: accessoryHeight)
+                    }
+                    accessory.overrideUserInterfaceStyle = self.presentationData.theme.overallDarkAppearance ? .dark : .light
+                    transition.setFrame(view: accessory, frame: frame)
+                    transition.setAlpha(view: accessory, alpha: 1.0)
+                } else {
+                    transition.setAlpha(view: accessory, alpha: 0.0)
+                }
+            }
+            if self.relayShowsStartPage, let pageFrame {
+                if !self.relayStartPageMade, let controller = self.controller {
+                    self.relayStartPageMade = true
+                    self.relayStartPage = BrowserScreen.relayStartPageFactory?(controller)
+                    if let startPage = self.relayStartPage {
+                        self.view.insertSubview(startPage, aboveSubview: self.contentContainerView)
+                    }
+                }
+                if let startPage = self.relayStartPage {
+                    startPage.overrideUserInterfaceStyle = self.presentationData.theme.overallDarkAppearance ? .dark : .light
+                    startPage.isHidden = false
+                    transition.setFrame(view: startPage, frame: pageFrame)
+                }
+            } else if let startPage = self.relayStartPage {
+                startPage.isHidden = true
+            }
         }
     }
-    
+
     public enum Subject {
         case webPage(url: String)
         case instantPage(webPage: TelegramMediaWebpage, anchor: String?, sourceLocation: InstantPageSourceLocation, preloadedResources: [Any]?)
@@ -1795,6 +1946,61 @@ public class BrowserScreen: ViewController, MinimizableController {
     /// Relay: open with the address field focused and the keyboard up (the Apps tab's Browser tile, on an empty
     /// page), once, when the screen first appears.
     public var relayFocusAddressOnAppear = false
+
+    /// Relay (docs/relay-browser-v2.md, D3): docks `view` under the page (the agent's panel); nil removes it. The page
+    /// gets shorter by its height (`sizeThatFits`) instead of being covered.
+    public func relaySetBottomAccessory(_ view: UIView?) {
+        guard self.isNodeLoaded else {
+            self.relayPendingAccessory = view
+            return
+        }
+        self.node.relayAccessory = view
+    }
+
+    private var relayPendingAccessory: UIView?
+
+    /// Relay: the docked view's height changed (`sizeThatFits` answers differently): the page is laid out again.
+    public func relayBottomAccessoryNeedsLayout() {
+        guard self.isNodeLoaded else {
+            return
+        }
+        self.node.requestLayout(transition: .spring(duration: 0.4))
+    }
+
+    /// Relay: whether the docked view is shown now (a web page on top, the address field and find in page closed).
+    public var relayBottomAccessoryShown: Bool {
+        return self.isNodeLoaded && self.node.relayAccessoryShown
+    }
+
+    /// Relay: the screen shows an agent's page (set by the app): no start page over it.
+    public var relayIsAgentPage = false
+
+    /// Relay: a browser opened to start browsing (the Apps tab's Browser tile, the drawer): its blank page shows the
+    /// start page.
+    public var relayWantsStartPage = false
+
+    /// Relay (docs/relay-browser-v2.md, 1.7): the start page over a blank page (`about:blank`) instead of an empty
+    /// page and the keyboard. Made once per screen; nil keeps the blank page (and the tile then focuses the address).
+    public static var relayStartPageFactory: ((BrowserScreen) -> UIView?)?
+
+    /// Relay: whether the start page is shown now.
+    public var relayShowsStartPage: Bool {
+        return self.isNodeLoaded && self.node.relayShowsStartPage
+    }
+
+    /// Relay: opens an address typed or chosen elsewhere (the start page's tiles) in this browser.
+    public func relayOpen(url: String) {
+        guard self.isNodeLoaded else { return }
+        self.node.relayNavigate(url: url)
+    }
+
+    /// Relay (docs/relay-browser-v2.md, review 14): ✕ on a page an agent drives. True when the app handled it (it asks
+    /// «Свернуть / Остановить задачу»); false closes as usual.
+    public static var relayCloseOverride: ((BrowserScreen) -> Bool)?
+
+    /// Relay (docs/relay-browser-v2.md, D6): favourites replace Telegram's bookmarks in the ⋯ menu. `contains` says
+    /// whether the page's site is one; `toggle` adds or removes it; `title` is the menu item's text for either state.
+    public static var relayFavorites: (contains: (BrowserScreen, String) -> Bool, toggle: (BrowserScreen, String, String) -> Void, title: (BrowserScreen, Bool) -> String)?
 
     /// Relay browsing context (`docs/relay-agent-browser.md`, "Browsing context"): what a browser tells the app.
     public enum RelayEvent {
@@ -1926,6 +2132,11 @@ public class BrowserScreen: ViewController, MinimizableController {
     
     override public func loadDisplayNode() {
         self.displayNode = Node(controller: self)
+        // Relay: a dock set before the screen loaded (an agent's page on the stage).
+        if let accessory = self.relayPendingAccessory {
+            self.relayPendingAccessory = nil
+            self.node.relayAccessory = accessory
+        }
 
         super.displayNodeDidLoad()
     }
@@ -2051,19 +2262,27 @@ private final class BrowserContentComponent: Component {
     let navigationBarHeight: CGFloat
     let scrollingPanelOffsetFraction: CGFloat
     let hasBottomPanel: Bool
+    /// Relay's bottom accessory (the agent dock, docs/relay-browser-v2.md D3) and the keyboard under it: the page
+    /// ends above them. Zero without an accessory, which leaves every frame as before.
+    let accessoryHeight: CGFloat
+    let keyboardHeight: CGFloat
     
     init(
         content: BrowserContent,
         insets: UIEdgeInsets,
         navigationBarHeight: CGFloat,
         scrollingPanelOffsetFraction: CGFloat,
-        hasBottomPanel: Bool
+        hasBottomPanel: Bool,
+        accessoryHeight: CGFloat = 0.0,
+        keyboardHeight: CGFloat = 0.0
     ) {
         self.content = content
         self.insets = insets
         self.navigationBarHeight = navigationBarHeight
         self.scrollingPanelOffsetFraction = scrollingPanelOffsetFraction
         self.hasBottomPanel = hasBottomPanel
+        self.accessoryHeight = accessoryHeight
+        self.keyboardHeight = keyboardHeight
     }
     
     static func ==(lhs: BrowserContentComponent, rhs: BrowserContentComponent) -> Bool {
@@ -2080,6 +2299,9 @@ private final class BrowserContentComponent: Component {
             return false
         }
         if lhs.hasBottomPanel != rhs.hasBottomPanel {
+            return false
+        }
+        if lhs.accessoryHeight != rhs.accessoryHeight || lhs.keyboardHeight != rhs.keyboardHeight {
             return false
         }
         return true
@@ -2101,9 +2323,12 @@ private final class BrowserContentComponent: Component {
             
             let collapsedHeight: CGFloat = 54.0
             let topInset: CGFloat = component.navigationBarHeight * (1.0 - component.scrollingPanelOffsetFraction) + (component.insets.top + collapsedHeight) * component.scrollingPanelOffsetFraction
-            let bottomInset = component.hasBottomPanel ? (49.0 + component.insets.bottom) * (1.0 - component.scrollingPanelOffsetFraction) : 0.0
-            let insets = UIEdgeInsets(top: topInset, left: component.insets.left, bottom: bottomInset, right: component.insets.right)
-            let fullInsets = UIEdgeInsets(top: component.insets.top + component.navigationBarHeight, left: component.insets.left, bottom: component.hasBottomPanel ? 49.0 + component.insets.bottom : 0.0, right: component.insets.right)
+            // RELAY: one expression for the toolbar and the agent dock (RelayBrowserKit `BrowserChromeInsets`; with no
+            // accessory it is the stock `(49 + bottom) * (1 - fraction)` and `49 + bottom`).
+            let bottom = BrowserChromeInsets.contentBottom(hasBottomPanel: component.hasBottomPanel, safeBottom: component.insets.bottom, collapse: component.scrollingPanelOffsetFraction, accessory: component.accessoryHeight, keyboard: component.keyboardHeight)
+            let insets = UIEdgeInsets(top: topInset, left: component.insets.left, bottom: bottom.insets, right: component.insets.right)
+            let fullInsets = UIEdgeInsets(top: component.insets.top + component.navigationBarHeight, left: component.insets.left, bottom: bottom.full, right: component.insets.right)
+            (component.content as? BrowserWebContent)?.relayAccessoryHeight = component.accessoryHeight
                         
             component.content.updateLayout(size: availableSize, insets: insets, fullInsets: fullInsets, safeInsets: component.insets, transition: transition)
             transition.setFrame(view: component.content, frame: CGRect(origin: .zero, size: availableSize))

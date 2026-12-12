@@ -137,6 +137,15 @@ public struct PageSnapshot: Sendable, Equatable {
         }
 
         /// Short human label for status lines ("Sign in button").
+        /// The element's own text as the agent's observation shows it: its text, else placeholder, else hint (the Hermes
+        /// plugin's progress line names an element the same way, docs/relay-browser-v2.md D2).
+        public var plainLabel: String {
+            if !text.isEmpty {
+                return text
+            }
+            return placeholder ?? hint ?? ""
+        }
+
         public var humanLabel: String {
             let base = text.isEmpty ? (placeholder ?? hint ?? kind) : text
             let noun: String

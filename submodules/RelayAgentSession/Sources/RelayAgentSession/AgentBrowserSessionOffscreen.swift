@@ -1,4 +1,5 @@
 import Foundation
+import RelayBrowserKit
 import UIKit
 import WebKit
 import RelayAgentBrowser
@@ -116,9 +117,17 @@ extension AgentBrowserSession {
     }
 
     private func consentCardText(_ prompt: ConsentPrompt) -> String {
-        let sites = prompt.sites
-        let wants = sites.isEmpty ? "" : "It wants to open \(AgentBrowserSession.listText(sites)). "
-        return wants + AgentBrowserSession.consentCardDetail
+        let strings = self.consentStrings(prompt)
+        let wants = strings.wantsToOpen(prompt.sites)
+        return (wants.isEmpty ? "" : wants + " ") + strings.consentCardDetail
+    }
+
+    /// The permission question in the language of the conversation that asked it (its first task's).
+    func consentStrings(_ prompt: ConsentPrompt) -> AgentStrings {
+        if let key = prompt.waiters.first?.task, let task = self.tasks[key] {
+            return self.strings(task)
+        }
+        return AgentStrings(AgentBrowserSession.chromeLanguage)
     }
 
     /// "a", "a and b", "a, b and c".
@@ -137,10 +146,11 @@ extension AgentBrowserSession {
         let bot = prompt.bot
         if self.offscreenActive {
             let overlay = self.presenceOverlay()
-            let card = AgentPromptCard(kind: "consent", title: "\(prompt.botName) wants to use your browser", detail: self.consentCardText(prompt), buttons: [
-                AgentPromptCard.Button(title: "Don't Allow", identifier: "relay-agent-card-deny", action: { [weak self] in self?.answerConsentPrompt(bot: bot, .deny) }),
-                AgentPromptCard.Button(title: "Allow", identifier: "relay-agent-card-allow", primary: true, menu: [
-                    (title: "Always Allow \(prompt.botName)", identifier: "relay-agent-card-allow-always", action: { [weak self] in self?.answerConsentPrompt(bot: bot, .always) })
+            let strings = self.consentStrings(prompt)
+            let card = AgentPromptCard(kind: "consent", title: strings.wantsBrowser(prompt.botName), detail: self.consentCardText(prompt), buttons: [
+                AgentPromptCard.Button(title: strings.dontAllow, identifier: "relay-agent-card-deny", action: { [weak self] in self?.answerConsentPrompt(bot: bot, .deny) }),
+                AgentPromptCard.Button(title: strings.allow, identifier: "relay-agent-card-allow", primary: true, menu: [
+                    (title: strings.alwaysAllow(prompt.botName), identifier: "relay-agent-card-allow-always", action: { [weak self] in self?.answerConsentPrompt(bot: bot, .always) })
                 ], action: { [weak self] in self?.answerConsentPrompt(bot: bot, .allow) })
             ])
             prompt.card = card
@@ -148,11 +158,12 @@ extension AgentBrowserSession {
             self.updatePresence()
             return
         }
-        var detail = AgentBrowserSession.consentDetail
+        let strings = self.consentStrings(prompt)
+        var detail = strings.consentDetail
         if !prompt.sites.isEmpty {
-            detail = "It wants to open \(AgentBrowserSession.listText(prompt.sites)).\n\n" + detail
+            detail = strings.wantsToOpen(prompt.sites) + "\n\n" + detail
         }
-        let sheet = RelayAgentConsentSheet(theme: theme, botName: prompt.botName, detail: detail)
+        let sheet = RelayAgentConsentSheet(theme: theme, botName: prompt.botName, detail: detail, strings: strings)
         sheet.onAnswer = { [weak self] answer in
             self?.answerConsentPrompt(bot: bot, answer)
         }
@@ -228,7 +239,8 @@ extension AgentBrowserSession {
         let theme = prompt.theme
         let presentSheet: () -> Void = { [weak self, weak prompt] in
             guard let self, let prompt, prompt.sheet == nil else { return }
-            let sheet = RelayAgentEvalSheet(theme: theme, botName: request.botName, origin: request.origin, purpose: request.purpose, code: request.code, world: request.world)
+            let strings = AgentLanguage.detect(request.purpose).map(AgentStrings.init) ?? AgentStrings(AgentBrowserSession.chromeLanguage)
+            let sheet = RelayAgentEvalSheet(theme: theme, botName: request.botName, origin: request.origin, purpose: request.purpose, code: request.code, world: request.world, strings: strings)
             sheet.onAnswer = { [weak self, weak prompt] answer in
                 guard let self, let prompt else { return }
                 self.resolveEval(prompt, answer)
@@ -960,6 +972,7 @@ extension AgentBrowserSession {
         state.attention = task.handOver != nil ? task.handOverMessage : nil
         state.personHasPage = task.takenOverSince != nil
         state.forgettable = self.permissions.alwaysAllowed.contains(task.bot.botUserId)
+        state.strings = self.strings(task)
         return state
     }
 
@@ -1149,6 +1162,22 @@ extension AgentBrowserSession {
         guard task.requestCard == nil, let handOver = task.handOver, let page = task.browser, let webView = page.agentPageWebView else {
             return
         }
+        if task.bar == nil {
+            self.showBar(task, on: page)
+        }
+        if let bar = task.bar, bar.isDocked, task.dockedOn === page {
+            // Docked under the page (docs/relay-browser-v2.md, 1.1): the dock is the request («Ваш ход», the message,
+            // «Готово» / «Не могу»), nothing covers the page, and the field is spotlit above it.
+            bar.isHidden = false
+            bar.showHandOver(reason: task.handOverMessage ?? "", canDecline: task.handOverCanDecline)
+            let bot = handOver.bot
+            Task { @MainActor [weak self, weak bar] in
+                guard let image = await self?.presenceHost?.botAvatar(botUserId: bot) else { return }
+                bar?.setAvatar(image)
+            }
+            self.pointAtHandOverElement(task)
+            return
+        }
         let container = page.agentPageContainerView
         let card = AgentRequestCard(botName: task.label, message: task.handOverMessage ?? "", site: webView.url?.host ?? "", canDecline: task.handOverCanDecline, avatar: nil)
         card.onDone = { [weak self, weak task] in
@@ -1190,17 +1219,27 @@ extension AgentBrowserSession {
         task.requestCard?.removeFromSuperview()
         task.requestCard = nil
         task.bar?.isHidden = false
+        if let webView = task.browser?.agentPageWebView {
+            let page = AgentPage(webView: webView)
+            Task { @MainActor in
+                await page.clearSpotlight()
+            }
+        }
     }
 
-    /// Rings the element the bot pointed at (its index from the last observation) and brings it into view.
+    /// Spotlights the element the bot pointed at (its index from the last observation: an orange ring and a dim) and
+    /// brings it into the middle of the page, which ends above the dock (docs/relay-browser-v2.md, 1.4). A target the
+    /// page script cannot reach (a frame of another site) gets the old ring; the dock carries the message either way.
     func pointAtHandOverElement(_ task: AgentTask) {
         guard let index = task.handOverIndex, let webView = task.browser?.agentPageWebView else {
             return
         }
         let page = AgentPage(webView: webView)
         Task { @MainActor [weak task] in
-            await page.scrollIntoView(index)
-            await page.highlight(index)
+            if !(await page.spotlight(index)) {
+                await page.scrollIntoView(index)
+                await page.highlight(index)
+            }
             // The card goes to the other half from the element, so it never covers what the person must use.
             if let span = await page.elementSpan(index), let card = task?.requestCard {
                 card.place(atBottom: (span.top + span.bottom) / 2.0 < 0.5)
@@ -1685,5 +1724,63 @@ extension AgentBrowserSession {
             "listShown": self.listShown,
             "pageLocks": self.orderedTasks.compactMap { $0.browser }.filter { self.pageLocks.isHeld($0) }.count
         ]
+    }
+}
+
+// MARK: The browser v2 surfaces (docs/relay-browser-v2.md, 1.7 and review 14)
+
+extension AgentBrowserSession {
+    /// The live agent pages for the start page's «Сейчас идёт»: what needs the person, what runs, what waits.
+    public func startPageTasks() -> [StartPageModel.LiveTask] {
+        return self.orderedTasks.compactMap { task -> StartPageModel.LiveTask? in
+            guard let page = task.browser, page.agentPageApp == nil else {
+                return nil
+            }
+            let site = page.agentPageWebView?.url?.host ?? ""
+            let state: StartPageModel.LiveTask.State
+            var line = ""
+            if task.handOver != nil {
+                state = .needsYou
+                line = task.handOverMessage ?? ""
+            } else if task.takenOverSince != nil {
+                state = .personHasPage
+            } else if task.executing || task.runningCommand != nil {
+                state = .working
+                line = task.activity
+            } else {
+                state = .waiting
+            }
+            return StartPageModel.LiveTask(id: task.key.id, bot: task.botName, title: task.title ?? "", site: site, state: state, line: line)
+        }
+    }
+
+    /// «Открыть» on the start page: the task's page in front (watched offscreen, or its minimized browser back).
+    @discardableResult
+    public func openTask(id: String) -> Bool {
+        guard let task = self.task(id: id), let page = task.browser else {
+            return false
+        }
+        if self.offscreenActive, page.agentPageApp == nil, self.owner(of: page) != nil {
+            return self.watch(task)
+        }
+        if self.screens?.isMinimized(page) == true {
+            self.screens?.maximize(page)
+            return true
+        }
+        return false
+    }
+
+    /// The live task whose page this is (✕ asks «Свернуть / Остановить задачу» on it), with its words.
+    public func pageTask(_ page: AgentPageHost) -> (id: String, label: String, strings: AgentStrings, watched: Bool)? {
+        guard let task = self.orderedTasks.first(where: { $0.owns(page) }), task.endedBy == nil else {
+            return nil
+        }
+        // A page an agent drives now: a command runs or waits, one ended within the keep-awake gap, or it waits on the
+        // person. A task idle for longer closes like any page.
+        let recent = task.lastCommandEndedAt.map { Date().timeIntervalSince($0) < self.keepAwakeGap } ?? false
+        guard task.executing || task.runningCommand != nil || !task.queue.isEmpty || recent || task.personHas else {
+            return nil
+        }
+        return (task.key.id, task.label, self.strings(task), self.offscreenScreens?.isWatched(page) == true)
     }
 }

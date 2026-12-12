@@ -285,8 +285,8 @@ public final class AgentPage {
     }
 
     /// Rings the element at a point (before a `tap_at`, as before a tap by index).
-    public func highlightAt(x: Double, y: Double, shot: ScreenshotBinding) async {
-        _ = await self.call("highlightAt", [x, y, shot.mapping, "#2AABEE"])
+    public func highlightAt(x: Double, y: Double, shot: ScreenshotBinding, label: String = "") async {
+        _ = await self.call("highlightAt", [x, y, shot.mapping, AgentPage.ringColor, label])
     }
     public func hover(_ index: Int) async -> ActionResult { self.result(await self.call("hover", [index]), ["text"]) }
     public func select(_ index: Int, value: String) async -> ActionResult { self.result(await self.call("select", [index, value]), ["selected"]) }
@@ -421,8 +421,31 @@ public final class AgentPage {
         }
         return (matches, r["shown"] as? String ?? "")
     }
-    public func highlight(_ index: Int) async { _ = await self.call("highlight", [index, "#2AABEE", ""]) }
+    /// Rings the element and, with a `label`, puts the step beside it (docs/relay-browser-v2.md, 1.5): the person sees
+    /// what the next tap does («Нажимаю «В корзину»»).
+    public func highlight(_ index: Int, label: String = "") async { _ = await self.call("highlight", [index, AgentPage.ringColor, label]) }
+    /// Takes the ring, its label and the spotlight's dim off the page (the spotlight's ring stays while it is shown).
     public func clearHighlight() async { _ = await self.call("clearHighlight") }
+    /// At once, not after the fade (before the bot's own screenshot).
+    public func clearHighlightNow() async { _ = await self.call("clearHighlight", ["now"]) }
+
+    /// The agent's colour on the page: the ring and its label (the lab's purple).
+    public static let ringColor = "#7B61FF"
+
+    /// "Needs you" (docs/relay-browser-v2.md, 1.4): an orange ring and a dim around field `index`, scrolled into the
+    /// middle of the page's view once the page has its new height (the dock under it). False when the index names no
+    /// element here (or one in a frame of another site).
+    @discardableResult
+    public func spotlight(_ index: Int) async -> Bool {
+        return await self.call("relaySpotlight", [index]) as? Bool ?? false
+    }
+
+    /// Takes the spotlight off.
+    public func clearSpotlight() async { _ = await self.call("relayClearSpotlight") }
+
+    /// Brings the focused field (or the spotlit one) back into view after the page's height changed (the dock, the
+    /// keyboard).
+    public func revealFocus() async { _ = await self.call("relayRevealFocus") }
     public func showMarks() async { _ = await self.call("showMarks", ["#2AABEE"]) }
     public func hideMarks() async { _ = await self.call("hideMarks") }
 

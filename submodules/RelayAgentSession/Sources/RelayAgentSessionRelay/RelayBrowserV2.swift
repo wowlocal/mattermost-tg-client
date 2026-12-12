@@ -1,0 +1,230 @@
+import Foundation
+import UIKit
+import SwiftSignalKit
+import Display
+import TelegramCore
+import AccountContext
+import BrowserUI
+import PresentationDataUtils
+import RelayAgentBrowser
+import RelayAgentSession
+import RelayAppsCore
+import RelayBrowserKit
+
+// Relay browser v2, Phase 1 (docs/relay-browser-v2.md): the agent's panel docked under the page, the start page instead
+// of `about:blank` and a keyboard, favourites, and ✕ on an agent's page asking first.
+
+/// The person's favourite sites, per account (D6): Relay's own preference, local only.
+extension RelayBrowserFavorites {
+    /// Relay's numbers: 1001 permissions, 1002 cloud settings, 1003 agent progress settings.
+    static let key: EngineDataBuffer = applicationSpecificPreferencesKey(1004)
+}
+
+/// The in-app browser docks the agent's panel under its page (D3).
+extension BrowserScreen {
+    public func agentPageSetAccessory(_ view: UIView?) -> Bool {
+        self.relaySetBottomAccessory(view)
+        return true
+    }
+
+    public func agentPageAccessoryNeedsLayout() {
+        self.relayBottomAccessoryNeedsLayout()
+    }
+}
+
+/// A start page shown now, refreshed while it is on screen.
+final class RelayStartPageEntry {
+    weak var view: RelayStartPageView?
+    weak var screen: BrowserScreen?
+
+    init(view: RelayStartPageView, screen: BrowserScreen) {
+        self.view = view
+        self.screen = screen
+    }
+}
+
+extension RelayAgentBrowserCoordinator {
+    func installBrowserV2() {
+        self.loadFavorites()
+        BrowserScreen.relayStartPageFactory = { screen in
+            return MainActor.assumeIsolated {
+                return RelayAgentBrowserCoordinator.coordinators[screen.relayAccountId]?.makeStartPage(for: screen)
+            }
+        }
+        BrowserScreen.relayCloseOverride = { screen in
+            return MainActor.assumeIsolated {
+                return RelayAgentBrowserCoordinator.coordinators[screen.relayAccountId]?.closeAgentPage(screen) ?? false
+            }
+        }
+        BrowserScreen.relayFavorites = (
+            contains: { screen, url in
+                return MainActor.assumeIsolated {
+                    return RelayAgentBrowserCoordinator.coordinators[screen.relayAccountId]?.favorites.contains(url: url) ?? false
+                }
+            },
+            toggle: { screen, url, title in
+                MainActor.assumeIsolated {
+                    guard let coordinator = RelayAgentBrowserCoordinator.coordinators[screen.relayAccountId] else { return }
+                    if coordinator.favorites.contains(url: url) {
+                        coordinator.favorites.remove(url: url)
+                    } else {
+                        coordinator.favorites.add(url: url, title: title)
+                    }
+                    coordinator.saveFavorites()
+                }
+            },
+            title: { _, isFavorite in
+                let strings = AgentStrings(AgentBrowserSession.chromeLanguage)
+                return isFavorite ? strings.removeFromFavorites : strings.addToFavorites
+            }
+        )
+    }
+
+    // MARK: Favourites
+
+    private func loadFavorites() {
+        guard let context = self.context else {
+            return
+        }
+        let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: RelayBrowserFavorites.key))
+        |> deliverOnMainQueue).start(next: { [weak self] entry in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.favorites = entry?.get(RelayBrowserFavorites.self) ?? RelayBrowserFavorites()
+                self.refreshStartPages()
+            }
+        })
+    }
+
+    func saveFavorites() {
+        let value = self.favorites
+        self.refreshStartPages()
+        guard let context = self.context else {
+            return
+        }
+        let _ = context.engine.preferences.update(id: RelayBrowserFavorites.key, { _ in
+            return EnginePreferencesEntry(value)
+        }).start()
+    }
+
+    // MARK: The start page (1.7)
+
+    func makeStartPage(for screen: BrowserScreen) -> UIView? {
+        // Never over an agent's page (a bot's `open` without an address, a watched blank page): review 11.
+        guard !screen.relayHeadless, !screen.relayIsAgentPage, !self.session.isAgentPage(screen) else {
+            return nil
+        }
+        let view = RelayStartPageView()
+        view.onOpenSite = { [weak screen] url in
+            screen?.relayOpen(url: url)
+        }
+        view.onOpenTask = { [weak self] id in
+            _ = self?.session.openTask(id: id)
+        }
+        view.onOpenTab = { [weak self] tab in
+            guard let url = URL(string: tab.id) else { return }
+            _ = self?.openBrowser(url: url)
+        }
+        view.onAddFavorite = { [weak self] site in
+            guard let self else { return }
+            self.favorites.add(url: site.url, title: site.title)
+            self.saveFavorites()
+        }
+        view.onRemoveFavorite = { [weak self] site in
+            guard let self else { return }
+            self.favorites.remove(url: site.url)
+            self.saveFavorites()
+        }
+        self.startPages.append(RelayStartPageEntry(view: view, screen: screen))
+        self.refresh(view)
+        self.startStartPageTimer()
+        return view
+    }
+
+    func startPageModel() -> StartPageModel {
+        var background: [StartPageModel.BackgroundTab] = []
+        for tab in self.apps.native.backgroundTabs.tabs {
+            let state: StartPageModel.BackgroundTab.State
+            switch tab.state {
+            case "needs_you", "needsYou":
+                state = .needsYou
+            case "loading", "opening":
+                state = .opening
+            default:
+                state = tab.isAudio ? (tab.playing ? .playing : .paused) : .keeping
+            }
+            let info = self.apps.native.backgroundTabs.appInfo(tab.appId)
+            // The tab's address is its id here: «Открыть» shows that page.
+            background.append(StartPageModel.BackgroundTab(id: tab.url, app: info.name.isEmpty ? tab.name : info.name, label: tab.label, site: tab.host, state: state))
+        }
+        let favorites = self.favorites.items.map { StartPageModel.Site(url: $0.url, title: $0.title) }
+        let recent = (self.browsing.personsRecentVisits()).map { StartPageModel.Site(url: $0.url, title: $0.title) }
+        return StartPageModel(live: self.session.startPageTasks(), background: background, favorites: favorites, recent: recent)
+    }
+
+    private func refresh(_ view: RelayStartPageView) {
+        view.update(model: self.startPageModel(), strings: AgentStrings(AgentBrowserSession.chromeLanguage))
+    }
+
+    func refreshStartPages() {
+        self.startPages.removeAll { $0.view == nil || $0.screen == nil }
+        for entry in self.startPages {
+            if let view = entry.view, view.window != nil, !view.isHidden {
+                self.refresh(view)
+            }
+        }
+    }
+
+    /// While a start page is on screen its live tasks follow (every 2 s; nothing runs without one).
+    private func startStartPageTimer() {
+        guard self.startPageTimer == nil else {
+            return
+        }
+        self.startPageTimer = Foundation.Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] timer in
+            MainActor.assumeIsolated {
+                guard let self else {
+                    timer.invalidate()
+                    return
+                }
+                self.startPages.removeAll { $0.view == nil || $0.screen == nil }
+                if self.startPages.isEmpty {
+                    timer.invalidate()
+                    self.startPageTimer = nil
+                    return
+                }
+                self.refreshStartPages()
+            }
+        }
+    }
+
+    // MARK: ✕ on an agent's page (review 14: close is not stop)
+
+    /// The page an agent drives: «Свернуть» (the task goes on) or «Остановить задачу». True when it asked.
+    func closeAgentPage(_ screen: BrowserScreen) -> Bool {
+        guard let context = self.context, let task = self.session.pageTask(screen) else {
+            return false
+        }
+        let strings = task.strings
+        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+        let id = task.id
+        let controller = textAlertController(context: context, title: strings.closeAgentPageTitle(task.label), text: strings.closeAgentPageText, actions: [
+            TextAlertAction(type: .defaultAction, title: strings.minimize, action: { [weak self, weak screen] in
+                guard let self, let screen else { return }
+                if task.watched {
+                    self.session.unwatchAgentPage()
+                } else {
+                    screen.relayMinimize()
+                }
+            }),
+            TextAlertAction(type: .destructiveAction, title: strings.stopTask, action: { [weak self, weak screen] in
+                guard let self else { return }
+                _ = self.session.stop(task: id)
+                screen?.dismiss()
+            }),
+            TextAlertAction(type: .genericAction, title: strings.cancel, action: {})
+        ], actionLayout: .vertical)
+        _ = presentationData
+        screen.present(controller, in: .window(.root))
+        return true
+    }
+}

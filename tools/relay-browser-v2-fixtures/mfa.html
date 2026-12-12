@@ -1,0 +1,61 @@
+<!doctype html>
+<!-- A stand-in for zapis.mfa.gov.by (docs/relay-browser-v2.md, the rec-mfa-* shots): a booking form with a picture code,
+     then a calendar once the code is confirmed. Local only; no data leaves the page. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ministry of Foreign Affairs of the Republic of Belarus</title>
+<style>
+ body{margin:0;font:16px -apple-system,system-ui,sans-serif;background:#fff;color:#1b2a4a}
+ header{background:#1f2f6b;color:#fff;padding:14px 16px;display:flex;gap:12px;align-items:center}
+ header .flag{width:22px;height:22px;border-radius:11px;background:#d22;border:2px solid #fff}
+ header .t{flex:1;font-size:14px;line-height:18px}
+ main{padding:16px}
+ h1{font-size:22px;font-weight:500;margin:8px 0 14px}
+ label{display:block;font-size:13px;color:#555;margin:10px 0 6px}
+ select,input{width:100%;box-sizing:border-box;font:15px -apple-system,system-ui;padding:12px;border:1px solid #c8cdd8;border-radius:8px;background:#fff}
+ .row{display:flex;gap:10px;align-items:center}
+ .row input{flex:1}
+ .cap{margin:10px 0;height:72px;border-radius:8px;background:#eef0e6;display:flex;align-items:center;justify-content:center;font:italic 700 44px Georgia,serif;letter-spacing:4px;color:#2a2a40}
+ button{width:100%;margin-top:14px;padding:13px;border:0;border-radius:8px;background:#1f2f6b;color:#fff;font:600 16px -apple-system,system-ui}
+ .note{font-size:12px;color:#777;margin-top:10px}
+ .cal{display:none}
+ .cal table{width:100%;border-collapse:separate;border-spacing:4px;text-align:center}
+ .cal td{padding:9px 0;border-radius:6px;background:#f1f3f7;color:#999}
+ .cal td.ok{background:#e3f6e8;color:#2a8b45;font-weight:700}
+ .cal td.want{outline:2px dashed #d33;color:#d33}
+</style></head><body>
+<header><div class="flag"></div><div class="t">Ministry of Foreign Affairs of the Republic of Belarus</div><div>En</div></header>
+<main>
+ <section id="form">
+  <h1>New appointment</h1>
+  <label for="action">Select consular action*</label>
+  <select id="action"><option>Выдача/обмен ID-карты и/или биометрического паспорта</option><option>Справка</option></select>
+  <h3 style="font-size:17px;margin:16px 0 6px">To continue booking, enter the code from the image</h3>
+  <div class="cap" id="captcha" role="img" aria-label="picture code">355469</div>
+  <div class="row"><input id="code" placeholder="Enter the code from the image" autocomplete="off"><a href="#" style="font-size:14px">↻ Update</a></div>
+  <button id="confirm" type="button">Confirm</button>
+  <div class="note">Select date*: available after the code is confirmed.</div>
+  <div style="height:120px"></div>
+ </section>
+ <section class="cal" id="cal">
+  <h1>Select date*</h1>
+  <div class="note" style="font-size:14px;margin-bottom:10px">Выдача/обмен ID-карты и/или биометрического паспорта · Минск</div>
+  <div style="text-align:center;font-weight:600;margin:8px 0">December 2026</div>
+  <table id="days"></table>
+  <p style="font-size:15px"><b>15 December:</b> 15:00 — 1 slot</p>
+  <p class="note">No slots on other dates in December.</p>
+ </section>
+</main>
+<script>
+ document.getElementById('confirm').addEventListener('click', function () {
+   if (document.getElementById('code').value.trim() !== '355469') { alert('Wrong code'); return; }
+   document.getElementById('form').style.display = 'none';
+   var cal = document.getElementById('cal'); cal.style.display = 'block';
+   var t = document.getElementById('days'), html = '<tr><th>Mo</th><th>Tu</th><th>We</th><th>Th</th><th>Fr</th><th>Sa</th><th>Su</th></tr><tr><td></td>';
+   for (var d = 1, col = 1; d <= 31; d++, col++) {
+     if (col % 7 === 0) html += '</tr><tr>';
+     html += '<td class="' + (d === 15 ? 'ok' : (d === 21 ? 'want' : '')) + '">' + d + '</td>';
+   }
+   t.innerHTML = html + '</tr>';
+ });
+</script>
+</body></html>

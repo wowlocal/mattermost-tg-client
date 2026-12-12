@@ -953,6 +953,174 @@ enum PageScriptExtras {
         counted.__counted = true;
         NS[name] = counted;
       });
+
+      // ---- Relay browser v2 (docs/relay-browser-v2.md, 1.4 and 1.5) ----------
+      // The step's label beside the ring, the "needs you" spotlight, and the focused field brought back into view when
+      // the page's height changes (the dock under it, the keyboard). All of it lives in #__gep_overlay, which settle
+      // and snapshots ignore, and none of it takes a touch (pointer-events: none).
+      function relayOverlay() {
+        var o = document.getElementById('__gep_overlay');
+        if (!o) {
+          o = document.createElement('div');
+          o.id = '__gep_overlay';
+          o.setAttribute('aria-hidden', 'true');
+          o.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483646;';
+          (document.body || document.documentElement).appendChild(o);
+        }
+        return o;
+      }
+      function relayRemove(cls) {
+        var o = document.getElementById('__gep_overlay'); if (!o) return;
+        var l = o.querySelectorAll('.' + cls); for (var i = 0; i < l.length; i++) l[i].remove();
+      }
+      // Where an element of a same-origin frame is in this window.
+      function relayOffset(el) {
+        var x = 0, y = 0, w = el.ownerDocument && el.ownerDocument.defaultView;
+        try {
+          while (w && w !== window && w.frameElement) {
+            var fr = w.frameElement.getBoundingClientRect();
+            x += fr.left + (w.frameElement.clientLeft || 0); y += fr.top + (w.frameElement.clientTop || 0);
+            w = w.parent;
+          }
+        } catch (e) {}
+        return { x: x, y: y };
+      }
+      function relayLabelAt(rect, text, color) {
+        relayRemove('__relay_label');
+        if (!text) return;
+        var o = relayOverlay();
+        var tag = document.createElement('div');
+        tag.className = '__relay_label';
+        tag.textContent = text;
+        tag.style.cssText = 'position:absolute;left:0;top:0;max-width:' + Math.max(120, window.innerWidth - 24) + 'px;' +
+          'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-sizing:border-box;' +
+          'font:600 13px/18px -apple-system,system-ui,sans-serif;color:#fff;background:' + color + ';' +
+          'padding:3px 10px;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.25);opacity:0;transition:opacity .2s ease;';
+        o.appendChild(tag);
+        var w = tag.offsetWidth, h = tag.offsetHeight;
+        var left = Math.min(Math.max(8, rect.left + rect.width / 2 - w / 2), window.innerWidth - w - 8);
+        var top = rect.top - h - 6;
+        if (top < 8) top = Math.min(rect.top + rect.height + 6, window.innerHeight - h - 8);
+        tag.style.left = Math.max(8, left) + 'px';
+        tag.style.top = Math.max(8, top) + 'px';
+        requestAnimationFrame(function () { tag.style.opacity = '1'; });
+      }
+      function relayRingRect() {
+        var o = document.getElementById('__gep_overlay'); if (!o) return null;
+        var rings = o.querySelectorAll('.__gep_ring'); if (!rings.length) return null;
+        var ring = rings[rings.length - 1];
+        var l = parseFloat(ring.style.left), t = parseFloat(ring.style.top), w = parseFloat(ring.style.width), h = parseFloat(ring.style.height);
+        if (!isFinite(l) || !isFinite(t)) return null;
+        return { left: l, top: t, width: w, height: h };
+      }
+      var relayBaseHighlight = NS.highlight, relayBaseHighlightAt = NS.highlightAt, relayBaseClear = NS.clearHighlight;
+      function relayDropFading() {
+        var o = document.getElementById('__gep_overlay'); if (!o) return;
+        var l = o.querySelectorAll('.__relay_fading'); for (var i = 0; i < l.length; i++) l[i].remove();
+      }
+      NS.highlight = function (target, accent, label) {
+        relayDropFading();
+        var ok = relayBaseHighlight(target, accent, '');
+        if (ok && label) { var r = relayRingRect(); if (r) relayLabelAt(r, label, accent || '#7B61FF'); }
+        return ok;
+      };
+      NS.highlightAt = function (x, y, m, accent, label) {
+        relayDropFading();
+        var ok = relayBaseHighlightAt(x, y, m, accent);
+        if (ok && label) { var r = relayRingRect(); if (r) relayLabelAt(r, label, accent || '#7B61FF'); }
+        return ok;
+      };
+      // The ring and its label stay a moment after the step (the person reads what the agent just did), then fade;
+      // `now` takes them off at once (before the bot's own screenshot).
+      NS.clearHighlight = function (now) {
+        var o = document.getElementById('__gep_overlay');
+        var marks = o ? Array.prototype.slice.call(o.querySelectorAll('.__gep_ring, .__relay_label')) : [];
+        if (now === 'now' || !marks.length) {
+          if (relayBaseClear) relayBaseClear();
+          relayRemove('__relay_label');
+          return true;
+        }
+        marks.forEach(function (m) { m.classList.add('__relay_fading'); m.style.transition = 'opacity .5s ease .7s'; m.style.opacity = '0'; });
+        setTimeout(function () { marks.forEach(function (m) { if (m.parentNode) m.remove(); }); }, 1300);
+        return true;
+      };
+
+      // The spotlight: an orange ring that follows the field and a dim around it, until the hand-over ends. The dim
+      // goes at the person's first focus inside the field; the ring stays.
+      var spot = null;
+      function spotPlace() {
+        if (!spot) return;
+        if (!spot.el.isConnected) { NS.relayClearSpotlight(); return; }
+        var r = spot.el.getBoundingClientRect(), off = relayOffset(spot.el);
+        var s = spot.ring.style;
+        s.left = (r.left + off.x - 5) + 'px'; s.top = (r.top + off.y - 5) + 'px';
+        s.width = (r.width + 10) + 'px'; s.height = (r.height + 10) + 'px';
+        spot.raf = requestAnimationFrame(spotPlace);
+      }
+      function spotFocus(e) {
+        if (!spot || !spot.dim) return;
+        var t = e.target;
+        if (t && (t === spot.el || (spot.el.contains && spot.el.contains(t)))) {
+          spot.dim = false;
+          spot.ring.style.boxShadow = '0 0 0 4px rgba(255,159,10,.35)';
+        }
+      }
+      NS.relaySpotlight = function (index) {
+        NS.relayClearSpotlight();
+        var el = NS.elementForIndex(index);
+        if (!el) return false;
+        var ring = document.createElement('div');
+        ring.className = '__relay_spot';
+        ring.style.cssText = 'position:absolute;border:2.5px solid #FF9F0A;border-radius:10px;box-sizing:border-box;' +
+          'box-shadow:0 0 0 4px rgba(255,159,10,.35),0 0 0 200vmax rgba(0,0,0,.35);transition:box-shadow .3s ease;';
+        relayOverlay().appendChild(ring);
+        spot = { el: el, ring: ring, raf: 0, dim: true };
+        document.addEventListener('focusin', spotFocus, true);
+        spotPlace();
+        // Into the middle of the page's view once the page has its new height (the dock under it is laid out on the
+        // native side; the web process learns the size a moment later).
+        var h0 = window.innerHeight, t0 = Date.now();
+        (function settle() {
+          if (!spot || spot.el !== el) return;
+          if (window.innerHeight !== h0 || Date.now() - t0 > 500) {
+            try { el.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (e) {}
+          } else {
+            setTimeout(settle, 50);
+          }
+        })();
+        return true;
+      };
+      NS.relayClearSpotlight = function () {
+        if (!spot) return true;
+        cancelAnimationFrame(spot.raf);
+        document.removeEventListener('focusin', spotFocus, true);
+        spot.ring.remove();
+        spot = null;
+        return true;
+      };
+      // The field the person types in (or the spotlit one) back into view after the page's height changed.
+      NS.relayRevealFocus = function () {
+        var el = document.activeElement;
+        if (!el || el === document.body || el === document.documentElement) el = spot ? spot.el : null;
+        if (!el || !el.getBoundingClientRect) return false;
+        var r = el.getBoundingClientRect();
+        if (r.bottom > window.innerHeight - 8 || r.top < 0) {
+          try { el.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (e) {}
+          return true;
+        }
+        return false;
+      };
+      if (!NS.relayResizeWatch) {
+        NS.relayResizeWatch = true;
+        var resizeTimer = 0;
+        window.addEventListener('resize', function () {
+          clearTimeout(resizeTimer);
+          resizeTimer = setTimeout(function () {
+            var el = document.activeElement;
+            if (el && el.matches && el.matches('input, textarea, select, [contenteditable=""], [contenteditable="true"]')) NS.relayRevealFocus();
+          }, 120);
+        });
+      }
       NS.extras = true;
     })();
     """#

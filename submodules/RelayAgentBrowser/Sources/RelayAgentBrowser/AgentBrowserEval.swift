@@ -335,7 +335,7 @@ extension AgentBrowserExecutor {
                 approval = .app
                 approvedOrigin = origin
             } else if approvedOrigin != origin {
-                host.agentActivity("Asking to run code on \(AgentEvalSites.displayOrigin(origin))")
+                _ = host.agentStep(AgentBrowserActivity(action: "eval", value: purpose, english: "Asking to run code on \(AgentEvalSites.displayOrigin(origin))"))
                 approval = await host.agentApproveEval(AgentEvalRequest(commandId: command.id, botUserId: command.botUserId, botName: botName, origin: origin, purpose: purpose, code: code, world: worldName, deadline: command.deadline))
                 guard approval != .denied else {
                     var result = AgentBrowserResult.failure("denied", "the person did not allow the code to run on \(origin)")
@@ -344,7 +344,13 @@ extension AgentBrowserExecutor {
                 }
                 approvedOrigin = origin
             }
-            host.agentActivity("Running code on \(AgentEvalSites.displayOrigin(origin))")
+            _ = host.agentStep(AgentBrowserActivity(action: "eval", value: purpose, english: "Running code on \(AgentEvalSites.displayOrigin(origin))"))
+            // A tap on the page while it was asked (or approved) took it over: the code does not run (review 1).
+            if let why = host.agentInterruption() {
+                var result = AgentBrowserResult.failure(why.contains("took the page") ? "person_in_control" : "stopped", "\(why) before your code ran; nothing was run on the page")
+                finish(&result, origin: origin, approval: approval.rawValue)
+                return result
+            }
             let run = await page.runEval(code: code, expectedOrigin: origin, world: world, timeoutMs: timeoutMs)
             if page.isFrozen {
                 var result = self.frozenResult(host: host, detail: "the code did not yield within \(timeoutMs) ms and the page stopped responding (its JavaScript is stuck)")

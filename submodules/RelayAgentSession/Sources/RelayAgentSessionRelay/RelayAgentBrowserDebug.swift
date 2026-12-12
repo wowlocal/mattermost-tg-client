@@ -12,6 +12,7 @@ import RelayAgentBrowser
 import RelayApps
 import RelayAppsCore
 import RelayAgentSession
+import RelayBrowserKit
 
 // Debug remote (`tools/relay-remote.py <udid> agent-browser do=<…>`): the prompts' buttons and the bar's, through the
 // same code as the taps, and the coordinator's state. do: state, allow, allow-always, deny, done, stop, forget,
@@ -156,6 +157,40 @@ extension RelayAgentBrowserCoordinator {
             case "giveback":
                 if !self.session.giveBackPage(task: command["task"] as? String) {
                     error = "the person does not have the page"
+                }
+            // Browser v2 (docs/relay-browser-v2.md): `pause-touch` as a tap on the agent's page (D4); `favorite-add
+            // url= title=`, `favorite-clear`; `language lang=ru|en|auto` pins the agent's words.
+            case "pause-touch":
+                if !self.session.pauseByTouch(task: command["task"] as? String) {
+                    error = "no live agent page to pause"
+                }
+            case "favorite-add":
+                if let url = command["url"] as? String, self.favorites.add(url: url, title: command["title"] as? String ?? "") {
+                    self.saveFavorites()
+                } else {
+                    error = "favorite-add needs an http(s) url="
+                }
+            case "favorite-clear":
+                self.favorites = RelayBrowserFavorites()
+                self.saveFavorites()
+            case "browser-tile":
+                // As the Apps tab's Browser tile opens it (RelayAppsTabController.relayAppsOpenBrowser).
+                if let context = self.context, let root = self.rootController {
+                    let browser = BrowserScreen(context: context, subject: .webPage(url: "about:blank"))
+                    browser.relayFocusAddressOnAppear = BrowserScreen.relayStartPageFactory == nil
+                    browser.relayWantsStartPage = true
+                    root.pushViewController(browser)
+                } else {
+                    error = "no root controller"
+                }
+            case "language":
+                // `lang=ru|en|auto` pins the agent's words; `remember=ru|en|clear` sets the remembered conversation
+                // language (the start page's).
+                if let value = command["lang"] as? String {
+                    AgentBrowserSession.languageOverride = AgentLanguage(rawValue: value)
+                }
+                if let value = command["remember"] as? String {
+                    AgentBrowserSession.setRememberedLanguage(AgentLanguage(rawValue: value))
                 }
             case "task-list":
                 if (command["on"] as? String ?? "1") != "0" {
@@ -674,6 +709,14 @@ extension RelayAgentBrowserCoordinator {
         state["notifications"] = Array(self.postedNotifications.suffix(10))
         state["idleTimerDisabled"] = UIApplication.shared.isIdleTimerDisabled
         state["taskKeys"] = self.session.taskKeys()
+        state["favorites"] = self.favorites.items.map(\.url)
+        if let startPage = self.startPages.compactMap({ $0.view }).first(where: { $0.window != nil && !$0.isHidden }) {
+            state["startPage"] = startPage.debugText
+        }
+        if let top = self.rootController?.viewControllers.last as? BrowserScreen {
+            state["topShowsStartPage"] = top.relayShowsStartPage
+            state["topAccessoryShown"] = top.relayBottomAccessoryShown
+        }
         // The agent's web view on screen (window points), so a test can tap the page where the person would.
         if let webView = self.session.agentPageWebView, let window = webView.window {
             let frame = webView.convert(webView.bounds, to: window)

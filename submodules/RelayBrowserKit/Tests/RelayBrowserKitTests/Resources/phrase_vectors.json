@@ -1,0 +1,1162 @@
+[
+ {
+  "args": {
+   "url": "https://www.dns-shop.ru/search/?q=rtx"
+  },
+  "device": {
+   "action": "open",
+   "label": "",
+   "title": "",
+   "value": "https://www.dns-shop.ru/search/?q=rtx"
+  },
+  "expect": {
+   "icon": "🌐",
+   "quiet": false,
+   "text": "Открываю dns-shop.ru"
+  },
+  "lang": "ru",
+  "tool": "client_browser_open"
+ },
+ {
+  "args": {
+   "url": "https://www.dns-shop.ru/search/?q=rtx"
+  },
+  "device": {
+   "action": "open",
+   "label": "",
+   "title": "",
+   "value": "https://www.dns-shop.ru/search/?q=rtx"
+  },
+  "expect": {
+   "icon": "🌐",
+   "quiet": false,
+   "text": "Opening dns-shop.ru"
+  },
+  "lang": "en",
+  "tool": "client_browser_open"
+ },
+ {
+  "args": {
+   "url": "zapis.mfa.gov.by"
+  },
+  "device": {
+   "action": "open",
+   "label": "",
+   "title": "",
+   "value": "zapis.mfa.gov.by"
+  },
+  "expect": {
+   "icon": "🌐",
+   "quiet": false,
+   "text": "Открываю zapis.mfa.gov.by"
+  },
+  "lang": "ru",
+  "tool": "client_browser_open"
+ },
+ {
+  "args": {
+   "url": "zapis.mfa.gov.by"
+  },
+  "device": {
+   "action": "open",
+   "label": "",
+   "title": "",
+   "value": "zapis.mfa.gov.by"
+  },
+  "expect": {
+   "icon": "🌐",
+   "quiet": false,
+   "text": "Opening zapis.mfa.gov.by"
+  },
+  "lang": "en",
+  "tool": "client_browser_open"
+ },
+ {
+  "args": {
+   "url": "https://www.m.example.com/x"
+  },
+  "device": {
+   "action": "open",
+   "label": "",
+   "title": "",
+   "value": "https://www.m.example.com/x"
+  },
+  "expect": {
+   "icon": "🌐",
+   "quiet": false,
+   "text": "Открываю example.com"
+  },
+  "lang": "ru",
+  "tool": "client_browser_open"
+ },
+ {
+  "args": {
+   "url": "https://www.m.example.com/x"
+  },
+  "device": {
+   "action": "open",
+   "label": "",
+   "title": "",
+   "value": "https://www.m.example.com/x"
+  },
+  "expect": {
+   "icon": "🌐",
+   "quiet": false,
+   "text": "Opening example.com"
+  },
+  "lang": "en",
+  "tool": "client_browser_open"
+ },
+ {
+  "args": {},
+  "device": {
+   "action": "open",
+   "label": "",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "🌐",
+   "quiet": false,
+   "text": "Открываю страницу"
+  },
+  "lang": "ru",
+  "tool": "client_browser_open"
+ },
+ {
+  "args": {},
+  "device": {
+   "action": "open",
+   "label": "",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "🌐",
+   "quiet": false,
+   "text": "Opening a page"
+  },
+  "lang": "en",
+  "tool": "client_browser_open"
+ },
+ {
+  "args": {},
+  "device": {
+   "action": "snapshot",
+   "label": "",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "👀",
+   "quiet": true,
+   "text": "Смотрю на страницу"
+  },
+  "lang": "ru",
+  "tool": "client_browser_snapshot"
+ },
+ {
+  "args": {},
+  "device": {
+   "action": "snapshot",
+   "label": "",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "👀",
+   "quiet": true,
+   "text": "Looking at the page"
+  },
+  "lang": "en",
+  "tool": "client_browser_snapshot"
+ },
+ {
+  "args": {},
+  "device": {
+   "action": "snapshot",
+   "label": "",
+   "title": "Корзина — DNS",
+   "value": ""
+  },
+  "expect": {
+   "icon": "👀",
+   "quiet": true,
+   "text": "Смотрю страницу «Корзина — DNS»"
+  },
+  "lang": "ru",
+  "tool": "client_browser_snapshot"
+ },
+ {
+  "args": {},
+  "device": {
+   "action": "snapshot",
+   "label": "",
+   "title": "Корзина — DNS",
+   "value": ""
+  },
+  "expect": {
+   "icon": "👀",
+   "quiet": true,
+   "text": "Looking at “Корзина — DNS”"
+  },
+  "lang": "en",
+  "tool": "client_browser_snapshot"
+ },
+ {
+  "args": {
+   "index": 5
+  },
+  "device": {
+   "action": "click",
+   "label": "В корзину",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "👆",
+   "quiet": false,
+   "text": "Нажимаю «В корзину»"
+  },
+  "lang": "ru",
+  "tool": "client_browser_click"
+ },
+ {
+  "args": {
+   "index": 5
+  },
+  "device": {
+   "action": "click",
+   "label": "В корзину",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "👆",
+   "quiet": false,
+   "text": "Tapping “В корзину”"
+  },
+  "lang": "en",
+  "tool": "client_browser_click"
+ },
+ {
+  "args": {
+   "index": 5
+  },
+  "device": {
+   "action": "click",
+   "label": "«Купить» за 2 985 ₽",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "👆",
+   "quiet": false,
+   "text": "Нажимаю «Купить за 2 985 ₽»"
+  },
+  "lang": "ru",
+  "tool": "client_browser_click"
+ },
+ {
+  "args": {
+   "index": 5
+  },
+  "device": {
+   "action": "click",
+   "label": "«Купить» за 2 985 ₽",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "👆",
+   "quiet": false,
+   "text": "Tapping “Купить за 2 985 ₽”"
+  },
+  "lang": "en",
+  "tool": "client_browser_click"
+ },
+ {
+  "args": {
+   "index": 5
+  },
+  "device": {
+   "action": "click",
+   "label": "",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "👆",
+   "quiet": false,
+   "text": "Нажимаю на странице"
+  },
+  "lang": "ru",
+  "tool": "client_browser_click"
+ },
+ {
+  "args": {
+   "index": 5
+  },
+  "device": {
+   "action": "click",
+   "label": "",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "👆",
+   "quiet": false,
+   "text": "Tapping on the page"
+  },
+  "lang": "en",
+  "tool": "client_browser_click"
+ },
+ {
+  "args": {
+   "index": 5
+  },
+  "device": {
+   "action": "click",
+   "label": "Очень длинная надпись на кнопке, которая не помещается в одну строку дока",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "👆",
+   "quiet": false,
+   "text": "Нажимаю «Очень длинная надпись на кнопке, которая не пом…»"
+  },
+  "lang": "ru",
+  "tool": "client_browser_click"
+ },
+ {
+  "args": {
+   "index": 5
+  },
+  "device": {
+   "action": "click",
+   "label": "Очень длинная надпись на кнопке, которая не помещается в одну строку дока",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "👆",
+   "quiet": false,
+   "text": "Tapping “Очень длинная надпись на кнопке, которая не пом…”"
+  },
+  "lang": "en",
+  "tool": "client_browser_click"
+ },
+ {
+  "args": {
+   "x": 10,
+   "y": 20
+  },
+  "device": {
+   "action": "tap_at",
+   "label": "",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "👆",
+   "quiet": false,
+   "text": "Нажимаю на странице"
+  },
+  "lang": "ru",
+  "tool": "client_browser_tap_at"
+ },
+ {
+  "args": {
+   "x": 10,
+   "y": 20
+  },
+  "device": {
+   "action": "tap_at",
+   "label": "",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "👆",
+   "quiet": false,
+   "text": "Tapping on the page"
+  },
+  "lang": "en",
+  "tool": "client_browser_tap_at"
+ },
+ {
+  "args": {
+   "index": 5
+  },
+  "device": {
+   "action": "hover",
+   "label": "Каталог",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "👆",
+   "quiet": false,
+   "text": "Навожу на «Каталог»"
+  },
+  "lang": "ru",
+  "tool": "client_browser_hover"
+ },
+ {
+  "args": {
+   "index": 5
+  },
+  "device": {
+   "action": "hover",
+   "label": "Каталог",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "👆",
+   "quiet": false,
+   "text": "Hovering over “Каталог”"
+  },
+  "lang": "en",
+  "tool": "client_browser_hover"
+ },
+ {
+  "args": {
+   "index": 5
+  },
+  "device": {
+   "action": "hover",
+   "label": "",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "👆",
+   "quiet": false,
+   "text": "Навожу курсор на элемент"
+  },
+  "lang": "ru",
+  "tool": "client_browser_hover"
+ },
+ {
+  "args": {
+   "index": 5
+  },
+  "device": {
+   "action": "hover",
+   "label": "",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "👆",
+   "quiet": false,
+   "text": "Hovering over an element"
+  },
+  "lang": "en",
+  "tool": "client_browser_hover"
+ },
+ {
+  "args": {
+   "index": 5,
+   "text": "RTX 5070"
+  },
+  "device": {
+   "action": "type",
+   "label": "Поиск по сайту",
+   "title": "",
+   "value": "RTX 5070"
+  },
+  "expect": {
+   "icon": "⌨️",
+   "quiet": false,
+   "text": "Ввожу «RTX 5070»"
+  },
+  "lang": "ru",
+  "tool": "client_browser_type"
+ },
+ {
+  "args": {
+   "index": 5,
+   "text": "RTX 5070"
+  },
+  "device": {
+   "action": "type",
+   "label": "Поиск по сайту",
+   "title": "",
+   "value": "RTX 5070"
+  },
+  "expect": {
+   "icon": "⌨️",
+   "quiet": false,
+   "text": "Typing “RTX 5070”"
+  },
+  "lang": "en",
+  "tool": "client_browser_type"
+ },
+ {
+  "args": {
+   "index": 5,
+   "text": "hunter2"
+  },
+  "device": {
+   "action": "type",
+   "label": "Password",
+   "title": "",
+   "value": "hunter2"
+  },
+  "expect": {
+   "icon": "⌨️",
+   "quiet": false,
+   "text": "Заполняю «Password»"
+  },
+  "lang": "ru",
+  "tool": "client_browser_type"
+ },
+ {
+  "args": {
+   "index": 5,
+   "text": "hunter2"
+  },
+  "device": {
+   "action": "type",
+   "label": "Password",
+   "title": "",
+   "value": "hunter2"
+  },
+  "expect": {
+   "icon": "⌨️",
+   "quiet": false,
+   "text": "Filling in “Password”"
+  },
+  "lang": "en",
+  "tool": "client_browser_type"
+ },
+ {
+  "args": {
+   "index": 5,
+   "text": "355469"
+  },
+  "device": {
+   "action": "type",
+   "label": "Enter the code from the image",
+   "title": "",
+   "value": "355469"
+  },
+  "expect": {
+   "icon": "⌨️",
+   "quiet": false,
+   "text": "Заполняю «Enter the code from the image»"
+  },
+  "lang": "ru",
+  "tool": "client_browser_type"
+ },
+ {
+  "args": {
+   "index": 5,
+   "text": "355469"
+  },
+  "device": {
+   "action": "type",
+   "label": "Enter the code from the image",
+   "title": "",
+   "value": "355469"
+  },
+  "expect": {
+   "icon": "⌨️",
+   "quiet": false,
+   "text": "Filling in “Enter the code from the image”"
+  },
+  "lang": "en",
+  "tool": "client_browser_type"
+ },
+ {
+  "args": {
+   "index": 5,
+   "text": "x"
+  },
+  "device": {
+   "action": "type",
+   "label": "",
+   "title": "",
+   "value": "x"
+  },
+  "expect": {
+   "icon": "⌨️",
+   "quiet": false,
+   "text": "Ввожу текст"
+  },
+  "lang": "ru",
+  "tool": "client_browser_type"
+ },
+ {
+  "args": {
+   "index": 5,
+   "text": "x"
+  },
+  "device": {
+   "action": "type",
+   "label": "",
+   "title": "",
+   "value": "x"
+  },
+  "expect": {
+   "icon": "⌨️",
+   "quiet": false,
+   "text": "Typing"
+  },
+  "lang": "en",
+  "tool": "client_browser_type"
+ },
+ {
+  "args": {
+   "index": 5,
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "device": {
+   "action": "type",
+   "label": "Comment",
+   "title": "",
+   "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "expect": {
+   "icon": "⌨️",
+   "quiet": false,
+   "text": "Заполняю «Comment»"
+  },
+  "lang": "ru",
+  "tool": "client_browser_type"
+ },
+ {
+  "args": {
+   "index": 5,
+   "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "device": {
+   "action": "type",
+   "label": "Comment",
+   "title": "",
+   "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "expect": {
+   "icon": "⌨️",
+   "quiet": false,
+   "text": "Filling in “Comment”"
+  },
+  "lang": "en",
+  "tool": "client_browser_type"
+ },
+ {
+  "args": {
+   "index": 5,
+   "value": "1500 TL"
+  },
+  "device": {
+   "action": "select",
+   "label": "Номинал",
+   "title": "",
+   "value": "1500 TL"
+  },
+  "expect": {
+   "icon": "☑️",
+   "quiet": false,
+   "text": "Выбираю «1500 TL»"
+  },
+  "lang": "ru",
+  "tool": "client_browser_select"
+ },
+ {
+  "args": {
+   "index": 5,
+   "value": "1500 TL"
+  },
+  "device": {
+   "action": "select",
+   "label": "Номинал",
+   "title": "",
+   "value": "1500 TL"
+  },
+  "expect": {
+   "icon": "☑️",
+   "quiet": false,
+   "text": "Choosing “1500 TL”"
+  },
+  "lang": "en",
+  "tool": "client_browser_select"
+ },
+ {
+  "args": {
+   "index": 5
+  },
+  "device": {
+   "action": "select",
+   "label": "Номинал",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "☑️",
+   "quiet": false,
+   "text": "Выбираю вариант"
+  },
+  "lang": "ru",
+  "tool": "client_browser_select"
+ },
+ {
+  "args": {
+   "index": 5
+  },
+  "device": {
+   "action": "select",
+   "label": "Номинал",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "☑️",
+   "quiet": false,
+   "text": "Choosing an option"
+  },
+  "lang": "en",
+  "tool": "client_browser_select"
+ },
+ {
+  "args": {
+   "direction": "down"
+  },
+  "device": {
+   "action": "scroll",
+   "label": "",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "📜",
+   "quiet": true,
+   "text": "Листаю страницу"
+  },
+  "lang": "ru",
+  "tool": "client_browser_scroll"
+ },
+ {
+  "args": {
+   "direction": "down"
+  },
+  "device": {
+   "action": "scroll",
+   "label": "",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "📜",
+   "quiet": true,
+   "text": "Scrolling the page"
+  },
+  "lang": "en",
+  "tool": "client_browser_scroll"
+ },
+ {
+  "args": {
+   "key": "Escape"
+  },
+  "device": {
+   "action": "press",
+   "label": "",
+   "title": "",
+   "value": "Escape"
+  },
+  "expect": {
+   "icon": "⌨️",
+   "quiet": false,
+   "text": "Нажимаю Escape"
+  },
+  "lang": "ru",
+  "tool": "client_browser_press"
+ },
+ {
+  "args": {
+   "key": "Escape"
+  },
+  "device": {
+   "action": "press",
+   "label": "",
+   "title": "",
+   "value": "Escape"
+  },
+  "expect": {
+   "icon": "⌨️",
+   "quiet": false,
+   "text": "Pressing Escape"
+  },
+  "lang": "en",
+  "tool": "client_browser_press"
+ },
+ {
+  "args": {},
+  "device": {
+   "action": "press",
+   "label": "",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "⌨️",
+   "quiet": false,
+   "text": "Нажимаю Enter"
+  },
+  "lang": "ru",
+  "tool": "client_browser_press"
+ },
+ {
+  "args": {},
+  "device": {
+   "action": "press",
+   "label": "",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "⌨️",
+   "quiet": false,
+   "text": "Pressing Enter"
+  },
+  "lang": "en",
+  "tool": "client_browser_press"
+ },
+ {
+  "args": {},
+  "device": {
+   "action": "back",
+   "label": "",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "↩️",
+   "quiet": false,
+   "text": "Возвращаюсь назад"
+  },
+  "lang": "ru",
+  "tool": "client_browser_back"
+ },
+ {
+  "args": {},
+  "device": {
+   "action": "back",
+   "label": "",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "↩️",
+   "quiet": false,
+   "text": "Going back"
+  },
+  "lang": "en",
+  "tool": "client_browser_back"
+ },
+ {
+  "args": {},
+  "device": {
+   "action": "extract",
+   "label": "",
+   "title": "Отклики · заказ № 96766999",
+   "value": ""
+  },
+  "expect": {
+   "icon": "📖",
+   "quiet": false,
+   "text": "Читаю «Отклики · заказ № 96766999»"
+  },
+  "lang": "ru",
+  "tool": "client_browser_extract"
+ },
+ {
+  "args": {},
+  "device": {
+   "action": "extract",
+   "label": "",
+   "title": "Отклики · заказ № 96766999",
+   "value": ""
+  },
+  "expect": {
+   "icon": "📖",
+   "quiet": false,
+   "text": "Reading “Отклики · заказ № 96766999”"
+  },
+  "lang": "en",
+  "tool": "client_browser_extract"
+ },
+ {
+  "args": {},
+  "device": {
+   "action": "page_text",
+   "label": "",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "📖",
+   "quiet": false,
+   "text": "Читаю страницу"
+  },
+  "lang": "ru",
+  "tool": "client_browser_page_text"
+ },
+ {
+  "args": {},
+  "device": {
+   "action": "page_text",
+   "label": "",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "📖",
+   "quiet": false,
+   "text": "Reading the page"
+  },
+  "lang": "en",
+  "tool": "client_browser_page_text"
+ },
+ {
+  "args": {},
+  "device": {
+   "action": "screenshot",
+   "label": "",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "📸",
+   "quiet": true,
+   "text": "Смотрю на экран"
+  },
+  "lang": "ru",
+  "tool": "client_browser_screenshot"
+ },
+ {
+  "args": {},
+  "device": {
+   "action": "screenshot",
+   "label": "",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "📸",
+   "quiet": true,
+   "text": "Looking at the screen"
+  },
+  "lang": "en",
+  "tool": "client_browser_screenshot"
+ },
+ {
+  "args": {
+   "message": "Введи код с картинки и нажми Confirm"
+  },
+  "device": {
+   "action": "hand_over",
+   "label": "",
+   "title": "",
+   "value": "Введи код с картинки и нажми Confirm"
+  },
+  "expect": {
+   "icon": "🤝",
+   "quiet": false,
+   "text": "Передаю страницу вам: Введи код с картинки и нажми Confirm"
+  },
+  "lang": "ru",
+  "tool": "client_browser_hand_over"
+ },
+ {
+  "args": {
+   "message": "Введи код с картинки и нажми Confirm"
+  },
+  "device": {
+   "action": "hand_over",
+   "label": "",
+   "title": "",
+   "value": "Введи код с картинки и нажми Confirm"
+  },
+  "expect": {
+   "icon": "🤝",
+   "quiet": false,
+   "text": "Handing the page to you: Введи код с картинки и нажми Confirm"
+  },
+  "lang": "en",
+  "tool": "client_browser_hand_over"
+ },
+ {
+  "args": {},
+  "device": {
+   "action": "hand_over",
+   "label": "",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "🤝",
+   "quiet": false,
+   "text": "Передаю страницу вам"
+  },
+  "lang": "ru",
+  "tool": "client_browser_hand_over"
+ },
+ {
+  "args": {},
+  "device": {
+   "action": "hand_over",
+   "label": "",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "🤝",
+   "quiet": false,
+   "text": "Handing the page to you"
+  },
+  "lang": "en",
+  "tool": "client_browser_hand_over"
+ },
+ {
+  "args": {},
+  "device": {
+   "action": "close",
+   "label": "",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "✖️",
+   "quiet": false,
+   "text": "Закрываю страницу"
+  },
+  "lang": "ru",
+  "tool": "client_browser_close"
+ },
+ {
+  "args": {},
+  "device": {
+   "action": "close",
+   "label": "",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "✖️",
+   "quiet": false,
+   "text": "Closing the page"
+  },
+  "lang": "en",
+  "tool": "client_browser_close"
+ },
+ {
+  "args": {
+   "code": "1",
+   "purpose": "нужен ли код с картинки"
+  },
+  "device": {
+   "action": "eval",
+   "label": "",
+   "title": "",
+   "value": "нужен ли код с картинки"
+  },
+  "expect": {
+   "icon": "🧪",
+   "quiet": false,
+   "text": "Проверяю: нужен ли код с картинки"
+  },
+  "lang": "ru",
+  "tool": "client_browser_eval"
+ },
+ {
+  "args": {
+   "code": "1",
+   "purpose": "нужен ли код с картинки"
+  },
+  "device": {
+   "action": "eval",
+   "label": "",
+   "title": "",
+   "value": "нужен ли код с картинки"
+  },
+  "expect": {
+   "icon": "🧪",
+   "quiet": false,
+   "text": "Checking: нужен ли код с картинки"
+  },
+  "lang": "en",
+  "tool": "client_browser_eval"
+ },
+ {
+  "args": {
+   "code": "1"
+  },
+  "device": {
+   "action": "eval",
+   "label": "",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "🧪",
+   "quiet": false,
+   "text": "Проверяю данные страницы"
+  },
+  "lang": "ru",
+  "tool": "client_browser_eval"
+ },
+ {
+  "args": {
+   "code": "1"
+  },
+  "device": {
+   "action": "eval",
+   "label": "",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "🧪",
+   "quiet": false,
+   "text": "Checking the page's data"
+  },
+  "lang": "en",
+  "tool": "client_browser_eval"
+ },
+ {
+  "args": {},
+  "device": {
+   "action": "console",
+   "label": "",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "🧾",
+   "quiet": true,
+   "text": "Смотрю журнал приложения"
+  },
+  "lang": "ru",
+  "tool": "client_browser_console"
+ },
+ {
+  "args": {},
+  "device": {
+   "action": "console",
+   "label": "",
+   "title": "",
+   "value": ""
+  },
+  "expect": {
+   "icon": "🧾",
+   "quiet": true,
+   "text": "Reading the app's log"
+  },
+  "lang": "en",
+  "tool": "client_browser_console"
+ }
+]

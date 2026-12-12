@@ -139,6 +139,7 @@ extension RelayAgentBrowserCoordinator: AgentOffscreenScreens {
             return nil
         }
         let screen = BrowserScreen(context: context, subject: .webPage(url: url.absoluteString))
+        screen.relayIsAgentPage = true
         self.stage(screen, on: stage)
         return screen
     }

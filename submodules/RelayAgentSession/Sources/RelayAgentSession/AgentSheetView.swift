@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import RelayBrowserKit
 
 /// A question to the person in a sheet over the whole window, like Telegram's action sheets: the subclass's content on
 /// a card, then one full-width button per answer, over a dimmed window. The view fills what the host presents (Relay:
@@ -260,13 +261,15 @@ public final class RelayAgentConsentSheet: AgentQuestionSheet<RelayAgentConsentA
 
     private let botName: String
     private let detail: String
+    private let strings: AgentStrings
     private let titleLabel = UILabel()
     private let textLabel = UILabel()
     private let hintLabel = UILabel()
 
-    public init(theme: AgentSheetTheme, botName: String, detail: String) {
+    public init(theme: AgentSheetTheme, botName: String, detail: String, strings: AgentStrings = AgentStrings(.en)) {
         self.botName = botName
         self.detail = detail
+        self.strings = strings
         super.init(theme: theme, dismissAnswer: .deny)
     }
 
@@ -277,7 +280,7 @@ public final class RelayAgentConsentSheet: AgentQuestionSheet<RelayAgentConsentA
     override public func loadContent() {
         self.cardView.accessibilityIdentifier = "relay-agent-consent-sheet"
 
-        self.titleLabel.text = "Let \(self.botName) use your browser?"
+        self.titleLabel.text = self.strings.consentTitle(self.botName)
         self.titleLabel.font = .systemFont(ofSize: 17.0, weight: .semibold)
         self.titleLabel.textColor = self.theme.primaryText
         self.titleLabel.textAlignment = .center
@@ -289,7 +292,7 @@ public final class RelayAgentConsentSheet: AgentQuestionSheet<RelayAgentConsentA
         self.textLabel.textAlignment = .center
         self.textLabel.numberOfLines = 0
 
-        self.hintLabel.text = RelayAgentConsentSheet.hint
+        self.hintLabel.text = self.strings.consentHint
         self.hintLabel.font = .systemFont(ofSize: 13.0)
         self.hintLabel.textColor = self.theme.secondaryText
         self.hintLabel.textAlignment = .center
@@ -299,14 +302,14 @@ public final class RelayAgentConsentSheet: AgentQuestionSheet<RelayAgentConsentA
             self.cardView.addSubview(label)
         }
 
-        let allow = self.addButton("Allow", answer: .allow, weight: .semibold, identifier: "relay-agent-consent-allow")
+        let allow = self.addButton(self.strings.allow, answer: .allow, weight: .semibold, identifier: "relay-agent-consent-allow")
         allow.menu = UIMenu(children: [
-            UIAction(title: "Always Allow \(self.botName)", image: UIImage(systemName: "checkmark.shield")) { [weak self] _ in
+            UIAction(title: self.strings.alwaysAllow(self.botName), image: UIImage(systemName: "checkmark.shield")) { [weak self] _ in
                 self?.answer(.always)
             }
         ])
         allow.showsMenuAsPrimaryAction = false
-        self.addButton("Don't Allow", answer: .deny, weight: .regular, identifier: "relay-agent-consent-deny")
+        self.addButton(self.strings.dontAllow, answer: .deny, weight: .regular, identifier: "relay-agent-consent-deny")
     }
 
     override public func layoutContent(width: CGFloat, available: CGFloat) -> CGFloat {
@@ -348,6 +351,13 @@ public final class RelayAgentEvalSheet: AgentQuestionSheet<RelayAgentEvalAnswer>
     private let codeCaption = UILabel()
     private let warningLabel = UILabel()
 
+    private var strings = AgentStrings(.en)
+
+    public convenience init(theme: AgentSheetTheme, botName: String, origin: String, purpose: String, code: String, world: String, strings: AgentStrings) {
+        self.init(theme: theme, botName: botName, origin: origin, purpose: purpose, code: code, world: world)
+        self.strings = strings
+    }
+
     public init(theme: AgentSheetTheme, botName: String, origin: String, purpose: String, code: String, world: String) {
         self.botName = botName
         self.origin = origin
@@ -364,26 +374,26 @@ public final class RelayAgentEvalSheet: AgentQuestionSheet<RelayAgentEvalAnswer>
     override public func loadContent() {
         self.cardView.accessibilityIdentifier = "relay-agent-eval-sheet"
 
-        self.titleLabel.text = "Let \(self.botName) run code on this page?"
+        self.titleLabel.text = self.strings.evalTitle(self.botName)
         self.titleLabel.font = .systemFont(ofSize: 17.0, weight: .semibold)
         self.titleLabel.textColor = self.theme.primaryText
         self.titleLabel.textAlignment = .center
         self.titleLabel.numberOfLines = 0
 
         let site = self.origin.components(separatedBy: "://").last ?? self.origin
-        self.originLabel.text = site + (self.world == "page" ? " · with access to the site's own scripts" : "")
+        self.originLabel.text = site + (self.world == "page" ? self.strings.withSiteScripts : "")
         self.originLabel.font = .monospacedSystemFont(ofSize: 13.0, weight: .medium)
         self.originLabel.textColor = self.theme.secondaryText
         self.originLabel.textAlignment = .center
         self.originLabel.numberOfLines = 0
 
-        let purposeText = NSMutableAttributedString(string: "The bot says: ", attributes: [.font: UIFont.systemFont(ofSize: 15.0, weight: .semibold), .foregroundColor: self.theme.primaryText])
+        let purposeText = NSMutableAttributedString(string: self.strings.botSays, attributes: [.font: UIFont.systemFont(ofSize: 15.0, weight: .semibold), .foregroundColor: self.theme.primaryText])
         purposeText.append(NSAttributedString(string: self.purpose, attributes: [.font: UIFont.systemFont(ofSize: 15.0), .foregroundColor: self.theme.primaryText]))
         self.purposeLabel.attributedText = purposeText
         self.purposeLabel.numberOfLines = 0
 
         let lines = self.code.split(separator: "\n", omittingEmptySubsequences: false).count
-        self.codeCaption.text = "JAVASCRIPT · \(lines) LINE\(lines == 1 ? "" : "S")"
+        self.codeCaption.text = self.strings.codeLines(lines)
         self.codeCaption.font = .systemFont(ofSize: 12.0, weight: .medium)
         self.codeCaption.textColor = self.theme.secondaryText
 
@@ -401,7 +411,7 @@ public final class RelayAgentEvalSheet: AgentQuestionSheet<RelayAgentEvalAnswer>
         self.codeView.alwaysBounceVertical = true
         self.codeView.accessibilityIdentifier = "relay-agent-eval-code"
 
-        self.warningLabel.text = "This code can read everything on this page, including what you typed, and act as you on this site."
+        self.warningLabel.text = self.strings.evalWarning
         self.warningLabel.font = .systemFont(ofSize: 13.0)
         self.warningLabel.textColor = self.theme.destructive
         self.warningLabel.numberOfLines = 0
@@ -416,9 +426,9 @@ public final class RelayAgentEvalSheet: AgentQuestionSheet<RelayAgentEvalAnswer>
         self.cardView.addSubview(self.codeView)
         self.cardView.addSubview(self.warningLabel)
 
-        self.addButton("Don't Allow", answer: .deny, weight: .semibold, identifier: "relay-agent-eval-deny")
-        self.addButton("Run Once", answer: .once, weight: .regular, identifier: "relay-agent-eval-once")
-        self.addButton("Allow on This Site Until I Close the Browser", answer: .site, weight: .regular, identifier: "relay-agent-eval-site")
+        self.addButton(self.strings.dontAllow, answer: .deny, weight: .semibold, identifier: "relay-agent-eval-deny")
+        self.addButton(self.strings.runOnce, answer: .once, weight: .regular, identifier: "relay-agent-eval-once")
+        self.addButton(self.strings.allowOnSite, answer: .site, weight: .regular, identifier: "relay-agent-eval-site")
     }
 
     override public func layoutContent(width inner: CGFloat, available: CGFloat) -> CGFloat {

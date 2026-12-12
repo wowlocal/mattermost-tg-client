@@ -3633,6 +3633,9 @@ def extras_cases(a, step, log):
     menu = find(full, "Categories")
     r = step("hover", {"index": menu})
     teapots = find(r.get("observation"), "Teapots")
+    if teapots is None and r.get("ok"):
+        # Browser v2: the page is shorter by the agent's docked panel, so the opened menu can end below the viewport.
+        teapots = find(step("snapshot", {"full": True}).get("observation"), "Teapots")
     check("hover opened the menu (Teapots listed)", r.get("ok") and teapots is not None)
     if teapots is not None:
         r = step("click", {"index": teapots})
@@ -3673,29 +3676,34 @@ def extras_cases(a, step, log):
     check("the bar offers Take over while the agent drives", "[Take over]" in state.get("bar", ""))
     screenshot(a.udid, os.path.join(a.out, "take-over-bar.png"))
     if a.axe:
+        # Browser v2 (docs/relay-browser-v2.md, D4): a tap on the covered page pauses the agent, as Take over does.
         axe("tap", "-x", "200", "-y", "420")
         time.sleep(0.6)
         state = remote(a.udid, "state")
-        screenshot(a.udid, os.path.join(a.out, "cover-hint.png"))
-        check("a tap on the covered page shows the hint", "is working — tap Take over to help" in state.get("bar", ""))
-        check("the tap did not reach the page (the wait is still running)", running.alive())
-    state = remote(a.udid, "takeover")
+        screenshot(a.udid, os.path.join(a.out, "cover-tap-pause.png"))
+        check("a tap on the covered page pauses the agent (the person has it)", state.get("takenOver"))
+    else:
+        state = remote(a.udid, "takeover")
     check("Take over: the bar says You have the page", state.get("takenOver") and "You have the page" in state.get("bar", ""))
-    check("Take over removes the cover", not state.get("coverVisible"))
     r = running.join(30)
+    state = remote(a.udid, "state")
+    check("Take over removes the cover once the command returned", not state.get("coverVisible"))
     check("the running wait ended early and says the person took over",
           "the person took the page over" in (r.get("outcome") or "") and r.get("taken_over") is True)
     # Contract v2: a command sent while the person has the page is refused at once, naming that time; Give back
     # ends it (the plugin records the end and posts a note), and the next result says how long they had it.
     r = step("snapshot", {}, timeout=60)
-    check("a command while the person has the page is refused at once (person_in_control)",
-          r.get("error") == "person_in_control" and r["_seconds"] < 5 and r.get("handover_kind") == "take_over")
+    # Browser v2 (docs/relay-browser-v2.md, review 6): after a pause by a tap the command waits up to 15 s for
+    # «Resume» before the refusal; after the Take over button it is refused at once.
+    limit = 20 if a.axe else 5
+    check("a command while the person has the page is refused (person_in_control; held ≤15 s after a tap)",
+          r.get("error") == "person_in_control" and r["_seconds"] < limit and r.get("handover_kind") == "take_over")
     handover = r.get("handover_id") or "missing"
     status, view = http(base, token, "GET", PLUGIN + f"/v2/handovers/{handover}")
     check("the refusal started a take-over record (active)", status == 202 and view.get("state") == "active")
     state = remote(a.udid, "state")
     screenshot(a.udid, os.path.join(a.out, "you-have-the-page-bar.png"))
-    check("the bar counts the refused command", "it asked 1 time" in state.get("bar", ""))
+    check("the bar counts the refused command", "asked 1 time" in state.get("bar", "") or "спрашивал 1 раз" in state.get("bar", ""))
     remote(a.udid, "giveback")
     status, view = http(base, token, "GET", PLUGIN + f"/v2/handovers/{handover}?wait=10")
     check("Give back ends the take-over (done)", status == 200 and view.get("state") == "done")

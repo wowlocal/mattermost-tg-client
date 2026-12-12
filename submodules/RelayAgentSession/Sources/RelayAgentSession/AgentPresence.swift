@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import RelayBrowserKit
 
 // The agent's presence while its page runs offscreen (docs/relay-agent-offscreen.md, "The chip, the cards and the
 // request card"): a chip over the host's screens (tap: watch the page), question cards that drop from the top, and the
@@ -31,6 +32,8 @@ public struct AgentPresenceState: Equatable {
     /// The task's page runs in the cloud browser (docs/relay-cloud-handoff.md): the cloud glyph, "in the cloud", and
     /// the menu's Bring back and Keep on phone.
     public var inCloud = false
+    /// Relay's words for the task, in its conversation's language (docs/relay-browser-v2.md, D1).
+    public var strings = AgentStrings(.en)
 
     public init(botName: String, site: String = "", activity: String = "", working: Bool = false, awake: Bool = false, attention: String? = nil, pendingQuestion: Bool = false, personHasPage: Bool = false) {
         self.botName = botName
@@ -54,29 +57,34 @@ public struct AgentPresenceState: Equatable {
     /// The task's state in a word or two (the list, VoiceOver).
     public var stateWord: String {
         if self.attention != nil {
-            return "needs you"
+            return self.strings.stateNeedsYou
         }
         if self.personHasPage {
-            return "you have the page"
+            return self.strings.stateYouHavePage
         }
         if self.inCloud {
-            return "in the cloud"
+            return self.strings.stateInCloud
         }
-        return self.working ? "working" : "idle"
+        return self.working ? self.strings.stateWorking : self.strings.stateIdle
+    }
+
+    /// The second line without the site: the request, the state, or the step.
+    public var activityLine: String {
+        if let attention = self.attention {
+            return self.strings.needsYou(attention)
+        }
+        if self.personHasPage {
+            return self.strings.youHaveThePage
+        }
+        if self.inCloud {
+            return self.activity.isEmpty ? self.strings.inCloud : self.activity
+        }
+        return self.activity.isEmpty ? (self.working ? self.strings.workingEllipsis : (self.awake ? self.strings.thinking : self.strings.idle)) : self.activity
     }
 
     /// The second line of a row: "github.com · Typing in Search…".
     public var siteLine: String {
-        let activity: String
-        if let attention = self.attention {
-            activity = "Needs you: \(attention)"
-        } else if self.personHasPage {
-            activity = "You have the page"
-        } else if self.inCloud {
-            activity = self.activity.isEmpty ? "In the cloud" : self.activity
-        } else {
-            activity = self.activity.isEmpty ? (self.working ? "Working…" : (self.awake ? "Thinking about the next step" : "Idle")) : self.activity
-        }
+        let activity = self.activityLine
         return self.site.isEmpty ? activity : "\(self.site) · \(activity)"
     }
 
@@ -133,10 +141,10 @@ extension AgentPresenceState {
     /// The menu of a task in the cloud: Watch, Bring back to phone, Keep on phone, Stop.
     public func cloudMenuActions(_ perform: @escaping (AgentPresenceMenuAction) -> Void) -> [UIAction] {
         return [
-            UIAction(title: "Watch", image: UIImage(systemName: "eye")) { _ in perform(.watch) },
-            UIAction(title: "Bring Back to Phone", image: UIImage(systemName: "iphone.and.arrow.forward")) { _ in perform(.bringBack) },
+            UIAction(title: self.strings.watch, image: UIImage(systemName: "eye")) { _ in perform(.watch) },
+            UIAction(title: self.strings.bringBack, image: UIImage(systemName: "iphone.and.arrow.forward")) { _ in perform(.bringBack) },
             UIAction(title: "Keep \(self.site.isEmpty ? "This Site" : self.site) on Phone", image: UIImage(systemName: "iphone")) { _ in perform(.keepOnPhone) },
-            UIAction(title: "Stop", image: UIImage(systemName: "stop.circle"), attributes: .destructive) { _ in perform(.stop) }
+            UIAction(title: self.strings.stop, image: UIImage(systemName: "stop.circle"), attributes: .destructive) { _ in perform(.stop) }
         ]
     }
 }
@@ -691,13 +699,8 @@ public final class AgentPresenceChip: UIControl {
             if state.inCloud {
                 self.titleLabel.attributedText = state.attributedLabel(self.titleLabel.text ?? "", font: self.titleLabel.font, color: self.titleLabel.textColor)
             }
-            if let attention = state.attention {
-                self.activityLabel.text = "Needs you: \(attention)"
-                self.activityLabel.textColor = self.tintColor
-            } else {
-                self.activityLabel.text = state.personHasPage ? "You have the page" : (state.activity.isEmpty ? (state.working ? "Working…" : (state.awake ? "Thinking about the next step" : "Idle")) : state.activity)
-                self.activityLabel.textColor = .secondaryLabel
-            }
+            self.activityLabel.text = state.activityLine
+            self.activityLabel.textColor = state.attention != nil ? self.tintColor : .secondaryLabel
         }
         self.dot.backgroundColor = state.attention != nil ? self.tintColor : (state.working ? .systemBlue : .systemGray)
         self.awakeView.isHidden = !state.awake
@@ -719,15 +722,16 @@ public final class AgentPresenceChip: UIControl {
     private func updateAccessibility() {
         if self.stack.count >= 2 {
             let parts = self.stack.map { state -> String in
-                let what = state.attention != nil ? "needs you" : (state.personHasPage ? "you have the page" : (state.working ? "working" : "idle"))
+                let what = state.stateWord
                 return [state.botName, state.title ?? (state.site.isEmpty ? nil : state.site), what].compactMap { $0 }.joined(separator: ", ")
             }
             self.accessibilityLabel = "\(self.stack.count) agent tasks: " + parts.joined(separator: "; ") + "."
             self.accessibilityHint = "Double-tap to show them."
         } else {
             self.accessibilityLabel = self.presence.text
-            self.accessibilityHint = "Double-tap to watch the page."
+            self.accessibilityHint = self.presence.strings.doubleTapToWatch
         }
+        self.accessibilityLanguage = self.presence.strings.language.rawValue
     }
 
     public func setThumbnail(_ image: UIImage?) {
@@ -806,9 +810,9 @@ extension AgentPresenceChip {
                 return UIMenu(children: self.presence.cloudMenuActions { [weak self] action in self?.onMenu?(action, key) })
             }
             var actions: [UIMenuElement] = [
-                UIAction(title: "Watch", image: UIImage(systemName: "eye")) { [weak self] _ in self?.onMenu?(.watch, key) },
-                UIAction(title: "Take Over", image: UIImage(systemName: "hand.raised")) { [weak self] _ in self?.onMenu?(.takeOver, key) },
-                UIAction(title: "Stop \(self.presence.label)", image: UIImage(systemName: "stop.circle"), attributes: .destructive) { [weak self] _ in self?.onMenu?(.stop, key) }
+                UIAction(title: self.presence.strings.watch, image: UIImage(systemName: "eye")) { [weak self] _ in self?.onMenu?(.watch, key) },
+                UIAction(title: self.presence.strings.takeOver, image: UIImage(systemName: "hand.raised")) { [weak self] _ in self?.onMenu?(.takeOver, key) },
+                UIAction(title: "\(self.presence.strings.stop) · \(self.presence.label)", image: UIImage(systemName: "stop.circle"), attributes: .destructive) { [weak self] _ in self?.onMenu?(.stop, key) }
             ]
             if self.forgettable {
                 actions.append(UIAction(title: self.stack.count >= 2 ? "Stop all of \(self.presence.botName)'s tasks and forget" : "Stop and Forget Permission", image: UIImage(systemName: "xmark.circle"), attributes: .destructive) { [weak self] _ in self?.onMenu?(.stopAndForget, key) })

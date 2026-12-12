@@ -1,0 +1,41 @@
+<!doctype html>
+<!-- A stand-in for dns-shop.ru (docs/relay-browser-v2.md, the rec-dns-* shots): a search result list whose «В корзину»
+     takes a moment (so the agent's ring and label stay on screen while it works), and a cart. Local only. -->
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Видеокарты RTX 5070 — DNS</title>
+<style>
+ body{margin:0;font:15px -apple-system,system-ui,sans-serif;background:#f6f6f6;color:#222}
+ .top{background:#fc8507;padding:12px}
+ .top input{width:100%;box-sizing:border-box;border:0;border-radius:8px;padding:11px 12px;font:16px -apple-system,system-ui}
+ .meta{font-size:13px;color:#666;padding:10px 12px}
+ .p{background:#fff;margin:0 0 8px;padding:12px;display:flex;gap:12px}
+ .img{width:84px;height:84px;border-radius:8px;background:repeating-linear-gradient(90deg,#333 0 6px,#555 6px 10px)}
+ .n{font-size:14px;line-height:18px}
+ .pr{font-size:20px;font-weight:700;margin:6px 0}
+ .r{font-size:12px;color:#888}
+ button{margin-top:8px;padding:8px 14px;border:0;border-radius:8px;background:#fc8507;color:#fff;font:600 14px -apple-system,system-ui}
+ button.in{background:#fff;color:#fc8507;outline:1.5px solid #fc8507}
+ #cart{position:sticky;bottom:0;background:#fff;padding:12px;border-top:1px solid #ddd;display:flex;justify-content:space-between}
+</style></head><body>
+<div class="top"><input id="q" value="RTX 5070" aria-label="Поиск по сайту"></div>
+<div class="meta">Видеокарты · 38 товаров · сортировка: по рейтингу</div>
+<div id="list"></div>
+<div id="cart"><span>Корзина</span><b id="sum">0 ₽</b></div>
+<script>
+ var items = [['MSI GeForce RTX 5070 VENTUS 2X OC 12 ГБ', 62999, '4,8 · 214 отзывов'], ['Palit GeForce RTX 5070 Infinity 3 12 ГБ', 64499, '4,7 · 98 отзывов'],
+              ['GIGABYTE GeForce RTX 5070 WINDFORCE OC SFF', 65999, '4,6 · 61 отзыв'], ['ASUS Prime GeForce RTX 5070 OC', 67999, '4,5 · 40 отзывов']];
+ var sum = 0, list = document.getElementById('list');
+ items.forEach(function (it, i) {
+   var d = document.createElement('div'); d.className = 'p';
+   d.innerHTML = '<div class="img"></div><div><div class="n">' + it[0] + '</div><div class="pr">' + it[1].toLocaleString('ru-RU') + ' ₽</div><div class="r">★ ' + it[2] + '</div><button type="button">В корзину</button></div>';
+   var b = d.querySelector('button');
+   b.addEventListener('click', function () {
+     if (b.classList.contains('in')) return;
+     b.textContent = 'Добавляю…';
+     // The shop takes a moment: the page keeps changing, so the agent's step stays on screen meanwhile.
+     var n = 0, t = setInterval(function () { b.textContent = 'Добавляю' + '.'.repeat(1 + (n++ % 3)); if (n > 12) { clearInterval(t); b.textContent = '✓ В корзине'; b.className = 'in'; sum += it[1]; document.getElementById('sum').textContent = sum.toLocaleString('ru-RU') + ' ₽'; } }, 200);
+   });
+   list.appendChild(d);
+ });
+</script>
+</body></html>

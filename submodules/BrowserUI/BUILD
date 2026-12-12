@@ -63,6 +63,7 @@ swift_library(
         "//submodules/TelegramUI/Components/GlassControls",
         "//submodules/UIKitRuntimeUtils",
         "//submodules/TelegramUI/Components/AuthConfirmationScreen",
+        "//submodules/RelayBrowserKit:RelayBrowserKit",
     ],
     visibility = [
         "//visibility:public",

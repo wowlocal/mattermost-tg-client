@@ -29,7 +29,7 @@ pass() { echo "PASS $*"; }
 
 # 1. Imports.
 core_dirs=(submodules/RelayApps/Sources/RelayAppsCore submodules/RelayAgentBrowser/Sources submodules/RelayAgentSession/Sources/RelayAgentSession RelayLab/Sources)
-allowed="Foundation UIKit AppKit WebKit CryptoKit CoreGraphics QuartzCore Security os Dispatch RelayAgentBrowser RelayAppsCore RelayAgentSession MattermostKit"
+allowed="Foundation UIKit AppKit WebKit CryptoKit CoreGraphics QuartzCore Security os Dispatch RelayAgentBrowser RelayAppsCore RelayAgentSession MattermostKit RelayCloudHandoff RelayBrowserKit"
 bad=""
 for module in $(grep -rhoE '^[[:space:]]*(@[A-Za-z_]+[[:space:]]+)*import[[:space:]]+((class|struct|enum|protocol|func|var|let|typealias)[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*' --include='*.swift' "${core_dirs[@]}" | awk '{print $NF}' | sort -u); do
   [[ " $allowed " == *" $module "* ]] || bad="$bad $module"

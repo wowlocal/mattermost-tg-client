@@ -19,6 +19,7 @@ let package = Package(
         .package(path: "../RelayAgentBrowser"),
         .package(path: "../RelayApps"),
         .package(path: "../RelayCloudHandoff"),
+        .package(path: "../RelayBrowserKit"),
     ],
     targets: [
         .target(
@@ -27,6 +28,7 @@ let package = Package(
                 .product(name: "RelayAgentBrowser", package: "RelayAgentBrowser"),
                 .product(name: "RelayAppsCore", package: "RelayApps"),
                 .product(name: "RelayCloudHandoff", package: "RelayCloudHandoff"),
+                .product(name: "RelayBrowserKit", package: "RelayBrowserKit"),
             ],
             path: "Sources/RelayAgentSession",
             swiftSettings: [
@@ -39,7 +41,7 @@ let package = Package(
         // Not in Relay's Bazel build (Tests/ is outside the BUILD globs).
         .testTarget(
             name: "RelayAgentSessionTests",
-            dependencies: ["RelayAgentSession"],
+            dependencies: ["RelayAgentSession", .product(name: "RelayBrowserKit", package: "RelayBrowserKit")],
             path: "Tests/RelayAgentSessionTests"
         ),
     ],

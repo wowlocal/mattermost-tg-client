@@ -11,6 +11,7 @@ import RelayAgentBrowser
 import RelayApps
 import RelayAppsCore
 import RelayAgentSession
+import RelayBrowserKit
 
 /// Relay's host of the agent session (docs/relay-agent-browser.md): RelayAgentSession's `AgentBrowserSession` runs the
 /// bots' commands; this adapter gives it Relay's side, one per account:
@@ -83,6 +84,10 @@ public final class RelayAgentBrowserCoordinator {
     var cloudSettingsDisposable: Disposable?
     /// The apps' background tabs: the indicator and the audio host (RelayAgentBackgroundTabs.swift).
     var backgroundTabsHost: RelayBackgroundTabsHost?
+    /// Browser v2 (RelayBrowserV2.swift): the person's favourites, the start pages shown and their refresh timer.
+    var favorites = RelayBrowserFavorites()
+    var startPages: [RelayStartPageEntry] = []
+    var startPageTimer: Foundation.Timer?
 
     private init(accountId: AccountRecordId) {
         self.accountId = accountId
@@ -109,6 +114,7 @@ public final class RelayAgentBrowserCoordinator {
         self.installAppTasks()
         self.installCloud()
         self.installBackgroundTabs()
+        self.installBrowserV2()
         #if DEBUG
         self.installDebugCommands()
         self.installHubDebugCommands()
@@ -412,6 +418,8 @@ extension RelayAgentBrowserCoordinator: AgentSessionScreens {
             return nil
         }
         let controller = BrowserScreen(context: context, subject: .webPage(url: url.absoluteString))
+        // An agent's page: never the start page over it (docs/relay-browser-v2.md, review 11).
+        controller.relayIsAgentPage = true
         navigationController.pushViewController(controller)
         return controller
     }

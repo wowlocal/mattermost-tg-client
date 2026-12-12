@@ -118,7 +118,10 @@ public final class RelayAppsDrawerRelayHost: RelayAppsDrawerHost {
         guard let context = self.context, let root = self.rootController else { return }
         self.ownPush = true
         let browser = BrowserScreen(context: context, subject: .webPage(url: "about:blank"))
-        browser.relayFocusAddressOnAppear = true
+        // The start page shows over the blank page, with no keyboard (docs/relay-browser-v2.md, 1.7); without one the
+        // address field is focused as before.
+        browser.relayFocusAddressOnAppear = BrowserScreen.relayStartPageFactory == nil
+        browser.relayWantsStartPage = true
         root.pushViewController(browser)
     }
 

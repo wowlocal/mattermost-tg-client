@@ -291,7 +291,8 @@ final class AddressBarContentComponent: Component {
             }
             let isActive = self.textField?.isFirstResponder ?? false
             
-            let title = getDisplayUrl(component.url, hostOnly: true)
+            // RELAY: the blank start page shows no address (docs/relay-browser-v2.md, 1.7).
+            let title = component.url == "about:blank" ? "" : getDisplayUrl(component.url, hostOnly: true)
             self.update(
                 theme: component.theme,
                 strings: component.strings,

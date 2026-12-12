@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import RelayBrowserKit
 
 // The task list and the "more" pill (docs/relay-agent-tasks.md, "The chip and the list"): with two tasks or more the
 // chip's tap opens a list anchored to it, one row per task (its thumbnail, "<bot> · <title>", "<site> · <activity>",
@@ -189,29 +190,29 @@ final class AgentTaskRowView: UIControl {
         if row.state.inCloud {
             self.menuButton.menu = UIMenu(children: row.state.cloudMenuActions { [weak self] action in self?.onAction?(key, action) })
             self.accessibilityCustomActions = [
-                UIAccessibilityCustomAction(name: "Watch") { [weak self] _ in self?.onAction?(key, .watch); return true },
-                UIAccessibilityCustomAction(name: "Bring back to phone") { [weak self] _ in self?.onAction?(key, .bringBack); return true },
-                UIAccessibilityCustomAction(name: "Stop") { [weak self] _ in self?.onAction?(key, .stop); return true }
+                UIAccessibilityCustomAction(name: row.state.strings.watch) { [weak self] _ in self?.onAction?(key, .watch); return true },
+                UIAccessibilityCustomAction(name: row.state.strings.bringBack) { [weak self] _ in self?.onAction?(key, .bringBack); return true },
+                UIAccessibilityCustomAction(name: row.state.strings.stop) { [weak self] _ in self?.onAction?(key, .stop); return true }
             ]
             self.setNeedsLayout()
             return
         }
         var actions: [UIAction] = [
-            UIAction(title: "Watch", image: UIImage(systemName: "eye")) { [weak self] _ in self?.onAction?(key, .watch) },
-            UIAction(title: "Take Over", image: UIImage(systemName: "hand.raised")) { [weak self] _ in self?.onAction?(key, .takeOver) },
-            UIAction(title: "Stop", image: UIImage(systemName: "stop.circle"), attributes: .destructive) { [weak self] _ in self?.onAction?(key, .stop) }
+            UIAction(title: row.state.strings.watch, image: UIImage(systemName: "eye")) { [weak self] _ in self?.onAction?(key, .watch) },
+            UIAction(title: row.state.strings.takeOver, image: UIImage(systemName: "hand.raised")) { [weak self] _ in self?.onAction?(key, .takeOver) },
+            UIAction(title: row.state.strings.stop, image: UIImage(systemName: "stop.circle"), attributes: .destructive) { [weak self] _ in self?.onAction?(key, .stop) }
         ]
         if row.state.forgettable {
-            actions.append(UIAction(title: "Stop all of \(row.state.botName)'s tasks and forget", image: UIImage(systemName: "xmark.circle"), attributes: .destructive) { [weak self] _ in self?.onAction?(key, .stopAndForget) })
+            actions.append(UIAction(title: row.state.strings.stopAllOf(row.state.botName), image: UIImage(systemName: "xmark.circle"), attributes: .destructive) { [weak self] _ in self?.onAction?(key, .stopAndForget) })
         }
         self.menuButton.menu = UIMenu(children: actions)
         var custom = [
-            UIAccessibilityCustomAction(name: "Watch") { [weak self] _ in self?.onAction?(key, .watch); return true },
-            UIAccessibilityCustomAction(name: "Take over") { [weak self] _ in self?.onAction?(key, .takeOver); return true },
-            UIAccessibilityCustomAction(name: "Stop") { [weak self] _ in self?.onAction?(key, .stop); return true }
+            UIAccessibilityCustomAction(name: row.state.strings.watch) { [weak self] _ in self?.onAction?(key, .watch); return true },
+            UIAccessibilityCustomAction(name: row.state.strings.takeOver) { [weak self] _ in self?.onAction?(key, .takeOver); return true },
+            UIAccessibilityCustomAction(name: row.state.strings.stop) { [weak self] _ in self?.onAction?(key, .stop); return true }
         ]
         if row.state.forgettable {
-            custom.append(UIAccessibilityCustomAction(name: "Stop all of \(row.state.botName)'s tasks and forget") { [weak self] _ in self?.onAction?(key, .stopAndForget); return true })
+            custom.append(UIAccessibilityCustomAction(name: row.state.strings.stopAllOf(row.state.botName)) { [weak self] _ in self?.onAction?(key, .stopAndForget); return true })
         }
         self.accessibilityCustomActions = custom
         self.setNeedsLayout()

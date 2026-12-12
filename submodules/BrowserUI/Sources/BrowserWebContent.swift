@@ -1,4 +1,5 @@
 import Foundation
+import RelayBrowserKit
 import LottieSettings
 import UIKit
 import Display
@@ -941,6 +942,8 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
     }
     
     private var validLayout: (CGSize, UIEdgeInsets, UIEdgeInsets, UIEdgeInsets)?
+    /// Relay: the height of the bottom accessory under the page (docs/relay-browser-v2.md, D3), set before each layout.
+    var relayAccessoryHeight: CGFloat = 0.0
     func updateLayout(size: CGSize, insets: UIEdgeInsets, fullInsets: UIEdgeInsets, safeInsets: UIEdgeInsets, transition: ComponentTransition) {
         self.validLayout = (size, insets, fullInsets, safeInsets)
         
@@ -965,11 +968,8 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
             self.webView.reloadInputViews()
         }
         
-        if fullInsets.bottom.isZero {
-            self.webView.customBottomInset = safeInsets.bottom
-        } else {
-            self.webView.customBottomInset = safeInsets.bottom * (1.0 - insets.bottom / fullInsets.bottom)
-        }
+        // RELAY: with the agent dock under the page the web view ends above it, clear of the home indicator.
+        self.webView.customBottomInset = BrowserChromeInsets.customBottomInset(safeBottom: safeInsets.bottom, insets: insets.bottom, full: fullInsets.bottom, accessory: self.relayAccessoryHeight)
 //        self.webView.scrollView.verticalScrollIndicatorInsets = UIEdgeInsets(top: 0.0, left: -insets.left, bottom: 0.0, right: -insets.right)
 //        self.webView.scrollView.horizontalScrollIndicatorInsets = UIEdgeInsets(top: 0.0, left: -insets.left, bottom: 0.0, right: -insets.right)
         

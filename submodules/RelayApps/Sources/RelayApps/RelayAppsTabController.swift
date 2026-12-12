@@ -160,15 +160,18 @@ public final class RelayAppsTabController: ViewController, RelayAppsGridHost {
 
     // MARK: RelayAppsGridHost
 
-    /// The Browser tile: Relay's in-app browser (the browser's own data store, so the person's sign-ins), on an
-    /// empty page with the address field focused and the keyboard up. The agent's tools work on it like on any
+    /// The Browser tile: Relay's in-app browser (the browser's own data store, so the person's sign-ins), on the start
+    /// page (no keyboard). The agent's tools work on it like on any
     /// browser (the coordinator drives the topmost `BrowserScreen`).
     public func relayAppsOpenBrowser() {
         guard let navigationController = self.navigationController as? NavigationController else { return }
         let browser = BrowserScreen(context: self.context, subject: .webPage(url: "about:blank"))
         // iPad: over the Apps tab while it fills the window.
         browser.coversFullWidthMaster = true
-        browser.relayFocusAddressOnAppear = true
+        // The start page shows over the blank page, with no keyboard (docs/relay-browser-v2.md, 1.7); without one the
+        // address field is focused as before.
+        browser.relayFocusAddressOnAppear = BrowserScreen.relayStartPageFactory == nil
+        browser.relayWantsStartPage = true
         navigationController.pushViewController(browser)
     }
 

@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""Relay browser v2 (docs/relay-browser-v2.md): drives the gallery's recommended scenarios on a simulator against local
+stand-ins (tools/relay-browser-v2-fixtures, served on 127.0.0.1:8895), checks what the debug remote reports and takes
+the screenshots that go beside the lab's `rec-*` renders. Runs on the base build too (the "before" shots): checks that
+need Phase 1 are reported, not fatal.
+
+    set -a; . ~/.hermes/profiles/relaybrowser/.env; set +a
+    RELAY_BROWSER_MM_URL=$MATTERMOST_URL RELAY_BROWSER_MM_TOKEN=<bot token> \\
+    tools/relay-browser-v2-shots.py --user <person id> --channel <DM id> --udid <sim> --axe <axe> --out DIR [--label after]
+
+Scenarios (each a task with a Russian title, so the agent's words are Russian):
+  dns    open the shop, click «В корзину» (the shop takes ~2.5 s, so the step's label and the dock are on screen)
+  mfa    open the booking form, hand the code field over (spotlight, «Ваш ход»), the person types it and taps Done,
+         the agent confirms, a tap on the page pauses the agent («Страница у вас · Продолжить»), resume
+  start  the Apps tab's Browser tile: the start page (live tasks, favourites, recent), no keyboard
+"""
+import argparse, functools, http.server, importlib.util, json, os, socket, subprocess, sys, threading, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location("smoke", os.path.join(HERE, "relay-agent-browser-smoke.py"))
+smoke = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(smoke)
+
+PORT = 8895
+BASE = f"http://127.0.0.1:{PORT}"
+
+
+def serve_fixtures():
+    try:
+        with socket.create_connection(("127.0.0.1", PORT), timeout=0.5):
+            return
+    except OSError:
+        pass
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=os.path.join(HERE, "relay-browser-v2-fixtures"))
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+    handler = functools.partial(Quiet, directory=os.path.join(HERE, "relay-browser-v2-fixtures"))
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--user", required=True)
+    p.add_argument("--channel", required=True)
+    p.add_argument("--udid", required=True)
+    p.add_argument("--axe", required=True)
+    p.add_argument("--out", required=True)
+    p.add_argument("--label", default="after")
+    p.add_argument("--only", default="dns,mfa,start")
+    a = p.parse_args()
+    base = os.environ["RELAY_BROWSER_MM_URL"]
+    token = os.environ["RELAY_BROWSER_MM_TOKEN"]
+    os.makedirs(a.out, exist_ok=True)
+    serve_fixtures()
+    checks = []
+
+    def check(name, ok, detail=""):
+        checks.append({"name": name, "ok": bool(ok), "detail": str(detail)[:400]})
+        print(("  ok   " if ok else "  FAIL ") + name + ("" if ok else f"  ({str(detail)[:200]})"))
+
+    def cmd(action, args=None, task=None, title=None, timeout=60):
+        out = smoke.command(base, token, a.user, a.channel, action, args or {}, timeout=timeout, task=task, title=title)
+        print(f"  {task or '-'} {action}: ok={out.get('ok')} {out.get('error') or ''} ({out.get('_seconds')} s)")
+        return out
+
+    def state(what="state", **kw):
+        """The debug remote's agent-browser command (each key=value its own argument); its state."""
+        out = subprocess.run([sys.executable, os.path.join(HERE, "relay-remote.py"), a.udid, "agent-browser", "do=" + what] +
+                             [f"{k}={v}" for k, v in kw.items()], capture_output=True, text=True)
+        try:
+            result = json.loads(out.stdout)
+        except ValueError:
+            return {"error": out.stderr.strip() or out.stdout.strip()}
+        extra = result.get("extra", {})
+        if not result.get("ok"):
+            extra["error"] = result.get("error")
+            print(f"  remote do={what}: {extra['error']}")
+        return extra
+
+    def shot(name):
+        smoke.screenshot(a.udid, os.path.join(a.out, f"{a.label}-{name}.png"))
+
+    def key(task):
+        for k in state().get("taskKeys") or []:
+            if str(k).endswith("/" + task):
+                return k
+        return task
+
+    def tap(x, y):
+        subprocess.run([a.axe, "tap", "-x", str(int(x)), "-y", str(int(y)), "--udid", a.udid], capture_output=True)
+
+    def index_of(observation, needle):
+        for line in (observation or "").splitlines():
+            if needle in line and line.lstrip().startswith("["):
+                try:
+                    return int(line.strip()[1:line.strip().index("]")])
+                except ValueError:
+                    continue
+        return None
+
+    def open_page(url, task, title):
+        """The task's first open; answers the bot's permission prompt (Always Allow) if one comes up."""
+        job = smoke.background(lambda: cmd("open", {"url": url}, task=task, title=title))
+        for _ in range(20):
+            time.sleep(1.0)
+            if not job.alive():
+                break
+            if state("allow-always").get("error") is None:
+                break
+        return job.join(90) or {}
+
+    only = set(a.only.split(","))
+    state("frames", on="1")
+    # The start page's language is the person's last conversation's: these scenarios are Russian ones.
+    state("language", remember="ru")
+
+    if "dns" in only:
+        print("dns")
+        out = open_page(BASE + "/dns.html", "dns", "DNS · корзина")
+        check("dns: the shop opened", out.get("ok"), out)
+        state("watch", task=key("dns"))
+        time.sleep(1.5)
+        idx = index_of(out.get("observation"), "В корзину")
+        check("dns: «В корзину» is listed", idx is not None, out.get("observation", "")[:300])
+        if idx is not None:
+            job = smoke.background(lambda: cmd("click", {"index": idx}, task="dns"))
+            time.sleep(1.0)
+            s = state()
+            shot("dns-3-click")
+            bar = json.dumps(s, ensure_ascii=False)
+            check("dns: the dock says «Нажимаю «В корзину»»", "Нажимаю «В корзину»" in bar, bar[:300])
+            check("dns: the bar is docked under the page", "(docked)" in bar, bar[:300])
+            job.join(30)
+        shot("dns-after")
+
+    if "mfa" in only:
+        print("mfa")
+        out = open_page(BASE + "/mfa.html", "mfa", "Запись МИД · Минск")
+        check("mfa: the form opened", out.get("ok"), out)
+        state("watch", task=key("mfa"))
+        time.sleep(1.5)
+        field = index_of(out.get("observation"), "Enter the code")
+        check("mfa: the code field is listed", field is not None, out.get("observation", "")[:300])
+        if field is not None:
+            job = smoke.background(lambda: cmd("hover", {"index": field}, task="mfa"))
+            time.sleep(0.6)
+            shot("mfa-2-label")
+            job.join(20)
+            msg = "Введи код с картинки и нажми Confirm. Я продолжу и проверю слоты на 21 декабря — записывать не буду."
+            out = cmd("hand_over", {"message": msg, "index": field}, task="mfa")
+            check("mfa: handed over", out.get("ok"), out)
+            time.sleep(1.5)
+            s = state()
+            shot("mfa-4-your-turn")
+            bar = json.dumps(s, ensure_ascii=False)
+            check("mfa: the dock says «Ваш ход» with «Готово»", "Ваш ход" in bar and "[Done]" in bar, bar[:300])
+            check("mfa: no request card over the page", not s.get("requestCard"), s.get("requestCard"))
+            # The person types the code (the page's own field) and taps Done.
+            state("js", which="agent", code="document.getElementById('code').value='355469'; return true")
+            state("done")
+            time.sleep(1.0)
+            out = cmd("click", {"index": index_of(cmd("snapshot", task="mfa").get("observation"), "Confirm")}, task="mfa")
+            check("mfa: the agent confirmed", out.get("ok"), out)
+            time.sleep(0.8)
+            shot("mfa-6-calendar")
+            # A tap on the page while the agent is live pauses it.
+            s = state()
+            page = s.get("agentWebViewFrame") or s.get("webViewFrame")
+            if isinstance(page, list) and len(page) == 4:
+                tap(page[0] + page[2] / 2, page[1] + page[3] / 3)
+            else:
+                tap(200, 400)
+            time.sleep(1.2)
+            s = state()
+            shot("mfa-5-paused")
+            bar = json.dumps(s, ensure_ascii=False)
+            check("mfa: a tap paused the agent («Страница у вас»)", "Страница у вас" in bar, bar[:300])
+            out = cmd("snapshot", task="mfa", timeout=30)
+            check("mfa: a command while paused is refused or held", out.get("error") in ("person_in_control", None), out)
+            state("giveback")
+
+    if "start" in only:
+        print("start")
+        for url, title in (("https://www.dns-shop.ru/", "DNS"), ("https://plati.market/", "Plati"), ("https://zapis.mfa.gov.by/", "МИД"),
+                           ("https://profi.ru/", "Profi"), ("https://www.dhl.com/", "DHL"), ("https://github.com/", "GitHub")):
+            state("favorite-add", url=url, title=title)
+        # The watched agent page goes back offscreen (its task stays live: «Сейчас идёт»), then the Apps tab's tile.
+        state("unwatch")
+        time.sleep(1.0)
+        if state("browser-tile").get("error"):
+            # The base build: the tile's blank page, and its address field focused as the tile does it today.
+            state("browse", url="about:blank")
+            time.sleep(1.5)
+            tap(201, 100)
+        time.sleep(2.5)
+        s = state()
+        shot("start")
+        check("start: the start page shows", s.get("topShowsStartPage") is True, s.get("startPage"))
+        check("start: it lists the live tasks and favourites", "live:" in str(s.get("startPage")) and "favorites:" in str(s.get("startPage")), s.get("startPage"))
+
+    with open(os.path.join(a.out, f"{a.label}-checks.json"), "w") as f:
+        json.dump(checks, f, ensure_ascii=False, indent=1)
+    failed = [c for c in checks if not c["ok"]]
+    print(f"{len(checks) - len(failed)}/{len(checks)} checks passed")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

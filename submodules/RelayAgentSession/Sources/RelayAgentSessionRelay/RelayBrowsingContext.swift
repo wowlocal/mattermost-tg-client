@@ -156,6 +156,14 @@ final class RelayBrowsingContext: @unchecked Sendable {
         return value
     }
 
+    /// The person's own recent pages (no bot's), newest first: the start page's «Недавние» (docs/relay-browser-v2.md,
+    /// review 12).
+    func personsRecentVisits() -> [(url: String, title: String)] {
+        return self.with { saved in
+            saved.visits.filter { $0.isPersonsOwn && $0.kind == "web" }.sorted { $0.lastAt > $1.lastAt }.map { ($0.url, $0.title) }
+        }
+    }
+
     // MARK: Feeding (main queue)
 
     /// The browser shows `url` (a new address or a new title). A visit of the same origin and path, driver, bot and
