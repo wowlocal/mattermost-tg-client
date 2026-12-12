@@ -19,6 +19,43 @@ public enum BrowserChromeInsets {
         return (accessory + max(bar, keyboard, safeBottom), accessory + max(fullBar, keyboard, safeBottom))
     }
 
+    // MARK: Relay's bottom chrome (docs/relay-browser-v2.md, 2.1)
+
+    /// The bottom bar `‹ · [🔒 host] · ⧉ · ⋯` over the safe area: a 44 pt row with 6 pt above and below it.
+    public static let relayBarHeight: CGFloat = 56.0
+    /// The host capsule the bar collapses to (the 44 pt address at 0.75), and the room between it and the agent dock.
+    public static let relayCapsuleHeight: CGFloat = 33.0
+    public static let relayCapsuleGap: CGFloat = 6.0
+
+    /// How far above the screen's bottom the collapsed capsule ends: 10 pt into the home indicator's area, at least
+    /// 4 pt above the edge (no home indicator).
+    public static func relayCapsuleBottom(safeBottom: CGFloat) -> CGFloat {
+        return max(safeBottom - 10.0, 4.0)
+    }
+
+    /// What the collapsed bar keeps clear of the bottom for the agent dock: the capsule and the gap over it.
+    public static func relayCollapsedBar(safeBottom: CGFloat) -> CGFloat {
+        return relayCapsuleBottom(safeBottom: safeBottom) + relayCapsuleHeight + relayCapsuleGap
+    }
+
+    /// The web view's top with Relay's bottom chrome: the header keeps only the status bar's backdrop, whatever the
+    /// collapse.
+    public static func relayContentTop(statusBar: CGFloat) -> CGFloat {
+        return statusBar
+    }
+
+    /// `contentBottom` for Relay's bottom bar. Without an accessory the bar slides away as BrowserUI's toolbar does
+    /// (the host capsule floats over the page, `(56 + safe) · (1 − collapse)`); with one the accessory sits on the bar,
+    /// on the capsule once collapsed (never under it), or on the keyboard when that is higher.
+    public static func relayContentBottom(safeBottom: CGFloat, collapse: CGFloat, accessory: CGFloat, keyboard: CGFloat) -> (insets: CGFloat, full: CGFloat) {
+        let full = relayBarHeight + safeBottom
+        guard accessory > 0.0 else {
+            return (full * (1.0 - collapse), full)
+        }
+        let bar = full * (1.0 - collapse) + relayCollapsedBar(safeBottom: safeBottom) * collapse
+        return (accessory + max(bar, keyboard, safeBottom), accessory + max(full, keyboard, safeBottom))
+    }
+
     /// WKWebView's own bottom safe-area inset. Without an accessory, BrowserUI's: the home indicator's share that the
     /// collapsing toolbar uncovers. With one, nothing: the web view ends above the accessory, clear of the indicator.
     public static func customBottomInset(safeBottom: CGFloat, insets: CGFloat, full: CGFloat, accessory: CGFloat) -> CGFloat {

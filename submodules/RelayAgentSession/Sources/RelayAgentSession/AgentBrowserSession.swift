@@ -147,8 +147,8 @@ public final class AgentBrowserSession: AgentBrowserHost {
     var lifecycleObservers: [NSObjectProtocol] = []
     /// Keep-awake and background events, for the DEBUG state.
     var awakeLog: [String] = []
-    /// The task list is open (the chip's tap with two tasks or more).
-    var listShown = false
+    /// The task list is open (the chip's tap with two tasks or more; the bottom bar's ⧉ checks that it showed).
+    public internal(set) var listShown = false
 
     // MARK: The cap (docs/relay-agent-tasks.md, "The cap and eviction")
 

@@ -25,6 +25,10 @@ final class AddressBarContentComponent: Component {
     let readingProgress: CGFloat
     let loadingProgress: Double?
     let performAction: ActionSlot<BrowserScreen.Action>
+    /// Relay's bottom bar (docs/relay-browser-v2.md, 2.1): a lock before a secure host, and the agent's dot in the
+    /// collapsed host capsule while its panel is docked. Both off in Telegram's top bar.
+    let showsLock: Bool
+    let agentDot: Bool
     
     init(
         theme: PresentationTheme,
@@ -35,7 +39,9 @@ final class AddressBarContentComponent: Component {
         isExpanded: Bool,
         readingProgress: CGFloat,
         loadingProgress: Double?,
-        performAction: ActionSlot<BrowserScreen.Action>
+        performAction: ActionSlot<BrowserScreen.Action>,
+        showsLock: Bool = false,
+        agentDot: Bool = false
     ) {
         self.theme = theme
         self.strings = strings
@@ -46,6 +52,8 @@ final class AddressBarContentComponent: Component {
         self.readingProgress = readingProgress
         self.loadingProgress = loadingProgress
         self.performAction = performAction
+        self.showsLock = showsLock
+        self.agentDot = agentDot
     }
     
     static func ==(lhs: AddressBarContentComponent, rhs: AddressBarContentComponent) -> Bool {
@@ -71,6 +79,9 @@ final class AddressBarContentComponent: Component {
             return false
         }
         if lhs.loadingProgress != rhs.loadingProgress {
+            return false
+        }
+        if lhs.showsLock != rhs.showsLock || lhs.agentDot != rhs.agentDot {
             return false
         }
         return true
@@ -102,6 +113,8 @@ final class AddressBarContentComponent: Component {
             var isTablet: Bool
             var readingProgress: CGFloat
             var loadingProgress: Double?
+            var showsLock: Bool = false
+            var agentDot: Bool = false
             
             static func ==(lhs: Params, rhs: Params) -> Bool {
                 if lhs.theme !== rhs.theme {
@@ -134,6 +147,9 @@ final class AddressBarContentComponent: Component {
                 if lhs.loadingProgress != rhs.loadingProgress {
                     return false
                 }
+                if lhs.showsLock != rhs.showsLock || lhs.agentDot != rhs.agentDot {
+                    return false
+                }
                 return true
             }
         }
@@ -154,6 +170,9 @@ final class AddressBarContentComponent: Component {
         private let clippingView = UIView()
         private var loadingProgress = ComponentView<Empty>()
         private var readingProgressView = UIView()
+        // Relay's bottom bar: the lock before the host, the agent's dot in the collapsed capsule.
+        private var relayLockView: UIImageView?
+        private var relayDotView: UIView?
         
         private var textFrame: CGRect?
         private var textField: TextField?
@@ -268,7 +287,7 @@ final class AddressBarContentComponent: Component {
             self.placeholderContent.view?.isHidden = !text.isEmpty
             
             if let params = self.params {
-                self.update(theme: params.theme, strings: params.strings, size: params.size, isActive: params.isActive, title: params.title, isSecure: params.isSecure, collapseFraction: params.collapseFraction, isTablet: params.isTablet, readingProgress: params.readingProgress, loadingProgress: params.loadingProgress, transition: .immediate)
+                self.update(theme: params.theme, strings: params.strings, size: params.size, isActive: params.isActive, title: params.title, isSecure: params.isSecure, collapseFraction: params.collapseFraction, isTablet: params.isTablet, readingProgress: params.readingProgress, loadingProgress: params.loadingProgress, showsLock: params.showsLock, agentDot: params.agentDot, transition: .immediate)
             }
         }
         
@@ -304,6 +323,8 @@ final class AddressBarContentComponent: Component {
                 isTablet: component.metrics.isTablet,
                 readingProgress: component.readingProgress,
                 loadingProgress: component.loadingProgress,
+                showsLock: component.showsLock && component.isSecure && !title.isEmpty,
+                agentDot: component.agentDot,
                 transition: transition
             )
             
@@ -321,6 +342,8 @@ final class AddressBarContentComponent: Component {
             isTablet: Bool,
             readingProgress: CGFloat,
             loadingProgress: Double?,
+            showsLock: Bool = false,
+            agentDot: Bool = false,
             transition: ComponentTransition
         ) {
             let params = Params(
@@ -333,7 +356,9 @@ final class AddressBarContentComponent: Component {
                 collapseFraction: collapseFraction,
                 isTablet: isTablet,
                 readingProgress: readingProgress,
-                loadingProgress: loadingProgress
+                loadingProgress: loadingProgress,
+                showsLock: showsLock,
+                agentDot: agentDot
             )
             
             if self.params == params {
@@ -353,22 +378,29 @@ final class AddressBarContentComponent: Component {
             let inputHeight: CGFloat = 44.0
             let topInset: CGFloat = (size.height - inputHeight) / 2.0
             
+            // Relay's bottom bar: an empty page (the start page) shows the placeholder in the capsule, not an empty one.
+            let relayPlaceholderTitle = self.component?.showsLock == true && title.isEmpty
             let titleSize = self.titleContent.update(
                 transition: transition,
                 component: AnyComponent(
                     MultilineTextComponent(
-                        text: .plain(NSAttributedString(string: title, font: Font.regular(17.0), textColor: theme.rootController.navigationSearchBar.inputTextColor)),
+                        text: .plain(NSAttributedString(string: relayPlaceholderTitle ? strings.WebBrowser_AddressPlaceholder : title, font: Font.regular(17.0), textColor: relayPlaceholderTitle ? theme.rootController.navigationSearchBar.inputPlaceholderTextColor : theme.rootController.navigationSearchBar.inputTextColor)),
                         horizontalAlignment: .center,
                         truncationType: .start,
                         maximumNumberOfLines: 1
                     )
                 ),
                 environment: {},
-                containerSize: CGSize(width: size.width - 36.0, height: size.height)
+                containerSize: CGSize(width: max(1.0, size.width - 36.0 - (showsLock ? 16.0 : 0.0)), height: size.height)
             )
 
+            // Relay: room before the title for the lock (expanded) or the agent's dot (collapsed); zero in Telegram's bar.
+            let relayLockWidth: CGFloat = showsLock ? 16.0 : 0.0
+            let relayDotWidth: CGFloat = agentDot ? 14.0 : 0.0
+            let relayLeadWidth = relayLockWidth * (1.0 - collapseFraction) + relayDotWidth * collapseFraction
+
             let expandedBackgroundWidth = size.width - 14.0 * 2.0
-            let collapsedBackgroundWidth = titleSize.width + 32.0
+            let collapsedBackgroundWidth = titleSize.width + 32.0 + relayDotWidth
             var backgroundSize = CGSize(width: expandedBackgroundWidth * (1.0 - collapseFraction) + collapsedBackgroundWidth * collapseFraction, height: 44.0)
                         
             let cancelButtonSpacing: CGFloat = 8.0
@@ -429,7 +461,7 @@ final class AddressBarContentComponent: Component {
                 transition.setAlpha(view: placeholderContentView, alpha: isActiveWithText ? 1.0 : 0.0)
             }
             
-            let titleContentFrame = CGRect(origin: CGPoint(x: isActiveWithText ? textFrame.minX : backgroundFrame.width / 2.0 - titleSize.width / 2.0, y: backgroundFrame.height / 2.0 - titleSize.height / 2.0), size: titleSize)
+            let titleContentFrame = CGRect(origin: CGPoint(x: isActiveWithText ? textFrame.minX : backgroundFrame.width / 2.0 - (titleSize.width + relayLeadWidth) / 2.0 + relayLeadWidth, y: backgroundFrame.height / 2.0 - titleSize.height / 2.0), size: titleSize)
             if let titleContentView = self.titleContent.view {
                 if titleContentView.superview == nil {
                     self.backgroundView.contentView.addSubview(titleContentView)
@@ -438,6 +470,7 @@ final class AddressBarContentComponent: Component {
                 titleContentView.bounds = CGRect(origin: .zero, size: titleContentFrame.size)
                 transition.setAlpha(view: titleContentView, alpha: isActiveWithText ? 0.0 : 1.0)
             }
+            self.updateRelayMarks(theme: theme, showsLock: showsLock, agentDot: agentDot, titleFrame: titleContentFrame, collapseFraction: collapseFraction, isActive: isActiveWithText, transition: transition)
                         
             if let image = self.clearIconView.image {
                 let iconFrame = CGRect(origin: CGPoint(x: backgroundFrame.width - image.size.width - 4.0, y: floor((backgroundFrame.height - image.size.height) / 2.0)), size: image.size)
@@ -516,6 +549,47 @@ final class AddressBarContentComponent: Component {
             self.readingProgressView.backgroundColor =  theme.rootController.navigationBar.primaryTextColor.withMultipliedAlpha(0.07)
             self.readingProgressView.frame = CGRect(origin: .zero, size: CGSize(width: backgroundSize.width * params.readingProgress, height: backgroundSize.height))
             transition.setAlpha(view: self.readingProgressView, alpha: isActiveWithText ? 0.0 : 1.0)
+        }
+
+        /// Relay's bottom bar: the lock before a secure host (fades as the bar collapses) and the agent's purple dot in
+        /// the collapsed capsule (docs/relay-browser-v2.md, 2.1). Neither exists in Telegram's top bar.
+        private func updateRelayMarks(theme: PresentationTheme, showsLock: Bool, agentDot: Bool, titleFrame: CGRect, collapseFraction: CGFloat, isActive: Bool, transition: ComponentTransition) {
+            if showsLock {
+                let lockView: UIImageView
+                if let current = self.relayLockView {
+                    lockView = current
+                } else {
+                    lockView = UIImageView(image: UIImage(systemName: "lock.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 11.0, weight: .semibold)))
+                    lockView.contentMode = .center
+                    self.relayLockView = lockView
+                    self.backgroundView.contentView.addSubview(lockView)
+                }
+                lockView.tintColor = theme.rootController.navigationSearchBar.inputPlaceholderTextColor
+                let lockFrame = CGRect(x: titleFrame.minX - 16.0, y: titleFrame.midY - 8.0, width: 12.0, height: 16.0)
+                transition.setFrame(view: lockView, frame: lockFrame)
+                transition.setAlpha(view: lockView, alpha: isActive ? 0.0 : max(0.0, 1.0 - collapseFraction * 2.0))
+            } else if let lockView = self.relayLockView {
+                self.relayLockView = nil
+                lockView.removeFromSuperview()
+            }
+            if agentDot {
+                let dotView: UIView
+                if let current = self.relayDotView {
+                    dotView = current
+                } else {
+                    dotView = UIView()
+                    dotView.backgroundColor = UIColor(red: 0x7B / 255.0, green: 0x61 / 255.0, blue: 0xFF / 255.0, alpha: 1.0)
+                    dotView.layer.cornerRadius = 3.5
+                    dotView.isUserInteractionEnabled = false
+                    self.relayDotView = dotView
+                    self.backgroundView.contentView.addSubview(dotView)
+                }
+                transition.setFrame(view: dotView, frame: CGRect(x: titleFrame.minX - 13.0, y: titleFrame.midY - 3.5, width: 7.0, height: 7.0))
+                transition.setAlpha(view: dotView, alpha: isActive ? 0.0 : collapseFraction)
+            } else if let dotView = self.relayDotView {
+                self.relayDotView = nil
+                dotView.removeFromSuperview()
+            }
         }
     }
 

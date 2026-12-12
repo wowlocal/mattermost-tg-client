@@ -17,4 +17,13 @@ struct AgentStringsTests {
         let en = AgentStrings(.en)
         #expect([en.done, en.cant, en.stop] == ["Done", "I can't", "Stop"])
     }
+
+    /// The lab's ⋯ menu words (rec-menu) for Relay's own items.
+    @Test func bottomBarMenu() {
+        let ru = AgentStrings(.ru)
+        #expect([ru.minimizeToChat, ru.addToFavorites, ru.removeFromFavorites, ru.clearBrowsingHistory] ==
+                ["Свернуть в чат", "В избранное", "Убрать из избранного", "Очистить историю"])
+        // English keeps the item Relay shipped before Phase 2.
+        #expect(AgentStrings(.en).clearBrowsingHistory == "Clear Browsing History")
+    }
 }

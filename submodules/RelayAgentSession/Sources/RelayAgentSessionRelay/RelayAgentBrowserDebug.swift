@@ -716,6 +716,8 @@ extension RelayAgentBrowserCoordinator {
         if let top = self.rootController?.viewControllers.last as? BrowserScreen {
             state["topShowsStartPage"] = top.relayShowsStartPage
             state["topAccessoryShown"] = top.relayBottomAccessoryShown
+            state["topBottomChrome"] = top.relayBottomChromeShown
+            state["topChromeCollapse"] = Double(top.relayChromeCollapse)
         }
         // The agent's web view on screen (window points), so a test can tap the page where the person would.
         if let webView = self.session.agentPageWebView, let window = webView.window {
