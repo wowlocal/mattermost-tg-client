@@ -334,11 +334,12 @@ def main():
         # and one that waits, so the default bot («Попросить …») is the tasks' bot.
         reset_favorites()
         seed_chat_links()
-        out = open_page(BASE + "/mfa.html", "mfa", "Запись МИД · Минск")
+        # Tasks of their own (the earlier scenarios' pages have moved on).
+        out = open_page(BASE + "/mfa.html", "mfa-hub", "Запись МИД · Минск")
         field = index_of(out.get("observation"), "Enter the code")
         if field is not None:
-            cmd("hand_over", {"message": "введите код с картинки", "index": field}, task="mfa")
-        open_page(BASE + "/dns.html", "dns", "DNS · корзина")
+            cmd("hand_over", {"message": "введите код с картинки", "index": field}, task="mfa-hub")
+        open_page(BASE + "/dns.html", "dns-hub", "DNS · корзина")
         state("unwatch")
         time.sleep(2.0)
 
@@ -406,15 +407,11 @@ def main():
         shot("start-relay-chats-all")
         state("start-chats-all", on="0")
         time.sleep(1.0)
-        # A chip: the bot's chat with the request typed in, not sent.
-        top_before = state().get("top")
-        axe("tap", "--id", "relay-start-ask-dns-shop.ru-cart")
+        # A chip: the bot's chat with the request typed in, not sent. (The remote: the chips lie under the bar until the
+        # page is scrolled, and a tap there would land on the address field.)
+        state("start-ask", n="0")
         time.sleep(2.5)
         s = state()
-        if s.get("top") == top_before:
-            state("start-ask", n="0")
-            time.sleep(2.5)
-            s = state()
         check("start: a chip opens the bot's chat", "Chat" in str(s.get("top")), s.get("top"))
         shot("start-relay-ask")
         state("pop")
