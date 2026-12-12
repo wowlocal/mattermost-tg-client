@@ -12,9 +12,14 @@ Scenarios (each a task with a Russian title, so the agent's words are Russian):
   dns    open the shop, click «В корзину» (the shop takes ~2.5 s, so the step's label and the dock are on screen)
   mfa    open the booking form, hand the code field over (spotlight, «Ваш ход»), the person types it and taps Done,
          the agent confirms, a tap on the page pauses the agent («Страница у вас · Продолжить»), resume
-  start  the Apps tab's Browser tile: the start page (live tasks, favourites, recent), no keyboard
+  start  the Apps tab's Browser tile: the Relay hub (lab `start-relay-dark` / `-light`): «Сейчас идёт» with the
+         needs-you card first, «Избранное» and its «Изменить» (move, remove, saved), «Из ваших чатов» (links carol
+         posts in a channel for the run, deleted after) and «Все», «Попросить …» (a chip opens the bot's chat with the
+         request typed in), «Приложения»; no keyboard
+  start-typing  the same page, «dns» typed into the bottom address field (lab `start-relay-typing`): «Сайты»,
+         «Попросить … · dns-shop.ru», «Из ваших чатов», «Поиск»
 """
-import argparse, functools, http.server, importlib.util, json, os, socket, subprocess, sys, threading, time
+import argparse, functools, http.server, importlib.util, json, os, socket, subprocess, sys, threading, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("smoke", os.path.join(HERE, "relay-agent-browser-smoke.py"))
@@ -48,7 +53,7 @@ def main():
     p.add_argument("--axe", required=True)
     p.add_argument("--out", required=True)
     p.add_argument("--label", default="after")
-    p.add_argument("--only", default="dns,confirm,mfa,done,bar,start")
+    p.add_argument("--only", default="dns,confirm,mfa,done,bar,start,start-typing")
     a = p.parse_args()
     base = os.environ["RELAY_BROWSER_MM_URL"]
     token = os.environ["RELAY_BROWSER_MM_TOKEN"]
@@ -112,6 +117,62 @@ def main():
         return job.join(90) or {}
 
     only = set(a.only.split(","))
+    seeded = []
+
+    def axe(*args):
+        return subprocess.run([a.axe, *args, "--udid", a.udid], capture_output=True, text=True)
+
+    def appearance(mode=None):
+        """The simulator's light or dark appearance (Relay's theme follows it); the current one without `mode`."""
+        if mode is None:
+            out = subprocess.run(["xcrun", "simctl", "ui", a.udid, "appearance"], capture_output=True, text=True)
+            return out.stdout.strip() or "light"
+        subprocess.run(["xcrun", "simctl", "ui", a.udid, "appearance", mode], capture_output=True)
+
+    def seed_chat_links():
+        """Phase 3 (3.3): carol posts three link messages in one of her channels (deleted at the end), so «Из ваших
+        чатов» has the lab's rows. carol's password: the dev server's seed file, never printed."""
+        env_path = os.path.expanduser("~/Developer/relay-calls-integration/ios-device/infra/dev-server/.env")
+        try:
+            env = dict(l.strip().split("=", 1) for l in open(env_path) if "=" in l and not l.startswith("#"))
+        except OSError as e:
+            check("start: carol's seed password is readable", False, e)
+            return
+        status, _ = 0, None
+        req = urllib.request.Request(base.rstrip("/") + "/api/v4/users/login", method="POST",
+                                     data=json.dumps({"login_id": "carol", "password": env.get("SEED_USER_PASSWORD", "")}).encode(),
+                                     headers={"Content-Type": "application/json"})
+        try:
+            carol = urllib.request.urlopen(req, timeout=20).headers["Token"]
+        except Exception as e:
+            check("start: carol logs in to seed chat links", False, type(e).__name__)
+            return
+        status, teams = smoke.http(base, carol, "GET", "/api/v4/users/me/teams")
+        channel = None
+        for team in (teams if status == 200 else []):
+            st, channels = smoke.http(base, carol, "GET", f"/api/v4/users/me/teams/{team['id']}/channels")
+            for c in (channels if st == 200 else []):
+                if c.get("type") == "O" and (channel is None or c.get("name") == "town-square"):
+                    channel = c
+        if channel is None:
+            check("start: carol has a channel for the chat links", False, teams)
+            return
+        now = int(time.time() * 1000)
+        for message in ("[MSI GeForce RTX 5070 Ventus 2X](https://www.dns-shop.ru/product/msi-geforce-rtx-5070-ventus-2x/)",
+                        "[relay-ios #412: agent dock](https://github.com/wowlocal/relay-ios/pull/412)",
+                        "[«Минск FM — в дорогу», плейлист](https://music.apple.com/by/playlist/minsk-fm)"):
+            st, post = smoke.http(base, carol, "POST", "/api/v4/posts", {"channel_id": channel["id"], "message": message})
+            if st == 201:
+                seeded.append((carol, post["id"]))
+            # A second apart: the links sort by their (whole-second) send time.
+            time.sleep(1.2)
+        check("start: carol posted three links in «%s»" % channel.get("display_name"), len(seeded) == 3, len(seeded))
+
+    def sections(s, key="startPageSections"):
+        value = s.get(key) or []
+        if isinstance(value, dict):
+            value = value.get("sections") or []
+        return {x.get("name"): x.get("rows") or [] for x in value}, [x.get("name") for x in value]
     state("frames", on="1")
     # The start page's language is the person's last conversation's: these scenarios are Russian ones.
     state("language", remember="ru")
@@ -260,11 +321,30 @@ def main():
         time.sleep(0.8)
         state("giveback")
 
+    favorites = (("https://www.dns-shop.ru/", "DNS"), ("https://plati.market/", "Plati"), ("https://zapis.mfa.gov.by/", "МИД"),
+                 ("https://profi.ru/", "Profi"), ("https://www.dhl.com/", "DHL"), ("https://music.apple.com/", "Music"), ("https://github.com/", "GitHub"))
+
+    def reset_favorites():
+        state("favorite-clear")
+        for url, title in favorites:
+            state("favorite-add", url=url, title=title)
+
+    if "start" in only or "start-typing" in only:
+        # The hub's data: the lab's favourites, links in carol's chats, a task that needs the person (orange, first)
+        # and one that waits, so the default bot («Попросить …») is the tasks' bot.
+        reset_favorites()
+        seed_chat_links()
+        out = open_page(BASE + "/mfa.html", "mfa", "Запись МИД · Минск")
+        field = index_of(out.get("observation"), "Enter the code")
+        if field is not None:
+            cmd("hand_over", {"message": "введите код с картинки", "index": field}, task="mfa")
+        open_page(BASE + "/dns.html", "dns", "DNS · корзина")
+        state("unwatch")
+        time.sleep(2.0)
+
     if "start" in only:
         print("start")
-        for url, title in (("https://www.dns-shop.ru/", "DNS"), ("https://plati.market/", "Plati"), ("https://zapis.mfa.gov.by/", "МИД"),
-                           ("https://profi.ru/", "Profi"), ("https://www.dhl.com/", "DHL"), ("https://github.com/", "GitHub")):
-            state("favorite-add", url=url, title=title)
+        reset_favorites()
         # The watched agent page goes back offscreen (its task stays live: «Сейчас идёт»), then the Apps tab's tile.
         state("unwatch")
         time.sleep(1.0)
@@ -278,6 +358,94 @@ def main():
         shot("start")
         check("start: the start page shows", s.get("topShowsStartPage") is True, s.get("startPage"))
         check("start: it lists the live tasks and favourites", "live:" in str(s.get("startPage")) and "favorites:" in str(s.get("startPage")), s.get("startPage"))
+        rows, names = sections(s)
+        if seeded:
+            for _ in range(10):
+                if any("MSI GeForce RTX 5070" in r for r in rows.get("chatLinks", [])):
+                    break
+                time.sleep(1.0)
+                rows, names = sections(state())
+        expected = [n for n in ("live", "favorites", "chatLinks", "ask", "apps") if n in names]
+        check("start: the hub's sections in the lab's order (live, favourites, chat links, ask, apps)", names == expected and names[:4] == ["live", "favorites", "chatLinks", "ask"], names)
+        live = rows.get("live", [])
+        check("start: «Сейчас идёт» puts the needs-you card first", bool(live) and live[0].endswith("[needsYou]"), live)
+        chats = rows.get("chatLinks", [])
+        check("start: «Из ваших чатов» lists the links carol posted, newest first, with who, which chat and when",
+              len(chats) >= 3 and "Минск FM" in chats[0] and "MSI GeForce RTX 5070 Ventus 2X — dns-shop.ru" in " ".join(chats), chats)
+        ask = rows.get("ask", [])
+        check("start: «Попросить …» names the tasks' bot and offers the shop's chip", bool(ask) and ask[0].startswith("Попросить ") and any("Собрать корзину · DNS" in r for r in ask), ask)
+        before = appearance()
+        appearance("dark")
+        time.sleep(1.5)
+        shot("start-relay-dark")
+        appearance("light")
+        time.sleep(1.5)
+        shot("start-relay-light")
+        appearance(before)
+        time.sleep(1.0)
+        # «Изменить»: a real tap, then a move and a removal (as the drag and ⊖ do), «Готово» saves.
+        axe("tap", "--id", "relay-start-favorites-edit")
+        time.sleep(0.8)
+        check("start: «Изменить» starts editing", state().get("startEditing") is True)
+        state("start-edit-move", **{"from": "0", "to": "1"})
+        state("start-edit-remove", host="github.com")
+        time.sleep(0.6)
+        shot("start-relay-edit")
+        axe("tap", "--id", "relay-start-favorites-edit")
+        time.sleep(1.0)
+        s = state()
+        hosts = [u.split("/")[2].replace("www.", "") for u in s.get("favorites") or []]
+        check("start: «Готово» saves the new order without the removed site", not s.get("startEditing") and hosts[:2] == ["plati.market", "dns-shop.ru"] and "github.com" not in hosts, hosts)
+        reset_favorites()
+        time.sleep(1.0)
+        # «Все» under the chat links: the list, then closed. (The remote, not a tap: the agent's chip floats over the
+        # section's header at this height.)
+        state("start-chats-all", on="1")
+        time.sleep(1.5)
+        check("start: «Все» opens the list of chat links", state().get("startChatsListShown") is True)
+        shot("start-relay-chats-all")
+        state("start-chats-all", on="0")
+        time.sleep(1.0)
+        # A chip: the bot's chat with the request typed in, not sent.
+        top_before = state().get("top")
+        axe("tap", "--id", "relay-start-ask-dns-shop.ru-cart")
+        time.sleep(2.5)
+        s = state()
+        if s.get("top") == top_before:
+            state("start-ask", n="0")
+            time.sleep(2.5)
+            s = state()
+        check("start: a chip opens the bot's chat", "Chat" in str(s.get("top")), s.get("top"))
+        shot("start-relay-ask")
+        state("pop")
+        time.sleep(1.0)
+        state("pop")
+        time.sleep(0.5)
+
+    if "start-typing" in only:
+        print("start-typing")
+        state("browser-tile")
+        time.sleep(2.5)
+        # The bottom bar's address field (iPhone 17 Pro: the bar's row sits on the home indicator's inset).
+        axe("tap", "-x", "201", "-y", "812")
+        time.sleep(1.2)
+        axe("type", "dns")
+        time.sleep(2.0)
+        s = state()
+        typing = s.get("startTyping") or {}
+        rows, names = sections(typing, "sections")
+        shot("start-relay-typing")
+        check("start-typing: the suggestions follow the typed text", typing.get("query") == "dns", typing)
+        check("start-typing: «Сайты», «Попросить … · site», «Из ваших чатов», «Поиск» in that order", names == ["sites", "ask", "chatLinks", "search"], names)
+        check("start-typing: the favourite comes first", (rows.get("sites") or [""])[0].startswith("dns-shop.ru · Избранное"), rows.get("sites"))
+        check("start-typing: the shop's requests for the top site", rows.get("ask", [])[1:] == ["Собрать корзину", "Найти дешевле", "Проверить статус заказа"], rows.get("ask"))
+        check("start-typing: the matching chat link", any("MSI GeForce RTX 5070" in r for r in rows.get("chatLinks", [])), rows.get("chatLinks"))
+        check("start-typing: the web search", rows.get("search") == ["dns"], rows.get("search"))
+        state("pop")
+        time.sleep(0.5)
+
+    for carol, post_id in seeded:
+        smoke.http(base, carol, "DELETE", f"/api/v4/posts/{post_id}")
 
     with open(os.path.join(a.out, f"{a.label}-checks.json"), "w") as f:
         json.dump(checks, f, ensure_ascii=False, indent=1)

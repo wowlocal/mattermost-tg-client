@@ -179,6 +179,159 @@ public struct AgentStrings: Hashable, Sendable {
     public var removeFromFavorites: String { t("Убрать из избранного", "Remove from Favorites") }
     public var startEmpty: String { t("Откройте сайт или попросите бота в чате что-нибудь сделать в браузере.", "Open a site, or ask a bot in a chat to do something in the browser.") }
 
+    // MARK: The Relay hub (docs/relay-browser-v2.md, 3.3; the lab's `start-relay-*`)
+
+    /// «Все · 4» beside «Сейчас идёт».
+    public func allCount(_ n: Int) -> String { t("Все · \(n)", "All · \(n)") }
+    public var all: String { t("Все", "All") }
+    public var edit: String { t("Изменить", "Edit") }
+    public var fromYourChats: String { t("Из ваших чатов", "From your chats") }
+    public var apps: String { t("Приложения", "Apps") }
+    public var sites: String { t("Сайты", "Sites") }
+    public var search: String { t("Поиск", "Search") }
+    public var searchDuckDuckGo: String { t("Искать в DuckDuckGo", "Search DuckDuckGo") }
+    /// A background tab's card («Фон»).
+    public var background: String { t("Фон", "Background") }
+    public var remove: String { t("Убрать", "Remove") }
+    public var favorite: String { t("Избранное", "Favorite") }
+    public var noChatLinks: String { t("В ваших чатах пока нет ссылок.", "No links in your chats yet.") }
+
+    /// «Попросить Виталика» (the bot's name in the accusative in Russian).
+    public func askBot(_ bot: String) -> String {
+        return t("Попросить \(AgentStrings.ruAccusative(bot))", "Ask \(bot)")
+    }
+
+    /// A chip: «Собрать корзину» (in a section that names the site) or «Собрать корзину · DNS».
+    public func askChipLabel(_ chip: StartAsk.Chip, withSite: Bool) -> String {
+        let label: String
+        switch chip.action {
+        case .cart:
+            label = t("Собрать корзину", "Fill a cart")
+        case .cheaper:
+            label = t("Найти дешевле", "Find it cheaper")
+        case .orderStatus:
+            label = t("Проверить статус заказа", "Check the order status")
+        case .whatsNew:
+            return t("Что нового на \(chip.site)", "What's new on \(chip.site)")
+        }
+        return withSite ? "\(label) · \(chip.name)" : label
+    }
+
+    /// What the chip types into the bot's chat (not sent): the person finishes the sentence.
+    public func askRequest(_ chip: StartAsk.Chip) -> String {
+        switch chip.action {
+        case .cart:
+            return t("Собери корзину на \(chip.site): ", "Fill a cart on \(chip.site): ")
+        case .cheaper:
+            return t("Найди дешевле на \(chip.site): ", "Find a cheaper price on \(chip.site) for ")
+        case .orderStatus:
+            return t("Проверь статус заказа на \(chip.site)", "Check my order status on \(chip.site)")
+        case .whatsNew:
+            return t("Что нового на \(chip.site)?", "What's new on \(chip.site)?")
+        }
+    }
+
+    /// «2 ч», «вчера»: how long ago, short.
+    public func ago(_ seconds: Double) -> String {
+        let s = max(0, Int(seconds))
+        if s < 60 {
+            return t("сейчас", "now")
+        }
+        if s < 3600 {
+            return t("\(s / 60) мин", "\(s / 60) min")
+        }
+        if s < 86400 {
+            return t("\(s / 3600) ч", "\(s / 3600) h")
+        }
+        if s < 2 * 86400 {
+            return t("вчера", "yesterday")
+        }
+        if s < 7 * 86400 {
+            return t("\(s / 86400) дн", "\(s / 86400) d")
+        }
+        return t("\(s / (7 * 86400)) нед", "\(s / (7 * 86400)) wk")
+    }
+
+    /// «сегодня», «вчера», «3 дн назад»: the day of a visit.
+    public func day(_ seconds: Double) -> String {
+        let s = max(0, Int(seconds))
+        if s < 86400 {
+            return t("сегодня", "today")
+        }
+        if s < 2 * 86400 {
+            return t("вчера", "yesterday")
+        }
+        return t("\(s / 86400) дн назад", "\(s / 86400) days ago")
+    }
+
+    /// «14 раз за неделю».
+    public func timesThisWeek(_ n: Int) -> String {
+        return t("\(n) \(AgentStrings.ruTimes(n)) за неделю", "\(n) time\(n == 1 ? "" : "s") this week")
+    }
+
+    /// A typed site's second line: «Избранное · 14 раз за неделю», «Корзина · вчера».
+    public func siteDetail(_ row: StartSuggestions.SiteRow, now: Double) -> String {
+        var parts: [String] = []
+        if row.isFavorite {
+            parts.append(self.favorite)
+            if row.visitsThisWeek > 0 {
+                parts.append(self.timesThisWeek(row.visitsThisWeek))
+            }
+        } else {
+            if !row.title.isEmpty {
+                parts.append(row.title)
+            }
+            if let lastAt = row.lastAt {
+                parts.append(self.day(now - lastAt))
+            }
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// A chat link's second line: «music.apple.com · Аня · «Семья» · 2 ч» (no chat for a direct chat, no time when
+    /// `now` is nil).
+    public func chatLinkDetail(_ link: StartPageModel.ChatLink, now: Double?) -> String {
+        var parts = [link.site]
+        if !link.sender.isEmpty {
+            parts.append(link.sender)
+        }
+        if !link.chat.isEmpty, link.chat != link.sender {
+            parts.append(t("«\(link.chat)»", "“\(link.chat)”"))
+        }
+        if let now {
+            parts.append(self.ago(now - link.date))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// The row in one line (the debug remote): «title — detail».
+    public func chatLinkRow(_ link: StartPageModel.ChatLink, now: Double?) -> String {
+        return "\(link.title) — \(self.chatLinkDetail(link, now: now))"
+    }
+
+    /// A Russian name in the accusative for «Попросить …»: «Виталик» → «Виталика», «Андрей» → «Андрея», «Маша» →
+    /// «Машу». Latin names, several words and names it cannot tell stay as written.
+    static func ruAccusative(_ name: String) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.contains(" "), let last = trimmed.last,
+              trimmed.unicodeScalars.allSatisfy({ (0x0400 ... 0x04FF).contains($0.value) || $0 == "-" }) else {
+            return trimmed
+        }
+        let stem = String(trimmed.dropLast())
+        switch last {
+        case "й", "ь":
+            return stem + "я"
+        case "а":
+            return stem + "у"
+        case "я":
+            return stem + "ю"
+        case "о", "е", "и", "ы", "у", "ю", "э", "ё":
+            return trimmed
+        default:
+            return trimmed + "а"
+        }
+    }
+
     /// «1 раз», «2 раза», «5 раз».
     static func ruTimes(_ n: Int) -> String {
         let mod10 = n % 10

@@ -281,6 +281,8 @@ final class AddressBarContentComponent: Component {
         
         @objc private func textFieldChanged(_ textField: UITextField) {
             let text = textField.text ?? ""
+            // RELAY: the start page's suggestions follow the typed text (docs/relay-browser-v2.md, 3.3).
+            self.component?.performAction.invoke(.relayAddressQuery(text))
             
             self.clearIconView.isHidden = text.isEmpty
             self.clearIconButton.isHidden = text.isEmpty
@@ -384,7 +386,7 @@ final class AddressBarContentComponent: Component {
                 transition: transition,
                 component: AnyComponent(
                     MultilineTextComponent(
-                        text: .plain(NSAttributedString(string: relayPlaceholderTitle ? strings.WebBrowser_AddressPlaceholder : title, font: Font.regular(17.0), textColor: relayPlaceholderTitle ? theme.rootController.navigationSearchBar.inputPlaceholderTextColor : theme.rootController.navigationSearchBar.inputTextColor)),
+                        text: .plain(NSAttributedString(string: relayPlaceholderTitle ? BrowserScreen.relayStrings().searchOrAddress : title, font: Font.regular(17.0), textColor: relayPlaceholderTitle ? theme.rootController.navigationSearchBar.inputPlaceholderTextColor : theme.rootController.navigationSearchBar.inputTextColor)),
                         horizontalAlignment: .center,
                         truncationType: .start,
                         maximumNumberOfLines: 1
@@ -445,7 +447,7 @@ final class AddressBarContentComponent: Component {
             let placeholderSize = self.placeholderContent.update(
                 transition: transition,
                 component: AnyComponent(
-                    Text(text: strings.WebBrowser_AddressPlaceholder, font: Font.regular(17.0), color: theme.rootController.navigationSearchBar.inputPlaceholderTextColor)
+                    Text(text: self.component?.showsLock == true ? BrowserScreen.relayStrings().searchOrAddress : strings.WebBrowser_AddressPlaceholder, font: Font.regular(17.0), color: theme.rootController.navigationSearchBar.inputPlaceholderTextColor)
                 ),
                 environment: {},
                 containerSize: size

@@ -93,6 +93,9 @@ public final class RelayAgentBrowserCoordinator {
     var agentPostsDisposable: Disposable?
     var channelProgress: [String: (props: RelayProgressProps, at: Int64)] = [:]
     var channelAnswer: [String: (text: String, at: Int64)] = [:]
+    /// Phase 3 (3.3): links people sent in the person's chats, newest first, while a start page is shown.
+    var chatLinks: [StartPageModel.ChatLink] = []
+    var chatLinksDisposable: Disposable?
 
     private init(accountId: AccountRecordId) {
         self.accountId = accountId

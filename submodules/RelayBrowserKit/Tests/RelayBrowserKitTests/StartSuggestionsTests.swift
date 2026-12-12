@@ -1,0 +1,103 @@
+import Testing
+@testable import RelayBrowserKit
+
+struct StartSuggestionsTests {
+    let now = 1_800_000_000.0
+
+    func visits() -> [StartSuggestions.Visit] {
+        var visits = (0 ..< 14).map { StartSuggestions.Visit(url: "https://www.dns-shop.ru/product/\($0)/", title: "Товар \($0)", at: now - Double($0) * 3600) }
+        visits.append(.init(url: "https://www.dns-shop.ru/cart/", title: "Корзина", at: now - 30 * 3600))
+        visits.append(.init(url: "https://news.example/dns", title: "DNS news", at: now - 100))
+        visits.append(.init(url: "https://old.example/", title: "Old", at: now - 30 * 86400))
+        return visits
+    }
+
+    /// The lab's `start-relay-typing` for «dns»: the favourite, then the cart; three requests for the shop; the chat
+    /// link; the search.
+    @Test func typingDnsAsInTheLab() {
+        let favorites: [StartPageModel.Site] = [.init(url: "https://www.dns-shop.ru/", title: "DNS"), .init(url: "https://github.com/", title: "GitHub")]
+        let links: [StartPageModel.ChatLink] = [
+            .init(url: "https://www.dns-shop.ru/product/1/", title: "MSI GeForce RTX 5070 Ventus 2X", sender: "Саша", chat: "Железо", date: now - 30 * 3600),
+            .init(url: "https://music.apple.com/x", title: "Минск FM", sender: "Аня", chat: "Семья", date: now - 3600),
+        ]
+        let suggestions = StartSuggestions(query: " dns", favorites: favorites, visits: self.visits(), chatLinks: links, askBot: "Виталик", now: now)
+        let ru = AgentStrings(.ru)
+        let sections = suggestions.debugSections(ru, now: now)
+        #expect(sections.map(\.name) == ["sites", "ask", "chatLinks", "search"])
+        guard case let .sites(rows) = suggestions.sections[0] else {
+            Issue.record("\(suggestions.sections)")
+            return
+        }
+        #expect(rows[0].display == "dns-shop.ru" && rows[0].isFavorite)
+        #expect(ru.siteDetail(rows[0], now: now) == "Избранное · 15 раз за неделю")
+        // Pages of the site come next, most visited site first, then the newest page.
+        #expect(rows.count == StartSuggestions.maxSites)
+        #expect(rows.contains { $0.display == "dns-shop.ru/product/0" })
+        let cart = StartSuggestions(query: "dns-shop.ru/c", favorites: favorites, visits: self.visits(), chatLinks: [], askBot: nil, now: now)
+        guard case let .sites(cartRows) = cart.sections[0] else {
+            Issue.record("\(cart.sections)")
+            return
+        }
+        #expect(cartRows.map(\.display) == ["dns-shop.ru/cart"])
+        #expect(ru.siteDetail(cartRows[0], now: now) == "Корзина · вчера")
+        // No bot, no «Попросить».
+        #expect(!cart.debugSections(ru, now: now).map(\.name).contains("ask"))
+        #expect(sections[1].rows == ["Попросить Виталика · dns-shop.ru", "Собрать корзину", "Найти дешевле", "Проверить статус заказа"])
+        #expect(sections[2].rows == ["MSI GeForce RTX 5070 Ventus 2X — dns-shop.ru · Саша · «Железо»"])
+        #expect(sections[3].rows == ["dns"])
+    }
+
+    @Test func titlesAndWordsMatchToo() {
+        let suggestions = StartSuggestions(query: "shop", favorites: [], visits: self.visits(), chatLinks: [], askBot: nil, now: now)
+        guard case let .sites(rows) = suggestions.sections.first else {
+            Issue.record("\(suggestions.sections)")
+            return
+        }
+        // "shop" is a word of dns-shop.ru's host (rank 1), so its pages come; nothing else matches.
+        #expect(rows.allSatisfy { $0.host == "dns-shop.ru" })
+        let news = StartSuggestions(query: "news", favorites: [], visits: self.visits(), chatLinks: [], askBot: "Виталик", now: now)
+        guard case let .sites(newsRows) = news.sections.first, case let .ask(_, site, chips) = news.sections[1] else {
+            Issue.record("\(news.sections)")
+            return
+        }
+        #expect(newsRows.map(\.display) == ["news.example/dns"])
+        #expect(site == "news.example" && chips.map(\.action) == [.whatsNew])
+    }
+
+    @Test func emptyQueryListsThePersonsSites() {
+        let suggestions = StartSuggestions(query: "", favorites: [.init(url: "https://github.com/", title: "GitHub")], visits: self.visits(), chatLinks: [], askBot: "Виталик", now: now)
+        #expect(suggestions.sections.count == 1)
+        guard case let .sites(rows) = suggestions.sections[0] else {
+            Issue.record("\(suggestions.sections)")
+            return
+        }
+        #expect(rows.first?.display == "github.com" && rows.count == StartSuggestions.maxEmptySites)
+    }
+
+    @Test func siteKinds() {
+        #expect(StartAsk.kind(host: "dns-shop.ru") == .shop)
+        #expect(StartAsk.kind(host: "ozon.ru") == .shop)
+        #expect(StartAsk.kind(host: "store.steampowered.com") == .shop)
+        #expect(StartAsk.kind(host: "plati.market") == .shop)
+        #expect(StartAsk.kind(host: "example.com", title: "Лучший интернет-магазин") == .shop)
+        #expect(StartAsk.kind(host: "dhl.com") == .tracking)
+        #expect(StartAsk.kind(host: "www.cdek.ru") == .tracking)
+        #expect(StartAsk.kind(host: "github.com") == .generic)
+        #expect(StartAsk.kind(host: "zapis.mfa.gov.by") == .generic)
+    }
+
+    @Test func requestsAndNames() {
+        let ru = AgentStrings(.ru)
+        let en = AgentStrings(.en)
+        let cart = StartAsk.Chip(action: .cart, site: "dns-shop.ru", name: "DNS")
+        #expect(ru.askRequest(cart) == "Собери корзину на dns-shop.ru: ")
+        #expect(en.askRequest(StartAsk.Chip(action: .whatsNew, site: "github.com", name: "GitHub")) == "What's new on github.com?")
+        #expect(en.askBot("Vitalik") == "Ask Vitalik")
+        #expect(AgentStrings.ruAccusative("Андрей") == "Андрея")
+        #expect(AgentStrings.ruAccusative("Маша") == "Машу")
+        #expect(AgentStrings.ruAccusative("agent-browser") == "agent-browser")
+        #expect(AgentStrings.ruAccusative("Агент Браузер") == "Агент Браузер")
+        #expect([ru.ago(30), ru.ago(600), ru.ago(7200), ru.ago(30 * 3600), ru.ago(3 * 86400)] == ["сейчас", "10 мин", "2 ч", "вчера", "3 дн"])
+        #expect(ru.timesThisWeek(3) == "3 раза за неделю" && en.timesThisWeek(1) == "1 time this week")
+    }
+}

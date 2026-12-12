@@ -158,6 +158,23 @@ final class RelayBrowsingContext: @unchecked Sendable {
 
     /// The person's own recent pages (no bot's), newest first: the start page's «Недавние» (docs/relay-browser-v2.md,
     /// review 12).
+    /// The person's own web visits with when each was last shown (seconds since 1970), newest first.
+    func personsVisits() -> [(url: String, title: String, at: Double)] {
+        return self.with { saved in
+            saved.visits.filter { $0.isPersonsOwn && $0.kind == "web" }.sorted { $0.lastAt > $1.lastAt }.map { ($0.url, $0.title, $0.lastAt / 1000.0) }
+        }
+    }
+
+    /// The bot that drove the browser last (its user id and name), from the visits it made.
+    func latestDrivingBot() -> (userId: String, name: String)? {
+        return self.with { saved in
+            guard let visit = saved.visits.filter({ $0.botId != nil && !($0.botId ?? "").isEmpty }).max(by: { $0.lastAt < $1.lastAt }), let botId = visit.botId else {
+                return nil
+            }
+            return (botId, visit.bot ?? "")
+        }
+    }
+
     func personsRecentVisits() -> [(url: String, title: String)] {
         return self.with { saved in
             saved.visits.filter { $0.isPersonsOwn && $0.kind == "web" }.sorted { $0.lastAt > $1.lastAt }.map { ($0.url, $0.title) }

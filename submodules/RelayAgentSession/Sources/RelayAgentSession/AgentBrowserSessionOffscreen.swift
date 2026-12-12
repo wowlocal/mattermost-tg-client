@@ -1752,9 +1752,19 @@ extension AgentBrowserSession {
                 line = task.activity
             } else {
                 state = .waiting
+                // Between commands: the last step it took.
+                line = task.activity
             }
             return StartPageModel.LiveTask(id: task.key.id, bot: task.botName, title: task.title ?? "", site: site, state: state, line: line)
         }
+    }
+
+    /// The bot of the most recent agent task (the start page's «Попросить …»): its user id and name.
+    public func latestTaskBot() -> (userId: String, name: String)? {
+        guard let task = self.orderedTasks.last(where: { !$0.bot.botUserId.isEmpty }) else {
+            return nil
+        }
+        return (task.bot.botUserId, task.botName)
     }
 
     /// «Открыть» on the start page: the task's page in front (watched offscreen, or its minimized browser back).
