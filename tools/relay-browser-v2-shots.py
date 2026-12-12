@@ -48,7 +48,7 @@ def main():
     p.add_argument("--axe", required=True)
     p.add_argument("--out", required=True)
     p.add_argument("--label", default="after")
-    p.add_argument("--only", default="dns,mfa,start")
+    p.add_argument("--only", default="dns,confirm,mfa,done,bar,start")
     a = p.parse_args()
     base = os.environ["RELAY_BROWSER_MM_URL"]
     token = os.environ["RELAY_BROWSER_MM_TOKEN"]
@@ -201,6 +201,64 @@ def main():
             out = cmd("snapshot", task="mfa", timeout=30)
             check("mfa: a command while paused is refused or held", out.get("error") in ("person_in_control", None), out)
             state("giveback")
+
+    if "done" in only:
+        # Phase 2 (2.2): the chat's progress post drives the dock, and once the turn ended the done panel shows the
+        # summary and the bot's answer. Posted as the bot in the DM (the real MattermostSync path), deleted after.
+        print("done")
+        out = open_page(BASE + "/mfa.html", "mfa", "Запись МИД · Минск")
+        state("watch", task=key("mfa"))
+        time.sleep(1.0)
+        now = int(time.time() * 1000)
+        steps = [{"icon": "🌐", "text": "Открываю zapis.mfa.gov.by", "t": 0}, {"icon": "✋", "text": "Прошу ввести код", "t": 20},
+                 {"icon": "👆", "text": "Нажимаю «Confirm»", "t": 140}, {"icon": "📅", "text": "Смотрю слоты на 21 декабря", "t": 200}]
+        props = {"v": 1, "id": "v2shots", "state": "running", "lang": "ru", "started": now - 240000, "updated": now,
+                 "current": {"icon": "📅", "text": "Смотрю слоты на 21 декабря"}, "steps": steps}
+        posted = []
+        status, post = smoke.http(base, token, "POST", "/api/v4/posts", {"channel_id": a.channel, "message": "📅 Смотрю слоты на 21 декабря…", "props": {"relay_progress": props}})
+        check("done: the progress post was sent", status == 201, post)
+        if status == 201:
+            posted.append(post["id"])
+            time.sleep(2.0)
+            check("done: the dock shows the chat's step", "Смотрю слоты на 21 декабря" in json.dumps(state(), ensure_ascii=False))
+            props.update({"state": "done", "finished": now + 1000, "summary": "✓ 9 шагов · 4 мин", "current": None})
+            post["message"] = "✓ 9 шагов · 4 мин"
+            post["props"] = {"relay_progress": props}
+            smoke.http(base, token, "PUT", f"/api/v4/posts/{post['id']}", post)
+            time.sleep(0.5)
+            status, answer = smoke.http(base, token, "POST", "/api/v4/posts", {"channel_id": a.channel, "message": "На 21.12 слотов нет. Ближайший — 15.12 в 15:00. Ничего не бронировал; проверю снова через 30 минут."})
+            if status == 201:
+                posted.append(answer["id"])
+            time.sleep(2.5)
+            s = state()
+            shot("mfa-7-done")
+            bar = json.dumps(s, ensure_ascii=False)
+            check("done: the done panel shows the summary and the answer", "✓ 9 шагов · 4 мин" in bar and "15.12 в 15:00" in bar and "[To chat]" in bar, bar[:400])
+        for post_id in posted:
+            smoke.http(base, token, "DELETE", f"/api/v4/posts/{post_id}")
+
+    if "bar" in only:
+        # Phase 2 (2.1): the bottom bar collapses to the host capsule as the agent scrolls, the dock stays above it;
+        # scrolling up restores it; ⋯ opens the menu.
+        print("bar")
+        out = open_page(BASE + "/long.html", "long", "Новости · лента")
+        state("watch", task=key("long"))
+        time.sleep(1.2)
+        cmd("scroll", {"direction": "down", "amount": 3}, task="long")
+        time.sleep(1.2)
+        s = state()
+        shot("long-agent-collapsed")
+        check("bar: scrolling down collapses the bar", s.get("topChromeCollapse") in (1, 1.0), s.get("topChromeCollapse"))
+        cmd("scroll", {"direction": "up", "amount": 1}, task="long")
+        time.sleep(1.2)
+        s = state()
+        check("bar: scrolling up restores it", s.get("topChromeCollapse") in (0, 0.0), s.get("topChromeCollapse"))
+        tap(364, 825)
+        time.sleep(1.2)
+        shot("menu")
+        tap(60, 300)
+        time.sleep(0.8)
+        state("giveback")
 
     if "start" in only:
         print("start")

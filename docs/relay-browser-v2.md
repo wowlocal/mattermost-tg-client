@@ -548,9 +548,22 @@ vanishing (cleared at once before the bot's own screenshot).
   found the Latin-title bug (the bot titled the task "RTX 5070", which latched English): a title now only ever says
   Russian (`AgentLanguage.detectName`), English needs a sentence of the bot's.
 
-## Built: Phase 2 on iOS (in progress, 2026-12-12)
+## Built: Phase 2 on iOS (2026-12-12)
 
-Split: the bottom bar (2.1) in its own worktree and branch (`relay/browser-v2-bar`, to be merged); the rest here.
+Split: the bottom bar (2.1) was built in its own worktree (`relay/browser-v2-bar`, f859c9a1ee) and merged; the rest here.
+
+- **Bottom bar (2.1)**: `BrowserScreen.relayBottomChrome` (on; web pages on a phone, find-in-page closed): one row
+  `‹ · [🔒 host] · ⧉ · ⋯` (`RelayBrowserBottomBar`, Telegram's own address component inside), the header reduced to
+  the status-bar area in the page's theme colour. Instant View, PDF, markdown, documents and iPad keep Telegram's
+  chrome; find-in-page goes back to Telegram's field while open. Editing: the field rides on the keyboard, the
+  recent/bookmark list grows upward above it. Collapse on `scrollingPanelOffsetFraction`: a 33 pt host capsule (with
+  the agent's dot while a dock is shown), restored by a tap or scrolling up. ⋯ in the lab's order (plus «Reload»: the
+  bar has no other way to reload). ⧉ → `relayShowTabs` (the task list until Phase 3; «Других вкладок пока нет» when
+  there is nothing to list). The dock sits on the bar (or 6 pt above the capsule) and the page ends above the dock:
+  `BrowserChromeInsets.relayContentBottom`, table-tested; the non-Relay expression is unchanged. Duo: the row spans the
+  strip (`bottomEdgeSideInsets()`), the capsule centres on the band. Swipe-down-to-minimize unchanged.
+  Also fixed: Phase 1's dock and start page sat under the chrome's full-screen view, whose touches went to the page,
+  so real finger taps on them reached the web view (the remote-driven checks did not see it).
 
 - **Dock (2.2)**: a grabber; the last four steps under the headline while driving (the current one in bold, as the
   lab's); a tap on the grabber's strip or a swipe folds them (remembered for the session). The **progress feed**:
@@ -576,3 +589,23 @@ Split: the bottom bar (2.1) in its own worktree and branch (`relay/browser-v2-ba
   phrase «Спрашиваю разрешения: …», skill 0.9.3 (three tiers; «Продолжить» instead of Give back). Not deployed anywhere
   yet. `_step` (the plugin's own rendered phrase on each command) is not needed now that the device reads the chat's
   progress post.
+
+## Built: Phase 1 on Android (2026-12-12)
+
+`relay-browser-v2` @ 8ab685c97 (relay-android-wt/browser-v2), local commit. A pure-Java `relay-agent/.../browserkit/`
+(AgentLanguage, AgentStrings, AgentStepPhrase, StartPageModel, BrowserFavorites; all 66 phrase vectors pass), the
+structured executor step, the dock under the WebView (three states; long-press menu), the iOS JS block in `extras.js`
+(label, spotlight, focus reveal), touch pause with 15 s holds, the start page for the Browser tile and drawer, close ≠
+stop. JVM suite 743/743 on Mojo (`Tools/relay-agent-test-mojo.sh`, own Temurin 17); app Java compiles and
+`relay-agent-android` lint passes on the mini. Differences: ⌄ kept on watched pages (presence smoke and e2e rely on
+it). Not yet: an APK and an emulator run (the worktree's native submodules are not built), the chip / pill / task list
+/ sheets still English, the start page's address reads about:blank.
+
+### Phase 2 on iOS: results
+
+- Simulator, `tools/relay-browser-v2-shots.py` (scenarios dns, confirm, mfa, done, bar, start): 22/22. The done
+  scenario posts a real `relay_progress` post and an answer as the bot in the DM (deleted after), so it runs the
+  MattermostSync path. Report: `~/prototypes/relay-browser-lab/v2/phase2.html`.
+- RelayBrowserKit 18/18 (Mojo). RelayAgentSession 100 tests, one failing test that fails on the base too
+  (`testTheClaimSaysTheDeviceRunsTasks`). Plugin suite 572 OK (local; 0.26.0 not deployed).
+- Bazel debug_sim_arm64 build of the merged tree: OK.

@@ -663,7 +663,7 @@ public final class RelayAgentBrowserBar: UIView {
         case .done:
             buttons = ["[Close]", "[To chat]"]
         }
-        var message = self.mode == .handedOver ? (self.messageLabel.text ?? "") : ""
+        var message = (self.mode == .handedOver || self.mode == .done) ? (self.messageLabel.text ?? "") : ""
         if let confirm = self.confirm, self.mode == .handedOver {
             message = "confirm: " + confirm.title + " " + confirm.rows.map { "\($0.label)=\($0.value)" }.joined(separator: ", ") + " · " + confirm.effect
         }

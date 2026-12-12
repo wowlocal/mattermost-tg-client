@@ -2027,7 +2027,7 @@ public final class AgentBrowserSession: AgentBrowserHost {
         if task.handOver != nil {
             // A question to allow a step is the agent's own (purple); a hand-over needs the person (orange).
             mode = task.handOverConfirm != nil ? .driving : .needsYou
-        } else if task.personHas {
+        } else if task.personHas || task.bar?.mode == .done {
             mode = nil
         } else if task.executing || task.runningCommand != nil || (task.lastCommandEndedAt.map { Date().timeIntervalSince($0) < 20.0 } ?? false) {
             mode = .driving

@@ -22,6 +22,22 @@ ROWS = [
      "«Сейчас идёт», «Избранное», «Недавние»; no keyboard. (Chat links, ask chips, Apps and the bottom field are Phase 3.)"),
 ]
 
+# Phase 2: the bottom bar, the full dock, the pointer and glow, the confirm question, the done panel.
+ROWS2 = [
+    ("dns-3-click", "rec-dns-3", "DNS: the agent taps «В корзину»",
+     "The bottom bar ‹ · host · ⧉ · ⋯; the dock above it with the step list; the pointer and label at the button; the purple glow."),
+    ("dns-6-confirm", "rec-dns-6", "DNS: «Перейти к оформлению?»",
+     "The bot asks to allow one step: the site, the rows, «Что произойдёт», «Отклонить» / «Разрешить один раз»; the button ringed in purple."),
+    ("mfa-4-your-turn", "rec-mfa-4", "МИД: «Ваш ход»", "Orange dock and glow, the field spotlit above the dock."),
+    ("mfa-5-paused", "rec-mfa-5", "МИД: a tap paused the agent", "«Страница у вас · Продолжить»."),
+    ("mfa-7-done", "rec-mfa-7", "МИД: the turn ended",
+     "The done panel from the chat's progress post: «✓ 9 шагов · 4 мин», the bot's answer, «Закрыть» / «В чат»."),
+    ("long-agent-collapsed", "rec-dns-2-collapsed", "Scrolled: the bar collapses",
+     "The host capsule with the agent's dot; the dock stays above it."),
+    ("menu", "rec-menu", "⋯ menu", "In the lab's order; «В избранное» is Relay's list."),
+    ("start", "start-relay-dark", "The Browser tile: the start page", "With the bottom bar. (The full hub is Phase 3.)"),
+]
+
 
 def main():
     p = argparse.ArgumentParser()
@@ -38,12 +54,12 @@ def main():
     if a.checks and os.path.exists(a.checks):
         checks = json.load(open(a.checks))
     rows = []
-    for shot, ref, title, note in ROWS:
+    for shot, ref, title, note in (ROWS2 if a.phase == "2" else ROWS):
         cells = [f'<figure><img src="../screens/png/{ref}.png" loading="lazy"><figcaption>Lab · {ref}</figcaption></figure>']
-        for label in ("before", "after"):
+        for label in (("before", "after") if a.phase != "2" else ("after", "p2")):
             path = f"shots/{label}-{shot}.png"
             if os.path.exists(os.path.join(a.out, path)):
-                cells.append(f'<figure><img src="{path}" loading="lazy"><figcaption>{label.capitalize()} (simulator)</figcaption></figure>')
+                cells.append(f'<figure><img src="{path}" loading="lazy"><figcaption>{ {"p2": "Phase 2", "after": "Phase 1 (released)"}.get(label, label.capitalize()) if a.phase == "2" else label.capitalize()} (simulator)</figcaption></figure>')
             else:
                 cells.append(f'<figure class="missing"><div>no {label} shot</div><figcaption>{label.capitalize()}</figcaption></figure>')
         rows.append(f'<section><h2>{html.escape(title)}</h2><p>{html.escape(note)}</p><div class="row">{"".join(cells)}</div></section>')
@@ -64,9 +80,8 @@ ul{{padding-left:18px}} li.ok{{color:var(--ok)}} li.fail{{color:var(--fail)}}
 @media (max-width:640px){{.row{{grid-template-columns:1fr}}}}
 </style></head><body><main>
 <h1>Relay browser v2 · Phase {a.phase} on iOS</h1>
-<p>The lab's recommended screens beside today's build (before) and this phase (after), on the iOS simulator against
-local stand-ins of the sites. Phase {a.phase} keeps today's header and toolbar; the bottom bar, the full dock, the cursor
-and the glow are Phase 2.</p>
+<p>The lab's recommended screens beside the released build before this phase and this phase, on the iOS simulator
+against local stand-ins of the sites.</p>
 {''.join(rows)}
 <h2>Scripted checks</h2><ul>{check_html or '<li>none recorded</li>'}</ul>
 </main></body></html>"""
