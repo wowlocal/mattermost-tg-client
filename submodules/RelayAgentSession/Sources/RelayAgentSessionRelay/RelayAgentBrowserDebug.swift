@@ -385,7 +385,8 @@ extension RelayAgentBrowserCoordinator {
             // заблокированном экране»; no settings screen has the agent's switches yet), `activity-enabled on=1|0`
             // (Relay's own switch), `activity-refresh`, `activity-end`, `activity-link task=` (the tap's link, as the
             // URL opener runs it), `activity-fake state=working|paused|cloud|needs|confirm|done|bg bot= title= site=
-            // step= message= summary= steps= more= bg=` (made-up content for shots; `off=1` back to the real one).
+            // step= message= summary= steps= more= bg=` (made-up content for shots; `off=1` back to the real one),
+            // `activity-server` (the browser plugin's view of the push registration, phase B).
             case "activity", "activity-refresh":
                 RelayLiveActivityController.shared.refresh(.changed, force: what == "activity-refresh")
             case "activity-details":
@@ -394,6 +395,9 @@ extension RelayAgentBrowserCoordinator {
                 RelayLiveActivityController.shared.enabled = (command["on"] as? String ?? "1") != "0"
             case "activity-end":
                 RelayLiveActivityController.shared.debugEnd()
+            case "activity-server":
+                // The plugin's view of the push registration (phase B); read it from `activity.push.server` a moment later.
+                RelayLiveActivityController.shared.debugFetchServer()
             case "activity-link":
                 RelayAgentBrowserCoordinator.openActivityLink(account: command["account"] as? String ?? self.session.account.rawValue, task: command["task"] as? String ?? "")
             case "activity-fake":

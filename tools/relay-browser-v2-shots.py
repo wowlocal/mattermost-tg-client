@@ -29,8 +29,13 @@ Scenarios (each a task with a Russian title, so the agent's words are Russian):
          hand-over → needs you (the local notification replaced), island and lock screen; the chat's done post →
          done (ended, left on the lock screen); made-up confirm / in-the-cloud / background-only contents for the
          island; the details setting on the lock screen. Leaves the simulator unlocked with Relay in front.
+  activity-push  the Live Activity's server pushes (phase B; browser plugin 0.17.0 and calls plugin 0.3.0 with an APNs
+         key on the dev server): the activity registers its push token; Relay goes to the background and is killed
+         (`simctl terminate`); the bot's progress post (a step, priority 5), a hand-over (needs you, priority 10, the
+         alert) and the done post with the answer (the end) reach the island and the lock screen through sandbox
+         APNs; the dev server's log (RELAY_DEV_CONTAINER, default mmdev-mattermost-1) shows APNs' 200s.
 """
-import argparse, functools, http.server, importlib.util, json, os, socket, subprocess, sys, threading, time, urllib.request
+import argparse, functools, http.server, re, importlib.util, json, os, socket, subprocess, sys, threading, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("smoke", os.path.join(HERE, "relay-agent-browser-smoke.py"))
@@ -616,73 +621,74 @@ def main():
         state("island", on="1")
         remote("bgtabs", **{"do": "stop-all"})
 
+    # The Live Activity scenarios' helpers (SpringBoard: the Dynamic Island, the lock screen).
+    RELAY = "org.relaychat.Relay"
+    DI = (201, 30)
+
+    def act():
+        return state().get("activity") or {}
+
+    def front_relay():
+        subprocess.run(["xcrun", "simctl", "launch", a.udid, RELAY], capture_output=True)
+        time.sleep(2.5)
+
+    def home():
+        """Relay to the background (SpringBoard's home screen): the Dynamic Island shows the activity."""
+        # A second press: the first is sometimes lost right after a debug-remote round trip (Relay stayed in front);
+        # on the home screen it changes nothing.
+        axe("button", "home")
+        time.sleep(1.5)
+        axe("button", "home")
+        # SpringBoard draws the compact presentation a moment after the app's last update.
+        time.sleep(5.0)
+
+    def lock_screen():
+        """Locks, then wakes to the lock screen (no passcode on the simulator)."""
+        axe("button", "lock")
+        time.sleep(2.0)
+        axe("button", "lock")
+        time.sleep(2.5)
+        # iOS asks once in a while under the activity («Do you want to continue to allow Live Activities from
+        # Relay?»): keep allowing (nothing happens without the prompt).
+        if axe("tap", "--label", "Always Allow", "--element-type", "Button").returncode == 0:
+            time.sleep(1.5)
+
+    def unlock():
+        axe("button", "home")
+        time.sleep(1.5)
+        axe("swipe", "--start-x", "201", "--start-y", "860", "--end-x", "201", "--end-y", "300", "--duration", "0.3")
+        time.sleep(1.5)
+
+    def sys_shot(name, crop=None):
+        """AXe's screenshot: `simctl io screenshot` leaves SpringBoard's Dynamic Island out. `crop` (a fraction of
+        the height from the top) also writes `<name>-top.png`."""
+        path = os.path.join(a.out, f"{a.label}-{name}.png")
+        axe("screenshot", "--output", path)
+        print("  screenshot:", path)
+        if crop:
+            try:
+                from PIL import Image
+                im = Image.open(path)
+                im.crop((0, 0, im.size[0], int(im.size[1] * crop))).save(path.replace(".png", "-top.png"))
+            except Exception as e:
+                print("  crop:", e)
+
+    def island_shots(name):
+        sys_shot(f"activity-island-{name}", crop=0.12)
+        axe("touch", "-x", str(DI[0]), "-y", str(DI[1]), "--down", "--up", "--delay", "1.2")
+        time.sleep(1.5)
+        sys_shot(f"activity-island-{name}-expanded", crop=0.3)
+        # Away from the expanded island (a tap on the wallpaper closes it).
+        axe("tap", "-x", "201", "-y", "700")
+        time.sleep(1.0)
+
+    def log_since(entries, mark):
+        return [e for e in (entries or []) if e not in mark]
+
     if "activity" in only:
         # Phase A of the Live Activity: local updates only. The debug remote answers only while Relay is in front, so
         # the background states are read back from the controller's log once Relay is open again.
         print("activity")
-        RELAY = "org.relaychat.Relay"
-        DI = (201, 30)
-
-        def act():
-            return state().get("activity") or {}
-
-        def front_relay():
-            subprocess.run(["xcrun", "simctl", "launch", a.udid, RELAY], capture_output=True)
-            time.sleep(2.5)
-
-        def home():
-            """Relay to the background (SpringBoard's home screen): the Dynamic Island shows the activity."""
-            # A second press: the first is sometimes lost right after a debug-remote round trip (Relay stayed in front);
-            # on the home screen it changes nothing.
-            axe("button", "home")
-            time.sleep(1.5)
-            axe("button", "home")
-            # SpringBoard draws the compact presentation a moment after the app's last update.
-            time.sleep(5.0)
-
-        def lock_screen():
-            """Locks, then wakes to the lock screen (no passcode on the simulator)."""
-            axe("button", "lock")
-            time.sleep(2.0)
-            axe("button", "lock")
-            time.sleep(2.5)
-            # iOS asks once in a while under the activity («Do you want to continue to allow Live Activities from
-            # Relay?»): keep allowing (nothing happens without the prompt).
-            if axe("tap", "--label", "Always Allow", "--element-type", "Button").returncode == 0:
-                time.sleep(1.5)
-
-        def unlock():
-            axe("button", "home")
-            time.sleep(1.5)
-            axe("swipe", "--start-x", "201", "--start-y", "860", "--end-x", "201", "--end-y", "300", "--duration", "0.3")
-            time.sleep(1.5)
-
-        def sys_shot(name, crop=None):
-            """AXe's screenshot: `simctl io screenshot` leaves SpringBoard's Dynamic Island out. `crop` (a fraction of
-            the height from the top) also writes `<name>-top.png`."""
-            path = os.path.join(a.out, f"{a.label}-{name}.png")
-            axe("screenshot", "--output", path)
-            print("  screenshot:", path)
-            if crop:
-                try:
-                    from PIL import Image
-                    im = Image.open(path)
-                    im.crop((0, 0, im.size[0], int(im.size[1] * crop))).save(path.replace(".png", "-top.png"))
-                except Exception as e:
-                    print("  crop:", e)
-
-        def island_shots(name):
-            sys_shot(f"activity-island-{name}", crop=0.12)
-            axe("touch", "-x", str(DI[0]), "-y", str(DI[1]), "--down", "--up", "--delay", "1.2")
-            time.sleep(1.5)
-            sys_shot(f"activity-island-{name}-expanded", crop=0.3)
-            # Away from the expanded island (a tap on the wallpaper closes it).
-            axe("tap", "-x", "201", "-y", "700")
-            time.sleep(1.0)
-
-        def log_since(entries, mark):
-            return [e for e in (entries or []) if e not in mark]
-
         state("activity-fake", off="1")
         state("activity-end")
         state("activity-details", on="0")
@@ -802,6 +808,146 @@ def main():
         time.sleep(1.0)
         s = act()
         check("activity: ended after the run", s.get("live") is False, {k: s.get(k) for k in ("live", "state", "system")})
+        front_relay()
+
+    if "activity-push" in only:
+        # Phase B of the Live Activity: the browser plugin (0.17.0) pushes through sandbox APNs (its sender is the
+        # calls plugin's) while Relay is not running at all, so whatever changes on the island and the lock screen
+        # came by push. The debug remote answers only while Relay is in front: the push side is read back from the
+        # plugin (`activity-server`) and the dev server's log once Relay is open again.
+        print("activity-push")
+        container = os.environ.get("RELAY_DEV_CONTAINER", "mmdev-mattermost-1")
+        started_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+        def relay_running():
+            out = subprocess.run(["xcrun", "simctl", "spawn", a.udid, "launchctl", "list"], capture_output=True, text=True).stdout
+            return any("UIKitApplication:" + RELAY in line for line in out.splitlines())
+
+        def server_pushes():
+            """The plugin's push lines in the dev server's log since the run started: (content, priority, status)."""
+            out = subprocess.run(["docker", "logs", "--since", started_at, container], capture_output=True, text=True)
+            lines = []
+            for line in (out.stdout + out.stderr).splitlines():
+                if "live activity push" not in line:
+                    continue
+                try:
+                    entry = json.loads(line)
+                except ValueError:
+                    # The console format: key=value pairs (a value with spaces in quotes).
+                    entry = {m.group(1): m.group(2).strip('"') for m in re.finditer(r'(\w+)=("[^"]*"|\S*)', line)}
+                try:
+                    lines.append((entry.get("content"), int(entry.get("priority") or 0), int(entry.get("status") or 0), entry.get("reason", "")))
+                except ValueError:
+                    continue
+            return lines
+
+        def progress_props(state_, current=None, steps=4, summary=None):
+            now_ms = int(time.time() * 1000)
+            props = {"v": 1, "id": "la-push", "state": state_, "lang": "ru", "started": run_started, "updated": now_ms,
+                     "steps": [{"icon": "🌐", "text": "Открываю dns-shop.ru", "t": 0}] * steps}
+            if current:
+                props["current"] = {"icon": current[0], "text": current[1]}
+            if summary:
+                props["summary"] = summary
+                props["finished"] = now_ms
+            return props
+
+        state("activity-fake", off="1")
+        state("activity-end")
+        state("activity-details", on="0")
+        state("activity-enabled", on="1")
+        state("stop-all")
+        time.sleep(1.0)
+        run_started = int(time.time() * 1000)
+        # 1. A task starts with Relay in front: the activity starts with a push token, registered with the plugin.
+        out = open_page(BASE + "/dns.html", "lp", "DNS · корзина")
+        check("activity-push: the task's page opened", out.get("ok"), out)
+        state("unwatch")
+        push = {}
+        for _ in range(20):
+            time.sleep(1.0)
+            push = act().get("push") or {}
+            if push.get("registered") and push.get("supported") != "unknown":
+                break
+        s = act()
+        check("activity-push: the activity started", s.get("live") is True and s.get("state") == "working", {k: s.get(k) for k in ("live", "state", "requestError")})
+        check("activity-push: ActivityKit issued a push token on the simulator", bool(push.get("token")), push)
+        check("activity-push: registered with the plugin, which can push", push.get("registered") is True and push.get("supported") == "yes", push)
+        check("activity-push: the sandbox environment", push.get("environment") == "sandbox", push.get("environment"))
+        state("activity-server")
+        time.sleep(1.5)
+        server = (act().get("push") or {}).get("server") or {}
+        mine = list((server.get("activities") or {}).values()) if isinstance(server, dict) else []
+        check("activity-push: the plugin has it, the app drives", len(mine) == 1 and mine[0].get("driver") == "app", server)
+        # A progress post as the bot (the turn's chat line): the app and the plugin both follow it.
+        status, post = smoke.http(base, token, "POST", "/api/v4/posts", {"channel_id": a.channel, "message": "", "props": {"relay_progress": progress_props("running", ("🌐", "Открываю dns-shop.ru"), 2)}})
+        check("activity-push: the progress post was sent", status == 201, post)
+        progress_id = post.get("id") if status == 201 else None
+        time.sleep(2.0)
+        # 2. Relay to the background (paused, the plugin drives), then killed: nothing on the phone can update the
+        # activity any more.
+        home()
+        time.sleep(3.0)
+        sys_shot("activity-push-0-paused", crop=0.12)
+        subprocess.run(["xcrun", "simctl", "terminate", a.udid, RELAY], capture_output=True)
+        time.sleep(2.0)
+        check("activity-push: Relay is not running", not relay_running(), "still listed by launchd")
+        # 3. A step (the chat's progress post edited): working, at priority 5. APNs takes it, but the simulator does not
+        # show a priority-5 Live Activity push (measured: still not shown after 66 s, with expiration 0 or 1 h; the
+        # same content at priority 10 shows within 8 s), so the island and the lock screen keep the paused content.
+        if progress_id:
+            smoke.http(base, token, "PUT", f"/api/v4/posts/{progress_id}/patch", {"props": {"relay_progress": progress_props("running", ("🔎", "Ищу RTX 5070 в каталоге"), 4)}})
+        time.sleep(6.0)
+        island_shots("push-1-step")
+        lock_screen()
+        sys_shot("activity-push-1-step-lock")
+        unlock()
+        # 4. A hand-over: the phone is gone (the person is offline), the plugin refuses it to the bot and pushes
+        # needs you at priority 10 with the alert.
+        out = cmd("hand_over", {"message": "Введи код с картинки и нажми Confirm.", "lang": "ru"}, task="lp", title="DNS · корзина", timeout=20)
+        check("activity-push: the hand-over found no Relay online", out.get("error") in ("client_unavailable", "timeout", None), out)
+        time.sleep(5.0)
+        island_shots("push-2-needs-you")
+        lock_screen()
+        sys_shot("activity-push-2-needs-you-lock")
+        unlock()
+        # 5. Done: the progress post finished and the bot's answer: the activity ends, left on the lock screen.
+        posted = [progress_id] if progress_id else []
+        if progress_id:
+            smoke.http(base, token, "PUT", f"/api/v4/posts/{progress_id}/patch", {"props": {"relay_progress": progress_props("done", None, 9, "✓ 9 шагов · 4 мин")}})
+        status, answer = smoke.http(base, token, "POST", "/api/v4/posts", {"channel_id": a.channel, "message": "Добавил RTX 5070 в корзину. Оформлять не стал — жду вашего решения."})
+        if status == 201:
+            posted.append(answer["id"])
+        time.sleep(8.0)
+        lock_screen()
+        sys_shot("activity-push-3-done-lock")
+        unlock()
+        sys_shot("activity-push-3-done-home", crop=0.12)
+        check("activity-push: Relay stayed not running through the pushes", not relay_running(), "launched")
+        pushes = server_pushes()
+        print("  pushes:", pushes)
+        kinds = [p[0] for p in pushes if p[2] == 200]
+        check("activity-push: APNs took a step at priority 5", any(p[0] == "working" and p[1] == 5 and p[2] == 200 for p in pushes), pushes)
+        check("activity-push: APNs took needs you at priority 10", any(p[0] == "needs" and p[1] == 10 and p[2] == 200 for p in pushes), pushes)
+        check("activity-push: APNs took the end at priority 10", any(p[0] == "end" and p[1] == 10 and p[2] == 200 for p in pushes), pushes)
+        check("activity-push: every push was accepted", pushes and all(p[2] == 200 for p in pushes), pushes)
+        # 6. Relay again: the activity the server ended is gone from the system's list, the app drives again.
+        front_relay()
+        time.sleep(2.0)
+        state("activity-server")
+        time.sleep(1.5)
+        s = act()
+        push = s.get("push") or {}
+        server = push.get("server") or {}
+        print("  system:", s.get("system"), "log:", (s.get("log") or [])[-6:])
+        mine = list((server.get("activities") or {}).values()) if isinstance(server, dict) else []
+        check("activity-push: the plugin's push log", any("end 200" in str(e) for m in mine for e in (m.get("pushes") or [])) or not mine, mine)
+        check("activity-push: no activity left running", not any(" active " in str(x) for x in (s.get("system") or [])), s.get("system"))
+        for pid in posted:
+            smoke.http(base, token, "DELETE", f"/api/v4/posts/{pid}")
+        state("stop-all")
+        state("activity-end")
+        time.sleep(1.0)
         front_relay()
 
     with open(os.path.join(a.out, f"{a.label}-checks.json"), "w") as f:

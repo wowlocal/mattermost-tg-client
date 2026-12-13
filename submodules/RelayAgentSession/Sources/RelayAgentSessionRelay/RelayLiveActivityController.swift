@@ -9,6 +9,7 @@ import MattermostSyncCore
 import RelayAgentSession
 import RelayBrowserKit
 import RelayLiveActivityKit
+import MattermostPush
 
 /// The agent's Live Activity, phase A: local updates only (docs/relay-live-activity.md, "Review and decisions").
 ///
@@ -22,6 +23,14 @@ import RelayLiveActivityKit
 /// - At launch an activity left by an earlier run is adopted (and ended if nothing is live) and any other one ended.
 /// - While an activity is live, its needs-you alert replaces the local `relay-agent-*` and "paused" notifications;
 ///   they stay when Live Activities are off for Relay or the request failed.
+///
+/// Phase B (server pushes): the activity is requested with `pushType: .token`; its push token (and
+/// `frequentPushesEnabled`) is registered with the account's browser plugin (`POST /v2/live-activities`), which
+/// pushes the activity's content through APNs while Relay is suspended. The plugin drives at `didEnterBackground`
+/// (`POST …/driver` "server" with the content just written, inside the background task) and the app again once it is
+/// active ("app"); an ended activity is deleted. Local updates carry their time (`update(_:alertConfiguration:
+/// timestamp:)`, iOS 17.2+) so the system orders them with the pushes; on 16.2–17.1 the app updates only while it
+/// drives.
 @MainActor
 public final class RelayLiveActivityController {
     public static let shared = RelayLiveActivityController()
@@ -69,6 +78,32 @@ public final class RelayLiveActivityController {
     private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
     private var orphanCheck: Foundation.Timer?
 
+    // Phase B: the push registration.
+    enum Driver: String {
+        case app
+        case server
+    }
+
+    /// The activity's push token (hex), nil until ActivityKit gives one.
+    private var pushToken: String?
+    private var frequentPushes = false
+    private(set) var driver: Driver = .app
+    /// Where the token is registered: the account (the plugin of the activity's account), the device, the activity.
+    private var registration: (account: String, deviceId: String, activityId: String, token: String, frequent: Bool)?
+    /// The plugin's answer: it can push (the calls plugin's APNs sender is configured), nil before one.
+    private(set) var pushSupported: Bool?
+    private(set) var pushError: String?
+    private var pushLog: [String] = []
+    /// The server pushed an `end` while it drove (a done): the app does not start the same task's activity again
+    /// right away (its own model learns of the done from the chat a moment later).
+    private var serverEnded: (content: RelayActivityContent, at: Date)?
+    /// The plugin's view of the registrations (`activity-server`), for the DEBUG remote.
+    private var serverView: Any?
+    private var pushWatchers: [String: Task<Void, Never>] = [:]
+    /// The hide's driver request keeps Relay running until it has left.
+    private var driverTask: UIBackgroundTaskIdentifier = .invalid
+    private var driverRequests = 0
+
     private init() {
     }
 
@@ -86,6 +121,17 @@ public final class RelayLiveActivityController {
             }
         }
         if #available(iOS 16.2, *) {
+            self.frequentPushes = ActivityAuthorizationInfo().frequentPushesEnabled
+            Task { @MainActor in
+                for await enabled in ActivityAuthorizationInfo().frequentPushEnablementUpdates {
+                    let controller = RelayLiveActivityController.shared
+                    if controller.frequentPushes != enabled {
+                        controller.frequentPushes = enabled
+                        controller.note("frequent pushes: \(enabled ? "on" : "off")")
+                        controller.register()
+                    }
+                }
+            }
             self.adoptOrphans()
         }
     }
@@ -100,6 +146,7 @@ public final class RelayLiveActivityController {
                 self.activityId = activity.id
                 self.sent = activity.content.state
                 self.note("launch: adopted \(activity.id) (\(activity.content.state.state.rawValue))")
+                self.observe(activity)
             } else {
                 self.note("launch: ended orphan \(activity.id)")
                 Task {
@@ -178,6 +225,24 @@ public final class RelayLiveActivityController {
         guard self.installed else {
             return
         }
+        var force = force
+        if event == .active, self.driver == .server {
+            // The server's pushes changed what the system shows: the app's content goes out again whatever it sent.
+            force = true
+        }
+        if event == .active {
+            // The app drives again before its own update (on 16.2–17.1 it updates only while it drives).
+            self.postDriver(.app)
+        }
+        self.refreshContent(event, force: force)
+        if event == .background {
+            // After the true state is written: the plugin goes on from it.
+            self.postDriver(.server)
+        }
+    }
+
+    @available(iOS 16.2, *)
+    private func refreshContent(_ event: AgentBrowserSession.ActivityEvent, force: Bool) {
         let content = self.enabled ? self.compute() : nil
         let now = Date()
         if event == .background {
@@ -248,15 +313,33 @@ public final class RelayLiveActivityController {
             self.sent = content
             return
         }
+        if let ended = self.serverEnded, ended.content.task == content.task, ended.content.account == content.account, !content.wantsPerson, Date().timeIntervalSince(ended.at) < 60.0 {
+            // The server ended this task's activity as done while Relay was away; the chat will say so here too.
+            self.note("start: skipped, the server ended \(content.task) a moment ago")
+            return
+        }
         self.endedDone = nil
         if let activity, activity.activityState == .active {
             self.sent = content
             self.sentAt = Date()
             let state = ActivityContent(state: content, staleDate: RelayActivityModel.staleDate(content, now: Date()))
-            self.note("update: \(content.debugText(lockScreen: false))\(alert != nil ? " (alert)" : "")")
-            Task { @MainActor in
-                await activity.update(state, alertConfiguration: alert)
-                self.endBackgroundTaskIfIdle()
+            if #available(iOS 17.2, *) {
+                // Ordered with the server's pushes by time (decision 3): an older push that arrives later is ignored.
+                self.note("update: \(content.debugText(lockScreen: false))\(alert != nil ? " (alert)" : "")")
+                let now = Date()
+                Task { @MainActor in
+                    await activity.update(state, alertConfiguration: alert, timestamp: now)
+                    self.endBackgroundTaskIfIdle()
+                }
+            } else if self.driver == .app {
+                self.note("update: \(content.debugText(lockScreen: false))\(alert != nil ? " (alert)" : "")")
+                Task { @MainActor in
+                    await activity.update(state, alertConfiguration: alert)
+                    self.endBackgroundTaskIfIdle()
+                }
+            } else {
+                // Before 17.2 an update has no time to order it by: the server drives alone.
+                self.note("update: skipped, the server drives (iOS < 17.2)")
             }
             return
         }
@@ -280,13 +363,21 @@ public final class RelayLiveActivityController {
         self.dismissEnded()
         do {
             let state = ActivityContent(state: content, staleDate: RelayActivityModel.staleDate(content, now: Date()))
-            let activity = try Activity<RelayAgentActivityAttributes>.request(attributes: RelayAgentActivityAttributes(), content: state, pushType: nil)
+            let activity: Activity<RelayAgentActivityAttributes>
+            do {
+                activity = try Activity<RelayAgentActivityAttributes>.request(attributes: RelayAgentActivityAttributes(), content: state, pushType: .token)
+            } catch {
+                // Without push (no aps-environment, the push service refused): local updates only, as phase A.
+                self.note("start: push token refused (\(error)); local updates only")
+                activity = try Activity<RelayAgentActivityAttributes>.request(attributes: RelayAgentActivityAttributes(), content: state, pushType: nil)
+            }
             self.activityBox = activity
             self.activityId = activity.id
             self.requestError = nil
             self.sent = content
             self.sentAt = Date()
             self.note("start: \(activity.id) \(content.debugText(lockScreen: false))")
+            self.serverEnded = nil
             self.observe(activity)
         } catch {
             self.requestError = "\(error)"
@@ -302,12 +393,32 @@ public final class RelayLiveActivityController {
             for await state in activity.activityStateUpdates {
                 self.note("state \(id): \(state)")
                 if state != .active, self.activityId == id {
-                    // The person swiped it away, or the system ended it (8 h): a new one starts with the next change
-                    // while Relay is open.
+                    // The person swiped it away, the system ended it (8 h), or the server's push ended it (done): a
+                    // new one starts with the next change while Relay is open.
+                    if self.driver == .server || activity.content.state.state == .done {
+                        let last = activity.content.state
+                        self.serverEnded = (last, Date())
+                        if last.state == .done {
+                            self.endedDone = last
+                        }
+                    }
                     self.activityBox = nil
                     self.activityId = nil
                     self.sent = nil
+                    self.unregister(activityId: id)
                 }
+            }
+        }
+        self.pushWatchers[id]?.cancel()
+        self.pushWatchers[id] = Task { @MainActor in
+            for await data in activity.pushTokenUpdates {
+                let token = MattermostPushDevice.hexToken(data)
+                guard self.activityId == id else {
+                    break
+                }
+                self.note("push token \(token.prefix(8))…")
+                self.pushToken = token
+                self.register()
             }
         }
     }
@@ -320,6 +431,7 @@ public final class RelayLiveActivityController {
         self.activityBox = nil
         self.activityId = nil
         self.endedDone = final?.state == .done ? final : nil
+        self.unregister(activityId: activity.id)
         let content = final.map { ActivityContent(state: $0, staleDate: nil) }
         let policy: ActivityUIDismissalPolicy = immediate ? .immediate : .after(Date().addingTimeInterval(15 * 60))
         self.note("end: \(final?.debugText(lockScreen: false) ?? "-") \(immediate ? "immediate" : "after 15 min")")
@@ -356,6 +468,174 @@ public final class RelayLiveActivityController {
             return false
         }
         return UIApplication.shared.applicationState == .active && coordinator.isTaskChatOnScreen(task: content.task)
+    }
+
+    // MARK: Push (phase B)
+
+    /// The coordinator whose plugin hears of the activity: the content's account, else the first running one.
+    private func pushCoordinator(account: String?) -> RelayAgentBrowserCoordinator? {
+        let all = RelayAgentBrowserCoordinator.coordinators.values
+        if let account, !account.isEmpty, let match = all.first(where: { $0.session.account.rawValue == account }) {
+            return match
+        }
+        return all.first { !$0.session.isSuspended } ?? all.first
+    }
+
+    private func pushRequest(_ coordinator: RelayAgentBrowserCoordinator, _ method: String, _ path: String, _ body: [String: Any]?) async -> (status: Int, body: Data)? {
+        let data = body.flatMap { try? JSONSerialization.data(withJSONObject: $0) }
+        return await RelayAgentPluginSession(accountId: coordinator.accountId).request(method: method, path: path, body: data, timeout: 10.0)
+    }
+
+    private func contentObject(_ content: RelayActivityContent?) -> Any? {
+        guard let content, let data = try? JSONEncoder().encode(content) else {
+            return nil
+        }
+        return try? JSONSerialization.jsonObject(with: data)
+    }
+
+    private func pushNote(_ text: String) {
+        self.note(text)
+        self.pushLog.append(text)
+        if self.pushLog.count > 20 {
+            self.pushLog.removeFirst(self.pushLog.count - 20)
+        }
+    }
+
+    /// `POST /v2/live-activities`: the activity's push token with the account's plugin (again when the token, the
+    /// account or `frequentPushesEnabled` changes).
+    func register() {
+        guard let token = self.pushToken, let activityId = self.activityId else {
+            return
+        }
+        guard let coordinator = self.pushCoordinator(account: self.sent?.account) else {
+            return
+        }
+        let account = coordinator.session.account.rawValue
+        let deviceId = coordinator.session.deviceId
+        if let current = self.registration, current.account == account, current.deviceId == deviceId, current.activityId == activityId, current.token == token, current.frequent == self.frequentPushes {
+            return
+        }
+        if let previous = self.registration, previous.account != account || previous.deviceId != deviceId {
+            // The activity speaks for another account now: the old plugin stops pushing.
+            if let old = self.pushCoordinator(account: previous.account), old.session.account.rawValue == previous.account {
+                Task { @MainActor in
+                    _ = await self.pushRequest(old, "DELETE", "v2/live-activities/\(previous.deviceId)?activity_id=\(previous.activityId)", nil)
+                }
+            }
+        }
+        let environment = MattermostPushDevice.currentEnvironment()
+        var body: [String: Any] = [
+            "device_id": deviceId,
+            "activity_id": activityId,
+            "token": token,
+            "environment": environment.rawValue,
+            "bundle_id": Bundle.main.bundleIdentifier ?? "",
+            "frequent_pushes_enabled": self.frequentPushes,
+            "driver": self.driver.rawValue
+        ]
+        if let content = self.contentObject(self.sent) {
+            body["content"] = content
+        }
+        let frequent = self.frequentPushes
+        self.registration = (account, deviceId, activityId, token, frequent)
+        Task { @MainActor in
+            guard let response = await self.pushRequest(coordinator, "POST", "v2/live-activities", body) else {
+                self.pushError = "register: no answer"
+                self.registration = nil
+                self.pushNote("register: no answer from the plugin")
+                return
+            }
+            if response.status == 200, let object = try? JSONSerialization.jsonObject(with: response.body) as? [String: Any] {
+                self.pushSupported = object["push"] as? Bool ?? false
+                self.pushError = nil
+                self.pushNote("registered \(token.prefix(8))… (\(environment.rawValue), push \(self.pushSupported == true ? "on" : "off"), driver \(self.driver.rawValue))")
+            } else {
+                // An older plugin (404) or a refusal: local updates only.
+                self.pushError = "register: HTTP \(response.status)"
+                self.pushSupported = false
+                self.pushNote("register refused: HTTP \(response.status)")
+            }
+        }
+    }
+
+    /// `DELETE /v2/live-activities/{device}`: the activity ended.
+    private func unregister(activityId: String) {
+        self.pushWatchers.removeValue(forKey: activityId)?.cancel()
+        guard let registration = self.registration, registration.activityId == activityId else {
+            return
+        }
+        self.registration = nil
+        self.pushToken = nil
+        guard let coordinator = self.pushCoordinator(account: registration.account) else {
+            return
+        }
+        Task { @MainActor in
+            let response = await self.pushRequest(coordinator, "DELETE", "v2/live-activities/\(registration.deviceId)?activity_id=\(activityId)", nil)
+            self.pushNote("unregistered \(activityId.prefix(8)): HTTP \(response?.status ?? 0)")
+        }
+    }
+
+    /// `POST /v2/live-activities/{device}/driver`: who updates the activity now. At the hide, inside its own
+    /// background task (the request must leave before iOS suspends Relay), with the content just written.
+    private func postDriver(_ driver: Driver) {
+        let previous = self.driver
+        self.driver = driver
+        guard let registration = self.registration, self.isLive, let coordinator = self.pushCoordinator(account: registration.account) else {
+            return
+        }
+        if previous == driver && driver == .app {
+            return
+        }
+        var body: [String: Any] = ["driver": driver.rawValue, "activity_id": registration.activityId]
+        if driver == .server, let content = self.contentObject(self.sent) {
+            body["content"] = content
+        }
+        if self.driverTask == .invalid {
+            self.driverTask = UIApplication.shared.beginBackgroundTask(withName: "Relay live activity driver") {
+                MainActor.assumeIsolated {
+                    RelayLiveActivityController.shared.endDriverTask()
+                }
+            }
+        }
+        self.driverRequests += 1
+        Task { @MainActor in
+            let response = await self.pushRequest(coordinator, "POST", "v2/live-activities/\(registration.deviceId)/driver", body)
+            self.pushNote("driver \(driver.rawValue): HTTP \(response?.status ?? 0)")
+            if response?.status == 404 {
+                // The plugin lost the registration (expired, an older plugin): register again.
+                self.registration = nil
+                self.register()
+            }
+            self.driverRequests -= 1
+            if self.driverRequests <= 0 {
+                self.endDriverTask()
+            }
+        }
+    }
+
+    private func endDriverTask() {
+        self.driverRequests = 0
+        guard self.driverTask != .invalid else {
+            return
+        }
+        UIApplication.shared.endBackgroundTask(self.driverTask)
+        self.driverTask = .invalid
+    }
+
+    /// `activity-server`: fetches the plugin's view of this person's registrations (`GET /v2/live-activities`).
+    func debugFetchServer() {
+        guard let coordinator = self.pushCoordinator(account: self.registration?.account ?? self.sent?.account) else {
+            self.serverView = "no account"
+            return
+        }
+        Task { @MainActor in
+            let response = await self.pushRequest(coordinator, "GET", "v2/live-activities", nil)
+            if let response, let object = try? JSONSerialization.jsonObject(with: response.body) {
+                self.serverView = object
+            } else {
+                self.serverView = "HTTP \(response?.status ?? 0)"
+            }
+        }
     }
 
     // MARK: The notifications it replaces
@@ -459,6 +739,24 @@ public final class RelayLiveActivityController {
             state["system"] = Activity<RelayAgentActivityAttributes>.activities.map { "\($0.id) \($0.activityState) \($0.content.state.state.rawValue)" }
         }
         state["tasks"] = RelayAgentBrowserCoordinator.coordinators.values.flatMap { $0.session.activityDebugTasks() }
+        var push: [String: Any] = [
+            "token": self.pushToken.map { String($0.prefix(8)) + "…" } ?? "",
+            "registered": self.registration != nil,
+            "account": self.registration?.account ?? "",
+            "driver": self.driver.rawValue,
+            "frequent": self.frequentPushes,
+            "supported": self.pushSupported.map { $0 ? "yes" : "no" } ?? "unknown",
+            "error": self.pushError ?? "",
+            "environment": MattermostPushDevice.currentEnvironment().rawValue,
+            "log": self.pushLog
+        ]
+        if let ended = self.serverEnded {
+            push["serverEnded"] = "\(ended.content.state.rawValue) \(ended.content.task)"
+        }
+        if let server = self.serverView {
+            push["server"] = server
+        }
+        state["push"] = push
         return state
     }
 
