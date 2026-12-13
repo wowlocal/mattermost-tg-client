@@ -141,3 +141,80 @@ activity per app in the Dynamic Island anyway, and a phone holds few). Its conte
    requesting in the background, so "only in the background" is impossible without push-to-start).
 3. The lock-screen privacy default.
 4. Whether the done state should end the activity at once when the person has seen the answer in the chat.
+
+## Review and decisions (Fable, high effort, 2026-12-13)
+
+16 findings, 2 blockers; all accepted. Where this section and the draft above differ, this section wins.
+
+1. **(blocker) The app does not run in the background.** Keep-awake is only `isIdleTimerDisabled`; at
+   `didEnterBackground` tasks commit to the cloud or are paused with a notification
+   (`AgentBrowserSessionOffscreen.swift` ~1513–1613); WebKit suspends the pages; only an audio background tab keeps
+   the process. → The activity gets honest modes **paused** («Виталик ждёт, пока вы вернётесь») and **inCloud**
+   («☁ Виталик продолжает в облаке»); the app writes the true state inside the existing background task at
+   `didEnterBackground`; the elapsed timer runs only while a task really runs (`Text(timerInterval:)` with a
+   `pauseTime`).
+2. **(blocker) Presence is per user, not per device** (`cloud.go` `cloudPresence`: any websocket, a Mac too). → A
+   per-device **driver** flag: the app posts "server drives" at background and "app drives" at foreground
+   (`POST /v2/live-activities/<id>/driver`); the server pushes steps only while it drives; needs-you, confirm, done
+   and end are pushed regardless (the device ignores older ones, 3).
+3. **Ordering.** Every update carries the server event time as `aps.timestamp` (push) and in
+   `update(_:alertConfiguration:timestamp:)` (local, 17.2+; on 16.2–17.1 local updates are only made while the app
+   drives); never the phone's clock for a server event. `apns-expiration` 0 for steps, ~1 h for transitions.
+4. **The source is not `RelayIslandModel`** (it leaves out the watched task, has no step text, start time, done,
+   confirm or paused; `updatePresence` returns early without a host). → `RelayActivityModel` in RelayBrowserKit, built
+   from all live tasks + the progress feed + background tabs, fed from a hook before those guards; tested on Mojo.
+5. **Floor 16.2** (`ActivityContent`, `staleDate`, `request(attributes:content:pushType:)`). The view renders
+   `context.isStale` itself; a stale date only while updates are expected (working), not for needs-you / waiting /
+   paused.
+6. **End and relaunch.** Done: `end(finalContent, dismissalPolicy: .after(now + 15 min))` at once (the app need not
+   be alive later). At launch: enumerate `Activity<…>.activities`, adopt the one that matches, end orphans,
+   resubscribe to `pushTokenUpdates`.
+7. **No push-to-start** (needs an alert, token only while the app runs, unreliable after force-quit). A cloud task
+   started while Relay is closed already pushes the bot's chat message.
+8. **One alert, not three** for needs-you: while an activity is live, its alert (priority 10 with `alert`) replaces
+   the local `relay-agent-*` and "paused" notifications; those stay when `areActivitiesEnabled` is false or the
+   request failed. The island's `collapsed` flag suppresses a repeat alert.
+9. **Privacy: two tiers in `ContentState`.** "Allow Access When Locked" hides Live Activities entirely (it does not
+   redact) and `.privacySensitive()` is unreliable there. Lock-screen default: bot, state, step icon, step count,
+   time; no title, site or request. Details (title, step words, request) only in the Dynamic Island / unlocked, or on
+   the lock screen when the setting «Подробности на заблокированном экране» is on. Alert title/body generic
+   («Виталику нужны вы»). Truncate texts by bytes (Cyrillic = 2 B), total < 4 KB with the attributes.
+10. **ContentState JSON**: integer epoch seconds (the system decodes with a default `JSONDecoder`: a `Date` would be
+    seconds since 2001); test vectors decoded in Swift. No Go renderer: `relay_progress.current` and `summary` arrive
+    rendered.
+11. **Budget**: priority 5 is unbudgeted but opportunistic; the device reports `frequentPushesEnabled` to the server.
+    Local updates in the foreground are mostly invisible: update on state change and once at resign-active.
+12. **Extension `minimum_os_version = "16.2"`**, no shared frameworks, tiny deps.
+13. **rules_apple**: the fork hard-codes `-e _NSExtensionMain` (no `provides_main`): copy the hand-written `@main`
+    wrapper from `Telegram/WidgetKitWidget/TodayViewController.swift` (~929). **Spike an empty appex first**
+    (Telegram's widget has never been embedded here).
+14. **`.Widget`**: fine; Telegram's `WidgetExtension` target is replaced (two targets cannot share the id). Owner
+    creates the App ID `org.relaychat.Relay.Widget` (no capabilities) and a profile per signing type actually used
+    (development, ad-hoc if used, App Store). Team: the device builds read
+    `ios-device/build-input/configuration-repository/variables.bzl` (team H8QG3CBM96, bundle org.relaychat.Relay);
+    the repo's `build-config/*.json` placeholders are not what ships.
+15. **APNs sender**: `voip.go` hard-codes `voip`, priority 10 and a collapse id → parameterise; one sender, not a
+    third copy of the team key: the browser plugin asks relay-calls to send (plugin-to-plugin `PluginHTTP`), or a
+    shared Go package with the key read once. Register `bundle_id`, `environment`, session per device (as
+    `voipDevice`); `/v2/config` says whether the server can push. `xcrun simctl push` does not deliver Live Activity
+    payloads: phase B is tested through sandbox APNs with the real key on a device or simulator.
+16. **Accounts and the link**: one app-wide activity; the account in `ContentState` and in the link
+    (`relay://agent?account=…&task=…`), routed before the server-link parser and after the app lock.
+
+### Revised phases
+
+- **A (iOS, local, simulator):** spike the empty appex (13); `RelayActivityModel` + tests (4, 10); the extension
+  (12); the controller (1, 5, 6, 8, 16); the two privacy tiers (9); honest states: working, paused, inCloud,
+  needs-you, confirm, done.
+- **B (server, cloud tasks):** registration + driver flag (2), the one APNs sender (15), transitions at 10, steps at
+  5 with timestamps (3); tested through sandbox APNs.
+- **C:** play/pause `AudioPlaybackIntent` for background tabs (app_intents metadata on both bundles), avatars via
+  the App Group, Android's ongoing notification.
+
+### Open questions, answered
+
+1. One activity for the app, the front task + «и ещё N».
+2. Start at task start in the foreground; the state written at background (1) keeps it honest.
+3. Lock screen: the generic tier; details behind the setting.
+4. Done after the answer was seen: end `.immediate` when the chat was on screen when the answer came, or when the
+   person opens it; else 15 min.
