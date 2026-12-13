@@ -222,6 +222,39 @@ public struct AgentStrings: Hashable, Sendable {
         return t("\(n) \(AgentStrings.ruTabs(n))", "\(n) background tab\(n == 1 ? "" : "s")")
     }
 
+    // MARK: The Live Activity (docs/relay-live-activity.md): the lock screen and the Dynamic Island
+
+    /// The generic lines (the lock screen's default tier: no title, site or request).
+    public func activityWorking(_ bot: String) -> String { t("\(bot) работает", "\(bot) is working") }
+    public func activityPaused(_ bot: String) -> String { t("\(bot) ждёт, пока вы вернётесь", "\(bot) waits until you're back") }
+    public func activityInCloud(_ bot: String) -> String { t("☁ \(bot) продолжает в облаке", "☁ \(bot) goes on in the cloud") }
+    /// «Виталику нужны вы» (also the alert's title: generic on purpose).
+    public func activityNeedsYou(_ bot: String) -> String {
+        let dative = AgentStrings.ruDative(bot)
+        return t(dative == bot ? "\(bot): нужны вы" : "\(dative) нужны вы", "\(bot) needs you")
+    }
+    public func activityAsks(_ bot: String) -> String { t("\(bot) спрашивает", "\(bot) asks") }
+    /// «Виталик спрашивает · dns-shop.ru».
+    public func activityAsks(_ bot: String, site: String) -> String {
+        return site.isEmpty ? self.activityAsks(bot) : "\(self.activityAsks(bot)) · \(site)"
+    }
+    /// «и ещё 2» under the front task.
+    public func activityMore(_ n: Int) -> String { t("и ещё \(n)", "and \(n) more") }
+    /// «9 шагов».
+    public func activitySteps(_ n: Int) -> String {
+        let n10 = n % 10, n100 = n % 100
+        let word = (n10 == 1 && n100 != 11) ? "шаг" : ((2 ... 4).contains(n10) && !(12 ... 14).contains(n100)) ? "шага" : "шагов"
+        return t("\(n) \(word)", "\(n) step\(n == 1 ? "" : "s")")
+    }
+    /// The alert's body and the generic needs-you line.
+    public var activityOpenRelay: String { t("Откройте Relay", "Open Relay") }
+    /// The activity went stale (Relay stopped updating it while the agent worked).
+    public var activityStale: String { t("Relay не отвечает", "Relay isn't responding") }
+    /// «Roveband · играет».
+    public var activityPlaying: String { t("играет", "playing") }
+    /// The setting: the lock screen shows the task's title, step and request too.
+    public var lockScreenDetails: String { t("Подробности на заблокированном экране", "Details on the Lock Screen") }
+
     // MARK: The Relay hub (docs/relay-browser-v2.md, 3.3; the lab's `start-relay-*`)
 
     /// «Все · 4» beside «Сейчас идёт».
@@ -380,6 +413,34 @@ public struct AgentStrings: Hashable, Sendable {
             return trimmed
         default:
             return trimmed + "а"
+        }
+    }
+
+    /// A Russian name in the dative for «Виталику нужны вы»: «Виталик» → «Виталику», «Андрей» → «Андрею», «Маша» →
+    /// «Маше», «Мария» → «Марии». Latin names, several words and names it cannot tell stay as written.
+    static func ruDative(_ name: String) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.contains(" "), let last = trimmed.last,
+              trimmed.unicodeScalars.allSatisfy({ (0x0400 ... 0x04FF).contains($0.value) || $0 == "-" }) else {
+            return trimmed
+        }
+        let irregular: [String: String] = ["Павел": "Павлу", "Пётр": "Петру", "Петр": "Петру", "Лев": "Льву",
+                                           "Любовь": "Любови", "Нинель": "Нинель", "Адель": "Адель"]
+        if let form = irregular[trimmed] {
+            return form
+        }
+        let stem = String(trimmed.dropLast())
+        switch last {
+        case "й", "ь":
+            return stem + "ю"
+        case "а":
+            return stem + "е"
+        case "я":
+            return stem.hasSuffix("и") ? stem + "и" : stem + "е"
+        case "о", "е", "и", "ы", "у", "ю", "э", "ё":
+            return trimmed
+        default:
+            return trimmed + "у"
         }
     }
 

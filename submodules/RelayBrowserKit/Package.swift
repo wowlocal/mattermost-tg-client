@@ -28,6 +28,7 @@ let package = Package(
             path: "Tests/RelayBrowserKitTests",
             resources: [
                 .copy("Resources/phrase_vectors.json"),
+                .copy("Resources/activity_vectors.json"),
             ]
         ),
     ],
