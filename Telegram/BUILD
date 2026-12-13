@@ -1494,6 +1494,7 @@ swift_library(
         "-warnings-as-errors",
     ],
     deps = [
+        "//submodules/RelayLiveActivityKit:RelayLiveActivityKit",
     ],
 )
 
