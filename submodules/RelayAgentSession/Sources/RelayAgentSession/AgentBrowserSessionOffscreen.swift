@@ -992,6 +992,8 @@ extension AgentBrowserSession {
     /// has an offscreen page and none is watched (or a question waits); while one is watched, the pill names the
     /// others.
     func updatePresence() {
+        // The Live Activity follows every task, watched or not, with or without a presence host: before the guards.
+        self.activityChanged(.changed)
         let active = self.islandActive
         if self.lastIslandActive != active {
             self.lastIslandActive = active
@@ -1586,6 +1588,7 @@ extension AgentBrowserSession {
         self.lifecycleObservers.append(center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.beginBackgroundTaskIfWorking()
+                self?.activityChanged(.resignActive)
             }
         })
         self.lifecycleObservers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
@@ -1596,6 +1599,11 @@ extension AgentBrowserSession {
                 let working = self.orderedTasks.filter { ($0.executing || $0.keepAwake != nil) && !moving.contains($0.key) }
                 self.beginBackgroundTaskIfWorking()
                 self.updateKeepAwake()
+                // The Live Activity says what is true now (paused, or in the cloud) before the notifications below,
+                // which it replaces while it is live (docs/relay-live-activity.md, review 1 and 8).
+                self.activityMoving = moving
+                self.activityHiddenAt = Date()
+                self.activityChanged(.background)
                 for task in self.orderedTasks {
                     self.notifyAttention(task)
                 }
@@ -1619,6 +1627,9 @@ extension AgentBrowserSession {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.awakeLog.append("\(AgentBrowserSession.clock()) active")
+                self.activityMoving = []
+                self.activityHiddenAt = nil
+                self.activityChanged(.active)
                 self.presenceHost?.withdrawNotification(id: "relay-agent-paused")
                 // Another writer of isIdleTimerDisabled (Telegram's share sheet, imports) may have reset it.
                 AgentKeepAwake.shared.reassert()

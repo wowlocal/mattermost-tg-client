@@ -218,3 +218,28 @@ activity per app in the Dynamic Island anyway, and a phone holds few). Its conte
 3. Lock screen: the generic tier; details behind the setting.
 4. Done after the answer was seen: end `.immediate` when the chat was on screen when the answer came, or when the
    person opens it; else 15 min.
+
+## Phase A as built (branch `relay/live-activity-a`)
+
+- **Spike.** `//Telegram:RelayLiveActivityExtension` (`{telegram_bundle_id}.Widget`, minimum 16.2, no shared
+  frameworks; links Foundation, SwiftUI, WidgetKit, ActivityKit) replaces Telegram's `WidgetExtension` and is in the
+  app's `extensions`; the `@main` wrapper as in `TodayViewController.swift`. Simulator builds pass
+  `--disableProvisioningProfiles`, so `provisioning_profile` selects None and the build needs no profile.
+- **Simulator install.** The whole-`.app` copy (`install-browserv2bar-sim.sh`) does not register a *new* extension:
+  `Activity.request` throws `unsupportedTarget` until the app has been installed once with `xcrun simctl install`
+  (which keeps the data container); later copies keep the registration. `simctl io screenshot` leaves the Dynamic
+  Island out: shots of it use AXe's `screenshot`. iOS asks «Allow Live Activities from Relay?» on the lock screen the
+  first time, and later «continue to allow?» under the activity.
+- **Device builds** need `Widget.mobileprovision` (App ID `org.relaychat.Relay.Widget`, no capabilities) in the
+  profiles the device scripts copy; `copy_profiles_from_directory` maps `.Widget` to it and Make.py writes the
+  provisioning `BUILD` from the directory, so nothing else changes.
+- **Code.** `RelayActivityModel` / `RelayActivityContent` / `RelayActivityLink` (RelayBrowserKit, swift-testing,
+  `Resources/activity_vectors.json`); `RelayAgentActivityAttributes` (`submodules/RelayLiveActivityKit`); the
+  extension's SwiftUI (`Telegram/RelayLiveActivity`); the session's side (`AgentBrowserSessionActivity.swift`:
+  `activityTasks()`, `activityHook`, called first in `updatePresence` and at resign-active, background and active);
+  `RelayLiveActivityController` (RelayAgentSessionRelay); `relay://agent` in `MattermostLinks.swift`, routed in
+  `openCheckedExternalUrl` before `mattermostOpenLink`, after the passcode lock.
+- **The setting** «Подробности на заблокированном экране» has no screen yet (the agent's switches have none): it is
+  the DEBUG remote's `activity-details on=1|0` (UserDefaults `relay.liveActivity.lockDetails`).
+- **Checks.** `tools/relay-browser-v2-shots.py --only activity`; the debug remote's `activity*` commands
+  (RelayAgentBrowserDebug.swift).

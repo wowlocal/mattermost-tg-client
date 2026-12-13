@@ -170,6 +170,10 @@ public final class AgentBrowserSession: AgentBrowserHost {
     var commandLog: [[String: Any]] = []
     /// The island's last shown state (islandActiveChanged).
     var lastIslandActive: Bool?
+    /// The Live Activity (docs/relay-live-activity.md): the tasks whose pages went to the cloud at the last hide, and
+    /// when Relay was hidden (the paused tasks' timers stop there). Both cleared when Relay is active again.
+    var activityMoving: Set<AgentTaskKey> = []
+    var activityHiddenAt: Date?
 
     func logCommand(_ task: AgentTask, _ command: AgentBrowserCommand, _ phase: String, _ result: AgentBrowserResult? = nil) {
         var entry: [String: Any] = ["t": Int(Date().timeIntervalSince1970 * 1000), "task": task.key.id, "id": String(command.id.prefix(12)), "action": command.action, "phase": phase]

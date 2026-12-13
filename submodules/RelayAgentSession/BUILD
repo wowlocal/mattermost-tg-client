@@ -61,6 +61,7 @@ swift_library(
         "//submodules/RelayTGWidgets:RelayTGWidgetKit",
         "//submodules/TelegramUI/Components/Chat/ChatMessageWidgetBubbleContentNode",
         "//submodules/TelegramAudio:TelegramAudio",
+        "//submodules/RelayLiveActivityKit:RelayLiveActivityKit",
     ],
     visibility = ["//visibility:public"],
 )

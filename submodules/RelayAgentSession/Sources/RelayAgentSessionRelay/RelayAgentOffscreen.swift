@@ -312,6 +312,13 @@ extension RelayAgentBrowserCoordinator: AgentPresenceHosting {
     /// The notification carries the account and the task (`relayAgentAccount`, `relayAgentTask`): its tap watches that
     /// task (`handleNotificationResponse`, from Relay's notification delegate).
     public func notifyPerson(id: String, title: String, body: String, userInfo: [String: String]) {
+        // While the Live Activity is live, it says this (a request lights the screen with its alert): one alert, not
+        // two (docs/relay-live-activity.md, review 8). Without it (off for Relay, the request failed) the notification
+        // goes as before.
+        if RelayLiveActivityController.shared.replacesNotification(id: id) {
+            self.postedNotifications.append("\(id): replaced by the live activity")
+            return
+        }
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body

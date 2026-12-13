@@ -387,6 +387,12 @@ private func openCheckedExternalUrl(context: AccountContext, urlContext: OpenURL
         return
     }
 
+    // MATTERMOST: the agent's Live Activity link (`relay://agent?…`), before the server links read `agent` as a host.
+    // (The URL opener runs on the main thread.)
+    if MainActor.assumeIsolated({ relayOpenAgentActivityLink(context: context, url: url) }) {
+        dismissInput()
+        return
+    }
     // MATTERMOST: permalinks and other links into a signed-in server, relay:// links (`MattermostLinks.swift`).
     if mattermostOpenLink(context: context, url: url, navigationController: navigationController) {
         dismissInput()

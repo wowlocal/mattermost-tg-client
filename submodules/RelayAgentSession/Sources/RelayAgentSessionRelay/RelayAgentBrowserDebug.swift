@@ -381,6 +381,37 @@ extension RelayAgentBrowserCoordinator {
                 self.session.cloudDebugForgetRefused()
             case "cloud-refresh":
                 self.session.cloudDebugRefresh()
+            // The Live Activity: `activity` (its state), `activity-details on=1|0` (the setting «Подробности на
+            // заблокированном экране»; no settings screen has the agent's switches yet), `activity-enabled on=1|0`
+            // (Relay's own switch), `activity-refresh`, `activity-end`, `activity-link task=` (the tap's link, as the
+            // URL opener runs it), `activity-fake state=working|paused|cloud|needs|confirm|done|bg bot= title= site=
+            // step= message= summary= steps= more= bg=` (made-up content for shots; `off=1` back to the real one).
+            case "activity", "activity-refresh":
+                RelayLiveActivityController.shared.refresh(.changed, force: what == "activity-refresh")
+            case "activity-details":
+                RelayLiveActivityController.shared.lockDetails = (command["on"] as? String ?? "1") != "0"
+            case "activity-enabled":
+                RelayLiveActivityController.shared.enabled = (command["on"] as? String ?? "1") != "0"
+            case "activity-end":
+                RelayLiveActivityController.shared.debugEnd()
+            case "activity-link":
+                RelayAgentBrowserCoordinator.openActivityLink(account: command["account"] as? String ?? self.session.account.rawValue, task: command["task"] as? String ?? "")
+            case "activity-fake":
+                if (command["off"] as? String) == "1" {
+                    RelayLiveActivityController.shared.debugFake(nil)
+                } else {
+                    let raw = command["state"] as? String ?? "working"
+                    guard let state = RelayActivityContent.State(rawValue: raw) else {
+                        error = "activity-fake: unknown state \(raw)"
+                        break
+                    }
+                    func int(_ key: String) -> Int { Int(command[key] as? String ?? "") ?? 0 }
+                    let now = Int(Date().timeIntervalSince1970)
+                    let started = now - (Int(command["elapsed"] as? String ?? "") ?? 95)
+                    let stops = state == .paused || state == .needsYou || state == .confirm || state == .done
+                    let content = RelayActivityContent(state: state, account: self.session.account.rawValue, task: command["task"] as? String ?? "debug/fake", bot: command["bot"] as? String ?? "Виталик", icon: command["icon"] as? String ?? "👆", steps: int("steps"), started: state == .backgroundOnly ? 0 : started, stopped: stops ? now : 0, more: int("more"), backgroundTabs: int("bg"), playing: (command["playing"] as? String) == "1", lang: command["lang"] as? String ?? "ru", lockDetails: RelayLiveActivityController.shared.lockDetails, updated: now, title: command["title"] as? String ?? "", site: command["site"] as? String ?? "", step: command["step"] as? String ?? "", message: command["message"] as? String ?? "", summary: command["summary"] as? String ?? "")
+                    RelayLiveActivityController.shared.debugFake(content)
+                }
             case "state":
                 break
             default:
@@ -759,6 +790,8 @@ extension RelayAgentBrowserCoordinator {
     /// The session's state plus Relay's navigation: the screen on top, browsers on the stack and minimized.
     private func debugState() -> [String: Any] {
         var state = self.session.debugState()
+        // The Live Activity (docs/relay-live-activity.md): id, state, the content sent (and its two tiers' lines).
+        state["activity"] = RelayLiveActivityController.shared.debugState()
         if let top = self.rootController?.viewControllers.last {
             state["top"] = "\(type(of: top))"
         }

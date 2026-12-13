@@ -127,6 +127,8 @@ public final class RelayAgentBrowserCoordinator {
         self.installCloud()
         self.installBackgroundTabs()
         self.installBrowserV2()
+        // The agent's Live Activity (docs/relay-live-activity.md): one for the app, installed with the first account.
+        RelayLiveActivityController.shared.install()
         #if DEBUG
         self.installDebugCommands()
         self.installHubDebugCommands()

@@ -13,6 +13,7 @@ import AppBundle
 import ChatControllerInteraction
 import MattermostSync
 import MattermostUI
+import RelayAgentSessionRelay
 
 // MATTERMOST: links and permalinks (Phase 3E).
 // - A link into a signed-in Mattermost server (`https://<server>/<team>/pl/<post>`, `/channels/<name>`,
@@ -22,6 +23,34 @@ import MattermostUI
 //   when it isn't the current one). Hooked into the external-URL opener (`openCheckedExternalUrl`, which every link
 //   tap and every URL from the system reaches) and `openUserGeneratedUrl` (no "Open this link?" prompt for them).
 // - The message menu's Copy Link and Share Link give the post's permalink.
+
+/// The agent's Live Activity link (`relay://agent?account=…&task=…`, docs/relay-live-activity.md): opens the task's
+/// page (or the overview) once the app lock is open, in the link's account. False when `url` is not that link. Routed
+/// before the server-link parser, which would read `agent` as a server's host.
+@MainActor
+func relayOpenAgentActivityLink(context: AccountContext, url: String) -> Bool {
+    guard let target = RelayAgentBrowserCoordinator.activityLinkTarget(url: url) else {
+        return false
+    }
+    let _ = (context.sharedContext.appLockContext.isPasscodeLocked
+    |> filter { !$0 }
+    |> take(1)
+    |> deliverOnMainQueue).startStandalone(next: { _ in
+        if let accountId = target.accountId, accountId != context.account.id {
+            context.sharedContext.switchToAccount(id: accountId, fromSettingsController: nil, withChatListController: nil)
+            Queue.mainQueue().after(1.0) {
+                MainActor.assumeIsolated {
+                    RelayAgentBrowserCoordinator.openActivityLink(account: target.account, task: target.task)
+                }
+            }
+        } else {
+            MainActor.assumeIsolated {
+                RelayAgentBrowserCoordinator.openActivityLink(account: target.account, task: target.task)
+            }
+        }
+    })
+    return true
+}
 
 /// Whether `url` is a link into a signed-in Mattermost server (opened in the app, without the link prompt).
 func mattermostIsInAppLink(context: AccountContext, url: String) -> Bool {

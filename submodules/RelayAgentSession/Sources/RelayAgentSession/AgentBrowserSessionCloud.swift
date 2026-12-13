@@ -756,6 +756,9 @@ public final class AgentSessionCloud: CloudSyncDelegate {
             return
         }
         let names = tasks.map { $0.label }
+        // The commit did not take them: the Live Activity says paused, not in the cloud.
+        session.activityMoving.subtract(tasks.map { $0.key })
+        session.activityChanged(.background)
         host.notifyPerson(id: "relay-agent-paused", title: tasks.count == 1 ? "\(names[0]) paused" : "\(tasks.count) agent tasks paused", body: "Relay is in the background and the cloud browser could not take over, so \(AgentBrowserSession.listText(names)) \(tasks.count == 1 ? "is" : "are") paused. Open Relay to let \(tasks.count == 1 ? "it" : "them") continue.", userInfo: ["relayAgentAccount": session.account.rawValue])
     }
 

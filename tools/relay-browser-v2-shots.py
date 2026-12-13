@@ -24,6 +24,11 @@ Scenarios (each a task with a Russian title, so the agent's words are Russian):
          request typed in), «Приложения»; no keyboard
   start-typing  the same page, «dns» typed into the bottom address field (lab `start-relay-typing`): «Сайты»,
          «Попросить … · dns-shop.ru», «Из ваших чатов», «Поиск»
+  activity  the Live Activity (docs/relay-live-activity.md, phase A): it starts with a task in the foreground; Relay
+         backgrounded (home) → paused, the Dynamic Island's compact and expanded shots and the lock screen's; a
+         hand-over → needs you (the local notification replaced), island and lock screen; the chat's done post →
+         done (ended, left on the lock screen); made-up confirm / in-the-cloud / background-only contents for the
+         island; the details setting on the lock screen. Leaves the simulator unlocked with Relay in front.
 """
 import argparse, functools, http.server, importlib.util, json, os, socket, subprocess, sys, threading, time, urllib.request
 
@@ -610,6 +615,190 @@ def main():
         check("island: off brings the capsule back", (bg.get("host") or {}).get("indicator") is True, bg.get("host"))
         state("island", on="1")
         remote("bgtabs", **{"do": "stop-all"})
+
+    if "activity" in only:
+        # Phase A of the Live Activity: local updates only. The debug remote answers only while Relay is in front, so
+        # the background states are read back from the controller's log once Relay is open again.
+        print("activity")
+        RELAY = "org.relaychat.Relay"
+        DI = (201, 30)
+
+        def act():
+            return state().get("activity") or {}
+
+        def front_relay():
+            subprocess.run(["xcrun", "simctl", "launch", a.udid, RELAY], capture_output=True)
+            time.sleep(2.5)
+
+        def home():
+            """Relay to the background (SpringBoard's home screen): the Dynamic Island shows the activity."""
+            axe("button", "home")
+            # SpringBoard draws the compact presentation a moment after the app's last update.
+            time.sleep(5.0)
+
+        def lock_screen():
+            """Locks, then wakes to the lock screen (no passcode on the simulator)."""
+            axe("button", "lock")
+            time.sleep(2.0)
+            axe("button", "lock")
+            time.sleep(2.5)
+            # iOS asks once in a while under the activity («Do you want to continue to allow Live Activities from
+            # Relay?»): keep allowing (nothing happens without the prompt).
+            if axe("tap", "--label", "Always Allow", "--element-type", "Button").returncode == 0:
+                time.sleep(1.5)
+
+        def unlock():
+            axe("button", "home")
+            time.sleep(1.5)
+            axe("swipe", "--start-x", "201", "--start-y", "860", "--end-x", "201", "--end-y", "300", "--duration", "0.3")
+            time.sleep(1.5)
+
+        def sys_shot(name, crop=None):
+            """AXe's screenshot: `simctl io screenshot` leaves SpringBoard's Dynamic Island out. `crop` (a fraction of
+            the height from the top) also writes `<name>-top.png`."""
+            path = os.path.join(a.out, f"{a.label}-{name}.png")
+            axe("screenshot", "--output", path)
+            print("  screenshot:", path)
+            if crop:
+                try:
+                    from PIL import Image
+                    im = Image.open(path)
+                    im.crop((0, 0, im.size[0], int(im.size[1] * crop))).save(path.replace(".png", "-top.png"))
+                except Exception as e:
+                    print("  crop:", e)
+
+        def island_shots(name):
+            sys_shot(f"activity-island-{name}", crop=0.12)
+            axe("touch", "-x", str(DI[0]), "-y", str(DI[1]), "--down", "--up", "--delay", "1.2")
+            time.sleep(1.5)
+            sys_shot(f"activity-island-{name}-expanded", crop=0.3)
+            # Away from the expanded island (a tap on the wallpaper closes it).
+            axe("tap", "-x", "201", "-y", "700")
+            time.sleep(1.0)
+
+        def log_since(entries, mark):
+            return [e for e in (entries or []) if e not in mark]
+
+        state("activity-fake", off="1")
+        state("activity-end")
+        state("activity-details", on="0")
+        state("activity-enabled", on="1")
+        state("stop-all")
+        time.sleep(1.0)
+        before = act()
+        check("activity: Live Activities are on for Relay", before.get("systemEnabled") is True, before)
+        # 1. A task starts while Relay is open: the activity starts (the chat on screen, the page offscreen).
+        out = open_page(BASE + "/dns.html", "la", "DNS · корзина")
+        check("activity: the task's page opened", out.get("ok"), out)
+        state("unwatch")
+        time.sleep(2.5)
+        s = act()
+        check("activity: started with the task, working", s.get("live") is True and s.get("state") == "working" and s.get("id"), {k: s.get(k) for k in ("live", "state", "id", "requestError", "log")})
+        check("activity: the content is under 4 KB", 0 < int(s.get("bytes") or 0) < 3500, s.get("bytes"))
+        check("activity: the lock screen line is generic (no title or site)", "DNS" not in str(s.get("lock")) and "работает" in str(s.get("lock")), s.get("lock"))
+        check("activity: the island line has the details", "DNS · корзина" in str(s.get("island")), s.get("island"))
+        content = s.get("content") or {}
+        check("activity: the link's account and task", content.get("a") and str(content.get("t", "")).endswith("/la"), content)
+        # 2. Relay to the background: paused (iOS suspends the page; the cloud browser is off here).
+        mark = list(s.get("log") or [])
+        home()
+        island_shots("paused")
+        lock_screen()
+        sys_shot("activity-lock-paused")
+        unlock()
+        front_relay()
+        s = act()
+        new = log_since(s.get("log"), mark)
+        check("activity: paused (or in the cloud) written at the hide", any("update: paused:" in e or "update: cloud:" in e for e in new), new)
+        check("activity: no «paused» notification while the activity is live", not any("relay-agent-paused" in n and "replaced" not in n for n in (state().get("notifications") or [])[-3:]), state().get("notifications"))
+        check("activity: working again in front", s.get("state") == "working", s.get("state"))
+        # 3. A hand-over: needs you (orange), its alert replaces the local notification.
+        idx = index_of(cmd("snapshot", task="la").get("observation"), "В корзину")
+        out = cmd("hand_over", {"message": "Введи код с картинки и нажми Confirm.", "index": idx if idx is not None else 1}, task="la")
+        check("activity: handed over", out.get("ok"), out)
+        time.sleep(2.0)
+        s = act()
+        check("activity: needs you at once", s.get("state") == "needs", {k: s.get(k) for k in ("state", "lock", "island")})
+        check("activity: the lock screen says «… нужны вы», not the request", "нужны вы" in str(s.get("lock")) and "Введи код" not in str(s.get("lock")), s.get("lock"))
+        mark = list(s.get("log") or [])
+        home()
+        island_shots("needs-you")
+        lock_screen()
+        sys_shot("activity-lock-needs-you")
+        # The setting: the lock screen shows the request too.
+        unlock()
+        front_relay()
+        posted = state().get("notifications") or []
+        check("activity: the needs-you notification was replaced by the activity", any(n.startswith("relay-agent-") and "replaced by the live activity" in n for n in posted), posted[-4:])
+        state("activity-details", on="1")
+        time.sleep(1.0)
+        s = act()
+        check("activity: details on: the lock screen has the request", "Введи код" in str(s.get("lock")), s.get("lock"))
+        lock_screen()
+        sys_shot("activity-lock-needs-you-details")
+        unlock()
+        front_relay()
+        state("activity-details", on="0")
+        # The activity's tap: relay://agent?account=…&task=… opens the task's page (through the app's URL opener).
+        link = f"relay://agent?account={content.get('a')}&task={content.get('t')}"
+        subprocess.run(["xcrun", "simctl", "openurl", a.udid, link], capture_output=True)
+        time.sleep(1.5)
+        # `simctl openurl` asks «Open in "Relay"?» first (the activity's own tap does not).
+        axe("tap", "--label", "Open", "--element-type", "Button")
+        time.sleep(3.0)
+        s = state()
+        watched = [t for t in (s.get("tasks") or []) if t.get("watched")]
+        check("activity: its link opened the task's page", any(str(t.get("key", "")).endswith("/la") for t in watched), {"watched": [t.get("key") for t in watched], "log": ((s.get("activity") or {}).get("log") or [])[-3:]})
+        state("unwatch")
+        time.sleep(1.0)
+        # 4. Done: the person's Done, then the chat's finished progress post and the answer (as the bot), with Relay
+        # on another tab (the chat not on screen: the done activity stays on the lock screen for 15 minutes).
+        state("request-done")
+        time.sleep(1.0)
+        remote("apps", **{"do": "tab"})
+        time.sleep(1.0)
+        now = int(time.time() * 1000)
+        steps = [{"icon": "🌐", "text": "Открываю dns-shop.ru", "t": 0}, {"icon": "👆", "text": "Нажимаю «В корзину»", "t": 30},
+                 {"icon": "✋", "text": "Прошу ввести код", "t": 60}]
+        props = {"v": 1, "id": "la-shots", "state": "done", "lang": "ru", "started": now - 240000, "updated": now, "finished": now,
+                 "summary": "✓ 9 шагов · 4 мин", "steps": steps}
+        posted_ids = []
+        status, post = smoke.http(base, token, "POST", "/api/v4/posts", {"channel_id": a.channel, "message": "✓ 9 шагов · 4 мин", "props": {"relay_progress": props}})
+        check("activity: the done progress post was sent", status == 201, post)
+        if status == 201:
+            posted_ids.append(post["id"])
+        time.sleep(1.0)
+        status, post = smoke.http(base, token, "POST", "/api/v4/posts", {"channel_id": a.channel, "message": "Добавил RTX 5070 в корзину. Оформлять не стал — жду вашего решения."})
+        if status == 201:
+            posted_ids.append(post["id"])
+        time.sleep(3.0)
+        s = act()
+        check("activity: done ends it with the summary, left for 15 minutes", any("end: done: ✓ 9 шагов · 4 мин" in e and "after 15 min" in e for e in (s.get("log") or [])), (s.get("log") or [])[-5:])
+        lock_screen()
+        sys_shot("activity-lock-done")
+        unlock()
+        front_relay()
+        for pid in posted_ids:
+            smoke.http(base, token, "DELETE", f"/api/v4/posts/{pid}")
+        state("stop-all")
+        time.sleep(1.0)
+        # 5. The other states' looks (made-up contents through the controller): confirm, in the cloud, background only.
+        for name, kw in (("confirm", {"state": "confirm", "title": "DNS · корзина", "site": "dns-shop.ru", "message": "Перейти к оформлению?", "steps": "6"}),
+                         ("cloud", {"state": "cloud", "title": "Запись МИД · Минск", "site": "mid.by", "step": "📅 Смотрю слоты", "icon": "📅", "steps": "4"}),
+                         ("background", {"state": "bg", "bg": "2", "playing": "1", "title": "Roveband"}),
+                         ("working", {"state": "working", "title": "DNS · корзина", "site": "dns-shop.ru", "step": "👆 Нажимаю «В корзину»", "steps": "3", "more": "2"})):
+            r = state("activity-fake", **kw)
+            time.sleep(1.5)
+            check(f"activity: made-up {name} shown", (r.get("activity") or {}).get("state") == kw["state"], (r.get("activity") or {}).get("island"))
+            home()
+            island_shots(name)
+            front_relay()
+        state("activity-fake", off="1")
+        state("activity-end")
+        time.sleep(1.0)
+        s = act()
+        check("activity: ended after the run", s.get("live") is False, {k: s.get(k) for k in ("live", "state", "system")})
+        front_relay()
 
     with open(os.path.join(a.out, f"{a.label}-checks.json"), "w") as f:
         json.dump(checks, f, ensure_ascii=False, indent=1)

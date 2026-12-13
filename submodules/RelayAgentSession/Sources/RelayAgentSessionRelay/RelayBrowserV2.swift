@@ -240,6 +240,8 @@ extension RelayAgentBrowserCoordinator {
             let summary = props.summary ?? AgentProgressBlock.summary(props)
             self.session.updateProgress(task: task.id, AgentProgressFeed(running: running, failed: props.state == .failed, current: current, steps: Array(steps), summary: summary, answer: answer))
         }
+        // The Live Activity reads every task's chat (the step's words, done), not only the docked ones'.
+        RelayLiveActivityController.shared.refresh(.changed)
     }
 
     /// «В чат»: the task's conversation.
