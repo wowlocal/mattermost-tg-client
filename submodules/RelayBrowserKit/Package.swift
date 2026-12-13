@@ -29,6 +29,7 @@ let package = Package(
             resources: [
                 .copy("Resources/phrase_vectors.json"),
                 .copy("Resources/activity_vectors.json"),
+                .copy("Resources/activity_push_vectors.json"),
             ]
         ),
     ],

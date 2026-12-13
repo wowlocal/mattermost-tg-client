@@ -74,6 +74,8 @@ type handOverRecord struct {
 	// 0.9.0); empty for the default task, or a hand-over ended before its record existed.
 	TaskTitle string `json:"task_title,omitempty"`
 	RootID    string `json:"root_id,omitempty"`
+	// Task: the bot's task (plugin 0.17.0, the Live Activity's task key).
+	Task string `json:"task,omitempty"`
 	// Confirm, Lang: the hand-over asks to allow one step, and the conversation's language (from the command).
 	Confirm bool   `json:"confirm,omitempty"`
 	Lang    string `json:"lang,omitempty"`
@@ -120,7 +122,7 @@ func (p *Plugin) startHandOverFromResult(rec *commandRecord, result map[string]a
 		return
 	}
 	h := handOverRecord{ID: id, State: handOverActive, Kind: kind, Bot: rec.Bot, User: rec.User, Channel: rec.Channel,
-		Started: p.clock().UnixMilli(), TaskTitle: rec.TaskTitle, RootID: rec.RootID,
+		Started: p.clock().UnixMilli(), TaskTitle: rec.TaskTitle, RootID: rec.RootID, Task: rec.Task,
 		Confirm: rec.Confirm && kind == kindHandOver && rec.Action == "hand_over", Lang: rec.Lang}
 	value, _ := json.Marshal(h)
 	if _, err := p.kvSet(handOverKey(id), nil, value, handOverTTL); err != nil {
@@ -224,6 +226,7 @@ func (p *Plugin) handleEndHandOver(w http.ResponseWriter, r *http.Request, actor
 			p.API.LogWarn("relay browser: hand-over note not posted", "error", err.Error())
 		}
 		p.wake(handOverKey(id))
+		p.liveHandOverEnded(h)
 		p.appTaskHandOver(h, nil)
 		p.clearRouteHandOver(actor, id)
 		writeJSON(w, http.StatusOK, h)

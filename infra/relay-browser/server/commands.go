@@ -203,9 +203,11 @@ func (p *Plugin) createCommand(cmd *newCommand, actor string) (*commandRecord, e
 	}
 	p.bind(actor, cmd.in.ChannelID, cmd.in.UserID)
 	if p.cloudDispatch(cmd, rec) { // held, forwarded to the cloud, or answered by the plugin (cloud_commands.go)
+		p.liveCommand(cmd, rec)
 		return rec, nil
 	}
 	p.API.PublishWebSocketEvent("command", event, &model.WebsocketBroadcast{UserId: rec.User})
+	p.liveCommand(cmd, rec) // the person's Live Activity (liveactivity.go)
 	return rec, nil
 }
 

@@ -122,6 +122,9 @@ func closeKeepsBinding(body []byte) bool {
 	return json.Unmarshal(body, &res) == nil && res.ChannelPages != nil && *res.ChannelPages > 0
 }
 
+// noteProp marks the plugin's own notes.
+const noteProp = "relay_browser_note"
+
 // taskNote: the hand-over note's suffix naming the task, when it has a title.
 func taskNote(title string) string {
 	if title == "" {
@@ -133,11 +136,13 @@ func taskNote(title string) string {
 // createNote posts one of the plugin's notes as the bot: in the conversation's thread when the command named one
 // (root_id), and flat in the channel when Mattermost refuses the thread (the root was deleted, or is in another
 // channel), so a note is never lost to a bad root.
+// The note carries noteProp, so the Live Activity's post hook never takes it for the bot's answer.
 func (p *Plugin) createNote(bot, channel, root, message string) (*model.Post, *model.AppError) {
-	post, err := p.API.CreatePost(&model.Post{UserId: bot, ChannelId: channel, RootId: root, Message: message})
+	props := model.StringInterface{noteProp: true}
+	post, err := p.API.CreatePost(&model.Post{UserId: bot, ChannelId: channel, RootId: root, Message: message, Props: props})
 	if err != nil && root != "" {
 		p.API.LogWarn("relay browser: note refused in its thread; posting it flat", "root_id", root, "error", err.Error())
-		return p.API.CreatePost(&model.Post{UserId: bot, ChannelId: channel, Message: message})
+		return p.API.CreatePost(&model.Post{UserId: bot, ChannelId: channel, Message: message, Props: model.StringInterface{noteProp: true}})
 	}
 	return post, err
 }

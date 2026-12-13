@@ -188,6 +188,10 @@ func (p *Plugin) ServeHTTP(c *plugin.Context, w http.ResponseWriter, r *http.Req
 		p.webhook(w, r)
 		return
 	}
+	if strings.HasPrefix(r.URL.Path, "/apns/") { // other Relay plugins' pushes (relaypush.go)
+		p.servePush(c, w, r)
+		return
+	}
 	userID := r.Header.Get("Mattermost-User-Id")
 	if !model.IsValidId(userID) {
 		fail(w, http.StatusUnauthorized, "Sign in to Mattermost to use calls.")

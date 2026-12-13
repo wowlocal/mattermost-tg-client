@@ -154,6 +154,8 @@ type Plugin struct {
 	cloud cloudState
 	// forward: the forward route's rate window and per-person lock (forward.go).
 	forward forwardState
+	// live: the Live Activity pushes' people and timers (liveactivity.go).
+	live liveState
 }
 
 func (p *Plugin) OnActivate() error {
@@ -168,6 +170,7 @@ func (p *Plugin) OnActivate() error {
 
 func (p *Plugin) OnDeactivate() error {
 	p.stopCloudSweep()
+	p.liveStop()
 	return nil
 }
 
@@ -252,7 +255,7 @@ func fail(w http.ResponseWriter, status int, code, detail string) {
 	writeJSON(w, status, map[string]any{"ok": false, "error": code, "detail": detail})
 }
 
-func (p *Plugin) ServeHTTP(_ *plugin.Context, w http.ResponseWriter, r *http.Request) {
+func (p *Plugin) ServeHTTP(c *plugin.Context, w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if p.serveCloudService(w, r) { // the cloud service's routes: its secret instead of a session (cloud.go)
@@ -274,7 +277,7 @@ func (p *Plugin) ServeHTTP(_ *plugin.Context, w http.ResponseWriter, r *http.Req
 			// features: what this plugin supports beyond contract v2's base (bots check widget_snapshot before
 			// sending a snapshot: an older plugin forwards any action to every device, an older Relay included).
 			// forward_copy: POST /v2/forward (plugin 0.16.1, forward.go).
-			"features": p.withForwardFeature(p.cloudFeatures(pluginFeatures)),
+			"features": p.withForwardFeature(p.withLiveFeatures(p.cloudFeatures(pluginFeatures))),
 			"cloud":    p.cloudConfigView(actor)}
 		// widget_bots: only these bots' widgets are drawn (absent: every bot's).
 		if ids := p.widgetBotIDs(); ids != nil {
@@ -338,6 +341,8 @@ func (p *Plugin) ServeHTTP(_ *plugin.Context, w http.ResponseWriter, r *http.Req
 		p.serveCloud(w, r, actor, path)
 	case path == "/v2/forward":
 		p.serveForward(w, r, actor)
+	case path == "/v2/live-activities" || strings.HasPrefix(path, "/v2/live-activities/"):
+		p.serveLiveActivities(c, w, r, actor, path)
 
 	case path == "/v1/commands" && r.Method == http.MethodPost:
 		p.handleCommandV1(w, r, actor)
@@ -502,6 +507,8 @@ func (p *Plugin) checkCommand(w http.ResponseWriter, r *http.Request, actor stri
 		cmd.needs = "widget_snapshot_face"
 	}
 	if st, err := p.API.GetUserStatus(in.UserID); err == nil && st != nil && st.Status == model.StatusOffline && !p.cloudSkipsOfflineCheck(in, actor) {
+		// A hand-over still reaches the person's Live Activity (liveactivity.go): their suspended Relay brings them back.
+		p.liveRefusedHandOver(cmd)
 		return nil, &apiError{http.StatusConflict, "client_unavailable", "the person has no Relay client online"}
 	}
 	if bound := p.boundPerson(actor, in.ChannelID); bound != "" && bound != in.UserID {

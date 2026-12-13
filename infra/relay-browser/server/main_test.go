@@ -5,6 +5,7 @@ import (
 	"encoding/gob"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -45,6 +46,14 @@ type fakeAPI struct {
 	infos      []string
 	// failUpdate: UpdatePost fails (a server error) while set.
 	failUpdate bool
+	// channelNames: a channel's name (a DM's is "<id>__<id>"); firstNames: users' first names.
+	channelNames map[string]string
+	firstNames   map[string]string
+}
+
+// PluginHTTP: no other plugin is installed (the calls plugin's push route answers 404).
+func (a *fakeAPI) PluginHTTP(*http.Request) *http.Response {
+	return &http.Response{StatusCode: http.StatusNotFound, Body: io.NopCloser(strings.NewReader(`{}`)), Header: http.Header{}}
 }
 
 type kvEntry struct {
@@ -173,15 +182,18 @@ func (a *fakeAPI) GetUserByUsername(name string) (*model.User, *model.AppError) 
 	return nil, model.NewAppError("GetUserByUsername", "not_found", nil, "", 404)
 }
 func (a *fakeAPI) GetUser(id string) (*model.User, *model.AppError) {
-	return &model.User{Id: id, Username: "u" + id[:3], IsBot: id == botID}, nil
+	a.mu.Lock()
+	first := a.firstNames[id]
+	a.mu.Unlock()
+	return &model.User{Id: id, Username: "u" + id[:3], IsBot: id == botID, FirstName: first}, nil
 }
 func (a *fakeAPI) GetChannel(id string) (*model.Channel, *model.AppError) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if t, ok := a.channelTypes[id]; ok {
-		return &model.Channel{Id: id, Type: t}, nil
+		return &model.Channel{Id: id, Type: t, Name: a.channelNames[id]}, nil
 	}
-	return &model.Channel{Id: id, Type: model.ChannelTypeDirect}, nil
+	return &model.Channel{Id: id, Type: model.ChannelTypeDirect, Name: a.channelNames[id]}, nil
 }
 func (a *fakeAPI) GetChannelMember(_, uid string) (*model.ChannelMember, *model.AppError) {
 	if !a.members[uid] {
