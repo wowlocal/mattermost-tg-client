@@ -154,7 +154,7 @@ ios_application(
         "//Tests/Common:LaunchScreen",
     ],
     extensions = [
-        "//Telegram:WidgetExtension",
+        "//Telegram:RelayLiveActivityExtension",
     ],
     deps = [
         "//Tests/Common:Main",
