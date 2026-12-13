@@ -105,3 +105,22 @@ public enum StartAsk {
         return result
     }
 }
+
+extension StartAsk {
+    /// What an ask chip puts in the bot's composer (the owner, 2026-12-13): the request alone when there is no unsent
+    /// draft; otherwise the draft stays and the request goes on a new line below it. Nil separator: replace (empty).
+    public static func draftSeparator(_ draft: String) -> String? {
+        if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return nil
+        }
+        return draft.hasSuffix("\n") ? "" : "\n"
+    }
+
+    /// The composer's text for a draft and a request (the plain-text form of the rule above).
+    public static func composerText(draft: String, request: String) -> String {
+        guard let separator = draftSeparator(draft) else {
+            return request
+        }
+        return draft + separator + request
+    }
+}

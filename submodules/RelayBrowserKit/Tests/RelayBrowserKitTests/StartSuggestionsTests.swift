@@ -101,3 +101,12 @@ struct StartSuggestionsTests {
         #expect(ru.timesThisWeek(3) == "3 раза за неделю" && en.timesThisWeek(1) == "1 time this week")
     }
 }
+
+struct AskDraftTests {
+    @Test func aChipNeverReplacesADraft() {
+        #expect(StartAsk.composerText(draft: "", request: "Собери корзину на dns-shop.ru: ") == "Собери корзину на dns-shop.ru: ")
+        #expect(StartAsk.composerText(draft: "  \n", request: "Найди дешевле") == "Найди дешевле")
+        #expect(StartAsk.composerText(draft: "привет", request: "Найди дешевле") == "привет\nНайди дешевле")
+        #expect(StartAsk.composerText(draft: "привет\n", request: "Найди дешевле") == "привет\nНайди дешевле")
+    }
+}

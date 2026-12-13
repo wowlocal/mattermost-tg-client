@@ -4,6 +4,7 @@ import SwiftSignalKit
 import Display
 import TelegramCore
 import AccountContext
+import ChatInterfaceState
 import MattermostSync
 import MattermostSyncCore
 import BrowserUI
@@ -401,12 +402,24 @@ extension RelayAgentBrowserCoordinator {
         }
         screen?.relayCloseAddressBar()
         let text = AgentStrings(AgentBrowserSession.chromeLanguage).askRequest(chip)
-        let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
-        |> deliverOnMainQueue).startStandalone(next: { peer in
+        // Never replace an unsent draft (the owner): the request goes on a new line below it. The chat under the
+        // browser saved its draft when it disappeared, so the stored interface state is current.
+        let draft = context.engine.peers.getOpaqueChatInterfaceState(peerId: peerId, threadId: nil)
+        |> take(1)
+        |> map { state -> NSAttributedString in
+            return state.flatMap { ChatInterfaceState.parse($0).composeInputState.inputText } ?? NSAttributedString()
+        }
+        let _ = (combineLatest(context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)), draft)
+        |> deliverOnMainQueue).startStandalone(next: { peer, draft in
             guard let peer else {
                 return
             }
-            context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: context, chatLocation: .peer(peer), updateTextInputState: ChatTextInputState(inputText: NSAttributedString(string: text)), activateInput: .text, keepStack: .always))
+            let input = NSMutableAttributedString(string: text)
+            if let separator = StartAsk.draftSeparator(draft.string) {
+                input.setAttributedString(draft)
+                input.append(NSAttributedString(string: separator + text))
+            }
+            context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: context, chatLocation: .peer(peer), updateTextInputState: ChatTextInputState(inputText: input), activateInput: .text, keepStack: .always))
         })
     }
 

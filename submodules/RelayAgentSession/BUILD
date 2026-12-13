@@ -45,6 +45,7 @@ swift_library(
         "//submodules/TelegramCore:TelegramCore",
         "//submodules/TelegramPresentationData:TelegramPresentationData",
         "//submodules/AccountContext:AccountContext",
+        "//submodules/ChatInterfaceState:ChatInterfaceState",
         "//submodules/MattermostSync:MattermostSync",
         "//submodules/MattermostUI:MattermostUI",
         "//submodules/PresentationDataUtils:PresentationDataUtils",
