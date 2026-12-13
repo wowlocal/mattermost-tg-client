@@ -632,6 +632,10 @@ def main():
 
         def home():
             """Relay to the background (SpringBoard's home screen): the Dynamic Island shows the activity."""
+            # A second press: the first is sometimes lost right after a debug-remote round trip (Relay stayed in front);
+            # on the home screen it changes nothing.
+            axe("button", "home")
+            time.sleep(1.5)
             axe("button", "home")
             # SpringBoard draws the compact presentation a moment after the app's last update.
             time.sleep(5.0)
