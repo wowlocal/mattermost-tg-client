@@ -37,9 +37,6 @@ type livePusher interface {
 }
 
 func (p *Plugin) livePusher() livePusher {
-	if p.live.pusher != nil {
-		return p.live.pusher
-	}
 	p.live.mu.Lock()
 	defer p.live.mu.Unlock()
 	if p.live.pusher == nil {
@@ -63,6 +60,7 @@ func (p *Plugin) withLiveFeatures(features []string) []string {
 // liveStop: the pending pushes are dropped (the plugin stops); goroutines in flight finish.
 func (p *Plugin) liveStop() {
 	p.live.mu.Lock()
+	p.live.stopped = true
 	for key, t := range p.live.timers {
 		if t.Stop() {
 			p.live.wg.Done()
@@ -130,13 +128,11 @@ func (s *callsPusher) configured() bool {
 }
 
 func (s *callsPusher) push(push livePush) (int, string, error) {
-	body, err := json.Marshal(map[string]any{
+	// Not json.Marshal: it would escape <, > and & inside the payload again (6 bytes each) past APNs' 4 KB.
+	body := marshalPlain(map[string]any{
 		"environment": push.Environment, "token": push.Token, "topic": push.Topic, "push_type": "liveactivity",
 		"priority": push.Priority, "expiration": push.Expiration, "payload": json.RawMessage(push.Payload),
 	})
-	if err != nil {
-		return 0, "", err
-	}
 	resp, err := s.request(http.MethodPost, "/apns/send", body)
 	if err != nil {
 		return 0, "", err

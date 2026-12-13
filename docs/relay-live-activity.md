@@ -261,26 +261,33 @@ activity per app in the Dynamic Island anyway, and a phone holds few). Its conte
   `/v2/config`'s features gain `live_activities`, and `live_activity_push` while the calls plugin can send.
 - **What moves the content.** The bot's commands (`createCommand`'s hook: the task to the front unless the person is
   wanted on another; paused while the server drives, `cloud` with the site when the cloud browser holds it; `close`
-  and `status` change nothing), `hand_over` (needs you, or confirm with `args.confirm.title`), a hand-over refused
-  because no Relay is online (the person's suspended Relay has no WebSocket: the refusal still pushes needs you, which
-  is what brings them back), the hand-over's end, and in the bot's DM with the person (`MessageHasBeenPosted` /
-  `Updated`, bot posts only, the plugin's own notes marked `relay_browser_note` and skipped) the `relay_progress`
+  and `status` change nothing), `hand_over` (needs you, or confirm with `args.confirm.title`; the same request again
+  alerts no more, another request's words go quietly at 5), a hand-over refused because no Relay is online (the
+  person's suspended Relay has no WebSocket: the refusal still pushes needs you, which is what brings them back;
+  not when the bot's session in that chat is with another person), the hand-over's end, and in the bot's DM with the person (`MessageHasBeenPosted` /
+  `Updated`, bot posts only, from the front task's bot or one bound to the person in that chat; the plugin's own notes
+  marked `relay_browser_note` and skipped) the `relay_progress`
   post (running: the step's words and count, paused → working while the bot works on; finished: done with its
   summary) and the bot's next plain post (the answer's first line). Writes of the progress post are ordered by its
-  `updated` (hooks can come out of order).
+  `updated` (hooks can come out of order); a post written since the task started counts whatever its `started` (the
+  segment's first step, which may precede the task).
 - **Pushes.** Steps and other moves at priority 5, expiration 0, only while the server drives, one per 15 s (the
   newest content when the window ends); needs you and confirm at 10 whoever drives (~1 h expiration), the generic
   alert («Виталику нужны вы» / «Откройте Relay») only while the server drives; done at 10 as `event: end` with a
-  dismissal 15 min later, sent 3 s after the finished progress post so the answer can come along. Every push's
-  `aps.timestamp` is the event's server time (later than the device's last push), also the content's `u`; working
-  content carries a 10 min stale date. 410 / BadDeviceToken / Unregistered / DeviceTokenNotForTopic and a gone
+  dismissal 15 min later, sent 3 s after the finished progress post so the answer can come along (while the app
+  drives, done is an update: the app ends the activity from its own tasks). Every push's `aps.timestamp` is the
+  event's server time, reserved in the store before it leaves (one flush at a time per device, each later than the
+  last), also the content's `u`; working content carries a 10 min stale date. Payloads are written without HTML
+  escapes and shortened to fit 4 KB. A push waiting in a timer is recorded (`pending`) and sent after a plugin
+  restart. Driver changes carry the app's increasing `seq`; an older one arriving late is ignored. 410 / BadDeviceToken / Unregistered / DeviceTokenNotForTopic and a gone
   session drop the registration.
 - **Shared vectors.** `submodules/RelayBrowserKit/Tests/RelayBrowserKitTests/Resources/activity_push_vectors.json`
   (byte-identical copy in `infra/relay-browser/server/testdata/`): what the Go tests pushed; Swift decodes them with a
   plain `JSONDecoder`, keeps all 19 keys, renders the lock-screen and island lines, and makes the same alert.
 - **The app** (`RelayLiveActivityController`): `pushType: .token` (falls back to none), `pushTokenUpdates` and
   `frequentPushEnablementUpdates` → `POST /v2/live-activities` with the plugin of the activity's account (moved when
-  the account changes); driver "server" after the hide's content is written, inside a background task of its own;
+  the account changes); driver "server" after the hide's content is written, inside a background task of its own
+  (retried while it lasts); a `.stale` activity is still shown (only ended or dismissed tears it down);
   "app" at active, before the app's own update (forced then); DELETE when the activity ends; local updates with
   `update(_:alertConfiguration:timestamp:)` on 17.2+, none while the server drives before 17.2; an activity the server
   ended as done is not restarted for the same task within a minute; environment from `MattermostPushDevice`. DEBUG:

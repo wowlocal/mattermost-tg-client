@@ -27,6 +27,7 @@ package main
 // - Privacy: the content's two tiers are Phase A's; the plugin never adds words the chat did not already carry.
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"strconv"
@@ -82,6 +83,10 @@ type liveActivity struct {
 	AnswerAt int64  `json:"answer_at,omitempty"`
 	// Progress (ms): the newest progress post write seen (the hook's calls may come out of order).
 	Progress int64 `json:"progress,omitempty"`
+	// DriverSeq: the app's order of its driver changes (a later request may arrive first; an older one is ignored).
+	DriverSeq int64 `json:"driver_seq,omitempty"`
+	// Pending: the push class waiting in a timer (done, a step), so a plugin restart sends it (liveRearm).
+	Pending int `json:"pending,omitempty"`
 	// Ended: the plugin pushed the end; nothing more goes to this activity.
 	Ended bool `json:"ended,omitempty"`
 	// LastPush (ms) and LastStamp (s, the last aps.timestamp: each push's is later than the one before).
@@ -98,7 +103,11 @@ type liveState struct {
 	users  map[string]bool
 	loaded bool
 	timers map[string]*time.Timer
-	wg     sync.WaitGroup
+	// flushing: one flush at a time per device (each push's aps.timestamp is later than the one before).
+	flushing map[string]*sync.Mutex
+	// stopped: OnDeactivate ran; no new goroutine or timer starts.
+	stopped bool
+	wg      sync.WaitGroup
 	// Test seams: zero means the defaults.
 	stepEvery time.Duration
 	doneWait  time.Duration
@@ -122,7 +131,13 @@ func (p *Plugin) liveDoneWait() time.Duration {
 }
 
 func (p *Plugin) liveGo(f func()) {
+	p.live.mu.Lock()
+	if p.live.stopped {
+		p.live.mu.Unlock()
+		return
+	}
 	p.live.wg.Add(1)
+	p.live.mu.Unlock()
 	go func() {
 		defer p.live.wg.Done()
 		f()
@@ -230,6 +245,14 @@ func (p *Plugin) liveUsers() map[string]bool {
 	return p.live.users
 }
 
+// liveAny: anyone has a registration (the post hook's first, cheapest check).
+func (p *Plugin) liveAny() bool {
+	p.liveUsers()
+	p.live.mu.Lock()
+	defer p.live.mu.Unlock()
+	return len(p.live.users) > 0
+}
+
 func (p *Plugin) hasLive(user string) bool {
 	users := p.liveUsers()
 	p.live.mu.Lock()
@@ -240,14 +263,16 @@ func (p *Plugin) hasLive(user string) bool {
 // MARK: The routes
 
 type liveInput struct {
-	DeviceID    string           `json:"device_id"`
-	ActivityID  string           `json:"activity_id"`
-	Token       string           `json:"token"`
-	Environment string           `json:"environment"`
-	BundleID    string           `json:"bundle_id"`
-	Frequent    *bool            `json:"frequent_pushes_enabled"`
-	Driver      string           `json:"driver"`
-	Content     *activityContent `json:"content"`
+	DeviceID    string `json:"device_id"`
+	ActivityID  string `json:"activity_id"`
+	Token       string `json:"token"`
+	Environment string `json:"environment"`
+	BundleID    string `json:"bundle_id"`
+	Frequent    *bool  `json:"frequent_pushes_enabled"`
+	Driver      string `json:"driver"`
+	// Seq: the app's increasing number for its driver changes (milliseconds), 0 from an app that sends none.
+	Seq     int64            `json:"seq"`
+	Content *activityContent `json:"content"`
 }
 
 func (p *Plugin) serveLiveActivities(c *plugin.Context, w http.ResponseWriter, r *http.Request, actor, path string) {
@@ -338,8 +363,9 @@ func (p *Plugin) handleLiveRegister(c *plugin.Context, w http.ResponseWriter, r 
 		if in.Frequent != nil {
 			d.Frequent = *in.Frequent
 		}
-		if in.Driver != "" {
+		if in.Driver != "" && (in.Seq == 0 || in.Seq >= d.DriverSeq) {
 			d.Driver = in.Driver
+			d.DriverSeq = max(d.DriverSeq, in.Seq)
 		}
 		if in.Content != nil {
 			d.Content = in.Content
@@ -381,13 +407,21 @@ func (p *Plugin) handleLiveDriver(w http.ResponseWriter, r *http.Request, actor,
 		fail(w, http.StatusBadRequest, "bad_request", "driver is app or server")
 		return
 	}
-	found := false
+	found, stale := false, false
+	current := in.Driver
 	_, err := p.updateLive(actor, func(devices liveDevices) bool {
 		d := devices[device]
 		if d == nil || (in.ActivityID != "" && in.ActivityID != d.ActivityID) {
 			return false
 		}
 		found = true
+		if in.Seq > 0 && in.Seq < d.DriverSeq {
+			// An older change that arrived late (background, foreground, background in quick succession).
+			stale, current = true, d.Driver
+			return false
+		}
+		stale, current = false, in.Driver
+		d.DriverSeq = max(d.DriverSeq, in.Seq)
 		d.Driver = in.Driver
 		if in.Content != nil {
 			d.Content = in.Content
@@ -403,10 +437,10 @@ func (p *Plugin) handleLiveDriver(w http.ResponseWriter, r *http.Request, actor,
 		fail(w, http.StatusNotFound, "not_found", "no such activity on this device")
 		return
 	}
-	if in.Driver == driverApp {
+	if !stale && in.Driver == driverApp {
 		p.liveCancel(actor, device) // the app updates it now: a coalesced step is dropped
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "driver": in.Driver})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "driver": current, "stale": stale})
 }
 
 // DELETE /v2/live-activities/{device_id}?activity_id=: the activity ended on the device.
@@ -492,6 +526,9 @@ func (p *Plugin) liveApply(user string, change func(d *liveActivity, c *activity
 			}
 			d.Content = &c
 			classes[id] = class
+			if class == liveWanted || class == liveDone || d.Driver == driverServer {
+				d.Pending = max(d.Pending, class)
+			}
 			changed = true
 		}
 		return changed
@@ -590,12 +627,23 @@ func liveOnCommand(d *liveActivity, c *activityContent, e liveEvent) int {
 		if !liveFront(c, e) {
 			return liveNone
 		}
-		c.State, c.Icon = actNeeds, "✋"
+		state, icon := actNeeds, "✋"
 		if e.confirm {
-			c.State, c.Icon = actConfirm, "?"
+			state, icon = actConfirm, "?"
 		}
+		message := strings.TrimSpace(e.message)
+		if c.State == state {
+			// The same request again (a bot retrying a refused hand-over): no new alert. Another request's words go
+			// out quietly.
+			if message == "" || c.Message == truncateBytes(message, actLimitMessage) {
+				return liveNone
+			}
+			c.Message, c.Updated = message, e.at.Unix()
+			return liveMove
+		}
+		c.State, c.Icon = state, icon
 		c.Stopped = e.at.Unix()
-		c.Message = strings.TrimSpace(e.message)
+		c.Message = message
 		c.Updated = e.at.Unix()
 		return liveWanted
 	}
@@ -717,7 +765,7 @@ func (p *Plugin) MessageHasBeenUpdated(_ *plugin.Context, newPost, _ *model.Post
 
 // livePost: a bot's post in its DM with a person who has an activity: its progress, or its answer.
 func (p *Plugin) livePost(post *model.Post) {
-	if post == nil || post.DeleteAt != 0 || post.Type != "" || len(p.liveUsers()) == 0 {
+	if post == nil || post.DeleteAt != 0 || post.Type != "" || !p.liveAny() {
 		return
 	}
 	if post.GetProp(noteProp) != nil {
@@ -736,10 +784,16 @@ func (p *Plugin) livePost(post *model.Post) {
 		return
 	}
 	at := p.clock()
+	// Only a bot that drives this person's browser speaks for the activity: its task is the front one (checked per
+	// device), or its browser session in this chat is with this person (bound by a recent command).
+	bound := p.boundPerson(bot.Id, post.ChannelId) == person
 	if pp := parseProgress(post); pp != nil {
 		botName := displayName(bot)
 		p.liveGo(func() {
 			p.liveApply(person, func(d *liveActivity, c *activityContent) int {
+				if c.Task == "" && !bound {
+					return liveNone
+				}
 				return liveOnProgress(d, c, bot.Id, botName, pp, at)
 			})
 		})
@@ -751,7 +805,7 @@ func (p *Plugin) livePost(post *model.Post) {
 	}
 	p.liveGo(func() {
 		p.liveApply(person, func(d *liveActivity, c *activityContent) int {
-			if c.Task != "" && botOf(c.Task) != bot.Id {
+			if (c.Task == "" && !bound) || (c.Task != "" && botOf(c.Task) != bot.Id) {
 				return liveNone
 			}
 			d.Answer, d.AnswerAt = truncateBytes(answer, actLimitMessage), at.UnixMilli()
@@ -772,8 +826,14 @@ func liveOnProgress(d *liveActivity, c *activityContent, bot, botName string, pp
 	if botOf(c.Task) != bot || c.State == actDone {
 		return liveNone
 	}
-	if c.Started > 0 && pp.Started > 0 && pp.Started/1000 < c.Started-60 {
-		return liveNone // an earlier turn's post
+	// An earlier turn's post (an edit of it, seen now) is left out. The post's `started` is its segment's first step,
+	// which may be long before the task's first command (other tools first, a second task in the same post), so a
+	// post written since the task started counts whatever its start.
+	if c.Started > 0 && pp.Updated > 0 && pp.Updated/1000 < c.Started-60 {
+		return liveNone
+	}
+	if c.Started > 0 && pp.Updated == 0 && pp.Started > 0 && pp.Started/1000 < c.Started-60 {
+		return liveNone
 	}
 	if pp.Updated > 0 && pp.Updated < d.Progress {
 		return liveNone // an older write of the post, seen late
@@ -844,6 +904,10 @@ func (p *Plugin) liveSchedule(user, device string, class int) {
 	}
 	key := liveTimerKey(user, device)
 	p.live.mu.Lock()
+	if p.live.stopped {
+		p.live.mu.Unlock()
+		return
+	}
 	if p.live.timers == nil {
 		p.live.timers = map[string]*time.Timer{}
 	}
@@ -895,8 +959,35 @@ func (p *Plugin) liveSchedule(user, device string, class int) {
 	p.live.mu.Unlock()
 }
 
-// livePayload: the APNs payload for content (aps.timestamp: the event's time, later than the last push's).
+// livePayloadLimit: what the calls plugin takes (APNs' 4 KB for a Live Activity).
+const livePayloadLimit = 4096
+
+// marshalPlain: JSON without HTML escaping (json.Marshal writes <, > and & as 6 bytes each).
+func marshalPlain(v any) []byte {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(v)
+	return bytes.TrimRight(b.Bytes(), "\n")
+}
+
+// livePayload: the APNs payload for content (aps.timestamp: the event's time, later than the last push's), its
+// texts shortened until it fits the 4 KB (escapes can make a text within its byte budget several times longer).
 func livePayload(c activityContent, stamp int64, end bool, alert bool, now time.Time) []byte {
+	payload := livePayloadOnce(c, stamp, end, alert, now)
+	for budget := 2; len(payload) > livePayloadLimit && budget <= 64; budget *= 2 {
+		c.Message = truncateBytes(c.Message, actLimitMessage/budget)
+		c.Step = truncateBytes(c.Step, actLimitStep/budget)
+		c.Title = truncateBytes(c.Title, actLimitTitle/budget)
+		c.Site = truncateBytes(c.Site, actLimitSite/budget)
+		c.Summary = truncateBytes(c.Summary, actLimitSummary/budget)
+		c.Bot = truncateBytes(c.Bot, actLimitBot/budget)
+		payload = livePayloadOnce(c, stamp, end, alert, now)
+	}
+	return payload
+}
+
+func livePayloadOnce(c activityContent, stamp int64, end bool, alert bool, now time.Time) []byte {
 	aps := map[string]any{"timestamp": stamp, "event": "update", "content-state": c}
 	if end {
 		aps["event"] = "end"
@@ -907,12 +998,15 @@ func livePayload(c activityContent, stamp int64, end bool, alert bool, now time.
 	if alert {
 		aps["alert"] = map[string]any{"title": activityNeedsYou(c.Bot, c.Lang), "body": activityOpenRelay(c.Lang), "sound": "default"}
 	}
-	payload, _ := json.Marshal(map[string]any{"aps": aps})
-	return payload
+	return marshalPlain(map[string]any{"aps": aps})
 }
 
-// liveFlush sends the device's content now.
+// liveFlush sends the device's content now. One flush at a time per device; the push's aps.timestamp is reserved in
+// the store before it leaves, so two pushes never share one.
 func (p *Plugin) liveFlush(user, device string, class int) {
+	lock := p.liveFlushLock(user, device)
+	lock.Lock()
+	defer lock.Unlock()
 	pusher := p.livePusher()
 	devices, _ := p.readLive(user)
 	d := devices[device]
@@ -920,6 +1014,7 @@ func (p *Plugin) liveFlush(user, device string, class int) {
 		return
 	}
 	if (class == liveStep || class == liveMove) && d.Driver != driverServer {
+		p.liveClearPending(user, device, d.Token)
 		return
 	}
 	if d.SessionID != "" && !p.liveSessionValid(d.SessionID, user) {
@@ -927,9 +1022,27 @@ func (p *Plugin) liveFlush(user, device string, class int) {
 		return
 	}
 	now := p.clock()
-	c := *d.Content
-	stamp := max(c.Updated, d.LastStamp+1)
-	end := class == liveDone && c.State == actDone && c.More == 0
+	var c activityContent
+	var stamp int64
+	reserved := false
+	_, _ = p.updateLive(user, func(devices liveDevices) bool {
+		x := devices[device]
+		if x == nil || x.Token != d.Token || x.Ended || x.Content == nil {
+			return false
+		}
+		c = *x.Content
+		stamp = max(c.Updated, x.LastStamp+1)
+		x.LastStamp, x.Pending = stamp, 0
+		d.Driver = x.Driver
+		reserved = true
+		return true
+	})
+	if !reserved {
+		return
+	}
+	// While the app drives, it ends the activity itself from its own tasks (the server's front task may be stale while
+	// others are live): the server's done is an update then.
+	end := class == liveDone && c.State == actDone && c.More == 0 && d.Driver == driverServer
 	alert := class == liveWanted && d.Driver == driverServer
 	priority := 5
 	expiration := int64(0)
@@ -962,7 +1075,7 @@ func (p *Plugin) liveFlush(user, device string, class int) {
 		if x == nil || x.Token != d.Token {
 			return false
 		}
-		x.LastPush, x.LastStamp = now.UnixMilli(), max(x.LastStamp, stamp)
+		x.LastPush = now.UnixMilli()
 		if end && err == nil && status == http.StatusOK {
 			x.Ended = true
 		}
@@ -972,6 +1085,57 @@ func (p *Plugin) liveFlush(user, device string, class int) {
 		}
 		return true
 	})
+}
+
+func (p *Plugin) liveFlushLock(user, device string) *sync.Mutex {
+	p.live.mu.Lock()
+	defer p.live.mu.Unlock()
+	if p.live.flushing == nil {
+		p.live.flushing = map[string]*sync.Mutex{}
+	}
+	key := liveTimerKey(user, device)
+	lock := p.live.flushing[key]
+	if lock == nil {
+		lock = &sync.Mutex{}
+		p.live.flushing[key] = lock
+	}
+	return lock
+}
+
+func (p *Plugin) liveClearPending(user, device, token string) {
+	_, _ = p.updateLive(user, func(devices liveDevices) bool {
+		x := devices[device]
+		if x == nil || x.Token != token || x.Pending == 0 {
+			return false
+		}
+		x.Pending = 0
+		return true
+	})
+}
+
+// liveRearm (OnActivate): a push that waited in a timer when the plugin stopped (a done within its 3 s, a step within
+// its 15 s window) goes out now.
+func (p *Plugin) liveRearm() {
+	for user := range p.liveUserList() {
+		devices, _ := p.readLive(user)
+		for id, d := range devices {
+			if d.Pending != liveNone && !d.Ended && d.Content != nil {
+				p.liveSchedule(user, id, d.Pending)
+			}
+		}
+	}
+}
+
+// liveUserList: a copy of the people with a registration.
+func (p *Plugin) liveUserList() map[string]bool {
+	p.liveUsers()
+	p.live.mu.Lock()
+	defer p.live.mu.Unlock()
+	out := make(map[string]bool, len(p.live.users))
+	for u := range p.live.users {
+		out[u] = true
+	}
+	return out
 }
 
 func (p *Plugin) liveDrop(user, device, token, why string) {

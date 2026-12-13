@@ -103,6 +103,7 @@ public final class RelayLiveActivityController {
     /// The hide's driver request keeps Relay running until it has left.
     private var driverTask: UIBackgroundTaskIdentifier = .invalid
     private var driverRequests = 0
+    private var driverSeq: Int64 = 0
 
     private init() {
     }
@@ -140,7 +141,7 @@ public final class RelayLiveActivityController {
     private func adoptOrphans() {
         var adopted = false
         for activity in Activity<RelayAgentActivityAttributes>.activities {
-            if !adopted, activity.activityState == .active, activity.attributes.version == RelayAgentActivityAttributes.currentVersion {
+            if !adopted, RelayLiveActivityController.isShown(activity.activityState), activity.attributes.version == RelayAgentActivityAttributes.currentVersion {
                 adopted = true
                 self.activityBox = activity
                 self.activityId = activity.id
@@ -215,7 +216,7 @@ public final class RelayLiveActivityController {
         guard #available(iOS 16.2, *), let activity = self.activityBox as? Activity<RelayAgentActivityAttributes> else {
             return false
         }
-        return activity.activityState == .active
+        return RelayLiveActivityController.isShown(activity.activityState)
     }
 
     func refresh(_ event: AgentBrowserSession.ActivityEvent, force: Bool = false) {
@@ -319,8 +320,9 @@ public final class RelayLiveActivityController {
             return
         }
         self.endedDone = nil
-        if let activity, activity.activityState == .active {
+        if let activity, RelayLiveActivityController.isShown(activity.activityState) {
             self.sent = content
+            self.registerIfMoved(content)
             self.sentAt = Date()
             let state = ActivityContent(state: content, staleDate: RelayActivityModel.staleDate(content, now: Date()))
             if #available(iOS 17.2, *) {
@@ -386,13 +388,20 @@ public final class RelayLiveActivityController {
         }
     }
 
+    /// Whether the system still shows the activity: active, or stale (the server's working content carries a stale
+    /// date; a quiet stretch greys it, it is not over).
+    @available(iOS 16.2, *)
+    static func isShown(_ state: ActivityState) -> Bool {
+        return state == .active || state == .stale
+    }
+
     @available(iOS 16.2, *)
     private func observe(_ activity: Activity<RelayAgentActivityAttributes>) {
         let id = activity.id
         Task { @MainActor in
             for await state in activity.activityStateUpdates {
                 self.note("state \(id): \(state)")
-                if state != .active, self.activityId == id {
+                if !RelayLiveActivityController.isShown(state), self.activityId == id {
                     // The person swiped it away, the system ended it (8 h), or the server's push ended it (done): a
                     // new one starts with the next change while Relay is open.
                     if self.driver == .server || activity.content.state.state == .done {
@@ -531,7 +540,8 @@ public final class RelayLiveActivityController {
             "environment": environment.rawValue,
             "bundle_id": Bundle.main.bundleIdentifier ?? "",
             "frequent_pushes_enabled": self.frequentPushes,
-            "driver": self.driver.rawValue
+            "driver": self.driver.rawValue,
+            "seq": self.driverSeq
         ]
         if let content = self.contentObject(self.sent) {
             body["content"] = content
@@ -558,6 +568,14 @@ public final class RelayLiveActivityController {
         }
     }
 
+    /// The activity speaks for another account now: its registration moves to that account's plugin.
+    private func registerIfMoved(_ content: RelayActivityContent) {
+        if let registration = self.registration, !content.account.isEmpty, registration.account != content.account {
+            self.note("push: the activity moved to account \(content.account)")
+            self.register()
+        }
+    }
+
     /// `DELETE /v2/live-activities/{device}`: the activity ended.
     private func unregister(activityId: String) {
         self.pushWatchers.removeValue(forKey: activityId)?.cancel()
@@ -580,13 +598,17 @@ public final class RelayLiveActivityController {
     private func postDriver(_ driver: Driver) {
         let previous = self.driver
         self.driver = driver
+        // Each change is numbered (milliseconds, increasing): the plugin ignores one older than what it has, so a quick
+        // background → foreground → background cannot end on a late "app".
+        self.driverSeq = max(self.driverSeq + 1, Int64(Date().timeIntervalSince1970 * 1000.0))
+        let seq = self.driverSeq
         guard let registration = self.registration, self.isLive, let coordinator = self.pushCoordinator(account: registration.account) else {
             return
         }
         if previous == driver && driver == .app {
             return
         }
-        var body: [String: Any] = ["driver": driver.rawValue, "activity_id": registration.activityId]
+        var body: [String: Any] = ["driver": driver.rawValue, "activity_id": registration.activityId, "seq": seq]
         if driver == .server, let content = self.contentObject(self.sent) {
             body["content"] = content
         }
@@ -599,8 +621,23 @@ public final class RelayLiveActivityController {
         }
         self.driverRequests += 1
         Task { @MainActor in
-            let response = await self.pushRequest(coordinator, "POST", "v2/live-activities/\(registration.deviceId)/driver", body)
-            self.pushNote("driver \(driver.rawValue): HTTP \(response?.status ?? 0)")
+            // "server" is retried while the background task lasts (without it needs-you comes without its alert and
+            // steps are not pushed); "app" once (the app's own updates go on anyway).
+            let attempts = driver == .server ? 4 : 1
+            var response: (status: Int, body: Data)?
+            for attempt in 0 ..< attempts {
+                if attempt > 0 {
+                    try? await Task.sleep(nanoseconds: UInt64(attempt) * 1_000_000_000)
+                    if self.driverSeq != seq || self.driverTask == .invalid {
+                        break // a newer change took over, or iOS is suspending Relay
+                    }
+                }
+                response = await self.pushRequest(coordinator, "POST", "v2/live-activities/\(registration.deviceId)/driver", body)
+                if let status = response?.status, status < 500 {
+                    break
+                }
+            }
+            self.pushNote("driver \(driver.rawValue) #\(seq % 100000): HTTP \(response?.status ?? 0)")
             if response?.status == 404 {
                 // The plugin lost the registration (expired, an older plugin): register again.
                 self.registration = nil

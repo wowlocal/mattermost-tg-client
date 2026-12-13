@@ -759,3 +759,196 @@ func TestTruncateBytesLikeSwift(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// MARK: The review's fixes
+
+// A bot whose browser session in this chat is with another person cannot light this person's activity through a
+// refused hand-over.
+func TestLiveRefusedHandOverRespectsTheBinding(t *testing.T) {
+	h := newLiveHarness(t)
+	h.api.members[otherID] = true
+	b := baseline()
+	h.register(driverServer, &b)
+	open, _ := json.Marshal(map[string]any{"id": model.NewId(), "user_id": otherID, "channel_id": channelID, "action": "open", "args": map[string]any{"url": "https://example.com"}, "task": "x"})
+	if w := do(h.p, botID, "POST", "/v2/commands?wait=0", string(open)); w.Code >= 300 && w.Code != http.StatusAccepted {
+		t.Fatalf("open for the other person: %d %s", w.Code, w.Body)
+	}
+	h.api.status = model.StatusOffline
+	body, _ := json.Marshal(map[string]any{"id": model.NewId(), "user_id": personID, "channel_id": channelID, "action": "hand_over", "args": map[string]any{"message": "x"}, "task": "la"})
+	if w := do(h.p, botID, "POST", "/v2/commands?wait=0", string(body)); w.Code != http.StatusConflict {
+		t.Fatalf("hand_over: %d %s", w.Code, w.Body)
+	}
+	h.settle()
+	if n := len(h.pusher.list()); n != 0 {
+		t.Fatalf("%d pushes for a bot bound to another person", n)
+	}
+}
+
+// Another request for the task already waiting on the person: its words go quietly (priority 5, no alert).
+func TestLiveSecondRequestIsQuiet(t *testing.T) {
+	h := newLiveHarness(t)
+	b := baseline()
+	h.register(driverServer, &b)
+	h.command("hand_over", map[string]any{"message": "Введи код"})
+	h.settle()
+	h.command("hand_over", map[string]any{"message": "Введи код"})
+	h.command("hand_over", map[string]any{"message": "Теперь нажми «Подтвердить»"})
+	h.settle()
+	pushes := h.pusher.list()
+	if len(pushes) != 2 || pushes[0].Priority != 10 || pushes[1].Priority != 5 {
+		t.Fatalf("pushes %+v", pushes)
+	}
+	first, c1 := pushes[0].decode(t)
+	second, c2 := pushes[1].decode(t)
+	if first.Aps.Alert == nil || second.Aps.Alert != nil || c2.Message != "Теперь нажми «Подтвердить»" || c2.Stopped != c1.Stopped {
+		t.Fatalf("first %+v second %+v %+v", first.Aps, second.Aps, c2)
+	}
+}
+
+// A progress post whose segment started before the task's first command (other tools first) still counts.
+func TestLiveProgressStartedBeforeTheTask(t *testing.T) {
+	h := newLiveHarness(t)
+	b := baseline()
+	h.register(driverServer, &b)
+	pp := running("🔎", "Ищу", 3)
+	pp["started"] = int64(b.Started-600) * 1000
+	pp["updated"] = time.Now().UnixMilli()
+	h.post("", pp, true)
+	h.settle()
+	if n := len(h.pusher.list()); n != 1 {
+		t.Fatalf("%d pushes", n)
+	}
+	// A write from before the task started is an earlier turn's.
+	h2 := newLiveHarness(t)
+	h2.register(driverServer, &b)
+	old := running("🔎", "Старое", 3)
+	old["started"], old["updated"] = int64(b.Started-900)*1000, int64(b.Started-300)*1000
+	h2.post("", old, true)
+	h2.settle()
+	if n := len(h2.pusher.list()); n != 0 {
+		t.Fatalf("%d pushes for an earlier turn", n)
+	}
+}
+
+func TestLiveDriverChangesAreOrdered(t *testing.T) {
+	h := newLiveHarness(t)
+	h.register(driverApp, nil)
+	send := func(driver string, seq int64) map[string]any {
+		b, _ := json.Marshal(map[string]any{"driver": driver, "seq": seq})
+		w := do(h.p, personID, "POST", "/v2/live-activities/"+liveDevice+"/driver", string(b))
+		var out map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		return out
+	}
+	send(driverServer, 100)
+	send(driverServer, 300)
+	if out := send(driverApp, 200); out["stale"] != true || out["driver"] != driverServer {
+		t.Fatalf("an older change applied: %v", out)
+	}
+	if h.stored().Driver != driverServer {
+		t.Fatal("the older app change won")
+	}
+	if out := send(driverApp, 400); out["stale"] != false || h.stored().Driver != driverApp {
+		t.Fatalf("a newer change refused: %v", out)
+	}
+}
+
+// A done waiting in its timer when the plugin stops goes out after the restart.
+func TestLiveDoneSurvivesARestart(t *testing.T) {
+	h := newLiveHarness(t)
+	h.p.live.doneWait = 10 * time.Second
+	b := baseline()
+	h.register(driverServer, &b)
+	h.post("", map[string]any{"v": 1, "state": "done", "lang": "ru", "started": int64(1_765_630_790_000), "finished": int64(1_765_631_030_000),
+		"summary": "✓ 9 шагов · 4 мин", "steps": []any{map[string]any{"icon": "🌐", "text": "a"}}}, true)
+	time.Sleep(50 * time.Millisecond)
+	_ = h.p.OnDeactivate() // drops the timer
+	if n := len(h.pusher.list()); n != 0 || h.stored().Pending != liveDone {
+		t.Fatalf("%d pushes, pending %d", n, h.stored().Pending)
+	}
+	p := &Plugin{}
+	p.SetAPI(h.api)
+	p.live.pusher, p.live.doneWait = h.pusher, 20*time.Millisecond
+	_ = p.OnActivate()
+	time.Sleep(100 * time.Millisecond)
+	p.live.wg.Wait()
+	_ = p.OnDeactivate()
+	pushes := h.pusher.list()
+	if len(pushes) != 1 {
+		t.Fatalf("%d pushes after the restart", len(pushes))
+	}
+	if sent, c := pushes[0].decode(t); sent.Aps.Event != "end" || c.State != actDone {
+		t.Fatalf("aps %+v", sent.Aps)
+	}
+	if d := h.stored(); d.Pending != 0 || !d.Ended {
+		t.Fatalf("stored %+v", d)
+	}
+}
+
+// Texts made of <, > and & stay within the 4 KB however JSON escapes them.
+func TestLivePayloadFits(t *testing.T) {
+	c := baseline()
+	c.State = actNeeds
+	c.Message = strings.Repeat("<&>", 80)
+	c.Step = strings.Repeat("<", 140)
+	c.Title = strings.Repeat(">", 96)
+	c.Site = strings.Repeat("&", 64)
+	c.Summary = strings.Repeat("<", 64)
+	c.Bot = strings.Repeat("&", 48)
+	payload := livePayload(c.normalized(), 1, false, true, time.Now())
+	if len(payload) > livePayloadLimit || bytes.Contains(payload, []byte("\\u003c")) {
+		t.Fatalf("%d bytes", len(payload))
+	}
+	var s sentPush
+	if json.Unmarshal(payload, &s) != nil {
+		t.Fatal("not JSON")
+	}
+	// The whole request to the calls plugin keeps it unescaped as well.
+	body := marshalPlain(map[string]any{"payload": json.RawMessage(payload)})
+	if bytes.Contains(body, []byte("\\u0026")) {
+		t.Fatal("the request escaped the payload again")
+	}
+}
+
+// A bot that neither drives the front task nor has the person's browser session in its chat is not listened to.
+func TestLivePostFromAnUnboundBot(t *testing.T) {
+	h := newLiveHarness(t)
+	h.register(driverServer, nil) // no content yet
+	h.post("", running("👆", "x", 3), false)
+	h.post("Ответ", nil, false)
+	h.settle()
+	if n := len(h.pusher.list()); n != 0 || h.stored().Answer != "" {
+		t.Fatalf("%d pushes, answer %q", n, h.stored().Answer)
+	}
+	// Once the bot has driven the person's browser in this chat, its progress counts.
+	h.api.status = model.StatusOnline
+	h.command("open", map[string]any{"url": "https://example.com"})
+	h.settle()
+	pp := running("👆", "Нажимаю", 3)
+	pp["updated"] = time.Now().UnixMilli()
+	h.post("", pp, true)
+	h.settle()
+	if c := h.stored().Content; c == nil || c.Step != "👆 Нажимаю" {
+		t.Fatalf("content %+v", c)
+	}
+}
+
+// While the app drives, the server's done is an update: the app ends the activity from its own tasks.
+func TestLiveDoneWhileTheAppDrivesDoesNotEnd(t *testing.T) {
+	h := newLiveHarness(t)
+	b := baseline()
+	b.State, b.Stopped = actWorking, 0
+	h.register(driverApp, &b)
+	h.post("", map[string]any{"v": 1, "state": "done", "lang": "ru", "started": int64(1_765_630_790_000), "finished": int64(1_765_631_030_000),
+		"summary": "✓ 9 шагов · 4 мин", "steps": []any{map[string]any{"icon": "🌐", "text": "a"}}}, true)
+	h.settle()
+	time.Sleep(60 * time.Millisecond)
+	h.settle()
+	pushes := h.pusher.list()
+	if len(pushes) != 1 || pushes[0].Priority != 10 {
+		t.Fatalf("pushes %+v", pushes)
+	}
+	if sent, c := pushes[0].decode(t); sent.Aps.Event != "update" || c.State != actDone || h.stored().Ended {
+		t.Fatalf("aps %+v", sent.Aps)
+	}
+}

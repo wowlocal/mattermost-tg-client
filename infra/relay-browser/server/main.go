@@ -165,6 +165,10 @@ func (p *Plugin) OnActivate() error {
 		p.wakers = map[string]chan struct{}{}
 	}
 	p.startCloudSweep() // routes stuck in moving go back to the phone (cloud_routes.go)
+	p.live.mu.Lock()
+	p.live.stopped = false
+	p.live.mu.Unlock()
+	p.liveRearm() // Live Activity pushes a restart cut short go out (liveactivity.go; the sends are async)
 	return nil
 }
 
@@ -507,8 +511,11 @@ func (p *Plugin) checkCommand(w http.ResponseWriter, r *http.Request, actor stri
 		cmd.needs = "widget_snapshot_face"
 	}
 	if st, err := p.API.GetUserStatus(in.UserID); err == nil && st != nil && st.Status == model.StatusOffline && !p.cloudSkipsOfflineCheck(in, actor) {
-		// A hand-over still reaches the person's Live Activity (liveactivity.go): their suspended Relay brings them back.
-		p.liveRefusedHandOver(cmd)
+		// A hand-over still reaches the person's Live Activity (liveactivity.go): their suspended Relay brings them
+		// back. Not when the chat's browser session is another person's (the binding check below refuses that).
+		if bound := p.boundPerson(actor, in.ChannelID); bound == "" || bound == in.UserID {
+			p.liveRefusedHandOver(cmd)
+		}
 		return nil, &apiError{http.StatusConflict, "client_unavailable", "the person has no Relay client online"}
 	}
 	if bound := p.boundPerson(actor, in.ChannelID); bound != "" && bound != in.UserID {
