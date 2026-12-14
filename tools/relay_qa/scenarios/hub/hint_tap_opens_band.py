@@ -9,7 +9,7 @@ META = {
     "spec": "docs/relay-nav-activity-hub.md",
     "flows": ["HUB-F1"],
     "tags": ["hub", "regression"],
-    "bugs": ["HUB-H4"],
+    "bugs": ["HUB-007"],
     "surfaces": ["relay-hub-hint"],
 }
 

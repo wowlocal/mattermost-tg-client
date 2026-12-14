@@ -10,7 +10,7 @@ META = {
     "spec": "docs/relay-apps-drawer.md",
     "flows": ["DRAWER-F4"],
     "tags": ["hub", "apps", "drawer", "regression"],
-    "bugs": ["HUB-H8"],
+    "bugs": ["HUB-010"],
     "surfaces": ["relay-tabbar-accessory"],
 }
 
