@@ -462,6 +462,32 @@ final class HubTests: XCTestCase {
         XCTAssertNotNil(store.widget("bot1.a"))
     }
 
+    /// QA 2026-12-14: Remove without a connection took the card away and the next pull brought it back; the server
+    /// never heard of it. Now the remove waits (on disk too) and goes when the server answers.
+    @MainActor
+    func testRemoveOfflineIsSentWhenBack() async {
+        let transport = FakeTransport()
+        transport.set("GET", "v2/config", json: ["features": ["hub"]])
+        transport.set("GET", "v1/hub", json: ["rev": 1, "widgets": [self.meta("a", createdMs: 1_800_000_000_000), self.meta("b", createdMs: 1_800_000_010_000)]])
+        transport.set("DELETE", "v1/hub/widgets/bot1/a", json: ["ok": true])
+        let directory = self.tempDirectory()
+        let store = self.makeStore(transport, directory: directory)
+        await store.pullNow(reason: "launch")
+        transport.offline = true
+        let removed = await store.remove("bot1.a")
+        XCTAssertTrue(removed, "queued, not refused")
+        XCTAssertNil(store.widget("bot1.a"))
+        // Relaunched while still offline: still gone.
+        let relaunched = self.makeStore(transport, directory: directory)
+        XCTAssertNil(relaunched.widget("bot1.a"))
+        // Back online: the list still has it (the server never heard), the queued remove goes, the card stays away.
+        transport.offline = false
+        await relaunched.pullNow(reason: "connected")
+        XCTAssertNil(relaunched.widget("bot1.a"))
+        XCTAssertEqual(transport.count("DELETE", "v1/hub/widgets/bot1/a"), 2)
+        XCTAssertTrue(relaunched.pendingRemoves.isEmpty)
+    }
+
     @MainActor
     func testExpiredWidgetsHideByTheClock() async {
         let transport = FakeTransport()

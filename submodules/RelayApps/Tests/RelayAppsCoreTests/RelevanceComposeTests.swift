@@ -359,7 +359,7 @@ final class RelevanceComposeTests: XCTestCase {
             }
             let items = rawItems.compactMap { w -> Hub? in
                 guard let id = w["id"].string, let bot = w["bot"].string, case let .list(sizes) = w["sizes"], let size = w["size"].string else { return nil }
-                return Hub(id: id, bot: bot, slug: id, sizes: sizes.compactMap(\.string), size: size, pinned: w["pinned"].isTrue)
+                return Hub(id: id, bot: bot, slug: id, sizes: sizes.compactMap(\.string), size: size, pinned: w["pinned"].isTrue, fresh: w["fresh"].isTrue)
             }
             var verdicts: [String: V] = [:]
             if case let .map(map) = c["verdicts"] {
@@ -406,7 +406,7 @@ final class RelevanceComposeTests: XCTestCase {
         }
         let items = widgets.compactMap { w -> Hub? in
             guard let id = w["id"].string, let bot = w["bot"].string, case let .list(sizes) = w["sizes"], let size = w["size"].string else { return nil }
-            return Hub(id: id, bot: bot, slug: id, sizes: sizes.compactMap(\.string), size: size, pinned: w["pinned"].isTrue)
+            return Hub(id: id, bot: bot, slug: id, sizes: sizes.compactMap(\.string), size: size, pinned: w["pinned"].isTrue, fresh: w["fresh"].isTrue)
         }
         let capacity = Int(day["capacity"].number ?? 6)
         func local(_ hhmm: String) -> Double {

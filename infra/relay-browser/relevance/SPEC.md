@@ -235,6 +235,19 @@ tile. `vectors/compose-hub.json` holds the shared cases, among them catalog `hub
 then `meeting m`, `weather m`, `pills s` by priority → `notes s, pills s, meeting m, weather m`, 6 of 6 units,
 `water` behind "1 more").
 
+### Hub composition: new cards (Smart Hub on)
+
+A card is **new** to the person when the bot created it (a new `created_at`) or changed its content (`html_rev`,
+`data_rev`; for a live card only a re-post or a new template: its own checks are not news) since the person last saw
+it on this device. It counts as seen after about a second on screen with the Hub open whole. A device's first list is
+not news (everything in it starts seen).
+
+A new card that is shown (its verdict says show) is placed right after the pins, before every other candidate,
+whatever its priority, and even past the budget, at its smallest declared size; the other candidates then fill what
+is left, the rest behind "N more". Several new cards keep the usual order among themselves. A hide verdict (the
+person's snooze, a rule, a scene) still hides it. Once seen, the card is ranked as usual. Owner decision
+2026-12-14: a card the bot just made never starts behind "1 more". Cases in `vectors/compose-hub.json`.
+
 ### Hub scenes (target `hub`, one per bot)
 
 ```json

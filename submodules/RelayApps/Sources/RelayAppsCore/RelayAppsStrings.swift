@@ -98,6 +98,7 @@ public struct RelayAppsStrings: Hashable, Sendable {
         t("\(n) \(RelayAppsStrings.ruPlural(n, "бот заглушён", "бота заглушены", "ботов заглушены"))", "\(n) bot\(n == 1 ? "" : "s") muted")
     }
     public var hiddenForNow: String { t("Скрытые на время…", "Hidden for Now…") }
+    public var hiddenForNowTitle: String { t("Скрытые на время", "Hidden for Now") }
     public var endSnooze: String { t("Вернуть сейчас", "End Snooze") }
     public var showNow: String { t("Показать сейчас", "Show Now") }
     public var closeHub: String { t("Закрыть Hub", "Close Hub") }
@@ -115,6 +116,25 @@ public struct RelayAppsStrings: Hashable, Sendable {
 
     public var apps: String { t("Приложения", "Apps") }
     public var browser: String { t("Браузер", "Browser") }
+    /// The manager's badge keys ("New", "Updated") as a tile shows them: the badge (caps) and VoiceOver's value.
+    public func badge(_ key: String) -> String {
+        switch key {
+        case "New":
+            return t("Новое", "New")
+        case "Updated":
+            return t("Обновлено", "Updated")
+        default:
+            return key
+        }
+    }
+    /// A drawer widget for VoiceOver: "Temperature, Weather widget" / "Temperature, виджет Weather".
+    public func widgetLabel(_ name: String, app: String) -> String {
+        return app.isEmpty ? name : t("\(name), виджет \(app)", "\(name), \(app) widget")
+    }
+    public var fullHeight: String { t("на весь экран", "full height") }
+    public var halfHeight: String { t("на пол-экрана", "half height") }
+    public var widgetsHidden: String { t("виджеты скрыты", "widgets hidden") }
+    public var showsWidgetsAgainHint: String { t("Снова показывает виджеты приложения", "Shows the app's widgets again") }
     public var close: String { t("Закрыть", "Close") }
     public func pullUpHint(apps: Int, widgets: Int) -> String {
         t("Потяните вверх: \(apps) \(RelayAppsStrings.ruPlural(apps, "приложение", "приложения", "приложений")) и \(widgets) \(RelayAppsStrings.ruPlural(widgets, "виджет", "виджета", "виджетов"))",

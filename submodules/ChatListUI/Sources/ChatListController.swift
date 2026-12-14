@@ -112,6 +112,13 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
     
     let openMessageFromSearchDisposable: MetaDisposable = MetaDisposable()
     
+    /// Relay: the root list's network title now (the Hub's hint is placed by it).
+    var relayHubTitle: NetworkStatusTitle?
+
+    func relayHubTitleChanged() {
+        self.chatListDisplayNode.relayHub.updateHint()
+    }
+
     private var chatListDisplayNode: ChatListControllerNode {
         return super.displayNode as! ChatListControllerNode
     }
@@ -7447,6 +7454,13 @@ private final class ChatListLocationContext {
             }
             
             self.chatListTitle = titleContent
+            if case .chatList(.root) = self.location, let parentController = self.parentController, parentController.relayHubTitle != titleContent {
+                // Relay: the Hub's hint sits left of the title; "Chats" ↔ "Connecting…" (with its spinner) moves it.
+                parentController.relayHubTitle = titleContent
+                if parentController.isNodeLoaded {
+                    parentController.relayHubTitleChanged()
+                }
+            }
             
             if case .chatList(.root) = self.location, checkProxy {
                 if self.proxyUnavailableTooltipController == nil, !self.didShowProxyUnavailableTooltipController, let parentController = self.parentController, parentController.isNodeLoaded, parentController.displayNode.view.window != nil, parentController.navigationController?.topViewController == nil {

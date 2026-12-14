@@ -49,6 +49,21 @@ public enum RelayMenus {
     public static var presentSheet: ((String?, [SheetAction], @escaping () -> Void) -> Bool)?
 
     private static var handlers: [UIAction.Identifier: () -> Void] = [:]
+    private static var subtitles: [UIMenu.Identifier: String] = [:]
+
+    /// A submenu row with a second line (Telegram's two-line row; UIKit's `UIMenu.subtitle` setter is iOS 16+).
+    public static func submenu(title: String, subtitle: String?, image: UIImage?, children: [UIMenuElement]) -> UIMenu {
+        let identifier = UIMenu.Identifier("relay.submenu.\(UUID().uuidString)")
+        if let subtitle, !subtitle.isEmpty {
+            self.subtitles[identifier] = subtitle
+        }
+        return UIMenu(title: title, image: image, identifier: identifier, children: children)
+    }
+
+    /// A submenu's second line (`submenu(…)`), nil for none.
+    public static func subtitle(of menu: UIMenu) -> String? {
+        return self.subtitles[menu.identifier]
+    }
 
     /// A menu action whose handler `perform(_:)` can call (UIKit's menu calls it as usual).
     public static func action(title: String, subtitle: String? = nil, image: UIImage? = nil, attributes: UIMenuElement.Attributes = [], state: UIMenuElement.State = .off, handler: @escaping () -> Void) -> UIAction {
@@ -104,6 +119,7 @@ public enum RelayMenus {
     /// Forgets the handlers of menus no longer shown (called as a new menu is built).
     static func beginMenu() {
         self.handlers.removeAll()
+        self.subtitles.removeAll()
     }
 
     /// Shows `actions` as a sheet: Telegram's in Relay, else a UIKit action sheet from `presenter` (anchored on `anchor`

@@ -370,7 +370,7 @@ final class RelayAppCell: UICollectionViewCell {
         self.nameLabel.text = app.name
         self.nameLabel.textColor = theme.primaryText
         if let badge {
-            self.badgeLabel.text = badge.uppercased()
+            self.badgeLabel.text = RelayAppsStrings.current.badge(badge).uppercased()
             self.badgeLabel.backgroundColor = badge == "New" ? UIColor.systemGreen : UIColor.systemBlue
             self.badgeLabel.isHidden = false
         } else {
@@ -391,8 +391,9 @@ final class RelayAppCell: UICollectionViewCell {
         self.ageLabel.text = age
         self.accessibilityIdentifier = "relay-app-\(app.id)"
         // The bot moved off the tile (no room at 75 pt); it is in the label and the menu's title.
-        self.accessibilityLabel = [app.name, "by \(app.botName)", badge, age, widgetOnly ? "widgets hidden" : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
-        self.accessibilityHint = widgetOnly ? "Shows the app's widgets again" : nil
+        let S = RelayAppsStrings.current
+        self.accessibilityLabel = [app.name, S.by(app.botName), badge.map(S.badge), age, widgetOnly ? S.widgetsHidden : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+        self.accessibilityHint = widgetOnly ? S.showsWidgetsAgainHint : nil
         self.setNeedsLayout()
     }
 
@@ -457,7 +458,7 @@ final class RelayWidgetCell: UICollectionViewCell {
         self.badgeLabel.layer.cornerRadius = 8.0
         self.badgeLabel.clipsToBounds = true
         self.badgeLabel.textAlignment = .center
-        self.badgeLabel.text = "NEW"
+        self.badgeLabel.text = RelayAppsStrings.current.badge("New").uppercased()
         self.contentView.addSubview(self.tile)
         self.contentView.addSubview(self.badgeLabel)
         self.contentView.addSubview(self.pinView)
