@@ -733,5 +733,8 @@ pages and Telegram's alerts).
 - **Copy and parity**: the ⋯ menu in one language; ask chips «Что нового · МИД»; the consent card names the island; the
   overview's footer «2 вкладки» / «Фон · 1», its badge fits, the theme's accent; the needs-you glow orange; VoiceOver
   reads the overview alone.
+- **Agent**: the «Ваш ход» ring lives in a document-anchored layer (`#__gep_overlay_doc`): iOS zooms onto a small field
+  and keeps fixed layers where the layout viewport was, so the ring framed the captcha picture instead of the field; the
+  dock's subtitle follows a new task title; an ask chip tapped twice no longer doubles the draft.
 - Open: the compact island covers the chat list's title (B12), Relay views ignore Dynamic Type (B17), long-press menus
-  are UIMenus rather than Telegram's ContextController (B21).
+  are UIMenus rather than Telegram's ContextController (B21). iPad was not run (put-away is off at regular width).

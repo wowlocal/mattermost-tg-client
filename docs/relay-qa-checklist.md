@@ -38,6 +38,11 @@ A release whose report is missing is not a release. Happy-path scripts (`relay-b
   strip: the script reads those by OCR (`relay-axe.py ocr`). A debug build adds navigation counts from the debug remote
   (a release build skips those rows).
 
+- **Known quirks:** the dev bot may run an older Hermes plugin than the release (0.25.4 on 2026-12-14: no `lang` on
+  commands, so a new English conversation shows Russian agent chrome until the bot writes); note the plugin version
+  in the report. `tools/relay-browser-kit-test.sh` pins Command Line Tools on Mojo and still fails now and then with
+  "plugin for module 'TestingMacros' not found" while other jobs run: run it again.
+
 ## Telegram parity (every new or changed screen)
 
 The app must feel like Telegram. Compare the screen with the fork's own Telegram screen that does the same job
@@ -102,7 +107,7 @@ Legend: **A** = always (every release); otherwise run when the release touches t
 | # | Flow | Expected | A | Smoke |
 | --- | --- | --- | --- | --- |
 | G1 | ask the bot for a task on the DNS stand-in | the dock under the page, the step in Russian, the cursor and ring, glow | A | ✓ (page opens, `--agent`) |
-| G2 | needs you (MFA hand-over) | orange dock «Ваш ход», spotlight, Готово / Не могу; the island turns orange | A | |
+| G2 | needs you (MFA hand-over); tap the small code field (the page zooms) | orange dock «Ваш ход», spotlight stays on the field after the zoom, Готово / Не могу; the island and the edge glow orange | A | |
 | G3 | confirm (checkout) | «… спрашивает · site», rows, Отклонить / Разрешить один раз; each answer reaches the bot | A | |
 | G4 | a tap on the page while it drives | «Страница у вас», Продолжить resumes | | |
 | G5 | Стоп (long-press the dock), ✕ on the agent page | ✕ asks Свернуть / Остановить задачу; each does that | A | |
