@@ -2031,11 +2031,6 @@ extension AgentBrowserSession {
     /// floating island (which covered navigation titles); true when it does. Called with a hidden model to remove it.
     public static var islandStatusBar: ((AgentBrowserSession, RelayIslandModel, AgentStrings) -> Bool)?
 
-    /// The app's call state changed: the island's state is drawn again (strip or floating island).
-    public func refreshIsland() {
-        self.updatePresence()
-    }
-
     /// The status bar strip was tapped: as the island's tap.
     public func islandStatusBarTapped() {
         if self.presence == nil, self.presenceHost != nil {
