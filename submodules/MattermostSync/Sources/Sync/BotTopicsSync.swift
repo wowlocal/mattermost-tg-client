@@ -717,4 +717,4 @@ public extension MattermostSync {
 }
 
 /// When each DM's style was last asked of the server (`serverReplyStyle`), by account and channel.
-private let serverReplyStyleAsked = Atomic<[String: Date]>(value: [:])
+private let serverReplyStyleAsked = MMLocked<[String: Date]>([:])
