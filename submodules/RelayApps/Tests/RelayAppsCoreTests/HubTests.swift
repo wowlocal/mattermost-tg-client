@@ -6,6 +6,12 @@ import UIKit
 /// widgets, sizes, expiry, stale), the panel's geometry, the store against a fake plugin (feature gating, the
 /// `hub_changed` merge with inline data, the person's controls, what is kept on disk) and the pull's threshold.
 final class HubTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        // The English words the assertions read (the interface's language is the device's otherwise).
+        RelayAppsStrings.language = .en
+    }
+
     // MARK: Fixtures
 
     final class FakeTransport: RelayPluginTransport, @unchecked Sendable {

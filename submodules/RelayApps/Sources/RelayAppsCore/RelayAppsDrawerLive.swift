@@ -23,9 +23,11 @@ final class RelayAppsDrawerLiveWidgets {
 
     /// The keys that get a live page: the interactive web widgets in the drawer's order, the first `limit`; a
     /// `promoted` one (touched while it showed its picture, as the tab's `promote`) first.
-    nonisolated static func liveKeys(_ shown: [Candidate], promoted: RelayWidgetHost.Key? = nil, limit: Int = RelayAppsDrawerLiveWidgets.maxLive) -> [RelayWidgetHost.Key] {
+    /// `onScreen` (the tiles the list shows now) come next, before the rest in the drawer's order.
+    nonisolated static func liveKeys(_ shown: [Candidate], promoted: RelayWidgetHost.Key? = nil, onScreen: Set<RelayWidgetHost.Key> = [], limit: Int = RelayAppsDrawerLiveWidgets.maxLive) -> [RelayWidgetHost.Key] {
         var keys: [RelayWidgetHost.Key] = []
-        let ordered = shown.filter { $0.key == promoted } + shown.filter { $0.key != promoted }
+        let rest = shown.filter { $0.key != promoted }
+        let ordered = shown.filter { $0.key == promoted } + rest.filter { onScreen.contains($0.key) } + rest.filter { !onScreen.contains($0.key) }
         for candidate in ordered where candidate.interactive && candidate.web && !keys.contains(candidate.key) {
             guard keys.count < limit else { break }
             keys.append(candidate.key)

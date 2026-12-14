@@ -847,12 +847,12 @@ public final class RelayAppsGridView: UIView {
 
     private func appMenuChildren(_ app: RelayAppSummary) -> [UIMenuElement] {
         return relayBackgroundTabsMenu(self.manager.native.backgroundTabs, appId: app.id) + relayAppTaskMenu(agent: self.manager.agent, appId: app.id) + [
-            UIAction(title: "Ask \(app.botName)", image: UIImage(systemName: "bubble.left")) { [weak self] _ in
+            RelayMenus.action(title: RelayAppsStrings.current.ask(app.botName), image: UIImage(systemName: "bubble.left")) { [weak self] in
                 self?.host?.relayAppsAskBot(app)
             },
-            UIAction(title: "Reset Data", image: UIImage(systemName: "eraser")) { [weak self] _ in
+            RelayMenus.action(title: RelayAppsStrings.current.resetData, image: UIImage(systemName: "eraser")) { [weak self] in
                 guard let self else { return }
-                self.host?.relayAppsConfirm(title: "Reset \(app.name)?", message: "Clears what the app saved on this device (its local storage and databases). The app itself stays.", action: "Reset Data") { [weak self] in
+                self.host?.relayAppsConfirm(title: RelayAppsStrings.current.resetTitle(app.name), message: RelayAppsStrings.current.resetMessage, action: RelayAppsStrings.current.resetData) { [weak self] in
                     guard let self else { return }
                     Task { @MainActor in
                         await self.manager.resetStorage(app.id)
@@ -860,9 +860,9 @@ public final class RelayAppsGridView: UIView {
                     }
                 }
             },
-            UIAction(title: "Delete", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
+            RelayMenus.action(title: RelayAppsStrings.current.delete, image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] in
                 guard let self else { return }
-                self.host?.relayAppsConfirm(title: "Delete \(app.name)?", message: "Deletes the app, its widgets and its versions for you, on every device, and what it saved here.", action: "Delete") { [weak self] in
+                self.host?.relayAppsConfirm(title: RelayAppsStrings.current.deleteTitle(app.name), message: RelayAppsStrings.current.deleteMessage, action: RelayAppsStrings.current.delete) { [weak self] in
                     guard let self else { return }
                     Task { @MainActor in
                         _ = await self.manager.delete(app.id)
@@ -876,25 +876,25 @@ public final class RelayAppsGridView: UIView {
     private func relevanceMenu(_ target: RelevanceTarget, widget: Bool) -> UIMenu {
         var children: [UIMenuElement] = []
         if self.relevance.isPinned(target) {
-            children.append(UIAction(title: "Stop Always Showing", image: UIImage(systemName: "pin.slash")) { [weak self] _ in
+            children.append(RelayMenus.action(title: RelayAppsStrings.current.stopAlwaysShowing, image: UIImage(systemName: "pin.slash")) { [weak self] in
                 self?.relevance.unpin(target)
                 self?.applyRelevanceNow()
             })
         } else {
-            children.append(UIAction(title: "Always Show", image: UIImage(systemName: "pin")) { [weak self] _ in
+            children.append(RelayMenus.action(title: RelayAppsStrings.current.alwaysShow, image: UIImage(systemName: "pin")) { [weak self] in
                 self?.relevance.pin(target)
                 self?.applyRelevanceNow()
             })
         }
-        let options: [(String, RelevancePerson.SnoozeOption)] = [("1 Hour", .hour), ("Until Tomorrow", .tomorrow), ("A Week", .week)]
-        children.append(UIMenu(title: "Hide for Now", image: UIImage(systemName: "clock.arrow.circlepath"), children: options.map { title, option in
-            UIAction(title: title) { [weak self] _ in
+        let options: [(String, RelevancePerson.SnoozeOption)] = [(RelayAppsStrings.current.oneHour, .hour), (RelayAppsStrings.current.untilTomorrow, .tomorrow), (RelayAppsStrings.current.aWeek, .week)]
+        children.append(UIMenu(title: RelayAppsStrings.current.hideForNow, image: UIImage(systemName: "clock.arrow.circlepath"), children: options.map { title, option in
+            RelayMenus.action(title: title) { [weak self] in
                 self?.relevance.snooze(target, option)
                 self?.applyRelevanceNow()
             }
         }))
         if widget {
-            children.append(UIAction(title: "Show Less Like This", image: UIImage(systemName: "hand.thumbsdown")) { [weak self] _ in
+            children.append(RelayMenus.action(title: RelayAppsStrings.current.showLess, image: UIImage(systemName: "hand.thumbsdown")) { [weak self] in
                 self?.relevance.showLess(target)
                 self?.applyRelevanceNow()
             })
@@ -907,11 +907,11 @@ public final class RelayAppsGridView: UIView {
         guard let v = self.relevanceVerdicts?[target.key], v.by == .rule, v.show, let reason = v.reason, !reason.isEmpty else {
             return nil
         }
-        return "Shown: \(reason)"
+        return RelayAppsStrings.current.shown(reason)
     }
 
     private func menu(for app: RelayAppSummary) -> UIMenu {
-        var title = "\(app.name) · by \(app.botName)"
+        var title = "\(app.name) · \(RelayAppsStrings.current.by(app.botName))"
         if let head = app.headVersion {
             title += " · \(head)"
         }
@@ -922,8 +922,8 @@ public final class RelayAppsGridView: UIView {
         let placed = Set(self.manager.layout.items.compactMap(\.widgetKey))
         let hidden = self.manager.layout.widgets(app.id).filter { !placed.contains("\(app.id)/\($0.id)") }
         if !hidden.isEmpty {
-            children.append(UIMenu(title: "Show Widget", image: UIImage(systemName: "plus.rectangle.on.rectangle"), children: hidden.map { spec in
-                UIAction(title: spec.name) { [weak self] _ in
+            children.append(UIMenu(title: RelayAppsStrings.current.showWidget, image: UIImage(systemName: "plus.rectangle.on.rectangle"), children: hidden.map { spec in
+                RelayMenus.action(title: spec.name) { [weak self] in
                     self?.manager.showWidget(app: app.id, widget: spec.id)
                 }
             }))
@@ -931,7 +931,7 @@ public final class RelayAppsGridView: UIView {
         // Hide Icon (docs/relay-agent-browser.md, "Hidden app icons"): only while a widget of the app that opens it
         // is on the tab; without one the icon would come straight back.
         if self.manager.hasPage(app.id), !self.manager.iconHidden(app.id), self.manager.layout.hasIconStandIn(app.id) {
-            children.append(UIAction(title: "Hide Icon", image: UIImage(systemName: "eye.slash")) { [weak self] _ in
+            children.append(RelayMenus.action(title: RelayAppsStrings.current.hideIcon, image: UIImage(systemName: "eye.slash")) { [weak self] in
                 self?.manager.setIconChoice(app: app.id, shown: false)
             })
         }
@@ -946,11 +946,11 @@ public final class RelayAppsGridView: UIView {
     /// Tap Opens ▸ Card / Full Screen: the person's choice for the app's tiles on this device (docs/relay-apps-layout.md).
     private func tapOpensMenu(_ app: String, icon: Bool) -> UIMenu {
         let mode = self.manager.openMode(app, icon: icon)
-        return UIMenu(title: "Tap Opens", image: UIImage(systemName: "rectangle.expand.vertical"), children: [
-            UIAction(title: "Card", image: UIImage(systemName: "rectangle.inset.filled"), state: mode == .expand ? .on : .off) { [weak self] _ in
+        return UIMenu(title: RelayAppsStrings.current.tapOpens, image: UIImage(systemName: "rectangle.expand.vertical"), children: [
+            RelayMenus.action(title: RelayAppsStrings.current.card, image: UIImage(systemName: "rectangle.inset.filled"), state: mode == .expand ? .on : .off) { [weak self] in
                 self?.manager.setOpenMode(app: app, mode: .expand)
             },
-            UIAction(title: "Full Screen", image: UIImage(systemName: "arrow.up.left.and.arrow.down.right"), state: mode == .fullscreen ? .on : .off) { [weak self] _ in
+            RelayMenus.action(title: RelayAppsStrings.current.fullScreen, image: UIImage(systemName: "arrow.up.left.and.arrow.down.right"), state: mode == .fullscreen ? .on : .off) { [weak self] in
                 self?.manager.setOpenMode(app: app, mode: .fullscreen)
             }
         ])
@@ -968,7 +968,7 @@ public final class RelayAppsGridView: UIView {
         guard position(self.manager.layout.items) != nil else {
             return []
         }
-        return [UIAction(title: "Move to Top", image: UIImage(systemName: "arrow.up.to.line")) { [weak self] _ in
+        return [RelayMenus.action(title: RelayAppsStrings.current.moveToTop, image: UIImage(systemName: "arrow.up.to.line")) { [weak self] in
             // Where the tile is now (a pull may have moved things while the menu was up).
             guard let self, let at = position(self.manager.layout.items) else { return }
             self.manager.moveTile(from: at.index, to: at.top)
@@ -978,8 +978,8 @@ public final class RelayAppsGridView: UIView {
     private func widgetMenu(app: RelayAppSummary, spec: RelayWidgetSpec, size: RelayWidgetSize) -> UIMenu {
         var children: [UIMenuElement] = [self.relevanceMenu(.widget(app: app.id, widget: spec.id), widget: true)]
         if spec.sizes.count > 1 {
-            children.append(UIMenu(title: "Size", image: UIImage(systemName: "square.resize"), children: spec.sizes.map { option in
-                UIAction(title: option.title, state: option == size ? .on : .off) { [weak self] _ in
+            children.append(UIMenu(title: RelayAppsStrings.current.size, image: UIImage(systemName: "square.resize"), children: spec.sizes.map { option in
+                RelayMenus.action(title: option.title, state: option == size ? .on : .off) { [weak self] in
                     self?.manager.setWidgetSize(app: app.id, widget: spec.id, size: option)
                 }
             }))
@@ -988,24 +988,24 @@ public final class RelayAppsGridView: UIView {
         let iconHidden = self.manager.hasPage(app.id) && self.manager.iconHidden(app.id)
         if native, spec.interactive, self.opens(.widget(app: app.id, widget: spec.id, size: size)) {
             // An interactive native widget takes its taps: the app opens from here (and from its name below).
-            children.append(UIAction(title: "Open \(app.name)", image: UIImage(systemName: "arrow.up.forward.app")) { [weak self] _ in
+            children.append(RelayMenus.action(title: RelayAppsStrings.current.openApp(app.name), image: UIImage(systemName: "arrow.up.forward.app")) { [weak self] in
                 self?.openWidget(app: app.id, widget: spec.id, path: spec.open)
             })
         } else if iconHidden {
             // No icon on the tab: the app opens from here too (at its start, as the icon would).
-            children.append(UIAction(title: "Open \(app.name)", image: UIImage(systemName: "arrow.up.forward.app")) { [weak self] _ in
+            children.append(RelayMenus.action(title: RelayAppsStrings.current.openApp(app.name), image: UIImage(systemName: "arrow.up.forward.app")) { [weak self] in
                 self?.openApp(app.id, from: .widget(app: app.id, widget: spec.id, size: size))
             })
         }
         if iconHidden {
-            children.append(UIAction(title: "Show Icon", image: UIImage(systemName: "app.badge")) { [weak self] _ in
+            children.append(RelayMenus.action(title: RelayAppsStrings.current.showIcon, image: UIImage(systemName: "app.badge")) { [weak self] in
                 self?.manager.setIconChoice(app: app.id, shown: true)
             })
         }
         if RelayNativeWidgets.canSwitch(spec) {
             // The renderer switch (docs/relay-telegram-widgets.md §4.2): only widgets with both entries.
             let target = native ? "web" : "telegram"
-            children.append(UIAction(title: native ? "Render with Web" : "Render with Telegram", image: UIImage(systemName: native ? "globe" : "paperplane")) { [weak self] _ in
+            children.append(RelayMenus.action(title: native ? RelayAppsStrings.current.renderWithWeb : RelayAppsStrings.current.renderWithTelegram, image: UIImage(systemName: native ? "globe" : "paperplane")) { [weak self] in
                 self?.manager.setWidgetRenderer(app: app.id, widget: spec.id, renderer: target)
             })
         }
@@ -1013,11 +1013,11 @@ public final class RelayAppsGridView: UIView {
             children.append(self.tapOpensMenu(app.id, icon: false))
         }
         children.append(contentsOf: self.moveMenu(.widget(app: app.id, widget: spec.id, size: size)))
-        children.append(UIAction(title: "Remove Widget", image: UIImage(systemName: "minus.circle")) { [weak self] _ in
+        children.append(RelayMenus.action(title: RelayAppsStrings.current.removeWidget, image: UIImage(systemName: "minus.circle")) { [weak self] in
             self?.manager.removeWidget(app: app.id, widget: spec.id)
         })
         children.append(UIMenu(title: "", options: .displayInline, children: self.appMenuChildren(app)))
-        var title = "\(spec.name) · \(app.name) · by \(app.botName)"
+        var title = "\(spec.name) · \(app.name) · \(RelayAppsStrings.current.by(app.botName))"
         if let reason = self.relevanceTitle(.widget(app: app.id, widget: spec.id)) {
             title += "\n\(reason)"
         }

@@ -127,7 +127,12 @@ public final class RelayHubLiveRunner {
         self.revealWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
-                self?.enqueueDue(.reveal, limit: RelayHubLive.perReveal)
+                guard let self else { return }
+                let before = self.runs
+                self.enqueueDue(.reveal, limit: RelayHubLive.perReveal)
+                if self.queue.isEmpty && self.runs == before && !self.busy {
+                    self.note("reveal: nothing due")
+                }
             }
         }
         self.revealWork = work

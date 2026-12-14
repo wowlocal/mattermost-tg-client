@@ -5,6 +5,12 @@ import UIKit
 /// The Apps drawer's pure parts against the shared fixture (infra/relay-browser/relevance/vectors/apps-drawer.json,
 /// written by tools/relay-apps-drawer-vectors.py; Android's AppsDrawerModel / AppsDrawerDetents read the same file).
 final class AppsDrawerTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        // The English words the assertions read (the interface's language is the device's otherwise).
+        RelayAppsStrings.language = .en
+    }
+
     private func fixture() throws -> [String: Any] {
         let url = RelevanceFixtures.vectors.appendingPathComponent("apps-drawer.json")
         return try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])

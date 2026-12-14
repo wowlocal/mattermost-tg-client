@@ -85,7 +85,7 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
         self.dimView.backgroundColor = UIColor(white: 0.0, alpha: 1.0)
         self.dimView.alpha = 0.0
         self.dimView.accessibilityIdentifier = "relay-hub-dim"
-        self.dimView.accessibilityLabel = "Close Hub"
+        self.dimView.accessibilityLabel = RelayAppsStrings.current.closeHub
         // Gesture recognizers, not control events: Relay's window cancels a control's tracking (measured on the iPad
         // simulator: a tap on a UIControl dim never closed the panel, a tile's tap recognizer always fired).
         self.dimView.isAccessibilityElement = true
@@ -391,25 +391,25 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
             button.accessibilityLabel = text
         }
         if !self.composed.more.isEmpty {
-            set(self.moreButton, "\(self.composed.more.count) more")
+            set(self.moreButton, RelayAppsStrings.current.more(self.composed.more.count))
         }
         if !self.composed.hidden.isEmpty {
-            set(self.hiddenButton, "\(self.composed.hidden.count) hidden for now ›")
+            set(self.hiddenButton, RelayAppsStrings.current.hiddenForNowCount(self.composed.hidden.count) + " ›")
         }
         let muted = self.store.mutedBots
         if !muted.isEmpty {
             // "1 bot muted · " quiet, "Unmute" in the accent: the action.
-            let lead = "\(muted.count) bot\(muted.count == 1 ? "" : "s") muted · "
+            let lead = RelayAppsStrings.current.botsMuted(muted.count) + " · "
             let font = UIFont.systemFont(ofSize: 13.0, weight: .regular)
             let title = NSMutableAttributedString(string: lead, attributes: [.font: font, .foregroundColor: self.theme.secondaryText])
-            title.append(NSAttributedString(string: "Unmute", attributes: [.font: UIFont.systemFont(ofSize: 13.0, weight: .semibold), .foregroundColor: self.theme.accent]))
+            title.append(NSAttributedString(string: RelayAppsStrings.current.unmute, attributes: [.font: UIFont.systemFont(ofSize: 13.0, weight: .semibold), .foregroundColor: self.theme.accent]))
             self.footerButton.setAttributedTitle(title, for: .normal)
-            self.footerButton.accessibilityLabel = lead + "Unmute"
+            self.footerButton.accessibilityLabel = lead + RelayAppsStrings.current.unmute
         }
         // A switch row: "Smart Hub" and its switch.
-        set(self.smartButton, "Smart Hub")
+        set(self.smartButton, RelayAppsStrings.current.smartHub)
         self.smartSwitch.setOn(self.store.smartHub, animated: self.phase == .open)
-        self.smartButton.accessibilityValue = self.store.smartHub ? "On" : "Off"
+        self.smartButton.accessibilityValue = self.store.smartHub ? RelayAppsStrings.current.on : RelayAppsStrings.current.off
     }
 
     /// "N more": the tiles that did not fit come in below (the panel grows).
@@ -478,19 +478,19 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
         guard !muted.isEmpty, let presenter = self.presentingController else {
             return
         }
-        let sheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
-        for bot in muted {
-            sheet.addAction(UIAlertAction(title: "Unmute \(bot.name)", style: .default) { [weak self] _ in
+        let S = RelayAppsStrings.current
+        var actions = muted.map { bot in
+            RelayMenus.SheetAction(title: S.unmute(bot.name)) { [weak self] in
                 guard let self else {
                     return
                 }
                 Task { @MainActor in
                     await self.store.setMuted(bot: bot.bot, muted: false)
                 }
-            })
+            }
         }
         if muted.count > 1 {
-            sheet.addAction(UIAlertAction(title: "Unmute All", style: .default) { [weak self] _ in
+            actions.append(RelayMenus.SheetAction(title: S.unmuteAll) { [weak self] in
                 guard let self else {
                     return
                 }
@@ -501,14 +501,10 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
                 }
             })
         }
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        if let popover = sheet.popoverPresentationController {
-            popover.sourceView = self.footerButton
-            popover.sourceRect = self.footerButton.bounds
-        }
         self.menuWillShow()
-        presenter.present(sheet, animated: true)
-        self.menuDidHideAfter(sheet)
+        RelayMenus.showSheet(title: nil, actions: actions, presenter: presenter, anchor: self.footerButton) { [weak self] in
+            self?.menuDidHide()
+        }
     }
 
     /// The controller that owns a view above the panel (Relay: `RelayHubPanelHostController`).
@@ -873,7 +869,7 @@ public final class RelayHubPanel: UIView, UIScrollViewDelegate {
 /// One tile: glass, the widget (its picture, its live view, or its title when it cannot run), the bot's avatar in the
 /// corner; dimmed when stale. A tap opens its link; a long press is its menu.
 @MainActor
-final class RelayHubTileView: UIView, UIContextMenuInteractionDelegate {
+final class RelayHubTileView: UIView {
     private weak var panel: RelayHubPanel?
     private(set) var tile: RelayHubTile?
     private let glass: RelayGlassSurface
@@ -923,13 +919,30 @@ final class RelayHubTileView: UIView, UIContextMenuInteractionDelegate {
         self.avatarView.layer.cornerRadius = 9.0
         self.avatarView.isUserInteractionEnabled = false
         self.addSubview(self.avatarView)
-        self.pinView.accessibilityLabel = "Always shown"
+        self.pinView.accessibilityLabel = RelayAppsStrings.current.alwaysShown
         self.addSubview(self.pinView)
         self.isAccessibilityElement = true
         self.accessibilityTraits = .button
         self.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.tapped)))
-        self.addInteraction(UIContextMenuInteraction(delegate: self))
+        // The long press: Telegram's context menu out of the lifted tile (RelayMenus), while the panel is open.
+        self.menuTrigger = RelayMenuTrigger(view: self, preview: { [weak self] in
+            guard let self else { return nil }
+            return (self, RelayHubMetrics.cornerRadius)
+        }, menu: { [weak self] in
+            guard let self, let tile = self.tile, let panel = self.panel, panel.phase == .open else {
+                return nil
+            }
+            return panel.menu(for: tile)
+        }, shown: { [weak self] shown in
+            if shown {
+                self?.panel?.menuWillShow()
+            } else {
+                self?.panel?.menuDidHide()
+            }
+        })
     }
+
+    private var menuTrigger: RelayMenuTrigger?
 
     required init?(coder: NSCoder) {
         preconditionFailure()
@@ -1037,31 +1050,6 @@ final class RelayHubTileView: UIView, UIContextMenuInteractionDelegate {
         }
         self.panel?.tileTapped(tile)
     }
-
-    // MARK: UIContextMenuInteractionDelegate
-
-    func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
-        guard let tile = self.tile, let panel = self.panel, panel.phase == .open else {
-            return nil
-        }
-        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak panel] _ in
-            return panel?.menu(for: tile)
-        }
-    }
-
-    func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willDisplayMenuFor configuration: UIContextMenuConfiguration, animator: UIContextMenuInteractionAnimating?) {
-        self.panel?.menuWillShow()
-    }
-
-    func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration, animator: UIContextMenuInteractionAnimating?) {
-        if let animator {
-            animator.addCompletion { [weak self] in
-                self?.panel?.menuDidHide()
-            }
-        } else {
-            self.panel?.menuDidHide()
-        }
-    }
 }
 
 /// The chat list's title hint (§5.1): up to three stacked bot avatars left of the title, and a dot when a widget
@@ -1091,6 +1079,13 @@ public final class RelayHubTitleHintView: UIControl {
 
     required init?(coder: NSCoder) {
         preconditionFailure()
+    }
+
+    /// A finger-sized target (44 pt, Apple's and Telegram's minimum) around the 22 pt avatars.
+    public override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        let dx = max(0.0, (44.0 - self.bounds.width) / 2.0)
+        let dy = max(0.0, (44.0 - self.bounds.height) / 2.0)
+        return self.bounds.insetBy(dx: -dx, dy: -dy).contains(point)
     }
 
     /// The width it takes for `count` avatars.
@@ -1144,10 +1139,6 @@ public final class RelayHubTitleHintView: UIControl {
         }
         let width = RelayHubTitleHintView.width(count: self.avatarViews.count)
         self.dotView.frame = CGRect(x: width - 8.5, y: y - 2.5, width: 11.0, height: 11.0)
-    }
-
-    public override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        return self.bounds.insetBy(dx: -8.0, dy: -8.0).contains(point)
     }
 }
 

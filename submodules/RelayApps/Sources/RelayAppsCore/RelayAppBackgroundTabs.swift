@@ -1046,7 +1046,7 @@ func relayBackgroundTabsMenu(_ background: RelayAppBackgroundTabs, appId: String
     }
     let title = tabs.count == 1 ? "Stop Background Tab" : "Stop Background Tabs (\(tabs.count))"
     let subtitle = tabs.map { $0.mediaLine.isEmpty ? $0.label : $0.mediaLine }.joined(separator: ", ")
-    return [UIAction(title: title, subtitle: subtitle, image: UIImage(systemName: "stop.circle"), attributes: .destructive) { [weak background] _ in
+    return [RelayMenus.action(title: title, subtitle: subtitle, image: UIImage(systemName: "stop.circle"), attributes: .destructive) { [weak background] in
         guard let background else { return }
         for tab in background.tabs(appId: appId) {
             background.stop(tab)

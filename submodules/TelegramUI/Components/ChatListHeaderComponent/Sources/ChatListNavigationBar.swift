@@ -312,6 +312,9 @@ public final class ChatListNavigationBar: Component {
         }
         /// The band's full height (the list's temporary top inset while it shows).
         public var relayHubHeight: CGFloat = 0.0
+        /// Relay's Hub hint (the bot avatars left of the title): it takes its touches before anything else here. The
+        /// folded search field's button sits under the title row and took them (QA 2026-12-14: the hint did nothing).
+        public weak var relayHubHintView: UIView?
         /// How much of the band shows now.
         public private(set) var relayHubReveal: CGFloat = 0.0
         /// Called with the reveal whenever it changes.
@@ -367,6 +370,9 @@ public final class ChatListNavigationBar: Component {
             }
             if point.y >= self.currentHeight {
                 return nil
+            }
+            if let hint = self.relayHubHintView, !hint.isHidden, hint.alpha > 0.01, hint.window != nil, hint.isUserInteractionEnabled, hint.point(inside: self.convert(point, to: hint), with: event) {
+                return hint
             }
             // Relay's Hub band first: the header's content view spans its rows and would take a card's touches. A touch
             // between the cards is nobody's here, so the list under the bar gets the drag.

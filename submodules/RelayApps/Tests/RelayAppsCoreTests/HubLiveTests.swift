@@ -6,6 +6,12 @@ import XCTest
 /// file), the card's texts, and the store's local state of a live card (applied over the server's record without
 /// touching `dataRev`, keyed by the widget's creation, device checks that carry no `rev`, the PUT).
 final class HubLiveTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        // The English words the assertions read (the interface's language is the device's otherwise).
+        RelayAppsStrings.language = .en
+    }
+
     private typealias FakeTransport = HubTests.FakeTransport
 
     private static let vectorsURL = RelevanceFixtures.repoRoot.appendingPathComponent("infra/relay-browser/hub/live-vectors.json")

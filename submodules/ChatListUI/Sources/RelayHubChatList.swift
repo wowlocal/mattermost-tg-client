@@ -237,6 +237,7 @@ final class RelayHubChatListGlue {
     /// The hint's tap (also the debug remote's): the band, revealed by scrolling the list.
     func openFromHint() {
         MainActor.assumeIsolated {
+            RelayHubDebugLog.note("hint: tapped")
             self.installInlineOnMain()
             if let adapter = self.inlineAdapter, adapter.openInline() {
                 return
@@ -295,6 +296,10 @@ final class RelayHubChatListGlue {
         if hint.superview !== titleView {
             titleView.addSubview(hint)
         }
+        // Above the header's content views: the header hit-tests its subviews from the top, and a content view made
+        // after the hint (the title's, on a theme or a state change) spans the title row and took the hint's taps.
+        titleView.bringSubviewToFront(hint)
+        (node.navigationBarView.view as? ChatListNavigationBar.View)?.relayHubHintView = hint
         hint.isHidden = false
         let theme = self.theme
         hint.update(bots: bots, unseen: RelayHubBridge.hasUnseenChanges(), ringColor: theme?.rootController.navigationBar.opaqueBackgroundColor ?? .white, dotColor: theme?.list.itemAccentColor ?? .systemBlue)
@@ -324,6 +329,7 @@ final class RelayHubChatListGlue {
         if label.superview !== container {
             container.addSubview(label)
         }
+        container.bringSubviewToFront(label)
         label.isHidden = false
         label.update(text: text, color: self.theme?.list.itemAccentColor ?? .systemBlue)
         let width = label.fittingWidth(limit: max(80.0, container.bounds.width - 48.0))

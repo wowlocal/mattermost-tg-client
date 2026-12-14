@@ -156,7 +156,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.handle.layer.cornerRadius = 2.5
         self.handle.isUserInteractionEnabled = false
         self.header.addSubview(self.handle)
-        self.titleLabel.text = "Apps"
+        self.titleLabel.text = RelayAppsStrings.current.apps
         self.titleLabel.font = .systemFont(ofSize: 17.0, weight: .semibold)
         self.titleLabel.textAlignment = .center
         self.header.addSubview(self.titleLabel)
@@ -258,16 +258,16 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         self.emptyLabel.textColor = self.secondaryColor
         self.searchField.textColor = self.textColor
         self.searchField.tintColor = self.theme.accent
-        self.searchField.attributedPlaceholder = NSAttributedString(string: "Search \(self.sections.appCount) apps", attributes: [.foregroundColor: self.secondaryColor])
+        self.searchField.attributedPlaceholder = NSAttributedString(string: RelayAppsStrings.current.searchApps(self.sections.appCount), attributes: [.foregroundColor: self.secondaryColor])
         self.searchField.keyboardAppearance = self.theme.isDark ? .dark : .light
     }
 
     private func updateTexts() {
         let all = RelayAppsDrawerModel.sections(self.items, query: nil)
         self.hintLabel.text = all.hint ?? ""
-        self.searchField.attributedPlaceholder = NSAttributedString(string: "Search \(all.appCount) apps", attributes: [.foregroundColor: self.secondaryColor])
+        self.searchField.attributedPlaceholder = NSAttributedString(string: RelayAppsStrings.current.searchApps(all.appCount), attributes: [.foregroundColor: self.secondaryColor])
         if self.sections.empty {
-            self.emptyLabel.text = self.query.isEmpty ? "No apps yet.\nBots make apps for you in your chats with them." : "Nothing matches “\(self.query)”"
+            self.emptyLabel.text = self.query.isEmpty ? RelayAppsStrings.current.noAppsYet : RelayAppsStrings.current.nothingMatches(self.query)
         } else {
             self.emptyLabel.text = nil
         }
@@ -782,6 +782,35 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         CATransaction.commit()
     }
 
+    /// The list came to rest (full height): the interactive widgets now on screen get the live pages first, so the
+    /// button a person scrolled to works at the first tap. Before, pages went to the first four in the drawer's order,
+    /// and a widget further down showed its picture: the first tap on its button only made its page (QA 2026-12-14:
+    /// «Добавить в корзину» did nothing until tapped again).
+    public func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+        if scrollView === self.collectionView, self.phase == .open, self.card == nil, self.visibleInteractiveLacksPage() {
+            self.updateLivePages()
+        }
+    }
+
+    public func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        if !decelerate, scrollView === self.collectionView, self.phase == .open, self.card == nil, self.visibleInteractiveLacksPage() {
+            self.updateLivePages()
+        }
+    }
+
+    /// An interactive web widget on screen still shows its picture (no churn of pages when every one it shows has its
+    /// page already).
+    private func visibleInteractiveLacksPage() -> Bool {
+        for cell in self.collectionView.visibleCells {
+            guard let cell = cell as? RelayAppsDrawerWidgetCell, let key = cell.key, self.live.entry(key) == nil,
+                  let spec = self.manager.layout.widget(key.app, key.widget), spec.interactive, !self.manager.usesNativeWidget(app: key.app, spec: spec) else {
+                continue
+            }
+            return true
+        }
+        return false
+    }
+
     public func scrollViewDidScroll(_ scrollView: UIScrollView) {
         if scrollView === self.collectionView {
             self.updateListFade()
@@ -861,16 +890,16 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         let items = self.itemsIn(section)
         guard !items.isEmpty else { return nil }
         if !self.query.isEmpty {
-            return section == 2 ? "Apps · \(items.count)" : (section == 3 ? "Widgets · \(items.count)" : nil)
+            return section == 2 ? RelayAppsStrings.current.appsCount(items.count) : (section == 3 ? RelayAppsStrings.current.widgetsCount(items.count) : nil)
         }
         switch section {
         case 0:
-            return "Suggested"
+            return RelayAppsStrings.current.suggested
         case 2:
             // The remainder after Suggested ("All apps · 11" over three icons read as a miscount).
-            return self.sections.suggested.isEmpty ? "All apps · \(self.sections.appCount)" : "More apps · \(items.count)"
+            return self.sections.suggested.isEmpty ? RelayAppsStrings.current.allApps(self.sections.appCount) : RelayAppsStrings.current.moreApps(items.count)
         case 3:
-            return "More widgets"
+            return RelayAppsStrings.current.moreWidgets
         default:
             return nil
         }
@@ -1032,7 +1061,15 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
             specs[key] = spec
             return RelayAppsDrawerLiveWidgets.Candidate(key: key, interactive: spec.interactive, web: !self.manager.usesNativeWidget(app: app, spec: spec))
         }
-        let keys = RelayAppsDrawerLiveWidgets.liveKeys(candidates, promoted: self.livePromoted)
+        // On-screen tiles first (then the drawer's order): the pages follow the person's scroll.
+        let visibleRect = CGRect(origin: self.collectionView.contentOffset, size: self.collectionView.bounds.size)
+        var onScreen = Set<RelayWidgetHost.Key>()
+        for cell in self.collectionView.visibleCells {
+            if let cell = cell as? RelayAppsDrawerWidgetCell, let key = cell.key, cell.frame.intersects(visibleRect) {
+                onScreen.insert(key)
+            }
+        }
+        let keys = RelayAppsDrawerLiveWidgets.liveKeys(candidates, promoted: self.livePromoted, onScreen: onScreen)
         self.live.update(keys.compactMap { key in specs[key].map { (key: key, spec: $0, size: self.portraitTileSize(key.size)) } }, holder: self.liveHolder)
         for cell in self.collectionView.visibleCells {
             if let cell = cell as? RelayAppsDrawerWidgetCell {
@@ -1339,7 +1376,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
         case .decrement:
             self.header.accessibilityDecrement()
         case .close:
-            for customAction in self.header.accessibilityCustomActions ?? [] where customAction.name == "Close" {
+            for customAction in self.header.accessibilityCustomActions ?? [] where customAction.name == RelayAppsStrings.current.close {
                 if let target = customAction.target as? NSObject {
                     _ = target.perform(customAction.selector)
                 }
@@ -1471,11 +1508,11 @@ final class RelayAppsDrawerHeaderView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         self.isAccessibilityElement = true
-        self.accessibilityLabel = "Apps"
-        self.accessibilityHint = "Swipe up or down to change the height"
+        self.accessibilityLabel = RelayAppsStrings.current.apps
+        self.accessibilityHint = RelayAppsStrings.current.changeHeightHint
         self.accessibilityTraits = .adjustable
         self.accessibilityValue = "half height"
-        self.accessibilityCustomActions = [UIAccessibilityCustomAction(name: "Close", target: self, selector: #selector(self.closeAction))]
+        self.accessibilityCustomActions = [UIAccessibilityCustomAction(name: RelayAppsStrings.current.close, target: self, selector: #selector(self.closeAction))]
     }
 
     required init?(coder: NSCoder) {

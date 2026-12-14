@@ -4,6 +4,12 @@ import XCTest
 /// The replicated inputs (design §3.6, §4.7): the event log (ring, merge by id, clamped clocks, outbox replay), the
 /// state (last write wins, limits) and the engagement counters.
 final class RelevanceStoreTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        // The English words the assertions read (the interface's language is the device's otherwise).
+        RelayAppsStrings.language = .en
+    }
+
     private let day = Relex.dayMs
     private let now = 1_796_450_400_000.0
 
