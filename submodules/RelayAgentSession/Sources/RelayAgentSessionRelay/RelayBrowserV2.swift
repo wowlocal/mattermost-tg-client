@@ -2,6 +2,7 @@ import Foundation
 import UIKit
 import SwiftSignalKit
 import Display
+import TelegramPresentationData
 import TelegramCore
 import AccountContext
 import ChatInterfaceState
@@ -50,6 +51,18 @@ final class RelayStartPageEntry {
 extension RelayAgentBrowserCoordinator {
     func installBrowserV2() {
         self.loadFavorites()
+        // Relay's list-like views follow Telegram's text size, as Telegram's lists do (QA B17).
+        if let context = self.context {
+            self.textSizeDisposable?.dispose()
+            self.textSizeDisposable = (context.sharedContext.presentationData
+            |> map { $0.listsFontSize.baseDisplaySize }
+            |> distinctUntilChanged
+            |> deliverOnMainQueue).startStrict(next: { size in
+                MainActor.assumeIsolated {
+                    RelayTextSize.scale = size / 17.0
+                }
+            })
+        }
         self.installProgressFeed()
         BrowserScreen.relayStartPageFactory = { screen in
             return MainActor.assumeIsolated {
@@ -146,7 +159,7 @@ extension RelayAgentBrowserCoordinator {
                     return UIMenu(title: tab.host.isEmpty ? name : "\(name) · \(tab.host)", options: .displayInline, children: coordinator.backgroundTabMenu(tab, strings: strings, beforeShow: { coordinator.closeOverview() }))
                 }
                 if pool.tabs.count > 1 {
-                    items.append(UIAction(title: strings.stopAllBackgroundTabs, image: UIImage(systemName: "stop.circle"), attributes: .destructive) { _ in
+                    items.append(RelayMenus.action(title: strings.stopAllBackgroundTabs, image: UIImage(systemName: "stop.circle"), attributes: .destructive) {
                         pool.stopAll()
                     })
                 }

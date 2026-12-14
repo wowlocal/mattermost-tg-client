@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import RelayAppsCore
 import RelayBrowserKit
 
 /// Over the web view while a command acts on the page: swallows the person's touches so they cannot race the agent.
@@ -263,7 +264,22 @@ public final class RelayAgentBrowserBar: UIView {
         swipe.cancelsTouchesInView = false
         self.addGestureRecognizer(swipe)
 
-        self.addInteraction(UIContextMenuInteraction(delegate: self))
+        // Touch and hold the dock: Telegram's context menu with the dock lifted (RelayMenus; QA B21), UIKit's in the Lab.
+        self.menuTrigger = RelayMenuTrigger(view: self, preview: { [weak self] in
+            guard let self else { return nil }
+            return (self, self.layer.cornerRadius)
+        }, menu: { [weak self] in
+            return self?.makeMenu()
+        })
+        // Touch and hold ■: Stop and Forget, the same way.
+        self.stopMenuTrigger = RelayMenuTrigger(view: self.stopButton, menu: { [weak self] in
+            guard let self, self.forgettable else { return nil }
+            return UIMenu(children: [
+                RelayMenus.action(title: self.strings.stopAndForget, image: UIImage(systemName: "xmark.shield"), attributes: .destructive) { [weak self] in
+                    self?.onStop?(true)
+                }
+            ])
+        })
         self.applyStyle()
         self.applyStrings()
         self.showDriving()
@@ -311,12 +327,16 @@ public final class RelayAgentBrowserBar: UIView {
     /// Whether the menu offers Stop and Forget Permission (the bot is always allowed).
     public func update(forgettable: Bool) {
         self.forgettable = forgettable
-        self.stopButton.menu = forgettable ? UIMenu(children: [
-            UIAction(title: self.strings.stopAndForget, image: UIImage(systemName: "xmark.shield"), attributes: .destructive) { [weak self] _ in
+        // UIKit's button menu only without Telegram's (the Relay Lab): the trigger above shows it in Relay.
+        self.stopButton.menu = forgettable && RelayMenus.present == nil ? UIMenu(children: [
+            RelayMenus.action(title: self.strings.stopAndForget, image: UIImage(systemName: "xmark.shield"), attributes: .destructive) { [weak self] in
                 self?.onStop?(true)
             }
         ]) : nil
     }
+
+    private var menuTrigger: RelayMenuTrigger?
+    private var stopMenuTrigger: RelayMenuTrigger?
 
     /// The last steps, oldest first (the current one last).
     public func update(steps: [String]) {
@@ -680,34 +700,29 @@ public final class RelayAgentBrowserBar: UIView {
         if let confirm = self.confirm, self.mode == .handedOver {
             message = "confirm: " + confirm.title + " " + confirm.rows.map { "\($0.label)=\($0.value)" }.joined(separator: ", ") + " · " + confirm.effect
         }
-        return ([self.titleLabel.text ?? "", self.subtitleLabel.text ?? "", message, self.codeGrantLine ?? ""] + buttons + [self.stopButton.menu == nil ? "[Stop]" : "[Stop (hold: Forget)]", self.isDocked ? "(docked)" : "(floating)"]).filter { !$0.isEmpty }.joined(separator: " | ")
+        return ([self.titleLabel.text ?? "", self.subtitleLabel.text ?? "", message, self.codeGrantLine ?? ""] + buttons + [!self.forgettable ? "[Stop]" : "[Stop (hold: Forget)]", self.isDocked ? "(docked)" : "(floating)"]).filter { !$0.isEmpty }.joined(separator: " | ")
     }
 }
 
-extension RelayAgentBrowserBar: UIContextMenuInteractionDelegate {
-    /// Touch and hold: the bot's code permission here (a permission, not a status: docs/relay-browser-v2.md, 1.2) and
-    /// Stop and Forget.
-    public func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
+extension RelayAgentBrowserBar {
+    /// Touch and hold: the bot's code permission here as the menu's header (a permission, not a status:
+    /// docs/relay-browser-v2.md, 1.2), Stop when the dock shows none, and Stop and Forget.
+    func makeMenu() -> UIMenu? {
         var children: [UIMenuElement] = []
         if self.stopButton.isHidden {
-            children.append(UIAction(title: self.strings.stop, image: UIImage(systemName: "stop.circle"), attributes: .destructive) { [weak self] _ in
+            children.append(RelayMenus.action(title: self.strings.stop, image: UIImage(systemName: "stop.circle"), attributes: .destructive) { [weak self] in
                 self?.onStop?(false)
             })
         }
-        if let line = self.codeGrantLine {
-            children.append(UIAction(title: line, image: UIImage(systemName: "chevron.left.forwardslash.chevron.right"), attributes: .disabled) { _ in })
-        }
         if self.forgettable {
-            children.append(UIAction(title: self.strings.stopAndForget, image: UIImage(systemName: "xmark.shield"), attributes: .destructive) { [weak self] _ in
+            children.append(RelayMenus.action(title: self.strings.stopAndForget, image: UIImage(systemName: "xmark.shield"), attributes: .destructive) { [weak self] in
                 self?.onStop?(true)
             })
         }
         guard !children.isEmpty else {
             return nil
         }
-        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in
-            UIMenu(children: children)
-        }
+        return UIMenu(title: self.codeGrantLine ?? "", children: children)
     }
 }
 

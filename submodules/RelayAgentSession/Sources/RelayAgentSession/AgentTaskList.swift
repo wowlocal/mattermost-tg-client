@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import RelayAppsCore
 import RelayBrowserKit
 
 // The task list and the "more" pill (docs/relay-agent-tasks.md, "The chip and the list"): with two tasks or more the
@@ -130,6 +131,8 @@ final class AgentTaskRowView: UIControl {
     private let siteLabel = UILabel()
     private let awakeView = UIImageView(image: UIImage(systemName: "bolt.fill"))
     private let menuButton = UIButton(type: .system)
+    /// The row's menu, built when it opens (RelayMenus keeps the handlers of the menu shown).
+    private var makeMenu: (() -> UIMenu?)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -153,7 +156,14 @@ final class AgentTaskRowView: UIControl {
         self.awakeView.isHidden = true
         self.addSubview(self.awakeView)
         self.menuButton.setImage(UIImage(systemName: "ellipsis.circle"), for: .normal)
-        self.menuButton.showsMenuAsPrimaryAction = true
+        // Telegram's context menu from the button (RelayMenus; QA B21); UIKit's button menu in the Relay Lab.
+        self.menuButton.showsMenuAsPrimaryAction = RelayMenus.present == nil
+        self.menuButton.addAction(UIAction { [weak self] _ in
+            guard let self, RelayMenus.present != nil else { return }
+            RelayMenus.showFromButton(self.menuButton) { [weak self] in
+                return self?.makeMenu?()
+            }
+        }, for: .touchUpInside)
         self.menuButton.accessibilityLabel = "More"
         self.addSubview(self.menuButton)
         self.addAction(UIAction { [weak self] _ in
@@ -188,7 +198,11 @@ final class AgentTaskRowView: UIControl {
         self.accessibilityLabel = row.state.rowAccessibilityLabel
         let key = row.state.key
         if row.state.inCloud {
-            self.menuButton.menu = UIMenu(children: row.state.cloudMenuActions { [weak self] action in self?.onAction?(key, action) })
+            let state = row.state
+            self.makeMenu = { [weak self] in
+                return UIMenu(children: state.cloudMenuActions { [weak self] action in self?.onAction?(key, action) })
+            }
+            self.menuButton.menu = RelayMenus.present == nil ? self.makeMenu?() : nil
             self.accessibilityCustomActions = [
                 UIAccessibilityCustomAction(name: row.state.strings.watch) { [weak self] _ in self?.onAction?(key, .watch); return true },
                 UIAccessibilityCustomAction(name: row.state.strings.bringBack) { [weak self] _ in self?.onAction?(key, .bringBack); return true },
@@ -197,15 +211,19 @@ final class AgentTaskRowView: UIControl {
             self.setNeedsLayout()
             return
         }
-        var actions: [UIAction] = [
-            UIAction(title: row.state.strings.watch, image: UIImage(systemName: "eye")) { [weak self] _ in self?.onAction?(key, .watch) },
-            UIAction(title: row.state.strings.takeOver, image: UIImage(systemName: "hand.raised")) { [weak self] _ in self?.onAction?(key, .takeOver) },
-            UIAction(title: row.state.strings.stop, image: UIImage(systemName: "stop.circle"), attributes: .destructive) { [weak self] _ in self?.onAction?(key, .stop) }
-        ]
-        if row.state.forgettable {
-            actions.append(UIAction(title: row.state.strings.stopAllOf(row.state.botName), image: UIImage(systemName: "xmark.circle"), attributes: .destructive) { [weak self] _ in self?.onAction?(key, .stopAndForget) })
+        let state = row.state
+        self.makeMenu = { [weak self] in
+            var actions: [UIAction] = [
+                RelayMenus.action(title: state.strings.watch, image: UIImage(systemName: "eye")) { [weak self] in self?.onAction?(key, .watch) },
+                RelayMenus.action(title: state.strings.takeOver, image: UIImage(systemName: "hand.raised")) { [weak self] in self?.onAction?(key, .takeOver) },
+                RelayMenus.action(title: state.strings.stop, image: UIImage(systemName: "stop.circle"), attributes: .destructive) { [weak self] in self?.onAction?(key, .stop) }
+            ]
+            if state.forgettable {
+                actions.append(RelayMenus.action(title: state.strings.stopAllOf(state.botName), image: UIImage(systemName: "xmark.circle"), attributes: .destructive) { [weak self] in self?.onAction?(key, .stopAndForget) })
+            }
+            return UIMenu(children: actions)
         }
-        self.menuButton.menu = UIMenu(children: actions)
+        self.menuButton.menu = RelayMenus.present == nil ? self.makeMenu?() : nil
         var custom = [
             UIAccessibilityCustomAction(name: row.state.strings.watch) { [weak self] _ in self?.onAction?(key, .watch); return true },
             UIAccessibilityCustomAction(name: row.state.strings.takeOver) { [weak self] _ in self?.onAction?(key, .takeOver); return true },

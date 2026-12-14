@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import RelayAppsCore
 import RelayBrowserKit
 
 /// A question to the person in a sheet over the whole window, like Telegram's action sheets: the subclass's content on
@@ -118,7 +119,7 @@ open class AgentSheetView: UIView {
         let button = UIButton(type: .system)
         button.setTitle(title, for: .normal)
         button.setTitleColor(self.theme.accent, for: .normal)
-        button.titleLabel?.font = .systemFont(ofSize: 17.0, weight: weight)
+        button.titleLabel?.font = RelayTextSize.font(17.0, weight: weight)
         button.titleLabel?.numberOfLines = 2
         button.titleLabel?.textAlignment = .center
         button.addAction(UIAction { _ in
@@ -265,6 +266,7 @@ public final class RelayAgentConsentSheet: AgentQuestionSheet<RelayAgentConsentA
     private let titleLabel = UILabel()
     private let textLabel = UILabel()
     private let hintLabel = UILabel()
+    private var allowMenuTrigger: RelayMenuTrigger?
 
     public init(theme: AgentSheetTheme, botName: String, detail: String, strings: AgentStrings = AgentStrings(.en)) {
         self.botName = botName
@@ -281,19 +283,19 @@ public final class RelayAgentConsentSheet: AgentQuestionSheet<RelayAgentConsentA
         self.cardView.accessibilityIdentifier = "relay-agent-consent-sheet"
 
         self.titleLabel.text = self.strings.consentTitle(self.botName)
-        self.titleLabel.font = .systemFont(ofSize: 17.0, weight: .semibold)
+        self.titleLabel.font = RelayTextSize.font(17.0, weight: .semibold)
         self.titleLabel.textColor = self.theme.primaryText
         self.titleLabel.textAlignment = .center
         self.titleLabel.numberOfLines = 0
 
         self.textLabel.text = self.detail
-        self.textLabel.font = .systemFont(ofSize: 15.0)
+        self.textLabel.font = RelayTextSize.font(15.0)
         self.textLabel.textColor = self.theme.primaryText
         self.textLabel.textAlignment = .center
         self.textLabel.numberOfLines = 0
 
         self.hintLabel.text = self.strings.consentHint
-        self.hintLabel.font = .systemFont(ofSize: 13.0)
+        self.hintLabel.font = RelayTextSize.font(13.0)
         self.hintLabel.textColor = self.theme.secondaryText
         self.hintLabel.textAlignment = .center
         self.hintLabel.numberOfLines = 0
@@ -303,12 +305,20 @@ public final class RelayAgentConsentSheet: AgentQuestionSheet<RelayAgentConsentA
         }
 
         let allow = self.addButton(self.strings.allow, answer: .allow, weight: .semibold, identifier: "relay-agent-consent-allow")
-        allow.menu = UIMenu(children: [
-            UIAction(title: self.strings.alwaysAllow(self.botName), image: UIImage(systemName: "checkmark.shield")) { [weak self] _ in
-                self?.answer(.always)
-            }
-        ])
-        allow.showsMenuAsPrimaryAction = false
+        // Touch and hold Allow: «Always allow» in Telegram's context menu (RelayMenus; QA B21), UIKit's in the Lab.
+        let makeMenu: () -> UIMenu = { [weak self] in
+            return UIMenu(children: [
+                RelayMenus.action(title: self?.strings.alwaysAllow(self?.botName ?? "") ?? "", image: UIImage(systemName: "checkmark.shield")) { [weak self] in
+                    self?.answer(.always)
+                }
+            ])
+        }
+        if RelayMenus.present != nil {
+            self.allowMenuTrigger = RelayMenuTrigger(view: allow, menu: makeMenu)
+        } else {
+            allow.menu = makeMenu()
+            allow.showsMenuAsPrimaryAction = false
+        }
         self.addButton(self.strings.dontAllow, answer: .deny, weight: .regular, identifier: "relay-agent-consent-deny")
     }
 
@@ -375,7 +385,7 @@ public final class RelayAgentEvalSheet: AgentQuestionSheet<RelayAgentEvalAnswer>
         self.cardView.accessibilityIdentifier = "relay-agent-eval-sheet"
 
         self.titleLabel.text = self.strings.evalTitle(self.botName)
-        self.titleLabel.font = .systemFont(ofSize: 17.0, weight: .semibold)
+        self.titleLabel.font = RelayTextSize.font(17.0, weight: .semibold)
         self.titleLabel.textColor = self.theme.primaryText
         self.titleLabel.textAlignment = .center
         self.titleLabel.numberOfLines = 0
@@ -387,14 +397,14 @@ public final class RelayAgentEvalSheet: AgentQuestionSheet<RelayAgentEvalAnswer>
         self.originLabel.textAlignment = .center
         self.originLabel.numberOfLines = 0
 
-        let purposeText = NSMutableAttributedString(string: self.strings.botSays, attributes: [.font: UIFont.systemFont(ofSize: 15.0, weight: .semibold), .foregroundColor: self.theme.primaryText])
-        purposeText.append(NSAttributedString(string: self.purpose, attributes: [.font: UIFont.systemFont(ofSize: 15.0), .foregroundColor: self.theme.primaryText]))
+        let purposeText = NSMutableAttributedString(string: self.strings.botSays, attributes: [.font: RelayTextSize.font(15.0, weight: .semibold), .foregroundColor: self.theme.primaryText])
+        purposeText.append(NSAttributedString(string: self.purpose, attributes: [.font: RelayTextSize.font(15.0), .foregroundColor: self.theme.primaryText]))
         self.purposeLabel.attributedText = purposeText
         self.purposeLabel.numberOfLines = 0
 
         let lines = self.code.split(separator: "\n", omittingEmptySubsequences: false).count
         self.codeCaption.text = self.strings.codeLines(lines)
-        self.codeCaption.font = .systemFont(ofSize: 12.0, weight: .medium)
+        self.codeCaption.font = RelayTextSize.font(12.0, weight: .medium)
         self.codeCaption.textColor = self.theme.secondaryText
 
         self.codeView.text = self.code
@@ -412,7 +422,7 @@ public final class RelayAgentEvalSheet: AgentQuestionSheet<RelayAgentEvalAnswer>
         self.codeView.accessibilityIdentifier = "relay-agent-eval-code"
 
         self.warningLabel.text = self.strings.evalWarning
-        self.warningLabel.font = .systemFont(ofSize: 13.0)
+        self.warningLabel.font = RelayTextSize.font(13.0)
         self.warningLabel.textColor = self.theme.destructive
         self.warningLabel.numberOfLines = 0
 

@@ -37,6 +37,11 @@ extension UIColor {
 
 /// A section's title in capitals with an optional action on the right («Все · 4», «Изменить»).
 final class RelayHubHeader: UIView {
+    /// 17 at Telegram's default text size (QA B17).
+    static var height: CGFloat {
+        return max(17.0, RelayTextSize.lineHeight(RelayTextSize.font(13.0, weight: .semibold)))
+    }
+
     let label = UILabel()
     let action = UIButton(type: .system)
     var onAction: (() -> Void)?
@@ -44,13 +49,13 @@ final class RelayHubHeader: UIView {
     init(title: String, action: String?, identifier: String) {
         super.init(frame: .zero)
         self.label.text = title.uppercased()
-        self.label.font = .systemFont(ofSize: 13.0, weight: .semibold)
+        self.label.font = RelayTextSize.font(13.0, weight: .semibold)
         self.label.textColor = RelayHubPalette.muted
         self.label.accessibilityTraits = .header
         self.label.accessibilityLabel = title
         self.addSubview(self.label)
         self.setAction(action)
-        self.action.titleLabel?.font = .systemFont(ofSize: 13.0, weight: .medium)
+        self.action.titleLabel?.font = RelayTextSize.font(13.0, weight: .medium)
         self.action.setTitleColor(RelayHubPalette.link, for: .normal)
         self.action.contentHorizontalAlignment = .right
         self.action.accessibilityIdentifier = identifier
@@ -138,7 +143,7 @@ final class RelayHubRow: UIControl {
         self.addSubview(self.detail)
         if let trailing {
             self.trailing.text = trailing
-            self.trailing.font = .systemFont(ofSize: 15.0)
+            self.trailing.font = RelayTextSize.font(15.0)
             self.trailing.textColor = RelayHubPalette.muted2
             self.addSubview(self.trailing)
         }
@@ -150,7 +155,10 @@ final class RelayHubRow: UIControl {
         preconditionFailure()
     }
 
-    static let height: CGFloat = 56.0
+    /// 56 at Telegram's default text size; taller with a larger one (QA B17: list rows follow the text size).
+    static var height: CGFloat {
+        return max(56.0, 18.0 + RelayTextSize.lineHeight(RelayTextSize.font(15.0, weight: .medium)) + 1.0 + RelayTextSize.lineHeight(RelayTextSize.font(13.0)))
+    }
 
     override var isHighlighted: Bool {
         didSet {
@@ -165,8 +173,14 @@ final class RelayHubRow: UIControl {
         let textX: CGFloat = 57.0
         let trailingWidth: CGFloat = self.trailing.superview == nil ? 0.0 : 28.0
         let textWidth = size.width - textX - 12.0 - trailingWidth
-        self.title.frame = CGRect(x: textX, y: 9.0, width: textWidth, height: 20.0)
-        self.detail.frame = CGRect(x: textX, y: 30.0, width: textWidth, height: 17.0)
+        // The two lines centred in the row at any text size (20 + 17 at the default).
+        let titleHeight = max(20.0, ceil(self.title.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height))
+        let detailHeight = max(17.0, ceil(self.detail.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height))
+        let top = max(9.0, floor((size.height - titleHeight - 1.0 - detailHeight) / 2.0))
+        self.title.numberOfLines = 1
+        self.detail.numberOfLines = 1
+        self.title.frame = CGRect(x: textX, y: top, width: textWidth, height: titleHeight)
+        self.detail.frame = CGRect(x: textX, y: top + titleHeight + 1.0, width: textWidth, height: detailHeight)
         self.trailing.frame = CGRect(x: size.width - 12.0 - trailingWidth, y: 0.0, width: trailingWidth, height: size.height)
         self.trailing.textAlignment = .right
         self.separator.frame = CGRect(x: textX, y: size.height - 0.5, width: size.width - textX, height: 0.5)

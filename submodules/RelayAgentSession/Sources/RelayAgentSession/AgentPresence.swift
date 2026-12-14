@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import RelayAppsCore
 import RelayBrowserKit
 
 // The agent's presence while its page runs offscreen (docs/relay-agent-offscreen.md, "The chip, the cards and the
@@ -139,12 +140,13 @@ extension AgentPresenceState {
     }
 
     /// The menu of a task in the cloud: Watch, Bring back to phone, Keep on phone, Stop.
+    @MainActor
     public func cloudMenuActions(_ perform: @escaping (AgentPresenceMenuAction) -> Void) -> [UIAction] {
         return [
-            UIAction(title: self.strings.watch, image: UIImage(systemName: "eye")) { _ in perform(.watch) },
-            UIAction(title: self.strings.bringBack, image: UIImage(systemName: "iphone.and.arrow.forward")) { _ in perform(.bringBack) },
-            UIAction(title: "Keep \(self.site.isEmpty ? "This Site" : self.site) on Phone", image: UIImage(systemName: "iphone")) { _ in perform(.keepOnPhone) },
-            UIAction(title: self.strings.stop, image: UIImage(systemName: "stop.circle"), attributes: .destructive) { _ in perform(.stop) }
+            RelayMenus.action(title: self.strings.watch, image: UIImage(systemName: "eye")) { perform(.watch) },
+            RelayMenus.action(title: self.strings.bringBack, image: UIImage(systemName: "iphone.and.arrow.forward")) { perform(.bringBack) },
+            RelayMenus.action(title: "Keep \(self.site.isEmpty ? "This Site" : self.site) on Phone", image: UIImage(systemName: "iphone")) { perform(.keepOnPhone) },
+            RelayMenus.action(title: self.strings.stop, image: UIImage(systemName: "stop.circle"), attributes: .destructive) { perform(.stop) }
         ]
     }
 }
@@ -773,9 +775,16 @@ public final class AgentPresenceChip: UIControl {
         self.layer.addSublayer(self.ring)
 
         self.addAction(UIAction { [weak self] _ in self?.onTap?() }, for: .touchUpInside)
-        // Touch and hold: Watch, Take Over, Stop (UIControl's own context menu interaction).
-        self.isContextMenuInteractionEnabled = true
+        // Touch and hold: Watch, Take Over, Stop in Telegram's context menu (RelayMenus; QA B21), UIKit's in the Lab.
+        self.menuTrigger = RelayMenuTrigger(view: self, preview: { [weak self] in
+            guard let self else { return nil }
+            return (self, self.bounds.height / 2.0)
+        }, menu: { [weak self] in
+            return self?.makeMenu()
+        })
     }
+
+    private var menuTrigger: RelayMenuTrigger?
 
     required init?(coder: NSCoder) {
         preconditionFailure()
@@ -898,21 +907,20 @@ public final class AgentPresenceChip: UIControl {
 }
 
 extension AgentPresenceChip {
-    public override func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
-        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
-            guard let self else { return nil }
+    func makeMenu() -> UIMenu? {
+        do {
             // The task is the one shown now, when the menu opens.
             let key = self.presence.key
             if self.presence.inCloud {
                 return UIMenu(children: self.presence.cloudMenuActions { [weak self] action in self?.onMenu?(action, key) })
             }
             var actions: [UIMenuElement] = [
-                UIAction(title: self.presence.strings.watch, image: UIImage(systemName: "eye")) { [weak self] _ in self?.onMenu?(.watch, key) },
-                UIAction(title: self.presence.strings.takeOver, image: UIImage(systemName: "hand.raised")) { [weak self] _ in self?.onMenu?(.takeOver, key) },
-                UIAction(title: "\(self.presence.strings.stop) · \(self.presence.label)", image: UIImage(systemName: "stop.circle"), attributes: .destructive) { [weak self] _ in self?.onMenu?(.stop, key) }
+                RelayMenus.action(title: self.presence.strings.watch, image: UIImage(systemName: "eye")) { [weak self] in self?.onMenu?(.watch, key) },
+                RelayMenus.action(title: self.presence.strings.takeOver, image: UIImage(systemName: "hand.raised")) { [weak self] in self?.onMenu?(.takeOver, key) },
+                RelayMenus.action(title: "\(self.presence.strings.stop) · \(self.presence.label)", image: UIImage(systemName: "stop.circle"), attributes: .destructive) { [weak self] in self?.onMenu?(.stop, key) }
             ]
             if self.forgettable {
-                actions.append(UIAction(title: self.stack.count >= 2 ? "Stop all of \(self.presence.botName)'s tasks and forget" : "Stop and Forget Permission", image: UIImage(systemName: "xmark.circle"), attributes: .destructive) { [weak self] _ in self?.onMenu?(.stopAndForget, key) })
+                actions.append(RelayMenus.action(title: self.stack.count >= 2 ? "Stop all of \(self.presence.botName)'s tasks and forget" : "Stop and Forget Permission", image: UIImage(systemName: "xmark.circle"), attributes: .destructive) { [weak self] in self?.onMenu?(.stopAndForget, key) })
             }
             return UIMenu(children: actions)
         }
@@ -1000,6 +1008,7 @@ public final class AgentPromptCard: UIView {
     private let detailLabel = UILabel()
     private let codeLabel = UILabel()
     private var buttons: [UIButton] = []
+    private var menuTriggers: [RelayMenuTrigger] = []
     public let kind: String
     /// Taps on the buttons count only after this: a card that drops in while the person is about to tap the screen
     /// under it never takes that tap as an answer.
@@ -1020,12 +1029,12 @@ public final class AgentPromptCard: UIView {
         self.accessibilityIdentifier = "relay-agent-card-\(kind)"
 
         self.titleLabel.text = AgentText.clean(title, max: 120)
-        self.titleLabel.font = .systemFont(ofSize: 16.0, weight: .semibold)
+        self.titleLabel.font = RelayTextSize.font(16.0, weight: .semibold)
         self.titleLabel.numberOfLines = 2
         self.titleLabel.textColor = .label
         self.addSubview(self.titleLabel)
         self.detailLabel.text = AgentText.clean(detail, max: 300)
-        self.detailLabel.font = .systemFont(ofSize: 14.0)
+        self.detailLabel.font = RelayTextSize.font(14.0)
         self.detailLabel.textColor = .secondaryLabel
         self.detailLabel.numberOfLines = 4
         self.addSubview(self.detailLabel)
@@ -1036,7 +1045,7 @@ public final class AgentPromptCard: UIView {
                 preview += "\n… \(lines.count - 3) more line\(lines.count == 4 ? "" : "s")"
             }
             self.codeLabel.text = preview
-            self.codeLabel.font = .monospacedSystemFont(ofSize: 12.0, weight: .regular)
+            self.codeLabel.font = .monospacedSystemFont(ofSize: RelayTextSize.size(12.0), weight: .regular)
             self.codeLabel.textColor = .label
             self.codeLabel.numberOfLines = 4
             self.codeLabel.backgroundColor = .tertiarySystemFill
@@ -1050,7 +1059,7 @@ public final class AgentPromptCard: UIView {
             configuration.cornerStyle = .large
             configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
                 var attributes = attributes
-                attributes.font = UIFont.systemFont(ofSize: 15.0, weight: .semibold)
+                attributes.font = RelayTextSize.font(15.0, weight: .semibold)
                 return attributes
             }
             if spec.destructive {
@@ -1064,16 +1073,25 @@ public final class AgentPromptCard: UIView {
                 action()
             }, for: .touchUpInside)
             if !spec.menu.isEmpty {
-                // Touch and hold: the extra choices (a tap still answers with the button's own action).
-                button.menu = UIMenu(children: spec.menu.map { item in
-                    let action = UIAction(title: item.title) { [weak self] _ in
-                        guard let self, Date() >= self.armedAt else { return }
-                        item.action()
-                    }
-                    action.accessibilityIdentifier = item.identifier
-                    return action
-                })
-                button.showsMenuAsPrimaryAction = false
+                // Touch and hold: the extra choices (a tap still answers with the button's own action), in Telegram's
+                // context menu (RelayMenus; QA B21), the button's UIKit menu in the Relay Lab.
+                let items = spec.menu
+                let makeMenu: () -> UIMenu = { [weak self] in
+                    return UIMenu(children: items.map { item in
+                        let action = RelayMenus.action(title: item.title) { [weak self] in
+                            guard let self, Date() >= self.armedAt else { return }
+                            item.action()
+                        }
+                        action.accessibilityIdentifier = item.identifier
+                        return action
+                    })
+                }
+                if RelayMenus.present != nil {
+                    self.menuTriggers.append(RelayMenuTrigger(view: button, menu: makeMenu))
+                } else {
+                    button.menu = makeMenu()
+                    button.showsMenuAsPrimaryAction = false
+                }
             }
             self.buttons.append(button)
             self.addSubview(button)

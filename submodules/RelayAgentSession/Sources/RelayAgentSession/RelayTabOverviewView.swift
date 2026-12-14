@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import RelayAppsCore
 import RelayBrowserKit
 
 /// The tab overview's content (docs/relay-browser-v2.md, 3.1; the lab's rec-tabs): the groups of cards in a grid, a
@@ -77,7 +78,7 @@ public final class RelayTabOverviewView: UIView {
         self.scrollView.contentInsetAdjustmentBehavior = .never
         self.addSubview(self.scrollView)
         self.emptyLabel.textColor = .secondaryLabel
-        self.emptyLabel.font = .systemFont(ofSize: 17.0)
+        self.emptyLabel.font = RelayTextSize.font(17.0)
         self.emptyLabel.textAlignment = .center
         self.emptyLabel.isHidden = true
         self.scrollView.addSubview(self.emptyLabel)
@@ -134,7 +135,7 @@ public final class RelayTabOverviewView: UIView {
         for section in sections {
             let header = UILabel()
             header.text = section.title.uppercased(with: Locale(identifier: strings.language.rawValue))
-            header.font = .systemFont(ofSize: 15.0, weight: .semibold)
+            header.font = RelayTextSize.font(15.0, weight: .semibold)
             header.textColor = .secondaryLabel
             header.accessibilityTraits = .header
             self.scrollView.addSubview(header)
@@ -142,7 +143,7 @@ public final class RelayTabOverviewView: UIView {
             let stop = UIButton(type: .system)
             if let title = section.stop {
                 stop.setTitle(title.uppercased(with: Locale(identifier: strings.language.rawValue)), for: .normal)
-                stop.titleLabel?.font = .systemFont(ofSize: 15.0, weight: .semibold)
+                stop.titleLabel?.font = RelayTextSize.font(15.0, weight: .semibold)
                 stop.setTitleColor(.systemRed, for: .normal)
                 stop.accessibilityIdentifier = "relay-tab-overview-stop-\(section.group.rawValue)"
                 stop.addAction(UIAction { [weak self] _ in self?.onStopAll?() }, for: .touchUpInside)
@@ -235,9 +236,11 @@ public final class RelayTabOverviewView: UIView {
             let header = self.headers[index]
             let stop = self.stopButtons[index]
             let stopWidth = stop.isHidden ? 0.0 : ceil(stop.sizeThatFits(CGSize(width: 200.0, height: 30.0)).width)
-            header.frame = CGRect(x: left + 4.0, y: y, width: width - stopWidth - 12.0, height: 30.0)
-            stop.frame = CGRect(x: left + width - stopWidth - 2.0, y: y, width: stopWidth, height: 30.0)
-            y += 36.0
+            // 30 at Telegram's default text size; the section titles follow it (QA B17), the cards keep their size.
+            let headerHeight = max(30.0, RelayTextSize.lineHeight(RelayTextSize.font(15.0, weight: .semibold)) + 8.0)
+            header.frame = CGRect(x: left + 4.0, y: y, width: width - stopWidth - 12.0, height: headerHeight)
+            stop.frame = CGRect(x: left + width - stopWidth - 2.0, y: y, width: stopWidth, height: headerHeight)
+            y += headerHeight + 6.0
             for (cardIndex, card) in section.cards.enumerated() {
                 guard let view = self.cards["\(section.group.rawValue)|\(card.id)"] else { continue }
                 let column = cardIndex % grid.columns
@@ -247,7 +250,7 @@ public final class RelayTabOverviewView: UIView {
             let rows = (section.cards.count + grid.columns - 1) / grid.columns
             y += CGFloat(rows) * (grid.card.height + 12.0) + 14.0
         }
-        self.emptyLabel.frame = CGRect(x: left, y: insets.top + 80.0, width: width, height: 30.0)
+        self.emptyLabel.frame = CGRect(x: left, y: insets.top + 80.0, width: width, height: max(30.0, RelayTextSize.lineHeight(self.emptyLabel.font) + 8.0))
         self.scrollView.contentSize = CGSize(width: bounds.width, height: y + 8.0)
     }
 
@@ -293,6 +296,7 @@ final class RelayTabCardView: UIControl {
     var onClose: (() -> Void)?
     var onPlayPause: (() -> Void)?
     var menuProvider: (() -> UIMenu?)?
+    private var menuTrigger: RelayMenuTrigger?
     private(set) var card: TabOverviewModel.Card?
 
     private let picture = UIImageView()
@@ -360,7 +364,13 @@ final class RelayTabCardView: UIControl {
         self.addSubview(self.playButton)
 
         self.addAction(UIAction { [weak self] _ in self?.onOpen?() }, for: .touchUpInside)
-        self.isContextMenuInteractionEnabled = true
+        // Touch and hold: Telegram's context menu with the card lifted (RelayMenus; QA B21), UIKit's in the Relay Lab.
+        self.menuTrigger = RelayMenuTrigger(view: self, preview: { [weak self] in
+            guard let self else { return nil }
+            return (self, self.layer.cornerRadius)
+        }, menu: { [weak self] in
+            return self?.menuProvider?()
+        })
     }
 
     required init?(coder: NSCoder) {
@@ -452,14 +462,5 @@ final class RelayTabCardView: UIControl {
         let siteWidth = min(ceil(self.siteLabel.sizeThatFits(CGSize(width: 300.0, height: 22.0)).width), self.closeButton.frame.minX - siteX - whereWidth - 6.0)
         self.siteLabel.frame = CGRect(x: siteX, y: footerY, width: max(0.0, siteWidth), height: RelayTabCardView.footerHeight)
         self.whereView.frame = CGRect(x: self.siteLabel.frame.maxX + 4.0, y: footerY + (RelayTabCardView.footerHeight - 14.0) / 2.0, width: 14.0, height: 14.0)
-    }
-
-    override func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
-        guard let provider = self.menuProvider else {
-            return nil
-        }
-        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in
-            return provider()
-        }
     }
 }

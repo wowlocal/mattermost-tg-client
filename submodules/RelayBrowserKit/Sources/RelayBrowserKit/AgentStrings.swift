@@ -57,6 +57,16 @@ public struct AgentStrings: Hashable, Sendable {
         return t("Может выполнять свой код на \(site) без вопросов", "Always allowed to run code on \(site)")
     }
 
+    /// The same before the server said which sites (QA B33: the dock's menu said it in English in a Russian task).
+    public var codeGrantAllowedSites: String {
+        return t("Может выполнять свой код на разрешённых сайтах без вопросов", "Always allowed to run code on allowed sites")
+    }
+
+    /// A one-site grant («Разрешить на этом сайте»).
+    public func siteCodeGrant(_ site: String) -> String {
+        return t("Может выполнять свой код на \(site) без вопросов", "Can run its own code on \(site) without asking")
+    }
+
     /// The cover's spoken label and hint (VoiceOver).
     public func coverLabel(_ bot: String) -> String {
         return t("\(bot) работает на этой странице", "\(bot) is working on this page")

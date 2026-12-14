@@ -1306,16 +1306,17 @@ public final class AgentBrowserSession: AgentBrowserHost {
         }
         var line: String?
         let bot = task.bot.botUserId
+        let strings = self.strings(task)
         if let url = task.browser?.agentPageWebView?.url, let origin = AgentEvalSites.origin(of: url) {
             let site = AgentEvalSites.displayOrigin(origin)
             if self.isTrusted(bot) {
                 if let sites = self.evalAllowedSites {
-                    line = AgentEvalSites.matches(url, patterns: sites) ? "</> Always allowed to run code on \(site)" : nil
+                    line = AgentEvalSites.matches(url, patterns: sites) ? "</> " + strings.codeGrant(site) : nil
                 } else {
-                    line = "</> Always allowed to run code on allowed sites"
+                    line = "</> " + strings.codeGrantAllowedSites
                 }
             } else if self.siteGrants[bot]?.contains(origin) == true {
-                line = "</> Can run its own code on \(site) without asking"
+                line = "</> " + strings.siteCodeGrant(site)
             }
         }
         bar.update(codeGrant: line)

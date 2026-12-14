@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import RelayAppsCore
 import RelayBrowserKit
 
 /// The one indicator (docs/relay-browser-v2.md, 3.2): a black capsule at the top centre, under the Dynamic Island. Compact: the bot's avatar (a spinner while it works), the step's icon, ▶N background tabs. Expanded
@@ -16,6 +17,7 @@ public final class RelayIslandView: UIControl {
     public var onCollapse: (() -> Void)?
     /// The long-press menu, built when it opens (nil: no menu).
     public var menuProvider: (() -> UIMenu?)?
+    private var menuTrigger: RelayMenuTrigger?
 
     public private(set) var model = RelayIslandModel(tasks: [])
     public private(set) var strings = AgentStrings(.en)
@@ -97,7 +99,13 @@ public final class RelayIslandView: UIControl {
         self.addSubview(self.openButton)
 
         self.addAction(UIAction { [weak self] _ in self?.onTap?() }, for: .touchUpInside)
-        self.isContextMenuInteractionEnabled = true
+        // Touch and hold: Telegram's context menu with the island lifted (RelayMenus; QA B21), UIKit's in the Relay Lab.
+        self.menuTrigger = RelayMenuTrigger(view: self, preview: { [weak self] in
+            guard let self else { return nil }
+            return (self, self.bounds.height / 2.0)
+        }, menu: { [weak self] in
+            return self?.menuProvider?()
+        })
         let swipe = UISwipeGestureRecognizer(target: self, action: #selector(self.swipedUp))
         swipe.direction = .up
         self.addGestureRecognizer(swipe)
@@ -223,15 +231,6 @@ public final class RelayIslandView: UIControl {
             shape.path = UIBezierPath(ovalIn: CGRect(origin: .zero, size: ringFrame.size).insetBy(dx: 1.0, dy: 1.0)).cgPath
         }
         CATransaction.commit()
-    }
-
-    public override func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
-        guard let provider = self.menuProvider else {
-            return nil
-        }
-        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in
-            return provider()
-        }
     }
 
     /// The island's words for the DEBUG state.

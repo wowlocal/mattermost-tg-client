@@ -410,13 +410,13 @@ final class RelayTabOverviewController: ViewController {
         case .agent:
             let id = card.id
             return UIMenu(children: [
-                UIAction(title: strings.watch, image: UIImage(systemName: "eye")) { [weak self] _ in self?.open(card) },
-                UIAction(title: strings.takeOver, image: UIImage(systemName: "hand.raised")) { [weak self] _ in
+                RelayMenus.action(title: strings.watch, image: UIImage(systemName: "eye")) { [weak self] in self?.open(card) },
+                RelayMenus.action(title: strings.takeOver, image: UIImage(systemName: "hand.raised")) { [weak self] in
                     self?.close {
                         coordinator.session.takeOverOverviewTask(id: id)
                     }
                 },
-                UIAction(title: strings.stopTask, image: UIImage(systemName: "stop.circle"), attributes: .destructive) { [weak self] _ in self?.closeCard(card) }
+                RelayMenus.action(title: strings.stopTask, image: UIImage(systemName: "stop.circle"), attributes: .destructive) { [weak self] in self?.closeCard(card) }
             ])
         case .background:
             guard let tab = self.backgroundTab(card.id) else {
@@ -655,13 +655,13 @@ extension RelayAgentBrowserCoordinator {
     func backgroundTabMenu(_ tab: RelayAppBackgroundTabs.Tab, strings: AgentStrings, beforeShow: (() -> Void)? = nil) -> [UIMenuElement] {
         let pool = self.apps.native.backgroundTabs
         var actions: [UIMenuElement] = [
-            UIAction(title: strings.showPage, image: UIImage(systemName: "safari")) { [weak self] _ in
+            RelayMenus.action(title: strings.showPage, image: UIImage(systemName: "safari")) { [weak self] in
                 beforeShow?()
                 self?.switchTab(to: .background(RelayTabOverviewController.backgroundId(tab)), background: tab)
             }
         ]
         if tab.isAudio {
-            actions.append(UIAction(title: tab.playing ? strings.pause : strings.play, image: UIImage(systemName: tab.playing ? "pause.fill" : "play.fill")) { _ in
+            actions.append(RelayMenus.action(title: tab.playing ? strings.pause : strings.play, image: UIImage(systemName: tab.playing ? "pause.fill" : "play.fill")) {
                 Task { @MainActor in
                     _ = await pool.perform("toggle", on: tab)
                     try? await Task.sleep(nanoseconds: 300_000_000)
@@ -669,7 +669,7 @@ extension RelayAgentBrowserCoordinator {
                 }
             })
         }
-        actions.append(UIAction(title: strings.stopBackgroundTab, image: UIImage(systemName: "stop.circle"), attributes: .destructive) { _ in
+        actions.append(RelayMenus.action(title: strings.stopBackgroundTab, image: UIImage(systemName: "stop.circle"), attributes: .destructive) {
             pool.stop(tab)
         })
         return actions

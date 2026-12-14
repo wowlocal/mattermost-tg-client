@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import RelayAppsCore
 import RelayBrowserKit
 
 /// The browser's start page, «Relay-хаб» (docs/relay-browser-v2.md, 1.7 and 3.3; the lab's `start-relay-*`): instead
@@ -52,7 +53,7 @@ public final class RelayStartPageView: UIView {
         self.scrollView.keyboardDismissMode = .onDrag
         self.scrollView.contentInsetAdjustmentBehavior = .never
         self.addSubview(self.scrollView)
-        self.emptyLabel.font = .systemFont(ofSize: 15.0)
+        self.emptyLabel.font = RelayTextSize.font(15.0)
         self.emptyLabel.textColor = RelayHubPalette.muted
         self.emptyLabel.numberOfLines = 0
         self.emptyLabel.textAlignment = .center
@@ -190,6 +191,7 @@ public final class RelayStartPageView: UIView {
         }
         self.blocks = []
         self.menuSites = [:]
+        self.menuTriggers = []
         self.emptyLabel.removeFromSuperview()
 
         if self.model.isEmpty {
@@ -224,7 +226,7 @@ public final class RelayStartPageView: UIView {
                     }
                 }
                 for tile in grid.tiles {
-                    tile.addInteraction(UIContextMenuInteraction(delegate: self))
+                    self.addMenu(to: tile)
                     if let site = grid.site(of: tile) {
                         self.menuSites[ObjectIdentifier(tile)] = (site, true)
                     }
@@ -235,14 +237,14 @@ public final class RelayStartPageView: UIView {
                 let rows = sites.map { site -> RelayHubRow in
                     let row = RelayHubRow(
                         icon: RelayHubBadgeView(badge: SiteBadge.of(site), size: 34.0, radius: 9.0, font: 15.0),
-                        title: NSAttributedString(string: site.title.isEmpty ? site.host : site.title, attributes: [.font: UIFont.systemFont(ofSize: 15.0, weight: .medium), .foregroundColor: RelayHubPalette.text]),
-                        detail: NSAttributedString(string: site.host, attributes: [.font: UIFont.systemFont(ofSize: 13.0), .foregroundColor: RelayHubPalette.muted]),
+                        title: NSAttributedString(string: site.title.isEmpty ? site.host : site.title, attributes: [.font: RelayTextSize.font(15.0, weight: .medium), .foregroundColor: RelayHubPalette.text]),
+                        detail: NSAttributedString(string: site.host, attributes: [.font: RelayTextSize.font(13.0), .foregroundColor: RelayHubPalette.muted]),
                         trailing: nil,
                         identifier: "relay-start-recent-\(site.host)"
                     )
                     let url = site.url
                     row.addAction(UIAction { [weak self] _ in self?.onOpenSite?(url) }, for: .touchUpInside)
-                    row.addInteraction(UIContextMenuInteraction(delegate: self))
+                    self.addMenu(to: row)
                     self.menuSites[ObjectIdentifier(row)] = (site, false)
                     return row
                 }
@@ -299,8 +301,8 @@ public final class RelayStartPageView: UIView {
     }
 
     static func chatRow(_ link: StartPageModel.ChatLink, index: Int, query: String, now: Double?, strings: AgentStrings, open: @escaping (String) -> Void) -> RelayHubRow {
-        let title = RelayHubRow.highlighted(link.title, query: "", font: .systemFont(ofSize: 15.0, weight: .medium), color: RelayHubPalette.text, highlight: RelayHubPalette.link)
-        let detail = RelayHubRow.highlighted(strings.chatLinkDetail(link, now: now), query: query, font: .systemFont(ofSize: 13.0), color: RelayHubPalette.muted, highlight: RelayHubPalette.link, highlightFont: .systemFont(ofSize: 13.0, weight: .semibold))
+        let title = RelayHubRow.highlighted(link.title, query: "", font: RelayTextSize.font(15.0, weight: .medium), color: RelayHubPalette.text, highlight: RelayHubPalette.link)
+        let detail = RelayHubRow.highlighted(strings.chatLinkDetail(link, now: now), query: query, font: RelayTextSize.font(13.0), color: RelayHubPalette.muted, highlight: RelayHubPalette.link, highlightFont: RelayTextSize.font(13.0, weight: .semibold))
         let row = RelayHubRow(icon: RelayHubBadgeView(badge: SiteBadge.of(url: link.url), size: 34.0, radius: 9.0, font: 15.0), title: title, detail: detail, trailing: nil, identifier: "relay-start-chat-\(index)")
         let url = link.url
         row.addAction(UIAction { _ in open(url) }, for: .touchUpInside)
@@ -485,6 +487,7 @@ public final class RelayStartPageView: UIView {
     }
 
     private var menuSites: [ObjectIdentifier: (site: StartPageModel.Site, favorite: Bool)] = [:]
+    private var menuTriggers: [RelayMenuTrigger] = []
 
     // MARK: Layout (the browser sets the frame)
 
@@ -507,8 +510,8 @@ public final class RelayStartPageView: UIView {
             self.emptyLabel.frame = CGRect(x: x + 16.0, y: max(40.0, bounds.height * 0.3), width: width - 32.0, height: height)
         }
         for block in self.blocks {
-            block.header.frame = CGRect(x: x + 2.0, y: y, width: width - 4.0, height: 17.0)
-            y += 17.0 + 9.0
+            block.header.frame = CGRect(x: x + 2.0, y: y, width: width - 4.0, height: RelayHubHeader.height)
+            y += RelayHubHeader.height + 9.0
             switch block.content {
             case let .live(strip, cards):
                 let size = RelayStartPageView.cardSize
@@ -548,28 +551,35 @@ public final class RelayStartPageView: UIView {
     }
 }
 
-extension RelayStartPageView: UIContextMenuInteractionDelegate {
-    /// Touch and hold a tile: «Убрать из избранного»; a recent site: «В избранное».
-    public func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
-        guard !self.isEditingFavorites, let view = interaction.view, let entry = self.menuSites[ObjectIdentifier(view)] else {
+extension RelayStartPageView {
+    /// Touch and hold a tile or a recent site: Telegram's context menu, the item lifted (RelayMenus, as the Hub and the
+    /// Apps tab: the owner's Telegram parity standard, QA B21); UIKit's in the Relay Lab.
+    func addMenu(to view: UIView) {
+        self.menuTriggers.append(RelayMenuTrigger(view: view, menu: { [weak self, weak view] in
+            guard let self, let view else { return nil }
+            return self.menu(for: view)
+        }))
+    }
+
+    /// A tile: «Изменить», «Убрать из избранного»; a recent site: «В избранное». None while editing.
+    func menu(for view: UIView) -> UIMenu? {
+        guard !self.isEditingFavorites, let entry = self.menuSites[ObjectIdentifier(view)] else {
             return nil
         }
         let strings = self.strings
-        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
-            if entry.favorite {
-                return UIMenu(children: [
-                    UIAction(title: strings.edit, image: UIImage(systemName: "arrow.up.arrow.down")) { _ in
-                        self?.beginEditingFavorites()
-                    },
-                    UIAction(title: strings.removeFromFavorites, image: UIImage(systemName: "star.slash"), attributes: .destructive) { _ in
-                        self?.onRemoveFavorite?(entry.site)
-                    },
-                ])
-            }
-            return UIMenu(children: [UIAction(title: strings.addToFavorites, image: UIImage(systemName: "star")) { _ in
-                self?.onAddFavorite?(entry.site)
-            }])
+        if entry.favorite {
+            return UIMenu(children: [
+                RelayMenus.action(title: strings.edit, image: UIImage(systemName: "arrow.up.arrow.down")) { [weak self] in
+                    self?.beginEditingFavorites()
+                },
+                RelayMenus.action(title: strings.removeFromFavorites, image: UIImage(systemName: "star.slash"), attributes: .destructive) { [weak self] in
+                    self?.onRemoveFavorite?(entry.site)
+                },
+            ])
         }
+        return UIMenu(children: [RelayMenus.action(title: strings.addToFavorites, image: UIImage(systemName: "star")) { [weak self] in
+            self?.onAddFavorite?(entry.site)
+        }])
     }
 }
 

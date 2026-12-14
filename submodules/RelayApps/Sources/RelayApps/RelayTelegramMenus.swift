@@ -172,7 +172,9 @@ public enum RelayTelegramMenus {
             separateNext = false
             if let submenu = element as? UIMenu {
                 if submenu.options.contains(.displayInline) {
-                    let section = self.items(submenu, presentationData: presentationData, header: false)
+                    // A titled section (the island's tasks: «DNS · корзина») keeps its title as a small header, as UIKit
+                    // shows it.
+                    let section = self.items(submenu, presentationData: presentationData, header: !submenu.title.isEmpty)
                     guard !section.isEmpty else {
                         continue
                     }
