@@ -530,27 +530,49 @@ extension MattermostAccountSync {
         defer {
             self.threadReadsInFlight.with { _ = $0.remove(inFlightKey) }
         }
+        // Everything seen is read at once, before the server's answer (QA 2026-12-14: a topic being read showed an unread
+        // badge on its own tab for the request's round trip, as Telegram never does); put back if the request fails.
+        var previous: [String: (unreadReplies: Int64, unreadMentions: Int64, lastViewedAt: Int64)] = [:]
+        let readsAll = timestamp >= thread.lastReplyAt
+        if readsAll {
+            self.state.with { state in
+                for teamId in Array(state.threads.keys) {
+                    if var item = state.threads[teamId]?.threads[reference.rootPostId] {
+                        previous[teamId] = (item.unreadReplies, item.unreadMentions, item.lastViewedAt)
+                        item.unreadReplies = 0
+                        item.unreadMentions = 0
+                        item.lastViewedAt = max(item.lastViewedAt, timestamp)
+                        state.threads[teamId]?.threads[reference.rootPostId] = item
+                    }
+                }
+            }
+            self.threadsChanged()
+            await self.forumThreadsChanged(rootPostIds: [reference.rootPostId])
+        }
         do {
             try await self.client.markThreadRead(teamId: reference.teamId, threadId: reference.rootPostId, timestamp: timestamp)
-            // The server answers with `thread_read_changed`; until then, assume everything seen is read.
-            if timestamp >= thread.lastReplyAt {
+            // The server answers with `thread_read_changed`.
+            if readsAll {
+                MattermostSync.removeDeliveredNotifications(channelId: reference.channelId, rootId: reference.rootPostId, isCRTEnabled: true, serverId: self.server.diagnosticId, accountId: self.account.id.int64)
+            }
+            MMLog.log("threads: marked \(reference.rootPostId) read up to \(timestamp)")
+        } catch {
+            MMLog.log("threads: marking \(reference.rootPostId) read failed: \(error)")
+            if readsAll {
+                // Put the unread state back unless something newer (an event, another read) changed it meanwhile.
                 self.state.with { state in
-                    for teamId in Array(state.threads.keys) {
-                        if var item = state.threads[teamId]?.threads[reference.rootPostId] {
-                            item.unreadReplies = 0
-                            item.unreadMentions = 0
-                            item.lastViewedAt = max(item.lastViewedAt, timestamp)
+                    for (teamId, old) in previous {
+                        if var item = state.threads[teamId]?.threads[reference.rootPostId], item.unreadReplies == 0, item.unreadMentions == 0, item.lastViewedAt == max(old.lastViewedAt, timestamp) {
+                            item.unreadReplies = old.unreadReplies
+                            item.unreadMentions = old.unreadMentions
+                            item.lastViewedAt = old.lastViewedAt
                             state.threads[teamId]?.threads[reference.rootPostId] = item
                         }
                     }
                 }
                 self.threadsChanged()
                 await self.forumThreadsChanged(rootPostIds: [reference.rootPostId])
-                MattermostSync.removeDeliveredNotifications(channelId: reference.channelId, rootId: reference.rootPostId, isCRTEnabled: true, serverId: self.server.diagnosticId, accountId: self.account.id.int64)
             }
-            MMLog.log("threads: marked \(reference.rootPostId) read up to \(timestamp)")
-        } catch {
-            MMLog.log("threads: marking \(reference.rootPostId) read failed: \(error)")
         }
     }
 
