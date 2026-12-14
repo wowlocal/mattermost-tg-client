@@ -8,7 +8,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import focus_composer, open_bot_dm  # noqa: E402
+from _chat_common import focus_composer, open_bot_dm  # noqa: E402
 
 META = {
     "id": "chat/slash-confirm-buttons",

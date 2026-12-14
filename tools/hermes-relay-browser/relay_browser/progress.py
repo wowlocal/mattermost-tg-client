@@ -718,6 +718,7 @@ class Turn:
         self.posts: list[dict] = []
         self.resolve_adapter: Callable[[], Any] = lambda: None
         self.session_key: str = ""
+        self.can_post = True  # Hermes will post this turn's progress (a widget may wait for it)
         self.session_id: str = ""
         self.alock: Any = None  # asyncio.Lock, made on the event loop: Hermes' edits and ours never overlap
 
@@ -1098,7 +1099,7 @@ def wait_for_progress_post(session_key: str, timeout: float = 2.5, poll: float =
                     continue
                 with entry._lock:
                     turn = running.get(session_key)
-                if turn is not None and turn.finished is None and turn.steps and not turn.posts:
+                if turn is not None and turn.can_post and turn.finished is None and turn.steps and not turn.posts:
                     waiting = True
         except Exception:
             return True
@@ -1578,6 +1579,8 @@ class Entry:
             turn.options = options
             turn.session_key = key
             turn.session_id = str(getattr(ctx, "session_id", "") or "")
+            # Hermes posts progress only with a queue (display.tool_progress on): otherwise a widget never waits.
+            turn.can_post = getattr(ctx, "progress_queue", None) is not None
             source = getattr(ctx, "source", None)
             gateway = getattr(runner, "_runner", None)
 

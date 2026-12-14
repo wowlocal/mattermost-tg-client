@@ -175,11 +175,21 @@ extension MattermostAccountSync {
     /// The bot's reply style from the DM's newest page on the server (`BotTopics.replyStyle`), nil when it says nothing
     /// or the request fails.
     func serverReplyStyle(channelId: String, botUserId: String) async -> AgentReplyStyle? {
-        guard let list = try? await self.client.posts(channelId: channelId, page: 0, perPage: 60) else {
+        // One request per DM per 10 minutes while it says nothing (a bot that never answers: Playbooks, Calls).
+        let key = "\(self.account.id.int64):\(channelId)"
+        let now = Date()
+        let recentlyAsked = serverReplyStyleAsked.with { asked -> Bool in
+            if let at = asked[key], now.timeIntervalSince(at) < 600 {
+                return true
+            }
+            asked[key] = now
+            return false
+        }
+        guard !recentlyAsked, let list = try? await self.client.posts(channelId: channelId, page: 0, perPage: 60) else {
             return nil
         }
         let posts = list.orderedPosts.map { post in
-            BotTopics.StylePost(id: post.id, userId: post.userId, rootId: post.rootId, message: post.message, fromPlugin: post.props["from_plugin"]?.boolValue == true || post.props["from_plugin"]?.stringValue == "true")
+            BotTopics.StylePost(id: post.id, userId: post.userId, rootId: post.rootId, message: post.message, fromPlugin: post.props["from_plugin"]?.boolValue == true || post.props["from_plugin"]?.stringValue == "true", isSystem: !post.type.isEmpty)
         }
         return BotTopics.replyStyle(newestFirst: posts, botUserId: botUserId, ownUserId: self.ownUserId)
     }
@@ -705,3 +715,6 @@ public extension MattermostSync {
         return ["override": overrides.global.rawValue, "bots": overrides.bots.mapValues(\.rawValue), "forums": chats]
     }
 }
+
+/// When each DM's style was last asked of the server (`serverReplyStyle`), by account and channel.
+private let serverReplyStyleAsked = Atomic<[String: Date]>(value: [:])

@@ -52,13 +52,16 @@ public enum BotTopics {
         public var message: String
         /// `props.from_plugin`: a plugin's note, not the bot's model answering.
         public var fromPlugin: Bool
+        /// A system post (non-empty `type`).
+        public var isSystem: Bool
 
-        public init(id: String, userId: String, rootId: String, message: String, fromPlugin: Bool = false) {
+        public init(id: String, userId: String, rootId: String, message: String, fromPlugin: Bool = false, isSystem: Bool = false) {
             self.id = id
             self.userId = userId
             self.rootId = rootId
             self.message = message
             self.fromPlugin = fromPlugin
+            self.isSystem = isSystem
         }
     }
 
@@ -69,9 +72,14 @@ public enum BotTopics {
     public static func replyStyle(newestFirst posts: [StylePost], botUserId: String, ownUserId: String) -> AgentReplyStyle? {
         var repliedRoots = Set<String>()
         var botPostedTopLevel = false
+        // A bot's top-level post that starts its own thread (an app task, a report with replies) is no flat answer.
+        let threadRoots = Set(posts.map(\.rootId).filter { !$0.isEmpty })
         for post in posts {
+            if post.isSystem {
+                continue
+            }
             if post.userId == botUserId {
-                if post.fromPlugin {
+                if post.fromPlugin || (post.rootId.isEmpty && threadRoots.contains(post.id)) {
                     continue
                 }
                 if post.rootId.isEmpty {

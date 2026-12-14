@@ -832,16 +832,18 @@ func confirmArgs(action string, raw json.RawMessage) (bool, string) {
 		Confirm *struct {
 			Title string `json:"title"`
 		} `json:"confirm"`
-		Lang    string `json:"lang"`
-		Message string `json:"message"`
+		Lang    string          `json:"lang"`
+		Message json.RawMessage `json:"message"`
 	}
 	if len(raw) == 0 || json.Unmarshal(raw, &args) != nil {
 		return false, ""
 	}
 	lang := ""
+	var message string
+	_ = json.Unmarshal(args.Message, &message) // a message that is no string says nothing about the language
 	if args.Lang == "ru" || args.Lang == "en" {
 		lang = args.Lang
-	} else if action == "hand_over" && hasCyrillic(args.Message) {
+	} else if action == "hand_over" && hasCyrillic(message) {
 		lang = "ru"
 	}
 	return action == "hand_over" && args.Confirm != nil && args.Confirm.Title != "", lang

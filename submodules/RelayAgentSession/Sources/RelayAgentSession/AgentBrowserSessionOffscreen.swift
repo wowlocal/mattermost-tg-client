@@ -1028,8 +1028,12 @@ extension AgentBrowserSession {
         var island = usesIsland ? self.islandModel() : RelayIslandModel(tasks: [])
         // QA 2026-12-14: the app shows it as Telegram's in-call status bar (the navigation bars move down, nothing is
         // covered) where it can; the floating island stays only where it can't (a call holds that bar).
+        var shownAsStatusBar = false
         if usesIsland, AgentBrowserSession.islandStatusBar?(self, island, self.islandStrings()) == true {
             island = RelayIslandModel(tasks: [])
+            shownAsStatusBar = true
+        } else if !usesIsland {
+            _ = AgentBrowserSession.islandStatusBar?(self, RelayIslandModel(tasks: []), self.islandStrings())
         }
         if !chipShown, !cards, pillCount == 0, island.mode == .hidden, !waitingQuestion, !(self.presence?.attentionShown ?? false), !anyAttention, !(self.presence?.toastShown ?? false) {
             self.listShown = false
@@ -1039,6 +1043,10 @@ extension AgentBrowserSession {
                 presence.setMorePill(count: 0, accent: false)
                 presence.updateIsland(island, strings: self.islandStrings())
                 host.hidePresence(presence)
+            }
+            if shownAsStatusBar {
+                // The strip still follows the tasks (working → waiting) as the island does.
+                self.scheduleIslandRefresh()
             }
             return
         }
@@ -2002,7 +2010,16 @@ extension AgentBrowserSession {
             let end = ended.addingTimeInterval(AgentBrowserSession.islandWorkingWindow)
             return end > now ? end : nil
         }
-        guard let next = ends.min(), let presence = self.presence else {
+        guard let next = ends.min() else {
+            return
+        }
+        guard let presence = self.presence else {
+            // No overlay (the island is drawn as the status bar strip): a plain timer.
+            let delay = next.timeIntervalSince(now) + 0.1
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                self?.updatePresence()
+            }
             return
         }
         presence.scheduleIslandRefresh(after: next.timeIntervalSince(now) + 0.1) { [weak self] in
@@ -2013,6 +2030,11 @@ extension AgentBrowserSession {
     /// Set by the app: shows the island's model as the status bar strip Telegram uses for a call, instead of the
     /// floating island (which covered navigation titles); true when it does. Called with a hidden model to remove it.
     public static var islandStatusBar: ((AgentBrowserSession, RelayIslandModel, AgentStrings) -> Bool)?
+
+    /// The app's call state changed: the island's state is drawn again (strip or floating island).
+    public func refreshIsland() {
+        self.updatePresence()
+    }
 
     /// The status bar strip was tapped: as the island's tap.
     public func islandStatusBarTapped() {

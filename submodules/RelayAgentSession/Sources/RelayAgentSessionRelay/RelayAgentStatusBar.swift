@@ -83,12 +83,27 @@ enum RelayAgentStatusBar {
     }
 
     private static var node: RelayAgentStatusBarNode?
-    private static var shown = false
+    /// The navigation controller whose status bar holds the agent's strip (nil: none does).
+    private static weak var controller: NavigationController?
     private static var callOngoing = false
     private static var callDisposable: Disposable?
-
     private static var tapped: (() -> Void)?
+    private static weak var session: AgentBrowserSession?
     private static weak var hookedWindow: Window1?
+
+    private static var shown: Bool {
+        return self.controller != nil
+    }
+
+    /// Takes the strip off the bar it is on (a fresh node next time: Display's StatusBar adds or removes a call node
+    /// only when the bar goes from empty to filled, so a node is never swapped in place).
+    private static func remove(transition: ContainedViewLayoutTransition = .animated(duration: 0.3, curve: .easeInOut)) {
+        if let controller = self.controller {
+            controller.setForceInCallStatusBar(nil, transition: transition)
+        }
+        self.controller = nil
+        self.node = nil
+    }
 
     /// Installs the hook (once per process; the main navigation controller comes from the session's coordinator).
     /// A tap on the bar reaches the window's `inCallNavigate` (StatusBar → NavigationController → Window1), which opens
@@ -110,11 +125,26 @@ enum RelayAgentStatusBar {
                 }
             }
         }
-        if self.callDisposable == nil {
-            self.callDisposable = (context.sharedContext.hasOngoingCall.get()
-            |> deliverOnMainQueue).start(next: { value in
+        if self.callDisposable == nil, let callManager = context.sharedContext.callManager {
+            // A call owns the bar (SharedAccountContext sets its node): the strip leaves before it and comes back a
+            // moment after the call's bar is gone; the island floats meanwhile.
+            self.callDisposable = (combineLatest(callManager.currentCallSignal, callManager.currentGroupCallSignal)
+            |> map { call, groupCall -> Bool in
+                return call != nil || groupCall != nil
+            }
+            |> distinctUntilChanged
+            |> deliverOnMainQueue).start(next: { ongoing in
                 MainActor.assumeIsolated {
-                    RelayAgentStatusBar.callOngoing = value
+                    RelayAgentStatusBar.callOngoing = ongoing
+                    if ongoing {
+                        RelayAgentStatusBar.remove(transition: .immediate)
+                        RelayAgentStatusBar.session?.refreshIsland()
+                    } else {
+                        Task { @MainActor in
+                            try? await Task.sleep(nanoseconds: 1_000_000_000)
+                            RelayAgentStatusBar.session?.refreshIsland()
+                        }
+                    }
                 }
             })
         }
@@ -125,13 +155,14 @@ enum RelayAgentStatusBar {
                 }
                 if model.mode == .hidden || self.callOngoing {
                     if self.shown {
-                        self.shown = false
-                        // A call's own bar replaces it (SharedAccountContext sets it); otherwise the bar goes.
-                        if !self.callOngoing {
-                            navigationController.setForceInCallStatusBar(nil)
-                        }
+                        self.remove()
                     }
                     return false
+                }
+                self.session = session
+                if let controller = self.controller, controller !== navigationController {
+                    // Another account's root now: the strip moves with it.
+                    self.remove(transition: .immediate)
                 }
                 let node = self.node ?? RelayAgentStatusBarNode()
                 self.node = node
@@ -139,10 +170,9 @@ enum RelayAgentStatusBar {
                     session?.islandStatusBarTapped()
                 }
                 node.update(text: self.text(model, strings: strings), needsYou: model.needsYou)
-                // Set once; again only when something else took the bar meanwhile (a call's bar, which clears it as
-                // the call ends): re-setting schedules a layout pass.
-                if !self.shown || node.supernode == nil {
-                    self.shown = true
+                // Set once per appearance: re-setting schedules an animated layout pass.
+                if !self.shown {
+                    self.controller = navigationController
                     navigationController.setForceInCallStatusBar(node)
                 }
                 return true

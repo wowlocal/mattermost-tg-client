@@ -466,6 +466,9 @@ class WrapperTests(unittest.TestCase):
         threading.Timer(0.1, lambda: turn.posts.append({"id": "p1", "end": None})).start()
         self.assertTrue(progress.wait_for_progress_post("s1", timeout=2.0, poll=0.02))
         turn.posts.clear()
+        turn.can_post = False  # Hermes posts no progress for this turn: nothing to wait for
+        self.assertTrue(progress.wait_for_progress_post("s1", timeout=0.2, poll=0.02))
+        turn.can_post = True
         turn.finished = time.time()
         self.assertTrue(progress.wait_for_progress_post("s1", timeout=2.0))
 

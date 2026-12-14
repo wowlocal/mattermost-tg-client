@@ -240,8 +240,17 @@ extension MattermostAccountSync {
     func noteInferredStyle(_ style: AgentReplyStyle, botUserId: String) {
         let runtime = self.agentRuntime
         MMLog.log("agent: \(botUserId) answers in \(style.rawValue) (from the server's history)")
-        runtime.turns.with { $0.setStyle(style, botUserId: botUserId) }
-        self.saveAgentStyles(runtime)
+        let set = runtime.turns.with { turns -> Bool in
+            // A style learned for real meanwhile (a live turn during the request) wins.
+            guard turns.style(botUserId: botUserId) == nil else {
+                return false
+            }
+            turns.setStyle(style, botUserId: botUserId)
+            return true
+        }
+        if set {
+            self.saveAgentStyles(runtime)
+        }
     }
 
     private func saveAgentStyles(_ runtime: AgentTurnsRuntime) {
@@ -445,7 +454,9 @@ extension MattermostAccountSync {
                     }
                     if let threadId = message.threadId, threadId != Int64(message.id.id) {
                         repliedThreads.insert(threadId)
-                    } else {
+                    } else if message.threadId == nil, !repliedThreads.contains(Int64(message.id.id)), !message.attributes.contains(where: { $0 is ReplyMessageAttribute }) {
+                        // A bot's top-level post that starts a thread (a topic root, an app task) or a reply whose root
+                        // is not stored says nothing about how it answers.
                         botPostedTopLevel = true
                     }
                     return true

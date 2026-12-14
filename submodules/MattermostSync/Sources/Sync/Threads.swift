@@ -537,7 +537,7 @@ extension MattermostAccountSync {
         if readsAll {
             self.state.with { state in
                 for teamId in Array(state.threads.keys) {
-                    if var item = state.threads[teamId]?.threads[reference.rootPostId] {
+                    if var item = state.threads[teamId]?.threads[reference.rootPostId], item.lastReplyAt <= timestamp {
                         previous[teamId] = (item.unreadReplies, item.unreadMentions, item.lastViewedAt)
                         item.unreadReplies = 0
                         item.unreadMentions = 0

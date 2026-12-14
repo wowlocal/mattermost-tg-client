@@ -110,5 +110,10 @@ final class BotTopicsTests: XCTestCase {
                           P(id: "r3", userId: me, rootId: "", message: "new question")]
         XCTAssertNil(BotTopics.replyStyle(newestFirst: unanswered, botUserId: bot, ownUserId: me))
         XCTAssertEqual(BotTopics.replyStyle(newestFirst: unanswered + thread, botUserId: bot, ownUserId: me), .thread)
+        // A bot's own thread root (an app task) and a system post after the person's root are no flat answer.
+        let task = [P(id: "t1r", userId: bot, rootId: "t1", message: "task step"), P(id: "t1", userId: bot, rootId: "", message: "Task"),
+                    P(id: "s", userId: bot, rootId: "", message: "joined", isSystem: true)]
+        XCTAssertEqual(BotTopics.replyStyle(newestFirst: task + thread, botUserId: bot, ownUserId: me), .thread)
+        XCTAssertNil(BotTopics.replyStyle(newestFirst: task + [P(id: "r9", userId: me, rootId: "", message: "q")], botUserId: bot, ownUserId: me))
     }
 }

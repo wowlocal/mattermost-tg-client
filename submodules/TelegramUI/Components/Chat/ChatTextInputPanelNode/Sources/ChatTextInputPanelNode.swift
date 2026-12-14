@@ -1814,7 +1814,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             hasMenuButton = false
         }
         // MATTERMOST: the slot shows Relay's Apps entry when Telegram has nothing there: the icon in an ordinary chat
-        // (not while the keyboard or the media input is up), the "Apps" pill in a bot's DM (it stays with the keyboard).
+        // (not while the keyboard or the media input is up), the "Apps" pill in a bot's DM (as Telegram's bot menu button:
+        // labelled while nothing is typed, then its icon).
         var relayAppsMode: RelayComposerAppsMode = .none
         if !hasMenuButton && !displaySendAsAvatarButton && interfaceState.editMessageState == nil && mediaRecordingState == nil && interfaceState.interfaceState.mediaDraftState == nil, let context = self.context {
             relayAppsMode = RelayComposerApps.mode(context, interfaceState.renderedPeer?.peer.flatMap(EnginePeer.init), self.interfaceInteraction?.chatController())
