@@ -18,7 +18,7 @@ META = {
 
 def run(q):
     open_browser(q)
-    q.tap(id="relay-browser-menu")
+    q.tap(q.L("Menu", "Меню"), exact=True)
     q.tap_text(q.L("Minimize to Chat", "Свернуть в чат"))
     q.step("Telegram's strip at the bottom of the chats (read off the screen)")
     q.see(q.L("New Tab", "Новая вкладка"), ocr="only", timeout=5)

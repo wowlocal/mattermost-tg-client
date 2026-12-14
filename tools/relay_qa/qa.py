@@ -239,6 +239,9 @@ def load_scenario(path):
                              % (path, pattern))
     spec = importlib.util.spec_from_file_location("scenario_" + re.sub(r"\W", "_", path), path)
     mod = importlib.util.module_from_spec(spec)
+    # Each area has its own `_common`: drop the one an earlier area's scenario imported (browser/ and hub/ both have
+    # one; the cached first broke the other's imports).
+    sys.modules.pop("_common", None)
     spec.loader.exec_module(mod)
     meta = dict(getattr(mod, "META", {}))
     meta.setdefault("id", os.path.relpath(path, SCENARIOS)[:-3])

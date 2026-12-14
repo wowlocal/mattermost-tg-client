@@ -24,6 +24,62 @@
    "scenario": "browser/typed-local-address",
    "bad": "57cfdba86c",
    "stage_should_have_caught": "1 (no edge case for local addresses) and 3"
+  },
+  "BROW-011": {
+   "title": "Browser bar buttons are plain groups without the button trait or identifiers; Back stays English in RU",
+   "found_by": "pipeline",
+   "platform": "ios",
+   "scenario": "browser/bar-buttons-are-buttons",
+   "bad": "57cfdba86c",
+   "stage_should_have_caught": "4 (UX lint: labelled elements without the button trait)"
+  },
+  "BROW-012": {
+   "title": "Long-press on tab cards and start-page tiles is a system UIMenu, not Telegram's ContextController",
+   "found_by": "pipeline",
+   "platform": "ios",
+   "scenario": "browser/card-menu-is-telegram",
+   "bad": "57cfdba86c",
+   "stage_should_have_caught": "4 (paritylint UIMenu/UIAction)"
+  },
+  "BROW-014": {
+   "title": "VoiceOver reaches the chat list and the tab bar behind the start page and the overview",
+   "found_by": "ux-reviewer",
+   "platform": "ios",
+   "scenario": "browser/voiceover-only-the-browser",
+   "bad": "57cfdba86c",
+   "stage_should_have_caught": "4 (UX review of the accessibility tree)"
+  },
+  "BROW-020": {
+   "title": "Tab card title cut in Russian: «Новая вкл…»",
+   "found_by": "ux-reviewer",
+   "platform": "ios",
+   "scenario": "browser/card-title-full",
+   "bad": "57cfdba86c",
+   "stage_should_have_caught": "4 (lint: truncation)"
+  },
+  "BROW-006": {
+   "title": "The empty bar's first focus over the start page shows a blank sheet (B6)",
+   "found_by": "qa-browser",
+   "platform": "ios",
+   "scenario": "browser/address-first-focus-lists-sites",
+   "bad": "57cfdba86c",
+   "stage_should_have_caught": "3 (no real-tap QA of the address bar)"
+  },
+  "BROW-009": {
+   "title": "A minimized start page reads about:blank in Telegram's strip (B9)",
+   "found_by": "qa-browser",
+   "platform": "ios",
+   "scenario": "browser/minimized-start-page-title",
+   "bad": "57cfdba86c",
+   "stage_should_have_caught": "3"
+  },
+  "CHAT-001": {
+   "title": "Relay strings follow iOS while Telegram's follow its in-app language (the browser's ⋯ menu mixed languages, B16)",
+   "found_by": "pipeline + qa-browser",
+   "platform": "ios",
+   "scenario": "browser/menu-one-language",
+   "bad": "57cfdba86c",
+   "stage_should_have_caught": "1 (spec had no RU/EN variant) and 4"
   }
  },
  "quarantine": {}

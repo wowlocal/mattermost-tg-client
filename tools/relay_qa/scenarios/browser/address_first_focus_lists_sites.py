@@ -18,7 +18,7 @@ META = {
 
 def run(q):
     open_browser(q)
-    q.tap(id="relay-browser-address")
+    q.tap(q.L("Address", "Адрес"), exact=True)
     q.see(q.L("Sites", "Сайты"), ocr="only", timeout=4)
     q.shot("first-focus")
     q.key("escape")

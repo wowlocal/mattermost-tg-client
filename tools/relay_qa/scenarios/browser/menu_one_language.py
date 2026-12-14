@@ -22,7 +22,7 @@ META = {
 def run(q):
     open_browser(q)
     go(q, "long.html", ("Длинная страница", "Длинная"))
-    q.tap(id="relay-browser-menu")
+    q.tap(q.L("Menu", "Меню"), exact=True)
     q.see(q.L("Minimize to Chat", "Свернуть в чат"), ocr="only", timeout=4)
     rows = [e.label for e in q.screen() if e.type == "Button" and 100 < e.y < q.screen_h - 60]
     ru = q.L(False, True)

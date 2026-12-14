@@ -367,7 +367,7 @@ class Smoke:
 
     def start_page(self, timeout=8.0):
         """The start page is on screen (one of its sections, or its empty line)."""
-        return self.d.wait_id("relay-start-", timeout=timeout, prefix=True)
+        return self.d.wait_id("relay-browser-start-page", timeout=timeout)
 
     def go(self, address):
         self.bar_button("Адрес")
