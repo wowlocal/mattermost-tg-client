@@ -300,7 +300,30 @@ private final class BrowserScreenComponent: CombinedComponent {
                     ]
                     
                     if isTablet {
-                        if context.component.toolbarMode != .markdown {
+                        if context.component.toolbarMode != .markdown, BrowserScreen.relayShowTabs != nil {
+                            // Relay on iPad: ⧉ (the tab overview) where Telegram has its bookmarks: the overview and its
+                            // «+» were unreachable on iPad, and Relay's favourites replace the bookmarks (QA iPad).
+                            navigationRightItems.insert(
+                                AnyComponentWithIdentity(
+                                    id: "relay-tabs",
+                                    component: AnyComponent(
+                                        Button(
+                                            content: AnyComponent(
+                                                Image(
+                                                    image: UIImage(systemName: "square.on.square", withConfiguration: UIImage.SymbolConfiguration(pointSize: 19.0, weight: .medium))?.withRenderingMode(.alwaysTemplate),
+                                                    tintColor: environment.theme.chat.inputPanel.panelControlColor,
+                                                    contentMode: .center
+                                                )
+                                            ),
+                                            action: {
+                                                performAction.invoke(.relayShowTabs)
+                                            }
+                                        ).minSize(CGSize(width: 44.0, height: 44.0))
+                                    )
+                                ),
+                                at: 0
+                            )
+                        } else if context.component.toolbarMode != .markdown {
                             navigationRightItems.insert(
                                 AnyComponentWithIdentity(
                                     id: "bookmarks",
@@ -2541,6 +2564,17 @@ public class BrowserScreen: ViewController, MinimizableController {
 
     override public func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        // Relay: VoiceOver reads the browser alone, not the chat list and tab bar it covers (pipeline BROW-014): the
+        // screen's view and its modal container up to the navigation's own view are modal; the island and Telegram's
+        // overlays live outside the navigation and stay reachable.
+        if let navigationView = self.navigationController?.view {
+            var view: UIView? = self.view
+            while let current = view, current !== navigationView {
+                current.accessibilityViewIsModal = true
+                self.relayModalViews.append(current)
+                view = current.superview
+            }
+        }
         if self.relayFocusAddressOnAppear, self.isNodeLoaded {
             self.relayFocusAddressOnAppear = false
             self.node.relayOpenAddressBar()
@@ -2600,8 +2634,14 @@ public class BrowserScreen: ViewController, MinimizableController {
         }
     }
     
+    private var relayModalViews: [UIView] = []
+
     public override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        for view in self.relayModalViews where view !== self.view {
+            view.accessibilityViewIsModal = false
+        }
+        self.relayModalViews = []
         BrowserScreen.relayEventHandler?(self, .disappearing)
         
         if self.openPreviousOnClose, let navigationController = self.navigationController as? NavigationController, let minimizedContainer = navigationController.minimizedContainer, let controller = minimizedContainer.controllers.last {

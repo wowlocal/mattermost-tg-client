@@ -42,6 +42,10 @@ final class RelayTabOverviewController: ViewController {
         self.coordinator = coordinator
         self.openedFrom = openedFrom
         self.presentationData = context.sharedContext.currentPresentationData.with { $0 }
+        // Telegram's theme for the overview (pipeline BROW-016).
+        let theme = context.sharedContext.currentPresentationData.with { $0 }.theme
+        RelayTabOverviewView.themeBackground = theme.list.blocksBackgroundColor
+        RelayTabOverviewView.themeCard = theme.list.itemBlocksBackgroundColor
         super.init(navigationBarPresentationData: nil)
         self.statusBar.statusBarStyle = self.presentationData.theme.overallDarkAppearance ? .White : .Black
     }
@@ -60,8 +64,9 @@ final class RelayTabOverviewController: ViewController {
         self.displayNodeDidLoad()
         self.contentView.overrideUserInterfaceStyle = self.presentationData.theme.overallDarkAppearance ? .dark : .light
         self.contentView.accentColor = self.presentationData.theme.list.itemAccentColor
-        // VoiceOver reads the overview alone, not the browser and the start page under it (QA B20).
-        self.contentView.accessibilityViewIsModal = true
+        // VoiceOver reads the overview alone, not the browser, the start page and the chat list under it (QA B20,
+        // pipeline BROW-014: a modal flag on a nested view hid nothing): the root navigation is hidden while it is up.
+        self.coordinator?.rootController?.view.accessibilityElementsHidden = true
         self.contentView.alpha = 0.0
         self.contentView.onDone = { [weak self] in
             self?.close()
@@ -106,11 +111,11 @@ final class RelayTabOverviewController: ViewController {
         self.contentView.barSideInsets = (bottomEdge.left, bottomEdge.right)
         if !self.isShown {
             self.isShown = true
-            self.contentView.transform = CGAffineTransform(scaleX: 1.04, y: 1.04)
-            UIView.animate(withDuration: 0.25, delay: 0.0, options: [.curveEaseOut], animations: {
-                self.contentView.alpha = 1.0
-                self.contentView.transform = .identity
-            })
+            // Telegram's spring (pipeline BROW-015: a plain ease-out fade).
+            let transition = ContainedViewLayoutTransition.animated(duration: 0.4, curve: .spring)
+            self.contentView.layer.transform = CATransform3DMakeScale(1.04, 1.04, 1.0)
+            transition.updateAlpha(layer: self.contentView.layer, alpha: 1.0)
+            transition.updateTransformScale(layer: self.contentView.layer, scale: 1.0)
         }
         // The first pictures, now that the cards have a size (review 4).
         if self.lastPictures == .distantPast, self.contentView.bounds.width > 64.0 {
@@ -272,15 +277,15 @@ final class RelayTabOverviewController: ViewController {
         self.dismissing = true
         self.timer?.invalidate()
         self.timer = nil
+        self.coordinator?.rootController?.view.accessibilityElementsHidden = false
         if self.coordinator?.overviewController === self {
             self.coordinator?.overviewController = nil
             self.coordinator?.session.refreshIsland()
         }
-        UIView.animate(withDuration: 0.2, animations: {
-            self.contentView.alpha = 0.0
-            self.contentView.transform = CGAffineTransform(scaleX: 1.03, y: 1.03)
-        }, completion: { _ in
-            self.dismiss()
+        let transition = ContainedViewLayoutTransition.animated(duration: 0.3, curve: .spring)
+        transition.updateTransformScale(layer: self.contentView.layer, scale: 1.03)
+        transition.updateAlpha(layer: self.contentView.layer, alpha: 0.0, completion: { [weak self] _ in
+            self?.dismiss()
         })
         then?()
     }

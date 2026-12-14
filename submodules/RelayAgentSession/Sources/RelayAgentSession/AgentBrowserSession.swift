@@ -1571,13 +1571,21 @@ public final class AgentBrowserSession: AgentBrowserHost {
     }
 
     /// The chrome language when no conversation says it.
+    /// Telegram's in-app language (Settings ▸ Language), set by the app: Relay's words follow it as Telegram's own do,
+    /// so a screen never mixes Telegram's English with Relay's Russian (pipeline CHAT-001). Nil (the Relay Lab, tests):
+    /// the conversation's language, as before.
+    public static var telegramLanguage: AgentLanguage?
+
     public static var chromeLanguage: AgentLanguage {
-        return AgentBrowserSession.languageOverride ?? AgentLanguage.resolve(progressLang: nil, texts: [], remembered: AgentBrowserSession.rememberedLanguage, preferredLanguages: Locale.preferredLanguages)
+        return AgentBrowserSession.languageOverride ?? AgentBrowserSession.telegramLanguage ?? AgentLanguage.resolve(progressLang: nil, texts: [], remembered: AgentBrowserSession.rememberedLanguage, preferredLanguages: Locale.preferredLanguages)
     }
 
     func language(_ task: AgentTask) -> AgentLanguage {
         if let override = AgentBrowserSession.languageOverride {
             return override
+        }
+        if let telegram = AgentBrowserSession.telegramLanguage {
+            return telegram
         }
         if let language = task.language {
             return language

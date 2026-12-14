@@ -62,6 +62,18 @@ extension RelayAgentBrowserCoordinator {
                     RelayTextSize.scale = size / 17.0
                 }
             })
+            // Relay's words follow Telegram's language, as Telegram's own do (pipeline CHAT-001, the Hub's H7).
+            self.languageDisposable?.dispose()
+            self.languageDisposable = (context.sharedContext.presentationData
+            |> map { $0.strings.baseLanguageCode }
+            |> distinctUntilChanged
+            |> deliverOnMainQueue).startStrict(next: { code in
+                MainActor.assumeIsolated {
+                    let language: AgentLanguage = code.lowercased().hasPrefix("ru") ? .ru : .en
+                    AgentBrowserSession.telegramLanguage = language
+                    RelayProgressProps.uiLanguage = language.rawValue
+                }
+            })
         }
         self.installProgressFeed()
         BrowserScreen.relayStartPageFactory = { screen in
@@ -302,6 +314,11 @@ extension RelayAgentBrowserCoordinator {
     // MARK: The start page (1.7)
 
     func makeStartPage(for screen: BrowserScreen) -> UIView? {
+        // Telegram's theme: the page's background, its cards and the accent (pipeline BROW-016).
+        if let context = self.context {
+            let theme = context.sharedContext.currentPresentationData.with { $0 }.theme
+            RelayHubPalette.apply(background: theme.list.plainBackgroundColor, card: theme.overallDarkAppearance ? theme.list.itemBlocksBackgroundColor : theme.list.blocksBackgroundColor, link: theme.list.itemAccentColor)
+        }
         // Never over an agent's page (a bot's `open` without an address, a watched blank page): review 11.
         guard !screen.relayHeadless, !screen.relayIsAgentPage, !self.session.isAgentPage(screen) else {
             return nil

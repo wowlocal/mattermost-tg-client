@@ -69,9 +69,13 @@ public final class RelayTabOverviewView: UIView {
 
     static var currentAccent: UIColor = .systemBlue
 
+    /// The Telegram theme's grouped background and cell colour (pipeline BROW-016); set by the app before it shows.
+    public static var themeBackground: UIColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.051, green: 0.055, blue: 0.071, alpha: 1.0) : UIColor(red: 0.949, green: 0.949, blue: 0.969, alpha: 1.0) }
+    public static var themeCard: UIColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.110, green: 0.110, blue: 0.118, alpha: 1.0) : .white }
+
     public override init(frame: CGRect) {
         super.init(frame: frame)
-        self.backgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.051, green: 0.055, blue: 0.071, alpha: 1.0) : UIColor(red: 0.949, green: 0.949, blue: 0.969, alpha: 1.0) }
+        self.backgroundColor = RelayTabOverviewView.themeBackground
         self.accessibilityIdentifier = "relay-tab-overview"
         self.scrollView.alwaysBounceVertical = true
         self.scrollView.showsVerticalScrollIndicator = false
@@ -119,7 +123,7 @@ public final class RelayTabOverviewView: UIView {
         }
         self.footerLabel.text = footer
         self.doneButton.setTitle(strings.done, for: .normal)
-        self.newButton.accessibilityLabel = strings.newTab
+        self.newButton.accessibilityLabel = strings.openNewTab
         self.emptyLabel.text = strings.noTabs
         self.emptyLabel.isHidden = !sections.isEmpty
         self.accessibilityLanguage = strings.language.rawValue
@@ -306,12 +310,12 @@ final class RelayTabCardView: UIControl {
     private let tile = UILabel()
     private let siteLabel = UILabel()
     private let whereView = UIImageView()
-    private let closeButton = UIButton(type: .system)
+    private let closeButton = RelayTabCloseButton(type: .system)
     private let playButton = UIButton(type: .system)
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        self.backgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.110, green: 0.110, blue: 0.118, alpha: 1.0) : .white }
+        self.backgroundColor = RelayTabOverviewView.themeCard
         self.layer.cornerRadius = 18.0
         self.layer.cornerCurve = .continuous
         self.clipsToBounds = true
@@ -343,7 +347,10 @@ final class RelayTabCardView: UIControl {
         self.tile.layer.masksToBounds = true
         self.tile.isUserInteractionEnabled = false
         self.addSubview(self.tile)
-        self.siteLabel.font = .systemFont(ofSize: 16.0)
+        // Telegram's list size, not 16 pt: «Новая вкладка» was cut to «Новая вкл…» (pipeline BROW-020).
+        self.siteLabel.font = .systemFont(ofSize: 14.0, weight: .medium)
+        self.siteLabel.adjustsFontSizeToFitWidth = true
+        self.siteLabel.minimumScaleFactor = 0.85
         self.siteLabel.textColor = .label
         self.siteLabel.isUserInteractionEnabled = false
         self.addSubview(self.siteLabel)
@@ -387,7 +394,7 @@ final class RelayTabCardView: UIControl {
         if self.picture.image == nil {
             self.picture.backgroundColor = color.withAlphaComponent(0.85)
         }
-        self.siteLabel.text = card.site
+        self.siteLabel.text = card.title.isEmpty ? card.site : card.title
         self.badge.text = card.badgeLine
         self.badge.isHidden = card.badge.isEmpty
         self.badgeBackground.isHidden = card.badge.isEmpty
@@ -433,7 +440,11 @@ final class RelayTabCardView: UIControl {
         self.isAccessibilityElement = false
         self.picture.isAccessibilityElement = true
         self.picture.accessibilityTraits = .button
-        self.picture.accessibilityLabel = [card.site, card.badgeLine].filter { !$0.isEmpty }.joined(separator: ", ")
+        // The title, the host when it says more, the state, and «текущая» for the page the overview was opened from
+        // (pipeline BROW-021: the start page's card and «+» both read «Новая вкладка»).
+        let title = card.title.isEmpty ? card.site : card.title
+        self.picture.accessibilityLabel = [title, title == card.site ? "" : card.site, card.badgeLine, card.accent == .current ? strings.currentTab : ""].filter { !$0.isEmpty }.joined(separator: ", ")
+        self.picture.accessibilityIdentifier = "relay-tab-card-\(card.group.rawValue)-open"
         self.setNeedsLayout()
     }
 
@@ -456,11 +467,21 @@ final class RelayTabCardView: UIControl {
         self.playButton.frame = CGRect(x: bounds.width - 8.0 - 30.0, y: 6.0, width: 30.0, height: 30.0)
         let footerY = pictureHeight
         self.tile.frame = CGRect(x: 10.0, y: footerY + (RelayTabCardView.footerHeight - 22.0) / 2.0, width: 22.0, height: 22.0)
-        self.closeButton.frame = CGRect(x: bounds.width - 40.0, y: footerY, width: 40.0, height: RelayTabCardView.footerHeight)
+        // 32 pt drawn, a 44 pt touch (RelayTabCloseButton): more room for the title (pipeline BROW-017, BROW-020).
+        self.closeButton.frame = CGRect(x: bounds.width - 34.0, y: footerY, width: 32.0, height: RelayTabCardView.footerHeight)
         let whereWidth: CGFloat = self.whereView.isHidden ? 0.0 : 18.0
         let siteX = self.tile.frame.maxX + 8.0
         let siteWidth = min(ceil(self.siteLabel.sizeThatFits(CGSize(width: 300.0, height: 22.0)).width), self.closeButton.frame.minX - siteX - whereWidth - 6.0)
         self.siteLabel.frame = CGRect(x: siteX, y: footerY, width: max(0.0, siteWidth), height: RelayTabCardView.footerHeight)
         self.whereView.frame = CGRect(x: self.siteLabel.frame.maxX + 4.0, y: footerY + (RelayTabCardView.footerHeight - 14.0) / 2.0, width: 14.0, height: 14.0)
+    }
+}
+
+/// A ✕ drawn small with Telegram's 44 pt touch area around it (pipeline BROW-017).
+final class RelayTabCloseButton: UIButton {
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        let dx = max(0.0, (44.0 - self.bounds.width) / 2.0)
+        let dy = max(0.0, (44.0 - self.bounds.height) / 2.0)
+        return self.bounds.insetBy(dx: -dx, dy: -dy).contains(point)
     }
 }

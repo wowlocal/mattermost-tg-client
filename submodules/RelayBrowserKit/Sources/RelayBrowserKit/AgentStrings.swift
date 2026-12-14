@@ -208,6 +208,10 @@ public struct AgentStrings: Hashable, Sendable {
     public var overviewBackgroundShort: String { t("фон", "background") }
     public var newTab: String { t("Новая вкладка", "New Tab") }
     public var closeTab: String { t("Закрыть вкладку", "Close Tab") }
+    /// «+» for VoiceOver, distinct from a blank tab's card (pipeline BROW-021).
+    public var openNewTab: String { t("Открыть новую вкладку", "Open a New Tab") }
+    /// The card of the page the overview was opened from, for VoiceOver.
+    public var currentTab: String { t("текущая", "current") }
     /// The overview's footer with only the person's own pages (Safari's «2 вкладки»; QA B3: it repeated the header).
     public func tabsCount(_ n: Int) -> String { t("\(n) \(AgentStrings.ruPlainTabs(n))", "\(n) tab\(n == 1 ? "" : "s")") }
     public var noTabs: String { t("Вкладок нет", "No tabs") }

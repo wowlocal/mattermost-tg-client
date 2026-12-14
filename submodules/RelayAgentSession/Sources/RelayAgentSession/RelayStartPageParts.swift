@@ -4,23 +4,31 @@ import RelayBrowserKit
 
 /// The start page's colours (the lab's `start-relay-*` palette, light and dark): the browser sets the style on the view
 /// from Telegram's theme.
-enum RelayHubPalette {
+public enum RelayHubPalette {
+    /// Telegram's theme for the hub's background, cards and links (the person's theme and accent colour; pipeline
+    /// BROW-016: fixed iOS colours). The app sets it from `presentationData.theme`; the defaults are the lab's.
+    public static func apply(background: UIColor, card: UIColor, link: UIColor) {
+        self.background = background
+        self.card = card
+        self.link = link
+    }
+
     static func dynamic(_ dark: UInt32, _ light: UInt32, darkAlpha: CGFloat = 1.0, lightAlpha: CGFloat = 1.0) -> UIColor {
         return UIColor { traits in
             return traits.userInterfaceStyle == .dark ? UIColor(rgb: dark, alpha: darkAlpha) : UIColor(rgb: light, alpha: lightAlpha)
         }
     }
 
-    static let background = dynamic(0x000000, 0xFFFFFF)
+    static var background = dynamic(0x000000, 0xFFFFFF)
     /// Cards, rows, tiles' backdrop (`--solid2`).
-    static let card = dynamic(0x2C2C2E, 0xF2F2F7)
+    static var card = dynamic(0x2C2C2E, 0xF2F2F7)
     /// A card's quiet button (`--solid`).
     static let button = dynamic(0x1C1C1E, 0xFFFFFF)
     static let text = dynamic(0xFFFFFF, 0x000000)
     static let muted = dynamic(0xEBEBF5, 0x3C3C43, darkAlpha: 0.62, lightAlpha: 0.62)
     static let muted2 = dynamic(0xEBEBF5, 0x3C3C43, darkAlpha: 0.38, lightAlpha: 0.35)
     static let separator = dynamic(0xFFFFFF, 0x3C3C43, darkAlpha: 0.12, lightAlpha: 0.16)
-    static let link = dynamic(0x0A84FF, 0x007AFF)
+    static var link = dynamic(0x0A84FF, 0x007AFF)
     /// The agent (`--ag`) and its tint (`--ag2`).
     static let agent = dynamic(0x8B74FF, 0x6E56CF)
     static let agentTint = dynamic(0x8B74FF, 0x6E56CF, darkAlpha: 0.18, lightAlpha: 0.12)

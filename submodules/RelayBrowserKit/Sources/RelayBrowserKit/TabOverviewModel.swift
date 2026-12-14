@@ -58,6 +58,9 @@ public struct TabOverviewModel: Hashable, Sendable {
         public var group: Group
         /// The footer's host ("dns-shop.ru"); the card's name when there is none.
         public var site: String
+        /// What the card's footer reads: a tab of the person's by its page's title («Видеокарты RTX 5070 — DNS»,
+        /// «Новая вкладка»; pipeline BROW-019: it read the host), an agent's or a background tab by its site.
+        public var title: String = ""
         /// The favicon tile's letter and colour index.
         public var letter: String
         public var colorIndex: Int
@@ -71,6 +74,13 @@ public struct TabOverviewModel: Hashable, Sendable {
         /// A background tab that can play or pause.
         public var playable: Bool
         public var playing: Bool
+
+        /// A card whose footer reads its site.
+        static func titled(id: String, group: Group, site: String, letter: String, colorIndex: Int, badgeIcon: String, badge: String, badgeStyle: BadgeStyle, accent: Accent, inCloud: Bool?, playable: Bool, playing: Bool) -> Card {
+            var card = Card(id: id, group: group, site: site, letter: letter, colorIndex: colorIndex, badgeIcon: badgeIcon, badge: badge, badgeStyle: badgeStyle, accent: accent, inCloud: inCloud, playable: playable, playing: playing)
+            card.title = site
+            return card
+        }
 
         /// "✋ Нужны вы", for the DEBUG state and VoiceOver.
         public var badgeLine: String {
@@ -207,7 +217,7 @@ public struct TabOverviewModel: Hashable, Sendable {
         }
         let accent: Accent = task.id == self.currentAgent ? .current : (task.state == .needsYou ? .needsYou : .agent)
         let (letter, color) = TabOverviewModel.tile(task.site, task.title.isEmpty ? task.bot : task.title)
-        return Card(id: task.id, group: .agent, site: task.site.isEmpty ? (task.title.isEmpty ? task.bot : task.title) : task.site, letter: letter, colorIndex: color, badgeIcon: icon, badge: badge, badgeStyle: style, accent: accent, inCloud: task.inCloud, playable: false, playing: false)
+        return Card.titled(id: task.id, group: .agent, site: task.site.isEmpty ? (task.title.isEmpty ? task.bot : task.title) : task.site, letter: letter, colorIndex: color, badgeIcon: icon, badge: badge, badgeStyle: style, accent: accent, inCloud: task.inCloud, playable: false, playing: false)
     }
 
     private func card(_ entry: BackgroundEntry, _ strings: AgentStrings, now: Date) -> Card {
@@ -232,13 +242,15 @@ public struct TabOverviewModel: Hashable, Sendable {
             (icon, badge) = ("", "\(name) · \(strings.ageShort(now.timeIntervalSince(entry.since)))")
         }
         let (letter, color) = TabOverviewModel.tile(tab.site, name)
-        return Card(id: tab.id, group: .background, site: tab.site.isEmpty ? name : tab.site, letter: letter, colorIndex: color, badgeIcon: icon, badge: badge, badgeStyle: style, accent: tab.state == .needsYou ? .needsYou : .none, inCloud: nil, playable: tab.state == .playing || tab.state == .paused, playing: tab.state == .playing)
+        return Card.titled(id: tab.id, group: .background, site: tab.site.isEmpty ? name : tab.site, letter: letter, colorIndex: color, badgeIcon: icon, badge: badge, badgeStyle: style, accent: tab.state == .needsYou ? .needsYou : .none, inCloud: nil, playable: tab.state == .playing || tab.state == .paused, playing: tab.state == .playing)
     }
 
     private func card(_ tab: OwnTab) -> Card {
         let site = AgentStepPhrase.siteOf(tab.url)
         let (letter, color) = TabOverviewModel.tile(site, tab.title)
-        return Card(id: tab.id, group: .yours, site: site.isEmpty ? tab.title : site, letter: letter, colorIndex: color, badgeIcon: "", badge: "", badgeStyle: .background, accent: tab.current ? .current : .none, inCloud: nil, playable: false, playing: false)
+        var card = Card(id: tab.id, group: .yours, site: site.isEmpty ? tab.title : site, letter: letter, colorIndex: color, badgeIcon: "", badge: "", badgeStyle: .background, accent: tab.current ? .current : .none, inCloud: nil, playable: false, playing: false)
+        card.title = tab.title.isEmpty ? card.site : tab.title
+        return card
     }
 
     /// One line per section for the DEBUG state: "agent: zapis.mfa.gov.by [✋ Нужны вы] (current), …".

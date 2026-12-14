@@ -134,7 +134,7 @@ class Device:
         def walk(node):
             frame = node.get("frame") or {}
             label, value = node.get("AXLabel"), node.get("AXValue")
-            e = {"type": node.get("type") or "", "label": label or "", "value": "" if value is None else str(value),
+            e = {"type": node.get("type") or "", "label": label or "", "value": "" if value is None else str(value), "id": node.get("AXUniqueId") or "",
                  "x": float(frame.get("x", 0)), "y": float(frame.get("y", 0)),
                  "w": float(frame.get("width", 0)), "h": float(frame.get("height", 0))}
             if e["type"] == "Application":
@@ -149,6 +149,27 @@ class Device:
         for node in tree:
             walk(node)
         return out
+
+    def by_id(self, identifier, elements=None, prefix=False):
+        """Elements with this accessibilityIdentifier (or starting with it)."""
+        els = elements if elements is not None else self.elements()
+        return [e for e in els if (e["id"].startswith(identifier) if prefix else e["id"] == identifier)]
+
+    def tap_id(self, identifier):
+        found = self.by_id(identifier)
+        if not found:
+            return None
+        e = found[0]
+        self.tap_xy(e["x"] + e["w"] / 2, e["y"] + e["h"] / 2)
+        return e
+
+    def wait_id(self, identifier, timeout=10.0, prefix=False):
+        end = time.time() + timeout
+        while True:
+            found = self.by_id(identifier, prefix=prefix)
+            if found or time.time() > end:
+                return found
+            time.sleep(0.6)
 
     def find(self, label, exact=False, type=None, below=None, above=None, elements=None):
         found = []
@@ -263,6 +284,7 @@ class Smoke:
         self.d = device
         self.results = []
         self.step = 0
+        self.lang = "ru"
         os.makedirs(a.out, exist_ok=True)
 
     def check(self, row, name, ok, detail=""):
@@ -275,26 +297,43 @@ class Smoke:
 
     # Helpers that read like the person's actions
 
+    BAR = {"Back": "relay-browser-back", "Адрес": "relay-browser-address", "Вкладки": "relay-browser-tabs", "Меню": "relay-browser-menu"}
+
+    def L(self, en, ru):
+        """Relay's words follow Telegram's language (pipeline CHAT-001): the text in the language the app shows."""
+        return ru if self.lang == "ru" else en
+
+    def detect_language(self):
+        """Telegram's language, read off the bar's ⧉ (its label is Relay's word in it)."""
+        tabs = self.d.by_id("relay-browser-tabs")
+        if tabs:
+            self.lang = "ru" if re.search("[А-Яа-яЁё]", tabs[0]["label"]) else "en"
+
     def bar_button(self, label):
-        """The bottom bar's buttons (Back, Вкладки, Меню) are groups at the bottom of the screen."""
-        return self.d.tap(label, exact=True, below=self.d.height - 140)
+        """The bottom bar's buttons, by their identifiers (Back, Address, Tabs, Menu)."""
+        return self.d.tap_id(self.BAR[label])
 
     def open_tabs(self):
         self.bar_button("Вкладки")
-        return self.d.wait("Готово", exact=True, type="Button", timeout=6)
+        return self.d.wait_id("relay-tab-overview-done", timeout=6)
 
-    def overview_cards(self):
-        """The overview's cards: (title, frame) of each card's button (not the ✕, not «+»)."""
+    def overview_cards(self, group=None):
+        """The overview's cards (their picture buttons, `relay-tab-card-<group>-open`), optionally of one group."""
         els = self.d.elements()
-        cards = []
-        for e in els:
-            if e["type"] != "Button" or e["y"] > self.d.height - 120:
-                continue
-            if e["label"] in ("Закрыть вкладку", "Готово", "Стоп", "Новая вкладка") and e["h"] < 60:
-                continue
-            if e["w"] > 120 and e["h"] > 100:
-                cards.append(e)
+        cards = [e for e in els if e["id"].startswith("relay-tab-card-") and e["id"].endswith("-open")]
+        for c in cards:
+            c["group"] = c["id"][len("relay-tab-card-"):-len("-open")]
+        if group:
+            cards = [c for c in cards if c["group"] == group]
         return cards, els
+
+    def overview_gone(self, timeout):
+        end = time.time() + timeout
+        while time.time() < end:
+            if not self.d.by_id("relay-tab-overview-done"):
+                return True
+            time.sleep(0.6)
+        return False
 
     def heading(self, els, prefix):
         for e in els:
@@ -315,13 +354,12 @@ class Smoke:
         return [e["label"] for e in self.d.text() if e["y"] > self.d.height - 120]
 
     def plus(self):
-        # «+» is the overview's round button at the bottom left (labelled «Новая вкладка», like a blank tab's card).
-        return self.d.tap("Новая вкладка", exact=True, type="Button", below=self.d.height - 120)
+        return self.d.tap_id("relay-tab-overview-new")
 
     def close_card(self, card):
         # A card's ✕ sits at its bottom right.
         els = self.d.elements()
-        for e in [x for x in els if x["type"] == "Button" and x["label"] in ("Закрыть вкладку", "Остановить задачу") and x["w"] < 60]:
+        for e in [x for x in els if x["id"].startswith("relay-tab-card-close-")]:
             if card["x"] <= e["x"] + e["w"] / 2 <= card["x"] + card["w"] and card["y"] <= e["y"] <= card["y"] + card["h"] + 8:
                 self.d.tap_xy(e["x"] + e["w"] / 2, e["y"] + e["h"] / 2)
                 return True
@@ -329,7 +367,7 @@ class Smoke:
 
     def start_page(self, timeout=8.0):
         """The start page is on screen (one of its sections, or its empty line)."""
-        return self.d.wait("Избранное", timeout=timeout) or self.d.wait("Сейчас идёт", timeout=1) or self.d.wait("Откройте сайт", timeout=1)
+        return self.d.wait_id("relay-start-", timeout=timeout, prefix=True)
 
     def go(self, address):
         self.bar_button("Адрес")
@@ -354,17 +392,19 @@ class Smoke:
         browser = d.wait("Browser", exact=True, type="Button", timeout=8)
         d.tap("Browser", exact=True, type="Button")
         hub = self.start_page(8)
+        self.detect_language()
+        print(f"  Telegram's language: {self.lang}")
         els = d.elements()
         field = [e for e in els if e["type"] == "TextField"]
         self.check("S1", "Apps → Browser opens the start page", bool(browser) and bool(hub), f"browser tile: {bool(browser)}, hub: {[e['label'] for e in (hub or [])][:2]}")
-        self.check("S1", "no keyboard on open (no field being edited over the start page)", not d.find("Сайты", elements=els), "the typing view is up")
+        self.check("S1", "no keyboard on open (no field being edited over the start page)", not d.find(self.L("Sites", "Сайты"), elements=els), "the typing view is up")
 
         # S8: typing over the start page.
         self.bar_button("Адрес")
         time.sleep(0.8)
         d.type("dns")
-        sites = d.wait("Сайты", timeout=6)
-        self.check("S8", "typing «dns» lists «Сайты» and «Поиск»", bool(sites) and bool(d.find("Поиск")), "no suggestions")
+        sites = d.wait(self.L("Sites", "Сайты"), timeout=6)
+        self.check("S8", "typing «dns» lists «Сайты» and «Поиск»", bool(sites) and bool(d.find(self.L("Search", "Поиск"))), "no suggestions")
         d.tap("Закрыть", exact=True, type="Button") or d.tap_xy(d.width - 37, d.height - 58)
         time.sleep(1.0)
 
@@ -384,14 +424,14 @@ class Smoke:
         # Safari's model: ‹ from a tab's first site goes back to its start page; the tab stays.
         self.bar_button("Back")
         start = self.start_page(8)
-        self.check("N6", "‹ from the first site goes back to the tab's start page, the tab stays", bool(start) and bool(d.find("Вкладки", exact=True)), "the tab went away")
+        self.check("N6", "‹ from the first site goes back to the tab's start page, the tab stays", bool(start) and bool(d.by_id("relay-browser-tabs")), "the tab went away")
         self.go(f"{FIXTURES}/dns.html")
         d.wait_text("В корзину", timeout=15)
 
         # T1: «+» keeps the page on screen as a tab.
         self.open_tabs()
         cards, els = self.overview_cards()
-        self.check("T1", "⧉ lists the open page", len(cards) == 1 and self.heading(els, "Ваши").endswith("1"), [c["label"] for c in cards])
+        self.check("T1", "⧉ lists the open page", len(cards) == 1 and cards[0]["group"] == "yours", [c["label"] for c in cards])
         self.plus()
         start = self.start_page(8)
         self.check("T1", "«+» opens a new start page", bool(start), "no start page after «+»")
@@ -403,14 +443,14 @@ class Smoke:
         cards, els = self.overview_cards()
         labels = [c["label"] for c in cards]
         self.check("T1", "⧉ after «+» lists both tabs (the page was not replaced)",
-                   len(cards) == 2 and any("127.0.0.1" in l for l in labels) and any("Новая вкладка" in l for l in labels), labels)
+                   len(cards) == 2 and any("127.0.0.1" in l or "RTX" in l for l in labels) and any(self.L("New Tab", "Новая вкладка") in l for l in labels), labels)
 
         # T2: the other card comes forward, both stay.
-        other = next((c for c in cards if "127.0.0.1" in c["label"]), None)
+        other = next((c for c in cards if "127.0.0.1" in c["label"] or "RTX" in c["label"]), None)
         if other:
             d.tap_xy(other["x"] + other["w"] / 2, other["y"] + other["h"] / 3)
         # The overview must be gone first: OCR would also read the card's own picture.
-        left = d.gone("Готово", exact=True, type="Button", timeout=6)
+        left = self.overview_gone(6)
         back = left and d.wait_text("В корзину", timeout=10)
         self.check("T2", "a card brings its page forward", bool(back), "the overview stayed" if not left else "the DNS page did not come back")
         self.open_tabs()
@@ -418,16 +458,16 @@ class Smoke:
         self.check("T2", "both tabs still listed after switching", len(cards) == 2, [c["label"] for c in cards])
 
         # T3: the current card closes the overview.
-        current = next((c for c in cards if "127.0.0.1" in c["label"]), None)
+        current = next((c for c in cards if "127.0.0.1" in c["label"] or "RTX" in c["label"]), None)
         if current:
             d.tap_xy(current["x"] + current["w"] / 2, current["y"] + current["h"] / 3)
-        closed = d.gone("Готово", exact=True, type="Button", timeout=5)
+        closed = self.overview_gone(5)
         self.check("T3", "the current card closes the overview, the page stays", closed and bool(d.wait_text("В корзину", timeout=6)), "")
 
         # T4: ✕ on the minimized card, then on the current one.
         self.open_tabs()
         cards, _ = self.overview_cards()
-        blank = next((c for c in cards if "Новая вкладка" in c["label"]), None)
+        blank = next((c for c in cards if self.L("New Tab", "Новая вкладка") in c["label"]), None)
         ok = blank is not None and self.close_card(blank)
         time.sleep(1.5)
         cards, els = self.overview_cards()
@@ -436,13 +476,13 @@ class Smoke:
             self.close_card(cards[0])
         time.sleep(1.5)
         cards, els = self.overview_cards()
-        self.check("T4", "✕ on the last tab: «Вкладок нет»", not cards and bool(d.find("Вкладок нет", elements=els)), [c["label"] for c in cards])
-        d.tap("Готово", exact=True, type="Button")
+        self.check("T4", "✕ on the last tab: «Вкладок нет»", not cards and bool(d.find(self.L("No tabs", "Вкладок нет"), elements=els)), [c["label"] for c in cards])
+        d.tap_id("relay-tab-overview-done")
         time.sleep(1.5)
         time.sleep(1.0)
         strip = self.strip()
         self.check("T4", "back on the chats with no browser and no minimized strip",
-                   bool(d.find("Apps", exact=True, type="Button")) and not d.find("Вкладки", exact=True) and not any("вкладка" in t.lower() or "127.0.0.1" in t for t in strip), f"strip: {strip}")
+                   bool(d.find("Apps", exact=True, type="Button")) and not d.by_id("relay-browser-tabs") and not any(self.L("new tab", "вкладка") in t.lower() or "127.0.0.1" in t for t in strip), f"strip: {strip}")
 
         # T10: a minimized start page in Telegram's strip.
         d.tap("Apps", exact=True, type="Button")
@@ -452,12 +492,14 @@ class Smoke:
         self.bar_button("Меню")
         time.sleep(1.2)
         menu = [e["label"] for e in d.elements() if e["type"] == "Button" and 100 < e["y"] < d.height - 60]
-        english = [m for m in menu if m in ("Close", "Search", "Reload", "Share", "Save to Files", "Show Instant View")]
-        self.check("N7", "⋯ is in one language", not english and "Свернуть в чат" in menu, f"menu: {menu}")
-        d.tap("Свернуть в чат", exact=True)
+        # One script in the whole menu: Telegram's language (no Latin-only rows in Russian, no Cyrillic in English).
+        foreign = [m for m in menu if (re.fullmatch(r"[A-Za-z .]+", m) if self.lang == "ru" else re.search("[А-Яа-яЁё]", m))]
+        minimize = self.L("Minimize to Chat", "Свернуть в чат")
+        self.check("N7", "⋯ is in one language", not foreign and minimize in menu, f"menu: {menu}")
+        d.tap(minimize, exact=True)
         time.sleep(1.5)
         strip = self.strip()
-        self.check("T10", "the minimized start page reads «Новая вкладка» in the strip", any("Новая вкладка" in s for s in strip) and not any("about:blank" in s for s in strip), strip)
+        self.check("T10", "the minimized start page reads «Новая вкладка» in the strip", any(self.L("New Tab", "Новая вкладка") in s for s in strip) and not any("about:blank" in s for s in strip), strip)
 
         if self.a.agent:
             self.agent_flows()
@@ -480,7 +522,7 @@ class Smoke:
         job.start()
         # The permission card (the first page of a bot the person has not always allowed).
         for _ in range(12):
-            if d.tap("Разрешить", exact=True, type="Button"):
+            if d.tap(self.L("Allow", "Разрешить"), exact=True, type="Button"):
                 break
             if not job.is_alive():
                 break
@@ -498,30 +540,29 @@ class Smoke:
         self.start_page(8)
         self.open_tabs()
         cards, els = self.overview_cards()
-        agent = self.heading(els, "Задачи агента")
-        self.check("T6", "«+» over the agent's page keeps its card (the task goes on)", agent.endswith("1") and len(cards) >= 2, [c["label"] for c in cards])
+        agent_cards = [c for c in cards if c["group"] == "agent"]
+        self.check("T6", "«+» over the agent's page keeps its card (the task goes on)", len(agent_cards) == 1 and len(cards) >= 2, [c["label"] for c in cards])
         nav = self.navigation()
         if nav is not None:
             self.check("T6", "the agent's page went back offscreen (not left under the new tab)", nav[2] is False and nav[0] == 1, f"on the navigation {nav[0]}, watched {nav[2]}")
-        agent_card = next((c for c in cards if c["y"] < next((e["y"] for e in els if e["type"] == "Heading" and e["label"].upper().startswith("ВАШИ")), 9999)), None)
-        if agent_card:
-            self.close_card(agent_card)
-        # The question is Telegram's alert: read it.
-        asked = d.wait_text("Остановить", timeout=6)
+        if agent_cards:
+            self.close_card(agent_cards[0])
+        # The question is Telegram's alert (not in the accessibility tree): read it.
+        question = self.L("Stop “", "Остановить «")
+        asked = d.wait_text(question, timeout=6) or d.wait_text(self.L("Stop", "Остановить"), timeout=2)
         self.check("T7", "✕ on a live agent card asks «Остановить «…»?»", bool(asked), "no question")
-        d.tap_text("Отмена")
+        d.tap_text(self.L("Cancel", "Отмена"))
         time.sleep(1.5)
-        cards, els = self.overview_cards()
-        self.check("T7", "Отмена keeps the task", not d.wait_text("Остановить", timeout=1) and self.heading(els, "Задачи агента").endswith("1"), self.heading(els, "Задачи агента"))
-        agent_card = next((c for c in cards if c["y"] < next((e["y"] for e in els if e["type"] == "Heading" and e["label"].upper().startswith("ВАШИ")), 9999)), None)
-        if agent_card:
-            self.close_card(agent_card)
-        d.wait_text("Остановить", timeout=6)
-        d.tap_text("Стоп", below=250)
+        agent_cards, els = self.overview_cards("agent")
+        self.check("T7", "Отмена keeps the task", len(agent_cards) == 1, [c["label"] for c in agent_cards])
+        if agent_cards:
+            self.close_card(agent_cards[0])
+        d.wait_text(self.L("Stop", "Остановить"), timeout=6)
+        d.tap_text(self.L("Stop", "Стоп"), below=250)
         time.sleep(2.0)
-        _, els = self.overview_cards()
-        self.check("T7", "Стоп stops it: its card goes", not self.heading(els, "Задачи агента"), self.heading(els, "Задачи агента"))
-        d.tap("Готово", exact=True, type="Button")
+        agent_cards, els = self.overview_cards("agent")
+        self.check("T7", "Стоп stops it: its card goes", not agent_cards, [c["label"] for c in agent_cards])
+        d.tap_id("relay-tab-overview-done")
 
     def report(self):
         passed = sum(1 for r in self.results if r["ok"])
