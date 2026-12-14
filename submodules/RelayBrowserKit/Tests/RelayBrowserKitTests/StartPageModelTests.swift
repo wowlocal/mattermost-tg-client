@@ -73,7 +73,7 @@ struct StartPageModelTests {
         #expect(ru.chatLinkDetail(links[2], now: now) == "dns-shop.ru · Саша · «Железо» · вчера")
         #expect(bot == "Виталик" && ru.askBot(bot) == "Попросить Виталика")
         // Each site's first request, then the shop's second.
-        #expect(chips.map { ru.askChipLabel($0, withSite: true) } == ["Собрать корзину · DNS", "Проверить статус заказа · DHL", "Что нового на github.com", "Найти дешевле · DNS"])
+        #expect(chips.map { ru.askChipLabel($0, withSite: true) } == ["Собрать корзину · DNS", "Проверить статус заказа · DHL", "Что нового · GitHub", "Найти дешевле · DNS"])
         #expect(apps.map(\.glyph) == ["🗓", "P"])
         #expect(ru.allCount(model.liveCount) == "Все · 1")
     }

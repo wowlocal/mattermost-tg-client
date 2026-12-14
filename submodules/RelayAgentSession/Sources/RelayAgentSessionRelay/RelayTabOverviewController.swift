@@ -11,6 +11,7 @@ import PresentationDataUtils
 import RelayAgentSession
 import RelayAppsCore
 import RelayBrowserKit
+import SwiftSignalKit
 
 /// The tab overview (docs/relay-browser-v2.md, 3.1), opened by the bottom bar's ⧉ and the island: every page the person
 /// has in one grid — the agents' live pages (the session's tasks; watch on a tap), the apps' background tabs (show the
@@ -58,6 +59,9 @@ final class RelayTabOverviewController: ViewController {
         self.displayNode.backgroundColor = .clear
         self.displayNodeDidLoad()
         self.contentView.overrideUserInterfaceStyle = self.presentationData.theme.overallDarkAppearance ? .dark : .light
+        self.contentView.accentColor = self.presentationData.theme.list.itemAccentColor
+        // VoiceOver reads the overview alone, not the browser and the start page under it (QA B20).
+        self.contentView.accessibilityViewIsModal = true
         self.contentView.alpha = 0.0
         self.contentView.onDone = { [weak self] in
             self?.close()
@@ -135,7 +139,7 @@ final class RelayTabOverviewController: ViewController {
             guard !session.isAgentPage(screen), !screen.relayIsAgentPage, !screen.relayHeadless else {
                 return
             }
-            let id = "screen-\(UInt(bitPattern: ObjectIdentifier(screen).hashValue))"
+            let id = RelayTabOverviewController.ownId(screen)
             guard screens[id] == nil else {
                 return
             }
@@ -149,6 +153,11 @@ final class RelayTabOverviewController: ViewController {
         }
         if let from = self.openedFrom, !from.isMinimized {
             own(from, current: true)
+        }
+        // Every other browser of the person's still on the navigation (one an agent page or a popup was pushed over):
+        // a tab too, never hidden from the overview.
+        for screen in (coordinator.rootController?.viewControllers ?? []).reversed().compactMap({ $0 as? BrowserScreen }) where !screen.isMinimized {
+            own(screen, current: false)
         }
         // The minimized ones, newest first.
         for controller in (coordinator.rootController?.minimizedContainer?.controllers ?? []).reversed() {
@@ -211,7 +220,30 @@ final class RelayTabOverviewController: ViewController {
             }
         }
         for (id, weakScreen) in self.ownScreens {
-            if let webView = weakScreen.screen?.relayAgentWebView {
+            guard let screen = weakScreen.screen else {
+                continue
+            }
+            // A start page is a native view over a blank web view: its picture is the screen itself (QA B2: the
+            // card was a white square).
+            if screen.relayShowsStartPage, screen.isViewLoaded, screen.view.bounds.width > 0.0 {
+                let view = screen.view!
+                let size = CGSize(width: view.bounds.width, height: min(view.bounds.height, view.bounds.width * aspect))
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = max(1.0, width / size.width * 2.0)
+                // The screen on display draws its hierarchy; a minimized one (in the strip, mostly off screen, where
+                // drawHierarchy gives a blank picture: QA review 13) renders its layer tree.
+                let minimized = screen.isMinimized
+                let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
+                    if minimized {
+                        view.layer.render(in: context.cgContext)
+                    } else {
+                        view.drawHierarchy(in: view.bounds, afterScreenUpdates: false)
+                    }
+                }
+                self.contentView.setThumbnail(id: id, image: image)
+                continue
+            }
+            if let webView = screen.relayAgentWebView {
                 webViews.append((id, webView))
             }
         }
@@ -254,33 +286,34 @@ final class RelayTabOverviewController: ViewController {
     }
 
     private func open(_ card: TabOverviewModel.Card) {
+        switch card.group {
+        case .agent:
+            self.switchTab(to: .agent(card.id))
+        case .background:
+            self.switchTab(to: .background(card.id))
+        case .yours:
+            self.switchTab(to: .own(card.id))
+        }
+    }
+
+    /// Safari's tab switch (RelayBrowserKit `TabSwitch`), after the overview fades.
+    func switchTab(to target: TabSwitch.Target) {
         guard let coordinator = self.coordinator else {
             return
         }
-        switch card.group {
-        case .agent:
-            if card.accent == .current {
-                self.close()
-            } else {
-                self.close {
-                    _ = coordinator.session.openOverviewTask(id: card.id)
-                }
-            }
-        case .background:
-            guard let tab = self.backgroundTab(card.id), let url = URL(string: tab.url) else {
-                return
-            }
-            self.close {
-                _ = coordinator.openBrowser(url: url)
-            }
-        case .yours:
-            let screen = self.ownScreens[card.id]?.screen
-            self.close {
-                if let screen, screen.isMinimized {
-                    screen.relayMaximize()
-                }
-            }
+        let background: RelayAppBackgroundTabs.Tab?
+        if case let .background(id) = target {
+            background = self.backgroundTab(id)
+        } else {
+            background = nil
         }
+        self.close {
+            coordinator.switchTab(to: target, background: background)
+        }
+    }
+
+    static func ownId(_ screen: BrowserScreen) -> String {
+        return "screen-\(UInt(bitPattern: ObjectIdentifier(screen)))"
     }
 
     private func closeCard(_ card: TabOverviewModel.Card) {
@@ -289,6 +322,22 @@ final class RelayTabOverviewController: ViewController {
         }
         switch card.group {
         case .agent:
+            // An agent's task stops only after a question, as the browser's ✕ asks on its page (QA B10): a waiting
+            // bot is usually between two steps of the same job.
+            if let task = self.model.agent.first(where: { $0.id == card.id }), let context = coordinator.context {
+                let strings = AgentStrings(AgentBrowserSession.chromeLanguage)
+                let label = task.title.isEmpty ? (task.site.isEmpty ? task.bot : task.site) : task.title
+                let id = card.id
+                let controller = textAlertController(context: context, title: strings.stopTaskTitle(label), text: strings.stopTaskText, actions: [
+                    TextAlertAction(type: .genericAction, title: strings.cancel, action: {}),
+                    TextAlertAction(type: .destructiveAction, title: strings.stop, action: { [weak self] in
+                        self?.coordinator?.session.stopOverviewTask(id: id)
+                        self?.refresh()
+                    })
+                ])
+                coordinator.mainWindow?.present(controller, on: .root)
+                return
+            }
             coordinator.session.stopOverviewTask(id: card.id)
         case .background:
             if let tab = self.backgroundTab(card.id) {
@@ -298,9 +347,13 @@ final class RelayTabOverviewController: ViewController {
             guard let screen = self.ownScreens[card.id]?.screen else {
                 break
             }
-            if screen.isMinimized, let container = coordinator.rootController?.minimizedContainer {
+            if screen.isMinimized, let root = coordinator.rootController, let container = root.minimizedContainer {
+                // The browsing context keeps the page's text as for a closed browser.
+                BrowserScreen.relayEventHandler?(screen, .closing)
                 if container.controllers.count <= 1 {
-                    container.dismissAll(completion: {})
+                    // The navigation's own dismissal: the container's `dismissAll` alone only animated, the last
+                    // minimized browser stayed (QA B8).
+                    root.dismissMinimizedControllers(animated: true)
                 } else {
                     container.removeController(screen)
                 }
@@ -328,13 +381,9 @@ final class RelayTabOverviewController: ViewController {
         }
     }
 
+    /// «+»: a new tab on the start page beside the others (the page on screen stays in «Ваши»).
     private func openNewTab() {
-        guard let coordinator = self.coordinator else {
-            return
-        }
-        self.close {
-            coordinator.openStartPage()
-        }
+        self.switchTab(to: .newTab)
     }
 
     private func askStopAll() {
@@ -439,6 +488,158 @@ extension RelayAgentBrowserCoordinator {
         self.overviewController?.close()
     }
 
+    /// Safari's tab switch (RelayBrowserKit `TabSwitch`): the browsers on screen are put away first — the person's
+    /// page minimizes into Telegram's strip, so it stays a tab in «Ваши»; a watched agent page goes back offscreen —
+    /// then the picked tab (or «+»'s new start page, or a background tab's page) comes forward. Nothing on screen is
+    /// replaced or closed (the owner's report, 2026-12-14: «+» replaced the page on screen).
+    ///
+    /// Only the browsers at the top of the navigation are "on screen" (one under a chat stays where it is, listed in
+    /// «Ваши»), one at a time: each minimize waits for Telegram's strip to finish the last (a maximize or a second add
+    /// during its animation is dropped). iPad keeps Telegram's behaviour: no strip there, the new page goes on top.
+    func switchTab(to target: TabSwitch.Target, background: RelayAppBackgroundTabs.Tab? = nil) {
+        guard let root = self.rootController else {
+            return
+        }
+        let session = self.session
+        let minimized = (root.minimizedContainer?.controllers ?? []).compactMap { $0 as? BrowserScreen }
+        // The target must exist before anything is put away (review 5): else the person lands on the chats with nothing.
+        switch target {
+        case .newTab:
+            break
+        case let .own(id):
+            let known = minimized.contains { RelayTabOverviewController.ownId($0) == id } || root.viewControllers.contains { ($0 as? BrowserScreen).map { RelayTabOverviewController.ownId($0) == id } ?? false }
+            guard known else { return }
+        case let .agent(id):
+            guard session.overviewTasks().contains(where: { $0.id == id }) else { return }
+        case .background:
+            guard background.flatMap({ URL(string: $0.url) }) != nil else { return }
+        }
+        // The run of browsers on top of the navigation, bottom to top; an agent's page that is not the watched one (a
+        // legacy pushed page) ends the run: Telegram's minimize would hide it in a strip the overview does not list.
+        var run: [BrowserScreen] = []
+        for controller in root.viewControllers.reversed() {
+            guard let screen = controller as? BrowserScreen, !screen.isMinimized else {
+                break
+            }
+            if screen.relayIsAgentPage, self.watchedScreen !== screen {
+                break
+            }
+            run.insert(screen, at: 0)
+        }
+        var screens: [String: BrowserScreen] = [:]
+        var shown: [TabSwitch.Shown] = []
+        for screen in run {
+            if self.watchedScreen === screen, let task = session.taskId(owning: screen) {
+                screens[task] = screen
+                shown.append(TabSwitch.Shown(id: task, kind: .agent))
+            } else {
+                let id = RelayTabOverviewController.ownId(screen)
+                screens[id] = screen
+                shown.append(TabSwitch.Shown(id: id, kind: .own))
+            }
+        }
+        let regular = root.validLayout?.metrics.widthClass == .regular
+        let steps = TabSwitch.plan(shown: regular ? [] : shown, target: target)
+        var putAway: [BrowserScreen] = []
+        var finish: [TabSwitch.Step] = []
+        for step in steps {
+            switch step {
+            case let .minimize(id), let .unwatch(id):
+                if let screen = screens[id] {
+                    putAway.append(screen)
+                }
+            case .openStartPage, .maximize, .watch, .showBackground:
+                finish.append(step)
+            }
+        }
+        // A picked own tab under a chat (not minimized, not on top): it comes back up (review 6).
+        if case let .own(id) = target, !regular, finish.isEmpty, !shown.contains(where: { $0.id == id }), let buried = root.viewControllers.compactMap({ $0 as? BrowserScreen }).first(where: { RelayTabOverviewController.ownId($0) == id }) {
+            var stack = root.viewControllers.filter { $0 !== buried }
+            stack.append(buried)
+            root.setViewControllers(stack, animated: true)
+            return
+        }
+        self.putAway(putAway) { [weak self] in
+            guard let self else { return }
+            for step in finish {
+                switch step {
+                case .openStartPage:
+                    self.openStartPage()
+                case let .maximize(id):
+                    if let screen = (root.minimizedContainer?.controllers ?? []).compactMap({ $0 as? BrowserScreen }).first(where: { RelayTabOverviewController.ownId($0) == id }) {
+                        screen.relayMaximize()
+                    } else if let screen = root.viewControllers.compactMap({ $0 as? BrowserScreen }).first(where: { RelayTabOverviewController.ownId($0) == id }) {
+                        var stack = root.viewControllers.filter { $0 !== screen }
+                        stack.append(screen)
+                        root.setViewControllers(stack, animated: true)
+                    }
+                case let .watch(id):
+                    _ = self.session.openOverviewTask(id: id)
+                case .showBackground:
+                    if let tab = background, let url = URL(string: tab.url) {
+                        self.openPersonBrowser(url: url)
+                    }
+                case .minimize, .unwatch:
+                    break
+                }
+            }
+        }
+    }
+
+    /// Puts the browsers away top first (the person's minimize: a watched agent page goes back offscreen through
+    /// `relayMinimizeOverride`), each after Telegram's strip and the navigation have settled, then `then`.
+    private func putAway(_ screens: [BrowserScreen], then: @escaping () -> Void) {
+        guard let screen = screens.last else {
+            self.whenStripIdle(then)
+            return
+        }
+        let rest = Array(screens.dropLast())
+        // A watched agent page leaves by the navigation's pop (0.4 s), the person's page by the strip's add.
+        let popped = self.watchedScreen === screen
+        screen.requestMinimize(topEdgeOffset: nil, initialVelocity: nil)
+        Queue.mainQueue().after(popped ? 0.45 : 0.1) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else {
+                    then()
+                    return
+                }
+                self.whenStripIdle {
+                    self.putAway(rest, then: then)
+                }
+            }
+        }
+    }
+
+    /// `then` once Telegram's minimized strip runs no animation (polled; at most 2 s). Its add starts on the next
+    /// commit, so it waits at least 0.2 s.
+    private func whenStripIdle(_ then: @escaping () -> Void, waited: Double = 0.0) {
+        let idle = self.rootController?.minimizedContainer?.relayIsIdle ?? true
+        if (idle && waited >= 0.2) || waited >= 2.0 {
+            then()
+            return
+        }
+        Queue.mainQueue().after(0.05) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else {
+                    then()
+                    return
+                }
+                self.whenStripIdle(then, waited: waited + 0.05)
+            }
+        }
+    }
+
+    /// A page of the person's own (a background tab's «Показать страницу»): an ordinary browser, a tab in «Ваши».
+    @discardableResult
+    func openPersonBrowser(url: URL) -> BrowserScreen? {
+        guard let context = self.context, let root = self.rootController else {
+            return nil
+        }
+        let browser = BrowserScreen(context: context, subject: .webPage(url: url.absoluteString))
+        root.pushViewController(browser)
+        return browser
+    }
+
     /// «+»: a new browser on the start page (as the Apps tab's Browser tile opens it).
     func openStartPage() {
         guard let context = self.context, let root = self.rootController else {
@@ -456,9 +657,7 @@ extension RelayAgentBrowserCoordinator {
         var actions: [UIMenuElement] = [
             UIAction(title: strings.showPage, image: UIImage(systemName: "safari")) { [weak self] _ in
                 beforeShow?()
-                if let url = URL(string: tab.url) {
-                    _ = self?.openBrowser(url: url)
-                }
+                self?.switchTab(to: .background(RelayTabOverviewController.backgroundId(tab)), background: tab)
             }
         ]
         if tab.isAudio {

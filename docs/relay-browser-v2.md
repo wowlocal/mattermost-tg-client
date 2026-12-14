@@ -711,3 +711,27 @@ byte-identical), restored to 0.25.4 / skill 0.9.2 after. carol in the DM, the DN
 - Final build of relay/browser-v3 with the review fixes: the full simulator pass found that the chat links' new
   lifetime (review 3) dropped them while typing (the start page is covered then); the typing view now counts as on
   screen. All scenarios after the fix: 69/69 (start + start-typing 17/17 rerun, the other 52 unchanged).
+
+## QA pass (2026-12-14, `relay/qa-fixes`)
+
+The owner found obvious bugs in the v2/v3 releases («+» in the tab overview replaced the page on screen) although the
+scripted checks were green: they drove the debug remote and only walked the happy path. A person-like pass on the
+simulator (Mojo, AXe taps) found 22 bugs; the log with repro steps and screenshots is `~/relay-builds/qa/browser-bugs.md`.
+From now on no release without `docs/relay-qa-checklist.md` and `tools/relay_qa_smoke.py` (real taps, OCR for web
+pages and Telegram's alerts).
+
+- **Tabs** follow Safari's model on Telegram's minimized strip (RelayBrowserKit `TabSwitch`, tested): «+», a card or a
+  background tab first puts the browsers at the top of the navigation away — the person's page minimizes into the strip
+  (a tab in «Ваши»), a watched agent page goes back offscreen — one at a time, each after the strip's animation
+  (`MinimizedContainer.relayIsIdle`: a maximize during an add is dropped by Telegram's container), then the target comes
+  forward. The target is checked first; the current card only closes the overview; iPad keeps pushing on top (no strip
+  in the split layout). «Ваши» lists every person's browser on the navigation too. ✕ on the only minimized browser now
+  closes it (`dismissMinimizedControllers`); ✕ on an agent card asks «Остановить «…»?»; a released agent page is the
+  person's (`relayIsAgentPage` cleared). A blank start page reads «Новая вкладка» in the strip, its card has a picture.
+- **Address bar**: local addresses typed without a scheme open over http (`TypedAddress`, as Safari); Telegram's error page
+  also for no connection, timeouts and TLS failures; the start page's suggestions show on the first focus.
+- **Copy and parity**: the ⋯ menu in one language; ask chips «Что нового · МИД»; the consent card names the island; the
+  overview's footer «2 вкладки» / «Фон · 1», its badge fits, the theme's accent; the needs-you glow orange; VoiceOver
+  reads the overview alone.
+- Open: the compact island covers the chat list's title (B12), Relay views ignore Dynamic Type (B17), long-press menus
+  are UIMenus rather than Telegram's ContextController (B21).

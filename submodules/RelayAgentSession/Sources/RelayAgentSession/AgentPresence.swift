@@ -217,6 +217,9 @@ public final class AgentPresenceOverlay: UIView {
         self.accessibilityIdentifier = "relay-agent-presence"
         self.glow.isUserInteractionEnabled = false
         self.glow.alpha = 0.0
+        // Needs you is orange everywhere (the dock, the island, the start page's card); the window's tint made the
+        // glow blue (QA B15).
+        self.glow.tintColor = RelayIslandView.needColor
         self.addSubview(self.glow)
         for (index, edge) in self.stackEdges.enumerated() {
             // Visibly cards behind the front one: a step darker each, with an outline.

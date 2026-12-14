@@ -300,9 +300,10 @@ extension RelayAgentBrowserCoordinator {
         view.onOpenTask = { [weak self] id in
             _ = self?.session.openTask(id: id)
         }
-        view.onOpenTab = { [weak self] tab in
-            guard let url = URL(string: tab.id) else { return }
-            _ = self?.openBrowser(url: url)
+        // A background tab's «Открыть»: its page in this tab, as a favourite opens (it is the person's page now, not an
+        // agent's: openBrowser(url:) marked it one, so it never showed in «Ваши»).
+        view.onOpenTab = { [weak screen] tab in
+            screen?.relayOpen(url: tab.id)
         }
         view.onAddFavorite = { [weak self] site in
             guard let self else { return }

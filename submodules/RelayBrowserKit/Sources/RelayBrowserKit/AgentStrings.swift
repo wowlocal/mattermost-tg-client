@@ -93,8 +93,9 @@ public struct AgentStrings: Hashable, Sendable {
           "It will open pages, read them and tap and type on them in Relay's browser. Its page reads leave out what you type into password fields. You can take the page over or stop it at any time.")
     }
     public var consentCardDetail: String {
-        t("Он работает в фоне на своей странице, пока она открыта; коснитесь его значка, чтобы смотреть или взять управление. То, что вы вводите в поля паролей, он не видит.",
-          "It works in the background in its own page, while it has a page open; tap its chip to watch or take over. Its page reads leave out what you type into password fields.")
+        // The island replaced the chip (docs/relay-browser-v2.md, 3.2; QA B11).
+        t("Он работает в фоне на своей странице, пока она открыта; коснитесь островка вверху экрана, чтобы смотреть или взять управление. То, что вы вводите в поля паролей, он не видит.",
+          "It works in the background in its own page, while it has a page open; tap the island at the top of the screen to watch or take over. Its page reads leave out what you type into password fields.")
     }
     public func wantsToOpen(_ sites: [String]) -> String {
         guard !sites.isEmpty else { return "" }
@@ -159,6 +160,15 @@ public struct AgentStrings: Hashable, Sendable {
     public var menu: String { t("Меню", "Menu") }
     public var addressBar: String { t("Адрес", "Address") }
     public var showBar: String { t("Показать панель", "Show the toolbar") }
+    /// The rest of the ⋯ menu in the same language as Relay's items (QA B16: «Свернуть в чат» sat over "Close",
+    /// "Search", "Reload"… in English). Telegram's Russian words where Telegram has them.
+    public var menuClose: String { t("Закрыть", "Close") }
+    public var findOnPage: String { t("Найти на странице", "Find on Page") }
+    public var showInstantView: String { t("Быстрый просмотр", "Show Instant View") }
+    public var reload: String { t("Обновить", "Reload") }
+    public var share: String { t("Поделиться", "Share") }
+    public func openIn(_ browser: String) -> String { t("Открыть в \(browser)", "Open in \(browser)") }
+    public var saveToFiles: String { t("Сохранить в Файлы", "Save to Files") }
     public var clearBrowsingHistory: String { t("Очистить историю", "Clear Browsing History") }
     public var browsingHistoryCleared: String { t("История очищена. Боты больше не видят страницы, которые вы открывали.", "Browsing history cleared. Bots no longer see the pages you visited.") }
     public var noOtherTabs: String { t("Других вкладок пока нет", "No other tabs yet") }
@@ -188,8 +198,13 @@ public struct AgentStrings: Hashable, Sendable {
     public var overviewBackgroundShort: String { t("фон", "background") }
     public var newTab: String { t("Новая вкладка", "New Tab") }
     public var closeTab: String { t("Закрыть вкладку", "Close Tab") }
+    /// The overview's footer with only the person's own pages (Safari's «2 вкладки»; QA B3: it repeated the header).
+    public func tabsCount(_ n: Int) -> String { t("\(n) \(AgentStrings.ruPlainTabs(n))", "\(n) tab\(n == 1 ? "" : "s")") }
     public var noTabs: String { t("Вкладок нет", "No tabs") }
     public var opening: String { t("открывается", "opening") }
+    /// ✕ on a live agent card in the tab overview (QA B10: it stopped the task without asking).
+    public func stopTaskTitle(_ label: String) -> String { t("Остановить «\(label)»?", "Stop “\(label)”?") }
+    public var stopTaskText: String { t("Бот прекратит работу и закроет страницу.", "The bot stops working and closes its page.") }
     public var stopAllAgentTasksTitle: String { t("Остановить все задачи агента?", "Stop all agent tasks?") }
     public var stopAllAgentTasksText: String { t("Боты закроют свои страницы и спросят разрешения снова.", "The bots close their pages and ask for permission again.") }
 
@@ -290,7 +305,8 @@ public struct AgentStrings: Hashable, Sendable {
         case .orderStatus:
             label = t("Проверить статус заказа", "Check the order status")
         case .whatsNew:
-            return t("Что нового на \(chip.site)", "What's new on \(chip.site)")
+            // The site's short name like the other chips («Что нового · МИД»), not its host (QA B4).
+            label = t("Что нового", "What's new")
         }
         return withSite ? "\(label) · \(chip.name)" : label
     }
@@ -442,6 +458,19 @@ public struct AgentStrings: Hashable, Sendable {
         default:
             return trimmed + "у"
         }
+    }
+
+    /// «1 вкладка», «2 вкладки», «5 вкладок».
+    static func ruPlainTabs(_ n: Int) -> String {
+        let mod10 = n % 10
+        let mod100 = n % 100
+        if mod10 == 1 && mod100 != 11 {
+            return "вкладка"
+        }
+        if (2 ... 4).contains(mod10) && !(12 ... 14).contains(mod100) {
+            return "вкладки"
+        }
+        return "вкладок"
     }
 
     /// «1 раз», «2 раза», «5 раз».

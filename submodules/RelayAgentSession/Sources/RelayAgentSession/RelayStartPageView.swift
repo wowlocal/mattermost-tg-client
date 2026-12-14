@@ -717,6 +717,8 @@ final class RelayFavoritesGrid: UIView {
             remove.accessibilityLabel = strings.remove + " " + site.shortName
             remove.accessibilityIdentifier = "relay-start-favorite-remove-\(site.host)"
             remove.isHidden = true
+            // VoiceOver offers «Убрать …» only while editing (QA B20: AXe listed them on a start page at rest).
+            remove.isAccessibilityElement = false
             remove.addAction(UIAction { [weak self, weak tile] _ in
                 guard let self, let tile, let index = self.tiles.firstIndex(where: { $0 === tile }) else { return }
                 self.remove(at: index)
@@ -757,6 +759,7 @@ final class RelayFavoritesGrid: UIView {
         }
         for tile in self.tiles {
             self.removeButtons[ObjectIdentifier(tile)]?.isHidden = !editing
+            self.removeButtons[ObjectIdentifier(tile)]?.isAccessibilityElement = editing
             tile.accessibilityTraits = editing ? [] : .button
             if editing {
                 self.wiggle(tile)

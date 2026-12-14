@@ -57,6 +57,17 @@ public final class RelayTabOverviewView: UIView {
         UIColor(red: 0.353, green: 0.784, blue: 0.980, alpha: 1.0)
     ]
 
+    /// The Telegram theme's accent (the person's colour), for «Готово» and the current card's outline; set by the app
+    /// (QA B22: hard-coded system blue).
+    public var accentColor: UIColor = .systemBlue {
+        didSet {
+            self.doneButton.setTitleColor(self.accentColor, for: .normal)
+            RelayTabOverviewView.currentAccent = self.accentColor
+        }
+    }
+
+    static var currentAccent: UIColor = .systemBlue
+
     public override init(frame: CGRect) {
         super.init(frame: frame)
         self.backgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.051, green: 0.055, blue: 0.071, alpha: 1.0) : UIColor(red: 0.949, green: 0.949, blue: 0.969, alpha: 1.0) }
@@ -316,6 +327,9 @@ final class RelayTabCardView: UIControl {
         self.badgeBackground.isUserInteractionEnabled = false
         self.addSubview(self.badgeBackground)
         self.badge.font = .systemFont(ofSize: 14.0, weight: .bold)
+        // «Agent Browser · ждёт» on a phone's card: a slightly smaller font before the state word is cut (QA B14).
+        self.badge.adjustsFontSizeToFitWidth = true
+        self.badge.minimumScaleFactor = 0.75
         self.badge.isUserInteractionEnabled = false
         self.addSubview(self.badge)
         self.tile.font = .systemFont(ofSize: 12.0, weight: .heavy)
@@ -381,7 +395,7 @@ final class RelayTabCardView: UIControl {
         switch card.accent {
         case .current:
             self.layer.borderWidth = 3.0
-            self.layer.borderColor = UIColor.systemBlue.cgColor
+            self.layer.borderColor = RelayTabOverviewView.currentAccent.cgColor
         case .needsYou:
             self.layer.borderWidth = 2.5
             self.layer.borderColor = RelayIslandView.needColor.cgColor

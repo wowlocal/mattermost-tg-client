@@ -171,9 +171,17 @@ public struct TabOverviewModel: Hashable, Sendable {
             parts.append("\(strings.overviewBackgroundShort) · \(self.background.count)")
         }
         if parts.isEmpty, !self.yours.isEmpty {
-            parts.append("\(strings.overviewYours) · \(self.yours.count)")
+            parts.append(strings.tabsCount(self.yours.count))
         }
-        return parts.isEmpty ? strings.noTabs : parts.joined(separator: " · ")
+        guard !parts.isEmpty else {
+            return strings.noTabs
+        }
+        // «Фон · 1» when the background tabs come first (QA B19: the footer began with a lowercase «фон»); a bot's
+        // name stays as written.
+        if bots.isEmpty, let first = parts.first {
+            parts[0] = first.prefix(1).uppercased() + first.dropFirst()
+        }
+        return parts.joined(separator: " · ")
     }
 
     private static func tile(_ site: String, _ fallback: String) -> (String, Int) {

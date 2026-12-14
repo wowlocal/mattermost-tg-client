@@ -1774,7 +1774,10 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
     
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         self.pendingMainFrameUrl = nil
-        if [-1003, -1100].contains((error as NSError).code) {
+        // Relay: Telegram shows its error page only for an unknown host and a missing file; a server that does not answer,
+        // a timeout, no connection or a failed secure connection left the old page on screen as if nothing had happened
+        // (QA B7).
+        if [-1003, -1100, -1001, -1004, -1005, -1009, -1200, -1201, -1202, -1203, -1204, -1206].contains((error as NSError).code) {
             if let url = (error as NSError).userInfo["NSErrorFailingURLKey"] as? URL, url.absoluteString.hasPrefix("itms-appss:") {
             } else {
                 self.currentError = error
