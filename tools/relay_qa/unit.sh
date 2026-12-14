@@ -35,7 +35,7 @@ browserkit() {
   local stage; stage="$(mktemp -d "${TMPDIR:-/tmp}/relay-browser-kit.XXXX")"
   rsync -a --exclude .build --exclude .swiftpm "$wt/submodules/RelayBrowserKit/" "$stage/"
   (cd "$stage" && git init -q && git add -A && git -c user.name=relay -c user.email=relay@localhost commit -qm kit)
-  ~/.local/bin/mojo-run -C "$stage" -- /bin/bash -lc 'export DEVELOPER_DIR=$HOME/Applications/Xcode.app/Contents/Developer; swift test --jobs 4 2>&1 | tail -40'
+  ~/.local/bin/mojo-run -C "$stage" -- /bin/bash -lc 'set -o pipefail; export DEVELOPER_DIR=$HOME/Applications/Xcode.app/Contents/Developer; swift test --jobs 4 2>&1 | tail -40'
   local rc=$?; rm -rf "$stage"; return $rc
 }
 case ",$suites," in *,browserkit,*) run_suite RelayBrowserKit browserkit ;; esac

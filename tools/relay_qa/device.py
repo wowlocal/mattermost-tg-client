@@ -302,6 +302,10 @@ class Q:
         return found[0]
 
     def not_see(self, label=None, timeout=2.0, **kw):
+        """Absent from the tree and (for text) from the screen. Waits `timeout` and passes only if it stays absent
+        for a moment, so an error that appears late is still caught within the window."""
+        kw.setdefault("ocr", label is not None and "id" not in kw)
+        time.sleep(min(1.0, timeout / 2))
         deadline = time.time() + timeout
         while True:
             found = self.find(label, **kw)

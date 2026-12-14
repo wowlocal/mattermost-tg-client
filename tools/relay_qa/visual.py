@@ -128,7 +128,7 @@ def sha256(path):
 
 def cmd_treediff(args):
     results, run_dir = load_results(args.run)
-    report = {"run": results["run_id"], "states": 0, "new": [], "changed": [], "unchanged": 0}
+    report = {"run": results["run_id"], "states": 0, "new": [], "changed": [], "unchanged": 0, "ok": []}
     by_commit = {}
     approver = os.environ.get("RELAY_QA_APPROVER", "ux-reviewer")
     for s, state, vkey, png, tree_path in states(results, run_dir):
@@ -152,6 +152,8 @@ def cmd_treediff(args):
             with open(manifest_path(s["id"]), "w") as f:
                 json.dump(manifest, f, ensure_ascii=False, indent=1, sort_keys=True)
             report["unchanged"] += 1
+            report["ok"].append("%s|%s" % (s["id"], key))
+            by_commit.setdefault(s["commit"], True)
             continue
         if base is None:
             report["new"].append(entry)
@@ -162,8 +164,9 @@ def cmd_treediff(args):
                 report["changed"].append(entry)
             else:
                 report["unchanged"] += 1
+                report["ok"].append("%s|%s" % (s["id"], key))
         by_commit.setdefault(s["commit"], True)
-    for commit in by_commit:
+    for commit in by_commit if not args.state else ():  # a partial diff (--state) is not gate evidence
         edir = os.path.join(EVIDENCE, commit)
         os.makedirs(edir, exist_ok=True)
         with open(os.path.join(edir, "treediff-%s.json" % results["run_id"]), "w") as f:

@@ -35,6 +35,7 @@ DEVELOPER_DIR = os.path.join(HOME, "Applications", "Xcode.app", "Contents", "Dev
 KEYCODES = {"return": 40, "escape": 41, "delete": 42, "tab": 43, "space": 44, "forward-delete": 76}
 _locks = {}
 _records = {}
+_leases = {}   # udid -> (owner, expires): one runner per device; other owners get an error until it expires
 
 
 def lock_for(udid):
@@ -177,6 +178,8 @@ def install(udid, ipa, commit, keep_data=True):
             shutil.rmtree(dest)
             run(["cp", "-Rp", src, dest])
         else:
+            # `simctl install` over an installed app with the same build number keeps the old binary (CLAUDE.md)
+            simctl("uninstall", udid, BUNDLE, check=False)
             simctl("install", udid, src, timeout=600)
     finally:
         shutil.rmtree(stage, ignore_errors=True)
@@ -196,15 +199,26 @@ def installed(udid):
         return None
 
 
-def crashes(since):
-    """Crash and hang reports of the app newer than `since` (epoch seconds)."""
+def crashes(since, udid=None):
+    """Crash and hang reports of the app newer than `since` (epoch seconds), from this simulator only: the reports
+    folder is shared by every simulator on Mojo (other agents' too), so the report's process path must name the
+    device."""
     out = []
     for path in glob.glob(os.path.join(HOME, "Library", "Logs", "DiagnosticReports", "*")):
         name = os.path.basename(path)
         if not (name.startswith("Telegram") or name.startswith("Relay")):
             continue
-        if os.path.getmtime(path) >= since:
-            out.append({"path": path, "name": name, "mtime": os.path.getmtime(path)})
+        if os.path.getmtime(path) < since:
+            continue
+        if udid:
+            try:
+                with open(path, errors="replace") as f:
+                    head = f.read(20000)
+            except OSError:
+                continue
+            if udid not in head:
+                continue
+        out.append({"path": path, "name": name, "mtime": os.path.getmtime(path)})
     return sorted(out, key=lambda c: c["mtime"])
 
 
@@ -415,6 +429,17 @@ def handle(a):
         with open(os.path.abspath(__file__), "rb") as f:
             version = hashlib.sha256(f.read()).hexdigest()[:12]
         return {"axe": os.path.exists(AXE), "root": ROOT, "pid": os.getpid(), "version": version, "time": time.time()}
+    if op == "lease":
+        owner, ttl = a["owner"], float(a.get("ttl", 900))
+        held = _leases.get(udid)
+        if held and held[0] != owner and held[1] > time.time() and not a.get("force"):
+            raise RuntimeError("device %s is leased by %s for %.0f s more" % (udid, held[0], held[1] - time.time()))
+        _leases[udid] = (owner, time.time() + ttl)
+        return {"owner": owner}
+    if op == "release":
+        if _leases.get(udid, ("",))[0] == a.get("owner"):
+            _leases.pop(udid, None)
+        return {}
     if op == "quit":
         threading.Timer(0.3, lambda: os._exit(0)).start()
         return {"bye": True}
@@ -498,7 +523,7 @@ def handle(a):
             data = f.read()
         return {"path": path, "mp4": base64.b64encode(data).decode("ascii")}
     if op == "crashes":
-        return {"crashes": crashes(float(a.get("since", 0)))}
+        return {"crashes": crashes(float(a.get("since", 0)), udid or None)}
     if op == "file":
         with open(os.path.expanduser(a["path"]), "rb") as f:
             return {"data": base64.b64encode(f.read()).decode("ascii")}

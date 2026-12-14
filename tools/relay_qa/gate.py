@@ -28,6 +28,8 @@ QA_HOME = os.path.expanduser(os.environ.get("RELAY_QA_HOME", "~/relay-builds/qa"
 EVIDENCE = os.path.join(QA_HOME, "evidence")
 BUGS = os.path.join(QA_HOME, "bugs.json")
 SEVERE = ("blocker", "major")
+REQUIRED_SUITES = {"ios": {"RelayBrowserKit", "hermes-relay-browser", "relay-browser-plugin"},
+                   "server": {"hermes-relay-browser", "relay-browser-plugin"}, "android": set()}
 MINOR_CAP = 10
 
 
@@ -74,11 +76,26 @@ def good(s):
     return s["status"] == "pass" and s.get("real_inputs", 0) > 0 and s.get("assertions", 0) > 0 and not s.get("crashes")
 
 
+SPEC_COMMIT = {}
+
+
+def spec_text(path):
+    """The spec as the gated commit has it; the QA checkout's copy when the commit does not have the file yet
+    (noted in the release note)."""
+    commit = SPEC_COMMIT.get("commit")
+    try:
+        return subprocess.check_output(["git", "show", "%s:%s" % (commit, path)], cwd=REPO, text=True,
+                                       stderr=subprocess.DEVNULL)
+    except subprocess.CalledProcessError:
+        SPEC_COMMIT.setdefault("from_checkout", set()).add(path)
+        return open(os.path.join(REPO, path)).read()
+
+
 def spec_flows(path):
     """Flow IDs declared in a spec: lines like `**TABS-F2.** …` or `- F3. …`."""
     ids = []
-    with open(os.path.join(REPO, path)) as f:
-        for line in f:
+    if True:
+        for line in spec_text(path).splitlines():
             m = re.match(r"^\s*(?:[-*]\s*)?\**((?:[A-Z]+-)?F\d+[a-z]?)\.\**\s", line)
             if m:
                 ids.append(m.group(1))
@@ -88,7 +105,7 @@ def spec_flows(path):
 def spec_not_tapped(path):
     """`Not tapped, because` list in the spec: identifiers (or prefixes with *) a scenario need not tap."""
     out = []
-    text = open(os.path.join(REPO, path)).read()
+    text = spec_text(path)
     m = re.search(r"#+\s*Not tapped, because(.*?)(\n#|\Z)", text, re.S)
     if m:
         out = re.findall(r"`([\w*.-]+)`", m.group(1))
@@ -109,7 +126,7 @@ def changed_areas(base, commit, areas):
     try:
         files = git("diff", "--name-only", "%s..%s" % (base, commit)).split()
     except subprocess.CalledProcessError:
-        return set(), []
+        raise SystemExit("gate: cannot diff %s..%s (unknown --base/--carry-from?)" % (base, commit))
     hit = set()
     for f in files:
         for area, globs in areas.items():
@@ -129,6 +146,8 @@ def main():
     ap.add_argument("--carry-from", help="an ancestor commit that passed the gate; its QA/UX reports carry over")
     ap.add_argument("--waive", action="append", default=[], help="BUG-ID=reason (printed in the release note)")
     ap.add_argument("--allow-pending", action="append", default=[])
+    ap.add_argument("--all-areas", action="store_true",
+                    help="open blockers/majors of every area block (a full release); default: the release's areas")
     ap.add_argument("--simulator-smoke-ok", action="store_true",
                     help="accept the release-configuration simulator smoke when no test device ran it")
     args = ap.parse_args()
@@ -139,7 +158,13 @@ def main():
         sys.exit("gate: unknown ref %s" % args.ref)
     edir = os.path.join(EVIDENCE, commit)
     reasons, notes, tested = [], [], []
-    waivers = dict(w.split("=", 1) for w in args.waive)
+    waivers = {}
+    for w in args.waive:
+        bug_id, _, reason = w.partition("=")
+        if not reason.strip():
+            sys.exit("gate: --waive needs BUG-ID=reason (the reason is printed in the release note)")
+        waivers[bug_id] = reason
+    SPEC_COMMIT["commit"] = commit
     regressions = load_json(os.path.join(HERE, "regressions.json"), {"bugs": {}, "quarantine": {}})
     areas = load_json(os.path.join(HERE, "areas.json"), {})
     bugs = load_json(BUGS, {"bugs": []})["bugs"]
@@ -155,6 +180,9 @@ def main():
         reasons.append("unit: no unit.json for this commit (tools/relay_qa/unit.sh %s)" % commit[:10])
     else:
         failed = [s["name"] for s in unit.get("suites", []) if s.get("status") != "pass"]
+        missing = sorted(REQUIRED_SUITES.get(args.platform, set()) - {s["name"] for s in unit.get("suites", [])})
+        if missing:
+            reasons.append("unit: suites not run: %s (unit.sh runs all by default)" % ", ".join(missing))
         if unit.get("commit") != commit:
             reasons.append("unit: unit.json is for %s" % unit.get("commit"))
         elif failed:
@@ -163,19 +191,8 @@ def main():
             tested.append("Юнит-тесты: %s" % ", ".join("%s (%s)" % (s["name"], s.get("summary", "ok"))
                                                      for s in unit.get("suites", [])))
 
-    # 2. Runs on this commit's build.
-    results = runs_for(commit)
-    latest = latest_by_scenario(results)
-    passing = {k[0] for k, s in latest.items() if good(s)}
-    failing = {k[0]: s for k, s in latest.items() if not good(s)}
-    crashed = [s for s in results if s.get("crashes")]
-    if not results:
-        reasons.append("runs: no QA runs recorded for this commit's build (qa.py install --commit %s; qa.py run)"
-                       % commit[:10])
-    for s in crashed:
-        reasons.append("crash: %s crashed the app (%s)" % (s["id"], ", ".join(c["name"] for c in s["crashes"])))
-
-    # Scenario files that exist now, with their tags.
+    # 2. Runs on this commit's build. Scenario files as they are now (stale results of an older version of a
+    # scenario do not count).
     sys.path.insert(0, HERE)
     import qa  # noqa: E402
     scenarios = {}
@@ -187,6 +204,29 @@ def main():
             continue
         if args.platform in meta["platforms"]:
             scenarios[meta["id"]] = meta
+
+    def fresh(rs):
+        return [r for r in rs if r["id"] not in scenarios or r.get("sha256") == scenarios[r["id"]]["sha256"]]
+
+    all_results = runs_for(commit)
+    results = fresh(all_results)
+    stale = len(all_results) - len(results)
+    if stale:
+        notes.append("не учтено %d результатов старых версий сценариев" % stale)
+    latest = latest_by_scenario(results)
+    by_id = {}
+    for (sid, _), r in latest.items():
+        by_id.setdefault(sid, []).append(r)
+    # a scenario passes only when its latest result passes in every variant it ran in
+    passing = {sid for sid, rs in by_id.items() if all(good(r) for r in rs)}
+    failing = {sid: next(r for r in rs if not good(r)) for sid, rs in by_id.items() if not all(good(r) for r in rs)}
+    crashed = [r for r in results if r.get("crashes")]
+    if not results:
+        reasons.append("runs: no QA runs recorded for this commit's build (qa.py install --commit %s; qa.py run)"
+                       % commit[:10])
+    for r in crashed:
+        reasons.append("crash: %s crashed the app in run %s (%s)" % (r["id"], r["_run"], ", ".join(
+            c["name"] for c in r["crashes"])))
     quarantine = {sid: q for sid, q in regressions.get("quarantine", {}).items()
                   if q.get("until", "") >= datetime.date.today().isoformat()}
 
@@ -224,8 +264,9 @@ def main():
         g0 = load_json(os.path.join(EVIDENCE, c0, "gate.json"), {})
         if not is_ancestor(c0, commit):
             reasons.append("carry: %s is not an ancestor of %s" % (c0[:10], commit[:10]))
-        elif g0.get("status") != "pass":
-            reasons.append("carry: %s never passed the gate itself" % c0[:10])
+        elif g0.get("status") != "pass" or g0.get("commit") != c0 or g0.get("platform") != args.platform \
+                or g0.get("tier", "T0") < args.tier:
+            reasons.append("carry: %s never passed the gate itself at %s for %s" % (c0[:10], args.tier, args.platform))
         else:
             carried = c0
             hit, files = changed_areas(c0, commit, areas)
@@ -237,7 +278,7 @@ def main():
         if not args.spec:
             reasons.append("spec: %s needs --spec docs/<feature>.md (its acceptance flows are the QA script)" % args.tier)
         flow_runs = {}
-        pool = results + (runs_for(carried) if carried else [])
+        pool = list(latest.values()) + (list(latest_by_scenario(fresh(runs_for(carried))).values()) if carried else [])
         for s in pool:
             if good(s):
                 for fl in s.get("flows", []):
@@ -284,11 +325,14 @@ def main():
                     if not scen or scen not in scenarios:
                         reasons.append("bug %s: fixed without a regression scenario in tools/relay_qa/scenarios" % b["id"])
                     else:
-                        red = [s for s in runs_for(b["found_in"]) if s["id"] == scen and not good(s)]
+                        red = [s for s in runs_for(b["found_in"]) if s["id"] == scen and s["status"] == "fail"
+                               and s.get("real_inputs", 0) > 0]
                         if not red:
                             reasons.append("bug %s: its scenario %s was never seen failing on the bad build %s"
                                            % (b["id"], scen, b["found_in"][:10]))
                         require({scen}, "bug %s" % b["id"])
+            continue
+        if not args.all_areas and rel_areas and b.get("area") not in rel_areas:
             continue
         if b["severity"] in SEVERE:
             if b["id"] in waivers:
@@ -315,21 +359,31 @@ def main():
             if hdr is None:
                 reasons.append("%s: missing (docs/templates/%s)" % (name, name))
                 continue
-            if hdr.get("commit", "").strip() not in (commit, commit[:10], carried or "-", (carried or "-")[:10]):
+            accepted = {commit, commit[:10]} | ({carried, carried[:10]} if carried else set())
+            if hdr.get("commit", "").strip() not in accepted:
                 reasons.append("%s: written for %s, not this commit" % (name, hdr.get("commit")))
             if must and not re.search(must, hdr["_text"], re.M):
                 reasons.append("%s: no «Telegram parity» section" % name)
-    diffs = sorted(glob.glob(os.path.join(edir, "treediff-*.json")))
-    if diffs:
-        d = load_json(diffs[-1], {})
-        if d.get("changed") or d.get("new"):
-            reasons.append("treediff: %d changed and %d new states not reviewed (qa.py treediff %s, then --approve "
-                           "after the UX review)" % (len(d.get("changed", [])), len(d.get("new", [])), d.get("run")))
-        else:
-            tested.append("Дерево доступности: %d состояний совпадают с утверждёнными" % d.get("states", 0))
-    elif args.tier != "T2":
-        reasons.append("treediff: no tree diff for this build (qa.py treediff <run>)")
-
+    # Tree diff: every named state of the latest passing results must have been diffed clean or approved.
+    reviewed, unreviewed = set(), set()
+    for path in sorted(glob.glob(os.path.join(edir, "treediff-*.json"))):
+        d = load_json(path, {})
+        reviewed |= set(d.get("ok", []))
+        unreviewed |= {"%s|%s" % (e["scenario"], e["state"]) for e in d.get("changed", []) + d.get("new", [])}
+    unreviewed -= reviewed
+    needed = set()
+    for r in latest.values():
+        if good(r) and r["id"] in scenarios and "reference" not in r.get("tags", []):
+            vkey = ".".join([r["variant"].get("device", "dev"), r["variant"].get("appearance", "light"),
+                             r["variant"].get("lang", "ru")] + ([r["variant"]["size"]] if r["variant"].get(
+                                 "size", "default") != "default" else []))
+            needed |= {"%s|%s.%s" % (r["id"], sh["state"], vkey) for sh in r.get("shots", [])}
+    missing = sorted(needed - reviewed)
+    if missing:
+        reasons.append("treediff: %d named states not diffed clean or approved (qa.py treediff <run>, --approve after "
+                       "the UX review), e.g. %s" % (len(missing), ", ".join(missing[:3])))
+    elif needed:
+        tested.append("Дерево доступности: %d состояний совпадают с утверждёнными" % len(needed))
     # 6. Device smoke for client builds.
     if args.platform in ("ios", "android") and args.platform not in args.allow_pending:
         ds = [s for s in results if "smoke" in s.get("tags", []) and s.get("device_kind") == "device" and good(s)]
@@ -352,6 +406,8 @@ def main():
     fixed = [b for b in bugs if b.get("status") == "fixed" and is_ancestor(b.get("fixed_in"), commit)
              and not is_ancestor(b.get("fixed_in"), args.base or "0" * 40) and b.get("platform", "ios") == args.platform]
 
+    for path in sorted(SPEC_COMMIT.get("from_checkout", ())):
+        notes.append("спецификация %s взята из ветки QA (в коммите её ещё нет)" % path)
     status = "refuse" if reasons else "pass"
     gate = {"commit": commit, "ref": args.ref, "platform": args.platform, "tier": args.tier, "status": status,
             "reasons": reasons, "notes": notes, "at": datetime.datetime.now().isoformat(timespec="seconds")}

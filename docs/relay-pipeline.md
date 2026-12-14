@@ -123,21 +123,27 @@ tools/relay-release-gate.sh <branch|commit> --platform ios --tier T1 --spec docs
 
 Refuses (exit 1, reasons listed) unless, for that commit, from `~/relay-builds/qa/evidence/<commit>/`:
 
-- `unit.json` for this commit, all suites green;
+- `unit.json` for this commit, all required suites run and green;
 - runs on this commit's build: every `smoke` and `regression` scenario and every scenario of the release's areas
-  (`--area`, plus the areas `--base..commit` touched per `areas.json`) passed with real input and an assertion; no
-  crash in any run;
+  (`--area`, plus the areas `--base..commit` touched per `areas.json`) passed with real input and an assertion **in
+  every variant it ran in** (latest result per variant; results of an older version of a scenario file do not count);
+  no crash in any run;
 - T1/T2: every flow ID in `--spec` has a passing scenario; every identified control seen on the feature's surfaces was
   tapped by some scenario or is listed under «Not tapped, because»; `qa-report.md` and `ux-review.md` exist with this
   commit in their header and the UX review has a «Telegram parity» section;
 - the registry: no open blocker/major found in an ancestor and not fixed in an ancestor (unless `--waive`d, printed);
   every fixed blocker/major has a scenario that failed on `found_in` and passes here; ≤ 10 open minors per area;
-- tree diff: no unreviewed new or changed states;
+- tree diff: every named state of the passing runs was diffed clean or approved (all tiers);
 - client builds: a smoke run on a test device, or `--simulator-smoke-ok` (printed);
 - `--platform android`: refused until the Android gates are proven, unless `--allow-pending android`.
 
-**Carry rule:** `--carry-from C0` reuses C0's QA/UX reports and flow runs only if C0 passed the gate itself and is an
-ancestor; the areas touched since C0 must re-run on the new commit.
+**Carry rule:** `--carry-from C0` reuses C0's QA/UX reports and flow runs only if C0 passed the gate itself (same
+platform, same or higher tier) and is an ancestor; the areas touched since C0 must re-run on the new commit.
+
+The gate reads the spec from the gated commit (falling back to the QA checkout's copy, printed), and the scenarios and
+regression list from the checkout it runs in: run it from the pipeline checkout (`relay/pipeline`, to be merged into
+`relay/agent-browser` so every branch carries it). A runner leases a simulator for the whole run and discards the run
+if the installed build changes under it.
 
 On success it writes `release-note-tested.md` («Что проверено»: suites, scenarios and devices, flows, coverage,
 bugs fixed and pinned, open minors, waivers, quarantines) and `gate.json`.

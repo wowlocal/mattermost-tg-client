@@ -206,7 +206,8 @@ def cmd_install(args):
     m = load_config()["mojo"]
     remote = "%s/ipa/%s.ipa" % (m["root"], commit)
     mojo_sh("mkdir -p %s/ipa" % m["root"])
-    if mojo_sh("test -s %s" % remote) != 0:
+    digest = sha256_file(ipa)
+    if mojo_sh("test \"$(shasum -a 256 %s 2>/dev/null | cut -d' ' -f1)\" = %s" % (remote, digest)) != 0:
         print("copying %s to Mojo (%d MB)" % (os.path.basename(ipa), os.path.getsize(ipa) >> 20))
         r = rex("cp", "-s", m["session"], ipa, ":" + remote, timeout=1800)
         if r.returncode:
@@ -312,6 +313,7 @@ def run_one(mod, meta, d, variant, out_dir):
             pass
     crashes = []
     try:
+        time.sleep(2.5)  # ReportCrash writes the report a few seconds after the crash
         crashes = d.op("crashes", since=since)["crashes"]
     except Exception:  # noqa: BLE001
         pass
@@ -351,6 +353,8 @@ def cmd_run(args):
         inst = d.op("installed")["installed"]
         if not inst:
             sys.exit("%s has no recorded install: use qa.py install first" % variant["device"])
+        owner = "%s:%d:%s" % (socket.gethostname(), os.getpid(), run_id)
+        d.op("lease", owner=owner, ttl=1800)
         d.op("boot", timeout=400, avd=dc.get("avd", ""))
         d.op("prepare")
         current = {}
@@ -367,6 +371,11 @@ def cmd_run(args):
                 r = run_one(mod, meta, d, variant, os.path.join(run_dir, "shots", meta["id"]))
                 if r["status"] == "pass" or attempt == attempts - 1:
                     break
+            now = d.op("installed")["installed"]
+            if not now or now.get("sha256") != inst["sha256"]:
+                sys.exit("the build on %s changed during the run (someone installed %s): results discarded"
+                         % (variant["device"], (now or {}).get("commit")))
+            d.op("lease", owner=owner, ttl=1800)
             r.update({"variant": variant, "device": {"name": variant["device"], "udid": dc["udid"],
                                                      "model": dc.get("model")},
                       "device_kind": dc.get("kind", "simulator"),
@@ -374,6 +383,12 @@ def cmd_run(args):
             print("  -> %s%s" % (r["status"].upper(), (": " + r["error"].splitlines()[0]) if r["error"] else ""))
             results.append(r)
             by_commit.setdefault(inst["commit"], []).append(r)
+    for variant in variants:
+        try:
+            Device(device_cfg(variant["device"])["udid"]).op("release", owner="%s:%d:%s" % (socket.gethostname(),
+                                                                                         os.getpid(), run_id))
+        except Exception:  # noqa: BLE001
+            pass
     summary = {"run_id": run_id, "suite": args.suite if not args.scenarios else "explicit", "matrix": args.matrix,
                "started": run_id[:15], "finished": datetime.datetime.now().isoformat(timespec="seconds"),
                "host": socket.gethostname(), "env": cfg.get("env", {}),
@@ -486,6 +501,21 @@ def cmd_import_smoke(args):
     print("imported %d checklist rows (%d pass) for %s" % (len(out), summary["passed"], commit[:10]))
 
 
+def cmd_keep_reference(args):
+    """Copy a run's reference/* shots (native Telegram screens) to ~/relay-builds/qa/telegram-reference/<variant>/."""
+    run_dir = args.run if os.path.isdir(args.run) else os.path.join(RUNS, args.run)
+    n = 0
+    for root, _, files in os.walk(os.path.join(run_dir, "shots", "reference")):
+        for f in files:
+            if f.endswith(".png") and not f.startswith("fail-"):
+                state, variant = f[:-4].split(".", 1)
+                dest = os.path.join(QA_HOME, "telegram-reference", variant)
+                os.makedirs(dest, exist_ok=True)
+                shutil.copyfile(os.path.join(root, f), os.path.join(dest, state + ".png"))
+                n += 1
+    print("%d reference shots -> %s" % (n, os.path.join(QA_HOME, "telegram-reference")))
+
+
 # --- bugs -----------------------------------------------------------------------------------------------------------
 
 def load_bugs():
@@ -595,6 +625,11 @@ def main():
         p.add_argument("run")
         p.add_argument("--approve", action="store_true")
         p.add_argument("--state", action="append", default=[])
+    p = sub.add_parser("sheet")
+    p.add_argument("run")
+    p.add_argument("--title")
+    p = sub.add_parser("keep-reference")
+    p.add_argument("run")
     p = sub.add_parser("import-smoke")
     p.add_argument("report")
     p.add_argument("--commit", required=True)
@@ -623,6 +658,15 @@ def main():
     if args.cmd in ("treediff", "pixdiff", "lint"):
         import visual
         return getattr(visual, "cmd_" + args.cmd)(args)
+    if args.cmd == "sheet":
+        import sheet
+        run_dir = args.run if os.path.isdir(args.run) else os.path.join(RUNS, args.run)
+        path, url = sheet.build(run_dir, args.title)
+        print(path)
+        print(url)
+        return 0
+    if args.cmd == "keep-reference":
+        return cmd_keep_reference(args)
     if args.cmd == "import-smoke":
         return cmd_import_smoke(args)
     if args.cmd == "paritylint":
