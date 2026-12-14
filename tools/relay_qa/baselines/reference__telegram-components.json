@@ -1,0 +1,354 @@
+{
+ "attach-sheet.qa-1.light.ru": {
+  "approved": {
+   "at": "2026-12-14T23:42:48",
+   "by": "ux-reviewer",
+   "commit": "8784dc0b5666b9cb5552970bb22f39a35025371c",
+   "run": "20261214-231355-fixed-8784dc0b56"
+  },
+  "png": "91c0754c772ad8261b60be95098b5cc879fe8305a1daef5240fdff8569c09c5d",
+  "tree": [
+   {
+    "frame": [
+     -61,
+     356,
+     261,
+     261
+    ],
+    "key": "CameraPlaceholder.jpg",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     103,
+     359,
+     29,
+     29
+    ],
+    "key": "Chat/Attach Menu/Camera",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     5,
+     357,
+     130,
+     261
+    ],
+    "key": "Button:Camera",
+    "label": "Camera",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     21,
+     306,
+     43,
+     43
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-context-menu.qa-1.light.ru": {
+  "approved": {
+   "at": "2026-12-14T23:42:48",
+   "by": "ux-reviewer",
+   "commit": "8784dc0b5666b9cb5552970bb22f39a35025371c",
+   "run": "20261214-231355-fixed-8784dc0b56"
+  },
+  "png": "33cf75cad8cad38fb0a3cfa65340e7817e56dd95be792a0bc04a0349bea5246a",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Button:Dismiss Context Menu",
+    "label": "Dismiss Context Menu",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     166,
+     564,
+     224,
+     42
+    ],
+    "key": "Button:Clear from Recents",
+    "label": "Clear from Recents",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     166,
+     626,
+     224,
+     42
+    ],
+    "key": "Button:Add to Folder",
+    "label": "Add to Folder",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     166,
+     688,
+     224,
+     42
+    ],
+    "key": "Button:Mark as Unread",
+    "label": "Mark as Unread",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     166,
+     730,
+     224,
+     42
+    ],
+    "key": "Button:Pin",
+    "label": "Pin",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     166,
+     792,
+     224,
+     42
+    ],
+    "key": "Button:Delete",
+    "label": "Delete",
+    "type": "Button"
+   }
+  ]
+ },
+ "saved-messages-chat.qa-1.light.ru": {
+  "approved": {
+   "at": "2026-12-14T23:42:48",
+   "by": "ux-reviewer",
+   "commit": "8784dc0b5666b9cb5552970bb22f39a35025371c",
+   "run": "20261214-231355-fixed-8784dc0b56"
+  },
+  "png": "20227ef598edf3fae01a28e7e5fea8526832e201871f00a8569a95617d4043e0",
+  "tree": [
+   {
+    "frame": [
+     284,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     294,
+     806,
+     32,
+     40
+    ],
+    "key": "Button:Stickers",
+    "label": "Stickers",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     33,
+     813,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     72,
+     806,
+     40,
+     40
+    ],
+    "key": "Button:Send media",
+    "label": "Send media",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     812,
+     366,
+     50
+    ],
+    "key": "Button:Start ",
+    "label": "Start ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     826,
+     0,
+     0
+    ],
+    "key": "Button:Send",
+    "label": "Send",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:Voice message",
+    "label": "Voice message",
+    "type": "Button"
+   }
+  ]
+ },
+ "settings-list.qa-1.light.ru": {
+  "approved": {
+   "at": "2026-12-14T23:42:48",
+   "by": "ux-reviewer",
+   "commit": "8784dc0b5666b9cb5552970bb22f39a35025371c",
+   "run": "20261214-231355-fixed-8784dc0b56"
+  },
+  "png": "b5715576693ca70b088381c9b416c8e3a89f62897745dfa7d6199048febccb2d",
+  "tree": [
+   {
+    "frame": [
+     16,
+     285,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     337,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     389,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     465,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     541,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     593,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     645,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     697,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     749,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     801,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   }
+  ]
+ }
+}

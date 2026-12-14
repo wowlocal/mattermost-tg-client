@@ -1,0 +1,1498 @@
+{
+ "overview-after-close.qa-1.dark.ru": {
+  "approved": {
+   "at": "2026-12-14T23:42:48",
+   "by": "ux-reviewer",
+   "commit": "8784dc0b5666b9cb5552970bb22f39a35025371c",
+   "run": "20261214-232257-ux-fixed"
+  },
+  "png": "e7f8fa02ecbc91d5ab7865bdb60a71b5001bd1436052de83953450267362ea4b",
+  "tree": [
+   {
+    "frame": [
+     151,
+     121,
+     20,
+     20
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     70,
+     105,
+     257,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     309,
+     780,
+     59,
+     59
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     804,
+     172,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     246,
+     804,
+     40,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "relay-tab-overview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     192
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     148
+    ],
+    "key": "Button:localhost",
+    "label": "localhost",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     155,
+     320,
+     40,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Закрыть вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     52,
+     52
+    ],
+    "key": "relay-tab-overview-new",
+    "label": "Новая вкладка",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     794,
+     64,
+     44
+    ],
+    "key": "relay-tab-overview-done",
+    "label": "Готово",
+    "type": "Button"
+   }
+  ]
+ },
+ "overview-after-close.qa-1.light.ru": {
+  "approved": {
+   "at": "2026-12-14T23:42:48",
+   "by": "ux-reviewer",
+   "commit": "8784dc0b5666b9cb5552970bb22f39a35025371c",
+   "run": "20261214-231355-fixed-8784dc0b56"
+  },
+  "png": "3a589d5c8c1ee89cc5583749e9bef448cd1edfdb9c60fb0bdec230917c0ee82e",
+  "tree": [
+   {
+    "frame": [
+     151,
+     121,
+     20,
+     20
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     70,
+     105,
+     257,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     309,
+     780,
+     59,
+     59
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     804,
+     172,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     246,
+     804,
+     40,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "relay-tab-overview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     192
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     148
+    ],
+    "key": "Button:localhost",
+    "label": "localhost",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     155,
+     320,
+     40,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Закрыть вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     52,
+     52
+    ],
+    "key": "relay-tab-overview-new",
+    "label": "Новая вкладка",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     794,
+     64,
+     44
+    ],
+    "key": "relay-tab-overview-done",
+    "label": "Готово",
+    "type": "Button"
+   }
+  ]
+ },
+ "overview-after-close.qa-1.light.ru.AX-XL": {
+  "approved": {
+   "at": "2026-12-14T23:42:48",
+   "by": "ux-reviewer",
+   "commit": "8784dc0b5666b9cb5552970bb22f39a35025371c",
+   "run": "20261214-232257-ux-fixed"
+  },
+  "png": "56f55d216033082d39f1373b8b5d5d4c6cf73095f46fe523345b64c5858c239f",
+  "tree": [
+   {
+    "frame": [
+     151,
+     121,
+     20,
+     20
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     70,
+     105,
+     257,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     309,
+     780,
+     59,
+     59
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     804,
+     172,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     246,
+     804,
+     40,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "relay-tab-overview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     192
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     148
+    ],
+    "key": "Button:localhost",
+    "label": "localhost",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     155,
+     320,
+     40,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Закрыть вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     52,
+     52
+    ],
+    "key": "relay-tab-overview-new",
+    "label": "Новая вкладка",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     794,
+     64,
+     44
+    ],
+    "key": "relay-tab-overview-done",
+    "label": "Готово",
+    "type": "Button"
+   }
+  ]
+ },
+ "overview-after-close.qa-small.light.en": {
+  "approved": {
+   "at": "2026-12-14T23:42:48",
+   "by": "ux-reviewer",
+   "commit": "8784dc0b5666b9cb5552970bb22f39a35025371c",
+   "run": "20261214-232257-ux-fixed"
+  },
+  "png": "90b266f9dbf9249f9c9cbc160f189ff724373f50e6c5dbf30215f032aef29be9",
+  "tree": [
+   {
+    "frame": [
+     145,
+     107,
+     20,
+     20
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     70,
+     92,
+     245,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     297,
+     744,
+     59,
+     59
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     774,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     774,
+     160,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     234,
+     774,
+     40,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     278,
+     774,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     330,
+     774,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     390,
+     844
+    ],
+    "key": "relay-tab-overview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     165,
+     173,
+     187
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     165,
+     173,
+     143
+    ],
+    "key": "Button:localhost",
+    "label": "localhost",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     149,
+     308,
+     40,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Close Tab",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     760,
+     52,
+     52
+    ],
+    "key": "relay-tab-overview-new",
+    "label": "New Tab",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     306,
+     764,
+     64,
+     44
+    ],
+    "key": "relay-tab-overview-done",
+    "label": "Done",
+    "type": "Button"
+   }
+  ]
+ },
+ "overview-two-pages.qa-1.dark.ru": {
+  "approved": {
+   "at": "2026-12-14T23:42:48",
+   "by": "ux-reviewer",
+   "commit": "8784dc0b5666b9cb5552970bb22f39a35025371c",
+   "run": "20261214-232257-ux-fixed"
+  },
+  "png": "fc451ea4fa4720a2a2b3bfd742407f32c0af05bce5ccc88de0c98d68492bbafd",
+  "tree": [
+   {
+    "frame": [
+     151,
+     117,
+     20,
+     20
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     70,
+     102,
+     257,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     309,
+     712,
+     59,
+     59
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     796,
+     56,
+     56
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     804,
+     172,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     246,
+     804,
+     40,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "relay-tab-overview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     192
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     148
+    ],
+    "key": "Button:localhost",
+    "label": "localhost",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     155,
+     320,
+     40,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Закрыть вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     207,
+     172,
+     179,
+     192
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     207,
+     172,
+     179,
+     148
+    ],
+    "key": "Button:127.0.0.1",
+    "label": "127.0.0.1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     346,
+     320,
+     40,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Закрыть вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     52,
+     52
+    ],
+    "key": "relay-tab-overview-new",
+    "label": "Новая вкладка",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     794,
+     64,
+     44
+    ],
+    "key": "relay-tab-overview-done",
+    "label": "Готово",
+    "type": "Button"
+   }
+  ]
+ },
+ "overview-two-pages.qa-1.light.ru": {
+  "approved": {
+   "at": "2026-12-14T23:42:48",
+   "by": "ux-reviewer",
+   "commit": "8784dc0b5666b9cb5552970bb22f39a35025371c",
+   "run": "20261214-231355-fixed-8784dc0b56"
+  },
+  "png": "145d5c3654c024e7d823674419cdcfd90a8c9d33a657abdc483ff48c89f99712",
+  "tree": [
+   {
+    "frame": [
+     151,
+     117,
+     20,
+     20
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     70,
+     102,
+     257,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     309,
+     712,
+     59,
+     59
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     796,
+     56,
+     56
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     804,
+     172,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     246,
+     804,
+     40,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "relay-tab-overview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     192
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     148
+    ],
+    "key": "Button:localhost",
+    "label": "localhost",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     155,
+     320,
+     40,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Закрыть вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     207,
+     172,
+     179,
+     192
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     207,
+     172,
+     179,
+     148
+    ],
+    "key": "Button:127.0.0.1",
+    "label": "127.0.0.1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     346,
+     320,
+     40,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Закрыть вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     52,
+     52
+    ],
+    "key": "relay-tab-overview-new",
+    "label": "Новая вкладка",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     794,
+     64,
+     44
+    ],
+    "key": "relay-tab-overview-done",
+    "label": "Готово",
+    "type": "Button"
+   }
+  ]
+ },
+ "overview-two-pages.qa-1.light.ru.AX-XL": {
+  "approved": {
+   "at": "2026-12-14T23:42:48",
+   "by": "ux-reviewer",
+   "commit": "8784dc0b5666b9cb5552970bb22f39a35025371c",
+   "run": "20261214-232257-ux-fixed"
+  },
+  "png": "f03a63072ab1486cb4b66d42e42eb968b5f946b4dd2cddf9243c782f6a90ca79",
+  "tree": [
+   {
+    "frame": [
+     151,
+     117,
+     20,
+     20
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     70,
+     102,
+     257,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     309,
+     712,
+     59,
+     59
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     796,
+     56,
+     56
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     804,
+     172,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     246,
+     804,
+     40,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "relay-tab-overview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     192
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     148
+    ],
+    "key": "Button:localhost",
+    "label": "localhost",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     155,
+     320,
+     40,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Закрыть вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     207,
+     172,
+     179,
+     192
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     207,
+     172,
+     179,
+     148
+    ],
+    "key": "Button:127.0.0.1",
+    "label": "127.0.0.1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     346,
+     320,
+     40,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Закрыть вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     52,
+     52
+    ],
+    "key": "relay-tab-overview-new",
+    "label": "Новая вкладка",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     794,
+     64,
+     44
+    ],
+    "key": "relay-tab-overview-done",
+    "label": "Готово",
+    "type": "Button"
+   }
+  ]
+ },
+ "overview-two-pages.qa-small.light.en": {
+  "approved": {
+   "at": "2026-12-14T23:42:48",
+   "by": "ux-reviewer",
+   "commit": "8784dc0b5666b9cb5552970bb22f39a35025371c",
+   "run": "20261214-232257-ux-fixed"
+  },
+  "png": "5af3956e6c6f88f0105118e47c03a7509ab5db7aa1746c4c8edd67f6b448a98f",
+  "tree": [
+   {
+    "frame": [
+     145,
+     104,
+     20,
+     20
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     70,
+     89,
+     245,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     297,
+     676,
+     59,
+     59
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     766,
+     56,
+     56
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     774,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     774,
+     160,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     234,
+     774,
+     40,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     278,
+     774,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     330,
+     774,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     390,
+     844
+    ],
+    "key": "relay-tab-overview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     165,
+     173,
+     187
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     165,
+     173,
+     143
+    ],
+    "key": "Button:localhost",
+    "label": "localhost",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     149,
+     308,
+     40,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Close Tab",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     201,
+     165,
+     173,
+     187
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     201,
+     165,
+     173,
+     143
+    ],
+    "key": "Button:127.0.0.1",
+    "label": "127.0.0.1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     334,
+     308,
+     40,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Close Tab",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     760,
+     52,
+     52
+    ],
+    "key": "relay-tab-overview-new",
+    "label": "New Tab",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     306,
+     764,
+     64,
+     44
+    ],
+    "key": "relay-tab-overview-done",
+    "label": "Done",
+    "type": "Button"
+   }
+  ]
+ }
+}

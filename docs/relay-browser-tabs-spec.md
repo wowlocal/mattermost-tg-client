@@ -1,0 +1,68 @@
+# Browser tabs and start page: open, switch, add and close tabs like Safari and Telegram (spec, 2026-12-14)
+
+Tier: **T1** (an existing feature, browser v3 Phase 3.1/3.3, re-specified with acceptance flows after the owner found
+«+» replacing the current tab). Area: `browser`. Branch: `relay/qa-fixes` (fixes), `relay/pipeline` (scenarios).
+This is the pipeline's dry-run spec (docs/relay-pipeline.md): it shows what docs/relay-browser-v2.md §3.1 should have
+said. The design itself is unchanged; see that document.
+
+## The ask
+
+Owner, 2026-12-14: «the + button, instead of opening a new browser tab, replaces the current one». A person expects
+Safari's tab model: «+» adds a tab and keeps the others; ✕ closes that one tab; «Готово» changes nothing.
+
+## Design source
+
+- Overview: `~/prototypes/relay-browser-lab/screens/png/rec-tabs.png`, `st-tabs-grid.png`.
+- Start page: `start-relay-light.png`, `start-relay-dark.png`, `start-relay-typing.png`.
+
+## Telegram reference
+
+| Surface | Telegram screen it mirrors | Component used today | Must match |
+|---|---|---|---|
+| Tab overview | Telegram's minimized browsers (`MinimizedContainer`) and its own browser tabs | custom `UIView` grid on a `ViewController` | appear/dismiss spring, card radius and shadow, ✕ hit area ≥ 44 pt, theme colours |
+| Card long-press | Chat list long-press | `UIMenu` ✗ | `ContextController` with preview |
+| «Стоп» for a task | «Delete chat?» | `textAlertController` ✓ | destructive red, Cancel bold |
+| Start page lists | Settings / chat list rows | custom rows | ItemList row heights and insets, separators |
+| Bottom bar | Telegram browser's bar | `GlassBarButtonComponent` ✓ | labels are buttons for VoiceOver |
+
+## Acceptance flows
+
+Standard invariants apply (create adds exactly one; close removes exactly that one; cancel/back changes nothing).
+
+**TABS-F1.** Person opens Apps → Browser → sees the start page (sections, «Поиск или адрес» in the bar) → still true:
+the keyboard is not raised by itself.
+
+**START-F1.** Person taps the bar, types an address (`http://…`), Go → sees the page → still true: the bar shows its
+host.
+
+**START-F2.** Person types a local address without a scheme (`127.0.0.1:8895/long.html`), Go → sees the page →
+still true: history records the page's title, not «about:blank».
+
+**TABS-F2.** Person has a page open → taps ⧉ → taps «+» → sees a new start page → still true: ⧉ lists one more tab
+than before; the earlier page is listed and opens where it was.
+
+**TABS-F3.** Person has two tabs → ⧉ → ✕ on one card → the overview lists one tab → still true: the one left is the
+one not closed.
+
+**TABS-F4.** Person has a page open → ⧉ → «Готово» → sees the same page → still true: ⧉ lists the same tabs.
+
+Edge cases run as exploration (docs/relay-qa-checklist.md rows T1–T10, N1–N7): many tabs, ✕ on the current card,
+a minimized start page's title, RU/EN, dark, AX-XL, the small iPhone; a scheme-less `IP:port/path` (bug B7).
+
+## Things this could break
+
+Telegram's minimized browsers strip, chat links opening in the browser, the island over the overview, background tabs
+in «Фоновые», agent task cards («Задачи агента»), the start page's «Сейчас идёт».
+
+## Testability
+
+Identifiers: `relay-tab-overview`, `relay-tab-overview-new`, `relay-tab-overview-done`, `relay-tab-card-<group>`,
+`relay-tab-card-close-<group>`, `relay-tab-overview-stop-<group>`, `relay-browser-start-page`, `relay-start-*`. The
+bottom bar's buttons (Back, Address, Tabs, Menu) have labels but no identifiers and no button trait (bug).
+
+### Not tapped, because
+
+- `relay-tab-card-agent`, `relay-tab-card-close-agent`, `relay-tab-overview-stop-agent` — agent cards need a live
+  task from the dev bot; covered by `tools/relay_qa_smoke.py --agent` (rows G*) in the real-model pass.
+- `relay-tab-card-background`, `relay-tab-card-close-background`, `relay-tab-overview-stop-background` — background
+  tabs need an app's `relay.background.open`; covered by the background-tabs suite.
