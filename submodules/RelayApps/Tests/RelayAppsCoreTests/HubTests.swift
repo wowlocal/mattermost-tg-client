@@ -480,12 +480,22 @@ final class HubTests: XCTestCase {
         // Relaunched while still offline: still gone.
         let relaunched = self.makeStore(transport, directory: directory)
         XCTAssertNil(relaunched.widget("bot1.a"))
-        // Back online: the list still has it (the server never heard), the queued remove goes, the card stays away.
+        // Back online but the server fails (503): not a refusal, the remove stays queued and the card away.
         transport.offline = false
+        transport.set("DELETE", "v1/hub/widgets/bot1/a", status: 503, json: ["error": "unavailable"])
         await relaunched.pullNow(reason: "connected")
         XCTAssertNil(relaunched.widget("bot1.a"))
-        XCTAssertEqual(transport.count("DELETE", "v1/hub/widgets/bot1/a"), 2)
+        XCTAssertEqual(relaunched.pendingRemoves.count, 1)
+        // The server answers: the queued remove goes, the card stays away.
+        transport.set("DELETE", "v1/hub/widgets/bot1/a", json: ["ok": true])
+        await relaunched.pullNow(reason: "connected")
+        XCTAssertNil(relaunched.widget("bot1.a"))
+        XCTAssertEqual(transport.count("DELETE", "v1/hub/widgets/bot1/a"), 3)
         XCTAssertTrue(relaunched.pendingRemoves.isEmpty)
+        // The bot posts it again later: a new card, shown.
+        transport.set("GET", "v1/hub", json: ["rev": 4, "widgets": [self.meta("a", createdMs: 1_800_000_050_000), self.meta("b", createdMs: 1_800_000_010_000)]])
+        await relaunched.pullNow(reason: "event post")
+        XCTAssertNotNil(relaunched.widget("bot1.a"))
     }
 
     @MainActor

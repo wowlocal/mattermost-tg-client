@@ -8,7 +8,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import first_card, open_band  # noqa: E402
+from _hub_common import first_card, open_band  # noqa: E402
 
 META = {
     "id": "hub/card-menu-is-telegram",

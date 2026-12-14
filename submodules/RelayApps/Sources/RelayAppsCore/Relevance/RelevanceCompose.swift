@@ -323,7 +323,7 @@ public enum RelevanceCompose {
             candidates.append(Candidate(item: item, priority: priority, reason: v.reason, want: want, rank: rank, position: position, tie: tie))
         }
         candidates.sort { a, b in
-            // New cards first (in the person's order), whatever their rank: the person has not seen them yet.
+            // New cards first, whatever their rank (ranked among themselves as usual): the person has not seen them yet.
             if a.item.fresh != b.item.fresh {
                 return a.item.fresh
             }

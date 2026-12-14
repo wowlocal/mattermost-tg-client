@@ -102,6 +102,23 @@ public final class RelayHubStore {
         var bot: String
         var slug: String
         var at: Date
+        /// The removed card's `created_at` (the server's clock): a listed card with another one is a re-post.
+        var createdAt: Date?
+
+        /// The tombstone's time for `apply` (a listed card created after it is new).
+        var tombstone: Date {
+            return self.createdAt ?? self.at
+        }
+
+        func isSame(_ widget: RelayHubWidget) -> Bool {
+            guard widget.id == self.id else {
+                return false
+            }
+            if let createdAt = self.createdAt {
+                return widget.createdAt == createdAt
+            }
+            return widget.createdAt <= self.at
+        }
     }
     private(set) var pendingRemoves: [PendingRemove] = []
     private var clockTimer: Foundation.Timer?
@@ -508,10 +525,10 @@ public final class RelayHubStore {
         self.removedLocally = self.removedLocally.filter { listed.contains($0.key) && now.timeIntervalSince($0.value) < 60.0 }
         // A remove still to send stays a tombstone however long it waits; the bot posting it again ends it.
         self.pendingRemoves.removeAll { pending in
-            !list.widgets.contains { $0.id == pending.id && $0.createdAt <= pending.at }
+            !list.widgets.contains { pending.isSame($0) }
         }
         for pending in self.pendingRemoves {
-            self.removedLocally[pending.id] = pending.at
+            self.removedLocally[pending.id] = pending.tombstone
         }
         var widgets = list.widgets.filter { widget in
             guard let removedAt = self.removedLocally[widget.id] else {
@@ -744,7 +761,7 @@ public final class RelayHubStore {
         if response == nil {
             // No connection: the card stays gone here and the remove goes when the server is back.
             self.pendingRemoves.removeAll { $0.id == id }
-            self.pendingRemoves.append(PendingRemove(id: id, bot: widget.bot, slug: widget.slug, at: self.removedLocally[id] ?? self.now()))
+            self.pendingRemoves.append(PendingRemove(id: id, bot: widget.bot, slug: widget.slug, at: self.removedLocally[id] ?? self.now(), createdAt: widget.createdAt))
             self.save()
             return true
         }
@@ -765,11 +782,17 @@ public final class RelayHubStore {
         for pending in self.pendingRemoves {
             let response = await self.transport.request(method: "DELETE", path: "v1/hub/widgets/\(pending.bot)/\(pending.slug)", body: nil, timeout: 20.0)
             guard let response else {
-                continue
+                // Still no answer: the rest waits too (each would hold the pull for its timeout).
+                break
             }
             self.note("remove \(pending.id) (queued): \(response.status)")
+            let status = response.status
+            if status == 401 || status == 408 || status == 429 || status >= 500 {
+                // Not a refusal: tried again after the next pull.
+                continue
+            }
             self.pendingRemoves.removeAll { $0.id == pending.id }
-            if !((200 ..< 300).contains(response.status) || response.status == 404) {
+            if !((200 ..< 300).contains(status) || status == 404) {
                 self.removedLocally[pending.id] = nil
                 refused = true
             }
@@ -777,7 +800,9 @@ public final class RelayHubStore {
         self.save()
         if refused {
             self.pullAgain = true
-            self.pullAgainReason = "remove refused"
+            if self.pullAgainReason.map({ !RelayHubStore.configReasons.contains($0) }) ?? true {
+                self.pullAgainReason = "remove refused"
+            }
         }
     }
 
@@ -1048,7 +1073,7 @@ public final class RelayHubStore {
             self.lastSync = file.syncedAt
             self.pendingRemoves = file.pendingRemoves ?? []
             for pending in self.pendingRemoves {
-                self.removedLocally[pending.id] = pending.at
+                self.removedLocally[pending.id] = pending.tombstone
             }
         }
         if let raw = try? Data(contentsOf: self.layoutURL), let layout = try? JSONDecoder().decode(RelayHubLayoutState.self, from: raw) {

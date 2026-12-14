@@ -538,7 +538,8 @@ public final class RelayHubInlineView: UIView {
         if self.contentHeight(width: self.layoutWidth) != before {
             self.heightChanged?()
         }
-        if joined, self.revealedWhole {
+        // A card that joined, or one on screen that the bot just changed, is seen after its second on screen.
+        if self.revealedWhole, joined || tiles.contains(where: { unseen.contains($0.id) }) {
             self.scheduleCardsSeen()
         }
         if !self.hasContent {
@@ -1150,7 +1151,7 @@ final class RelayHubCardView: UIView, UIGestureRecognizerDelegate {
         // Where a live card's stamp goes: beside the title when both fit whole; else beside the value when that fits
         // (QA 2026-12-14: on a half card, and in the iPad's narrow column, "10:18 PM" took the title's room,
         // "Моск… 12:…"); else, a check time, not at all (the menu and VoiceOver still say it); a "needs you" text keeps
-        // its place by the title, cut if it must be.
+        // its place (by the title, else by the value), cut if neither has room.
         var stampOnValue = false
         let pinRoom: CGFloat = self.pinView.isHidden ? 0.0 : 15.0
         if !self.stampLabel.isHidden {

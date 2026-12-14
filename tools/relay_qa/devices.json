@@ -35,6 +35,13 @@
       "model": "Android emulator API 36",
       "size": "large",
       "note": "Mojo, ANDROID_AVD_HOME=~/Android/avd; one emulator per agent"
+    },
+    "qa-hub": {
+      "udid": "58C08412-AD8A-4590-A8A4-0309E0B67A5C",
+      "platform": "ios",
+      "model": "iPhone 18 Pro",
+      "size": "large",
+      "note": "Hub/Apps QA lane (relay/qa-hub), dave on mmdev"
     }
   },
   "matrix": {

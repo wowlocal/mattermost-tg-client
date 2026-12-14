@@ -5,9 +5,9 @@ tools/relay-hub-bot.py) or the real bot (`dm.py`); scenarios only drive the devi
 
 
 def open_band(q):
-    """The chat list's Hub band, revealed by a real pull (the list scrolled to its top first by the Chats tab)."""
-    q.step("Pull the chat list down past its top: the Hub band shows")
-    q.swipe("down", at=(0.5, 0.38), distance=0.32)
+    """The chat list's Hub band through the title hint (a real tap; the pull is covered by the nav smoke)."""
+    q.step("Tap the title hint: the Hub band shows")
+    q.tap(id="relay-hub-hint")
     q.see(id="relay-hub-card-*", timeout=6)
 
 

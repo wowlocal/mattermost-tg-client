@@ -9,7 +9,7 @@ META = {
     "title": "Drawer: an interactive widget's button works at the first tap",
     "spec": "docs/relay-apps-drawer.md",
     "flows": ["DRAWER-F4"],
-    "tags": ["apps", "drawer", "regression"],
+    "tags": ["hub", "apps", "drawer", "regression"],
     "bugs": ["HUB-H8"],
     "surfaces": ["relay-tabbar-accessory"],
 }
@@ -19,11 +19,11 @@ def run(q):
     q.flow_begin("DRAWER-F4", "scroll to the cart, tap its button once")
     q.tap(id="relay-tabbar-accessory")
     q.see(("Apps", "Приложения"), ocr="only")
-    q.swipe("up", at=(0.5, 0.45), distance=0.4)
+    q.swipe("up", distance=0.4)
     for _ in range(4):
         if q.find("Добавить в корзину", ocr="only"):
             break
-        q.swipe("up", at=(0.5, 0.7), distance=0.45)
+        q.swipe("up", distance=0.45)
     q.see("Добавить в корзину", ocr="only", timeout=4)
     q.shot("cart-on-screen")
     q.tap_text("Добавить в корзину")
