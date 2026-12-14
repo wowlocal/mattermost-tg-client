@@ -43,6 +43,18 @@ A release whose report is missing is not a release. Happy-path scripts (`relay-b
   in the report. `tools/relay-browser-kit-test.sh` pins Command Line Tools on Mojo and still fails now and then with
   "plugin for module 'TestingMacros' not found" while other jobs run: run it again.
 
+## Testability and language (every Relay control)
+
+- Every control has an `accessibilityIdentifier` (`relay-browser-*`, `relay-tab-*`, `relay-start-*`, `relay-island*`),
+  the button trait, and a label in **Telegram's** language: Relay's words follow Telegram's in-app language
+  (`AgentBrowserSession.telegramLanguage`, `RelayProgressProps.uiLanguage`), never iOS's or the conversation's, so a
+  screen never mixes them. Check both RU and EN.
+- VoiceOver reads only the screen on top (the browser over the chats, the overview over the browser).
+- Long presses open Telegram's ContextController (`RelayMenuTrigger`), never a `UIMenu`.
+- List-like content follows Telegram's text size (`RelayTextSize`, `listsFontSize`); panels and tiles keep theirs.
+- Runner scenarios live in `tools/relay_qa/scenarios/browser/` (`docs/relay-pipeline.md`); every fixed bug gets one,
+  red on the bad build and green on the fix, listed in `tools/relay_qa/regressions.json`.
+
 ## Telegram parity (every new or changed screen)
 
 The app must feel like Telegram. Compare the screen with the fork's own Telegram screen that does the same job
@@ -135,7 +147,7 @@ Legend: **A** = always (every release); otherwise run when the release touches t
 | V1 | dark and light (the system's and Relay's theme) | every Relay view follows; no white flashes | A | |
 | V2 | Dynamic Type (largest, smallest) | no clipped labels in the bar, dock, overview, hub | | |
 | V3 | landscape | the bar, dock, overview grid and island lay out | | |
-| V4 | iPad (regular width) and iPhone Duo | Telegram's chrome on iPad; the band on Duo | | |
+| V4 | iPad (regular width) and iPhone Duo | Telegram's chrome on iPad with ⧉ in its header (the overview and «+»); the band on Duo | | |
 
 ### Interplay and old features
 
