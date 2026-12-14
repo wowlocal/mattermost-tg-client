@@ -1160,6 +1160,29 @@ enum PageScriptExtras {
           }, 120);
         });
       }
+      // How long until the page has been quiet for quietMs (0: settled now; -1: the document is not ready). The native
+      // wait sleeps exactly that long instead of polling on a fixed beat (docs/relay-browser-speed.md); isSettled's rule.
+      NS.settleLeft = function (quietMs) {
+        quietMs = quietMs || 300;
+        if (document.readyState !== 'complete' && document.readyState !== 'interactive') return -1;
+        var q = NS.quietMs();
+        return q >= quietMs ? 0 : Math.ceil(quietMs - q);
+      };
+
+      // A load that runs long (docs/relay-browser-speed.md): which document this is (a new id in every document the
+      // scripts go into), whether it is parsed, and how long its DOM has been quiet.
+      var documentId = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      NS.loadState = function () {
+        return { doc: documentId, parsed: document.readyState !== 'loading', quiet: Math.round(NS.quietMs()) };
+      };
+      // What the page is now, cheaply: this document, its own DOM changes so far (Gepetto's count: not the agent's refs
+      // and overlay), the scroll, the viewport and the address. Equal marks mean the agent's last look still shows it.
+      NS.pageMark = function () {
+        var vv = window.visualViewport;
+        return [documentId, NS.mutationCount(), Math.round(window.scrollX), Math.round(window.scrollY), window.innerWidth,
+                window.innerHeight, vv ? Math.round(vv.scale * 100) : 100, location.href].join('|');
+      };
+
       NS.extras = true;
     })();
     """#

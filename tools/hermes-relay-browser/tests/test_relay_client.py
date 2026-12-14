@@ -73,7 +73,7 @@ class RelayHintTests(unittest.TestCase):
 
     def test_default_is_every_mattermost_person(self):
         env = Env(self.mm())
-        self.assertEqual(self.run_hook(env, platform="mattermost"), {"context": R.RELAY_HINT})
+        self.assertEqual(self.run_hook(env, platform="mattermost"), {"context": R.hint()})
         self.assertEqual(env.lookups, 0, "no lookup in the default mode")
 
     def test_auto_a_relay_device_turns_the_hint_on_from_the_next_turn(self):
@@ -82,13 +82,13 @@ class RelayHintTests(unittest.TestCase):
         with mock.patch.object(R, "_known_person", side_effect=[False, True, True]):
             self.assertIsNone(self.run_hook(env, platform="mattermost"))
         R._known, R._misses = None, {}
-        self.assertEqual(self.run_hook(env, platform="mattermost"), {"context": R.RELAY_HINT})
-        self.assertEqual(self.run_hook(env, platform="mattermost"), {"context": R.RELAY_HINT})
+        self.assertEqual(self.run_hook(env, platform="mattermost"), {"context": R.hint()})
+        self.assertEqual(self.run_hook(env, platform="mattermost"), {"context": R.hint()})
         saved = json.loads((Path(self.tmp.name) / "relay_browser" / "relay_people.json").read_text())
         self.assertEqual(saved[PERSON]["via"], "device")
         R._known = None  # a new gateway process reads the file
         env2 = Env(self.mm(), overrides=self.AUTO)
-        self.assertEqual(self.run_hook(env2, platform="mattermost"), {"context": R.RELAY_HINT})
+        self.assertEqual(self.run_hook(env2, platform="mattermost"), {"context": R.hint()})
         self.assertEqual(env2.lookups, 0)
 
     def test_auto_no_hint_for_a_person_without_relay(self):
@@ -118,20 +118,20 @@ class RelayHintTests(unittest.TestCase):
         env = Env(self.mm(), overrides={R.SETTING: "all"})
         self.assertIsNone(self.run_hook(env, platform="subagent"))
         self.assertIsNone(self.run_hook(env, platform="mattermost", parent_session_id="parent-session"))
-        self.assertEqual(self.run_hook(env, platform="mattermost", parent_session_id=""), {"context": R.RELAY_HINT})
+        self.assertEqual(self.run_hook(env, platform="mattermost", parent_session_id=""), {"context": R.hint()})
 
     def test_modes(self):
         self.assertEqual(self.run_hook(Env(self.mm(), overrides={R.SETTING: "all"}), platform="mattermost"),
-                         {"context": R.RELAY_HINT})
+                         {"context": R.hint()})
         env = Env(self.mm(), overrides={R.SETTING: "off"}, devices={PERSON: [{"device": "ios-1"}]})
         self.assertIsNone(self.run_hook(env, platform="mattermost"))
         self.assertEqual(env.lookups, 0)
         env = Env(self.mm(), overrides={R.SETTING: "bogus"})
-        self.assertEqual(self.run_hook(env, platform="mattermost"), {"context": R.RELAY_HINT}, "unknown = all")
+        self.assertEqual(self.run_hook(env, platform="mattermost"), {"context": R.hint()}, "unknown = all")
 
     def test_the_cli_counts_only_with_the_dev_overrides(self):
         env = Env({}, overrides={"RELAY_BROWSER_CHANNEL_ID": "c" * 26, "RELAY_BROWSER_USER_ID": PERSON})
-        self.assertEqual(self.run_hook(env, platform="cli"), {"context": R.RELAY_HINT})
+        self.assertEqual(self.run_hook(env, platform="cli"), {"context": R.hint()})
         env = Env({}, overrides={R.SETTING: "all"})
         self.assertIsNone(self.run_hook(env, platform="cli"))
 
@@ -150,7 +150,7 @@ class RelayHintTests(unittest.TestCase):
         with mock.patch.object(relay_browser, "_profile_home", lambda: Path(self.tmp.name)):
             R.on_dispatch(event({"relay_context": "{\"v\":1}"}))
         env = Env(self.mm(), overrides=self.AUTO)
-        self.assertEqual(self.run_hook(env, platform="mattermost"), {"context": R.RELAY_HINT})
+        self.assertEqual(self.run_hook(env, platform="mattermost"), {"context": R.hint()})
         self.assertEqual(env.lookups, 0)
 
     def test_the_people_file_is_capped(self):
@@ -289,3 +289,27 @@ class HubExpiryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BrowserCallLineTests(unittest.TestCase):
+    """docs/relay-browser-speed.md: the hint names every browser tool's arguments, so the model need not describe them."""
+
+    def test_the_hint_lists_the_browser_tools_with_their_arguments(self):
+        line = R.hint()
+        self.assertTrue(line.startswith(R.RELAY_HINT))
+        for call in ("client_browser_open {url}", "client_browser_click {index}", "client_browser_type {index, text, submit?}",
+                     "client_browser_scroll {direction: down|up|top|bottom|left|right, index?}", "client_browser_close {all?}",
+                     "client_browser_hand_over {reason, message?, index?}"):
+            self.assertIn(call, line)
+        self.assertNotIn("client_browser_eval", line)
+        self.assertIn("read client_browser_open's rules once", line)
+
+    def test_every_listed_tool_is_registered_with_those_arguments(self):
+        import relay_browser
+        for name, schema in relay_browser.SCHEMAS.items():
+            if not name.startswith("client_browser_") or name in ("client_browser_eval", "client_browser_console"):
+                continue
+            self.assertIn(name + " {", R.hint())
+            for key in schema["parameters"].get("required") or []:
+                self.assertIn(key, R.hint().split(name + " {", 1)[1].split("}", 1)[0])
+

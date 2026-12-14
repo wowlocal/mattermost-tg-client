@@ -49,8 +49,9 @@ belongs to: read it with that section.
 
 1. **Baseline.** On a page that is already open, `client_browser_snapshot` first and continue there if it is the right
    page (reopening can lose sign-in or in-progress state). A fresh `client_browser_open` result is itself a snapshot.
-2. **Indexes.** Only from the latest result. After a click that navigates, opens a menu or dialog, or after the person
-   had the page, read again. An index from a `full: true` snapshot still names its element after scrolling, and
+2. **Indexes.** Only from the latest result. An action's result (click, type, open, scroll, back) is already the page
+   after it, a new page, menu or dialog included: act on it without a snapshot. Read again after the person had the
+   page, after a wait, or when the result still shows a loader. An index from a `full: true` snapshot still names its element after scrolling, and
    `client_browser_click` scrolls it into view, so on long lists match each generic button ("Add to cart") to its row
    in a full snapshot, act, then take a new full snapshot before the next one or before checking the result:
    a click, typing or a hover can scroll the page and renumber it.

@@ -62,9 +62,11 @@ GUIDANCE = (
     "Driving the person's browser: when they ask for something in their browser, do it there with these tools "
     "(your page runs in their Relay app in the background, so they keep using the app; they can tap it to watch); "
     "never substitute your own browser or web tools for a step these tools can do, and if they "
-    "cannot, say so. Each result has the page as numbered elements [N] and visible text. Use only "
-    "indexes from the latest result; after anything that navigates or changes the page, read it again before using "
-    "an index. Check each outcome instead of assuming success; do not repeat a failing action more than twice, try "
+    "cannot, say so. Each result has the page as numbered elements [N] and visible text: the result of an action "
+    "(open, click, type, select, scroll, press, back) is already the page after it, navigation, menu or dialog "
+    "included, so act on it directly instead of calling client_browser_snapshot. Use only indexes from the latest "
+    "result; read the page again only when it may have changed since (it was still loading, you waited, the person "
+    "had it). Check each outcome instead of assuming success; do not repeat a failing action more than twice, try "
     "another way. Only elements on screen are listed: scroll for more; a SCROLL AREAS line names a panel that scrolls "
     "by itself and hides more controls (client_browser_scroll with the index it gives). An element with no name shows "
     "a hint (its icon, the text beside it); `disabled` means it cannot be used yet (fill the form first). Something "
@@ -820,8 +822,10 @@ SCHEMAS = {
         "visible text. The person can take the page over at any time; results then say so. " + GUIDANCE,
         {"url": {"type": "string", "description": "http(s) address to open"}}, ["url"]),
     "client_browser_snapshot": _schema(
-        "client_browser_snapshot", "Read the person's current page again: numbered elements and visible text. Do this "
-        "after the page changed (navigation, a menu or dialog opened, the person had the page).",
+        "client_browser_snapshot", "Read the person's current page again: numbered elements and visible text. Not "
+        "after an action: its result is already the page after it. Use it when the page may have changed since (it was "
+        "still loading, you waited, the person had the page), or with full for the whole page. To start on a site, "
+        "call client_browser_open with its address directly: without an open page this answers no_browser.",
         {"full": {"type": "boolean", "description": "Whole page instead of the visible part (default false)"}}),
     "client_browser_click": _schema(
         "client_browser_click", "Tap element [index] as a finger would. Custom dropdowns: tap to open, then tap the "
@@ -1007,6 +1011,36 @@ _TOOLS = (
     ("client_browser_eval", "eval", "🧪"),
     ("client_browser_console", "console", "🧾"),
 )
+
+
+_CALL_LINE: str | None = None
+
+
+def browser_call_line() -> str:
+    """The browser tools' arguments in one line, for the Relay turn hint (relay_client, docs/relay-browser-speed.md):
+    the tools are deferred behind tool_search, and with their arguments in view the model calls them through
+    tool_call at once instead of spending a model round trip on tool_describe first."""
+    global _CALL_LINE
+    if _CALL_LINE is None:
+        parts = []
+        for name, schema in SCHEMAS.items():
+            if not name.startswith("client_browser_") or name in ("client_browser_eval", "client_browser_console"):
+                continue
+            params = schema.get("parameters") or {}
+            required = set(params.get("required") or [])
+            args = []
+            for key, prop in (params.get("properties") or {}).items():
+                if key in ("task", "say") or (key == "title" and key not in required):
+                    continue
+                enum = prop.get("enum") if isinstance(prop, dict) else None
+                args.append(key + ("" if key in required else "?") + (": " + "|".join(enum) if enum else ""))
+            parts.append(name + " {" + ", ".join(args) + "}")
+        _CALL_LINE = ("Relay's browser tools: read client_browser_open's rules once per conversation (tool_describe it "
+                      "with the relay skill); the tools then take tool_call directly, no tool_describe for each: " +
+                      "; ".join(parts) + ". Each also takes say? (a short sentence at a new phase, in the person's "
+                      "language) and task? (only for parallel jobs). An action's result is already the page after it: "
+                      "no snapshot needed after it.")
+    return _CALL_LINE
 
 
 def register(ctx) -> None:

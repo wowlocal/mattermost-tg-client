@@ -122,6 +122,9 @@ public final class AgentBrowserExecutor {
     private var previousRefs: Set<String>?
     /// The elements of the last observation sent, by index: what the agent's indexes name.
     private var shownElements: [Int: PageSnapshot.Element] = [:]
+    /// The agent's last viewport observation and the page's mark right after it: the look before the next action when
+    /// the page has not moved since.
+    private var lastSeen: (snapshot: PageSnapshot, mark: String)?
     /// The last screenshot's mapping and the page's state then: `tap_at` points are pixels of that image.
     private(set) var lastScreenshot: AgentPage.ScreenshotBinding?
     /// A screenshot older than this is not tapped from (the page may have changed without anything the page script
@@ -139,6 +142,10 @@ public final class AgentBrowserExecutor {
     ]
 
     static let scrollDirections: Set<String> = ["down", "up", "top", "bottom", "left", "right"]
+
+    /// Actions whose result carries no receipt of what they changed, so the executor does not look at the page before
+    /// them: reads (`snapshot`, `status`), `screenshot`, `extract` and `hand_over`.
+    static let actionsWithoutReceipt: Set<String> = ["snapshot", "status", "screenshot", "extract", "hand_over"]
 
     public func execute(_ command: AgentBrowserCommand) async -> AgentBrowserResult {
         guard let host = self.host else {
@@ -186,7 +193,21 @@ public final class AgentBrowserExecutor {
         let page = AgentPage(webView: webView)
         // A load behind an HTTP sign-in dialog never finishes by itself: stop waiting as soon as one shows.
         page.stopWaiting = { [weak host] in host?.agentPendingHTTPAuth() != nil }
-        let before = await page.observe()
+        // The executor's own look before acting, for the receipt ("2 new elements", "nothing visible changed"). A read, a
+        // screenshot, an extract and a hand-over have no receipt: they skip it, which saves a walk of the page
+        // (docs/relay-browser-speed.md; Android PR #1).
+        let before: PageSnapshot?
+        if AgentBrowserExecutor.actionsWithoutReceipt.contains(command.action) {
+            before = nil
+        } else if let last = self.lastSeen, let mark = await page.pageMark(), mark == last.mark {
+            // Nothing moved since the agent's last observation (no DOM change of the page's, same scroll, viewport and
+            // address): it is the look before this action, without walking the page again (the walk takes 0.5 s on a
+            // long article in WebKit; docs/relay-browser-speed.md).
+            before = last.snapshot
+        } else {
+            before = await page.observe()
+        }
+        self.lastSeen = nil
         if page.isFrozen {
             return self.frozenResult(host: host, detail: "the page stopped responding (its JavaScript is stuck)")
         }
@@ -419,6 +440,8 @@ public final class AgentBrowserExecutor {
             if let stopped = stoppedBeforeActing() {
                 return stopped
             }
+            // The document shown now, so a slow load of the next one can end early (AgentPage.waitForLoad).
+            let previousDocument = await page.loadState()?.document
             switch command.action {
             case "back":
                 ok = webView.canGoBack
@@ -430,7 +453,7 @@ public final class AgentBrowserExecutor {
                 webView.reload()
             }
             if ok {
-                await page.waitForLoad(timeout: 20.0)
+                await page.waitForLoad(timeout: 20.0, previousDocument: previousDocument)
                 outcome = "went \(command.action).\(navigatedNote())"
             } else {
                 outcome = "cannot go \(command.action): no history"
@@ -521,7 +544,7 @@ public final class AgentBrowserExecutor {
                 let indexes = Dictionary(after.elements.map { ($0.ref, $0.index) }, uniquingKeysWith: { first, _ in first })
                 result.outcome = AgentBrowserExecutor.tapOutcome(tapped.tap, x: tapped.x, y: tapped.y, index: { indexes[$0] }) + (tapped.tap.ok ? navigatedNote() : "")
             }
-            let changes = command.action == "snapshot" || command.action == "status" || command.action == "screenshot" ? "" : AgentBrowserExecutor.receipt(before: before, after: after, action: command.action)
+            let changes = before.map { AgentBrowserExecutor.receipt(before: $0, after: after, action: command.action) } ?? ""
             if !changes.isEmpty {
                 result.outcome += " (" + changes + ")"
             }
@@ -541,6 +564,12 @@ public final class AgentBrowserExecutor {
             observation += "\n" + sideways
         }
         result.observation = observation
+        if !full, keep.isEmpty {
+            // Taken after the walk, so its own refs are in; the next action compares it with the page then.
+            self.lastSeen = await page.pageMark().map { (after, $0) }
+        } else {
+            self.lastSeen = nil
+        }
         self.previousRefs = Set(after.elements.map(\.ref))
         self.shownElements = Dictionary(after.elements.map { ($0.index, $0) }, uniquingKeysWith: { first, _ in first })
         result.blockers = await page.blockers()
@@ -604,6 +633,7 @@ public final class AgentBrowserExecutor {
 
     /// The page the agent saw is gone (closed, or the person had it): no stars, no labels from it.
     private func forgetObservation() {
+        self.lastSeen = nil
         self.previousRefs = nil
         self.shownElements = [:]
         self.lastScreenshot = nil
