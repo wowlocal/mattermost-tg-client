@@ -4,6 +4,7 @@ import WebKit
 import RelayAgentBrowser
 import RelayAppsCore
 import RelayCloudHandoff
+import RelayBrowserKit
 
 // The cloud browser hand-off on the phone (docs/relay-cloud-handoff.md, "The device › iOS"; the wire:
 // docs/relay-cloud-wire.md). With Settings › Cloud browser on, an agent's task page streams its state to the cloud's
@@ -742,11 +743,12 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         guard let session = self.session, let host = session.presenceHost else {
             return
         }
+        let strings = moved.first.map { session.strings($0.task) } ?? AgentStrings(AgentBrowserSession.chromeLanguage)
         if moved.count == 1, let first = moved.first {
-            host.notifyPerson(id: "relay-agent-cloud", title: "\(first.task.label) continues in the cloud", body: "\(first.task.botName) continues in the cloud: \(first.site). Stop it in Relay, or send /stop.", userInfo: ["relayAgentAccount": session.account.rawValue, "relayAgentTask": first.task.key.id])
+            host.notifyPerson(id: "relay-agent-cloud", title: strings.notifyCloudTitle(first.task.label), body: strings.notifyCloudBody(bot: first.task.botName, site: first.site), userInfo: ["relayAgentAccount": session.account.rawValue, "relayAgentTask": first.task.key.id])
         } else {
             let names = moved.map { "\($0.task.label) (\($0.site))" }
-            host.notifyPerson(id: "relay-agent-cloud", title: "\(moved.count) agent tasks continue in the cloud", body: "They continue in the cloud: \(AgentBrowserSession.listText(names)). Stop them in Relay, or send /stop.", userInfo: ["relayAgentAccount": session.account.rawValue])
+            host.notifyPerson(id: "relay-agent-cloud", title: strings.notifyCloudManyTitle(moved.count), body: strings.notifyCloudManyBody(names), userInfo: ["relayAgentAccount": session.account.rawValue])
         }
         session.debugEvents.append("background: cloud notification posted (\(moved.count))")
     }
@@ -759,7 +761,8 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         // The commit did not take them: the Live Activity says paused, not in the cloud.
         session.activityMoving.subtract(tasks.map { $0.key })
         session.activityChanged(.background)
-        host.notifyPerson(id: "relay-agent-paused", title: tasks.count == 1 ? "\(names[0]) paused" : "\(tasks.count) agent tasks paused", body: "Relay is in the background and the cloud browser could not take over, so \(AgentBrowserSession.listText(names)) \(tasks.count == 1 ? "is" : "are") paused. Open Relay to let \(tasks.count == 1 ? "it" : "them") continue.", userInfo: ["relayAgentAccount": session.account.rawValue])
+        let strings = session.strings(tasks[0])
+        host.notifyPerson(id: "relay-agent-paused", title: tasks.count == 1 ? strings.notifyPausedTitle(names[0]) : strings.notifyPausedManyTitle(tasks.count), body: strings.notifyCloudFailedBody(names), userInfo: ["relayAgentAccount": session.account.rawValue])
     }
 
     // MARK: The fence

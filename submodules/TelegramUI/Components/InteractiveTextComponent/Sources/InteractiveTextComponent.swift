@@ -3260,7 +3260,15 @@ final class TextContentItemLayer: SimpleLayer {
                 let contentMaskFrame = CGRect(origin: CGPoint(x: 0.0, y: contentFrame.minY - blockBackgroundFrame.minY), size: CGSize(width: contentFrame.width, height: blockBackgroundFrame.height))
                 // MATTERMOST: a one-line collapsed quote would lose its only line to the bottom fade: a hard edge.
                 let maskImage = blockQuote.data.collapsedLineCount == 1 ? singleLineBlockMaskImage : expandableBlockMaskImage
-                contentMask = RenderMask(image: maskImage, isOpaque: !isCollapsed, frame: contentMaskFrame)
+                // MATTERMOST (QA 2026-12-14): the one-line mask's clear bottom strip must sit on the block's bottom edge,
+                // so it lies over the block background's own frame (in the text's coordinates). Upstream's frame is
+                // offset by twice the block's top inset, which put the strip below the visible area: the top of the next
+                // line's emoji showed under the line.
+                var maskFrame = contentMaskFrame
+                if blockQuote.data.collapsedLineCount == 1 {
+                    maskFrame = CGRect(origin: CGPoint(x: 0.0, y: blockBackgroundFrame.minY - contentFrame.minY), size: CGSize(width: contentFrame.width, height: blockBackgroundFrame.height))
+                }
+                contentMask = RenderMask(image: maskImage, isOpaque: !isCollapsed, frame: maskFrame)
                 effectiveContentFrame.size.height = ceil(contentMaskFrame.height - contentMaskFrame.minY)
             } else {
                 if let blockExpandArrow = self.blockExpandArrow {
