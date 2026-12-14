@@ -102,7 +102,12 @@ extension MattermostAccountSync {
             for dm in botDMs {
                 let perBot = overrides.bots[dm.botUserId]
                 let effective = perBot ?? overrides.global
-                let style = self.agentStyle(botUserId: dm.botUserId)
+                var style = self.agentStyle(botUserId: dm.botUserId)
+                if style == nil, effective == .auto, let learned = await self.serverReplyStyle(channelId: dm.channelId, botUserId: dm.botUserId) {
+                    // Not known on this device yet (a fresh install): the DM's newest answered turn on the server.
+                    self.noteInferredStyle(learned, botUserId: dm.botUserId)
+                    style = learned
+                }
                 if let decided = BotTopics.stickyDecision(effective: effective, style: style, isSticky: sticky.contains(dm.channelId)) {
                     if decided {
                         forums.insert(dm.channelId)
@@ -113,6 +118,7 @@ extension MattermostAccountSync {
                 }
                 var evidence = false
                 if style == nil {
+                    // The stored history's newest answered turn (a flat answer leaves the DM plain).
                     evidence = await self.inferAgentStyle(peerId: dm.peerId) == .thread
                 }
                 if BotTopics.isForum(override: overrides.global, perBot: perBot, style: style, storedThreadEvidence: evidence) {
@@ -164,6 +170,18 @@ extension MattermostAccountSync {
             // The "N replies" buttons of the DMs that left forum mode come back from the threads list.
             await self.reloadAllThreads()
         }
+    }
+
+    /// The bot's reply style from the DM's newest page on the server (`BotTopics.replyStyle`), nil when it says nothing
+    /// or the request fails.
+    func serverReplyStyle(channelId: String, botUserId: String) async -> AgentReplyStyle? {
+        guard let list = try? await self.client.posts(channelId: channelId, page: 0, perPage: 60) else {
+            return nil
+        }
+        let posts = list.orderedPosts.map { post in
+            BotTopics.StylePost(id: post.id, userId: post.userId, rootId: post.rootId, message: post.message, fromPlugin: post.props["from_plugin"]?.boolValue == true || post.props["from_plugin"]?.stringValue == "true")
+        }
+        return BotTopics.replyStyle(newestFirst: posts, botUserId: botUserId, ownUserId: self.ownUserId)
     }
 
     /// The forum DMs as last decided, before any chat opens: the main history, the chat list rows and the bots'

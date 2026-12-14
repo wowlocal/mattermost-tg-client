@@ -1829,8 +1829,19 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                     relayAppsMode = .none
                 }
             case .pill:
+                // As Telegram's bot menu button: the label only while nothing is typed and no keyboard is up; then the
+                // icon alone, so the text field keeps Telegram's width (QA 2026-12-14: short messages wrapped to eight
+                // lines beside the pill).
                 hasMenuButton = true
-                menuButtonExpanded = true
+                menuButtonExpanded = false
+                if !inputHasText {
+                    switch interfaceState.inputMode {
+                    case .none, .inputButtons:
+                        menuButtonExpanded = true
+                    default:
+                        break
+                    }
+                }
             }
         }
         self.relayAppsMode = relayAppsMode

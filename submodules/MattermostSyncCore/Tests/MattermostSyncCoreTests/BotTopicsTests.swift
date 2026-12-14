@@ -95,4 +95,20 @@ final class BotTopicsTests: XCTestCase {
         XCTAssertEqual(BotTopics.title(stored: "Погода", rootText: "", fileName: "x.ogg", mediaLabel: "Voice Message"), "Погода")
         XCTAssertEqual(BotTopics.title(stored: nil, rootText: "", fileName: "report-2026.pdf"), "report-2026.pdf")
     }
+
+    func testReplyStyleFromTheNewestAnsweredTurn() {
+        let bot = "bot", me = "me"
+        typealias P = BotTopics.StylePost
+        // Newest first: a flat answer to the newest root wins over an old thread reply.
+        let flat = [P(id: "a2", userId: bot, rootId: "", message: "answer"), P(id: "r2", userId: me, rootId: "", message: "question"),
+                    P(id: "a1", userId: bot, rootId: "r1", message: "old thread answer"), P(id: "r1", userId: me, rootId: "", message: "old")]
+        XCTAssertEqual(BotTopics.replyStyle(newestFirst: flat, botUserId: bot, ownUserId: me), .flat)
+        let thread = [P(id: "a2", userId: bot, rootId: "r2", message: "answer"), P(id: "r2", userId: me, rootId: "", message: "question")]
+        XCTAssertEqual(BotTopics.replyStyle(newestFirst: thread, botUserId: bot, ownUserId: me), .thread)
+        // An unanswered newest root, commands and plugin notes decide nothing.
+        let unanswered = [P(id: "n", userId: bot, rootId: "", message: "note", fromPlugin: true), P(id: "c", userId: me, rootId: "", message: "/stop"),
+                          P(id: "r3", userId: me, rootId: "", message: "new question")]
+        XCTAssertNil(BotTopics.replyStyle(newestFirst: unanswered, botUserId: bot, ownUserId: me))
+        XCTAssertEqual(BotTopics.replyStyle(newestFirst: unanswered + thread, botUserId: bot, ownUserId: me), .thread)
+    }
 }

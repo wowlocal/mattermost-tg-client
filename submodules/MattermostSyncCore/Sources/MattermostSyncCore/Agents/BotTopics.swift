@@ -39,6 +39,54 @@ public enum BotTopics {
         }
     }
 
+    /// One post of a bot's DM for `replyStyle(newestFirst:…)`.
+    public struct StylePost: Equatable, Sendable {
+        public var id: String
+        public var userId: String
+        /// The thread root; empty for a top-level post.
+        public var rootId: String
+        public var message: String
+        /// `props.from_plugin`: a plugin's note, not the bot's model answering.
+        public var fromPlugin: Bool
+
+        public init(id: String, userId: String, rootId: String, message: String, fromPlugin: Bool = false) {
+            self.id = id
+            self.userId = userId
+            self.rootId = rootId
+            self.message = message
+            self.fromPlugin = fromPlugin
+        }
+    }
+
+    /// The bot's reply style from the DM's newest posts (newest first): the person's newest top-level post that the bot
+    /// answered decides — a bot post in its thread is "thread", only bot top-level posts after it "flat"; commands and
+    /// plugin notes say nothing (QA 2026-12-14: a fresh install read an old thread reply as the style of a bot that
+    /// answers flat, and its DM opened as a forum).
+    public static func replyStyle(newestFirst posts: [StylePost], botUserId: String, ownUserId: String) -> AgentReplyStyle? {
+        var repliedRoots = Set<String>()
+        var botPostedTopLevel = false
+        for post in posts {
+            if post.userId == botUserId {
+                if post.fromPlugin {
+                    continue
+                }
+                if post.rootId.isEmpty {
+                    botPostedTopLevel = true
+                } else {
+                    repliedRoots.insert(post.rootId)
+                }
+            } else if post.userId == ownUserId, post.rootId.isEmpty, !post.message.trimmingCharacters(in: .whitespaces).hasPrefix("/") {
+                if repliedRoots.contains(post.id) {
+                    return .thread
+                }
+                if botPostedTopLevel {
+                    return .flat
+                }
+            }
+        }
+        return nil
+    }
+
     /// The decision a DM's override, its bot's learned style and the sticky set make before the stored history is
     /// looked at: true (a forum), false (not one, and no longer sticky), nil (decide by `isForum` with the history's
     /// evidence). A sticky DM stays a forum while the style is unknown or thread; a bot seen answering flat (a settled

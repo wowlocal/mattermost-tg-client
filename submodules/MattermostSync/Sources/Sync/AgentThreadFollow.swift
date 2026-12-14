@@ -151,6 +151,9 @@ extension MattermostAccountSync {
             MMLog.log("agent: \(bot.botUserId) answers in \(inferred.rawValue) (from the stored history)")
             runtime.turns.with { $0.setStyle(inferred, botUserId: bot.botUserId) }
             self.saveAgentStyles(runtime)
+            self.addTask(Task { [weak self] in
+                await self?.refreshBotTopics(reason: "style learned")
+            })
         }
         let effects = runtime.turns.with { $0.ownRootPosted(channelId: post.channelId, botUserId: bot.botUserId, postId: post.id, message: post.message, at: MattermostAccountSync.nowMs(), sendElapsedMs: sendElapsedMs, hasFiles: !post.fileIds.isEmpty) }
         MMLog.log("agent: turn on \(post.id) in \(post.channelId) (sent in \(sendElapsedMs.map { "\(Int($0)) ms" } ?? "elsewhere"))")
@@ -231,6 +234,14 @@ extension MattermostAccountSync {
     /// The learned reply style of a bot (nil: not known yet).
     func agentStyle(botUserId: String) -> AgentReplyStyle? {
         return self.agentRuntime.turns.with { $0.style(botUserId: botUserId) }
+    }
+
+    /// A style read from the history (this device had none): kept as if learned.
+    func noteInferredStyle(_ style: AgentReplyStyle, botUserId: String) {
+        let runtime = self.agentRuntime
+        MMLog.log("agent: \(botUserId) answers in \(style.rawValue) (from the server's history)")
+        runtime.turns.with { $0.setStyle(style, botUserId: botUserId) }
+        self.saveAgentStyles(runtime)
     }
 
     private func saveAgentStyles(_ runtime: AgentTurnsRuntime) {
@@ -421,13 +432,34 @@ extension MattermostAccountSync {
     /// A bot's style from the stored DM: a reply of the bot in the thread of the person's own post.
     func inferAgentStyle(peerId: PeerId) async -> AgentReplyStyle? {
         return await self.postbox.mmTransaction { transaction -> AgentReplyStyle? in
+            // Newest first, the newest answered turn decides (QA 2026-12-14: an old thread reply made a fresh install
+            // show a flat bot's DM as a forum): the person's top-level post (a topic root in a forum layout is its own
+            // thread) answered in its thread is "thread"; answered only with the bot's top-level posts, "flat".
             var found: AgentReplyStyle?
+            var repliedThreads = Set<Int64>()
+            var botPostedTopLevel = false
             transaction.scanTopMessages(peerId: peerId, namespace: Namespaces.Message.Cloud, limit: 100, { message in
-                guard message.flags.contains(.Incoming), message.author?.id == peerId, let threadId = message.threadId, let rootId = Int32(exactly: threadId) else {
+                if message.flags.contains(.Incoming) {
+                    guard message.author?.id == peerId else {
+                        return true
+                    }
+                    if let threadId = message.threadId, threadId != Int64(message.id.id) {
+                        repliedThreads.insert(threadId)
+                    } else {
+                        botPostedTopLevel = true
+                    }
                     return true
                 }
-                if let root = transaction.getMessage(MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: rootId)), !root.flags.contains(.Incoming) {
+                let isTopLevel = message.threadId == nil || message.threadId == Int64(message.id.id)
+                guard isTopLevel, !message.text.trimmingCharacters(in: .whitespaces).hasPrefix("/") else {
+                    return true
+                }
+                if repliedThreads.contains(Int64(message.id.id)) {
                     found = .thread
+                    return false
+                }
+                if botPostedTopLevel {
+                    found = .flat
                     return false
                 }
                 return true
@@ -435,4 +467,5 @@ extension MattermostAccountSync {
             return found
         }
     }
+
 }
