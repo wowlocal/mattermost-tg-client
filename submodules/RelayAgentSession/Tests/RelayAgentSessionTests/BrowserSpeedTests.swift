@@ -165,6 +165,17 @@ final class BrowserSpeedTests: XCTestCase {
         XCTAssertFalse(again.outcome.contains("new element"), "a read has no receipt: \(again.outcome)")
     }
 
+    func testAReadOfAStuckPageAnswersPageFrozen() async throws {
+        // A read no longer looks before acting, so its observation must catch a stuck page itself.
+        try await self.load("<button>Go</button>")
+        await self.run("snapshot")
+        _ = try? await self.webView.evaluateJavaScript("setTimeout(function () { var t = Date.now(); while (Date.now() - t < 15000) {} }, 50); true")
+        try await Task.sleep(nanoseconds: 200_000_000)
+        let read = await self.run("snapshot")
+        XCTAssertFalse(read.ok)
+        XCTAssertEqual(read.error, "page_frozen", read.outcome)
+    }
+
     // MARK: One round trip per call
 
     func testACallInstallsTheScriptsInEachNewDocument() async throws {
@@ -231,6 +242,8 @@ final class BrowserSpeedTests: XCTestCase {
     /// event waits for the picture.
     final class SlowSite: NSObject, WKURLSchemeHandler {
         var imageDelay: TimeInterval = 8.0
+        /// The page's own HTML after this long (by last path component), so the page before stays in place meanwhile.
+        var htmlDelay: [String: TimeInterval] = [:]
         private var stopped = Set<ObjectIdentifier>()
 
         func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
@@ -249,9 +262,13 @@ final class BrowserSpeedTests: XCTestCase {
             }
             let html = "<!doctype html><html><head><meta name=viewport content='width=device-width'></head><body><button>Buy</button><p>\(url.lastPathComponent)</p><img src='slow.png'></body></html>"
             let data = Data(html.utf8)
-            task.didReceive(URLResponse(url: url, mimeType: "text/html", expectedContentLength: data.count, textEncodingName: "utf-8"))
-            task.didReceive(data)
-            task.didFinish()
+            let id = ObjectIdentifier(task)
+            DispatchQueue.main.asyncAfter(deadline: .now() + (self.htmlDelay[url.lastPathComponent] ?? 0)) {
+                guard !self.stopped.contains(id) else { return }
+                task.didReceive(URLResponse(url: url, mimeType: "text/html", expectedContentLength: data.count, textEncodingName: "utf-8"))
+                task.didReceive(data)
+                task.didFinish()
+            }
         }
 
         func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {
@@ -306,10 +323,14 @@ final class BrowserSpeedTests: XCTestCase {
         await page.load(URL(string: "relaytest://site/one")!)
         XCTAssertFalse(webView.isLoading)
         try await Task.sleep(nanoseconds: 1_200_000_000)
+        // The next page's HTML comes 2 s late: the page being left stays parsed and quiet past slowLoadAfter meanwhile.
         site.imageDelay = 8.0
+        site.htmlDelay["two"] = 2.0
         AgentPage.slowLoadAfter = 0.2
         defer { AgentPage.slowLoadAfter = 3.0 }
+        let start = Date()
         await page.load(URL(string: "relaytest://site/two")!)
+        XCTAssertGreaterThan(Date().timeIntervalSince(start), 2.0, "did not end on the page being left")
         let snap = await page.observe(forAgent: true)
         XCTAssertTrue(snap.text.contains("two"), "the new page, not the one left: \(snap.text)")
         webView.stopLoading()

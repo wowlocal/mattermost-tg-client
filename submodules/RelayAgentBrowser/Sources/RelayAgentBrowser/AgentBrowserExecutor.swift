@@ -162,6 +162,7 @@ public final class AgentBrowserExecutor {
         if command.action == "eval" {
             // The bot's code can change anything on the page.
             self.lastScreenshot = nil
+            self.lastSeen = nil
             let purpose = command.string("purpose") ?? ""
             _ = host.agentStep(AgentBrowserActivity(action: "eval", value: purpose, english: purpose.isEmpty ? "Checking the page" : "Checking: \(purpose)"))
             let result = await self.executeEval(command, host: host)
@@ -539,6 +540,10 @@ public final class AgentBrowserExecutor {
         }
         if includeObservation {
             let after = await self.observe(page, full: fullObservation, into: &result, keep: keepRefs)
+            if page.isFrozen {
+                // A read no longer looks before acting: the observation is the first call that can find the page stuck.
+                return self.frozenResult(host: host, detail: "the page stopped responding during \(command.action) (its JavaScript is stuck)")
+            }
             if let tapped {
                 // The indexes of this observation, the list the agent reads next (the review's item 1).
                 let indexes = Dictionary(after.elements.map { ($0.ref, $0.index) }, uniquingKeysWith: { first, _ in first })
@@ -564,9 +569,9 @@ public final class AgentBrowserExecutor {
             observation += "\n" + sideways
         }
         result.observation = observation
-        if !full, keep.isEmpty {
-            // Taken after the walk, so its own refs are in; the next action compares it with the page then.
-            self.lastSeen = await page.pageMark().map { (after, $0) }
+        if !full, keep.isEmpty, let mark = after.mark {
+            // The mark taken in the same call as the walk; the next action compares the page with it.
+            self.lastSeen = (after, mark)
         } else {
             self.lastSeen = nil
         }

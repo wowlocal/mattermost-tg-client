@@ -175,6 +175,8 @@ public struct PageSnapshot: Sendable, Equatable {
     /// Relay (D5): scrolling panels on screen that hide controls (`label`, `below`, `above`, and the indexes of the
     /// listed elements inside).
     public var scrollAreas: [ScrollArea] = []
+    /// Relay: the page's mark when this snapshot was taken (`NS.pageMark`, in the same call), nil from older scripts.
+    public var mark: String?
 
     public struct ScrollArea: Sendable, Equatable {
         public let label: String
@@ -321,6 +323,7 @@ public struct PageSnapshot: Sendable, Equatable {
                        above: (a["above"] as? NSNumber)?.intValue ?? 0,
                        indexes: (a["refs"] as? [String] ?? []).compactMap { indexOfRef[$0] }.sorted())
         }
+        snapshot.mark = dict["mark"] as? String
         return snapshot
     }
 }

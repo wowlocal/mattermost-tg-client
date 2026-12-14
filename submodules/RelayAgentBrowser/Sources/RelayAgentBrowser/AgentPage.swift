@@ -27,6 +27,8 @@ public final class AgentPage {
     /// JavaScript is stuck (a busy loop) never answers: after this the page counts as frozen and every later call
     /// fails at once.
     static let answerTimeout: TimeInterval = 10.0
+    /// How long a look at a loading page waits (`evaluate(probe:)`).
+    static let probeTimeout: TimeInterval = 2.0
 
     /// Whether the app is in the foreground and active (the host sets it; the module has no UIApplication). While it
     /// is not, the system suspends the page and the main queue, so the watchdogs do not count that time.
@@ -35,13 +37,15 @@ public final class AgentPage {
     /// The page stopped answering; the executor closes the browser (`page_frozen`).
     public internal(set) var isFrozen = false
 
-    private func evaluate(_ script: String) async throws -> Any? {
+    /// `probe`: a look while the page loads (docs/relay-browser-speed.md): it waits at most `probeTimeout` and an
+    /// unanswered one is only "no answer", never a frozen page (a document being replaced may drop the evaluation).
+    private func evaluate(_ script: String, probe: Bool = false) async throws -> Any? {
         if self.isFrozen {
             throw AgentPageError.frozen
         }
         let answer: Result<Any, Error>? = await withCheckedContinuation { continuation in
             let once = Once()
-            let watchdog = ForegroundWatchdog(seconds: AgentPage.answerTimeout) {
+            let watchdog = ForegroundWatchdog(seconds: probe ? AgentPage.probeTimeout : AgentPage.answerTimeout) {
                 once { continuation.resume(returning: nil) }
             }
             self.webView.evaluateJavaScript(script, in: nil, in: AgentPage.contentWorld) { result in
@@ -50,6 +54,9 @@ public final class AgentPage {
             }
         }
         guard let answer else {
+            if probe {
+                return nil
+            }
             self.isFrozen = true
             throw AgentPageError.frozen
         }
@@ -69,7 +76,7 @@ public final class AgentPage {
 
     /// `NS.<function>(args)` in one round trip to the web content process: the call itself says when the document has
     /// no scripts yet (docs/relay-browser-speed.md; before, every call asked first, which doubled the round trips).
-    func call(_ function: String, _ args: [Any] = []) async -> Any? {
+    func call(_ function: String, _ args: [Any] = [], probe: Bool = false) async -> Any? {
         let encoded = args.map { arg -> String in
             guard let data = try? JSONSerialization.data(withJSONObject: [arg], options: [.fragmentsAllowed]), let s = String(data: data, encoding: .utf8) else {
                 return "null"
@@ -79,12 +86,12 @@ public final class AgentPage {
         let ns = "window.\(PageScript.namespace)"
         let script = "(function () { if (typeof \(ns) !== 'object' || !\(ns) || \(ns).extras !== true) { return '\(AgentPage.missingScript)'; } "
             + "var r = \(ns).\(function)(\(encoded.joined(separator: ","))); return r === undefined ? null : r; })()"
-        let answer = try? await self.evaluate(script)
+        let answer = try? await self.evaluate(script, probe: probe)
         guard (answer as? String) == AgentPage.missingScript else {
             return answer
         }
         await self.installScript()
-        let again = try? await self.evaluate(script)
+        let again = try? await self.evaluate(script, probe: probe)
         return (again as? String) == AgentPage.missingScript ? nil : again
     }
 
@@ -168,7 +175,7 @@ public final class AgentPage {
     }
 
     func loadState() async -> LoadState? {
-        guard let r = await self.call("loadState") as? [String: Any], let document = r["doc"] as? String else {
+        guard let r = await self.call("loadState", probe: true) as? [String: Any], let document = r["doc"] as? String else {
             return nil
         }
         return LoadState(document: document, parsed: r["parsed"] as? Bool ?? false, quietMs: (r["quiet"] as? NSNumber)?.intValue ?? 0)
