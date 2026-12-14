@@ -34,5 +34,5 @@ def run(q):
     q.shot("confirm-buttons")
     q.tap(("Cancel", "Отмена"), exact=True)
     q.see(("Sent: Cancel", "Отправлено: Отмена"), timeout=10)
-    q.see("/new cancelled", timeout=40)
+    q.see(("/new cancelled", "/new отмен"), timeout=40)
     q.shot("cancelled")

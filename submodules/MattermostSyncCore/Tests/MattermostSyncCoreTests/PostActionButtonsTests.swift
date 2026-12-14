@@ -360,9 +360,13 @@ final class PostActionButtonsTests: XCTestCase {
         XCTAssertEqual(AgentApprovalPending.verdict(prompt: p, posts: [p, answer("a", at: 1_002_000, text: "hello")], now: 1_010_000), .answered)
         XCTAssertEqual(AgentApprovalPending.verdict(prompt: p, posts: [p, AgentApprovalPending.Item(id: "q", userId: bot, rootId: "", createAt: 1_002_000, message: Self.confirmNew)], now: 1_010_000), .superseded)
         XCTAssertEqual(AgentApprovalPending.verdict(prompt: p, posts: [p], now: 1_000_000 + 300_001), .expired)
-        // An older command approval still open doesn't block a confirm (different queues), nor does a confirm block it.
+        // An older command approval still open comes first: Hermes routes `/approve` to it (`has_blocking_approval`).
         let exec = prompt("e", at: 990_000)
-        XCTAssertEqual(AgentApprovalPending.verdict(prompt: p, posts: [exec, p], now: 1_010_000), .pending)
+        XCTAssertEqual(AgentApprovalPending.verdict(prompt: p, posts: [exec, p], now: 1_010_000), .earlierOpen)
+        // Answered or expired before the confirm: no longer in the way.
+        XCTAssertEqual(AgentApprovalPending.verdict(prompt: p, posts: [exec, answer("d", at: 995_000, text: "/deny"), p], now: 1_010_000), .pending)
+        XCTAssertEqual(AgentApprovalPending.verdict(prompt: p, posts: [prompt("old", at: 600_000), p], now: 1_010_000), .pending)
+        // A confirm does not block a command approval's own buttons.
         XCTAssertEqual(AgentApprovalPending.verdict(prompt: exec, posts: [exec, p], now: 1_010_000), .pending)
     }
 }

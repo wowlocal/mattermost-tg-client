@@ -379,7 +379,9 @@ final class CommandChatInputContextPanelNode: ChatInputContextPanelNode {
                 // bot) sends it, as Telegram does. The arrow inserts either.
                 var isBotOwnCommand = false
                 if case let .user(user) = command.peer, user.botInfo != nil {
-                    isBotOwnCommand = true
+                    // `/approve` and `/deny` answer the session's oldest pending request: they go through the guarded
+                    // approval buttons, so here they only insert (review).
+                    isBotOwnCommand = command.command.text != "approve" && command.command.text != "deny"
                 }
                 if sendImmediately && (!MattermostBackend.isEnabled || isBotOwnCommand) {
                     interfaceInteraction.sendBotCommand(command.peer._asPeer(), "/" + command.command.text)

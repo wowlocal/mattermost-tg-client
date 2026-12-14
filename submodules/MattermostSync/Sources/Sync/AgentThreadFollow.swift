@@ -350,6 +350,10 @@ extension MattermostAccountSync {
         for case let .styleLearned(botUserId, style) in settled {
             MMLog.log("agent: \(botUserId) answers in \(style.rawValue)")
             self.saveAgentStyles(runtime)
+            // Bot topics: a bot learned to answer flat leaves forum mode now, not at the next reconnect (review).
+            self.addTask(Task { [weak self] in
+                await self?.refreshBotTopics(reason: "style learned")
+            })
         }
         let answered: [(PeerId, Int64)] = await self.postbox.mmTransaction { transaction in
             let now = MattermostAccountSync.nowMs()

@@ -273,7 +273,8 @@ public struct AgentApprovalPrompt: Equatable {
     /// A command approval (fenced command, `/approve` … `/deny`), or a slash-command confirmation: Hermes asks before
     /// `/new`, `/reset`, `/undo`, `/reload-mcp` or a model switch, and on Mattermost (no button card) ends the prompt
     /// with "_Text fallback: reply `/approve`, `/always`, or `/cancel`._" (`gateway.confirm.*`, any language). Its
-    /// pending confirm is the session's only one: a newer confirm or any next message of the person discards it.
+    /// pending confirm is the session's only one (a newer confirm replaces it) and waits behind an open command
+    /// approval, which `/approve` reaches first; it goes stale after 5 minutes.
     public enum Kind: String, Equatable, Codable {
         case exec
         case slashConfirm
@@ -588,18 +589,28 @@ public enum AgentApprovalPending {
         }
         let thread = posts.filter { $0.rootId == prompt.rootId && !$0.isDeleted && $0.id != prompt.id }
         if parsed.kind == .slashConfirm {
-            // Hermes keeps one pending confirm per session: a newer prompt replaces it, and the person's next message
-            // (an answer, or anything else) discards it.
-            for item in thread where (item.createAt, item.id) > (prompt.createAt, prompt.id) {
-                if item.userId == prompt.userId {
-                    if AgentApprovalPrompt.parse(message: item.message, attachments: item.hasAttachments ? [true] : nil) != nil {
-                        return .superseded
+            // Hermes keeps one pending confirm per session (a newer one replaces it) and routes `/approve` to an open
+            // command approval first (`has_blocking_approval`), so a tap waits while one is open. Any later message of
+            // the person: don't send a second answer blind (a typed `/cancel` or `/approve` may have resolved it).
+            var open: [Int64] = []
+            for item in thread.sorted(by: { ($0.createAt, $0.id) < ($1.createAt, $1.id) }) {
+                open.removeAll { $0 < item.createAt }
+                if (item.createAt, item.id) > (prompt.createAt, prompt.id) {
+                    if item.userId == prompt.userId {
+                        if AgentApprovalPrompt.parse(message: item.message, attachments: item.hasAttachments ? [true] : nil) != nil {
+                            return .superseded
+                        }
+                    } else {
+                        return .answered
                     }
-                } else {
-                    return .answered
+                } else if item.userId == prompt.userId, let other = AgentApprovalPrompt.parse(message: item.message, attachments: item.hasAttachments ? [true] : nil), other.kind == .exec {
+                    open.append(item.createAt + Int64(other.deadlineSeconds) * 1000)
+                } else if item.userId != prompt.userId, AgentApprovalPrompt.isAnswer(item.message), !open.isEmpty {
+                    open.removeFirst()
                 }
             }
-            return .pending
+            open.removeAll { $0 < now }
+            return open.isEmpty ? .pending : .earlierOpen
         }
         var all = thread + [prompt]
         all.sort { ($0.createAt, $0.id) < ($1.createAt, $1.id) }
