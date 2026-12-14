@@ -29,9 +29,9 @@ public final class RelayAppsTabController: ViewController, RelayAppsGridHost {
         self.context = context
         self.manager = RelayAppsManager.manager(accountId: context.account.id)
         self.presentationData = context.sharedContext.currentPresentationData.with { $0 }
-        super.init(navigationBarPresentationData: NavigationBarPresentationData(presentationData: self.presentationData))
+        super.init(navigationBarPresentationData: NavigationBarPresentationData(presentationData: self.presentationData, style: .glass))
         self.statusBar.statusBarStyle = self.presentationData.theme.rootController.statusBarStyle.style
-        self.title = "Apps"
+        self.title = RelayAppsStrings.current.apps
         self.updateTabBarItem()
         self.observer = self.manager.addObserver { [weak self] in
             self?.updateTabBarItem()
@@ -44,7 +44,7 @@ public final class RelayAppsTabController: ViewController, RelayAppsGridHost {
             guard let self else { return }
             self.presentationData = presentationData
             self.statusBar.statusBarStyle = presentationData.theme.rootController.statusBarStyle.style
-            self.navigationBar?.updatePresentationData(NavigationBarPresentationData(presentationData: presentationData), transition: .immediate)
+            self.navigationBar?.updatePresentationData(NavigationBarPresentationData(presentationData: presentationData, style: .glass), transition: .immediate)
             self.updateTabBarItem()
             self.manager.widgets.setTheme(self.appsTheme.widgetTheme)
             self.manager.nativeWidgets.setTheme(self.appsTheme)
@@ -94,7 +94,7 @@ public final class RelayAppsTabController: ViewController, RelayAppsGridHost {
 
     private func updateTabBarItem() {
         let icons = relayTabBarIcons(.apps, theme: self.presentationData.theme)
-        self.tabBarItem.title = "Apps"
+        self.tabBarItem.title = RelayAppsStrings.current.apps
         self.tabBarItem.image = icons.image
         self.tabBarItem.selectedImage = icons.selectedImage
         let badges = self.manager.apps.filter { self.manager.badge($0.id) != nil }.count

@@ -186,6 +186,19 @@ extension TelegramRootController {
         switch what {
         case "state":
             finish(nil, 0.0)
+        case "hit-test":
+            // `x= y=` (window points): the view a touch there reaches, and its superviews (QA: who takes a tap).
+            let x = CGFloat(Double(command["x"] as? String ?? "") ?? 0.0)
+            let y = CGFloat(Double(command["y"] as? String ?? "") ?? 0.0)
+            var chain: [String] = []
+            if let window = self.chatListController?.view.window {
+                var view = window.hitTest(CGPoint(x: x, y: y), with: nil)
+                while let current = view, chain.count < 40 {
+                    chain.append("\(type(of: current)) \(current.accessibilityIdentifier ?? "") \(Int(current.frame.minX)),\(Int(current.frame.minY)) \(Int(current.frame.width))x\(Int(current.frame.height))")
+                    view = current.superview
+                }
+            }
+            completion(true, nil, ["hit": chain])
         case "tab":
             let name = (command["name"] as? String ?? "").lowercased()
             finish(self.relayDebugSelectTab(name) ? nil : "no tab \(name)", 0.6)

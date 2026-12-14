@@ -261,7 +261,7 @@ public enum RelayHubLive {
         if calendar.isDate(checked, inSameDayAs: now) {
             formatter.setLocalizedDateFormatFromTemplate("jmm")
             let time = formatter.string(from: checked)
-            return wide ? "checked \(time)" : time
+            return wide ? RelayAppsStrings.current.checked(time) : time
         }
         if let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: checked), to: calendar.startOfDay(for: now)).day, days >= 0, days < 7 {
             formatter.setLocalizedDateFormatFromTemplate("EEE")
@@ -274,15 +274,15 @@ public enum RelayHubLive {
     /// What the person is needed for: login → sign in, two_factor → code, captcha / challenge → check.
     public static func needsLabel(blockers: [String]) -> String {
         if blockers.contains("login") {
-            return "sign in"
+            return RelayAppsStrings.current.signIn
         }
         if blockers.contains("two_factor") {
-            return "code"
+            return RelayAppsStrings.current.code
         }
         if blockers.contains("captcha") || blockers.contains("challenge") {
-            return "check"
+            return RelayAppsStrings.current.check
         }
-        return "needs you"
+        return RelayAppsStrings.current.needsYou
     }
 
     /// The fields a page reported, as compact JSON text with sorted keys; nil when they are not an object or too big.

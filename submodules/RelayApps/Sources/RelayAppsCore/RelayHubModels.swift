@@ -9,7 +9,7 @@ public enum RelayHubSize: String, Codable, CaseIterable, Equatable {
     case m
 
     public var title: String {
-        return self == .s ? "Small" : "Wide"
+        return self == .s ? RelayAppsStrings.current.small : RelayAppsStrings.current.wide
     }
 }
 

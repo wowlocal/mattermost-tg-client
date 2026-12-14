@@ -243,9 +243,13 @@ public final class RelayHubStore {
         return self.records.first { $0.id == id }.map(self.applyLive)
     }
 
-    /// The feature is on and at least one widget shows: the pull, the hint and the menu row exist.
+    /// The feature is on and at least one widget shows, or one is hidden for now, or a bot is muted: the pull and the
+    /// menu row exist (the hint only with widgets). The footer's "Hidden for now" and Unmute are the only ways back, and
+    /// muting the only bot (or hiding every card) used to make the whole Hub, that footer included, unreachable
+    /// (QA 2026-12-14; Android's `RelayHub.reachable` already kept it).
     public var isAvailable: Bool {
-        return !self.compose().isEmpty
+        let composed = self.compose()
+        return !composed.isEmpty || !composed.hidden.isEmpty || (self.featureEnabled == true && !self.mutedBots.isEmpty)
     }
 
     /// A widget changed since the person last opened the Hub (the hint's dot).

@@ -183,19 +183,16 @@ final class RelayAppsHiddenSheet: UIViewController, UITableViewDataSource, UITab
     }
 
     private func showActions(for row: Row, from source: UIView?) {
-        let alert = UIAlertController(title: row.title, message: row.reason, preferredStyle: .actionSheet)
+        let S = RelayAppsStrings.current
+        var actions: [RelayMenus.SheetAction] = []
         if row.snoozed {
-            alert.addAction(UIAlertAction(title: "End Snooze", style: .default) { [weak self] _ in self?.act(row.key, .endSnooze) })
+            actions.append(RelayMenus.SheetAction(title: S.endSnooze) { [weak self] in self?.act(row.key, .endSnooze) })
         }
-        alert.addAction(UIAlertAction(title: "Show Now", style: .default) { [weak self] _ in self?.act(row.key, .showNow) })
-        alert.addAction(UIAlertAction(title: "Always Show", style: .default) { [weak self] _ in self?.act(row.key, .alwaysShow) })
-        alert.addAction(UIAlertAction(title: "Open", style: .default) { [weak self] _ in self?.act(row.key, .open) })
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        if let popover = alert.popoverPresentationController {
-            popover.sourceView = source ?? self.view
-            popover.sourceRect = source?.bounds ?? self.view.bounds
-        }
-        self.present(alert, animated: true)
+        actions.append(RelayMenus.SheetAction(title: S.showNow) { [weak self] in self?.act(row.key, .showNow) })
+        actions.append(RelayMenus.SheetAction(title: S.alwaysShow) { [weak self] in self?.act(row.key, .alwaysShow) })
+        actions.append(RelayMenus.SheetAction(title: S.open) { [weak self] in self?.act(row.key, .open) })
+        let title = [row.title, row.reason].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+        RelayMenus.showSheet(title: title.isEmpty ? nil : title, actions: actions, presenter: self, anchor: source ?? self.view)
     }
 
     /// Runs an action (the debug remote calls it too) and closes the sheet.
