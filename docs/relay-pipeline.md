@@ -237,4 +237,28 @@ release-configuration iOS 27 simulator smoke stays mandatory.
 
 ## Dry run (2026-12-14)
 
-(filled in below when it ran)
+Feature: the browser tab overview and start page (browser v3), spec `docs/relay-browser-tabs-spec.md`.
+
+**Known-bad `57cfdba86c`** (the released build with the owner's «+» bug), built from source by
+`~/Developer/relay-calls-integration/build-pipeline-sim.sh`, installed on `qa-1` and `qa-small` by commit.
+
+- Unit suites green (RelayBrowserKit 68/68 on Mojo, Hermes plugin 572 tests, Go plugin): **they cannot see the bug**.
+- `browser/tab-plus-new-tab` (real taps: Apps → Browser → address → ⧉ → «+» → ⧉) **fails in all four variants**
+  (light RU; small light EN; dark RU; AX-XL RU): `relay-tab-card-yours 1 -> 1 (expected +1)`; the screenshot shows
+  only «Новая вкладка». `browser/tab-close-one` cannot even make two tabs.
+- Gate: `tools/relay-release-gate.sh 57cfdba86c --tier T1 --spec docs/relay-browser-tabs-spec.md --area browser`
+  → **REFUSED, 17 reasons** (smoke/regression/area red, flows TABS-F2/F3 unproven, ✕ never tapped, 1 open blocker +
+  4 open majors, no UX review, tree diff, device smoke). Evidence: `~/relay-builds/qa/evidence/57cfdba86c…/`.
+- Found by the runner while building it (now in the registry): the browser bar's buttons are unlabelled Groups for
+  VoiceOver and «Back» stays English in RU (BROW-011); the Apps drawer is English in a Russian UI (HUB-001) and
+  invisible to VoiceOver (HUB-002); Relay strings follow iOS while Telegram's follow its in-app language, so screens
+  mix languages (CHAT-001); a scheme-less `IP:port/path` in the bar does nothing (BROW-007, also found by the
+  browser QA agent as B7); a photo-library prompt at launch (CHAT-002); the Hub hint is a 20 pt target (HUB-003).
+- UX reviewer (fresh Opus with `docs/agents/ux-reviewer.md`, blind on the matrix run): verdict fail; new majors
+  BROW-012 (long-press is `UIMenu`, not Telegram's `ContextController`), BROW-013 (no Dynamic Type: identical at
+  AX-XL while Telegram's own rows grow), BROW-014 (VoiceOver reaches the chat list behind the browser); 13 ✗ in the
+  parity table; `qa.py paritylint --all`: 421 parity candidates across Relay modules (149 `UIMenu`/`UIAction`,
+  95 hard-coded colours, 56 raw animations, 35 system fonts).
+- The three running QA agents (browser, hub, chat) use three different severity scales; the registry now has one.
+
+**Fixed commit** (`relay/qa-fixes`): see below.

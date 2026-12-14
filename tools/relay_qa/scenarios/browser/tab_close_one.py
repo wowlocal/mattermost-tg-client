@@ -27,7 +27,7 @@ def run(q):
     open_tabs(q)
     q.tap(id="relay-tab-overview-new")
     q.see(id="relay-browser-start-page", timeout=10)
-    go(q, "dhl.html", "DHL")
+    go(q, "dhl.html", "DHL", host="localhost")
     open_tabs(q)
     before = q.inventory("relay-tab-card")
     q.check(len(before.get("relay-tab-card-yours", [])) == 2, "two tabs listed before closing")
@@ -35,13 +35,13 @@ def run(q):
     q.step("Tap ✕ on the DNS card")
     # The cards' close buttons share one identifier; the DNS card is the one whose picture says RTX/DNS.
     cards = q.find(id="relay-tab-card-close-yours")
-    dns = [c for c in q.find(("RTX", "DNS", "Видеокарты"))]
+    dns = [c for c in q.find(("Видеокарты", "RTX 5070", "127.0.0.1"), type="Button")]
     q.check(bool(dns), "the DNS card is on screen")
     target = min(cards, key=lambda c: abs(c.cx - dns[0].cx) + abs(c.cy - dns[0].cy))
     q.tap_xy(target.cx, target.cy, "the close button of the DNS card (several cards share its identifier)")
     q.tapped_ids.add("relay-tab-card-close-yours")
     after = q.inventory("relay-tab-card")
     q.expect_delta(before, after, "relay-tab-card-yours", -1, "✕ removes exactly one tab")
-    q.not_see(("RTX 5070", "Видеокарты"), timeout=2)
-    q.see("DHL")
+    q.not_see(("Видеокарты", "127.0.0.1"), type="Button", ocr=False, timeout=2)
+    q.see(("DHL", "localhost"), type="Button", ocr=False)
     q.shot("overview-after-close")

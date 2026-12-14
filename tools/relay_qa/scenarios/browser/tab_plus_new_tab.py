@@ -40,7 +40,7 @@ def run(q):
     q.expect_delta(before, after, "relay-tab-card-yours", +1, "«+» adds exactly one tab")
     q.shot("overview-two-tabs")
 
-    q.step("Open the earlier page from the overview")
-    q.tap("RTX 5070")
+    q.step("Open the earlier page from the overview (its card shows the page's title or host)")
+    q.tap(("Видеокарты", "RTX 5070", "127.0.0.1"), type="Button")
     q.see("RTX 5070", timeout=10)
     q.not_see(id="relay-tab-overview", timeout=3)

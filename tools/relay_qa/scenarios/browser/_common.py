@@ -13,11 +13,12 @@ def open_browser(q):
     q.see(id="relay-browser-start-page", timeout=10)
 
 
-def go(q, path, expect):
-    """Type an address in the bar and wait for text of the page."""
+def go(q, path, expect, host=None):
+    """Type an address in the bar and wait for text of the page. `host` swaps 127.0.0.1 for another name of the same
+    fixture server (localhost), so two tabs can be told apart by the host their cards show."""
     q.step("Type %s in the address bar" % path)
     q.tap(q.L("Address", "Адрес"), exact=True)
-    q.type("http://%s/%s" % (FIXTURES, path))
+    q.type("http://%s/%s" % (FIXTURES.replace("127.0.0.1", host) if host else FIXTURES, path))
     q.key("return")
     q.see(expect, timeout=15)
 
