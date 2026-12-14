@@ -1,0 +1,398 @@
+{
+ "page-after-done.qa-1.dark.ru": {
+  "approved": {
+   "at": "2026-12-14T23:42:48",
+   "by": "ux-reviewer",
+   "commit": "8784dc0b5666b9cb5552970bb22f39a35025371c",
+   "run": "20261214-232257-ux-fixed"
+  },
+  "png": "ca1b067ea4f6459f4029d190e2732be27d2bb420e96e6617e91f7b69e8830ec4",
+  "tree": [
+   {
+    "frame": [
+     151,
+     121,
+     20,
+     20
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     70,
+     105,
+     257,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     309,
+     780,
+     59,
+     59
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     804,
+     172,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     246,
+     804,
+     40,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   }
+  ]
+ },
+ "page-after-done.qa-1.light.ru": {
+  "approved": {
+   "at": "2026-12-14T23:42:48",
+   "by": "ux-reviewer",
+   "commit": "8784dc0b5666b9cb5552970bb22f39a35025371c",
+   "run": "20261214-231355-fixed-8784dc0b56"
+  },
+  "png": "ae9cf1dad098e100bf6f6e3696d325e97e74383a1ce248c7c497079d37567d8c",
+  "tree": [
+   {
+    "frame": [
+     151,
+     121,
+     20,
+     20
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     70,
+     105,
+     257,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     309,
+     780,
+     59,
+     59
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     804,
+     172,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     246,
+     804,
+     40,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   }
+  ]
+ },
+ "page-after-done.qa-1.light.ru.AX-XL": {
+  "approved": {
+   "at": "2026-12-14T23:42:48",
+   "by": "ux-reviewer",
+   "commit": "8784dc0b5666b9cb5552970bb22f39a35025371c",
+   "run": "20261214-232257-ux-fixed"
+  },
+  "png": "31dac74bbbd1865fdfde8520d873c4aa6cd11e32438a3f484f61bfde9acf88de",
+  "tree": [
+   {
+    "frame": [
+     151,
+     121,
+     20,
+     20
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     70,
+     105,
+     257,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     309,
+     780,
+     59,
+     59
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     804,
+     172,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     246,
+     804,
+     40,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   }
+  ]
+ },
+ "page-after-done.qa-small.light.en": {
+  "approved": {
+   "at": "2026-12-14T23:42:48",
+   "by": "ux-reviewer",
+   "commit": "8784dc0b5666b9cb5552970bb22f39a35025371c",
+   "run": "20261214-232257-ux-fixed"
+  },
+  "png": "ae71a9ab86c0f97fb047f7bf55b1880fef37d7f511c7296bf62d760fd17ad2d6",
+  "tree": [
+   {
+    "frame": [
+     145,
+     107,
+     20,
+     20
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     70,
+     92,
+     245,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     297,
+     744,
+     59,
+     59
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     774,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     774,
+     160,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     234,
+     774,
+     40,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     278,
+     774,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     330,
+     774,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   }
+  ]
+ }
+}

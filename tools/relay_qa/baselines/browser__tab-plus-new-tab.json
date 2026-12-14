@@ -1,0 +1,3126 @@
+{
+ "new-tab-start-page.qa-1.dark.ru": {
+  "approved": {
+   "at": "2026-12-14T23:42:48",
+   "by": "ux-reviewer",
+   "commit": "8784dc0b5666b9cb5552970bb22f39a35025371c",
+   "run": "20261214-232257-ux-fixed"
+  },
+  "png": "c3598573d4a83d726f575d776510d99169d542237cb7dfd444b4bf3868ec94ff",
+  "tree": [
+   {
+    "frame": [
+     151,
+     117,
+     20,
+     20
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     70,
+     102,
+     257,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     309,
+     712,
+     59,
+     59
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     796,
+     56,
+     56
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     734
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     162,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     218,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-localhost",
+    "label": "DHL Tracking, localhost",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     274,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-example.com",
+    "label": "Example Domain, example.com",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     330,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-duckduckgo.com",
+    "label": "127ю0ю0ю1Ж8895/втыюреьд at DuckDuckGo, duckduckgo.com",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     350,
+     400,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     436,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by Dave Okafor-Lindqvist Start: Payment:, example.com · Agent Browser · 40 мин",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     492,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "Сделай мне приложение «Погода Москва» с виджетом: виджет сам берёт температуру через relay, api.open-meteo.com · Dave · 1 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     548,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "RTINGS, rtings.com · Agent Browser · 6 дн",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     654,
+     66,
+     74
+    ],
+    "key": "relay-start-app-mac-status-2",
+    "label": "Mac Status",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     654,
+     66,
+     74
+    ],
+    "key": "relay-start-app-tap-counter",
+    "label": "Tap Counter",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     654,
+     66,
+     74
+    ],
+    "key": "relay-start-app-reading-list",
+    "label": "Reading",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     654,
+     66,
+     74
+    ],
+    "key": "relay-start-app-browse-check",
+    "label": "Browse Check",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     654,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     804,
+     172,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     246,
+     804,
+     40,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   }
+  ]
+ },
+ "new-tab-start-page.qa-1.light.ru": {
+  "approved": {
+   "at": "2026-12-14T23:42:48",
+   "by": "ux-reviewer",
+   "commit": "8784dc0b5666b9cb5552970bb22f39a35025371c",
+   "run": "20261214-231355-fixed-8784dc0b56"
+  },
+  "png": "5c83c3cd05efc1907e20f32dd8d63d37981850e1a3bf0b82f820eeb66c553f64",
+  "tree": [
+   {
+    "frame": [
+     151,
+     117,
+     20,
+     20
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     70,
+     102,
+     257,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     309,
+     712,
+     59,
+     59
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     796,
+     56,
+     56
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     734
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     162,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     218,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-localhost",
+    "label": "DHL Tracking, localhost",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     274,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-example.com",
+    "label": "Example Domain, example.com",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     330,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-duckduckgo.com",
+    "label": "127ю0ю0ю1Ж8895/втыюреьд at DuckDuckGo, duckduckgo.com",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     350,
+     400,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     436,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by Dave Okafor-Lindqvist Start: Payment:, example.com · Agent Browser · 26 мин",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     492,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "Сделай мне приложение «Погода Москва» с виджетом: виджет сам берёт температуру через relay, api.open-meteo.com · Dave · 1 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     548,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "RTINGS, rtings.com · Agent Browser · 6 дн",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     654,
+     66,
+     74
+    ],
+    "key": "relay-start-app-mac-status-2",
+    "label": "Mac Status",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     654,
+     66,
+     74
+    ],
+    "key": "relay-start-app-tap-counter",
+    "label": "Tap Counter",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     654,
+     66,
+     74
+    ],
+    "key": "relay-start-app-reading-list",
+    "label": "Reading",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     654,
+     66,
+     74
+    ],
+    "key": "relay-start-app-browse-check",
+    "label": "Browse Check",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     654,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     804,
+     172,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     246,
+     804,
+     40,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   }
+  ]
+ },
+ "new-tab-start-page.qa-1.light.ru.AX-XL": {
+  "approved": {
+   "at": "2026-12-14T23:42:48",
+   "by": "ux-reviewer",
+   "commit": "8784dc0b5666b9cb5552970bb22f39a35025371c",
+   "run": "20261214-232257-ux-fixed"
+  },
+  "png": "fdd65171ad329723a2c517d64402ce29204fc3f66f39a63f82357f88e2c115e6",
+  "tree": [
+   {
+    "frame": [
+     151,
+     117,
+     20,
+     20
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     70,
+     102,
+     257,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     309,
+     712,
+     59,
+     59
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     796,
+     56,
+     56
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     734
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     162,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     218,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-localhost",
+    "label": "DHL Tracking, localhost",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     274,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-example.com",
+    "label": "Example Domain, example.com",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     330,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-duckduckgo.com",
+    "label": "127ю0ю0ю1Ж8895/втыюреьд at DuckDuckGo, duckduckgo.com",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     350,
+     400,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     436,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by Dave Okafor-Lindqvist Start: Payment:, example.com · Agent Browser · 45 мин",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     492,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "Сделай мне приложение «Погода Москва» с виджетом: виджет сам берёт температуру через relay, api.open-meteo.com · Dave · 1 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     548,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "RTINGS, rtings.com · Agent Browser · 6 дн",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     654,
+     66,
+     74
+    ],
+    "key": "relay-start-app-mac-status-2",
+    "label": "Mac Status",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     654,
+     66,
+     74
+    ],
+    "key": "relay-start-app-tap-counter",
+    "label": "Tap Counter",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     654,
+     66,
+     74
+    ],
+    "key": "relay-start-app-reading-list",
+    "label": "Reading",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     654,
+     66,
+     74
+    ],
+    "key": "relay-start-app-browse-check",
+    "label": "Browse Check",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     654,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     804,
+     172,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     246,
+     804,
+     40,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   }
+  ]
+ },
+ "new-tab-start-page.qa-small.light.en": {
+  "approved": {
+   "at": "2026-12-14T23:42:48",
+   "by": "ux-reviewer",
+   "commit": "8784dc0b5666b9cb5552970bb22f39a35025371c",
+   "run": "20261214-232257-ux-fixed"
+  },
+  "png": "1e81c364fcfe272a74898d1521848b3e0925ae5c6c340293455c3614c9375bd6",
+  "tree": [
+   {
+    "frame": [
+     145,
+     104,
+     20,
+     20
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     70,
+     89,
+     245,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     297,
+     676,
+     59,
+     59
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     766,
+     56,
+     56
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     57,
+     390,
+     711
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     155,
+     358,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     211,
+     358,
+     56
+    ],
+    "key": "relay-start-recent-localhost",
+    "label": "DHL Tracking, localhost",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     338,
+     281,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "All",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     317,
+     358,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by Dave Okafor-Lindqvist Start: Payment:, example.com · Agent Browser · 36 min",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     373,
+     358,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "Сделай мне приложение «Погода Москва» с виджетом: виджет сам берёт температуру через relay, api.open-meteo.com · Dave · 1 h",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     429,
+     358,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "RTINGS, rtings.com · Agent Browser · 6 d",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     535,
+     66,
+     74
+    ],
+    "key": "relay-start-app-mac-status-2",
+    "label": "Mac Status",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     535,
+     66,
+     74
+    ],
+    "key": "relay-start-app-tap-counter",
+    "label": "Tap Counter",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     535,
+     66,
+     74
+    ],
+    "key": "relay-start-app-reading-list",
+    "label": "Reading",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     535,
+     66,
+     74
+    ],
+    "key": "relay-start-app-browse-check",
+    "label": "Browse Check",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     535,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     774,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     774,
+     160,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     234,
+     774,
+     40,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     278,
+     774,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     330,
+     774,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   }
+  ]
+ },
+ "overview-one-tab.qa-1.dark.ru": {
+  "approved": {
+   "at": "2026-12-14T23:42:48",
+   "by": "ux-reviewer",
+   "commit": "8784dc0b5666b9cb5552970bb22f39a35025371c",
+   "run": "20261214-232257-ux-fixed"
+  },
+  "png": "89fa5e4885180764f02db32e49599c2a7fda51d8d4195b635f582f96be45a3e7",
+  "tree": [
+   {
+    "frame": [
+     151,
+     121,
+     20,
+     20
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     70,
+     105,
+     257,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     309,
+     780,
+     59,
+     59
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     804,
+     172,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     246,
+     804,
+     40,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "relay-tab-overview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     192
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     148
+    ],
+    "key": "Button:127.0.0.1",
+    "label": "127.0.0.1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     155,
+     320,
+     40,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Закрыть вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     52,
+     52
+    ],
+    "key": "relay-tab-overview-new",
+    "label": "Новая вкладка",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     794,
+     64,
+     44
+    ],
+    "key": "relay-tab-overview-done",
+    "label": "Готово",
+    "type": "Button"
+   }
+  ]
+ },
+ "overview-one-tab.qa-1.light.ru": {
+  "approved": {
+   "at": "2026-12-14T23:42:48",
+   "by": "ux-reviewer",
+   "commit": "8784dc0b5666b9cb5552970bb22f39a35025371c",
+   "run": "20261214-231355-fixed-8784dc0b56"
+  },
+  "png": "d1f23241b2548f5f020ea01b59ad83e316b4a58c460c5f3cd4129f3b7c8f01f4",
+  "tree": [
+   {
+    "frame": [
+     151,
+     121,
+     20,
+     20
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     70,
+     105,
+     257,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     309,
+     780,
+     59,
+     59
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     804,
+     172,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     246,
+     804,
+     40,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "relay-tab-overview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     192
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     148
+    ],
+    "key": "Button:127.0.0.1",
+    "label": "127.0.0.1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     155,
+     320,
+     40,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Закрыть вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     52,
+     52
+    ],
+    "key": "relay-tab-overview-new",
+    "label": "Новая вкладка",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     794,
+     64,
+     44
+    ],
+    "key": "relay-tab-overview-done",
+    "label": "Готово",
+    "type": "Button"
+   }
+  ]
+ },
+ "overview-one-tab.qa-1.light.ru.AX-XL": {
+  "approved": {
+   "at": "2026-12-14T23:42:48",
+   "by": "ux-reviewer",
+   "commit": "8784dc0b5666b9cb5552970bb22f39a35025371c",
+   "run": "20261214-232257-ux-fixed"
+  },
+  "png": "568d9db6578741778eced208c794dd8e9155a10aa4447b40d1740d0ff408a640",
+  "tree": [
+   {
+    "frame": [
+     151,
+     121,
+     20,
+     20
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     70,
+     105,
+     257,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     309,
+     780,
+     59,
+     59
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     804,
+     172,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     246,
+     804,
+     40,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "relay-tab-overview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     192
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     148
+    ],
+    "key": "Button:127.0.0.1",
+    "label": "127.0.0.1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     155,
+     320,
+     40,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Закрыть вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     52,
+     52
+    ],
+    "key": "relay-tab-overview-new",
+    "label": "Новая вкладка",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     794,
+     64,
+     44
+    ],
+    "key": "relay-tab-overview-done",
+    "label": "Готово",
+    "type": "Button"
+   }
+  ]
+ },
+ "overview-one-tab.qa-small.light.en": {
+  "approved": {
+   "at": "2026-12-14T23:42:48",
+   "by": "ux-reviewer",
+   "commit": "8784dc0b5666b9cb5552970bb22f39a35025371c",
+   "run": "20261214-232257-ux-fixed"
+  },
+  "png": "a8ee6772643747d1914a122a8222a94b80a17ab90f7bd8de7e1b2adb15a5d57d",
+  "tree": [
+   {
+    "frame": [
+     145,
+     107,
+     20,
+     20
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     70,
+     92,
+     245,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     297,
+     744,
+     59,
+     59
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     774,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     774,
+     160,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     234,
+     774,
+     40,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     278,
+     774,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     330,
+     774,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     390,
+     844
+    ],
+    "key": "relay-tab-overview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     165,
+     173,
+     187
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     165,
+     173,
+     143
+    ],
+    "key": "Button:127.0.0.1",
+    "label": "127.0.0.1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     149,
+     308,
+     40,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Close Tab",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     760,
+     52,
+     52
+    ],
+    "key": "relay-tab-overview-new",
+    "label": "New Tab",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     306,
+     764,
+     64,
+     44
+    ],
+    "key": "relay-tab-overview-done",
+    "label": "Done",
+    "type": "Button"
+   }
+  ]
+ },
+ "overview-two-tabs.qa-1.dark.ru": {
+  "approved": {
+   "at": "2026-12-14T23:42:48",
+   "by": "ux-reviewer",
+   "commit": "8784dc0b5666b9cb5552970bb22f39a35025371c",
+   "run": "20261214-232257-ux-fixed"
+  },
+  "png": "5455a5c3025865fc56b5d06c1a26e02dd6a90033b976209895cd71882d9c1682",
+  "tree": [
+   {
+    "frame": [
+     151,
+     117,
+     20,
+     20
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     70,
+     102,
+     257,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     309,
+     712,
+     59,
+     59
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     796,
+     56,
+     56
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     734
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     162,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     218,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-localhost",
+    "label": "DHL Tracking, localhost",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     274,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-example.com",
+    "label": "Example Domain, example.com",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     330,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-duckduckgo.com",
+    "label": "127ю0ю0ю1Ж8895/втыюреьд at DuckDuckGo, duckduckgo.com",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     350,
+     400,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     436,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by Dave Okafor-Lindqvist Start: Payment:, example.com · Agent Browser · 41 мин",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     492,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "Сделай мне приложение «Погода Москва» с виджетом: виджет сам берёт температуру через relay, api.open-meteo.com · Dave · 1 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     548,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "RTINGS, rtings.com · Agent Browser · 6 дн",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     654,
+     66,
+     74
+    ],
+    "key": "relay-start-app-mac-status-2",
+    "label": "Mac Status",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     654,
+     66,
+     74
+    ],
+    "key": "relay-start-app-tap-counter",
+    "label": "Tap Counter",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     654,
+     66,
+     74
+    ],
+    "key": "relay-start-app-reading-list",
+    "label": "Reading",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     654,
+     66,
+     74
+    ],
+    "key": "relay-start-app-browse-check",
+    "label": "Browse Check",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     654,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     804,
+     172,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     246,
+     804,
+     40,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "relay-tab-overview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     192
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     148
+    ],
+    "key": "Button:Новая вкладка",
+    "label": "Новая вкладка",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     155,
+     320,
+     40,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Закрыть вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     207,
+     172,
+     179,
+     192
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     207,
+     172,
+     179,
+     148
+    ],
+    "key": "Button:127.0.0.1",
+    "label": "127.0.0.1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     346,
+     320,
+     40,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Закрыть вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     52,
+     52
+    ],
+    "key": "relay-tab-overview-new",
+    "label": "Новая вкладка",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     794,
+     64,
+     44
+    ],
+    "key": "relay-tab-overview-done",
+    "label": "Готово",
+    "type": "Button"
+   }
+  ]
+ },
+ "overview-two-tabs.qa-1.light.ru": {
+  "approved": {
+   "at": "2026-12-14T23:42:48",
+   "by": "ux-reviewer",
+   "commit": "8784dc0b5666b9cb5552970bb22f39a35025371c",
+   "run": "20261214-231355-fixed-8784dc0b56"
+  },
+  "png": "9914ae5050f35197537906421742d3c0af76eb6b7a76d0c63da544bc6bf3c54e",
+  "tree": [
+   {
+    "frame": [
+     151,
+     117,
+     20,
+     20
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     70,
+     102,
+     257,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     309,
+     712,
+     59,
+     59
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     796,
+     56,
+     56
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     734
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     162,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     218,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-localhost",
+    "label": "DHL Tracking, localhost",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     274,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-example.com",
+    "label": "Example Domain, example.com",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     330,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-duckduckgo.com",
+    "label": "127ю0ю0ю1Ж8895/втыюреьд at DuckDuckGo, duckduckgo.com",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     350,
+     400,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     436,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by Dave Okafor-Lindqvist Start: Payment:, example.com · Agent Browser · 26 мин",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     492,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "Сделай мне приложение «Погода Москва» с виджетом: виджет сам берёт температуру через relay, api.open-meteo.com · Dave · 1 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     548,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "RTINGS, rtings.com · Agent Browser · 6 дн",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     654,
+     66,
+     74
+    ],
+    "key": "relay-start-app-mac-status-2",
+    "label": "Mac Status",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     654,
+     66,
+     74
+    ],
+    "key": "relay-start-app-tap-counter",
+    "label": "Tap Counter",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     654,
+     66,
+     74
+    ],
+    "key": "relay-start-app-reading-list",
+    "label": "Reading",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     654,
+     66,
+     74
+    ],
+    "key": "relay-start-app-browse-check",
+    "label": "Browse Check",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     654,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     804,
+     172,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     246,
+     804,
+     40,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "relay-tab-overview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     192
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     148
+    ],
+    "key": "Button:Новая вкладка",
+    "label": "Новая вкладка",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     155,
+     320,
+     40,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Закрыть вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     207,
+     172,
+     179,
+     192
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     207,
+     172,
+     179,
+     148
+    ],
+    "key": "Button:127.0.0.1",
+    "label": "127.0.0.1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     346,
+     320,
+     40,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Закрыть вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     52,
+     52
+    ],
+    "key": "relay-tab-overview-new",
+    "label": "Новая вкладка",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     794,
+     64,
+     44
+    ],
+    "key": "relay-tab-overview-done",
+    "label": "Готово",
+    "type": "Button"
+   }
+  ]
+ },
+ "overview-two-tabs.qa-1.light.ru.AX-XL": {
+  "approved": {
+   "at": "2026-12-14T23:42:48",
+   "by": "ux-reviewer",
+   "commit": "8784dc0b5666b9cb5552970bb22f39a35025371c",
+   "run": "20261214-232257-ux-fixed"
+  },
+  "png": "178b135daa556d4e433a5f943db70c9d79f5cc8016f739b568094de4156ee2b0",
+  "tree": [
+   {
+    "frame": [
+     151,
+     117,
+     20,
+     20
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     70,
+     102,
+     257,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     309,
+     712,
+     59,
+     59
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     796,
+     56,
+     56
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     734
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     162,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     218,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-localhost",
+    "label": "DHL Tracking, localhost",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     274,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-example.com",
+    "label": "Example Domain, example.com",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     330,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-duckduckgo.com",
+    "label": "127ю0ю0ю1Ж8895/втыюреьд at DuckDuckGo, duckduckgo.com",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     350,
+     400,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     436,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by Dave Okafor-Lindqvist Start: Payment:, example.com · Agent Browser · 45 мин",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     492,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "Сделай мне приложение «Погода Москва» с виджетом: виджет сам берёт температуру через relay, api.open-meteo.com · Dave · 1 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     548,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "RTINGS, rtings.com · Agent Browser · 6 дн",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     654,
+     66,
+     74
+    ],
+    "key": "relay-start-app-mac-status-2",
+    "label": "Mac Status",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     654,
+     66,
+     74
+    ],
+    "key": "relay-start-app-tap-counter",
+    "label": "Tap Counter",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     654,
+     66,
+     74
+    ],
+    "key": "relay-start-app-reading-list",
+    "label": "Reading",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     654,
+     66,
+     74
+    ],
+    "key": "relay-start-app-browse-check",
+    "label": "Browse Check",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     654,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     804,
+     172,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     246,
+     804,
+     40,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "relay-tab-overview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     192
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     148
+    ],
+    "key": "Button:Новая вкладка",
+    "label": "Новая вкладка",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     155,
+     320,
+     40,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Закрыть вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     207,
+     172,
+     179,
+     192
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     207,
+     172,
+     179,
+     148
+    ],
+    "key": "Button:127.0.0.1",
+    "label": "127.0.0.1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     346,
+     320,
+     40,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Закрыть вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     52,
+     52
+    ],
+    "key": "relay-tab-overview-new",
+    "label": "Новая вкладка",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     794,
+     64,
+     44
+    ],
+    "key": "relay-tab-overview-done",
+    "label": "Готово",
+    "type": "Button"
+   }
+  ]
+ },
+ "overview-two-tabs.qa-small.light.en": {
+  "approved": {
+   "at": "2026-12-14T23:42:48",
+   "by": "ux-reviewer",
+   "commit": "8784dc0b5666b9cb5552970bb22f39a35025371c",
+   "run": "20261214-232257-ux-fixed"
+  },
+  "png": "b958a160c5726fdaa7ed101cb019ef6d8e9c3ec8afeb429ddc736832e385f4d9",
+  "tree": [
+   {
+    "frame": [
+     145,
+     104,
+     20,
+     20
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     70,
+     89,
+     245,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     297,
+     676,
+     59,
+     59
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     766,
+     56,
+     56
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     57,
+     390,
+     711
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     155,
+     358,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     211,
+     358,
+     56
+    ],
+    "key": "relay-start-recent-localhost",
+    "label": "DHL Tracking, localhost",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     338,
+     281,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "All",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     317,
+     358,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by Dave Okafor-Lindqvist Start: Payment:, example.com · Agent Browser · 36 min",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     373,
+     358,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "Сделай мне приложение «Погода Москва» с виджетом: виджет сам берёт температуру через relay, api.open-meteo.com · Dave · 1 h",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     429,
+     358,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "RTINGS, rtings.com · Agent Browser · 6 d",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     535,
+     66,
+     74
+    ],
+    "key": "relay-start-app-mac-status-2",
+    "label": "Mac Status",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     535,
+     66,
+     74
+    ],
+    "key": "relay-start-app-tap-counter",
+    "label": "Tap Counter",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     535,
+     66,
+     74
+    ],
+    "key": "relay-start-app-reading-list",
+    "label": "Reading",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     535,
+     66,
+     74
+    ],
+    "key": "relay-start-app-browse-check",
+    "label": "Browse Check",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     535,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     774,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     774,
+     160,
+     44
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     234,
+     774,
+     40,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     278,
+     774,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     330,
+     774,
+     44,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     390,
+     844
+    ],
+    "key": "relay-tab-overview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     165,
+     173,
+     187
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     165,
+     173,
+     143
+    ],
+    "key": "Button:New Tab",
+    "label": "New Tab",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     149,
+     308,
+     40,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Close Tab",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     201,
+     165,
+     173,
+     187
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     201,
+     165,
+     173,
+     143
+    ],
+    "key": "Button:127.0.0.1",
+    "label": "127.0.0.1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     334,
+     308,
+     40,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Close Tab",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     760,
+     52,
+     52
+    ],
+    "key": "relay-tab-overview-new",
+    "label": "New Tab",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     306,
+     764,
+     64,
+     44
+    ],
+    "key": "relay-tab-overview-done",
+    "label": "Done",
+    "type": "Button"
+   }
+  ]
+ }
+}
