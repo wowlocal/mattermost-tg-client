@@ -261,4 +261,27 @@ Feature: the browser tab overview and start page (browser v3), spec `docs/relay-
   95 hard-coded colours, 56 raw animations, 35 system fonts).
 - The three running QA agents (browser, hub, chat) use three different severity scales; the registry now has one.
 
-**Fixed commit** (`relay/qa-fixes`): see below.
+**Fixed `8784dc0b56`** (`relay/qa-fixes`, the browser QA agent's fixes), built the same way.
+
+- Unit suites green (RelayBrowserKit 80/80). All 8 iOS scenarios pass with real taps (`«+»` 1 → 2 tabs and the earlier
+  page opens; `✕` 2 → 1 and the other tab stays; `Готово` changes nothing; a scheme-less local address opens); the
+  UX matrix passes 15/15. Regression scenarios red on 57cfdba86c and green here: BROW-001, BROW-007, BROW-008.
+- `tools/relay_qa_smoke.py` (the checklist smoke from relay/qa-fixes) re-run on this exact build on `qa-1` and
+  imported: 16/19; S1 and T1 fail on account data (the tool expects carol's hub sections, the QA phone is dave),
+  N6 filed for investigation (BROW-022).
+- UX re-check (fresh Opus): «+» fixed in all variants; still open: BROW-011 (bar buttons not buttons for VoiceOver,
+  «Back» in English), BROW-012 (`UIMenu`), BROW-013 (no Dynamic Type), BROW-014 (VoiceOver behind the overview: the
+  fix's `accessibilityViewIsModal` sits on a nested view; confirm on a device); new major BROW-020 (Russian card
+  titles cut to «Новая вкл…»); parity ✗ 13 → 12; 41 tree baselines approved.
+- Gate strict: **REFUSED, 7 reasons** (the five open majors, BROW-010 fixed without a runnable scenario, no device
+  smoke). With six printed waivers and `--simulator-smoke-ok`: **PASSED**, `release-note-tested.md` written. My
+  recommendation is not to waive BROW-020 and BROW-011: both are cheap T0 fixes and exactly the "obvious" kind.
+- Pages: `~/prototypes/relay-qa-pipeline/index.html` (127.0.0.1:8970; tailnet path `/relay-qa-pipeline`, unreachable
+  while the tailnet HTTPS certificate is broken).
+
+**What the dry run taught the pipeline** (already folded in): crash reports on Mojo are shared by every simulator
+(filter by UDID — a chat-QA crash was first blamed on our scenario); the accessibility tree lists covered elements
+(use identifiers and OCR); typing needs the US layout and a focus wait, Cyrillic goes through paste; autocorrect off;
+permission prompts pre-granted; long-press needs a separate touch-down/up; Mojo's Command Line Tools lost the
+swift-testing macro plugin (unit.sh uses Xcode); a fresh reviewer agent with the prompt found real parity/a11y
+majors the feature agents never reported.

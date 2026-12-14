@@ -477,8 +477,16 @@ def handle(a):
     if op == "tree":
         return {"elements": tree(udid)}
     if op in ("tap", "touch"):
-        axe("touch", "-x", "%.1f" % a["x"], "-y", "%.1f" % a["y"], "--down", "--up", "--delay",
-            str(a.get("hold", 0.12)), "--udid", udid)
+        hold = float(a.get("hold", 0.12))
+        if hold > 0.4:
+            # a long press: `touch --down --up --delay` does not hold (it acted as a tap); a swipe that does not move
+            # nor does a still swipe; a separate down and up do
+            axe("touch", "-x", "%.1f" % a["x"], "-y", "%.1f" % a["y"], "--down", "--udid", udid)
+            time.sleep(hold)
+            axe("touch", "-x", "%.1f" % a["x"], "-y", "%.1f" % a["y"], "--up", "--udid", udid)
+        else:
+            axe("touch", "-x", "%.1f" % a["x"], "-y", "%.1f" % a["y"], "--down", "--up", "--delay", str(hold),
+                "--udid", udid)
         return {}
     if op == "swipe":
         axe("swipe", "--start-x", a["x1"], "--start-y", a["y1"], "--end-x", a["x2"], "--end-y", a["y2"],

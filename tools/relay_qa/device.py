@@ -207,7 +207,7 @@ class Q:
         elements hidden under sheets and drawers)."""
         return self.tap(text, index=index, timeout=timeout, settle=settle, ocr="only", **kw)
 
-    def long_press(self, label, hold=0.9, **kw):
+    def long_press(self, label=None, hold=1.0, **kw):
         return self.tap(label, hold=hold, **kw)
 
     def tap_xy(self, x, y, why, settle=0.8):

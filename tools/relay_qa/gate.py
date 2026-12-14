@@ -291,7 +291,7 @@ def main():
             for f in missing:
                 reasons.append("flow: %s (%s) has no passing scenario with real input on this build" % (f, spec))
             if flows:
-                tested.append("Сценарии спецификации %s: %d из %d" % (os.path.basename(spec), len(flows) - len(missing),
+                tested.append("Сценарии спецификации %s: пройдено %d из %d" % (os.path.basename(spec), len(flows) - len(missing),
                                                                       len(flows)))
             allowed = spec_not_tapped(spec)
             seen, tapped, prefixes = set(), set(), set()
@@ -309,7 +309,7 @@ def main():
                 reasons.append("coverage: controls seen but never tapped by any scenario: %s (tap them, or list them "
                                "under «Not tapped, because» in the spec)" % ", ".join(untapped))
             elif on_surface:
-                tested.append("Покрытие элементов: нажаты все %d элементов управления на экранах фичи" % len(tapped & on_surface))
+                tested.append("Покрытие: нажаты все элементы управления на экранах фичи (%d)" % len(tapped & on_surface))
 
     # 4. Bugs.
     open_severe, open_minor = [], {}
@@ -385,7 +385,7 @@ def main():
         reasons.append("treediff: %d named states not diffed clean or approved (qa.py treediff <run>, --approve after "
                        "the UX review), e.g. %s" % (len(missing), ", ".join(missing[:3])))
     elif needed:
-        tested.append("Дерево доступности: %d состояний совпадают с утверждёнными" % len(needed))
+        tested.append("Дерево доступности: все состояния совпадают с утверждёнными (%d)" % len(needed))
     # 6. Device smoke for client builds.
     if args.platform in ("ios", "android") and args.platform not in args.allow_pending:
         ds = [s for s in results if "smoke" in s.get("tags", []) and s.get("device_kind") == "device" and good(s)]
@@ -403,8 +403,8 @@ def main():
                                         s["variant"].get("lang"), "/" + s["variant"]["size"]
                                         if s["variant"].get("size", "default") != "default" else "")
                        for s in results})
-        tested.insert(0, "Сценарии реальными нажатиями (AXe, Mojo): %d прогонов, %d сценариев прошли; устройства: %s"
-                      % (len(results), len(passing), "; ".join(devs)))
+        tested.insert(0, "Сценарии реальными нажатиями (AXe, Mojo): прогонов — %d, прошедших сценариев — %d; "
+                      "устройства: %s" % (len(results), len(passing), "; ".join(devs)))
     fixed = [b for b in bugs if b.get("status") == "fixed" and is_ancestor(b.get("fixed_in"), commit)
              and not is_ancestor(b.get("fixed_in"), args.base or "0" * 40) and b.get("platform", "ios") == args.platform]
 
@@ -423,11 +423,16 @@ def main():
         return 1
     lines = ["## Что проверено (%s, %s)" % (commit[:10], args.platform), ""]
     lines += ["- " + t for t in tested]
-    if fixed:
-        lines.append("- Исправлено и закреплено сценариями: " + "; ".join("%s %s" % (b["id"], b["title"]) for b in fixed))
+    pinned = [b for b in fixed if b.get("scenario") in scenarios]
+    if pinned:
+        lines.append("- Исправлено и закреплено сценариями (красный на старой сборке, зелёный здесь): " + "; ".join(
+            "%s %s (`%s`)" % (b["id"], b["title"], b["scenario"]) for b in pinned))
+    rest = [b for b in fixed if b not in pinned]
+    if rest:
+        lines.append("- Исправлено ещё: " + "; ".join("%s %s" % (b["id"], b["title"]) for b in rest))
     minors = sum(len(v) for v in open_minor.values())
     if minors:
-        lines.append("- Известные мелочи (открыты): %d" % minors)
+        lines.append("- Известные мелкие недочёты (открыты): %d" % minors)
     for n in notes:
         lines.append("- " + n)
     note = "\n".join(lines) + "\n"
