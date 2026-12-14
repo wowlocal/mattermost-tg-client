@@ -1000,9 +1000,11 @@ extension AgentBrowserSession {
             AgentBrowserSession.islandActiveChanged?(self)
         }
         guard let host = self.presenceHost else {
+            _ = AgentBrowserSession.islandStatusBar?(self, RelayIslandModel(tasks: []), self.islandStrings())
             return
         }
         guard self.offscreenActive else {
+            _ = AgentBrowserSession.islandStatusBar?(self, RelayIslandModel(tasks: []), self.islandStrings())
             if let presence = self.presence {
                 host.hidePresence(presence)
             }
@@ -1023,7 +1025,12 @@ extension AgentBrowserSession {
         let pillCount = watched != nil && !usesIsland ? others.count : 0
         let cards = !self.consentPrompts.isEmpty || !self.evalPrompts.isEmpty
         let anyAttention = self.orderedTasks.contains { $0.attentionPending }
-        let island = usesIsland ? self.islandModel() : RelayIslandModel(tasks: [])
+        var island = usesIsland ? self.islandModel() : RelayIslandModel(tasks: [])
+        // QA 2026-12-14: the app shows it as Telegram's in-call status bar (the navigation bars move down, nothing is
+        // covered) where it can; the floating island stays only where it can't (a call holds that bar).
+        if usesIsland, AgentBrowserSession.islandStatusBar?(self, island, self.islandStrings()) == true {
+            island = RelayIslandModel(tasks: [])
+        }
         if !chipShown, !cards, pillCount == 0, island.mode == .hidden, !waitingQuestion, !(self.presence?.attentionShown ?? false), !anyAttention, !(self.presence?.toastShown ?? false) {
             self.listShown = false
             if let presence = self.presence {
@@ -2001,6 +2008,18 @@ extension AgentBrowserSession {
         presence.scheduleIslandRefresh(after: next.timeIntervalSince(now) + 0.1) { [weak self] in
             self?.updatePresence()
         }
+    }
+
+    /// Set by the app: shows the island's model as the status bar strip Telegram uses for a call, instead of the
+    /// floating island (which covered navigation titles); true when it does. Called with a hidden model to remove it.
+    public static var islandStatusBar: ((AgentBrowserSession, RelayIslandModel, AgentStrings) -> Bool)?
+
+    /// The status bar strip was tapped: as the island's tap.
+    public func islandStatusBarTapped() {
+        if self.presence == nil, self.presenceHost != nil {
+            _ = self.presenceOverlay()
+        }
+        self.islandTapped()
     }
 
     /// Tap: a question put away first; the request waiting on the person; the only task; else the tab overview (the

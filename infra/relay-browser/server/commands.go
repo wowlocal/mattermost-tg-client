@@ -825,13 +825,15 @@ func (p *Plugin) afterResult(rec *commandRecord, body []byte) {
 }
 
 // confirmArgs: whether a hand_over asks to allow one step (args.confirm with a title) and the conversation's
-// language (args.lang, "ru" or "en"; anything else is "").
+// language (args.lang, "ru" or "en"; anything else is ""). Without args.lang (a Hermes plugin before 0.26.0) a
+// hand-over whose message to the person has Cyrillic letters is Russian (QA 2026-12-14).
 func confirmArgs(action string, raw json.RawMessage) (bool, string) {
 	var args struct {
 		Confirm *struct {
 			Title string `json:"title"`
 		} `json:"confirm"`
-		Lang string `json:"lang"`
+		Lang    string `json:"lang"`
+		Message string `json:"message"`
 	}
 	if len(raw) == 0 || json.Unmarshal(raw, &args) != nil {
 		return false, ""
@@ -839,6 +841,17 @@ func confirmArgs(action string, raw json.RawMessage) (bool, string) {
 	lang := ""
 	if args.Lang == "ru" || args.Lang == "en" {
 		lang = args.Lang
+	} else if action == "hand_over" && hasCyrillic(args.Message) {
+		lang = "ru"
 	}
 	return action == "hand_over" && args.Confirm != nil && args.Confirm.Title != "", lang
+}
+
+func hasCyrillic(text string) bool {
+	for _, r := range text {
+		if r >= 0x0400 && r <= 0x04FF {
+			return true
+		}
+	}
+	return false
 }

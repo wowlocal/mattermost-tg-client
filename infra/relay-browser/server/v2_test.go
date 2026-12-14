@@ -622,3 +622,19 @@ func TestHandOverEndNoticeLanguage(t *testing.T) {
 		}
 	}
 }
+
+// A Hermes plugin before 0.26.0 sends no args.lang: a Russian hand-over message makes the notes Russian.
+func TestHandOverLanguageFromMessage(t *testing.T) {
+	if _, lang := confirmArgs("hand_over", json.RawMessage(`{"reason":"code","message":"Введи код с картинки"}`)); lang != "ru" {
+		t.Fatalf("russian message: %q", lang)
+	}
+	if _, lang := confirmArgs("hand_over", json.RawMessage(`{"reason":"code","message":"Enter the code","lang":"en"}`)); lang != "en" {
+		t.Fatalf("explicit en: %q", lang)
+	}
+	if _, lang := confirmArgs("hand_over", json.RawMessage(`{"message":"Введи код","lang":"en"}`)); lang != "en" {
+		t.Fatalf("lang wins: %q", lang)
+	}
+	if _, lang := confirmArgs("click", json.RawMessage(`{"message":"Нажми"}`)); lang != "" {
+		t.Fatalf("not a hand-over: %q", lang)
+	}
+}

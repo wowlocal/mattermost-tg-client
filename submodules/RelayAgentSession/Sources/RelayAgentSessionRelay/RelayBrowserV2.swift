@@ -167,6 +167,14 @@ extension RelayAgentBrowserCoordinator {
                 return RelayAgentBrowserCoordinator.coordinator(of: session)?.overviewController != nil
             }
         }
+        if let context = self.context {
+            // QA 2026-12-14 (chat bug 8): the island's state as Telegram's call bar (RelayAgentStatusBar.swift).
+            RelayAgentStatusBar.install(context: context, mainWindow: self.mainWindow, rootController: { session in
+                return MainActor.assumeIsolated {
+                    return RelayAgentBrowserCoordinator.coordinator(of: session)?.rootController
+                }
+            })
+        }
         AgentBrowserSession.islandWillOpenTask = { session in
             MainActor.assumeIsolated {
                 RelayAgentBrowserCoordinator.coordinator(of: session)?.closeOverview()
