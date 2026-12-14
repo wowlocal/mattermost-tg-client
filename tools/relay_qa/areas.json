@@ -1,0 +1,9 @@
+{
+  "browser": ["submodules/BrowserUI/*", "submodules/RelayBrowserKit/*", "submodules/RelayAgentSession/*",
+              "infra/relay-browser/*", "tools/hermes-relay-browser/*"],
+  "hub": ["submodules/RelayApps/*", "submodules/RelayHub*", "infra/relay-browser/hub/*"],
+  "chat": ["submodules/TelegramUI/*", "submodules/Mattermost*", "submodules/ChatListUI/*"],
+  "calls": ["submodules/TelegramCallsUI/*", "submodules/RelayCalls*", "infra/relay-calls/*"],
+  "live-activity": ["Telegram/RelayLiveActivity*", "submodules/RelayLiveActivity*"],
+  "settings": ["submodules/SettingsUI/*", "submodules/Relay*Settings*"]
+}

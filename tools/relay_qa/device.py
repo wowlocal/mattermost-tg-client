@@ -1,0 +1,374 @@
+"""The scenario API: drive Relay like a person, on a Mojo simulator, through tools/relay_qa/mojo_agent.py.
+
+A scenario is a Python file with `META` and `run(q)` (see scenarios/README in docs/relay-pipeline.md). `q` is a `Q`:
+
+    q.step("Open the tab overview")          # the person's action, in the log and the report
+    q.tap("Вкладки")                         # touch the element whose VoiceOver label contains the text
+    q.tap_text("Новая вкладка")              # touch recognized text (for what AXe does not see)
+    q.type("dns-shop.ru"); q.key("return")
+    q.see("Задачи агента"); q.not_see("Ошибка")
+    q.expect_count("Закрыть вкладку", 3)
+    q.shot("overview-two-tabs")              # a named state for the UX review and the visual baselines
+    q.setup("bgtabs", do="open", ...)        # the debug remote: SETUP ONLY, never the action under test
+
+Element lookups wait (default 8 s) and fail with a screenshot and the accessibility tree saved beside it.
+"""
+import base64
+import json
+import os
+import re
+import time
+import urllib.request
+
+AGENT = os.environ.get("RELAY_QA_AGENT", "http://127.0.0.1:8871")
+BUNDLE = "org.relaychat.Relay"
+
+
+class QAError(AssertionError):
+    pass
+
+
+class Device:
+    """One simulator (or emulator) on Mojo."""
+
+    def __init__(self, udid, platform="ios", agent=AGENT):
+        self.udid = udid
+        self.platform = platform
+        self.agent = agent
+
+    def op(self, _op, timeout=180, **kw):
+        name = _op
+        body = json.dumps(dict(kw, op=name, udid=self.udid)).encode("utf-8")
+        req = urllib.request.Request(self.agent + "/op", data=body, headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            out = json.loads(r.read())
+        if not out.get("ok"):
+            raise QAError("device %s: %s failed: %s" % (self.udid[:8], name, out.get("error")))
+        return out
+
+    def elements(self):
+        return [El(e) for e in self.op("tree")["elements"]]
+
+    def texts(self):
+        return [El(e) for e in self.op("ocr")["texts"]]
+
+    def png(self):
+        return base64.b64decode(self.op("shot")["png"])
+
+
+class El:
+    def __init__(self, d):
+        self.__dict__.update(d)
+        self.d = d
+
+    @property
+    def cx(self):
+        return self.x + self.w / 2
+
+    @property
+    def cy(self):
+        return self.y + self.h / 2
+
+    def __repr__(self):
+        v = (" [%s]" % self.value[:40]) if self.value else ""
+        return '%s "%s"%s @%d,%d %dx%d' % (self.type, self.label[:60], v, self.x, self.y, self.w, self.h)
+
+
+def _norm(s):
+    return re.sub(r"\s+", " ", (s or "").replace(" ", " ")).strip().lower()
+
+
+class Q:
+    """Scenario context. `variant` = {"device": name, "appearance": light|dark, "lang": en|ru, "size": ...}."""
+
+    def __init__(self, device, out_dir, variant=None, log=print):
+        self.d = device
+        self.out = out_dir
+        self.variant = variant or {}
+        self.log_lines = []
+        self.shots = []
+        self.setup_calls = []
+        self.started = time.time()
+        self._log = log
+        self.real_inputs = 0          # taps, typing, swipes, keys, buttons: what a person does
+        self.assertions = 0
+        self.seen_ids = set()         # accessibilityIdentifiers seen on screen (control coverage)
+        self.tapped_ids = set()
+        self.flow = None
+        os.makedirs(out_dir, exist_ok=True)
+
+    # --- logging ----------------------------------------------------------------------------------------------
+    def log(self, line):
+        stamp = "%6.1f" % (time.time() - self.started)
+        self.log_lines.append("%s %s" % (stamp, line))
+        self._log("    " + line)
+
+    def step(self, text):
+        self.log("STEP " + text)
+
+    def flow_begin(self, flow_id, text=""):
+        """Mark which spec flow (F<n>) the following steps exercise."""
+        self.flow = flow_id
+        self.log("FLOW %s %s" % (flow_id, text))
+
+    def L(self, en, ru):
+        """The text in the run's language (labels are localized; prefer identifiers where the app has them)."""
+        return ru if self.variant.get("lang", "ru") == "ru" else en
+
+    # --- finding ----------------------------------------------------------------------------------------------
+    def screen(self):
+        els = self.d.elements()
+        app = next((e for e in els if e.type == "Application"), None)
+        self.screen_w = app.w if app else 402.0
+        self.screen_h = app.h if app else 874.0
+        for e in els:
+            if e.id and e.w > 0 and e.h > 0:
+                self.seen_ids.add(e.id)
+        return els
+
+    def find(self, label=None, exact=False, type=None, value=None, below=None, above=None, ocr=False, id=None):
+        """Elements on screen whose label (or value) contains `label`, or whose accessibilityIdentifier is `id` (a
+        trailing `*` matches a prefix). With ocr=True, recognized text too (labels only)."""
+        if isinstance(label, (list, tuple)):  # any of several texts (e.g. both languages while one is untranslated)
+            out = []
+            for one in label:
+                out += self.find(one, exact=exact, type=type, value=value, below=below, above=above, ocr=ocr, id=id)
+            return out
+        want = _norm(label)
+        found = []
+        els = [] if ocr == "only" else self.screen()
+        for e in els:
+            if e.type == "Application" or e.w <= 0 or e.h <= 0:
+                continue
+            if not (0 <= e.cx <= self.screen_w and 0 <= e.cy <= self.screen_h):
+                continue
+            if id is not None:
+                if not (e.id == id or (id.endswith("*") and e.id.startswith(id[:-1]))):
+                    continue
+                if label is None:
+                    found.append(e)
+                    continue
+            hay = [_norm(e.label), _norm(e.value)]
+            if exact and want not in hay:
+                continue
+            if not exact and not any(want in h for h in hay if h):
+                continue
+            if type and e.type.lower() != type.lower():
+                continue
+            if below is not None and e.cy < below:
+                continue
+            if above is not None and e.cy > above:
+                continue
+            found.append(e)
+        if not found and ocr and label is not None and id is None:
+            for e in self.d.texts():
+                t = _norm(e.label)
+                if (t == want) if exact else (want in t):
+                    if below is not None and e.cy < below or above is not None and e.cy > above:
+                        continue
+                    found.append(e)
+        return found
+
+    def wait_for(self, label=None, timeout=8.0, **kw):
+        deadline = time.time() + timeout
+        while True:
+            found = self.find(label, **kw)
+            if found:
+                return found
+            if time.time() > deadline:
+                return []
+            time.sleep(0.4)
+
+    def fail(self, message):
+        tag = "fail-%d" % (len(self.shots) + 1)
+        self._save(tag)
+        self.log("FAIL " + message)
+        raise QAError(message)
+
+    # --- acting -----------------------------------------------------------------------------------------------
+    def tap(self, label=None, index=0, timeout=8.0, hold=0.12, settle=0.8, **kw):
+        """Touch an element by label (`q.tap("Готово")`) or, better across languages, by identifier
+        (`q.tap(id="relay-tab-overview-new")`)."""
+        found = self.wait_for(label, timeout=timeout, **kw)
+        what = label if label is not None else "id=" + str(kw.get("id"))
+        if len(found) <= index:
+            self.fail('no element "%s" to tap (%d found)' % (what, len(found)))
+        e = found[index]
+        self.d.op("tap", x=e.cx, y=e.cy, hold=hold)
+        self.real_inputs += 1
+        if getattr(e, "id", ""):
+            self.tapped_ids.add(e.id)
+        self.log("TAP %r%s" % (e, (" #" + e.id) if getattr(e, "id", "") else ""))
+        time.sleep(settle)
+        return e
+
+    def tap_text(self, text, index=0, timeout=8.0, settle=0.8, **kw):
+        """Touch text as recognized on the screenshot (only what is visible: the accessibility tree also holds
+        elements hidden under sheets and drawers)."""
+        return self.tap(text, index=index, timeout=timeout, settle=settle, ocr="only", **kw)
+
+    def long_press(self, label, hold=0.9, **kw):
+        return self.tap(label, hold=hold, **kw)
+
+    def tap_xy(self, x, y, why, settle=0.8):
+        """A raw point: only for things with no label and no text (say why; a missing label is itself a bug)."""
+        self.d.op("tap", x=x, y=y)
+        self.real_inputs += 1
+        self.log("TAP-XY %.0f,%.0f (%s)" % (x, y, why))
+        time.sleep(settle)
+
+    def type(self, text, settle=0.4, focus_wait=1.2):
+        # a just-focused field drops the first characters while the keyboard comes up (REGRESSION.md, driving tips)
+        time.sleep(focus_wait)
+        self.d.op("type", text=text)
+        self.real_inputs += 1
+        self.log("TYPE %r" % text)
+        time.sleep(settle)
+
+    def paste(self, text, settle=0.5):
+        """Put text on the pasteboard and press ⌘V (for Cyrillic and emoji, which AXe cannot type)."""
+        self.d.op("paste", text=text)
+        self.real_inputs += 1
+        self.log("PASTE %r" % text)
+        time.sleep(settle)
+
+    def key(self, name, settle=0.5):
+        self.d.op("key", name=name)
+        self.real_inputs += 1
+        self.log("KEY " + name)
+        time.sleep(settle)
+
+    def clear(self, count=60):
+        for code in ("76", "42"):
+            self.d.op("keyseq", codes=",".join([code] * min(count, 50)))
+        self.log("CLEAR")
+
+    def swipe(self, direction, at=None, distance=0.45, settle=0.8):
+        """Swipe the screen (or from an element's centre) up/down/left/right; `back` is an edge swipe right."""
+        self.screen()
+        w, h = self.screen_w, self.screen_h
+        if direction == "back":
+            x1, y1, x2, y2 = 2, h * 0.5, w * 0.7, h * 0.5
+        else:
+            cx, cy = (at.cx, at.cy) if at is not None else (w / 2, h / 2)
+            dx = {"left": -1, "right": 1}.get(direction, 0) * w * distance
+            dy = {"up": -1, "down": 1}.get(direction, 0) * h * distance
+            x1, y1, x2, y2 = cx, cy, cx + dx, cy + dy
+        self.d.op("swipe", x1=x1, y1=y1, x2=x2, y2=y2)
+        self.real_inputs += 1
+        self.log("SWIPE %s" % direction)
+        time.sleep(settle)
+
+    def back(self):
+        """The navigation bar's back button, else an edge swipe."""
+        for label in ("Back", "Назад"):
+            found = self.find(label, exact=True)
+            if found:
+                return self.tap(label, exact=True)
+        self.swipe("back")
+
+    def home(self):
+        self.d.op("button", name="home")
+        self.real_inputs += 1
+        self.log("HOME")
+        time.sleep(1.0)
+
+    def launch(self, args=None, settle=4.0):
+        self.d.op("launch", args=args or [])
+        self.log("LAUNCH")
+        time.sleep(settle)
+
+    def open_url(self, url, settle=2.0):
+        self.d.op("openurl", url=url)
+        self.log("OPENURL " + url)
+        time.sleep(settle)
+
+    def setup(self, action, timeout=20.0, **kw):
+        """The debug remote, for SETUP only (seed a task, a background tab). Never for the action under test."""
+        command = dict(kw, action=action)
+        result = self.d.op("remote", command=command, timeout=timeout)["result"]
+        self.setup_calls.append(command)
+        self.log("SETUP %s %s -> ok=%s" % (action, json.dumps(kw, ensure_ascii=False)[:120], result.get("ok")))
+        return result
+
+    # --- asserting --------------------------------------------------------------------------------------------
+    def see(self, label=None, timeout=8.0, **kw):
+        kw.setdefault("ocr", label is not None and "id" not in kw)
+        found = self.wait_for(label, timeout=timeout, **kw)
+        if not found:
+            self.fail('expected to see "%s"' % (label if label is not None else "id=%s" % kw.get("id"),))
+        self.assertions += 1
+        self.log("SEE %r" % found[0])
+        return found[0]
+
+    def not_see(self, label=None, timeout=2.0, **kw):
+        deadline = time.time() + timeout
+        while True:
+            found = self.find(label, **kw)
+            if not found:
+                self.assertions += 1
+                self.log("NOT-SEE %r" % (label if label is not None else kw.get("id"),))
+                return
+            if time.time() > deadline:
+                self.fail('did not expect to see "%s": %r' % (label if label is not None else kw.get("id"), found[0]))
+            time.sleep(0.4)
+
+    def count(self, label=None, **kw):
+        return len(self.find(label, **kw))
+
+    def expect_count(self, label=None, n=0, timeout=5.0, **kw):
+        deadline = time.time() + timeout
+        while True:
+            c = self.count(label, **kw)
+            if c == n:
+                self.assertions += 1
+                self.log("COUNT %r == %d" % (label if label is not None else kw.get("id"), n))
+                return
+            if time.time() > deadline:
+                self.fail('expected %d × "%s", saw %d' % (n, label if label is not None else kw.get("id"), c))
+            time.sleep(0.5)
+
+    def check(self, ok, message):
+        if not ok:
+            self.fail(message)
+        self.assertions += 1
+        self.log("CHECK " + message)
+
+    # --- inventory: assert deltas, not just screens ---------------------------------------------------------
+    def inventory(self, id_prefix):
+        """What is on screen under an identifier prefix: {identifier: [labels]} (e.g. the tab overview's cards)."""
+        inv = {}
+        for e in self.find(id=id_prefix + "*"):
+            inv.setdefault(e.id, []).append(e.label)
+        return inv
+
+    def expect_delta(self, before, after, id, delta, message):
+        """`after` has exactly `delta` more (or fewer) elements with identifier `id` than `before`."""
+        b, a = len(before.get(id, [])), len(after.get(id, []))
+        self.check(a - b == delta, "%s: %s %d -> %d (expected %+d)" % (message, id, b, a, delta))
+
+    # --- evidence ---------------------------------------------------------------------------------------------
+    def _variant_suffix(self):
+        v = self.variant
+        parts = [v.get("device", "dev"), v.get("appearance", "light"), v.get("lang", "ru")]
+        if v.get("size") and v.get("size") != "default":
+            parts.append(v["size"])
+        return ".".join(parts)
+
+    def _save(self, state):
+        base = os.path.join(self.out, "%s.%s" % (state, self._variant_suffix()))
+        try:
+            with open(base + ".png", "wb") as f:
+                f.write(self.d.png())
+            with open(base + ".tree.json", "w") as f:
+                json.dump([e.d for e in self.d.elements()], f, ensure_ascii=False, indent=0)
+        except Exception as e:  # noqa: BLE001 - evidence is best effort on a failure path
+            self.log("(could not save %s: %s)" % (state, e))
+        return base + ".png"
+
+    def shot(self, state, settle=0.6):
+        time.sleep(settle)
+        path = self._save(state)
+        self.shots.append({"state": state, "path": path})
+        self.log("SHOT " + state)
+        return path

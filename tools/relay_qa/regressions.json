@@ -1,0 +1,22 @@
+{
+ "_doc": "Every bug the owner or QA found, with the scenario that reproduces it (red on the bad build, green on the fix). The suite only grows. quarantine: scenario id -> {reason, until (ISO date, at most 7 days)}.",
+ "bugs": {
+  "BROW-001": {
+   "title": "«+» in the tab overview replaces the current tab",
+   "found_by": "owner",
+   "platform": "ios",
+   "scenario": "browser/tab-plus-new-tab",
+   "bad": "57cfdba86c",
+   "stage_should_have_caught": "1 (spec had no post-condition) and 3 (no real-tap QA)"
+  },
+  "BROW-008": {
+   "title": "✕ on the only minimized browser does nothing (B8)",
+   "found_by": "qa-browser",
+   "platform": "ios",
+   "scenario": "browser/tab-close-one",
+   "bad": "57cfdba86c",
+   "stage_should_have_caught": "1 (no close post-condition) and 3"
+  }
+ },
+ "quarantine": {}
+}

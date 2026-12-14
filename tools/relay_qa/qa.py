@@ -1,0 +1,635 @@
+#!/usr/bin/env python3
+"""Relay QA runner (docs/relay-pipeline.md). Runs on the mini; the device side runs on Mojo (mojo_agent.py).
+
+  qa.py up                                   # Mojo agent + forwards (8871 to Mojo; mmdev 8065, fixtures 8895/8893 back)
+  qa.py sims                                 # the configured devices and their state
+  qa.py install --ipa X.ipa --commit SHA [-d qa-1 ...]   # archive the IPA by commit, install, record commit + SHA-256
+  qa.py run [SCENARIO|--suite smoke|regression|area:browser|all] [--matrix default|ux] [-d qa-1] [--label L]
+  qa.py tree|ocr|shot OUT.png|tap LABEL|tap-id ID|tap-text TEXT|type TEXT|key NAME|swipe DIR|home|launch|url URL -d qa-1
+  qa.py bug add|close|list|show ...          # the structured bug registry (~/relay-builds/qa/bugs.json)
+  qa.py treediff RUN [--approve]             # accessibility-tree diff of named states vs approved (the gate's check)
+  qa.py pixdiff RUN                          # advisory pixel diff vs approved PNGs, side-by-side images
+  qa.py lint RUN                             # uxlint over every shot's tree (tap targets, truncation, overlap, language)
+  qa.py paritylint [BASE]                    # Telegram-parity lint over Relay sources changed since BASE
+  qa.py record start|stop OUT.mp4 -d qa-1    # screen recording (motion review)
+
+Evidence for the gate goes to ~/relay-builds/qa/evidence/<commit>/ (runs/*.json written here, never by hand).
+"""
+import argparse
+import datetime
+import hashlib
+import importlib.util
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import traceback
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+from device import Device, Q, QAError  # noqa: E402
+
+QA_HOME = os.path.expanduser(os.environ.get("RELAY_QA_HOME", "~/relay-builds/qa"))
+EVIDENCE = os.path.join(QA_HOME, "evidence")
+RUNS = os.path.join(QA_HOME, "runs")
+IPAS = os.path.join(QA_HOME, "ipa")
+BUGS = os.path.join(QA_HOME, "bugs.json")
+BASELINES = os.path.join(QA_HOME, "baselines")
+SCENARIOS = os.path.join(HERE, "scenarios")
+CONFIG = os.path.join(HERE, "devices.json")
+FORBIDDEN = [r"\bimport\s+subprocess", r"\bos\.system", r"relay-remote", r"\burllib\b", r"\bsocket\b",
+             r"\bd\.op\(\s*[\"']remote"]
+
+
+def load_config():
+    with open(CONFIG) as f:
+        return json.load(f)
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def git(*args, cwd=REPO):
+    return subprocess.check_output(["git"] + list(args), cwd=cwd, text=True).strip()
+
+
+# --- Mojo plumbing --------------------------------------------------------------------------------------------------
+
+def rex(*args, timeout=600):
+    cfg = load_config()["mojo"]
+    return subprocess.run(["rex", "--timeout", "%ds" % timeout, "-S", cfg["host"]] + list(args),
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=timeout + 30)
+
+
+def mojo_sh(command, timeout=600):
+    """A shell command on Mojo (its exit status only; output is not returned by `rex run`)."""
+    m = load_config()["mojo"]
+    return rex("run", "-s", m["session"], "--focus=false", "--wait", "--shell=none", "--", "/bin/bash", "-lc",
+               command, timeout=timeout).returncode
+
+
+def port_open(port, host="127.0.0.1"):
+    s = socket.socket()
+    s.settimeout(1.0)
+    try:
+        s.connect((host, port))
+        return True
+    except OSError:
+        return False
+    finally:
+        s.close()
+
+
+def agent_health():
+    try:
+        return Device("-").op("health", timeout=5)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def cmd_up(args):
+    cfg = load_config()
+    m = cfg["mojo"]
+    session = m["session"]
+    root = m["root"]
+    local_version = hashlib.sha256(open(os.path.join(HERE, "mojo_agent.py"), "rb").read()).hexdigest()[:12]
+    # 1. The local end of the agent's forward (a Rex pane on the mini, survives this process).
+    if not port_open(m["port"]):
+        subprocess.run(["rex", "run", "-s", m["local_session"], "--focus=false", "--label", "relay-qa-forward", "--",
+                        "rex", "-S", m["host"], "forward", "new", "-s", session,
+                        "-L", "%d:127.0.0.1:%d" % (m["port"], m["port"])], check=True, stdout=subprocess.DEVNULL)
+        for _ in range(30):
+            if port_open(m["port"]):
+                break
+            time.sleep(0.5)
+    health = agent_health()
+    if health and health.get("version") != local_version:
+        print("agent %s is stale (local %s): restarting" % (health.get("version"), local_version))
+        try:
+            Device("-").op("quit", timeout=5)
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(1.5)
+        health = None
+    if not health:
+        # 2. Files: the agent, the OCR source, AXe (once).
+        mojo_sh("mkdir -p %s/bin %s/axe %s/ipa" % (root, root, root))
+        has_axe = mojo_sh("test -x %s/axe/bundled/axe" % root) == 0
+        for local, remote in ((os.path.join(HERE, "mojo_agent.py"), root + "/"),
+                              (os.path.join(REPO, "tools", "relay-ocr.swift"), root + "/")):
+            r = rex("cp", "-s", session, local, ":" + remote)
+            if r.returncode:
+                sys.exit("rex cp %s failed: %s" % (local, r.stderr))
+        if not has_axe:
+            axe_dir = os.path.expanduser(cfg["axe_local"])
+            r = rex("cp", "-s", session, "-r", axe_dir + "/", ":" + root + "/axe")
+            if r.returncode:
+                sys.exit("rex cp axe failed: %s" % r.stderr)
+        # 3. Start it in a pane of the Mojo session.
+        subprocess.run(["rex", "-S", m["host"], "run", "-s", session, "--focus=false", "--label", "relay-qa-agent",
+                        "--shell=none", "--", "/bin/bash", "-lc",
+                        "cd %s && exec /usr/bin/python3 mojo_agent.py" % root], check=True, stdout=subprocess.DEVNULL)
+        for _ in range(40):
+            health = agent_health()
+            if health:
+                break
+            time.sleep(0.5)
+    if not health:
+        sys.exit("the Mojo agent did not come up (check the relay-qa-agent pane in %s on %s)" % (session, m["host"]))
+    print("agent: %s" % json.dumps(health))
+    # 4. Services the app needs, shared from the mini to Mojo (other agents may already share them: then reuse).
+    for port in cfg.get("share_ports", []):
+        if not port_open(port):
+            print("note: nothing listens on the mini's %d" % port)
+            continue
+        rc = mojo_sh("curl -s -m 3 -o /dev/null http://127.0.0.1:%d/" % port)
+        print("mojo 127.0.0.1:%d -> %s" % (port, "reachable" if rc == 0 else "starting a share"))
+        if rc != 0:
+            subprocess.run(["rex", "run", "-s", m["local_session"], "--focus=false", "--label",
+                            "relay-qa-share-%d" % port, "--", "rex", "-S", m["host"], "forward", "share", "-s",
+                            session, "-p", str(port), "127.0.0.1:%d" % port], stdout=subprocess.DEVNULL)
+
+
+# --- devices --------------------------------------------------------------------------------------------------------
+
+def device_cfg(name):
+    devs = load_config()["devices"]
+    if name not in devs:
+        sys.exit("unknown device %r (devices.json: %s)" % (name, ", ".join(devs)))
+    return devs[name]
+
+
+def dev(name):
+    c = device_cfg(name)
+    return Device(c["udid"], c.get("platform", "ios"))
+
+
+def cmd_sims(args):
+    cfg = load_config()
+    state = {}
+    for runtime, devs in Device("-").op("sims")["devices"].items():
+        for d in devs:
+            state[d["udid"]] = d["state"]
+    for name, c in cfg["devices"].items():
+        inst = None
+        try:
+            inst = Device(c["udid"]).op("installed")["installed"]
+        except Exception:  # noqa: BLE001
+            pass
+        print("%-10s %s %-9s %-28s %s" % (name, c["udid"][:8], state.get(c["udid"], "?"), c.get("model", ""),
+                                         ("commit %s" % inst["commit"][:10]) if inst else "-"))
+
+
+def archive_ipa(ipa, commit):
+    os.makedirs(IPAS, exist_ok=True)
+    dest = os.path.join(IPAS, "%s.ipa" % commit)
+    if os.path.abspath(ipa) != dest:
+        shutil.copyfile(ipa, dest)
+    return dest
+
+
+def cmd_install(args):
+    # --commit untracked: a build of unknown provenance (runner development); its runs never satisfy the gate
+    commit = ("untracked-" + sha256_file(args.ipa)[:12]) if args.commit == "untracked" else git("rev-parse", args.commit)
+    ipa = archive_ipa(args.ipa, commit)
+    m = load_config()["mojo"]
+    remote = "%s/ipa/%s.ipa" % (m["root"], commit)
+    mojo_sh("mkdir -p %s/ipa" % m["root"])
+    if mojo_sh("test -s %s" % remote) != 0:
+        print("copying %s to Mojo (%d MB)" % (os.path.basename(ipa), os.path.getsize(ipa) >> 20))
+        r = rex("cp", "-s", m["session"], ipa, ":" + remote, timeout=1800)
+        if r.returncode:
+            sys.exit("rex cp failed: %s" % r.stderr)
+    for name in args.device:
+        d = dev(name)
+        d.op("boot", timeout=400, avd=device_cfg(name).get("avd", ""))
+        rec = d.op("install", ipa=remote, commit=commit,
+                   keep_data=not args.fresh, timeout=900)
+        print("%s: installed %s (sha256 %s)" % (name, commit[:10], rec["sha256"][:12]))
+
+
+# --- running scenarios ----------------------------------------------------------------------------------------------
+
+def scenario_files():
+    out = []
+    for root, _, files in os.walk(SCENARIOS):
+        for f in sorted(files):
+            if f.endswith(".py") and not f.startswith("_"):
+                out.append(os.path.join(root, f))
+    return sorted(out)
+
+
+def load_scenario(path):
+    src = open(path).read()
+    for pattern in FORBIDDEN:
+        if re.search(pattern, src):
+            raise SystemExit("scenario %s uses %r: scenarios may only use the q API (setup through q.setup)"
+                             % (path, pattern))
+    spec = importlib.util.spec_from_file_location("scenario_" + re.sub(r"\W", "_", path), path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    meta = dict(getattr(mod, "META", {}))
+    meta.setdefault("id", os.path.relpath(path, SCENARIOS)[:-3])
+    meta.setdefault("tags", [])
+    meta.setdefault("flows", [])
+    meta.setdefault("bugs", [])
+    meta.setdefault("platforms", ["ios"])
+    meta["file"] = os.path.relpath(path, REPO)
+    meta["sha256"] = hashlib.sha256(src.encode("utf-8")).hexdigest()
+    return mod, meta
+
+
+def select(names, suite):
+    all_ = [load_scenario(p) for p in scenario_files()]
+    if names:
+        chosen = []
+        for n in names:
+            hit = [s for s in all_ if s[1]["id"] == n or s[1]["file"].endswith(n) or s[1]["id"].startswith(n + "/")]
+            if not hit:
+                sys.exit("no scenario %r" % n)
+            chosen += hit
+        return chosen
+    if suite == "all":
+        return all_
+    if suite.startswith("area:"):
+        area = suite[5:]
+        return [s for s in all_ if s[1]["id"].startswith(area + "/") or area in s[1]["tags"]]
+    return [s for s in all_ if suite in s[1]["tags"]]
+
+
+def apply_variant(d, variant, current):
+    """Appearance, text size and language; returns whether the app must relaunch."""
+    relaunch = False
+    if current.get("appearance") != variant.get("appearance", "light"):
+        d.op("appearance", mode=variant.get("appearance", "light"))
+    if current.get("size") != variant.get("size", "default"):
+        d.op("content_size", size={"default": "large", "AX-XL": "accessibility-extra-large"}.get(
+            variant.get("size", "default"), variant.get("size", "default")))
+        relaunch = True
+    if current.get("lang") != variant.get("lang", "ru"):
+        d.op("language", lang=variant.get("lang", "ru"))
+        relaunch = True
+    current.update({"appearance": variant.get("appearance", "light"), "size": variant.get("size", "default"),
+                    "lang": variant.get("lang", "ru")})
+    return relaunch
+
+
+def now_on_agent():
+    return Device("-").op("health").get("time") or time.time()
+
+
+def run_one(mod, meta, d, variant, out_dir):
+    q = Q(d, out_dir, variant)
+    started = time.time()
+    since = d.op("health").get("time", time.time())
+    status, error = "pass", ""
+    try:
+        if meta.get("relaunch", True):
+            q.launch(args=meta.get("launch_args"))
+        mod.run(q)
+        if q.real_inputs == 0:
+            status, error = "fail", "the scenario did no real input (taps, typing, swipes): it tests nothing a person does"
+        elif q.assertions == 0:
+            status, error = "fail", "the scenario asserted nothing"
+    except QAError as e:
+        status, error = "fail", str(e)
+    except Exception as e:  # noqa: BLE001
+        status, error = "error", "%s: %s\n%s" % (type(e).__name__, e, traceback.format_exc(limit=4))
+        try:
+            q._save("error")
+        except Exception:  # noqa: BLE001
+            pass
+    crashes = []
+    try:
+        crashes = d.op("crashes", since=since)["crashes"]
+    except Exception:  # noqa: BLE001
+        pass
+    if crashes and status == "pass":
+        status, error = "fail", "the app crashed: %s" % ", ".join(c["name"] for c in crashes)
+    shots = []
+    for s in q.shots:
+        shots.append({"state": s["state"], "path": s["path"], "sha256": sha256_file(s["path"])
+                      if os.path.exists(s["path"]) else ""})
+    return {
+        "id": meta["id"], "file": meta["file"], "sha256": meta["sha256"], "spec": meta.get("spec"),
+        "flows": meta["flows"], "tags": meta["tags"], "bugs": meta["bugs"], "surfaces": meta.get("surfaces", []),
+        "status": status, "error": error, "duration": round(time.time() - started, 1),
+        "real_inputs": q.real_inputs, "assertions": q.assertions, "setup_calls": len(q.setup_calls),
+        "shots": shots, "crashes": crashes, "seen_ids": sorted(q.seen_ids), "tapped_ids": sorted(q.tapped_ids),
+        "log": q.log_lines,
+    }
+
+
+def cmd_run(args):
+    cfg = load_config()
+    chosen = select(args.scenarios, args.suite)
+    if not chosen:
+        sys.exit("no scenarios selected")
+    variants = cfg["matrix"][args.matrix]
+    if args.device:
+        variants = [dict(v, device=args.device[0]) for v in variants[:1]] if args.matrix == "default" else \
+            [v for v in variants if v["device"] in args.device]
+    run_id = datetime.datetime.now().strftime("%Y%m%d-%H%M%S") + ("-" + args.label if args.label else "")
+    run_dir = os.path.join(RUNS, run_id)
+    os.makedirs(run_dir, exist_ok=True)
+    results = []
+    by_commit = {}
+    for variant in variants:
+        dc = device_cfg(variant["device"])
+        d = Device(dc["udid"], dc.get("platform", "ios"))
+        inst = d.op("installed")["installed"]
+        if not inst:
+            sys.exit("%s has no recorded install: use qa.py install first" % variant["device"])
+        d.op("boot", timeout=400, avd=dc.get("avd", ""))
+        d.op("prepare")
+        current = {}
+        apply_variant(d, variant, current)
+        vname = "%s.%s.%s%s" % (variant["device"], variant.get("appearance", "light"), variant.get("lang", "ru"),
+                                "." + variant["size"] if variant.get("size", "default") != "default" else "")
+        print("== %s on %s (commit %s)" % (vname, dc["udid"][:8], inst["commit"][:10]))
+        for mod, meta in chosen:
+            if dc.get("platform", "ios") not in meta["platforms"]:
+                continue
+            attempts = 2 if args.retry else 1
+            for attempt in range(attempts):
+                print("  %s%s" % (meta["id"], " (retry)" if attempt else ""))
+                r = run_one(mod, meta, d, variant, os.path.join(run_dir, "shots", meta["id"]))
+                if r["status"] == "pass" or attempt == attempts - 1:
+                    break
+            r.update({"variant": variant, "device": {"name": variant["device"], "udid": dc["udid"],
+                                                     "model": dc.get("model")},
+                      "device_kind": dc.get("kind", "simulator"),
+                      "commit": inst["commit"], "ipa_sha256": inst["sha256"], "retried": attempt > 0})
+            print("  -> %s%s" % (r["status"].upper(), (": " + r["error"].splitlines()[0]) if r["error"] else ""))
+            results.append(r)
+            by_commit.setdefault(inst["commit"], []).append(r)
+    summary = {"run_id": run_id, "suite": args.suite if not args.scenarios else "explicit", "matrix": args.matrix,
+               "started": run_id[:15], "finished": datetime.datetime.now().isoformat(timespec="seconds"),
+               "host": socket.gethostname(), "env": cfg.get("env", {}),
+               "passed": sum(r["status"] == "pass" for r in results), "total": len(results)}
+    with open(os.path.join(run_dir, "results.json"), "w") as f:
+        json.dump(dict(summary, scenarios=results), f, ensure_ascii=False, indent=1)
+    for commit, rs in by_commit.items():
+        edir = os.path.join(EVIDENCE, commit, "runs")
+        os.makedirs(edir, exist_ok=True)
+        with open(os.path.join(edir, run_id + ".json"), "w") as f:
+            json.dump(dict(summary, commit=commit, run_dir=run_dir, scenarios=rs), f, ensure_ascii=False, indent=1)
+    print("%d/%d passed; %s" % (summary["passed"], summary["total"], run_dir))
+    return 0 if summary["passed"] == summary["total"] else 1
+
+
+# --- interactive (the QA agent explores with these) -----------------------------------------------------------------
+
+def cmd_interactive(args):
+    d = dev(args.device[0] if args.device else load_config()["default_device"])
+    q = Q(d, os.path.join(RUNS, "interactive"), log=lambda s: None)
+    c = args.cmd
+    if c == "tree":
+        for e in q.screen():
+            if e.label or e.value or e.id:
+                print("%s%r%s" % ("  " * min(e.depth, 6), e, ("  #" + e.id) if e.id else ""))
+    elif c == "ocr":
+        for e in d.texts():
+            print(repr(e))
+    elif c == "shot":
+        with open(args.arg, "wb") as f:
+            f.write(d.png())
+        print(args.arg)
+    elif c == "tap":
+        print(q.tap(args.arg, exact=args.exact, index=args.index))
+    elif c == "tap-id":
+        print(q.tap(id=args.arg, index=args.index))
+    elif c == "tap-text":
+        print(q.tap_text(args.arg, index=args.index))
+    elif c == "long-press":
+        print(q.long_press(args.arg, index=args.index))
+    elif c == "type":
+        q.type(args.arg)
+    elif c == "key":
+        q.key(args.arg)
+    elif c == "swipe":
+        q.swipe(args.arg)
+    elif c == "home":
+        q.home()
+    elif c == "launch":
+        q.launch()
+    elif c == "url":
+        q.open_url(args.arg)
+    elif c == "appearance":
+        d.op("appearance", mode=args.arg)
+    elif c == "lang":
+        d.op("language", lang=args.arg)
+    elif c == "size":
+        d.op("content_size", size=args.arg)
+    elif c == "setup":
+        kv = dict(p.split("=", 1) for p in (args.arg or "").split()[1:])
+        print(json.dumps(q.setup(args.arg.split()[0], **kv), ensure_ascii=False, indent=1))
+    elif c == "crashes":
+        print(json.dumps(d.op("crashes", since=time.time() - 3600)["crashes"], indent=1))
+
+
+def cmd_record(args):
+    d = dev(args.device[0] if args.device else load_config()["default_device"])
+    if args.action == "start":
+        print(d.op("record_start")["path"])
+    else:
+        import base64
+        out = d.op("record_stop", timeout=120)
+        with open(args.out, "wb") as f:
+            f.write(base64.b64decode(out["mp4"]))
+        print(args.out)
+
+
+# --- evidence from tools/relay_qa_smoke.py (the checklist's smoke, relay/qa-fixes) ----------------------------------
+
+def cmd_import_smoke(args):
+    """Turn a tools/relay_qa_smoke.py report.json into run evidence for a commit: one result per checklist row
+    (flows = the row IDs of docs/relay-qa-checklist.md). That script drives the app with real taps by construction."""
+    commit = git("rev-parse", args.commit)
+    with open(args.report) as f:
+        rep = json.load(f)
+    rows = {}
+    for r in rep.get("results", []):
+        rows.setdefault(r["row"], []).append(r)
+    dc = device_cfg(args.device[0] if args.device else load_config()["default_device"])
+    out = []
+    for row, checks in rows.items():
+        failed = [c for c in checks if not c["ok"]]
+        out.append({"id": "checklist/%s" % row, "file": "tools/relay_qa_smoke.py", "flows": [row],
+                    "tags": ["smoke-checklist", args.area], "bugs": [], "surfaces": [], "spec": "docs/relay-qa-checklist.md",
+                    "status": "fail" if failed else "pass",
+                    "error": "; ".join("%s: %s" % (c["name"], c["detail"]) for c in failed)[:400],
+                    "real_inputs": len(checks), "assertions": len(checks), "setup_calls": 0, "crashes": [],
+                    "shots": [{"state": c["name"], "path": c.get("shot") or "", "sha256": ""} for c in checks],
+                    "seen_ids": [], "tapped_ids": [], "log": [c["name"] for c in checks],
+                    "variant": {"device": args.device[0] if args.device else "qa", "appearance": "light", "lang": "ru"},
+                    "device": {"name": "imported", "udid": args.udid or dc["udid"], "model": dc.get("model")},
+                    "device_kind": "simulator", "commit": commit, "ipa_sha256": args.ipa_sha or "", "retried": False})
+    run_id = datetime.datetime.now().strftime("%Y%m%d-%H%M%S") + "-import-smoke"
+    edir = os.path.join(EVIDENCE, commit, "runs")
+    os.makedirs(edir, exist_ok=True)
+    summary = {"run_id": run_id, "suite": "imported:" + args.report, "matrix": "-", "passed":
+               sum(o["status"] == "pass" for o in out), "total": len(out), "commit": commit, "scenarios": out}
+    with open(os.path.join(edir, run_id + ".json"), "w") as f:
+        json.dump(summary, f, ensure_ascii=False, indent=1)
+    print("imported %d checklist rows (%d pass) for %s" % (len(out), summary["passed"], commit[:10]))
+
+
+# --- bugs -----------------------------------------------------------------------------------------------------------
+
+def load_bugs():
+    try:
+        with open(BUGS) as f:
+            return json.load(f)
+    except OSError:
+        return {"bugs": []}
+
+
+def save_bugs(b):
+    os.makedirs(os.path.dirname(BUGS), exist_ok=True)
+    tmp = BUGS + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(b, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, BUGS)
+
+
+def cmd_bug(args):
+    b = load_bugs()
+    if args.action == "add":
+        prefix = args.area.upper()[:4]
+        n = 1 + max([int(x["id"].split("-")[-1]) for x in b["bugs"] if x["id"].startswith(prefix + "-")] or [0])
+        bug = {"id": "%s-%03d" % (prefix, n), "title": args.title, "severity": args.severity, "kind": args.kind,
+               "area": args.area, "platform": args.platform, "found_in": git("rev-parse", args.found_in),
+               "found_by": args.found_by, "stage_should_have_caught": args.stage, "repro": args.repro,
+               "expected": args.expected, "actual": args.actual, "screenshots": args.screenshot or [],
+               "scenario": args.scenario, "status": "open", "fixed_in": None, "waiver": None,
+               "filed": datetime.datetime.now().isoformat(timespec="seconds")}
+        b["bugs"].append(bug)
+        save_bugs(b)
+        print(bug["id"])
+    elif args.action == "close":
+        for x in b["bugs"]:
+            if x["id"] == args.id:
+                x["status"] = "fixed"
+                x["fixed_in"] = git("rev-parse", args.fixed_in)
+                if args.scenario:
+                    x["scenario"] = args.scenario
+        save_bugs(b)
+    elif args.action == "wontfix":
+        for x in b["bugs"]:
+            if x["id"] == args.id:
+                x["status"] = "wontfix"
+                x["waiver"] = args.reason
+        save_bugs(b)
+    elif args.action == "list":
+        for x in b["bugs"]:
+            if args.area and x["area"] != args.area:
+                continue
+            print("%-9s %-7s %-7s %-5s %-8s %s" % (x["id"], x["severity"], x["status"], x["kind"],
+                                                  (x.get("scenario") or "-")[:8], x["title"]))
+    elif args.action == "show":
+        print(json.dumps([x for x in b["bugs"] if x["id"] == args.id], ensure_ascii=False, indent=1))
+
+
+# --- main -----------------------------------------------------------------------------------------------------------
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("up")
+    sub.add_parser("sims")
+    p = sub.add_parser("install")
+    p.add_argument("--ipa", required=True)
+    p.add_argument("--commit", required=True)
+    p.add_argument("--fresh", action="store_true", help="simctl install instead of the data-keeping bundle copy")
+    p.add_argument("-d", "--device", action="append", default=[])
+    p = sub.add_parser("run")
+    p.add_argument("scenarios", nargs="*")
+    p.add_argument("--suite", default="smoke")
+    p.add_argument("--matrix", default="default")
+    p.add_argument("-d", "--device", action="append", default=[])
+    p.add_argument("--label", default="")
+    p.add_argument("--retry", action="store_true", help="one retry for a failed scenario (marked retried)")
+    for name in ("tree", "ocr", "shot", "tap", "tap-id", "tap-text", "long-press", "type", "key", "swipe", "home",
+                 "launch", "url", "appearance", "lang", "size", "setup", "crashes"):
+        p = sub.add_parser(name)
+        p.add_argument("arg", nargs="?")
+        p.add_argument("-d", "--device", action="append", default=[])
+        p.add_argument("--exact", action="store_true")
+        p.add_argument("--index", type=int, default=0)
+    p = sub.add_parser("record")
+    p.add_argument("action", choices=["start", "stop"])
+    p.add_argument("out", nargs="?")
+    p.add_argument("-d", "--device", action="append", default=[])
+    p = sub.add_parser("bug")
+    p.add_argument("action", choices=["add", "close", "wontfix", "list", "show"])
+    p.add_argument("--id")
+    p.add_argument("--title")
+    p.add_argument("--severity", choices=["blocker", "major", "minor", "polish"])
+    p.add_argument("--kind", choices=["func", "ux", "parity", "a11y", "crash", "perf"], default="func")
+    p.add_argument("--area")
+    p.add_argument("--platform", default="ios")
+    p.add_argument("--found-in", default="HEAD")
+    p.add_argument("--found-by", default="qa")
+    p.add_argument("--stage", default="", help="the pipeline stage that should have caught it (owner-found bugs)")
+    p.add_argument("--repro", default="")
+    p.add_argument("--expected", default="")
+    p.add_argument("--actual", default="")
+    p.add_argument("--screenshot", action="append")
+    p.add_argument("--scenario")
+    p.add_argument("--fixed-in", default="HEAD")
+    p.add_argument("--reason", default="")
+    for name in ("treediff", "pixdiff", "lint"):
+        p = sub.add_parser(name)
+        p.add_argument("run")
+        p.add_argument("--approve", action="store_true")
+        p.add_argument("--state", action="append", default=[])
+    p = sub.add_parser("import-smoke")
+    p.add_argument("report")
+    p.add_argument("--commit", required=True)
+    p.add_argument("--area", default="browser")
+    p.add_argument("--udid")
+    p.add_argument("--ipa-sha")
+    p.add_argument("-d", "--device", action="append", default=[])
+    p = sub.add_parser("paritylint")
+    p.add_argument("base", nargs="?", default="relay/agent-browser")
+    args = ap.parse_args()
+
+    if args.cmd == "up":
+        return cmd_up(args)
+    if args.cmd == "sims":
+        return cmd_sims(args)
+    if args.cmd == "install":
+        if not args.device:
+            args.device = [load_config()["default_device"]]
+        return cmd_install(args)
+    if args.cmd == "run":
+        return cmd_run(args)
+    if args.cmd == "record":
+        return cmd_record(args)
+    if args.cmd == "bug":
+        return cmd_bug(args)
+    if args.cmd in ("treediff", "pixdiff", "lint"):
+        import visual
+        return getattr(visual, "cmd_" + args.cmd)(args)
+    if args.cmd == "import-smoke":
+        return cmd_import_smoke(args)
+    if args.cmd == "paritylint":
+        import paritylint
+        return paritylint.main(args.base)
+    return cmd_interactive(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main() or 0)
