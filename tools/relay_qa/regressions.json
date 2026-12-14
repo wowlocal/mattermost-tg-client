@@ -16,6 +16,14 @@
    "scenario": "browser/tab-close-one",
    "bad": "57cfdba86c",
    "stage_should_have_caught": "1 (no close post-condition) and 3"
+  },
+  "BROW-007": {
+   "title": "a scheme-less IP:port/path typed in the bar does nothing (B7)",
+   "found_by": "qa-browser + pipeline",
+   "platform": "ios",
+   "scenario": "browser/typed-local-address",
+   "bad": "57cfdba86c",
+   "stage_should_have_caught": "1 (no edge case for local addresses) and 3"
   }
  },
  "quarantine": {}

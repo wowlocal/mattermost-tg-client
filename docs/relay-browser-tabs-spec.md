@@ -35,6 +35,9 @@ the keyboard is not raised by itself.
 **START-F1.** Person taps the bar, types an address (`http://…`), Go → sees the page → still true: the bar shows its
 host.
 
+**START-F2.** Person types a local address without a scheme (`127.0.0.1:8895/long.html`), Go → sees the page →
+still true: history records the page's title, not «about:blank».
+
 **TABS-F2.** Person has a page open → taps ⧉ → taps «+» → sees a new start page → still true: ⧉ lists one more tab
 than before; the earlier page is listed and opens where it was.
 

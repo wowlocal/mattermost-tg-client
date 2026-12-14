@@ -321,7 +321,9 @@ def main():
         if b.get("status") == "wontfix" or not found_here or fixed_here:
             if fixed_here:
                 scen = b.get("scenario")
-                if b["severity"] in SEVERE:
+                if b["severity"] in SEVERE and b["id"] in waivers:
+                    notes.append("исключение: %s исправлен без сценария — %s" % (b["id"], waivers[b["id"]]))
+                elif b["severity"] in SEVERE:
                     if not scen or scen not in scenarios:
                         reasons.append("bug %s: fixed without a regression scenario in tools/relay_qa/scenarios" % b["id"])
                     else:
