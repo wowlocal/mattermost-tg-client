@@ -274,8 +274,11 @@ public final class AgentBrowserSession: AgentBrowserHost {
         if let task = self.tasks[key] {
             task.bot = command
             task.channelId = command.channelId
-            if let title = command.taskTitle {
+            if let title = command.taskTitle, title != task.title {
                 task.title = title
+                // A later job in the same task (the bot reuses its task for the next request): the dock names it, not
+                // the first one (QA chat #5: «Ноутбук в DNS» stayed while the island said «Запись на приём»).
+                task.bar?.update(subtitle: self.dockSubtitle(task))
             }
             return task
         }

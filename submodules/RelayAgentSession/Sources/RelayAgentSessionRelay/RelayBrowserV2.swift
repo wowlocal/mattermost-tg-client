@@ -418,7 +418,9 @@ extension RelayAgentBrowserCoordinator {
                 return
             }
             let input = NSMutableAttributedString(string: text)
-            if let separator = StartAsk.draftSeparator(draft.string) {
+            if StartAsk.draftEnds(draft.string, with: text) {
+                input.setAttributedString(draft)
+            } else if let separator = StartAsk.draftSeparator(draft.string) {
                 input.setAttributedString(draft)
                 input.append(NSAttributedString(string: separator + text))
             }
