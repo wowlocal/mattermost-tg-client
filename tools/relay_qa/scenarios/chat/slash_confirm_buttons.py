@@ -16,7 +16,7 @@ META = {
     "spec": "docs/relay-post-actions.md",
     "flows": ["CHAT-CMD-1"],
     "tags": ["chat", "regression", "real-bot"],
-    "bugs": ["CHAT-003", "CHAT-004"],
+    "bugs": ["CHAT-005", "CHAT-006"],
 }
 
 

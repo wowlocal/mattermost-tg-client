@@ -15,7 +15,7 @@ META = {
     "spec": "docs/relay-bot-topics.md",
     "flows": ["CHAT-TOPICS-1"],
     "tags": ["chat", "regression", "real-bot"],
-    "bugs": ["CHAT-001"],
+    "bugs": ["CHAT-003"],
 }
 
 
