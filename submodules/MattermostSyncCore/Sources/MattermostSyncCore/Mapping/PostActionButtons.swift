@@ -188,18 +188,32 @@ public enum AgentApprovalChoice: String, Equatable, CaseIterable, Codable {
     case session
     case always
     case deny
+    /// A slash-command confirmation's "Cancel" (`/cancel`).
+    case cancel
 
-    /// Hermes's own button labels (`gateway.exec_approval.action_*`).
+    /// Hermes's own button labels (`gateway.exec_approval.action_*`), in English.
     public var title: String {
-        switch self {
-        case .once:
-            return "Allow Once"
-        case .session:
-            return "Allow Session"
-        case .always:
-            return "Always Allow"
-        case .deny:
-            return "Deny"
+        return self.title(kind: .exec, russian: false)
+    }
+
+    /// Hermes's own labels in the prompt's language: `gateway.exec_approval.action_*` for a command approval,
+    /// `gateway.slash_confirm.*` (the prompt's own bullets) for a slash-command confirmation.
+    public func title(kind: AgentApprovalPrompt.Kind, russian: Bool) -> String {
+        switch (self, kind) {
+        case (.once, .exec):
+            return russian ? "Разрешить один раз" : "Allow Once"
+        case (.once, .slashConfirm):
+            return russian ? "Одобрить один раз" : "Approve Once"
+        case (.session, _):
+            return russian ? "Разрешить на сеанс" : "Allow Session"
+        case (.always, .exec):
+            return russian ? "Разрешать всегда" : "Always Allow"
+        case (.always, .slashConfirm):
+            return russian ? "Одобрять всегда" : "Always Approve"
+        case (.deny, _):
+            return russian ? "Отклонить" : "Deny"
+        case (.cancel, _):
+            return russian ? "Отмена" : "Cancel"
         }
     }
 
@@ -207,7 +221,7 @@ public enum AgentApprovalChoice: String, Equatable, CaseIterable, Codable {
         switch self {
         case .once:
             return .success
-        case .session, .always:
+        case .session, .always, .cancel:
             return .plain
         case .deny:
             return .danger
@@ -224,6 +238,18 @@ public enum AgentApprovalState: Equatable {
 
     public static let closedTitle = "No longer pending"
     public static let closedMessage = "This request is no longer pending."
+
+    public static func closedTitle(russian: Bool) -> String {
+        return russian ? "Уже не актуально" : self.closedTitle
+    }
+
+    public static func closedMessage(russian: Bool) -> String {
+        return russian ? "Этот запрос уже не ждёт ответа." : self.closedMessage
+    }
+
+    public static func sentTitle(_ choice: String, russian: Bool) -> String {
+        return (russian ? "✓ Отправлено: " : "✓ Sent: ") + choice
+    }
 }
 
 /// An agent's typed approval prompt: Hermes asks before a dangerous command, and on Mattermost (without its
@@ -244,16 +270,30 @@ public enum AgentApprovalState: Equatable {
 /// `!`, Hermes's `typed_command_prefix`) that include a deny and at least one approve. Only the text after the last
 /// fence counts, so a command that itself contains fences and backticks can't add choices.
 public struct AgentApprovalPrompt: Equatable {
+    /// A command approval (fenced command, `/approve` … `/deny`), or a slash-command confirmation: Hermes asks before
+    /// `/new`, `/reset`, `/undo`, `/reload-mcp` or a model switch, and on Mattermost (no button card) ends the prompt
+    /// with "_Text fallback: reply `/approve`, `/always`, or `/cancel`._" (`gateway.confirm.*`, any language). Its
+    /// pending confirm is the session's only one: a newer confirm or any next message of the person discards it.
+    public enum Kind: String, Equatable, Codable {
+        case exec
+        case slashConfirm
+    }
+
+    public var kind: Kind = .exec
+    /// The prompt is in Russian (the agent's `display.language`): its buttons are too.
+    public var russian: Bool = false
     public var prefix: String
     /// In the order once, session, always, deny.
     public var choices: [AgentApprovalChoice]
     /// How long the agent waits (its stated deadline; Hermes's default 5 minutes when the text names none).
     public var deadlineSeconds: Int
 
-    public init(prefix: String, choices: [AgentApprovalChoice], deadlineSeconds: Int = AgentApprovalPrompt.defaultDeadlineSeconds) {
+    public init(prefix: String, choices: [AgentApprovalChoice], deadlineSeconds: Int = AgentApprovalPrompt.defaultDeadlineSeconds, kind: Kind = .exec, russian: Bool = false) {
         self.prefix = prefix
         self.choices = choices
         self.deadlineSeconds = deadlineSeconds
+        self.kind = kind
+        self.russian = russian
     }
 
     public static let defaultDeadlineSeconds = 300
@@ -262,15 +302,19 @@ public struct AgentApprovalPrompt: Equatable {
     /// posts that mention it (it strips the mention before reading the command).
     public func command(_ choice: AgentApprovalChoice, mention: String? = nil) -> String {
         let command: String
-        switch choice {
-        case .once:
+        switch (choice, self.kind) {
+        case (.once, _):
             command = self.prefix + "approve"
-        case .session:
+        case (.session, _):
             command = self.prefix + "approve session"
-        case .always:
+        case (.always, .exec):
             command = self.prefix + "approve always"
-        case .deny:
+        case (.always, .slashConfirm):
+            command = self.prefix + "always"
+        case (.deny, _):
             command = self.prefix + "deny"
+        case (.cancel, _):
+            command = self.prefix + "cancel"
         }
         if let mention, !mention.isEmpty {
             return "@" + mention + " " + command
@@ -290,8 +334,11 @@ public struct AgentApprovalPrompt: Equatable {
 
     /// The prompt in a post's message, or nil.
     public static func parse(_ message: String) -> AgentApprovalPrompt? {
-        guard message.utf8.count <= 64 * 1024, let tail = self.textAfterLastFence(message) else {
+        guard message.utf8.count <= 64 * 1024 else {
             return nil
+        }
+        guard let tail = self.textAfterLastFence(message) else {
+            return self.parseSlashConfirm(message)
         }
         var prefix: String?
         var found = Set<AgentApprovalChoice>()
@@ -306,21 +353,70 @@ public struct AgentApprovalPrompt: Equatable {
             found.insert(choice)
         }
         guard let prefix, found.contains(.deny), found.count >= 2 else {
+            return self.parseSlashConfirm(message)
+        }
+        return AgentApprovalPrompt(prefix: prefix, choices: AgentApprovalChoice.allCases.filter { found.contains($0) }, deadlineSeconds: self.deadlineSeconds(tail), kind: .exec, russian: self.isRussian(message))
+    }
+
+    /// A slash-command confirmation: its last non-empty line names, as inline code of one prefix, `approve` and
+    /// `cancel` (and maybe `always`), and nothing else.
+    static func parseSlashConfirm(_ message: String) -> AgentApprovalPrompt? {
+        guard let line = message.split(separator: "\n").last(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) else {
             return nil
         }
-        return AgentApprovalPrompt(prefix: prefix, choices: AgentApprovalChoice.allCases.filter { found.contains($0) }, deadlineSeconds: self.deadlineSeconds(tail))
+        var prefix: String?
+        var found = Set<AgentApprovalChoice>()
+        for span in self.inlineCodeSpans(String(line)) {
+            let words = span.split(whereSeparator: { $0 == " " || $0 == "\t" })
+            guard words.count == 1, let first = span.first, first == "/" || first == "!" else {
+                return nil
+            }
+            let choice: AgentApprovalChoice
+            switch span.dropFirst().lowercased() {
+            case "approve":
+                choice = .once
+            case "always":
+                choice = .always
+            case "cancel":
+                choice = .cancel
+            default:
+                return nil
+            }
+            if let prefix, prefix != String(first) {
+                return nil
+            }
+            prefix = String(first)
+            found.insert(choice)
+        }
+        guard let prefix, found.contains(.once), found.contains(.cancel) else {
+            return nil
+        }
+        return AgentApprovalPrompt(prefix: prefix, choices: AgentApprovalChoice.allCases.filter { found.contains($0) }, deadlineSeconds: self.defaultDeadlineSeconds, kind: .slashConfirm, russian: self.isRussian(message))
+    }
+
+    /// Whether a prompt is in Russian: Cyrillic letters outside its code.
+    public static func isRussian(_ message: String) -> Bool {
+        var inCode = false
+        for scalar in message.unicodeScalars {
+            if scalar == "`" {
+                inCode.toggle()
+            } else if !inCode && (0x0400...0x04FF).contains(scalar.value) {
+                return true
+            }
+        }
+        return false
     }
 
     /// Rows of the prompt's buttons: two to a row, Deny last; a sent or closed prompt is one disabled button.
     public func rows(state: AgentApprovalState) -> [[PostActionButton]] {
         switch state {
         case let .sent(choice):
-            return [[PostActionButton(title: "✓ Sent: " + choice.title, style: choice.style, isDisabled: true, kind: .answered)]]
+            return [[PostActionButton(title: AgentApprovalState.sentTitle(choice.title(kind: self.kind, russian: self.russian), russian: self.russian), style: choice.style, isDisabled: true, kind: .answered)]]
         case .closed:
-            return [[PostActionButton(title: AgentApprovalState.closedTitle, style: .plain, isDisabled: true, kind: .answered)]]
+            return [[PostActionButton(title: AgentApprovalState.closedTitle(russian: self.russian), style: .plain, isDisabled: true, kind: .answered)]]
         case .open:
             let buttons = self.choices.map { choice in
-                PostActionButton(title: choice.title, style: choice.style, kind: .reply(command: self.command(choice), choice: choice))
+                PostActionButton(title: choice.title(kind: self.kind, russian: self.russian), style: choice.style, kind: .reply(command: self.command(choice), choice: choice))
             }
             return stride(from: 0, to: buttons.count, by: 2).map { Array(buttons[$0 ..< min($0 + 2, buttons.count)]) }
         }
@@ -491,6 +587,20 @@ public enum AgentApprovalPending {
             return .expired
         }
         let thread = posts.filter { $0.rootId == prompt.rootId && !$0.isDeleted && $0.id != prompt.id }
+        if parsed.kind == .slashConfirm {
+            // Hermes keeps one pending confirm per session: a newer prompt replaces it, and the person's next message
+            // (an answer, or anything else) discards it.
+            for item in thread where (item.createAt, item.id) > (prompt.createAt, prompt.id) {
+                if item.userId == prompt.userId {
+                    if AgentApprovalPrompt.parse(message: item.message, attachments: item.hasAttachments ? [true] : nil) != nil {
+                        return .superseded
+                    }
+                } else {
+                    return .answered
+                }
+            }
+            return .pending
+        }
         var all = thread + [prompt]
         all.sort { ($0.createAt, $0.id) < ($1.createAt, $1.id) }
         // Replay Hermes's queue: each prompt of the agent opens a request until its deadline; each answer closes the
@@ -499,7 +609,7 @@ public enum AgentApprovalPending {
         for item in all {
             open.removeAll { $0.until < item.createAt }
             if item.userId == prompt.userId {
-                if let other = AgentApprovalPrompt.parse(message: item.message, attachments: item.hasAttachments ? [true] : nil) {
+                if let other = AgentApprovalPrompt.parse(message: item.message, attachments: item.hasAttachments ? [true] : nil), other.kind == .exec {
                     if item.createAt > prompt.createAt {
                         return .superseded
                     }

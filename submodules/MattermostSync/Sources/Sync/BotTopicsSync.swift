@@ -16,7 +16,7 @@ import MattermostSyncCore
 /// The rules themselves are `BotTopics` (MattermostSyncCore).
 extension MattermostAccountSync {
     static let botTopicsOverrideCursor = "bot_topics_override"
-    /// Channel ids of the DMs that became forums (sticky: a later flat turn does not take the tabs away).
+    /// Channel ids of the DMs that became forums (sticky until the bot is seen answering flat or an override says off).
     static let botTopicsForumsCursor = "bot_topics_forums"
     static let topicTitleEvent = "custom_org.relaychat.browser_topic_title"
     /// The forum DMs as last decided (channel id → chat peer id), restored at start before the bootstrap writes peers.
@@ -102,15 +102,15 @@ extension MattermostAccountSync {
             for dm in botDMs {
                 let perBot = overrides.bots[dm.botUserId]
                 let effective = perBot ?? overrides.global
-                if effective == .off {
-                    sticky.remove(dm.channelId)
-                    continue
-                }
-                if effective == .on || sticky.contains(dm.channelId) {
-                    forums.insert(dm.channelId)
-                    continue
-                }
                 let style = self.agentStyle(botUserId: dm.botUserId)
+                if let decided = BotTopics.stickyDecision(effective: effective, style: style, isSticky: sticky.contains(dm.channelId)) {
+                    if decided {
+                        forums.insert(dm.channelId)
+                    } else {
+                        sticky.remove(dm.channelId)
+                    }
+                    continue
+                }
                 var evidence = false
                 if style == nil {
                     evidence = await self.inferAgentStyle(peerId: dm.peerId) == .thread
@@ -119,8 +119,9 @@ extension MattermostAccountSync {
                     forums.insert(dm.channelId)
                 }
             }
-            // Sticky: a DM that became a forum by what the bot does stays one (a later flat turn does not take the tabs
-            // away) until an override turns it off. Forced ones are not remembered.
+            // Sticky: a DM that became a forum by what the bot does stays one (an unknown style, a reinstall, a quiet bot do
+            // not take the tabs away) until the bot is seen answering flat or an override turns it off. Forced ones are not
+            // remembered.
             for dm in botDMs where forums.contains(dm.channelId) && (overrides.bots[dm.botUserId] ?? overrides.global) == .auto {
                 sticky.insert(dm.channelId)
             }
@@ -405,13 +406,23 @@ extension MattermostAccountSync {
             }
             let readState = BotTopics.readState(messages: messages, lastViewedAt: followed?.lastViewedAt, serverUnread: followed.map { $0.unreadReplies })
             var fileName: String?
+            var mediaLabel: String?
+            let russian = Locale.preferredLanguages.first?.hasPrefix("ru") == true
             for media in rootMessage.media {
                 if let file = media as? TelegramMediaFile {
                     fileName = file.fileName
+                    if file.isVoice {
+                        mediaLabel = russian ? "Голосовое сообщение" : "Voice Message"
+                    } else if file.isInstantVideo {
+                        mediaLabel = russian ? "Видеосообщение" : "Video Message"
+                    }
+                    break
+                } else if media is TelegramMediaImage {
+                    mediaLabel = russian ? "Фото" : "Photo"
                     break
                 }
             }
-            var title = BotTopics.title(stored: titles[rootPostId], rootText: rootMessage.text, fileName: fileName)
+            var title = BotTopics.title(stored: titles[rootPostId], rootText: rootMessage.text, fileName: fileName, mediaLabel: mediaLabel)
             // Until the channel's titles have loaded (start, plugin unreachable) a record keeps the title it has, unless
             // a live event named this topic.
             if !titlesLoaded, titles[rootPostId] == nil, let existing, !existing.info.title.isEmpty {

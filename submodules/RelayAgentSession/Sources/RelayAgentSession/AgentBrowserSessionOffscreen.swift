@@ -1901,7 +1901,10 @@ extension AgentBrowserSession {
         }
         task.doneShown = key
         bar.showDone(summary: feed.summary, answer: feed.answer, failed: feed.failed)
+        // QA 2026-12-14: the island must not keep the last step's icon (👆, ⌨️) once the agent is done with the page.
+        task.stepIcon = feed.failed ? "⚠️" : "✓"
         self.updateGlow(task)
+        self.updatePresence()
     }
 
     /// «В чат» on the done panel opens the task's conversation (set by the app).

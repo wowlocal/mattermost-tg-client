@@ -248,12 +248,11 @@ extension MattermostAccountSync {
             case let .styleLearned(botUserId, style):
                 MMLog.log("agent: \(botUserId) answers in \(style.rawValue)")
                 self.saveAgentStyles(runtime)
-                // Bot topics: a bot learned to answer in threads gets its DM shown as its forum.
-                if style == .thread {
-                    self.addTask(Task { [weak self] in
-                        await self?.refreshBotTopics(reason: "style learned")
-                    })
-                }
+                // Bot topics: a bot learned to answer in threads gets its DM shown as its forum; one learned to answer
+                // flat leaves forum mode (its answers would miss the topics).
+                self.addTask(Task { [weak self] in
+                    await self?.refreshBotTopics(reason: "style learned")
+                })
             case let .openThread(_, rootPostId, trigger):
                 // Bot topics: in a forum DM the person is already in the topic (or "New Thread" moves into it).
                 if self.isForumChannel(channelId) {

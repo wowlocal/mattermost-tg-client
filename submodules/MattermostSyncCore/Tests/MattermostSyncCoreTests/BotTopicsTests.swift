@@ -75,4 +75,24 @@ final class BotTopicsTests: XCTestCase {
         let own = BotTopics.Message(localId: 148, createAt: 4000, isIncoming: false)
         XCTAssertEqual(BotTopics.readState(messages: [root, a1, own], lastViewedAt: 2500, serverUnread: nil).incomingUnreadCount, 0)
     }
+
+    /// QA 2026-12-14: a sticky forum DM whose bot is seen answering flat leaves forum mode (its answers would land in
+    /// "New Chat" while the person waits in the topic); the override still wins; an unknown or thread style keeps it.
+    func testStickyForumEndsWhenTheBotAnswersFlat() {
+        XCTAssertEqual(BotTopics.stickyDecision(effective: .auto, style: .flat, isSticky: true), false)
+        XCTAssertEqual(BotTopics.stickyDecision(effective: .auto, style: nil, isSticky: true), true)
+        XCTAssertEqual(BotTopics.stickyDecision(effective: .auto, style: .thread, isSticky: true), true)
+        XCTAssertNil(BotTopics.stickyDecision(effective: .auto, style: nil, isSticky: false))
+        XCTAssertNil(BotTopics.stickyDecision(effective: .auto, style: .thread, isSticky: false))
+        XCTAssertEqual(BotTopics.stickyDecision(effective: .auto, style: .flat, isSticky: false), false)
+        XCTAssertEqual(BotTopics.stickyDecision(effective: .on, style: .flat, isSticky: false), true)
+        XCTAssertEqual(BotTopics.stickyDecision(effective: .off, style: .thread, isSticky: true), false)
+    }
+
+    func testCaptionlessVoiceRootIsCalledAVoiceMessage() {
+        XCTAssertEqual(BotTopics.title(stored: nil, rootText: "", fileName: "Voice message 2026-12-14 22.31.05.ogg", mediaLabel: "Voice Message"), "Voice Message")
+        XCTAssertEqual(BotTopics.title(stored: nil, rootText: "Привет", fileName: "x.ogg", mediaLabel: "Voice Message"), "Привет")
+        XCTAssertEqual(BotTopics.title(stored: "Погода", rootText: "", fileName: "x.ogg", mediaLabel: "Voice Message"), "Погода")
+        XCTAssertEqual(BotTopics.title(stored: nil, rootText: "", fileName: "report-2026.pdf"), "report-2026.pdf")
+    }
 }

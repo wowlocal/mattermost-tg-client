@@ -119,34 +119,35 @@ func mattermostContextQueryResult(context: AccountContext, chatLocation: ChatLoc
         } else {
             initial = .single({ _ in return .commands(empty) })
         }
-        // In a bot's DM its own commands (Hermes: /approve, /stop, …) come first, then the server's.
-        let isBotChat = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
-        |> map { peer -> Bool in
-            if case let .user(user)? = peer {
-                return user.botInfo != nil
+        // In a bot's DM its own commands (Hermes: /approve, /stop, …) come first, then the server's. They show with the
+        // bot's own avatar, as Telegram lists a bot's commands, and a tap sends them (`CommandChatInputContextPanelNode`).
+        let botPeer = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
+        |> map { peer -> EnginePeer? in
+            if case let .user(user)? = peer, user.botInfo != nil {
+                return peer
             }
-            return false
+            return nil
         }
-        let botCommands = { (exclude: Set<String>) -> [ChatInputTextCommand] in
+        let botCommands = { (bot: EnginePeer?, exclude: Set<String>) -> [ChatInputTextCommand] in
             return SlashCommand.botCommandSuggestions(query, exclude: exclude).map { command in
-                return .command(PeerCommand(mattermostPeer: mattermostCommandPeer(command.trigger), command: BotCommand(text: command.trigger, description: command.description)))
+                return .command(PeerCommand(mattermostPeer: bot ?? mattermostCommandPeer(command.trigger), command: BotCommand(text: command.trigger, description: command.description)))
             }
         }
         // The bot's commands show at once (the server's suggestions wait for the bootstrap and a request).
-        let botFirst: Signal<(ChatPresentationInputQueryResult?) -> ChatPresentationInputQueryResult?, ChatContextQueryError> = isBotChat
-        |> mapToSignal { isBotChat -> Signal<(ChatPresentationInputQueryResult?) -> ChatPresentationInputQueryResult?, NoError> in
-            let commands = isBotChat ? botCommands([]) : []
+        let botFirst: Signal<(ChatPresentationInputQueryResult?) -> ChatPresentationInputQueryResult?, ChatContextQueryError> = botPeer
+        |> mapToSignal { bot -> Signal<(ChatPresentationInputQueryResult?) -> ChatPresentationInputQueryResult?, NoError> in
+            let commands = bot != nil ? botCommands(bot, []) : []
             if commands.isEmpty {
                 return .complete()
             }
             return .single({ _ in return .commands(ChatInputQueryCommandsResult(commands: commands, accountPeer: nil, hasShortcuts: false, query: query)) })
         }
         |> castError(ChatContextQueryError.self)
-        return initial |> then(botFirst) |> then(combineLatest(MattermostComposer.commandSuggestions(accountId: accountId, peerId: peerId, threadId: chatLocation.threadId, userInput: query), isBotChat)
-        |> map { suggestions, isBotChat -> (ChatPresentationInputQueryResult?) -> ChatPresentationInputQueryResult? in
+        return initial |> then(botFirst) |> then(combineLatest(MattermostComposer.commandSuggestions(accountId: accountId, peerId: peerId, threadId: chatLocation.threadId, userInput: query), botPeer)
+        |> map { suggestions, bot -> (ChatPresentationInputQueryResult?) -> ChatPresentationInputQueryResult? in
             var commands: [ChatInputTextCommand] = []
-            if isBotChat {
-                commands = botCommands(Set(suggestions.map { String($0.complete.split(separator: " ").first ?? "").lowercased() }))
+            if bot != nil {
+                commands = botCommands(bot, Set(suggestions.map { String($0.complete.split(separator: " ").first ?? "").lowercased() }))
             }
             commands += suggestions.map { suggestion -> ChatInputTextCommand in
                 let description = suggestion.hint.isEmpty ? suggestion.description : (suggestion.description.isEmpty ? suggestion.hint : "\(suggestion.hint)  \(suggestion.description)")

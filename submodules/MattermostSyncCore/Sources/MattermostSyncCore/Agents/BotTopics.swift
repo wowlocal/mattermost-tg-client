@@ -39,6 +39,24 @@ public enum BotTopics {
         }
     }
 
+    /// The decision a DM's override, its bot's learned style and the sticky set make before the stored history is
+    /// looked at: true (a forum), false (not one, and no longer sticky), nil (decide by `isForum` with the history's
+    /// evidence). A sticky DM stays a forum while the style is unknown or thread; a bot seen answering flat (a settled
+    /// flat turn) takes it out, else every message would open a topic whose answers land in "New Chat" (QA 2026-12-14).
+    public static func stickyDecision(effective: Override, style: AgentReplyStyle?, isSticky: Bool) -> Bool? {
+        switch effective {
+        case .on:
+            return true
+        case .off:
+            return false
+        case .auto:
+            if style == .flat {
+                return false
+            }
+            return isSticky ? true : nil
+        }
+    }
+
     /// Whether a top-level post of a forum DM is a topic root: every top-level post of the person, and every
     /// top-level post (of the bot) that has replies. A bot's top-level post without replies (a notification, cron
     /// output) stays outside topics, in the "New Chat" feed.
@@ -63,7 +81,9 @@ public enum BotTopics {
 
     /// The topic's title: the stored one (the bot's or the person's), else Telegram's placeholder (the first 16
     /// characters of the root's first line), else the first file's name, else "New Thread".
-    public static func title(stored: String?, rootText: String, fileName: String?) -> String {
+    /// `mediaLabel`: what a captionless root is when it's no plain file («Голосовое сообщение», "Photo"): a voice
+    /// message's file name ("Voice message 2026-12-14 22.31.05.ogg") cut to 16 characters read "Voice message 20".
+    public static func title(stored: String?, rootText: String, fileName: String?, mediaLabel: String? = nil) -> String {
         if let stored = stored?.trimmingCharacters(in: .whitespacesAndNewlines), !stored.isEmpty {
             return stored
         }
@@ -71,6 +91,9 @@ public enum BotTopics {
         let cleaned = firstLine.trimmingCharacters(in: .whitespaces)
         if !cleaned.isEmpty {
             return String(cleaned.prefix(placeholderLength))
+        }
+        if let mediaLabel, !mediaLabel.isEmpty {
+            return mediaLabel
         }
         if let fileName, !fileName.isEmpty {
             return String(fileName.prefix(placeholderLength))
