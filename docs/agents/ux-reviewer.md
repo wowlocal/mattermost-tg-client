@@ -30,6 +30,11 @@ python3 qa.py treediff <run>      # which states changed or are new versus the a
 python3 qa.py pixdiff <run>       # advisory side-by-sides for changed states
 python3 qa.py paritylint {BASE}   # UIMenu / UIAlertController / system colours / raw animations / raw haptics …
 ```
+Scenarios capture static states only. Capture the rest yourself, so every major has evidence and not just code:
+long-press every card/row/tile (`qa.py long-press "<label>"`, then `qa.py shot`), and the same gesture on the
+Telegram reference; record each transition (`qa.py record start` … `qa.py record stop clip.mp4`). Exclude the
+`reference/*` shots from findings (they are the target). The worktree may be ahead of the build: check with
+`git diff --stat {COMMIT} HEAD -- submodules Telegram` that the app code you read is the build's.
 Look at every shot in `~/relay-builds/qa/runs/<run>/shots/` with your image reader. Record motion where it matters
 (`qa.py record start`, perform the flow by hand with `qa.py tap …`, `qa.py record stop clip.mp4`), and compare with
 the same motion on the Telegram reference (sheet presentation, push/pop, context menu, expand/collapse).

@@ -264,6 +264,8 @@ def cmd_lint(args):
     results, run_dir = load_results(args.run)
     found = {}
     for s, state, vkey, png, tree_path in states(results, run_dir):
+        if "reference" in s.get("tags", []):  # native Telegram screens: the comparison target, not the subject
+            continue
         with open(tree_path) as f:
             tree = json.load(f)
         for kind, text in lint_tree(tree, s["variant"]):
