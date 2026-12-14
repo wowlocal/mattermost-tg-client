@@ -425,7 +425,7 @@ extension MattermostAccountSync {
             let readState = BotTopics.readState(messages: messages, lastViewedAt: followed?.lastViewedAt, serverUnread: followed.map { $0.unreadReplies })
             var fileName: String?
             var mediaLabel: String?
-            let russian = Locale.preferredLanguages.first?.hasPrefix("ru") == true
+            let russian = BotTopics.interfaceIsRussian
             for media in rootMessage.media {
                 if let file = media as? TelegramMediaFile {
                     fileName = file.fileName

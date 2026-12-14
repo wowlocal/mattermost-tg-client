@@ -16,6 +16,10 @@ public enum BotTopics {
     /// Telegram's six topic icon colours (`ForumCreateTopicScreen.iconColors`).
     public static let iconColors: [Int32] = [0x6FB9F0, 0xFFD67E, 0xCB86DB, 0x8EEE98, 0xFF93B2, 0xFB6F5F]
 
+    /// Telegram's interface language is Russian (set by the app from its strings, never the device's language): the
+    /// words Relay makes here, such as a captionless voice root's topic title, follow it.
+    public static var interfaceIsRussian = false
+
     /// Telegram's placeholder length (`PendingMessageManager`: the first 16 characters of the text).
     public static let placeholderLength = 16
 

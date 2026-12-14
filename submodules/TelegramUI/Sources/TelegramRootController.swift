@@ -11,6 +11,7 @@ import CallListUI
 import ChatListUI
 import MattermostUI
 import MattermostSync
+import MattermostSyncCore
 import RelayApps
 import TabBarLayout
 import SettingsUI
@@ -113,6 +114,8 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         
         self.presentationDataDisposable = (context.sharedContext.presentationData
         |> deliverOnMainQueue).startStrict(next: { [weak self] presentationData in
+            // MATTERMOST: Relay's words made below the UI (bot topics' placeholders) follow Telegram's language.
+            BotTopics.interfaceIsRussian = presentationData.strings.primaryComponent.languageCode.lowercased().hasPrefix("ru")
             if let strongSelf = self {
                 strongSelf.detailsPlaceholderNode?.updatePresentationData(presentationData)
                 

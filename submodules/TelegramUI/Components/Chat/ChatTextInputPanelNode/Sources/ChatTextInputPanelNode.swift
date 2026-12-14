@@ -5713,6 +5713,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     /// MATTERMOST: draws Relay's Apps entry in the bot-menu slot (or puts Telegram's menu icon back).
     private func updateRelayAppsButton(mode: RelayComposerAppsMode, theme: PresentationTheme, menuTextSize: inout CGSize, width: CGFloat) {
         RelayComposerApps.visibleMode = mode
+        self.menuButton.view.accessibilityIdentifier = mode == .none ? nil : "relay-composer-apps"
         if mode == .none {
             self.menuButtonIconNode.isHidden = false
             self.relayAppsIconView?.isHidden = true

@@ -600,6 +600,14 @@ private final class ChatMessageActionButtonNode: ASDisplayNode {
                     // MATTERMOST: a Mattermost menu button ("Choose ▾", MattermostSync's AttachmentConverter) reads as
                     // its name with a hint instead of "down-pointing small triangle"; a disabled button says so.
                     if MattermostBackend.isEnabled {
+                        // An agent approval button (`mm-reply`) is found by its choice: relay-approval-once, -cancel…
+                        var identifier: String?
+                        if case let .callback(_, data) = button.action, let object = try? JSONSerialization.jsonObject(with: data.makeData()) as? [String: Any], object["kind"] as? String == "mm-reply", let choice = object["choice"] as? String {
+                            identifier = "relay-approval-\(choice)"
+                        } else if case .disabled = button.action {
+                            identifier = "relay-approval-answered"
+                        }
+                        node.accessibilityArea.view.accessibilityIdentifier = identifier
                         if title.hasSuffix(" ▾") {
                             node.accessibilityArea.accessibilityLabel = String(title.dropLast(2))
                             node.accessibilityArea.accessibilityHint = strings.Relay_Accessibility_MenuHint
