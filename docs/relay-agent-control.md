@@ -651,6 +651,18 @@ Identifiers (`accessibilityIdentifier`, localized label, button trait):
 - Real-model: dev bot `relaybrowser`, mmdev user `agentctl`: theme, mute a channel, open a thread, take to a settings
   page, «что это за экран?» from the sheet.
 
+## For the owner to decide
+
+1. **The sheet's height.** v1 is Telegram's full-height modal card (Scheduled Messages / browser presentation) that
+   minimizes into Telegram's bar. The research's ~55–60 % half-sheet needs the attachment-sheet container reworked to
+   host a full chat (composer, keyboard, topic strip); cost ~2–3 days. Keep full height, or do the half-sheet?
+2. **«Перейди в настройки прокси».** Relay has no proxy settings (MTProto proxy is hidden in this fork; no Mattermost
+   HTTP proxy row exists), so the agent answers that there is none. Add a proxy page (Mattermost HTTP/SOCKS), or keep
+   it out?
+3. **Change cards in the dialog** (phase 2b) need the bot's reply to stay in the asking thread (the plugin currently
+   strips root/task from agent-control commands). Build them, or is the toast enough?
+4. **The entries still deferred:** the attach-menu tab, the ask row in search, live voice as a call.
+
 ## Review and decisions
 
 **Fable 5.2 (high), 2026-12-15**, on this plan, the research and the plumbing already written. Verdict: «not ready to
