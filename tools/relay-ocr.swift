@@ -21,6 +21,17 @@ let height = Double(cgImage.height)
 let request = VNRecognizeTextRequest()
 request.recognitionLevel = .accurate
 request.usesLanguageCorrection = false
+// Run on the CPU, not the Neural Engine. On Mojo (2026-12-15) ANECompilerService spun for hours and every
+// ANE-backed request hung or failed with e5rtError 13; only root can restart that service. CPU recognition of one
+// screenshot stays well under a second. RELAY_OCR_ANE=1 restores Vision's default device choice.
+if ProcessInfo.processInfo.environment["RELAY_OCR_ANE"] != "1",
+   let stages = try? request.supportedComputeStageDevices {
+    for (stage, devices) in stages {
+        if let cpu = devices.first(where: { if case .cpu = $0 { return true } else { return false } }) {
+            request.setComputeDevice(cpu, for: stage)
+        }
+    }
+}
 let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
 try handler.perform([request])
 
