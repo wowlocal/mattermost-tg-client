@@ -264,6 +264,14 @@
    "scenario": "browser/agent-consent-mentions-strip",
    "bad": "1bcf0ed232",
    "stage_should_have_caught": "3 (black-box QA of rc-1 final)"
+  },
+  "BROW-050": {
+   "title": "The bot's permission prompt is a custom card with UIKit buttons, not Telegram's alert",
+   "found_by": "ux-rc1",
+   "platform": "ios",
+   "scenario": "browser/agent-consent-telegram-alert",
+   "bad": "45a8f9d8ca",
+   "stage_should_have_caught": "1 (the spec named no Telegram component) and 4 (paritylint: system-button)"
   }
  },
  "quarantine": {

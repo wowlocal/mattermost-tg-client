@@ -174,6 +174,13 @@ def command(base, token, user, channel, action, args=None, timeout=90, cid=None,
     return out
 
 
+def consent_answer(udid, what):
+    """The permission question is Telegram's alert (docs/relay-consent-alert.md, BROW-050): its buttons are not in the
+    accessibility tree, so this answers it through the debug remote (do=allow|allow-always|deny), as its buttons do.
+    The real taps on the alert are tools/relay_qa/scenarios/browser/agent_consent_*.py."""
+    remote(udid, what)
+
+
 def remote(udid, what):
     """The debug remote's agent-browser command; returns its state."""
     out = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "relay-remote.py"),
@@ -1977,9 +1984,9 @@ def offscreen_cases(a, base, token, step, log):
     axe("type", "typing while the agent asks")
     shot("01-consent-card-over-chat.png", "the permission card over carol's DM while she types in the composer")
     check("   the composer took the typing under the card", on_screen("typing while the agent asks"))
-    axe("tap", "--id", "relay-agent-card-allow")
+    consent_answer(a.udid, "allow")
     r = opening.join(120)
-    check("   Allow (a real tap): open answers, offscreen", r.get("ok"), r.get("outcome", ""))
+    check("   Allow (the alert's answer): open answers, offscreen", r.get("ok"), r.get("outcome", ""))
     s = remote(a.udid, "state")
     check("   no browser presented: the chat is on top, the page is on the stage, the chip shows",
           s.get("top") == "ChatControllerImpl" and s.get("browsersOnStack", 0) == 0 and s.get("stage") == "offscreen" and s.get("chipVisible"),
@@ -2161,13 +2168,13 @@ def offscreen_cases(a, base, token, step, log):
           and s.get("stage") == "none")
     denied = background(lambda: step("open", {"url": a.page}, timeout=60))
     wait_state(lambda s: s.get("consentVisible"), 15)
-    axe("tap", "--id", "relay-agent-card-deny")
+    consent_answer(a.udid, "deny")
     res = denied.join(60)
     s = remote(a.udid, "state")
-    check("   Don't Allow (a real tap) answers denied and holds nothing", res.get("error") == "denied" and not (s.get("keepAwake") or {}).get("held"))
+    check("   Cancel (the alert's answer) answers denied and holds nothing", res.get("error") == "denied" and not (s.get("keepAwake") or {}).get("held"))
     opened = background(lambda: step("open", {"url": a.page}, timeout=60))
     wait_state(lambda s: s.get("consentVisible"), 15)
-    axe("tap", "--id", "relay-agent-card-allow")
+    consent_answer(a.udid, "allow")
     opened.join(60)
     running = background(lambda: step("wait", {"seconds": 10}, timeout=60))
     time.sleep(2.0)
@@ -2186,7 +2193,7 @@ def offscreen_cases(a, base, token, step, log):
     raw("chat", "query=" + a.other_chat)
     opened = background(lambda: step("open", {"url": a.page}, timeout=60))
     wait_state(lambda s: s.get("consentVisible"), 15)
-    axe("tap", "--id", "relay-agent-card-allow")
+    consent_answer(a.udid, "allow")
     opened.join(60)
     running = background(lambda: step("wait", {"seconds": 6}, timeout=90))
     time.sleep(1.5)
@@ -2280,7 +2287,7 @@ def _probe_review(a, step, raw, js, axe, shot, check, wait_state, find, tap_comp
     def allow_if_asked(timeout=8):
         s = wait_state(lambda s: s.get("consentVisible") or not s.get("running"), timeout)
         if s.get("consentVisible"):
-            axe("tap", "--id", "relay-agent-card-allow")
+            consent_answer(a.udid, "allow")
 
     def open_probe():
         opening = background(lambda: step("open", {"url": server.url}, timeout=90))

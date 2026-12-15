@@ -142,6 +142,22 @@
       "size": "default",
       "note": "rc-1 RU-F4 lane: the unit-test iPhone (unit.sh boots and shuts it down); Relay freshly installed on an English simulator before locale/fresh-install-english (its precondition), qa-rc-ux logged in by the scenario and logged out after.",
       "person": "qa-rc-ux"
+    },
+    "qa-consent": {
+      "udid": "84081F02-3BAA-4E11-A669-EC48FC91FC94",
+      "platform": "ios",
+      "model": "iPhone 17 Pro (Relay QA Consent iPhone)",
+      "size": "large",
+      "person": "qa-consent",
+      "note": "consent-alert lane; Relay, qa-consent on mmdev"
+    },
+    "qa-consent-ipad": {
+      "udid": "33E6BD2A-F047-4728-A58C-A25CFC57490F",
+      "platform": "ios",
+      "model": "iPad Pro 11-inch (M5) (Relay QA Consent iPad)",
+      "size": "ipad",
+      "person": "qa-consent",
+      "note": "consent-alert lane (iPad); Relay, qa-consent on mmdev"
     }
   },
   "matrix": {
