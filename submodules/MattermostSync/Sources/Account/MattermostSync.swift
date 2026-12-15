@@ -168,6 +168,7 @@ public enum MattermostSync {
         }
         previous?.stop()
         sync.start()
+        self.noteAccountsChanged()
         // Phase 3A: attach the APNs token to this session (a new login has no device yet).
         self.registerPushDevice(sync: sync)
         // Relay calls: the VoIP token for rings while the app is not running.
@@ -237,6 +238,7 @@ public enum MattermostSync {
     static func stopAccount(_ accountId: AccountRecordId) {
         let sync = self.accounts.with { $0.removeValue(forKey: accountId) }
         sync?.stop()
+        self.noteAccountsChanged()
     }
 
     // MARK: Session expiry
@@ -373,6 +375,7 @@ public enum MattermostSync {
         }
         MMLog.log("account \(accountId.int64): session expired (\(reason)); sync stopped")
         sync.stop()
+        self.noteAccountsChanged()
         sync.store.setCursor(self.sessionExpiredCursor, String(Int64(Date().timeIntervalSince1970)))
         self.markExpired(accountId: accountId, store: sync.store, server: sync.server)
     }

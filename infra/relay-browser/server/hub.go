@@ -748,6 +748,12 @@ func compactJSON(name string, raw json.RawMessage, limit int, object bool) (json
 
 // checkHubFields: a template's fields (docs §5.2), or the problem.
 func checkHubFields(template string, raw json.RawMessage) string {
+	return checkTemplateFields(template, raw, hubMaxRows)
+}
+
+// checkTemplateFields: checkHubFields with the list template's row limit as a parameter (Home Screen cards take 8 rows,
+// home.go).
+func checkTemplateFields(template string, raw json.RawMessage, maxRows int) string {
 	var f map[string]any
 	if json.Unmarshal(raw, &f) != nil || f == nil {
 		return "fields must be a JSON object"
@@ -851,8 +857,8 @@ func checkHubFields(template string, raw json.RawMessage) string {
 		switch {
 		case !ok || !isList:
 			problems = append(problems, "fields.rows is required for the list template: a list of {label, value?, state?}")
-		case len(list) > hubMaxRows:
-			problems = append(problems, fmt.Sprintf("fields.rows has %d rows; at most %d", len(list), hubMaxRows))
+		case len(list) > maxRows:
+			problems = append(problems, fmt.Sprintf("fields.rows has %d rows; at most %d", len(list), maxRows))
 		default:
 			for i, row := range list {
 				r, isObj := row.(map[string]any)

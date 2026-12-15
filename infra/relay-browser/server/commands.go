@@ -248,7 +248,7 @@ func commandEvent(cmd *newCommand, rec *commandRecord) map[string]any {
 // with browse: true (a device without it answers relay.browse with `snapshot` in the picture).
 // hub_visual: a Hub card's visual (plugin 0.16.4); hub_live: live Hub cards, a card's source widget and the devices'
 // PUT /v1/hub/widgets/{bot}/{slug}/live (plugin 0.16.6, docs/relay-hub-live.md).
-var pluginFeatures = []string{"handover_declined", "widget_snapshot", "chat_widget_snapshot", "app_snapshot", "hub", "hub_snapshot", "relevance", "relevance_explain", "relevance_snapshot", "widget_snapshot_face", "app_tasks", "app_browse_debug", "app_log", "snapshot_browse", "hub_visual", "hub_live"}
+var pluginFeatures = []string{"handover_declined", "widget_snapshot", "chat_widget_snapshot", "app_snapshot", "hub", "hub_snapshot", "relevance", "relevance_explain", "relevance_snapshot", "widget_snapshot_face", "app_tasks", "app_browse_debug", "app_log", "snapshot_browse", "hub_visual", "hub_live", "home_widgets"}
 
 // featureFor names the device feature an action needs (docs/relay-widget-snapshot.md): a device whose ack does not
 // say it is refused the claim, so an older Relay never runs (or misreads) the command and another of the person's

@@ -1,7 +1,8 @@
 package main
 
 // The APNs sender for other Relay plugins (docs/relay-live-activity.md, "Review and decisions" 15): the browser
-// plugin (org.relaychat.browser) sends its Live Activity pushes through this plugin, plugin to plugin
+// plugin (org.relaychat.browser) sends its Live Activity pushes and, since 0.4.0, its Home Screen widget pushes
+// (docs/relay-home-widgets.md, review decision 6: apns-push-type widgets) through this plugin, plugin to plugin
 // (`p.API.PluginHTTP`), so the team's APNs key and its settings (APNsKeyPath, APNsKeyID, APNsTeamID) are read in one
 // place only. These routes answer only inter-plugin requests from the plugins listed in pushClients: Mattermost sets
 // Mattermost-Plugin-ID on those (and strips it from requests from outside), and an inter-plugin request carries no
@@ -23,10 +24,10 @@ import (
 
 // pushClients: the plugins that may send through this plugin, and the push types each may send.
 var pushClients = map[string][]string{
-	"org.relaychat.browser": {"liveactivity"},
+	"org.relaychat.browser": {"liveactivity", "widgets"},
 }
 
-// maxPushPayload: APNs' limit for a Live Activity push (4 KB).
+// maxPushPayload: APNs' limit for a Live Activity or widget push (4 KB).
 const maxPushPayload = 4096
 
 type pushInput struct {
@@ -124,11 +125,12 @@ func validPushToken(token string) bool {
 	return validAPNsToken(token[:64]) && strings.Trim(token, "0123456789abcdef") == ""
 }
 
-// validPushTopic: a Live Activity topic is `<bundle id>.push-type.liveactivity`.
+// validPushTopic: a Live Activity topic is `<bundle id>.push-type.liveactivity`, a widget push's (WidgetKit, iOS 26)
+// `<app bundle id>.push-type.widgets`.
 func validPushTopic(topic, pushType string) bool {
-	if pushType != "liveactivity" {
+	if pushType != "liveactivity" && pushType != "widgets" {
 		return false
 	}
-	bundle, ok := strings.CutSuffix(topic, ".push-type.liveactivity")
+	bundle, ok := strings.CutSuffix(topic, ".push-type."+pushType)
 	return ok && validBundleID(bundle)
 }

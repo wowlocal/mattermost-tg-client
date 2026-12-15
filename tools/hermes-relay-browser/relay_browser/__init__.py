@@ -1038,6 +1038,9 @@ def register(ctx) -> None:
     # The Hub's small glanceable widgets (toolset relay_apps): docs/relay-nav-activity-hub.md §5.6.
     from . import hub
     hub.register(ctx)
+    # Widgets for the person's phone Home Screen (toolset relay_apps): docs/relay-home-widgets.md.
+    from . import home_widgets
+    home_widgets.register(ctx)
     # The relevance engine (toolset relay_apps): when each widget shows (infra/relay-browser/relevance/SPEC.md).
     from . import relevance
     relevance.register(ctx)

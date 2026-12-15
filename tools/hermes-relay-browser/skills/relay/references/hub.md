@@ -4,6 +4,9 @@ The Hub is a band of compact cards in Relay, revealed by pulling the chat list d
 Apps tab and on other folder tabs), with small read-only widgets that bots place for the person. Tools: `relay_hub_post`, `relay_hub_update`, `relay_hub_remove`, `relay_hub_list`, and
 `relay_widget_snapshot(hub=<slug>|"all")` to look at them. Server plugin 0.13.0 or newer (`not_supported` otherwise).
 
+A widget for the person's **phone Home Screen** («виджет на домашний экран», «на экран «Домой»») is not a Hub card:
+it is a Home Screen widget, `relay_home_widget_post` (`references/home-widgets.md`).
+
 ## Hub, Apps widget or chat widget?
 
 | | Hub widget | Apps widget | Chat widget |

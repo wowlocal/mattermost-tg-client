@@ -204,6 +204,10 @@ _W: dict[str, tuple[str, str]] = {
     "apps_layout": ("Расставляю вкладку «Приложения»", "Arranging your Apps tab"),
     "hub": ("Обновляю карточку в Хабе", "Updating a Hub card"),
     "hub_list": ("Смотрю карточки в Хабе", "Looking at your Hub cards"),
+    "home": ("Делаю виджет для экрана «Домой»", "Making a Home Screen widget"),
+    "home_update": ("Обновляю виджет на экране «Домой»", "Updating a Home Screen widget"),
+    "home_remove": ("Убираю виджет с экрана «Домой»", "Removing a Home Screen widget"),
+    "home_list": ("Смотрю виджеты для экрана «Домой»", "Looking at your Home Screen widgets"),
     "relevance": ("Настраиваю, когда показывать виджет", "Setting when a widget shows"),
     "widget": ("Готовлю виджет", "Making a widget"),
     "widget_state": ("Смотрю состояние виджета", "Reading a widget's state"),
@@ -278,7 +282,7 @@ _W: dict[str, tuple[str, str]] = {
 _ICONS = {
     "open": "🌐", "look": "👀", "tap": "👆", "hover": "👆", "type": "⌨️", "select": "☑️", "scroll": "📜",
     "press": "⌨️", "back": "↩️", "read": "📖", "shot": "📸", "hand_over": "🤝", "close": "✖️", "eval": "🧪",
-    "console": "🧾", "app": "🧩", "hub": "📌", "relevance": "🎯", "widget": "📊", "snapshot": "🖼️", "debug": "🛠️",
+    "console": "🧾", "app": "🧩", "hub": "📌", "home": "📲", "relevance": "🎯", "widget": "📊", "snapshot": "🖼️", "debug": "🛠️",
     "topic_title": "🏷️", "search": "🔎", "fetch": "📖", "terminal": "💻", "file": "📄", "write": "✏️", "code": "🧮",
     "vision": "🖼️", "image": "🎨", "video": "🎬", "speech": "🔊", "recall": "🗂️", "skill": "📘", "delegate": "🤝",
     "cron": "⏰", "clarify": "❓", "memory": "📝", "todo": "🗒️", "send": "✉️", "github": "🐙", "mcp": "🔌",
@@ -288,7 +292,7 @@ _ICONS = {
 # Steps that rarely tell the person anything new: listed in the history, never the headline while a better one exists.
 _QUIET = {"look", "look_title", "scroll", "shot", "snapshot", "skill", "skill_", "skills", "memory", "todo", "tools",
           "start", "process", "react", "session_title", "ui", "format", "secrets", "computer_look",
-          "topic_title", "widget_state", "console", "app_log", "hub_list", "app_list"}
+          "topic_title", "widget_state", "console", "app_log", "hub_list", "home_list", "app_list"}
 
 
 def _say(template: str, lang: str, **fields: Any) -> str:
@@ -432,6 +436,14 @@ def phrase(tool: str, args: dict | None, lang: str = "en", labels: dict | None =
         return out("hub", "hub")
     if tool == "relay_hub_list":
         return out("hub_list", "hub")
+    if tool == "relay_home_widget_post":
+        return out("home", "home")
+    if tool == "relay_home_widget_update":
+        return out("home_update", "home")
+    if tool == "relay_home_widget_remove":
+        return out("home_remove", "home")
+    if tool == "relay_home_widget_list":
+        return out("home_list", "home")
     if tool == "relay_relevance":
         return out("relevance", "relevance")
     if tool in ("relay_widget_post", "relay_widget_update"):

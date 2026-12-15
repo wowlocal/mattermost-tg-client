@@ -1,0 +1,9 @@
+/* Home Screen widgets (docs/relay-home-widgets.md): the gallery and Edit Widget, in the system's language. */
+"Bot widget" = "Bot widget";
+"A widget one of your bots made: pick it after adding." = "A widget one of your bots made: pick it after adding.";
+"Shows a widget one of your bots made." = "Shows a widget one of your bots made.";
+"Widget" = "Widget";
+"Refresh" = "Refresh";
+"Score" = "Score";
+"Side" = "Side";
+"Delta" = "Delta";

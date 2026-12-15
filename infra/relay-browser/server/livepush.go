@@ -28,6 +28,10 @@ type livePush struct {
 	Priority    int
 	Expiration  int64
 	Payload     []byte
+	// PushType: apns-push-type, "" for liveactivity; widgets for the Home Screen widgets' pushes (homepush.go,
+	// relay-calls 0.4.0). CollapseID: apns-collapse-id ("" for none).
+	PushType   string
+	CollapseID string
 }
 
 // livePusher sends one Live Activity push and answers whether pushes can go at all.
@@ -79,6 +83,8 @@ type callsPusher struct {
 	known     bool
 	ok        bool
 	checkedAt time.Time
+	// types: the push types the calls plugin lets this plugin send (its /apns/status push_types) while configured.
+	types []string
 }
 
 func (s *callsPusher) request(method, path string, body []byte) (*http.Response, error) {
@@ -109,6 +115,7 @@ func (s *callsPusher) configured() bool {
 	}
 	s.mu.Unlock()
 	ok := false
+	var types []string
 	if resp, err := s.request(http.MethodGet, "/apns/status", nil); err == nil {
 		var status struct {
 			Configured bool     `json:"configured"`
@@ -118,21 +125,46 @@ func (s *callsPusher) configured() bool {
 			for _, t := range status.PushTypes {
 				ok = ok || (status.Configured && t == "liveactivity")
 			}
+			if status.Configured {
+				types = status.PushTypes
+			}
 		}
 		resp.Body.Close()
 	}
 	s.mu.Lock()
-	s.known, s.ok, s.checkedAt = true, ok, time.Now()
+	s.known, s.ok, s.checkedAt, s.types = true, ok, time.Now(), types
 	s.mu.Unlock()
 	return ok
 }
 
+// supports: the calls plugin is configured and lets this plugin send pushes of this type (relay-calls 0.3.0 has
+// liveactivity only; 0.4.0 adds widgets).
+func (s *callsPusher) supports(pushType string) bool {
+	s.configured()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, t := range s.types {
+		if t == pushType {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *callsPusher) push(push livePush) (int, string, error) {
 	// Not json.Marshal: it would escape <, > and & inside the payload again (6 bytes each) past APNs' 4 KB.
-	body := marshalPlain(map[string]any{
-		"environment": push.Environment, "token": push.Token, "topic": push.Topic, "push_type": "liveactivity",
+	pushType := push.PushType
+	if pushType == "" {
+		pushType = "liveactivity"
+	}
+	fields := map[string]any{
+		"environment": push.Environment, "token": push.Token, "topic": push.Topic, "push_type": pushType,
 		"priority": push.Priority, "expiration": push.Expiration, "payload": json.RawMessage(push.Payload),
-	})
+	}
+	if push.CollapseID != "" {
+		fields["collapse_id"] = push.CollapseID
+	}
+	body := marshalPlain(fields)
 	resp, err := s.request(http.MethodPost, "/apns/send", body)
 	if err != nil {
 		return 0, "", err

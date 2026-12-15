@@ -246,6 +246,12 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
         items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 104, text: presentationData.strings.primaryComponent.languageCode.hasPrefix("ru") ? "Ход работы агентов (эксперимент)" : "Agent progress (experimental)", icon: MattermostSettingsIcons.agentProgress, action: {
             interaction.openSettings(.relayAgentProgress)
         }))
+        // MATTERMOST: Home Screen widgets (docs/relay-home-widgets.md, review decision 13): the cards bots made for it.
+        if MattermostUIHooks.makeHomeWidgetsController != nil {
+            items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 105, text: presentationData.strings.primaryComponent.languageCode.hasPrefix("ru") ? "Виджеты на экране «Домой»" : "Home Screen Widgets", icon: MattermostSettingsIcons.homeWidgets, action: {
+                interaction.openSettings(.relayHomeWidgets)
+            }))
+        }
     }
     // MATTERMOST: no calls.
     if MattermostFeatures.calls {

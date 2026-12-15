@@ -291,6 +291,8 @@ swift_library(
         "//submodules/RelayApps:RelayApps",
         # Navigation (docs/relay-nav-activity-hub.md): the launcher's recents and card, the Apps button's flag.
         "//submodules/RelayApps:RelayAppsCore",
+        "//submodules/RelayHomeWidgetKit:RelayHomeWidgetKit",
+        "//submodules/RelayHomeWidgetUI:RelayHomeWidgetUI",
         "//submodules/TelegramUI/Components/TabBarLayout:TabBarLayout",
         "//submodules/RelayAgentSession:RelayAgentSessionRelay",
         "//submodules/PremiumUI:PremiumUI",

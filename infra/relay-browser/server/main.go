@@ -156,6 +156,8 @@ type Plugin struct {
 	forward forwardState
 	// live: the Live Activity pushes' people and timers (liveactivity.go).
 	live liveState
+	// homePush: the Home Screen widget pushes' coalescing timers (homepush.go).
+	homePush homePushState
 }
 
 func (p *Plugin) OnActivate() error {
@@ -168,6 +170,9 @@ func (p *Plugin) OnActivate() error {
 	p.live.mu.Lock()
 	p.live.stopped = false
 	p.live.mu.Unlock()
+	p.homePush.mu.Lock()
+	p.homePush.stopped = false
+	p.homePush.mu.Unlock()
 	p.liveRearm() // Live Activity pushes a restart cut short go out (liveactivity.go; the sends are async)
 	return nil
 }
@@ -175,6 +180,7 @@ func (p *Plugin) OnActivate() error {
 func (p *Plugin) OnDeactivate() error {
 	p.stopCloudSweep()
 	p.liveStop()
+	p.homePushStop()
 	return nil
 }
 
@@ -281,7 +287,7 @@ func (p *Plugin) ServeHTTP(c *plugin.Context, w http.ResponseWriter, r *http.Req
 			// features: what this plugin supports beyond contract v2's base (bots check widget_snapshot before
 			// sending a snapshot: an older plugin forwards any action to every device, an older Relay included).
 			// forward_copy: POST /v2/forward (plugin 0.16.1, forward.go).
-			"features": p.withForwardFeature(p.withLiveFeatures(p.cloudFeatures(pluginFeatures))),
+			"features": p.withHomePushFeature(p.withForwardFeature(p.withLiveFeatures(p.cloudFeatures(pluginFeatures)))),
 			"cloud":    p.cloudConfigView(actor)}
 		// widget_bots: only these bots' widgets are drawn (absent: every bot's).
 		if ids := p.widgetBotIDs(); ids != nil {
@@ -324,6 +330,8 @@ func (p *Plugin) ServeHTTP(c *plugin.Context, w http.ResponseWriter, r *http.Req
 		p.serveLayout(w, r, actor, path)
 	case path == "/v1/hub" || strings.HasPrefix(path, "/v1/hub/"):
 		p.serveHub(w, r, actor, path)
+	case path == "/v1/home" || strings.HasPrefix(path, "/v1/home/"):
+		p.serveHome(w, r, actor, path) // Home Screen widgets (home.go)
 	case path == "/v1/relevance" || strings.HasPrefix(path, "/v1/relevance/"):
 		p.serveRelevance(w, r, actor, path)
 

@@ -14,6 +14,7 @@ import ChatControllerInteraction
 import MattermostSync
 import MattermostUI
 import RelayAgentSessionRelay
+import RelayHomeWidgetKit
 
 // MATTERMOST: links and permalinks (Phase 3E).
 // - A link into a signed-in Mattermost server (`https://<server>/<team>/pl/<post>`, `/channels/<name>`,
@@ -56,6 +57,10 @@ func relayOpenAgentActivityLink(context: AccountContext, url: String) -> Bool {
 func mattermostIsInAppLink(context: AccountContext, url: String) -> Bool {
     guard MattermostBackend.isEnabled else {
         return false
+    }
+    // Relay's own Home Screen widget links (a bot's «На экран «Домой»» button): no «Open link?» prompt.
+    if RelayHomeLink.parse(url) != nil {
+        return true
     }
     return MattermostSync.linkTarget(url: url, preferredAccountId: context.account.id) != nil
 }

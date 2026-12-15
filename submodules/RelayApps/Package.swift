@@ -16,12 +16,14 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../RelayAgentBrowser"),
+        .package(path: "../RelayHomeWidgetKit"),
     ],
     targets: [
         .target(
             name: "RelayAppsCore",
             dependencies: [
                 .product(name: "RelayAgentBrowser", package: "RelayAgentBrowser"),
+                .product(name: "RelayHomeWidgetKit", package: "RelayHomeWidgetKit"),
             ],
             path: "Sources/RelayAppsCore",
             swiftSettings: [

@@ -384,10 +384,16 @@ public final class AgentBrowserSession: AgentBrowserHost {
             RelayAppsRelevance.relevance(for: self.apps).handleHubEvent(data: event.data)
             return
         }
+        if event.name == RelayHomeCardsStore.changedEvent {
+            // Home Screen widgets (docs/relay-home-widgets.md): the bots' home cards, a collection of their own.
+            RelayHomeCardsStore.store(for: self.apps).handleEvent(data: event.data)
+            return
+        }
         if event.name == "hello" {
             self.apps.pull(reason: "connected")
             RelayAppsRelevance.relevance(for: self.apps).sync(reason: "connected")
             RelayHubStore.store(for: self.apps).pull(reason: "connected")
+            RelayHomeCardsStore.store(for: self.apps).pull(reason: "connected")
             return
         }
         if event.name == AgentBrowserCommand.resolvedEvent {

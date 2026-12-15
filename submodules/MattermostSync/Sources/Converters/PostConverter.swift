@@ -184,6 +184,10 @@ enum PostConverter {
             let attachments = AttachmentConverter.convert(props: content.props, images: content.metadata?.images ?? [:], serverURL: context.serverURL, imageProxy: context.richContent.imageProxy, builder: &builder)
             if let markup = attachments.replyMarkup {
                 primaryAttributes.append(markup)
+            } else if forwarded == nil, context.isBot(post.userId), let homeButton = PostConverter.homeWidgetButton(post: post, message: content.message) {
+                // Home Screen widgets (docs/relay-home-widgets.md, review decision 12): the bot's card gets «На экран
+                // «Домой»» under its announcement (`relay_home` props); the link opens the add sheet.
+                primaryAttributes.append(ReplyMarkupMessageAttribute(rows: [ReplyMarkupRow(buttons: [homeButton])], flags: [.inline], placeholder: nil))
             } else if forwarded == nil, context.isBot(post.userId), context.approvalBotAllowed(post.userId), let prompt = AgentApprovalPrompt.parse(message: content.message, attachments: content.props["attachments"]?.foundationObject) {
                 // An agent's typed approval prompt (docs/relay-post-actions.md): its commands as buttons.
                 let rows = AttachmentConverter.rows(prompt.rows(state: context.approvalState(post.id)), fingerprint: AgentApprovalPrompt.fingerprint(content.message))
@@ -339,6 +343,25 @@ enum PostConverter {
             ))
         }
         return result
+    }
+
+    /// «На экран «Домой»» for a bot post carrying `relay_home: {bot, slug}` (the browser plugin's announcement of a home
+    /// card): a URL button to `relay://home/add`, in Russian when the post is.
+    static func homeWidgetButton(post: Post, message: String) -> ReplyMarkupButton? {
+        guard let props = post.props["relay_home"]?.foundationObject as? [String: Any], let slug = props["slug"] as? String, !slug.isEmpty else {
+            return nil
+        }
+        let bot = (props["bot"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? post.userId
+        var components = URLComponents()
+        components.scheme = "relay"
+        components.host = "home"
+        components.path = "/add"
+        components.queryItems = [URLQueryItem(name: "bot", value: bot), URLQueryItem(name: "slug", value: slug)]
+        guard let url = components.url?.absoluteString else {
+            return nil
+        }
+        let russian = message.unicodeScalars.contains(where: { (0x0400...0x04FF).contains($0.value) })
+        return ReplyMarkupButton(title: russian ? "На экран «Домой»" : "Add to Home Screen", titleWhenForwarded: nil, action: .url(url), style: nil)
     }
 
     /// 4H: the "Forwarded from" header of a plain forward: the forwarded post's author and date. When the forwarded
