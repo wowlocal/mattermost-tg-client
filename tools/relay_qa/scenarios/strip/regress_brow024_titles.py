@@ -18,10 +18,13 @@ META = {
 
 
 def run(q):
+    # The chat first, by a real tap, then back: the check runs after real input (the gate counts a red run only then).
     chat_list(q)
     seed(q, "working")
-    nav_not_covered(q, texts=[("Chats", "Чаты")], what="chat list")
-    q.shot("brow024-chatlist")
     open_bot_dm(q)
     nav_not_covered(q, texts=["Agent Browser"], what="chat")
     q.shot("brow024-chat")
+    q.back()
+    chat_list(q)
+    nav_not_covered(q, texts=[("Chats", "Чаты")], what="chat list")
+    q.shot("brow024-chatlist")
