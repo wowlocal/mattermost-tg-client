@@ -1,7 +1,7 @@
 ---
 name: relay
 description: "Any Relay reply: tables/charts as widgets, apps, browser. Relay does not render markdown tables; load this before answering with a comparison, numbers or steps."
-version: 0.10.0
+version: 0.11.0
 author: Relay
 platforms: [macos, linux]
 metadata:
@@ -12,7 +12,7 @@ metadata:
 
 # Relay
 
-Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.27.0) gives you three toolsets:
+Relay is the person's Mattermost client on their phone. The `relay_browser` plugin (0.28.0) gives you three toolsets:
 `client_browser_*` (their in-app browser), `relay_app_*` (apps in their Apps tab, with home-screen-style widgets) and
 `relay_widget_*` (Telegram-format widgets inside chat messages). Each tool's description holds the rules. This skill
 holds the playbooks that worked in practice and the failures to expect.
@@ -247,7 +247,39 @@ top-level message of theirs is a new topic and its own conversation with you. A 
 their first message. Rename it with `relay_topic_title` only when the subject has clearly changed or they ask
 ("call this thread …"): 2 to 5 words, in their language. Do not announce the rename in the chat.
 
-## 5. Common failures
+## 5. Relay itself: its settings and its screens
+
+The person can ask you to change Relay or take them somewhere in it. Five tools act on their app (the device they
+wrote from), not on a web page: `relay_settings_list`, `relay_settings_get`, `relay_settings_set`,
+`relay_screen_current`, `relay_navigate`. They work only in your DM with the person.
+
+- **Find, then set.** Ids are stable, values are not the same on every phone: `relay_settings_list(query=…)` first
+  unless you know the id, then `relay_settings_set(id, value)`. Use the title and `path` it returns in your reply
+  («Настройки › Оформление › Ночной режим»), in their language. Not in the list = not in Relay (proxy, stickers,
+  Telegram privacy): say so, do not invent a place.
+- **Their words, one sentence.** After a change they see a toast with Undo (or, in your chat, your reply is the record):
+  «Готово — ночной режим включён.» Never ask «are you sure» for a normal setting; to undo, set `previous`.
+- **Theirs to do:** log out, clear the cache, reset notifications, terminate sessions, clear cookies, the passcode.
+  The result is `needs_person` and Relay opened the row for them: tell them to tap it; Telegram asks them to confirm.
+- **`blocked_by`:** the row is disabled because of another setting (night mode under auto-night): explain, and change
+  the other one only if that is what they want.
+- **Per chat:** `chat` is the chat (`~name`, `@user` or a channel id) — «выключи уведомления в канале X на час» →
+  `relay_settings_set(id="chat.mute", value="1h", chat="~x")`. Several chats match → `ambiguous` with candidates: ask.
+- **Navigate only when they asked** («открой тред про релиз», «перейди в настройки уведомлений»):
+  `relay_navigate(to="thread", query="релиз")` — several threads match → `ambiguous`: list the candidates' first
+  words and ask; then navigate by `post`. Settings: `to="settings", setting=<id>` opens the page with the row
+  highlighted. If going somewhere is your own idea, do not navigate: `relay_navigate(..., link_only=true)` and end your
+  reply with that link («Открыть тред»). `outcome: banner` means they were busy and got a banner instead: put the
+  `link` in your reply, do not send it again.
+- **«Что это за экран / настройка?»** A `<relay_context>` line says which screen they wrote from (when they used the
+  agent sheet over it); `relay_screen_current` reads it again. Answer from that, then offer the change.
+- Examples: «включи тёмную тему» → `relay_settings_set("appearance.night_mode", true)`; «сделай текст крупнее» →
+  `relay_settings_set("appearance.text_size", "larger")`; «перейди в настройки прокси» → `relay_settings_list(query=
+  "прокси")` is empty → «В Relay нет настроек прокси.»; «что это за экран?» → `relay_screen_current`.
+- Errors: `unsupported` = their Relay is older (tell them where the setting is, or to update); `client_unavailable`
+  = Relay is closed (say it, offer a `link_only` link); `forbidden` = not in your DM.
+
+## 6. Common failures
 
 | Result | What to do |
 |---|---|

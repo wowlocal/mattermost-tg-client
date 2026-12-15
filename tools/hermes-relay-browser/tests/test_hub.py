@@ -784,7 +784,7 @@ class GuidanceTests(unittest.TestCase):
                       "once the topic is done and the person knows"):
             self.assertIn(words, ref)
         main = (skill / "SKILL.md").read_text()
-        self.assertRegex(main, r"(?m)^version: 0\.10\.0$")
+        self.assertRegex(main, r"(?m)^version: 0\.11\.0$")
         self.assertIn("compact card", main)
         # One budget wording everywhere (the skill, its reference, the post tool); option B (2026-12-07): no strict
         # 12-character rule, a long value takes the whole row.
@@ -984,7 +984,7 @@ class LiveTests(Base):
         self.assertIn("do not poll the site yourself", checks)
         main = (skill / "SKILL.md").read_text()
         self.assertIn("`references/hub.md`, \"Live cards\"", main)
-        self.assertIn("plugin (0.27.0)", main)
+        self.assertIn("plugin (0.28.0)", main)
 
 
 # MARK: the smoke bot (tools/relay-hub-bot.py)
