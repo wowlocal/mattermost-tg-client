@@ -27,6 +27,8 @@ public final class AgentPage {
     /// JavaScript is stuck (a busy loop) never answers: after this the page counts as frozen and every later call
     /// fails at once.
     static let answerTimeout: TimeInterval = 10.0
+    /// How long a look at a loading page waits (`evaluate(probe:)`).
+    static let probeTimeout: TimeInterval = 2.0
 
     /// Whether the app is in the foreground and active (the host sets it; the module has no UIApplication). While it
     /// is not, the system suspends the page and the main queue, so the watchdogs do not count that time.
@@ -35,13 +37,15 @@ public final class AgentPage {
     /// The page stopped answering; the executor closes the browser (`page_frozen`).
     public internal(set) var isFrozen = false
 
-    private func evaluate(_ script: String) async throws -> Any? {
+    /// `probe`: a look while the page loads (docs/relay-browser-speed.md): it waits at most `probeTimeout` and an
+    /// unanswered one is only "no answer", never a frozen page (a document being replaced may drop the evaluation).
+    private func evaluate(_ script: String, probe: Bool = false) async throws -> Any? {
         if self.isFrozen {
             throw AgentPageError.frozen
         }
         let answer: Result<Any, Error>? = await withCheckedContinuation { continuation in
             let once = Once()
-            let watchdog = ForegroundWatchdog(seconds: AgentPage.answerTimeout) {
+            let watchdog = ForegroundWatchdog(seconds: probe ? AgentPage.probeTimeout : AgentPage.answerTimeout) {
                 once { continuation.resume(returning: nil) }
             }
             self.webView.evaluateJavaScript(script, in: nil, in: AgentPage.contentWorld) { result in
@@ -50,6 +54,9 @@ public final class AgentPage {
             }
         }
         guard let answer else {
+            if probe {
+                return nil
+            }
             self.isFrozen = true
             throw AgentPageError.frozen
         }
@@ -57,26 +64,35 @@ public final class AgentPage {
         return value is NSNull ? nil : value
     }
 
-    /// Installs Gepetto's script and the extras (`PageScriptExtras`) when the document lacks them (every new
-    /// document does: they are not user scripts here, the browser's configuration belongs to BrowserUI). Gepetto's
-    /// script skips itself where it is already installed.
-    private func ensureScript() async {
-        let present = (try? await self.evaluate("typeof window.\(PageScript.namespace) === 'object' && window.\(PageScript.namespace).extras === true")) as? Bool ?? false
-        if !present {
-            _ = try? await self.evaluate(PageScript.source + "\n" + PageScriptObserve.source + "\n" + PageScriptExtras.source + "\ntrue;")
-        }
+    /// Installs Gepetto's script and the extras (`PageScriptExtras`) in a document that lacks them (every new document
+    /// does: they are not user scripts here, the browser's configuration belongs to BrowserUI). Gepetto's script skips
+    /// itself where it is already installed.
+    private func installScript() async {
+        _ = try? await self.evaluate(PageScript.source + "\n" + PageScriptObserve.source + "\n" + PageScriptExtras.source + "\ntrue;")
     }
 
-    func call(_ function: String, _ args: [Any] = []) async -> Any? {
-        await self.ensureScript()
+    /// What a call answers in a document without the scripts (then they go in and the call runs again).
+    static let missingScript = "__relay_agent_missing__"
+
+    /// `NS.<function>(args)` in one round trip to the web content process: the call itself says when the document has
+    /// no scripts yet (docs/relay-browser-speed.md; before, every call asked first, which doubled the round trips).
+    func call(_ function: String, _ args: [Any] = [], probe: Bool = false) async -> Any? {
         let encoded = args.map { arg -> String in
             guard let data = try? JSONSerialization.data(withJSONObject: [arg], options: [.fragmentsAllowed]), let s = String(data: data, encoding: .utf8) else {
                 return "null"
             }
             return String(s.dropFirst().dropLast())
         }
-        let invocation = "window.\(PageScript.namespace).\(function)(\(encoded.joined(separator: ",")))"
-        return try? await self.evaluate("(function () { var r = \(invocation); return r === undefined ? null : r; })()")
+        let ns = "window.\(PageScript.namespace)"
+        let script = "(function () { if (typeof \(ns) !== 'object' || !\(ns) || \(ns).extras !== true) { return '\(AgentPage.missingScript)'; } "
+            + "var r = \(ns).\(function)(\(encoded.joined(separator: ","))); return r === undefined ? null : r; })()"
+        let answer = try? await self.evaluate(script, probe: probe)
+        guard (answer as? String) == AgentPage.missingScript else {
+            return answer
+        }
+        await self.installScript()
+        let again = try? await self.evaluate(script, probe: probe)
+        return (again as? String) == AgentPage.missingScript ? nil : again
     }
 
     // MARK: Observation
@@ -109,37 +125,95 @@ public final class AgentPage {
         return (await self.call("blockers")) as? [String] ?? []
     }
 
-    /// Until the document has loaded and the DOM has been quiet for `quietMs`, or `timeout` passes.
+    /// Until the document has loaded and the DOM has been quiet for `quietMs`, or `timeout` passes. Between looks it
+    /// sleeps until the quiet window would close (the page says how long, `settleLeft`), at most 120 ms: the same rule
+    /// as a fixed 120 ms beat, without overshooting it by up to a beat (docs/relay-browser-speed.md).
     @discardableResult
     public func waitForSettle(quietMs: Int = 350, timeout: TimeInterval = 8.0) async -> Bool {
         let start = Date()
         try? await Task.sleep(nanoseconds: 80_000_000)
         while Date().timeIntervalSince(start) < timeout, !self.isFrozen {
-            if !self.webView.isLoading, (await self.call("isSettled", [quietMs])) as? Bool == true {
-                return true
+            var pause = 120
+            if !self.webView.isLoading {
+                let answer = await self.call("settleLeft", [quietMs])
+                if let left = answer as? NSNumber {
+                    if left.intValue == 0 {
+                        return true
+                    }
+                    if left.intValue > 0 {
+                        pause = min(max(left.intValue, AgentPage.settleMinPauseMs), 120)
+                    }
+                } else if (await self.call("isSettled", [quietMs])) as? Bool == true {
+                    // A document whose extras lack settleLeft.
+                    return true
+                }
             }
             if self.stopWaiting?() == true {
                 return false
             }
-            try? await Task.sleep(nanoseconds: 120_000_000)
+            try? await Task.sleep(nanoseconds: UInt64(pause) * 1_000_000)
         }
         return false
     }
 
+    /// The shortest sleep between two looks at a page that is not quiet yet.
+    static let settleMinPauseMs = 15
+
     /// Loads `url` and waits for the page (`timeout` for the load, then the settle).
     public func load(_ url: URL, timeout: TimeInterval = 25.0) async {
+        let previous = await self.loadState()?.document
         self.webView.load(URLRequest(url: url))
-        await self.waitForLoad(timeout: timeout)
+        await self.waitForLoad(timeout: timeout, previousDocument: previous)
     }
 
-    func waitForLoad(timeout: TimeInterval) async {
+    /// The document the page script runs in (a new id in every new document), whether it is parsed, and how long its
+    /// DOM has been quiet (ms).
+    struct LoadState {
+        let document: String
+        let parsed: Bool
+        let quietMs: Int
+    }
+
+    func loadState() async -> LoadState? {
+        guard let r = await self.call("loadState", probe: true) as? [String: Any], let document = r["doc"] as? String else {
+            return nil
+        }
+        return LoadState(document: document, parsed: r["parsed"] as? Bool ?? false, quietMs: (r["quiet"] as? NSNumber)?.intValue ?? 0)
+    }
+
+    /// The page's state in one cheap call (its document, its own DOM changes, scroll, viewport, address): equal marks
+    /// mean nothing on the page moved between them. Nil when the page did not answer.
+    public func pageMark() async -> String? {
+        return await self.call("pageMark") as? String
+    }
+
+    /// A load that has run this long without its load event may end the wait early (docs/relay-browser-speed.md).
+    static var slowLoadAfter: TimeInterval = 3.0
+    /// ... once its new document is parsed and its DOM has been quiet this long.
+    static let slowLoadQuietMs = 1000
+
+    /// Until the page has loaded (`timeout`), then the settle. A slow load ends early: once it has run for
+    /// `slowLoadAfter`, a new document (not `previousDocument`, the one shown before) that is parsed and has been quiet for
+    /// `slowLoadQuietMs` is the page the agent reads, while its pictures, ads and trackers keep loading (measured: the
+    /// load event of profi.ru came 9–36 s after its DOM was ready). A wait that cannot tell the documents apart (nil, or
+    /// the new one was already shown) waits for the load event as before.
+    func waitForLoad(timeout: TimeInterval, previousDocument: String? = nil) async {
         let start = Date()
+        var previous = previousDocument
         // A load that just started may not have flipped isLoading yet.
         while !self.webView.isLoading, Date().timeIntervalSince(start) < 1.0 {
             try? await Task.sleep(nanoseconds: 50_000_000)
         }
+        if previous == nil, self.webView.isLoading {
+            // The document shown now: the one being left, unless the new one is in already (then nothing ends early).
+            previous = await self.loadState()?.document
+        }
         while self.webView.isLoading, Date().timeIntervalSince(start) < timeout {
             if self.stopWaiting?() == true {
+                return
+            }
+            if let previous, Date().timeIntervalSince(start) >= AgentPage.slowLoadAfter, let state = await self.loadState(),
+               state.document != previous, state.parsed, state.quietMs >= AgentPage.slowLoadQuietMs {
                 return
             }
             try? await Task.sleep(nanoseconds: 100_000_000)

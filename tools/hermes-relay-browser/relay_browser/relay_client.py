@@ -165,6 +165,13 @@ def _person_of_turn(platform: str) -> str:
     return ""
 
 
+def hint() -> str:
+    """The turn's line: the Relay hint and the browser tools' arguments (docs/relay-browser-speed.md: with them in
+    view the model calls a browser tool without a tool_describe round trip first)."""
+    from . import browser_call_line
+    return RELAY_HINT + " " + browser_call_line()
+
+
 def on_llm_call(platform: str = "", parent_session_id=None, sender_id: str = "", **_kw):
     """``pre_llm_call``: the Relay line, on every turn of a person who uses Relay."""
     try:
@@ -173,7 +180,7 @@ def on_llm_call(platform: str = "", parent_session_id=None, sender_id: str = "",
         person = _person_of_turn(platform)
         if not person or not uses_relay(person):
             return None
-        return {"context": RELAY_HINT}
+        return {"context": hint()}
     except Exception as e:  # a hint must never stop a turn
         logger.warning("relay_browser: relay hint failed: %s", e)
         return None
