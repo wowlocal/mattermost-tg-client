@@ -192,6 +192,14 @@
    "scenario": "browser/agent-consent-fits",
    "bad": "a2f961a130",
    "stage_should_have_caught": "3 (black-box QA of rc-1, Russian)"
+  },
+  "BROW-057": {
+   "title": "Candidate: the bot can no longer open pages on the iPhone (no consent, no island)",
+   "found_by": "qa-rc1",
+   "platform": "ios",
+   "scenario": "browser/agent-consent-fits",
+   "bad": "378e0ea47d",
+   "stage_should_have_caught": "3 (black-box QA of rc-1 candidate)"
   }
  },
  "quarantine": {
