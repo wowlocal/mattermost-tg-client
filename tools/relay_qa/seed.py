@@ -292,6 +292,46 @@ class Seeder:
         status, member = self._request("GET", "/api/v4/channels/%s/members/%s" % (channel, me.get("id", "")), self._person())
         return {"mark_unread": (member.get("notify_props") or {}).get("mark_unread")}
 
+    def op_channel_id(self, team="engineering", channel_name="town-square"):
+        """A channel's id by team and name (two teams both have Town Square: `~town-square` alone is ambiguous)."""
+        token = self._person()
+        status, team_obj = self._request("GET", "/api/v4/teams/name/%s" % team, token)
+        status, ch = self._request("GET", "/api/v4/teams/%s/channels/name/%s" % (team_obj.get("id", ""), channel_name), token)
+        return {"id": ch.get("id"), "display_name": ch.get("display_name")}
+
+    def op_person_notify_props(self):
+        """The person's account notify_props on the server (what Settings ▸ Уведомления ▸ Push shows)."""
+        status, me = self._request("GET", "/api/v4/users/me", self._person())
+        return {"notify_props": me.get("notify_props") or {}, "id": me.get("id")}
+
+    def op_dm_posts(self, n=10, since_ms=0):
+        """The newest posts in the person's DM with the bot (topics included), newest first, read as the person:
+        [{id, user_id, mine, message, root_id, props, file_ids, type, create_at}] (agent control: what the sheet sent,
+        with its relay_context)."""
+        self._use_bot()
+        user, channel = self._target
+        token = self._person()
+        status, me = self._request("GET", "/api/v4/users/me", token)
+        path = "/api/v4/channels/%s/posts?per_page=%d" % (channel, int(n))
+        if since_ms:
+            path += "&since=%d" % int(since_ms)
+        status, page = self._request("GET", path, token)
+        posts = (page or {}).get("posts") or {}
+        order = list((page or {}).get("order") or sorted(posts, key=lambda k: -posts[k].get("create_at", 0)))
+        out = []
+        for pid in order:
+            p = posts.get(pid) or {}
+            out.append({"id": pid, "user_id": p.get("user_id"), "mine": p.get("user_id") == me.get("id"),
+                        "message": p.get("message"), "root_id": p.get("root_id"), "props": p.get("props") or {},
+                        "file_ids": p.get("file_ids") or [], "type": p.get("type"), "create_at": p.get("create_at")})
+        out.sort(key=lambda p: -(p.get("create_at") or 0))
+        return {"ok": status == 200, "posts": out, "channel_id": channel}
+
+    def op_server_time(self):
+        """The server's clock in ms (a `since` mark for dm_posts)."""
+        status, ping = self._request("GET", "/api/v4/system/ping?get_server_status=false", self._person())
+        return {"ms": int(time.time() * 1000)}
+
     # --- the bot's browser commands (docs/relay-consent-alert.md) ------------------------------------------------
     def op_agent_command(self, action="open", url=None, args=None, timeout_ms=90000, task=None, title=None, id=None):
         self._use_bot()
