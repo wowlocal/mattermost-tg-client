@@ -16,11 +16,14 @@ META = {
 
 
 def _mine(q, token):
-    return [e for e in q.find("Your message") if token in (e.value or "")]
+    return [e for e in q.find(q.L("Your message", "Ваше сообщение")) if token in (e.value or "")]
 
 
 def run(q):
     q.flow_begin("CHAT-OLD-REPLY", "reply to a message, then delete the reply")
+    q.step("SETUP: an empty Saved Messages")
+    q.seed("saved_clear")
+    time.sleep(3)
     q.step("Open Saved Messages through search")
     q.swipe("down", distance=0.25)
     q.tap_text(("Search", "Поиск"))
@@ -44,7 +47,7 @@ def run(q):
     q.check(_mine(q, token)[0].h > h0 + 20, "the original grew its «1 Reply» footer")
     q.shot("one-reply")
     q.step("Long-press the reply → Delete → Delete from Saved Messages")
-    r = [x for x in q.find("Your message") if ("answer " + token) in (x.value or "")]
+    r = [x for x in q.find(q.L("Your message", "Ваше сообщение")) if ("answer " + token) in (x.value or "")]
     q.check(bool(r), "the reply is on screen")
     q.d.op("tap", x=r[-1].cx, y=r[-1].cy, hold=1.0)
     q.real_inputs += 1
@@ -58,3 +61,15 @@ def run(q):
             "the original lost its «1 Reply» footer (bubble %s pt high, %s pt before the reply)"
             % (now[0].h if now else "?", h0))
     q.shot("reply-deleted")
+    q.step("Leave the chat and open it again: still no «1 Reply», the reply does not come back")
+    q.back()
+    time.sleep(1)
+    q.swipe("down", distance=0.25)
+    q.tap_text(("Search", "Поиск"))
+    q.type("Saved")
+    q.tap_text(("Saved Messages", "Избранное"))
+    q.see(token, timeout=10)
+    time.sleep(2)
+    q.not_see("answer " + token, timeout=2)
+    q.not_see(("1 Reply", "1 ответ"), ocr="only", timeout=2)
+    q.shot("reply-deleted-reopened")

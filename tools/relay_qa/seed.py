@@ -205,6 +205,27 @@ class Seeder:
             raise SeedError("app_push %s version: HTTP %s %s" % (slug, status, pushed))
         return {"ok": True, "app": app["id"]}
 
+    def op_saved_clear(self):
+        """The person's Saved Messages (their self-DM) emptied on the server: every post deleted as the person."""
+        token = self._person()
+        status, me = self._request("GET", "/api/v4/users/me", token)
+        if status != 200:
+            raise SeedError("saved_clear: users/me HTTP %s" % status)
+        status, channel = self._request("POST", "/api/v4/channels/direct", token, [me["id"], me["id"]])
+        if status // 100 != 2 or "id" not in (channel or {}):
+            raise SeedError("saved_clear: self-DM HTTP %s %s" % (status, channel))
+        deleted = 0
+        for _ in range(20):
+            status, page = self._request("GET", "/api/v4/channels/%s/posts?per_page=200" % channel["id"], token)
+            ids = list((page or {}).get("order") or [])
+            if status != 200 or not ids:
+                break
+            for post_id in ids:
+                s, _ = self._request("DELETE", "/api/v4/posts/" + post_id, token)
+                if s // 100 == 2:
+                    deleted += 1
+        return {"ok": True, "deleted": deleted}
+
     def op_wait(self, seconds=2.0):
         time.sleep(float(seconds))
         return {"ok": True}

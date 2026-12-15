@@ -257,7 +257,11 @@ extension MattermostAccountSync {
 
     /// `CloudChatRemoveMessages` op log (`deleteMessagesInteractively`): "delete for everyone" deletes the posts
     /// on the server (`DELETE /posts/{id}`; offline, it waits). A post the user may not delete (403) is put
-    /// back and the user is told. "Delete for me" stays local: Mattermost has no per-user deletion.
+    /// back and the user is told. "Delete for me" stays local: Mattermost has no per-user deletion, except in Saved
+    /// Messages (the self-DM), whose only deletion is Telegram's local one («Delete from Saved Messages»): that chat
+    /// is the user's alone, so it deletes on the server too, as Telegram's does. Kept local, the post came back on
+    /// the next load and a deleted reply left its root's «1 Reply» (CHAT-020); the post's `post_deleted` event
+    /// then recounts the root (4H).
     func pushDeletion(_ key: OperationLogKey) async -> Bool {
         let contents: PostboxCoding? = await self.postbox.mmTransaction { transaction in
             var contents: PostboxCoding?
@@ -274,7 +278,7 @@ extension MattermostAccountSync {
             return true
         }
         if let operation = contents as? CloudChatRemoveMessagesOperation {
-            if operation.type == .forEveryone {
+            if operation.type == .forEveryone || key.peerId == self.ownPeerId {
                 for messageId in operation.messageIds where messageId.namespace == Namespaces.Message.Cloud {
                     guard let reference = self.postReference(for: messageId) else {
                         continue
