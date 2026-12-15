@@ -15,10 +15,16 @@ META = {"id": "agent-control/sheet-minimize", "title": "The agent's sheet: open,
 def run(q):
     chat_list(q)
     q.tap(id="relay-agent-entry-tabbar")
-    time.sleep(1.5)
+    # The context toast («Контекст · Чаты») lives ~4 s, about as long as a tree read plus OCR on Mojo: read the
+    # screen right away (QA 2026-12-15: the scenario failed on timing alone, the toast is there at once).
+    seen, deadline = False, time.time() + 6
+    while time.time() < deadline and not seen:
+        seen = any(q.L("Context", "Контекст") in t.label for t in q.d.texts())
+        if seen:
+            q.shot("sheet-open")
+    expect(q, seen, "no context toast («Контекст · Чаты») when the sheet opens over the chat list")
     q.see(id="relay-agent-sheet", timeout=5)
-    q.see(q.L("Context", "Контекст"), timeout=4)
-    q.shot("sheet-open")
+    time.sleep(4.0)  # the context toast goes before the swipe
     q.swipe("down", at=(210, 110), distance=0.65)
     time.sleep(1.5)
     q.not_see(id="relay-agent-sheet", timeout=2)
