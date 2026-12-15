@@ -36,8 +36,9 @@ def run(q):
     before = server_card(q, "parcel")
 
     q.step("Edit Widget → «Виджет»: the list")
-    rows = configure(q, 0, "Погода", current="Посылка DHL")
-    joined = " | ".join(r.label for r in rows)
+    configure(q, 0, "Погода", current="Посылка DHL")
+    time.sleep(1.5)                         # the menu's rows settle after it opens
+    joined = " | ".join(t.label for t in q.d.texts())
     q.shot("picker-list")
     for title in ("Посылка DHL", "Погода", "Дела"):
         q.check(title in joined, "the picker lists «%s»" % title)

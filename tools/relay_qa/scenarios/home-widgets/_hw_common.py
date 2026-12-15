@@ -72,9 +72,15 @@ def page(q):
     return (nums[0], nums[1]) if len(nums) >= 2 else (None, None)
 
 
-def to_page(q, n=2):
-    """The Home Screen's page `n` (widgets are placed on page 2, which has room). Home presses settle before the page
-    is read (a read mid-animation reports the page it is going to)."""
+WPAGE = [None]   # the page the scenario's widgets ended up on (SpringBoard sometimes puts a new widget elsewhere)
+
+
+def to_page(q, n=2, exact=False):
+    """The Home Screen's page `n` (widgets are placed on page 2, which has room; `n=2` means the widgets' page once
+    `place` found them elsewhere). Home presses settle before the page is read (a read mid-animation reports the page
+    it is going to)."""
+    if n == 2 and not exact and WPAGE[0]:
+        n = WPAGE[0]
     q.home()
     time.sleep(0.8)
     for _ in range(6):
@@ -130,11 +136,15 @@ def jiggle(q):
     """Long-press an empty spot of the Home Screen: edit mode."""
     if q.find(SB["done"], exact=True, type="Button"):
         return
-    x, y = empty_spot(q)
-    press(q, x, y, "an empty spot of the Home Screen")
-    time.sleep(1.2)
-    if not q.find(SB["done"], exact=True, type="Button"):
-        q.fail("the Home Screen did not enter edit mode")
+    here = page(q)[0]
+    for attempt in range(3):
+        x, y = empty_spot(q)
+        press(q, x, y, "an empty spot of the Home Screen", hold=1.4 + 0.4 * attempt)
+        if q.wait_for(SB["done"], exact=True, type="Button", timeout=4):
+            return
+        if here:                       # a menu or a page scrub instead: back to the page
+            to_page(q, here, exact=True)
+    q.fail("the Home Screen did not enter edit mode")
 
 
 def unjiggle(q):
@@ -146,12 +156,13 @@ def unjiggle(q):
 def remove_all(q, pages=(1, 2, 3)):
     """Remove every Relay widget from the Home Screen (a clean start; not the action under test)."""
     q.step("Remove Relay widgets left from earlier runs")
+    WPAGE[0] = None
     to_page(q, 1)
     total = page(q)[1] or 1
     for n in pages:
         if n > total:
             continue
-        to_page(q, n)
+        to_page(q, n, exact=True)
         for _ in range(6):
             ws = widgets(q)
             if not ws:
@@ -350,7 +361,7 @@ def find_widget(q, text):
     to_page(q, 1)
     total = page(q)[1] or 1
     for n in range(1, total + 1):
-        to_page(q, n)
+        to_page(q, n, exact=True)
         for i, w in enumerate(widgets(q)):
             if any(text.lower() in t.label.lower() for t in widget_text(q, w=w)) or \
                     text.lower() in " ".join(t.label for t in widget_text(q, w=w)).lower():
@@ -400,6 +411,13 @@ def place(q, title, size="m", index=None):
     configure(q, idx, title)
     pick(q, title)
     to_page(q, 2)
+    if not any(title.lower() in " ".join(t.label for t in widget_text(q, w=x)).lower() for x in widgets(q)):
+        pg, i = find_widget(q, title)
+        if pg is not None:
+            q.log("the widget is on page %d, not %s" % (pg, WPAGE[0] or 2))
+            WPAGE[0] = pg
+            to_page(q, 2)
+            return i
     return idx
 
 

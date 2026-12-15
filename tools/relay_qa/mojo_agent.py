@@ -351,6 +351,13 @@ def handle_android(a):
         adb(serial, "shell", "input", "swipe", int(a["x1"] * dn), int(a["y1"] * dn), int(a["x2"] * dn),
             int(a["y2"] * dn), int(float(a.get("duration", 0.35)) * 1000))
         return {}
+    if op == "drag":
+        # a held drag (long press, then move): a launcher widget onto «Remove» (input draganddrop holds first;
+        # `input swipe` starts moving at once and scrolls the page instead)
+        dn = android_density(serial)
+        adb(serial, "shell", "input", "draganddrop", int(a["x1"] * dn), int(a["y1"] * dn), int(a["x2"] * dn),
+            int(a["y2"] * dn), int(float(a.get("duration", 2.0)) * 1000))
+        return {}
     if op == "type":
         text = a["text"].replace(" ", "%s").replace("'", "\\'").replace("&", "\\&")
         adb(serial, "shell", "input", "text", text)

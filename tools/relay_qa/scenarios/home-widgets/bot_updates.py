@@ -47,11 +47,11 @@ def run(q):
     add_widget(q, "s")
     pg, idx = find_widget(q, "Удерживайте")
     q.check(pg is not None, "the new small widget is on page %s" % pg)
-    to_page(q, pg)
+    to_page(q, pg, exact=True)
     configure(q, idx, "Посылка DHL")
     pick(q, "Посылка DHL")
     SMALL[:] = [pg, idx]
-    to_page(q, pg)
+    to_page(q, pg, exact=True)
     widget_sees(q, "Отправлена", index=idx)
     to_page(q, 2)
     widget_sees(q, "0%", index=0, exact=True, probe=False)
@@ -62,7 +62,7 @@ def run(q):
     st = stamps()
     time.sleep(2.0)
     wait_widget(q, "33%", 0, 5, "foreground → Home")
-    to_page(q, SMALL[0])
+    to_page(q, SMALL[0], exact=True)
     widget_sees(q, "Сортировка", index=SMALL[1], timeout=5)
     widget_sees(q, st, index=0)
     q.shot("after-foreground-update")
@@ -85,7 +85,7 @@ def run(q):
 
     q.flow_begin("HOME-F19", "removing one widget leaves the other")
     from _hw_common import jiggle, remove_widget, unjiggle  # noqa: E402
-    to_page(q, SMALL[0])
+    to_page(q, SMALL[0], exact=True)
     jiggle(q)
     remove_widget(q, widgets(q)[SMALL[1]])
     unjiggle(q)

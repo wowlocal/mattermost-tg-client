@@ -18,6 +18,7 @@ META = {
     "spec": "docs/relay-home-widgets.md",
     "flows": ["HOME-F3"],
     "tags": ["home-widgets"],
+    "bugs": ["HOME-009"],
 }
 
 
@@ -43,7 +44,7 @@ EXPECT = {
     "boiler": {"s": ["1.4", "1,4"], "m": ["1.4", "1,4"], "l": ["Давление"]},
     "parcel": {"s": ["В пути"], "m": ["В пути"], "l": ["Сортировка"]},
     "shopping": {"s": ["Пункт 2"], "m": ["Пункт 4", "Пункт 5"], "l": ["Пункт 8"]},
-    "meeting": {"s": ["Бюджет"], "m": ["через 2"], "l": ["Релиз 2.0"]},
+    "meeting": {"s": ["Бюджет"], "m": ["Найм"], "l": ["Релиз 2.0"]},
     "pickleball": {"s": ["Они"], "m": ["Они"], "l": ["Сет 2"]},
 }
 
@@ -53,6 +54,7 @@ def run(q):
     meeting = dict(CARDS[3][3], when=when_in(25))
     cards[3] = (CARDS[3][0], CARDS[3][1], CARDS[3][2], meeting, CARDS[3][4])
     start(q, cards)
+    whens = []
     q.flow_begin("HOME-F3", "templates × sizes")
     current = None
     for size in ("s", "m", "l"):
@@ -77,9 +79,11 @@ def run(q):
             q.d.op("appearance", mode="light")
             time.sleep(1.0)
             if slug == "meeting" and size == "m":
-                q.step("«через N мин» counts down (per-minute timeline entries)")
-                first = [t for t in widget_sees(q, "через", probe=False) if "через" in t]
-                time.sleep(75)
-                later = widget_sees(q, "через", probe=False)
-                q.check(first and [t for t in later if "через" in t] != first,
-                        "the countdown moved: %r → %r" % (first, [t for t in later if "через" in t]))
+                q.step("The meeting's time counts down")
+                first = [t.label for t in widget_text(q, w=widget_at(q, 0)) if "мин" in t.label]
+                time.sleep(65)
+                later = [t.label for t in widget_text(q, w=widget_at(q, 0)) if "мин" in t.label]
+                q.check(first and later and later != first, "the countdown moved: %r → %r" % (first, later))
+                whens.append((size, first))
+    # the spec's wording last, so one defect (HOME-009) does not hide the rest of the matrix
+    q.check(all(any("через" in t for t in w) for _, w in whens), "the note's time reads «через N мин»: %r" % whens)

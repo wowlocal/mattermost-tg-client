@@ -25,20 +25,19 @@ def home(q, find_widgets=True):
 
 
 def pages(q):
-    """[(page, [titles])] over the launcher's pages, left to right (Home, then swipes until a page repeats)."""
+    """{signature: [titles]} of the launcher's pages: Home, then four swipes left; a page is counted once (the last
+    page repeats when there is nothing further to the right)."""
     home(q, find_widgets=False)
-    out, last = [], None
-    for n in range(6):
-        time.sleep(0.8)
+    out = {}
+    for n in range(5):
+        time.sleep(1.0)
+        frames = q.find(id="relay_home_frame")
         titles = [(round(t.y), t.label) for t in q.find(id="relay_home_title")]
-        sig = (tuple(titles), tuple(round(e.x) for e in q.find(type="Button") if e.y > 700)[:4])
-        if last is not None and sig == last:
-            break
-        out.append((n, [t for _, t in titles]))
-        last = sig
+        icons = tuple(sorted((round(e.x), round(e.y)) for e in q.find(type="Button") if 150 < e.y < 700))
+        out[(tuple(titles), icons, len(frames))] = [t for _, t in titles]
         q.swipe("left", at=(0.85, 0.45), distance=0.7)
-        time.sleep(1.5)
-    return out
+        time.sleep(1.2)
+    return list(out.items())
 
 
 def count_all(q, text=None):
