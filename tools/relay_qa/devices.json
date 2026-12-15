@@ -174,6 +174,32 @@
       "size": "ipad",
       "person": "qa-consent",
       "note": "consent-alert lane (iPad); Relay, qa-consent on mmdev"
+    },
+    "rc2": {
+      "udid": "7CCCB3F6-7939-40CE-B22F-734B75ED48F2",
+      "platform": "ios",
+      "model": "iPhone (Relay Speed iPhone)",
+      "size": "large",
+      "person": "qa-rc2",
+      "net_port": 18069,
+      "note": "rc-2 integration lane (relay/rc-2), reusing rc-1's finished rc-fix simulator; qa-rc2 through the conditioner 127.0.0.1:18069 (q.net), single account"
+    },
+    "rc2-ipad": {
+      "udid": "D2986AD2-94EF-430D-B7AB-4AF6CB9A33CD",
+      "platform": "ios",
+      "model": "iPad Pro 13-inch (M5)",
+      "size": "ipad",
+      "person": "qa-rc2",
+      "note": "rc-2 integration lane (iPad), reusing rc-1's finished rc-fix-ipad simulator; qa-rc2 on mmdev 8065; boot only for iPad scenarios (two online devices of one person split the bot's commands)"
+    },
+    "rc2-android": {
+      "udid": "emulator-5640",
+      "platform": "android",
+      "avd": "relay-hw-api36",
+      "model": "Android emulator API 36 (Pixel launcher)",
+      "size": "large",
+      "person": "qa-rc2-android",
+      "note": "rc-2 integration lane, port 5640, reusing home widgets' finished AVD relay-hw-api36; qa-rc2-android on mmdev"
     }
   },
   "matrix": {
@@ -326,6 +352,41 @@
       },
       {
         "device": "qa-consent-ipad",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "rc2": [
+      {
+        "device": "rc2",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "rc2-ux": [
+      {
+        "device": "rc2",
+        "appearance": "light",
+        "lang": "en",
+        "telegram_lang": "en"
+      },
+      {
+        "device": "rc2",
+        "appearance": "dark",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      },
+      {
+        "device": "rc2",
+        "appearance": "light",
+        "lang": "ru",
+        "size": "AX-XL",
+        "telegram_lang": "ru"
+      },
+      {
+        "device": "rc2-ipad",
         "appearance": "light",
         "lang": "ru",
         "telegram_lang": "ru"

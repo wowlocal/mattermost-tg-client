@@ -30,6 +30,12 @@ def run(q):
     q.not_see(q.L("Agent Progress (", "Ход работы агентов ("), ocr="only", timeout=1)
     q.shot("settings-agent-progress-row")
     q.tap_text(row, exact=True)
-    q.see(q.L("Agent Progress", "Ход работы агентов"), ocr="only", exact=True, timeout=6)
+    # The screen it opens, not Settings: the title alone proves nothing (the row itself carries the same words), so
+    # assert the screen's own first section and that Settings' rows are gone (2026-12-15: the old check passed with
+    # Settings still on screen).
+    q.see(q.L("LIVE SUMMARY", "КРАТКАЯ СВОДКА НА ХОДУ"), ocr="only", timeout=6)
+    q.see(q.L("Rules Only", "Только правила"), ocr="only", exact=True, timeout=3)
+    q.not_see(q.L("Cloud Browser", "Облачный браузер"), ocr="only", timeout=1)
     q.shot("agent-progress-screen")
     q.back()
+    q.see(q.L("Cloud Browser", "Облачный браузер"), ocr="only", timeout=6)
