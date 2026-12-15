@@ -37,5 +37,14 @@
     "infra/relay-browser/server/agentcontrol.go",
     "infra/relay-browser/server/mute.go",
     "tools/hermes-relay-browser/relay_browser/agent_control.py"
+  ],
+  "home-widgets": [
+    "submodules/RelayHomeWidget*",
+    "Telegram/RelayLiveActivity/RelayHome*",
+    "submodules/RelayApps/Sources/RelayAppsCore/RelayHomeCards.swift",
+    "submodules/TelegramUI/Sources/RelayHome*",
+    "infra/relay-browser/server/home*.go",
+    "infra/relay-browser/hub/home*",
+    "tools/hermes-relay-browser/relay_browser/home_widgets.py"
   ]
 }
