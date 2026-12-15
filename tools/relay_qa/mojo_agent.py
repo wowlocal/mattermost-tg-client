@@ -65,6 +65,12 @@ def axe(*args, **kw):
         except RuntimeError as e:
             if "remote automation session" not in str(e) or attempt == 2:
                 raise
+            if attempt == 1 and "--udid" in args:
+                # the simulator's testmanagerd died (launchctl shows it with a negative status, measured 2026-12-15
+                # after many point probes): start it again inside that simulator only
+                udid = args[list(args).index("--udid") + 1]
+                simctl("spawn", udid, "launchctl", "kickstart", "-k", "user/foreground/com.apple.testmanagerd",
+                       check=False, timeout=300)
             time.sleep(1.5 * (attempt + 1))
 
 
@@ -518,7 +524,7 @@ def handle(a):
         return {}
     if op == "points":
         from concurrent.futures import ThreadPoolExecutor
-        with ThreadPoolExecutor(max_workers=3) as pool:
+        with ThreadPoolExecutor(max_workers=2) as pool:
             return {"elements": list(pool.map(lambda p: point(udid, p[0], p[1]), a["points"]))}
     if op == "swipe":
         axe("swipe", "--start-x", a["x1"], "--start-y", a["y1"], "--end-x", a["x2"], "--end-y", a["y2"],

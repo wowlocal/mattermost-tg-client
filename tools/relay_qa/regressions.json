@@ -272,6 +272,22 @@
    "scenario": "browser/agent-consent-telegram-alert",
    "bad": "45a8f9d8ca",
    "stage_should_have_caught": "1 (the spec named no Telegram component) and 4 (paritylint: system-button)"
+  },
+  "HOME-007": {
+   "title": "Android widget: ↻ (refresh) has no TalkBack label",
+   "found_by": "qa-home-widgets",
+   "platform": "android",
+   "scenario": "android/home-refresh-labelled",
+   "bad": "e27175e95 (APK relay-rc-2)",
+   "stage_should_have_caught": "2 (a11y review of RemoteViews) and 3"
+  },
+  "HOME-008": {
+   "title": "Opening Relay while offline drops the widget's queued scoreboard taps",
+   "found_by": "qa-home-widgets",
+   "platform": "ios",
+   "scenario": "home-widgets/score-offline-open-relay",
+   "bad": "8c72977c07",
+   "stage_should_have_caught": "1 (F6 never opens Relay offline) and 2 (the queue's unit tests)"
   }
  },
  "quarantine": {

@@ -1,6 +1,6 @@
 """HOME-A2/A4/A8/A9 (Android) — a placed widget: the configuration activity (the launcher's ✎) lists the bot's cards
 and switches the widget; the bot's update reaches it with Relay in the foreground and in the background; a tap opens
-the bot's chat; ↻ is labelled; a removed card says «Виджет удалён»."""
+the bot's chat; a removed card says «Виджет удалён». (↻'s label: android/home-refresh-labelled.)"""
 import os
 import sys
 import time
@@ -56,9 +56,7 @@ def run(q):
     q.log("DELAY background: %.0f s" % (time.time() - t0))
     q.shot("updated")
 
-    q.flow_begin("HOME-A8", "↻ is labelled; a tap opens the bot's chat")
-    r = q.see(id="relay_home_refresh")
-    q.check(bool(r.label.strip()), "↻ has a label for TalkBack: %r" % r.label)
+    q.flow_begin("HOME-A8", "a tap opens the bot's chat; back is the chat list")
     q.tap(id="relay_home_title")
     time.sleep(3)
     q.see("Agent Browser", timeout=10)

@@ -409,7 +409,7 @@ class Q:
         self.log("CHECK " + message)
 
     # --- inside a Home Screen widget ----------------------------------------------------------------------------
-    def widget_elements(self, w, step=(22, 16)):
+    def widget_elements(self, w, step=(26, 18)):
         """The accessibility elements inside a placed widget `w` (a SpringBoard element). SpringBoard's tree shows a
         widget as one element; AXe's hit test at a point (`describe-ui --point`) reaches the widget's own elements
         (texts, buttons with their identifiers). Probes a grid over the frame; an answer counts only when the point is
@@ -436,6 +436,21 @@ class Q:
         for e in out:
             if e.id:
                 self.seen_ids.add(e.id)
+        return out
+
+    def widget_probe(self, w, points):
+        """The widget's elements at given screen points only (a targeted `widget_elements`: ~0.7 s a point)."""
+        out = []
+        for (px, py), node in zip(points, self.d.op("points", points=[(round(x, 1), round(y, 1)) for x, y in points],
+                                                     timeout=120)["elements"]):
+            if not node:
+                continue
+            fx, fy = node["x"] + w.x, node["y"] + w.y
+            if fx - 0.5 <= px <= fx + node["w"] + 0.5 and fy - 0.5 <= py <= fy + node["h"] + 0.5:
+                e = El(dict(node, x=fx, y=fy))
+                if e.id:
+                    self.seen_ids.add(e.id)
+                out.append(e)
         return out
 
     def widget_find(self, w, id=None, label=None, exact=False):

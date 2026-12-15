@@ -6,10 +6,21 @@ import time
 PARCEL = {"steps": ["Отправлена", "Сортировка", "В пути", "Доставлена"], "current": 2}
 
 
-def home(q):
+def home(q, find_widgets=True):
+    """Home, then the launcher page that holds Relay's widgets (Home shows the first page; a pinned widget goes to
+    the first page with room)."""
     q.d.op("button", name="home")
     q.real_inputs += 1
     q.log("HOME")
+    time.sleep(1.5)
+    if not find_widgets:
+        return
+    for _ in range(3):
+        if q.find(id="relay_home_title") or q.find(id="relay_home_*"):
+            return
+        q.swipe("left", at=(0.85, 0.45), distance=0.7)
+        time.sleep(1.0)
+    q.d.op("button", name="home")
     time.sleep(1.5)
 
 

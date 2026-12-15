@@ -7,7 +7,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _hw_common import frontmost_is_relay, place, start, to_page, wait_scores, wait_server_scores, \
+from _hw_common import controls, frontmost_is_relay, place, start, to_page, wait_scores, wait_server_scores, \
     widget_at  # noqa: E402
 
 META = {
@@ -28,7 +28,7 @@ def run(q):
     q.flow_begin("HOME-F6", "the scoreboard on a medium widget")
     place(q, "Пиклбол", "m")
     w = widget_at(q, 0)
-    els = q.widget_elements(w)
+    els = controls(q, w)
     wait_scores(q, (0, 0), w=w)
     q.shot("scoreboard-0-0")
 
@@ -46,17 +46,11 @@ def run(q):
     q.step("Offline (the network conditioner: Relay and its widget lose the server), then «+» under «Они»")
     q.net("offline")
     w = widget_at(q, 0)
-    q.widget_tap(w, id="relay-home-score-plus-1")
+    q.widget_tap(w, id="relay-home-score-plus-1", els=els)
     wait_scores(q, (3, 1), timeout=5, w=w)
     time.sleep(3)
     wait_server_scores(q, "pickleball", (3, 0), timeout=2)
     q.shot("scoreboard-offline-3-1")
-    q.step("Relay opened while offline: the queued tap stays (widget 3 : 1)")
-    q.launch()
-    time.sleep(3)
-    to_page(q, 2)
-    wait_scores(q, (3, 1), timeout=8, w=widget_at(q, 0))
-
     q.step("Online again: the queued tap reaches the server (the next foreground drains the queue)")
     q.net("pass")
     q.launch()
@@ -66,13 +60,12 @@ def run(q):
     wait_scores(q, (3, 1), w=w)
 
     q.step("«−» under «Они» twice: 1 → 0 → stays 0")
-    els = q.widget_elements(w)
     q.widget_tap(w, id="relay-home-score-minus-1", settle=1.0, els=els)
     q.widget_tap(w, id="relay-home-score-minus-1", settle=1.0, els=els)
     wait_scores(q, (3, 0), timeout=5, w=w)
     wait_server_scores(q, "pickleball", (3, 0), timeout=8)
     q.step("↻ fetches the server copy: still 3 : 0")
-    q.widget_tap(w, id="relay-home-refresh", settle=2.0)
+    q.widget_tap(w, id="relay-home-refresh", settle=2.0, els=els)
     q.check(not frontmost_is_relay(q), "↻ on a bot-fed card runs in the widget (no Relay launch)")
     wait_scores(q, (3, 0), timeout=5, w=w)
     q.shot("scoreboard-end")

@@ -276,7 +276,7 @@ def widget_labels(q, index=0, w=None):
     return [e.label for e in q.widget_elements(w) if e.label]
 
 
-def widget_sees(q, text, index=0, timeout=10.0, w=None, exact=False, probe=True):
+def widget_sees(q, text, index=0, timeout=10.0, w=None, exact=False, probe=False):
     """The widget shows `text` (any of a list): OCR of its frame first (fast), else its own elements' labels (AXe's
     hit test, ~15 s a pass; `probe=False` skips it for timing checks)."""
     deadline = time.time() + timeout
@@ -432,11 +432,42 @@ def text_colour(q, el):
 
 
 def scores(q, w=None, els=None):
-    """The scoreboard's two scores as the widget shows them (its number texts, left to right)."""
+    """The scoreboard's two scores as the widget shows them: OCR finds the two names (a lone digit is below Vision's
+    reach), then AXe's hit test reads the number texts under each name."""
     w = w or widget_at(q, 0)
-    els = els if els is not None else q.widget_elements(w)
-    nums = sorted([e for e in els if e.type == "StaticText" and e.label.strip().isdigit()], key=lambda e: e.x)
-    return tuple(int(e.label) for e in nums[:2])
+    if els is None:
+        texts = widget_text(q, w=w)
+        names = sorted([t for t in texts if t.label.strip() in ("Мы", "Они", "Us", "Them")], key=lambda t: t.x)
+        pts = [(n.cx, n.y + n.h + dy) for n in names[:2] for dy in (8, 16, 24, 32)]
+        els = q.widget_probe(w, pts) if pts else q.widget_elements(w)
+    nums = {}
+    for e in els:
+        if e.type == "StaticText" and e.label.strip().isdigit():
+            nums[round(e.x)] = int(e.label)
+    return tuple(nums[k] for k in sorted(nums)[:2])
+
+
+def controls(q, w=None):
+    """The widget's buttons (scoreboard ±, ↻) by AXe's hit test at the points where they are drawn, found from the OCR
+    of the texts around them (a full probe of the widget takes minutes under load)."""
+    w = w or widget_at(q, 0)
+    texts = widget_text(q, w=w)
+    pts = []
+    for n in [t for t in texts if t.label.strip() in ("Мы", "Они", "Us", "Them")]:
+        for dx in (-38, -30, 30, 38):
+            for dy in (58, 66):
+                pts.append((n.cx + dx, n.y + dy))
+    for t in texts:
+        if "бновлено" in t.label or "pdated" in t.label:
+            pts += [(w.x + w.w - 34, t.cy), (w.x + w.w - 28, t.cy)]
+    els = q.widget_probe(w, pts)
+    seen, out = set(), []
+    for e in els:
+        if e.type == "Button" and (e.id, e.label) not in seen:
+            seen.add((e.id, e.label))
+            out.append(e)
+    q.log("CONTROLS %s" % ", ".join("%s @%d,%d" % (e.id or e.label, e.cx, e.cy) for e in out))
+    return out
 
 
 def wait_scores(q, want, timeout=8.0, w=None):

@@ -71,7 +71,11 @@ def run(q):
         q.type(CODE, focus_wait=0.5)      # Telegram asks for the passcode before its settings
         time.sleep(1.5)
     q.tap_text(q.L("Turn Passcode Off", "Отключить код-пароль"))
-    time.sleep(1.0)
+    time.sleep(1.2)
+    confirm = q.find(q.L("Turn Passcode Off", "Отключить код-пароль"), ocr="only")
+    if len(confirm) > 1:                  # Telegram's action sheet confirms it
+        q.tap_xy(confirm[-1].cx, confirm[-1].cy, "the action sheet's «Отключить код-пароль»")
+        time.sleep(1.2)
     q.see(q.L("Turn Passcode On", "Включить код-пароль"), ocr="only", timeout=8)
     to_page(q, 2)
     widget_sees(q, "−3", timeout=30, probe=False)
