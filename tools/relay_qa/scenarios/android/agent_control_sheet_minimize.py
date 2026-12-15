@@ -18,7 +18,7 @@ META = {
     "platforms": ["android"],
 }
 
-ASK = ("Ask " + BOT, "Спросить: " + BOT)
+ASK = ("Ask " + BOT, "Спросить " + BOT)
 MINIMIZE = ("Minimize", "Свернуть")
 BAR_OPEN = ("Open, " + BOT, "Открыть, " + BOT)
 BACK_ARROW = ("Go back", "Назад")

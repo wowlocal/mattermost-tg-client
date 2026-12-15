@@ -21,7 +21,7 @@ BAR_OPEN = ("Open, " + BOT, "Открыть, " + BOT)
 
 def run(q):
     chat_list(q)
-    q.tap(("Ask " + BOT, "Спросить: " + BOT))
+    q.tap(("Ask " + BOT, "Спросить " + BOT))
     time.sleep(2.0)
     expect(q, screen(q).get("kind") == "agent_sheet", "the sheet did not open")
     q.flow_begin("AC-NAV-F2", "the agent opens Settings › Appearance from the sheet's conversation")

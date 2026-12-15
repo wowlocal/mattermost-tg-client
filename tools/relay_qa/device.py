@@ -317,6 +317,19 @@ class Q:
             found = self.find(label, exact=True)
             if found:
                 return self.tap(label, exact=True)
+        if self.screen_w > 700:
+            # iPad split view: the detail column's ‹ is not in the tree, and an edge swipe at x=0 lands on the chat
+            # list column (rc-2 UX review). Swipe back from the detail column's own left edge, where Telegram's
+            # interactive pop starts: the column is the left edge of the full-height content right of the list.
+            edges = sorted({round(e.x) for e in self.screen() if 200 < e.x < self.screen_w * 0.6 and e.w > self.screen_w * 0.35
+                            and e.h > self.screen_h * 0.5})
+            if edges:
+                x0 = edges[0]
+                self.d.op("swipe", x1=x0 + 3, y1=self.screen_h * 0.5, x2=x0 + (self.screen_w - x0) * 0.7, y2=self.screen_h * 0.5)
+                self.real_inputs += 1
+                self.log("SWIPE back (detail column at x=%d)" % x0)
+                time.sleep(0.8)
+                return
         self.swipe("back")
 
     def home(self):

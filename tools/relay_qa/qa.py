@@ -236,7 +236,35 @@ def cmd_install(args):
         d.op("boot", timeout=400, avd=device_cfg(name).get("avd", ""))
         rec = d.op("install", ipa=remote, commit=commit,
                    keep_data=not args.fresh, timeout=900)
+        if device_cfg(name).get("platform", "ios") == "ios" and not args.fresh:
+            register_extensions(device_cfg(name)["udid"], remote)
         print("%s: installed %s (sha256 %s)" % (name, commit[:10], rec["sha256"][:12]))
+
+
+REGISTER_SCRIPT = """
+set -u
+export DEVELOPER_DIR=$HOME/Applications/Xcode.app/Contents/Developer
+U=%(udid)s; B=org.relaychat.Relay; IPA=%(ipa)s
+st=$(mktemp -d /tmp/relay-qa-reg.XXXX); ditto -x -k "$IPA" "$st" || exit 3
+SRC=$(ls -d "$st"/Payload/*.app | head -1)
+xcrun simctl terminate "$U" "$B" >/dev/null 2>&1
+xcrun simctl install "$U" "$SRC" || { rm -rf "$st"; exit 4; }
+DEST=$(xcrun simctl get_app_container "$U" "$B" app)
+FW=Frameworks/TelegramUIFramework.framework/TelegramUIFramework
+if ! cmp -s "$SRC/Telegram" "$DEST/Telegram" || ! cmp -s "$SRC/$FW" "$DEST/$FW"; then
+  [ -x "$SRC/Telegram" ] && rm -rf "$DEST" && cp -Rp "$SRC" "$DEST"
+fi
+rm -rf "$st"
+"""
+
+
+def register_extensions(udid, remote_ipa):
+    """The whole-.app copy keeps the login but not the system's registration of the app's extensions: a Home Screen
+    widget placed after it stayed a grey placeholder and the app saw `placed: []` (rc-2 UX review). `simctl install`
+    of the same bundle registers them (the data container stays). installd may keep an older binary for the same build
+    number (CLAUDE.md), so the binaries are compared afterwards and the copy made again when they differ."""
+    rc = mojo_sh(REGISTER_SCRIPT % {"udid": udid, "ipa": remote_ipa}, timeout=900)
+    print("  extensions registered (simctl install, binaries checked): %s" % ("ok" if rc == 0 else "exit %d" % rc))
 
 
 # --- running scenarios ----------------------------------------------------------------------------------------------
