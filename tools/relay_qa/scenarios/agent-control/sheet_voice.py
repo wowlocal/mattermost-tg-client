@@ -19,6 +19,17 @@ META = {
 
 
 def run(q):
+    # The debug build's fake microphone (RelayDebugVoice.swift): a simulator on a host without microphone access for
+    # Simulator aborts in CoreAudio (`AURemoteIO::Initialize` RPC timeout) as soon as Telegram's recorder opens the
+    # audio unit, in any chat. The flow under test is the sheet's, not the Mac's microphone.
+    q.setup("fake-mic", tone="20")
+    try:
+        _run(q)
+    finally:
+        q.setup("fake-mic", off="1")
+
+
+def _run(q):
     to_root(q, "chats")
     close_bar_if_any(q)
     open_sheet(q)

@@ -22,7 +22,26 @@ META = {
 
 
 def run(q):
+    # The Hub hint shows only while the person has a Hub card (no card: no hint, HubInlineTests). A lane whose user
+    # has none (ac-1's agentctl, rc-2 QA) gets one for this check, removed afterwards.
+    hub = q.seed("hub_list")
+    seeded = False
+    if not hub.get("slugs") or hub.get("muted"):
+        if hub.get("muted"):
+            q.seed("hub_mute", muted=False)
+        q.seed("hub_post", slug="qa-strip-hint", title="Strip check", size="s", sizes=["s"])
+        seeded = True
+    try:
+        _run(q)
+    finally:
+        if seeded:
+            q.seed("hub_remove", slug="qa-strip-hint")
+
+
+def _run(q):
     chat_list(q)
+    if not q.find(id="relay-hub-hint"):
+        q.wait_for(id="relay-hub-hint", timeout=15)
     q.flow_begin("STRIP-F5", "every top bar, both states")
     for state in ("working", "needs"):
         seed(q, state)
