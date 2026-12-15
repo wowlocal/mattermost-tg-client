@@ -71,6 +71,8 @@ def nav_not_covered(q, texts=(), ids=(), what=""):
             continue
         if e.w <= 0 or e.h <= 0 or e.h > 80 or e.w > q.screen_w * 0.9:
             continue
+        if e.y < 0:
+            continue  # scrolled off the top (a message's button above the screen, UX rc-1 final): not a bar's control
         if e.type == "GenericElement" and e.w > q.screen_w * 0.6:
             continue  # a chat's message cell scrolled under the bars (QA, rc-1 final): content, not a top bar's control
         if not (e.label or e.id) or e.y > band:
