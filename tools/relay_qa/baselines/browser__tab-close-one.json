@@ -815,10 +815,10 @@
  },
  "overview-after-close.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-15T03:53:05",
+   "at": "2026-12-15T05:13:38",
    "by": "ux-reviewer",
-   "commit": "a2f961a130d8109b11be0b8f957af28b49bb72d5",
-   "run": "20261215-031732-ux2-small"
+   "commit": "378e0ea47d1b47949430814e4a4f6ee8dc9cc3da",
+   "run": "20261215-044442-ux3-small"
   },
   "png": "1a241acc924879ca5b8356966ffb64aae711569095481bf936dc45b224447f3a",
   "tree": [
@@ -1970,10 +1970,10 @@
  },
  "overview-two-pages.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-15T03:53:05",
+   "at": "2026-12-15T05:13:38",
    "by": "ux-reviewer",
-   "commit": "a2f961a130d8109b11be0b8f957af28b49bb72d5",
-   "run": "20261215-031732-ux2-small"
+   "commit": "378e0ea47d1b47949430814e4a4f6ee8dc9cc3da",
+   "run": "20261215-044442-ux3-small"
   },
   "png": "0c5806e6b75d8a303ca9b9ca9d28df3878cd7ce7b7364e9e61e88b62f84abda7",
   "tree": [

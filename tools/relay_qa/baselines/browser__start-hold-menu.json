@@ -1,0 +1,46 @@
+{
+ "chat-link-menu.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-15T05:13:38",
+   "by": "ux-reviewer",
+   "commit": "378e0ea47d1b47949430814e4a4f6ee8dc9cc3da",
+   "run": "20261215-044442-ux3-small"
+  },
+  "png": "c3c867a47e7d959dbff6a40a45670bf8192cd017ad4d960fff7175e9c0c084fb",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     390,
+     844
+    ],
+    "key": "Button:Dismiss Context Menu",
+    "label": "Dismiss Context Menu",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     334,
+     220,
+     42
+    ],
+    "key": "Button:Open",
+    "label": "Open",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     376,
+     220,
+     42
+    ],
+    "key": "Button:Copy Link",
+    "label": "Copy Link",
+    "type": "Button"
+   }
+  ]
+ }
+}

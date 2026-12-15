@@ -196,5 +196,126 @@
     "type": "Button"
    }
   ]
+ },
+ "first-focus.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-15T05:13:38",
+   "by": "ux-reviewer",
+   "commit": "378e0ea47d1b47949430814e4a4f6ee8dc9cc3da",
+   "run": "20261215-044442-ux3-small"
+  },
+  "png": "bc22efc43db92d8848a709840974779309b5fa48a4f62e97d65e2b486f287986",
+  "tree": [
+   {
+    "frame": [
+     0,
+     766,
+     56,
+     56
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     57,
+     390,
+     711
+    ],
+    "key": "relay-browser-start-typing",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     102,
+     366,
+     56
+    ],
+    "key": "relay-typing-site-0",
+    "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · today",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     158,
+     366,
+     56
+    ],
+    "key": "relay-typing-site-1",
+    "label": "127.0.0.1/long.html, Длинная страница · today",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     214,
+     366,
+     56
+    ],
+    "key": "relay-typing-site-2",
+    "label": "news.ycombinator.com/item, An alternative to VC: &#34;Selling In&#34; | Hacker News · today",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     270,
+     366,
+     56
+    ],
+    "key": "relay-typing-site-3",
+    "label": "localhost/dhl.html, DHL Tracking · today",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     0,
+     774,
+     390,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Address",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     774,
+     264,
+     44
+    ],
+    "key": "relay-browser-address-field",
+    "label": "Search or address",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     286,
+     774,
+     40,
+     44
+    ],
+    "key": "relay-browser-address-clear",
+    "label": "Clear",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     330,
+     774,
+     44,
+     44
+    ],
+    "key": "relay-browser-address-cancel",
+    "label": "Close",
+    "type": "Button"
+   }
+  ]
  }
 }

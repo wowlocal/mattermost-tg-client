@@ -1,0 +1,277 @@
+{
+ "chat-links-all-closed.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-15T05:13:38",
+   "by": "ux-reviewer",
+   "commit": "378e0ea47d1b47949430814e4a4f6ee8dc9cc3da",
+   "run": "20261215-044442-ux3-small"
+  },
+  "png": "de4ab1ccb4ecc6d0b99f270f8202c2b0945a20242e0518addf895c05db0b0028",
+  "tree": [
+   {
+    "frame": [
+     0,
+     57,
+     390,
+     711
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     155,
+     358,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     338,
+     225,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "All",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     261,
+     358,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Read later, news.ycombinator.com · Agent Browser · 1 h",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     317,
+     358,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "Order status, dhl.com · Agent Browser · 1 h",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     373,
+     358,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "Build software better, together, github.com · Agent Browser · 1 h",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     479,
+     66,
+     74
+    ],
+    "key": "relay-start-app-ux-tracker-2",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     479,
+     66,
+     74
+    ],
+    "key": "relay-start-app-ux-budget",
+    "label": "Monthly Budget Planner",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     479,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-3",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     479,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker-2",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     774,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Back",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     774,
+     230,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Address",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     278,
+     774,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Tabs",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     330,
+     774,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Menu",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-links-all.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-15T05:13:38",
+   "by": "ux-reviewer",
+   "commit": "378e0ea47d1b47949430814e4a4f6ee8dc9cc3da",
+   "run": "20261215-044442-ux3-small"
+  },
+  "png": "f38c695a93006169f2545942e7f9c53a72920ab973808310ca6176ecb7e94f9c",
+  "tree": [
+   {
+    "frame": [
+     0,
+     57,
+     390,
+     787
+    ],
+    "key": "relay-start-chats-list",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     149,
+     358,
+     87
+    ],
+    "key": "Button:Read later",
+    "label": "Read later",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     236,
+     358,
+     68
+    ],
+    "key": "Button:Order status",
+    "label": "Order status",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     304,
+     358,
+     68
+    ],
+    "key": "Button:Build software better, together",
+    "label": "Build software better, together",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     372,
+     358,
+     87
+    ],
+    "key": "Button:Local models are good enough now",
+    "label": "Local models are good enough now",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     459,
+     358,
+     87
+    ],
+    "key": "Button:How Hot Are Mitochondria?",
+    "label": "How Hot Are Mitochondria?",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     546,
+     358,
+     87
+    ],
+    "key": "Button:OpenSSH adds a hybrid signature",
+    "label": "OpenSSH adds a hybrid signature",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     633,
+     358,
+     87
+    ],
+    "key": "Button:Microsoft’s MAI Transcribe 2.5",
+    "label": "Microsoft’s MAI Transcribe 2.5",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     720,
+     358,
+     87
+    ],
+    "key": "Button:Anthropic and OpenAI on cryptography",
+    "label": "Anthropic and OpenAI on cryptography",
+    "type": "Button"
+   }
+  ]
+ }
+}

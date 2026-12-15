@@ -78,12 +78,12 @@
  },
  "overview-start-page-card.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-15T03:53:05",
+   "at": "2026-12-15T05:13:38",
    "by": "ux-reviewer",
-   "commit": "a2f961a130d8109b11be0b8f957af28b49bb72d5",
-   "run": "20261215-031732-ux2-small"
+   "commit": "378e0ea47d1b47949430814e4a4f6ee8dc9cc3da",
+   "run": "20261215-044442-ux3-small"
   },
-  "png": "1ad1c3c2e86b1cca64d31895d3691ee56940b9f8308fd39b1a4fe7c3cf272c08",
+  "png": "fea65f836d7016496566b15a98383739967ab974e24e06afba7adc015692ae06",
   "tree": [
    {
     "frame": [

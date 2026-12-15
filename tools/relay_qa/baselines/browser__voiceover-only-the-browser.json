@@ -155,12 +155,12 @@
  },
  "overview-tree.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-15T03:53:05",
+   "at": "2026-12-15T05:13:38",
    "by": "ux-reviewer",
-   "commit": "a2f961a130d8109b11be0b8f957af28b49bb72d5",
-   "run": "20261215-031732-ux2-small"
+   "commit": "378e0ea47d1b47949430814e4a4f6ee8dc9cc3da",
+   "run": "20261215-044442-ux3-small"
   },
-  "png": "3cb79f10db54246c0b6871412d5659558d1ee0c44c408fcb11081f92d38051c3",
+  "png": "461f35b87bbc8844e8f711bb90f45480d4745b82bc24a8c5f470266de9a45130",
   "tree": [
    {
     "frame": [
@@ -705,12 +705,12 @@
  },
  "start-page-tree.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-15T03:53:05",
+   "at": "2026-12-15T05:13:38",
    "by": "ux-reviewer",
-   "commit": "a2f961a130d8109b11be0b8f957af28b49bb72d5",
-   "run": "20261215-031732-ux2-small"
+   "commit": "378e0ea47d1b47949430814e4a4f6ee8dc9cc3da",
+   "run": "20261215-044442-ux3-small"
   },
-  "png": "1ed77b9fdba0926c21c97b20385f87bc43c8734bf629eff7dd758abe034cb10e",
+  "png": "510a6196e7a11b282fff9d0de9a66918e2aa08092400624494bafbba2e0073b2",
   "tree": [
    {
     "frame": [
@@ -764,7 +764,7 @@
      56
     ],
     "key": "relay-start-chat-0",
-    "label": "Read later, news.ycombinator.com · Agent Browser · 18 min",
+    "label": "Read later, news.ycombinator.com · Agent Browser · 1 h",
     "type": "Link"
    },
    {
@@ -775,7 +775,7 @@
      56
     ],
     "key": "relay-start-chat-1",
-    "label": "Order status, dhl.com · Agent Browser · 18 min",
+    "label": "Order status, dhl.com · Agent Browser · 1 h",
     "type": "Link"
    },
    {
@@ -786,7 +786,7 @@
      56
     ],
     "key": "relay-start-chat-2",
-    "label": "Build software better, together, github.com · Agent Browser · 18 min",
+    "label": "Build software better, together, github.com · Agent Browser · 1 h",
     "type": "Link"
    },
    {
@@ -809,6 +809,28 @@
     ],
     "key": "relay-start-app-ux-budget",
     "label": "Monthly Budget Planner",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     535,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-3",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     535,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker-2",
+    "label": "Order Tracker",
     "type": "Button"
    },
    {

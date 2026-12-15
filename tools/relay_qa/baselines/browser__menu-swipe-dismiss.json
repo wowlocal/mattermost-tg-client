@@ -1,0 +1,24 @@
+{
+ "after-swipe.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-15T05:13:38",
+   "by": "ux-reviewer",
+   "commit": "378e0ea47d1b47949430814e4a4f6ee8dc9cc3da",
+   "run": "20261215-044442-ux3-small"
+  },
+  "png": "842740290bac9c39e550c2e56e70dd7f97c16b541d53d29fd7b9a53cb65c4d77",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     390,
+     1190
+    ],
+    "key": "Button:Dismiss Context Menu",
+    "label": "Dismiss Context Menu",
+    "type": "Button"
+   }
+  ]
+ }
+}

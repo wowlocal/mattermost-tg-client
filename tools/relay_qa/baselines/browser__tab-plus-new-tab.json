@@ -1365,12 +1365,12 @@
  },
  "new-tab-start-page.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-15T03:53:05",
+   "at": "2026-12-15T05:13:38",
    "by": "ux-reviewer",
-   "commit": "a2f961a130d8109b11be0b8f957af28b49bb72d5",
-   "run": "20261215-031732-ux2-small"
+   "commit": "378e0ea47d1b47949430814e4a4f6ee8dc9cc3da",
+   "run": "20261215-044442-ux3-small"
   },
-  "png": "ebcd2cb3d88e581a1d45dc46d326377b5d13abede562c6b55847e6847043a34c",
+  "png": "47f179958aa8fe8b60bfd910b89632d9e9bf5c26146713b821e64c539b170f91",
   "tree": [
    {
     "frame": [
@@ -1435,7 +1435,7 @@
      56
     ],
     "key": "relay-start-chat-0",
-    "label": "Read later, news.ycombinator.com · Agent Browser · 17 min",
+    "label": "Read later, news.ycombinator.com · Agent Browser · 1 h",
     "type": "Link"
    },
    {
@@ -1446,7 +1446,7 @@
      56
     ],
     "key": "relay-start-chat-1",
-    "label": "Order status, dhl.com · Agent Browser · 17 min",
+    "label": "Order status, dhl.com · Agent Browser · 1 h",
     "type": "Link"
    },
    {
@@ -1457,7 +1457,7 @@
      56
     ],
     "key": "relay-start-chat-2",
-    "label": "Build software better, together, github.com · Agent Browser · 17 min",
+    "label": "Build software better, together, github.com · Agent Browser · 1 h",
     "type": "Link"
    },
    {
@@ -1480,6 +1480,28 @@
     ],
     "key": "relay-start-app-ux-budget",
     "label": "Monthly Budget Planner",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     535,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-3",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     535,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker-2",
+    "label": "Order Tracker",
     "type": "Button"
    },
    {
@@ -2344,12 +2366,12 @@
  },
  "overview-one-tab.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-15T03:53:05",
+   "at": "2026-12-15T05:13:38",
    "by": "ux-reviewer",
-   "commit": "a2f961a130d8109b11be0b8f957af28b49bb72d5",
-   "run": "20261215-031732-ux2-small"
+   "commit": "378e0ea47d1b47949430814e4a4f6ee8dc9cc3da",
+   "run": "20261215-044442-ux3-small"
   },
-  "png": "35bbddef558824d780e779ea0767993e5c0510ec5abbc567519d20f797396afd",
+  "png": "cb94f52cae1b90a44bc303d34249c1558803357cd7ce8415dc1edb15fd57e5f2",
   "tree": [
    {
     "frame": [
@@ -4093,12 +4115,12 @@
  },
  "overview-two-tabs.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-15T03:53:05",
+   "at": "2026-12-15T05:13:38",
    "by": "ux-reviewer",
-   "commit": "a2f961a130d8109b11be0b8f957af28b49bb72d5",
-   "run": "20261215-031732-ux2-small"
+   "commit": "378e0ea47d1b47949430814e4a4f6ee8dc9cc3da",
+   "run": "20261215-044442-ux3-small"
   },
-  "png": "6de9ce3a9dcb0333a952d51e04b735f3d96b84e234d653e35d3a5f759bac4324",
+  "png": "1b21d7ea48ba285a751a9bf2507913c9e962e618a21323d48a7ee718f5594025",
   "tree": [
    {
     "frame": [

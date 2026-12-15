@@ -54,6 +54,61 @@
    }
   ]
  },
+ "attach-sheet.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-15T05:13:38",
+   "by": "ux-reviewer",
+   "commit": "378e0ea47d1b47949430814e4a4f6ee8dc9cc3da",
+   "run": "20261215-044442-ux3-small"
+  },
+  "png": "72655ec7de665e7408f75df8d03458b2eeb7520c7edfd8051bed6695e7711fa6",
+  "tree": [
+   {
+    "frame": [
+     -59,
+     341,
+     253,
+     253
+    ],
+    "key": "CameraPlaceholder.jpg",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     99,
+     344,
+     29,
+     29
+    ],
+    "key": "Chat/Attach Menu/Camera",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     5,
+     342,
+     126,
+     253
+    ],
+    "key": "Button:Camera",
+    "label": "Camera",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     21,
+     291,
+     43,
+     43
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   }
+  ]
+ },
  "chat-context-menu.qa-1.light.ru": {
   "approved": {
    "at": "2026-12-14T23:42:48",
@@ -199,12 +254,12 @@
  },
  "chat-context-menu.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-15T03:53:05",
+   "at": "2026-12-15T05:13:38",
    "by": "ux-reviewer",
-   "commit": "a2f961a130d8109b11be0b8f957af28b49bb72d5",
-   "run": "20261215-031732-ux2-small"
+   "commit": "378e0ea47d1b47949430814e4a4f6ee8dc9cc3da",
+   "run": "20261215-044442-ux3-small"
   },
-  "png": "a0ae2207ad9a77713aeb157162031d6d603bbd493ba1196f1b3a7f17533e3ad8",
+  "png": "14207a65883c8a92dcaf29e26a811aa584002b3c043396b99f996cef1e9a2da7",
   "tree": [
    {
     "frame": [
@@ -219,13 +274,57 @@
    },
    {
     "frame": [
-     158,
-     672,
-     220,
+     154,
+     534,
+     224,
+     42
+    ],
+    "key": "Button:Clear from Recents",
+    "label": "Clear from Recents",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     154,
+     596,
+     224,
+     42
+    ],
+    "key": "Button:Add to Folder",
+    "label": "Add to Folder",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     154,
+     658,
+     224,
      42
     ],
     "key": "Button:Mark as Unread",
     "label": "Mark as Unread",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     154,
+     700,
+     224,
+     42
+    ],
+    "key": "Button:Pin",
+    "label": "Pin",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     154,
+     762,
+     224,
+     42
+    ],
+    "key": "Button:Delete",
+    "label": "Delete",
     "type": "Button"
    }
   ]
@@ -309,6 +408,105 @@
     "frame": [
      336,
      806,
+     46,
+     40
+    ],
+    "key": "Button:Voice message",
+    "label": "Voice message",
+    "type": "Button"
+   }
+  ]
+ },
+ "saved-messages-chat.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-15T05:13:38",
+   "by": "ux-reviewer",
+   "commit": "378e0ea47d1b47949430814e4a4f6ee8dc9cc3da",
+   "run": "20261215-044442-ux3-small"
+  },
+  "png": "4dcdb4875c92024925307584f14109f44a0f719654c16eca6f8aa1a40d553762",
+  "tree": [
+   {
+    "frame": [
+     272,
+     776,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     282,
+     776,
+     32,
+     40
+    ],
+    "key": "Button:Stickers",
+    "label": "Stickers",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     776,
+     40,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     783,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     72,
+     776,
+     40,
+     40
+    ],
+    "key": "Button:Send media",
+    "label": "Send media",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     782,
+     354,
+     50
+    ],
+    "key": "Button:Start ",
+    "label": "Start ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     796,
+     0,
+     0
+    ],
+    "key": "Button:Send",
+    "label": "Send",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     776,
      46,
      40
     ],
@@ -738,12 +936,12 @@
  },
  "settings-list.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-15T03:53:05",
+   "at": "2026-12-15T05:13:38",
    "by": "ux-reviewer",
-   "commit": "a2f961a130d8109b11be0b8f957af28b49bb72d5",
-   "run": "20261215-031732-ux2-small"
+   "commit": "378e0ea47d1b47949430814e4a4f6ee8dc9cc3da",
+   "run": "20261215-044442-ux3-small"
   },
-  "png": "22ac9470df761707895afb5597ef857f46120208b747f6020646a23b1b37280e",
+  "png": "1c522e1548d6e0a7c46a5095389a2dbdb057265273f4c2f325dd9aa01ef88259",
   "tree": [
    {
     "frame": [

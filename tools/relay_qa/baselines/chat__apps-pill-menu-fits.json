@@ -1,0 +1,156 @@
+{
+ "apps-pill-menu.rc-ux-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-15T05:13:38",
+   "by": "ux-reviewer",
+   "commit": "378e0ea47d1b47949430814e4a4f6ee8dc9cc3da",
+   "run": "20261215-044730-ux3-ipad"
+  },
+  "png": "1bde095a8f6dec314ddf4d524351e215d39d4df7cb6d0625599f38e03b22f1a2",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     1210
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     328,
+     827,
+     257,
+     59
+    ],
+    "key": "Button:Order Tracker",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     328,
+     886,
+     257,
+     59
+    ],
+    "key": "Button:QA Notes",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     328,
+     945,
+     257,
+     59
+    ],
+    "key": "Button:Monthly Budg…",
+    "label": "Monthly Budg…",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     328,
+     1004,
+     257,
+     59
+    ],
+    "key": "Button:Order Tracker",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     328,
+     1083,
+     257,
+     42
+    ],
+    "key": "Button:Все приложения",
+    "label": "Все приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "apps-pill-menu.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-15T05:13:38",
+   "by": "ux-reviewer",
+   "commit": "378e0ea47d1b47949430814e4a4f6ee8dc9cc3da",
+   "run": "20261215-044442-ux3-small"
+  },
+  "png": "b32dbec5357f11138bf61e45e3c1de54009b0fd4bdf4c06467162af3b1b4b880",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     390,
+     844
+    ],
+    "key": "Button:Dismiss Context Menu",
+    "label": "Dismiss Context Menu",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     461,
+     243,
+     59
+    ],
+    "key": "Button:Order Tracker",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     520,
+     243,
+     59
+    ],
+    "key": "Button:QA Notes",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     579,
+     243,
+     59
+    ],
+    "key": "Button:Order Tracker",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     638,
+     243,
+     59
+    ],
+    "key": "Button:Monthly Budg…",
+    "label": "Monthly Budg…",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     717,
+     243,
+     42
+    ],
+    "key": "Button:All Apps",
+    "label": "All Apps",
+    "type": "Button"
+   }
+  ]
+ }
+}

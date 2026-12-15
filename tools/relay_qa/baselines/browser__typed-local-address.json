@@ -507,12 +507,12 @@
  },
  "local-address-page.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-15T03:53:05",
+   "at": "2026-12-15T05:13:38",
    "by": "ux-reviewer",
-   "commit": "a2f961a130d8109b11be0b8f957af28b49bb72d5",
-   "run": "20261215-031732-ux2-small"
+   "commit": "378e0ea47d1b47949430814e4a4f6ee8dc9cc3da",
+   "run": "20261215-044442-ux3-small"
   },
-  "png": "a5299ac2c02e4768504d284655ed021008be91d753bf91d530f937ae1058ade3",
+  "png": "250e8f491dd6f663738830b0b0153d9c51be5810043c154a22484080571dcb0a",
   "tree": [
    {
     "frame": [
