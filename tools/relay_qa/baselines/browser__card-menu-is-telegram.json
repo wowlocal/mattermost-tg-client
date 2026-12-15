@@ -1,4 +1,37 @@
 {
+ "tile-menu.rc-fix.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:30:56",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-rcfix"
+  },
+  "png": "5c4c8960903e455b9b0414dfb309cdaecd9e7595f912981a1f619170372e0104",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     235,
+     220,
+     42
+    ],
+    "key": "Button:В избранное",
+    "label": "В избранное",
+    "type": "Button"
+   }
+  ]
+ },
  "tile-menu.rc-ux-large.dark.ru": {
   "approved": {
    "at": "2026-12-15T03:53:05",

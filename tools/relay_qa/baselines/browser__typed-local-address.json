@@ -395,6 +395,61 @@
    }
   ]
  },
+ "local-address-page.rc-fix.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:30:56",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-rcfix"
+  },
+  "png": "3f0e696f3a87ad69bdd8494a4724cab5ce937dddcce2536664342e184b701ccc",
+  "tree": [
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     804,
+     242,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   }
+  ]
+ },
  "local-address-page.rc-ux-large.dark.ru": {
   "approved": {
    "at": "2026-12-15T03:53:05",

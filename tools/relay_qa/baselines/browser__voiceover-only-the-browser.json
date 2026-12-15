@@ -1,4 +1,81 @@
 {
+ "overview-tree.rc-fix.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:30:56",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-rcfix"
+  },
+  "png": "663b5905342597ba0df852d68378805ef2e2732aca1f956176cfddccb03f4fae",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "relay-tab-overview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     192
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     179,
+     148
+    ],
+    "key": "relay-tab-card-yours-open",
+    "label": "Новая вкладка, текущая",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     161,
+     320,
+     32,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Закрыть вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     52,
+     52
+    ],
+    "key": "relay-tab-overview-new",
+    "label": "Открыть новую вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     794,
+     64,
+     44
+    ],
+    "key": "relay-tab-overview-done",
+    "label": "Готово",
+    "type": "Button"
+   }
+  ]
+ },
  "overview-tree.rc-ux-large.dark.ru": {
   "approved": {
    "at": "2026-12-15T03:53:05",
@@ -226,6 +303,160 @@
     ],
     "key": "relay-tab-overview-done",
     "label": "Done",
+    "type": "Button"
+   }
+  ]
+ },
+ "start-page-tree.rc-fix.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:30:56",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-rcfix"
+  },
+  "png": "ad76d898c984ea6432928077cdf51564782ccd61716aa3f5c9c41f411ab3f760",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     734
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     162,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Длинная страница, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     218,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-localhost",
+    "label": "DHL Tracking, localhost",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     350,
+     288,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     324,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "saved9508, example.com · QA · 3 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     380,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "Local models are good enough now, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     436,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "How Hot Are Mitochondria?, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     542,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-2",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     542,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     804,
+     242,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
     "type": "Button"
    }
   ]

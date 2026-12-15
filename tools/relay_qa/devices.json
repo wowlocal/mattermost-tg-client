@@ -134,6 +134,14 @@
       "size": "ipad",
       "person": "qa-rc-fix",
       "note": "rc-1 fixer lane (iPad); qa-rc-fix on mmdev 8065"
+    },
+    "rc-fresh": {
+      "udid": "38AEBB2B-95F2-477C-B58B-ABAA0866F9B0",
+      "platform": "ios",
+      "model": "iPhone 17",
+      "size": "default",
+      "note": "rc-1 RU-F4 lane: the unit-test iPhone (unit.sh boots and shuts it down); Relay freshly installed on an English simulator before locale/fresh-install-english (its precondition), qa-rc-ux logged in by the scenario and logged out after.",
+      "person": "qa-rc-ux"
     }
   },
   "matrix": {
@@ -235,6 +243,13 @@
         "appearance": "light",
         "lang": "ru",
         "telegram_lang": "ru"
+      }
+    ],
+    "rc-fresh": [
+      {
+        "device": "rc-fresh",
+        "appearance": "light",
+        "lang": "en"
       }
     ]
   },

@@ -205,6 +205,22 @@ class Seeder:
             raise SeedError("app_push %s version: HTTP %s %s" % (slug, status, pushed))
         return {"ok": True, "app": app["id"]}
 
+    def op_drawer_apps(self):
+        """The Apps drawer's test apps (fixtures/drawer-apps: four tap counters and pulses, status and reading tiles, and
+        the interactive DNS cart past the first four, in that order) published for the person, so DRAWER-F2 needs no
+        other agent's account. Already published apps get the fixture's files again (a new version)."""
+        here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "drawer-apps")
+        with open(os.path.join(here, "order.json")) as f:
+            order = json.load(f)
+        pushed = []
+        for slug in order:
+            with open(os.path.join(here, slug + ".json")) as f:
+                rec = json.load(f)
+            files = {k: base64.b64decode(v).decode("utf-8") for k, v in rec["files"].items()}
+            self.op_app_push(slug, rec["name"], files, icon=rec.get("icon") or "🧪", color=rec.get("color") or "#4a90e2")
+            pushed.append(slug)
+        return {"ok": True, "apps": pushed}
+
     def op_saved_clear(self):
         """The person's Saved Messages (their self-DM) emptied on the server: every post deleted as the person."""
         token = self._person()

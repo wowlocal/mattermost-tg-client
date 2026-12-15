@@ -68,6 +68,9 @@ bottom bar's buttons (Back, Address, Tabs, Menu) have labels but no identifiers 
   tabs need an app's `relay.background.open`; covered by the background-tabs suite.
 - `relay-start-app-*` — open mini apps: the apps area's scenarios (`apps/…`) own them.
 - `relay-start-chat-*`, `relay-start-chats-all` — open a chat or the full «From your chats» list: the chat area.
+- `relay-start-ask-*` — «ask the agent about this site» chips: they appear only for a site the agent itself visited
+  (`StartAsk`, a real-model task first) and write a request into the bot's composer. Not exercised by a scenario in
+  rc-1 (seen on rc-fix after the agent smoke's DNS task); a scenario needs a seed for the agent's visit history (rc-2).
 - `relay-start-recent-*` — a tap opens the site, the same load as a typed address (`browser/typed-local-address`);
   the long press is `browser/card-menu-is-telegram`.
 - `relay-hub-card-*` — the Hub's cards (seen under the browser while it slides in): the hub area's scenarios.

@@ -1,4 +1,400 @@
 {
+ "apps.rc-smoke.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:43:04",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-smoke"
+  },
+  "png": "3a7825d9f01c6087efd8d7544e13326886d1fbf4dc569b465e619958c0f39563",
+  "tree": [
+   {
+    "frame": [
+     16,
+     290,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     342,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     394,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     470,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     546,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     598,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     650,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     702,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     754,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     806,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     882,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     828,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     420,
+     912
+    ],
+    "key": "relay-apps-drawer",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     502,
+     420,
+     97
+    ],
+    "key": "relay-apps-drawer-header",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     20,
+     553,
+     380,
+     38
+    ],
+    "key": "relay-apps-drawer-search",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     0,
+     599,
+     420,
+     34
+    ],
+    "key": "relay-apps-drawer-section-0",
+    "label": "",
+    "type": "Heading"
+   },
+   {
+    "frame": [
+     10,
+     637,
+     100,
+     92
+    ],
+    "key": "relay-apps-drawer-browser",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     110,
+     637,
+     100,
+     92
+    ],
+    "key": "relay-apps-drawer-app:qa-composer-app-4",
+    "label": "QA Notes",
+    "type": "Button"
+   }
+  ]
+ },
+ "browser-start-page.rc-smoke.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:43:04",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-smoke"
+  },
+  "png": "200afb651c98e324d7b4507760391b82f620db7e695619a0697978251565948b",
+  "tree": [
+   {
+    "frame": [
+     0,
+     69,
+     420,
+     767
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     167,
+     388,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     368,
+     237,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     273,
+     388,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Открой и скажи его заголовок. Ничего не нажимай., 127.0.0.1 · QA · 3 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     329,
+     388,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "Local models are good enough now, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     385,
+     388,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "How Hot Are Mitochondria?, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     491,
+     162,
+     36
+    ],
+    "key": "relay-start-ask-127.0.0.1-whatsNew",
+    "label": "Что нового · 127",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     577,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-4",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     842,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     842,
+     260,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     308,
+     842,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     360,
+     842,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-list.rc-smoke.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:43:04",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-smoke"
+  },
+  "png": "f7876b4670ecf0e0076c67dabf8d2801e33997182bdc6bff808fcdffa2409d5e",
+  "tree": [
+   {
+    "frame": [
+     147,
+     68,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     62,
+     288,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     828,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
  "chat-list.rc-ux-large.dark.ru": {
   "approved": {
    "at": "2026-12-15T03:53:05",
@@ -78,6 +474,380 @@
     "frame": [
      356,
      872,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat.rc-smoke.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:43:04",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-smoke"
+  },
+  "png": "113756d1314df06311f490c3eecfe70b79e7ceb997147dd36b0bda85bb8fa14d",
+  "tree": [
+   {
+    "frame": [
+     302,
+     844,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     844,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     844,
+     40,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     851,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     72,
+     844,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     850,
+     384,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     864,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     354,
+     844,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ },
+ "message-menu.rc-smoke.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:43:04",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-smoke"
+  },
+  "png": "1055e2d1c2c6d64837119072041e4fe38ebfa048ec028ee3bb3f558784bb2a0f",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     420,
+     912
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     163,
+     432,
+     245,
+     42
+    ],
+    "key": "Button:Ответить",
+    "label": "Ответить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     163,
+     474,
+     245,
+     42
+    ],
+    "key": "Button:Скопировать",
+    "label": "Скопировать",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     163,
+     516,
+     245,
+     42
+    ],
+    "key": "Button:Сохранить",
+    "label": "Сохранить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     163,
+     558,
+     245,
+     42
+    ],
+    "key": "Button:Копировать ссылку",
+    "label": "Копировать ссылку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     163,
+     600,
+     245,
+     42
+    ],
+    "key": "Button:Поделиться ссылкой",
+    "label": "Поделиться ссылкой",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     163,
+     642,
+     245,
+     42
+    ],
+    "key": "Button:Изменить",
+    "label": "Изменить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     163,
+     684,
+     245,
+     42
+    ],
+    "key": "Button:Закрепить",
+    "label": "Закрепить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     163,
+     726,
+     245,
+     42
+    ],
+    "key": "Button:Переслать",
+    "label": "Переслать",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     163,
+     768,
+     245,
+     42
+    ],
+    "key": "Button:Удалить",
+    "label": "Удалить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     163,
+     830,
+     245,
+     42
+    ],
+    "key": "Button:Выбрать",
+    "label": "Выбрать",
+    "type": "Button"
+   }
+  ]
+ },
+ "settings.rc-smoke.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:43:04",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-smoke"
+  },
+  "png": "4d2db5a345a344c08ad55e01c1e86434f8b9889c69800121496a0f9a79b30cce",
+  "tree": [
+   {
+    "frame": [
+     16,
+     290,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     342,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     394,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     470,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     546,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     598,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     650,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     702,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     754,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     806,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     882,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     828,
      64,
      64
     ],

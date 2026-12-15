@@ -1,0 +1,145 @@
+{
+ "consent.rc-qa.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:30:56",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090657-final5-qa"
+  },
+  "png": "56f00b2d0163eb09bed1f1bed760c1be9af2593e9307a9a7864f06600a03128e",
+  "tree": [
+   {
+    "frame": [
+     284,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     294,
+     806,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     806,
+     40,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     813,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     72,
+     806,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     812,
+     366,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     826,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "relay-agent-presence",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     8,
+     50,
+     386,
+     214
+    ],
+    "key": "relay-agent-card-consent",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     24,
+     206,
+     172,
+     44
+    ],
+    "key": "relay-agent-card-deny",
+    "label": "Не разрешать",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     206,
+     206,
+     172,
+     44
+    ],
+    "key": "relay-agent-card-allow",
+    "label": "Разрешить",
+    "type": "Button"
+   }
+  ]
+ }
+}

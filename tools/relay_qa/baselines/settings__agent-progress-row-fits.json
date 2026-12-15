@@ -1,0 +1,849 @@
+{
+ "agent-progress-screen.rc-fix-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:30:56",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-ipad"
+  },
+  "png": "ef0f8dccefaa83466ffb86ef512bbae2b469bd18926516763cbc0a1076d7fa51",
+  "tree": [
+   {
+    "frame": [
+     16,
+     263,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     314,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     366,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     502,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     579,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     655,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     706,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     758,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     810,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     862,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     914,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     991,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     1042,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     1094,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     1146,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     1198,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     1250,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     1327,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     240,
+     1308,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     360,
+     145,
+     656,
+     52
+    ],
+    "key": "Button:Выключена",
+    "label": "Выключена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     360,
+     197,
+     656,
+     52
+    ],
+    "key": "Button:Только правила",
+    "label": "Только правила",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     360,
+     249,
+     656,
+     52
+    ],
+    "key": "Button:Правила + модель",
+    "label": "Правила + модель",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     360,
+     420,
+     656,
+     52
+    ],
+    "key": "Button:Скрыты",
+    "label": "Скрыты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     360,
+     472,
+     656,
+     52
+    ],
+    "key": "Button:Кратко",
+    "label": "Кратко",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     360,
+     524,
+     656,
+     52
+    ],
+    "key": "Button:Полностью",
+    "label": "Полностью",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     360,
+     679,
+     656,
+     52
+    ],
+    "key": "Button:Свернуть в «✓ N шагов · M мин»",
+    "label": "Свернуть в «✓ N шагов · M мин»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     360,
+     731,
+     656,
+     52
+    ],
+    "key": "Button:Убрать",
+    "label": "Убрать",
+    "type": "Button"
+   }
+  ]
+ },
+ "agent-progress-screen.rc-smoke.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:43:04",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-smoke"
+  },
+  "png": "a0aefdb8c84e3382d3f50f7a9b2ca3ab500be8c4c20a5edbc9c79080a961d55b",
+  "tree": [
+   {
+    "frame": [
+     16,
+     172,
+     388,
+     52
+    ],
+    "key": "Button:Выключена",
+    "label": "Выключена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     224,
+     388,
+     52
+    ],
+    "key": "Button:Только правила",
+    "label": "Только правила",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     276,
+     388,
+     52
+    ],
+    "key": "Button:Правила + модель",
+    "label": "Правила + модель",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     479,
+     388,
+     52
+    ],
+    "key": "Button:Скрыты",
+    "label": "Скрыты",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     531,
+     388,
+     52
+    ],
+    "key": "Button:Кратко",
+    "label": "Кратко",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     583,
+     388,
+     52
+    ],
+    "key": "Button:Полностью",
+    "label": "Полностью",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     738,
+     388,
+     52
+    ],
+    "key": "Button:Свернуть в «✓ N шагов · M мин»",
+    "label": "Свернуть в «✓ N шагов · M мин»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     790,
+     388,
+     52
+    ],
+    "key": "Button:Убрать",
+    "label": "Убрать",
+    "type": "Button"
+   }
+  ]
+ },
+ "settings-agent-progress-row.rc-fix-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:30:56",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-ipad"
+  },
+  "png": "3c2775e144ae77a0f99289eed2cc444f5d32d61fbe2c8f46dd4d41cd7e738004",
+  "tree": [
+   {
+    "frame": [
+     16,
+     263,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     314,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     366,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     502,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     579,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     655,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     706,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     758,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     810,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     862,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     914,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     991,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     1042,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     1094,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     1146,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     1198,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     1250,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     1327,
+     312,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     240,
+     1308,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "settings-agent-progress-row.rc-smoke.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:43:04",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-smoke"
+  },
+  "png": "9d822b9f95af8923702f74da5033c974b491b53da66c522f17540b37edb1cce9",
+  "tree": [
+   {
+    "frame": [
+     16,
+     4,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     80,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     132,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     184,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     236,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     288,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     340,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     416,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     468,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     520,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     572,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     624,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     676,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     752,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     828,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     880,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     828,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     828,
+     388,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     828,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ }
+}

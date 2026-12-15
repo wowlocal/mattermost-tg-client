@@ -1,4 +1,48 @@
 {
+ "chat-link-menu.rc-fix.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:30:56",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-rcfix"
+  },
+  "png": "7ab23fa11466d46d0190a33db8f319981d53b1b6fbc0db673dc093853a2f1648",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     341,
+     234,
+     42
+    ],
+    "key": "Button:Открыть",
+    "label": "Открыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     383,
+     234,
+     42
+    ],
+    "key": "Button:Копировать ссылку",
+    "label": "Копировать ссылку",
+    "type": "Button"
+   }
+  ]
+ },
  "chat-link-menu.rc-ux-small.light.en": {
   "approved": {
    "at": "2026-12-15T05:13:38",

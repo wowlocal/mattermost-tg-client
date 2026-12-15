@@ -1,4 +1,48 @@
 {
+ "hidden-for-now-menu.rc-smoke.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:43:04",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-smoke"
+  },
+  "png": "45bdb0a2eebc85bc8584e128a706d1a9e2c8fe3cb516762c0714e7d2698b90e3",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     420,
+     912
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     86,
+     226,
+     252,
+     39
+    ],
+    "key": "Button:Скрытые на время",
+    "label": "Скрытые на время",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     86,
+     285,
+     252,
+     59
+    ],
+    "key": "Button:QA Beta",
+    "label": "QA Beta",
+    "type": "Button"
+   }
+  ]
+ },
  "hidden-for-now-menu.rc-ux-ipad.light.ru": {
   "approved": {
    "at": "2026-12-15T03:53:05",

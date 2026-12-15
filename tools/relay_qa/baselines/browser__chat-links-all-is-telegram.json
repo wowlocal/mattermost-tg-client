@@ -1,4 +1,147 @@
 {
+ "chat-links-all-closed.rc-fix.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:30:56",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-rcfix"
+  },
+  "png": "1ad9d149de899a724ae023f0250025d53d88ae3dbc1012babc968b1a4077d3c8",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     734
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     162,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     350,
+     232,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     268,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "saved9508, example.com · QA · 3 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     324,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "Local models are good enough now, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     380,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "How Hot Are Mitochondria?, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     486,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-2",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     486,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     804,
+     242,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   }
+  ]
+ },
  "chat-links-all-closed.rc-ux-small.light.en": {
   "approved": {
    "at": "2026-12-15T05:13:38",
@@ -160,6 +303,105 @@
     ],
     "key": "relay-browser-menu",
     "label": "Menu",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-links-all.rc-fix.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:30:56",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-rcfix"
+  },
+  "png": "c51fcbbbbf624ef2f030cbbe1b7d1c8bdc2e333bcae1f6cc7fa4ebc1e8eca9b8",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     810
+    ],
+    "key": "relay-start-chats-list",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     156,
+     370,
+     68
+    ],
+    "key": "Button:saved9508",
+    "label": "saved9508",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     224,
+     370,
+     87
+    ],
+    "key": "Button:Local models are good enough now",
+    "label": "Local models are good enough now",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     311,
+     370,
+     87
+    ],
+    "key": "Button:How Hot Are Mitochondria?",
+    "label": "How Hot Are Mitochondria?",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     398,
+     370,
+     87
+    ],
+    "key": "Button:OpenSSH adds a hybrid signature",
+    "label": "OpenSSH adds a hybrid signature",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     485,
+     370,
+     87
+    ],
+    "key": "Button:Microsoft’s MAI Transcribe 2.5",
+    "label": "Microsoft’s MAI Transcribe 2.5",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     572,
+     370,
+     87
+    ],
+    "key": "Button:Anthropic and OpenAI on cryptography",
+    "label": "Anthropic and OpenAI on cryptography",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     659,
+     370,
+     87
+    ],
+    "key": "Button:Gaia’s new map",
+    "label": "Gaia’s new map",
     "type": "Button"
    }
   ]

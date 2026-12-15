@@ -23,6 +23,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -390,6 +391,14 @@ def cmd_run(args):
         lease = dc.get("platform", "ios") != "android"   # the agent has no lease for emulators yet
         if lease:
             d.op("lease", owner=owner, ttl=1800)
+            # A run stopped with SIGTERM/^C releases its lease too (rc-1: killed runs left 30-min locks).
+            def _release(signum, frame, d=d, owner=owner):
+                try:
+                    d.op("release", owner=owner)
+                finally:
+                    sys.exit(128 + signum)
+            signal.signal(signal.SIGTERM, _release)
+            signal.signal(signal.SIGINT, _release)
         d.op("boot", timeout=400, avd=dc.get("avd", ""))
         d.op("prepare")
         current = {}
@@ -408,6 +417,8 @@ def cmd_run(args):
                     break
             now = d.op("installed")["installed"]
             if not now or now.get("sha256") != inst["sha256"]:
+                if lease:  # leave the device free for whoever installed (a 30-min lease was left behind, rc-1)
+                    d.op("release", owner=owner)
                 sys.exit("the build on %s changed during the run (someone installed %s): results discarded"
                          % (variant["device"], (now or {}).get("commit")))
             if lease:

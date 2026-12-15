@@ -1,4 +1,147 @@
 {
+ "cancelled.rc-fix.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:30:56",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-rcfix"
+  },
+  "png": "adbc68427bb2c1e1960dd14713fa5fbd8fca333f4042043dcbeadbdb232f136d",
+  "tree": [
+   {
+    "frame": [
+     9,
+     149,
+     351,
+     42
+    ],
+    "key": "relay-approval-answered",
+    "label": "✓ Отправлено: Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     149,
+     351,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     647,
+     351,
+     42
+    ],
+    "key": "relay-approval-answered",
+    "label": "✓ Отправлено: Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     647,
+     351,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     284,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     294,
+     806,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     806,
+     40,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     813,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     72,
+     806,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     812,
+     366,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     826,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ },
  "cancelled.rc-ux-ipad.light.ru": {
   "approved": {
    "at": "2026-12-15T03:53:05",
@@ -149,6 +292,204 @@
     ],
     "key": "Button:Голосовое сообщение",
     "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ },
+ "command-list.rc-fix.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:30:56",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-rcfix"
+  },
+  "png": "64a9c2378c8e6e24f70ac977d54befb71c9870dbcc79402b47160668ecb2fc24",
+  "tree": [
+   {
+    "frame": [
+     9,
+     149,
+     351,
+     42
+    ],
+    "key": "relay-approval-answered",
+    "label": "✓ Отправлено: Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     149,
+     351,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     647,
+     351,
+     42
+    ],
+    "key": "relay-approval-answered",
+    "label": "✓ Отправлено: Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     647,
+     351,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     118,
+     617,
+     258,
+     42
+    ],
+    "key": "relay-command-approve",
+    "label": "Agent Browser, /approve",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     118,
+     659,
+     258,
+     42
+    ],
+    "key": "relay-command-deny",
+    "label": "Agent Browser, /deny",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     118,
+     701,
+     258,
+     42
+    ],
+    "key": "relay-command-stop",
+    "label": "Agent Browser, /stop",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     118,
+     743,
+     258,
+     42
+    ],
+    "key": "relay-command-new",
+    "label": "Agent Browser, /new",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     118,
+     785,
+     258,
+     42
+    ],
+    "key": "relay-command-retry",
+    "label": "Agent Browser, /retry",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     118,
+     827,
+     258,
+     42
+    ],
+    "key": "relay-command-model",
+    "label": "Agent Browser, /model",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     330,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     294,
+     806,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     806,
+     40,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     813,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     72,
+     806,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     812,
+     366,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     330,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
     "type": "Button"
    }
   ]
@@ -1315,6 +1656,193 @@
     ],
     "key": "Button:Send",
     "label": "Send",
+    "type": "Button"
+   }
+  ]
+ },
+ "confirm-buttons.rc-fix.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:30:56",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-rcfix"
+  },
+  "png": "b076a777428ff88830e23f997abd162f099c9aa421b0ea001a5a856a26b03453",
+  "tree": [
+   {
+    "frame": [
+     9,
+     207,
+     351,
+     42
+    ],
+    "key": "relay-approval-answered",
+    "label": "✓ Отправлено: Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     207,
+     351,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     706,
+     174,
+     42
+    ],
+    "key": "relay-approval-once",
+    "label": "Одобрить один раз",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     706,
+     174,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     185,
+     706,
+     174,
+     42
+    ],
+    "key": "relay-approval-always",
+    "label": "Одобрять всегда",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     185,
+     706,
+     174,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     750,
+     351,
+     42
+    ],
+    "key": "relay-approval-cancel",
+    "label": "Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     750,
+     351,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     284,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     294,
+     806,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     806,
+     40,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     813,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     72,
+     806,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     812,
+     366,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     826,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
     "type": "Button"
    }
   ]

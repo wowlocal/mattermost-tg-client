@@ -547,12 +547,14 @@ class Smoke:
             time.sleep(1.0)
         job.join(70)
         self.check("G1", "the bot's page opened", (result.get("open") or {}).get("ok"), result.get("open"))
+        # The agent's state: Telegram's call-bar strip (rc-1, docs/relay-agent-status-strip.md), the island on older
+        # builds. The strip's top is the system status bar, which takes no touches: touch its text line, at the bottom.
         island = d.wait("DNS · корзина", type="Button", timeout=8)
         if island:
             e = island[0]
-            d.tap_xy(e["x"] + e["w"] / 2, e["y"] + e["h"] / 2)
+            d.tap_xy(e["x"] + e["w"] / 2, e["y"] + e["h"] - min(12, e["h"] / 2))
         dock = d.wait_text("В корзину", timeout=10)
-        self.check("I1", "the island opens the agent's page", bool(island) and bool(dock), f"island: {bool(island)}")
+        self.check("I1", "the agent's strip opens its page", bool(island) and bool(dock), f"strip: {bool(island)}")
         self.open_tabs()
         self.plus()
         self.start_page(8)

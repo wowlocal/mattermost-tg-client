@@ -2,7 +2,8 @@
 
 QA 2026-12-14 (H8): with five interactive widgets the drawer's live pages went to the first four in its order; the
 DNS cart (fifth) showed its picture and the first tap on «Добавить в корзину» did nothing. Seed: the drawer test
-apps (drawer-tap-counter-*, drawer-pulse-*, drawer-cart-3) for the account.
+apps (drawer-tap-counter-*, drawer-pulse-*, drawer-cart-3) for the account: `seed drawer_apps` publishes them from
+tools/relay_qa/fixtures/drawer-apps (rc-1; they were only on another agent's account).
 """
 META = {
     "id": "apps/drawer-interactive-first-tap",
@@ -16,6 +17,8 @@ META = {
 
 
 def run(q):
+    q.seed("drawer_apps")
+    q.seed("wait", seconds=3.0)
     q.flow_begin("DRAWER-F2", "scroll to the cart, tap its button once")
     q.tap(id="relay-tabbar-accessory")
     q.see(("Apps", "Приложения"), ocr="only")

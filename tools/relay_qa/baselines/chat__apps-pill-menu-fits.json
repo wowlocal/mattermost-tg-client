@@ -1,4 +1,59 @@
 {
+ "apps-pill-menu.rc-fix.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:30:56",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-rcfix"
+  },
+  "png": "a5489beb815df769d5cf75bbf5778ba46a80fabc74c812973e67a8e63038b224",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     609,
+     243,
+     59
+    ],
+    "key": "Button:Order Tracker",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     668,
+     243,
+     59
+    ],
+    "key": "Button:QA Notes",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     747,
+     243,
+     42
+    ],
+    "key": "Button:Все приложения",
+    "label": "Все приложения",
+    "type": "Button"
+   }
+  ]
+ },
  "apps-pill-menu.rc-ux-ipad.light.ru": {
   "approved": {
    "at": "2026-12-15T05:13:38",
