@@ -18,7 +18,7 @@ def run(q):
     q.setup("agent-control", do="mute-duration", seconds="120")
     out = ui(q, "ui_settings_set", id="chat.mute", chat=channel, value="2m")
     expect(q, out.get("ok") and out.get("toast"), "mute failed: %s" % out)
-    q.see(q.L("Muted", "Без звука"), timeout=5)
+    q.see("Town Square →", timeout=5)  # «Town Square → до 13:34» (the debug duration has no option title)
     q.shot("mute-toast")
     expect(q, q.seed("member_mark_unread", channel=channel).get("mark_unread") == "mention", "server not muted")
     expect(q, str(setting(q, "chat.mute", chat=channel)).startswith("until"), "not a timed mute here")

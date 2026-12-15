@@ -21,7 +21,7 @@ def run(q):
     hold(q)
     chat_list(q)
     open_chat(q, "Off-Topic")
-    q.tap(q.L("Message", "Сообщение"))
+    q.tap_text(q.L("Message", "Сообщение"))  # the composer's placeholder (the tree also has «Ваше сообщение»)
     q.paste("черновик")
     before = screen(q)
     out = ui(q, "ui_navigate", route={"to": "settings", "page": "appearance"})
