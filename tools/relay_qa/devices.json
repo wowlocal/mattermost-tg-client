@@ -391,6 +391,13 @@
         "lang": "ru",
         "telegram_lang": "ru"
       }
+    ],
+    "rc2-android": [
+      {
+        "device": "rc2-android",
+        "appearance": "light",
+        "lang": "en"
+      }
     ]
   },
   "env": {
