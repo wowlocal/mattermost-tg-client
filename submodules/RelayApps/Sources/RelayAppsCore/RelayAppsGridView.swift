@@ -403,6 +403,7 @@ public final class RelayAppsGridView: UIView {
         } else {
             self.refreshVisible()
         }
+        self.emptyLabel.text = RelayAppsStrings.current.appsEmpty // the interface language may have changed
         self.emptyLabel.isHidden = !self.manager.apps.isEmpty || self.benchItems != nil
         if self.manager.lastSyncFailed {
             self.statusLabel.text = RelayAppsStrings.current.offlineStatus

@@ -308,7 +308,7 @@ public struct RelayAppsStrings: Hashable, Sendable {
     public func backgroundTabs(_ n: Int) -> String {
         t("\(n) \(RelayAppsStrings.ruPlural(n, "фоновая вкладка", "фоновые вкладки", "фоновых вкладок"))", "\(n) background tabs")
     }
-    public var play: String { t("Играть", "Play") }
+    public var play: String { t("Воспроизвести", "Play") }
     public var pause: String { t("Пауза", "Pause") }
     public var stopBackgroundTabSpoken: String { t("Остановить фоновую вкладку", "Stop background tab") }
     public var stopAllBackgroundTabsSpoken: String { t("Остановить все фоновые вкладки", "Stop all background tabs") }

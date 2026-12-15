@@ -263,7 +263,7 @@ extension ServiceAction {
             text(isGuest ? " в канал как гостя." : " в канал.")
         case let .removedFromChannel(_, removed):
             user(removed)
-            text(" исключен(а) из канала.")
+            text(" исключён(а) из канала.")
         case let .joinedTeam(ref):
             user(ref)
             text(" вступил(а) в команду.")
@@ -277,7 +277,7 @@ extension ServiceAction {
             text(" в команду.")
         case let .removedFromTeam(_, removed):
             user(removed)
-            text(" исключен(а) из команды.")
+            text(" исключён(а) из команды.")
         case let .headerChanged(actor, oldHeader, newHeader):
             user(actor)
             if newHeader.isEmpty {

@@ -240,7 +240,7 @@ extension AgentBrowserSession {
         let theme = prompt.theme
         let presentSheet: () -> Void = { [weak self, weak prompt] in
             guard let self, let prompt, prompt.sheet == nil else { return }
-            let strings = AgentLanguage.detect(request.purpose).map(AgentStrings.init) ?? AgentStrings(AgentBrowserSession.chromeLanguage)
+            let strings = (AgentBrowserSession.telegramLanguage ?? AgentLanguage.detect(request.purpose)).map(AgentStrings.init) ?? AgentStrings(AgentBrowserSession.chromeLanguage)
             let sheet = RelayAgentEvalSheet(theme: theme, botName: request.botName, origin: request.origin, purpose: request.purpose, code: request.code, world: request.world, strings: strings)
             sheet.onAnswer = { [weak self, weak prompt] answer in
                 guard let self, let prompt else { return }
@@ -256,7 +256,7 @@ extension AgentBrowserSession {
         }
         let overlay = self.presenceOverlay()
         let site = AgentEvalSites.displayOrigin(request.origin)
-        let cardStrings = AgentLanguage.detect(request.purpose).map(AgentStrings.init) ?? AgentStrings(AgentBrowserSession.chromeLanguage)
+        let cardStrings = (AgentBrowserSession.telegramLanguage ?? AgentLanguage.detect(request.purpose)).map(AgentStrings.init) ?? AgentStrings(AgentBrowserSession.chromeLanguage)
         let card = AgentPromptCard(kind: "eval", title: cardStrings.evalCardTitle(request.botName, site: site), detail: cardStrings.botSays + request.purpose, code: request.code, codeStrings: cardStrings, buttons: [
             AgentPromptCard.Button(title: cardStrings.dontAllow, identifier: "relay-agent-card-eval-deny", action: { [weak self, weak prompt] in
                 guard let self, let prompt else { return }
