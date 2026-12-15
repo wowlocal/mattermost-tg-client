@@ -162,12 +162,28 @@ public final class StatusBar: ASDisplayNode {
                 self.callStatusBarNode = nil
                 callStatusBarNode.removeFromSupernode()
             }
+        } else if let resolvedCallStatusBarNode, let callStatusBarNode = self.callStatusBarNode, resolvedCallStatusBarNode !== callStatusBarNode {
+            // MATTERMOST: another node takes a bar that is up (a call's bar over Relay's agent strip): swap them in
+            // place, under the accessory row. Before, the bar kept drawing the old node while holding the new one.
+            callStatusBarNode.removeFromSupernode()
+            if let accessoryNode = self.accessoryNode, accessoryNode.supernode === self {
+                self.insertSubnode(resolvedCallStatusBarNode, belowSubnode: accessoryNode)
+            } else {
+                self.addSubnode(resolvedCallStatusBarNode)
+            }
         }
         
         self.callStatusBarNode = resolvedCallStatusBarNode
     }
     
+    /// MATTERMOST: a thin row under the bar's node (Relay's agent strip during a call), with its own touches; laid out
+    /// by the navigation controller (`setInCallStatusBarAccessory`).
+    var accessoryNode: ASDisplayNode?
+    
     override public func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if let accessoryNode = self.accessoryNode, accessoryNode.supernode === self, accessoryNode.frame.contains(point) {
+            return accessoryNode.view.hitTest(self.view.convert(point, to: accessoryNode.view), with: event) ?? accessoryNode.view
+        }
         if self.bounds.contains(point) && self.callStatusBarNode != nil {
             return self.view
         } else {

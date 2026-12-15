@@ -131,6 +131,8 @@ final class AgentTask {
     let startedAt = Date()
     /// The done panel shown for this feed (its summary and answer), so a repeated feed does not show it again.
     var doneShown: String?
+    /// When the bot's turn ended (the done panel came): the status bar strip says «✓ Готово» for a moment.
+    var finishedAt: Date?
     /// The person paused the agent by touching the page (a Take over from a tap, not the button): commands that come
     /// meanwhile wait a little for «Продолжить» (review 6) instead of being refused at once.
     var pausedByTouch = false

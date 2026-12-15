@@ -4,30 +4,55 @@ import AsyncDisplayKit
 import Display
 import SwiftSignalKit
 import AccountContext
+import TelegramCallsUI
 import RelayAgentSession
 import RelayBrowserKit
 
-// MATTERMOST (QA 2026-12-14, chat bug 8): the agent's island floated under the status bar and covered the centre of
-// every navigation title (a chat's name, a settings screen's title). Telegram shows an activity that runs away from its
-// screen (a call) as a strip in the status bar that moves the navigation bars down (`setForceInCallStatusBar`,
-// `CallStatusBarNodeImpl`): the agent's state uses the same strip, so nothing is covered. While a call holds that bar
-// the island floats as before.
+// MATTERMOST (docs/relay-agent-status-strip.md): the agent's state is Telegram's call bar. The floating island covered
+// navigation titles and buttons (CHAT-010, BROW-024, BROW-044, BROW-045, BROW-053); Telegram shows an activity that runs
+// away from its screen (a call) as a strip in the status bar that moves the navigation bars down
+// (`NavigationController.setForceInCallStatusBar`, `CallStatusBarNodeImpl`). The agent's strip is that bar, drawn with
+// the call bar's own waves (`CallStatusBarTintedBackgroundNode`) in the agent's colours. During a call the call keeps
+// the bar and the strip becomes a thin row under it (`setInCallStatusBarAccessory`), as Telegram stacks its media and
+// live-location panels under a call. The floating island is only a debug fallback (`enabled` off).
 
-/// The strip: Telegram's call bar layout (24 pt of content at the bottom of the bar, 13 pt semibold white, centred),
-/// tinted as the island (violet while the agent works, orange when it needs the person).
+/// The strip: Telegram's call bar layout (24 pt of content at the bottom of the bar, 13 pt white, centred; or, as the
+/// row under a call, centred in the row), violet while the agent works, orange when it needs the person.
 final class RelayAgentStatusBarNode: CallStatusBarNode {
-    private let backgroundNode = ASDisplayNode()
+    enum Placement {
+        /// The status bar itself (no call).
+        case bar
+        /// The row under a call's bar.
+        case row
+    }
+
+    /// The row's height: Telegram's minimized media panel (`MediaNavigationAccessoryHeaderNode.minimizedHeight`).
+    static let rowHeight: CGFloat = 37.0
+
+    static let agentColors = (UIColor(rgb: 0x7d63ff), UIColor(rgb: 0xa48fff))
+    static let attentionColors = (UIColor(rgb: 0xff8a00), UIColor(rgb: 0xffb340))
+
+    let placement: Placement
+    private let backgroundNode: CallStatusBarTintedBackgroundNode
     private let titleNode = ImmediateTextNode()
     private var currentSize: CGSize?
+    private(set) var strip: RelayAgentStrip?
+    var tapped: (() -> Void)?
 
-    override init() {
+    init(placement: Placement) {
+        self.placement = placement
+        self.backgroundNode = CallStatusBarTintedBackgroundNode(colors: RelayAgentStatusBarNode.agentColors)
         super.init()
-        self.backgroundNode.isLayerBacked = true
         self.addSubnode(self.backgroundNode)
         self.titleNode.displaysAsynchronously = false
         self.titleNode.maximumNumberOfLines = 1
         self.titleNode.truncationType = .end
+        self.titleNode.isUserInteractionEnabled = false
         self.addSubnode(self.titleNode)
+    }
+
+    override var bottomOverhang: CGFloat {
+        return CallStatusBarTintedBackgroundNode.bottomOverflow
     }
 
     override func didLoad() {
@@ -35,94 +60,272 @@ final class RelayAgentStatusBarNode: CallStatusBarNode {
         self.view.accessibilityIdentifier = "relay-agent-status-bar"
         self.view.isAccessibilityElement = true
         self.view.accessibilityTraits = .button
+        if self.placement == .row {
+            // The bar's own touches go to the window's `inCallNavigate` (StatusBar); the row under a call has its own.
+            self.view.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.tapGesture(_:))))
+        }
+        self.updateAccessibility()
     }
 
-    func update(text: String, needsYou: Bool) {
-        let color = needsYou ? RelayIslandView.needColor : RelayIslandView.agentColor
-        self.backgroundNode.backgroundColor = color
-        self.titleNode.attributedText = NSAttributedString(string: text, font: Font.semibold(13.0), textColor: .white)
-        if self.isNodeLoaded {
-            self.view.accessibilityLabel = text
+    @objc private func tapGesture(_ recognizer: UITapGestureRecognizer) {
+        if case .ended = recognizer.state {
+            self.tapped?()
         }
+    }
+
+    func update(strip: RelayAgentStrip, hint: String, isDark: Bool, animationsEnabled: Bool) {
+        self.strip = strip
+        self.backgroundNode.isDarkAppearance = isDark
+        self.backgroundNode.animationsEnabled = animationsEnabled
+        self.backgroundNode.update(colors: strip.tint == .attention ? RelayAgentStatusBarNode.attentionColors : RelayAgentStatusBarNode.agentColors)
+        // As the call bar: the state in semibold («Агент работает»), what it is about in regular («· DNS · корзина»).
+        let text = NSMutableAttributedString()
+        if let range = strip.text.range(of: " · ") {
+            text.append(NSAttributedString(string: String(strip.text[..<range.lowerBound]), font: Font.semibold(13.0), textColor: .white))
+            text.append(NSAttributedString(string: String(strip.text[range.lowerBound...]), font: Font.regular(13.0), textColor: .white))
+        } else {
+            text.append(NSAttributedString(string: strip.text, font: Font.semibold(13.0), textColor: .white))
+        }
+        self.titleNode.attributedText = text
+        self.hint = hint
+        self.updateAccessibility()
         if let size = self.currentSize {
             self.update(size: size)
         }
     }
 
+    private var hint = ""
+
+    private func updateAccessibility() {
+        guard self.isNodeLoaded, let strip = self.strip else {
+            return
+        }
+        self.view.accessibilityLabel = strip.text
+        self.view.accessibilityValue = strip.kind.rawValue
+        self.view.accessibilityHint = self.hint
+    }
+
     override func update(size: CGSize) {
         self.currentSize = size
         self.backgroundNode.frame = CGRect(origin: CGPoint(), size: size)
-        let contentHeight: CGFloat = 24.0
+        let contentHeight: CGFloat = self.placement == .bar ? 24.0 : size.height
         let titleSize = self.titleNode.updateLayout(CGSize(width: max(1.0, size.width - 40.0), height: contentHeight))
+        self.titleNode.frame = CGRect(origin: CGPoint(x: floor((size.width - titleSize.width) / 2.0), y: size.height - contentHeight + floor((contentHeight - titleSize.height) / 2.0)), size: titleSize)
+    }
+}
+
+/// DEBUG remote only (`agent-browser do=fake-call on=1`): a bar drawn as Telegram's call bar while a call is active
+/// (blue, the peer's name and the timer), put on the bar the way `SharedAccountContext` puts a call's, so the strip's
+/// behaviour during a call can be seen without placing one.
+final class RelayDebugFakeCallStatusBarNode: CallStatusBarNode {
+    private let backgroundNode = CallStatusBarTintedBackgroundNode(colors: (UIColor(rgb: 0x007fff), UIColor(rgb: 0x00affe)))
+    private let titleNode = ImmediateTextNode()
+
+    override init() {
+        super.init()
+        self.addSubnode(self.backgroundNode)
+        self.titleNode.displaysAsynchronously = false
+        let text = NSMutableAttributedString(string: "QA Call ", attributes: [.font: Font.semibold(13.0), .foregroundColor: UIColor.white])
+        text.append(NSAttributedString(string: "00:42", font: Font.with(size: 13.0, design: .regular, weight: .regular, traits: [.monospacedNumbers]), textColor: .white))
+        self.titleNode.attributedText = text
+        self.addSubnode(self.titleNode)
+    }
+
+    override func didLoad() {
+        super.didLoad()
+        self.view.accessibilityIdentifier = "relay-debug-fake-call-bar"
+        self.view.isAccessibilityElement = true
+        self.view.accessibilityLabel = "QA Call 00:42"
+    }
+
+    override var bottomOverhang: CGFloat {
+        return CallStatusBarTintedBackgroundNode.bottomOverflow
+    }
+
+    override func update(size: CGSize) {
+        self.backgroundNode.frame = CGRect(origin: CGPoint(), size: size)
+        let contentHeight: CGFloat = 24.0
+        let titleSize = self.titleNode.updateLayout(CGSize(width: size.width - 40.0, height: contentHeight))
         self.titleNode.frame = CGRect(origin: CGPoint(x: floor((size.width - titleSize.width) / 2.0), y: size.height - contentHeight + floor((contentHeight - titleSize.height) / 2.0)), size: titleSize)
     }
 }
 
 @MainActor
 enum RelayAgentStatusBar {
-    /// The text of the strip: «✋ Нужны вы · Запись МИД», «👆 Агент · Запись МИД», «▶2 фоновые вкладки».
+    /// The text of the strip (the debug remote's state reports it too).
     static func text(_ model: RelayIslandModel, strings: AgentStrings) -> String {
-        if let front = model.front {
-            if model.needsYou {
-                return "✋ " + model.title(strings)
-            }
-            let name = !front.title.isEmpty ? front.title : (!front.site.isEmpty ? front.site : "")
-            var text = model.icon + " " + front.bot + (name.isEmpty ? "" : " · " + name)
-            if model.tasks.count > 1 {
-                text += " · +\(model.tasks.count - 1)"
-            }
-            if !model.backgroundBadge.isEmpty {
-                text += "  " + model.backgroundBadge
-            }
-            return text
-        }
-        if model.pendingQuestion {
-            return "❓ " + strings.needsYou
-        }
-        return (model.backgroundIcon.isEmpty ? "▶" : model.backgroundIcon) + " " + model.backgroundBadge
+        return RelayAgentStrip.make(model, strings: strings, now: Date())?.text ?? ""
     }
 
-    /// The strip is an option for the owner, off by default: the release keeps the floating island (owner: "current
-    /// implementation looks nice"). On with the debug remote `agent-browser do=island-strip on=1` (kept in
-    /// UserDefaults `relay.agent.islandStatusBar`).
+    /// The strip is how the agent's state shows (owner, rc-1: option C). Off only through the debug remote
+    /// `agent-browser do=island-strip on=0` (kept in UserDefaults `relay.agent.islandStatusBar`): the floating island
+    /// comes back, as a fallback for comparing the two.
     static var enabled: Bool {
-        get { UserDefaults.standard.bool(forKey: "relay.agent.islandStatusBar") }
+        get { (UserDefaults.standard.object(forKey: "relay.agent.islandStatusBar") as? Bool) ?? true }
         set { UserDefaults.standard.set(newValue, forKey: "relay.agent.islandStatusBar") }
     }
 
-    private static var node: RelayAgentStatusBarNode?
-    /// The navigation controller whose status bar holds the agent's strip (nil: none does).
+    /// The strip on the bar (no call holds it), and the row under a call's bar.
+    private static var barNode: RelayAgentStatusBarNode?
+    private static var rowNode: RelayAgentStatusBarNode?
+    /// The navigation controller whose status bar holds the strip.
     private static weak var controller: NavigationController?
     private static var callOngoing = false
     private static var callDisposable: Disposable?
     private static var tapped: (() -> Void)?
     private static weak var session: AgentBrowserSession?
     private static weak var hookedWindow: Window1?
+    private static weak var context: AccountContext?
+    /// What the strip says now (nil: no strip), and in which language its hint is.
+    private static var wanted: (strip: RelayAgentStrip, hint: String)?
+    private static var syncTimer: SwiftSignalKit.Timer?
+    private static var refreshGeneration = 0
+    /// DEBUG remote: the fake call's bar while it is up.
+    private static var fakeCallNode: RelayDebugFakeCallStatusBarNode?
 
-    private static var shown: Bool {
-        return self.controller != nil
+    /// Whether the bar shows the agent's strip itself (a tap on it opens the task), not a call's.
+    private static var barIsOurs: Bool {
+        guard let controller = self.controller, let barNode = self.barNode else {
+            return false
+        }
+        return controller.forceInCallStatusBarNode === barNode
     }
 
-    /// Takes the strip off the bar it is on (a fresh node next time: Display's StatusBar adds or removes a call node
-    /// only when the bar goes from empty to filled, so a node is never swapped in place).
-    private static func remove(transition: ContainedViewLayoutTransition = .animated(duration: 0.3, curve: .easeInOut)) {
-        if let controller = self.controller {
-            controller.setForceInCallStatusBar(nil, transition: transition)
+    /// A call's bar (or anything else's) holds the status bar now.
+    private static func barIsForeign(_ controller: NavigationController) -> Bool {
+        guard let node = controller.forceInCallStatusBarNode else {
+            return false
         }
-        self.controller = nil
-        self.node = nil
+        return node !== self.barNode
+    }
+
+    /// Puts the strip where it belongs: nothing when not wanted; the row under the bar while a call's bar holds it;
+    /// the bar itself otherwise. Called on every change of the agent's state, of the call and of the bar.
+    private static func sync(animated: Bool = true) {
+        let transition: ContainedViewLayoutTransition = animated ? .animated(duration: 0.3, curve: .easeInOut) : .immediate
+        guard let controller = self.controller else {
+            return
+        }
+        guard let wanted = self.wanted else {
+            if self.barIsOurs {
+                controller.setForceInCallStatusBar(nil, transition: transition)
+            }
+            self.barNode = nil
+            if self.rowNode != nil {
+                controller.setInCallStatusBarAccessory(nil, height: 0.0, transition: transition)
+                self.rowNode = nil
+            }
+            self.updateSyncTimer()
+            return
+        }
+        let presentationData = self.context?.sharedContext.currentPresentationData.with { $0 }
+        let isDark = presentationData?.theme.overallDarkAppearance ?? false
+        let animationsEnabled = self.context?.sharedContext.energyUsageSettings.fullTranslucency ?? true
+        if self.barIsForeign(controller) {
+            // A call holds the bar: the strip is the row under it.
+            self.barNode = nil
+            let row = self.rowNode ?? RelayAgentStatusBarNode(placement: .row)
+            row.tapped = {
+                MainActor.assumeIsolated {
+                    RelayAgentStatusBar.tapped?()
+                }
+            }
+            row.update(strip: wanted.strip, hint: wanted.hint, isDark: isDark, animationsEnabled: animationsEnabled)
+            if self.rowNode !== row {
+                self.rowNode = row
+                controller.setInCallStatusBarAccessory(row, height: RelayAgentStatusBarNode.rowHeight, transition: transition)
+            }
+        } else {
+            if self.rowNode != nil {
+                controller.setInCallStatusBarAccessory(nil, height: 0.0, transition: transition)
+                self.rowNode = nil
+            }
+            // A fresh node each time the bar goes up (Display's StatusBar keeps the node it was given).
+            let bar = self.barIsOurs ? self.barNode! : RelayAgentStatusBarNode(placement: .bar)
+            bar.update(strip: wanted.strip, hint: wanted.hint, isDark: isDark, animationsEnabled: animationsEnabled)
+            if !self.barIsOurs {
+                self.barNode = bar
+                controller.setForceInCallStatusBar(bar, transition: transition)
+            }
+        }
+        self.updateSyncTimer()
+    }
+
+    /// While a call runs, its bar comes and goes on its own (the call screen open, minimized, ended): look again
+    /// twice a second, only then.
+    private static func updateSyncTimer() {
+        let needed = self.wanted != nil && (self.callOngoing || self.rowNode != nil)
+        if needed, self.syncTimer == nil {
+            let timer = SwiftSignalKit.Timer(timeout: 0.5, repeat: true, completion: {
+                MainActor.assumeIsolated {
+                    RelayAgentStatusBar.sync()
+                }
+            }, queue: Queue.mainQueue())
+            self.syncTimer = timer
+            timer.start()
+        } else if !needed, let timer = self.syncTimer {
+            self.syncTimer = nil
+            timer.invalidate()
+        }
+    }
+
+    /// Draws the strip again when it changes by itself («✓ Готово» ends).
+    private static func scheduleRefresh(_ model: RelayIslandModel, now: Date) {
+        self.refreshGeneration += 1
+        guard let next = RelayAgentStrip.nextChange(model, now: now) else {
+            return
+        }
+        let generation = self.refreshGeneration
+        let delay = max(0.05, next.timeIntervalSince(now) + 0.05)
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            guard RelayAgentStatusBar.refreshGeneration == generation else {
+                return
+            }
+            RelayAgentStatusBar.session?.refreshIsland()
+        }
+    }
+
+    /// DEBUG remote (`agent-browser do=fake-call on=1|0`): a call's bar without a call, put on the bar as
+    /// `SharedAccountContext` does; the strip treats it as a call.
+    static func debugFakeCall(_ on: Bool, rootController: NavigationController?) -> Bool {
+        guard let controller = self.controller ?? rootController else {
+            return false
+        }
+        self.controller = controller
+        if on {
+            let node = self.fakeCallNode ?? RelayDebugFakeCallStatusBarNode()
+            self.fakeCallNode = node
+            controller.setForceInCallStatusBar(node)
+            self.callOngoing = true
+        } else if let node = self.fakeCallNode {
+            self.fakeCallNode = nil
+            if controller.forceInCallStatusBarNode === node {
+                controller.setForceInCallStatusBar(nil)
+            }
+            self.callOngoing = false
+        }
+        self.sync()
+        return true
+    }
+
+    /// DEBUG: where the strip is («bar», «row», «none») and what it says.
+    static var debugState: [String: Any] {
+        let placement = self.rowNode != nil ? "row" : (self.barIsOurs ? "bar" : "none")
+        return ["enabled": self.enabled, "placement": placement, "text": self.wanted?.strip.text ?? "", "kind": self.wanted?.strip.kind.rawValue ?? "", "callOngoing": self.callOngoing, "fakeCall": self.fakeCallNode != nil]
     }
 
     /// Installs the hook (once per process; the main navigation controller comes from the session's coordinator).
     /// A tap on the bar reaches the window's `inCallNavigate` (StatusBar → NavigationController → Window1), which opens
-    /// a call: while the agent's bar is up (no call), it opens the agent's task instead.
+    /// a call: while the bar shows the agent's strip, it opens the agent's task instead.
     static func install(context: AccountContext, mainWindow: Window1?, rootController: @escaping (AgentBrowserSession) -> NavigationController?) {
+        self.context = context
         if let mainWindow, self.hookedWindow !== mainWindow {
             self.hookedWindow = mainWindow
             let previous = mainWindow.inCallNavigate
             mainWindow.inCallNavigate = {
                 let handled = MainActor.assumeIsolated { () -> Bool in
-                    guard RelayAgentStatusBar.shown, !RelayAgentStatusBar.callOngoing, let tapped = RelayAgentStatusBar.tapped else {
+                    guard RelayAgentStatusBar.barIsOurs, let tapped = RelayAgentStatusBar.tapped else {
                         return false
                     }
                     tapped()
@@ -134,8 +337,8 @@ enum RelayAgentStatusBar {
             }
         }
         if self.callDisposable == nil, let callManager = context.sharedContext.callManager {
-            // A call owns the bar (SharedAccountContext sets its node): the strip leaves before it and comes back a
-            // moment after the call's bar is gone; the island floats meanwhile.
+            // A call owns the bar (SharedAccountContext sets its node, which takes the bar's place in Display's
+            // StatusBar); the strip moves to the row under it, and back to the bar when the call's bar has gone.
             self.callDisposable = (combineLatest(callManager.currentCallSignal, callManager.currentGroupCallSignal)
             |> map { call, groupCall -> Bool in
                 return call != nil || groupCall != nil
@@ -143,46 +346,43 @@ enum RelayAgentStatusBar {
             |> distinctUntilChanged
             |> deliverOnMainQueue).start(next: { ongoing in
                 MainActor.assumeIsolated {
-                    RelayAgentStatusBar.callOngoing = ongoing
-                    if ongoing {
-                        RelayAgentStatusBar.remove(transition: .immediate)
-                        RelayAgentStatusBar.session?.refreshIsland()
-                    } else {
-                        Task { @MainActor in
-                            try? await Task.sleep(nanoseconds: 1_000_000_000)
-                            RelayAgentStatusBar.session?.refreshIsland()
-                        }
-                    }
+                    RelayAgentStatusBar.callOngoing = ongoing || RelayAgentStatusBar.fakeCallNode != nil
+                    RelayAgentStatusBar.sync()
                 }
             })
         }
         AgentBrowserSession.islandStatusBar = { session, model, strings in
             return MainActor.assumeIsolated {
-                guard let navigationController = rootController(session) else {
+                guard self.enabled else {
+                    // The fallback: the floating island; the strip goes.
+                    self.wanted = nil
+                    self.sync()
                     return false
                 }
-                if model.mode == .hidden || self.callOngoing || !self.enabled {
-                    if self.shown {
-                        self.remove()
-                    }
-                    return false
+                guard let navigationController = rootController(session) else {
+                    // No root yet: nothing to draw on, and no island either.
+                    return true
                 }
                 self.session = session
                 if let controller = self.controller, controller !== navigationController {
                     // Another account's root now: the strip moves with it.
-                    self.remove(transition: .immediate)
+                    self.wanted = nil
+                    self.sync(animated: false)
                 }
-                let node = self.node ?? RelayAgentStatusBarNode()
-                self.node = node
+                self.controller = navigationController
                 self.tapped = { [weak session] in
                     session?.islandStatusBarTapped()
                 }
-                node.update(text: self.text(model, strings: strings), needsYou: model.needsYou)
-                // Set once per appearance: re-setting schedules an animated layout pass.
-                if !self.shown {
-                    self.controller = navigationController
-                    navigationController.setForceInCallStatusBar(node)
+                let now = Date()
+                if model.mode == .hidden {
+                    self.wanted = nil
+                } else if let strip = RelayAgentStrip.make(model, strings: strings, now: now) {
+                    self.wanted = (strip, strings.stripHint)
+                } else {
+                    self.wanted = nil
                 }
+                self.scheduleRefresh(model, now: now)
+                self.sync()
                 return true
             }
         }

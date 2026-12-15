@@ -26,8 +26,10 @@ public struct RelayIslandModel: Hashable, Sendable {
         public var message: String
         /// The person swiped this request's expanded island away: it stays compact (with ✋) until the next one.
         public var collapsed: Bool
+        /// When the bot's turn ended (the done panel, «✓»), while the task waits with its page kept; nil otherwise.
+        public var finishedAt: Date?
 
-        public init(id: String, bot: String, title: String, site: String, state: StartPageModel.LiveTask.State, icon: String = "", message: String = "", collapsed: Bool = false) {
+        public init(id: String, bot: String, title: String, site: String, state: StartPageModel.LiveTask.State, icon: String = "", message: String = "", collapsed: Bool = false, finishedAt: Date? = nil) {
             self.id = id
             self.bot = bot
             self.title = title
@@ -36,6 +38,7 @@ public struct RelayIslandModel: Hashable, Sendable {
             self.icon = icon
             self.message = message
             self.collapsed = collapsed
+            self.finishedAt = finishedAt
         }
     }
 

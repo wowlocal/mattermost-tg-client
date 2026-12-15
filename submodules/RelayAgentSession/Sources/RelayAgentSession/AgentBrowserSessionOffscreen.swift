@@ -1906,6 +1906,7 @@ extension AgentBrowserSession {
         }
         if feed.running {
             task.doneShown = nil
+            task.finishedAt = nil
             if !feed.steps.isEmpty {
                 bar.update(steps: feed.steps)
             }
@@ -1926,6 +1927,7 @@ extension AgentBrowserSession {
             return
         }
         task.doneShown = key
+        task.finishedAt = Date()
         bar.showDone(summary: feed.summary, answer: feed.answer, failed: feed.failed)
         // QA 2026-12-14: the island must not keep the last step's icon (👆, ⌨️) once the agent is done with the page.
         task.stepIcon = feed.failed ? "⚠️" : "✓"
@@ -1987,7 +1989,7 @@ extension AgentBrowserSession {
             }
             let site = task.browser?.agentPageWebView?.url?.host ?? ""
             let collapsed = task.handOver != nil && task.islandCollapsed == task.handOver?.id
-            tasks.append(RelayIslandModel.Task(id: task.key.id, bot: task.botName, title: task.title ?? "", site: site, state: state, icon: task.stepIcon, message: task.handOverMessage ?? "", collapsed: collapsed))
+            tasks.append(RelayIslandModel.Task(id: task.key.id, bot: task.botName, title: task.title ?? "", site: site, state: state, icon: task.stepIcon, message: task.handOverMessage ?? "", collapsed: collapsed, finishedAt: state == .waiting ? task.finishedAt : nil))
         }
         for remote in self.cloudRemoteStates() {
             let state: StartPageModel.LiveTask.State = remote.attention != nil ? .needsYou : (remote.working ? .working : .waiting)
