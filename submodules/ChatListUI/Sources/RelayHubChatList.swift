@@ -312,10 +312,10 @@ final class RelayHubChatListGlue {
         let theme = self.theme
         hint.update(bots: bots, unseen: RelayHubBridge.hasUnseenChanges(), ringColor: theme?.rootController.navigationBar.opaqueBackgroundColor ?? .white, dotColor: theme?.list.itemAccentColor ?? .systemBlue)
         let titleFrame = anchor.text
-        let width = RelayHubTitleHintView.width(count: bots.count)
-        let height = RelayHubTitleHintView.avatarSize
+        // Over the title's text (rc-2: no avatars left of it), with room for the unseen dot after it.
+        let height = RelayHubTitleHintView.height
         let midY = titleFrame.height > 1.0 ? titleFrame.midY : titleView.bounds.midY
-        hint.frame = CGRect(x: titleFrame.minX - 8.0 - width, y: floor(midY - height / 2.0), width: width, height: height)
+        hint.frame = CGRect(x: titleFrame.minX, y: floor(midY - height / 2.0), width: titleFrame.width + RelayHubTitleHintView.dotRoom, height: height)
         self.placeLabel(in: titleView, under: titleFrame)
         RelayHubDebugLog.note("hint: \(bots.count) bots at \(Int(hint.frame.minX)),\(Int(hint.frame.minY)) in a title \(Int(titleView.bounds.width)) wide (text at \(Int(titleFrame.minX)), window \(titleView.window != nil))")
     }

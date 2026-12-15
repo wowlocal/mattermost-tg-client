@@ -1052,23 +1052,21 @@ final class RelayHubTileView: UIView {
     }
 }
 
-/// The chat list's title hint (§5.1): up to three stacked bot avatars left of the title, and a dot when a widget
-/// changed since the Hub was last opened. A tap opens the Hub.
+/// The chat list's title hint (§5.1): the title itself opens the Hub, and a dot after it says a widget changed since
+/// the Hub was last opened. rc-2, the owner: no bot avatars left of the title («useless there»): the control lies over
+/// the title's text (Telegram's title stays where it is, no gap), its touch target at least 44 pt.
 @MainActor
 public final class RelayHubTitleHintView: UIControl {
-    public static let avatarSize: CGFloat = 22.0
-    private static let overlap: CGFloat = 8.0
-    private var avatarViews: [UIImageView] = []
+    /// The control's height around the title's text (the touch target grows to 44 pt).
+    public static let height: CGFloat = 22.0
+    /// The room after the title's text for the unseen dot.
+    public static let dotRoom: CGFloat = 14.0
     private let dotView = UIView()
-    private var bots: [String] = []
-    private var ringColor: UIColor = .white
 
     public override init(frame: CGRect) {
         super.init(frame: frame)
         self.dotView.backgroundColor = .systemBlue
-        // The unseen dot: 8 pt with a 1.5 pt ring in the bar's colour, separating it from the avatar (as on Android).
-        self.dotView.layer.cornerRadius = 5.5
-        self.dotView.layer.borderWidth = 1.5
+        self.dotView.layer.cornerRadius = 4.0
         self.dotView.isUserInteractionEnabled = false
         self.addSubview(self.dotView)
         self.isAccessibilityElement = true
@@ -1081,14 +1079,14 @@ public final class RelayHubTitleHintView: UIControl {
         preconditionFailure()
     }
 
-    /// A finger-sized target (44 pt, Apple's and Telegram's minimum) around the 22 pt avatars.
+    /// A finger-sized target (44 pt, Apple's and Telegram's minimum) around the title.
     public override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         let dx = max(0.0, (44.0 - self.bounds.width) / 2.0)
         let dy = max(0.0, (44.0 - self.bounds.height) / 2.0)
         return self.bounds.insetBy(dx: -dx, dy: -dy).contains(point)
     }
 
-    /// VoiceOver's frame is the touch target, not the avatars (pipeline HUB-003: a 20 pt target).
+    /// VoiceOver's frame is the touch target (pipeline HUB-003: a 20 pt target).
     public override var accessibilityFrame: CGRect {
         get {
             let dx = max(0.0, (44.0 - self.bounds.width) / 2.0)
@@ -1100,57 +1098,17 @@ public final class RelayHubTitleHintView: UIControl {
         }
     }
 
-    /// The width it takes for `count` avatars.
-    public static func width(count: Int) -> CGFloat {
-        guard count > 0 else {
-            return 0.0
-        }
-        return RelayHubTitleHintView.avatarSize + CGFloat(count - 1) * (RelayHubTitleHintView.avatarSize - RelayHubTitleHintView.overlap)
-    }
-
+    /// `bots`: the Hub's bots (the hint shows only while there are any); no longer drawn.
     public func update(bots: [String], unseen: Bool, ringColor: UIColor, dotColor: UIColor) {
-        self.ringColor = ringColor
         self.dotView.backgroundColor = dotColor
-        self.dotView.layer.borderColor = ringColor.cgColor
         self.dotView.isHidden = !unseen
         self.accessibilityValue = unseen ? RelayAppsStrings.current.hubUpdated : nil
-        if bots != self.bots {
-            self.bots = bots
-            for view in self.avatarViews {
-                view.removeFromSuperview()
-            }
-            self.avatarViews = bots.map { bot in
-                let view = UIImageView()
-                view.clipsToBounds = true
-                view.layer.cornerRadius = RelayHubTitleHintView.avatarSize / 2.0
-                view.layer.borderWidth = 1.5
-                view.backgroundColor = UIColor.systemGray4
-                view.isUserInteractionEnabled = false
-                RelayHubPresenter.avatar?(bot, RelayHubTitleHintView.avatarSize) { [weak view] image in
-                    view?.image = image
-                }
-                return view
-            }
-            // The newest bot on top (first in the list, drawn last).
-            for view in self.avatarViews.reversed() {
-                self.insertSubview(view, belowSubview: self.dotView)
-            }
-        }
-        for view in self.avatarViews {
-            view.layer.borderColor = ringColor.cgColor
-        }
         self.setNeedsLayout()
     }
 
     public override func layoutSubviews() {
         super.layoutSubviews()
-        let size = RelayHubTitleHintView.avatarSize
-        let y = floor((self.bounds.height - size) / 2.0)
-        for (index, view) in self.avatarViews.enumerated() {
-            view.frame = CGRect(x: CGFloat(index) * (size - RelayHubTitleHintView.overlap), y: y, width: size, height: size)
-        }
-        let width = RelayHubTitleHintView.width(count: self.avatarViews.count)
-        self.dotView.frame = CGRect(x: width - 8.5, y: y - 2.5, width: 11.0, height: 11.0)
+        self.dotView.frame = CGRect(x: self.bounds.width - 8.0, y: floor((self.bounds.height - 8.0) / 2.0), width: 8.0, height: 8.0)
     }
 }
 
