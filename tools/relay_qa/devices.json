@@ -14,13 +14,13 @@
   ],
   "default_device": "qa-1",
   "devices": {
-  "ru-1": {
-   "udid": "A83CA88C-A289-4765-8078-940C5854FEFC",
-   "platform": "ios",
-   "model": "iPhone 18 Pro",
-   "size": "large",
-   "note": "ru-locale lane; Relay, ru-test logged in to mmdev"
-  },
+    "ru-1": {
+      "udid": "A83CA88C-A289-4765-8078-940C5854FEFC",
+      "platform": "ios",
+      "model": "iPhone 18 Pro",
+      "size": "large",
+      "note": "ru-locale lane; Relay, ru-test logged in to mmdev"
+    },
     "qa-1": {
       "udid": "DB22EFF6-4A92-4FA7-A9B2-78D5639A4C72",
       "platform": "ios",
@@ -117,6 +117,22 @@
       "size": "large",
       "person": "qa-rc-smoke",
       "note": "rc-1 coordinator lane (relay_qa_smoke.py --agent, final runs); qa-rc-smoke on mmdev 8065, its own person so the dev bot's commands reach only this device"
+    },
+    "rc-fix": {
+      "udid": "7CCCB3F6-7939-40CE-B22F-734B75ED48F2",
+      "platform": "ios",
+      "model": "iPhone (Relay Speed iPhone)",
+      "size": "large",
+      "person": "qa-rc-fix",
+      "note": "rc-1 fixer lane; qa-rc-fix on mmdev 8065"
+    },
+    "rc-fix-ipad": {
+      "udid": "D2986AD2-94EF-430D-B7AB-4AF6CB9A33CD",
+      "platform": "ios",
+      "model": "iPad Pro 13-inch (M5)",
+      "size": "ipad",
+      "person": "qa-rc-fix",
+      "note": "rc-1 fixer lane (iPad); qa-rc-fix on mmdev 8065"
     }
   },
   "matrix": {
