@@ -790,5 +790,137 @@
     "type": "Button"
    }
   ]
+ },
+ "menu.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-15T22:40:39",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
+   "run": "20261215-201852-final1"
+  },
+  "png": "ac3fc59b27aec2c86a39ac079648abc5abdd69a5b437e7cfd6ae4d6409dafad5",
+  "tree": [
+   {
+    "frame": [
+     0,
+     -556,
+     402,
+     1430
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     309,
+     250,
+     42
+    ],
+    "key": "Button:Свернуть в чат",
+    "label": "Свернуть в чат",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     351,
+     250,
+     42
+    ],
+    "key": "Button:Закрыть",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     478,
+     250,
+     42
+    ],
+    "key": "Button:Найти на странице",
+    "label": "Найти на странице",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     520,
+     250,
+     42
+    ],
+    "key": "Button:Быстрый просмотр",
+    "label": "Быстрый просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     562,
+     250,
+     42
+    ],
+    "key": "Button:Обновить",
+    "label": "Обновить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     604,
+     250,
+     42
+    ],
+    "key": "Button:Поделиться",
+    "label": "Поделиться",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     646,
+     250,
+     42
+    ],
+    "key": "Button:Открыть в Safari",
+    "label": "Открыть в Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     688,
+     250,
+     42
+    ],
+    "key": "Button:В избранное",
+    "label": "В избранное",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     730,
+     250,
+     42
+    ],
+    "key": "Button:Сохранить в Файлы",
+    "label": "Сохранить в Файлы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     792,
+     250,
+     42
+    ],
+    "key": "Button:Очистить историю",
+    "label": "Очистить историю",
+    "type": "Button"
+   }
+  ]
  }
 }

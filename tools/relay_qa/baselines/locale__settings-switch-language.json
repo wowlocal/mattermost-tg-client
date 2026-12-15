@@ -87,6 +87,61 @@
    }
   ]
  },
+ "chat-list-en-after-relaunch.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-15T22:40:40",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
+   "run": "20261215-201852-final1"
+  },
+  "png": "5d290812be47c12ced522f647498f446d6deb329ce3bdc8b20ab9d4cd2451e7d",
+  "tree": [
+   {
+    "frame": [
+     177,
+     63,
+     61,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     59,
+     57,
+     279,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Ask Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   }
+  ]
+ },
  "chat-list-ru-after-relaunch.rc-fix.light.ru": {
   "approved": {
    "at": "2026-12-15T11:18:03",
@@ -175,6 +230,61 @@
    }
   ]
  },
+ "chat-list-ru-after-relaunch.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-15T22:40:40",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
+   "run": "20261215-201852-final1"
+  },
+  "png": "2a8498636d6b04c43d037a264c507a0a6f14abc7af64f2ac4dd5344a9c6cbaab",
+  "tree": [
+   {
+    "frame": [
+     179,
+     63,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить: Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
  "language-list-en.rc-fix.light.ru": {
   "approved": {
    "at": "2026-12-15T11:18:03",
@@ -195,6 +305,16 @@
   "png": "bae72a68ef3f010367ff5606990a92ce90d17c10a10e94e8dbac040e4cea9940",
   "tree": []
  },
+ "language-list-en.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-15T22:40:40",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
+   "run": "20261215-201852-final1"
+  },
+  "png": "8ca137d7a2bf31d328da6802d776cad298df8e44713f91371d7ca997df147b9e",
+  "tree": []
+ },
  "language-list-ru.rc-fix.light.ru": {
   "approved": {
    "at": "2026-12-15T11:18:03",
@@ -213,6 +333,16 @@
    "run": "20261215-090240-final5-smoke"
   },
   "png": "5a3af2a81379079b371f13b602ec31895f25aab94d1f4c0a96f4ec6a940b9462",
+  "tree": []
+ },
+ "language-list-ru.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-15T22:40:40",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
+   "run": "20261215-201852-final1"
+  },
+  "png": "db6de66b30ce56267951df0e382b35e28e2eeb16b556172ed5cf9dd58302136d",
   "tree": []
  }
 }

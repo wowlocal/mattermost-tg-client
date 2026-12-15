@@ -592,5 +592,93 @@
     "type": "Button"
    }
   ]
+ },
+ "first-focus.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-15T22:40:39",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
+   "run": "20261215-201852-final1"
+  },
+  "png": "e8537cd25e45f4222d09f0a5abef4c251434b448faa7b36d1cb01f6fbcf8ff99",
+  "tree": [
+   {
+    "frame": [
+     0,
+     796,
+     56,
+     56
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     734
+    ],
+    "key": "relay-browser-start-typing",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     109,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-0",
+    "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     0,
+     804,
+     402,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     804,
+     276,
+     44
+    ],
+    "key": "relay-browser-address-field",
+    "label": "Поиск или адрес",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     298,
+     804,
+     40,
+     44
+    ],
+    "key": "relay-browser-address-clear",
+    "label": "Очистить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-address-cancel",
+    "label": "Закрыть",
+    "type": "Button"
+   }
+  ]
  }
 }

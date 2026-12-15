@@ -1,0 +1,222 @@
+{
+ "mute-toast.rc-ux-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-15T22:40:56",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
+   "run": "20261215-221133-ux-ac2-ipad"
+  },
+  "png": "868913f152ca62c34683501cac4c0af790b7ce383f1ce9cc7eb5333a8f4b3c2e",
+  "tree": [
+   {
+    "frame": [
+     68,
+     35,
+     188,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     252,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "mute-toast.rc-ux-large.dark.ru": {
+  "approved": {
+   "at": "2026-12-15T22:40:56",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
+   "run": "20261215-221133-ux-ac2-large"
+  },
+  "png": "2dc2889f77ca96bc5c726be53c4589ddfe049f36088e8357b954ac76eec819b9",
+  "tree": [
+   {
+    "frame": [
+     68,
+     57,
+     308,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     872,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить: Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     356,
+     872,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "mute-toast.rc-ux-large.light.ru.AX-XL": {
+  "approved": {
+   "at": "2026-12-15T22:40:56",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
+   "run": "20261215-221133-ux-ac2-large"
+  },
+  "png": "527f54c3b5af3c04c52bc68d1d2d13d7946241a3ae8cdaee3ca9a68ea1adb333",
+  "tree": [
+   {
+    "frame": [
+     68,
+     57,
+     308,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     872,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить: Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     356,
+     872,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "mute-toast.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-15T22:40:56",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
+   "run": "20261215-221133-ux-ac2-small"
+  },
+  "png": "3c3fb226f6033dca245d388bbbd449861750b78862c0c120e33ba9db34c94f33",
+  "tree": [
+   {
+    "frame": [
+     59,
+     50,
+     267,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     760,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Ask Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     306,
+     760,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   }
+  ]
+ },
+ "mute-toast.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-15T22:40:39",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
+   "run": "20261215-201852-final1"
+  },
+  "png": "4dda35783d1bcfa20c25d59f1a30d7bae60da2948e091062bbae9a5c90fa469c",
+  "tree": [
+   {
+    "frame": [
+     179,
+     63,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить: Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ }
+}

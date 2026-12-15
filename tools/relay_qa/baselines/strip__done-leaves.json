@@ -1121,6 +1121,149 @@
    }
   ]
  },
+ "strip-done-chat.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-15T22:40:40",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
+   "run": "20261215-201852-final1"
+  },
+  "png": "48eb38411d1a02d599775ea91868818984e91640851e4e7d53a1035b6ec22354",
+  "tree": [
+   {
+    "frame": [
+     9,
+     211,
+     338,
+     42
+    ],
+    "key": "Button:Add to Home Screen",
+    "label": "Add to Home Screen",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     211,
+     338,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     481,
+     338,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     751,
+     338,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     284,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     294,
+     806,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     806,
+     141,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     813,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     173,
+     806,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     812,
+     366,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     826,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ },
  "strip-gone-chat.qa-consent.light.ru": {
   "approved": {
    "at": "2026-12-15T18:33:14",
@@ -2239,6 +2382,149 @@
     ],
     "key": "Button:Voice message",
     "label": "Voice message",
+    "type": "Button"
+   }
+  ]
+ },
+ "strip-gone-chat.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-15T22:40:40",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
+   "run": "20261215-201852-final1"
+  },
+  "png": "bb3d7e9c1390079258da6eec02c9e319a782523df1961b2a4edb40609c13242d",
+  "tree": [
+   {
+    "frame": [
+     9,
+     211,
+     338,
+     42
+    ],
+    "key": "Button:Add to Home Screen",
+    "label": "Add to Home Screen",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     211,
+     338,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     481,
+     338,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     751,
+     338,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     284,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     294,
+     806,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     806,
+     141,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     813,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     173,
+     806,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     812,
+     366,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     826,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
     "type": "Button"
    }
   ]

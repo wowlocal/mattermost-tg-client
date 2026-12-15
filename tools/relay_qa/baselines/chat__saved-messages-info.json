@@ -395,6 +395,105 @@
    }
   ]
  },
+ "saved-empty-title-tapped.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-15T22:40:39",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
+   "run": "20261215-201852-final1"
+  },
+  "png": "43ac615e0e24271638d0cfaa31badd5360e3cfbcec10a62e088a4a5840e2fcb9",
+  "tree": [
+   {
+    "frame": [
+     284,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     294,
+     806,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     806,
+     40,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     813,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     72,
+     806,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     812,
+     366,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     826,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ },
  "saved-messages-info.qa-consent.light.ru": {
   "approved": {
    "at": "2026-12-15T17:25:52",
@@ -423,6 +522,16 @@
    "run": "20261215-103923-final8-qa"
   },
   "png": "ca5838f9494cda25f0f9f7322ebf0ad23209cb18b8b2e4039a9a8dd99fd7f23e",
+  "tree": []
+ },
+ "saved-messages-info.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-15T22:40:39",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
+   "run": "20261215-201852-final1"
+  },
+  "png": "c46f66cdfae2796400ea312629fee2b6ffb8c569a94d4fade712a0e30c0ce16d",
   "tree": []
  }
 }

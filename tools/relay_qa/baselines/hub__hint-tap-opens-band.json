@@ -232,18 +232,18 @@
  },
  "band-from-hint.rc-ux-large.dark.ru": {
   "approved": {
-   "at": "2026-12-15T05:18:52",
-   "by": "ux-reviewer",
-   "commit": "1fe0345b296ec6265c5281bb6ddb977b2d49f55a",
-   "run": "20261215-051718-ux4-hub-large"
+   "at": "2026-12-15T22:40:57",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
+   "run": "20261215-223825-ux-hub-large"
   },
-  "png": "e9b00fd94f5b83e363594578ae564e17ec9af952e08231f8f983e8d83d33ca58",
+  "png": "2ad8f6fe188e5db7acd01e56713b097fa90af92f496419f264769bf5bf981fbd",
   "tree": [
    {
     "frame": [
-     157,
+     198,
      63,
-     44,
+     57,
      44
     ],
     "key": "relay-hub-hint",
@@ -293,6 +293,17 @@
     "key": "pin.fill",
     "label": "",
     "type": "Image"
+   },
+   {
+    "frame": [
+     20,
+     872,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить: Agent Browser",
+    "type": "Button"
    },
    {
     "frame": [
@@ -309,18 +320,18 @@
  },
  "band-from-hint.rc-ux-large.light.ru.AX-XL": {
   "approved": {
-   "at": "2026-12-15T05:18:52",
-   "by": "ux-reviewer",
-   "commit": "1fe0345b296ec6265c5281bb6ddb977b2d49f55a",
-   "run": "20261215-051718-ux4-hub-large"
+   "at": "2026-12-15T22:40:57",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
+   "run": "20261215-223825-ux-hub-large"
   },
-  "png": "54bfc548db0a25ab9ff806c1fc2bbf4ce310e5aee4b118cc5b21afdb8e254fb7",
+  "png": "00b8029751c226557360e9e446492e8f69b876de34412b2ec605d7b6a2ec2c2a",
   "tree": [
    {
     "frame": [
-     157,
+     198,
      63,
-     44,
+     57,
      44
     ],
     "key": "relay-hub-hint",
@@ -373,6 +384,17 @@
    },
    {
     "frame": [
+     20,
+     872,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить: Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
      356,
      872,
      64,
@@ -386,18 +408,18 @@
  },
  "band-from-hint.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-15T05:18:52",
-   "by": "ux-reviewer",
-   "commit": "1fe0345b296ec6265c5281bb6ddb977b2d49f55a",
-   "run": "20261215-051539-ux4-hub-small"
+   "at": "2026-12-15T22:40:57",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
+   "run": "20261215-223825-ux-hub-small"
   },
-  "png": "f6464b671eb9a00708f273f0919c6722b535a754b4f55119a30944e28f7a262b",
+  "png": "dbd381e5540258058b7e9f70108d8382b65014c7c0cd4d3b30bda338373b11aa",
   "tree": [
    {
     "frame": [
-     130,
+     171,
      56,
-     44,
+     61,
      44
     ],
     "key": "relay-hub-hint",
@@ -450,6 +472,17 @@
    },
    {
     "frame": [
+     20,
+     760,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Ask Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
      306,
      760,
      64,
@@ -457,6 +490,94 @@
     ],
     "key": "relay-tabbar-accessory",
     "label": "Apps",
+    "type": "Button"
+   }
+  ]
+ },
+ "band-from-hint.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-15T22:40:40",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
+   "run": "20261215-201852-final1"
+  },
+  "png": "6a6a6e8741c37525823f1a83292c6ca6263134070a0b3ac694225ffd0507eec2",
+  "tree": [
+   {
+    "frame": [
+     179,
+     63,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     110,
+     402,
+     70
+    ],
+    "key": "relay-hub-inline",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     114,
+     378,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-a",
+    "label": "QA Alpha, QA-A, от Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     122,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     20,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить: Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     317,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
     "type": "Button"
    }
   ]

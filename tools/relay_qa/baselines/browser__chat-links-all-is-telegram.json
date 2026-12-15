@@ -626,6 +626,193 @@
    }
   ]
  },
+ "chat-links-all-closed.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-15T22:40:39",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
+   "run": "20261215-201852-final1"
+  },
+  "png": "854ea180def2cc6b9ba488267b32e2bb7fdb80c0041fe8355edad872b96b4e3b",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     734
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     162,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     350,
+     232,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     268,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "▶️ Drawer tap check (from my app Drawer Cart 🛒) Start at Steps Open the page and reply with, example.com · QA · 52 мин",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     324,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "saved60111, example.com · QA · 59 мин",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     380,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "Local models are good enough now, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     486,
+     162,
+     36
+    ],
+    "key": "relay-start-ask-127.0.0.1-whatsNew",
+    "label": "Что нового · 127",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     572,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-6",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     572,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker-5",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     572,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1-6",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     572,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-mac-status-2-6",
+    "label": "Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     572,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-reading-list-3-6",
+    "label": "Reading 3",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     804,
+     242,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   }
+  ]
+ },
  "chat-links-all.qa-consent.light.ru": {
   "approved": {
    "at": "2026-12-15T18:33:14",
@@ -1007,6 +1194,83 @@
     ],
     "key": "Button:Anthropic and OpenAI on cryptography",
     "label": "Anthropic and OpenAI on cryptography",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-links-all.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-15T22:40:39",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
+   "run": "20261215-201852-final1"
+  },
+  "png": "e99610507c376c0cd2766134ab3527f845c88eaf07cb124baf83d1a6232e6c35",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     810
+    ],
+    "key": "relay-start-chats-list",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     156,
+     370,
+     68
+    ],
+    "key": "Button:▶️ Drawer tap check (from my app Drawer ",
+    "label": "▶️ Drawer tap check (from my app Drawer Cart 🛒) Start at Steps Open the page and reply with",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     224,
+     370,
+     68
+    ],
+    "key": "Button:saved60111",
+    "label": "saved60111",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     292,
+     370,
+     87
+    ],
+    "key": "Button:Local models are good enough now",
+    "label": "Local models are good enough now",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     379,
+     370,
+     87
+    ],
+    "key": "Button:How Hot Are Mitochondria?",
+    "label": "How Hot Are Mitochondria?",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     466,
+     370,
+     87
+    ],
+    "key": "Button:OpenSSH adds a hybrid signature",
+    "label": "OpenSSH adds a hybrid signature",
     "type": "Button"
    }
   ]

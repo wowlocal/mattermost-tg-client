@@ -53,5 +53,60 @@
     "type": "Button"
    }
   ]
+ },
+ "channel-profile.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-15T22:40:40",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
+   "run": "20261215-201852-final1"
+  },
+  "png": "d0e1c2705b4524d198296b48781fe1b48976a0064c6363c1848a8dbf08330122",
+  "tree": [
+   {
+    "frame": [
+     16,
+     364,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     274,
+     118,
+     58
+    ],
+    "key": "Button:Видеочат",
+    "label": "Видеочат",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     142,
+     274,
+     118,
+     58
+    ],
+    "key": "Button:Звук",
+    "label": "Звук",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     268,
+     274,
+     118,
+     58
+    ],
+    "key": "Button:Поиск",
+    "label": "Поиск",
+    "type": "Button"
+   }
+  ]
  }
 }

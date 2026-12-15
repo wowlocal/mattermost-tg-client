@@ -383,5 +383,115 @@
     "type": "Button"
    }
   ]
+ },
+ "apps-pill-menu.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-15T22:40:39",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
+   "run": "20261215-201852-final1"
+  },
+  "png": "66491eb10f42ef65d2f760d8bef92f91d710636e73f051253b73bb64e75e7930",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     138,
+     250,
+     137
+    ],
+    "key": "Button:Drawer Cart · Drawer Cart",
+    "label": "Drawer Cart · Drawer Cart",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     275,
+     250,
+     137
+    ],
+    "key": "Button:Today · Quiet Notes 10",
+    "label": "Today · Quiet Notes 10",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     432,
+     250,
+     59
+    ],
+    "key": "Button:Order Tracker",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     491,
+     250,
+     59
+    ],
+    "key": "Button:QA Notes",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     550,
+     250,
+     59
+    ],
+    "key": "Button:Drawer Cart",
+    "label": "Drawer Cart",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     609,
+     250,
+     59
+    ],
+    "key": "Button:Quiet Notes 10",
+    "label": "Quiet Notes 10",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     668,
+     250,
+     59
+    ],
+    "key": "Button:Reading 8",
+    "label": "Reading 8",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     747,
+     250,
+     42
+    ],
+    "key": "Button:Все приложения",
+    "label": "Все приложения",
+    "type": "Button"
+   }
+  ]
  }
 }

@@ -174,5 +174,49 @@
     "type": "Button"
    }
   ]
+ },
+ "chat-link-menu.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-15T22:40:39",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
+   "run": "20261215-201852-final1"
+  },
+  "png": "405cd8fd65aa94e3f6e6799562676750d0105ac5a1508680317ccba6b0043a03",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     341,
+     234,
+     42
+    ],
+    "key": "Button:Открыть",
+    "label": "Открыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     383,
+     234,
+     42
+    ],
+    "key": "Button:Копировать ссылку",
+    "label": "Копировать ссылку",
+    "type": "Button"
+   }
+  ]
  }
 }

@@ -262,5 +262,49 @@
     "type": "Button"
    }
   ]
+ },
+ "hidden-for-now-menu.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-15T22:40:40",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
+   "run": "20261215-201852-final1"
+  },
+  "png": "3169929241d8fbd586ed7ef51a311d0c53223bb1ee41c2782f7f95e9c784b0eb",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     76,
+     221,
+     254,
+     39
+    ],
+    "key": "Button:Скрытые на время",
+    "label": "Скрытые на время",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     76,
+     280,
+     254,
+     59
+    ],
+    "key": "Button:QA Beta",
+    "label": "QA Beta",
+    "type": "Button"
+   }
+  ]
  }
 }

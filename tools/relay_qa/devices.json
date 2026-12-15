@@ -91,24 +91,24 @@
       "platform": "ios",
       "model": "iPhone 17e",
       "size": "small",
-      "person": "qa-rc-ux",
-      "note": "rc-1 UX lane (small); qa-rc-ux on mmdev 8065"
+      "person": "qa-rc2-ux",
+      "note": "rc-1 UX lane (small); qa-rc2-ux on mmdev (rc-2 UX review) 8065"
     },
     "rc-ux-large": {
       "udid": "B59EDA82-E188-4A4D-8B49-3FF3C55C40A5",
       "platform": "ios",
       "model": "iPhone 18 Pro Max",
       "size": "large",
-      "person": "qa-rc-ux",
-      "note": "rc-1 UX lane (large); qa-rc-ux on mmdev 8065"
+      "person": "qa-rc2-ux-l",
+      "note": "rc-1 UX lane (large); qa-rc2-ux-l on mmdev (rc-2 UX review) 8065"
     },
     "rc-ux-ipad": {
       "udid": "DF046C53-CFD5-4206-851D-95683DE23209",
       "platform": "ios",
       "model": "iPad Pro 11-inch (M5)",
       "size": "ipad",
-      "person": "qa-rc-ux",
-      "note": "rc-1 UX lane (iPad); qa-rc-ux on mmdev 8065"
+      "person": "qa-rc2-ux-i",
+      "note": "rc-1 UX lane (iPad); qa-rc2-ux-i on mmdev (rc-2 UX review) 8065"
     },
     "rc-smoke": {
       "udid": "91B48C46-9B54-420B-B994-9688DCEEED01",
