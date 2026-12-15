@@ -4,6 +4,7 @@ import UIKit
 import RelayAppsCore
 import WebKit
 import RelayAgentBrowser
+import RelayCloudHandoff
 
 // The offscreen half of the session (docs/relay-agent-offscreen.md, docs/relay-agent-tasks.md): the tasks' pages on the
 // stage, watching one of them, the chip with its stack and the task list, the question cards, attention, the cap and
@@ -26,6 +27,8 @@ final class ConsentPrompt {
     let since = Date()
     /// The alert while it is up (nil: it waits behind another bot's).
     var alert: AgentConsentAlert?
+    /// The alert's language, fixed when it comes up: its text follows the waiters, never a second language.
+    var strings: AgentStrings?
     var waiters: [Waiter] = []
 
     init(bot: String, botName: String) {
@@ -116,9 +119,11 @@ extension AgentBrowserSession {
         let sites = prompt.sites
         var cloud = false
         if let handoff = self.cloud, handoff.isOn {
-            cloud = !sites.contains { handoff.cache.settings.keptOnPhone.contains($0) }
+            // Kept on the phone is per site (dns-shop.ru), the waiters name hosts (www.dns-shop.ru).
+            let kept = handoff.cache.settings.keptOnPhone
+            cloud = !sites.contains { kept.contains($0) || kept.contains(CloudSite.site(ofHost: $0)) }
         }
-        return self.consentStrings(prompt).consentAlertText(bot: prompt.botName, sites: sites, isPad: UIDevice.current.userInterfaceIdiom == .pad, cloud: cloud)
+        return (prompt.strings ?? self.consentStrings(prompt)).consentAlertText(bot: prompt.botName, sites: sites, isPad: UIDevice.current.userInterfaceIdiom == .pad, cloud: cloud)
     }
 
     /// The permission question in the language of the conversation that asked it (its first task's).
@@ -139,6 +144,7 @@ extension AgentBrowserSession {
             return
         }
         let strings = self.consentStrings(prompt)
+        prompt.strings = strings
         let alert = AgentConsentAlert(title: strings.consentAlertTitle, text: self.consentAlertText(prompt), allowTitle: strings.allow, alwaysAllowTitle: strings.alwaysAllow, cancelTitle: strings.cancel)
         let bot = prompt.bot
         alert.onAnswer = { [weak self] answer in
@@ -168,9 +174,10 @@ extension AgentBrowserSession {
         self.showNextConsentSoon()
     }
 
-    /// The next question after this turn: a Stop all answers every question in one go, so none comes up between.
+    /// The next question once the last one has faded (Telegram's alert leaves in 0.2 s; two dims never overlap), and
+    /// never between the answers of a Stop all.
     private func showNextConsentSoon() {
-        DispatchQueue.main.async { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
             self?.showNextConsent()
         }
     }
@@ -2034,11 +2041,6 @@ extension AgentBrowserSession {
     /// Tap: a question put away first; the request waiting on the person; the only task; else the tab overview (the
     /// task list without one).
     func islandTapped() {
-        // The permission question is an alert over everything; should it be down while one waits, it comes back.
-        if !self.consentPrompts.isEmpty {
-            self.showNextConsent()
-            return
-        }
         guard let presence = self.presence else {
             return
         }
