@@ -192,6 +192,10 @@ public final class StatusBar: ASDisplayNode {
     }
     
     @objc func tapGesture(_ recognizer: UITapGestureRecognizer) {
+        // MATTERMOST: a tap on the accessory row is the row's own (it does not open the call).
+        if let accessoryNode = self.accessoryNode, accessoryNode.supernode === self, accessoryNode.frame.contains(recognizer.location(in: self.view)) {
+            return
+        }
         if case .ended = recognizer.state, self.callStatusBarNode != nil {
             self.inCallNavigate?()
         }
