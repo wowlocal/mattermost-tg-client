@@ -17,6 +17,12 @@ public struct AgentStrings: Hashable, Sendable {
     // MARK: Where the page runs
 
     public var onPhone: String { t("на телефоне", "on your phone") }
+    /// The same on an iPad (pipeline BROW-047: an iPad's task said «on your phone»).
+    public var onIPad: String { t("на iPad", "on iPad") }
+    /// Where a task on this device runs: the phone's or the iPad's word.
+    public func onThisDevice(isPad: Bool) -> String {
+        return isPad ? self.onIPad : self.onPhone
+    }
     public var inCloud: String { t("в облаке", "in the cloud") }
 
     // MARK: The dock (Phase 1: the bar and the request card, docked under the page)
@@ -25,7 +31,7 @@ public struct AgentStrings: Hashable, Sendable {
     public var working: String { t("Работаю на странице", "Working on the page") }
     /// Between commands.
     public var thinking: String { t("Думаю над следующим шагом", "Thinking about the next step") }
-    public var takeOver: String { t("Взять управление", "Take over") }
+    public var takeOver: String { t("Взять управление", "Take Over") }
     public var stop: String { t("Стоп", "Stop") }
     public var stopAndForget: String { t("Остановить и забыть разрешение", "Stop and Forget Permission") }
     public var hidePage: String { t("Скрыть страницу; агент продолжит", "Hide the page; the agent goes on") }

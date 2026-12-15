@@ -424,8 +424,9 @@ final class RelayTabCardView: UIControl {
         }
         if let inCloud = card.inCloud {
             self.whereView.isHidden = false
-            self.whereView.image = UIImage(systemName: inCloud ? "cloud.fill" : "iphone")
-            self.whereView.accessibilityLabel = inCloud ? strings.inCloud : strings.onPhone
+            let isPad = UIDevice.current.userInterfaceIdiom == .pad
+            self.whereView.image = UIImage(systemName: inCloud ? "cloud.fill" : (isPad ? "ipad" : "iphone"))
+            self.whereView.accessibilityLabel = inCloud ? strings.inCloud : strings.onThisDevice(isPad: isPad)
         } else {
             self.whereView.isHidden = true
         }

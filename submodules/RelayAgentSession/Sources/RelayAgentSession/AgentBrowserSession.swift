@@ -2311,8 +2311,8 @@ public final class AgentBrowserSession: AgentBrowserHost {
     /// «Виталик · DNS · корзина · на телефоне» (or «в облаке»).
     func dockSubtitle(_ task: AgentTask) -> String {
         let strings = self.strings(task)
-        // A bar is only ever on the phone's own page: a task in the cloud shows the person "Use here" instead.
-        return "\(task.label) · \(strings.onPhone)"
+        // A bar is only ever on the device's own page: a task in the cloud shows the person "Use here" instead.
+        return "\(task.label) · \(strings.onThisDevice(isPad: UIDevice.current.userInterfaceIdiom == .pad))"
     }
 
     func removeBar(_ task: AgentTask) {
