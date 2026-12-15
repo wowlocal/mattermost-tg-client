@@ -15,6 +15,7 @@ import RelayBrowserKit
 import AvatarNode
 import TabBarUI
 import MinimizedContainer
+import UndoUI
 
 // The agent from any screen (docs/relay-agent-control.md, "(c)"): the person's agent conversation (its last topic)
 // over the current screen, with the screen under it as context for what they send.
@@ -197,6 +198,7 @@ final class RelayAgentSheetHost {
                 self.minimize(chat, topEdgeOffset: nil, velocity: nil, animated: false)
             } else {
                 root.pushViewController(chat)
+                self.showContextHint(context: context)
             }
         })
     }
@@ -248,6 +250,60 @@ final class RelayAgentSheetHost {
         |> deliverOnMainQueue).startStrict(next: { [weak tabs] image in
             tabs?.relayLeadingAccessory = RelayTabBarLeadingAccessory(image: image, label: label, tap: tap, longPress: tap)
         })
+    }
+
+    /// «Контекст: Настройки › Уведомления · Убрать»: what the person's next message carries (Telegram's info toast
+    /// over the sheet; its action drops the context).
+    private func showContextHint(context: AccountContext) {
+        let ru = RelayAgentControl.lang(context) == "ru"
+        var text: String?
+        if let quoted = self.quoted, let excerpt = quoted["text"] as? String, !excerpt.isEmpty {
+            text = (ru ? "Сообщение: «" : "Message: «") + String(excerpt.prefix(60)) + "»"
+        } else if let screen = self.underScreen {
+            text = RelayAgentSheetHost.breadcrumb(screen, ru: ru)
+        }
+        guard let text else {
+            return
+        }
+        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+        let toast = UndoOverlayController(presentationData: presentationData, content: .info(title: ru ? "Контекст" : "Context", text: text, timeout: nil, customUndoText: ru ? "Убрать" : "Remove"), elevatedLayout: true, action: { action in
+            if case .undo = action {
+                MainActor.assumeIsolated {
+                    RelayAgentSheetHost.shared.clearContext()
+                }
+                return true
+            }
+            return false
+        }, additionalView: RelayAgentControl.shared.holdOverlays ? { RelayHoldView() } : nil)
+        toast.tag = "relay-agent-sheet-context"
+        Queue.mainQueue().after(0.45) {
+            context.sharedContext.presentGlobalController(toast, nil)
+        }
+    }
+
+    /// «Настройки › Уведомления», «Чат: Town Square», «Чаты».
+    static func breadcrumb(_ screen: [String: Any], ru: Bool) -> String? {
+        let title = screen["title"] as? String ?? ""
+        switch screen["kind"] as? String ?? "" {
+        case "settings":
+            let page = (screen["page"] as? String).flatMap { RelaySettingsCatalog.page($0) }
+            let pageTitle = page.map { ru ? $0.ru : $0.en } ?? title
+            return (ru ? "Настройки" : "Settings") + (pageTitle.isEmpty || page?.id == "settings" ? "" : " › " + pageTitle)
+        case "chat":
+            return (ru ? "Чат: " : "Chat: ") + title
+        case "thread":
+            return (ru ? "Тред в " : "Thread in ") + title
+        case "chats":
+            return ru ? "Чаты" : "Chats"
+        case "browser":
+            return (ru ? "Браузер: " : "Browser: ") + title
+        case "profile":
+            return ru ? "Профиль" : "Profile"
+        case "apps", "app":
+            return ru ? "Приложения" : "Apps"
+        default:
+            return title.isEmpty ? nil : title
+        }
     }
 
     /// The person removed the context strip: what they send next goes without it.
