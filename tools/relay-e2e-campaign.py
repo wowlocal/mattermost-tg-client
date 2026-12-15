@@ -312,11 +312,16 @@ class Device:
             self.handled.add("consent")
             time.sleep(0.8)
             shot(self.scn, "consent", "The permission alert: " + short(st.get("consentPrompt") or "", 120))
-            # Telegram's alert (docs/relay-consent-alert.md, BROW-050): its buttons are not in the accessibility tree,
-            # so the campaign answers through the debug remote, as the buttons do.
+            # The question is an alert (docs/relay-consent-alert.md, BROW-050). The Lab's UIKit alert has labelled
+            # buttons: a real tap. Relay's is Telegram's, whose buttons are not in the accessibility tree: the debug
+            # remote answers as they do.
             what = {"always": "allow-always", "deny": "deny"}.get(self.consent, "allow")
-            remote("agent-browser", "do=" + what)
-            self.note("consent: %s (the alert, debug remote)" % {"allow-always": "Always Allow", "deny": "Cancel", "allow": "Allow"}[what])
+            label = {"allow-always": "Always Allow", "deny": "Cancel", "allow": "Allow"}[what]
+            if tap(label=label):
+                self.note("consent: %s (AXe)" % label)
+            else:
+                remote("agent-browser", "do=" + what)
+                self.note("consent: %s (the alert, debug remote)" % label)
             time.sleep(1.0)
             self.handled.discard("consent")
         if st.get("evalPromptVisible") and "eval" not in self.handled:

@@ -1974,16 +1974,14 @@ def offscreen_cases(a, base, token, step, log):
     wait_state(lambda s: s.get("top") == "ChatControllerImpl", 15)
     time.sleep(1.0)
 
-    # 1. The permission card over the chat; the composer keeps working while it is up.
+    # 1. The permission question over the chat. It is Telegram's modal alert (docs/relay-consent-alert.md): a tap on
+    # the composer behind it would land on its dim, which answers Cancel, so nothing is typed while it is up.
     opening = background(lambda: step("open", {"url": a.page}, timeout=120))
     s = wait_state(lambda s: s.get("consentVisible"), 20)
-    check("1. the permission card shows while the chat stays on top", s.get("consentVisible") and s.get("top") == "ChatControllerImpl"
+    check("1. the permission alert shows while the chat stays on top", s.get("consentVisible") and s.get("top") == "ChatControllerImpl"
           and s.get("browsersOnStack", 0) == 0, s.get("consentPrompt", "")[:120])
-    tap_composer()
     time.sleep(0.8)
-    axe("type", "typing while the agent asks")
-    shot("01-consent-card-over-chat.png", "the permission card over carol's DM while she types in the composer")
-    check("   the composer took the typing under the card", on_screen("typing while the agent asks"))
+    shot("01-consent-alert-over-chat.png", "the permission alert over carol's DM")
     consent_answer(a.udid, "allow")
     r = opening.join(120)
     check("   Allow (the alert's answer): open answers, offscreen", r.get("ok"), r.get("outcome", ""))
@@ -3770,20 +3768,9 @@ def permission_cases(a, base, token, step, log):
                 time.sleep(0.8)
                 if shots:
                     screenshot(a.udid, os.path.join(a.out, shots + ".png"))
-                if answer == "allow-always" and a.axe:
-                    frame = element("Allow")
-                    axe("touch", "-x", str(frame["x"] + frame["width"] / 2), "-y", str(frame["y"] + frame["height"] / 2),
-                        "--down", "--up", "--delay", "1.2")
-                    time.sleep(1.0)
-                    if shots:
-                        screenshot(a.udid, os.path.join(a.out, shots + "-menu.png"))
-                    frame = element("Always Allow ", prefix=True)
-                    if frame:
-                        axe("tap", "-x", str(frame["x"] + frame["width"] / 2), "-y", str(frame["y"] + frame["height"] / 2))
-                    else:
-                        remote(a.udid, answer)
-                else:
-                    remote(a.udid, answer or "deny")
+                # Telegram's alert: «Разрешить всегда» is its own button now (no touch-and-hold menu), and its
+                # buttons are not in the accessibility tree; the debug remote answers as they do.
+                remote(a.udid, answer or "deny")
                 break
             if not pending.alive():
                 break

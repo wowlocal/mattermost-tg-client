@@ -5,7 +5,8 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _consent_common import ALLOW, TITLE, alert_gone, ask, expect_outcome, open_bot_dm, reset, see_alert, tap_button  # noqa: E402
+from _consent_common import (ALLOW, TITLE, alert_gone, alert_lines, ask, expect_outcome, open_bot_dm, reset,  # noqa: E402
+                             see_alert, tap_button)
 
 META = {
     "id": "browser/agent-consent-queue",
@@ -21,10 +22,15 @@ def run(q):
     reset(q)
     q.flow_begin("CONSENT-F5", "the same bot asks twice while the alert is up")
     a = ask(q, url="http://127.0.0.1:8895/long.html", task="consent-a")
-    see_alert(q)
+    title = see_alert(q)
     b = ask(q, url="http://localhost:8895/dns.html", task="consent-b")
-    q.see("localhost", ocr="only", timeout=8)
-    q.see("127.0.0.1", ocr="only", timeout=2)
+    # The alert's own text (not the chat behind the dim) names both sites.
+    body = ""
+    for _ in range(10):
+        body = " ".join(t.label for t in alert_lines(q, title))
+        if "localhost" in body:
+            break
+    q.check("localhost" in body and "127.0.0.1" in body, "the alert names both sites: %r" % body[:200])
     titles = q.find(TITLE, ocr="only")
     q.check(len(titles) == 1, "one alert on screen: %d titles" % len(titles))
     q.shot("one-alert-two-sites")

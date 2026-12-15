@@ -273,7 +273,7 @@ class Seeder:
                 return dict(view, http=status)
             if time.time() >= deadline:
                 return dict(view, http=status, pending=True)
-            if status not in (200, 202):
+            if status not in (200, 202) or left == 0:
                 time.sleep(1.0)
 
     def op_agent_cancel(self, id):
