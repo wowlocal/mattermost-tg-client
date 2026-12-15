@@ -82,6 +82,14 @@ enum RelayAgentStatusBar {
         return (model.backgroundIcon.isEmpty ? "▶" : model.backgroundIcon) + " " + model.backgroundBadge
     }
 
+    /// The strip is an option for the owner, off by default: the release keeps the floating island (owner: "current
+    /// implementation looks nice"). On with the debug remote `agent-browser do=island-strip on=1` (kept in
+    /// UserDefaults `relay.agent.islandStatusBar`).
+    static var enabled: Bool {
+        get { UserDefaults.standard.bool(forKey: "relay.agent.islandStatusBar") }
+        set { UserDefaults.standard.set(newValue, forKey: "relay.agent.islandStatusBar") }
+    }
+
     private static var node: RelayAgentStatusBarNode?
     /// The navigation controller whose status bar holds the agent's strip (nil: none does).
     private static weak var controller: NavigationController?
@@ -153,7 +161,7 @@ enum RelayAgentStatusBar {
                 guard let navigationController = rootController(session) else {
                     return false
                 }
-                if model.mode == .hidden || self.callOngoing {
+                if model.mode == .hidden || self.callOngoing || !self.enabled {
                     if self.shown {
                         self.remove()
                     }

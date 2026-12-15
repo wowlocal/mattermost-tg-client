@@ -250,6 +250,11 @@ extension RelayAgentBrowserCoordinator {
                 if !self.session.debugTapIsland() {
                     error = "no island"
                 }
+            case "island-strip":
+                // The island's state as Telegram's call bar (RelayAgentStatusBar.swift), an option for the owner.
+                RelayAgentStatusBar.enabled = (command["on"] as? String ?? "1") != "0"
+                self.session.refreshIsland()
+                extra["islandStatusBar"] = RelayAgentStatusBar.enabled
             case "island":
                 AgentBrowserSession.usesIsland = (command["on"] as? String ?? "1") != "0"
                 self.session.refreshIsland()
