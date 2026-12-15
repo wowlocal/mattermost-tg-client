@@ -75,8 +75,9 @@ def nav_not_covered(q, texts=(), ids=(), what=""):
             continue  # a message's or card's own buttons scrolled under the bars (UX rc-1 final, rc-ux-large): content
         if e.y < 0:
             continue  # scrolled off the top (a message's button above the screen, UX rc-1 final): not a bar's control
-        if e.type == "GenericElement" and e.w > q.screen_w * 0.6:
-            continue  # a chat's message cell scrolled under the bars (QA, rc-1 final): content, not a top bar's control
+        if e.w > q.screen_w * 0.6:
+            continue  # a message cell or its full-width button («2 ответа») scrolled under the bars: content, not a
+            # top bar's control (QA and rc-1 final runs; the bars' controls and titles are narrower)
         if not (e.label or e.id) or e.y > band:
             continue
         if e.x >= ind.x - 1 and e.y >= ind.y - 1 and e.x + e.w <= ind.x + ind.w + 1 and e.y + e.h <= ind.y + ind.h + 1:
