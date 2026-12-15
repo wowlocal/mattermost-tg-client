@@ -17,6 +17,12 @@ public struct AgentStrings: Hashable, Sendable {
     // MARK: Where the page runs
 
     public var onPhone: String { t("на телефоне", "on your phone") }
+    /// The same on an iPad (pipeline BROW-047: an iPad's task said «on your phone»).
+    public var onIPad: String { t("на iPad", "on iPad") }
+    /// Where a task on this device runs: the phone's or the iPad's word.
+    public func onThisDevice(isPad: Bool) -> String {
+        return isPad ? self.onIPad : self.onPhone
+    }
     public var inCloud: String { t("в облаке", "in the cloud") }
 
     // MARK: The dock (Phase 1: the bar and the request card, docked under the page)
@@ -25,7 +31,7 @@ public struct AgentStrings: Hashable, Sendable {
     public var working: String { t("Работаю на странице", "Working on the page") }
     /// Between commands.
     public var thinking: String { t("Думаю над следующим шагом", "Thinking about the next step") }
-    public var takeOver: String { t("Взять управление", "Take over") }
+    public var takeOver: String { t("Взять управление", "Take Over") }
     public var stop: String { t("Стоп", "Stop") }
     public var stopAndForget: String { t("Остановить и забыть разрешение", "Stop and Forget Permission") }
     public var hidePage: String { t("Скрыть страницу; агент продолжит", "Hide the page; the agent goes on") }
@@ -168,6 +174,8 @@ public struct AgentStrings: Hashable, Sendable {
     public var minimizeToChat: String { t("Свернуть в чат", "Minimize to Chat") }
     public var tabs: String { t("Вкладки", "Tabs") }
     public var menu: String { t("Меню", "Menu") }
+    /// The iPad top bar's › (pipeline BROW-046); Telegram's «Forward» is a message's («Переслать»).
+    public var goForward: String { t("Вперёд", "Forward") }
     public var addressBar: String { t("Адрес", "Address") }
     public var showBar: String { t("Показать панель", "Show the toolbar") }
     /// The rest of the ⋯ menu in the same language as Relay's items (QA B16: «Свернуть в чат» sat over "Close",
@@ -192,6 +200,8 @@ public struct AgentStrings: Hashable, Sendable {
     public var recent: String { t("Недавние", "Recent") }
     public var searchOrAddress: String { t("Поиск или адрес", "Search or address") }
     public var open: String { t("Открыть", "Open") }
+    /// A chat link's menu on the start page (pipeline BROW-052), as Telegram's link menus say it.
+    public var copyLink: String { t("Копировать ссылку", "Copy Link") }
     public var backgroundTab: String { t("Фоновая вкладка", "Background tab") }
     public var playing: String { t("Играет", "Playing") }
     public var paused: String { t("На паузе", "Paused") }
@@ -291,6 +301,8 @@ public struct AgentStrings: Hashable, Sendable {
     public var all: String { t("Все", "All") }
     public var edit: String { t("Изменить", "Edit") }
     public var fromYourChats: String { t("Из ваших чатов", "From your chats") }
+    /// The title of «Все»'s list (Telegram's screen titles are Title Case in English; BROW-049).
+    public var fromYourChatsTitle: String { t("Из ваших чатов", "From Your Chats") }
     public var apps: String { t("Приложения", "Apps") }
     public var sites: String { t("Сайты", "Sites") }
     public var search: String { t("Поиск", "Search") }
@@ -301,6 +313,8 @@ public struct AgentStrings: Hashable, Sendable {
     public var background: String { t("Фон", "Background") }
     public var remove: String { t("Убрать", "Remove") }
     public var favorite: String { t("Избранное", "Favorite") }
+    /// The typing sheet with nothing to suggest yet (no sites, no links; BROW-043).
+    public var typingHint: String { t("Введите адрес сайта или то, что нужно найти.", "Type a site's address or what to search for.") }
     public var noChatLinks: String { t("В ваших чатах пока нет ссылок.", "No links in your chats yet.") }
 
     /// «Попросить Виталика» (the bot's name in the accusative in Russian).

@@ -306,6 +306,10 @@ public final class ChatTitleComponent: Component {
     
     public final class View: UIView {
         private var backgroundView: GlassBackgroundView?
+        /// Whether the title opens anything (the content's `isEnabled`): a disabled title takes no taps, as
+        /// `ChatTitleView`'s disabled button does. Without it the Saved Messages title opened an empty, blank info
+        /// screen when the chat has no shared media (CHAT-021).
+        private var isTapEnabled: Bool = true
         private let contentContainer: UIView
         private let title = ComponentView<Empty>()
         private var subtitleNode: ChatTitleActivityNode?
@@ -347,6 +351,9 @@ public final class ChatTitleComponent: Component {
         
         @objc private func onTapGesture(_ recognizer: TapLongTapOrDoubleTapGestureRecognizer) {
             if let (gesture, _) = recognizer.lastRecognizedGestureAndLocation {
+                if !self.isTapEnabled {
+                    return
+                }
                 switch gesture {
                 case .tap:
                     self.component?.tapped()
@@ -1188,6 +1195,8 @@ public final class ChatTitleComponent: Component {
                 transition.setScale(view: rightIconView, scale: 1.0)
                 nextRightIconX += rightTitleIconSpacing + rightIconSize.width
             }
+            
+            self.isTapEnabled = isEnabled
             
             if component.displayBackground {
                 let backgroundView: GlassBackgroundView

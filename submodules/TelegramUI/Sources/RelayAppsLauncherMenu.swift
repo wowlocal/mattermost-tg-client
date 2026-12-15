@@ -48,6 +48,7 @@ enum RelayAppsLauncher {
     /// Wires the Apps tab's long press and the composer's slot for `root`'s account.
     static func install(root: TelegramRootController, context: AccountContext, appsController: RelayAppsTabController) {
         appsController.tabBarItemContextActionType = .always
+        RelayComposerApps.newLabel = { RelayAppsStrings.current.badge("New").lowercased() }
         // The recents hook onto the manager now, so every app used from here on counts.
         let manager = RelayAppsManager.manager(accountId: context.account.id)
         let _ = RelayAppsRecents.recents(for: manager)

@@ -142,6 +142,18 @@ public final class RelayStartSuggestionsView: UIView {
                 self.views.append((header, RelayHubRowsBox(rows: rows)))
             }
         }
+        if self.views.isEmpty {
+            // Nothing to suggest (no sites, no links in the chats): a line saying what the field takes, not a blank
+            // sheet (pipeline BROW-043).
+            let header = RelayHubHeader(title: strings.search, action: nil, identifier: "relay-typing-hint")
+            let hint = UILabel()
+            hint.text = strings.typingHint
+            hint.numberOfLines = 0
+            hint.font = detailFont
+            hint.textColor = RelayHubPalette.muted
+            hint.accessibilityIdentifier = "relay-typing-hint-text"
+            self.views.append((header, hint))
+        }
         for entry in self.views {
             self.scrollView.addSubview(entry.header)
             self.scrollView.addSubview(entry.content)
@@ -168,10 +180,12 @@ public final class RelayStartSuggestionsView: UIView {
                 height = box.height
             } else if let chips = entry.content as? RelayHubChips {
                 height = chips.height(width: width)
+            } else if let label = entry.content as? UILabel {
+                height = ceil(label.sizeThatFits(CGSize(width: width - 8.0, height: .greatestFiniteMagnitude)).height)
             } else {
                 height = 0.0
             }
-            entry.content.frame = CGRect(x: x, y: y, width: width, height: height)
+            entry.content.frame = entry.content is UILabel ? CGRect(x: x + 4.0, y: y, width: width - 8.0, height: height) : CGRect(x: x, y: y, width: width, height: height)
             y += height + 22.0
         }
         self.scrollView.contentSize = CGSize(width: bounds.width, height: y)

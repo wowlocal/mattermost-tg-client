@@ -360,6 +360,13 @@ extension RelayAgentBrowserCoordinator {
         view.allChatLinks = { [weak self] in
             return self?.chatLinks ?? []
         }
+        // «Все» as Telegram's own list screen (pipeline BROW-049).
+        view.presentAllChatLinks = { [weak self, weak screen] links, open in
+            guard let context = self?.context, let screen else {
+                return (dismiss: {}, isShown: { false })
+            }
+            return relayPresentChatLinksList(context: context, from: screen, links: links, strings: AgentStrings(AgentBrowserSession.chromeLanguage), open: open)
+        }
         self.startPages.append(RelayStartPageEntry(view: view, screen: screen))
         self.startChatLinks()
         self.refresh(view)

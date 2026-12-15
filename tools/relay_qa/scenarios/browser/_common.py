@@ -7,9 +7,12 @@ def open_browser(q):
     """Apps (the tab bar's accessory) → the Browser tile → the start page, as a person does."""
     q.step("Open Apps and tap Browser")
     q.tap(id="relay-tabbar-accessory")
-    # The drawer's tiles are not in the accessibility tree (a11y bug) and are English in a Russian UI (l10n bug):
-    # the tile is found by its visible text, in either language.
-    q.tap_text(("Браузер", "Browser"), exact=True)
+    # Since HUB-002 the drawer's tiles are in the accessibility tree with identifiers: prefer the identifier (OCR of
+    # the tile's small label misses now and then); the visible text on builds before it.
+    if q.wait_for(id="relay-apps-drawer-browser", timeout=4):
+        q.tap(id="relay-apps-drawer-browser")
+    else:
+        q.tap_text(("Браузер", "Browser"), exact=True)
     q.see(id="relay-browser-start-page", timeout=10)
 
 

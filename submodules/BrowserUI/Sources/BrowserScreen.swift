@@ -401,6 +401,20 @@ private final class BrowserScreenComponent: CombinedComponent {
                 showsSideColumnClose = false
             }
             
+            // Relay (pipeline BROW-046): the top bar's buttons (iPad keeps Telegram's top chrome) named for VoiceOver in
+            // Telegram's language, with the bottom bar's identifiers.
+            let relayCanGoBack = context.component.contentState?.canGoBack ?? false
+            let relayCanGoForward = context.component.contentState?.canGoForward ?? false
+            let relayItemAccessibility: [AnyHashable: BrowserNavigationBarComponent.ItemAccessibility] = [
+                "close": .init(label: environment.strings.Common_Close, identifier: "relay-browser-close"),
+                "back": .init(label: environment.strings.Common_Back, identifier: "relay-browser-back", enabled: relayCanGoBack),
+                "forward": .init(label: context.component.relayStrings.goForward, identifier: "relay-browser-forward", enabled: relayCanGoForward),
+                "settings": .init(label: context.component.relayStrings.menu, identifier: "relay-browser-menu"),
+                "relay-tabs": .init(label: context.component.relayStrings.tabs, identifier: "relay-browser-tabs"),
+                "bookmarks": .init(label: environment.strings.WebBrowser_Bookmarks_Title, identifier: "relay-browser-bookmarks"),
+                "share": .init(label: environment.strings.WebBrowser_Share, identifier: "relay-browser-share"),
+                "openIn": .init(label: environment.strings.Web_OpenExternal, identifier: "relay-browser-open-in")
+            ]
             let navigationBar = navigationBar.update(
                 component: BrowserNavigationBarComponent(
                     theme: environment.theme,
@@ -413,6 +427,7 @@ private final class BrowserScreenComponent: CombinedComponent {
                     externalState: navigationBarExternalState,
                     leftItems: navigationLeftItems,
                     rightItems: navigationRightItems,
+                    itemAccessibility: relayItemAccessibility,
                     centerItem: navigationContent,
                     collapseFraction: relayBottom ? 0.0 : collapseFraction,
                     activate: {

@@ -72,6 +72,13 @@ public struct StartSuggestions: Hashable, Sendable {
             let rows = Array(candidates.sorted(by: StartSuggestions.order).prefix(StartSuggestions.maxEmptySites))
             if !rows.isEmpty {
                 sections.append(.sites(rows))
+            } else {
+                // No sites yet (a new person, or history just cleared): the start page's links from the chats stay
+                // in view rather than a blank sheet (pipeline BROW-043; checklist N9).
+                let links = StartPageModel.chatLinks(chatLinks)
+                if !links.isEmpty {
+                    sections.append(.chatLinks(Array(links.prefix(StartSuggestions.maxChatLinks))))
+                }
             }
             self.sections = sections
             return

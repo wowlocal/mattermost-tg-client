@@ -23,6 +23,18 @@ final class BrowserNavigationBarEnvironment: Equatable {
 }
 
 final class BrowserNavigationBarComponent: Component {
+    struct ItemAccessibility: Equatable {
+        let label: String
+        let identifier: String
+        let enabled: Bool
+
+        init(label: String, identifier: String, enabled: Bool = true) {
+            self.label = label
+            self.identifier = identifier
+            self.enabled = enabled
+        }
+    }
+
     public class ExternalState {
         public fileprivate(set) var centerItemFrame: CGRect
         
@@ -44,6 +56,9 @@ final class BrowserNavigationBarComponent: Component {
     let externalState: ExternalState?
     let leftItems: [AnyComponentWithIdentity<Empty>]
     let rightItems: [AnyComponentWithIdentity<Empty>]
+    /// Relay (pipeline BROW-046): VoiceOver labels and identifiers of the left and right items, by item id; Telegram's
+    /// `Button` items carry none.
+    let itemAccessibility: [AnyHashable: ItemAccessibility]
     let centerItem: AnyComponentWithIdentity<BrowserNavigationBarEnvironment>?
     let collapseFraction: CGFloat
     let activate: () -> Void
@@ -59,6 +74,7 @@ final class BrowserNavigationBarComponent: Component {
         externalState: ExternalState?,
         leftItems: [AnyComponentWithIdentity<Empty>],
         rightItems: [AnyComponentWithIdentity<Empty>],
+        itemAccessibility: [AnyHashable: ItemAccessibility] = [:],
         centerItem: AnyComponentWithIdentity<BrowserNavigationBarEnvironment>?,
         collapseFraction: CGFloat,
         activate: @escaping () -> Void
@@ -73,6 +89,7 @@ final class BrowserNavigationBarComponent: Component {
         self.externalState = externalState
         self.leftItems = leftItems
         self.rightItems = rightItems
+        self.itemAccessibility = itemAccessibility
         self.centerItem = centerItem
         self.collapseFraction = collapseFraction
         self.activate = activate
@@ -98,6 +115,9 @@ final class BrowserNavigationBarComponent: Component {
             return false
         }
         if lhs.rightItems != rhs.rightItems {
+            return false
+        }
+        if lhs.itemAccessibility != rhs.itemAccessibility {
             return false
         }
         if lhs.centerItem != rhs.centerItem {
@@ -146,6 +166,17 @@ final class BrowserNavigationBarComponent: Component {
             component.activate()
         }
         
+        /// Relay (BROW-046): an item's VoiceOver label, button trait and identifier.
+        private func applyAccessibility(_ accessibility: BrowserNavigationBarComponent.ItemAccessibility?, to view: UIView) {
+            guard let accessibility else {
+                return
+            }
+            view.isAccessibilityElement = true
+            view.accessibilityLabel = accessibility.label
+            view.accessibilityTraits = accessibility.enabled ? .button : [.button, .notEnabled]
+            view.accessibilityIdentifier = accessibility.identifier
+        }
+
         func update(component: BrowserNavigationBarComponent, availableSize: CGSize, state: EmptyComponentState, environment: Environment<Empty>, transition: ComponentTransition) -> CGSize {
             self.component = component
             self.state = state
@@ -262,6 +293,7 @@ final class BrowserNavigationBarComponent: Component {
                 }
                 itemTransition.setBounds(view: itemView, bounds: CGRect(origin: .zero, size: itemFrame.size))
                 itemTransition.setPosition(view: itemView, position: itemFrame.center)
+                self.applyAccessibility(component.itemAccessibility[item.id], to: itemView)
                 
                 leftItemX += itemSize.width + itemSpacing
                 centerLeftInset += itemSize.width + itemSpacing
@@ -284,6 +316,7 @@ final class BrowserNavigationBarComponent: Component {
                 itemTransition.setPosition(view: itemView, position: itemFrame.center)
                 itemTransition.setScale(view: itemView, scale: 1.0 - 0.35 * component.collapseFraction)
                 itemTransition.setAlpha(view: itemView, alpha: 1.0 - component.collapseFraction)
+                self.applyAccessibility(component.itemAccessibility[item.id], to: itemView)
                 
                 rightItemX -= itemSize.width + itemSpacing
                 centerRightInset += itemSize.width + itemSpacing

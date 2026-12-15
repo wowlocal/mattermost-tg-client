@@ -122,7 +122,7 @@ public enum RelayTelegramMenus {
     /// The Hub panel and the Apps drawer are views on the root navigation's view, added after (so above) Display's
     /// global overlay container: a menu or a sheet presented there came up under them (QA 2026-12-14: a panel card's
     /// menu was covered by the panel). The overlay container goes above the covering host while one is up.
-    private static func raiseOverCoveringHost(_ controller: ViewController) {
+    public static func raiseOverCoveringHost(_ controller: ViewController) {
         let raise = {
             guard let host = RelayHubPanelHostController.covering?.view, let parent = host.superview else {
                 return

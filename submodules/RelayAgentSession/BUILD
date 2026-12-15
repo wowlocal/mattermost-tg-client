@@ -49,6 +49,7 @@ swift_library(
         "//submodules/MattermostSync:MattermostSync",
         "//submodules/MattermostUI:MattermostUI",
         "//submodules/PresentationDataUtils:PresentationDataUtils",
+        "//submodules/ItemListUI:ItemListUI",
         "//submodules/RelayAgentBrowser:RelayAgentBrowser",
         "//submodules/RelayBrowserKit:RelayBrowserKit",
         "//submodules/RelayApps:RelayAppsCore",
