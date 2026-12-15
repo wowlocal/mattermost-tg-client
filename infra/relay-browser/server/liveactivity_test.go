@@ -792,6 +792,9 @@ func TestLiveSecondRequestIsQuiet(t *testing.T) {
 	h.command("hand_over", map[string]any{"message": "Введи код"})
 	h.settle()
 	h.command("hand_over", map[string]any{"message": "Введи код"})
+	// The live update of a ?wait=0 command runs on its own goroutine: without a settle the third command could be
+	// applied before the second, which then reads as another request (a flaky third push, seen in rc-1's unit run).
+	h.settle()
 	h.command("hand_over", map[string]any{"message": "Теперь нажми «Подтвердить»"})
 	h.settle()
 	pushes := h.pusher.list()

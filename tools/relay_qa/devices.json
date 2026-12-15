@@ -42,6 +42,28 @@
    "model": "iPhone 18 Pro Max",
    "size": "large",
    "note": "chat-with-bots QA lane; Relay, bob logged in to mmdev"
+  },
+  "rc-qa": {
+   "udid": "50C89706-9F27-4A37-9142-71231DAF2529",
+   "platform": "ios",
+   "model": "iPhone 17 Pro (Relay Agent Browser iPhone)",
+   "size": "large",
+   "note": "rc-1 QA lane; Relay, qa-rc logged in to mmdev"
+  },
+  "rc-qa-max": {
+   "udid": "64BB3B0E-D8C3-4647-BC17-C4BF01EC11E2",
+   "platform": "ios",
+   "model": "iPhone 18 Pro Max",
+   "size": "large",
+   "note": "rc-1 QA lane; Relay, qa-rc logged in to mmdev"
+  },
+  "rc-android": {
+   "udid": "emulator-5630",
+   "platform": "android",
+   "avd": "relay-api36",
+   "model": "Android emulator API 36",
+   "size": "large",
+   "note": "rc-1 QA lane, port 5630; qa-rc-android logged in to mmdev"
   }
  },
  "matrix": {
