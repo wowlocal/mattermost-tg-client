@@ -38,9 +38,19 @@ def start(q, *slugs):
 
 
 def open_band(q):
-    """The chat list's Hub band through the title hint (a real tap; the pull is covered by the nav smoke)."""
+    """The chat list's Hub band: the title hint (a real tap), else the person's other way in, a pull past the list's
+    top (so a scenario about something else still reaches the band on a build where the hint does not work)."""
     q.step("Tap the title hint: the Hub band shows")
     q.tap(id="relay-hub-hint")
+    if q.wait_for(id="relay-hub-card-*", timeout=3.0):
+        q.see(id="relay-hub-card-*", timeout=1)
+        return
+    if q.wait_for(id="relay-hub-inline-footer", timeout=0.5):
+        q.see(id="relay-hub-inline-footer", timeout=1)
+        return
+    q.step("The band did not open from the hint: pull the chat list down instead")
+    anchor = q.find(("Archived Chats", "Архив"), type="GenericElement") or q.find(("Search", "Поиск"), exact=True)
+    q.swipe("down", at=anchor[0] if anchor else None, distance=0.42)
     q.see(id="relay-hub-card-*", timeout=8)
 
 
