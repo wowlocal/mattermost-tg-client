@@ -87,6 +87,24 @@ extension MattermostSync {
     /// The props key of the browsing context.
     public static let relayContextPropsKey = "relay_context"
 
+    /// Agent control (docs/relay-agent-control.md, decision 2): this device's id for the agent's command channel, put on
+    /// every post the person sends to a bot (`props.relay_device`) so the bot's agent-control commands come back to the
+    /// device the person asked from. Set by the app; called on the Postbox queue.
+    public static var relayDeviceIdProvider: ((_ accountId: AccountRecordId) -> String?)? {
+        get { return self.relayDeviceIdProviderBox.with { $0 } }
+        set { self.relayDeviceIdProviderBox.with { $0 = newValue } }
+    }
+    private static let relayDeviceIdProviderBox = MMLocked<((AccountRecordId) -> String?)?>(nil)
+
+    /// Agent control: the screen a message to a bot was written over (the agent's sheet), as a JSON object for
+    /// `props.relay_screen`; nil for a message written in the DM itself. Called with the account, the channel and the
+    /// thread root on the Postbox queue (a locked snapshot, never UIKit).
+    public static var relayScreenProvider: ((_ accountId: AccountRecordId, _ channelId: String, _ rootId: String) -> Data?)? {
+        get { return self.relayScreenProviderBox.with { $0 } }
+        set { self.relayScreenProviderBox.with { $0 = newValue } }
+    }
+    private static let relayScreenProviderBox = MMLocked<((AccountRecordId, String, String) -> Data?)?>(nil)
+
     #if DEBUG
     /// Drops the account's WebSocket and connects again at once (with resume), as a network change would: the
     /// durability tests' forced reconnect. False when the account has no socket.

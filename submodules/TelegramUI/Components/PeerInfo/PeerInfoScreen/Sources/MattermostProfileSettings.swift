@@ -280,7 +280,7 @@ extension PeerInfoScreenNode {
 
 /// Telegram's emoji keyboard (Unicode emoji, categories, search) as the custom status's emoji picker.
 @discardableResult
-func mattermostPickEmoji(context: AccountContext, sourceView: UIView, present: (ViewController) -> Void, completion: @escaping (String) -> Void) -> ViewController {
+public func mattermostPickEmoji(context: AccountContext, sourceView: UIView, present: (ViewController) -> Void, completion: @escaping (String) -> Void) -> ViewController {
     let picker = EmojiStatusSelectionController(
         context: context,
         mode: .customStatusSelection(completion: { file, _ in

@@ -393,6 +393,12 @@ private func openCheckedExternalUrl(context: AccountContext, urlContext: OpenURL
         dismissInput()
         return
     }
+    // MATTERMOST: agent control's places (`relay://go?to=…`, docs/relay-agent-control.md), before server links: a
+    // server is a dotted host or an address, never `go`.
+    if MainActor.assumeIsolated({ relayOpenRouteLink(context: context, url: url) }) {
+        dismissInput()
+        return
+    }
     // MATTERMOST: permalinks and other links into a signed-in server, relay:// links (`MattermostLinks.swift`).
     if mattermostOpenLink(context: context, url: url, navigationController: navigationController) {
         dismissInput()

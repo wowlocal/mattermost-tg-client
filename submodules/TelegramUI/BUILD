@@ -293,6 +293,9 @@ swift_library(
         "//submodules/RelayApps:RelayAppsCore",
         "//submodules/TelegramUI/Components/TabBarLayout:TabBarLayout",
         "//submodules/RelayAgentSession:RelayAgentSessionRelay",
+        # Agent control (docs/relay-agent-control.md): the settings catalog, and the cloud browser's wire for its entries.
+        "//submodules/RelayBrowserKit:RelayBrowserKit",
+        "//submodules/RelayCloudHandoff:RelayCloudHandoff",
         "//submodules/PremiumUI:PremiumUI",
         "//submodules/Components/HierarchyTrackingLayer:HierarchyTrackingLayer",
         "//submodules/Utils/RangeSet:RangeSet",

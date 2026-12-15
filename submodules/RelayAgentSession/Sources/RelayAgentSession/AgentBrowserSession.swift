@@ -440,12 +440,21 @@ public final class AgentBrowserSession: AgentBrowserHost {
 
     /// Claims the command for this device (contract v2: no other device runs it, and a late claim is refused) and
     /// queues it in its task, or refuses it at once while the person has that task's page.
+    /// Agent control's actions (docs/relay-agent-control.md), answered by the host's `agentControl`.
+    public static let controlActions: Set<String> = ["ui_settings_list", "ui_settings_get", "ui_settings_set", "ui_navigate", "ui_screen"]
+
     private func claimAndQueue(_ command: AgentBrowserCommand) async {
         var command = command
         if AgentBrowserSession.applicationState() == .background {
             // iOS is suspending Relay and its pages: a claim now would sit queued until the deadline. Unclaimed, the
             // bot hears client_unavailable after the ack window (docs/relay-agent-offscreen.md, "Lock and app switch").
             self.debugEvents.append("not claimed in the background: \(command.action) \(command.id.prefix(8))")
+            return
+        }
+        if AgentBrowserSession.controlActions.contains(command.action), AgentBrowserSession.applicationState() != .active {
+            // Agent control acts on what the person is looking at: only a Relay in front of them claims it (not an
+            // unfocused Mac window or the app switcher; docs/relay-agent-control.md, decision 2).
+            self.debugEvents.append("not claimed while inactive: \(command.action) \(command.id.prefix(8))")
             return
         }
         if self.suspended {
@@ -509,6 +518,14 @@ public final class AgentBrowserSession: AgentBrowserHost {
             self.deliver(result, for: command)
             return
         }
+        if AgentBrowserSession.controlActions.contains(command.action) {
+            // Agent control (docs/relay-agent-control.md): the app's settings, screen and navigation. No prompt, no
+            // queue, no task page; the host decides what reaches the screen (a banner while the person types).
+            self.store.setPhase(.executing, for: command)
+            let result = await self.screens?.agentControl(command) ?? .failure("unsupported", "no screens")
+            self.deliver(result, for: command)
+            return
+        }
         if command.action == "page_text" {
             // Reads only what the person already looked at (or the asking bot's own page): no permission, no queue,
             // no bar, and also while the person has a page.
@@ -549,7 +566,9 @@ public final class AgentBrowserSession: AgentBrowserHost {
         // tap_at: the device taps at a screenshot's point (plugin 0.14.0 hands over on apps without it).
         // widget_snapshot, app_snapshot, chat_widget_snapshot: offscreen snapshots (plugin 0.11.0 refuses them to a device
         // that does not list them).
+        // app_control: agent control (plugin 0.19.0 refuses ui_* to a device that does not list it).
         body["features"] = (self.offscreenActive ? ["tasks"] : [String]()) + ["tap_at"] + self.snapshotFeatures
+            + (self.screens?.runsAgentControl == true ? ["app_control"] : [])
         let data = try? JSONSerialization.data(withJSONObject: body)
         let started = Date()
         var delay: UInt64 = 300_000_000

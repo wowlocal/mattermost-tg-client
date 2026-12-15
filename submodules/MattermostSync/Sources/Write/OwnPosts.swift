@@ -213,6 +213,16 @@ extension MattermostAccountSync {
                let value = try? JSONDecoder().decode(JSONValue.self, from: data), case .object = value {
                 props[MattermostSync.relayContextPropsKey] = value
             }
+            // Agent control (docs/relay-agent-control.md): the device this was written on, and the screen under the
+            // agent's sheet when it was written there.
+            if toBot, let deviceId = MattermostSync.relayDeviceIdProvider?(self.account.id), !deviceId.isEmpty {
+                props["relay_device"] = .string(deviceId)
+            }
+            if toBot,
+               let data = MattermostSync.relayScreenProvider?(self.account.id, channelId, rootId),
+               let value = try? JSONDecoder().decode(JSONValue.self, from: data), case .object = value {
+                props["relay_screen"] = value
+            }
             // Agent progress options (experimental, docs/relay-agent-progress.md "0.25.4"): once the person changed them
             // in Settings, every post to a bot carries them; the plugin keeps the newest change (`at`) per person.
             if toBot, let preferences = transaction.getPreferencesEntry(key: RelayAgentProgressPreferences.key)?.get(RelayAgentProgressPreferences.self), let changedAt = preferences.changedAt {

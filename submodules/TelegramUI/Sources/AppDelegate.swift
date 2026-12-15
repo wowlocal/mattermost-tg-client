@@ -1398,6 +1398,8 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                         // Relay Agent Browser (docs/relay-agent-browser.md): bots driving the in-app browser.
                         MainActor.assumeIsolated {
                             RelayAgentBrowserCoordinator.install(owner: context, context: context.context, rootController: context.rootController, rootTabController: { [weak rootController = context.rootController] in rootController?.rootTabController }, mainWindow: context.mainWindow)
+                            // Agent control (docs/relay-agent-control.md): settings, navigation, the agent's sheet.
+                            RelayAgentControl.install(app: context)
                         }
                     }
                     if firstTime {

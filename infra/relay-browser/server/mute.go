@@ -95,7 +95,10 @@ func (p *Plugin) sweepMutes() int {
 					map[string]string{model.MarkUnreadNotifyProp: model.ChannelMarkUnreadAll}); appErr == nil {
 					done++
 				} else {
-					p.API.LogWarn("relay-browser: unmute failed", "channel", channel, "user", user, "err", appErr.Error())
+					// Put the record back: the next sweep tries again (a failed unmute must not leave a mute for good).
+					p.API.LogWarn("relay-browser: unmute failed, retrying", "channel", channel, "user", user, "err", appErr.Error())
+					_, _ = p.API.KVSetWithOptions(key, raw, model.PluginKVSetOptions{})
+					continue
 				}
 			}
 		}

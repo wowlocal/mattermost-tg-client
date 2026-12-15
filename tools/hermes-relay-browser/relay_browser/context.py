@@ -33,6 +33,8 @@ PROP = "relay_context"
 # Agent control (docs/relay-agent-control.md, decision 2): every post Relay sends to a bot names the device it came
 # from, so agent-control commands go to that device first.
 DEVICE_PROP = "relay_device"
+# The screen under the agent's sheet when the message was written there (agent control, props.relay_screen).
+SCREEN_PROP = "relay_screen"
 # How many posts the stash remembers (per profile: each profile loads its own copy of the plugin).
 _STASH_MAX = 200
 # A context older than this when its turn starts is dropped (the turn is about something else by then).
@@ -94,6 +96,10 @@ def on_dispatch(event=None, **_kw):
             return None
         props = post.get("props") or {}
         ctx = _decode(props.get(PROP))
+        screen = _decode(props.get(SCREEN_PROP))
+        if screen:
+            # Written over another screen in the agent's sheet (agent control): the screen under it.
+            ctx = dict(ctx or {}, screen=screen)
         device = props.get(DEVICE_PROP) if isinstance(props.get(DEVICE_PROP), str) else ""
         with _lock:
             _stash[post["id"]] = {"chat": source.chat_id, "at": time.time(), "ctx": ctx,
@@ -139,7 +145,12 @@ def _fetch_post_context(post_id: str) -> tuple[bool, dict | None]:
     status, post = _request("GET", f"{base}/api/v4/posts/{post_id}", token, timeout_s=FETCH_TIMEOUT_S)
     if status != 200:
         return False, None
-    return True, _decode((post.get("props") or {}).get(PROP))
+    props = post.get("props") or {}
+    ctx = _decode(props.get(PROP))
+    screen = _decode(props.get(SCREEN_PROP))
+    if screen:
+        ctx = dict(ctx or {}, screen=screen)
+    return True, ctx
 
 
 def _take(chat: str, message_id: str) -> tuple[dict | None, str]:

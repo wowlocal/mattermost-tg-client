@@ -16,6 +16,7 @@ type muteAPI struct {
 	*fakeAPI
 	markUnread string
 	updates    int
+	fail       bool
 }
 
 func (a *muteAPI) GetChannelMember(channel, uid string) (*model.ChannelMember, *model.AppError) {
@@ -28,6 +29,9 @@ func (a *muteAPI) GetChannelMember(channel, uid string) (*model.ChannelMember, *
 
 func (a *muteAPI) UpdateChannelMemberNotifications(channel, user string, props map[string]string) (*model.ChannelMember, *model.AppError) {
 	a.updates++
+	if a.fail {
+		return nil, model.NewAppError("x", "x", nil, "", 500)
+	}
 	a.markUnread = props[model.MarkUnreadNotifyProp]
 	return &model.ChannelMember{ChannelId: channel, UserId: user}, nil
 }
@@ -91,5 +95,19 @@ func TestMuteNeedsMembership(t *testing.T) {
 	v := decode(do(p, strings.Repeat("z", 26), "PUT", "/v2/mute-until", `{"channel_id":"`+channelID+`","until":`+itoa(now.Add(time.Hour).UnixMilli())+`}`))
 	if v.code != 403 {
 		t.Fatalf("non-member: %d %s", v.code, v.raw)
+	}
+}
+
+func TestMuteRetriedWhenTheUnmuteFails(t *testing.T) {
+	p, api, now := newMutePlugin()
+	putMute(p, now.Add(time.Minute).UnixMilli())
+	*now = now.Add(2 * time.Minute)
+	api.fail = true
+	if p.sweepMutes() != 0 || len(p.readIDList(unmuteIndexKey)) != 1 {
+		t.Fatal("a failed unmute was dropped")
+	}
+	api.fail = false
+	if p.sweepMutes() != 1 || api.markUnread != model.ChannelMarkUnreadAll {
+		t.Fatal("not retried")
 	}
 }

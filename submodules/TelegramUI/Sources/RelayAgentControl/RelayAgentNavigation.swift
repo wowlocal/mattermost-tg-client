@@ -1,0 +1,771 @@
+import Foundation
+import UIKit
+import AsyncDisplayKit
+import SwiftSignalKit
+import Display
+import TelegramCore
+import TelegramPresentationData
+import AccountContext
+import AvatarNode
+import ComponentFlow
+import MultilineTextComponent
+import ChatMessageNotificationItem
+import BrowserUI
+import SettingsUI
+import MattermostUI
+import MattermostSync
+import MattermostSyncCore
+import RelayApps
+import RelayAppsCore
+import ChatListUI
+import RelayAgentSessionRelay
+import RelayBrowserKit
+import PeerInfoScreen
+
+// Agent control's navigation and screen (docs/relay-agent-control.md, "(b) Navigation"): one executor for the agent's
+// `ui_navigate` and `relay://go` links, the «never yank» policy, the banner, and what `ui_screen` reports.
+
+// MARK: - What is on screen
+
+@MainActor
+enum RelayScreenDescriptor {
+    /// The controllers the person sees, top first (presented ones, then the navigation's top, then the tab's).
+    static func visibleControllers(app: AuthorizedApplicationContext?) -> [ViewController] {
+        guard let root = app?.rootController else {
+            return []
+        }
+        var out: [ViewController] = []
+        for controller in root.viewControllers.reversed() {
+            if let controller = controller as? ViewController, !(controller is TabBarController) {
+                out.append(controller)
+            }
+        }
+        if let tabs = root.rootTabController, let current = tabs.currentController {
+            out.append(current)
+        }
+        return out
+    }
+
+    /// The chat on top (a chat pushed on the root stack, the top of the stack only).
+    static func topChat(app: AuthorizedApplicationContext?) -> ChatControllerImpl? {
+        return self.visibleControllers(app: app).first as? ChatControllerImpl
+    }
+
+    /// The bot's conversation (its DM, any topic) is what the person looks at: no toast for the bot's changes there.
+    static func isLookingAtAgent(context: AccountContext, app: AuthorizedApplicationContext?, botUserId: String) -> Bool {
+        guard let bot = MattermostSync.relayCallPeerId(accountId: context.account.id, userId: botUserId),
+              let chat = self.topChat(app: app) else {
+            return false
+        }
+        return chat.chatLocation.peerId == bot
+    }
+
+    static func settingsPage(of controller: ViewController, lang: String) -> String? {
+        if let page = RelayRouteExecutor.shared.pageOf(controller) {
+            return page
+        }
+        let title = (controller.navigationItem.title ?? controller.title ?? "").trimmingCharacters(in: .whitespaces)
+        guard !title.isEmpty else {
+            return nil
+        }
+        return RelaySettingsCatalog.pages.first(where: { $0.ru == title || $0.en == title })?.id
+    }
+
+    static func describe(controller: ViewController, context: AccountContext, lang: String) -> [String: Any] {
+        var out: [String: Any] = [:]
+        if let chat = controller as? ChatControllerImpl {
+            let peerId = chat.chatLocation.peerId
+            let accountId = context.account.id
+            out["kind"] = "chat"
+            if let peerId, let channelId = MattermostSync.agentChannelId(accountId: accountId, peerId: peerId) {
+                out["channel"] = channelId
+                if let info = MattermostSync.agentChat(accountId: accountId, channelId: channelId) {
+                    out["title"] = info.title
+                    out["channel_name"] = info.handle
+                    if let team = info.teamName {
+                        out["team"] = team
+                    }
+                }
+            }
+            if let threadId = chat.chatLocation.threadId, let peerId, let rootId = Int32(exactly: threadId) {
+                out["kind"] = "thread"
+                if let post = MattermostSync.agentPostId(accountId: accountId, messageId: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: rootId)) {
+                    out["post"] = post
+                }
+            }
+            let state = chat.presentationInterfaceState
+            out["draft"] = !state.interfaceState.composeInputState.inputText.string.isEmpty
+            return out
+        }
+        if let browser = controller as? BrowserScreen {
+            out["kind"] = "browser"
+            if let page = browser.relayPage {
+                out["url"] = page.url
+                out["title"] = page.title
+            }
+            return out
+        }
+        if let app = controller as? RelayAppScreen {
+            out["kind"] = "app"
+            out["app"] = app.appId
+            return out
+        }
+        if controller is RelayAppsTabController {
+            out["kind"] = "apps"
+            return out
+        }
+        if let list = controller as? ChatListController {
+            out["kind"] = "chats"
+            if let folderId = list.selectedFolderId {
+                out["folder"] = folderId
+            }
+            return out
+        }
+        if let peerInfo = controller as? PeerInfoScreenImpl {
+            if peerInfo.peerId == context.account.peerId {
+                out["kind"] = "settings"
+                out["page"] = "settings"
+            } else {
+                out["kind"] = "profile"
+                if let userId = MattermostSync.agentChannelId(accountId: context.account.id, peerId: peerInfo.peerId) {
+                    out["channel"] = userId
+                }
+            }
+            return out
+        }
+        if let page = self.settingsPage(of: controller, lang: lang) {
+            out["kind"] = "settings"
+            out["page"] = page
+            if let row = RelayRouteExecutor.shared.rowOf(controller) {
+                out["row"] = row
+            }
+            out["title"] = controller.navigationItem.title ?? controller.title ?? ""
+            return out
+        }
+        out["kind"] = "other"
+        out["title"] = controller.navigationItem.title ?? controller.title ?? String(describing: type(of: controller))
+        return out
+    }
+
+    /// `ui_screen`: the screen on top, the tab, whether the person types or is in a call; on an iPad split, both
+    /// columns.
+    static func describe(context: AccountContext, app: AuthorizedApplicationContext?) -> [String: Any] {
+        let lang = RelayAgentControl.lang(context)
+        let visible = self.visibleControllers(app: app)
+        var out: [String: Any] = [:]
+        if let top = visible.first {
+            out["screen"] = self.describe(controller: top, context: context, lang: lang)
+        }
+        if let tabs = app?.rootController.rootTabController, let current = tabs.currentController {
+            out["tab"] = self.describe(controller: current, context: context, lang: lang)["kind"] ?? "other"
+        }
+        if let root = app?.rootController, case .regular = root.validLayout?.metrics.widthClass, visible.count >= 2 {
+            out["split"] = ["detail": out["screen"] ?? [:], "master": self.describe(controller: visible[visible.count - 1], context: context, lang: lang)]
+        }
+        out["typing"] = RelayInterruption.shared.typingRecently()
+        out["in_call"] = RelayAgentStatusBar.callBarIsUp
+        out["lang"] = lang
+        return out
+    }
+}
+
+// MARK: - Never yank
+
+@MainActor
+final class RelayInterruption {
+    static let shared = RelayInterruption()
+
+    private var timer: SwiftSignalKit.Timer?
+    private var lastText: (peer: EnginePeer.Id?, text: String) = (nil, "")
+    private var lastChange: Date = .distantPast
+    private var lastChangePeer: EnginePeer.Id?
+    weak var app: AuthorizedApplicationContext?
+
+    /// Samples the top chat's composer once a second (text changes are typing).
+    func start(app: AuthorizedApplicationContext) {
+        self.app = app
+        guard self.timer == nil else {
+            return
+        }
+        let timer = SwiftSignalKit.Timer(timeout: 1.0, repeat: true, completion: { [weak self] in
+            MainActor.assumeIsolated {
+                self?.sample()
+            }
+        }, queue: Queue.mainQueue())
+        self.timer = timer
+        timer.start()
+    }
+
+    private func sample() {
+        guard UIApplication.shared.applicationState == .active, let chat = RelayScreenDescriptor.topChat(app: self.app) else {
+            return
+        }
+        let peer = chat.chatLocation.peerId
+        let text = chat.presentationInterfaceState.interfaceState.composeInputState.inputText.string
+        if peer == self.lastText.peer, text != self.lastText.text {
+            self.lastChange = Date()
+            self.lastChangePeer = peer
+        }
+        self.lastText = (peer, text)
+    }
+
+    func typingRecently(excluding peer: EnginePeer.Id? = nil) -> Bool {
+        self.sample()
+        guard Date().timeIntervalSince(self.lastChange) < 8.0 else {
+            return false
+        }
+        return peer == nil || self.lastChangePeer != peer
+    }
+
+    /// Why the person must not be moved now, or nil. `origin`: the chat the request came from (never busy).
+    func busy(context: AccountContext, origin: EnginePeer.Id?) -> String? {
+        if RelayAgentStatusBar.callBarIsUp || context.sharedContext.callManager?.hasActiveCall == true {
+            return "call"
+        }
+        if let chat = RelayScreenDescriptor.topChat(app: self.app), chat.presentationInterfaceState.inputTextPanelState.mediaRecordingState != nil {
+            return "recording"
+        }
+        if self.typingRecently(excluding: origin) {
+            return "typing"
+        }
+        var modal: String?
+        context.sharedContext.mainWindow?.forEachViewController({ controller in
+            let name = String(describing: type(of: controller))
+            if controller is AlertController || controller is ActionSheetController || name.contains("ContextController") {
+                modal = "modal"
+            } else if name.contains("GalleryController") || name.contains("StoryContainer") {
+                modal = "media"
+            }
+            return modal == nil
+        }, excludeNavigationSubControllers: true)
+        if let modal {
+            return modal
+        }
+        if RelayHubPresenter.isOpen() {
+            return "modal"
+        }
+        if let origin {
+            // The person left the conversation they asked from (another chat, tab or page on top).
+            let top = RelayScreenDescriptor.visibleControllers(app: self.app).first
+            if let chat = top as? ChatControllerImpl, chat.chatLocation.peerId == origin {
+                return nil
+            }
+            if RelayAgentSheetHost.shared.isInFront {
+                return nil
+            }
+            return "left"
+        }
+        return nil
+    }
+}
+
+// MARK: - The banner
+
+/// «Виталик: открыть тред «Релиз»» — Telegram's in-app banner with the bot's avatar; a tap goes there.
+final class RelayAgentNavigateNotificationItem: NotificationItem {
+    let context: AccountContext
+    let peer: EnginePeer?
+    let title: String
+    let text: String
+    let action: () -> Void
+
+    var groupingKey: AnyHashable? {
+        return "relay-agent-nav"
+    }
+
+    init(context: AccountContext, peer: EnginePeer?, title: String, text: String, action: @escaping () -> Void) {
+        self.context = context
+        self.peer = peer
+        self.title = title
+        self.text = text
+        self.action = action
+    }
+
+    func node(compact: Bool) -> NotificationItemNode {
+        let node = RelayAgentNavigateNotificationItemNode()
+        node.setup(self)
+        return node
+    }
+
+    func tapped(_ take: @escaping () -> (ASDisplayNode?, () -> Void)) {
+        let (_, dismiss) = take()
+        dismiss()
+        self.action()
+    }
+
+    func canBeExpanded() -> Bool {
+        return false
+    }
+
+    func expand(_ take: @escaping () -> (ASDisplayNode?, () -> Void)) {
+    }
+}
+
+final class RelayAgentNavigateNotificationItemNode: NotificationItemNode {
+    private var item: RelayAgentNavigateNotificationItem?
+    private let avatarNode = AvatarNode(font: avatarPlaceholderFont(size: 16.0))
+    private let titleView = ComponentView<Empty>()
+    private let textView = ComponentView<Empty>()
+
+    override init() {
+        super.init()
+        self.addSubnode(self.avatarNode)
+        self.isAccessibilityElement = true
+        self.accessibilityTraits = .button
+    }
+
+    func setup(_ item: RelayAgentNavigateNotificationItem) {
+        self.item = item
+        let presentationData = item.context.sharedContext.currentPresentationData.with { $0 }
+        if let peer = item.peer {
+            self.avatarNode.setPeer(context: item.context, theme: presentationData.theme, peer: peer, overrideImage: nil, emptyColor: presentationData.theme.list.mediaPlaceholderColor)
+        }
+        self.accessibilityLabel = item.title + ": " + item.text
+        self.view.accessibilityIdentifier = "relay-agent-nav-banner"
+    }
+
+    override func updateLayout(width: CGFloat, transition: ContainedViewLayoutTransition) -> CGFloat {
+        let height: CGFloat = 64.0
+        guard let item = self.item else {
+            return height
+        }
+        let presentationData = item.context.sharedContext.currentPresentationData.with { $0 }
+        let inset: CGFloat = 12.0
+        let avatarSize: CGFloat = 40.0
+        let textX = inset + avatarSize + 10.0
+        let maxWidth = width - textX - inset
+        let titleSize = self.titleView.update(transition: .immediate, component: AnyComponent(MultilineTextComponent(
+            text: .plain(NSAttributedString(string: item.title, font: Font.semibold(15.0), textColor: presentationData.theme.list.itemPrimaryTextColor)))),
+            environment: {}, containerSize: CGSize(width: maxWidth, height: 100.0))
+        let textSize = self.textView.update(transition: .immediate, component: AnyComponent(MultilineTextComponent(
+            text: .plain(NSAttributedString(string: item.text, font: Font.regular(15.0), textColor: presentationData.theme.list.itemPrimaryTextColor)),
+            maximumNumberOfLines: 1)),
+            environment: {}, containerSize: CGSize(width: maxWidth, height: 100.0))
+        let top = floor((height - titleSize.height - textSize.height - 1.0) / 2.0)
+        if let view = self.titleView.view {
+            if view.superview == nil {
+                self.view.addSubview(view)
+            }
+            view.frame = CGRect(origin: CGPoint(x: textX, y: top), size: titleSize)
+        }
+        if let view = self.textView.view {
+            if view.superview == nil {
+                self.view.addSubview(view)
+            }
+            view.frame = CGRect(origin: CGPoint(x: textX, y: top + titleSize.height + 1.0), size: textSize)
+        }
+        transition.updateFrame(node: self.avatarNode, frame: CGRect(x: inset, y: floor((height - avatarSize) / 2.0), width: avatarSize, height: avatarSize))
+        return height
+    }
+}
+
+// MARK: - The executor
+
+@MainActor
+final class RelayRouteExecutor {
+    static let shared = RelayRouteExecutor()
+
+    /// Settings pages this executor opened (page id, row), for `ui_screen`.
+    private var openedPages: [(controller: WeakBox, page: String, row: String?)] = []
+
+    final class WeakBox {
+        weak var value: ViewController?
+        init(_ value: ViewController) {
+            self.value = value
+        }
+    }
+
+    func pageOf(_ controller: ViewController) -> String? {
+        return self.openedPages.first(where: { $0.controller.value === controller })?.page
+    }
+
+    func rowOf(_ controller: ViewController) -> String? {
+        return self.openedPages.first(where: { $0.controller.value === controller })?.row ?? nil
+    }
+
+    private func remember(_ controller: ViewController?, page: String, row: String?) {
+        self.openedPages.removeAll(where: { $0.controller.value == nil })
+        if let controller {
+            self.openedPages.append((WeakBox(controller), page, row))
+        }
+    }
+
+    private func root(_ app: AuthorizedApplicationContext?) -> TelegramRootController? {
+        return app?.rootController
+    }
+
+    private func push(_ controller: ViewController, app: AuthorizedApplicationContext?) {
+        RelayAgentSheetHost.shared.minimizeIfInFront()
+        self.root(app)?.pushViewController(controller)
+    }
+
+    // MARK: ui_navigate
+
+    func navigate(context: AccountContext, app: AuthorizedApplicationContext?, request: RelayAgentControlRequest) async -> [String: Any] {
+        let routeJSON = request.args["route"] as? [String: Any] ?? [:]
+        let route: RelayRoute
+        switch RelayRoute.parse(json: routeJSON) {
+        case let .success(value):
+            route = value
+        case let .failure(error):
+            switch error {
+            case let .unknownDestination(to):
+                return ["ok": false, "error": "bad_route", "outcome": "no destination \(to)"]
+            case let .missingField(fields):
+                return ["ok": false, "error": "bad_route", "outcome": "needs \(fields)"]
+            case .badURL:
+                return ["ok": false, "error": "bad_route", "outcome": "bad route"]
+            }
+        }
+        let link = route.url.absoluteString
+        // Resolve first (nothing moves for a route that leads nowhere).
+        let resolved = await self.resolve(context: context, route: route)
+        guard case let .ready(target, open) = resolved else {
+            if case let .failed(error, extra) = resolved {
+                var out: [String: Any] = ["ok": false, "error": error, "outcome": error, "link": link]
+                for (k, v) in extra {
+                    out[k] = v
+                }
+                return out
+            }
+            return ["ok": false, "error": "not_found", "outcome": "not found", "link": link]
+        }
+        let origin = MattermostSync.agentChat(accountId: context.account.id, channelId: request.channelId)?.peerId
+        if let reason = RelayInterruption.shared.busy(context: context, origin: origin) {
+            let lang = RelayAgentControl.lang(context)
+            let peer = await RelayAgentControl.shared.botPeer(context, botUserId: request.botUserId)
+            let text = lang == "ru" ? "Открыть: \(target)" : "Open: \(target)"
+            let item = RelayAgentNavigateNotificationItem(context: context, peer: peer, title: request.botDisplayName, text: text, action: {
+                open()
+            })
+            app?.notificationController.enqueue(item)
+            return ["ok": true, "outcome": "banner", "busy": reason, "target": target, "link": link]
+        }
+        let switchedTab = open()
+        if switchedTab, let origin {
+            let botUserId = request.botUserId
+            RelayAgentControl.shared.showReturnToast(context: context, botUserId: botUserId, botName: request.botDisplayName, target: target, back: { [weak self] in
+                self?.reopen(context: context, app: app, peerId: origin)
+            })
+        }
+        var out: [String: Any] = ["ok": true, "outcome": "opened", "target": target, "link": link]
+        try? await Task.sleep(nanoseconds: 600_000_000)
+        out["screen"] = RelayScreenDescriptor.describe(context: context, app: app)["screen"]
+        return out
+    }
+
+    private func reopen(context: AccountContext, app: AuthorizedApplicationContext?, peerId: EnginePeer.Id) {
+        guard let root = self.root(app) else {
+            return
+        }
+        let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
+        |> deliverOnMainQueue).startStandalone(next: { peer in
+            guard let peer else {
+                return
+            }
+            context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: root, context: context, chatLocation: .peer(peer), keepStack: .always))
+        })
+    }
+
+    enum Resolved {
+        /// A title for the banner and the result, and the opener (true when it switched tabs).
+        case ready(String, () -> Bool)
+        case failed(String, [String: Any])
+    }
+
+    private func linkDestination(_ context: AccountContext, _ route: MattermostLinkRoute) async -> MattermostLinkDestination? {
+        let target = MattermostSync.agentLinkTarget(accountId: context.account.id, route: route)
+        return await relayAwait(MattermostSync.linkDestination(target: target))
+    }
+
+    /// Opens a resolved link destination on the current stack.
+    private func open(_ destination: MattermostLinkDestination, context: AccountContext, app: AuthorizedApplicationContext?) {
+        guard let root = self.root(app) else {
+            return
+        }
+        RelayAgentSheetHost.shared.minimizeIfInFront()
+        switch destination {
+        case let .message(peerId, threadId, messageId):
+            if let threadId {
+                mattermostOpenThread(context: context, navigationController: root, peerId: peerId, threadId: threadId, messageId: messageId)
+                return
+            }
+            let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
+            |> deliverOnMainQueue).startStandalone(next: { peer in
+                guard let peer else {
+                    return
+                }
+                context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: root, context: context, chatLocation: .peer(peer), subject: .message(id: .id(messageId), highlight: ChatControllerSubject.MessageHighlight(quote: nil), timecode: nil, setupReply: false), keepStack: .always))
+            })
+        case let .chat(peerId):
+            let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
+            |> deliverOnMainQueue).startStandalone(next: { peer in
+                guard let peer else {
+                    return
+                }
+                context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: root, context: context, chatLocation: .peer(peer), keepStack: .always))
+            })
+        case .failed:
+            break
+        }
+    }
+
+    private func failure(_ f: MattermostLinkFailure) -> String {
+        switch f {
+        case .postNotFound, .channelNotFound, .userNotFound:
+            return "not_found"
+        case .unreachable:
+            return "offline"
+        }
+    }
+
+    func resolve(context: AccountContext, route: RelayRoute) async -> Resolved {
+        let accountId = context.account.id
+        let lang = RelayAgentControl.lang(context)
+        let app = RelayAgentControl.shared.app
+        switch route.to {
+        case .chats:
+            return .ready(lang == "ru" ? "Чаты" : "Chats", { [weak self] in
+                self?.root(app)?.openChats()
+                return true
+            })
+        case .chat:
+            let reference = route["channel"] ?? route["user"].map { $0.hasPrefix("@") ? $0 : "@" + $0 } ?? route["query"] ?? ""
+            let found = MattermostSync.agentChats(accountId: accountId, reference: reference)
+            if found.count > 1 {
+                return .failed("ambiguous", ["candidates": found.prefix(5).map { ["title": $0.title, "channel": $0.channelId, "handle": $0.handle] }])
+            }
+            if let chat = found.first {
+                return .ready(chat.title, { [weak self] in
+                    self?.open(.chat(peerId: chat.peerId), context: context, app: app)
+                    return false
+                })
+            }
+            if reference.hasPrefix("@"), let destination = await self.linkDestination(context, .directMessage(teamName: nil, username: String(reference.dropFirst()))) {
+                if case let .failed(f) = destination {
+                    return .failed(self.failure(f), [:])
+                }
+                return .ready(reference, { [weak self] in
+                    self?.open(destination, context: context, app: app)
+                    return false
+                })
+            }
+            if reference.hasPrefix("~"), let destination = await self.linkDestination(context, .channel(teamName: nil, channelName: String(reference.dropFirst()))) {
+                if case let .failed(f) = destination {
+                    return .failed(self.failure(f), [:])
+                }
+                return .ready(reference, { [weak self] in
+                    self?.open(destination, context: context, app: app)
+                    return false
+                })
+            }
+            return .failed("not_found", [:])
+        case .thread, .message:
+            if let post = route["post"] {
+                guard let destination = await self.linkDestination(context, route.to == .thread ? .thread(teamName: nil, rootId: post) : .post(teamName: nil, postId: post)) else {
+                    return .failed("not_found", [:])
+                }
+                if case let .failed(f) = destination {
+                    return .failed(self.failure(f), [:])
+                }
+                let title = route.to == .thread ? (lang == "ru" ? "тред" : "the thread") : (lang == "ru" ? "сообщение" : "the message")
+                return .ready(title, { [weak self] in
+                    self?.open(destination, context: context, app: app)
+                    return false
+                })
+            }
+            // A thread by words: the server's search; one clear result opens, several come back as candidates.
+            let query = route["query"] ?? ""
+            let found = await MattermostSync.agentSearchPosts(accountId: accountId, query: query, limit: 6)
+            var candidates: [[String: Any]] = []
+            for messageId in found {
+                guard let post = MattermostSync.agentPostId(accountId: accountId, messageId: messageId) else {
+                    continue
+                }
+                let message = await relayAwait(context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: messageId))) ?? nil
+                let text = message?.text ?? ""
+                var entry: [String: Any] = ["post": post, "text": String(text.prefix(120))]
+                if let channel = MattermostSync.agentChannelId(accountId: accountId, peerId: messageId.peerId),
+                   let chat = MattermostSync.agentChat(accountId: accountId, channelId: channel) {
+                    entry["chat"] = chat.title
+                    entry["channel"] = channel
+                }
+                candidates.append(entry)
+            }
+            if candidates.isEmpty {
+                return .failed("not_found", [:])
+            }
+            let words = query.lowercased()
+            if candidates.count == 1, let text = candidates[0]["text"] as? String, text.lowercased().contains(words), let post = candidates[0]["post"] as? String,
+               let destination = await self.linkDestination(context, .post(teamName: nil, postId: post)), !self.isFailure(destination) {
+                return .ready(String(text.prefix(40)), { [weak self] in
+                    self?.open(destination, context: context, app: app)
+                    return false
+                })
+            }
+            return .failed("ambiguous", ["candidates": Array(candidates.prefix(5))])
+        case .profile:
+            guard let user = route["user"], let peerId = MattermostSync.agentUserPeerId(accountId: accountId, user: user),
+                  let peer = await relayAwait(context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))) ?? nil else {
+                return .failed("not_found", [:])
+            }
+            return .ready(peer.compactDisplayTitle, { [weak self] in
+                if let controller = context.sharedContext.makePeerInfoController(context: context, updatedPresentationData: nil, peer: peer, mode: .generic, avatarInitiallyExpanded: false, fromChat: false, requestsContext: nil) {
+                    self?.push(controller, app: app)
+                }
+                return false
+            })
+        case .settings:
+            let pageId = route["page"] ?? route["setting"].flatMap { RelaySettingsCatalog.descriptor($0)?.page } ?? "settings"
+            guard let page = RelaySettingsCatalog.page(pageId) else {
+                return .failed("not_found", ["detail": "no settings page \(pageId)"])
+            }
+            let row = route["setting"].flatMap { RelaySettingsCatalog.descriptor($0)?.row }
+            return .ready(lang == "ru" ? page.ru : page.en, { [weak self] in
+                self?.openPage(context: context, app: app, page: page.id, path: (row?.isEmpty == false ? row : nil) ?? page.path)
+                return false
+            })
+        case .hub:
+            return .ready(lang == "ru" ? "Хаб" : "Hub", {
+                RelayHubRelayHost.active?.open(source: nil)
+                return false
+            })
+        case .apps:
+            return .ready(lang == "ru" ? "Приложения" : "Apps", { [weak self] in
+                guard let root = self?.root(app), let tabs = root.rootTabController,
+                      let index = tabs.controllers.firstIndex(where: { $0 is RelayAppsTabController }) else {
+                    return false
+                }
+                root.popToRoot(animated: false)
+                tabs.selectedIndex = index
+                return true
+            })
+        case .app:
+            let appId = route["app"] ?? ""
+            return .ready(appId, { [weak self] in
+                RelayAgentSheetHost.shared.minimizeIfInFront()
+                RelayAppsOpening.open(context: context, appId: appId, over: nil, sourceView: nil, navigationController: self?.root(app))
+                return false
+            })
+        case .browser:
+            guard let url = route["url"] else {
+                return .failed("bad_route", [:])
+            }
+            return .ready(url, { [weak self] in
+                self?.push(BrowserScreen(context: context, subject: .webPage(url: url)), app: app)
+                return false
+            })
+        case .search:
+            let query = route["query"] ?? ""
+            return .ready(query, { [weak self] in
+                RelayAgentSheetHost.shared.minimizeIfInFront()
+                self?.root(app)?.openChatsController(activateSearch: true, query: query)
+                return true
+            })
+        case .folder:
+            let reference = (route["folder"] ?? "").lowercased()
+            let filters = await relayAwait(context.engine.peers.currentChatListFilters()) ?? []
+            var folderId: Int32?
+            var title = reference
+            for filter in filters {
+                if case let .filter(id, filterTitle, _, _) = filter, String(id) == reference || filterTitle.text.lowercased() == reference {
+                    folderId = id
+                    title = filterTitle.text
+                }
+            }
+            guard let folderId else {
+                return .failed("not_found", [:])
+            }
+            return .ready(title, { [weak self] in
+                guard let root = self?.root(app) else {
+                    return false
+                }
+                root.openChats()
+                root.chatListController?.navigateToFolder(folderId: folderId, completion: {})
+                return true
+            })
+        case .agent:
+            return .ready(lang == "ru" ? "Агент" : "Agent", {
+                RelayAgentSheetHost.shared.open(context: context, app: app, quoted: nil)
+                return false
+            })
+        case .back:
+            return .failed("bad_route", ["detail": "back is not a destination"])
+        }
+    }
+
+    private func isFailure(_ destination: MattermostLinkDestination) -> Bool {
+        if case .failed = destination {
+            return true
+        }
+        return false
+    }
+
+    // MARK: Settings pages
+
+    /// Opens a settings page (on the current stack) with a row in view: Telegram's settings router for Telegram's
+    /// pages, Relay's own pages directly.
+    func openPage(context: AccountContext, app: AuthorizedApplicationContext?, page: String, path: String) {
+        guard let root = self.root(app) else {
+            return
+        }
+        RelayAgentSheetHost.shared.minimizeIfInFront()
+        let accountId = context.account.id
+        var controller: ViewController?
+        switch path {
+        case "":
+            root.openSettings(edit: false)
+            return
+        case "relay:devices":
+            controller = mattermostDevicesController(context: context)
+        case "relay:cloud-browser":
+            controller = relayCloudBrowserController(context: context, request: { method, path, body in
+                return await MattermostSync.agentBrowserRequest(accountId: accountId, method: method, path: path, body: body, timeout: 10.0)
+            })
+        case "relay:agent-progress":
+            controller = relayAgentProgressController(context: context)
+        case "relay:agent":
+            controller = relayAgentSettingsController(context: context)
+        case "relay:status":
+            controller = mattermostStatusController(context: context, openCustomStatus: { [weak self] in
+                self?.openPage(context: context, app: app, page: "custom_status", path: "relay:custom-status")
+            })
+        case "relay:custom-status":
+            controller = mattermostCustomStatusController(context: context, pickEmoji: { [weak root] sourceView, completion in
+                guard let root else {
+                    return nil
+                }
+                return mattermostPickEmoji(context: context, sourceView: sourceView, present: { picker in
+                    (root.topViewController as? ViewController)?.present(picker, in: .window(.root))
+                }, completion: completion)
+            })
+        case "relay:push":
+            controller = MattermostUIHooks.makeNotificationPreferencesController?(context)
+        case "relay:saved-posts":
+            controller = MattermostPostListController(context: context, kind: .saved)
+        case "relay:about":
+            controller = relayAboutController(context: context)
+        default:
+            handleSettingsPathUrl(context: context, path: path, navigationController: root, completion: { [weak self, weak root] found in
+                if found, let top = root?.topViewController as? ViewController {
+                    self?.remember(top, page: page, row: path)
+                }
+            })
+            return
+        }
+        if let controller {
+            self.remember(controller, page: page, row: nil)
+            root.pushViewController(controller)
+        }
+    }
+
+    /// The setting's page with its row in view (and flashing where the screen flashes focused rows).
+    func openSetting(context: AccountContext, app: AuthorizedApplicationContext?, descriptor: RelaySettingDescriptor) async -> Bool {
+        guard let page = RelaySettingsCatalog.page(descriptor.page) else {
+            return false
+        }
+        let path = descriptor.row.isEmpty || descriptor.row.hasPrefix("relay/") || descriptor.row.hasPrefix("mattermost") ? page.path : descriptor.row
+        self.openPage(context: context, app: app, page: page.id, path: path)
+        return true
+    }
+}

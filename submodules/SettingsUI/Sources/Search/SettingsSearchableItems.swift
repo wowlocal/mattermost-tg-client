@@ -4562,7 +4562,7 @@ func searchSettingsItems(items: [SettingsSearchableItem], query: String) -> [Set
     return result
 }
 
-public func handleSettingsPathUrl(context: AccountContext, path: String, navigationController: NavigationController) {
+public func handleSettingsPathUrl(context: AccountContext, path: String, navigationController: NavigationController, completion: ((Bool) -> Void)? = nil) {
     var notificationExceptionsList: Signal<NotificationExceptionsList?, NoError> = .single(nil)
     var activeSessionsContext: Signal<ActiveSessionsContext?, NoError> = .single(nil)
     var webSessionsContext: Signal<WebSessionsContext?, NoError> = .single(nil)
@@ -4589,11 +4589,17 @@ public func handleSettingsPathUrl(context: AccountContext, path: String, navigat
     |> take(1)
     |> deliverOnMainQueue).start(next: { items in
         guard let item = items.first(where: { $0.id == AnyHashable(path) }) else {
+            // MATTERMOST: agent control reports an unknown page (docs/relay-agent-control.md).
+            completion?(false)
             return
         }
         item.present(context, navigationController, { mode, controller in
             guard let controller, let topController = navigationController.topViewController as? ViewController else {
+                completion?(false)
                 return
+            }
+            defer {
+                completion?(true)
             }
             switch mode {
                 case .push:

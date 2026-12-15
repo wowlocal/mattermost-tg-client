@@ -194,6 +194,10 @@ public final class RelayAgentBrowserCoordinator {
                 RelayAgentBrowserCoordinator.coordinators[screen.relayAccountId]?.clearBrowsingHistory()
             }
         }
+        MattermostSync.relayDeviceIdProvider = { accountId in
+            return RelayAgentDeviceIds.id(for: accountId)
+        }
+        RelayAgentDeviceIds.set(self.session.deviceId, for: self.accountId)
         MattermostSync.relayContextProvider = { accountId, channelId, rootId, botUserId in
             // A post the person writes to a bot (this is asked only for those) is a new request: a page they put
             // away during the last task comes back on top for the next one.
@@ -517,6 +521,40 @@ extension RelayAgentBrowserCoordinator: AgentSessionScreens {
     public func pageText(_ command: AgentBrowserCommand) async -> AgentBrowserResult {
         return await self.readPageText(command)
     }
+
+    public var runsAgentControl: Bool {
+        return MattermostUIHooks.agentControl != nil
+    }
+
+    /// Agent control (docs/relay-agent-control.md): TelegramUI runs it (it sees Settings, the chat list, the chats).
+    public func agentControl(_ command: AgentBrowserCommand) async -> AgentBrowserResult {
+        guard let context = self.context, let run = MattermostUIHooks.agentControl else {
+            return .failure("unsupported", "this client has no agent control")
+        }
+        var args: [String: Any] = [:]
+        for (key, value) in command.args {
+            if let json = command.jsonArgs[key], let data = json.data(using: .utf8), let object = try? JSONSerialization.jsonObject(with: data) {
+                args[key] = object
+                continue
+            }
+            switch value {
+            case let .string(s): args[key] = s
+            case let .number(n): args[key] = n
+            case let .bool(b): args[key] = b
+            case .other: break
+            }
+        }
+        let request = RelayAgentControlRequest(id: command.id, action: command.action, args: args, botUserId: command.botUserId,
+                                               botUsername: command.botUsername, botDisplayName: command.botDisplayName,
+                                               channelId: command.channelId, receivedAt: Date())
+        var object = await run(context, request)
+        let ok = object.removeValue(forKey: "ok") as? Bool ?? false
+        let error = object.removeValue(forKey: "error") as? String
+        let outcome = object.removeValue(forKey: "outcome") as? String ?? (ok ? "done" : (object["detail"] as? String ?? "failed"))
+        var result = AgentBrowserResult(ok: ok, outcome: outcome, error: error)
+        result.extra = object
+        return result
+    }
 }
 
 extension RelayAgentBrowserCoordinator: AgentSessionPresenting {
@@ -616,4 +654,21 @@ extension BrowserScreen: @retroactive AgentPageHost {
 
 /// A bot app's screen as the agent drives it (its load reports for `app_open` / `app_report`).
 extension RelayAppScreen: @retroactive AgentAppScreen {
+}
+
+/// Agent control: each account's agent device id, readable off the main thread (posts are built on the Postbox queue).
+enum RelayAgentDeviceIds {
+    private static let ids = Atomic<[AccountRecordId: String]>(value: [:])
+
+    static func set(_ id: String, for accountId: AccountRecordId) {
+        let _ = self.ids.modify { current in
+            var next = current
+            next[accountId] = id
+            return next
+        }
+    }
+
+    static func id(for accountId: AccountRecordId) -> String? {
+        return self.ids.with { $0[accountId] }
+    }
 }
