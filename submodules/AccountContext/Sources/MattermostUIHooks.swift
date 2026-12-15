@@ -15,6 +15,8 @@ public enum MattermostUIHooks {
     /// Agent control (docs/relay-agent-control.md): runs a `ui_*` command from a bot on the app (settings, screen,
     /// navigation). Installed by TelegramUI (`RelayAgentControl.install`); the answer is the result's JSON object.
     public static var agentControl: ((AccountContext, RelayAgentControlRequest) async -> [String: Any])?
+    /// Settings → Home Screen Widgets (docs/relay-home-widgets.md): the bots' home cards; set by TelegramUI.
+    public static var makeHomeWidgetsController: ((AccountContext) -> ViewController)?
 }
 
 /// One agent-control command as the app runs it.

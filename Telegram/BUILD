@@ -1494,9 +1494,43 @@ swift_library(
     copts = [
         "-warnings-as-errors",
     ],
+    # The extension's `app_intents` metadata step needs the library to link AppIntents (iOS 16+, below the floor).
+    linkopts = [
+        "-framework",
+        "AppIntents",
+    ],
     deps = [
         "//submodules/RelayLiveActivityKit:RelayLiveActivityKit",
+        # MATTERMOST: the Home Screen widgets (docs/relay-home-widgets.md): the catalog and views, the session token
+        # in the shared Keychain, the certificate pins, Relay's passcode state.
+        "//submodules/RelayHomeWidgetKit:RelayHomeWidgetKit",
+        "//submodules/RelayHomeWidgetUI:RelayHomeWidgetUI",
+        "//submodules/MattermostKit:MattermostKit",
+        "//submodules/MattermostPush:MattermostPush",
+        "//submodules/AppLockState:AppLockState",
     ],
+)
+
+# MATTERMOST: the widget extension's App Group (docs/relay-home-widgets.md, D4): the catalog the app writes, and the
+# session tokens in the group's Keychain access group. Simulator builds embed these; device builds take them from
+# Widget.mobileprovision, which needs App Groups on the App ID `{telegram_bundle_id}.Widget` (the portal change in
+# the doc) before the home widgets can read anything on a device.
+plist_fragment(
+    name = "RelayWidgetEntitlements",
+    extension = "entitlements",
+    template = """
+    <key>com.apple.security.application-groups</key>
+    <array>
+        <string>group.{telegram_bundle_id}</string>
+    </array>
+    <key>application-identifier</key>
+    <string>{telegram_team_id}.{telegram_bundle_id}.Widget</string>
+    <key>aps-environment</key>
+    <string>development</string>
+    """.format(
+        telegram_team_id = telegram_team_id,
+        telegram_bundle_id = telegram_bundle_id,
+    ),
 )
 
 ios_extension(
@@ -1513,14 +1547,20 @@ ios_extension(
         ":VersionInfoPlist",
         ":RequiredDeviceCapabilitiesPlist",
         ":BuildNumberInfoPlist",
-    ],
+    ] + relay_extension_ats_infoplists, # MATTERMOST: the home widgets fetch from dev servers on http in debug
     minimum_os_version = "16.2",
+    # MATTERMOST: the home widgets' App Intents (configuration, buttons): their metadata is extracted from the library.
+    app_intents = [":RelayLiveActivityLib"],
+    entitlements = select({
+        ":disableProvisioningProfilesSetting": ":RelayWidgetEntitlements.entitlements",
+        "//conditions:default": None,
+    }),
     # The fork hard-codes `-e _NSExtensionMain`; RelayLiveActivityBundle.swift has the hand-written @main wrapper.
     provisioning_profile = select({
         ":disableProvisioningProfilesSetting": None,
         "//conditions:default": "@build_configuration//provisioning:Widget.mobileprovision",
     }),
-    resources = [":RelayPrivacyManifest"], # MATTERMOST: privacy manifest (Phase 4A)
+    resources = [":RelayPrivacyManifest"] + glob(["RelayLiveActivity/Resources/**/*.strings"]), # MATTERMOST: privacy manifest (Phase 4A); the home widgets' gallery strings (RU/EN)
     deps = [
         ":RelayLiveActivityLib",
     ],

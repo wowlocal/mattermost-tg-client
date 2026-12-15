@@ -22,6 +22,7 @@ swift_library(
     ],
     deps = [
         "//submodules/RelayAgentBrowser:RelayAgentBrowser",
+        "//submodules/RelayHomeWidgetKit:RelayHomeWidgetKit",
     ],
     visibility = ["//visibility:public"],
 )

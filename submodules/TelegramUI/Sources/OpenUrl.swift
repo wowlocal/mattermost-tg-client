@@ -399,6 +399,11 @@ private func openCheckedExternalUrl(context: AccountContext, urlContext: OpenURL
         dismissInput()
         return
     }
+    // MATTERMOST: the Home Screen widgets' links (`relay://home…`, RelayHomeWidgets.swift), before the server links.
+    if MainActor.assumeIsolated({ relayOpenHomeWidgetLink(context: context, url: url) }) {
+        dismissInput()
+        return
+    }
     // MATTERMOST: permalinks and other links into a signed-in server, relay:// links (`MattermostLinks.swift`).
     if mattermostOpenLink(context: context, url: url, navigationController: navigationController) {
         dismissInput()

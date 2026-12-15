@@ -224,6 +224,11 @@ extension PeerInfoScreenNode {
         case .relayAgentProgress:
             // MATTERMOST: Settings › Agent progress (SettingsUI's RelayAgentProgressController).
             push(relayAgentProgressController(context: self.context))
+        case .relayHomeWidgets:
+            // MATTERMOST: Settings › Home Screen widgets (TelegramUI's list, through the hook).
+            if let controller = MattermostUIHooks.makeHomeWidgetsController?(self.context) {
+                push(controller)
+            }
         case .mattermostSavedPosts:
             // MATTERMOST: Saved Posts (Phase 3C).
             push(MattermostPostListController(context: self.context, kind: .saved))

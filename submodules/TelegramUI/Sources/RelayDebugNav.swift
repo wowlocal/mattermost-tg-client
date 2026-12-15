@@ -12,6 +12,7 @@ import MattermostSync
 import MattermostUI
 import RelayApps
 import RelayAppsCore
+import RelayHomeWidgetKit
 import ChatTextInputPanelNode
 
 // MATTERMOST: debug only. The navigation's debug remote (`tools/relay-remote.py <udid> nav do=<op>`,
@@ -420,6 +421,48 @@ extension TelegramRootController {
             finish(nil, 1.0)
         case "hub-state":
             finish(nil, 0.0)
+        case "home":
+            // Home Screen widgets (docs/relay-home-widgets.md), setup only: `op=state` (default: the catalog writer, the
+            // account's home cards, placed keys, pending taps), `op=pull` (the account's cards now), `op=reload` (every
+            // widget's timeline), `op=offline on=1|0` (the extension's client behaves as offline), `op=add bot= slug=`
+            // (the «На экран «Домой»» sheet).
+            let manager = RelayAppsManager.manager(accountId: context.account.id)
+            let cards = RelayHomeCardsStore.store(for: manager)
+            let reply: () -> Void = { [weak self] in
+                guard let self else { return }
+                var state = self.relayDebugNavState(context: context)
+                var home = RelayHomeCatalogWriter.shared.debugState()
+                home["cards"] = cards.debugState()
+                state["home"] = home
+                completion(true, nil, state)
+            }
+            switch command["op"] as? String ?? "state" {
+            case "pull":
+                Task { @MainActor in
+                    await cards.pullNow(reason: "debug")
+                    RelayHomeCatalogWriter.shared.writeNow(reason: "debug")
+                    reply()
+                }
+            case "reload":
+                RelayHomeCatalogWriter.shared.writeNow(reason: "debug")
+                RelayHomeCatalogWriter.shared.reload(reason: "debug")
+                reply()
+            case "offline":
+                if let store = RelayHomeStore.shared() {
+                    let flag = store.directory.appendingPathComponent("debug-offline")
+                    if (command["on"] as? String ?? "1") == "1" {
+                        FileManager.default.createFile(atPath: flag.path, contents: Data())
+                    } else {
+                        try? FileManager.default.removeItem(at: flag)
+                    }
+                }
+                reply()
+            case "add":
+                RelayHomeAddSheet.present(context: context, bot: command["bot"] as? String ?? "", slug: command["slug"] as? String ?? "")
+                Queue.mainQueue().after(1.0) { reply() }
+            default:
+                reply()
+            }
         case "hub-live":
             // Live Hub cards (docs/relay-hub-live.md): `op=state` (default), `op=reveal` (the reveal trigger),
             // `op=run id=<bot.slug> trigger=reveal|tap|app_change|background`, `op=background budget=<s>` (the

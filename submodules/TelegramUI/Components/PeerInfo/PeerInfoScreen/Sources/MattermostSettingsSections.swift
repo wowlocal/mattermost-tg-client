@@ -55,6 +55,20 @@ enum MattermostSettingsIcons {
             }
         }
     }()
+    /// Home Screen widgets (docs/relay-home-widgets.md): the settings tile with SF Symbols' widget grid.
+    static let homeWidgets: UIImage? = {
+        guard let background = renderSettingsIcon(name: "", backgroundColors: [UIColor(rgb: 0x34c759)]) else {
+            return nil
+        }
+        let glyph = UIImage(systemName: "square.grid.2x2.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14.0, weight: .semibold))?.withTintColor(.white, renderingMode: .alwaysOriginal)
+        let renderer = UIGraphicsImageRenderer(size: background.size)
+        return renderer.image { _ in
+            background.draw(at: .zero)
+            if let glyph {
+                glyph.draw(at: CGPoint(x: (background.size.width - glyph.size.width) / 2.0, y: (background.size.height - glyph.size.height) / 2.0))
+            }
+        }
+    }()
     /// Agent progress (docs/relay-agent-progress.md): the settings tile with SF Symbols' list of steps.
     static let agentProgress: UIImage? = {
         guard let background = renderSettingsIcon(name: "", backgroundColors: [UIColor(rgb: 0x5856d6)]) else {

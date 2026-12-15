@@ -142,3 +142,54 @@ func TestPluginPushWithoutKey(t *testing.T) {
 	h.p.config.LiveKitAPISecret = ""
 	expectStatus(t, fromPlugin(h.p, "org.relaychat.browser", "GET", "/apns/status", ""), http.StatusOK)
 }
+
+// Home Screen widget pushes (relay-calls 0.4.0; docs/relay-home-widgets.md, review decision 6): the browser plugin may
+// send apns-push-type widgets to `<app bundle id>.push-type.widgets`, with a collapse id and a short expiration.
+func TestPluginWidgetPushReachesAPNs(t *testing.T) {
+	h := newHarness(t)
+	apns, server := newFakeAPNs(t)
+	h.enableVoIP(t, server)
+	token := strings.Repeat("ab", 32)
+	body := func(topic, pushType string) string {
+		b, _ := json.Marshal(map[string]any{
+			"environment": "production", "token": token, "topic": topic, "push_type": pushType, "priority": 10,
+			"expiration": 1800003600, "collapse_id": "relay-home", "payload": map[string]any{"aps": map[string]any{"content-changed": true}},
+		})
+		return string(b)
+	}
+	w := fromPlugin(h.p, "org.relaychat.browser", "GET", "/apns/status", "")
+	if !strings.Contains(w.Body.String(), `"push_types":["liveactivity","widgets"]`) {
+		t.Fatalf("status %s", w.Body)
+	}
+	w = fromPlugin(h.p, "org.relaychat.browser", "POST", "/apns/send", body("org.relaychat.Relay.push-type.widgets", "widgets"))
+	expectStatus(t, w, http.StatusOK)
+	requests := apns.list()
+	if len(requests) != 1 {
+		t.Fatalf("expected one push, got %d", len(requests))
+	}
+	r := requests[0]
+	for name, want := range map[string]string{
+		"apns-push-type": "widgets", "apns-topic": "org.relaychat.Relay.push-type.widgets", "apns-priority": "10",
+		"apns-expiration": "1800003600", "apns-collapse-id": "relay-home",
+	} {
+		if got := r.header.Get(name); got != want {
+			t.Fatalf("%s is %q, want %q", name, got, want)
+		}
+	}
+	if string(r.body) != `{"aps":{"content-changed":true}}` {
+		t.Fatalf("payload %s", r.body)
+	}
+	// The topic must match the type; other types stay refused.
+	for _, c := range []struct{ topic, pushType string }{
+		{"org.relaychat.Relay.push-type.liveactivity", "widgets"},
+		{"org.relaychat.Relay.push-type.widgets", "liveactivity"},
+		{"org.relaychat.Relay", "widgets"},
+		{"bad bundle.push-type.widgets", "widgets"},
+	} {
+		expectStatus(t, fromPlugin(h.p, "org.relaychat.browser", "POST", "/apns/send", body(c.topic, c.pushType)), http.StatusBadRequest)
+	}
+	expectStatus(t, fromPlugin(h.p, "org.relaychat.browser", "POST", "/apns/send", body("org.relaychat.Relay.push-type.complication", "complication")), http.StatusForbidden)
+	if n := len(apns.list()); n != 1 {
+		t.Fatalf("%d pushes went out", n)
+	}
+}
