@@ -116,7 +116,12 @@ sidebar; the text is whole.
 
 Edge cases covered by the flows above or by the unit tests: Stop all / account switch while up (the alert leaves, the
 bot gets `denied`); offscreen off (the same alert, not a sheet); a waiter's cancel leaves the others; light/dark (the
-theme follows); AX-XL (Telegram's alert grows and scrolls); one question per bot.
+theme follows); AX-XL (Telegram's alert keeps its fixed font sizes, as Telegram's own alerts do: UX review 510b16c8d8);
+one question per bot.
+
+Accessibility: Telegram's `AlertScreen` exposes neither its text nor its buttons to VoiceOver (its own «Остановить …?»
+alert in this build has the same gap). That is parity with Telegram, but a step back from the rc-1 card's labelled
+buttons; a fix belongs in the shared alert component (for the owner).
 
 ## Things this could break
 

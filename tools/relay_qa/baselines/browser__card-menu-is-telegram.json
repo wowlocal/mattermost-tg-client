@@ -1,4 +1,37 @@
 {
+ "tile-menu.qa-consent.light.ru": {
+  "approved": {
+   "at": "2026-12-15T17:25:52",
+   "by": "ux-consent-reviewer",
+   "commit": "d5d2dabdebd2e9da4c6934659838bf0d5837bf56",
+   "run": "20261215-160840-full1"
+  },
+  "png": "3dabb9e623cf27504ac02f9674e7bda46d22229a0cecaca544e2faa893525100",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     235,
+     220,
+     42
+    ],
+    "key": "Button:В избранное",
+    "label": "В избранное",
+    "type": "Button"
+   }
+  ]
+ },
  "tile-menu.rc-fix.light.ru": {
   "approved": {
    "at": "2026-12-15T09:30:56",

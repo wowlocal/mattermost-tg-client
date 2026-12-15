@@ -1,4 +1,48 @@
 {
+ "hidden-for-now-menu.qa-consent.light.ru": {
+  "approved": {
+   "at": "2026-12-15T17:25:52",
+   "by": "ux-consent-reviewer",
+   "commit": "d5d2dabdebd2e9da4c6934659838bf0d5837bf56",
+   "run": "20261215-160840-full1"
+  },
+  "png": "cac156baf749848d437afd05810b3e669ce1c4e32ee38375ac0d0b7a0e62d646",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     221,
+     251,
+     39
+    ],
+    "key": "Button:Скрытые на время",
+    "label": "Скрытые на время",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     78,
+     280,
+     251,
+     59
+    ],
+    "key": "Button:QA Beta",
+    "label": "QA Beta",
+    "type": "Button"
+   }
+  ]
+ },
  "hidden-for-now-menu.rc-fix.light.ru": {
   "approved": {
    "at": "2026-12-15T11:18:03",
