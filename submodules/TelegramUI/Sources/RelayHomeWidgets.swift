@@ -30,7 +30,7 @@ enum RelayHomeWidgets {
             }
         }
         self.languageDisposable = (sharedContext.presentationData
-        |> map { $0.strings.primaryComponent.languageCode }
+        |> map { $0.strings.baseLanguageCode }
         |> distinctUntilChanged
         |> deliverOnMainQueue).startStrict(next: { code in
             MainActor.assumeIsolated {

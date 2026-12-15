@@ -135,7 +135,7 @@ func relayHomeWidgetsListController(context: AccountContext) -> ViewController {
             return
         }
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
-        let texts = RelayHomeWidgetsListTexts(russian: presentationData.strings.primaryComponent.languageCode.hasPrefix("ru"))
+        let texts = RelayHomeWidgetsListTexts(russian: presentationData.strings.baseLanguageCode.lowercased().hasPrefix("ru"))
         let sheet = ActionSheetController(presentationData: presentationData)
         let dismiss: () -> Void = { [weak sheet] in
             sheet?.dismissAnimated()
@@ -173,7 +173,7 @@ func relayHomeWidgetsListController(context: AccountContext) -> ViewController {
 
     let signal = combineLatest(queue: .mainQueue(), context.sharedContext.presentationData, itemsPromise.get(), revealedPromise.get())
     |> map { presentationData, items, revealed -> (ItemListControllerState, (ItemListNodeState, Any)) in
-        let texts = RelayHomeWidgetsListTexts(russian: presentationData.strings.primaryComponent.languageCode.hasPrefix("ru"))
+        let texts = RelayHomeWidgetsListTexts(russian: presentationData.strings.baseLanguageCode.lowercased().hasPrefix("ru"))
         var entries: [RelayHomeWidgetsListEntry] = [.header(texts.header)]
         let ordered = RelayHomePicker.order(items)
         for (index, item) in ordered.enumerated() {

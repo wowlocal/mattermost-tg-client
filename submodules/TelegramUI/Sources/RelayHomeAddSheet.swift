@@ -88,7 +88,7 @@ final class RelayHomeAddSheetController: ViewController {
         self.presentationData = context.sharedContext.currentPresentationData.with { $0 }
         super.init(navigationBarPresentationData: NavigationBarPresentationData(presentationData: self.presentationData))
         self.navigationPresentation = .modal
-        let strings = RelayHomeAddSheet.Strings(languageCode: self.presentationData.strings.primaryComponent.languageCode)
+        let strings = RelayHomeAddSheet.Strings(languageCode: self.presentationData.strings.baseLanguageCode)
         self.title = strings.title
         self.navigationItem.leftBarButtonItem = UIBarButtonItem(title: strings.close, style: .plain, target: self, action: #selector(self.closePressed))
         self.presentationDataDisposable = (context.sharedContext.presentationData
@@ -149,7 +149,7 @@ final class RelayHomeAddSheetNode: ASDisplayNode {
     init(presentationData: PresentationData, item: RelayHomeItem?, done: @escaping () -> Void) {
         self.presentationData = presentationData
         self.item = item
-        let strings = RelayHomeAddSheet.Strings(languageCode: presentationData.strings.primaryComponent.languageCode)
+        let strings = RelayHomeAddSheet.Strings(languageCode: presentationData.strings.baseLanguageCode)
         self.buttonNode = SolidRoundedButtonNode(title: strings.done, theme: SolidRoundedButtonTheme(theme: presentationData.theme), glass: true, height: 52.0, cornerRadius: 26.0)
         super.init()
         self.backgroundColor = presentationData.theme.list.blocksBackgroundColor
@@ -189,7 +189,7 @@ final class RelayHomeAddSheetNode: ASDisplayNode {
     }
 
     private func rebuildText() {
-        let strings = RelayHomeAddSheet.Strings(languageCode: self.presentationData.strings.primaryComponent.languageCode)
+        let strings = RelayHomeAddSheet.Strings(languageCode: self.presentationData.strings.baseLanguageCode)
         let theme = self.presentationData.theme
         self.leadNode.attributedText = NSAttributedString(string: self.item == nil ? strings.missing : strings.lead, font: Font.regular(15.0), textColor: theme.list.freeTextColor)
         for node in self.stepNodes {
@@ -214,7 +214,7 @@ final class RelayHomeAddSheetNode: ASDisplayNode {
         let sizes = RelayHomeStore.shared()?.readSizes()
         let size = sizes?.size(family: "systemMedium") ?? RelayHomeSizes.fallback(family: "systemMedium", screenWidth: Double(width))
         let state: RelayHomeWidgetState = self.item.map { .item($0, picture: RelayHomePicture(light: nil, dark: nil, takenAt: nil)) } ?? .removed
-        let lang = self.presentationData.strings.primaryComponent.languageCode
+        let lang = self.presentationData.strings.baseLanguageCode
         let dark = self.presentationData.theme.overallDarkAppearance
         // Layout runs on the main thread (the node's view is loaded); ImageRenderer is main-actor.
         return MainActor.assumeIsolated {

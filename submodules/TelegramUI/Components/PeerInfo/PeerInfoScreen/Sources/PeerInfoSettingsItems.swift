@@ -251,7 +251,7 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
         }))
         // MATTERMOST: Home Screen widgets (docs/relay-home-widgets.md, review decision 13): the cards bots made for it.
         if MattermostUIHooks.makeHomeWidgetsController != nil {
-            items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 105, text: presentationData.strings.primaryComponent.languageCode.hasPrefix("ru") ? "Виджеты на экране «Домой»" : "Home Screen Widgets", icon: MattermostSettingsIcons.homeWidgets, action: {
+            items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 105, text: relayRussian ? "Виджеты на экране «Домой»" : "Home Screen Widgets", icon: MattermostSettingsIcons.homeWidgets, action: {
                 interaction.openSettings(.relayHomeWidgets)
             }))
         }
