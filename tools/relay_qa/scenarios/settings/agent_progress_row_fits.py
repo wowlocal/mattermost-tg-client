@@ -19,8 +19,10 @@ def run(q):
         q.tap_xy(204, q.screen_h - 45, "the Settings tab (iPad)")
     else:
         q.tap_text(("Settings", "Настройки"), exact=True)
-    q.see(("Cloud Browser", "Облачный браузер"), ocr="only", timeout=8)
-    q.swipe("up", distance=0.3)
+    # The row is below the profile: on a phone it needs the list scrolled a little (iPad's column shows it at once).
+    q.see(("My Profile", "Мой профиль"), ocr="only", timeout=8)
+    q.swipe("up", distance=0.25)
+    q.see(("Cloud Browser", "Облачный браузер"), ocr="only", timeout=6)
     # The whole title as the screen shows it (OCR reads the pixels: a cut title reads «…(Experi…»).
     # The row is the screen's name, like Telegram's rows (Telegram's iPad column has room for «Уведомления и звуки»).
     row = q.L("Agent Progress", "Ход работы агентов")

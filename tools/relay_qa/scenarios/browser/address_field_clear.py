@@ -1,0 +1,35 @@
+"""The focused address bar's field and its clear button work by touch (rc-1: BROW-042 gave them identifiers; no
+scenario touched them). Type in the field, clear it with ✕ inside the field, type again: the start page's typing list
+follows; leaving changes nothing (no page opened)."""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _common import bar, open_browser  # noqa: E402
+
+META = {
+    "id": "browser/address-field-clear",
+    "title": "The address field and its clear button",
+    "spec": "docs/relay-qa-checklist.md",
+    "flows": ["N9"],
+    "tags": ["browser"],
+    "bugs": [],
+    "surfaces": ["relay-browser-address", "relay-browser-start"],
+}
+
+
+def run(q):
+    q.flow_begin("N9", "type, clear, type again, leave")
+    open_browser(q)
+    bar(q, "relay-browser-address", "Address", "Адрес")
+    q.see(id="relay-browser-start-typing", timeout=6)
+    q.tap(id="relay-browser-address-field")
+    q.type("qa-clear-test")
+    q.see("qa-clear-test", timeout=4)
+    q.tap(id="relay-browser-address-clear")
+    q.not_see("qa-clear-test", ocr="only", timeout=3)
+    q.shot("address-cleared")
+    q.tap(id="relay-browser-start-typing")
+    q.tap(("Cancel", "Отмена", "Close", "Закрыть"), exact=True)
+    q.see(id="relay-browser-start-page", timeout=6)
+    q.not_see("qa-clear-test", ocr="only", timeout=2)

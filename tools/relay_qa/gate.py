@@ -293,7 +293,9 @@ def main():
             if flows:
                 tested.append("Сценарии спецификации %s: пройдено %d из %d" % (os.path.basename(spec), len(flows) - len(missing),
                                                                       len(flows)))
-            allowed = spec_not_tapped(spec)
+            # The release's specs together say what need not be tapped: a release with several specs (rc-1: browser,
+            # Hub/Apps, Russian) sees every spec's surfaces in one pool, so one spec's list alone refused the others'.
+            allowed = [a for sp in args.spec for a in spec_not_tapped(sp)]
             seen, tapped, prefixes = set(), set(), set()
             for s in pool:
                 if s["id"] in scenarios and s.get("surfaces"):
@@ -304,7 +306,7 @@ def main():
             untapped = sorted(i for i in on_surface - tapped
                               if not any(i == a or (a.endswith("*") and i.startswith(a[:-1])) for a in allowed))
             # containers are not controls
-            untapped = [i for i in untapped if not re.search(r"(overview|card-(agent|background|yours)|page)$", i)]
+            untapped = [i for i in untapped if not re.search(r"(overview|card-(agent|background|yours)|page|-list|start-typing)$", i)]
             if untapped:
                 reasons.append("coverage: controls seen but never tapped by any scenario: %s (tap them, or list them "
                                "under «Not tapped, because» in the spec)" % ", ".join(untapped))
