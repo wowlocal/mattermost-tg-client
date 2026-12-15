@@ -200,6 +200,32 @@
       "size": "large",
       "person": "qa-rc2-android",
       "note": "rc-2 integration lane, port 5640, reusing home widgets' finished AVD relay-hw-api36; qa-rc2-android on mmdev"
+    },
+    "hw": {
+      "udid": "84081F02-3BAA-4E11-A669-EC48FC91FC94",
+      "platform": "ios",
+      "model": "iPhone 17 Pro (Relay QA Consent iPhone)",
+      "size": "large",
+      "person": "qa-widgets",
+      "note": "home-widgets QA lane (relay/qa-home-widgets), reusing the finished consent lane's iPhone; qa-widgets through the conditioner 127.0.0.1:18070 (q.net: the app and the widget extension go offline together); qa-widgets-2 as a second account for HOME-F12",
+      "net_port": 18070
+    },
+    "hw-ipad": {
+      "udid": "33E6BD2A-F047-4728-A58C-A25CFC57490F",
+      "platform": "ios",
+      "model": "iPad Pro 11-inch (M5) (Relay QA Consent iPad)",
+      "size": "ipad",
+      "person": "qa-widgets",
+      "note": "home-widgets QA lane (iPad), reusing the finished consent lane's iPad; qa-widgets on mmdev 8065"
+    },
+    "hw-android": {
+      "udid": "emulator-5660",
+      "platform": "android",
+      "avd": "relay-api36",
+      "model": "Android emulator API 36 (Pixel launcher)",
+      "size": "large",
+      "person": "qa-hw-android",
+      "note": "home-widgets QA lane (Android), port 5660, AVD relay-api36 started -read-only (so the AVD stays free for others); qa-hw-android on mmdev"
     }
   },
   "matrix": {
@@ -395,6 +421,48 @@
     "rc2-android": [
       {
         "device": "rc2-android",
+        "appearance": "light",
+        "lang": "en"
+      }
+    ],
+    "hw": [
+      {
+        "device": "hw",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "hw-ux": [
+      {
+        "device": "hw",
+        "appearance": "light",
+        "lang": "en",
+        "telegram_lang": "en"
+      },
+      {
+        "device": "hw",
+        "appearance": "dark",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      },
+      {
+        "device": "hw",
+        "appearance": "light",
+        "lang": "ru",
+        "size": "AX-XL",
+        "telegram_lang": "ru"
+      },
+      {
+        "device": "hw-ipad",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "hw-android": [
+      {
+        "device": "hw-android",
         "appearance": "light",
         "lang": "en"
       }

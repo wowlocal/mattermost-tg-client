@@ -1,0 +1,482 @@
+"""Home Screen widgets (docs/relay-home-widgets.md): driving the springboard like a person.
+
+The widgets live outside Relay, on SpringBoard. What the runner can do there (measured on the iOS 27 simulator,
+2026-12-15, lane `hw`):
+- SpringBoard's accessibility tree is readable (AXe): icons, the page control, the jiggle-mode «Edit»/«Done» buttons,
+  the delete badges, the gallery's rows and its «Add Widget» button, and each placed widget as one element
+  `#Relay` with the value «Widget» (its content is not in the tree);
+- the widget's content and the Edit Widget sheet (a remote view) are read by OCR only, and tapped by OCR'd text;
+- a widget's inner buttons (↻, scoreboard ±) have no accessibility element on SpringBoard: they are touched at a
+  point measured from the widget's frame (`tap_in_widget`, which says so in the log).
+
+SpringBoard's language is the simulator's at boot (English on these lanes even with Relay in Russian), so its own
+labels are matched in both languages; Relay's words inside the widget follow Relay's language.
+"""
+import time
+
+SB = {
+    "edit": ("Edit", "Править"),
+    "done": ("Done", "Готово"),
+    "add_widget": ("Add Widget", "Добавить виджет"),
+    "remove": ("Remove", "Удалить"),
+}
+SIZES = {"s": 0, "m": 1, "l": 2}
+
+
+def bot_name(q):
+    return "Agent Browser"
+
+
+# --- Relay side ---------------------------------------------------------------------------------------------------
+
+def post_card(q, slug, title, template, fields, visual=None, **kw):
+    """The bot posts (or replaces) a home card for the person (the bot's tool, as Hermes runs it)."""
+    return q.seed("home_post", slug=slug, title=title, template=template, fields=fields, visual=visual, **kw)
+
+
+def reset_cards(q):
+    q.seed("home_reset")
+
+
+def server_card(q, slug):
+    """The person's server copy of a card (what Relay and the widget read)."""
+    for w in q.seed("home_person_list").get("widgets", []):
+        if w.get("slug") == slug:
+            return w
+    return None
+
+
+def relay_state(q):
+    return q.setup("nav", do="home", op="state").get("extra", {}).get("home", {})
+
+
+def wait_catalog(q, slug, timeout=20.0):
+    """Relay has the card in the App Group catalog (it writes it from the server's event or its pull)."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        keys = relay_state(q).get("catalog_items", [])
+        if any(k.endswith("." + slug) for k in keys):
+            return True
+        time.sleep(1.0)
+    return False
+
+
+# --- SpringBoard: pages and jiggle mode ------------------------------------------------------------------------------
+
+def page(q):
+    pc = q.find(id="Page control")
+    if not pc:
+        return None, None
+    v = pc[0].value  # "Page 2 of 3" / "Страница 2 из 3"
+    nums = [int(t) for t in v.replace(",", " ").split() if t.isdigit()]
+    return (nums[0], nums[1]) if len(nums) >= 2 else (None, None)
+
+
+def to_page(q, n=2):
+    """The Home Screen's page `n` (widgets are placed on page 2, which has room). Home presses settle before the page
+    is read (a read mid-animation reports the page it is going to)."""
+    q.home()
+    time.sleep(0.8)
+    for _ in range(6):
+        cur, total = page(q)
+        if cur is None:                  # App Library, Today view, a sheet: Home again
+            q.home()
+            time.sleep(0.8)
+            continue
+        if cur == n:
+            time.sleep(0.5)
+            if page(q)[0] == n:
+                return
+            continue
+        # from near one edge to near the other (a negative end point is not accepted by AXe)
+        q.swipe("left" if cur < n else "right", at=(0.85 if cur < n else 0.15, 0.55), distance=0.65)
+        time.sleep(0.8)
+    q.fail("could not reach Home Screen page %d (at %s)" % (n, page(q)[0]))
+
+
+def press(q, x, y, why, hold=1.4):
+    """A long press at a point (SpringBoard's empty spots and widgets)."""
+    q.d.op("tap", x=x, y=y, hold=hold)
+    q.real_inputs += 1
+    q.log("LONG-PRESS %.0f,%.0f (%s)" % (x, y, why))
+
+
+def widgets(q):
+    """Placed Relay widgets on the visible page (left to right, top to bottom)."""
+    out = [e for e in q.find(id="Relay") if "widget" in (e.value or "").lower() or "виджет" in (e.value or "").lower()]
+    out = [e for e in out if 0 <= e.cx <= q.screen_w]
+    return sorted(out, key=lambda e: (round(e.y / 40), e.x))
+
+
+def jiggle(q):
+    """Long-press an empty spot of the Home Screen: edit mode."""
+    if q.find(SB["done"], exact=True, type="Button"):
+        return
+    press(q, q.screen_w * 0.5, q.screen_h * 0.72, "an empty spot of the Home Screen")
+    time.sleep(1.2)
+    if not q.find(SB["done"], exact=True, type="Button"):
+        q.fail("the Home Screen did not enter edit mode")
+
+
+def unjiggle(q):
+    done = q.find(SB["done"], exact=True, type="Button")
+    if done:
+        q.tap(SB["done"], exact=True, type="Button", settle=1.2)
+
+
+def remove_all(q, pages=(1, 2, 3)):
+    """Remove every Relay widget from the Home Screen (a clean start; not the action under test)."""
+    q.step("Remove Relay widgets left from earlier runs")
+    to_page(q, 1)
+    total = page(q)[1] or 1
+    for n in pages:
+        if n > total:
+            continue
+        to_page(q, n)
+        for _ in range(6):
+            ws = widgets(q)
+            if not ws:
+                break
+            jiggle(q)
+            ws = widgets(q)
+            if not ws:
+                break
+            remove_widget(q, ws[0])
+            time.sleep(1.0)
+        unjiggle(q)
+
+
+def remove_widget(q, w):
+    """In edit mode: the widget's delete badge → the alert's «Remove»."""
+    badges = [b for b in q.find(id="DeleteButton") if abs(b.cx - w.x) < 20 and abs(b.cy - w.y) < 20]
+    if not badges:
+        q.fail("no delete badge on the Relay widget at %d,%d" % (w.x, w.y))
+    q.tap_xy(badges[0].cx, badges[0].cy, "the widget's delete badge")
+    for _ in range(12):
+        btn = [e for e in q.find(SB["remove"], type="Button") if e.cy > 200]
+        if btn:
+            q.tap_xy(btn[-1].cx, btn[-1].cy, "Remove")
+            break
+        found = [t for t in q.find(SB["remove"], ocr="only") if t.label.strip().lower() in ("remove", "удалить")]
+        if found:
+            q.tap_xy(found[-1].cx, found[-1].cy, "Remove (OCR)")
+            break
+        time.sleep(0.4)
+    time.sleep(1.0)
+
+
+def add_widget(q, size="m"):
+    """Edit → Add Widget → search «Relay» → the size → Add Widget (the gallery flow a person does).
+    Returns the new widget's element."""
+    before = widgets(q)
+    jiggle(q)
+    q.tap(SB["edit"], exact=True, type="Button")
+    q.tap(SB["add_widget"], exact=True, type="Button")
+    q.tap(type="TextField", timeout=8)
+    q.paste("Relay")                         # SpringBoard's keyboard is not the US layout on these lanes
+    time.sleep(1.5)
+    rows = [e for e in q.wait_for("Relay", exact=True, type="Button") if not e.id and e.w > 150]  # not the icon
+    if not rows:
+        q.fail("the widget gallery does not list Relay")
+    q.tap_xy(rows[0].cx, rows[0].cy, "the gallery's Relay row")
+    time.sleep(2.0)
+    q.see("Виджет бота", ocr="only", timeout=8)
+    for _ in range(SIZES[size]):
+        q.swipe("left", at=(0.5, 0.6), distance=0.5)
+        time.sleep(0.8)
+    want = {"s": "small", "m": "medium", "l": "large"}[size]
+    preview = [e for e in q.find("Relay, ", type="Button") if want in (e.value or "").lower()]
+    if not preview:
+        q.fail("the gallery is not on the %s size" % want)
+    q.shot("gallery-%s" % size)
+    adds = [e for e in q.find(SB["add_widget"], type="Button") if e.cy > q.screen_h * 0.75]
+    if not adds:
+        q.fail("no «Add Widget» button in the gallery")
+    q.tap_xy(adds[0].cx, adds[0].cy, "Add Widget")
+    time.sleep(2.5)
+    unjiggle(q)
+    after = widgets(q)
+    q.check(len(after) == len(before) + 1, "one Relay widget more on the page (%d -> %d)" % (len(before), len(after)))
+    new = [w for w in after if not any(abs(w.x - b.x) < 5 and abs(w.y - b.y) < 5 for b in before)]
+    return new[0] if new else after[-1]
+
+
+def widget_at(q, index=0):
+    ws = widgets(q)
+    if len(ws) <= index:
+        q.fail("no Relay widget #%d on the page (%d)" % (index, len(ws)))
+    return ws[index]
+
+
+def configure(q, index, title, current=None):
+    """Long-press the widget → Edit Widget → «Виджет» → pick `title` (the system's App Intent picker)."""
+    w = widget_at(q, index)
+    edit = []
+    for attempt in range(2):
+        press(q, w.cx, w.cy, "widget #%d" % index)
+        deadline = time.time() + 4
+        while time.time() < deadline and not edit:
+            edit = q.find(("Edit Widget", "Изменить виджет"), ocr="only")
+        if edit:
+            break
+        q.home()
+        time.sleep(1.0)
+    if edit:
+        q.tap_xy(edit[0].cx, edit[0].cy, "Edit Widget (context menu)")
+    else:
+        q.step("No context menu after the long press: Edit mode, then tap the widget (the other way to Edit Widget)")
+        jiggle(q)
+        w = widget_at(q, index)
+        q.tap_xy(w.cx, w.cy, "the widget in edit mode")
+    time.sleep(2.0)
+    q.see("Виджет бота", ocr="only", timeout=8)
+    choose = q.find(current or ("Выберите виджет", "Choose a widget", "Choose widget"), ocr="only")
+    if not choose:
+        # the value is whatever card is chosen now: the row is the one under the «Виджет» label
+        lab = q.find(("Виджет", "Widget"), exact=True, ocr="only")
+        if not lab:
+            q.fail("the Edit Widget sheet has no «Виджет» row")
+        q.tap_xy(q.screen_w * 0.75, lab[-1].cy, "the «Виджет» parameter's value")
+    else:
+        q.tap_xy(choose[0].cx, choose[0].cy, "the «Виджет» parameter")
+    time.sleep(1.8)
+    return picker_rows(q)
+
+
+def picker_rows(q):
+    """The picker's rows as OCR lines (title, then «bot · line» subtitle)."""
+    return [e for e in q.d.texts()]
+
+
+def pick(q, title):
+    found = q.find(title, ocr="only")
+    if not found:
+        q.fail("the picker has no «%s»" % title)
+    q.tap_xy(found[0].cx, found[0].cy, "picker row «%s»" % title)
+    time.sleep(1.5)
+    close_edit(q)
+
+
+def close_edit(q):
+    """Tap outside the Edit Widget sheet."""
+    q.tap_xy(q.screen_w * 0.5, q.screen_h * 0.94, "outside the Edit Widget sheet")
+    time.sleep(1.5)
+    q.home()   # leave edit mode if the sheet left it on
+
+
+def widget_text(q, index=0, w=None):
+    """The OCR text inside a placed widget's frame (for screenshots' sake; prefer `widget_labels`)."""
+    w = w or widget_at(q, index)
+    return [t for t in q.d.texts() if w.x - 4 <= t.cx <= w.x + w.w + 4 and w.y - 4 <= t.cy <= w.y + w.h - 18]
+
+
+def widget_labels(q, index=0, w=None):
+    """What the widget says, element by element (its own accessibility elements, reached by AXe's hit test)."""
+    w = w or widget_at(q, index)
+    return [e.label for e in q.widget_elements(w) if e.label]
+
+
+def widget_sees(q, text, index=0, timeout=10.0, w=None, exact=False, probe=True):
+    """The widget shows `text` (any of a list): OCR of its frame first (fast), else its own elements' labels (AXe's
+    hit test, ~15 s a pass; `probe=False` skips it for timing checks)."""
+    deadline = time.time() + timeout
+    wants = text if isinstance(text, (list, tuple)) else [text]
+
+    def match(labels):
+        return [x for x in wants if any((x.lower() == l.strip().lower()) if exact else (x.lower() in l.lower())
+                                        for l in labels)]
+    seen = []
+    while True:
+        cur = w or widget_at(q, index)
+        seen = [t.label for t in widget_text(q, w=cur)]
+        hit = match(seen)
+        if not hit and probe:
+            labels = widget_labels(q, w=cur)
+            hit = match(labels)
+            seen = seen + ["(ax) " + " | ".join(labels)]
+        if hit:
+            q.assertions += 1
+            q.log("WIDGET-SEE %r in %r" % (hit[0], " | ".join(seen)[:240]))
+            return seen
+        if time.time() > deadline:
+            q.fail("widget #%d does not show %r (it shows %r)" % (index, text, " | ".join(seen)[:300]))
+        time.sleep(1.0)
+
+
+def widget_not_sees(q, text, index=0, w=None):
+    w = w or widget_at(q, index)
+    labels = widget_labels(q, w=w) + [t.label for t in widget_text(q, w=w)]
+    if any(text.lower() in l.lower() for l in labels):
+        q.fail("widget #%d shows %r: %r" % (index, text, " | ".join(labels)[:300]))
+    q.assertions += 1
+    q.log("WIDGET-NOT-SEE %r" % text)
+
+
+def tap_in_widget(q, fx, fy, why, index=0, w=None):
+    """A point inside the widget, as fractions of its frame (its inner buttons have no accessibility element)."""
+    w = w or widget_at(q, index)
+    q.tap_xy(w.x + w.w * fx, w.y + w.h * fy, why)
+
+
+def open_widget(q, index=0):
+    w = widget_at(q, index)
+    q.tap_xy(w.cx, w.y + w.h * 0.45, "the widget (tap anywhere)")
+    time.sleep(3.0)
+
+
+def hub_card_ids(q):
+    return [e.id for e in q.find(id="relay-hub-card-*")]
+
+
+def stamp_now(q):
+    """«Обновлено в HH:MM» for a post made now (the simulator's clock; the status bar is pinned to 9:41)."""
+    return time.strftime("%H:%M")
+
+
+PARCEL = {"steps": ["Отправлена", "Сортировка", "В пути", "Доставлена"], "current": 2}
+
+
+def start(q, cards=(), clear_widgets=True):
+    """No home card of the bot for the person and no Relay widget on the Home Screen, then the given cards
+    (slug, title, template, fields, visual); Relay pulls them on its relaunch."""
+    reset_cards(q)
+    for c in cards:
+        post_card(q, *c)
+    if clear_widgets:
+        remove_all(q)
+    q.launch()
+    for c in cards:
+        if not wait_catalog(q, c[0]):
+            q.fail("Relay never wrote card %s into the widgets' catalog" % c[0])
+
+
+def place(q, title, size="m", index=None):
+    """On page 2: add a Relay widget of `size` and choose `title` for it (gallery, then Edit Widget). Returns its
+    index on the page."""
+    to_page(q, 2)
+    w = add_widget(q, size)
+    idx = [i for i, e in enumerate(widgets(q)) if abs(e.x - w.x) < 5 and abs(e.y - w.y) < 5]
+    idx = idx[0] if idx else len(widgets(q)) - 1
+    configure(q, idx, title)
+    pick(q, title)
+    to_page(q, 2)
+    return idx
+
+
+def open_bot_chat(q):
+    q.step("Open the bot's chat")
+    time.sleep(1.5)                             # the chat list settles after launch (a tap mid-scroll misses)
+    q.tap(bot_name(q), timeout=10, below=140)
+    if not q.wait_for(("Отправить медиа", "Attach Media", "Send Media"), type="Button", timeout=6):
+        q.tap(bot_name(q), timeout=5, below=140)
+    q.see(("Отправить медиа", "Attach Media", "Send Media"), type="Button", timeout=8)
+
+
+def png_rows(png, upto):
+    """Decoded rows 0..upto of a PNG screenshot (8-bit RGB/RGBA, no interlace), for colour checks (the stamp's
+    warning colour) that OCR cannot make. Returns (rows, bytes per pixel)."""
+    import struct
+    import zlib
+    pos, chunks, w, bpp = 8, [], None, 4
+    while pos < len(png):
+        n = struct.unpack(">I", png[pos:pos + 4])[0]
+        kind = png[pos + 4:pos + 8]
+        data = png[pos + 8:pos + 8 + n]
+        if kind == b"IHDR":
+            w, h, depth, ctype = struct.unpack(">IIBB", data[:10])
+            bpp = 4 if ctype == 6 else 3
+        elif kind == b"IDAT":
+            chunks.append(data)
+        pos += 12 + n
+    raw = zlib.decompress(b"".join(chunks))
+    stride = w * bpp
+    prev = bytes(stride)
+    rows = []
+    for row in range(upto + 1):
+        off = row * (stride + 1)
+        f = raw[off]
+        cur = bytearray(raw[off + 1:off + 1 + stride])
+        if f == 2:
+            cur = bytearray((x + y) & 255 for x, y in zip(cur, prev))
+        elif f in (1, 3, 4):
+            for i in range(stride):
+                a = cur[i - bpp] if i >= bpp else 0
+                b = prev[i]
+                if f == 1:
+                    cur[i] = (cur[i] + a) & 255
+                elif f == 3:
+                    cur[i] = (cur[i] + (a + b) // 2) & 255
+                else:
+                    c = prev[i - bpp] if i >= bpp else 0
+                    pp = a + b - c
+                    pa, pb, pc = abs(pp - a), abs(pp - b), abs(pp - c)
+                    cur[i] = (cur[i] + (a if pa <= pb and pa <= pc else (b if pb <= pc else c))) & 255
+        rows.append(bytes(cur))
+        prev = cur
+    return rows, bpp
+
+
+def text_colour(q, el):
+    """The most saturated pixel colour inside an OCR'd text's box (points → pixels at 3x): orange for a stale stamp,
+    grey for a fresh one."""
+    rows, bpp = png_rows(q.d.png(), int((el.y + el.h) * 3) + 1)
+    best, sat = (0, 0, 0), -1
+    for fx in range(2, 19):
+        for fy in (0.3, 0.45, 0.6, 0.75):
+            x, y = int((el.x + el.w * fx / 20.0) * 3), int((el.y + el.h * fy) * 3)
+            px = tuple(rows[y][x * bpp:x * bpp + 3])
+            s = max(px) - min(px)
+            if s > sat:
+                best, sat = px, s
+    return best
+
+
+def scores(q, w=None, els=None):
+    """The scoreboard's two scores as the widget shows them (its number texts, left to right)."""
+    w = w or widget_at(q, 0)
+    els = els if els is not None else q.widget_elements(w)
+    nums = sorted([e for e in els if e.type == "StaticText" and e.label.strip().isdigit()], key=lambda e: e.x)
+    return tuple(int(e.label) for e in nums[:2])
+
+
+def wait_scores(q, want, timeout=8.0, w=None):
+    deadline = time.time() + timeout
+    got = None
+    while True:
+        got = scores(q, w)
+        if got == tuple(want):
+            q.assertions += 1
+            q.log("WIDGET-SCORES %s" % (got,))
+            return got
+        if time.time() > deadline:
+            q.fail("the widget shows %s, not %s" % (got, tuple(want)))
+        time.sleep(0.8)
+
+
+def server_scores(q, slug):
+    c = server_card(q, slug) or {}
+    return tuple(int(s.get("score", 0)) for s in (c.get("fields") or {}).get("sides", []))
+
+
+def wait_server_scores(q, slug, want, timeout=10.0):
+    t0 = time.time()
+    got = None
+    while True:
+        got = server_scores(q, slug)
+        if got == tuple(want):
+            q.assertions += 1
+            q.log("SERVER-SCORES %s after %.1f s" % (got, time.time() - t0))
+            return time.time() - t0
+        if time.time() - t0 > timeout:
+            q.fail("the server's copy is %s, not %s, after %.0f s" % (got, tuple(want), timeout))
+        time.sleep(0.4)
+
+
+def frontmost_is_relay(q):
+    app = next((e for e in q.screen() if e.type == "Application"), None)
+    return bool(app and "relay" in (app.label or "").lower())
+
+
+def debug_home(q, op, **kw):
+    """The debug remote's home ops (setup only): Relay must be in the foreground to answer."""
+    return q.setup("nav", do="home", op=op, **kw)

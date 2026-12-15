@@ -180,6 +180,70 @@ class Seeder:
     def op_hub_remove(self, slug):
         return self._tool("remove", {"slug": slug})
 
+    # --- home cards (docs/relay-home-widgets.md): the bot's relay_home_widget_* tools, as Hermes runs them -----------
+    def _home(self, name, args):
+        self._use_bot()
+        from relay_browser import home_widgets  # the Hub helper put the Hermes plugin on sys.path
+        fn = {"post": home_widgets.relay_home_widget_post, "update": home_widgets.relay_home_widget_update,
+              "remove": home_widgets.relay_home_widget_remove, "list": home_widgets.relay_home_widget_list}[name]
+        return json.loads(fn(args))
+
+    def op_home_post(self, slug, title, template, fields, visual=None, link=None, stale_after=None, expires_in=None,
+                     announce=None, live=None):
+        args = {"slug": slug, "title": title, "template": template, "fields": fields, "after_removal": True}
+        for k, v in (("visual", visual), ("link", link), ("stale_after", stale_after), ("expires_in", expires_in),
+                     ("announce", announce), ("live", live)):
+            if v is not None:
+                args[k] = v
+        out = self._home("post", args)
+        if not out.get("ok"):
+            raise SeedError("home_post %s: %s" % (slug, json.dumps(out, ensure_ascii=False)[:300]))
+        return out
+
+    def op_home_update(self, slug, **kw):
+        out = self._home("update", dict(kw, slug=slug))
+        if not out.get("ok"):
+            raise SeedError("home_update %s: %s" % (slug, json.dumps(out, ensure_ascii=False)[:300]))
+        return out
+
+    def op_home_remove(self, slug):
+        return self._home("remove", {"slug": slug})
+
+    def op_home_list(self):
+        out = self._home("list", {})
+        cards = out.get("cards", [])
+        return {"ok": out.get("ok", False), "cards": cards, "slugs": [c.get("slug") for c in cards],
+                "removed_by_person": out.get("removed_by_person", [])}
+
+    def op_home_reset(self):
+        """Every home card of the bot for the person removed (the scenario's clean start)."""
+        removed = []
+        for slug in self.op_home_list()["slugs"]:
+            if self._home("remove", {"slug": slug}).get("removed"):
+                removed.append(slug)
+        return {"ok": True, "removed": removed}
+
+    def op_home_person_list(self):
+        """The person's own view of their home cards (GET /v1/home as the person, what Relay and the widget read)."""
+        status, body = self._request("GET", PLUGIN + "/v1/home", self._person())
+        if status != 200:
+            raise SeedError("home_person_list: HTTP %s %s" % (status, body))
+        return dict(body, ok=True)
+
+    def op_dm_posts(self, n=5):
+        """The newest `n` posts of the bot's DM with the person (the bot's answers in a real-model flow), newest
+        first: [{"user": "bot"|"person", "message", "props"}]."""
+        self._use_bot()
+        user, channel = self._target
+        status, page = self._request("GET", "/api/v4/channels/%s/posts?per_page=%d" % (channel, int(n)),
+                                     self._bot_token())
+        if status != 200:
+            raise SeedError("dm_posts: HTTP %s" % status)
+        posts = [page["posts"][i] for i in page.get("order", [])]
+        return {"ok": True, "posts": [{"user": "person" if p.get("user_id") == user else "bot",
+                                       "message": p.get("message", ""), "props": p.get("props") or {},
+                                       "create_at": p.get("create_at")} for p in posts]}
+
     def op_hub_mute(self, muted):
         self._use_bot()
         status, body = self._request("PUT", PLUGIN + "/v1/hub/mute", self._person(),

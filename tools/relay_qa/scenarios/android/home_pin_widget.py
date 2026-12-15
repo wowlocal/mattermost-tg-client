@@ -1,0 +1,39 @@
+"""HOME-A1 (Android) — the first widget: the bot posts «Посылка DHL» → the person taps «На экран «Домой»» in the chat
+→ the launcher's pin dialog previews the card → «Add to home screen» → the launcher shows the widget with the card,
+no configuration step (the pin callback stored the source) → still true: one widget more; the footer reads
+«Обновлено в HH:MM» with the post's time."""
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _home_android import PARCEL, home, open_chat, pin_from_chat, reset, widgets  # noqa: E402
+
+META = {
+    "id": "android/home-pin-widget",
+    "title": "Android: chat button → pin dialog → the widget shows the card",
+    "spec": "docs/relay-home-widgets.md",
+    "flows": ["HOME-A1"],
+    "tags": ["home-widgets", "android"],
+    "platforms": ["android"],
+}
+
+
+def run(q):
+    reset(q)
+    home(q)
+    before = len(widgets(q))
+    q.flow_begin("HOME-A1", "the bot posts the card")
+    t0 = time.strftime("%H:%M")
+    q.seed("home_post", slug="parcel", title="Посылка DHL", template="progress", fields=PARCEL, visual="📦")
+    stamps = {t0, time.strftime("%H:%M")}
+    open_chat(q)
+    pin_from_chat(q)
+    home(q)
+    after = widgets(q)
+    q.check(len(after) == before + 1, "one widget more on the launcher (%d -> %d)" % (before, len(after)))
+    q.see("Посылка DHL", id="relay_home_title", timeout=10)
+    q.see("В пути", timeout=5)
+    stamp = q.see(id="relay_home_stamp")
+    q.check(any(t in stamp.label for t in stamps), "the footer is the post's time: %r" % stamp.label)
+    q.shot("pinned")

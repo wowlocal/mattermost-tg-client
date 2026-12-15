@@ -8,7 +8,7 @@ run on the mini.
   POST /op  {"op": "<name>", "udid": "...", ...}  ->  {"ok": true, ...} or {"ok": false, "error": "..."}
 
 Ops: health, sims, boot, prepare, appearance, content_size, language, launch, terminate, openurl, install, installed,
-tree, tap, touch, swipe, type, key, keyseq, button, shot, ocr, remote, record_start, record_stop, crashes, adb (Android,
+tree, points, tap, touch, swipe, type, key, keyseq, button, shot, ocr, remote, record_start, record_stop, crashes, adb (Android,
 see docs). Paths are on Mojo. Screenshots come back base64-encoded.
 """
 import base64
@@ -57,7 +57,15 @@ def simctl(*args, **kw):
 
 
 def axe(*args, **kw):
-    return run([AXE] + list(args), **kw)
+    # «Timed out creating the simulator remote automation session»: AXe could not get a session while others (point
+    # probes, other agents) held the simulator's automation; a retry after a pause gets one.
+    for attempt in range(3):
+        try:
+            return run([AXE] + list(args), **kw)
+        except RuntimeError as e:
+            if "remote automation session" not in str(e) or attempt == 2:
+                raise
+            time.sleep(1.5 * (attempt + 1))
 
 
 # --- accessibility tree -------------------------------------------------------------------------------------------
@@ -88,6 +96,26 @@ def tree(udid):
     for node in nodes:
         walk(node, 0)
     return out
+
+
+def point(udid, x, y):
+    """The element AXe's hit test finds at a screen point (`describe-ui --point`): for a Home Screen widget, its own
+    elements, whose frames are in the widget's coordinates. None when AXe answers nothing."""
+    raw = axe("describe-ui", "--point", "%.1f,%.1f" % (x, y), "--udid", udid, check=False)
+    start = raw.find("{")
+    if start < 0:
+        return None
+    try:
+        node = json.loads(raw[start:])
+    except ValueError:
+        return None
+    frame = node.get("frame") or {}
+    value = node.get("AXValue")
+    return {"type": node.get("type") or node.get("role") or "", "label": node.get("AXLabel") or "",
+            "value": "" if value is None else str(value), "id": node.get("AXUniqueId") or "",
+            "x": float(frame.get("x", 0)), "y": float(frame.get("y", 0)),
+            "w": float(frame.get("width", 0)), "h": float(frame.get("height", 0)), "enabled": node.get("enabled", True),
+            "depth": 0}
 
 
 # --- screenshots and OCR ------------------------------------------------------------------------------------------
@@ -488,6 +516,10 @@ def handle(a):
             axe("touch", "-x", "%.1f" % a["x"], "-y", "%.1f" % a["y"], "--down", "--up", "--delay", str(hold),
                 "--udid", udid)
         return {}
+    if op == "points":
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            return {"elements": list(pool.map(lambda p: point(udid, p[0], p[1]), a["points"]))}
     if op == "swipe":
         axe("swipe", "--start-x", a["x1"], "--start-y", a["y1"], "--end-x", a["x2"], "--end-y", a["y2"],
             "--duration", a.get("duration", 0.35), "--udid", udid)
