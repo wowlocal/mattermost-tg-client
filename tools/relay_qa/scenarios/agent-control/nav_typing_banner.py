@@ -21,7 +21,9 @@ def run(q):
     hold(q)
     chat_list(q)
     open_chat(q, "Off-Topic")
-    q.tap_text(q.L("Message", "Сообщение"))  # the composer's placeholder (the tree also has «Ваше сообщение»)
+    # The composer (its TextArea has no label in Telegram's tree; a draft from an earlier run hides the placeholder,
+    # and the agent's minimized bar may sit below it).
+    q.tap(type="TextArea")
     q.paste("черновик")
     before = screen(q)
     out = ui(q, "ui_navigate", route={"to": "settings", "page": "appearance"})
@@ -29,7 +31,7 @@ def run(q):
     expect(q, screen(q).get("channel") == before.get("channel"), "the screen changed while typing")
     q.see("черновик", timeout=4)
     q.shot("typing-banner")
-    q.tap_text(q.L("Open: Appearance", "Открыть: Оформление"))
+    q.tap(id="relay-agent-nav-banner")
     time.sleep(1.5)
     expect(q, screen(q).get("page") == "appearance", "the banner did not open Appearance")
     q.back()
