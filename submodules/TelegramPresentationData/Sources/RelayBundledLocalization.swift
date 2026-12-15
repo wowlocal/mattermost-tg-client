@@ -17,15 +17,10 @@ public enum RelayBundledLocalization {
     /// empty files: they only let iOS show its own UI (pickers, share sheets) in the user's language.
     public static let available: [String] = {
         let bundle = getAppBundle()
-        var result = ["en"]
-        for localization in bundle.localizations where localization != "en" && localization != "Base" {
-            guard let path = bundle.path(forResource: "Localizable", ofType: "strings", inDirectory: nil, forLocalization: localization) else {
-                continue
-            }
-            let size = (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? NSNumber)?.intValue ?? 0
-            if size > 0 {
-                result.append(localization)
-            }
+        var result = RelayBundledLanguagePacks.languageCodes(in: bundle)
+        // Debug builds: the en-XA pseudo-language (`-AppleLanguages "(en-XA)"`), not offered in Settings ▸ Language.
+        if bundle.localizations.contains("en-XA") {
+            result.append("en-XA")
         }
         return result
     }()
@@ -45,15 +40,29 @@ func relayBundledPresentationStrings() -> PresentationStrings? {
     return relayBundledStrings(languageCode: RelayBundledLocalization.current, groupingSeparator: "")
 }
 
-/// The strings for a language picked in Settings ▸ Language (`LocalizationSettings`), when it is one of Relay's
-/// bundled translations: read from the bundle, because Relay stores the choice without the pack
-/// (RelayBundledLanguagePacks.swift, TelegramCore). Nil for English and anything else, which the stored entries
-/// describe as before (English: none, so every key falls back to the bundle's English).
-func relayPresentationStrings(localizationSettings: LocalizationSettings, groupingSeparator: String) -> PresentationStrings? {
-    guard MattermostBackend.isEnabled, localizationSettings.secondaryComponent == nil, localizationSettings.primaryComponent.localization.entries.isEmpty else {
+/// Relay's strings when they come from the bundle (nil: upstream's path, `PresentationData.swift`):
+/// - nothing picked: the bundled translation the system prefers (`defaultPresentationStrings`'s language) with the
+///   date format's grouping separator, as a picked or downloaded pack has it (nil for English: the default);
+/// - a language picked in Settings ▸ Language (`LocalizationSettings`) that is one of Relay's bundled translations: read
+///   from the bundle, because Relay stores the choice without the pack (RelayBundledLanguagePacks.swift, TelegramCore);
+/// - a picked language this build does not bundle (an older or newer build wrote it): the default, never an empty pack
+///   (which would show Telegram's English with Relay's words in that language).
+/// English picked is upstream's stored empty pack: every key from the bundle's English.
+func relayPresentationStrings(localizationSettings: LocalizationSettings?, groupingSeparator: String) -> PresentationStrings? {
+    guard MattermostBackend.isEnabled else {
         return nil
     }
-    return relayBundledStrings(languageCode: localizationSettings.primaryComponent.languageCode, groupingSeparator: groupingSeparator)
+    guard let localizationSettings else {
+        return relayBundledStrings(languageCode: RelayBundledLocalization.current, groupingSeparator: groupingSeparator)
+    }
+    guard localizationSettings.secondaryComponent == nil, localizationSettings.primaryComponent.localization.entries.isEmpty else {
+        return nil
+    }
+    let code = localizationSettings.primaryComponent.languageCode
+    if code == "en" {
+        return nil
+    }
+    return relayBundledStrings(languageCode: code, groupingSeparator: groupingSeparator) ?? defaultPresentationStrings
 }
 
 private let relayBundledDictionaries = Atomic<[String: [String: String]]>(value: [:])

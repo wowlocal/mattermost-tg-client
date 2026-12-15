@@ -59,9 +59,15 @@ writes the pack into the accountManager's shared `LocalizationSettings`, and `up
   `strings.baseLanguageCode` through `RelayInterfaceLanguage` (rc-1; pipeline CHAT-001/H7), so they switch with
   Telegram's.
 
-Not covered (unchanged): push notification bodies are written by the server; the notification service extension's
-two fallback words follow the device language; service messages stored by the sync stay in the language they were
-stored in.
+- **Permission prompts**: `ru.lproj/InfoPlist.strings` with Relay's Russian (iOS picks it by the system language for
+  the app, as for any app).
+- **Service messages** (rc-1 line, `relay/ru-locale-rc1`): MattermostSync stores a system post's text when it syncs
+  it, so it is worded in the interface language at that moment (`ServiceAction.interfaceIsRussian`, set with
+  Telegram's language at launch and on every switch). A message keeps the language it was stored in.
+
+Not covered: push notification bodies are written by the server; the notification service extension's two fallback
+words and the notification «Mark as Read» action follow the system language; service messages already stored before a
+language switch keep their language (wording them at display time needs the action stored, a follow-up).
 
 ## Design source
 
@@ -132,4 +138,21 @@ SettingsUI `LocalizationListControllerNode.swift` (active language, translation 
 
 ## Review and decisions
 
-(Filled after the Opus review.)
+One independent Opus review (read-only, 2026-12-15) of both branches. No blockers. Fixed:
+
+- Russian pack strings that name Telegram where Relay's English does not (45; the importer now lists them): the six on
+  screens Relay keeps are overridden in `ru.lproj/Relay.strings` («Открыть в приложении», the browser exceptions,
+  storage, call invitation).
+- A picked language this build does not bundle falls back to the default instead of an empty pack; nothing picked now
+  gets the date format's grouping separator like a picked pack («12 345»); upstream's `PresentationStrings(...)` lines
+  are untouched again (the hook is an `if` before them).
+- One list of bundled languages (TelegramCore), plus en-XA in debug; Settings search ticks the system-chosen language.
+- Permission prompts in Russian (`ru.lproj/InfoPlist.strings`).
+- Wording: «Непрочитанных: %@», the @all/@here confirmation without number agreement, «СБРОСИТЬ», push settings rows
+  as nouns, «активность: %@», «исключён(а)», «Воспроизвести».
+- rc-1 line: Relay's words take Telegram's language at launch, before any sync (service messages could otherwise be
+  stored in the device's language); the code-approval card follows the interface language, not the bot's text; the Apps
+  empty state switches live; widgets keep the system region.
+
+Left: service messages stored before a switch keep their language (display-time wording is a follow-up); «Вы»/«вы»
+mix inside Telegram's own pack; the notification «Mark as Read» action follows the system language (upstream).

@@ -78,14 +78,22 @@ def main():
 
     english_keys = set(english.keys())
     translated = {line_key for line_key, _, _, _ in _entries('\n'.join(kept))} & english_keys
-    summary = '%s: kept %d keys (%d of %d English keys translated), dropped %d' % (
-        args.language, len(kept), len(translated), len(english_keys), len(dropped))
+    # A translation that names Telegram where English does not ("в облаке Telegram" for "in the cloud") needs a Relay
+    # override in <lang>.lproj/Relay.strings when its screen is one Relay keeps; MergeStrings only checks the keys
+    # Relay already overrides in English. Listed in the report.
+    kept_values = {line_key: values.get(line_key, '') for line_key, _, _, _ in _entries('\n'.join(kept))}
+    telegram = sorted(key for key, value in kept_values.items()
+                      if re.search('Telegram|Телеграм', value) and key in english and 'Telegram' not in english[key])
+    summary = '%s: kept %d keys (%d of %d English keys translated), dropped %d; %d name Telegram where English does not' % (
+        args.language, len(kept), len(translated), len(english_keys), len(dropped), len(telegram))
     print(summary)
     if args.report:
         with open(args.report, 'w', encoding='utf-8') as file:
             file.write(summary + '\n')
             for key, reason in dropped:
                 file.write('%s\t%s\n' % (key, reason))
+            for key in telegram:
+                file.write('%s\tnames Telegram where English does not: override it in Relay.strings if Relay shows it\n' % key)
 
 
 if __name__ == '__main__':
