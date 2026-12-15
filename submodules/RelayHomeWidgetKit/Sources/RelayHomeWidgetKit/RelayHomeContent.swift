@@ -181,6 +181,17 @@ public struct RelayHomeContent: Equatable {
 
     // MARK: Values
 
+    /// The line after «bot · » in Settings and the widget picker: without a list bullet of its own, so it reads «Agent
+    /// Browser · Итоги релиза», not «… · • Итоги…» (rc-2 UX HOME-005). `line` itself stays the shared vectors' value.
+    public var subtitleLine: String {
+        var text = self.line
+        for bullet in ["• ", "· ", "- ", "– ", "— ", "* "] where text.hasPrefix(bullet) {
+            text = String(text.dropFirst(bullet.count)).trimmingCharacters(in: .whitespaces)
+            break
+        }
+        return text
+    }
+
     /// The value line the way the Hub's card writes it («42%», «128 мс», «Тесты · 33%», «API · ok +3»), for the
     /// accessory widgets and VoiceOver.
     public var line: String {

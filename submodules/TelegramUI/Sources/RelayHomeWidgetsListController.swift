@@ -10,6 +10,7 @@ import AccountContext
 import RelayAppsCore
 import RelayApps
 import RelayHomeWidgetKit
+import UndoUI
 
 // MATTERMOST: Settings › Home Screen widgets (docs/relay-home-widgets.md, review decision 13): the cards bots made for
 // the Home Screen, each with its bot; a tap opens Telegram's action sheet: «На экран «Домой»» (the sheet with the steps)
@@ -22,6 +23,8 @@ private struct RelayHomeWidgetsListTexts {
     let footer: String
     let remove: String
     let add: String
+    let deleted: String
+    let undo: String
 
     init(russian: Bool) {
         if russian {
@@ -31,6 +34,8 @@ private struct RelayHomeWidgetsListTexts {
             self.footer = "Нажмите на виджет, чтобы добавить его на экран «Домой» или удалить."
             self.remove = "Удалить виджет"
             self.add = "На экран «Домой»"
+            self.deleted = "Виджет удалён"
+            self.undo = "Отменить"
         } else {
             self.title = "Home Screen Widgets"
             self.header = "BOT WIDGETS"
@@ -38,6 +43,8 @@ private struct RelayHomeWidgetsListTexts {
             self.footer = "Tap a widget to add it to your Home Screen or delete it."
             self.remove = "Delete Widget"
             self.add = "Add to Home Screen"
+            self.deleted = "Widget deleted"
+            self.undo = "Undo"
         }
     }
 }
@@ -103,7 +110,7 @@ private enum RelayHomeWidgetsListEntry: ItemListNodeEntry {
             if case let .icon(emoji)? = content.visual {
                 title = emoji + " " + title
             }
-            let line = content.line
+            let line = content.subtitleLine
             let label = line.isEmpty ? item.botName : item.botName + " · " + line
             _ = removeTitle
             _ = revealed
@@ -130,6 +137,44 @@ func relayHomeWidgetsListController(context: AccountContext) -> ViewController {
     store.pull(reason: "settings")
 
     var presentSheet: ((ViewController) -> Void)?
+    var presentToast: ((ViewController) -> Void)?
+    // A delete waits for Telegram's Undo toast (5 s) before it reaches the server; the row leaves the list at once
+    // (rc-2 UX HOME-004: it was deleted with no way back).
+    let pendingPromise = ValuePromise<Set<String>>(Set(), ignoreRepeated: true)
+    var pending = Set<String>()
+    let deleteWithUndo: (RelayHomeItem) -> Void = { item in
+        guard let slug = item.slug, !pending.contains(item.key) else {
+            return
+        }
+        pending.insert(item.key)
+        pendingPromise.set(pending)
+        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+        let texts = RelayHomeWidgetsListTexts(russian: presentationData.strings.baseLanguageCode.lowercased().hasPrefix("ru"))
+        var settled = false
+        let toast = UndoOverlayController(presentationData: presentationData, content: .info(title: texts.deleted, text: item.title, timeout: nil, customUndoText: texts.undo), elevatedLayout: false, action: { action in
+            if settled {
+                return false
+            }
+            switch action {
+            case .undo:
+                settled = true
+                pending.remove(item.key)
+                pendingPromise.set(pending)
+                return true
+            case .commit:
+                settled = true
+                Task { @MainActor in
+                    _ = await store.remove(bot: item.bot, slug: slug)
+                    pending.remove(item.key)
+                    pendingPromise.set(pending)
+                }
+                return true
+            case .info:
+                return false
+            }
+        })
+        presentToast?(toast)
+    }
     let arguments = RelayHomeWidgetsListArguments(open: { item in
         guard let slug = item.slug else {
             return
@@ -149,9 +194,7 @@ func relayHomeWidgetsListController(context: AccountContext) -> ViewController {
                 }),
                 ActionSheetButtonItem(title: texts.remove, color: .destructive, action: {
                     dismiss()
-                    Task { @MainActor in
-                        _ = await store.remove(bot: item.bot, slug: slug)
-                    }
+                    deleteWithUndo(item)
                 }),
             ]),
             ActionSheetItemGroup(items: [
@@ -165,17 +208,16 @@ func relayHomeWidgetsListController(context: AccountContext) -> ViewController {
         guard let slug = item.slug else {
             return
         }
+        _ = slug
         revealedPromise.set(nil)
-        Task { @MainActor in
-            _ = await store.remove(bot: item.bot, slug: slug)
-        }
+        deleteWithUndo(item)
     })
 
-    let signal = combineLatest(queue: .mainQueue(), context.sharedContext.presentationData, itemsPromise.get(), revealedPromise.get())
-    |> map { presentationData, items, revealed -> (ItemListControllerState, (ItemListNodeState, Any)) in
+    let signal = combineLatest(queue: .mainQueue(), context.sharedContext.presentationData, itemsPromise.get(), revealedPromise.get(), pendingPromise.get())
+    |> map { presentationData, items, revealed, pending -> (ItemListControllerState, (ItemListNodeState, Any)) in
         let texts = RelayHomeWidgetsListTexts(russian: presentationData.strings.baseLanguageCode.lowercased().hasPrefix("ru"))
         var entries: [RelayHomeWidgetsListEntry] = [.header(texts.header)]
-        let ordered = RelayHomePicker.order(items)
+        let ordered = RelayHomePicker.order(items.filter { !pending.contains($0.key) })
         for (index, item) in ordered.enumerated() {
             entries.append(.card(index, item, texts.remove, revealed == item.key))
         }
@@ -187,6 +229,9 @@ func relayHomeWidgetsListController(context: AccountContext) -> ViewController {
     let controller = ItemListController(context: context, state: signal)
     presentSheet = { [weak controller] sheet in
         controller?.present(sheet, in: .window(.root))
+    }
+    presentToast = { [weak controller] toast in
+        controller?.present(toast, in: .current)
     }
     // The store is per account and outlives the screen: drop the observer when the list goes away (review fix 15).
     controller.didDisappear = { [weak controller] _ in

@@ -10,6 +10,11 @@ public enum RelayHomePalette {
         return scheme == .dark ? Color(.sRGB, red: 28.0 / 255.0, green: 28.0 / 255.0, blue: 30.0 / 255.0, opacity: 1.0) : .white
     }
 
+    /// The footer band under a card (Telegram's chats widget): #F2F2F7 light, #151515 dark.
+    public static func footer(_ scheme: ColorScheme) -> Color {
+        return scheme == .dark ? Color(.sRGB, red: 21.0 / 255.0, green: 21.0 / 255.0, blue: 21.0 / 255.0, opacity: 1.0) : Color(.sRGB, red: 242.0 / 255.0, green: 242.0 / 255.0, blue: 247.0 / 255.0, opacity: 1.0)
+    }
+
     public static let accent = Color(.sRGB, red: 0.0, green: 122.0 / 255.0, blue: 1.0, opacity: 1.0)
     static let ok = Color(.sRGB, red: 52.0 / 255.0, green: 199.0 / 255.0, blue: 89.0 / 255.0, opacity: 1.0)
     static let warn = Color(.sRGB, red: 1.0, green: 149.0 / 255.0, blue: 0.0, opacity: 1.0)
@@ -255,17 +260,26 @@ struct RelayHomeCardView: View {
         return self.family == .systemMedium || self.family == .systemLarge || self.family == .systemExtraLarge
     }
 
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            RelayHomeHeader(title: self.content.title, visual: self.content.visual, tone: self.toneColor, accented: self.accented)
-            Spacer(minLength: 4)
-            RelayHomeBody(content: self.content, key: self.item.key, tone: self.toneColor, accented: self.accented, buttons: self.buttons, now: self.now)
-                .privacySensitive(self.redact)
-            Spacer(minLength: 4)
+            VStack(alignment: .leading, spacing: 0) {
+                RelayHomeHeader(title: self.content.title, visual: self.content.visual, tone: self.toneColor, accented: self.accented)
+                Spacer(minLength: 4)
+                RelayHomeBody(content: self.content, key: self.item.key, tone: self.toneColor, accented: self.accented, buttons: self.buttons, now: self.now)
+                    .privacySensitive(self.redact)
+                Spacer(minLength: 4)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .padding(EdgeInsets(top: self.margins.top, leading: self.margins.leading, bottom: 0, trailing: self.margins.trailing))
+            // Telegram's widget footer (D11; rc-2 UX HOME-003): a full-width 22 pt band under the card, «Updated at …»
+            // in 12 pt secondary on #F2F2F7 / #151515 (the system drops the band's fill in tinted and clear modes).
             RelayHomeFooter(stamp: self.stamp, key: self.item.key, live: self.item.live, showsRefresh: self.showsButtons, buttons: self.buttons)
+                .padding(.horizontal, self.margins.leading)
+                .frame(maxWidth: .infinity, minHeight: 22, maxHeight: 22)
+                .background(self.accented ? Color.clear : RelayHomePalette.footer(self.colorScheme))
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(self.margins)
         .accessibilityElement(children: self.content.isScoreboard ? .contain : .combine)
         .accessibilityIdentifier("relay-home-widget-" + (self.item.template ?? "title"))
     }
@@ -339,7 +353,7 @@ struct RelayHomeFooter: View {
         HStack(spacing: 4) {
             if let stamp = self.stamp {
                 Text(stamp.text)
-                    .font(.system(size: 11))
+                    .font(.system(size: 12))
                     .foregroundStyle(stamp.stale ? AnyShapeStyle(RelayHomePalette.warn) : AnyShapeStyle(.secondary))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)

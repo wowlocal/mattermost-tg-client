@@ -273,7 +273,9 @@ final class TabBarControllerNode: ASDisplayNode {
         if self.tabBarView.view == nil {
             tabBarTransition = .immediate
         }
-        let leading: RelayTabBarLeadingAccessory? = sidePlacement == nil && params.layout.metrics.widthClass == .compact ? self.relayLeadingAccessory : nil
+        // MATTERMOST: the agent's round button left of a horizontal bar, on iPhone and iPad alike (the iPad's bar sits
+        // under the chat list column, also in split view; rc-2 UX AGEN-003). A vertical side bar has no room for it.
+        let leading: RelayTabBarLeadingAccessory? = sidePlacement == nil ? self.relayLeadingAccessory : nil
         let leadingExtra: CGFloat = leading != nil ? tabBarAccessoryDiameter(isCompact: tabBarIsCompact(layout: params.layout, sidePlacement: sidePlacement)) + tabBarAccessorySpacing : 0.0
         let tabBarSize = self.tabBarView.update(
             transition: tabBarTransition,

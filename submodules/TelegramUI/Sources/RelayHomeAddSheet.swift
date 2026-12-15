@@ -86,18 +86,24 @@ final class RelayHomeAddSheetController: ViewController {
         self.slug = slug
         self.item = item
         self.presentationData = context.sharedContext.currentPresentationData.with { $0 }
-        super.init(navigationBarPresentationData: NavigationBarPresentationData(presentationData: self.presentationData))
+        // Telegram's modal sheet header (glass, no bar background or hairline over the blocks background), as its
+        // ItemList modals (rc-2 UX HOME-002).
+        super.init(navigationBarPresentationData: RelayHomeAddSheetController.barData(self.presentationData))
+        self._hasGlassStyle = true
         self.navigationPresentation = .modal
         let strings = RelayHomeAddSheet.Strings(languageCode: self.presentationData.strings.baseLanguageCode)
         self.title = strings.title
-        self.navigationItem.leftBarButtonItem = UIBarButtonItem(title: strings.close, style: .plain, target: self, action: #selector(self.closePressed))
+        // Telegram's modal close (the glass ✕ of a modal's first screen; rc-2 UX HOME-002), not a text «Close».
+        let closeItem = UIBarButtonItem(title: "___close", style: .plain, target: self, action: #selector(self.closePressed))
+        closeItem.accessibilityLabel = strings.close
+        self.navigationItem.leftBarButtonItem = closeItem
         self.presentationDataDisposable = (context.sharedContext.presentationData
         |> deliverOnMainQueue).startStrict(next: { [weak self] presentationData in
             guard let self else {
                 return
             }
             self.presentationData = presentationData
-            self.navigationBar?.updatePresentationData(NavigationBarPresentationData(presentationData: presentationData), transition: .immediate)
+            self.navigationBar?.updatePresentationData(RelayHomeAddSheetController.barData(presentationData), transition: .immediate)
             if self.isNodeLoaded {
                 self.sheetNode.update(presentationData: presentationData, item: self.item)
             }
@@ -110,6 +116,10 @@ final class RelayHomeAddSheetController: ViewController {
 
     deinit {
         self.presentationDataDisposable?.dispose()
+    }
+
+    static func barData(_ presentationData: PresentationData) -> NavigationBarPresentationData {
+        return NavigationBarPresentationData(theme: NavigationBarTheme(rootControllerTheme: presentationData.theme, hideBackground: true, hideSeparator: true, edgeEffectColor: presentationData.theme.list.blocksBackgroundColor, style: .glass), strings: NavigationBarStrings(presentationStrings: presentationData.strings))
     }
 
     override func loadDisplayNode() {

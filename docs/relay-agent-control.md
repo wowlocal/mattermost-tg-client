@@ -34,7 +34,7 @@ reset, terminate sessions, delete).
 
 | Surface | Telegram screen it mirrors | Component used | Must match |
 |---|---|---|---|
-| Change toast «Виталик изменил: Тема → Ночная · Отменить» (sheet not in front) | «Auto-Delete timer set…», «Chat muted · Undo» | `UndoOverlayController` with `.peers(context:peers:[bot],title:text:customUndoText:)` (bot avatar), presented with `presentGlobalController` | position above the tab bar / input panel / minimized bar, 5 s, slide in/out, Undo on the right, haptic on Undo; tap on the text opens the setting (`.info`) |
+| Change toast «Виталик: Тема → Ночная · Отменить» (sheet not in front) | «Auto-Delete timer set…», «Chat muted · Undo» | `UndoOverlayController` with `.peers(context:peers:[bot],title:text:customUndoText:)` (bot avatar), presented in the visible screen's own context (`.current`, as Telegram's «Copied» toast; rc-2 UX AGEN-001/002) | position above the tab bar / input panel / minimized bar, 5 s, slide in/out, Undo on the right, haptic on Undo; tap on the text opens the setting (`.info`) |
 | Change card in the agent's dialog «✓ Оформление › Ночной режим: ~~Выкл~~ → Вкл [Показать] [Отменить]» | a bot message with an inline keyboard | the plugin's card post in the conversation's topic (`props.relay_change`), drawn as a normal bot bubble with Telegram's inline keyboard buttons (`ChatMessageActionButtonsNode`) | bubble and buttons exactly as a bot's inline keyboard; after Undo the row is struck through with «Отменено» |
 | «Вернуться» after an agent jump | Telegram's UndoOverlay with an action («… · Undo») | `UndoOverlayController` `.peers(... customUndoText: «Вернуться»)` | 5 s, same place as the change toast |
 | Setting row highlighted after «show me» | Settings search result opening its row | `ItemListNodeState(ensureVisibleItemTag:)` + `ItemListItemNode.displayHighlight()` (`themeSettingsController(focusOnItemTag:)` pattern) | scroll so the row is visible, then the same flash as a search hit |
@@ -68,9 +68,9 @@ reset, terminate sessions, delete).
    settings take a top-level `chat`. Ordered settings accept `larger` / `smaller`.
 5. **Same code path as the UI**, including what the row does around the write (the theme crossfade is presented by the
    executor exactly as the Appearance screen does).
-6. **Confirmation** [R3]: an `UndoOverlay` toast «Виталик изменил: Ночной режим → Вкл · Отменить» whenever the person
+6. **Confirmation** [R3]: an `UndoOverlay` toast «Виталик: Ночной режим → Вкл · Отменить» whenever the person
    is not looking at the agent's conversation; **one toast per turn** (a second change within the toast's life updates
-   it: «Виталик изменил 2 настройки · Отменить»), and Undo wins over «Вернуться». **Change cards** in the dialog are
+   it: «Виталик · изменено настроек: 2 · Отменить»), and Undo wins over «Вернуться». **Change cards** in the dialog are
    attached to the bot's own next reply (`props.relay_change` added by the plugin's `MessageWillBePosted` hook — never
    a separate post: no extra unread, push or banner), drawn with Telegram's inline buttons [Показать] [Отменить];
    phase 2b (after the toast path is solid).
@@ -261,7 +261,7 @@ Outcomes:
 - The person asked (the tool's default), not busy → navigate: the target is **pushed on the current stack** as
   Telegram's deep links do (swipe back returns), the sheet minimizing first; a message gets the jump highlight, a
   settings row flashes; result `outcome: opened` + `screen`. A jump that switched tabs also shows the 5 s toast
-  «Виталик открыл: Уведомления · Вернуться», which reopens the conversation they asked from.
+  «Виталик: Уведомления · Вернуться», which reopens the conversation they asked from.
 - Busy → Telegram's in-app banner «Виталик: открыть тред «Релиз»» (`relay-agent-nav-banner`), tap → navigate;
   result `outcome: banner`, `busy: typing|recording|call|media|modal|left`, plus the `relay://go` link so the bot can
   put it in its reply (the banner is gone after 5 s).
@@ -459,7 +459,7 @@ offline cases; what the person does is real input. Toasts and banners are held f
 so a 5 s window never decides a run. The real-model pass (below) covers the bot's side.
 
 **AC-SET-F1 (night mode).** With auto-night off, the agent sets `appearance.night_mode` true while the person is on the
-chat list → the app crossfades to night as from Settings, and the toast «Виталик изменил: Ночной режим → Вкл ·
+chat list → the app crossfades to night as from Settings, and the toast «Виталик: Ночной режим → Вкл ·
 Отменить» shows above the tab bar → still true: Settings ▸ Оформление shows Night Mode on; after a kill and relaunch
 it is still night. (`agent-control/set-night-mode`)
 
@@ -473,7 +473,7 @@ and flashing → back returns to the chat list. (`agent-control/toast-opens-row`
 sets `appearance.night_mode` false → nothing changes on screen; the result is `blocked_by: appearance.auto_night`
 (the row is disabled in Settings too). (`agent-control/set-blocked`)
 
-**AC-SET-F5 (mute for an hour).** The agent sets `chat.mute` `1h` with `chat: ~town-square` → toast «Виталик изменил:
+**AC-SET-F5 (mute for an hour).** The agent sets `chat.mute` `1h` with `chat: ~town-square` → toast «Виталик:
 Town Square → Без звука на 1 час» → still true: only Town Square shows the muted icon in the chat list; its profile
 says muted until <time>; the server's member `mark_unread` is `mention` and the plugin holds its end
 (`/v2/mute-until`). With `value: 2m` (debug duration), after 2 minutes the server says `all` again and the icon is gone
@@ -500,8 +500,7 @@ silent divergence). (`agent-control/set-server-pref`)
 `appearance.text_size` `larger` → the screen's selection moves one step in place, no reload, no jump.
 (`agent-control/live-screen`)
 
-**AC-SET-F11 (two changes, one toast).** Two sets within 2 s (night mode, text size) → one toast «Виталик изменил 2
-настройки · Отменить» → Undo reverts both. (`agent-control/one-toast`)
+**AC-SET-F11 (two changes, one toast).** Two sets within 2 s (night mode, text size) → one toast «Виталик · изменено настроек: 2 · Отменить» → Undo reverts both. (`agent-control/one-toast`)
 
 **AC-NAV-F1 (asked in the DM).** In the bot DM, the person sends «открой тред про релиз» (composer still focused) →
 the bot's `ui_navigate {to: thread, post}` → the thread opens pushed on the DM → swipe back returns to the DM.
@@ -532,7 +531,7 @@ pushed. (`agent-control/deeplink`)
 with both candidates. (`agent-control/nav-ambiguous`)
 
 **AC-NAV-F10 (Вернуться).** From the agent's sheet over Settings, `to: chat, channel: ~town-square` (a tab switch) →
-Town Square opens on the Chats tab, the toast «Виталик открыл: Town Square · Вернуться» → tap → Settings and the
+Town Square opens on the Chats tab, the toast «Виталик: Town Square · Вернуться» → tap → Settings and the
 sheet's conversation are back. (`agent-control/nav-return-toast`)
 
 **AC-SCR-F1 (what screen).** On Settings ▸ Уведомления, `ui_screen` → `kind: settings, page: notifications`; in a

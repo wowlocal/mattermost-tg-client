@@ -20,7 +20,10 @@ import ComponentDisplayAdapters
 extension ChatControllerImpl {
     func updateRightNavigationButtons(presentationInterfaceState: ChatPresentationInterfaceState, transition: ContainedViewLayoutTransition) {
         var buttonsAnimated = transition.isAnimated
-        if let button = rightNavigationButtonForChatInterfaceState(context: self.context, presentationInterfaceState: presentationInterfaceState, strings: presentationInterfaceState.strings, currentButton: self.rightNavigationButton, target: self, selector: #selector(self.rightNavigationButtonAction), chatInfoNavigationButton: self.chatInfoNavigationButton, moreInfoNavigationButton: self.moreInfoNavigationButton) {
+        // MATTERMOST: the agent's sheet has the ⋯ menu of a mini app's sheet (Открыть чат, Новая тема, Очистить
+        // контекст; rc-2 UX AGEN-005), not the topic's search.
+        let relaySheetButton: ChatNavigationButton? = (self.relayAgentSheet && presentationInterfaceState.interfaceState.selectionState == nil && presentationInterfaceState.search == nil) ? self.moreInfoNavigationButton : nil
+        if let button = relaySheetButton ?? rightNavigationButtonForChatInterfaceState(context: self.context, presentationInterfaceState: presentationInterfaceState, strings: presentationInterfaceState.strings, currentButton: self.rightNavigationButton, target: self, selector: #selector(self.rightNavigationButtonAction), chatInfoNavigationButton: self.chatInfoNavigationButton, moreInfoNavigationButton: self.moreInfoNavigationButton) {
             if self.rightNavigationButton != button {
                 if let currentButton = self.rightNavigationButton?.action, currentButton == button.action {
                     buttonsAnimated = false
@@ -507,7 +510,12 @@ func updateChatPresentationInterfaceStateImpl(
     
     var forceLayout = false
     
-    if let chatTitleContent = selfController.contentData?.state.chatTitleContent, let chatTitleView = selfController.chatTitleView {
+    if var chatTitleContent = selfController.contentData?.state.chatTitleContent, let chatTitleView = selfController.chatTitleView {
+        // MATTERMOST: the agent's sheet says which agent this is (its name, «бот»), not the topic's «2 ответа» (rc-2 UX
+        // AGEN-005; the spec's header: the agent's name and status).
+        if selfController.relayAgentSheet, let agentTitle = selfController.relayAgentSheetTitle {
+            chatTitleContent = .custom(title: [ChatTitleContent.TitleTextItem(id: AnyHashable(0), content: .text(agentTitle))], subtitle: selfController.presentationData.strings.Bot_GenericBotStatus, isEnabled: false)
+        }
         var titleTransition = ComponentTransition(transition)
         if case .messageOptions = selfController.subject {
             titleTransition = titleTransition.withAnimation(.none)

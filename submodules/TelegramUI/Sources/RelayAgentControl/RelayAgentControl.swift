@@ -100,6 +100,19 @@ final class RelayAgentControl {
         return root.viewControllers.count <= 1
     }
 
+    /// Agent control's toasts sit where Telegram's own do (rc-2 UX, AGEN-001/002): presented in the visible screen's own
+    /// context (`.current`, not elevated), whose layout already ends above the chat's input panel, the tab bar and
+    /// Telegram's minimized bar — as ChatController's «Copied» and ChatListController's toasts. A screen that is not
+    /// on screen (none yet) falls back to the global overlay, elevated over the tab bar when it shows.
+    @MainActor
+    func presentToast(context: AccountContext, _ make: (_ elevated: Bool) -> UndoOverlayController) {
+        if let host = RelayScreenDescriptor.visibleControllers(app: self.app).first, host.isViewLoaded, host.view.window != nil {
+            host.present(make(false), in: .current)
+        } else {
+            context.sharedContext.presentGlobalController(make(RelayAgentControl.tabBarVisible(self.app)), nil)
+        }
+    }
+
     // MARK: Language
 
     static func lang(_ context: AccountContext) -> String {
@@ -373,8 +386,9 @@ final class RelayAgentControl {
     private func showUndoFailed(context: AccountContext, title: String, lang: String) {
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
         let text = lang == "ru" ? "Не удалось отменить: \(title)" : "Couldn't undo: \(title)"
-        let toast = UndoOverlayController(presentationData: presentationData, content: .info(title: nil, text: text, timeout: nil, customUndoText: nil), elevatedLayout: RelayAgentControl.tabBarVisible(self.app), action: { _ in return false })
-        context.sharedContext.presentGlobalController(toast, nil)
+        self.presentToast(context: context) { elevated in
+            UndoOverlayController(presentationData: presentationData, content: .info(title: nil, text: text, timeout: nil, customUndoText: nil), elevatedLayout: elevated, action: { _ in return false })
+        }
     }
 
     /// The person's to do: their row opens, as a navigation does (a banner while they type, record or call).
@@ -410,20 +424,19 @@ final class RelayAgentControl {
         return await relayAwait(context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))) ?? nil
     }
 
-    /// «Виталик изменил: Ночной режим → Вкл · Отменить». A second change while it is up updates it («Виталик изменил 2
-    /// настройки»), and its Undo reverts all of them.
+    /// «Виталик: Ночной режим → Вкл · Отменить». A second change while it is up updates it («Виталик · изменено
+    /// настроек: 2»), and its Undo reverts all of them.
     private func showChangeToast(context: AccountContext, botUserId: String, botName: String, text: String, lang: String,
                                  undo: @escaping () async -> Void, show: @escaping () -> Void) {
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
         let undoTitle = lang == "ru" ? "Отменить" : "Undo"
+        // Russian without a gendered verb for a bot (rc-2 UX AGEN-008): «Agent Browser» / «Изменено настроек: 2».
         func batchTitle(_ count: Int) -> String {
             if count <= 1 {
-                return lang == "ru" ? "\(botName) изменил" : "\(botName) changed"
+                return lang == "ru" ? botName : "\(botName) changed"
             }
             if lang == "ru" {
-                let tens = count % 100, ones = count % 10
-                let word = (11...14).contains(tens) ? "настроек" : ones == 1 ? "настройку" : (2...4).contains(ones) ? "настройки" : "настроек"
-                return "\(botName) изменил \(count) \(word)"
+                return "\(botName) · изменено настроек: \(count)"
             }
             return "\(botName) changed \(count) settings"
         }
@@ -452,7 +465,8 @@ final class RelayAgentControl {
             } else {
                 content = .info(title: title, text: text, timeout: nil, customUndoText: undoTitle)
             }
-            let toast = UndoOverlayController(presentationData: presentationData, content: content, elevatedLayout: RelayAgentControl.tabBarVisible(self.app), action: { action in
+            self.presentToast(context: context) { elevated in
+            let toast = UndoOverlayController(presentationData: presentationData, content: content, elevatedLayout: elevated, action: { action in
                 switch action {
                 case .undo:
                     let undos = self.changeToastUndo
@@ -472,11 +486,12 @@ final class RelayAgentControl {
             }, additionalView: self.holdOverlays ? { RelayHoldView() } : nil)
             toast.tag = "relay-agent-toast"
             self.changeToast = toast
-            context.sharedContext.presentGlobalController(toast, nil)
+            return toast
+            }
         }
     }
 
-    /// «Виталик открыл: Town Square · Вернуться» after a jump that switched tabs.
+    /// «Виталик: Town Square · Вернуться» after a jump that switched tabs.
     func showReturnToast(context: AccountContext, botUserId: String, botName: String, target: String, back: @escaping () -> Void) {
         let lang = RelayAgentControl.lang(context)
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
@@ -486,11 +501,12 @@ final class RelayAgentControl {
                 return
             }
             let peer = await self.botPeer(context, botUserId: botUserId)
-            let title = lang == "ru" ? "\(botName) открыл" : "\(botName) opened"
+            let title = lang == "ru" ? botName : "\(botName) opened"
             let action = lang == "ru" ? "Вернуться" : "Go Back"
             let content: UndoOverlayContent = peer.map { .peers(context: context, peers: [$0], title: title, text: target, customUndoText: action) }
                 ?? .info(title: title, text: target, timeout: nil, customUndoText: action)
-            let toast = UndoOverlayController(presentationData: presentationData, content: content, elevatedLayout: RelayAgentControl.tabBarVisible(self.app), action: { action in
+            self.presentToast(context: context) { elevated in
+            let toast = UndoOverlayController(presentationData: presentationData, content: content, elevatedLayout: elevated, action: { action in
                 if case .undo = action {
                     back()
                     return true
@@ -498,7 +514,8 @@ final class RelayAgentControl {
                 return false
             }, additionalView: self.holdOverlays ? { RelayHoldView() } : nil)
             toast.tag = "relay-agent-back-toast"
-            context.sharedContext.presentGlobalController(toast, nil)
+            return toast
+            }
         }
     }
 }

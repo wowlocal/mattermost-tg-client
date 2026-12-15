@@ -150,7 +150,10 @@ public extension RelaySettingDescriptor {
                 // A timed value's read-back: «до 13:18» (a later day: «до 16 дек. 13:18»).
                 let formatter = DateFormatter()
                 formatter.locale = Locale(identifier: ru ? "ru_RU" : "en_US")
-                formatter.setLocalizedDateFormatFromTemplate(Calendar.current.isDateInToday(date) ? "Hm" : "dMMMHm")
+                // The phone's 12/24-hour choice, as Telegram's own times (rc-2 UX AGEN-007: «until 22:14» beside «10:12 PM»).
+                let system24 = !(DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: Locale.current) ?? "").contains("a")
+                let hours = system24 ? "Hm" : "hma"
+                formatter.setLocalizedDateFormatFromTemplate(Calendar.current.isDateInToday(date) ? hours : "dMMM" + hours)
                 return (ru ? "до " : "until ") + formatter.string(from: date)
             }
             return s

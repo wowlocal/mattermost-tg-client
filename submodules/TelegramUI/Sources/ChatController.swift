@@ -246,6 +246,8 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     // Telegram's minimized bar like a mini app (RelayAgentSheet.swift).
     var relayAgentSheet = false
     var relayAgentSheetMinimized = false
+    /// The agent's name for the sheet's header.
+    var relayAgentSheetTitle: String?
 
     /// iPhone Duo: this screen lays out its own side column, back button included.
     override public var placesNavigationButtonInSideColumn: Bool {

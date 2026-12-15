@@ -36,7 +36,7 @@ struct RelayHomeItemEntity: AppEntity {
         }
         // The bot and the value: two cards may share a title (two parcels), the value tells them apart.
         var subtitle = item.botName
-        let line = RelayHomeContent.make(item).line
+        let line = RelayHomeContent.make(item).subtitleLine
         if !line.isEmpty {
             subtitle += " · " + line
         }

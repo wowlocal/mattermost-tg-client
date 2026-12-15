@@ -346,7 +346,7 @@ enum PostConverter {
     }
 
     /// «На экран «Домой»» for a bot post carrying `relay_home: {bot, slug}` (the browser plugin's announcement of a home
-    /// card): a URL button to `relay://home/add`, in Russian when the post is.
+    /// card): a URL button to `relay://home/add`, in the app's language.
     static func homeWidgetButton(post: Post, message: String) -> ReplyMarkupButton? {
         guard let props = post.props["relay_home"]?.foundationObject as? [String: Any], let slug = props["slug"] as? String, !slug.isEmpty else {
             return nil
@@ -360,7 +360,15 @@ enum PostConverter {
         guard let url = components.url?.absoluteString else {
             return nil
         }
-        let russian = message.unicodeScalars.contains(where: { (0x0400...0x04FF).contains($0.value) })
+        // The app's language (Telegram's language setting, as Relay's other client-drawn words), not the post's: a
+        // Russian app showed «Add to Home Screen» under an English card title (rc-2 UX HOME-001). Before the app has
+        // published it, the post's script decides.
+        let russian: Bool
+        if let ui = RelayProgressProps.uiLanguage {
+            russian = ui.lowercased().hasPrefix("ru")
+        } else {
+            russian = message.unicodeScalars.contains(where: { (0x0400...0x04FF).contains($0.value) })
+        }
         return ReplyMarkupButton(title: russian ? "На экран «Домой»" : "Add to Home Screen", titleWhenForwarded: nil, action: .url(url), style: nil)
     }
 

@@ -221,6 +221,7 @@ final class RelayAgentSheetHost {
             chat.navigationPresentation = .modal
             chat.view.accessibilityIdentifier = "relay-agent-sheet"
             (chat as? ChatControllerImpl)?.relayAgentSheet = true
+            (chat as? ChatControllerImpl)?.relayAgentSheetTitle = bot.title
             self.sheetTitle = bot.title
             self.sheet = chat
             if minimized, let chat = chat as? ChatControllerImpl {
@@ -270,7 +271,7 @@ final class RelayAgentSheetHost {
             return
         }
         let lang = RelayAgentControl.lang(context)
-        let label = lang == "ru" ? "Спросить: \(bot.title)" : "Ask \(bot.title)"
+        let label = lang == "ru" ? "Спросить \(bot.title)" : "Ask \(bot.title)"
         let tap: () -> Void = { [weak app] in
             RelayAgentSheetHost.shared.open(context: context, app: app, quoted: nil)
         }
@@ -281,7 +282,9 @@ final class RelayAgentSheetHost {
             guard let peer else {
                 return .single(nil)
             }
-            return peerAvatarCompleteImage(account: context.account, peer: peer, size: CGSize(width: 64.0, height: 64.0))
+            // The initial scales with the circle as the chat list's letter avatars do (the default 13 pt font was drawn
+            // for small avatars: a ~6 pt «A» in the 40 pt button, rc-2 UX AGEN-006).
+            return peerAvatarCompleteImage(account: context.account, peer: peer, size: CGSize(width: 64.0, height: 64.0), font: avatarPlaceholderFont(size: 28.0))
         }
         |> deliverOnMainQueue).startStrict(next: { [weak tabs] image in
             RelayAgentSheetHost.shared.avatar = image
@@ -518,7 +521,7 @@ func relayAskAgentContextMenuItem(context: AccountContext, message: Message, str
         return nil
     }
     let lang = RelayAgentControl.lang(context)
-    let title = lang == "ru" ? "Спросить: \(bot.title)" : "Ask \(bot.title)"
+    let title = lang == "ru" ? "Спросить \(bot.title)" : "Ask \(bot.title)"
     let excerpt = String(message.text.prefix(200))
     return .action(ContextMenuActionItem(text: title, icon: { theme in
         return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Bots"), color: theme.actionSheet.primaryTextColor)
@@ -546,6 +549,13 @@ extension ChatControllerImpl: MinimizableController {
         set {
             let wasMinimized = self.relayAgentSheetMinimized
             self.relayAgentSheetMinimized = newValue
+            if self.relayAgentSheet, wasMinimized != newValue, let navigationBar = self.navigationBar {
+                // The bar's own header (✕ and the agent's name) fades in while the card morphs into it: the chat's
+                // header fades out with it, and back in on the way up, so one ✕ and one title cross-fade (as
+                // Telegram's mini apps; rc-2 UX AGEN-004).
+                let transition = ContainedViewLayoutTransition.animated(duration: 0.25, curve: .easeInOut)
+                transition.updateAlpha(node: navigationBar, alpha: newValue ? 0.0 : 1.0)
+            }
             if self.relayAgentSheet, wasMinimized, !newValue {
                 // Back up from the bar: what the person writes now is about the screen under it.
                 MainActor.assumeIsolated {

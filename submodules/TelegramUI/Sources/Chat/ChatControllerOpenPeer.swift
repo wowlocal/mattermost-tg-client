@@ -345,6 +345,10 @@ extension ChatControllerImpl {
         guard let peerId = self.chatLocation.peerId else {
             return
         }
+        if self.relayAgentSheet {
+            self.openRelayAgentSheetMenu(peerId: peerId, sourceView: sourceView, gesture: gesture)
+            return
+        }
         
         let strings = self.presentationData.strings
         
@@ -468,6 +472,51 @@ extension ChatControllerImpl {
         let presentationData = self.presentationData
         
         let contextController = makeContextController(presentationData: presentationData, source: .reference(HeaderContextReferenceContentSource(controller: self, sourceView: sourceView)), items: .single(ContextController.Items(content: .list(items))), gesture: gesture)
+        self.presentInGlobalOverlay(contextController)
+    }
+}
+
+extension ChatControllerImpl {
+    /// MATTERMOST: the agent's sheet's ⋯ (docs/relay-agent-control.md «The sheet»; rc-2 UX AGEN-005): «Открыть чат»
+    /// (the full DM; the sheet closes, one live conversation per topic), «Новая тема», «Очистить контекст».
+    func openRelayAgentSheetMenu(peerId: EnginePeer.Id, sourceView: UIView, gesture: ContextGesture?) {
+        let ru = self.presentationData.strings.baseLanguageCode.lowercased().hasPrefix("ru")
+        var items: [ContextMenuItem] = []
+        items.append(.action(ContextMenuActionItem(text: ru ? "Открыть чат" : "Open Chat", icon: { theme in
+            return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Message"), color: theme.contextMenu.primaryColor)
+        }, action: { [weak self] _, f in
+            f(.default)
+            guard let self, let navigationController = self.navigationController as? NavigationController else {
+                return
+            }
+            let context = self.context
+            self.dismiss(completion: {
+                let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
+                |> deliverOnMainQueue).startStandalone(next: { peer in
+                    guard let peer else {
+                        return
+                    }
+                    context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: context, chatLocation: .peer(peer)))
+                })
+            })
+        })))
+        if self.chatLocation.threadId != EngineMessage.newTopicThreadId {
+            items.append(.action(ContextMenuActionItem(text: ru ? "Новая тема" : "New Topic", icon: { theme in
+                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Edit"), color: theme.contextMenu.primaryColor)
+            }, action: { [weak self] _, f in
+                f(.default)
+                self?.updateChatLocationThread(threadId: EngineMessage.newTopicThreadId)
+            })))
+        }
+        items.append(.action(ContextMenuActionItem(text: ru ? "Очистить контекст" : "Clear Context", icon: { theme in
+            return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Delete"), color: theme.contextMenu.primaryColor)
+        }, action: { _, f in
+            f(.default)
+            MainActor.assumeIsolated {
+                RelayAgentSheetHost.shared.clearContext()
+            }
+        })))
+        let contextController = makeContextController(presentationData: self.presentationData, source: .reference(HeaderContextReferenceContentSource(controller: self, sourceView: sourceView)), items: .single(ContextController.Items(content: .list(items))), gesture: gesture)
         self.presentInGlobalOverlay(contextController)
     }
 }
