@@ -102,8 +102,6 @@ public final class RelayAgentBrowserCoordinator {
     var chatLinksDisposable: Disposable?
     /// Telegram's list text size for Relay's browser views (`RelayTextSize`, QA B17).
     var textSizeDisposable: Disposable?
-    /// Telegram's language for Relay's words (`AgentBrowserSession.telegramLanguage`, pipeline CHAT-001).
-    var languageDisposable: Disposable?
 
     private init(accountId: AccountRecordId) {
         self.accountId = accountId

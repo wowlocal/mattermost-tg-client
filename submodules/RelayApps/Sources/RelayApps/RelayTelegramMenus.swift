@@ -22,18 +22,11 @@ public enum RelayTelegramMenus {
     }
 
     private static let box = ContextBox()
-    private static var languageDisposable: Disposable?
 
     /// Installs the presenters for `context`'s account (the latest account installed wins: one is on screen).
     public static func install(context: AccountContext) {
         self.box.context = context
-        self.languageDisposable?.dispose()
-        self.languageDisposable = (context.sharedContext.presentationData
-        |> map { $0.strings.baseLanguageCode }
-        |> distinctUntilChanged
-        |> deliverOnMainQueue).startStrict(next: { code in
-            RelayAppsStrings.language = RelayAppsStrings.language(code: code)
-        })
+        // The language of Relay's words is set by `RelayInterfaceLanguage` (RelayAgentSessionRelay), the one watcher.
         RelayMenus.present = { menu, source, dismissed in
             guard let context = RelayTelegramMenus.box.context else {
                 return false

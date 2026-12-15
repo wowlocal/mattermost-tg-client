@@ -62,18 +62,7 @@ extension RelayAgentBrowserCoordinator {
                     RelayTextSize.scale = size / 17.0
                 }
             })
-            // Relay's words follow Telegram's language, as Telegram's own do (pipeline CHAT-001, the Hub's H7).
-            self.languageDisposable?.dispose()
-            self.languageDisposable = (context.sharedContext.presentationData
-            |> map { $0.strings.baseLanguageCode }
-            |> distinctUntilChanged
-            |> deliverOnMainQueue).startStrict(next: { code in
-                MainActor.assumeIsolated {
-                    let language: AgentLanguage = code.lowercased().hasPrefix("ru") ? .ru : .en
-                    AgentBrowserSession.telegramLanguage = language
-                    RelayProgressProps.uiLanguage = language.rawValue
-                }
-            })
+            // Relay's words follow Telegram's language: `RelayInterfaceLanguage` (watched by the root controller).
         }
         self.installProgressFeed()
         BrowserScreen.relayStartPageFactory = { screen in
