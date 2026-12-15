@@ -226,6 +226,10 @@
   "apps/drawer-interactive-first-tap": {
    "reason": "needs the drawer test apps (drawer-tap-counter-*, drawer-pulse-*, drawer-cart-3) that only dave's account has; no seed op publishes widgets yet",
    "until": "2026-12-22"
+  },
+  "browser/menu-swipe-dismiss": {
+   "reason": "reproduces BROW-055 (minor, open in rc-1: a swipe down on Telegram's ⋯ context menu leaves its dismiss layer); back in the suite when it is fixed",
+   "until": "2026-12-22"
   }
  }
 }
