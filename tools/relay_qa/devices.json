@@ -170,18 +170,21 @@
       {
         "device": "rc-ux-large",
         "appearance": "dark",
-        "lang": "ru"
+        "lang": "ru",
+        "telegram_lang": "ru"
       },
       {
         "device": "rc-ux-large",
         "appearance": "light",
         "lang": "ru",
-        "size": "AX-XL"
+        "size": "AX-XL",
+        "telegram_lang": "ru"
       },
       {
         "device": "rc-ux-ipad",
         "appearance": "light",
-        "lang": "ru"
+        "lang": "ru",
+        "telegram_lang": "ru"
       }
     ],
     "rc": [
@@ -189,6 +192,21 @@
         "device": "rc-qa",
         "appearance": "light",
         "lang": "ru"
+      }
+    ],
+    "rc-ux-large": [
+      {
+        "device": "rc-ux-large",
+        "appearance": "dark",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      },
+      {
+        "device": "rc-ux-large",
+        "appearance": "light",
+        "lang": "ru",
+        "size": "AX-XL",
+        "telegram_lang": "ru"
       }
     ]
   },
