@@ -192,8 +192,9 @@ def cmd_sims(args):
 
 
 def archive_ipa(ipa, commit):
+    """~/relay-builds/qa/ipa/<commit>.ipa, or .apk for an Android build (adb install refuses another extension)."""
     os.makedirs(IPAS, exist_ok=True)
-    dest = os.path.join(IPAS, "%s.ipa" % commit)
+    dest = os.path.join(IPAS, "%s%s" % (commit, ".apk" if ipa.endswith(".apk") else ".ipa"))
     if os.path.abspath(ipa) != dest:
         shutil.copyfile(ipa, dest)
     return dest
@@ -204,7 +205,7 @@ def cmd_install(args):
     commit = ("untracked-" + sha256_file(args.ipa)[:12]) if args.commit == "untracked" else git("rev-parse", args.commit)
     ipa = archive_ipa(args.ipa, commit)
     m = load_config()["mojo"]
-    remote = "%s/ipa/%s.ipa" % (m["root"], commit)
+    remote = "%s/ipa/%s" % (m["root"], os.path.basename(ipa))
     mojo_sh("mkdir -p %s/ipa" % m["root"])
     digest = sha256_file(ipa)
     if mojo_sh("test \"$(shasum -a 256 %s 2>/dev/null | cut -d' ' -f1)\" = %s" % (remote, digest)) != 0:

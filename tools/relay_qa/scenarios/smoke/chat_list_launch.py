@@ -14,7 +14,9 @@ def run(q):
     q.shot("chat-list")
     q.step("Open Apps, then close it with a swipe down")
     q.tap(id="relay-tabbar-accessory")
-    q.see(("Apps", "Приложения"), ocr="only")
-    q.swipe("down", distance=0.5)
+    title = q.see(("Apps", "Приложения"), ocr="only")
+    # Drag the sheet itself down by its title, as a person does: with few apps (a fresh account) the drawer is short
+    # and the middle of the screen is the dimmed chat list, which a drag does not move.
+    q.swipe("down", at=title, distance=0.4)
     q.not_see(("Pull up for all", "Потяните вверх"), ocr="only", timeout=3)
     q.see(("Chats", "Чаты"), exact=True)
