@@ -80,7 +80,120 @@
    "scenario": "browser/menu-one-language",
    "bad": "57cfdba86c",
    "stage_should_have_caught": "1 (spec had no RU/EN variant) and 4"
+  },
+  "CHAT-023": {
+   "title": "Deleting a message in Saved Messages never reaches the server; it comes back",
+   "found_by": "qa-rc1",
+   "platform": "ios",
+   "scenario": "chat/saved-delete-sticks",
+   "bad": "a2f961a130",
+   "stage_should_have_caught": "3 (black-box QA of rc-1)"
+  },
+  "CHAT-020": {
+   "title": "Deleting the only reply leaves «1 Reply»; its thread is empty and untitled",
+   "found_by": "qa-rc1",
+   "platform": "ios",
+   "scenario": "chat/delete-only-reply",
+   "bad": "45a8f9d8ca",
+   "stage_should_have_caught": "3 (black-box QA of rc-1)"
+  },
+  "CHAT-021": {
+   "title": "Saved Messages' info screen is blank",
+   "found_by": "qa-rc1",
+   "platform": "ios",
+   "scenario": "chat/saved-messages-info",
+   "bad": "45a8f9d8ca",
+   "stage_should_have_caught": "3 (black-box QA of rc-1)"
+  },
+  "BROW-042": {
+   "title": "Focused address bar: field and ✕ have no VoiceOver label or identifier",
+   "found_by": "qa-rc1",
+   "platform": "ios",
+   "scenario": "browser/address-typing-controls-labelled",
+   "bad": "45a8f9d8ca",
+   "stage_should_have_caught": "3 (black-box QA of rc-1)"
+  },
+  "BROW-043": {
+   "title": "No browsing history: focusing the bar shows a blank white sheet",
+   "found_by": "qa-rc1",
+   "platform": "ios",
+   "scenario": "browser/address-focus-empty-history",
+   "bad": "45a8f9d8ca",
+   "stage_should_have_caught": "3 (black-box QA of rc-1)"
+  },
+  "HUB-021": {
+   "title": "After scrolling the chat list the first tap on the Hub hint does nothing",
+   "found_by": "qa-rc1",
+   "platform": "ios",
+   "scenario": "hub/hint-tap-opens-band",
+   "bad": "a2f961a130",
+   "stage_should_have_caught": "3 (black-box QA of rc-1)"
+  },
+  "BROW-039": {
+   "title": "Android: browser start page in the other language than the app's",
+   "found_by": "qa-rc1",
+   "platform": "android",
+   "scenario": "android/browser-start-one-language",
+   "bad": "9dc368777",
+   "stage_should_have_caught": "3 (black-box QA of rc-1)"
+  },
+  "BROW-040": {
+   "title": "Android: consent card, pill and dock in the other language than the app's",
+   "found_by": "qa-rc1",
+   "platform": "android",
+   "scenario": "android/agent-task-chrome",
+   "bad": "9dc368777",
+   "stage_should_have_caught": "3 (black-box QA of rc-1)"
+  },
+  "BROW-041": {
+   "title": "Android: pill and dock keep «working» after the bot answered",
+   "found_by": "qa-rc1",
+   "platform": "android",
+   "scenario": "android/agent-task-chrome",
+   "bad": "9dc368777",
+   "stage_should_have_caught": "3 (black-box QA of rc-1)"
+  },
+  "CHAT-024": {
+   "title": "Android (Russian app): the agent progress block is English",
+   "found_by": "qa-rc1",
+   "platform": "android",
+   "scenario": "android/agent-progress-language",
+   "bad": "1c4cbfc29",
+   "stage_should_have_caught": "3 (black-box QA of rc-1)"
+  },
+  "CHAT-025": {
+   "title": "Russian: the Apps pill menu cuts update times and clips the «НОВОЕ» badge",
+   "found_by": "qa-rc1",
+   "platform": "ios",
+   "scenario": "chat/apps-pill-menu-fits",
+   "bad": "a2f961a130",
+   "stage_should_have_caught": "3 (black-box QA of rc-1, Russian)"
+  },
+  "CHAT-027": {
+   "title": "Russian: VoiceOver reads the Apps pill as «Приложения, new»",
+   "found_by": "qa-rc1",
+   "platform": "ios",
+   "scenario": "chat/apps-pill-voiceover-language",
+   "bad": "a2f961a130",
+   "stage_should_have_caught": "3 (black-box QA of rc-1, Russian)"
+  },
+  "BROW-055": {
+   "title": "⋯ menu swiped down hangs below the screen; a ghost dismiss layer eats the next tap",
+   "found_by": "qa-rc1",
+   "platform": "ios",
+   "scenario": "browser/menu-swipe-dismiss",
+   "bad": "a2f961a130",
+   "stage_should_have_caught": "3 (black-box QA of rc-1)"
   }
  },
- "quarantine": {}
+ "quarantine": {
+  "hub/relogin-band": {
+   "reason": "refuses rc-qa/rc-qa-max: a logout there switches to another agent's account (carol/bob); run HUB-F8 on a single-account lane",
+   "until": "2026-12-22"
+  },
+  "apps/drawer-interactive-first-tap": {
+   "reason": "needs the drawer test apps (drawer-tap-counter-*, drawer-pulse-*, drawer-cart-3) that only dave's account has; no seed op publishes widgets yet",
+   "until": "2026-12-22"
+  }
+ }
 }
