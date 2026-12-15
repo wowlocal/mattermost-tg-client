@@ -1,12 +1,12 @@
 {
  "chat-links-all-closed.qa-consent.light.ru": {
   "approved": {
-   "at": "2026-12-15T17:25:52",
+   "at": "2026-12-15T18:33:14",
    "by": "ux-consent-reviewer",
-   "commit": "d5d2dabdebd2e9da4c6934659838bf0d5837bf56",
-   "run": "20261215-160840-full1"
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-172930-full2"
   },
-  "png": "fd68badf473baa6cfefffed8bcdfeffb862d1f778e16e79ed64e29bcfa905ad7",
+  "png": "1220dc159cf93cbd92c2a6c63d5b5f1eb8103dfaa02651dd1264a9f8ce1d8459",
   "tree": [
    {
     "frame": [
@@ -60,7 +60,7 @@
      56
     ],
     "key": "relay-start-chat-1",
-    "label": "Local models are good enough now, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
+    "label": "saved49125, example.com · QA · 1 ч",
     "type": "Link"
    },
    {
@@ -71,7 +71,7 @@
      56
     ],
     "key": "relay-start-chat-2",
-    "label": "How Hot Are Mitochondria?, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
+    "label": "Local models are good enough now, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
     "type": "Link"
    },
    {
@@ -628,12 +628,12 @@
  },
  "chat-links-all.qa-consent.light.ru": {
   "approved": {
-   "at": "2026-12-15T17:25:52",
+   "at": "2026-12-15T18:33:14",
    "by": "ux-consent-reviewer",
-   "commit": "d5d2dabdebd2e9da4c6934659838bf0d5837bf56",
-   "run": "20261215-160840-full1"
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-172930-full2"
   },
-  "png": "a6e443ddc823af4f91a410dcc2d4867681740ab06ee0b487b17a8919e82ef9c7",
+  "png": "ca986c435f249d61df3b4a8f8af9a8888ec96a1734ad0844123ecfe2b4088566",
   "tree": [
    {
     "frame": [
@@ -662,6 +662,17 @@
      16,
      224,
      370,
+     68
+    ],
+    "key": "Button:saved49125",
+    "label": "saved49125",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     292,
+     370,
      87
     ],
     "key": "Button:Local models are good enough now",
@@ -671,7 +682,7 @@
    {
     "frame": [
      16,
-     311,
+     379,
      370,
      87
     ],
@@ -682,7 +693,7 @@
    {
     "frame": [
      16,
-     398,
+     466,
      370,
      87
     ],

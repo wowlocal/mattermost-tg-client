@@ -1,12 +1,12 @@
 {
  "brow045-browser.qa-consent.light.ru": {
   "approved": {
-   "at": "2026-12-15T17:25:52",
+   "at": "2026-12-15T18:33:14",
    "by": "ux-consent-reviewer",
-   "commit": "d5d2dabdebd2e9da4c6934659838bf0d5837bf56",
-   "run": "20261215-160840-full1"
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-172930-full2"
   },
-  "png": "abbe2806568bee745202132461a58931d04b68d01d80dc2725cca807f32095fb",
+  "png": "4a222c9e2516a5228487b290763545b16149c5b3e6964be0a6e68ccd54601726",
   "tree": [
    {
     "frame": [
@@ -49,7 +49,7 @@
      56
     ],
     "key": "relay-start-chat-0",
-    "label": "saved49125, example.com · QA · 19 мин",
+    "label": "saved54000, example.com · QA · 19 мин",
     "type": "Link"
    },
    {
@@ -771,12 +771,12 @@
  },
  "brow045-chat-needs.qa-consent.light.ru": {
   "approved": {
-   "at": "2026-12-15T17:25:52",
+   "at": "2026-12-15T18:33:14",
    "by": "ux-consent-reviewer",
-   "commit": "d5d2dabdebd2e9da4c6934659838bf0d5837bf56",
-   "run": "20261215-160840-full1"
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-172930-full2"
   },
-  "png": "92c4932b7a008f573ebe53762c2f5c0c3fc5e6c14be80954cb60e4562de38c73",
+  "png": "95371877eef6b18314a6fc60d3669ec8ee0a1f4afae89f6cad45e9a94b103db9",
   "tree": [
    {
     "frame": [
@@ -787,6 +787,17 @@
     ],
     "key": "relay-agent-status-bar",
     "label": "Нужны вы · Запись МИД · Минск",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     442,
+     338,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
     "type": "Button"
    },
    {

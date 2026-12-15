@@ -1046,12 +1046,12 @@
  },
  "surface-browser-needs.qa-consent.light.ru": {
   "approved": {
-   "at": "2026-12-15T17:25:52",
+   "at": "2026-12-15T18:33:14",
    "by": "ux-consent-reviewer",
-   "commit": "d5d2dabdebd2e9da4c6934659838bf0d5837bf56",
-   "run": "20261215-160840-full1"
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-172930-full2"
   },
-  "png": "d0aa882b03d32ee62ac642f8ec5ddb9f15099fc545b1cd812a861ccf3c9acd8a",
+  "png": "1c55808994b1f38f6ea961b5c082717a28b4eb6df08558811e1d7b6ba45aaa92",
   "tree": [
    {
     "frame": [
@@ -1094,7 +1094,7 @@
      56
     ],
     "key": "relay-start-chat-0",
-    "label": "saved49125, example.com · QA · 22 мин",
+    "label": "saved54000, example.com · QA · 22 мин",
     "type": "Link"
    },
    {
@@ -1105,7 +1105,7 @@
      56
     ],
     "key": "relay-start-chat-1",
-    "label": "▶️ Drawer tap check (from my app Drawer Cart 🛒) Start at Steps Open the page and reply with, example.com · QA · 51 мин",
+    "label": "▶️ Drawer tap check (from my app Drawer Cart 🛒) Start at Steps Open the page and reply with, example.com · QA · 52 мин",
     "type": "Link"
    },
    {
@@ -2168,12 +2168,12 @@
  },
  "surface-browser.qa-consent.light.ru": {
   "approved": {
-   "at": "2026-12-15T17:25:52",
+   "at": "2026-12-15T18:33:14",
    "by": "ux-consent-reviewer",
-   "commit": "d5d2dabdebd2e9da4c6934659838bf0d5837bf56",
-   "run": "20261215-160840-full1"
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-172930-full2"
   },
-  "png": "f34ee693c9c89552f8c7ca77d89ec64a62e20576169d32fad5b6239a31ad3700",
+  "png": "647ec40d50c485cb9a3b7a20298ae57253113de7d13b22e40452ee259a2dc590",
   "tree": [
    {
     "frame": [
@@ -2216,7 +2216,7 @@
      56
     ],
     "key": "relay-start-chat-0",
-    "label": "saved49125, example.com · QA · 22 мин",
+    "label": "saved54000, example.com · QA · 22 мин",
     "type": "Link"
    },
    {
@@ -2227,7 +2227,7 @@
      56
     ],
     "key": "relay-start-chat-1",
-    "label": "▶️ Drawer tap check (from my app Drawer Cart 🛒) Start at Steps Open the page and reply with, example.com · QA · 51 мин",
+    "label": "▶️ Drawer tap check (from my app Drawer Cart 🛒) Start at Steps Open the page and reply with, example.com · QA · 52 мин",
     "type": "Link"
    },
    {
@@ -3290,12 +3290,12 @@
  },
  "surface-chat.qa-consent.light.ru": {
   "approved": {
-   "at": "2026-12-15T17:25:52",
+   "at": "2026-12-15T18:33:14",
    "by": "ux-consent-reviewer",
-   "commit": "d5d2dabdebd2e9da4c6934659838bf0d5837bf56",
-   "run": "20261215-160840-full1"
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-172930-full2"
   },
-  "png": "b1b02e0e368e2cd0f7d211cc5da7da5db2fcd87fd5431afb7c72489cf5161dfa",
+  "png": "631f073591de2fca4c0c74cade614cdaf2ce4aba45fc8aceb80a0e0b6959893f",
   "tree": [
    {
     "frame": [
@@ -3306,6 +3306,17 @@
     ],
     "key": "relay-agent-status-bar",
     "label": "Агент работает · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     442,
+     338,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
     "type": "Button"
    },
    {

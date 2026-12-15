@@ -1,12 +1,12 @@
 {
  "brow044-chat.qa-consent.light.ru": {
   "approved": {
-   "at": "2026-12-15T17:25:52",
+   "at": "2026-12-15T18:33:14",
    "by": "ux-consent-reviewer",
-   "commit": "d5d2dabdebd2e9da4c6934659838bf0d5837bf56",
-   "run": "20261215-160840-full1"
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-172930-full2"
   },
-  "png": "c4ff34b41e53467eae18814eedfe5fd040e5a2a5d83f7675aeda4259500c604e",
+  "png": "6dde0061340d333eb6d0d4368af79084e526533b1e0da486705a5886153d8976",
   "tree": [
    {
     "frame": [
@@ -17,6 +17,17 @@
     ],
     "key": "relay-agent-status-bar",
     "label": "Агент работает · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     442,
+     338,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
     "type": "Button"
    },
    {

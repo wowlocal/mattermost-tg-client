@@ -1,13 +1,24 @@
 {
  "after-deadline.qa-consent.light.ru": {
   "approved": {
-   "at": "2026-12-15T17:25:52",
+   "at": "2026-12-15T18:33:14",
    "by": "ux-consent-reviewer",
-   "commit": "d5d2dabdebd2e9da4c6934659838bf0d5837bf56",
-   "run": "20261215-160840-full1"
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-172930-full2"
   },
-  "png": "abe42762218a15400ab765b8d0dd8b99ccee41f4b118e81154835ac50a6dc722",
+  "png": "15b1942f0302f200e70b832d2fdd9536c44347d328f60919f9345196051bd25d",
   "tree": [
+   {
+    "frame": [
+     9,
+     481,
+     338,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
+    "type": "Button"
+   },
    {
     "frame": [
      9,
@@ -111,12 +122,12 @@
  },
  "alert-before-deadline.qa-consent.light.ru": {
   "approved": {
-   "at": "2026-12-15T17:25:52",
+   "at": "2026-12-15T18:33:14",
    "by": "ux-consent-reviewer",
-   "commit": "d5d2dabdebd2e9da4c6934659838bf0d5837bf56",
-   "run": "20261215-160840-full1"
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-172930-full2"
   },
-  "png": "30f4a21e9144ba4e994f544bcfcbfbd4163a18527d27ca2a1c02f5ea63f1290d",
+  "png": "8e911f3f12ad11d981ce2ecc4c21b06c3d7daab948c9f911ecfbd21cc01d29b3",
   "tree": [
    {
     "frame": [
@@ -127,6 +138,17 @@
     ],
     "key": "relay-agent-status-bar",
     "label": "Нужны вы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     481,
+     338,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
     "type": "Button"
    },
    {

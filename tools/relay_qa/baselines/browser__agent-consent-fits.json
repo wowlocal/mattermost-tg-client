@@ -1,12 +1,12 @@
 {
  "consent.qa-consent.light.ru": {
   "approved": {
-   "at": "2026-12-15T17:25:52",
+   "at": "2026-12-15T18:33:14",
    "by": "ux-consent-reviewer",
-   "commit": "d5d2dabdebd2e9da4c6934659838bf0d5837bf56",
-   "run": "20261215-160840-full1"
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-172930-full2"
   },
-  "png": "3961e9a465ceb076d63fef1973698f85e9889bb03cf17750250f40d7b88f96c8",
+  "png": "976901e50ce24bffcc05a26e482d24970ef7d2648bb1166c45b428d4d340fa84",
   "tree": [
    {
     "frame": [
@@ -17,6 +17,17 @@
     ],
     "key": "relay-agent-status-bar",
     "label": "Нужны вы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     481,
+     338,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
     "type": "Button"
    },
    {

@@ -1,13 +1,24 @@
 {
  "chat-list-after-delete.qa-consent.light.ru": {
   "approved": {
-   "at": "2026-12-15T17:25:52",
+   "at": "2026-12-15T18:33:14",
    "by": "ux-consent-reviewer",
-   "commit": "d5d2dabdebd2e9da4c6934659838bf0d5837bf56",
-   "run": "20261215-160840-full1"
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-172930-full2"
   },
-  "png": "0700b517326fb2ecb1ec26bc8616fa5c862073e1b38e8d1c4d5850173df04232",
+  "png": "a175961c3b94bc0b71273bc7338c179d9a8efdeb86f2c2bce6aa7c1e66f671f0",
   "tree": [
+   {
+    "frame": [
+     138,
+     63,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
    {
     "frame": [
      68,

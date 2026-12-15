@@ -1,12 +1,12 @@
 {
  "brow053-chat-needs.qa-consent.light.ru": {
   "approved": {
-   "at": "2026-12-15T17:25:52",
+   "at": "2026-12-15T18:33:14",
    "by": "ux-consent-reviewer",
-   "commit": "d5d2dabdebd2e9da4c6934659838bf0d5837bf56",
-   "run": "20261215-160840-full1"
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-172930-full2"
   },
-  "png": "9565c2cf155ad5ac32e9cab9f6dcffeb2bf3db5ac695e280e6774ed86bee6a67",
+  "png": "e6424e46c1a88f43ead2f45c247e4e177b00bbbe7166b47e4c1ac346376d737a",
   "tree": [
    {
     "frame": [
@@ -17,6 +17,17 @@
     ],
     "key": "relay-agent-status-bar",
     "label": "Нужны вы · Запись МИД · Минск",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     442,
+     338,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
     "type": "Button"
    },
    {

@@ -1,13 +1,24 @@
 {
  "composer-empty.qa-consent.light.ru": {
   "approved": {
-   "at": "2026-12-15T17:25:52",
+   "at": "2026-12-15T18:33:14",
    "by": "ux-consent-reviewer",
-   "commit": "d5d2dabdebd2e9da4c6934659838bf0d5837bf56",
-   "run": "20261215-160840-full1"
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-172930-full2"
   },
-  "png": "b2f4c045b24fe142c4126f2f2857869fabd36e0529d73336abb6a2cfe91aa879",
+  "png": "5530f0a4437b0ddc157eb8cea4d36840ad41561fc439a0f0c42e784bf7a7859c",
   "tree": [
+   {
+    "frame": [
+     9,
+     481,
+     338,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
+    "type": "Button"
+   },
    {
     "frame": [
      9,
@@ -1299,13 +1310,24 @@
  },
  "composer-typed.qa-consent.light.ru": {
   "approved": {
-   "at": "2026-12-15T17:25:52",
+   "at": "2026-12-15T18:33:14",
    "by": "ux-consent-reviewer",
-   "commit": "d5d2dabdebd2e9da4c6934659838bf0d5837bf56",
-   "run": "20261215-160840-full1"
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-172930-full2"
   },
-  "png": "8351eb6cf1757725374534c9df96383769f03f2042d9491951afe0a87ee6d850",
+  "png": "36ff5e29c259779407b521a99b142e3582b9bdf2efa12ecf1272ebdde2d6f26a",
   "tree": [
+   {
+    "frame": [
+     9,
+     420,
+     338,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
+    "type": "Button"
+   },
    {
     "frame": [
      9,

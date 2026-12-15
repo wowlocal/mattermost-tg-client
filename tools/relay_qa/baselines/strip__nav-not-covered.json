@@ -1,12 +1,12 @@
 {
  "nav-browser-needs.qa-consent.light.ru": {
   "approved": {
-   "at": "2026-12-15T17:25:52",
+   "at": "2026-12-15T18:33:14",
    "by": "ux-consent-reviewer",
-   "commit": "d5d2dabdebd2e9da4c6934659838bf0d5837bf56",
-   "run": "20261215-160840-full1"
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-172930-full2"
   },
-  "png": "c3dc44f5058ea927ecd469a6015b932885cc92e618a9e6f9b3059c830833bd1d",
+  "png": "c833404a0b1d2a21e3b7fa4553f253dc7eee2fcb4f9530f15620ed4925570400",
   "tree": [
    {
     "frame": [
@@ -49,7 +49,7 @@
      56
     ],
     "key": "relay-start-chat-0",
-    "label": "saved49125, example.com · QA · 16 мин",
+    "label": "saved54000, example.com · QA · 16 мин",
     "type": "Link"
    },
    {
@@ -914,12 +914,12 @@
  },
  "nav-browser-working.qa-consent.light.ru": {
   "approved": {
-   "at": "2026-12-15T17:25:52",
+   "at": "2026-12-15T18:33:14",
    "by": "ux-consent-reviewer",
-   "commit": "d5d2dabdebd2e9da4c6934659838bf0d5837bf56",
-   "run": "20261215-160840-full1"
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-172930-full2"
   },
-  "png": "767da9082a81c0ea05b94ebe6a20d4ccd4bb2eb2685e86aad20629c4189ed8fa",
+  "png": "8aa292bc49862b7e1ac32e4c46200ac84e06363b3a5cceef1872de1a7e3c3f12",
   "tree": [
    {
     "frame": [
@@ -962,7 +962,7 @@
      56
     ],
     "key": "relay-start-chat-0",
-    "label": "saved49125, example.com · QA · 16 мин",
+    "label": "saved54000, example.com · QA · 16 мин",
     "type": "Link"
    },
    {
@@ -1827,12 +1827,12 @@
  },
  "nav-chat-needs.qa-consent.light.ru": {
   "approved": {
-   "at": "2026-12-15T17:25:52",
+   "at": "2026-12-15T18:33:14",
    "by": "ux-consent-reviewer",
-   "commit": "d5d2dabdebd2e9da4c6934659838bf0d5837bf56",
-   "run": "20261215-160840-full1"
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-172930-full2"
   },
-  "png": "0e6b2c7530d9fe1f469a340b17ddf4418adb2249d49507030de8420143b52a6a",
+  "png": "891e52c7322c8facf41903adf1423bc77312f860b7a9010a8a5d02d83a154264",
   "tree": [
    {
     "frame": [
@@ -1843,6 +1843,17 @@
     ],
     "key": "relay-agent-status-bar",
     "label": "Нужны вы · Запись МИД · Минск",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     442,
+     338,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
     "type": "Button"
    },
    {
@@ -2883,12 +2894,12 @@
  },
  "nav-chat-working.qa-consent.light.ru": {
   "approved": {
-   "at": "2026-12-15T17:25:52",
+   "at": "2026-12-15T18:33:14",
    "by": "ux-consent-reviewer",
-   "commit": "d5d2dabdebd2e9da4c6934659838bf0d5837bf56",
-   "run": "20261215-160840-full1"
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-172930-full2"
   },
-  "png": "a953f52ba3bfe6dc2e587d2c9d9d97c6f2d66bd59bde3dc5ad90c664e3b24ee8",
+  "png": "4452ebbcdc4beba8fc8353ca76cf13c7f4e0e15473e504c0787456a79e2e2b3e",
   "tree": [
    {
     "frame": [
@@ -2899,6 +2910,17 @@
     ],
     "key": "relay-agent-status-bar",
     "label": "Агент работает · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     442,
+     338,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
     "type": "Button"
    },
    {

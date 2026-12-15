@@ -1,12 +1,12 @@
 {
  "after-cancel.qa-consent-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-15T17:28:12",
+   "at": "2026-12-15T18:33:14",
    "by": "ux-consent-reviewer",
-   "commit": "d5d2dabdebd2e9da4c6934659838bf0d5837bf56",
-   "run": "20261215-172341-ux-consent-ipad"
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-182617-ipad2"
   },
-  "png": "cf49086d14653676e481eab5f5e3015b46883ed7e4c1ab8e3a41d08708b7cfa7",
+  "png": "bd14b11e9bc0f2b534f9ea1c5ab2d95d512ec0507c246a3462a878d431ccfd46",
   "tree": [
    {
     "frame": [
@@ -39,6 +39,17 @@
     ],
     "key": "relay-tabbar-accessory",
     "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     808,
+     402,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
     "type": "Button"
    },
    {
@@ -364,13 +375,24 @@
  },
  "after-cancel.qa-consent.light.ru": {
   "approved": {
-   "at": "2026-12-15T17:25:52",
+   "at": "2026-12-15T18:33:14",
    "by": "ux-consent-reviewer",
-   "commit": "d5d2dabdebd2e9da4c6934659838bf0d5837bf56",
-   "run": "20261215-160840-full1"
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-172930-full2"
   },
-  "png": "abe42762218a15400ab765b8d0dd8b99ccee41f4b118e81154835ac50a6dc722",
+  "png": "15b1942f0302f200e70b832d2fdd9536c44347d328f60919f9345196051bd25d",
   "tree": [
+   {
+    "frame": [
+     9,
+     481,
+     338,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
+    "type": "Button"
+   },
    {
     "frame": [
      9,
@@ -584,12 +606,12 @@
  },
  "consent-alert.qa-consent-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-15T17:28:12",
+   "at": "2026-12-15T18:33:14",
    "by": "ux-consent-reviewer",
-   "commit": "d5d2dabdebd2e9da4c6934659838bf0d5837bf56",
-   "run": "20261215-172341-ux-consent-ipad"
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-182617-ipad2"
   },
-  "png": "0561be080e7f6da97af389fd438394d63954257a53b959479b9af005602cebc5",
+  "png": "950b9461a6dd962c9107ead29d175aa4c6018bc458b78a5bbc97a851d36d0eae",
   "tree": [
    {
     "frame": [
@@ -633,6 +655,17 @@
     ],
     "key": "relay-tabbar-accessory",
     "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     808,
+     402,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
     "type": "Button"
    },
    {
@@ -980,12 +1013,12 @@
  },
  "consent-alert.qa-consent.light.ru": {
   "approved": {
-   "at": "2026-12-15T17:25:52",
+   "at": "2026-12-15T18:33:14",
    "by": "ux-consent-reviewer",
-   "commit": "d5d2dabdebd2e9da4c6934659838bf0d5837bf56",
-   "run": "20261215-160840-full1"
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-172930-full2"
   },
-  "png": "cbf1c56a586fb56b7e5bfeb1996eb9038d4c5d0cda77d9185776744002f99fd5",
+  "png": "e636b326814f09c576e15958d9c525edd6c884798c4b1fcf1ed58a39abdbadfa",
   "tree": [
    {
     "frame": [
@@ -996,6 +1029,17 @@
     ],
     "key": "relay-agent-status-bar",
     "label": "Нужны вы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     481,
+     338,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
     "type": "Button"
    },
    {

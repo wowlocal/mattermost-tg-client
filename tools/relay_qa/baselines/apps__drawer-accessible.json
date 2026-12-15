@@ -1,13 +1,24 @@
 {
  "drawer-accessible.qa-consent.light.ru": {
   "approved": {
-   "at": "2026-12-15T17:25:52",
+   "at": "2026-12-15T18:33:14",
    "by": "ux-consent-reviewer",
-   "commit": "d5d2dabdebd2e9da4c6934659838bf0d5837bf56",
-   "run": "20261215-160840-full1"
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-172930-full2"
   },
-  "png": "4115a0b3dad78d372bf0acc58f1fae43f9c9c0fe98ea4e79c0a757b37df0001e",
+  "png": "0cfed99d5f04c313fbdc48e590b23b6b90e66bdf8a33155202247be5b84dde2c",
   "tree": [
+   {
+    "frame": [
+     138,
+     63,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
    {
     "frame": [
      68,
@@ -44,7 +55,7 @@
    {
     "frame": [
      0,
-     481,
+     322,
      402,
      97
     ],
@@ -55,7 +66,7 @@
    {
     "frame": [
      20,
-     532,
+     373,
      362,
      38
     ],
@@ -66,7 +77,7 @@
    {
     "frame": [
      0,
-     578,
+     419,
      402,
      34
     ],
@@ -77,7 +88,7 @@
    {
     "frame": [
      10,
-     616,
+     457,
      95,
      92
     ],
@@ -88,13 +99,90 @@
    {
     "frame": [
      105,
-     616,
+     457,
      95,
      92
     ],
     "key": "relay-apps-drawer-app:qa-composer-app-5",
     "label": "QA Notes",
     "type": "Button"
+   },
+   {
+    "frame": [
+     200,
+     457,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:qa-order-tracker-4",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     295,
+     457,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-cart-3-5",
+    "label": "Drawer Cart",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     549,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-reading-list-8-5",
+    "label": "Reading 8",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     105,
+     549,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-mac-status-7-5",
+    "label": "Mac Status 7",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     200,
+     549,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-tap-counter-6-5",
+    "label": "Tap Counter 6",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     295,
+     549,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-reading-list-3-5",
+    "label": "Reading 3",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     653,
+     362,
+     171
+    ],
+    "key": "relay-apps-drawer-widget:drawer-cart-3-5/dns-cart",
+    "label": "",
+    "type": "Group"
    }
   ]
  },

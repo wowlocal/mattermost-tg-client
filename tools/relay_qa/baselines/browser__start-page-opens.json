@@ -749,12 +749,12 @@
  },
  "start-page.qa-consent.light.ru": {
   "approved": {
-   "at": "2026-12-15T17:25:52",
+   "at": "2026-12-15T18:33:14",
    "by": "ux-consent-reviewer",
-   "commit": "d5d2dabdebd2e9da4c6934659838bf0d5837bf56",
-   "run": "20261215-160840-full1"
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-172930-full2"
   },
-  "png": "78318fc5adf7d5c7637f671e5398bb999f29e8714ae80c0fa80e8089911540c5",
+  "png": "dbfc2ffc2b9df06fe71be527bb181484c3aa2ee7d16b1c95ccb1b6784821261e",
   "tree": [
    {
     "frame": [
@@ -808,7 +808,7 @@
      56
     ],
     "key": "relay-start-chat-1",
-    "label": "Local models are good enough now, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
+    "label": "saved49125, example.com · QA · 1 ч",
     "type": "Link"
    },
    {
@@ -819,7 +819,7 @@
      56
     ],
     "key": "relay-start-chat-2",
-    "label": "How Hot Are Mitochondria?, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
+    "label": "Local models are good enough now, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
     "type": "Link"
    },
    {
