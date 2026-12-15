@@ -94,6 +94,33 @@ public final class RelayHubStore {
     /// The person's Removes not yet confirmed by a list without the widget (at most a minute): a list read before the
     /// DELETE landed does not bring the tile back.
     private var removedLocally: [String: Date] = [:]
+    /// Removes the person made without a connection (QA 2026-12-14: offline, Remove took the card away and the next
+    /// pull brought it back, the server never heard of it). Sent again after each pull that reaches the server; kept
+    /// on disk. Telegram queues what the person does offline the same way.
+    struct PendingRemove: Codable, Equatable {
+        var id: String
+        var bot: String
+        var slug: String
+        var at: Date
+        /// The removed card's `created_at` (the server's clock): a listed card with another one is a re-post.
+        var createdAt: Date?
+
+        /// The tombstone's time for `apply` (a listed card created after it is new).
+        var tombstone: Date {
+            return self.createdAt ?? self.at
+        }
+
+        func isSame(_ widget: RelayHubWidget) -> Bool {
+            guard widget.id == self.id else {
+                return false
+            }
+            if let createdAt = self.createdAt {
+                return widget.createdAt == createdAt
+            }
+            return widget.createdAt <= self.at
+        }
+    }
+    private(set) var pendingRemoves: [PendingRemove] = []
     private var clockTimer: Foundation.Timer?
     private var foregroundObserver: NSObjectProtocol?
     private var relevanceObserver: NSObjectProtocol?
@@ -222,7 +249,50 @@ public final class RelayHubStore {
         }
         let smart = self.smartHub
         let widgets = self.widgets
-        return RelayHubComposer.compose(widgets: widgets, layout: self.layout, pins: source.hubPins, verdicts: smart ? source.hubVerdicts(for: widgets.map(\.id)) : [:], scenes: smart ? source.hubScenes() : [:], capacity: self.capacity, smart: smart, previous: self.layout.lastShown ?? [], now: now)
+        return RelayHubComposer.compose(widgets: widgets, layout: self.layout, pins: source.hubPins, verdicts: smart ? source.hubVerdicts(for: widgets.map(\.id)) : [:], scenes: smart ? source.hubScenes() : [:], capacity: self.capacity, smart: smart, previous: self.layout.lastShown ?? [], fresh: smart ? self.freshIds : [], now: now)
+    }
+
+    // MARK: New cards (SPEC §4, "Hub composition: new cards")
+
+    /// What the person sees of a card: it was created (re-posted: a new `created_at`), or the bot changed its content
+    /// (`html_rev`, `data_rev`). A live card's own checks move `data_rev` too, so for one only a re-post or a new
+    /// template counts: its value ticking every 15 minutes is not news.
+    public static func seenKey(_ widget: RelayHubWidget) -> String {
+        let created = Int64((widget.createdAt.timeIntervalSince1970 * 1000.0).rounded())
+        if widget.live != nil {
+            return "\(created)|\(widget.htmlRev)"
+        }
+        return "\(created)|\(widget.htmlRev)|\(widget.dataRev)"
+    }
+
+    /// The cards the person has not seen since the bot created or changed them.
+    public var freshIds: Set<String> {
+        guard let seen = self.layout.seen else {
+            return []
+        }
+        return Set(self.records.filter { seen[$0.id] != RelayHubStore.seenKey($0) }.map(\.id))
+    }
+
+    /// These cards were on screen long enough to be seen (about a second): they follow the relevance rules again.
+    public func markCardsSeen(_ ids: [String]) {
+        var seen = self.layout.seen ?? [:]
+        var changed = false
+        for id in ids {
+            guard let widget = self.records.first(where: { $0.id == id }) else {
+                continue
+            }
+            let key = RelayHubStore.seenKey(widget)
+            if seen[id] != key {
+                seen[id] = key
+                changed = true
+            }
+        }
+        guard changed else {
+            return
+        }
+        self.layout.seen = seen
+        self.saveLayout()
+        self.notify()
     }
 
     /// The panel appeared with these tiles: at the next appearance they get the stickiness bonus.
@@ -418,6 +488,7 @@ public final class RelayHubStore {
         self.note("pull (\(reason)): \(list.widgets.count) widgets, rev \(list.rev), \(list.mutedBots.count) muted")
         self.notify()
         self.sendPendingLive()
+        await self.sendPendingRemoves()
         for widget in self.widgets where !widget.muted && !widget.isExpired(now: self.now()) {
             _ = await self.ensureHTML(widget)
         }
@@ -452,6 +523,13 @@ public final class RelayHubStore {
         let listed = Set(list.widgets.map(\.id))
         // A tombstone goes once a list no longer has the widget, or after a minute.
         self.removedLocally = self.removedLocally.filter { listed.contains($0.key) && now.timeIntervalSince($0.value) < 60.0 }
+        // A remove still to send stays a tombstone however long it waits; the bot posting it again ends it.
+        self.pendingRemoves.removeAll { pending in
+            !list.widgets.contains { pending.isSame($0) }
+        }
+        for pending in self.pendingRemoves {
+            self.removedLocally[pending.id] = pending.tombstone
+        }
         var widgets = list.widgets.filter { widget in
             guard let removedAt = self.removedLocally[widget.id] else {
                 return true
@@ -501,6 +579,10 @@ public final class RelayHubStore {
         self.rev = max(self.rev, list.rev)
         var layout = self.layout
         layout.prune(keeping: Set(widgets.map(\.id)))
+        if layout.seen == nil {
+            // The first list on this device (or the first since new cards were tracked) is not news.
+            layout.seen = Dictionary(widgets.map { ($0.id, RelayHubStore.seenKey($0)) }, uniquingKeysWith: { a, _ in a })
+        }
         if layout != self.layout {
             self.layout = layout
             self.saveLayout()
@@ -676,11 +758,52 @@ public final class RelayHubStore {
         let response = await self.transport.request(method: "DELETE", path: "v1/hub/widgets/\(widget.bot)/\(widget.slug)", body: nil, timeout: 20.0)
         let ok = response.map { (200 ..< 300).contains($0.status) || $0.status == 404 } ?? false
         self.note("remove \(id): \(response.map { "\($0.status)" } ?? "no answer")")
+        if response == nil {
+            // No connection: the card stays gone here and the remove goes when the server is back.
+            self.pendingRemoves.removeAll { $0.id == id }
+            self.pendingRemoves.append(PendingRemove(id: id, bot: widget.bot, slug: widget.slug, at: self.removedLocally[id] ?? self.now(), createdAt: widget.createdAt))
+            self.save()
+            return true
+        }
         if !ok {
             self.removedLocally[id] = nil
             await self.pullNow(reason: "remove failed")
         }
         return ok
+    }
+
+    /// The removes made offline, now that the server answers: done (or already gone) drops them; a refusal brings the
+    /// card back with the next pull; no answer keeps them for the next time.
+    private func sendPendingRemoves() async {
+        guard !self.pendingRemoves.isEmpty else {
+            return
+        }
+        var refused = false
+        for pending in self.pendingRemoves {
+            let response = await self.transport.request(method: "DELETE", path: "v1/hub/widgets/\(pending.bot)/\(pending.slug)", body: nil, timeout: 20.0)
+            guard let response else {
+                // Still no answer: the rest waits too (each would hold the pull for its timeout).
+                break
+            }
+            self.note("remove \(pending.id) (queued): \(response.status)")
+            let status = response.status
+            if status == 401 || status == 408 || status == 429 || status >= 500 {
+                // Not a refusal: tried again after the next pull.
+                continue
+            }
+            self.pendingRemoves.removeAll { $0.id == pending.id }
+            if !((200 ..< 300).contains(status) || status == 404) {
+                self.removedLocally[pending.id] = nil
+                refused = true
+            }
+        }
+        self.save()
+        if refused {
+            self.pullAgain = true
+            if self.pullAgainReason.map({ !RelayHubStore.configReasons.contains($0) }) ?? true {
+                self.pullAgainReason = "remove refused"
+            }
+        }
     }
 
     /// Mute or unmute a bot (all devices): its widgets hide or show here at once, then `PUT /v1/hub/mute {bot, muted}`.
@@ -924,6 +1047,7 @@ public final class RelayHubStore {
         var mutedBots: [RelayHubMutedBot]
         var syncedAt: Date?
         var liveFeature: Bool?
+        var pendingRemoves: [PendingRemove]?
     }
 
     private var liveURL: URL {
@@ -947,6 +1071,10 @@ public final class RelayHubStore {
             self.mutedBots = file.mutedBots
             self.liveFeature = file.liveFeature ?? false
             self.lastSync = file.syncedAt
+            self.pendingRemoves = file.pendingRemoves ?? []
+            for pending in self.pendingRemoves {
+                self.removedLocally[pending.id] = pending.tombstone
+            }
         }
         if let raw = try? Data(contentsOf: self.layoutURL), let layout = try? JSONDecoder().decode(RelayHubLayoutState.self, from: raw) {
             self.layout = layout
@@ -963,7 +1091,7 @@ public final class RelayHubStore {
     }
 
     private func save() {
-        let file = HubFile(feature: self.featureEnabled, rev: self.rev, seenRev: self.seenRev, widgets: self.records, mutedBots: self.mutedBots, syncedAt: self.lastSync, liveFeature: self.liveFeature)
+        let file = HubFile(feature: self.featureEnabled, rev: self.rev, seenRev: self.seenRev, widgets: self.records, mutedBots: self.mutedBots, syncedAt: self.lastSync, liveFeature: self.liveFeature, pendingRemoves: self.pendingRemoves.isEmpty ? nil : self.pendingRemoves)
         if let raw = try? JSONEncoder().encode(file) {
             try? raw.write(to: self.hubURL, options: .atomic)
         }

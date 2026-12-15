@@ -1,0 +1,229 @@
+"""Bot-side seeding for scenarios: the dev bot's Hub cards and apps, and the person's mute, through the dev server's
+API, on the mini (the bot token never leaves it; docs/relay-pipeline.md, stage 3).
+
+A scenario asks for it with `q.seed(op, **kw)` (logged as SEED, like SETUP: it prepares or plays the bot's side,
+never the person's action under test) or declares `META["seed"] = [{"op": ..., ...}, ...]`, applied before the
+scenario's launch. A device takes part when devices.json gives it a `person` (the account it is logged in as).
+
+Ops (each returns the plugin's JSON answer):
+  hub_reset                      remove every card of the bot for the person (and unmute the bot)
+  hub_post slug title size sizes fields visual live relevance link html template
+                                 create or replace a card (after_removal: a card the person removed comes back)
+  hub_update slug fields ...     change a card (a new data_rev or html_rev: news for the person)
+  hub_remove slug                remove a card as the bot
+  hub_list                       the bot's cards for the person: {"widgets": [...], "muted": bool}
+  hub_mute muted=bool            the person mutes or unmutes the bot (as the person, as Relay's menu does)
+  app_push slug name files icon color
+                                 create the app if needed and publish a version ({path: text})
+  wait seconds                   let the server's event reach the device
+
+The network conditioner (`q.net("offline" | "slow" | "pass")`): devices.json `net_port` names a port on the mini that
+forwards to mmdev and is shared to Mojo; the device's account is logged in through it (`qa.py net login`). The mode
+is a file the conditioner (netcond.py, started by `qa.py up`) reads on every connection and chunk.
+"""
+import base64
+import importlib.util
+import json
+import os
+import time
+import urllib.error
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+QA_HOME = os.environ.get("RELAY_QA_HOME", os.path.expanduser("~/relay-builds/qa"))
+NET_DIR = os.path.join(QA_HOME, "net")
+SERVER = os.environ.get("RELAY_QA_MM_URL", "http://127.0.0.1:8065")
+BOT_ENV = os.path.expanduser(os.environ.get("RELAY_QA_BOT_ENV", "~/.hermes/profiles/relaybrowser/.env"))
+BOT_TOKEN_KEY = "RELAY_BROWSER_MM_TOKEN"
+# The dev server's seed users' password: the checkout's infra/dev-server/.env (gitignored, so a worktree may lack it),
+# else the dev server's own checkout.
+PERSON_ENV = next((p for p in (os.environ.get("RELAY_QA_PERSON_ENV", ""), os.path.join(REPO, "infra", "dev-server", ".env"),
+                               os.path.expanduser("~/Developer/relay-calls-integration/ios-device/infra/dev-server/.env"))
+                   if p and os.path.exists(p)), os.path.join(REPO, "infra", "dev-server", ".env"))
+PLUGIN = "/plugins/org.relaychat.browser"
+
+
+def _env_value(path, key):
+    try:
+        for line in open(path):
+            if line.startswith(key + "="):
+                return line.split("=", 1)[1].strip().strip('"').strip("'")
+    except OSError:
+        pass
+    return None
+
+
+def _hub_bot():
+    spec = importlib.util.spec_from_file_location("relay_hub_bot", os.path.join(REPO, "tools", "relay-hub-bot.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class SeedError(AssertionError):
+    pass
+
+
+class Seeder:
+    def __init__(self, device_name, device_cfg):
+        self.name = device_name
+        self.cfg = device_cfg
+        self.person = device_cfg.get("person")
+        self._bot = None
+        self._target = None
+        self._person_token = None
+
+    # --- plumbing -------------------------------------------------------------------------------------------------
+    def _request(self, method, path, token, body=None, timeout=20):
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(SERVER + path, data=data, method=method, headers={
+            "Authorization": "Bearer " + token, "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                raw = r.read()
+                return r.status, (json.loads(raw) if raw else {})
+        except urllib.error.HTTPError as e:
+            try:
+                return e.code, json.loads(e.read() or b"{}")
+            except ValueError:
+                return e.code, {}
+
+    def _bot_token(self):
+        token = _env_value(BOT_ENV, BOT_TOKEN_KEY)
+        if not token:
+            raise SeedError("no dev bot token (%s in %s)" % (BOT_TOKEN_KEY, BOT_ENV))
+        return token
+
+    def _use_bot(self):
+        """Points relay-hub-bot's Hermes tool layer at this device's person (once)."""
+        if not self.person:
+            raise SeedError("device %s has no person in devices.json: nothing to seed" % self.name)
+        if self._bot is None:
+            self._bot = _hub_bot()
+        token = self._bot_token()
+        if self._target is None:
+            user, channel, problem = self._bot.resolve_target(SERVER, token, self.person, "dm")
+            if problem:
+                raise SeedError("seed target: %s" % problem)
+            self._target = (user, channel)
+        self._bot.use_target(SERVER, token, self._target[0], self._target[1])
+        return self._bot
+
+    def _person(self):
+        if self._person_token is None:
+            password = _env_value(PERSON_ENV, "SEED_USER_PASSWORD")
+            if not password:
+                raise SeedError("no SEED_USER_PASSWORD in %s" % PERSON_ENV)
+            body = json.dumps({"login_id": self.person, "password": password}).encode()
+            req = urllib.request.Request(SERVER + "/api/v4/users/login", data=body, method="POST",
+                                         headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=20) as r:
+                self._person_token = r.headers.get("Token")
+        return self._person_token
+
+    def _tool(self, name, args):
+        bot = self._use_bot()
+        fn = {"post": bot.hub.relay_hub_post, "update": bot.hub.relay_hub_update, "remove": bot.hub.relay_hub_remove,
+              "list": bot.hub.relay_hub_list}[name]
+        return json.loads(fn(args))
+
+    # --- ops ------------------------------------------------------------------------------------------------------
+    def op(self, name, **kw):
+        fn = getattr(self, "op_" + name, None)
+        if fn is None:
+            raise SeedError("unknown seed op %r" % name)
+        return fn(**kw)
+
+    def op_hub_list(self):
+        out = self._tool("list", {})
+        return {"ok": out.get("ok", True), "widgets": out.get("widgets", []), "muted": out.get("muted", False),
+                "slugs": [w.get("slug") for w in out.get("widgets", [])]}
+
+    def op_hub_reset(self):
+        self.op_hub_mute(muted=False)
+        removed = []
+        for w in self.op_hub_list()["widgets"]:
+            r = self._tool("remove", {"slug": w["slug"]})
+            if r.get("ok"):
+                removed.append(w["slug"])
+        return {"ok": True, "removed": removed}
+
+    def op_hub_post(self, slug, title=None, size="s", sizes=None, fields=None, visual=None, live=None, relevance=None,
+                    link=None, html=None, template=None, expires_in=None):
+        args = {"slug": slug, "size": size, "after_removal": True}
+        for k, v in (("title", title), ("sizes", sizes), ("fields", fields), ("visual", visual), ("live", live),
+                     ("relevance", relevance), ("link", link), ("html", html), ("expires_in", expires_in)):
+            if v is not None:
+                args[k] = v
+        if html is None:
+            args["template"] = template or "stat"
+        out = self._tool("post", args)
+        if not out.get("ok"):
+            raise SeedError("hub_post %s: %s" % (slug, json.dumps(out, ensure_ascii=False)[:300]))
+        return out
+
+    def op_hub_update(self, slug, **kw):
+        out = self._tool("update", dict(kw, slug=slug))
+        if not out.get("ok"):
+            raise SeedError("hub_update %s: %s" % (slug, json.dumps(out, ensure_ascii=False)[:300]))
+        return out
+
+    def op_hub_remove(self, slug):
+        return self._tool("remove", {"slug": slug})
+
+    def op_hub_mute(self, muted):
+        self._use_bot()
+        status, body = self._request("PUT", PLUGIN + "/v1/hub/mute", self._person(),
+                                     {"bot": self._bot_user_id(), "muted": bool(muted)})
+        if status // 100 != 2:
+            raise SeedError("hub_mute %s: HTTP %s %s" % (muted, status, body))
+        return {"ok": True}
+
+    def _bot_user_id(self):
+        status, me = self._request("GET", "/api/v4/users/me", self._bot_token())
+        if status != 200:
+            raise SeedError("bot token: HTTP %s" % status)
+        return me["id"]
+
+    def op_app_push(self, slug, name, files, icon="🧪", color="#4a90e2"):
+        user, channel = self._use_bot() and self._target
+        token = self._bot_token()
+        status, listed = self._request("GET", PLUGIN + "/v1/apps?user_id=" + user, token)
+        apps = listed.get("apps", []) if isinstance(listed, dict) else (listed or [])
+        app = next((a for a in apps if a.get("slug") == slug or a.get("id") == slug), None)
+        if app is None:
+            status, app = self._request("POST", PLUGIN + "/v1/apps", token, {
+                "user_id": user, "channel_id": channel, "slug": slug, "name": name, "icon": icon, "color": color})
+            if "id" not in (app or {}):
+                raise SeedError("app_push %s: HTTP %s %s" % (slug, status, app))
+        encoded = {k: base64.b64encode(v.encode()).decode() for k, v in files.items()}
+        status, pushed = self._request("POST", PLUGIN + "/v1/apps/%s/versions" % app["id"], token,
+                                       {"files": encoded, "message": "relay_qa seed"})
+        if status // 100 != 2:
+            raise SeedError("app_push %s version: HTTP %s %s" % (slug, status, pushed))
+        return {"ok": True, "app": app["id"]}
+
+    def op_wait(self, seconds=2.0):
+        time.sleep(float(seconds))
+        return {"ok": True}
+
+    def person_login(self):
+        port = self.cfg.get("net_port")
+        server = "http://127.0.0.1:%d" % port if port else SERVER
+        password = _env_value(PERSON_ENV, "SEED_USER_PASSWORD")
+        if not password:
+            raise SeedError("no SEED_USER_PASSWORD in %s" % PERSON_ENV)
+        return server, self.person, password
+
+    # --- the network conditioner ----------------------------------------------------------------------------------
+    def net(self, mode):
+        if mode not in ("pass", "offline", "slow"):
+            raise SeedError("net mode is pass, offline or slow")
+        if not self.cfg.get("net_port"):
+            raise SeedError("device %s has no net_port in devices.json (its account is not behind the conditioner)"
+                            % self.name)
+        os.makedirs(NET_DIR, exist_ok=True)
+        with open(os.path.join(NET_DIR, "%s.mode" % self.cfg["net_port"]), "w") as f:
+            f.write(mode + "\n")
+        return {"ok": True, "mode": mode}

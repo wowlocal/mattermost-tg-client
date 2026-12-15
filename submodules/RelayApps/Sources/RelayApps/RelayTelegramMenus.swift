@@ -183,7 +183,8 @@ public enum RelayTelegramMenus {
                 #if DEBUG
                 self.lastTitles.append(title)
                 #endif
-                items.append(.action(ContextMenuActionItem(text: title, icon: { theme in
+                let subtitle = RelayMenus.subtitle(of: submenu)
+                items.append(.action(ContextMenuActionItem(text: title, textLayout: subtitle.map { .secondLineWithValue($0) } ?? .twoLinesMax, icon: { theme in
                     return self.tinted(image, color: theme.contextMenu.primaryColor)
                 }, action: { c, _ in
                     var subItems: [ContextMenuItem] = [
@@ -244,6 +245,10 @@ public enum RelayTelegramMenus {
     private static func tinted(_ image: UIImage?, color: UIColor) -> UIImage? {
         guard let image else {
             return nil
+        }
+        if image.renderingMode == .alwaysOriginal {
+            // A picture in its own colours (a Hub card's visual): as it is.
+            return image
         }
         let configured = image.withConfiguration(UIImage.SymbolConfiguration(pointSize: 17.0, weight: .regular))
         return generateTintedImage(image: configured, color: color)

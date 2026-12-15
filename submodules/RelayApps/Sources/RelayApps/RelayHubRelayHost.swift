@@ -138,6 +138,9 @@ public final class RelayHubRelayHost: RelayHubPanelHost {
             self.inlineViews.add(view)
             return view
         }
+        RelayHubPresenter.inlineIsCurrent = { [weak self] view in
+            return view.store === self?.store
+        }
         RelayHubPresenter.avatar = { [weak self] bot, size, completion in
             guard let self else {
                 completion(nil)

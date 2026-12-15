@@ -36,7 +36,9 @@ public struct RelayAppsDrawerItem: Equatable {
         self.gridItem = gridItem
     }
 
-    public static let browser = RelayAppsDrawerItem(key: "browser", kind: .browser, name: "Browser", gridItem: .browser)
+    public static var browser: RelayAppsDrawerItem {
+        return RelayAppsDrawerItem(key: "browser", kind: .browser, name: RelayAppsStrings.current.browser, gridItem: .browser)
+    }
 
     /// An icon (an app or the Browser), as opposed to a widget.
     public var isIcon: Bool {

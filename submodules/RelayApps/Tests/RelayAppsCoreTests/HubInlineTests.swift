@@ -313,6 +313,39 @@ final class HubInlineTests: XCTestCase {
         XCTAssertGreaterThan(band.contentHeight(width: 402.0), 0.0, "the footer alone is a band")
     }
 
+    /// SPEC §4 "new cards": the device's first list is not news; a card the bot posts or changes is new until the
+    /// person has seen it; a live card's own checks are not news.
+    @MainActor
+    func testNewCardsUntilSeen() async throws {
+        let transport = HubTests.FakeTransport()
+        transport.set("GET", "v2/config", json: ["features": ["hub", "hub_live"]])
+        let ms: Int64 = 1_800_000_000_000
+        func meta(_ slug: String, dataRev: Int, live: Bool = false, offset: Int64) -> [String: Any] {
+            var out: [String: Any] = ["bot": "bot1", "bot_display_name": "Bot", "channel_id": "dm", "slug": slug, "title": slug, "size": "s", "sizes": ["s"], "template": "stat", "fields": ["title": slug, "value": dataRev], "data_rev": dataRev, "html_rev": 1, "created_at": ms + offset, "updated_at": ms + offset]
+            if live {
+                out["live"] = ["app": "app1", "widget": "w", "every": 900]
+            }
+            return out
+        }
+        transport.set("GET", "v1/hub", json: ["rev": 1, "widgets": [meta("a", dataRev: 1, offset: 1), meta("p", dataRev: 1, live: true, offset: 2)]])
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hub-new-\(UUID().uuidString)", isDirectory: true)
+        self.addTeardownBlock {
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let store = RelayHubStore(account: RelayAppsAccountKey("new-cards"), transport: transport, directory: directory, observeApp: false)
+        store.relevance = RelayDefaultWidgetRelevance()
+        await store.pullNow(reason: "launch")
+        XCTAssertEqual(store.freshIds, [], "the first list is not news")
+        transport.set("GET", "v1/hub", json: ["rev": 2, "widgets": [meta("a", dataRev: 1, offset: 1), meta("p", dataRev: 1, live: true, offset: 2), meta("n", dataRev: 1, offset: 3)]])
+        await store.pullNow(reason: "event post")
+        XCTAssertEqual(store.freshIds, ["bot1.n"], "a posted card is new")
+        store.markCardsSeen(["bot1.n"])
+        XCTAssertEqual(store.freshIds, [])
+        transport.set("GET", "v1/hub", json: ["rev": 3, "widgets": [meta("a", dataRev: 2, offset: 1), meta("p", dataRev: 5, live: true, offset: 2), meta("n", dataRev: 1, offset: 3)]])
+        await store.pullNow(reason: "event update")
+        XCTAssertEqual(store.freshIds, ["bot1.a"], "the bot's change is new; the live card's own check is not")
+    }
+
     /// The panel stays open through its own store's changes (a Show Less, a data update): only its last card going
     /// closes it (review blocker: every notify closed it).
     @MainActor

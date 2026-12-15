@@ -1,5 +1,5 @@
 {
-  "about": "Hub composition with back-fill (SPEC.md §4, Hub composition). Each case: the Hub widgets in the person's order (items), each widget's verdict (verdicts; a widget without one has no spec: shown at 50), pins in the pinned items' order in items (no separate pin order), the capacity in units (s = 1, m = 2, l = 4) and Smart Hub on or off. expect: the shown tiles in display order as [id, size], the units they take, and the ids behind \"N more\" (the More row comes after the last tile). Read by iOS (RelevanceComposeTests) and Android (RelevanceComposeTest). No stickiness (previous is empty) unless a case says so.",
+  "about": "Hub composition with back-fill (SPEC.md §4, Hub composition). Each case: the Hub widgets in the person's order (items), each widget's verdict (verdicts; a widget without one has no spec: shown at 50), pins in the pinned items' order in items (no separate pin order), the capacity in units (s = 1, m = 2, l = 4) and Smart Hub on or off. expect: the shown tiles in display order as [id, size], the units they take, and the ids behind \"N more\" (the More row comes after the last tile). Read by iOS (RelevanceComposeTests) and Android (RelevanceComposeTest). No stickiness (previous is empty) unless a case says so. An item with \"fresh\": true is new to the person (created or changed since they last saw it): after the pins it is placed first, whatever its priority, and even past the budget (its smallest size); a hide verdict still hides it (SPEC.md §4, Hub composition: new cards).",
   "cases": [
     {
       "name": "day 25 at 11:00 (catalog hub_day): the pill tile fills the hole beside the pinned notes",
@@ -107,6 +107,41 @@
       ],
       "verdicts": {"a": {"show": true, "priority": 90}, "b": {"show": true, "priority": 80}, "c": {"show": true, "priority": 70}},
       "expect": {"tiles": [["a", "s"], ["b", "m"], ["c", "s"]], "units": 4, "more": []}
+    },
+    {
+      "name": "new card: the bot's new low-priority card shows (first after the pins), the lowest goes behind N more",
+      "capacity": 6, "smart": true,
+      "items": [
+      {"id": "a", "bot": "b1", "sizes": ["m"], "size": "m"},
+      {"id": "b", "bot": "b1", "sizes": ["m"], "size": "m"},
+      {"id": "c", "bot": "b2", "sizes": ["s"], "size": "s"},
+      {"id": "d", "bot": "b2", "sizes": ["s"], "size": "s"},
+      {"id": "n", "bot": "b3", "sizes": ["s"], "size": "s", "fresh": true}
+      ],
+      "verdicts": {"a": {"show": true, "priority": 80}, "b": {"show": true, "priority": 70}, "c": {"show": true, "priority": 60}, "d": {"show": true, "priority": 55}, "n": {"show": true, "priority": 40}},
+      "before_backfill": [["n", "s"], ["a", "m"], ["b", "m"], ["c", "s"]],
+      "expect": {"tiles": [["n", "s"], ["c", "s"], ["a", "m"], ["b", "m"]], "units": 6, "more": ["d"]}
+    },
+    {
+      "name": "new cards past the budget: both show at their smallest size, the rest goes behind N more",
+      "capacity": 2, "smart": true,
+      "items": [
+      {"id": "a", "bot": "b1", "sizes": ["s"], "size": "s"},
+      {"id": "n1", "bot": "b2", "sizes": ["m"], "size": "m", "fresh": true},
+      {"id": "n2", "bot": "b2", "sizes": ["s", "m"], "size": "m", "fresh": true}
+      ],
+      "verdicts": {"a": {"show": true, "priority": 90}, "n1": {"show": true, "priority": 40}, "n2": {"show": true, "priority": 30}},
+      "expect": {"tiles": [["n1", "m"], ["n2", "s"]], "units": 3, "more": ["a"]}
+    },
+    {
+      "name": "a new card the person hid for now stays hidden",
+      "capacity": 6, "smart": true,
+      "items": [
+      {"id": "a", "bot": "b1", "sizes": ["s"], "size": "s"},
+      {"id": "n", "bot": "b2", "sizes": ["s"], "size": "s", "fresh": true}
+      ],
+      "verdicts": {"n": {"show": false, "priority": 50, "reason": "You asked to be reminded later"}},
+      "expect": {"tiles": [["a", "s"]], "units": 1, "more": []}
     }
   ]
 }

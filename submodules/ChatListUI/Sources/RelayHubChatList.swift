@@ -61,7 +61,15 @@ final class RelayHubChatListGlue {
     @MainActor
     private var adapter: RelayHubChatListInline? {
         if let current = self.inlineAdapter {
-            return current
+            if RelayHubPresenter.inlineIsCurrent?(current.view) ?? true {
+                return current
+            }
+            // Another account's store (a logout and a login in this run): a band for the current one.
+            current.view.setReveal(0.0)
+            if RelayHubPresenter.inline === current {
+                RelayHubPresenter.inline = nil
+            }
+            self.inlineAdapter = nil
         }
         guard let node = self.node, let view = RelayHubPresenter.makeInline?() else {
             return nil
@@ -346,7 +354,13 @@ final class RelayHubChatListGlue {
             return nil
         }
         if let titleView = node.controller?.findTitleView(), titleView.window != nil, titleView.titleNode.frame.width > 1.0 {
-            return (header, titleView.convert(titleView.titleNode.frame, to: header))
+            if titleView.relayLayoutChanged == nil {
+                // "Chats" ↔ "Connecting…" (with its spinner) moves the text: the hint follows.
+                titleView.relayLayoutChanged = { [weak self] in
+                    self?.updateHint()
+                }
+            }
+            return (header, titleView.convert(titleView.relayContentFrame, to: header))
         }
         if let content = header.titleContentView, content.window != nil, !content.isHidden, content.bounds.width > 1.0 {
             return (header, content.convert(content.bounds, to: header))
@@ -372,11 +386,20 @@ final class RelayHubChatListGlue {
             return (header, matching.frame)
         }
         // Not found as text (drawn another way): the title is centred in the header's first row, beside its buttons.
-        guard let title = node.controller?.tabBarItem.title, let row = candidates.min(by: { $0.frame.minY < $1.frame.minY }) else {
+        // The network title when known ("Connecting…" with its spinner left of the text), else the tab's.
+        let network = node.controller?.relayHubTitle
+        guard let title = network?.text ?? node.controller?.tabBarItem.title, let row = candidates.min(by: { $0.frame.minY < $1.frame.minY }) else {
             return nil
         }
         let size = (title as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 17.0, weight: .semibold)])
-        return (header, CGRect(x: floor(centre - size.width / 2.0), y: floor(row.frame.midY - size.height / 2.0), width: ceil(size.width), height: ceil(size.height)))
+        var frame = CGRect(x: floor(centre - size.width / 2.0), y: floor(row.frame.midY - size.height / 2.0), width: ceil(size.width), height: ceil(size.height))
+        if network?.activity == true {
+            // ChatListTitleView: the text moves right by half the indicator's room (22 + 6), the 22 pt indicator 4 pt
+            // before it.
+            frame.origin.x += 14.0
+            frame = CGRect(x: frame.minX - 26.0, y: frame.minY, width: frame.width + 26.0, height: frame.height)
+        }
+        return (header, frame)
     }
 
     /// The hint's frame in the window (DEBUG).

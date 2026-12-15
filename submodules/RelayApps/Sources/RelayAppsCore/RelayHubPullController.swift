@@ -156,6 +156,10 @@ public enum RelayHubPresenter {
     public static var avatar: ((_ bot: String, _ size: CGFloat, _ completion: @escaping @MainActor (UIImage?) -> Void) -> Void)?
     /// Makes the chat list's inline Hub (the host's store, theme and link handling). Nil: no Hub host.
     public static var makeInline: (() -> RelayHubInlineView?)?
+    /// Whether a band made earlier still shows the current host's store (false after the account changed: a logout
+    /// and a login in the same run left the band on the old account's store, QA 2026-12-14, so new cards never came
+    /// and Remove went nowhere). Nil: no host.
+    public static var inlineIsCurrent: ((RelayHubInlineView) -> Bool)?
     /// The chat list on screen's inline Hub: open it (scroll to reveal), close it, its view.
     public static weak var inline: RelayHubInlineControl?
 }

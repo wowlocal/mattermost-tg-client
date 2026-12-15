@@ -177,8 +177,11 @@ public enum RelevanceCompose {
         public var removed: Bool
         /// The bot's `position`: the tie-break among equal priorities.
         public var position: Position?
+        /// New to the person: the bot created it or changed its content since the person last saw it (SPEC §4, "Hub
+        /// composition: new cards"). Shown, right after the pins, whatever its rank and the budget, until seen.
+        public var fresh: Bool
 
-        public init(id: String, bot: String, slug: String, sizes: [String], size: String, pinned: Bool = false, personSize: String? = nil, removed: Bool = false, position: Position? = nil) {
+        public init(id: String, bot: String, slug: String, sizes: [String], size: String, pinned: Bool = false, personSize: String? = nil, removed: Bool = false, position: Position? = nil, fresh: Bool = false) {
             self.id = id
             self.bot = bot
             self.slug = slug
@@ -188,6 +191,7 @@ public enum RelevanceCompose {
             self.personSize = personSize
             self.removed = removed
             self.position = position
+            self.fresh = fresh
         }
     }
 
@@ -319,6 +323,10 @@ public enum RelevanceCompose {
             candidates.append(Candidate(item: item, priority: priority, reason: v.reason, want: want, rank: rank, position: position, tie: tie))
         }
         candidates.sort { a, b in
+            // New cards first, whatever their rank (ranked among themselves as usual): the person has not seen them yet.
+            if a.item.fresh != b.item.fresh {
+                return a.item.fresh
+            }
             if a.rank != b.rank {
                 return a.rank > b.rank
             }
@@ -344,6 +352,11 @@ public enum RelevanceCompose {
                 }
             }
             if let fit = sizes.first(where: { used + self.hubUnits($0) <= options.capacity }) {
+                tiles.append(HubPlaced(id: c.item.id, bot: c.item.bot, size: fit, section: .smart, priority: c.priority, reason: c.reason))
+                used += self.hubUnits(fit)
+            } else if c.item.fresh {
+                // A new card shows even past the budget (its smallest size): the others make room behind "N more".
+                let fit = sizes.last ?? want
                 tiles.append(HubPlaced(id: c.item.id, bot: c.item.bot, size: fit, section: .smart, priority: c.priority, reason: c.reason))
                 used += self.hubUnits(fit)
             } else {
