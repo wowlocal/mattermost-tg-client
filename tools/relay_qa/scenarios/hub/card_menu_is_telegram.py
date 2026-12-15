@@ -41,6 +41,9 @@ def run(q):
         q.tap_text(("Back", "Назад"))
         q.see(("Remove", "Удалить"), ocr="only")
     q.step("A tap outside closes the menu and the card is back in place")
-    q.tap_xy(q.screen_w * 0.5, q.screen_h * 0.06, "the dimmed area above the menu")
+    # Below the menu: a tap on the status bar's strip (the old 6 % point) does not reach the menu's dimmed layer on
+    # the iPhone Air (its status bar is taller), in Telegram as here.
+    remove = q.see(("Remove", "Удалить"), ocr="only")
+    q.tap_xy(q.screen_w * 0.5, min(q.screen_h - 140, remove.y + remove.h + 90), "the dimmed area below the menu")
     q.not_see(("Remove", "Удалить"), ocr="only", exact=True, timeout=3)  # exact: a chat preview behind may read «• Удалить»
     q.see(id=card.id)

@@ -16,6 +16,8 @@ A scenario is a Python file with `META` and `run(q)` (see scenarios/README in do
 Element lookups wait (default 8 s) and fail with a screenshot and the accessibility tree saved beside it.
 """
 import base64
+import tempfile
+import subprocess
 import json
 import os
 import re
@@ -52,7 +54,26 @@ class Device:
         return [El(e) for e in self.op("tree")["elements"]]
 
     def texts(self):
+        local = os.environ.get("RELAY_QA_LOCAL_OCR")
+        if local:
+            return self._texts_here(local)
         return [El(e) for e in self.op("ocr")["texts"]]
+
+    def _texts_here(self, binary):
+        """OCR on this Mac (RELAY_QA_LOCAL_OCR=<relay-ocr built from tools/relay-ocr.swift>): the screenshot comes over,
+        the text is read here. For when the device host's Vision is wedged (rc-1, 2026-12-15: Mojo's
+        ANECompilerService spun for hours and every relay-ocr there hung or failed with e5rtError 13)."""
+        png = self.png()
+        app = next((e for e in self.elements() if e.type == "Application"), None)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "s.png")
+            with open(path, "wb") as f:
+                f.write(png)
+            width_px = int(subprocess.check_output(["sips", "-g", "pixelWidth", path], text=True).split()[-1])
+            width_pt = (app.w if app and app.w else width_px / 3.0)
+            out = subprocess.check_output([binary, path, str(width_px / width_pt)], text=True, timeout=60)
+        return [El({"type": "Text", "label": t["text"], "value": "", "x": t["x"], "y": t["y"], "w": t["w"], "h": t["h"]})
+                for t in json.loads(out)]
 
     def png(self):
         return base64.b64decode(self.op("shot")["png"])

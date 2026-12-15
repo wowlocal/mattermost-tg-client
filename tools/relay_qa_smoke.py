@@ -189,6 +189,10 @@ class Device:
 
     def text(self):
         """What the screen shows, read by OCR (web pages are not in the accessibility tree AXe reads): [(text, frame)]."""
+        local = os.environ.get("RELAY_QA_LOCAL_OCR")
+        if local and self.rex_host:
+            # OCR on this Mac (see tools/relay_qa/device.py `_texts_here`): the device host's Vision may be wedged.
+            return self._text_here(local)
         if self.rex_host:
             argv = ["python3", f"{self.remote_root}/tools/relay-axe.py", self.udid, "ocr"]
         else:
@@ -201,6 +205,18 @@ class Device:
                 found.append({"type": "Text", "label": m.group(1), "value": "", "x": float(m.group(2)), "y": float(m.group(3)),
                               "w": float(m.group(4)), "h": float(m.group(5))})
         return found
+
+    def _text_here(self, binary):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "s.png")
+            self.shot(path)
+            app = next((e for e in self.elements() if e.get("type") == "Application"), None)
+            width_px = int(subprocess.check_output(["sips", "-g", "pixelWidth", path], text=True).split()[-1])
+            width_pt = (app or {}).get("w") or width_px / 3.0
+            out = subprocess.check_output([binary, path, str(width_px / width_pt)], text=True, timeout=60)
+        return [{"type": "Text", "label": t["text"], "value": "", "x": t["x"], "y": t["y"], "w": t["w"], "h": t["h"]}
+                for t in json.loads(out)]
 
     def wait_text(self, label, timeout=12.0):
         """Until OCR reads `label` on screen."""
