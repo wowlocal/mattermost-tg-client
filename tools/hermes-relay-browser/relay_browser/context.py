@@ -159,6 +159,30 @@ def _q(text: str) -> str:
     return "“" + text.replace("“", "'").replace("”", "'").replace("\"", "'") + "”"
 
 
+_SCREEN_KINDS = {"chats": "the chat list", "chat": "a chat", "thread": "a thread", "settings": "Settings",
+                 "profile": "a profile", "browser": "the in-app browser", "app": "a Relay app", "hub": "the Hub",
+                 "apps": "Apps", "activity": "Activity"}
+
+
+def screen_line(screen: dict) -> str:
+    """One line for the screen the person wrote from (the agent sheet's context, relay_context.screen)."""
+    kind = str(screen.get("kind") or "")
+    if kind == "agent_sheet" and isinstance(screen.get("under"), dict):
+        screen = screen["under"]
+        kind = str(screen.get("kind") or "")
+    where = _SCREEN_KINDS.get(kind, kind or "an unknown screen")
+    bits = []
+    if screen.get("title"):
+        bits.append(_q(_clean(screen["title"], 80)))
+    for key, label in (("path", "path"), ("page", "page"), ("row", "highlighted setting"), ("channel", "channel id"),
+                       ("post", "root post id"), ("folder", "folder"), ("query", "search"), ("url", "url"),
+                       ("app", "app id")):
+        if screen.get(key):
+            bits.append(f"{label} {_clean(screen[key], 200)}")
+    return ("The person wrote from Relay's agent sheet over " + where + (": " + ", ".join(bits) if bits else "") +
+            ". \"this\" / \"here\" in their message means that screen (relay_screen_current reads it again).")
+
+
 def format_note(ctx: dict, session: str) -> str | None:
     """The note for this turn: only what this session's notes have not said yet; None when nothing is new."""
     sent = (ctx.get("sent_at") or 0) / 1000.0
@@ -212,6 +236,14 @@ def format_note(ctx: dict, session: str) -> str | None:
             status = "open on screen when they sent this" if app.get("open") else f"used {when}" if when else "used recently"
             lines.append(f"Relay app: {_q(name)} (app id {app['id']}{', made by ' + by if by else ''}; {status})")
             told["app"] = key
+    screen = ctx.get("screen") if isinstance(ctx.get("screen"), dict) else None
+    if screen and screen.get("kind"):
+        # Agent control (docs/relay-agent-control.md): sent from the agent's sheet over another screen, so the
+        # screen under it is what "this" means. Told every time it changes.
+        line = screen_line(screen)
+        if line and line != told.get("screen"):
+            lines.append(line)
+            told["screen"] = line
     if not lines:
         return None
     return ("<relay_context source=\"the person's Relay app on their phone, at send time\">\n" + "\n".join(lines) +

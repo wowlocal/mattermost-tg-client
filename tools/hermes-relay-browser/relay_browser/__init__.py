@@ -1113,6 +1113,9 @@ def register(ctx) -> None:
     # No bot-wall evasion (botwall_guard.py): terminal/code calls that set a browser User-Agent are refused.
     from . import botwall_guard
     botwall_guard.register(ctx)
+    # Agent control (agent_control.py, docs/relay-agent-control.md): the app's settings, its screen, navigation.
+    from . import agent_control
+    agent_control.register(ctx)
     # The Relay platform hint (relay_client.py): no markdown tables in Relay, use the widget templates.
     from . import relay_client
     relay_client.register(ctx)

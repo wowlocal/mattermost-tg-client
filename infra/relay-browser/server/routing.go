@@ -280,7 +280,7 @@ func (p *Plugin) routeSawPresence(user, device string, active *bool) {
 // task's page.
 func (p *Plugin) routeSawResult(rec *commandRecord, body []byte) {
 	if !routedDevice(rec.Device) || offscreenActions[rec.Action] || strings.HasPrefix(rec.Action, "app_") ||
-		strings.HasPrefix(rec.Action, "relay_app_") {
+		strings.HasPrefix(rec.Action, "relay_app_") || isAgentControl(rec.Action) {
 		return
 	}
 	var res struct {

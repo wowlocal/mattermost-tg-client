@@ -219,6 +219,11 @@ _W: dict[str, tuple[str, str]] = {
     "debug": ("Разбираюсь, почему не обновляются данные", "Finding out why the data doesn't refresh"),
     "app_log": ("Смотрю журнал приложения", "Reading the app's log"),
     "topic_title": ("Называю тему", "Naming the topic"),
+    "settings_list": ("Смотрю настройки Relay", "Looking at Relay's settings"),
+    "settings_set": ("Меняю настройку {setting}", "Changing the setting {setting}"),
+    "settings_set_": ("Меняю настройку Relay", "Changing a Relay setting"),
+    "screen": ("Смотрю, какой экран открыт", "Checking which screen is open"),
+    "navigate": ("Открываю {where} в Relay", "Opening {where} in Relay"),
     "search": ("Ищу в интернете: «{query}»", "Searching the web: “{query}”"),
     "search_": ("Ищу в интернете", "Searching the web"),
     "fetch": ("Читаю {site}", "Reading {site}"),
@@ -286,13 +291,14 @@ _ICONS = {
     "topic_title": "🏷️", "search": "🔎", "fetch": "📖", "terminal": "💻", "file": "📄", "write": "✏️", "code": "🧮",
     "vision": "🖼️", "image": "🎨", "video": "🎬", "speech": "🔊", "recall": "🗂️", "skill": "📘", "delegate": "🤝",
     "cron": "⏰", "clarify": "❓", "memory": "📝", "todo": "🗒️", "send": "✉️", "github": "🐙", "mcp": "🔌",
-    "generic": "⚙️", "note": "💬",
+    "generic": "⚙️", "note": "💬", "settings": "⚙️", "screen": "📱", "navigate": "🧭",
 }
 
 # Steps that rarely tell the person anything new: listed in the history, never the headline while a better one exists.
 _QUIET = {"look", "look_title", "scroll", "shot", "snapshot", "skill", "skill_", "skills", "memory", "todo", "tools",
           "start", "process", "react", "session_title", "ui", "format", "secrets", "computer_look",
-          "topic_title", "widget_state", "console", "app_log", "hub_list", "home_list", "app_list"}
+          "topic_title", "widget_state", "console", "app_log", "hub_list", "home_list", "app_list",
+          "settings_list", "screen"}
 
 
 def _say(template: str, lang: str, **fields: Any) -> str:
@@ -462,6 +468,22 @@ def phrase(tool: str, args: dict | None, lang: str = "en", labels: dict | None =
         return out("app_log", "console")
     if tool == "relay_topic_title":
         return out("topic_title", "topic_title")
+    # Agent control (agent_control.py).
+    if tool in ("relay_settings_list", "relay_settings_get"):
+        return out("settings_list", "settings")
+    if tool == "relay_settings_set":
+        setting = _q(str(args.get("id") or "").split(".")[-1].replace("_", " "), 40)
+        return out("settings_set" if setting else "settings_set_", "settings", setting=setting)
+    if tool == "relay_screen_current":
+        return out("screen", "screen")
+    if tool == "relay_navigate":
+        to = str(args.get("to") or "")
+        where = {"ru": {"chat": "чат", "thread": "тред", "message": "сообщение", "profile": "профиль",
+                        "settings": "настройки", "hub": "хаб", "apps": "приложения", "app": "приложение",
+                        "browser": "страницу", "search": "поиск", "folder": "папку", "chats": "чаты",
+                        "agent": "наш чат", "back": "прежний экран"},
+                 "en": {}}.get(lang, {}).get(to, to.replace("_", " ") or "a screen")
+        return out("navigate", "navigate", where=where)
     if tool == "relay_task_update":
         text = _clip(args.get("progress") or args.get("error") or "", TEXT_CHARS)
         if text:

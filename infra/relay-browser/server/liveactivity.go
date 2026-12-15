@@ -647,7 +647,7 @@ func liveOnCommand(d *liveActivity, c *activityContent, e liveEvent) int {
 		c.Updated = e.at.Unix()
 		return liveWanted
 	}
-	if e.action == "close" || e.action == "status" {
+	if e.action == "close" || e.action == "status" || isAgentControl(e.action) {
 		return liveNone // nothing the page does
 	}
 	if !liveFront(c, e) {
