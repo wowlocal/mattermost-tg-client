@@ -447,6 +447,19 @@ func TestEvalRoundTripAndNote(t *testing.T) {
 			if w.Code != 200 || w.Body.String() != tc.result {
 				t.Fatalf("bot got %d %s", w.Code, w.Body)
 			}
+			// The bot's call returns once the result is stored; the note is posted right after, in the device's
+			// result request (afterResult): wait for it a moment (the check raced it ~1 in 6, rc-1 unit runs).
+			if tc.note != "" {
+				for i := 0; i < 50; i++ {
+					api.mu.Lock()
+					n := len(api.posts)
+					api.mu.Unlock()
+					if n > 0 {
+						break
+					}
+					time.Sleep(10 * time.Millisecond)
+				}
+			}
 			api.mu.Lock()
 			defer api.mu.Unlock()
 			if tc.note == "" {

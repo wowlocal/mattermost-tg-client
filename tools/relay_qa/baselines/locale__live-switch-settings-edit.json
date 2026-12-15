@@ -1,12 +1,12 @@
 {
  "settings-after-live-switch.rc-smoke.light.ru": {
   "approved": {
-   "at": "2026-12-15T09:43:04",
+   "at": "2026-12-15T11:18:04",
    "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-smoke"
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-smoke"
   },
-  "png": "e7fafc8a30e9e4583af095528d40965fa6b236065276399d8ea4c3375ec7df36",
+  "png": "b6b5b67f3d34d15180fd9f03376c6ca763e78922716778dd8bd453ac267c2bc4",
   "tree": [
    {
     "frame": [

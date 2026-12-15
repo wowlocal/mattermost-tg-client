@@ -43,6 +43,50 @@
    }
   ]
  },
+ "chat-link-menu.rc-smoke.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:04",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-smoke"
+  },
+  "png": "f8f35e140be429f6f812c6067c9ca967b7b383157da5da69aebcc7b4f55f058a",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     420,
+     912
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     346,
+     234,
+     42
+    ],
+    "key": "Button:Открыть",
+    "label": "Открыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     388,
+     234,
+     42
+    ],
+    "key": "Button:Копировать ссылку",
+    "label": "Копировать ссылку",
+    "type": "Button"
+   }
+  ]
+ },
  "chat-link-menu.rc-ux-small.light.en": {
   "approved": {
    "at": "2026-12-15T05:13:38",

@@ -1,4 +1,598 @@
 {
+ "surface-apps-drawer.rc-fix-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:04",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-pad"
+  },
+  "png": "29d16c4d24d9773280b8d0b71f3cb327fb173f8c542341d8b98d136f0d1725b0",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     1032,
+     40
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Агент работает · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     1032,
+     1376
+    ],
+    "key": "relay-apps-grid",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     20,
+     118,
+     106,
+     108
+    ],
+    "key": "relay-apps-browser",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     146,
+     118,
+     106,
+     108
+    ],
+    "key": "relay-app-drawer-cart-3-2",
+    "label": "Drawer Cart, от Agent Browser, Новое, ● данные 1 ч",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     273,
+     118,
+     233,
+     233
+    ],
+    "key": "relay-widget-drawer-shortcut-free-10-2-today",
+    "label": "Today, виджет Quiet Notes 10",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     526,
+     118,
+     486,
+     233
+    ],
+    "key": "relay-widget-drawer-cart-3-2-dns-cart",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     20,
+     242,
+     233,
+     233
+    ],
+    "key": "relay-widget-drawer-pulse-9-2-status",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     273,
+     367,
+     233,
+     233
+    ],
+    "key": "relay-widget-drawer-pulse-9-2-streak",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     526,
+     367,
+     106,
+     108
+    ],
+    "key": "relay-app-drawer-reading-list-8-2",
+    "label": "Reading 8, от Agent Browser, Новое, обновлено 1 ч",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     652,
+     367,
+     106,
+     108
+    ],
+    "key": "relay-app-drawer-mac-status-7-2",
+    "label": "Mac Status 7, от Agent Browser, Новое, обновлено 1 ч",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     779,
+     367,
+     106,
+     108
+    ],
+    "key": "relay-app-drawer-tap-counter-6-2",
+    "label": "Tap Counter 6, от Agent Browser, Новое, обновлено 1 ч",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     906,
+     367,
+     106,
+     108
+    ],
+    "key": "relay-app-drawer-reading-list-3-2",
+    "label": "Reading 3, от Agent Browser, Новое, обновлено 1 ч",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     492,
+     233,
+     233
+    ],
+    "key": "relay-widget-drawer-tap-counter-6-2-count",
+    "label": "Count, виджет Tap Counter 6",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     526,
+     492,
+     486,
+     233
+    ],
+    "key": "relay-widget-drawer-mac-status-7-2-summary",
+    "label": "Summary, виджет Mac Status 7",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     273,
+     616,
+     233,
+     233
+    ],
+    "key": "relay-widget-drawer-shortcut-free-5-2-today",
+    "label": "Today, виджет Quiet Notes 5",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     740,
+     233,
+     233
+    ],
+    "key": "relay-widget-drawer-pulse-4-2-status",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     526,
+     740,
+     233,
+     233
+    ],
+    "key": "relay-widget-drawer-pulse-4-2-streak",
+    "label": "",
+    "type": "StaticText"
+   },
+   {
+    "frame": [
+     779,
+     740,
+     106,
+     108
+    ],
+    "key": "relay-app-drawer-mac-status-2-2",
+    "label": "Mac Status 2, от Agent Browser, Новое, обновлено 1 ч",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     906,
+     740,
+     106,
+     108
+    ],
+    "key": "relay-app-drawer-tap-counter-1-2",
+    "label": "Tap Counter 1, от Agent Browser, Новое, обновлено 1 ч",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     273,
+     865,
+     106,
+     108
+    ],
+    "key": "relay-app-qa-order-tracker",
+    "label": "Order Tracker, от Agent Browser, Новое, обновлено 5 мин",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     400,
+     865,
+     106,
+     108
+    ],
+    "key": "relay-app-qa-composer-app-2",
+    "label": "QA Notes, от Agent Browser, Новое, обновлено 5 мин",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     779,
+     865,
+     233,
+     233
+    ],
+    "key": "relay-widget-drawer-tap-counter-1-2-count",
+    "label": "Count, виджет Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     990,
+     486,
+     233
+    ],
+    "key": "relay-widget-drawer-mac-status-2-2-summary",
+    "label": "Summary, виджет Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     584,
+     1308,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "surface-apps-drawer.rc-fix.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:03",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-fix"
+  },
+  "png": "d8a87acb6a29575eebfda70dd38c622ff482eed28bc0bb1419ea090784263503",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     74
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Агент работает · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     138,
+     83,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     77,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "relay-apps-drawer",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     322,
+     402,
+     97
+    ],
+    "key": "relay-apps-drawer-header",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     20,
+     373,
+     362,
+     38
+    ],
+    "key": "relay-apps-drawer-search",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     0,
+     419,
+     402,
+     34
+    ],
+    "key": "relay-apps-drawer-section-0",
+    "label": "",
+    "type": "Heading"
+   },
+   {
+    "frame": [
+     10,
+     457,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-browser",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     105,
+     457,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-cart-3-2",
+    "label": "Drawer Cart",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     200,
+     457,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-reading-list-8-2",
+    "label": "Reading 8",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     295,
+     457,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-mac-status-7-2",
+    "label": "Mac Status 7",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     10,
+     549,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-tap-counter-6-2",
+    "label": "Tap Counter 6",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     105,
+     549,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-reading-list-3-2",
+    "label": "Reading 3",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     200,
+     549,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-mac-status-2-2",
+    "label": "Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     295,
+     549,
+     95,
+     92
+    ],
+    "key": "relay-apps-drawer-app:drawer-tap-counter-1-2",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     653,
+     362,
+     171
+    ],
+    "key": "relay-apps-drawer-widget:drawer-cart-3-2/dns-cart",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "surface-apps-drawer.rc-smoke.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:43:05",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-smoke"
+  },
+  "png": "08e55eb7030d1287ef145817821640f76f262d0a600b27da091aec9daa179e16",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     420,
+     88
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Агент работает · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     147,
+     97,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     91,
+     288,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     828,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     420,
+     912
+    ],
+    "key": "relay-apps-drawer",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     0,
+     502,
+     420,
+     97
+    ],
+    "key": "relay-apps-drawer-header",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     20,
+     553,
+     380,
+     38
+    ],
+    "key": "relay-apps-drawer-search",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     0,
+     599,
+     420,
+     34
+    ],
+    "key": "relay-apps-drawer-section-0",
+    "label": "",
+    "type": "Heading"
+   },
+   {
+    "frame": [
+     10,
+     637,
+     100,
+     92
+    ],
+    "key": "relay-apps-drawer-browser",
+    "label": "Браузер",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     110,
+     637,
+     100,
+     92
+    ],
+    "key": "relay-apps-drawer-app:qa-composer-app-4",
+    "label": "QA Notes",
+    "type": "Button"
+   }
+  ]
+ },
  "surface-apps-drawer.rc-ux-ipad.light.ru": {
   "approved": {
    "at": "2026-12-15T09:23:30",
@@ -248,6 +842,567 @@
     ],
     "key": "relay-apps-drawer-app:ux-tracker-2",
     "label": "Order Tracker",
+    "type": "Button"
+   }
+  ]
+ },
+ "surface-browser-needs.rc-fix-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:04",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-pad"
+  },
+  "png": "4e630caa391dc39ec55bf45a9b22b5d83eafb085e92cf8b9525b4237d968ab27",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     1032,
+     40
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Нужны вы · Запись МИД · Минск",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-close",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     64,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     108,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-forward",
+    "label": "Вперёд",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     968,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     924,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     321,
+     30,
+     390,
+     76
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     100,
+     1032,
+     1276
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     216,
+     198,
+     600,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     780,
+     268,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     216,
+     304,
+     600,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA Fix Start: Payment: I stop before, example.com · Agent Browser · 1 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     216,
+     360,
+     600,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "Local models are good enough now, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     216,
+     416,
+     600,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "How Hot Are Mitochondria?, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     216,
+     522,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-2",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     522,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     364,
+     522,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1-2",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     438,
+     522,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-mac-status-2-2",
+    "label": "Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     512,
+     522,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-reading-list-3-2",
+    "label": "Reading 3",
+    "type": "Button"
+   }
+  ]
+ },
+ "surface-browser-needs.rc-fix.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:03",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-fix"
+  },
+  "png": "9b9b63a58f37f80245651c41ea6049905ec23805677dbcfeba1c19089a32f610",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     74
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Нужны вы · Запись МИД · Минск",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     84,
+     402,
+     714
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     182,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Длинная страница, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     238,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-localhost",
+    "label": "DHL Tracking, localhost",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     350,
+     308,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     344,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA Fix Start: Payment: I stop before, example.com · Agent Browser · 1 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     400,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "Local models are good enough now, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     456,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "How Hot Are Mitochondria?, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     562,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-2",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     562,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     562,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1-2",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     562,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-mac-status-2-2",
+    "label": "Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     562,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-reading-list-3-2",
+    "label": "Reading 3",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     804,
+     242,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   }
+  ]
+ },
+ "surface-browser-needs.rc-smoke.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:43:05",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-smoke"
+  },
+  "png": "e8818e0cc0f4fe35ab489980a46b57425b79e32c406289096c64bcd1986403b2",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     420,
+     88
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Нужны вы · Запись МИД · Минск",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     98,
+     420,
+     738
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     196,
+     388,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     368,
+     266,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     302,
+     388,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Открой и скажи его заголовок. Ничего не нажимай., 127.0.0.1 · QA · 3 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     358,
+     388,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "Local models are good enough now, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     414,
+     388,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "How Hot Are Mitochondria?, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     520,
+     162,
+     36
+    ],
+    "key": "relay-start-ask-127.0.0.1-whatsNew",
+    "label": "Что нового · 127",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     606,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-4",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     842,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     842,
+     260,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     308,
+     842,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     360,
+     842,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
     "type": "Button"
    }
   ]
@@ -637,6 +1792,567 @@
    }
   ]
  },
+ "surface-browser.rc-fix-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:04",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-pad"
+  },
+  "png": "7675f173f0a6040bd2755a2854a86aef638decd36fb964acb4e494dfaa3d9477",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     1032,
+     40
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Агент работает · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-close",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     64,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     108,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-forward",
+    "label": "Вперёд",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     968,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     924,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     321,
+     30,
+     390,
+     76
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     100,
+     1032,
+     1276
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     216,
+     198,
+     600,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     780,
+     268,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     216,
+     304,
+     600,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA Fix Start: Payment: I stop before, example.com · Agent Browser · 1 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     216,
+     360,
+     600,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "Local models are good enough now, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     216,
+     416,
+     600,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "How Hot Are Mitochondria?, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     216,
+     522,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-2",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     522,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     364,
+     522,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1-2",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     438,
+     522,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-mac-status-2-2",
+    "label": "Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     512,
+     522,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-reading-list-3-2",
+    "label": "Reading 3",
+    "type": "Button"
+   }
+  ]
+ },
+ "surface-browser.rc-fix.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:03",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-fix"
+  },
+  "png": "815cddbb8d1c78b362e87e248143f636e5138469f9c9daabe2d09386ef5e9c8e",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     74
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Агент работает · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     84,
+     402,
+     714
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     182,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Длинная страница, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     238,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-localhost",
+    "label": "DHL Tracking, localhost",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     350,
+     308,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     344,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA Fix Start: Payment: I stop before, example.com · Agent Browser · 1 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     400,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "Local models are good enough now, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     456,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "How Hot Are Mitochondria?, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     562,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-2",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     562,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     562,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1-2",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     562,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-mac-status-2-2",
+    "label": "Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     562,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-reading-list-3-2",
+    "label": "Reading 3",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     804,
+     242,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   }
+  ]
+ },
+ "surface-browser.rc-smoke.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:43:05",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-smoke"
+  },
+  "png": "d431da2e399f9b023ed84b5247bf5679a7ec91aa203d00ad778683c0f5cb38ad",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     420,
+     88
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Агент работает · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     98,
+     420,
+     738
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     196,
+     388,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     368,
+     266,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     302,
+     388,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Открой и скажи его заголовок. Ничего не нажимай., 127.0.0.1 · QA · 3 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     358,
+     388,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "Local models are good enough now, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     414,
+     388,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "How Hot Are Mitochondria?, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     520,
+     162,
+     36
+    ],
+    "key": "relay-start-ask-127.0.0.1-whatsNew",
+    "label": "Что нового · 127",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     606,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-4",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     842,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     842,
+     260,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     308,
+     842,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     360,
+     842,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   }
+  ]
+ },
  "surface-browser.rc-ux-ipad.light.ru": {
   "approved": {
    "at": "2026-12-15T09:23:30",
@@ -1018,6 +2734,545 @@
     ],
     "key": "relay-browser-menu",
     "label": "Menu",
+    "type": "Button"
+   }
+  ]
+ },
+ "surface-chat.rc-fix-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:04",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-pad"
+  },
+  "png": "acd674041c01729124009bf116d527188df4a630049a9088d81cc26f543b36e7",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     1032,
+     40
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Агент работает · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     109,
+     49,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     43,
+     212,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     240,
+     1308,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     359,
+     328,
+     206,
+     42
+    ],
+    "key": "relay-approval-once",
+    "label": "Одобрить один раз",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     359,
+     328,
+     206,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     567,
+     328,
+     206,
+     42
+    ],
+    "key": "relay-approval-always",
+    "label": "Одобрять всегда",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     567,
+     328,
+     206,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     359,
+     372,
+     415,
+     42
+    ],
+    "key": "relay-approval-cancel",
+    "label": "Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     359,
+     372,
+     415,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     359,
+     646,
+     389,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     359,
+     1122,
+     210,
+     42
+    ],
+    "key": "relay-approval-once",
+    "label": "Одобрить один раз",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     359,
+     1122,
+     210,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     571,
+     1122,
+     210,
+     42
+    ],
+    "key": "relay-approval-always",
+    "label": "Одобрять всегда",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     571,
+     1122,
+     210,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     359,
+     1166,
+     422,
+     42
+    ],
+    "key": "relay-approval-cancel",
+    "label": "Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     359,
+     1166,
+     422,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     932,
+     1308,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     942,
+     1308,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     352,
+     1308,
+     141,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     359,
+     1315,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     499,
+     1308,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     489,
+     1314,
+     398,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     972,
+     1328,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     984,
+     1308,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ },
+ "surface-chat.rc-fix.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:03",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-fix"
+  },
+  "png": "ff26705278dea2711b8c2abc56f4bb5c7a3c559c06756d69834a3613f0b63cb7",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     74
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Агент работает · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     150,
+     338,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     647,
+     351,
+     42
+    ],
+    "key": "relay-approval-answered",
+    "label": "✓ Отправлено: Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     647,
+     351,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     284,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     294,
+     806,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     806,
+     141,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     813,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     173,
+     806,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     812,
+     366,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     826,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ },
+ "surface-chat.rc-smoke.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:43:05",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-smoke"
+  },
+  "png": "a4b9b1e68477342432c2f2549b88d71631f64e4b4c5bd6e52da9e854620fcc03",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     420,
+     88
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Агент работает · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     844,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     844,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     844,
+     141,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     851,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     173,
+     844,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     850,
+     384,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     864,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     354,
+     844,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
     "type": "Button"
    }
   ]
@@ -1561,6 +3816,171 @@
    }
   ]
  },
+ "surface-chatlist.rc-fix-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:03",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-pad"
+  },
+  "png": "8d0f28f644c43a72550ed5891a5a0b4c3c397886e8f4ba9aff2b845139a06e2a",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     1032,
+     40
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Агент работает · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     109,
+     49,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     43,
+     212,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     240,
+     1308,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "surface-chatlist.rc-fix.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:03",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-fix"
+  },
+  "png": "2e8d4195f9d8a13408dd48b9550fcc12634328822a3377d75fff3fd58cbcea12",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     74
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Агент работает · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     138,
+     83,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     77,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "surface-chatlist.rc-smoke.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:43:05",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-smoke"
+  },
+  "png": "3a8e3ad3e6dc0fcf2c416cf818e31f4cdf6af5ea283e497f1dedd1c1524b8ab9",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     420,
+     88
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Агент работает · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     147,
+     97,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     91,
+     288,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     828,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
  "surface-chatlist.rc-ux-ipad.light.ru": {
   "approved": {
    "at": "2026-12-15T09:23:30",
@@ -1667,6 +4087,457 @@
     ],
     "key": "relay-tabbar-accessory",
     "label": "Apps",
+    "type": "Button"
+   }
+  ]
+ },
+ "surface-hub-band.rc-fix-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:04",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-pad"
+  },
+  "png": "65f76f4ddcf3f4f9694b0734ac5f7bfaf204da19cefd106c3eba03716c17f0b7",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     1032,
+     40
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Агент работает · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     109,
+     49,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     43,
+     212,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     96,
+     344,
+     198
+    ],
+    "key": "relay-hub-inline",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     100,
+     156,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-m3",
+    "label": "QA Wide Three, QA-M3, от Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     148,
+     108,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     176,
+     100,
+     156,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-m2",
+    "label": "QA Wide Two, QA-M2, от Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     108,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     12,
+     164,
+     156,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-m1",
+    "label": "QA Wide One, QA-M1, от Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     148,
+     172,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     176,
+     164,
+     156,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-new",
+    "label": "QA New, QA-NEW, от Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     172,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     12,
+     228,
+     156,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-b",
+    "label": "QA Beta, QA-B, от Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     148,
+     236,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     176,
+     228,
+     156,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-a",
+    "label": "QA Alpha, QA-A, от Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     236,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     240,
+     1308,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "surface-hub-band.rc-fix.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:03",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-fix"
+  },
+  "png": "0117a128d7902631771c2a051375685cbc0614f5499bdc2e4101731e1965f15d",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     74
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Агент работает · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     138,
+     83,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     77,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     130,
+     402,
+     164
+    ],
+    "key": "relay-hub-inline",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     134,
+     185,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-new",
+    "label": "QA New, QA-NEW, от Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     177,
+     142,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     205,
+     134,
+     185,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-m3",
+    "label": "QA Wide Three, QA-M3, от Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     142,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     12,
+     198,
+     378,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-m2",
+    "label": "QA Wide Two, QA-M2, от Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     370,
+     206,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     12,
+     258,
+     378,
+     30
+    ],
+    "key": "relay-hub-inline-footer",
+    "label": "ещё 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "surface-hub-band.rc-smoke.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:43:05",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-smoke"
+  },
+  "png": "1e7b89229c237f47b1fe726b50df2872d19983a93af4b55e70e7993ad41a086a",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     420,
+     88
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Агент работает · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     147,
+     97,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     91,
+     288,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     144,
+     420,
+     70
+    ],
+    "key": "relay-hub-inline",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     148,
+     194,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-b",
+    "label": "QA Beta, QA-B, от Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     186,
+     156,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     214,
+     148,
+     194,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-a",
+    "label": "QA Alpha, QA-A, от Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     388,
+     156,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     336,
+     828,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
     "type": "Button"
    }
   ]
@@ -2012,1000 +4883,65 @@
    }
   ]
  },
- "surface-settings.rc-ux-small.light.en": {
+ "surface-settings.rc-fix.light.ru": {
   "approved": {
-   "at": "2026-12-15T09:20:48",
+   "at": "2026-12-15T11:18:03",
    "by": "ux-reviewer",
-   "commit": "3602e8f6b708e65df340d053f07b7bca3fdd234a",
-   "run": "20261215-090327-ux7-small"
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-fix"
   },
-  "png": "1a3e7099b21e82465ce5a8a637016fd973a859f4bba0e4d35e3d15b659710299",
+  "png": "00c98385ae0b8c8a58f16a8dc3ab8c2e1779667164692e20d17a575411c3128d",
   "tree": [
    {
     "frame": [
      0,
      0,
-     390,
-     47
-    ],
-    "key": "relay-agent-status-bar",
-    "label": "Agent working · DNS · корзина",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     16,
-     278,
-     358,
-     52
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     16,
-     330,
-     358,
-     52
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     16,
-     382,
-     358,
-     52
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     16,
-     518,
-     358,
-     52
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     16,
-     594,
-     358,
-     52
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     16,
-     670,
-     358,
-     52
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     16,
-     722,
-     358,
-     52
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     16,
-     774,
-     358,
-     52
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     306,
-     760,
-     64,
-     64
-    ],
-    "key": "relay-tabbar-accessory",
-    "label": "Apps",
-    "type": "Button"
-   }
-  ]
- },
- "surface-apps-drawer.rc-fix-ipad.light.ru": {
-  "approved": {
-   "at": "2026-12-15T09:30:56",
-   "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-ipad"
-  },
-  "png": "13253eeeff8e74809906b75433de86c9e552da39e3616f368338698bb3125ded",
-  "tree": [
-   {
-    "frame": [
-     0,
-     0,
-     1032,
-     40
-    ],
-    "key": "relay-agent-status-bar",
-    "label": "Агент работает · DNS · корзина",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     0,
-     0,
-     1032,
-     1376
-    ],
-    "key": "relay-apps-grid",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     20,
-     118,
-     106,
-     97
-    ],
-    "key": "relay-apps-browser",
-    "label": "Браузер",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     146,
-     118,
-     106,
-     97
-    ],
-    "key": "relay-app-qa-order-tracker",
-    "label": "Order Tracker, от Agent Browser, Новое, обновлено 17 мин",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     273,
-     118,
-     106,
-     97
-    ],
-    "key": "relay-app-qa-composer-app-2",
-    "label": "QA Notes, от Agent Browser, Новое, обновлено 15 мин",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     584,
-     1308,
-     48,
-     48
-    ],
-    "key": "relay-tabbar-accessory",
-    "label": "Приложения",
-    "type": "Button"
-   }
-  ]
- },
- "surface-apps-drawer.rc-smoke.light.ru": {
-  "approved": {
-   "at": "2026-12-15T09:43:05",
-   "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-smoke"
-  },
-  "png": "08e55eb7030d1287ef145817821640f76f262d0a600b27da091aec9daa179e16",
-  "tree": [
-   {
-    "frame": [
-     0,
-     0,
-     420,
-     88
-    ],
-    "key": "relay-agent-status-bar",
-    "label": "Агент работает · DNS · корзина",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     147,
-     97,
-     44,
-     44
-    ],
-    "key": "relay-hub-hint",
-    "label": "Hub",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     68,
-     91,
-     288,
-     44
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     336,
-     828,
-     64,
-     64
-    ],
-    "key": "relay-tabbar-accessory",
-    "label": "Приложения",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     0,
-     0,
-     420,
-     912
-    ],
-    "key": "relay-apps-drawer",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     0,
-     502,
-     420,
-     97
-    ],
-    "key": "relay-apps-drawer-header",
-    "label": "",
-    "type": "Slider"
-   },
-   {
-    "frame": [
-     20,
-     553,
-     380,
-     38
-    ],
-    "key": "relay-apps-drawer-search",
-    "label": "",
-    "type": "TextField"
-   },
-   {
-    "frame": [
-     0,
-     599,
-     420,
-     34
-    ],
-    "key": "relay-apps-drawer-section-0",
-    "label": "",
-    "type": "Heading"
-   },
-   {
-    "frame": [
-     10,
-     637,
-     100,
-     92
-    ],
-    "key": "relay-apps-drawer-browser",
-    "label": "Браузер",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     110,
-     637,
-     100,
-     92
-    ],
-    "key": "relay-apps-drawer-app:qa-composer-app-4",
-    "label": "QA Notes",
-    "type": "Button"
-   }
-  ]
- },
- "surface-browser-needs.rc-fix-ipad.light.ru": {
-  "approved": {
-   "at": "2026-12-15T09:30:56",
-   "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-ipad"
-  },
-  "png": "1adb9b51d084cc522132a9f30997dd7b8252ad80abeefc2d7df847e36332a292",
-  "tree": [
-   {
-    "frame": [
-     0,
-     0,
-     1032,
-     40
-    ],
-    "key": "relay-agent-status-bar",
-    "label": "Нужны вы · Запись МИД · Минск",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     20,
-     46,
-     44,
-     44
-    ],
-    "key": "relay-browser-close",
-    "label": "Закрыть",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     64,
-     46,
-     44,
-     44
-    ],
-    "key": "relay-browser-back",
-    "label": "Назад",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     108,
-     46,
-     44,
-     44
-    ],
-    "key": "relay-browser-forward",
-    "label": "Вперёд",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     968,
-     46,
-     44,
-     44
-    ],
-    "key": "relay-browser-menu",
-    "label": "Меню",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     924,
-     46,
-     44,
-     44
-    ],
-    "key": "relay-browser-tabs",
-    "label": "Вкладки",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     321,
-     30,
-     390,
-     76
-    ],
-    "key": "relay-browser-address",
-    "label": "Адрес",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     0,
-     100,
-     1032,
-     1276
-    ],
-    "key": "relay-browser-start-page",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     780,
-     162,
-     34,
-     37
-    ],
-    "key": "relay-start-chats-all",
-    "label": "Все",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     216,
-     198,
-     600,
-     56
-    ],
-    "key": "relay-start-chat-0",
-    "label": "saved9508, example.com · QA · 3 ч",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     216,
-     254,
-     600,
-     56
-    ],
-    "key": "relay-start-chat-1",
-    "label": "Local models are good enough now, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     216,
-     310,
-     600,
-     56
-    ],
-    "key": "relay-start-chat-2",
-    "label": "How Hot Are Mitochondria?, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     216,
-     416,
-     66,
+     402,
      74
     ],
-    "key": "relay-start-app-qa-composer-app-2",
-    "label": "QA Notes",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     290,
-     416,
-     66,
-     74
-    ],
-    "key": "relay-start-app-qa-order-tracker",
-    "label": "Order Tracker",
-    "type": "Button"
-   }
-  ]
- },
- "surface-browser-needs.rc-smoke.light.ru": {
-  "approved": {
-   "at": "2026-12-15T09:43:05",
-   "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-smoke"
-  },
-  "png": "e8818e0cc0f4fe35ab489980a46b57425b79e32c406289096c64bcd1986403b2",
-  "tree": [
-   {
-    "frame": [
-     0,
-     0,
-     420,
-     88
-    ],
-    "key": "relay-agent-status-bar",
-    "label": "Нужны вы · Запись МИД · Минск",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     0,
-     98,
-     420,
-     738
-    ],
-    "key": "relay-browser-start-page",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     16,
-     196,
-     388,
-     56
-    ],
-    "key": "relay-start-recent-127.0.0.1",
-    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     368,
-     266,
-     34,
-     37
-    ],
-    "key": "relay-start-chats-all",
-    "label": "Все",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     16,
-     302,
-     388,
-     56
-    ],
-    "key": "relay-start-chat-0",
-    "label": "Открой и скажи его заголовок. Ничего не нажимай., 127.0.0.1 · QA · 3 ч",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     16,
-     358,
-     388,
-     56
-    ],
-    "key": "relay-start-chat-1",
-    "label": "Local models are good enough now, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     16,
-     414,
-     388,
-     56
-    ],
-    "key": "relay-start-chat-2",
-    "label": "How Hot Are Mitochondria?, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     16,
-     520,
-     162,
-     36
-    ],
-    "key": "relay-start-ask-127.0.0.1-whatsNew",
-    "label": "Что нового · 127",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     16,
-     606,
-     66,
-     74
-    ],
-    "key": "relay-start-app-qa-composer-app-4",
-    "label": "QA Notes",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     16,
-     842,
-     44,
-     44
-    ],
-    "key": "relay-browser-back",
-    "label": "Назад",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     54,
-     842,
-     260,
-     44
-    ],
-    "key": "relay-browser-address",
-    "label": "Адрес",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     308,
-     842,
-     44,
-     44
-    ],
-    "key": "relay-browser-tabs",
-    "label": "Вкладки",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     360,
-     842,
-     44,
-     44
-    ],
-    "key": "relay-browser-menu",
-    "label": "Меню",
-    "type": "Button"
-   }
-  ]
- },
- "surface-browser.rc-fix-ipad.light.ru": {
-  "approved": {
-   "at": "2026-12-15T09:30:56",
-   "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-ipad"
-  },
-  "png": "c127a37100ac7e8aa506aa50ad4c318f390901428c08d3d7af19028c585c7875",
-  "tree": [
-   {
-    "frame": [
-     0,
-     0,
-     1032,
-     40
-    ],
     "key": "relay-agent-status-bar",
     "label": "Агент работает · DNS · корзина",
     "type": "Button"
    },
    {
     "frame": [
-     20,
-     46,
-     44,
-     44
-    ],
-    "key": "relay-browser-close",
-    "label": "Закрыть",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     64,
-     46,
-     44,
-     44
-    ],
-    "key": "relay-browser-back",
-    "label": "Назад",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     108,
-     46,
-     44,
-     44
-    ],
-    "key": "relay-browser-forward",
-    "label": "Вперёд",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     968,
-     46,
-     44,
-     44
-    ],
-    "key": "relay-browser-menu",
-    "label": "Меню",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     924,
-     46,
-     44,
-     44
-    ],
-    "key": "relay-browser-tabs",
-    "label": "Вкладки",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     321,
-     30,
-     390,
-     76
-    ],
-    "key": "relay-browser-address",
-    "label": "Адрес",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     0,
-     100,
-     1032,
-     1276
-    ],
-    "key": "relay-browser-start-page",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     780,
-     162,
-     34,
-     37
-    ],
-    "key": "relay-start-chats-all",
-    "label": "Все",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     216,
-     198,
-     600,
-     56
-    ],
-    "key": "relay-start-chat-0",
-    "label": "saved9508, example.com · QA · 3 ч",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     216,
-     254,
-     600,
-     56
-    ],
-    "key": "relay-start-chat-1",
-    "label": "Local models are good enough now, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     216,
-     310,
-     600,
-     56
-    ],
-    "key": "relay-start-chat-2",
-    "label": "How Hot Are Mitochondria?, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     216,
-     416,
-     66,
-     74
-    ],
-    "key": "relay-start-app-qa-composer-app-2",
-    "label": "QA Notes",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     290,
-     416,
-     66,
-     74
-    ],
-    "key": "relay-start-app-qa-order-tracker",
-    "label": "Order Tracker",
-    "type": "Button"
-   }
-  ]
- },
- "surface-browser.rc-smoke.light.ru": {
-  "approved": {
-   "at": "2026-12-15T09:43:05",
-   "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-smoke"
-  },
-  "png": "d431da2e399f9b023ed84b5247bf5679a7ec91aa203d00ad778683c0f5cb38ad",
-  "tree": [
-   {
-    "frame": [
-     0,
-     0,
-     420,
-     88
-    ],
-    "key": "relay-agent-status-bar",
-    "label": "Агент работает · DNS · корзина",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     0,
-     98,
-     420,
-     738
-    ],
-    "key": "relay-browser-start-page",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
      16,
-     196,
-     388,
-     56
+     305,
+     370,
+     52
     ],
-    "key": "relay-start-recent-127.0.0.1",
-    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     368,
-     266,
-     34,
-     37
-    ],
-    "key": "relay-start-chats-all",
-    "label": "Все",
+    "key": "Button:",
+    "label": "",
     "type": "Button"
    },
    {
     "frame": [
      16,
-     302,
-     388,
-     56
+     357,
+     370,
+     52
     ],
-    "key": "relay-start-chat-0",
-    "label": "Открой и скажи его заголовок. Ничего не нажимай., 127.0.0.1 · QA · 3 ч",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     16,
-     358,
-     388,
-     56
-    ],
-    "key": "relay-start-chat-1",
-    "label": "Local models are good enough now, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     16,
-     414,
-     388,
-     56
-    ],
-    "key": "relay-start-chat-2",
-    "label": "How Hot Are Mitochondria?, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     16,
-     520,
-     162,
-     36
-    ],
-    "key": "relay-start-ask-127.0.0.1-whatsNew",
-    "label": "Что нового · 127",
+    "key": "Button:",
+    "label": "",
     "type": "Button"
    },
    {
     "frame": [
      16,
-     606,
-     66,
-     74
+     409,
+     370,
+     52
     ],
-    "key": "relay-start-app-qa-composer-app-4",
-    "label": "QA Notes",
+    "key": "Button:",
+    "label": "",
     "type": "Button"
    },
    {
     "frame": [
      16,
-     842,
-     44,
-     44
-    ],
-    "key": "relay-browser-back",
-    "label": "Назад",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     54,
-     842,
-     260,
-     44
-    ],
-    "key": "relay-browser-address",
-    "label": "Адрес",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     308,
-     842,
-     44,
-     44
-    ],
-    "key": "relay-browser-tabs",
-    "label": "Вкладки",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     360,
-     842,
-     44,
-     44
-    ],
-    "key": "relay-browser-menu",
-    "label": "Меню",
-    "type": "Button"
-   }
-  ]
- },
- "surface-chat.rc-fix-ipad.light.ru": {
-  "approved": {
-   "at": "2026-12-15T09:30:56",
-   "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-ipad"
-  },
-  "png": "7f8fc2b3ca59c8cf76aa438352250161d07b31da72e06a142211540ac5f63b50",
-  "tree": [
-   {
-    "frame": [
-     0,
-     0,
-     1032,
-     40
-    ],
-    "key": "relay-agent-status-bar",
-    "label": "Агент работает · DNS · корзина",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     109,
-     49,
-     44,
-     44
-    ],
-    "key": "relay-hub-hint",
-    "label": "Hub",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     68,
-     43,
-     212,
-     44
+     545,
+     370,
+     52
     ],
     "key": "Button:",
     "label": "",
@@ -3013,32 +4949,10 @@
    },
    {
     "frame": [
-     240,
-     1308,
-     48,
-     48
-    ],
-    "key": "relay-tabbar-accessory",
-    "label": "Приложения",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     359,
-     610,
-     209,
-     42
-    ],
-    "key": "relay-approval-once",
-    "label": "Одобрить один раз",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     359,
-     610,
-     209,
-     42
+     16,
+     621,
+     370,
+     52
     ],
     "key": "Button:",
     "label": "",
@@ -3046,21 +4960,10 @@
    },
    {
     "frame": [
-     570,
-     610,
-     209,
-     42
-    ],
-    "key": "relay-approval-always",
-    "label": "Одобрять всегда",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     570,
-     610,
-     209,
-     42
+     16,
+     697,
+     370,
+     52
     ],
     "key": "Button:",
     "label": "",
@@ -3068,21 +4971,10 @@
    },
    {
     "frame": [
-     359,
-     654,
-     420,
-     42
-    ],
-    "key": "relay-approval-cancel",
-    "label": "Отмена",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     359,
-     654,
-     420,
-     42
+     16,
+     749,
+     370,
+     52
     ],
     "key": "Button:",
     "label": "",
@@ -3090,21 +4982,10 @@
    },
    {
     "frame": [
-     359,
-     1122,
-     206,
-     42
-    ],
-    "key": "relay-approval-once",
-    "label": "Одобрить один раз",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     359,
-     1122,
-     206,
-     42
+     16,
+     801,
+     370,
+     52
     ],
     "key": "Button:",
     "label": "",
@@ -3112,547 +4993,8 @@
    },
    {
     "frame": [
-     567,
-     1122,
-     206,
-     42
-    ],
-    "key": "relay-approval-always",
-    "label": "Одобрять всегда",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     567,
-     1122,
-     206,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     359,
-     1166,
-     415,
-     42
-    ],
-    "key": "relay-approval-cancel",
-    "label": "Отмена",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     359,
-     1166,
-     415,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     932,
-     1308,
-     46,
-     40
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     942,
-     1308,
-     32,
-     40
-    ],
-    "key": "Button:Стикеры",
-    "label": "Стикеры",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     352,
-     1308,
-     141,
-     40
-    ],
-    "key": "relay-composer-apps",
-    "label": "",
-    "type": "GenericElement"
-   },
-   {
-    "frame": [
-     359,
-     1315,
-     26,
-     26
-    ],
-    "key": "square.grid.2x2",
-    "label": "",
-    "type": "Image"
-   },
-   {
-    "frame": [
-     499,
-     1308,
-     40,
-     40
-    ],
-    "key": "Button:Отправить медиа",
-    "label": "Отправить медиа",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     489,
-     1314,
-     398,
-     50
-    ],
-    "key": "Button:Старт ",
-    "label": "Старт ",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     972,
-     1328,
-     0,
-     0
-    ],
-    "key": "Button:Отправить",
-    "label": "Отправить",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     984,
-     1308,
-     46,
-     40
-    ],
-    "key": "Button:Голосовое сообщение",
-    "label": "Голосовое сообщение",
-    "type": "Button"
-   }
-  ]
- },
- "surface-chat.rc-smoke.light.ru": {
-  "approved": {
-   "at": "2026-12-15T09:43:05",
-   "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-smoke"
-  },
-  "png": "a4b9b1e68477342432c2f2549b88d71631f64e4b4c5bd6e52da9e854620fcc03",
-  "tree": [
-   {
-    "frame": [
-     0,
-     0,
-     420,
-     88
-    ],
-    "key": "relay-agent-status-bar",
-    "label": "Агент работает · DNS · корзина",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     302,
-     844,
-     46,
-     40
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     312,
-     844,
-     32,
-     40
-    ],
-    "key": "Button:Стикеры",
-    "label": "Стикеры",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     26,
-     844,
-     141,
-     40
-    ],
-    "key": "relay-composer-apps",
-    "label": "",
-    "type": "GenericElement"
-   },
-   {
-    "frame": [
-     33,
-     851,
-     26,
-     26
-    ],
-    "key": "square.grid.2x2",
-    "label": "",
-    "type": "Image"
-   },
-   {
-    "frame": [
-     173,
-     844,
-     40,
-     40
-    ],
-    "key": "Button:Отправить медиа",
-    "label": "Отправить медиа",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     18,
-     850,
-     384,
-     50
-    ],
-    "key": "Button:Старт ",
-    "label": "Старт ",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     342,
-     864,
-     0,
-     0
-    ],
-    "key": "Button:Отправить",
-    "label": "Отправить",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     354,
-     844,
-     46,
-     40
-    ],
-    "key": "Button:Голосовое сообщение",
-    "label": "Голосовое сообщение",
-    "type": "Button"
-   }
-  ]
- },
- "surface-chatlist.rc-fix-ipad.light.ru": {
-  "approved": {
-   "at": "2026-12-15T09:30:56",
-   "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-ipad"
-  },
-  "png": "63b8dd018ae369eeae7e8ecd97736b96634bb4d3ee613a516829ecf3205c7c9f",
-  "tree": [
-   {
-    "frame": [
-     0,
-     0,
-     1032,
-     40
-    ],
-    "key": "relay-agent-status-bar",
-    "label": "Агент работает · DNS · корзина",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     109,
-     49,
-     44,
-     44
-    ],
-    "key": "relay-hub-hint",
-    "label": "Hub",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     68,
-     43,
-     212,
-     44
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     240,
-     1308,
-     48,
-     48
-    ],
-    "key": "relay-tabbar-accessory",
-    "label": "Приложения",
-    "type": "Button"
-   }
-  ]
- },
- "surface-chatlist.rc-smoke.light.ru": {
-  "approved": {
-   "at": "2026-12-15T09:43:05",
-   "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-smoke"
-  },
-  "png": "3a8e3ad3e6dc0fcf2c416cf818e31f4cdf6af5ea283e497f1dedd1c1524b8ab9",
-  "tree": [
-   {
-    "frame": [
-     0,
-     0,
-     420,
-     88
-    ],
-    "key": "relay-agent-status-bar",
-    "label": "Агент работает · DNS · корзина",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     147,
-     97,
-     44,
-     44
-    ],
-    "key": "relay-hub-hint",
-    "label": "Hub",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     68,
-     91,
-     288,
-     44
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     336,
-     828,
-     64,
-     64
-    ],
-    "key": "relay-tabbar-accessory",
-    "label": "Приложения",
-    "type": "Button"
-   }
-  ]
- },
- "surface-hub-band.rc-fix-ipad.light.ru": {
-  "approved": {
-   "at": "2026-12-15T09:30:56",
-   "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-ipad"
-  },
-  "png": "5607d5a9d0f2ef3e8e167e2a25c554bd6a4e321af639bda6fc765ead5d00b4f4",
-  "tree": [
-   {
-    "frame": [
-     0,
-     0,
-     1032,
-     40
-    ],
-    "key": "relay-agent-status-bar",
-    "label": "Агент работает · DNS · корзина",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     109,
-     49,
-     44,
-     44
-    ],
-    "key": "relay-hub-hint",
-    "label": "Hub",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     68,
-     43,
-     212,
-     44
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     0,
-     96,
-     344,
-     70
-    ],
-    "key": "relay-hub-inline",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     12,
-     100,
-     320,
-     56
-    ],
-    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-a",
-    "label": "QA Alpha, QA-A, от Agent Browser",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     312,
-     108,
-     11,
-     11
-    ],
-    "key": "pin.fill",
-    "label": "",
-    "type": "Image"
-   },
-   {
-    "frame": [
-     240,
-     1308,
-     48,
-     48
-    ],
-    "key": "relay-tabbar-accessory",
-    "label": "Приложения",
-    "type": "Button"
-   }
-  ]
- },
- "surface-hub-band.rc-smoke.light.ru": {
-  "approved": {
-   "at": "2026-12-15T09:43:05",
-   "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-smoke"
-  },
-  "png": "1e7b89229c237f47b1fe726b50df2872d19983a93af4b55e70e7993ad41a086a",
-  "tree": [
-   {
-    "frame": [
-     0,
-     0,
-     420,
-     88
-    ],
-    "key": "relay-agent-status-bar",
-    "label": "Агент работает · DNS · корзина",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     147,
-     97,
-     44,
-     44
-    ],
-    "key": "relay-hub-hint",
-    "label": "Hub",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     68,
-     91,
-     288,
-     44
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     0,
-     144,
-     420,
-     70
-    ],
-    "key": "relay-hub-inline",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     12,
-     148,
-     194,
-     56
-    ],
-    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-b",
-    "label": "QA Beta, QA-B, от Agent Browser",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     186,
-     156,
-     11,
-     11
-    ],
-    "key": "pin.fill",
-    "label": "",
-    "type": "Image"
-   },
-   {
-    "frame": [
-     214,
-     148,
-     194,
-     56
-    ],
-    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-a",
-    "label": "QA Alpha, QA-A, от Agent Browser",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     388,
-     156,
-     11,
-     11
-    ],
-    "key": "pin.fill",
-    "label": "",
-    "type": "Image"
-   },
-   {
-    "frame": [
-     336,
-     828,
+     318,
+     790,
      64,
      64
     ],
@@ -3801,6 +5143,127 @@
     ],
     "key": "relay-tabbar-accessory",
     "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "surface-settings.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-15T09:20:48",
+   "by": "ux-reviewer",
+   "commit": "3602e8f6b708e65df340d053f07b7bca3fdd234a",
+   "run": "20261215-090327-ux7-small"
+  },
+  "png": "1a3e7099b21e82465ce5a8a637016fd973a859f4bba0e4d35e3d15b659710299",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     390,
+     47
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Agent working · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     278,
+     358,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     330,
+     358,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     382,
+     358,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     518,
+     358,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     594,
+     358,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     670,
+     358,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     722,
+     358,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     774,
+     358,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     306,
+     760,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
     "type": "Button"
    }
   ]

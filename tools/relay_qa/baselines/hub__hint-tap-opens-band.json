@@ -1,12 +1,12 @@
 {
  "band-from-hint.rc-smoke.light.ru": {
   "approved": {
-   "at": "2026-12-15T09:43:04",
+   "at": "2026-12-15T11:18:04",
    "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-smoke"
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-smoke"
   },
-  "png": "59218ce1449689b09fe49cb69244c48af54060f067abca9289968bc7d4a56291",
+  "png": "47239aed27335243f6323c771522f0cb57f1b680d2f6382f3fd9a6e8a8fc9277",
   "tree": [
    {
     "frame": [

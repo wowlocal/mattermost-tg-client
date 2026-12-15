@@ -1,0 +1,67 @@
+{
+ "language-list.rc-fresh.light.en": {
+  "approved": {
+   "at": "2026-12-15T11:18:03",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-fresh"
+  },
+  "png": "186a2776f26cbf23e1dc13025be2ea99780ae3037a8c8427e3c552984149d4e1",
+  "tree": []
+ },
+ "login-server.rc-fresh.light.en": {
+  "approved": {
+   "at": "2026-12-15T11:18:03",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-fresh"
+  },
+  "png": "b7578bcd8c25ae3cd0c3a801b436348ab3c9ba88a687a43a08d3919d0ef0fca4",
+  "tree": [
+   {
+    "frame": [
+     40,
+     468,
+     322,
+     52
+    ],
+    "key": "TextField:Server address",
+    "label": "Server address",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     24,
+     540,
+     354,
+     50
+    ],
+    "key": "Button:Connect",
+    "label": "Connect",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     -15,
+     428,
+     36,
+     36
+    ],
+    "key": "Button:Previous Page",
+    "label": "Previous Page",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     103,
+     428,
+     36,
+     36
+    ],
+    "key": "Button:Next Page",
+    "label": "Next Page",
+    "type": "Button"
+   }
+  ]
+ }
+}

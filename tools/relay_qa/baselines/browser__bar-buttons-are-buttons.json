@@ -54,6 +54,61 @@
    }
   ]
  },
+ "bar-buttons.rc-smoke.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:04",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-smoke"
+  },
+  "png": "ebff4f7bc885d24a2c65380e51bf92b8d659b9527e4a7192f9ed8900345267a8",
+  "tree": [
+   {
+    "frame": [
+     16,
+     842,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     842,
+     260,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     308,
+     842,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     360,
+     842,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   }
+  ]
+ },
  "bar-buttons.rc-ux-large.light.ru.AX-XL": {
   "approved": {
    "at": "2026-12-15T03:53:05",

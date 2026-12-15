@@ -1,4 +1,48 @@
 {
+ "chat-list-en-after-relaunch.rc-fix.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:03",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-fix"
+  },
+  "png": "78b6ed4e4b30a615c4e290c9696b1438d4b7bddf700d83c2cf40545b4fce302d",
+  "tree": [
+   {
+    "frame": [
+     136,
+     63,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     59,
+     57,
+     279,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   }
+  ]
+ },
  "chat-list-en-after-relaunch.rc-smoke.light.ru": {
   "approved": {
    "at": "2026-12-15T09:43:04",
@@ -39,6 +83,50 @@
     ],
     "key": "relay-tabbar-accessory",
     "label": "Apps",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-list-ru-after-relaunch.rc-fix.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:03",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-fix"
+  },
+  "png": "6c118048477c4ed70a37bf16854ae066e7b9872fd39a17f7ea443c593a5e9b49",
+  "tree": [
+   {
+    "frame": [
+     138,
+     63,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
     "type": "Button"
    }
   ]
@@ -87,6 +175,16 @@
    }
   ]
  },
+ "language-list-en.rc-fix.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:03",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-fix"
+  },
+  "png": "1c0d49c4e734d5674a44cec560ee3bab6eb76bcd43a88f94e6bfff340f7dc072",
+  "tree": []
+ },
  "language-list-en.rc-smoke.light.ru": {
   "approved": {
    "at": "2026-12-15T09:43:04",
@@ -95,6 +193,16 @@
    "run": "20261215-090240-final5-smoke"
   },
   "png": "bae72a68ef3f010367ff5606990a92ce90d17c10a10e94e8dbac040e4cea9940",
+  "tree": []
+ },
+ "language-list-ru.rc-fix.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:03",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-fix"
+  },
+  "png": "0e10ea867e5bf5eeacb11d87e7a410b147df4baf529dd79fead6208dee87c454",
   "tree": []
  },
  "language-list-ru.rc-smoke.light.ru": {

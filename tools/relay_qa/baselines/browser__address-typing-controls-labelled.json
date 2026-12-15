@@ -1,12 +1,12 @@
 {
  "typing-bar.rc-fix.light.ru": {
   "approved": {
-   "at": "2026-12-15T09:30:56",
+   "at": "2026-12-15T11:18:03",
    "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-rcfix"
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-fix"
   },
-  "png": "c3b3d19f22bb069f1133dcd0e2456be52834871111074e7757a280630c80760d",
+  "png": "afef8241b91440b816866b7193a7fda8b6779f13cf5f909bf30f50f481d6d5e1",
   "tree": [
    {
     "frame": [
@@ -26,8 +26,8 @@
      378,
      56
     ],
-    "key": "relay-start-chat-0",
-    "label": "saved9508, example.com · QA",
+    "key": "relay-typing-site-0",
+    "label": "127.0.0.1/long.html, Длинная страница · сегодня",
     "type": "Link"
    },
    {
@@ -37,8 +37,8 @@
      378,
      56
     ],
-    "key": "relay-start-chat-1",
-    "label": "Local models are good enough now, news.ycombinator.com · Agent Browser · «Town Square»",
+    "key": "relay-typing-site-1",
+    "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · сегодня",
     "type": "Link"
    },
    {
@@ -48,8 +48,8 @@
      378,
      56
     ],
-    "key": "relay-start-chat-2",
-    "label": "How Hot Are Mitochondria?, news.ycombinator.com · Agent Browser · «Town Square»",
+    "key": "relay-typing-site-2",
+    "label": "localhost/dhl.html, DHL Tracking · сегодня",
     "type": "Link"
    },
    {

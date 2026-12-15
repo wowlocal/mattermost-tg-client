@@ -661,10 +661,10 @@
  },
  "overview-after-close.rc-fix.light.ru": {
   "approved": {
-   "at": "2026-12-15T09:30:56",
+   "at": "2026-12-15T11:18:03",
    "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-rcfix"
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-fix"
   },
   "png": "955fb799430ea9830a14d34b96c77831660cb7904e83bd76531f7e37b7802f23",
   "tree": [
@@ -1805,12 +1805,12 @@
  },
  "overview-two-pages.rc-fix.light.ru": {
   "approved": {
-   "at": "2026-12-15T09:30:56",
+   "at": "2026-12-15T11:18:03",
    "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-rcfix"
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-fix"
   },
-  "png": "fad5c3e743b742c312032f81c430f8fbfa22828f7d0493bcc3723b7c5aab5203",
+  "png": "7a7e84f053955207f239629dcd025e5eef0e760ccbd42f638c1368962d172634",
   "tree": [
    {
     "frame": [

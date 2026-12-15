@@ -1,12 +1,12 @@
 {
  "band-after-offline-remove.rc-fix.light.ru": {
   "approved": {
-   "at": "2026-12-15T09:44:18",
+   "at": "2026-12-15T11:18:03",
    "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-094311-final5d-rcfix"
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-fix"
   },
-  "png": "4aa31ee63643a895d59d26374d60868c7210fd7c85625ff585fa9461cd923619",
+  "png": "cd64ec1eef0e0fa5b0f17a41cc149cd599cc9bedb9809b5d93794f8bc96dc8cb",
   "tree": [
    {
     "frame": [

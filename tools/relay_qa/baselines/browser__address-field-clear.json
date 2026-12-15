@@ -1,12 +1,12 @@
 {
  "address-cleared.rc-fix.light.ru": {
   "approved": {
-   "at": "2026-12-15T09:30:56",
+   "at": "2026-12-15T11:18:03",
    "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-rcfix"
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-fix"
   },
-  "png": "840616f580a035e203f4519d9686360a9494613757ff252d0c50cbbae3d3c0bc",
+  "png": "999df65d9d0b41990346886ad31f91b4374d2432deed94e58d712ad009885337",
   "tree": [
    {
     "frame": [
@@ -39,6 +39,17 @@
     ],
     "key": "relay-typing-site-1",
     "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     221,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-2",
+    "label": "localhost/dhl.html, DHL Tracking · сегодня",
     "type": "Link"
    },
    {

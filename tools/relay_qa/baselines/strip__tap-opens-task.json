@@ -1,4 +1,114 @@
 {
+ "strip-tap-overview.rc-fix-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:04",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-pad"
+  },
+  "png": "bd832dde33e9747ad29c4607c187b8920ff1372372a3334171e7999a381c42cc",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     1032,
+     40
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Агент работает · DNS · корзина +1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     1032,
+     1376
+    ],
+    "key": "relay-tab-overview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     20,
+     1292,
+     52,
+     52
+    ],
+    "key": "relay-tab-overview-new",
+    "label": "Открыть новую вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     948,
+     1296,
+     64,
+     44
+    ],
+    "key": "relay-tab-overview-done",
+    "label": "Готово",
+    "type": "Button"
+   }
+  ]
+ },
+ "strip-tap-overview.rc-smoke.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:04",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-smoke"
+  },
+  "png": "d2ea93bd07bd24b4b0d58fb133eff6e28c5bee3aaacfc43e1d639f64c4f776d4",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     420,
+     88
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Агент работает · DNS · корзина +1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     420,
+     912
+    ],
+    "key": "relay-tab-overview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     20,
+     828,
+     52,
+     52
+    ],
+    "key": "relay-tab-overview-new",
+    "label": "Открыть новую вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     832,
+     64,
+     44
+    ],
+    "key": "relay-tab-overview-done",
+    "label": "Готово",
+    "type": "Button"
+   }
+  ]
+ },
  "strip-tap-overview.rc-ux-ipad.light.ru": {
   "approved": {
    "at": "2026-12-15T09:23:30",
@@ -105,116 +215,6 @@
     ],
     "key": "relay-tab-overview-done",
     "label": "Done",
-    "type": "Button"
-   }
-  ]
- },
- "strip-tap-overview.rc-fix-ipad.light.ru": {
-  "approved": {
-   "at": "2026-12-15T09:30:56",
-   "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-ipad"
-  },
-  "png": "283ec0ea4b6c7cfc03098e67a8f412df4bb7b94c74680c536bb6c6456d42bf43",
-  "tree": [
-   {
-    "frame": [
-     0,
-     0,
-     1032,
-     40
-    ],
-    "key": "relay-agent-status-bar",
-    "label": "Агент работает · DNS · корзина +1",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     0,
-     0,
-     1032,
-     1376
-    ],
-    "key": "relay-tab-overview",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     20,
-     1292,
-     52,
-     52
-    ],
-    "key": "relay-tab-overview-new",
-    "label": "Открыть новую вкладку",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     948,
-     1296,
-     64,
-     44
-    ],
-    "key": "relay-tab-overview-done",
-    "label": "Готово",
-    "type": "Button"
-   }
-  ]
- },
- "strip-tap-overview.rc-smoke.light.ru": {
-  "approved": {
-   "at": "2026-12-15T09:43:05",
-   "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-smoke"
-  },
-  "png": "d2ea93bd07bd24b4b0d58fb133eff6e28c5bee3aaacfc43e1d639f64c4f776d4",
-  "tree": [
-   {
-    "frame": [
-     0,
-     0,
-     420,
-     88
-    ],
-    "key": "relay-agent-status-bar",
-    "label": "Агент работает · DNS · корзина +1",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     0,
-     0,
-     420,
-     912
-    ],
-    "key": "relay-tab-overview",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     20,
-     828,
-     52,
-     52
-    ],
-    "key": "relay-tab-overview-new",
-    "label": "Открыть новую вкладку",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     336,
-     832,
-     64,
-     44
-    ],
-    "key": "relay-tab-overview-done",
-    "label": "Готово",
     "type": "Button"
    }
   ]

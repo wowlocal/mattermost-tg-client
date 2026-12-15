@@ -54,6 +54,61 @@
    }
   ]
  },
+ "attach-sheet.rc-qa.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:04",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-qa"
+  },
+  "png": "933d43e7735d8e17c3c459aad8f83cb34ea06541667260d9ee5d24bf49369e2f",
+  "tree": [
+   {
+    "frame": [
+     -61,
+     356,
+     261,
+     261
+    ],
+    "key": "CameraPlaceholder.jpg",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     103,
+     359,
+     29,
+     29
+    ],
+    "key": "Chat/Attach Menu/Camera",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     5,
+     357,
+     130,
+     261
+    ],
+    "key": "Button:Camera",
+    "label": "Camera",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     21,
+     306,
+     43,
+     43
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   }
+  ]
+ },
  "attach-sheet.rc-smoke.light.ru": {
   "approved": {
    "at": "2026-12-15T09:43:05",
@@ -237,6 +292,83 @@
     ],
     "key": "Button:Delete",
     "label": "Delete",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-context-menu.rc-qa.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:04",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-qa"
+  },
+  "png": "60d5a74453b0bc032fadae716467dba50d01daba2a4e51d09204102cd7e7e6fc",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     151,
+     564,
+     239,
+     42
+    ],
+    "key": "Button:Убрать из недавних",
+    "label": "Убрать из недавних",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     151,
+     626,
+     239,
+     42
+    ],
+    "key": "Button:Добавить в папку",
+    "label": "Добавить в папку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     151,
+     688,
+     239,
+     42
+    ],
+    "key": "Button:Пометить как новое",
+    "label": "Пометить как новое",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     151,
+     730,
+     239,
+     42
+    ],
+    "key": "Button:Закрепить",
+    "label": "Закрепить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     151,
+     792,
+     239,
+     42
+    ],
+    "key": "Button:Удалить",
+    "label": "Удалить",
     "type": "Button"
    }
   ]
@@ -545,6 +677,105 @@
     ],
     "key": "Button:Voice message",
     "label": "Voice message",
+    "type": "Button"
+   }
+  ]
+ },
+ "saved-messages-chat.rc-qa.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:04",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-qa"
+  },
+  "png": "ffc2561e399b0d185f7bf55b9a3ee0f8aaa37f4aef970aae42d67a5a776b1655",
+  "tree": [
+   {
+    "frame": [
+     284,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     294,
+     806,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     806,
+     40,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     813,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     72,
+     806,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     812,
+     366,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     826,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
     "type": "Button"
    }
   ]
@@ -875,6 +1106,127 @@
     ],
     "key": "relay-tabbar-accessory",
     "label": "Apps",
+    "type": "Button"
+   }
+  ]
+ },
+ "settings-list.rc-qa.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:04",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-qa"
+  },
+  "png": "7f532bad9a026c50e15dae6e0649d76dc8f33081525d43e459bcdc8041c0dded",
+  "tree": [
+   {
+    "frame": [
+     16,
+     285,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     337,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     389,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     525,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     601,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     677,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     729,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     781,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     833,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
     "type": "Button"
    }
   ]

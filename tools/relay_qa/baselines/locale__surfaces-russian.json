@@ -1,12 +1,12 @@
 {
  "apps.rc-smoke.light.ru": {
   "approved": {
-   "at": "2026-12-15T09:43:04",
+   "at": "2026-12-15T11:18:04",
    "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-smoke"
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-smoke"
   },
-  "png": "3a7825d9f01c6087efd8d7544e13326886d1fbf4dc569b465e619958c0f39563",
+  "png": "49a3114a9ae5ae850d535c0b4ec5ef79beae4f54c715603aca1eebc0ea8f80e6",
   "tree": [
    {
     "frame": [
@@ -210,12 +210,12 @@
  },
  "browser-start-page.rc-smoke.light.ru": {
   "approved": {
-   "at": "2026-12-15T09:43:04",
+   "at": "2026-12-15T11:18:04",
    "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-smoke"
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-smoke"
   },
-  "png": "200afb651c98e324d7b4507760391b82f620db7e695619a0697978251565948b",
+  "png": "0af0f8b88fbb02acc8a73e58ee43c7f95c5ca52497253ed5ddaefc3f3c07c15b",
   "tree": [
    {
     "frame": [
@@ -258,7 +258,7 @@
      56
     ],
     "key": "relay-start-chat-0",
-    "label": "Открой и скажи его заголовок. Ничего не нажимай., 127.0.0.1 · QA · 3 ч",
+    "label": "Открой и скажи его заголовок. Ничего не нажимай., 127.0.0.1 · QA · 4 ч",
     "type": "Link"
    },
    {
@@ -287,17 +287,6 @@
     "frame": [
      16,
      491,
-     162,
-     36
-    ],
-    "key": "relay-start-ask-127.0.0.1-whatsNew",
-    "label": "Что нового · 127",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     16,
-     577,
      66,
      74
     ],
@@ -353,12 +342,12 @@
  },
  "chat-list.rc-smoke.light.ru": {
   "approved": {
-   "at": "2026-12-15T09:43:04",
+   "at": "2026-12-15T11:18:04",
    "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-smoke"
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-smoke"
   },
-  "png": "f7876b4670ecf0e0076c67dabf8d2801e33997182bdc6bff808fcdffa2409d5e",
+  "png": "d23518297fdfb90f424a188b6605402b09dc7ef4405bae714c54b4c77ee958fb",
   "tree": [
    {
     "frame": [
@@ -485,12 +474,12 @@
  },
  "chat.rc-smoke.light.ru": {
   "approved": {
-   "at": "2026-12-15T09:43:04",
+   "at": "2026-12-15T11:18:04",
    "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-smoke"
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-smoke"
   },
-  "png": "113756d1314df06311f490c3eecfe70b79e7ceb997147dd36b0bda85bb8fa14d",
+  "png": "fdcd29513e79841c9e726566bacffb3b90a07e900dad82ae360f0ff520ae40af",
   "tree": [
    {
     "frame": [
@@ -584,12 +573,12 @@
  },
  "message-menu.rc-smoke.light.ru": {
   "approved": {
-   "at": "2026-12-15T09:43:04",
+   "at": "2026-12-15T11:18:04",
    "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-smoke"
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-smoke"
   },
-  "png": "1055e2d1c2c6d64837119072041e4fe38ebfa048ec028ee3bb3f558784bb2a0f",
+  "png": "f269489e36f5995d4303952cc9fe6c733f031997bf656c808bd55cc160bf1457",
   "tree": [
    {
     "frame": [
@@ -716,12 +705,12 @@
  },
  "settings.rc-smoke.light.ru": {
   "approved": {
-   "at": "2026-12-15T09:43:04",
+   "at": "2026-12-15T11:18:04",
    "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-smoke"
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-smoke"
   },
-  "png": "4d2db5a345a344c08ad55e01c1e86434f8b9889c69800121496a0f9a79b30cce",
+  "png": "9cc3c6e8ea23541caac97134193a74950609b0e855430022875bb7ce19e3ca80",
   "tree": [
    {
     "frame": [

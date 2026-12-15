@@ -1,4 +1,521 @@
 {
+ "strip-needs-chat.rc-fix-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:03",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-pad"
+  },
+  "png": "f9f0b88822308ca0ae2e69bea92a428d6c14800013a8d52445643f304b53b5c5",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     1032,
+     40
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Нужны вы · Запись МИД · Минск",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     109,
+     49,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     43,
+     212,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     240,
+     1308,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     359,
+     328,
+     206,
+     42
+    ],
+    "key": "relay-approval-once",
+    "label": "Одобрить один раз",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     359,
+     328,
+     206,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     567,
+     328,
+     206,
+     42
+    ],
+    "key": "relay-approval-always",
+    "label": "Одобрять всегда",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     567,
+     328,
+     206,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     359,
+     372,
+     415,
+     42
+    ],
+    "key": "relay-approval-cancel",
+    "label": "Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     359,
+     372,
+     415,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     359,
+     646,
+     389,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     359,
+     1122,
+     210,
+     42
+    ],
+    "key": "relay-approval-once",
+    "label": "Одобрить один раз",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     359,
+     1122,
+     210,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     571,
+     1122,
+     210,
+     42
+    ],
+    "key": "relay-approval-always",
+    "label": "Одобрять всегда",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     571,
+     1122,
+     210,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     359,
+     1166,
+     422,
+     42
+    ],
+    "key": "relay-approval-cancel",
+    "label": "Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     359,
+     1166,
+     422,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     932,
+     1308,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     942,
+     1308,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     352,
+     1308,
+     141,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     359,
+     1315,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     499,
+     1308,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     489,
+     1314,
+     398,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     972,
+     1328,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     984,
+     1308,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ },
+ "strip-needs-chat.rc-qa.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:04",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-qa"
+  },
+  "png": "d67b2669b913faf4a6d4830a4ec411fc6d207af204472d5af56f2b252c91cf3c",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     74
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Нужны вы · Запись МИД · Минск",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     635,
+     338,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     284,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     294,
+     806,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     806,
+     141,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     813,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     173,
+     806,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     812,
+     366,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     826,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ },
+ "strip-needs-chat.rc-smoke.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:43:05",
+   "by": "ux-reviewer",
+   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
+   "run": "20261215-090240-final5-smoke"
+  },
+  "png": "cf3268c870983a55d1452221b0d58205cac8c9d9eb4b9a58c9681c61800f98c2",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     420,
+     88
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Нужны вы · Запись МИД · Минск",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     302,
+     844,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     844,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     844,
+     141,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     851,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     173,
+     844,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     850,
+     384,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     864,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     354,
+     844,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ },
  "strip-needs-chat.rc-ux-ipad.light.ru": {
   "approved": {
    "at": "2026-12-15T09:23:30",
@@ -534,391 +1051,6 @@
     ],
     "key": "Button:Voice message",
     "label": "Voice message",
-    "type": "Button"
-   }
-  ]
- },
- "strip-needs-chat.rc-fix-ipad.light.ru": {
-  "approved": {
-   "at": "2026-12-15T09:30:56",
-   "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-ipad"
-  },
-  "png": "d6db0e827c1d43d209b1037ff9ffea4a206d420d99701a4bf001a650b8a6fa58",
-  "tree": [
-   {
-    "frame": [
-     0,
-     0,
-     1032,
-     40
-    ],
-    "key": "relay-agent-status-bar",
-    "label": "Нужны вы · Запись МИД · Минск",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     109,
-     49,
-     44,
-     44
-    ],
-    "key": "relay-hub-hint",
-    "label": "Hub",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     68,
-     43,
-     212,
-     44
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     240,
-     1308,
-     48,
-     48
-    ],
-    "key": "relay-tabbar-accessory",
-    "label": "Приложения",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     359,
-     610,
-     209,
-     42
-    ],
-    "key": "relay-approval-once",
-    "label": "Одобрить один раз",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     359,
-     610,
-     209,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     570,
-     610,
-     209,
-     42
-    ],
-    "key": "relay-approval-always",
-    "label": "Одобрять всегда",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     570,
-     610,
-     209,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     359,
-     654,
-     420,
-     42
-    ],
-    "key": "relay-approval-cancel",
-    "label": "Отмена",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     359,
-     654,
-     420,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     359,
-     1122,
-     206,
-     42
-    ],
-    "key": "relay-approval-once",
-    "label": "Одобрить один раз",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     359,
-     1122,
-     206,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     567,
-     1122,
-     206,
-     42
-    ],
-    "key": "relay-approval-always",
-    "label": "Одобрять всегда",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     567,
-     1122,
-     206,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     359,
-     1166,
-     415,
-     42
-    ],
-    "key": "relay-approval-cancel",
-    "label": "Отмена",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     359,
-     1166,
-     415,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     932,
-     1308,
-     46,
-     40
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     942,
-     1308,
-     32,
-     40
-    ],
-    "key": "Button:Стикеры",
-    "label": "Стикеры",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     352,
-     1308,
-     141,
-     40
-    ],
-    "key": "relay-composer-apps",
-    "label": "",
-    "type": "GenericElement"
-   },
-   {
-    "frame": [
-     359,
-     1315,
-     26,
-     26
-    ],
-    "key": "square.grid.2x2",
-    "label": "",
-    "type": "Image"
-   },
-   {
-    "frame": [
-     499,
-     1308,
-     40,
-     40
-    ],
-    "key": "Button:Отправить медиа",
-    "label": "Отправить медиа",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     489,
-     1314,
-     398,
-     50
-    ],
-    "key": "Button:Старт ",
-    "label": "Старт ",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     972,
-     1328,
-     0,
-     0
-    ],
-    "key": "Button:Отправить",
-    "label": "Отправить",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     984,
-     1308,
-     46,
-     40
-    ],
-    "key": "Button:Голосовое сообщение",
-    "label": "Голосовое сообщение",
-    "type": "Button"
-   }
-  ]
- },
- "strip-needs-chat.rc-smoke.light.ru": {
-  "approved": {
-   "at": "2026-12-15T09:43:05",
-   "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-smoke"
-  },
-  "png": "cf3268c870983a55d1452221b0d58205cac8c9d9eb4b9a58c9681c61800f98c2",
-  "tree": [
-   {
-    "frame": [
-     0,
-     0,
-     420,
-     88
-    ],
-    "key": "relay-agent-status-bar",
-    "label": "Нужны вы · Запись МИД · Минск",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     302,
-     844,
-     46,
-     40
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     312,
-     844,
-     32,
-     40
-    ],
-    "key": "Button:Стикеры",
-    "label": "Стикеры",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     26,
-     844,
-     141,
-     40
-    ],
-    "key": "relay-composer-apps",
-    "label": "",
-    "type": "GenericElement"
-   },
-   {
-    "frame": [
-     33,
-     851,
-     26,
-     26
-    ],
-    "key": "square.grid.2x2",
-    "label": "",
-    "type": "Image"
-   },
-   {
-    "frame": [
-     173,
-     844,
-     40,
-     40
-    ],
-    "key": "Button:Отправить медиа",
-    "label": "Отправить медиа",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     18,
-     850,
-     384,
-     50
-    ],
-    "key": "Button:Старт ",
-    "label": "Старт ",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     342,
-     864,
-     0,
-     0
-    ],
-    "key": "Button:Отправить",
-    "label": "Отправить",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     354,
-     844,
-     46,
-     40
-    ],
-    "key": "Button:Голосовое сообщение",
-    "label": "Голосовое сообщение",
     "type": "Button"
    }
   ]

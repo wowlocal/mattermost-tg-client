@@ -45,12 +45,12 @@
  },
  "chat-list.rc-smoke.light.ru": {
   "approved": {
-   "at": "2026-12-15T09:43:04",
+   "at": "2026-12-15T11:18:04",
    "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-smoke"
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-smoke"
   },
-  "png": "f7876b4670ecf0e0076c67dabf8d2801e33997182bdc6bff808fcdffa2409d5e",
+  "png": "d23518297fdfb90f424a188b6605402b09dc7ef4405bae714c54b4c77ee958fb",
   "tree": [
    {
     "frame": [
