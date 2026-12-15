@@ -25,7 +25,11 @@ def run(q):
     q.long_press(("Saved Messages", "Избранное"), ocr="only")
     q.shot("chat-context-menu")
     q.step("Tap the preview: Telegram opens the chat")
-    q.tap_xy(30, 120, "the context menu's chat preview")
+    # The preview's body (a fixed point missed the preview on taller phones and dismissed the menu; its title opens
+    # the chat's info, not the chat): a point well under the preview's title
+    title = q.find(("Saved Messages", "Избранное"), exact=True, ocr="only")
+    q.check(bool(title), "the preview shows the chat's title")
+    q.tap_xy(title[0].cx, title[0].cy + 250, "the context menu's chat preview, under its title")
     q.see(("Send media", "Отправить медиа"))
     q.shot("saved-messages-chat")
     q.tap(("Send media", "Отправить медиа"), exact=True)

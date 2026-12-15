@@ -387,7 +387,9 @@ def cmd_run(args):
         if not inst:
             sys.exit("%s has no recorded install: use qa.py install first" % variant["device"])
         owner = "%s:%d:%s" % (socket.gethostname(), os.getpid(), run_id)
-        d.op("lease", owner=owner, ttl=1800)
+        lease = dc.get("platform", "ios") != "android"   # the agent has no lease for emulators yet
+        if lease:
+            d.op("lease", owner=owner, ttl=1800)
         d.op("boot", timeout=400, avd=dc.get("avd", ""))
         d.op("prepare")
         current = {}
@@ -408,7 +410,8 @@ def cmd_run(args):
             if not now or now.get("sha256") != inst["sha256"]:
                 sys.exit("the build on %s changed during the run (someone installed %s): results discarded"
                          % (variant["device"], (now or {}).get("commit")))
-            d.op("lease", owner=owner, ttl=1800)
+            if lease:
+                d.op("lease", owner=owner, ttl=1800)
             r.update({"variant": variant, "device": {"name": variant["device"], "udid": dc["udid"],
                                                      "model": dc.get("model")},
                       "device_kind": dc.get("kind", "simulator"),

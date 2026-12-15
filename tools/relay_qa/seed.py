@@ -129,10 +129,11 @@ class Seeder:
         return json.loads(fn(args))
 
     # --- ops ------------------------------------------------------------------------------------------------------
-    def op(self, name, **kw):
-        fn = getattr(self, "op_" + name, None)
+    def op(self, _op, **kw):
+        # `_op`, not `name`: app_push takes a `name` of its own
+        fn = getattr(self, "op_" + _op, None)
         if fn is None:
-            raise SeedError("unknown seed op %r" % name)
+            raise SeedError("unknown seed op %r" % _op)
         return fn(**kw)
 
     def op_hub_list(self):
