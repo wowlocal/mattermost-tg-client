@@ -715,3 +715,17 @@ cards with the sheet open (phase 2b, attached to the bot's reply, Fable 3).
 Not changed: recording in the asking chat still counts as busy (moving the person mid-recording loses it); the
 «left the asking screen» rule ignores `origin_post` and time in the background (kept simple; revisit with QA).
 
+### Status (2026-12-15)
+
+- iOS: all 11 scenarios in `tools/relay_qa/scenarios/agent-control/` pass on ac-1 (iPhone Air, RU) with build
+  cb71e29d32 (runs `20261215-134258-ac-b10`, `20261215-154423-ac-b10d`). Not yet run on ac-ipad.
+- Real model (dev bot `relaybrowser`, Hermes 0.28.0): night theme on; Off-Topic (Engineering) muted for an hour (server
+  `mark_unread=mention`, the plugin's unmute record set); «открой тред про релиз 2.4» opened it; «что за экран под
+  окном?» from the sheet answered «список чатов»; from the sheet over Settings, «выключи звук уведомлений внутри
+  приложения» turned `notifications.in_app_sounds` off; «перейди в настройки прокси» answered that Relay has none.
+- The dev bot runs `MATTERMOST_REPLY_MODE=off`, so its replies to a message written in a topic land at the DM's top
+  level and do not show in the sheet's topic; production runs `thread`, where they do.
+- mmdev runs plugin 0.19.1 (0.18.0's backup: `~/relay-builds/agent-control/mmdev-plugin-backup/`).
+- Android (`relay-agent-control`): built and JVM-tested (783 tests); not yet run on an emulator (the only Android AVD
+  on Mojo is the rc-1 QA lane's, logged in as its person).
+
