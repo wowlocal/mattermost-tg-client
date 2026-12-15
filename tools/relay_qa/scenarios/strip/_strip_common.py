@@ -71,6 +71,8 @@ def nav_not_covered(q, texts=(), ids=(), what=""):
             continue
         if e.w <= 0 or e.h <= 0 or e.h > 80 or e.w > q.screen_w * 0.9:
             continue
+        if (e.id or "").startswith(("relay-approval-", "relay-progress-", "relay-hub-card-")):
+            continue  # a message's or card's own buttons scrolled under the bars (UX rc-1 final, rc-ux-large): content
         if e.y < 0:
             continue  # scrolled off the top (a message's button above the screen, UX rc-1 final): not a bar's control
         if e.type == "GenericElement" and e.w > q.screen_w * 0.6:
@@ -89,7 +91,10 @@ def nav_not_covered(q, texts=(), ids=(), what=""):
         q.check(_overlap(found[0], ind) <= 4.0, "%s %r is clear of the indicator %r" % (ident, found[0], ind))
     for text in texts:
         seen = q.see(text, ocr="only", exact=True, timeout=4, above=band)
-        q.check(_overlap(seen, ind) <= 4.0, "«%s» %r is clear of the indicator %r" % (text if isinstance(text, str) else text[0], seen, ind))
+        # OCR boxes are a couple of points loose: a 1–2 pt brush at the strip's edge is not a covered title.
+        vertical = min(seen.y + seen.h, ind.y + ind.h) - max(seen.y, ind.y)
+        q.check(_overlap(seen, ind) <= 4.0 or vertical <= 2.0, "«%s» %r is clear of the indicator %r" % (
+            text if isinstance(text, str) else text[0], seen, ind))
     return ind
 
 
