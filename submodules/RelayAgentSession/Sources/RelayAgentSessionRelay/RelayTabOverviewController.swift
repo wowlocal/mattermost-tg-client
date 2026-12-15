@@ -47,6 +47,9 @@ final class RelayTabOverviewController: ViewController {
         RelayTabOverviewView.themeBackground = theme.list.blocksBackgroundColor
         RelayTabOverviewView.themeCard = theme.list.itemBlocksBackgroundColor
         super.init(navigationBarPresentationData: nil)
+        // VoiceOver reads the overview alone (pipeline BROW-014): Telegram's navigation hides the browser and the chats
+        // under a controller that blocks the background (it resets any flag set by hand on its next layout).
+        self.blocksBackgroundWhenInOverlay = true
         self.statusBar.statusBarStyle = self.presentationData.theme.overallDarkAppearance ? .White : .Black
     }
 
@@ -64,9 +67,7 @@ final class RelayTabOverviewController: ViewController {
         self.displayNodeDidLoad()
         self.contentView.overrideUserInterfaceStyle = self.presentationData.theme.overallDarkAppearance ? .dark : .light
         self.contentView.accentColor = self.presentationData.theme.list.itemAccentColor
-        // VoiceOver reads the overview alone, not the browser, the start page and the chat list under it (QA B20,
-        // pipeline BROW-014: a modal flag on a nested view hid nothing): the root navigation is hidden while it is up.
-        self.coordinator?.rootController?.view.accessibilityElementsHidden = true
+
         self.contentView.alpha = 0.0
         self.contentView.onDone = { [weak self] in
             self?.close()
@@ -277,7 +278,6 @@ final class RelayTabOverviewController: ViewController {
         self.dismissing = true
         self.timer?.invalidate()
         self.timer = nil
-        self.coordinator?.rootController?.view.accessibilityElementsHidden = false
         if self.coordinator?.overviewController === self {
             self.coordinator?.overviewController = nil
             self.coordinator?.session.refreshIsland()

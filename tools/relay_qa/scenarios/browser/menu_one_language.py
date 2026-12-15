@@ -6,7 +6,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import go, open_browser  # noqa: E402
+from _common import bar, go, open_browser  # noqa: E402
 
 META = {
     "id": "browser/menu-one-language",
@@ -22,7 +22,7 @@ META = {
 def run(q):
     open_browser(q)
     go(q, "long.html", ("Длинная страница", "Длинная"))
-    q.tap(q.L("Menu", "Меню"), exact=True)
+    bar(q, "relay-browser-menu", "Menu", "Меню")
     q.see(q.L("Minimize to Chat", "Свернуть в чат"), ocr="only", timeout=4)
     rows = [e.label for e in q.screen() if e.type == "Button" and 100 < e.y < q.screen_h - 60]
     ru = q.L(False, True)

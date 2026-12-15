@@ -3,7 +3,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import open_browser  # noqa: E402
+from _common import bar, open_browser  # noqa: E402
 
 META = {
     "id": "browser/address-first-focus-lists-sites",
@@ -18,7 +18,7 @@ META = {
 
 def run(q):
     open_browser(q)
-    q.tap(q.L("Address", "Адрес"), exact=True)
+    bar(q, "relay-browser-address", "Address", "Адрес")
     q.see(q.L("Sites", "Сайты"), ocr="only", timeout=4)
     q.shot("first-focus")
     q.key("escape")

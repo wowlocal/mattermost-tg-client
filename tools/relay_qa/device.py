@@ -244,13 +244,20 @@ class Q:
         self.log("CLEAR")
 
     def swipe(self, direction, at=None, distance=0.45, settle=0.8):
-        """Swipe the screen (or from an element's centre) up/down/left/right; `back` is an edge swipe right."""
+        """Swipe the screen (or from an element's centre, or a point `(x, y)` as screen fractions) up/down/left/right;
+        `back` is an edge swipe right."""
         self.screen()
         w, h = self.screen_w, self.screen_h
         if direction == "back":
             x1, y1, x2, y2 = 2, h * 0.5, w * 0.7, h * 0.5
         else:
-            cx, cy = (at.cx, at.cy) if at is not None else (w / 2, h / 2)
+            if at is None:
+                cx, cy = w / 2, h / 2
+            elif isinstance(at, (tuple, list)):
+                # A point as fractions of the screen (the hub's scenarios), or in points when beyond 1.
+                cx, cy = (at[0] * w if at[0] <= 1 else at[0]), (at[1] * h if at[1] <= 1 else at[1])
+            else:
+                cx, cy = at.cx, at.cy
             dx = {"left": -1, "right": 1}.get(direction, 0) * w * distance
             dy = {"up": -1, "down": 1}.get(direction, 0) * h * distance
             x1, y1, x2, y2 = cx, cy, cx + dx, cy + dy

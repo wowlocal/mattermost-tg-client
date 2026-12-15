@@ -2288,6 +2288,9 @@ public class BrowserScreen: ViewController, MinimizableController {
         self.openPreviousOnClose = openPreviousOnClose
         
         super.init(navigationBarPresentationData: nil)
+        // Relay: VoiceOver reads the browser alone, not the chats under it, as Telegram's chat does (pipeline BROW-014):
+        // Telegram's navigation hides what is below a controller that blocks the background.
+        self.blocksBackgroundWhenInOverlay = true
         
         self._hasGlassStyle = true
         
@@ -2564,17 +2567,6 @@ public class BrowserScreen: ViewController, MinimizableController {
 
     override public func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        // Relay: VoiceOver reads the browser alone, not the chat list and tab bar it covers (pipeline BROW-014): the
-        // screen's view and its modal container up to the navigation's own view are modal; the island and Telegram's
-        // overlays live outside the navigation and stay reachable.
-        if let navigationView = self.navigationController?.view {
-            var view: UIView? = self.view
-            while let current = view, current !== navigationView {
-                current.accessibilityViewIsModal = true
-                self.relayModalViews.append(current)
-                view = current.superview
-            }
-        }
         if self.relayFocusAddressOnAppear, self.isNodeLoaded {
             self.relayFocusAddressOnAppear = false
             self.node.relayOpenAddressBar()
@@ -2634,14 +2626,8 @@ public class BrowserScreen: ViewController, MinimizableController {
         }
     }
     
-    private var relayModalViews: [UIView] = []
-
     public override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        for view in self.relayModalViews where view !== self.view {
-            view.accessibilityViewIsModal = false
-        }
-        self.relayModalViews = []
         BrowserScreen.relayEventHandler?(self, .disappearing)
         
         if self.openPreviousOnClose, let navigationController = self.navigationController as? NavigationController, let minimizedContainer = navigationController.minimizedContainer, let controller = minimizedContainer.controllers.last {

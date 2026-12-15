@@ -3,7 +3,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import open_browser  # noqa: E402
+from _common import bar, open_browser  # noqa: E402
 
 META = {
     "id": "browser/minimized-start-page-title",
@@ -18,7 +18,7 @@ META = {
 
 def run(q):
     open_browser(q)
-    q.tap(q.L("Menu", "Меню"), exact=True)
+    bar(q, "relay-browser-menu", "Menu", "Меню")
     q.tap_text(q.L("Minimize to Chat", "Свернуть в чат"))
     q.step("Telegram's strip at the bottom of the chats (read off the screen)")
     q.see(q.L("New Tab", "Новая вкладка"), ocr="only", timeout=5)
