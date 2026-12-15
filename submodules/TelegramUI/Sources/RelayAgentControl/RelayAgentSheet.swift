@@ -97,7 +97,11 @@ final class RelayAgentSheetHost {
             return
         }
         let context = sheet.context
-        root.minimizeViewController(sheet, topEdgeOffset: topEdgeOffset, damping: 180.0, velocity: velocity, beforeMaximize: { _, completion in
+        // The bar shows the controller's title; the chat draws its own title view, so the title is set only while it
+        // is in the bar (it would overlap the topic's title on the sheet).
+        sheet.title = self.sheetTitle
+        root.minimizeViewController(sheet, topEdgeOffset: topEdgeOffset, damping: 180.0, velocity: velocity, beforeMaximize: { [weak sheet] _, completion in
+            sheet?.title = nil
             completion()
         }, setupContainer: { current in
             if let current = current as? MinimizedContainerImpl {
@@ -156,6 +160,7 @@ final class RelayAgentSheetHost {
     }
 
     private var missingSamples = 0
+    private var sheetTitle: String?
     /// `open(quoted:)` brings the bar up with a context of its own, which the restore must keep.
     private var keepContextOnMaximize = false
 
@@ -180,6 +185,7 @@ final class RelayAgentSheetHost {
                 self.quoted = quoted
                 self.keepContextOnMaximize = true
                 self.publishScreen()
+                sheet.title = nil
                 root.maximizeViewController(sheet, animated: true)
                 return
             }
@@ -215,8 +221,7 @@ final class RelayAgentSheetHost {
             chat.navigationPresentation = .modal
             chat.view.accessibilityIdentifier = "relay-agent-sheet"
             (chat as? ChatControllerImpl)?.relayAgentSheet = true
-            // The minimized bar's title (Telegram's bar shows the controller's title).
-            chat.title = bot.title
+            self.sheetTitle = bot.title
             self.sheet = chat
             if minimized, let chat = chat as? ChatControllerImpl {
                 self.minimize(chat, topEdgeOffset: nil, velocity: nil, animated: false)
