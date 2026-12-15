@@ -102,6 +102,14 @@
       "size": "ipad",
       "person": "qa-rc",
       "note": "rc-1 UX lane (iPad); qa-rc on mmdev 8065"
+    },
+    "rc-smoke": {
+      "udid": "91B48C46-9B54-420B-B994-9688DCEEED01",
+      "platform": "ios",
+      "model": "iPhone Air",
+      "size": "large",
+      "person": "qa-rc",
+      "note": "rc-1 coordinator lane (relay_qa_smoke.py --agent, final runs); qa-rc on mmdev 8065"
     }
   },
   "matrix": {
