@@ -16,7 +16,7 @@ META = {
 
 
 def _mine(q, token):
-    return [e for e in q.find("Your message") if token in (e.value or "")]
+    return [e for e in q.find(("Your message", "Ваше сообщение")) if token in (e.value or "")]
 
 
 def run(q):
@@ -44,7 +44,7 @@ def run(q):
     q.check(_mine(q, token)[0].h > h0 + 20, "the original grew its «1 Reply» footer")
     q.shot("one-reply")
     q.step("Long-press the reply → Delete → Delete from Saved Messages")
-    r = [x for x in q.find("Your message") if ("answer " + token) in (x.value or "")]
+    r = [x for x in q.find(("Your message", "Ваше сообщение")) if ("answer " + token) in (x.value or "")]
     q.check(bool(r), "the reply is on screen")
     q.d.op("tap", x=r[-1].cx, y=r[-1].cy, hold=1.0)
     q.real_inputs += 1

@@ -25,13 +25,14 @@ def run(q):
     q.flow_begin("HUB-F6", "mute the only bot, unmute it")
     open_band(q)
     q.long_press(None, id=card_id("qa-a"), hold=1.0)
-    menu_tap(q, "Mute " + BOT_NAME, "Заглушить " + BOT_NAME)
+    # In Russian the row wraps («Заглушить Agent» / «Browser»): match its first words
+    menu_tap(q, "Mute " + BOT_NAME, "Заглушить")
     q.step("The card goes; the footer stays with the muted bot")
     q.not_see(id=card_id("qa-a"), timeout=4)
     q.see(id="relay-hub-inline-footer", timeout=6)
     q.shot("band-muted-footer")
     q.tap(id="relay-hub-inline-footer")
-    menu_tap(q, "Unmute " + BOT_NAME, "Включить " + BOT_NAME)
+    menu_tap(q, "Unmute " + BOT_NAME, "Включить")
     q.step("The bot's card is back (the band folds after Unmute: HUB-019, open)")
     q.see(id="relay-hub-hint", timeout=8)
     if not q.find(id=card_id("qa-a")):

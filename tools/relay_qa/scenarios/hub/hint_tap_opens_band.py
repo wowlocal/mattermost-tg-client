@@ -15,7 +15,7 @@ META = {
     "spec": "docs/relay-hub-apps-qa.md",
     "flows": ["HUB-F1"],
     "tags": ["hub", "regression"],
-    "bugs": ["HUB-007"],
+    "bugs": ["HUB-007", "HUB-021"],
     "surfaces": ["relay-hub-hint"],
 }
 
