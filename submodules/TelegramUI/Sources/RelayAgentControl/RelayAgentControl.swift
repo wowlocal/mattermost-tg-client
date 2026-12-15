@@ -147,26 +147,31 @@ final class RelayAgentControl {
             guard let toast = item.toast else {
                 return nil
             }
+            // A change toast whose Undo was just tapped is going away: not brought back with nothing to undo.
+            if toast === self.changeToast && self.changeToastUndo.isEmpty {
+                return nil
+            }
             return (toast, item.make)
         }
         self.sheetToasts = []
         guard !moving.isEmpty else {
             return
         }
-        Queue.mainQueue().after(0.5) {
-            MainActor.assumeIsolated {
-                for (old, make) in moving {
-                    let content = old.content
-                    old.dismiss()
-                    var made: UndoOverlayController?
-                    self.presentToast(context: context, followSheet: false) { placement in
-                        let toast = make(placement)
-                        made = toast
-                        return toast
-                    }
-                    // The batch title as it was («· изменено настроек: 2»), once the new toast is up.
-                    made?.content = content
+        Task { @MainActor in
+            // Once the sheet is in the bar and the screen in front has settled (a jump may be pushing a chat).
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            await self.settledFront()
+            for (old, make) in moving {
+                let content = old.content
+                old.dismiss()
+                var made: UndoOverlayController?
+                self.presentToast(context: context, followSheet: false) { placement in
+                    let toast = make(placement)
+                    made = toast
+                    return toast
                 }
+                // The batch title as it was («· изменено настроек: 2»), once the new toast is up.
+                made?.content = content
             }
         }
     }

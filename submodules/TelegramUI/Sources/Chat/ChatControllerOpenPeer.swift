@@ -345,10 +345,6 @@ extension ChatControllerImpl {
         guard let peerId = self.chatLocation.peerId else {
             return
         }
-        if self.relayAgentSheet {
-            self.openRelayAgentSheetMenu(peerId: peerId, sourceView: sourceView, gesture: gesture)
-            return
-        }
         
         let strings = self.presentationData.strings
         
