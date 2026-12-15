@@ -28,6 +28,9 @@ def run(q):
     undo = q.wait_for(("Undo", "Отменить", "ОТМЕНИТЬ", "UNDO"), timeout=4, ocr="only")
     q.shot("night-bulletin")
     expect(q, setting(q, "appearance.night_mode") is True, "night mode not on after the set")
+    # One bulletin per turn: a second change while it shows joins it («changed 2 settings») and its Undo reverts both.
+    # Let the first one go (5 s) so this Undo is about the second change only.
+    q.not_see(("Undo", "Отменить", "ОТМЕНИТЬ", "UNDO"), timeout=8, ocr="only")
     q.flow_begin("AC-SET-F2", "Undo on the bulletin")
     out = ui(q, "ui_settings_set", id="appearance.night_mode", value=False)
     expect(q, out.get("ok"), "second set failed: %s" % out)
