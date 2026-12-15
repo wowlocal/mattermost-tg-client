@@ -366,6 +366,9 @@ App Group, untouched files), sign-out cleanup, background refresh (participant o
   placed keys, pending taps, the account's cards, last reload and why), `pull`, `reload`, `offline on=1|0` (the
   extension's client behaves as offline), `add bot= slug=` (the sheet). Bot side: `tools/relay-home-bot.py`
   (post/update/remove/list through the Hermes tools).
+- **Reinstall with `simctl install` after an extension change** (it keeps the data): the whole-`.app` copy leaves the old
+  extension process running, so the widgets keep the old code. After a widget button tap, the simulator's Home Screen
+  screenshot can show the content transition half done until any interaction (a page swipe): re-take it after one.
 - Simulator: widgets can be placed by AXe taps on the Home Screen (the edit/gallery flow works on the iOS 27 sim);
   `xcrun simctl` cannot place widgets, so F1–F3 are real taps. Lock-screen widgets: the sim supports lock-screen
   customisation by long-press on the lock screen.
