@@ -69,6 +69,20 @@ final class AgentProgressBlockTests: XCTestCase {
         XCTAssertEqual(AgentProgressBlock.header(failed), "⚠️ Ошибка 3 шага · 2 мин")
     }
 
+    func testTheSummaryFollowsTelegramsLanguage() throws {
+        // rc-1 QA CHAT-024: the plugin's English `summary` showed in a Russian interface.
+        defer { RelayProgressProps.uiLanguage = nil }
+        var english = sample(state: "done")
+        english["lang"] = "en"
+        english["summary"] = "✓ 3 steps · 2 min"
+        RelayProgressProps.uiLanguage = "ru"
+        let ru = try XCTUnwrap(RelayProgressProps(propsValue: english))
+        XCTAssertEqual(AgentProgressBlock.header(ru), "✓ 3 шага · 2 мин")
+        RelayProgressProps.uiLanguage = nil
+        let plain = try XCTUnwrap(RelayProgressProps(propsValue: english))
+        XCTAssertEqual(AgentProgressBlock.header(plain), "✓ 3 steps · 2 min", "without the app's language, the plugin's words")
+    }
+
     func testSummaryPlurals() {
         XCTAssertEqual(AgentProgressBlock.summaryText(steps: 1, seconds: 30, lang: "ru", state: .done), "✓ 1 шаг · 30 с")
         XCTAssertEqual(AgentProgressBlock.summaryText(steps: 14, seconds: 125, lang: "ru", state: .done), "✓ 14 шагов · 2 мин")

@@ -258,7 +258,9 @@ public enum AgentProgressBlock {
     }
 
     public static func summary(_ props: RelayProgressProps) -> String {
-        if let summary = props.summary {
+        // The plugin's `summary` is worded in the conversation's language; with Telegram's language set (the app),
+        // the block words it itself, so a Russian interface never shows «✓ 1 step · 19 s» (rc-1 QA CHAT-024).
+        if RelayProgressProps.uiLanguage == nil, let summary = props.summary {
             return summary
         }
         let count = props.steps.filter { !$0.isNote }.reduce(0) { $0 + $1.count }
