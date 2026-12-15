@@ -14,6 +14,13 @@
  ],
  "default_device": "qa-1",
  "devices": {
+  "ru-1": {
+   "udid": "A83CA88C-A289-4765-8078-940C5854FEFC",
+   "platform": "ios",
+   "model": "iPhone 18 Pro",
+   "size": "large",
+   "note": "ru-locale lane; Relay, ru-test logged in to mmdev"
+  },
   "qa-1": {
    "udid": "DB22EFF6-4A92-4FA7-A9B2-78D5639A4C72",
    "platform": "ios",

@@ -1,0 +1,24 @@
+"""Shared steps for the Russian-interface scenarios (docs/relay-ru-locale.md). Files starting with _ are not scenarios."""
+
+
+def to_settings(q):
+    """The tab bar's Settings tab, in either language."""
+    q.tap_text(("Настройки", "Settings"), exact=True)
+    q.see(("Сохранённые", "Saved Posts", "Избранное", "Saved Messages"), ocr="only", timeout=6)
+
+
+def open_language(q):
+    """Settings → Язык / Language (scrolls down to the row Telegram puts under Power Saving)."""
+    for _ in range(3):
+        if q.find(("Язык", "Language"), exact=True, ocr="only"):
+            break
+        q.swipe("up", distance=0.4)
+    q.tap_text(("Язык", "Language"), exact=True)
+    q.see("Русский", ocr="only", timeout=6)
+    q.see("English", ocr="only")
+
+
+def pick(q, name, title):
+    """Tap a language in the list and wait for the screen's title in that language."""
+    q.tap_text(name, exact=True)
+    q.see(title, exact=True, ocr="only", timeout=10)
