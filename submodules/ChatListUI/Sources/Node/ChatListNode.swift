@@ -1221,6 +1221,10 @@ public enum ChatListNodeEmptyState: Equatable {
 }
 
 public final class ChatListNode: ListViewImpl {
+    /// MATTERMOST: until when (CACurrentMediaTime) a `.topRevealing` scroll is on its way to the Hub band. The container
+    /// drops the reveal's inset once the list is away from its top; from a scrolled list that is the reveal's own
+    /// start, so the band never opened on the first tap (rc-1 QA HUB-021).
+    public var relayRevealingUntil: Double = 0.0
     public enum OpenStoriesSubject {
         case peer(EnginePeer.Id)
         case archive
@@ -3770,6 +3774,7 @@ public final class ChatListNode: ListViewImpl {
         case let .topRevealing(height):
             additionalDelta = height
             self.tempTopInset = height
+            self.relayRevealingUntil = CACurrentMediaTime() + (animated ? 1.0 : 0.2)
         }
         
         if let list = self.chatListView?.originalList {

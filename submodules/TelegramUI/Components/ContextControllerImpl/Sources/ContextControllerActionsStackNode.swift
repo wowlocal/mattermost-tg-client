@@ -530,9 +530,14 @@ public final class ContextControllerActionsListActionItemNode: HighlightTracking
             maxTextWidth -= additionalIconSize.width
         }
         
+        // MATTERMOST: the badge sits on the title's line only: the subtitle keeps its width, and the row's minimum width
+        // counts the badge (it ran past the menu's edge and cut the subtitle short: Relay's Apps menu in Russian, rc-1
+        // QA CHAT-025: «обновлено 24 м…», a clipped «НОВОЕ»).
+        let subtitleMaxWidth = max(1.0, maxTextWidth)
+        var badgeSpace: CGFloat = 0.0
         if let badgeSize = badgeSize {
-            maxTextWidth -= badgeSize.width
-            maxTextWidth -= 8.0
+            badgeSpace = badgeSize.width + 8.0
+            maxTextWidth -= badgeSpace
         }
         
         maxTextWidth = max(1.0, maxTextWidth)
@@ -553,11 +558,11 @@ public final class ContextControllerActionsListActionItemNode: HighlightTracking
         } else {
             titleSize = self.titleLabelNode.updateLayout(CGSize(width: maxTextWidth, height: 1000.0))
         }
-        let subtitleSize = self.subtitleNode.updateLayout(CGSize(width: maxTextWidth, height: 1000.0))
+        let subtitleSize = self.subtitleNode.updateLayout(CGSize(width: subtitleMaxWidth, height: 1000.0))
         
         var minSize = CGSize()
         minSize.width += sideInset
-        minSize.width += max(titleSize.width, subtitleSize.width)
+        minSize.width += max(titleSize.width + badgeSpace, subtitleSize.width)
         if let iconSize = iconSize {
             minSize.width += max(standardIconWidth, iconSize.width)
             minSize.width += iconSideInset

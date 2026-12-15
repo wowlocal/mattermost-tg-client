@@ -12,12 +12,20 @@ META = {
 
 def run(q):
     q.step("Open Settings")
-    q.tap_text(("Settings", "Настройки"), exact=True)
+    q.screen()
+    if q.screen_w > 700:
+        # iPad: the tab bar under the chat list column draws icons only (Chats, Activity, Settings, Apps); Settings is
+        # the third, at a fixed place in the 320 pt column.
+        q.tap_xy(204, q.screen_h - 45, "the Settings tab (iPad)")
+    else:
+        q.tap_text(("Settings", "Настройки"), exact=True)
     q.see(("Cloud Browser", "Облачный браузер"), ocr="only", timeout=8)
     q.swipe("up", distance=0.3)
     # The whole title as the screen shows it (OCR reads the pixels: a cut title reads «…(Experi…»).
-    row = q.L("Agent Progress (Beta)", "Ход работы агентов (бета)")
+    # The row is the screen's name, like Telegram's rows (Telegram's iPad column has room for «Уведомления и звуки»).
+    row = q.L("Agent Progress", "Ход работы агентов")
     q.see(row, ocr="only", exact=True, timeout=6)
+    q.not_see(q.L("Agent Progress (", "Ход работы агентов ("), ocr="only", timeout=1)
     q.shot("settings-agent-progress-row")
     q.tap_text(row, exact=True)
     q.see(q.L("Agent Progress", "Ход работы агентов"), ocr="only", exact=True, timeout=6)

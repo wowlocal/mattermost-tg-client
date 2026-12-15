@@ -38,4 +38,9 @@ def run(q):
     q.shot("apps-pill-menu")
     cut = [t.label for t in q.d.texts() if CUT.search(t.label)]
     q.check(not cut, "the apps' update times are whole, not cut: %r" % cut[:2])
+    # Both seeded apps are new: each row's badge is read whole («НОВОЕ» / "NEW"); a badge run past the menu's edge
+    # reads as a stub («НОВО», «HOBO») or not at all (the bug on a2f961a130: Order Tracker's badge).
+    word = q.L("NEW", "НОВОЕ")
+    whole = [t for t in q.d.texts() if t.label.strip().upper().replace("H", "Н").replace("O", "О").replace("B", "В").replace("E", "Е") == word.replace("H", "Н").replace("O", "О").replace("B", "В").replace("E", "Е")]
+    q.check(len(whole) >= 2, "both apps' «%s» badges are whole: %d of 2 (%r)" % (word, len(whole), [t.label for t in q.d.texts() if t.label.strip()[:2].upper() in ("НО", "HO", "NE")]))
     q.key("escape")

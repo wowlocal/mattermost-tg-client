@@ -290,7 +290,7 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
             
             // Relay's Hub band opened by a scroll to it (`.topRevealing`) sets the list's own inset: once the list has
             // scrolled away from its top it goes, or a later pull from mid-list could come to rest inside the band.
-            if !self.isInlineMode, self.tempTopInset == 0.0, self.currentItemNode.tempTopInset != 0.0, !self.currentItemNode.isTracking, case let .known(value) = offset, value > 4.0, self.relayHubInset?() != nil {
+            if !self.isInlineMode, self.tempTopInset == 0.0, self.currentItemNode.tempTopInset != 0.0, !self.currentItemNode.isTracking, CACurrentMediaTime() > self.currentItemNode.relayRevealingUntil, case let .known(value) = offset, value > 4.0, self.relayHubInset?() != nil {
                 self.currentItemNode.tempTopInset = 0.0
             }
             
