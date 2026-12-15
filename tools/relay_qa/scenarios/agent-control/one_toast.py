@@ -1,4 +1,4 @@
-"""AC-SET-F11: two changes within 2 s (night mode, text size) → one toast «… изменил 2 настройки · Отменить» → Undo
+"""AC-SET-F11: two changes within 2 s (night mode, text size) → one toast «… · изменено настроек: 2 · Отменить» → Undo
 reverts both, and no second toast."""
 import os
 import sys
@@ -32,8 +32,8 @@ def run(q):
     b = ui(q, "ui_settings_set", id="appearance.text_size", value="large")
     q.log("two sets in %.1f s" % (time.time() - t0))
     expect(q, a.get("ok") and b.get("ok"), "a set failed: %s / %s" % (a, b))
-    q.see(q.L("settings", "настройки"), timeout=6)  # «… изменил 2 настройки» wraps: OCR reads its lines apart
-    q.see(q.L("changed 2", "изменил 2"), timeout=2)
+    q.see(q.L("settings", "настроек: 2"), timeout=6)  # «… · изменено настроек: 2» wraps: OCR reads its lines apart
+    q.see(q.L("changed 2", "изменено"), timeout=2)
     q.expect_count(q.L("Undo", "Отменить"), n=1, ocr="only", timeout=3)
     q.shot("one-toast")
     q.tap_text(q.L("Undo", "Отменить"))

@@ -1,5 +1,5 @@
 """AC-NAV-F10: from the agent's sheet over Settings, `to: chat, channel: ~town-square` (a tab switch) → Town Square on
-the Chats tab and the toast «… открыл: Town Square · Вернуться» → tap → Settings and the sheet's conversation back."""
+the Chats tab and the toast «…: Town Square · Вернуться» → tap → Settings and the sheet's conversation back."""
 import os
 import sys
 import time

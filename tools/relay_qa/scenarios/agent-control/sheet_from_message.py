@@ -40,7 +40,7 @@ def run(q):
     time.sleep(1.2)
     q.shot("context-menu")
     # The spec's identifier relay-agent-entry-message is not on the item (Telegram's context menu): its label.
-    q.tap(q.L("Ask: " + "Agent Browser", "Спросить: Agent Browser"), exact=True, type="Button")
+    q.tap(q.L("Ask Agent Browser", "Спросить Agent Browser"), exact=True, type="Button")
     # The context toast lives ~5 s: one screen read holds both its title and the quoted message.
     ctx, deadline = [], time.time() + 8
     while time.time() < deadline:
