@@ -583,7 +583,7 @@ class Smoke:
 def sync(a):
     """Copies the device-side tools (the debug remote) to the simulator's host."""
     rex = ["rex", "--timeout", "120s", "-S", a.rex_host]
-    subprocess.run(rex + ["run", "-s", a.rex_session, "--focus=false", "--wait", "--shell=none", "--", "/bin/mkdir", "-p", a.remote_root.replace("~", "$HOME") + "/tools"], capture_output=True)
+    subprocess.run(rex + ["run", "-s", a.rex_session, "--focus=false", "--wait", "--shell=none", "--", "/bin/sh", "-c", 'mkdir -p "%s/tools"' % a.remote_root.replace("~", "$HOME")], capture_output=True)
     subprocess.run(rex + ["cp", "-s", a.rex_session] + [os.path.join(HERE, f) for f in ("relay-remote.py", "relay-axe.py", "relay-ocr.swift")] +
                    [":" + a.remote_root.replace("~/", "") + "/tools/"], check=True)
 

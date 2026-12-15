@@ -15,6 +15,10 @@ public struct RelayHubLayoutState: Codable, Equatable {
     public var smart: Bool?
     /// The tiles shown at the last appearance (relevance stickiness).
     public var lastShown: [String]?
+    /// What the person has seen of each card (its content key, `RelayHubStore.seenKey`): a card whose key differs is
+    /// new and shows until seen (SPEC §4, "Hub composition: new cards"). Nil until the first list on this device,
+    /// which is not news.
+    public var seen: [String: String]?
 
     public init(order: [String] = [], orderedAt: Date? = nil, sizes: [String: RelayHubSize] = [:]) {
         self.order = order
@@ -37,6 +41,7 @@ public struct RelayHubLayoutState: Codable, Equatable {
     public mutating func prune(keeping ids: Set<String>) {
         self.order.removeAll { !ids.contains($0) }
         self.sizes = self.sizes.filter { ids.contains($0.key) }
+        self.seen = self.seen?.filter { ids.contains($0.key) }
     }
 }
 

@@ -55,6 +55,19 @@ public final class ChatListTitleView: UIView, NavigationBarTitleView, Navigation
     private let lockView: ChatListTitleLockView
     private weak var lockSnapshotView: UIView?
     private let activityIndicator: ActivityIndicator
+    /// Relay: the title's text and, while it spins, the activity indicator before it ("Connecting…"): the Hub's hint
+    /// goes left of both (QA 2026-12-14: the spinner drew over the hint's avatar).
+    /// Relay: called after a layout whose content frame moved (the Hub's hint follows the title).
+    public var relayLayoutChanged: (() -> Void)?
+    private var relayLastContentFrame: CGRect?
+
+    public var relayContentFrame: CGRect {
+        var frame = self.titleNode.frame
+        if !self.activityIndicator.isHidden, self.activityIndicator.frame.width > 0.0 {
+            frame = frame.union(self.activityIndicator.frame)
+        }
+        return frame
+    }
     private let buttonView: HighlightTrackingButton
     private let proxyNode: ChatTitleProxyNode
     private let proxyButton: HighlightTrackingButton
@@ -393,6 +406,13 @@ public final class ChatListTitleView: UIView, NavigationBarTitleView, Navigation
         
         let activityIndicatorFrame = CGRect(origin: CGPoint(x: titleFrame.minX - indicatorSize.width - 4.0, y: titleFrame.minY - 1.0), size: indicatorSize)
         transition.updateFrame(node: self.activityIndicator, frame: activityIndicatorFrame)
+        if let relayLayoutChanged = self.relayLayoutChanged {
+            let content = self.relayContentFrame
+            if content != self.relayLastContentFrame {
+                self.relayLastContentFrame = content
+                DispatchQueue.main.async(execute: relayLayoutChanged)
+            }
+        }
         
         if let peerStatus = self.title.peerStatus {
             let statusContent: EmojiStatusComponent.Content

@@ -391,8 +391,9 @@ final class RelayAppCell: UICollectionViewCell {
         self.ageLabel.text = age
         self.accessibilityIdentifier = "relay-app-\(app.id)"
         // The bot moved off the tile (no room at 75 pt); it is in the label and the menu's title.
-        self.accessibilityLabel = [app.name, RelayAppsStrings.current.by(app.botName), badge.map { RelayAppsStrings.current.badge($0) }, age, widgetOnly ? RelayAppsStrings.current.widgetsHidden : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
-        self.accessibilityHint = widgetOnly ? RelayAppsStrings.current.showsWidgetsAgainHint : nil
+        let S = RelayAppsStrings.current
+        self.accessibilityLabel = [app.name, S.by(app.botName), badge.map(S.badge), age, widgetOnly ? S.widgetsHidden : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+        self.accessibilityHint = widgetOnly ? S.showsWidgetsAgainHint : nil
         self.setNeedsLayout()
     }
 
@@ -457,7 +458,7 @@ final class RelayWidgetCell: UICollectionViewCell {
         self.badgeLabel.layer.cornerRadius = 8.0
         self.badgeLabel.clipsToBounds = true
         self.badgeLabel.textAlignment = .center
-        self.badgeLabel.text = "NEW"
+        self.badgeLabel.text = RelayAppsStrings.current.badge("New").uppercased()
         self.contentView.addSubview(self.tile)
         self.contentView.addSubview(self.badgeLabel)
         self.contentView.addSubview(self.pinView)

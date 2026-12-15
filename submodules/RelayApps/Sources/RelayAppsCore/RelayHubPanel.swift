@@ -1088,6 +1088,18 @@ public final class RelayHubTitleHintView: UIControl {
         return self.bounds.insetBy(dx: -dx, dy: -dy).contains(point)
     }
 
+    /// VoiceOver's frame is the touch target, not the avatars (pipeline HUB-003: a 20 pt target).
+    public override var accessibilityFrame: CGRect {
+        get {
+            let dx = max(0.0, (44.0 - self.bounds.width) / 2.0)
+            let dy = max(0.0, (44.0 - self.bounds.height) / 2.0)
+            return UIAccessibility.convertToScreenCoordinates(self.bounds.insetBy(dx: -dx, dy: -dy), in: self)
+        }
+        set {
+            super.accessibilityFrame = newValue
+        }
+    }
+
     /// The width it takes for `count` avatars.
     public static func width(count: Int) -> CGFloat {
         guard count > 0 else {

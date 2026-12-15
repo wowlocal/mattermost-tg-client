@@ -136,7 +136,7 @@ public enum RelayHubComposer {
 
     /// The engine's composition. `pins`: the person's pinned widget ids in order; `previous`: the tiles shown at the
     /// last appearance (they get the stickiness bonus).
-    public static func compose(widgets: [RelayHubWidget], layout: RelayHubLayoutState, pins: [String], verdicts: [String: RelevanceVerdict], scenes: [String: RelevanceActiveScene], capacity: Int, smart: Bool, previous: [String], now: Date) -> RelayHubComposed {
+    public static func compose(widgets: [RelayHubWidget], layout: RelayHubLayoutState, pins: [String], verdicts: [String: RelevanceVerdict], scenes: [String: RelevanceActiveScene], capacity: Int, smart: Bool, previous: [String], fresh: Set<String> = [], now: Date) -> RelayHubComposed {
         // The person's order: the static Hub's (their moves, then newest), every live widget (not muted, not expired).
         let base = RelayHubArrangement.tiles(widgets: widgets, layout: layout, relevance: RelayDefaultWidgetRelevance(), now: now)
         let byId = Dictionary(base.map { ($0.id, $0.widget) }, uniquingKeysWith: { a, _ in a })
@@ -148,7 +148,7 @@ public enum RelayHubComposer {
             if let chosen = layout.sizes[widget.id], widget.sizes.contains(chosen) {
                 personSize = chosen.rawValue
             }
-            return RelevanceCompose.HubTile(id: widget.id, bot: widget.bot, slug: widget.slug, sizes: widget.sizes.map(\.rawValue), size: widget.size.rawValue, pinned: pinnedSet.contains(widget.id), personSize: personSize)
+            return RelevanceCompose.HubTile(id: widget.id, bot: widget.bot, slug: widget.slug, sizes: widget.sizes.map(\.rawValue), size: widget.size.rawValue, pinned: pinnedSet.contains(widget.id), personSize: personSize, fresh: fresh.contains(widget.id))
         }
         let result = RelevanceCompose.hub(items, verdicts: verdicts, options: .init(capacity: capacity, smart: smart, previous: previous, scenes: scenes))
         let tile: (RelevanceCompose.HubPlaced) -> RelayHubTile? = { placed in

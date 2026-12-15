@@ -79,6 +79,10 @@ final class HubLiveTests: XCTestCase {
         let today = now.addingTimeInterval(-3600)
         XCTAssertEqual(RelayHubLive.stampText(checked: today, now: now, wide: false, calendar: calendar, locale: locale), "08:00")
         XCTAssertEqual(RelayHubLive.stampText(checked: today, now: now, wide: true, calendar: calendar, locale: locale), "checked 08:00")
+        // A 12-hour locale: a half card drops the day period (QA 2026-12-14), a full card keeps it.
+        let us = Locale(identifier: "en_US")
+        XCTAssertEqual(RelayHubLive.stampText(checked: today, now: now, wide: false, calendar: calendar, locale: us), "8:00")
+        XCTAssertEqual(RelayHubLive.stampText(checked: today, now: now, wide: true, calendar: calendar, locale: us).replacingOccurrences(of: "\u{202F}", with: " "), "checked 8:00 AM")
         XCTAssertEqual(RelayHubLive.stampText(checked: now.addingTimeInterval(-2 * 86400), now: now, wide: false, calendar: calendar, locale: locale), "Wed")
         XCTAssertEqual(RelayHubLive.stampText(checked: now.addingTimeInterval(-20 * 86400), now: now, wide: false, calendar: calendar, locale: locale), "26 Dec")
         XCTAssertEqual(RelayHubLive.needsLabel(blockers: ["login"]), "sign in")

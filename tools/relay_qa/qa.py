@@ -34,6 +34,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 from device import Device, Q, QAError  # noqa: E402
+import seed  # noqa: E402
 
 QA_HOME = os.path.expanduser(os.environ.get("RELAY_QA_HOME", "~/relay-builds/qa"))
 EVIDENCE = os.path.join(QA_HOME, "evidence")
@@ -148,8 +149,24 @@ def cmd_up(args):
     if not health:
         sys.exit("the Mojo agent did not come up (check the relay-qa-agent pane in %s on %s)" % (session, m["host"]))
     print("agent: %s" % json.dumps(health))
-    # 4. Services the app needs, shared from the mini to Mojo (other agents may already share them: then reuse).
-    for port in cfg.get("share_ports", []):
+    # 4. A network conditioner per device that has one (netcond.py on the mini; the device logs in through it).
+    net_ports = []
+    for name, dcfg in cfg["devices"].items():
+        port = dcfg.get("net_port")
+        if not port:
+            continue
+        net_ports.append(port)
+        if not port_open(port):
+            subprocess.run(["rex", "run", "-s", m["local_session"], "--focus=false", "--label", "relay-qa-net-%d" % port,
+                            "--", "/usr/bin/python3", os.path.join(HERE, "netcond.py"), str(port)],
+                           stdout=subprocess.DEVNULL)
+            for _ in range(20):
+                if port_open(port):
+                    break
+                time.sleep(0.5)
+        print("net %s: conditioner on %d %s" % (name, port, "up" if port_open(port) else "NOT UP"))
+    # 5. Services the app needs, shared from the mini to Mojo (other agents may already share them: then reuse).
+    for port in cfg.get("share_ports", []) + net_ports:
         if not port_open(port):
             print("note: nothing listens on the mini's %d" % port)
             continue
@@ -192,8 +209,9 @@ def cmd_sims(args):
 
 
 def archive_ipa(ipa, commit):
+    """~/relay-builds/qa/ipa/<commit>.ipa, or .apk for an Android build (adb install refuses another extension)."""
     os.makedirs(IPAS, exist_ok=True)
-    dest = os.path.join(IPAS, "%s.ipa" % commit)
+    dest = os.path.join(IPAS, "%s%s" % (commit, ".apk" if ipa.endswith(".apk") else ".ipa"))
     if os.path.abspath(ipa) != dest:
         shutil.copyfile(ipa, dest)
     return dest
@@ -204,7 +222,7 @@ def cmd_install(args):
     commit = ("untracked-" + sha256_file(args.ipa)[:12]) if args.commit == "untracked" else git("rev-parse", args.commit)
     ipa = archive_ipa(args.ipa, commit)
     m = load_config()["mojo"]
-    remote = "%s/ipa/%s.ipa" % (m["root"], commit)
+    remote = "%s/ipa/%s" % (m["root"], os.path.basename(ipa))
     mojo_sh("mkdir -p %s/ipa" % m["root"])
     digest = sha256_file(ipa)
     if mojo_sh("test \"$(shasum -a 256 %s 2>/dev/null | cut -d' ' -f1)\" = %s" % (remote, digest)) != 0:
@@ -293,12 +311,18 @@ def now_on_agent():
     return Device("-").op("health").get("time") or time.time()
 
 
-def run_one(mod, meta, d, variant, out_dir):
+def run_one(mod, meta, d, variant, out_dir, dc=None):
     q = Q(d, out_dir, variant)
+    if dc and dc.get("person"):
+        q.seeder = seed.Seeder(variant.get("device", "?"), dc)
     started = time.time()
     since = d.op("health").get("time", time.time())
     status, error = "pass", ""
     try:
+        if dc and dc.get("net_port") and q.seeder:
+            q.seeder.net("pass")  # a scenario that failed while offline leaves no dead network behind
+        for step in meta.get("seed", []):
+            q.seed(**step)
         if meta.get("relaunch", True):
             q.launch(args=meta.get("launch_args"))
         mod.run(q)
@@ -312,6 +336,11 @@ def run_one(mod, meta, d, variant, out_dir):
         status, error = "error", "%s: %s\n%s" % (type(e).__name__, e, traceback.format_exc(limit=4))
         try:
             q._save("error")
+        except Exception:  # noqa: BLE001
+            pass
+    if dc and dc.get("net_port") and q.seeder:
+        try:
+            q.seeder.net("pass")
         except Exception:  # noqa: BLE001
             pass
     crashes = []
@@ -331,6 +360,7 @@ def run_one(mod, meta, d, variant, out_dir):
         "flows": meta["flows"], "tags": meta["tags"], "bugs": meta["bugs"], "surfaces": meta.get("surfaces", []),
         "status": status, "error": error, "duration": round(time.time() - started, 1),
         "real_inputs": q.real_inputs, "assertions": q.assertions, "setup_calls": len(q.setup_calls),
+        "seed_calls": len(q.seed_calls),
         "shots": shots, "crashes": crashes, "seen_ids": sorted(q.seen_ids), "tapped_ids": sorted(q.tapped_ids),
         "log": q.log_lines,
     }
@@ -371,7 +401,7 @@ def cmd_run(args):
             attempts = 2 if args.retry else 1
             for attempt in range(attempts):
                 print("  %s%s" % (meta["id"], " (retry)" if attempt else ""))
-                r = run_one(mod, meta, d, variant, os.path.join(run_dir, "shots", meta["id"]))
+                r = run_one(mod, meta, d, variant, os.path.join(run_dir, "shots", meta["id"]), dc)
                 if r["status"] == "pass" or attempt == attempts - 1:
                     break
             now = d.op("installed")["installed"]
@@ -642,7 +672,21 @@ def main():
     p.add_argument("-d", "--device", action="append", default=[])
     p = sub.add_parser("paritylint")
     p.add_argument("base", nargs="?", default="relay/agent-browser")
+    p = sub.add_parser("seed", help="the bot's side for a device's person (seed.py ops), for exploration")
+    p.add_argument("op")
+    p.add_argument("--args", default="{}", help="JSON object of the op's arguments")
+    p.add_argument("-d", "--device", action="append", default=[])
+    p = sub.add_parser("net", help="the device's network conditioner: pass | offline | slow")
+    p.add_argument("mode", choices=["pass", "offline", "slow"])
+    p.add_argument("-d", "--device", action="append", default=[])
     args = ap.parse_args()
+
+    if args.cmd in ("seed", "net"):
+        name = args.device[0] if args.device else load_config()["default_device"]
+        seeder = seed.Seeder(name, device_cfg(name))
+        out = seeder.op(args.op, **json.loads(args.args)) if args.cmd == "seed" else seeder.net(args.mode)
+        print(json.dumps(out, ensure_ascii=False, indent=1)[:4000])
+        return 0
 
     if args.cmd == "up":
         return cmd_up(args)

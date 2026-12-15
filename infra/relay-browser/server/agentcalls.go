@@ -236,7 +236,11 @@ func (p *Plugin) settleCall(id string) (*appCallRecord, error) {
 	rec, changed, err := p.updateCall(id, func(r *appCallRecord) bool {
 		switch r.State {
 		case callClaimed:
-			if raw, _ := p.kvGet(callResultKey(id)); raw != nil {
+			// With `into`, the call is done once the write's outcome is on the record: the result is stored first and
+			// the data written after it, so a waiter woken in between saw "written": false for data written a moment
+			// later (rc-1: TestAppCallIntoWritesAppData failed about one run in four). The result handler settles again
+			// after writeInto; a write that never finishes ends with the deadline.
+			if raw, _ := p.kvGet(callResultKey(id)); raw != nil && (r.Into == "" || r.IntoWritten || r.IntoError != "") {
 				r.State, r.Reason = callDone, reasonAnswered
 			} else if now >= r.Deadline {
 				r.State, r.Reason = callExpired, reasonTimeout

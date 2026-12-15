@@ -462,6 +462,42 @@ final class HubTests: XCTestCase {
         XCTAssertNotNil(store.widget("bot1.a"))
     }
 
+    /// QA 2026-12-14: Remove without a connection took the card away and the next pull brought it back; the server
+    /// never heard of it. Now the remove waits (on disk too) and goes when the server answers.
+    @MainActor
+    func testRemoveOfflineIsSentWhenBack() async {
+        let transport = FakeTransport()
+        transport.set("GET", "v2/config", json: ["features": ["hub"]])
+        transport.set("GET", "v1/hub", json: ["rev": 1, "widgets": [self.meta("a", createdMs: 1_800_000_000_000), self.meta("b", createdMs: 1_800_000_010_000)]])
+        transport.set("DELETE", "v1/hub/widgets/bot1/a", json: ["ok": true])
+        let directory = self.tempDirectory()
+        let store = self.makeStore(transport, directory: directory)
+        await store.pullNow(reason: "launch")
+        transport.offline = true
+        let removed = await store.remove("bot1.a")
+        XCTAssertTrue(removed, "queued, not refused")
+        XCTAssertNil(store.widget("bot1.a"))
+        // Relaunched while still offline: still gone.
+        let relaunched = self.makeStore(transport, directory: directory)
+        XCTAssertNil(relaunched.widget("bot1.a"))
+        // Back online but the server fails (503): not a refusal, the remove stays queued and the card away.
+        transport.offline = false
+        transport.set("DELETE", "v1/hub/widgets/bot1/a", status: 503, json: ["error": "unavailable"])
+        await relaunched.pullNow(reason: "connected")
+        XCTAssertNil(relaunched.widget("bot1.a"))
+        XCTAssertEqual(relaunched.pendingRemoves.count, 1)
+        // The server answers: the queued remove goes, the card stays away.
+        transport.set("DELETE", "v1/hub/widgets/bot1/a", json: ["ok": true])
+        await relaunched.pullNow(reason: "connected")
+        XCTAssertNil(relaunched.widget("bot1.a"))
+        XCTAssertEqual(transport.count("DELETE", "v1/hub/widgets/bot1/a"), 3)
+        XCTAssertTrue(relaunched.pendingRemoves.isEmpty)
+        // The bot posts it again later: a new card, shown.
+        transport.set("GET", "v1/hub", json: ["rev": 4, "widgets": [self.meta("a", createdMs: 1_800_000_050_000), self.meta("b", createdMs: 1_800_000_010_000)]])
+        await relaunched.pullNow(reason: "event post")
+        XCTAssertNotNil(relaunched.widget("bot1.a"))
+    }
+
     @MainActor
     func testExpiredWidgetsHideByTheClock() async {
         let transport = FakeTransport()

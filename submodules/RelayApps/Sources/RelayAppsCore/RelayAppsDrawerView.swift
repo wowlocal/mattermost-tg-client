@@ -956,6 +956,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
     public func collectionView(_ collectionView: UICollectionView, viewForSupplementaryElementOfKind kind: String, at indexPath: IndexPath) -> UICollectionReusableView {
         let view = collectionView.dequeueReusableSupplementaryView(ofKind: kind, withReuseIdentifier: "header", for: indexPath)
         (view as? RelayAppsDrawerSectionHeader)?.set(title: self.title(of: indexPath.section)?.uppercased() ?? "", color: self.secondaryColor)
+        view.accessibilityIdentifier = "relay-apps-drawer-section-\(indexPath.section)"
         return view
     }
 
@@ -972,6 +973,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
                 image = RelayAppsDrawerIconCell.browserImage(dark: self.theme.isDark)
             }
             cell.set(image: image, name: item.name, badge: badge, color: self.textColor)
+            cell.accessibilityIdentifier = "relay-apps-drawer-\(item.key)"
             return cell
         }
         let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "widget", for: indexPath) as! RelayAppsDrawerWidgetCell
@@ -995,7 +997,8 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
             placeholder = RelayAppIcon.image(summary, size: 44.0)
         }
         cell.widgetSize = item.widgetSize
-        cell.set(picture: picture, placeholder: placeholder, label: RelayAppsStrings.current.widgetLabel(item.name, app: item.app ?? ""), caption: item.name, captionColor: self.textColor, isDark: self.theme.isDark)
+        cell.set(picture: picture, placeholder: placeholder, label: RelayAppsStrings.current.widgetLabel(item.name, app: item.app.flatMap { self.manager.app($0)?.name } ?? item.app ?? ""), caption: item.name, captionColor: self.textColor, isDark: self.theme.isDark)
+        cell.accessibilityIdentifier = "relay-apps-drawer-\(item.key)"
         self.attachLive(cell)
         return cell
     }
@@ -1508,6 +1511,7 @@ final class RelayAppsDrawerHeaderView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         self.isAccessibilityElement = true
+        self.accessibilityIdentifier = "relay-apps-drawer-header"
         self.accessibilityLabel = RelayAppsStrings.current.apps
         self.accessibilityHint = RelayAppsStrings.current.changeHeightHint
         self.accessibilityTraits = .adjustable
@@ -1635,7 +1639,7 @@ final class RelayAppsDrawerIconCell: UICollectionViewCell {
         self.badgeLabel.backgroundColor = badge == "New" ? UIColor.systemGreen : UIColor.systemBlue
         self.badgeLabel.isHidden = badge == nil
         self.accessibilityLabel = name
-        self.accessibilityValue = badge.map { RelayAppsStrings.current.badge($0) }
+        self.accessibilityValue = badge.map(RelayAppsStrings.current.badge)
         self.setNeedsLayout()
     }
 

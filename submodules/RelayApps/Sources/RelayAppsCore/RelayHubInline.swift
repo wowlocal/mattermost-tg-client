@@ -463,6 +463,9 @@ public final class RelayHubInlineView: UIView {
         if self.revealedWhole {
             self.store.markSeen()
             if !wasWhole {
+                self.scheduleCardsSeen()
+            }
+            if !wasWhole {
                 // Live cards that are due check their sources now (docs/relay-hub-live.md §3).
                 RelayHubLiveRunner.existing(account: self.store.account)?.revealed()
             }
@@ -516,9 +519,10 @@ public final class RelayHubInlineView: UIView {
         var more: [RelayHubTile] = []
         let units: (RelayHubTile) -> Int = { $0.size == .m ? 2 : 1 }
         var used = tiles.reduce(0) { $0 + units($1) }
+        let unseen = self.store.freshIds
         for tile in fresh.tiles + fresh.more where !shown.contains(tile.id) {
-            // Smart Hub's budget (none with it off, or without the engine).
-            if !fresh.smart || fresh.capacity == 0 || self.expanded || used + units(tile) <= fresh.capacity {
+            // Smart Hub's budget (none with it off, or without the engine); a new card shows anyway (SPEC §4).
+            if !fresh.smart || fresh.capacity == 0 || self.expanded || unseen.contains(tile.id) || used + units(tile) <= fresh.capacity {
                 tiles.append(tile)
                 used += units(tile)
             } else {
@@ -526,6 +530,7 @@ public final class RelayHubInlineView: UIView {
             }
         }
         let placed = Set(tiles.map(\.id))
+        let joined = tiles.count > showing.count
         self.composed.tiles = tiles
         self.composed.more = more
         self.composed.hidden = fresh.hidden.filter { !placed.contains($0.widget.id) }
@@ -533,9 +538,35 @@ public final class RelayHubInlineView: UIView {
         if self.contentHeight(width: self.layoutWidth) != before {
             self.heightChanged?()
         }
+        // A card that joined, or one on screen that the bot just changed, is seen after its second on screen.
+        if self.revealedWhole, joined || tiles.contains(where: { unseen.contains($0.id) }) {
+            self.scheduleCardsSeen()
+        }
         if !self.hasContent {
             self.scroller?.relayHubCollapse()
         }
+    }
+
+    /// New cards (SPEC §4, "Hub composition: new cards") count as seen after about a second on screen with the band
+    /// open whole: from then on the relevance rules place them.
+    private var seenWork: DispatchWorkItem?
+
+    private func scheduleCardsSeen() {
+        self.seenWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.revealedWhole, self.window != nil else {
+                    return
+                }
+                let fresh = self.store.freshIds
+                let ids = self.tiles.map(\.id).filter { fresh.contains($0) }
+                if !ids.isEmpty {
+                    self.store.markCardsSeen(ids)
+                }
+            }
+        }
+        self.seenWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: work)
     }
 
     /// The person acted (a menu item): composed again now and once more when the engine has applied the choice.
@@ -670,13 +701,23 @@ public final class RelayHubInlineView: UIView {
         }
     }
 
-    /// The footer: "N more" shows the rest; the hidden-for-now sheet and Unmute through an action sheet.
+    /// The footer: "N more" shows the rest; the hidden-for-now sheet and Unmute through an action sheet. In Relay one
+    /// Telegram menu from the footer: Show N More, Hidden for Now ▸ (each card with its own visual ▸ its actions),
+    /// Unmute <bot>.
     @objc private func footerTapped() {
         let muted = self.store.mutedBots
         let hidden = self.composed.hidden
         if self.moreCount > 0, hidden.isEmpty, muted.isEmpty {
             self.showMore()
             return
+        }
+        if RelayMenus.present != nil, !RelayMenus.uikitModalUp(over: self) {
+            let presented = RelayMenus.showFromButton(self.footerButton) { [weak self] in
+                return self?.footerMenu()
+            }
+            if presented {
+                return
+            }
         }
         guard let presenter = self.presentingController else {
             return
@@ -715,7 +756,91 @@ public final class RelayHubInlineView: UIView {
         self.heightChanged?()
     }
 
+    /// The footer's Telegram menu (Relay).
+    private func footerMenu() -> UIMenu {
+        let S = RelayAppsStrings.current
+        if self.moreCount == 0, self.store.mutedBots.isEmpty, !self.composed.hidden.isEmpty {
+            // Only hidden cards behind the footer: their list at once (no one-row menu to open first).
+            return UIMenu(title: S.hiddenForNowTitle, children: self.hiddenRows())
+        }
+        var children: [UIMenuElement] = []
+        if self.moreCount > 0 {
+            let count = self.moreCount
+            children.append(RelayMenus.action(title: S.showMore(count), image: UIImage(systemName: "rectangle.stack")) { [weak self] in
+                self?.showMore()
+            })
+        }
+        if !self.composed.hidden.isEmpty {
+            children.append(RelayMenus.submenu(title: S.hiddenForNowTitle, subtitle: S.hiddenForNowCount(self.composed.hidden.count), image: UIImage(systemName: "moon.zzz"), children: self.hiddenRows()))
+        }
+        for bot in self.store.mutedBots {
+            children.append(RelayMenus.action(title: S.unmute(bot.name), image: UIImage(systemName: "speaker.wave.2")) { [weak self] in
+                guard let self else {
+                    return
+                }
+                Task { @MainActor in
+                    await self.store.setMuted(bot: bot.bot, muted: false)
+                }
+            })
+        }
+        return UIMenu(title: "", children: children)
+    }
+
+    /// The hidden cards as menu rows: the card's own visual, its title, when it comes back; each opens its actions.
+    private func hiddenRows() -> [UIMenuElement] {
+        let S = RelayAppsStrings.current
+        return self.composed.hidden.map { item -> UIMenuElement in
+            let id = item.widget.id
+            var actions: [UIMenuElement] = []
+            if item.snoozed {
+                actions.append(RelayMenus.action(title: S.endSnooze, image: UIImage(systemName: "alarm")) { [weak self] in
+                    self?.hiddenAction(id, .endSnooze)
+                })
+            }
+            actions.append(RelayMenus.action(title: S.showNow, image: UIImage(systemName: "eye")) { [weak self] in
+                self?.hiddenAction(id, .showNow)
+            })
+            actions.append(RelayMenus.action(title: S.alwaysShow, image: UIImage(systemName: "pin")) { [weak self] in
+                self?.hiddenAction(id, .alwaysShow)
+            })
+            actions.append(RelayMenus.action(title: S.open, image: UIImage(systemName: "arrow.up.forward.app")) { [weak self] in
+                self?.hiddenAction(id, .open)
+            })
+            let title = item.widget.title.isEmpty ? item.widget.slug : item.widget.title
+            let when = self.store.returnLabel(for: item) ?? item.reason
+            let subtitle = [when, item.widget.botName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+            return RelayMenus.submenu(title: title, subtitle: subtitle, image: RelayHubCardVisualView.image(for: item.widget, theme: self.theme), children: actions)
+        }
+    }
+
+    private func hiddenAction(_ id: String, _ action: RelayAppsHiddenSheet.Action) {
+        switch action {
+        case .showNow:
+            self.store.showNow(id)
+        case .alwaysShow:
+            self.store.setAlwaysShow(id, true)
+        case .endSnooze:
+            self.store.endSnooze(id)
+        case .open:
+            if let widget = self.store.widget(id) {
+                self.scroller?.relayHubCollapse()
+                self.host?.relayHubOpen(widget)
+                return
+            }
+        }
+        self.recompose()
+    }
+
     private func presentHidden() {
+        if RelayMenus.present != nil, !RelayMenus.uikitModalUp(over: self) {
+            let presented = RelayMenus.showFromButton(self.footerButton) { [weak self] in
+                guard let self else { return nil }
+                return UIMenu(title: RelayAppsStrings.current.hiddenForNowTitle, children: self.hiddenRows())
+            }
+            if presented {
+                return
+            }
+        }
         guard let presenter = self.presentingController else {
             return
         }
@@ -1023,25 +1148,49 @@ final class RelayHubCardView: UIView, UIGestureRecognizerDelegate {
         // from the title only (the stamp is never cut: the title is).
         let textWidth = max(0.0, bounds.width - left - padding)
         var stampWidth: CGFloat = 0.0
+        // Where a live card's stamp goes: beside the title when both fit whole; else beside the value when that fits
+        // (QA 2026-12-14: on a half card, and in the iPad's narrow column, "10:18 PM" took the title's room,
+        // "Моск… 12:…"); else, a check time, not at all (the menu and VoiceOver still say it); a "needs you" text keeps
+        // its place (by the title, else by the value), cut if neither has room.
+        var stampOnValue = false
+        let pinRoom: CGFloat = self.pinView.isHidden ? 0.0 : 15.0
         if !self.stampLabel.isHidden {
             if let needs = self.needsText {
                 self.stampLabel.text = needs
             } else if let checked = self.stampDate {
                 self.stampLabel.text = RelayHubLive.stampText(checked: checked, now: Date(), wide: self.wide)
             }
-            stampWidth = min(textWidth * 0.6, ceil(self.stampLabel.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 15.0)).width))
+            var natural = ceil(self.stampLabel.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 15.0)).width)
+            let titleNatural = ceil(self.titleLabel.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 15.0)).width)
+            let valueNatural = ceil(self.valueLabel.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 19.0)).width)
+            if self.needsText == nil, let checked = self.stampDate, titleNatural + 6.0 + pinRoom + natural > textWidth, valueNatural + 8.0 + natural > textWidth {
+                // No room for the time: how long ago, the shortest form ("5m", "5 мин", "now").
+                self.stampLabel.text = RelayAppsStrings.current.age(sinceMs: Int64(checked.timeIntervalSince1970 * 1000.0))
+                natural = ceil(self.stampLabel.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 15.0)).width)
+            }
+            if titleNatural + 6.0 + pinRoom + natural <= textWidth || !self.hasValue {
+                stampWidth = min(natural, textWidth * 0.6)
+            } else if valueNatural + 8.0 + natural <= textWidth {
+                stampWidth = natural
+                stampOnValue = true
+            } else if self.needsText != nil {
+                stampWidth = min(natural, textWidth * 0.5)
+            } else {
+                self.stampLabel.frame = .zero
+            }
         }
-        let pinRoom: CGFloat = self.pinView.isHidden ? 0.0 : (stampWidth > 0.0 ? 15.0 : 12.0)
-        let titleWidth = max(0.0, textWidth - pinRoom - (stampWidth > 0.0 ? stampWidth + 6.0 : 0.0))
+        let titleWidth = max(0.0, textWidth - (stampWidth > 0.0 || !self.pinView.isHidden ? pinRoom : 0.0) - (stampWidth > 0.0 && !stampOnValue ? stampWidth + 6.0 : 0.0))
         if self.hasValue {
             let top = floor((bounds.height - 15.0 - 2.0 - 19.0) / 2.0)
             self.titleLabel.frame = CGRect(x: left, y: top, width: titleWidth, height: 15.0)
-            self.valueLabel.frame = CGRect(x: left, y: top + 17.0, width: textWidth, height: 19.0)
-            self.stampLabel.frame = CGRect(x: bounds.width - padding - stampWidth, y: top, width: stampWidth, height: 15.0)
+            self.valueLabel.frame = CGRect(x: left, y: top + 17.0, width: stampOnValue ? textWidth - stampWidth - 8.0 : textWidth, height: 19.0)
+            if stampWidth > 0.0 {
+                self.stampLabel.frame = CGRect(x: bounds.width - padding - stampWidth, y: stampOnValue ? top + 19.0 : top, width: stampWidth, height: 15.0)
+            }
         } else {
             self.valueLabel.frame = CGRect(x: left, y: floor((bounds.height - 19.0) / 2.0), width: textWidth, height: 19.0)
         }
-        if stampWidth > 0.0 {
+        if stampWidth > 0.0 && !stampOnValue {
             // The pin before the stamp.
             self.pinView.frame = CGRect(x: self.stampLabel.frame.minX - 15.0, y: self.stampLabel.frame.minY + 2.0, width: 11.0, height: 11.0)
         } else {
@@ -1144,6 +1293,23 @@ final class RelayHubCardVisualView: UIView {
 
     required init?(coder: NSCoder) {
         preconditionFailure()
+    }
+
+    /// The card's visual as a picture (a menu row's icon: the Hidden for Now list), drawn in its colours; nil for a
+    /// card without a visual.
+    static func image(for widget: RelayHubWidget, theme: RelayAppsTheme, side: CGFloat = 26.0) -> UIImage? {
+        let content = RelayHubCardContent.make(widget)
+        guard let visual = content.visual else {
+            return nil
+        }
+        let view = RelayHubCardVisualView(frame: CGRect(x: 0.0, y: 0.0, width: side, height: side))
+        view.update(visual: visual, tint: RelayHubCardVisualView.tint(tone: content.tone, theme: theme), dark: theme.isDark)
+        view.layoutIfNeeded()
+        let renderer = UIGraphicsImageRenderer(bounds: view.bounds)
+        let image = renderer.image { context in
+            view.layer.render(in: context.cgContext)
+        }
+        return image.withRenderingMode(.alwaysOriginal)
     }
 
     /// The tone's colour (neutral: the theme's accent), as the status dots.
