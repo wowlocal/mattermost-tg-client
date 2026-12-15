@@ -16,6 +16,21 @@ import RelayBrowserKit
 // the bar and the strip becomes a thin row under it (`setInCallStatusBarAccessory`), as Telegram stacks its media and
 // live-location panels under a call. The floating island is only a debug fallback (`enabled` off).
 
+/// The strip's view: VoiceOver's double tap opens the task directly. The default activation touches the element's
+/// centre, which on a phone lies in the system status bar, where touches never reach the app (a person taps the
+/// strip's line of text, as Telegram's call bar).
+private final class RelayAgentStatusBarView: UIView {
+    var activate: (() -> Void)?
+
+    override func accessibilityActivate() -> Bool {
+        guard let activate = self.activate else {
+            return false
+        }
+        activate()
+        return true
+    }
+}
+
 /// The strip: Telegram's call bar layout (24 pt of content at the bottom of the bar, 13 pt white, centred; or, as the
 /// row under a call, centred in the row), violet while the agent works, orange when it needs the person.
 final class RelayAgentStatusBarNode: CallStatusBarNode {
@@ -43,6 +58,9 @@ final class RelayAgentStatusBarNode: CallStatusBarNode {
         self.placement = placement
         self.backgroundNode = CallStatusBarTintedBackgroundNode(colors: RelayAgentStatusBarNode.agentColors)
         super.init()
+        self.setViewBlock({
+            return RelayAgentStatusBarView()
+        })
         self.addSubnode(self.backgroundNode)
         self.titleNode.displaysAsynchronously = false
         self.titleNode.maximumNumberOfLines = 1
@@ -60,6 +78,9 @@ final class RelayAgentStatusBarNode: CallStatusBarNode {
         self.view.accessibilityIdentifier = "relay-agent-status-bar"
         self.view.isAccessibilityElement = true
         self.view.accessibilityTraits = .button
+        (self.view as? RelayAgentStatusBarView)?.activate = { [weak self] in
+            self?.tapped?()
+        }
         if self.placement == .row {
             // The bar's own touches go to the window's `inCallNavigate` (StatusBar); the row under a call has its own.
             self.view.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.tapGesture(_:))))
@@ -242,6 +263,11 @@ enum RelayAgentStatusBar {
             }
             // A fresh node each time the bar goes up (Display's StatusBar keeps the node it was given).
             let bar = self.barIsOurs ? self.barNode! : RelayAgentStatusBarNode(placement: .bar)
+            bar.tapped = {
+                MainActor.assumeIsolated {
+                    RelayAgentStatusBar.tapped?()
+                }
+            }
             bar.update(strip: wanted.strip, hint: wanted.hint, isDark: isDark, animationsEnabled: animationsEnabled)
             if !self.barIsOurs {
                 self.barNode = bar
