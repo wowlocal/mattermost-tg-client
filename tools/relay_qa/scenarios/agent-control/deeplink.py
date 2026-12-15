@@ -16,8 +16,12 @@ def run(q):
     chat_list(q)
     open_chat(q, "Town Square")
     # The newest link (the bottom-most: the shared channel keeps earlier runs' links, one under the bar).
-    q.tap_text("Открыть оформление", index=-1)
-    time.sleep(1.5)
-    now = screen(q)
+    q.tap_text("Открыть оформление", index=-1, below=q.screen_h * 0.5)
+    # The push can take a moment on a busy simulator: ask the screen for up to 6 s.
+    for _ in range(6):
+        time.sleep(1.0)
+        now = screen(q)
+        if now.get("kind") == "settings":
+            break
     expect(q, now.get("kind") == "settings" and now.get("page") == "appearance", "the link did not open Appearance: %s" % now)
     q.shot("deeplink-appearance")

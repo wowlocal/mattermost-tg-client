@@ -308,8 +308,8 @@ def main():
             on_surface = {i for i in seen if any(i.startswith(p) for p in prefixes)}
             untapped = sorted(i for i in on_surface - tapped
                               if not any(i == a or (a.endswith("*") and i.startswith(a[:-1])) for a in allowed))
-            # containers are not controls
-            untapped = [i for i in untapped if not re.search(r"(overview|card-(agent|background|yours)|page|-list|start-typing)$", i)]
+            # containers are not controls (relay-agent-sheet: the agent's sheet card, rc-2)
+            untapped = [i for i in untapped if not re.search(r"(overview|card-(agent|background|yours)|page|-list|start-typing|agent-sheet)$", i)]
             if untapped:
                 reasons.append("coverage: controls seen but never tapped by any scenario: %s (tap them, or list them "
                                "under «Not tapped, because» in the spec)" % ", ".join(untapped))

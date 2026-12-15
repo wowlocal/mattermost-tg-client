@@ -275,10 +275,6 @@
   }
  },
  "quarantine": {
-  "hub/relogin-band": {
-   "reason": "refuses rc-qa/rc-qa-max: a logout there switches to another agent's account (carol/bob); run HUB-F8 on a single-account lane",
-   "until": "2026-12-22"
-  },
   "browser/menu-swipe-dismiss": {
    "reason": "reproduces BROW-055 (minor, open in rc-1: a swipe down on Telegram's ⋯ context menu leaves its dismiss layer); back in the suite when it is fixed",
    "until": "2026-12-22"

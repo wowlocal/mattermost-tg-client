@@ -34,9 +34,10 @@ def run(q):
     q.step("The bar brings the agent back; ✕ closes it; no bar left")
     q.tap_text("Agent Browser", below=q.screen_h - 130)
     time.sleep(1.5)
-    q.see(id="relay-agent-sheet", timeout=5)
-    q.tap(("Close", "Закрыть"), exact=True)
+    sheet = q.see(id="relay-agent-sheet", timeout=5)
+    # Telegram's modal ✕ (top-left of the card) has no label in the tree: its place in the card.
+    q.tap_xy(sheet.x + 37, sheet.y + 39, "the agent sheet's ✕ (Telegram's modal close, unlabelled in the tree)")
     time.sleep(1.5)
     q.not_see(id="relay-agent-sheet", timeout=2)
-    q.not_see("Agent Browser", below=q.screen_h - 130, timeout=2)
+    q.not_see("Agent Browser", below=q.screen_h - 130, ocr="only", timeout=2)  # the bar's title, not the tab-bar button
     q.shot("closed")

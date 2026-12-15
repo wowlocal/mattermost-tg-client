@@ -538,9 +538,10 @@ class Smoke:
 
         job = threading.Thread(target=open_page)
         job.start()
-        # The permission card (the first page of a bot the person has not always allowed).
+        # The permission question (the first page of a bot the person has not always allowed): Telegram's alert since
+        # BROW-050 (rc-2), which is not in the accessibility tree; the older card's button is.
         for _ in range(12):
-            if d.tap(self.L("Allow", "Разрешить"), exact=True, type="Button"):
+            if d.tap(self.L("Allow", "Разрешить"), exact=True, type="Button") or d.tap_text(self.L("Allow", "Разрешить"), exact=True):
                 break
             if not job.is_alive():
                 break
