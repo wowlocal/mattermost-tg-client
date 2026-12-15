@@ -10,6 +10,8 @@ A scenario is a Python file with `META` and `run(q)` (see scenarios/README in do
     q.expect_count("Закрыть вкладку", 3)
     q.shot("overview-two-tabs")              # a named state for the UX review and the visual baselines
     q.setup("bgtabs", do="open", ...)        # the debug remote: SETUP ONLY, never the action under test
+    q.seed("hub_post", slug="x", ...)        # the bot's side through the dev server (seed.py): SEED, never the person
+    q.net("offline")                          # the device's network (netcond.py): pass | offline | slow
 
 Element lookups wait (default 8 s) and fail with a screenshot and the accessibility tree saved beside it.
 """
@@ -95,6 +97,8 @@ class Q:
         self.seen_ids = set()         # accessibilityIdentifiers seen on screen (control coverage)
         self.tapped_ids = set()
         self.flow = None
+        self.seeder = None            # seed.Seeder for the device (the runner sets it when devices.json names a person)
+        self.seed_calls = []
         os.makedirs(out_dir, exist_ok=True)
 
     # --- logging ----------------------------------------------------------------------------------------------
@@ -217,13 +221,20 @@ class Q:
         self.log("TAP-XY %.0f,%.0f (%s)" % (x, y, why))
         time.sleep(settle)
 
-    def type(self, text, settle=0.4, focus_wait=1.2):
+    def type(self, text, settle=0.4, focus_wait=1.2, secret=False):
         # a just-focused field drops the first characters while the keyboard comes up (REGRESSION.md, driving tips)
         time.sleep(focus_wait)
         self.d.op("type", text=text)
         self.real_inputs += 1
-        self.log("TYPE %r" % text)
+        self.log("TYPE %s" % ("(secret, %d characters)" % len(text) if secret else repr(text)))
         time.sleep(settle)
+
+    def person_login(self):
+        """(server, username, password) of the device's person, for a scenario that logs in through the app's own
+        screens (the password comes from the dev server's seed file on the mini and is never logged)."""
+        if self.seeder is None:
+            raise QAError("person_login: the device has no person in devices.json")
+        return self.seeder.person_login()
 
     def paste(self, text, settle=0.5):
         """Put text on the pasteboard and press ⌘V (for Cyrillic and emoji, which AXe cannot type)."""
@@ -290,6 +301,24 @@ class Q:
         self.setup_calls.append(command)
         self.log("SETUP %s %s -> ok=%s" % (action, json.dumps(kw, ensure_ascii=False)[:120], result.get("ok")))
         return result
+
+    def seed(self, op, **kw):
+        """The bot's side (or the person's server-side state) through the dev server, on the mini (seed.py). For
+        what a bot does in the story (posts a card while the band shows) and for the starting state; never for the
+        person's action under test."""
+        if self.seeder is None:
+            raise QAError("seed %s: the device has no person in devices.json (nothing to seed for)" % op)
+        out = self.seeder.op(op, **kw)
+        self.seed_calls.append(dict(kw, op=op))
+        self.log("SEED %s %s -> ok=%s" % (op, json.dumps(kw, ensure_ascii=False)[:120], out.get("ok", True)))
+        return out
+
+    def net(self, mode):
+        """The device's network through the runner's conditioner: pass | offline | slow (devices.json net_port)."""
+        if self.seeder is None:
+            raise QAError("net %s: the device has no person/net_port in devices.json" % mode)
+        self.seeder.net(mode)
+        self.log("NET %s" % mode)
 
     # --- asserting --------------------------------------------------------------------------------------------
     def see(self, label=None, timeout=8.0, **kw):

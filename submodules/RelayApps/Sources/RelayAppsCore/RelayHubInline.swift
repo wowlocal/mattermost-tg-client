@@ -1160,9 +1160,14 @@ final class RelayHubCardView: UIView, UIGestureRecognizerDelegate {
             } else if let checked = self.stampDate {
                 self.stampLabel.text = RelayHubLive.stampText(checked: checked, now: Date(), wide: self.wide)
             }
-            let natural = ceil(self.stampLabel.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 15.0)).width)
+            var natural = ceil(self.stampLabel.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 15.0)).width)
             let titleNatural = ceil(self.titleLabel.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 15.0)).width)
             let valueNatural = ceil(self.valueLabel.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 19.0)).width)
+            if self.needsText == nil, let checked = self.stampDate, titleNatural + 6.0 + pinRoom + natural > textWidth, valueNatural + 8.0 + natural > textWidth {
+                // No room for the time: how long ago, the shortest form ("5m", "5 мин", "now").
+                self.stampLabel.text = RelayAppsStrings.current.age(sinceMs: Int64(checked.timeIntervalSince1970 * 1000.0))
+                natural = ceil(self.stampLabel.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 15.0)).width)
+            }
             if titleNatural + 6.0 + pinRoom + natural <= textWidth || !self.hasValue {
                 stampWidth = min(natural, textWidth * 0.6)
             } else if valueNatural + 8.0 + natural <= textWidth {

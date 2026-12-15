@@ -8,12 +8,12 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _hub_common import first_card, open_band  # noqa: E402
+from _hub_common import first_card, open_band, start  # noqa: E402
 
 META = {
     "id": "hub/card-menu-is-telegram",
     "title": "A Hub card's long press is Telegram's context menu",
-    "spec": "docs/relay-nav-activity-hub.md",
+    "spec": "docs/relay-hub-apps-qa.md",
     "flows": ["HUB-F3"],
     "tags": ["hub", "regression", "parity"],
     "bugs": ["HUB-004"],
@@ -22,6 +22,7 @@ META = {
 
 
 def run(q):
+    start(q, "qa-a")
     q.flow_begin("HUB-F3", "long press a card")
     open_band(q)
     card = first_card(q)

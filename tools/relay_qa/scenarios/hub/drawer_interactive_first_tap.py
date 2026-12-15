@@ -7,8 +7,8 @@ apps (drawer-tap-counter-*, drawer-pulse-*, drawer-cart-3) for the account.
 META = {
     "id": "apps/drawer-interactive-first-tap",
     "title": "Drawer: an interactive widget's button works at the first tap",
-    "spec": "docs/relay-apps-drawer.md",
-    "flows": ["DRAWER-F4"],
+    "spec": "docs/relay-hub-apps-qa.md",
+    "flows": ["DRAWER-F2"],
     "tags": ["hub", "apps", "drawer", "regression"],
     "bugs": ["HUB-010"],
     "surfaces": ["relay-tabbar-accessory"],
@@ -16,7 +16,7 @@ META = {
 
 
 def run(q):
-    q.flow_begin("DRAWER-F4", "scroll to the cart, tap its button once")
+    q.flow_begin("DRAWER-F2", "scroll to the cart, tap its button once")
     q.tap(id="relay-tabbar-accessory")
     q.see(("Apps", "Приложения"), ocr="only")
     q.swipe("up", distance=0.4)

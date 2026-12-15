@@ -41,7 +41,9 @@
       "platform": "ios",
       "model": "iPhone 18 Pro",
       "size": "large",
-      "note": "Hub/Apps QA lane (relay/qa-hub), dave on mmdev"
+      "note": "Hub/Apps QA lane (relay/qa-hub). dave on mmdev, logged in through the conditioner 127.0.0.1:18065 (q.net); seeded as the dev bot agent-browser (q.seed).",
+      "person": "dave",
+      "net_port": 18065
     }
   },
   "matrix": {
