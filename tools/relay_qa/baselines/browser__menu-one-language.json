@@ -265,12 +265,12 @@
  },
  "menu.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-15T03:53:05",
+   "at": "2026-12-15T05:13:38",
    "by": "ux-reviewer",
-   "commit": "a2f961a130d8109b11be0b8f957af28b49bb72d5",
-   "run": "20261215-031732-ux2-small"
+   "commit": "378e0ea47d1b47949430814e4a4f6ee8dc9cc3da",
+   "run": "20261215-044442-ux3-small"
   },
-  "png": "87f089f9c3644ee390a9c8e2461d10c908e8beac38993bcca46456cac3bc0d9a",
+  "png": "ef218ab8400c827886ca2c4df167789e6a711cc50a0a6290f7f46bf119328c45",
   "tree": [
    {
     "frame": [

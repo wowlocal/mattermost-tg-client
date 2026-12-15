@@ -1277,12 +1277,12 @@
  },
  "start-page.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-15T03:53:05",
+   "at": "2026-12-15T05:13:38",
    "by": "ux-reviewer",
-   "commit": "a2f961a130d8109b11be0b8f957af28b49bb72d5",
-   "run": "20261215-031732-ux2-small"
+   "commit": "378e0ea47d1b47949430814e4a4f6ee8dc9cc3da",
+   "run": "20261215-044442-ux3-small"
   },
-  "png": "9e8e4915e64454f0a936391cd0a672e8885b96313222eca115248059ec7c3a32",
+  "png": "6f4d6240d02c0798e1ad3c32835a23e6985ba0d6f361016bca56e129980f500f",
   "tree": [
    {
     "frame": [
@@ -1325,7 +1325,7 @@
      56
     ],
     "key": "relay-start-chat-0",
-    "label": "Read later, news.ycombinator.com · Agent Browser · 13 min",
+    "label": "Read later, news.ycombinator.com · Agent Browser · 1 h",
     "type": "Link"
    },
    {
@@ -1336,7 +1336,7 @@
      56
     ],
     "key": "relay-start-chat-1",
-    "label": "Order status, dhl.com · Agent Browser · 13 min",
+    "label": "Order status, dhl.com · Agent Browser · 1 h",
     "type": "Link"
    },
    {
@@ -1347,7 +1347,7 @@
      56
     ],
     "key": "relay-start-chat-2",
-    "label": "Build software better, together, github.com · Agent Browser · 13 min",
+    "label": "Build software better, together, github.com · Agent Browser · 1 h",
     "type": "Link"
    },
    {
@@ -1370,6 +1370,28 @@
     ],
     "key": "relay-start-app-ux-budget",
     "label": "Monthly Budget Planner",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     479,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-3",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     479,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker-2",
+    "label": "Order Tracker",
     "type": "Button"
    },
    {
@@ -1926,12 +1948,12 @@
  },
  "typed-address-page.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-15T03:53:05",
+   "at": "2026-12-15T05:13:38",
    "by": "ux-reviewer",
-   "commit": "a2f961a130d8109b11be0b8f957af28b49bb72d5",
-   "run": "20261215-031732-ux2-small"
+   "commit": "378e0ea47d1b47949430814e4a4f6ee8dc9cc3da",
+   "run": "20261215-044442-ux3-small"
   },
-  "png": "a5299ac2c02e4768504d284655ed021008be91d753bf91d530f937ae1058ade3",
+  "png": "250e8f491dd6f663738830b0b0153d9c51be5810043c154a22484080571dcb0a",
   "tree": [
    {
     "frame": [

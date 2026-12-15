@@ -111,24 +111,13 @@
  },
  "strip.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-15T03:53:05",
+   "at": "2026-12-15T05:13:38",
    "by": "ux-reviewer",
-   "commit": "a2f961a130d8109b11be0b8f957af28b49bb72d5",
-   "run": "20261215-031732-ux2-small"
+   "commit": "378e0ea47d1b47949430814e4a4f6ee8dc9cc3da",
+   "run": "20261215-044442-ux3-small"
   },
-  "png": "1e4981ecfec1bdebae42a88672f5901e7c2ee77e1c0556bbaccc35594c9f185e",
+  "png": "b21591c5b3d3409a22b7b6eb57648bac3c53dc3b0634baf788c931e5b7b4bdd3",
   "tree": [
-   {
-    "frame": [
-     130,
-     56,
-     44,
-     44
-    ],
-    "key": "relay-hub-hint",
-    "label": "Hub",
-    "type": "Button"
-   },
    {
     "frame": [
      59,

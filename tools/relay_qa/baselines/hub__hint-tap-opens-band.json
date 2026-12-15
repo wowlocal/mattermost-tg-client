@@ -75,5 +75,236 @@
     "type": "Button"
    }
   ]
+ },
+ "band-from-hint.rc-ux-large.dark.ru": {
+  "approved": {
+   "at": "2026-12-15T05:18:52",
+   "by": "ux-reviewer",
+   "commit": "1fe0345b296ec6265c5281bb6ddb977b2d49f55a",
+   "run": "20261215-051718-ux4-hub-large"
+  },
+  "png": "e9b00fd94f5b83e363594578ae564e17ec9af952e08231f8f983e8d83d33ca58",
+  "tree": [
+   {
+    "frame": [
+     157,
+     63,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     57,
+     308,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     110,
+     440,
+     70
+    ],
+    "key": "relay-hub-inline",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     114,
+     416,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-a",
+    "label": "QA Alpha, QA-A, от Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     408,
+     122,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     356,
+     872,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "band-from-hint.rc-ux-large.light.ru.AX-XL": {
+  "approved": {
+   "at": "2026-12-15T05:18:52",
+   "by": "ux-reviewer",
+   "commit": "1fe0345b296ec6265c5281bb6ddb977b2d49f55a",
+   "run": "20261215-051718-ux4-hub-large"
+  },
+  "png": "54bfc548db0a25ab9ff806c1fc2bbf4ce310e5aee4b118cc5b21afdb8e254fb7",
+  "tree": [
+   {
+    "frame": [
+     157,
+     63,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     57,
+     308,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     110,
+     440,
+     70
+    ],
+    "key": "relay-hub-inline",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     114,
+     416,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-a",
+    "label": "QA Alpha, QA-A, от Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     408,
+     122,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     356,
+     872,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "band-from-hint.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-15T05:18:52",
+   "by": "ux-reviewer",
+   "commit": "1fe0345b296ec6265c5281bb6ddb977b2d49f55a",
+   "run": "20261215-051539-ux4-hub-small"
+  },
+  "png": "f6464b671eb9a00708f273f0919c6722b535a754b4f55119a30944e28f7a262b",
+  "tree": [
+   {
+    "frame": [
+     130,
+     56,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     59,
+     50,
+     267,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     103,
+     390,
+     70
+    ],
+    "key": "relay-hub-inline",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     107,
+     366,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-a",
+    "label": "QA Alpha, QA-A, from Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     358,
+     115,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     306,
+     760,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   }
+  ]
  }
 }
