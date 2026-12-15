@@ -8,6 +8,7 @@ import PresentationDataUtils
 import MattermostSync
 import MattermostUI
 import RelayAppsCore
+import RelayApps
 import RelayAgentSession
 
 // App tasks (docs/relay-widget-tasks.md): Relay's side of `relay.agent.task`: open a task (its page while it waits
@@ -48,13 +49,26 @@ extension RelayAgentBrowserCoordinator: RelayAppTaskHost {
         let strings = RelayAppsStrings.current
         let title = strings.autoBuyTitle(appName)
         let text = strings.autoBuyText(appName)
-        if let host = RelayHubPanelHostController.covering {
-            // The Apps drawer (or the Hub) is up: a window presentation would land under it and nobody could answer.
-            return await self.askOverCovering(host, title: title, text: text)
-        }
-        guard let context = self.context, let navigationController = self.rootController,
-              let presenter = navigationController.topViewController as? ViewController ?? navigationController.viewControllers.last as? ViewController else {
+        guard let context = self.context else {
             return nil
+        }
+        // The Apps drawer (or the Hub) is up: a window presentation would land under it and nobody could answer, so
+        // Telegram's alert goes into the global overlay, raised above the covering host as Relay's menus are
+        // (pipeline HUB-020: this path was a UIAlertController).
+        let covering = RelayHubPanelHostController.covering != nil
+        let mainWindow = context.sharedContext.mainWindow
+        let presenter: ViewController?
+        if covering {
+            guard mainWindow != nil else {
+                return nil
+            }
+            presenter = nil
+        } else {
+            guard let navigationController = self.rootController,
+                  let top = navigationController.topViewController as? ViewController ?? navigationController.viewControllers.last as? ViewController else {
+                return nil
+            }
+            presenter = top
         }
         return await withCheckedContinuation { (continuation: CheckedContinuation<Bool?, Never>) in
             var answered = false
@@ -78,53 +92,17 @@ extension RelayAgentBrowserCoordinator: RelayAppTaskHost {
                     finish(nil)
                 }
             }
-            presenter.present(alert, in: .window(.root))
+            if let presenter {
+                presenter.present(alert, in: .window(.root))
+            } else if let mainWindow {
+                mainWindow.presentInGlobalOverlay(alert)
+                RelayTelegramMenus.raiseOverCoveringHost(alert)
+            }
             // Nobody answers within two minutes: the question goes and the task does not start.
             DispatchQueue.main.asyncAfter(deadline: .now() + 120.0) { [weak alert] in
                 if !answered {
                     finish(nil)
                     alert?.dismiss()
-                }
-            }
-        }
-    }
-
-    /// The same question as a system alert through the covering host (it presents over the window's root, above the
-    /// drawer); nil when nobody answers within two minutes.
-    private func askOverCovering(_ host: RelayHubPanelHostController, title: String, text: String) async -> Bool? {
-        return await withCheckedContinuation { (continuation: CheckedContinuation<Bool?, Never>) in
-            var answered = false
-            let finish: (Bool?) -> Void = { value in
-                guard !answered else {
-                    return
-                }
-                answered = true
-                continuation.resume(returning: value)
-            }
-            let alert = UIAlertController(title: title, message: text, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: RelayAppsStrings.current.askBeforePaying, style: .cancel, handler: { _ in finish(false) }))
-            alert.addAction(UIAlertAction(title: RelayAppsStrings.current.allowAutomaticPurchases, style: .default, handler: { _ in finish(true) }))
-            host.present(alert, animated: true)
-            // UIKit refused it (the window's root was busy presenting or dismissing), or it went another way (an
-            // account switch): nobody can answer, the task does not start.
-            func checkShown(after delay: TimeInterval) {
-                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak alert] in
-                    guard !answered else { return }
-                    if alert?.presentingViewController == nil {
-                        // A button's own answer, which UIKit gives once the alert has gone, comes first.
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                            finish(nil)
-                        }
-                    } else {
-                        checkShown(after: 2.0)
-                    }
-                }
-            }
-            checkShown(after: 1.0)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 120.0) { [weak alert] in
-                if !answered {
-                    finish(nil)
-                    alert?.dismiss(animated: true)
                 }
             }
         }
