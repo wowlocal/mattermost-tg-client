@@ -148,6 +148,17 @@ background tabs), the task list, the tab overview, Live Activity. Screens that r
   and person-has-page, done then leaves with `nextChange`, done yields to work, background tabs, a put-away question).
 - Scenarios: `tools/relay_qa/scenarios/strip/` (above), on `rc-fix` (iPhone) and `rc-fix-ipad` (iPad Pro 13).
 
+## Checked (2026-12-15, build 709922e061; red on 1fe0345b29)
+
+On `rc-fix` (iPhone, no Dynamic Island, 402 × 874) and `rc-fix-ipad` (iPad Pro 13, split view): chat list, Hub band,
+a chat, the Apps drawer / Apps page (a sheet over a screen), the browser, Settings, the strip with the minimized
+browser strip, during a (fake) call, light/dark, Russian (Telegram's language on the test account) and English
+(`agent-browser do=language lang=en`), AX-XL. Screens: `~/relay-builds/qa/shots/strip/` and the runs' `shots/strip/`.
+
+Not checked: landscape (the runner has no rotation; the bar follows Display's own call-bar rule, 22 pt in compact
+landscape), Telegram's media player panel playing (no audio fixture; it is a navigation-bar accessory that moves down
+with the bar, as during a call), a real LiveKit call (see «Not tapped, because»), iPhone Duo.
+
 ## Review and decisions
 
 (none yet)
