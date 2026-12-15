@@ -267,6 +267,33 @@
         "appearance": "light",
         "lang": "en"
       }
+    ],
+    "consent-ux": [
+      {
+        "device": "qa-consent",
+        "appearance": "light",
+        "lang": "en",
+        "telegram_lang": "en"
+      },
+      {
+        "device": "qa-consent",
+        "appearance": "dark",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      },
+      {
+        "device": "qa-consent",
+        "appearance": "light",
+        "lang": "ru",
+        "size": "AX-XL",
+        "telegram_lang": "ru"
+      },
+      {
+        "device": "qa-consent-ipad",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
     ]
   },
   "env": {
