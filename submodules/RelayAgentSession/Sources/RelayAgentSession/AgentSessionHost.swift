@@ -97,6 +97,10 @@ public protocol AgentSessionScreens: AnyObject {
     /// a picture (docs/relay-widget-snapshot.md). Only a host with the widget runtime says it runs them.
     var runsChatWidgetSnapshots: Bool { get }
     func chatWidgetSnapshot(_ command: AgentBrowserCommand) async -> AgentBrowserResult
+    /// Agent control (docs/relay-agent-control.md): `ui_settings_list/get/set`, `ui_navigate`, `ui_screen` act on the
+    /// app itself, not on a page. Only a host that runs them says so (the ack's `app_control` feature).
+    var runsAgentControl: Bool { get }
+    func agentControl(_ command: AgentBrowserCommand) async -> AgentBrowserResult
 }
 
 extension AgentSessionScreens {
@@ -110,6 +114,14 @@ extension AgentSessionScreens {
 
     public func chatWidgetSnapshot(_ command: AgentBrowserCommand) async -> AgentBrowserResult {
         return .failure("unsupported", "this client does not run Telegram-format widgets")
+    }
+
+    public var runsAgentControl: Bool {
+        return false
+    }
+
+    public func agentControl(_ command: AgentBrowserCommand) async -> AgentBrowserResult {
+        return .failure("unsupported", "this client has no agent control")
     }
 }
 

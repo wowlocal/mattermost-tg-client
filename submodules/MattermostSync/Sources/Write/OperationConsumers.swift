@@ -361,8 +361,9 @@ extension MattermostAccountSync {
 
     /// Pending notification settings (`updatePeerMuteSetting`): mute is the channel member's
     /// `mark_unread: mention`, unmute `mark_unread: all`, as Mattermost's own clients do (the server then
-    /// skips push/desktop notifications for the muted channel except mentions). Mattermost has no timed mute:
-    /// any mute is until unmuted.
+    /// skips push/desktop notifications for the muted channel except mentions). Mattermost has no timed mute: a mute
+    /// for a time keeps its end here, and the Relay plugin is told it (`PUT /v2/mute-until`), which unmutes the member
+    /// on the server then (docs/relay-agent-control.md, decision 11). An unmute or a mute for good clears it.
     func pushNotificationSettings(peerId: PeerId) async -> Bool {
         let settings: TelegramPeerNotificationSettings? = await self.postbox.mmTransaction { transaction in
             return transaction.getPendingPeerNotificationSettings(peerId) as? TelegramPeerNotificationSettings
@@ -377,16 +378,20 @@ extension MattermostAccountSync {
             return true
         }
         var muted = false
+        var mutedUntil = Int32.max
         if case let .muted(until) = settings.muteState, until > Int32(Date().timeIntervalSince1970) {
             muted = true
+            mutedUntil = until
         }
+        // A mute until a time (not «forever», which Telegram writes as Int32.max).
+        let timed = muted && mutedUntil < Int32.max - 1
         let props = ["mark_unread": muted ? "mention" : "all"]
         do {
             try await self.retryingTransient("notify props of \(channelId)", isStillWanted: { true }) {
                 try await self.client.updateChannelNotifyProps(channelId: channelId, props: props)
             }
             await self.postbox.mmTransaction { transaction in
-                let applied = settings.withUpdatedMuteState(muted ? .muted(until: Int32.max) : .unmuted)
+                let applied = settings.withUpdatedMuteState(muted ? .muted(until: timed ? mutedUntil : Int32.max) : .unmuted)
                 transaction.updateCurrentPeerNotificationSettings([peerId: applied])
                 if let pending = transaction.getPendingPeerNotificationSettings(peerId), pending.isEqual(to: settings) {
                     transaction.updatePendingPeerNotificationSettings(peerId: peerId, settings: nil)
@@ -395,7 +400,19 @@ extension MattermostAccountSync {
                     state.channels[channelId]?.member.notifyProps["mark_unread"] = props["mark_unread"]
                 }
             }
-            MMLog.log("mute: \(channelId) \(muted ? "muted" : "unmuted")")
+            MMLog.log("mute: \(channelId) \(muted ? (timed ? "muted until \(mutedUntil)" : "muted") : "unmuted")")
+            // The plugin ends a timed mute on the server (a server without the plugin answers 404: nothing to do).
+            let body = try? JSONSerialization.data(withJSONObject: ["channel_id": channelId, "until": timed ? Int64(mutedUntil) * 1000 : 0])
+            // Retried through a short outage: a lost PUT would leave the server's mute on for good.
+            for delay: UInt64 in [0, 2, 5, 15] {
+                if delay > 0 {
+                    try? await Task.sleep(nanoseconds: delay * 1_000_000_000)
+                }
+                let response = await MattermostSync.agentBrowserRequest(accountId: self.account.id, method: "PUT", path: "v2/mute-until", body: body, timeout: 10.0)
+                if let response, response.status < 500 {
+                    break
+                }
+            }
         } catch {
             await self.postbox.mmTransaction { transaction in
                 transaction.updatePendingPeerNotificationSettings(peerId: peerId, settings: nil)

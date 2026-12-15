@@ -397,6 +397,22 @@ extension RelayAgentBrowserCoordinator {
 
     // MARK: The Relay hub (docs/relay-browser-v2.md, 3.3)
 
+    /// Agent control: the agent status strip on or off (off brings rc-1's floating island back), live.
+    public static var agentStatusStripEnabled: Bool {
+        get { RelayAgentStatusBar.enabled }
+        set {
+            RelayAgentStatusBar.enabled = newValue
+            for coordinator in self.coordinators.values {
+                coordinator.session.refreshIsland()
+            }
+        }
+    }
+
+    /// Agent control (docs/relay-agent-control.md): the account's default agent (the same rule as «Попросить …»).
+    public static func agentDefaultBot(accountId: AccountRecordId) -> (userId: String, name: String)? {
+        return self.coordinators[accountId]?.defaultBot()
+    }
+
     /// The bot «Попросить …» asks: the bot of the most recent agent task, else the last bot that drove the browser.
     func defaultBot() -> (userId: String, name: String)? {
         if let bot = self.session.latestTaskBot() {

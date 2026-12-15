@@ -1264,7 +1264,7 @@ func (p *Plugin) appTaskCommandRefusal(root, bot, action string) map[string]any 
 		return nil
 	}
 	t = p.settleAppTask(t)
-	if !t.terminal() || action == "close" || action == "status" || action == "page_text" {
+	if !t.terminal() || action == "close" || action == "status" || action == "page_text" || isAgentControl(action) {
 		return nil
 	}
 	detail := "this task already ended (" + t.State + ")"

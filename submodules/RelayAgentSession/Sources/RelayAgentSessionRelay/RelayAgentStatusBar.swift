@@ -172,7 +172,7 @@ final class RelayDebugFakeCallStatusBarNode: CallStatusBarNode {
 }
 
 @MainActor
-enum RelayAgentStatusBar {
+public enum RelayAgentStatusBar {
     /// The text of the strip (the debug remote's state reports it too).
     static func text(_ model: RelayIslandModel, strings: AgentStrings) -> String {
         return RelayAgentStrip.make(model, strings: strings, now: Date())?.text ?? ""
@@ -203,6 +203,15 @@ enum RelayAgentStatusBar {
     private static var refreshGeneration = 0
     /// DEBUG remote: the fake call's bar while it is up.
     private static var fakeCallNode: RelayDebugFakeCallStatusBarNode?
+
+    /// Agent control (docs/relay-agent-control.md): a call's bar (a real call's, or the debug fake call's) holds the
+    /// status bar now, so the agent's navigation shows a banner instead of jumping.
+    public static var callBarIsUp: Bool {
+        guard let node = self.controller?.forceInCallStatusBarNode else {
+            return false
+        }
+        return node !== self.barNode
+    }
 
     /// Whether the bar shows the agent's strip itself (a tap on it opens the task), not a call's.
     private static var barIsOurs: Bool {

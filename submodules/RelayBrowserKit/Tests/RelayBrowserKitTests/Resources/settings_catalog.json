@@ -1,0 +1,1080 @@
+[
+  {
+    "destructive" : false,
+    "en" : "Color Theme",
+    "id" : "appearance.theme",
+    "page" : "appearance",
+    "per_chat" : false,
+    "ru" : "Цветовая тема",
+    "scope" : "device",
+    "section" : "appearance",
+    "settable" : true,
+    "type" : "enum",
+    "values" : [
+      {
+        "en" : "Classic",
+        "ru" : "Классическая",
+        "value" : "day_classic"
+      },
+      {
+        "en" : "Day",
+        "ru" : "Дневная",
+        "value" : "day"
+      },
+      {
+        "en" : "Night",
+        "ru" : "Ночная",
+        "value" : "night"
+      },
+      {
+        "en" : "Tinted",
+        "ru" : "Тёмно-синяя",
+        "value" : "night_tinted"
+      }
+    ]
+  },
+  {
+    "destructive" : false,
+    "en" : "Night Mode",
+    "id" : "appearance.night_mode",
+    "page" : "appearance",
+    "per_chat" : false,
+    "ru" : "Ночной режим",
+    "scope" : "device",
+    "section" : "appearance",
+    "settable" : true,
+    "type" : "bool"
+  },
+  {
+    "destructive" : false,
+    "en" : "Auto-Night Mode",
+    "id" : "appearance.auto_night",
+    "page" : "auto_night",
+    "per_chat" : false,
+    "ru" : "Автоматическая ночная тема",
+    "scope" : "device",
+    "section" : "appearance",
+    "settable" : true,
+    "type" : "enum",
+    "values" : [
+      {
+        "en" : "System",
+        "ru" : "Как в системе",
+        "value" : "system"
+      },
+      {
+        "en" : "Disabled",
+        "ru" : "Выкл",
+        "value" : "off"
+      },
+      {
+        "en" : "Scheduled",
+        "ru" : "По расписанию",
+        "value" : "scheduled"
+      },
+      {
+        "en" : "Brightness",
+        "ru" : "По яркости",
+        "value" : "brightness"
+      }
+    ]
+  },
+  {
+    "destructive" : false,
+    "en" : "Text Size",
+    "id" : "appearance.text_size",
+    "page" : "text_size",
+    "per_chat" : false,
+    "ru" : "Размер текста",
+    "scope" : "device",
+    "section" : "appearance",
+    "settable" : true,
+    "type" : "enum",
+    "values" : [
+      {
+        "en" : "System",
+        "ru" : "Как в системе",
+        "value" : "system"
+      },
+      {
+        "en" : "Extra Small",
+        "ru" : "Очень мелкий",
+        "value" : "xsmall"
+      },
+      {
+        "en" : "Small",
+        "ru" : "Мелкий",
+        "value" : "small"
+      },
+      {
+        "en" : "Medium",
+        "ru" : "Средний",
+        "value" : "medium"
+      },
+      {
+        "en" : "Regular",
+        "ru" : "Обычный",
+        "value" : "regular"
+      },
+      {
+        "en" : "Large",
+        "ru" : "Крупный",
+        "value" : "large"
+      },
+      {
+        "en" : "Extra Large",
+        "ru" : "Очень крупный",
+        "value" : "xlarge"
+      },
+      {
+        "en" : "Huge",
+        "ru" : "Огромный",
+        "value" : "xxlarge"
+      }
+    ]
+  },
+  {
+    "destructive" : false,
+    "en" : "Message Corners",
+    "id" : "appearance.message_corners",
+    "page" : "appearance",
+    "per_chat" : false,
+    "range" : {
+      "max" : 16,
+      "min" : 8
+    },
+    "ru" : "Углы блоков с сообщениями",
+    "scope" : "device",
+    "section" : "appearance",
+    "settable" : true,
+    "type" : "int"
+  },
+  {
+    "destructive" : false,
+    "en" : "Show Next Media on Tap",
+    "id" : "appearance.next_media_on_tap",
+    "page" : "appearance",
+    "per_chat" : false,
+    "ru" : "Листать медиа по нажатию",
+    "scope" : "device",
+    "section" : "appearance",
+    "settable" : true,
+    "type" : "bool"
+  },
+  {
+    "destructive" : false,
+    "en" : "Push Notifications",
+    "id" : "notifications.push",
+    "page" : "push",
+    "per_chat" : false,
+    "ru" : "Push-уведомления",
+    "scope" : "server",
+    "section" : "notifications",
+    "settable" : true,
+    "type" : "enum",
+    "values" : [
+      {
+        "en" : "All Activity",
+        "ru" : "Обо всём",
+        "value" : "all"
+      },
+      {
+        "en" : "Mentions, Direct and Group Messages",
+        "ru" : "Упоминания и личные",
+        "value" : "mention"
+      },
+      {
+        "en" : "Nothing",
+        "ru" : "Ничего",
+        "value" : "none"
+      }
+    ]
+  },
+  {
+    "destructive" : false,
+    "en" : "Send When I Am",
+    "id" : "notifications.push_when",
+    "page" : "push",
+    "per_chat" : false,
+    "ru" : "Отправлять, когда я",
+    "scope" : "server",
+    "section" : "notifications",
+    "settable" : true,
+    "type" : "enum",
+    "values" : [
+      {
+        "en" : "Online, Away or Offline",
+        "ru" : "В сети, отошёл или не в сети",
+        "value" : "online"
+      },
+      {
+        "en" : "Away or Offline",
+        "ru" : "Отошёл или не в сети",
+        "value" : "away"
+      },
+      {
+        "en" : "Offline",
+        "ru" : "Не в сети",
+        "value" : "offline"
+      }
+    ]
+  },
+  {
+    "destructive" : false,
+    "en" : "Replies to Threads I Follow",
+    "id" : "notifications.thread_replies",
+    "page" : "push",
+    "per_chat" : false,
+    "ru" : "Ответы в тредах, на которые я подписан",
+    "scope" : "server",
+    "section" : "notifications",
+    "settable" : true,
+    "type" : "bool"
+  },
+  {
+    "destructive" : false,
+    "en" : "My First Name",
+    "id" : "notifications.mention_first_name",
+    "page" : "push",
+    "per_chat" : false,
+    "ru" : "Упоминание моего имени",
+    "scope" : "server",
+    "section" : "notifications",
+    "settable" : true,
+    "type" : "bool"
+  },
+  {
+    "destructive" : false,
+    "en" : "@channel, @all and @here",
+    "id" : "notifications.mention_channel",
+    "page" : "push",
+    "per_chat" : false,
+    "ru" : "@channel, @all и @here",
+    "scope" : "server",
+    "section" : "notifications",
+    "settable" : true,
+    "type" : "bool"
+  },
+  {
+    "destructive" : false,
+    "en" : "Keywords",
+    "id" : "notifications.keywords",
+    "page" : "push",
+    "per_chat" : false,
+    "ru" : "Ключевые слова",
+    "scope" : "server",
+    "section" : "notifications",
+    "settable" : true,
+    "type" : "string"
+  },
+  {
+    "destructive" : false,
+    "en" : "In-App Sounds",
+    "id" : "notifications.in_app_sounds",
+    "page" : "notifications",
+    "per_chat" : false,
+    "ru" : "Звук в приложении",
+    "scope" : "device",
+    "section" : "notifications",
+    "settable" : true,
+    "type" : "bool"
+  },
+  {
+    "destructive" : false,
+    "en" : "In-App Vibrate",
+    "id" : "notifications.in_app_vibrate",
+    "page" : "notifications",
+    "per_chat" : false,
+    "ru" : "Вибрация в приложении",
+    "scope" : "device",
+    "section" : "notifications",
+    "settable" : true,
+    "type" : "bool"
+  },
+  {
+    "destructive" : false,
+    "en" : "In-App Preview",
+    "id" : "notifications.in_app_preview",
+    "page" : "notifications",
+    "per_chat" : false,
+    "ru" : "Показывать текст",
+    "scope" : "device",
+    "section" : "notifications",
+    "settable" : true,
+    "type" : "bool"
+  },
+  {
+    "destructive" : false,
+    "en" : "Count Unread Messages",
+    "id" : "notifications.badge_messages",
+    "page" : "notifications",
+    "per_chat" : false,
+    "ru" : "Число сообщений на значке",
+    "scope" : "device",
+    "section" : "notifications",
+    "settable" : true,
+    "type" : "bool"
+  },
+  {
+    "destructive" : true,
+    "en" : "Reset All Notifications",
+    "id" : "notifications.reset",
+    "page" : "notifications",
+    "per_chat" : false,
+    "ru" : "Сбросить настройки уведомлений",
+    "scope" : "device",
+    "section" : "notifications",
+    "settable" : true,
+    "type" : "action"
+  },
+  {
+    "destructive" : false,
+    "en" : "Mute",
+    "id" : "chat.mute",
+    "page" : "chats",
+    "per_chat" : true,
+    "ru" : "Уведомления чата",
+    "scope" : "server",
+    "section" : "chat",
+    "settable" : true,
+    "type" : "enum",
+    "values" : [
+      {
+        "en" : "Muted for 1 hour",
+        "ru" : "Без звука на 1 час",
+        "value" : "1h"
+      },
+      {
+        "en" : "Muted for 8 hours",
+        "ru" : "Без звука на 8 часов",
+        "value" : "8h"
+      },
+      {
+        "en" : "Muted for 1 day",
+        "ru" : "Без звука на 1 день",
+        "value" : "1d"
+      },
+      {
+        "en" : "Muted for 7 days",
+        "ru" : "Без звука на 7 дней",
+        "value" : "7d"
+      },
+      {
+        "en" : "Muted",
+        "ru" : "Без звука",
+        "value" : "forever"
+      },
+      {
+        "en" : "Unmuted",
+        "ru" : "Со звуком",
+        "value" : "off"
+      }
+    ]
+  },
+  {
+    "destructive" : false,
+    "en" : "Chat Push Notifications",
+    "id" : "chat.notifications",
+    "page" : "chats",
+    "per_chat" : true,
+    "ru" : "Push-уведомления чата",
+    "scope" : "server",
+    "section" : "chat",
+    "settable" : true,
+    "type" : "enum",
+    "values" : [
+      {
+        "en" : "Default",
+        "ru" : "По умолчанию",
+        "value" : "default"
+      },
+      {
+        "en" : "All",
+        "ru" : "Обо всём",
+        "value" : "all"
+      },
+      {
+        "en" : "Mentions",
+        "ru" : "Только упоминания",
+        "value" : "mention"
+      },
+      {
+        "en" : "Nothing",
+        "ru" : "Ничего",
+        "value" : "none"
+      }
+    ]
+  },
+  {
+    "destructive" : false,
+    "en" : "Pin Chat",
+    "id" : "chat.pin",
+    "page" : "chats",
+    "per_chat" : true,
+    "ru" : "Закрепить чат",
+    "scope" : "server",
+    "section" : "chat",
+    "settable" : true,
+    "type" : "bool"
+  },
+  {
+    "destructive" : false,
+    "en" : "Auto-Download Using Cellular",
+    "id" : "data.autodownload_cellular",
+    "page" : "data",
+    "per_chat" : false,
+    "ru" : "Автозагрузка через мобильную сеть",
+    "scope" : "device",
+    "section" : "data",
+    "settable" : true,
+    "type" : "bool"
+  },
+  {
+    "destructive" : false,
+    "en" : "Auto-Download Using Wi-Fi",
+    "id" : "data.autodownload_wifi",
+    "page" : "data",
+    "per_chat" : false,
+    "ru" : "Автозагрузка через Wi-Fi",
+    "scope" : "device",
+    "section" : "data",
+    "settable" : true,
+    "type" : "bool"
+  },
+  {
+    "destructive" : true,
+    "en" : "Reset Auto-Download Settings",
+    "id" : "data.autodownload_reset",
+    "page" : "data",
+    "per_chat" : false,
+    "ru" : "Сбросить настройки автозагрузки",
+    "scope" : "device",
+    "section" : "data",
+    "settable" : true,
+    "type" : "action"
+  },
+  {
+    "destructive" : false,
+    "en" : "Save Edited Photos",
+    "id" : "data.save_edited_photos",
+    "page" : "data",
+    "per_chat" : false,
+    "ru" : "Сохранять отред. фото",
+    "scope" : "device",
+    "section" : "data",
+    "settable" : true,
+    "type" : "bool"
+  },
+  {
+    "destructive" : false,
+    "en" : "Pause Music While Recording",
+    "id" : "data.pause_music_on_recording",
+    "page" : "data",
+    "per_chat" : false,
+    "ru" : "Пауза музыки при записи",
+    "scope" : "device",
+    "section" : "data",
+    "settable" : true,
+    "type" : "bool"
+  },
+  {
+    "destructive" : false,
+    "en" : "Raise to Listen",
+    "id" : "data.raise_to_listen",
+    "page" : "data",
+    "per_chat" : false,
+    "ru" : "Поднести к уху, чтобы слушать",
+    "scope" : "device",
+    "section" : "data",
+    "settable" : true,
+    "type" : "bool"
+  },
+  {
+    "destructive" : false,
+    "en" : "Keep Media",
+    "id" : "storage.keep_media",
+    "page" : "storage",
+    "per_chat" : false,
+    "ru" : "Хранить медиа",
+    "scope" : "device",
+    "section" : "data",
+    "settable" : true,
+    "type" : "enum",
+    "values" : [
+      {
+        "en" : "Forever",
+        "ru" : "Всегда",
+        "value" : "forever"
+      },
+      {
+        "en" : "1 Month",
+        "ru" : "1 месяц",
+        "value" : "1m"
+      },
+      {
+        "en" : "1 Week",
+        "ru" : "1 неделю",
+        "value" : "1w"
+      },
+      {
+        "en" : "1 Day",
+        "ru" : "1 день",
+        "value" : "1d"
+      }
+    ]
+  },
+  {
+    "destructive" : false,
+    "en" : "Maximum Cache Size",
+    "id" : "storage.max_cache",
+    "page" : "storage",
+    "per_chat" : false,
+    "ru" : "Максимальный размер кэша",
+    "scope" : "device",
+    "section" : "data",
+    "settable" : true,
+    "type" : "enum",
+    "values" : [
+      {
+        "en" : "5 GB",
+        "ru" : "5 ГБ",
+        "value" : "5gb"
+      },
+      {
+        "en" : "16 GB",
+        "ru" : "16 ГБ",
+        "value" : "16gb"
+      },
+      {
+        "en" : "32 GB",
+        "ru" : "32 ГБ",
+        "value" : "32gb"
+      },
+      {
+        "en" : "No Limit",
+        "ru" : "Без ограничений",
+        "value" : "unlimited"
+      }
+    ]
+  },
+  {
+    "destructive" : true,
+    "en" : "Clear Cache",
+    "id" : "storage.clear_cache",
+    "page" : "storage",
+    "per_chat" : false,
+    "ru" : "Очистить кэш",
+    "scope" : "device",
+    "section" : "data",
+    "settable" : true,
+    "type" : "action"
+  },
+  {
+    "destructive" : false,
+    "en" : "Power Saving",
+    "id" : "power.mode",
+    "page" : "power",
+    "per_chat" : false,
+    "ru" : "Энергосбережение",
+    "scope" : "device",
+    "section" : "power",
+    "settable" : true,
+    "type" : "enum",
+    "values" : [
+      {
+        "en" : "Off",
+        "ru" : "Выкл",
+        "value" : "off"
+      },
+      {
+        "en" : "When Low",
+        "ru" : "При низком заряде",
+        "value" : "auto"
+      },
+      {
+        "en" : "Always",
+        "ru" : "Всегда",
+        "value" : "always"
+      }
+    ]
+  },
+  {
+    "destructive" : false,
+    "en" : "Autoplay Videos",
+    "id" : "power.autoplay_video",
+    "page" : "power",
+    "per_chat" : false,
+    "ru" : "Автовоспроизведение видео",
+    "scope" : "device",
+    "section" : "power",
+    "settable" : true,
+    "type" : "bool"
+  },
+  {
+    "destructive" : false,
+    "en" : "Autoplay GIFs",
+    "id" : "power.autoplay_gif",
+    "page" : "power",
+    "per_chat" : false,
+    "ru" : "Автовоспроизведение GIF",
+    "scope" : "device",
+    "section" : "power",
+    "settable" : true,
+    "type" : "bool"
+  },
+  {
+    "destructive" : false,
+    "en" : "Sticker Animations",
+    "id" : "power.animated_stickers",
+    "page" : "power",
+    "per_chat" : false,
+    "ru" : "Анимация стикеров",
+    "scope" : "device",
+    "section" : "power",
+    "settable" : true,
+    "type" : "bool"
+  },
+  {
+    "destructive" : false,
+    "en" : "Emoji Animations",
+    "id" : "power.animated_emoji",
+    "page" : "power",
+    "per_chat" : false,
+    "ru" : "Анимация эмодзи",
+    "scope" : "device",
+    "section" : "power",
+    "settable" : true,
+    "type" : "bool"
+  },
+  {
+    "destructive" : false,
+    "en" : "Interface Effects",
+    "id" : "power.interface_effects",
+    "page" : "power",
+    "per_chat" : false,
+    "ru" : "Эффекты интерфейса",
+    "scope" : "device",
+    "section" : "power",
+    "settable" : true,
+    "type" : "bool"
+  },
+  {
+    "destructive" : false,
+    "en" : "Background Updates",
+    "id" : "power.background_updates",
+    "page" : "power",
+    "per_chat" : false,
+    "ru" : "Обновление в фоне",
+    "scope" : "device",
+    "section" : "power",
+    "settable" : true,
+    "type" : "bool"
+  },
+  {
+    "destructive" : false,
+    "en" : "Language",
+    "id" : "language.app",
+    "page" : "language",
+    "per_chat" : false,
+    "ru" : "Язык",
+    "scope" : "device",
+    "section" : "language",
+    "settable" : true,
+    "type" : "enum",
+    "values" : [
+      {
+        "en" : "English",
+        "ru" : "English",
+        "value" : "en"
+      },
+      {
+        "en" : "Russian",
+        "ru" : "Русский",
+        "value" : "ru"
+      }
+    ]
+  },
+  {
+    "destructive" : false,
+    "en" : "Open Links in",
+    "id" : "privacy.open_links_in",
+    "page" : "privacy",
+    "per_chat" : false,
+    "ru" : "Открывать ссылки в",
+    "scope" : "device",
+    "section" : "privacy",
+    "settable" : true,
+    "type" : "enum",
+    "values" : [
+      {
+        "en" : "In-App Browser",
+        "ru" : "Встроенный браузер",
+        "value" : "in_app"
+      },
+      {
+        "en" : "Safari",
+        "ru" : "Safari",
+        "value" : "safari"
+      }
+    ]
+  },
+  {
+    "destructive" : true,
+    "en" : "Clear Cookies",
+    "id" : "privacy.clear_cookies",
+    "page" : "privacy",
+    "per_chat" : false,
+    "ru" : "Удалить файлы cookie",
+    "scope" : "device",
+    "section" : "privacy",
+    "settable" : true,
+    "type" : "action"
+  },
+  {
+    "destructive" : false,
+    "en" : "Passcode Lock",
+    "id" : "privacy.passcode",
+    "page" : "passcode",
+    "per_chat" : false,
+    "ru" : "Код-пароль",
+    "scope" : "device",
+    "section" : "privacy",
+    "settable" : false,
+    "type" : "page"
+  },
+  {
+    "destructive" : false,
+    "en" : "Status",
+    "id" : "account.status",
+    "page" : "status",
+    "per_chat" : false,
+    "ru" : "Статус",
+    "scope" : "server",
+    "section" : "account",
+    "settable" : true,
+    "type" : "enum",
+    "values" : [
+      {
+        "en" : "Online",
+        "ru" : "В сети",
+        "value" : "online"
+      },
+      {
+        "en" : "Away",
+        "ru" : "Отошёл",
+        "value" : "away"
+      },
+      {
+        "en" : "Do Not Disturb",
+        "ru" : "Не беспокоить",
+        "value" : "dnd"
+      }
+    ]
+  },
+  {
+    "destructive" : false,
+    "en" : "Do Not Disturb",
+    "id" : "account.dnd",
+    "page" : "status",
+    "per_chat" : false,
+    "ru" : "Не беспокоить",
+    "scope" : "server",
+    "section" : "account",
+    "settable" : true,
+    "type" : "enum",
+    "values" : [
+      {
+        "en" : "Off",
+        "ru" : "Выкл",
+        "value" : "off"
+      },
+      {
+        "en" : "30 minutes",
+        "ru" : "30 минут",
+        "value" : "30m"
+      },
+      {
+        "en" : "1 hour",
+        "ru" : "1 час",
+        "value" : "1h"
+      },
+      {
+        "en" : "2 hours",
+        "ru" : "2 часа",
+        "value" : "2h"
+      },
+      {
+        "en" : "Until tomorrow",
+        "ru" : "До завтра",
+        "value" : "tomorrow"
+      }
+    ]
+  },
+  {
+    "destructive" : false,
+    "en" : "Custom Status",
+    "id" : "account.custom_status",
+    "page" : "custom_status",
+    "per_chat" : false,
+    "ru" : "Свой статус",
+    "scope" : "server",
+    "section" : "account",
+    "settable" : true,
+    "type" : "string"
+  },
+  {
+    "destructive" : true,
+    "en" : "Log Out",
+    "id" : "account.logout",
+    "page" : "edit_profile",
+    "per_chat" : false,
+    "ru" : "Выйти",
+    "scope" : "server",
+    "section" : "account",
+    "settable" : true,
+    "type" : "action"
+  },
+  {
+    "destructive" : true,
+    "en" : "Terminate All Other Sessions",
+    "id" : "devices.terminate_others",
+    "page" : "devices",
+    "per_chat" : false,
+    "ru" : "Завершить другие сеансы",
+    "scope" : "server",
+    "section" : "account",
+    "settable" : true,
+    "type" : "action"
+  },
+  {
+    "destructive" : false,
+    "en" : "Cloud Browser",
+    "id" : "relay.cloud_browser",
+    "page" : "cloud_browser",
+    "per_chat" : false,
+    "ru" : "Облачный браузер",
+    "scope" : "server",
+    "section" : "relay",
+    "settable" : true,
+    "type" : "bool"
+  },
+  {
+    "destructive" : false,
+    "en" : "Cloud Browser Engine",
+    "id" : "relay.cloud_browser.engine",
+    "page" : "cloud_browser",
+    "per_chat" : false,
+    "ru" : "Движок облачного браузера",
+    "scope" : "server",
+    "section" : "relay",
+    "settable" : true,
+    "type" : "enum",
+    "values" : [
+      {
+        "en" : "Automatic",
+        "ru" : "Автоматически",
+        "value" : "auto"
+      },
+      {
+        "en" : "Standard",
+        "ru" : "Стандартный",
+        "value" : "standard"
+      },
+      {
+        "en" : "Reliable",
+        "ru" : "Надёжный",
+        "value" : "reliable"
+      }
+    ]
+  },
+  {
+    "destructive" : false,
+    "en" : "Live Summary",
+    "id" : "relay.agent_progress.summary",
+    "page" : "agent_progress",
+    "per_chat" : false,
+    "ru" : "Сводка хода работы",
+    "scope" : "account",
+    "section" : "relay",
+    "settable" : true,
+    "type" : "enum",
+    "values" : [
+      {
+        "en" : "Off",
+        "ru" : "Выкл",
+        "value" : "off"
+      },
+      {
+        "en" : "Rules",
+        "ru" : "По правилам",
+        "value" : "rules"
+      },
+      {
+        "en" : "Model",
+        "ru" : "Нейросетью",
+        "value" : "llm"
+      }
+    ]
+  },
+  {
+    "destructive" : false,
+    "en" : "Summary Cadence",
+    "id" : "relay.agent_progress.cadence",
+    "page" : "agent_progress",
+    "per_chat" : false,
+    "ru" : "Частота сводки",
+    "scope" : "account",
+    "section" : "relay",
+    "settable" : true,
+    "type" : "enum",
+    "values" : [
+      {
+        "en" : "5 s",
+        "ru" : "5 с",
+        "value" : "5"
+      },
+      {
+        "en" : "10 s",
+        "ru" : "10 с",
+        "value" : "10"
+      }
+    ]
+  },
+  {
+    "destructive" : false,
+    "en" : "Reasoning",
+    "id" : "relay.agent_progress.reasoning",
+    "page" : "agent_progress",
+    "per_chat" : false,
+    "ru" : "Ход рассуждений",
+    "scope" : "account",
+    "section" : "relay",
+    "settable" : true,
+    "type" : "enum",
+    "values" : [
+      {
+        "en" : "Hidden",
+        "ru" : "Скрыт",
+        "value" : "hidden"
+      },
+      {
+        "en" : "Short",
+        "ru" : "Кратко",
+        "value" : "short"
+      },
+      {
+        "en" : "Full",
+        "ru" : "Полностью",
+        "value" : "full"
+      }
+    ]
+  },
+  {
+    "destructive" : false,
+    "en" : "After the Answer",
+    "id" : "relay.agent_progress.after_answer",
+    "page" : "agent_progress",
+    "per_chat" : false,
+    "ru" : "После ответа",
+    "scope" : "account",
+    "section" : "relay",
+    "settable" : true,
+    "type" : "enum",
+    "values" : [
+      {
+        "en" : "Collapse",
+        "ru" : "Свернуть",
+        "value" : "collapse"
+      },
+      {
+        "en" : "Remove",
+        "ru" : "Убрать",
+        "value" : "remove"
+      }
+    ]
+  },
+  {
+    "destructive" : false,
+    "en" : "Technical Details",
+    "id" : "relay.agent_progress.details",
+    "page" : "agent_progress",
+    "per_chat" : false,
+    "ru" : "Технические подробности",
+    "scope" : "account",
+    "section" : "relay",
+    "settable" : true,
+    "type" : "bool"
+  },
+  {
+    "destructive" : false,
+    "en" : "Agent Status Strip",
+    "id" : "relay.status_strip",
+    "page" : "agent",
+    "per_chat" : false,
+    "ru" : "Строка агента",
+    "scope" : "device",
+    "section" : "relay",
+    "settable" : true,
+    "type" : "bool"
+  },
+  {
+    "destructive" : false,
+    "en" : "Live Activity",
+    "id" : "relay.live_activity",
+    "page" : "agent",
+    "per_chat" : false,
+    "ru" : "Live Activity",
+    "scope" : "device",
+    "section" : "relay",
+    "settable" : true,
+    "type" : "bool"
+  },
+  {
+    "destructive" : false,
+    "en" : "Details on Lock Screen",
+    "id" : "relay.live_activity.lock_details",
+    "page" : "agent",
+    "per_chat" : false,
+    "ru" : "Подробности на экране блокировки",
+    "scope" : "device",
+    "section" : "relay",
+    "settable" : true,
+    "type" : "bool"
+  },
+  {
+    "destructive" : false,
+    "en" : "Hub Suggestions on Top",
+    "id" : "relay.hub.suggestions_on_top",
+    "page" : "agent",
+    "per_chat" : false,
+    "ru" : "Подсказки хаба сверху",
+    "scope" : "device",
+    "section" : "relay",
+    "settable" : true,
+    "type" : "bool"
+  },
+  {
+    "destructive" : false,
+    "en" : "Agent",
+    "id" : "relay.agent.bot",
+    "page" : "agent",
+    "per_chat" : false,
+    "ru" : "Агент",
+    "scope" : "device",
+    "section" : "relay",
+    "settable" : true,
+    "type" : "enum"
+  },
+  {
+    "destructive" : false,
+    "en" : "Server",
+    "id" : "account.server",
+    "page" : "settings",
+    "per_chat" : false,
+    "ru" : "Сервер",
+    "scope" : "server",
+    "section" : "account",
+    "settable" : false,
+    "type" : "string"
+  }
+]

@@ -48,6 +48,9 @@ MAX_RELEVANCE_BYTES = 8192  # a compiled relevance spec (plugin 0.13.1; 0.13.0 k
 MAX_SPARK = 12
 MAX_STEPS = 6
 MAX_ROWS = 4
+# Home Screen cards (home_widgets.py, server plugin 0.18.0): lists of up to 8 rows, fields up to 2048 bytes.
+HOME_MAX_ROWS = 8
+HOME_MAX_FIELDS_BYTES = 2048
 MAX_TITLE = 60
 SLUG_RE = re.compile(r"^[a-z0-9-]{1,30}$")
 # A data update within 2 s of the last one is refused (429): the tool waits once when the wait is this short.
@@ -419,14 +422,22 @@ def _row(item) -> dict | None:
     return None
 
 
-def normalize_fields(template: str, fields, title: str | None = None) -> tuple[dict | None, str | None]:
+def normalize_fields(template: str, fields, title: str | None = None, *, home: bool = False) -> tuple[dict | None, str | None]:
     """The template's fields, cleaned (numbers from numeric strings, the title filled in from the widget's) and
-    checked against the caps (spark <= 12, steps <= 6, rows <= 4, <= 1024 bytes as JSON); or the problem."""
+    checked against the caps (spark <= 12, steps <= 6, rows <= 4, <= 1024 bytes as JSON); or the problem.
+
+    home: a Home Screen card's fields (home_widgets.py; server plugin 0.18.0): also the note and scoreboard templates,
+    lists of up to 8 rows (none is fine), at most 2048 bytes, and the title is not filled in (the card's is the
+    default)."""
+    if home and template in ("note", "scoreboard"):
+        from .home_widgets import normalize_home_fields
+        return normalize_home_fields(template, fields)
     fields = _json_arg(fields)
     if not isinstance(fields, dict):
         return None, "fields is an object (the template's values)"
     f = {k: v for k, v in fields.items() if v is not None}
-    if title and not f.get("title"):
+    max_rows = HOME_MAX_ROWS if home else MAX_ROWS
+    if title and not home and not f.get("title"):
         f["title"] = title
     tone = f.get("tone")
     if tone is not None:
@@ -491,10 +502,10 @@ def normalize_fields(template: str, fields, title: str | None = None) -> tuple[d
         rows = _json_arg(f.get("rows"))
         if isinstance(rows, dict):
             rows = [{"label": k, "value": v} for k, v in rows.items()]
-        if not isinstance(rows, list) or not rows:
-            return None, "a list needs fields.rows: up to 4 of {label, value?, state? ok|warn|bad|info}"
-        if len(rows) > MAX_ROWS:
-            return None, f"rows has {len(rows)} rows; at most {MAX_ROWS} (show the most important, or a stat with a caption)"
+        if not isinstance(rows, list) or (not rows and not home):
+            return None, f"a list needs fields.rows: up to {max_rows} of {{label, value?, state? ok|warn|bad|info}}"
+        if len(rows) > max_rows:
+            return None, f"rows has {len(rows)} rows; at most {max_rows} (show the most important, or a stat with a caption)"
         out = []
         for index, item in enumerate(rows):
             row = _row(item)
@@ -511,10 +522,11 @@ def normalize_fields(template: str, fields, title: str | None = None) -> tuple[d
             out.append(row)
         f["rows"] = out
     else:
-        return None, "template is stat, progress or list"
+        return None, ("template is stat, progress, list, note or scoreboard" if home else "template is stat, progress or list")
+    limit = HOME_MAX_FIELDS_BYTES if home else MAX_DATA_BYTES
     size = utf8_len(compact(f))
-    if size > MAX_DATA_BYTES:
-        return None, f"fields are {size} bytes as JSON; at most {MAX_DATA_BYTES} (shorten labels and captions)"
+    if size > limit:
+        return None, f"fields are {size} bytes as JSON; at most {limit} (shorten labels and captions)"
     return f, None
 
 
@@ -1193,7 +1205,8 @@ SCHEMAS = {
         "yours with the same slug. Prefer a template (stat, progress, list) with fields; raw Telegram-format html with "
         "data only when no template fits. Posting a slug that exists replaces the whole widget: its link, expiry "
         "(expires_in), staleness (stale_after), size and relevance go back to what this call gives (defaults when left "
-        "out), so to change values use relay_hub_update. " + HUB_GUIDANCE,
+        "out), so to change values use relay_hub_update. Not for the phone's Home Screen: a «виджет на домашний экран» / "
+        "«на экран «Домой»» / home screen widget is relay_home_widget_post. " + HUB_GUIDANCE,
         dict(_COMMON, **{
             "template": {"type": "string", "enum": list(TEMPLATES), "description": "stat (a number), progress (steps or a percent), list (up to 4 rows)"},
             "fields": _FIELDS,

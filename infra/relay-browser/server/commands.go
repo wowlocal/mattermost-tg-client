@@ -96,6 +96,9 @@ type commandRecord struct {
 	Reoffer json.RawMessage `json:"reoffer,omitempty"`
 	// ReleasedFeatures: what each released device said it supports, for when it takes the command back.
 	ReleasedFeatures map[string][]string `json:"released_features,omitempty"`
+	// Origin (agent control, plugin 0.19.0): the device the person sent the triggering message from
+	// (args.origin_device); it runs the command first.
+	Origin string `json:"origin,omitempty"`
 	// cloudCommand: site, target, held time (cloud_commands.go).
 	cloudCommand
 }
@@ -184,6 +187,7 @@ func (p *Plugin) createCommand(cmd *newCommand, actor string) (*commandRecord, e
 		Task: cmd.in.Task, TaskTitle: cmd.in.TaskTitle, RootID: cmd.in.RootID, Needs: cmd.needs,
 	}
 	rec.Confirm, rec.Lang = confirmArgs(cmd.in.Action, cmd.in.Args)
+	rec.Origin = cmd.origin
 	event := commandEvent(cmd, rec)
 	p.cloudPrepare(cmd, rec, event) // the cloud browser: its site, and held when the site is not on the phone
 	if len(rec.Event) == 0 && releasable[rec.Action] {
@@ -248,7 +252,7 @@ func commandEvent(cmd *newCommand, rec *commandRecord) map[string]any {
 // with browse: true (a device without it answers relay.browse with `snapshot` in the picture).
 // hub_visual: a Hub card's visual (plugin 0.16.4); hub_live: live Hub cards, a card's source widget and the devices'
 // PUT /v1/hub/widgets/{bot}/{slug}/live (plugin 0.16.6, docs/relay-hub-live.md).
-var pluginFeatures = []string{"handover_declined", "widget_snapshot", "chat_widget_snapshot", "app_snapshot", "hub", "hub_snapshot", "relevance", "relevance_explain", "relevance_snapshot", "widget_snapshot_face", "app_tasks", "app_browse_debug", "app_log", "snapshot_browse", "hub_visual", "hub_live"}
+var pluginFeatures = []string{"handover_declined", "widget_snapshot", "chat_widget_snapshot", "app_snapshot", "hub", "hub_snapshot", "relevance", "relevance_explain", "relevance_snapshot", "widget_snapshot_face", "app_tasks", "app_browse_debug", "app_log", "snapshot_browse", "hub_visual", "hub_live", "home_widgets"}
 
 // featureFor names the device feature an action needs (docs/relay-widget-snapshot.md): a device whose ack does not
 // say it is refused the claim, so an older Relay never runs (or misreads) the command and another of the person's

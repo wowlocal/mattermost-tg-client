@@ -142,6 +142,22 @@
       "size": "default",
       "note": "rc-1 RU-F4 lane: the unit-test iPhone (unit.sh boots and shuts it down); Relay freshly installed on an English simulator before locale/fresh-install-english (its precondition), qa-rc-ux logged in by the scenario and logged out after.",
       "person": "qa-rc-ux"
+    },
+    "ac-1": {
+      "udid": "C0218854-5164-49A2-AD3C-AF03A2ACD91B",
+      "platform": "ios",
+      "model": "iPhone Air",
+      "size": "large",
+      "person": "agentctl",
+      "note": "agent-control lane (relay/agent-control); agentctl on mmdev 8065"
+    },
+    "ac-ipad": {
+      "udid": "3F7BEE63-47E5-41A2-AA78-D25673B6B077",
+      "platform": "ios",
+      "model": "iPad Pro 13-inch (M5)",
+      "size": "ipad",
+      "person": "agentctl",
+      "note": "agent-control lane (iPad split view); agentctl on mmdev 8065"
     }
   },
   "matrix": {
@@ -250,6 +266,26 @@
         "device": "rc-fresh",
         "appearance": "light",
         "lang": "en"
+      }
+    ],
+    "ac": [
+      {
+        "device": "ac-1",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      },
+      {
+        "device": "ac-1",
+        "appearance": "dark",
+        "lang": "en",
+        "telegram_lang": "en"
+      },
+      {
+        "device": "ac-ipad",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
       }
     ]
   },

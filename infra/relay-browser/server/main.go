@@ -156,6 +156,11 @@ type Plugin struct {
 	forward forwardState
 	// live: the Live Activity pushes' people and timers (liveactivity.go).
 	live liveState
+	// homePush: the Home Screen widget pushes' coalescing timers (homepush.go).
+	homePush homePushState
+	// muteStop: the timed-mute sweep (mute.go); muteEvery: its period (test seam; zero = muteSweepEvery).
+	muteStop  chan struct{}
+	muteEvery time.Duration
 }
 
 func (p *Plugin) OnActivate() error {
@@ -165,16 +170,22 @@ func (p *Plugin) OnActivate() error {
 		p.wakers = map[string]chan struct{}{}
 	}
 	p.startCloudSweep() // routes stuck in moving go back to the phone (cloud_routes.go)
+	p.startMuteSweep()  // timed mutes end on the server too (mute.go)
 	p.live.mu.Lock()
 	p.live.stopped = false
 	p.live.mu.Unlock()
+	p.homePush.mu.Lock()
+	p.homePush.stopped = false
+	p.homePush.mu.Unlock()
 	p.liveRearm() // Live Activity pushes a restart cut short go out (liveactivity.go; the sends are async)
 	return nil
 }
 
 func (p *Plugin) OnDeactivate() error {
 	p.stopCloudSweep()
+	p.stopMuteSweep()
 	p.liveStop()
+	p.homePushStop()
 	return nil
 }
 
@@ -281,7 +292,7 @@ func (p *Plugin) ServeHTTP(c *plugin.Context, w http.ResponseWriter, r *http.Req
 			// features: what this plugin supports beyond contract v2's base (bots check widget_snapshot before
 			// sending a snapshot: an older plugin forwards any action to every device, an older Relay included).
 			// forward_copy: POST /v2/forward (plugin 0.16.1, forward.go).
-			"features": p.withForwardFeature(p.withLiveFeatures(p.cloudFeatures(pluginFeatures))),
+			"features": p.withHomePushFeature(p.withForwardFeature(p.withLiveFeatures(p.cloudFeatures(pluginFeatures)))),
 			"cloud":    p.cloudConfigView(actor)}
 		// widget_bots: only these bots' widgets are drawn (absent: every bot's).
 		if ids := p.widgetBotIDs(); ids != nil {
@@ -324,6 +335,8 @@ func (p *Plugin) ServeHTTP(c *plugin.Context, w http.ResponseWriter, r *http.Req
 		p.serveLayout(w, r, actor, path)
 	case path == "/v1/hub" || strings.HasPrefix(path, "/v1/hub/"):
 		p.serveHub(w, r, actor, path)
+	case path == "/v1/home" || strings.HasPrefix(path, "/v1/home/"):
+		p.serveHome(w, r, actor, path) // Home Screen widgets (home.go)
 	case path == "/v1/relevance" || strings.HasPrefix(path, "/v1/relevance/"):
 		p.serveRelevance(w, r, actor, path)
 
@@ -343,6 +356,8 @@ func (p *Plugin) ServeHTTP(c *plugin.Context, w http.ResponseWriter, r *http.Req
 		p.serveAppTasks(w, r, actor, path)
 	case strings.HasPrefix(path, "/v2/cloud/"):
 		p.serveCloud(w, r, actor, path)
+	case path == "/v2/mute-until":
+		p.serveMuteUntil(w, r, actor) // timed mutes that end (mute.go)
 	case path == "/v2/forward":
 		p.serveForward(w, r, actor)
 	case path == "/v2/live-activities" || strings.HasPrefix(path, "/v2/live-activities/"):
@@ -414,6 +429,8 @@ type newCommand struct {
 	timeout   time.Duration
 	// needs: a device feature this command's args need beyond its action's (widget_snapshot with face).
 	needs string
+	// origin: agent control's origin device (agentcontrol.go).
+	origin string
 }
 
 // apiError is a refusal of a command: HTTP status, error code, detail.
@@ -452,8 +469,18 @@ func (p *Plugin) checkCommand(w http.ResponseWriter, r *http.Request, actor stri
 	if json.Unmarshal(in.Args, &probe) != nil {
 		return nil, &apiError{http.StatusBadRequest, "bad_request", "args must be a JSON object"}
 	}
+	if isAgentControl(in.Action) {
+		// Agent control (agentcontrol.go): no page, so no task; the args' shape is checked here.
+		if apiErr := checkAgentControl(in.Action, probe); apiErr != nil {
+			return nil, apiErr
+		}
+		agentControlArgs(&in)
+	}
 	cfg := p.config()
 	cmd := &newCommand{in: in}
+	if isAgentControl(in.Action) {
+		cmd.origin = originDevice(probe)
+	}
 	if in.Action == "eval" {
 		// An eval on one of the bot's own apps for this person (args.app) runs whatever EvalAllowedSites says: the
 		// device runs it only while that app is the page shown.
@@ -492,6 +519,14 @@ func (p *Plugin) checkCommand(w http.ResponseWriter, r *http.Request, actor stri
 		if m, err := p.API.GetChannelMember(in.ChannelID, uid); err != nil || m == nil {
 			return nil, &apiError{http.StatusForbidden, "forbidden", "caller and target must both be members of channel_id"}
 		}
+	}
+	if isAgentControl(in.Action) && !caller.IsBot {
+		// Agent control is a bot's (the person's agent), even where human callers may drive the browser.
+		return nil, &apiError{http.StatusForbidden, "forbidden", "agent control is for bots"}
+	}
+	if isAgentControl(in.Action) && channel.Type != model.ChannelTypeDirect {
+		// Agent control (agentcontrol.go): the person's own agent, in their 1:1 DM with it.
+		return nil, &apiError{http.StatusForbidden, "forbidden", "agent control works only in your direct message with the person"}
 	}
 	if in.Action == "hub_snapshot" {
 		// The bot's own Hub widgets only (hub.go); the device renders them.

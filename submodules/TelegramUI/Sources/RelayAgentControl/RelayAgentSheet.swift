@@ -1,0 +1,574 @@
+import Foundation
+import ContextUI
+import UIKit
+import SwiftSignalKit
+import Postbox
+import Display
+import TelegramCore
+import TelegramPresentationData
+import AccountContext
+import ItemListUI
+import PresentationDataUtils
+import MattermostSync
+import RelayAgentSessionRelay
+import RelayBrowserKit
+import AvatarNode
+import TabBarUI
+import MinimizedContainer
+import UndoUI
+
+// The agent from any screen (docs/relay-agent-control.md, "(c)"): the person's agent conversation (its last topic)
+// over the current screen, with the screen under it as context for what they send.
+
+@MainActor
+final class RelayAgentSheetHost {
+    static let shared = RelayAgentSheetHost()
+
+    /// The sheet's chat while it is up.
+    private weak var sheet: ViewController?
+    private var sheetPeer: EnginePeer.Id?
+    private var sheetChannel: String?
+    /// The screen under the sheet when it opened (its descriptor), sent with what the person writes there; nil after
+    /// the person removed the context.
+    private(set) var underScreen: [String: Any]?
+    /// The quoted message from «Спросить Виталика» (post id and an excerpt).
+    private var quoted: [String: Any]?
+    private static let screenBox = Atomic<(channel: String, json: Data)?>(value: nil)
+
+    var isInFront: Bool {
+        guard let sheet = self.sheet, let root = RelayAgentControl.shared.app?.rootController else {
+            return false
+        }
+        return root.viewControllers.last === sheet
+    }
+
+    static func installProviders() {
+        MattermostSync.relayScreenProvider = { _, channelId, _ in
+            guard let current = RelayAgentSheetHost.screenBox.with({ $0 }), current.channel == channelId else {
+                return nil
+            }
+            return current.json
+        }
+    }
+
+    private func publishScreen() {
+        guard let channel = self.sheetChannel, var screen = self.underScreen else {
+            let _ = RelayAgentSheetHost.screenBox.swap(nil)
+            return
+        }
+        screen["via"] = "sheet"
+        if let quoted = self.quoted {
+            screen["quoted"] = quoted
+        }
+        if let data = try? JSONSerialization.data(withJSONObject: screen) {
+            let _ = RelayAgentSheetHost.screenBox.swap((channel, data))
+        }
+    }
+
+    /// The person's agent: `relay.agent.bot` if chosen, else the bot of the latest agent work, else the bot DM with
+    /// the newest message.
+    static func agentBot(context: AccountContext) -> RelayAgentBotChat? {
+        let bots = MattermostSync.agentBotChats(accountId: context.account.id)
+        if let chosen = UserDefaults.standard.string(forKey: RelayAgentSheetHost.botKey(context)), let bot = bots.first(where: { $0.botUserId == chosen }) {
+            return bot
+        }
+        if let latest = RelayAgentBrowserCoordinator.agentDefaultBot(accountId: context.account.id), let bot = bots.first(where: { $0.botUserId == latest.userId }) {
+            return bot
+        }
+        return bots.first
+    }
+
+    static func botKey(_ context: AccountContext) -> String {
+        return "relay.agent.anywhere.bot.\(context.account.id.int64)"
+    }
+
+    func minimizeIfInFront() {
+        guard self.isInFront, let sheet = self.sheet as? ChatControllerImpl else {
+            return
+        }
+        self.minimize(sheet, topEdgeOffset: nil, velocity: nil, animated: true)
+    }
+
+    static let minimizedKey = "relay.agent.anywhere.minimized"
+
+    /// Into Telegram's minimized bar at the bottom of every screen (as a mini app or the browser goes).
+    func minimize(_ sheet: ChatControllerImpl, topEdgeOffset: CGFloat?, velocity: CGFloat?, animated: Bool) {
+        guard let root = RelayAgentControl.shared.app?.rootController else {
+            return
+        }
+        let context = sheet.context
+        // The bar shows the controller's title; the chat draws its own title view, so the title is set only while it
+        // is in the bar (it would overlap the topic's title on the sheet).
+        sheet.title = self.sheetTitle
+        root.minimizeViewController(sheet, topEdgeOffset: topEdgeOffset, damping: 180.0, velocity: velocity, beforeMaximize: { [weak sheet] _, completion in
+            sheet?.title = nil
+            completion()
+        }, setupContainer: { current in
+            if let current = current as? MinimizedContainerImpl {
+                return current
+            }
+            return MinimizedContainerImpl(sharedContext: context.sharedContext)
+        }, animated: animated)
+        let _ = RelayAgentSheetHost.screenBox.swap(nil)
+        UserDefaults.standard.set(true, forKey: RelayAgentSheetHost.minimizedKey)
+    }
+
+    /// The sheet is in the minimized bar now.
+    var isMinimized: Bool {
+        guard let sheet = self.sheet as? ChatControllerImpl, let container = RelayAgentControl.shared.app?.rootController.minimizedContainer else {
+            return false
+        }
+        return container.controllers.contains(where: { $0 === sheet })
+    }
+
+    /// At launch: the bar comes back when the sheet was minimized at exit (decision 9).
+    func restoreIfMinimized(context: AccountContext, app: AuthorizedApplicationContext) {
+        guard UserDefaults.standard.bool(forKey: RelayAgentSheetHost.minimizedKey), self.sheet == nil else {
+            return
+        }
+        self.open(context: context, app: app, quoted: nil, minimized: true)
+    }
+
+    /// Remembers whether the bar is up (a ✕ on it closed it) when Relay goes to the background, and closes the
+    /// minimized sheet when the person opens the agent's full DM (one live conversation per topic).
+    func noteState() {
+        guard let app = RelayAgentControl.shared.app else {
+            return
+        }
+        if let sheet = self.sheet as? ChatControllerImpl {
+            let minimized = self.isMinimized
+            if !minimized && !app.rootController.viewControllers.contains(where: { $0 === sheet }) {
+                // Neither in the bar nor on the stack. While it comes back up from the bar it is in neither for the
+                // 0.4 s of the transition (the container lets it go at once, the stack takes it at the end), with its
+                // minimized flag still set: only a sheet seen out of both for three samples in a row is closed.
+                if sheet.relayAgentSheetMinimized {
+                    self.missingSamples += 1
+                    if self.missingSamples < 3 {
+                        return
+                    }
+                }
+                // Closed (✕ on the bar, or swiped away): forgotten, with its context.
+                self.forget()
+                return
+            }
+            self.missingSamples = 0
+            if minimized, let top = RelayScreenDescriptor.topChat(app: app), top !== sheet, top.chatLocation.peerId == self.sheetPeer {
+                app.rootController.minimizedContainer?.removeController(sheet)
+                self.forget()
+            }
+        }
+    }
+
+    private var missingSamples = 0
+    private var sheetTitle: String?
+    /// `open(quoted:)` brings the bar up with a context of its own, which the restore must keep.
+    private var keepContextOnMaximize = false
+
+    private func forget() {
+        self.sheet = nil
+        self.missingSamples = 0
+        self.underScreen = nil
+        self.quoted = nil
+        let _ = RelayAgentSheetHost.screenBox.swap(nil)
+        UserDefaults.standard.set(false, forKey: RelayAgentSheetHost.minimizedKey)
+    }
+
+    /// Opens the agent's conversation over the current screen. `quoted`: a message the person asks about.
+    func open(context: AccountContext, app: AuthorizedApplicationContext?, quoted: [String: Any]?, minimized: Bool = false) {
+        guard let root = app?.rootController, let bot = RelayAgentSheetHost.agentBot(context: context) else {
+            return
+        }
+        if let sheet = self.sheet as? ChatControllerImpl {
+            if self.isMinimized {
+                // The bar: bring it back up (same topic, draft kept), with the new context.
+                self.underScreen = RelayScreenDescriptor.describe(context: context, app: app)["screen"] as? [String: Any]
+                self.quoted = quoted
+                self.keepContextOnMaximize = true
+                self.publishScreen()
+                sheet.title = nil
+                root.maximizeViewController(sheet, animated: true)
+                return
+            }
+            if root.viewControllers.contains(where: { $0 === sheet }) {
+                return
+            }
+        }
+        let under = RelayScreenDescriptor.describe(context: context, app: app)["screen"] as? [String: Any]
+        self.underScreen = under
+        self.quoted = quoted
+        self.sheetPeer = bot.peerId
+        self.sheetChannel = bot.channelId
+        self.publishScreen()
+        let peerId = bot.peerId
+        let _ = (context.account.postbox.transaction { transaction -> Int64? in
+            if let remembered = RelayBotTopicMemory.threadId(accountId: context.account.id, peerId: peerId),
+               transaction.getMessageHistoryThreadInfo(peerId: peerId, threadId: remembered) != nil {
+                return remembered
+            }
+            return transaction.getMessageHistoryThreadIndex(peerId: peerId, limit: 1).first?.threadId
+        }
+        |> deliverOnMainQueue).startStandalone(next: { [weak self, weak root] threadId in
+            guard let self, let root else {
+                return
+            }
+            let location: ChatLocation
+            if let threadId {
+                location = .replyThread(message: ChatReplyThreadMessage(peerId: peerId, threadId: threadId, channelMessageId: nil, isChannelPost: false, isForumPost: true, isMonoforumPost: false, maxMessage: nil, maxReadIncomingMessageId: nil, maxReadOutgoingMessageId: nil, unreadCount: 0, initialFilledHoles: IndexSet(), initialAnchor: .automatic, isNotAvailable: false))
+            } else {
+                location = .peer(id: peerId)
+            }
+            let chat = context.sharedContext.makeChatController(context: context, chatLocation: location, subject: nil, botStart: nil, mode: .standard(.default), params: nil)
+            chat.navigationPresentation = .modal
+            chat.view.accessibilityIdentifier = "relay-agent-sheet"
+            (chat as? ChatControllerImpl)?.relayAgentSheet = true
+            self.sheetTitle = bot.title
+            self.sheet = chat
+            if minimized, let chat = chat as? ChatControllerImpl {
+                self.minimize(chat, topEdgeOffset: nil, velocity: nil, animated: false)
+            } else {
+                root.pushViewController(chat)
+                self.showContextHint(context: context)
+            }
+        })
+    }
+
+    /// The round agent button left of the tab bar (option A's root entry): the agent's avatar; refreshed when the agent
+    /// or its picture changes.
+    private var buttonDisposable: Disposable?
+
+    private var installAttempts = 0
+
+    func installTabBarButtonWhenReady(context: AccountContext, app: AuthorizedApplicationContext) {
+        if RelayAgentSheetHost.agentBot(context: context) != nil {
+            self.installTabBarButton(context: context, app: app)
+            self.restoreIfMinimized(context: context, app: app)
+            return
+        }
+        self.installAttempts += 1
+        guard self.installAttempts < 120 else {
+            return
+        }
+        Queue.mainQueue().after(2.0) { [weak app] in
+            guard let app else {
+                return
+            }
+            MainActor.assumeIsolated {
+                RelayAgentSheetHost.shared.installTabBarButtonWhenReady(context: context, app: app)
+            }
+        }
+    }
+
+    /// The chosen agent changed: the button shows the new one.
+    func refreshTabBarButton(context: AccountContext) {
+        if let app = RelayAgentControl.shared.app {
+            self.installTabBarButton(context: context, app: app)
+        }
+    }
+
+    func installTabBarButton(context: AccountContext, app: AuthorizedApplicationContext) {
+        guard let tabs = app.rootController.rootTabController as? TabBarControllerImpl, let bot = RelayAgentSheetHost.agentBot(context: context) else {
+            return
+        }
+        let lang = RelayAgentControl.lang(context)
+        let label = lang == "ru" ? "Спросить: \(bot.title)" : "Ask \(bot.title)"
+        let tap: () -> Void = { [weak app] in
+            RelayAgentSheetHost.shared.open(context: context, app: app, quoted: nil)
+        }
+        tabs.relayLeadingAccessory = RelayTabBarLeadingAccessory(image: nil, label: label, tap: tap, longPress: tap)
+        self.buttonDisposable?.dispose()
+        self.buttonDisposable = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: bot.peerId))
+        |> mapToSignal { peer -> Signal<UIImage?, NoError> in
+            guard let peer else {
+                return .single(nil)
+            }
+            return peerAvatarCompleteImage(account: context.account, peer: peer, size: CGSize(width: 64.0, height: 64.0))
+        }
+        |> deliverOnMainQueue).startStrict(next: { [weak tabs] image in
+            RelayAgentSheetHost.shared.avatar = image
+            tabs?.relayLeadingAccessory = RelayTabBarLeadingAccessory(image: image, label: label, tap: tap, longPress: tap)
+        })
+    }
+
+    /// «Контекст: Настройки › Уведомления · Убрать»: what the person's next message carries (Telegram's info toast
+    /// over the sheet; its action drops the context).
+    func showContextHint(context: AccountContext) {
+        let ru = RelayAgentControl.lang(context) == "ru"
+        var text: String?
+        if let quoted = self.quoted, let excerpt = quoted["text"] as? String, !excerpt.isEmpty {
+            text = (ru ? "Сообщение: «" : "Message: «") + String(excerpt.prefix(60)) + "»"
+        } else if let screen = self.underScreen {
+            text = RelayAgentSheetHost.breadcrumb(screen, ru: ru)
+        }
+        guard let text else {
+            return
+        }
+        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+        let toast = UndoOverlayController(presentationData: presentationData, content: .info(title: ru ? "Контекст" : "Context", text: text, timeout: nil, customUndoText: ru ? "Убрать" : "Remove"), elevatedLayout: true, action: { action in
+            if case .undo = action {
+                MainActor.assumeIsolated {
+                    RelayAgentSheetHost.shared.clearContext()
+                }
+                return true
+            }
+            return false
+        }, additionalView: RelayAgentControl.shared.holdOverlays ? { RelayHoldView() } : nil)
+        toast.tag = "relay-agent-sheet-context"
+        Queue.mainQueue().after(0.45) {
+            context.sharedContext.presentGlobalController(toast, nil)
+        }
+    }
+
+    /// «Настройки › Уведомления», «Чат: Town Square», «Чаты».
+    static func breadcrumb(_ screen: [String: Any], ru: Bool) -> String? {
+        let title = screen["title"] as? String ?? ""
+        switch screen["kind"] as? String ?? "" {
+        case "settings":
+            let page = (screen["page"] as? String).flatMap { RelaySettingsCatalog.page($0) }
+            let pageTitle = page.map { ru ? $0.ru : $0.en } ?? title
+            return (ru ? "Настройки" : "Settings") + (pageTitle.isEmpty || page?.id == "settings" ? "" : " › " + pageTitle)
+        case "chat":
+            return (ru ? "Чат: " : "Chat: ") + title
+        case "thread":
+            return (ru ? "Тред в " : "Thread in ") + title
+        case "chats":
+            return ru ? "Чаты" : "Chats"
+        case "browser":
+            return (ru ? "Браузер: " : "Browser: ") + title
+        case "profile":
+            return ru ? "Профиль" : "Profile"
+        case "apps", "app":
+            return ru ? "Приложения" : "Apps"
+        default:
+            return title.isEmpty ? nil : title
+        }
+    }
+
+    /// The agent's avatar (the tab-bar button's and the minimized bar's icon).
+    var avatar: UIImage?
+
+    /// Maximized from the bar: the context is the screen the bar was over.
+    func didMaximize(context: AccountContext) {
+        guard let app = RelayAgentControl.shared.app else {
+            return
+        }
+        self.missingSamples = 0
+        // Up again: a relaunch brings back a full sheet as it was left, not the bar.
+        UserDefaults.standard.set(false, forKey: RelayAgentSheetHost.minimizedKey)
+        if self.keepContextOnMaximize {
+            self.keepContextOnMaximize = false
+        } else {
+            let under = RelayScreenDescriptor.visibleControllers(app: app).first(where: { $0 !== self.sheet })
+            self.underScreen = under.map { RelayScreenDescriptor.describe(controller: $0, context: context, lang: RelayAgentControl.lang(context)) }
+            self.quoted = nil
+        }
+        self.publishScreen()
+        self.showContextHint(context: context)
+    }
+
+    /// The person removed the context strip: what they send next goes without it.
+    func clearContext() {
+        self.underScreen = nil
+        self.quoted = nil
+        self.publishScreen()
+    }
+}
+
+// MARK: - Settings › Ход работы агентов › Агент
+
+private enum RelayAgentSettingsEntry: ItemListNodeEntry {
+    case botHeader(String)
+    case bot(Int, String, String, Bool)
+    case botInfo(String)
+    case strip(String, Bool)
+    case liveActivity(String, Bool)
+    case lockDetails(String, Bool)
+    case hubTop(String, Bool)
+
+    var section: ItemListSectionId {
+        switch self {
+        case .botHeader, .bot, .botInfo:
+            return 0
+        default:
+            return 1
+        }
+    }
+
+    var stableId: Int {
+        switch self {
+        case .botHeader: return 0
+        case let .bot(index, _, _, _): return 1 + index
+        case .botInfo: return 900
+        case .strip: return 1000
+        case .liveActivity: return 1001
+        case .lockDetails: return 1002
+        case .hubTop: return 1003
+        }
+    }
+
+    static func < (lhs: RelayAgentSettingsEntry, rhs: RelayAgentSettingsEntry) -> Bool {
+        return lhs.stableId < rhs.stableId
+    }
+
+    static func == (lhs: RelayAgentSettingsEntry, rhs: RelayAgentSettingsEntry) -> Bool {
+        switch (lhs, rhs) {
+        case let (.botHeader(a), .botHeader(b)), let (.botInfo(a), .botInfo(b)):
+            return a == b
+        case let (.bot(a1, a2, a3, a4), .bot(b1, b2, b3, b4)):
+            return a1 == b1 && a2 == b2 && a3 == b3 && a4 == b4
+        case let (.strip(a, x), .strip(b, y)), let (.liveActivity(a, x), .liveActivity(b, y)), let (.lockDetails(a, x), .lockDetails(b, y)), let (.hubTop(a, x), .hubTop(b, y)):
+            return a == b && x == y
+        default:
+            return false
+        }
+    }
+
+    func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
+        let arguments = arguments as! RelayAgentSettingsArguments
+        switch self {
+        case let .botHeader(text):
+            return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
+        case let .bot(_, userId, title, selected):
+            return ItemListCheckboxItem(presentationData: presentationData, title: title, style: .left, checked: selected, zeroSeparatorInsets: false, sectionId: self.section, action: {
+                arguments.selectBot(userId)
+            })
+        case let .botInfo(text):
+            return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
+        case let .strip(title, value):
+            return ItemListSwitchItem(presentationData: presentationData, title: title, value: value, sectionId: self.section, style: .blocks, updated: { arguments.toggle("relay.status_strip", $0) })
+        case let .liveActivity(title, value):
+            return ItemListSwitchItem(presentationData: presentationData, title: title, value: value, sectionId: self.section, style: .blocks, updated: { arguments.toggle("relay.live_activity", $0) })
+        case let .lockDetails(title, value):
+            return ItemListSwitchItem(presentationData: presentationData, title: title, value: value, sectionId: self.section, style: .blocks, updated: { arguments.toggle("relay.live_activity.lock_details", $0) })
+        case let .hubTop(title, value):
+            return ItemListSwitchItem(presentationData: presentationData, title: title, value: value, sectionId: self.section, style: .blocks, updated: { arguments.toggle("relay.hub.suggestions_on_top", $0) })
+        }
+    }
+}
+
+private final class RelayAgentSettingsArguments {
+    let selectBot: (String) -> Void
+    let toggle: (String, Bool) -> Void
+
+    init(selectBot: @escaping (String) -> Void, toggle: @escaping (String, Bool) -> Void) {
+        self.selectBot = selectBot
+        self.toggle = toggle
+    }
+}
+
+/// Settings › Ход работы агентов › Агент: which bot is «the agent», and the agent's indicators. Each switch goes through
+/// the registry's own entry, so the agent's change and the person's are the same write.
+@MainActor
+func relayAgentSettingsController(context: AccountContext) -> ViewController {
+    let refresh = ValuePromise<Int>(0, ignoreRepeated: false)
+    var generation = 0
+    let arguments = RelayAgentSettingsArguments(selectBot: { userId in
+        UserDefaults.standard.set(userId, forKey: RelayAgentSheetHost.botKey(context))
+        RelayAgentSheetHost.shared.refreshTabBarButton(context: context)
+        generation += 1
+        refresh.set(generation)
+    }, toggle: { id, value in
+        Task { @MainActor in
+            if let entry = RelaySettingsRegistry.entry(id) {
+                let _ = await entry.apply(context, .bool(value), nil)
+            }
+            generation += 1
+            refresh.set(generation)
+        }
+    })
+    let signal = combineLatest(queue: .mainQueue(), context.sharedContext.presentationData, refresh.get())
+    |> mapToSignal { presentationData, _ -> Signal<(ItemListControllerState, (ItemListNodeState, Any)), NoError> in
+        return Signal { subscriber in
+            let task = Task { @MainActor in
+                let ru = presentationData.strings.baseLanguageCode.lowercased().hasPrefix("ru")
+                var entries: [RelayAgentSettingsEntry] = [.botHeader(ru ? "АГЕНТ" : "AGENT")]
+                let current = RelayAgentSheetHost.agentBot(context: context)
+                for (index, bot) in MattermostSync.agentBotChats(accountId: context.account.id).enumerated() {
+                    entries.append(.bot(index, bot.botUserId, bot.title, bot.botUserId == current?.botUserId))
+                }
+                entries.append(.botInfo(ru ? "С ним вы говорите из шторки на любом экране; он может менять настройки Relay и открывать нужные экраны." : "The agent you talk to from the sheet on any screen; it can change Relay's settings and take you to screens."))
+                func value(_ id: String) async -> Bool {
+                    return await RelaySettingsRegistry.entry(id)?.read(context, nil) as? Bool ?? false
+                }
+                entries.append(.strip(ru ? "Строка агента" : "Agent Status Strip", await value("relay.status_strip")))
+                entries.append(.liveActivity("Live Activity", await value("relay.live_activity")))
+                entries.append(.lockDetails(ru ? "Подробности на экране блокировки" : "Details on Lock Screen", await value("relay.live_activity.lock_details")))
+                entries.append(.hubTop(ru ? "Подсказки хаба сверху" : "Hub Suggestions on Top", await value("relay.hub.suggestions_on_top")))
+                let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(ru ? "Агент" : "Agent"), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
+                let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, animateChanges: false)
+                subscriber.putNext((controllerState, (listState, arguments)))
+            }
+            return ActionDisposable {
+                task.cancel()
+            }
+        }
+    }
+    let controller = ItemListController(context: context, state: signal)
+    return controller
+}
+
+// MARK: - «Спросить Виталика» in a message's menu
+
+/// The message menu's «Спросить <agent>»: the agent's sheet with the message as its context (its post id and its first
+/// words, since the bot may not be in that channel). Not in the agent's own DM.
+@MainActor
+func relayAskAgentContextMenuItem(context: AccountContext, message: Message, strings: PresentationStrings) -> ContextMenuItem? {
+    guard MattermostBackend.isEnabled, !(message.media.first is TelegramMediaAction),
+          let bot = RelayAgentSheetHost.agentBot(context: context), message.id.peerId != bot.peerId,
+          let post = MattermostSync.agentPostId(accountId: context.account.id, messageId: message.id) else {
+        return nil
+    }
+    let lang = RelayAgentControl.lang(context)
+    let title = lang == "ru" ? "Спросить: \(bot.title)" : "Ask \(bot.title)"
+    let excerpt = String(message.text.prefix(200))
+    return .action(ContextMenuActionItem(text: title, icon: { theme in
+        return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Bots"), color: theme.actionSheet.primaryTextColor)
+    }, action: { _, f in
+        f(.default)
+        Queue.mainQueue().after(0.25) {
+            MainActor.assumeIsolated {
+                RelayAgentSheetHost.shared.open(context: context, app: RelayAgentControl.shared.app, quoted: ["post": post, "text": excerpt])
+            }
+        }
+    }))
+}
+
+// MARK: - The sheet minimizes like a mini app
+
+extension ChatControllerImpl: MinimizableController {
+    public var isMinimizable: Bool {
+        return self.relayAgentSheet
+    }
+
+    public var isMinimized: Bool {
+        get {
+            return self.relayAgentSheetMinimized
+        }
+        set {
+            let wasMinimized = self.relayAgentSheetMinimized
+            self.relayAgentSheetMinimized = newValue
+            if self.relayAgentSheet, wasMinimized, !newValue {
+                // Back up from the bar: what the person writes now is about the screen under it.
+                MainActor.assumeIsolated {
+                    RelayAgentSheetHost.shared.didMaximize(context: self.context)
+                }
+            }
+        }
+    }
+
+    public var minimizedIcon: UIImage? {
+        return self.relayAgentSheet ? MainActor.assumeIsolated({ RelayAgentSheetHost.shared.avatar }) : nil
+    }
+
+    public func requestMinimize(topEdgeOffset: CGFloat?, initialVelocity: CGFloat?) {
+        guard self.relayAgentSheet else {
+            return
+        }
+        MainActor.assumeIsolated {
+            RelayAgentSheetHost.shared.minimize(self, topEdgeOffset: topEdgeOffset, velocity: initialVelocity, animated: true)
+        }
+    }
+
+    public func shouldDismissImmediately() -> Bool {
+        return true
+    }
+}
