@@ -39,5 +39,6 @@ public enum RelayInterfaceLanguage {
         AgentBrowserSession.telegramLanguage = agent
         RelayProgressProps.uiLanguage = agent.rawValue
         BotTopics.interfaceIsRussian = language == .ru
+        ServiceAction.interfaceIsRussian = language == .ru
     }
 }

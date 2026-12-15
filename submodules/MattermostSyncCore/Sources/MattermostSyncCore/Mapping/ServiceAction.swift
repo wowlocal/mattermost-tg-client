@@ -122,6 +122,26 @@ public enum ServiceAction: Hashable, Sendable {
     /// quoted values such as a new header (for emphasis). Quoted values are Mattermost markdown (a header
     /// may have links, bold, emoji…): they are rendered, their formatting goes to `entities`.
     public func formattedText(name: (ServiceUserRef) -> String) -> ServiceMessageText {
+        return self.formattedText(name: name, russian: false)
+    }
+
+    /// The language Relay words service messages in when it stores them: Russian with Telegram's Russian interface
+    /// (docs/relay-ru-locale.md). `RelayInterfaceLanguage` keeps it in step with Telegram's language; until it runs
+    /// (the first sync after a login can come first) it is the device's first language, which is also the language
+    /// Telegram's strings start in. A stored message keeps the language it was stored in.
+    public static var interfaceIsRussian: Bool = {
+        guard let code = Locale.preferredLanguages.first?.lowercased() else {
+            return false
+        }
+        return code == "ru" || code.hasPrefix("ru-") || code.hasPrefix("ru_")
+    }()
+
+    /// `formattedText(name:)` in Russian (Telegram's own wording for the same events: «вступил(а)», «покинул(а)»,
+    /// «исключил(а)», «изменил(а) название … на …») when `russian`, else English.
+    public func formattedText(name: (ServiceUserRef) -> String, russian: Bool) -> ServiceMessageText {
+        if russian {
+            return self.russianText(name: name)
+        }
         var builder = ServiceMessageText()
         func user(_ ref: ServiceUserRef) {
             builder.appendMention(name(ref), user: ref)
@@ -206,6 +226,103 @@ public enum ServiceAction: Hashable, Sendable {
         case let .convertedToPrivate(actor):
             user(actor)
             text(" converted the channel to a private channel.")
+        case let .privacyChanged(_, message), let .channelMoved(_, message), let .convertedFromGroupMessage(_, message):
+            text(message)
+        case let .generic(value):
+            text(value)
+        case let .unsupported(_, value):
+            text(value)
+        }
+        return builder
+    }
+}
+
+extension ServiceAction {
+    fileprivate func russianText(name: (ServiceUserRef) -> String) -> ServiceMessageText {
+        var builder = ServiceMessageText()
+        func user(_ ref: ServiceUserRef) {
+            builder.appendMention(name(ref), user: ref)
+        }
+        func text(_ value: String) {
+            builder.append(value)
+        }
+        func quoted(_ value: String) {
+            builder.appendEmphasizedMarkdown(value)
+        }
+        switch self {
+        case let .joinedChannel(ref, isGuest):
+            user(ref)
+            text(isGuest ? " вступил(а) в канал как гость." : " вступил(а) в канал.")
+        case let .leftChannel(ref):
+            user(ref)
+            text(" покинул(а) канал.")
+        case let .addedToChannel(actor, added, isGuest):
+            user(actor)
+            text(" добавил(а) ")
+            user(added)
+            text(isGuest ? " в канал как гостя." : " в канал.")
+        case let .removedFromChannel(_, removed):
+            user(removed)
+            text(" исключен(а) из канала.")
+        case let .joinedTeam(ref):
+            user(ref)
+            text(" вступил(а) в команду.")
+        case let .leftTeam(ref):
+            user(ref)
+            text(" покинул(а) команду.")
+        case let .addedToTeam(actor, added):
+            user(actor)
+            text(" добавил(а) ")
+            user(added)
+            text(" в команду.")
+        case let .removedFromTeam(_, removed):
+            user(removed)
+            text(" исключен(а) из команды.")
+        case let .headerChanged(actor, oldHeader, newHeader):
+            user(actor)
+            if newHeader.isEmpty {
+                text(" удалил(а) заголовок канала (был: ")
+                quoted(oldHeader)
+                text(")")
+            } else if oldHeader.isEmpty {
+                text(" изменил(а) заголовок канала на: ")
+                quoted(newHeader)
+            } else {
+                text(" изменил(а) заголовок канала с: ")
+                quoted(oldHeader)
+                text(" на: ")
+                quoted(newHeader)
+            }
+        case let .purposeChanged(actor, oldPurpose, newPurpose):
+            user(actor)
+            if newPurpose.isEmpty {
+                text(" удалил(а) назначение канала (было: ")
+                quoted(oldPurpose)
+                text(")")
+            } else if oldPurpose.isEmpty {
+                text(" изменил(а) назначение канала на: ")
+                quoted(newPurpose)
+            } else {
+                text(" изменил(а) назначение канала с: ")
+                quoted(oldPurpose)
+                text(" на: ")
+                quoted(newPurpose)
+            }
+        case let .displayNameChanged(actor, oldName, newName):
+            user(actor)
+            text(" изменил(а) название канала с: ")
+            quoted(oldName)
+            text(" на: ")
+            quoted(newName)
+        case let .channelArchived(actor):
+            user(actor)
+            text(" архивировал(а) канал.")
+        case let .channelRestored(actor):
+            user(actor)
+            text(" вернул(а) канал из архива.")
+        case let .convertedToPrivate(actor):
+            user(actor)
+            text(" сделал(а) канал частным.")
         case let .privacyChanged(_, message), let .channelMoved(_, message), let .convertedFromGroupMessage(_, message):
             text(message)
         case let .generic(value):
