@@ -256,6 +256,14 @@
    "scenario": "strip/regress-chat010-done",
    "bad": "1fe0345b29",
    "stage_should_have_caught": "4 (UX review of the island on every bar; fixed by the call-bar strip, docs/relay-agent-status-strip.md)"
+  },
+  "BROW-060": {
+   "title": "Consent card tells the person to touch the island; the strip replaced it",
+   "found_by": "qa-rc1",
+   "platform": "ios",
+   "scenario": "browser/agent-consent-mentions-strip",
+   "bad": "1bcf0ed232",
+   "stage_should_have_caught": "3 (black-box QA of rc-1 final)"
   }
  },
  "quarantine": {
