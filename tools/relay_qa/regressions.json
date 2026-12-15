@@ -216,6 +216,46 @@
    "scenario": "browser/start-hold-menu",
    "bad": "a2f961a130",
    "stage_should_have_caught": "3 (black-box QA)"
+  },
+  "BROW-024": {
+   "title": "B12: the compact island covers the chat list's and chats' navigation titles",
+   "found_by": "qa-browser",
+   "platform": "ios",
+   "scenario": "strip/regress-brow024-titles",
+   "bad": "1fe0345b29",
+   "stage_should_have_caught": "4 (UX review of the island on every bar; fixed by the call-bar strip, docs/relay-agent-status-strip.md)"
+  },
+  "BROW-044": {
+   "title": "iPhone 17e: the compact island covers «Chats», half of the Hub button and a chat's title",
+   "found_by": "ux-rc1",
+   "platform": "ios",
+   "scenario": "strip/regress-brow044-hub-hint",
+   "bad": "1fe0345b29",
+   "stage_should_have_caught": "4 (UX review of the island on every bar; fixed by the call-bar strip, docs/relay-agent-status-strip.md)"
+  },
+  "BROW-045": {
+   "title": "iPad: the island covers the address field, the chat list's compose button, the chat's ✕ and title",
+   "found_by": "ux-rc1",
+   "platform": "ios",
+   "scenario": "strip/regress-brow045-ipad-bars",
+   "bad": "1fe0345b29",
+   "stage_should_have_caught": "4 (UX review of the island on every bar; fixed by the call-bar strip, docs/relay-agent-status-strip.md)"
+  },
+  "BROW-053": {
+   "title": "Dark/RU: the island hides «Чаты» and the chat's name; expanded it cuts «Изм.» and the back counter",
+   "found_by": "ux-rc1",
+   "platform": "ios",
+   "scenario": "strip/regress-brow053-edit-counter",
+   "bad": "1fe0345b29",
+   "stage_should_have_caught": "4 (UX review of the island on every bar; fixed by the call-bar strip, docs/relay-agent-status-strip.md)"
+  },
+  "CHAT-010": {
+   "title": "Island keeps the last step icon after done and covers navigation titles",
+   "found_by": "qa-chat",
+   "platform": "ios",
+   "scenario": "strip/regress-chat010-done",
+   "bad": "1fe0345b29",
+   "stage_should_have_caught": "4 (UX review of the island on every bar; fixed by the call-bar strip, docs/relay-agent-status-strip.md)"
   }
  },
  "quarantine": {

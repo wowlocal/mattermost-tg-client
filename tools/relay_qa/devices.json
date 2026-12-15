@@ -209,6 +209,33 @@
         "size": "AX-XL",
         "telegram_lang": "ru"
       }
+    ],
+    "rc-strip": [
+      {
+        "device": "rc-fix",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      },
+      {
+        "device": "rc-fix",
+        "appearance": "dark",
+        "lang": "en",
+        "telegram_lang": "en"
+      },
+      {
+        "device": "rc-fix",
+        "appearance": "light",
+        "lang": "ru",
+        "size": "AX-XL",
+        "telegram_lang": "ru"
+      },
+      {
+        "device": "rc-fix-ipad",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
     ]
   },
   "env": {
