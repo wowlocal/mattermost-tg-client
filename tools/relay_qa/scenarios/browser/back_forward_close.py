@@ -7,6 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _common import bar, go, open_browser  # noqa: E402
 
 META = {
+    "run_on": {"size": ["ipad"]},
     "id": "browser/back-forward-close",
     "title": "iPad: ‹ and › between two pages, ✕ closes the browser",
     "spec": "docs/relay-qa-checklist.md",

@@ -92,11 +92,14 @@ def spec_text(path):
 
 
 def spec_flows(path):
-    """Flow IDs declared in a spec: lines like `**TABS-F2.** …` or `- F3. …`."""
+    """Flow IDs declared in a spec: lines like `**TABS-F2.** …`, `- F3. …`, and (agent control, home widgets)
+    `**AC-SET-F1 (night mode).** …`, `**HOME-F1 (iOS) — first widget.** …`, `**AC-NAV-F2.** …`."""
     ids = []
     if True:
         for line in spec_text(path).splitlines():
-            m = re.match(r"^\s*(?:[-*]\s*)?\**((?:[A-Z]+-)?F\d+[a-z]?)\.\**\s", line)
+            m = re.match(r"^\s*(?:[-*]\s*)?\**((?:[A-Z]+-)?F\d+[a-z]?)\.\**\s", line) or \
+                re.match(r"^\s*(?:[-*]\s*)?\*\*((?:[A-Z]+-)+F\d+[a-z]?)\s+(?:\(|—)[^*]*\.\*\*\s", line) or \
+                re.match(r"^\s*(?:[-*]\s*)?\*\*((?:[A-Z]+-){2,}F\d+[a-z]?)\.\*\*\s", line)
             if m:
                 ids.append(m.group(1))
     return ids

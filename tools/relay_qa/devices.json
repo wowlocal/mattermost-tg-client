@@ -140,8 +140,8 @@
       "platform": "ios",
       "model": "iPhone 17",
       "size": "default",
-      "note": "rc-1 RU-F4 lane: the unit-test iPhone (unit.sh boots and shuts it down); Relay freshly installed on an English simulator before locale/fresh-install-english (its precondition), qa-rc-ux logged in by the scenario and logged out after.",
-      "person": "qa-rc-ux"
+      "note": "rc-1 RU-F4 lane: the unit-test iPhone (unit.sh boots and shuts it down); Relay freshly installed on an English simulator before locale/fresh-install-english (its precondition), its person logged in by the scenario and logged out after. rc-2: person qa-rc2-fresh.",
+      "person": "qa-rc2-fresh"
     },
     "ac-1": {
       "udid": "C0218854-5164-49A2-AD3C-AF03A2ACD91B",
@@ -189,8 +189,8 @@
       "platform": "ios",
       "model": "iPad Pro 13-inch (M5)",
       "size": "ipad",
-      "person": "qa-rc2",
-      "note": "rc-2 integration lane (iPad), reusing rc-1's finished rc-fix-ipad simulator; qa-rc2 on mmdev 8065; boot only for iPad scenarios (two online devices of one person split the bot's commands)"
+      "person": "qa-rc2-ipad",
+      "note": "rc-2 integration lane (iPad), reusing rc-1's finished rc-fix-ipad simulator; qa-rc2-ipad on mmdev 8065 (its own person, so the bot's commands for the iPhone lane never reach it)"
     },
     "rc2-android": {
       "udid": "emulator-5640",

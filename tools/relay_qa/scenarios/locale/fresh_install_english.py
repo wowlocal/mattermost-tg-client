@@ -10,6 +10,7 @@ META = {
     "spec": "docs/relay-ru-locale.md",
     "flows": ["RU-F4"],
     "tags": ["locale"],
+    "run_on": {"device": ["rc-fresh"]},
 }
 
 import time
