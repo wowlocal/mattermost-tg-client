@@ -1,0 +1,112 @@
+{
+ "bar-buttons.rc-ux-large.light.ru.AX-XL": {
+  "approved": {
+   "at": "2026-12-15T03:53:05",
+   "by": "ux-reviewer",
+   "commit": "a2f961a130d8109b11be0b8f957af28b49bb72d5",
+   "run": "20261215-031733-ux2-large"
+  },
+  "png": "21ed524c8d6a462c3492b8e119ceb41eea4bb35a5b21ca7db7e5ac08c9ce9402",
+  "tree": [
+   {
+    "frame": [
+     16,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     886,
+     280,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     328,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     380,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   }
+  ]
+ },
+ "bar-buttons.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-15T03:03:08",
+   "by": "ux-reviewer",
+   "commit": "45a8f9d8ca6a5b99be02c26f1c60a0cab841f179",
+   "run": "20261215-023211-ux-rc1-small"
+  },
+  "png": "026a6c6e540d6716c2b88d8ee67e1f3411e67d62b0ae06aa307f7fd540cf7cd4",
+  "tree": [
+   {
+    "frame": [
+     16,
+     774,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Back",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     774,
+     230,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Address",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     278,
+     774,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Tabs",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     330,
+     774,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Menu",
+    "type": "Button"
+   }
+  ]
+ }
+}

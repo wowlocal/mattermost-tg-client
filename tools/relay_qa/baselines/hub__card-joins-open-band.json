@@ -1,0 +1,200 @@
+{
+ "band-joined.rc-ux-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-15T03:53:05",
+   "by": "ux-reviewer",
+   "commit": "a2f961a130d8109b11be0b8f957af28b49bb72d5",
+   "run": "20261215-033052-ux2-hub-ipad"
+  },
+  "png": "3739ab50ab0d8cc5fb6e9437384b635ca0928d309fe1efe573c28268a5cffa17",
+  "tree": [
+   {
+    "frame": [
+     97,
+     41,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     35,
+     188,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     88,
+     320,
+     70
+    ],
+    "key": "relay-hub-inline",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     92,
+     144,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-a",
+    "label": "QA Alpha, QA-A, от Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     100,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     164,
+     92,
+     144,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-b",
+    "label": "QA Beta, QA-B, от Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     288,
+     100,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     252,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "band-joined.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-15T03:53:05",
+   "by": "ux-reviewer",
+   "commit": "a2f961a130d8109b11be0b8f957af28b49bb72d5",
+   "run": "20261215-034137-ux2-hub-small"
+  },
+  "png": "82476029d2d09aa94fc096edfb925cfc8e6b794a5aa8bcabd2d9aad3b4da8576",
+  "tree": [
+   {
+    "frame": [
+     130,
+     56,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     59,
+     50,
+     267,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     103,
+     390,
+     70
+    ],
+    "key": "relay-hub-inline",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     107,
+     179,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-a",
+    "label": "QA Alpha, QA-A, from Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     171,
+     115,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     199,
+     107,
+     179,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-b",
+    "label": "QA Beta, QA-B, from Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     358,
+     115,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     306,
+     760,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   }
+  ]
+ }
+}

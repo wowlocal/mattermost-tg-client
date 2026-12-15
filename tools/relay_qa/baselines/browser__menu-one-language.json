@@ -1,0 +1,398 @@
+{
+ "menu.rc-ux-large.dark.ru": {
+  "approved": {
+   "at": "2026-12-15T03:53:05",
+   "by": "ux-reviewer",
+   "commit": "a2f961a130d8109b11be0b8f957af28b49bb72d5",
+   "run": "20261215-031733-ux2-large"
+  },
+  "png": "48936832f366bf6ea28ac03762a62d30d6c75d9ec4df249943233085600ed08a",
+  "tree": [
+   {
+    "frame": [
+     0,
+     -556,
+     440,
+     1512
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     174,
+     391,
+     250,
+     42
+    ],
+    "key": "Button:Свернуть в чат",
+    "label": "Свернуть в чат",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     174,
+     433,
+     250,
+     42
+    ],
+    "key": "Button:Закрыть",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     174,
+     560,
+     250,
+     42
+    ],
+    "key": "Button:Найти на странице",
+    "label": "Найти на странице",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     174,
+     602,
+     250,
+     42
+    ],
+    "key": "Button:Быстрый просмотр",
+    "label": "Быстрый просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     174,
+     644,
+     250,
+     42
+    ],
+    "key": "Button:Обновить",
+    "label": "Обновить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     174,
+     686,
+     250,
+     42
+    ],
+    "key": "Button:Поделиться",
+    "label": "Поделиться",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     174,
+     728,
+     250,
+     42
+    ],
+    "key": "Button:Открыть в Safari",
+    "label": "Открыть в Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     174,
+     770,
+     250,
+     42
+    ],
+    "key": "Button:В избранное",
+    "label": "В избранное",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     174,
+     812,
+     250,
+     42
+    ],
+    "key": "Button:Сохранить в Файлы",
+    "label": "Сохранить в Файлы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     174,
+     874,
+     250,
+     42
+    ],
+    "key": "Button:Очистить историю",
+    "label": "Очистить историю",
+    "type": "Button"
+   }
+  ]
+ },
+ "menu.rc-ux-large.light.ru.AX-XL": {
+  "approved": {
+   "at": "2026-12-15T03:53:05",
+   "by": "ux-reviewer",
+   "commit": "a2f961a130d8109b11be0b8f957af28b49bb72d5",
+   "run": "20261215-031733-ux2-large"
+  },
+  "png": "34bc781a7cd52997be484f758bb2944bed40d9b856851a4f4a3c299b92d02d38",
+  "tree": [
+   {
+    "frame": [
+     0,
+     -821,
+     440,
+     1777
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     170,
+     126,
+     254,
+     53
+    ],
+    "key": "Button:Свернуть в чат",
+    "label": "Свернуть в чат",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     170,
+     179,
+     254,
+     53
+    ],
+    "key": "Button:Закрыть",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     170,
+     317,
+     254,
+     84
+    ],
+    "key": "Button:Найти на странице",
+    "label": "Найти на странице",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     170,
+     401,
+     254,
+     84
+    ],
+    "key": "Button:Быстрый просмотр",
+    "label": "Быстрый просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     170,
+     485,
+     254,
+     53
+    ],
+    "key": "Button:Обновить",
+    "label": "Обновить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     170,
+     538,
+     254,
+     53
+    ],
+    "key": "Button:Поделиться",
+    "label": "Поделиться",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     170,
+     591,
+     254,
+     84
+    ],
+    "key": "Button:Открыть в Safari",
+    "label": "Открыть в Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     170,
+     675,
+     254,
+     53
+    ],
+    "key": "Button:В избранное",
+    "label": "В избранное",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     170,
+     728,
+     254,
+     84
+    ],
+    "key": "Button:Сохранить в Файлы",
+    "label": "Сохранить в Файлы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     170,
+     832,
+     254,
+     84
+    ],
+    "key": "Button:Очистить историю",
+    "label": "Очистить историю",
+    "type": "Button"
+   }
+  ]
+ },
+ "menu.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-15T03:53:05",
+   "by": "ux-reviewer",
+   "commit": "a2f961a130d8109b11be0b8f957af28b49bb72d5",
+   "run": "20261215-031732-ux2-small"
+  },
+  "png": "87f089f9c3644ee390a9c8e2461d10c908e8beac38993bcca46456cac3bc0d9a",
+  "tree": [
+   {
+    "frame": [
+     0,
+     -556,
+     390,
+     1400
+    ],
+    "key": "Button:Dismiss Context Menu",
+    "label": "Dismiss Context Menu",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     122,
+     279,
+     252,
+     42
+    ],
+    "key": "Button:Minimize to Chat",
+    "label": "Minimize to Chat",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     122,
+     321,
+     252,
+     42
+    ],
+    "key": "Button:Close",
+    "label": "Close",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     122,
+     448,
+     252,
+     42
+    ],
+    "key": "Button:Find on Page",
+    "label": "Find on Page",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     122,
+     490,
+     252,
+     42
+    ],
+    "key": "Button:Show Instant View",
+    "label": "Show Instant View",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     122,
+     532,
+     252,
+     42
+    ],
+    "key": "Button:Reload",
+    "label": "Reload",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     122,
+     574,
+     252,
+     42
+    ],
+    "key": "Button:Share",
+    "label": "Share",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     122,
+     616,
+     252,
+     42
+    ],
+    "key": "Button:Open in Safari",
+    "label": "Open in Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     122,
+     658,
+     252,
+     42
+    ],
+    "key": "Button:Add to Favorites",
+    "label": "Add to Favorites",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     122,
+     700,
+     252,
+     42
+    ],
+    "key": "Button:Save to Files",
+    "label": "Save to Files",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     122,
+     762,
+     252,
+     42
+    ],
+    "key": "Button:Clear Browsing History",
+    "label": "Clear Browsing History",
+    "type": "Button"
+   }
+  ]
+ }
+}
