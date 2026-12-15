@@ -108,7 +108,7 @@ public struct AgentStrings: Hashable, Sendable {
 
     // The permission question is Telegram's alert (docs/relay-consent-alert.md, BROW-050): Telegram's title form
     // («Разрешить отправку сообщений?»), the bot in bold, what it wants and where, the password promise, the strip.
-    public var consentAlertTitle: String { t("Разрешить доступ к браузеру?", "Allow Browser Access?") }
+    public var consentAlertTitle: String { t("Разрешить доступ к\u{00A0}браузеру?", "Allow Browser Access?") }
     /// The alert's text, Telegram's markdown (`**bot**`). `sites`: the sites the waiting commands open (none: what it
     /// does); `isPad`: this iPad, else this iPhone; `cloud`: the cloud browser may continue the task.
     public func consentAlertText(bot: String, sites: [String], isPad: Bool, cloud: Bool) -> String {

@@ -33,7 +33,7 @@ struct AgentStringsTests {
 struct ConsentAlertTextTests {
     @Test func russianOneSiteOnAnIPhone() {
         let ru = AgentStrings(.ru)
-        #expect(ru.consentAlertTitle == "Разрешить доступ к браузеру?")
+        #expect(ru.consentAlertTitle == "Разрешить доступ к\u{00A0}браузеру?")
         #expect(ru.consentAlertText(bot: "Agent Browser", sites: ["dns-shop.ru"], isPad: false, cloud: false) ==
                 "**Agent Browser** хочет открыть dns-shop.ru в браузере Relay на этом iPhone: читать страницы, нажимать и вводить текст. То, что вы вводите в поля паролей, он не видит. Коснитесь полоски вверху экрана, чтобы смотреть или взять управление.")
         #expect([ru.allow, ru.alwaysAllow, ru.cancel] == ["Разрешить", "Разрешить всегда", "Отмена"])
