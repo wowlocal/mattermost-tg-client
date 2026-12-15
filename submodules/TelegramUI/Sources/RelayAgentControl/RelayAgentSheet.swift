@@ -1,4 +1,5 @@
 import Foundation
+import ContextUI
 import UIKit
 import SwiftSignalKit
 import Postbox
@@ -11,6 +12,8 @@ import PresentationDataUtils
 import MattermostSync
 import RelayAgentSessionRelay
 import RelayBrowserKit
+import AvatarNode
+import TabBarUI
 
 // The agent from any screen (docs/relay-agent-control.md, "(c)"): the person's agent conversation (its last topic)
 // over the current screen, with the screen under it as context for what they send.
@@ -124,6 +127,33 @@ final class RelayAgentSheetHost {
             chat.view.accessibilityIdentifier = "relay-agent-sheet"
             self.sheet = chat
             root.pushViewController(chat)
+        })
+    }
+
+    /// The round agent button left of the tab bar (option A's root entry): the agent's avatar; refreshed when the agent
+    /// or its picture changes.
+    private var buttonDisposable: Disposable?
+
+    func installTabBarButton(context: AccountContext, app: AuthorizedApplicationContext) {
+        guard let tabs = app.rootController.rootTabController as? TabBarControllerImpl, let bot = RelayAgentSheetHost.agentBot(context: context) else {
+            return
+        }
+        let lang = RelayAgentControl.lang(context)
+        let label = lang == "ru" ? "Спросить: \(bot.title)" : "Ask \(bot.title)"
+        let tap: () -> Void = { [weak app] in
+            RelayAgentSheetHost.shared.open(context: context, app: app, quoted: nil)
+        }
+        tabs.relayLeadingAccessory = RelayTabBarLeadingAccessory(image: nil, label: label, tap: tap, longPress: tap)
+        self.buttonDisposable?.dispose()
+        self.buttonDisposable = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: bot.peerId))
+        |> mapToSignal { peer -> Signal<UIImage?, NoError> in
+            guard let peer else {
+                return .single(nil)
+            }
+            return peerAvatarCompleteImage(account: context.account, peer: peer, size: CGSize(width: 64.0, height: 64.0))
+        }
+        |> deliverOnMainQueue).startStrict(next: { [weak tabs] image in
+            tabs?.relayLeadingAccessory = RelayTabBarLeadingAccessory(image: image, label: label, tap: tap, longPress: tap)
         })
     }
 
@@ -265,4 +295,30 @@ func relayAgentSettingsController(context: AccountContext) -> ViewController {
     }
     let controller = ItemListController(context: context, state: signal)
     return controller
+}
+
+// MARK: - «Спросить Виталика» in a message's menu
+
+/// The message menu's «Спросить <agent>»: the agent's sheet with the message as its context (its post id and its first
+/// words, since the bot may not be in that channel). Not in the agent's own DM.
+@MainActor
+func relayAskAgentContextMenuItem(context: AccountContext, message: Message, strings: PresentationStrings) -> ContextMenuItem? {
+    guard MattermostBackend.isEnabled, !(message.media.first is TelegramMediaAction),
+          let bot = RelayAgentSheetHost.agentBot(context: context), message.id.peerId != bot.peerId,
+          let post = MattermostSync.agentPostId(accountId: context.account.id, messageId: message.id) else {
+        return nil
+    }
+    let lang = RelayAgentControl.lang(context)
+    let title = lang == "ru" ? "Спросить: \(bot.title)" : "Ask \(bot.title)"
+    let excerpt = String(message.text.prefix(200))
+    return .action(ContextMenuActionItem(text: title, icon: { theme in
+        return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Bots"), color: theme.actionSheet.primaryTextColor)
+    }, action: { _, f in
+        f(.default)
+        Queue.mainQueue().after(0.25) {
+            MainActor.assumeIsolated {
+                RelayAgentSheetHost.shared.open(context: context, app: RelayAgentControl.shared.app, quoted: ["post": post, "text": excerpt])
+            }
+        }
+    }))
 }

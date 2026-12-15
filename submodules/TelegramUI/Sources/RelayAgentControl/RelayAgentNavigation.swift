@@ -436,7 +436,7 @@ final class RelayRouteExecutor {
             let peer = await RelayAgentControl.shared.botPeer(context, botUserId: request.botUserId)
             let text = lang == "ru" ? "Открыть: \(target)" : "Open: \(target)"
             let item = RelayAgentNavigateNotificationItem(context: context, peer: peer, title: request.botDisplayName, text: text, action: {
-                open()
+                let _ = open()
             })
             app?.notificationController.enqueue(item)
             return ["ok": true, "outcome": "banner", "busy": reason, "target": target, "link": link]

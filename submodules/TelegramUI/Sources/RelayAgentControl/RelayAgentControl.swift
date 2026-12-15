@@ -36,6 +36,10 @@ final class RelayAgentControl {
         RelayAgentControl.shared.app = app
         RelayInterruption.shared.start(app: app)
         RelayAgentSheetHost.installProviders()
+        // The bot list fills in with the first sync: the button comes once the agent's DM is known.
+        Queue.mainQueue().after(2.0) {
+            RelayAgentSheetHost.shared.installTabBarButton(context: app.context, app: app)
+        }
         MattermostUIHooks.agentControl = { context, request in
             return await RelayAgentControl.shared.run(context: context, request: request)
         }
@@ -388,10 +392,7 @@ final class RelayAgentControl {
             } else {
                 content = .info(title: title, text: text, timeout: nil, customUndoText: undoTitle)
             }
-            let toast = UndoOverlayController(presentationData: presentationData, content: content, elevatedLayout: false, action: { [weak self] action in
-                guard let self else {
-                    return false
-                }
+            let toast = UndoOverlayController(presentationData: presentationData, content: content, elevatedLayout: false, action: { action in
                 switch action {
                 case .undo:
                     let undos = self.changeToastUndo

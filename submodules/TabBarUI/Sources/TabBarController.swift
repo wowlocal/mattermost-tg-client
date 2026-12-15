@@ -52,6 +52,15 @@ open class TabBarControllerImpl: ViewController, TabBarController {
             return super.displayNode as! TabBarControllerNode
         }
     }
+
+    /// MATTERMOST: agent control's round button left of the bar (nil: none).
+    public var relayLeadingAccessory: RelayTabBarLeadingAccessory? {
+        didSet {
+            if self.isNodeLoaded {
+                self.tabBarControllerNode.relayLeadingAccessory = self.relayLeadingAccessory
+            }
+        }
+    }
     
     open override func updateNavigationCustomData(_ data: Any?, progress: CGFloat, transition: ContainedViewLayoutTransition) {
         for controller in self.controllers {
@@ -302,6 +311,7 @@ open class TabBarControllerImpl: ViewController, TabBarController {
         })
         
         self.updateSelectedIndex()
+        self.tabBarControllerNode.relayLeadingAccessory = self.relayLeadingAccessory
         self.displayNodeDidLoad()
     }
     
