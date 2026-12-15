@@ -106,32 +106,39 @@ public struct AgentStrings: Hashable, Sendable {
 
     // MARK: Permission and code questions
 
-    public func consentTitle(_ bot: String) -> String { t("Разрешить \(bot) пользоваться вашим браузером?", "Let \(bot) use your browser?") }
-    public func wantsBrowser(_ bot: String) -> String { t("\(bot) хочет пользоваться вашим браузером", "\(bot) wants to use your browser") }
-    public var consentDetail: String {
-        t("Он будет открывать страницы, читать их, нажимать и вводить текст в браузере Relay. То, что вы вводите в поля паролей, он не видит. Вы можете взять страницу на себя или остановить его в любой момент.",
-          "It will open pages, read them and tap and type on them in Relay's browser. Its page reads leave out what you type into password fields. You can take the page over or stop it at any time.")
-    }
-    public var consentCardDetail: String {
-        // The agent's state is the strip at the top (Telegram's call bar, docs/relay-agent-status-strip.md); the card said
-        // «коснитесь островка» after the island went (rc-1 QA BROW-060).
-        t("Он работает в фоне на своей странице, пока она открыта; коснитесь полоски вверху экрана, чтобы смотреть или взять управление. То, что вы вводите в поля паролей, он не видит.",
-          "It works in the background in its own page, while it has a page open; tap the bar at the top of the screen to watch or take over. Its page reads leave out what you type into password fields.")
-    }
-    public func wantsToOpen(_ sites: [String]) -> String {
-        guard !sites.isEmpty else { return "" }
-        let list: String
-        if sites.count == 1 {
-            list = sites[0]
+    // The permission question is Telegram's alert (docs/relay-consent-alert.md, BROW-050): Telegram's title form
+    // («Разрешить отправку сообщений?»), the bot in bold, what it wants and where, the password promise, the strip.
+    public var consentAlertTitle: String { t("Разрешить доступ к браузеру?", "Allow Browser Access?") }
+    /// The alert's text, Telegram's markdown (`**bot**`). `sites`: the sites the waiting commands open (none: what it
+    /// does); `isPad`: this iPad, else this iPhone; `cloud`: the cloud browser may continue the task.
+    public func consentAlertText(bot: String, sites: [String], isPad: Bool, cloud: Bool) -> String {
+        let name = "**" + AgentStrings.markdownSafe(bot) + "**"
+        let device = isPad ? "iPad" : "iPhone"
+        var text: String
+        if sites.isEmpty {
+            text = t("\(name) хочет пользоваться браузером Relay на этом \(device): открывать и читать страницы, нажимать и вводить текст.",
+                     "\(name) wants to use Relay's browser on this \(device): open and read pages, tap and type.")
         } else {
-            list = sites.dropLast().joined(separator: ", ") + t(" и ", " and ") + sites.last!
+            let where_ = self.list(sites.map(AgentStrings.markdownSafe))
+            text = t("\(name) хочет открыть \(where_) в браузере Relay на этом \(device): читать страницы, нажимать и вводить текст.",
+                     "\(name) wants to open \(where_) in Relay's browser on this \(device): read pages, tap and type.")
         }
-        return t("Он хочет открыть \(list).", "It wants to open \(list).")
+        // The agent's state is the strip at the top (Telegram's call bar); the card said «коснитесь островка» after the
+        // island went (rc-1 QA BROW-060).
+        text += " " + t("То, что вы вводите в поля паролей, он не видит. Коснитесь полоски вверху экрана, чтобы смотреть или взять управление.",
+                        "It doesn't see what you type in password fields. Tap the bar at the top of the screen to watch or take over.")
+        if cloud {
+            text += " " + t("Если вы выйдете из Relay, он сможет продолжить в облачном браузере.", "If you leave Relay, it can go on in the cloud browser.")
+        }
+        return text
     }
-    public var consentHint: String { t("Удерживайте «Разрешить», чтобы разрешить этому боту всегда.", "Touch and hold Allow to always allow this bot.") }
+    /// A name or site inside the alert's markdown: Telegram's parser starts bold at `**` and a link at `[`.
+    static func markdownSafe(_ text: String) -> String {
+        return String(text.filter { $0 != "*" && $0 != "[" && $0 != "]" })
+    }
     public var allow: String { t("Разрешить", "Allow") }
+    public var alwaysAllow: String { t("Разрешить всегда", "Always Allow") }
     public var dontAllow: String { t("Не разрешать", "Don't Allow") }
-    public func alwaysAllow(_ bot: String) -> String { t("Всегда разрешать \(bot)", "Always Allow \(bot)") }
     public func evalTitle(_ bot: String) -> String { t("Разрешить \(bot) выполнить код на этой странице?", "Let \(bot) run code on this page?") }
     public var withSiteScripts: String { t(" · с доступом к скриптам сайта", " · with access to the site's own scripts") }
     public var botSays: String { t("Бот говорит: ", "The bot says: ") }

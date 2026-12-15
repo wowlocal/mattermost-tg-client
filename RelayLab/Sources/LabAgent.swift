@@ -282,6 +282,46 @@ final class LabAgentHost: AgentSessionScreens, AgentSessionPresenting, AgentPerm
         window.makeKeyAndVisible()
     }
 
+    /// The permission question: the Lab has no Telegram, so UIKit's alert (Relay: Telegram's, docs/relay-consent-alert.md),
+    /// in a window of its own as the sheets.
+    func presentConsentAlert(_ alert: AgentConsentAlert) -> Bool {
+        guard let scene = self.window?.windowScene else {
+            return false
+        }
+        let window = UIWindow(windowScene: scene)
+        window.windowLevel = .alert
+        let host = UIViewController()
+        window.rootViewController = host
+        let controller = UIAlertController(title: alert.title, message: alert.text.replacingOccurrences(of: "**", with: ""), preferredStyle: .alert)
+        let finish: (RelayAgentConsentAnswer) -> Void = { [weak self, weak window, weak alert] answer in
+            window?.isHidden = true
+            if let self, self.sheetWindow === window {
+                self.sheetWindow = nil
+            }
+            self?.window?.makeKey()
+            alert?.answer(answer)
+        }
+        controller.addAction(UIAlertAction(title: alert.allowTitle, style: .default, handler: { _ in finish(.allow) }))
+        controller.addAction(UIAlertAction(title: alert.alwaysAllowTitle, style: .default, handler: { _ in finish(.always) }))
+        controller.addAction(UIAlertAction(title: alert.cancelTitle, style: .cancel, handler: { _ in finish(.deny) }))
+        controller.preferredAction = controller.actions.first
+        alert.onTextChanged = { [weak controller] text in
+            controller?.message = text.replacingOccurrences(of: "**", with: "")
+        }
+        alert.onClose = { [weak self, weak window] in
+            window?.isHidden = true
+            if let self, self.sheetWindow === window {
+                self.sheetWindow = nil
+            }
+            self?.window?.makeKey()
+        }
+        self.sheetWindow?.isHidden = true
+        self.sheetWindow = window
+        window.makeKeyAndVisible()
+        host.present(controller, animated: true)
+        return true
+    }
+
     // MARK: AgentPermissionsStore
 
     func loadPermissions(_ completion: @escaping @MainActor (RelayAgentBrowserPermissions) -> Void) {

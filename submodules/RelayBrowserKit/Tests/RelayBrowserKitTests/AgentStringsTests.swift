@@ -28,6 +28,41 @@ struct AgentStringsTests {
     }
 }
 
+/// The permission question as Telegram's alert (docs/relay-consent-alert.md, BROW-050): who asks, which sites, where,
+/// the password promise, the strip, and the cloud only when it may continue.
+struct ConsentAlertTextTests {
+    @Test func russianOneSiteOnAnIPhone() {
+        let ru = AgentStrings(.ru)
+        #expect(ru.consentAlertTitle == "Разрешить доступ к браузеру?")
+        #expect(ru.consentAlertText(bot: "Agent Browser", sites: ["dns-shop.ru"], isPad: false, cloud: false) ==
+                "**Agent Browser** хочет открыть dns-shop.ru в браузере Relay на этом iPhone: читать страницы, нажимать и вводить текст. То, что вы вводите в поля паролей, он не видит. Коснитесь полоски вверху экрана, чтобы смотреть или взять управление.")
+        #expect([ru.allow, ru.alwaysAllow, ru.cancel] == ["Разрешить", "Разрешить всегда", "Отмена"])
+    }
+
+    @Test func englishSitesIPadAndCloud() {
+        let en = AgentStrings(.en)
+        #expect(en.consentAlertTitle == "Allow Browser Access?")
+        let text = en.consentAlertText(bot: "Agent Browser", sites: ["a.com", "b.com", "c.com"], isPad: true, cloud: true)
+        #expect(text == "**Agent Browser** wants to open a.com, b.com and c.com in Relay's browser on this iPad: read pages, tap and type. It doesn't see what you type in password fields. Tap the bar at the top of the screen to watch or take over. If you leave Relay, it can go on in the cloud browser.")
+        #expect([en.allow, en.alwaysAllow, en.cancel] == ["Allow", "Always Allow", "Cancel"])
+    }
+
+    @Test func noSiteSaysWhatItDoes() {
+        #expect(AgentStrings(.ru).consentAlertText(bot: "Бот", sites: [], isPad: false, cloud: true).hasPrefix(
+            "**Бот** хочет пользоваться браузером Relay на этом iPhone: открывать и читать страницы, нажимать и вводить текст."))
+        #expect(AgentStrings(.ru).consentAlertText(bot: "Бот", sites: [], isPad: false, cloud: true).hasSuffix(
+            "Если вы выйдете из Relay, он сможет продолжить в облачном браузере."))
+        #expect(AgentStrings(.en).consentAlertText(bot: "Bot", sites: [], isPad: false, cloud: false).hasPrefix(
+            "**Bot** wants to use Relay's browser on this iPhone: open and read pages, tap and type."))
+    }
+
+    /// A bot named with Telegram's markdown markers cannot bold or link a part of the text.
+    @Test func markersInANameAreDropped() {
+        let text = AgentStrings(.en).consentAlertText(bot: "**Evil** [x](y)", sites: ["a_b.com"], isPad: false, cloud: false)
+        #expect(text.hasPrefix("**Evil x(y)** wants to open a_b.com "))
+    }
+}
+
 struct AskBotNameTests {
     @Test func russianNamesInTheAccusative() {
         let ru = AgentStrings(.ru)

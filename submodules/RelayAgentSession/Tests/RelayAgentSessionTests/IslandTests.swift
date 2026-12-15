@@ -114,19 +114,25 @@ final class IslandTests: XCTestCase {
         XCTAssertFalse(self.host.presenceShown)
     }
 
-    func testAQuestionSwipedAwayKeepsTheIsland() async throws {
-        self.plugin.send("open", id: "o1", bot: "bot2", args: ["url": "https://example.com/"])
-        for _ in 0 ..< 100 where self.host.overlay?.visibleCards.isEmpty ?? true {
-            try await Task.sleep(nanoseconds: 50_000_000)
+    /// While the permission alert waits the strip says «Нужны вы» (docs/relay-consent-alert.md, CONSENT-F9).
+    func testAPermissionAlertKeepsTheStripOnNeedsYou() async throws {
+        var models: [RelayIslandModel] = []
+        AgentBrowserSession.islandStatusBar = { _, model, _ in
+            models.append(model)
+            return true
         }
-        let overlay = try XCTUnwrap(self.host.overlay)
-        let card = try XCTUnwrap(overlay.visibleCards.first)
-        card.onSwipedAway?()
-        XCTAssertTrue(overlay.islandVisible)
-        XCTAssertEqual(overlay.island.model.icon, "❓")
-        overlay.island.onTap?()
-        XCTAssertFalse(overlay.hasPutAwayCards, "the island's tap brings the question back")
-        XCTAssertTrue(self.session.answerConsent(.deny))
+        defer { AgentBrowserSession.islandStatusBar = nil }
+        self.plugin.send("open", id: "o1", bot: "bot2", args: ["url": "https://example.com/"])
+        await self.until { !self.host.alerts.isEmpty }
+        let alert = try XCTUnwrap(self.host.alerts.first)
+        let waiting = try XCTUnwrap(models.last)
+        XCTAssertTrue(waiting.pendingQuestion)
+        XCTAssertEqual(RelayAgentStrip.make(waiting, strings: AgentStrings(.ru), now: Date())?.kind, .needsYou)
+        XCTAssertEqual(RelayAgentStrip.make(waiting, strings: AgentStrings(.ru), now: Date())?.text, "Нужны вы")
+        alert.answer(.deny)
+        await self.until { !(models.last?.pendingQuestion ?? true) }
+        XCTAssertFalse(models.last?.pendingQuestion ?? true, "answered: the strip lets go")
+        XCTAssertNotEqual(RelayAgentStrip.make(try XCTUnwrap(models.last), strings: AgentStrings(.ru), now: Date())?.kind, .needsYou)
     }
 
     func testTheOverviewsTasks() async throws {

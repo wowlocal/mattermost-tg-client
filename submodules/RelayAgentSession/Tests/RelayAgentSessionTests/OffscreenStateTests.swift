@@ -3,6 +3,7 @@ import UIKit
 import WebKit
 import RelayAgentBrowser
 import RelayAppsCore
+import RelayBrowserKit
 @testable import RelayAgentSession
 
 // The offscreen page state machine (docs/relay-agent-offscreen.md, "Watching" and "Closing"): the agent's page and the
@@ -147,6 +148,13 @@ final class FakeHost: AgentSessionScreens, AgentSessionPresenting, AgentPermissi
     var sheetTheme: AgentSheetTheme? { .system }
     var appsTheme: RelayAppsTheme? { nil }
     func presentSheet(_ sheet: AgentSheetView) {}
+    /// Every permission alert presented, in order (Telegram's alert in Relay).
+    var alerts: [AgentConsentAlert] = []
+    var openAlerts: [AgentConsentAlert] { self.alerts.filter { !$0.isClosed } }
+    func presentConsentAlert(_ alert: AgentConsentAlert) -> Bool {
+        self.alerts.append(alert)
+        return true
+    }
 
     // AgentPermissionsStore
     func loadPermissions(_ completion: @escaping @MainActor (RelayAgentBrowserPermissions) -> Void) {
@@ -496,24 +504,92 @@ final class OffscreenStateTests: XCTestCase {
         XCTAssertNil(plain.extra["blocked"])
     }
 
-    // MARK: A question swiped away before any page
+    // MARK: The permission question is Telegram's alert (docs/relay-consent-alert.md, BROW-050)
 
-    func testAConsentCardSwipedAwayBeforeAnyPageKeepsAChip() async throws {
+    private func until(_ timeout: TimeInterval = 10.0, _ condition: () -> Bool) async {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition() && Date() < deadline {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+    }
+
+    private func result(_ id: String) async -> [String: Any]? {
+        await self.until { !self.plugin.results(id).isEmpty }
+        return self.plugin.results(id).first
+    }
+
+    func testThePermissionQuestionIsAnAlertNotACard() async throws {
         self.plugin.send("open", id: "o1", bot: "bot2", args: ["url": "https://example.com/"])
-        for _ in 0 ..< 100 where self.host.overlay?.visibleCards.isEmpty ?? true {
-            try await Task.sleep(nanoseconds: 50_000_000)
-        }
-        let overlay = try XCTUnwrap(self.host.overlay)
-        let card = try XCTUnwrap(overlay.visibleCards.first)
-        card.onSwipedAway?()
-        XCTAssertTrue(overlay.hasPutAwayCards)
-        XCTAssertTrue(overlay.chipVisible, "the chip brings the question back, page or not")
-        XCTAssertTrue(self.host.presenceShown)
-        XCTAssertTrue(overlay.restorePutAwayCards())
-        XCTAssertTrue(self.session.answerConsent(.deny))
-        for _ in 0 ..< 100 where self.plugin.results("o1").isEmpty {
-            try await Task.sleep(nanoseconds: 50_000_000)
-        }
-        XCTAssertEqual(self.plugin.results("o1").first?["error"] as? String, "denied")
+        await self.until { !self.host.alerts.isEmpty }
+        let alert = try XCTUnwrap(self.host.alerts.first)
+        // In the language of the conversation (here the chrome's: the simulator's).
+        let strings = AgentStrings(AgentBrowserSession.chromeLanguage)
+        XCTAssertEqual(alert.title, strings.consentAlertTitle)
+        XCTAssertEqual(alert.text, strings.consentAlertText(bot: "Test Bot", sites: ["example.com"], isPad: UIDevice.current.userInterfaceIdiom == .pad, cloud: false))
+        XCTAssertTrue(alert.text.hasPrefix("**Test Bot** "), alert.text)
+        XCTAssertEqual([alert.allowTitle, alert.alwaysAllowTitle, alert.cancelTitle], [strings.allow, strings.alwaysAllow, strings.cancel])
+        XCTAssertTrue(self.host.overlay?.visibleCards.isEmpty ?? true, "no card at the top")
+        XCTAssertFalse(self.host.overlay?.hasPutAwayCards ?? false)
+        XCTAssertTrue(self.plugin.results("o1").isEmpty, "the command waits for the person")
+        XCTAssertEqual(self.session.debugState()["consentAlertShown"] as? Bool, true)
+        // «Отмена» (or a tap outside, which the host answers the same way).
+        alert.answer(.deny)
+        let r = await self.result("o1")
+        XCTAssertEqual(r?["error"] as? String, "denied")
+        XCTAssertTrue(self.session.consentPrompts.isEmpty)
+        XCTAssertTrue(self.host.made.isEmpty, "no page")
+    }
+
+    func testAllowAndAlwaysAllowThroughTheAlert() async throws {
+        self.plugin.send("open", id: "o1", bot: "bot2", args: ["url": "https://example.com/"])
+        await self.until { !self.host.alerts.isEmpty }
+        self.host.alerts[0].answer(.allow)
+        let r1 = await self.result("o1")
+        XCTAssertEqual(r1?["ok"] as? Bool, true)
+        XCTAssertFalse(self.host.permissions.alwaysAllowed.contains("bot2"), "Allow is for this session")
+        self.plugin.send("open", id: "o2", bot: "bot3", args: ["url": "https://example.org/"])
+        await self.until { self.host.alerts.count == 2 }
+        self.host.alerts[1].answer(.always)
+        let r2 = await self.result("o2")
+        XCTAssertEqual(r2?["ok"] as? Bool, true)
+        XCTAssertTrue(self.host.permissions.alwaysAllowed.contains("bot3"), "Always Allow is saved")
+        XCTAssertEqual(self.host.alerts.count, 2, "nobody asked twice")
+    }
+
+    func testTwoBotsQuestionsComeUpOneAfterTheOther() async throws {
+        self.plugin.send("open", id: "o2", bot: "bot2", args: ["url": "https://a.example.com/"])
+        await self.until { !self.host.alerts.isEmpty }
+        self.plugin.send("open", id: "o3", bot: "bot3", args: ["url": "https://b.example.com/"])
+        await self.until { self.session.consentPrompts["bot3"] != nil }
+        XCTAssertEqual(self.host.openAlerts.count, 1, "one alert at a time")
+        XCTAssertTrue(self.host.alerts[0].text.contains("a.example.com"))
+        XCTAssertEqual(self.session.debugState()["consentVisible"] as? Bool, true)
+        self.host.alerts[0].answer(.deny)
+        await self.until { self.host.alerts.count == 2 }
+        XCTAssertEqual(self.host.openAlerts.count, 1)
+        XCTAssertTrue(self.host.alerts[1].text.contains("b.example.com"), "bot3's question comes up after")
+        let r2 = await self.result("o2")
+        XCTAssertEqual(r2?["error"] as? String, "denied")
+        XCTAssertTrue(self.plugin.results("o3").isEmpty, "bot3 still waits")
+        // Stop all: every question goes, answered no.
+        self.session.stop(forget: false)
+        let r3 = await self.result("o3")
+        XCTAssertEqual(r3?["error"] as? String, "denied")
+        XCTAssertTrue(self.host.alerts[1].isClosed)
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(self.host.alerts.count, 2, "no alert after Stop all")
+    }
+
+    func testTheDeadlineTakesTheAlertAway() async throws {
+        self.plugin.remainingMs = 1500
+        self.plugin.send("open", id: "o1", bot: "bot2", args: ["url": "https://example.com/"])
+        await self.until { !self.host.alerts.isEmpty }
+        let alert = try XCTUnwrap(self.host.alerts.first)
+        let r = await self.result("o1")
+        XCTAssertEqual(r?["error"] as? String, "denied")
+        XCTAssertTrue(alert.isClosed, "the alert left by itself")
+        XCTAssertTrue(self.session.consentPrompts.isEmpty)
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(self.host.alerts.count, 1, "it does not come back")
     }
 }

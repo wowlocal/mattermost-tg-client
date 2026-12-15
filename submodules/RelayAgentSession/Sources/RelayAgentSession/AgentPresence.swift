@@ -978,24 +978,22 @@ final class AgentEdgeGlowView: UIView {
     }
 }
 
-/// A question as a card at the top (the permission, the code): a title, a detail, optional code lines and buttons;
-/// swiping it up puts it away for now (the chip keeps a badge). It answers once.
+/// The code question (eval) as a card at the top: a title, a detail, optional code lines and buttons; swiping it up puts
+/// it away for now (the chip keeps a badge). It answers once. (The permission question is Telegram's alert,
+/// docs/relay-consent-alert.md.)
 public final class AgentPromptCard: UIView {
     public struct Button {
         public var title: String
         public var identifier: String
         public var primary: Bool
         public var destructive: Bool
-        /// Touch and hold: these extra choices (Always Allow).
-        public var menu: [(title: String, identifier: String, action: () -> Void)]
         public var action: () -> Void
 
-        public init(title: String, identifier: String, primary: Bool = false, destructive: Bool = false, menu: [(title: String, identifier: String, action: () -> Void)] = [], action: @escaping () -> Void) {
+        public init(title: String, identifier: String, primary: Bool = false, destructive: Bool = false, action: @escaping () -> Void) {
             self.title = title
             self.identifier = identifier
             self.primary = primary
             self.destructive = destructive
-            self.menu = menu
             self.action = action
         }
     }
@@ -1008,7 +1006,6 @@ public final class AgentPromptCard: UIView {
     private let detailLabel = UILabel()
     private let codeLabel = UILabel()
     private var buttons: [UIButton] = []
-    private var menuTriggers: [RelayMenuTrigger] = []
     public let kind: String
     /// Taps on the buttons count only after this: a card that drops in while the person is about to tap the screen
     /// under it never takes that tap as an answer.
@@ -1036,8 +1033,6 @@ public final class AgentPromptCard: UIView {
         self.detailLabel.text = AgentText.clean(detail, max: 450)
         self.detailLabel.font = RelayTextSize.font(14.0)
         self.detailLabel.textColor = .secondaryLabel
-        // The whole explanation, in any language: Russian ran past 4 lines and cut the sentence about password fields
-        // (rc-1 QA BROW-056) before the person chose.
         self.detailLabel.numberOfLines = 8
         self.addSubview(self.detailLabel)
         if let code, !code.isEmpty {
@@ -1074,27 +1069,6 @@ public final class AgentPromptCard: UIView {
                 guard let self, Date() >= self.armedAt else { return }
                 action()
             }, for: .touchUpInside)
-            if !spec.menu.isEmpty {
-                // Touch and hold: the extra choices (a tap still answers with the button's own action), in Telegram's
-                // context menu (RelayMenus; QA B21), the button's UIKit menu in the Relay Lab.
-                let items = spec.menu
-                let makeMenu: () -> UIMenu = { [weak self] in
-                    return UIMenu(children: items.map { item in
-                        let action = RelayMenus.action(title: item.title) { [weak self] in
-                            guard let self, Date() >= self.armedAt else { return }
-                            item.action()
-                        }
-                        action.accessibilityIdentifier = item.identifier
-                        return action
-                    })
-                }
-                if RelayMenus.present != nil {
-                    self.menuTriggers.append(RelayMenuTrigger(view: button, menu: makeMenu))
-                } else {
-                    button.menu = makeMenu()
-                    button.showsMenuAsPrimaryAction = false
-                }
-            }
             self.buttons.append(button)
             self.addSubview(button)
         }
@@ -1140,13 +1114,6 @@ public final class AgentPromptCard: UIView {
             button.frame = CGRect(x: 16.0 + CGFloat(index) * (width + 10.0), y: y, width: width, height: 44.0)
         }
         self.layer.borderColor = self.tintColor.withAlphaComponent(0.5).cgColor
-    }
-
-    /// The question's detail changed (another command of the same bot waits on it: the sites it names).
-    public func update(detail: String) {
-        self.detailLabel.text = AgentText.clean(detail, max: 450)
-        self.setNeedsLayout()
-        self.superview?.setNeedsLayout()
     }
 
     /// Answered (or taken back by the session): the card goes.
