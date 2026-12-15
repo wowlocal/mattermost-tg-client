@@ -115,7 +115,7 @@ private enum RelayCloudBrowserEntry: ItemListNodeEntry {
         let arguments = arguments as! RelayCloudBrowserArguments
         switch self {
         case let .toggle(value, enabled):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Cloud browser", value: value, enabled: enabled, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Cloud Browser", value: value, enabled: enabled, sectionId: self.section, style: .blocks, updated: { value in
                 arguments.toggle(value)
             })
         case let .info(text):
@@ -316,7 +316,7 @@ public func relayCloudBrowserController(context: AccountContext, request: @escap
 
     let signal = combineLatest(context.sharedContext.presentationData, statePromise.get())
     |> map { presentationData, state -> (ItemListControllerState, (ItemListNodeState, Any)) in
-        let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text("Cloud browser"), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
+        let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text("Cloud Browser"), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
         let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: relayCloudBrowserEntries(state), style: .blocks)
         return (controllerState, (listState, arguments))
     }

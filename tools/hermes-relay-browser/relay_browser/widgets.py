@@ -434,6 +434,13 @@ def relay_widget_post(args: dict, **_kw):
         return json.dumps({"ok": False, "error": "bad_args", "detail": problem})
     if root_id:
         body["root_id"] = root_id
+    # The turn's progress block goes first (Hermes posts it at its next flush): wait for it briefly.
+    try:
+        from .progress import wait_for_progress_post
+        from . import _session
+        wait_for_progress_post(_session("HERMES_SESSION_KEY"))
+    except Exception:
+        pass
     status, answer = _request("POST", f"{base}{PLUGIN_ROOT}/v2/widgets", token, body, timeout_s=30)
     if status not in (200, 201):
         out = _http_error(status, answer)

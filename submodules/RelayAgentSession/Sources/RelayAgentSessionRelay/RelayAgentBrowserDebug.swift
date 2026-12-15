@@ -250,6 +250,30 @@ extension RelayAgentBrowserCoordinator {
                 if !self.session.debugTapIsland() {
                     error = "no island"
                 }
+            case "island-demo":
+                // `state=working|needs|off`: a made-up task on the island (or the strip), for renders of its looks.
+                let state = command["state"] as? String ?? "working"
+                if state == "off" {
+                    AgentBrowserSession.debugIslandTasks = []
+                } else {
+                    let needs = state == "needs"
+                    AgentBrowserSession.debugIslandTasks = [RelayIslandModel.Task(
+                        id: "debug/island-demo",
+                        bot: command["bot"] as? String ?? "Agent Browser",
+                        title: command["title"] as? String ?? (needs ? "Запись МИД · Минск" : "DNS · корзина"),
+                        site: command["site"] as? String ?? (needs ? "zapis.mfa.gov.by" : "dns-shop.ru"),
+                        state: needs ? .needsYou : .working,
+                        icon: command["icon"] as? String ?? (needs ? "👆" : "⌨️"),
+                        message: needs ? (command["message"] as? String ?? "Введи код с картинки и нажми Confirm.") : ""
+                    )]
+                }
+                self.session.refreshIsland()
+                extra["island"] = AgentBrowserSession.debugIslandTasks.map { "\($0.state)" }
+            case "island-strip":
+                // The island's state as Telegram's call bar (RelayAgentStatusBar.swift), an option for the owner.
+                RelayAgentStatusBar.enabled = (command["on"] as? String ?? "1") != "0"
+                self.session.refreshIsland()
+                extra["islandStatusBar"] = RelayAgentStatusBar.enabled
             case "island":
                 AgentBrowserSession.usesIsland = (command["on"] as? String ?? "1") != "0"
                 self.session.refreshIsland()

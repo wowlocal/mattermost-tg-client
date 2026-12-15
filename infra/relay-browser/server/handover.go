@@ -47,14 +47,29 @@ var confirmEnds = map[string]map[string]string{
 	"en": {"done": "%s allowed it once", "declined": "%s declined"},
 }
 
-// endNotice: the note posted when a hand-over ends.
+// handOverEndsRu: the same notes in a Russian conversation (QA 2026-12-14: "Bob gave the page back" in a Russian chat).
+// Present tense, as confirmEnds, so the person's name needs no gendered verb.
+var handOverEndsRu = map[string]string{
+	"done":           "%s возвращает страницу",
+	"declined":       "%s: не получилось, страница возвращена",
+	"stopped":        "%s останавливает агента",
+	"browser_closed": "%s закрывает браузер",
+	"app_lost":       "%s: Relay закрылся до того, как страница вернулась",
+}
+
+// endNotice: the note posted when a hand-over ends, in the conversation's language (h.Lang, from the command).
 func endNotice(h *handOverRecord) string {
+	lang := h.Lang
+	if lang == "" {
+		lang = "en"
+	}
 	if h.Confirm {
-		lang := h.Lang
-		if lang == "" {
-			lang = "en"
-		}
 		if text, ok := confirmEnds[lang][h.State]; ok {
+			return text
+		}
+	}
+	if lang == "ru" {
+		if text, ok := handOverEndsRu[h.State]; ok {
 			return text
 		}
 	}

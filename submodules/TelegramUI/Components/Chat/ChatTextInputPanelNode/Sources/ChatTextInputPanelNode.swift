@@ -1814,7 +1814,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             hasMenuButton = false
         }
         // MATTERMOST: the slot shows Relay's Apps entry when Telegram has nothing there: the icon in an ordinary chat
-        // (not while the keyboard or the media input is up), the "Apps" pill in a bot's DM (it stays with the keyboard).
+        // (not while the keyboard or the media input is up), the "Apps" pill in a bot's DM (as Telegram's bot menu button:
+        // labelled while nothing is typed, then its icon).
         var relayAppsMode: RelayComposerAppsMode = .none
         if !hasMenuButton && !displaySendAsAvatarButton && interfaceState.editMessageState == nil && mediaRecordingState == nil && interfaceState.interfaceState.mediaDraftState == nil, let context = self.context {
             relayAppsMode = RelayComposerApps.mode(context, interfaceState.renderedPeer?.peer.flatMap(EnginePeer.init), self.interfaceInteraction?.chatController())
@@ -1829,8 +1830,19 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                     relayAppsMode = .none
                 }
             case .pill:
+                // As Telegram's bot menu button: the label only while nothing is typed and no keyboard is up; then the
+                // icon alone, so the text field keeps Telegram's width (QA 2026-12-14: short messages wrapped to eight
+                // lines beside the pill).
                 hasMenuButton = true
-                menuButtonExpanded = true
+                menuButtonExpanded = false
+                if !inputHasText {
+                    switch interfaceState.inputMode {
+                    case .none, .inputButtons:
+                        menuButtonExpanded = true
+                    default:
+                        break
+                    }
+                }
             }
         }
         self.relayAppsMode = relayAppsMode
@@ -5702,6 +5714,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     /// MATTERMOST: draws Relay's Apps entry in the bot-menu slot (or puts Telegram's menu icon back).
     private func updateRelayAppsButton(mode: RelayComposerAppsMode, theme: PresentationTheme, menuTextSize: inout CGSize, width: CGFloat) {
         RelayComposerApps.visibleMode = mode
+        self.menuButton.view.accessibilityIdentifier = mode == .none ? nil : "relay-composer-apps"
         if mode == .none {
             self.menuButtonIconNode.isHidden = false
             self.relayAppsIconView?.isHidden = true

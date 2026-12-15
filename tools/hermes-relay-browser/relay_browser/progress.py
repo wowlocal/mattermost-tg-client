@@ -718,6 +718,7 @@ class Turn:
         self.posts: list[dict] = []
         self.resolve_adapter: Callable[[], Any] = lambda: None
         self.session_key: str = ""
+        self.can_post = True  # Hermes will post this turn's progress (a widget may wait for it)
         self.session_id: str = ""
         self.alock: Any = None  # asyncio.Lock, made on the event loop: Hermes' edits and ours never overlap
 
@@ -1080,6 +1081,35 @@ def session_lang(session_key: str) -> str | None:
     return None
 
 
+def wait_for_progress_post(session_key: str, timeout: float = 2.5, poll: float = 0.1) -> bool:
+    """Before a tool posts into the chat (a widget), wait briefly for the turn's progress post: Hermes creates it at
+    its next flush (up to 1.5 s after the first step), so a widget posted at once landed above it and the block
+    «✓ N шагов» sat between the answer and its closing text (QA 2026-12-14). True when there is nothing to wait for or
+    the post is up; False after `timeout` (the tool posts anyway)."""
+    if not session_key:
+        return True
+    deadline = time.monotonic() + max(0.0, timeout)
+    while True:
+        waiting = False
+        try:
+            state = _state()
+            for entry in tuple(state.entries.values()):
+                running = getattr(entry, "_running", None)
+                if not running:
+                    continue
+                with entry._lock:
+                    turn = running.get(session_key)
+                if turn is not None and turn.can_post and turn.finished is None and turn.steps and not turn.posts:
+                    waiting = True
+        except Exception:
+            return True
+        if not waiting:
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(poll)
+
+
 def _state() -> types.ModuleType:
     state = sys.modules.get(_STATE)
     if state is None:
@@ -1369,6 +1399,7 @@ class Entry:
         self._labels: dict[str, tuple[dict, str]] = {}
         self._live: dict[str, Turn] = {}  # session_key -> the turn whose progress post is up
         self._by_session_id: dict[str, Turn] = {}  # session_id -> the running turn (streamed reasoning)
+        self._running: dict[str, Turn] = {}  # session_key -> the running turn, with or without its post yet
         self._tasks: set = set()
 
     log_path: Any = None
@@ -1548,6 +1579,8 @@ class Entry:
             turn.options = options
             turn.session_key = key
             turn.session_id = str(getattr(ctx, "session_id", "") or "")
+            # Hermes posts progress only with a queue (display.tool_progress on): otherwise a widget never waits.
+            turn.can_post = getattr(ctx, "progress_queue", None) is not None
             source = getattr(ctx, "source", None)
             gateway = getattr(runner, "_runner", None)
 
@@ -1562,6 +1595,11 @@ class Entry:
             if known:
                 turn.labels, turn.title = dict(known[0]), known[1]
             setattr(ctx, _TURN_ATTR, turn)
+            if key:
+                with self._lock:
+                    self._running[key] = turn
+                    while len(self._running) > _LABEL_SESSIONS:
+                        self._running.pop(next(iter(self._running)))
         return turn
 
     def _remember_labels(self, turn: Turn) -> None:
@@ -1820,6 +1858,8 @@ class Entry:
                 del self._live[turn.session_key]
             if self._by_session_id.get(turn.session_id) is turn:
                 del self._by_session_id[turn.session_id]
+            if self._running.get(turn.session_key) is turn:
+                del self._running[turn.session_key]
         state = "done"
         try:
             result = (getattr(ctx, "result_holder", None) or [None])[0]

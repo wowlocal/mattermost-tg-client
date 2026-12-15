@@ -186,8 +186,12 @@ Fable read the design against the code (no run). Adopted:
   unread → the newest id; unread with nothing read stored → the root's id.
 - **Records with the messages.** A topic's record is written in the transaction that writes its messages, merged with
   the stored one (local mute, pin, close survive), and rebuilt for a forum DM after the id allocator renumbers it.
-- **Sticky forum mode, CRT required.** One flat turn does not take the tabs away: a DM stays a forum once it is one
-  (only the debug override turns it off). Collapsed reply threads must be on.
+- **Sticky forum mode, CRT required.** A DM stays a forum once it is one (an unknown style after a reinstall, a quiet
+  bot or the debug override's `auto` do not take the tabs away). Collapsed reply threads must be on. *QA 2026-12-14:*
+  stickiness ends when the bot's learned style becomes **flat** (a turn the bot answered top-level and never in the
+  thread, settled): before, the dev bot's DM (made a forum by its app-task threads) kept opening a topic per message
+  while every progress block and answer went to "New Chat", so the topic the person was in stayed empty. A thread-mode
+  Hermes answers in the thread, so it never settles flat.
 - **Slash commands** from "New Chat" go out top-level, never as a topic.
 - **Menu.** Rename → server plugin (a failed rename puts the stored title back); delete → the root post (the replies
   leave with the server's confirmation); pin, reorder, mute local. Close is answered locally (upstream asks the network

@@ -1,71 +1,78 @@
 {
-  "mojo": {
-    "host": "Mojo",
-    "session": "mojo-build-jobs",
-    "local_session": "relay-coordination",
-    "port": 8871,
-    "root": "~/relay-builds/relay-qa"
+ "mojo": {
+  "host": "Mojo",
+  "session": "mojo-build-jobs",
+  "local_session": "relay-coordination",
+  "port": 8871,
+  "root": "~/relay-builds/relay-qa"
+ },
+ "axe_local": "~/relay-builds/axe/pkg/package/bundled",
+ "share_ports": [
+  8065,
+  8895,
+  8893
+ ],
+ "default_device": "qa-1",
+ "devices": {
+  "qa-1": {
+   "udid": "DB22EFF6-4A92-4FA7-A9B2-78D5639A4C72",
+   "platform": "ios",
+   "model": "iPhone 17 Pro",
+   "size": "large",
+   "note": "pipeline lane; Relay, dave logged in to mmdev"
   },
-  "axe_local": "~/relay-builds/axe/pkg/package/bundled",
-  "share_ports": [
-    8065,
-    8895,
-    8893
-  ],
-  "default_device": "qa-1",
-  "devices": {
-    "qa-1": {
-      "udid": "DB22EFF6-4A92-4FA7-A9B2-78D5639A4C72",
-      "platform": "ios",
-      "model": "iPhone 17 Pro",
-      "size": "large",
-      "note": "pipeline lane; Relay, dave logged in to mmdev"
-    },
-    "qa-small": {
-      "udid": "A24A727E-E078-4586-9F62-C47115A6228D",
-      "platform": "ios",
-      "model": "iPhone 17e",
-      "size": "small",
-      "note": "default sim reused for the small-screen matrix"
-    },
-    "android-1": {
-      "udid": "emulator-5600",
-      "platform": "android",
-      "avd": "relay-api36",
-      "model": "Android emulator API 36",
-      "size": "large",
-      "note": "Mojo, ANDROID_AVD_HOME=~/Android/avd; one emulator per agent"
-    }
+  "qa-small": {
+   "udid": "A24A727E-E078-4586-9F62-C47115A6228D",
+   "platform": "ios",
+   "model": "iPhone 17e",
+   "size": "small",
+   "note": "default sim reused for the small-screen matrix"
   },
-  "matrix": {
-    "default": [
-      {
-        "device": "qa-1",
-        "appearance": "light",
-        "lang": "ru"
-      }
-    ],
-    "ux": [
-      {
-        "device": "qa-small",
-        "appearance": "light",
-        "lang": "en"
-      },
-      {
-        "device": "qa-1",
-        "appearance": "dark",
-        "lang": "ru"
-      },
-      {
-        "device": "qa-1",
-        "appearance": "light",
-        "lang": "ru",
-        "size": "AX-XL"
-      }
-    ]
+  "android-1": {
+   "udid": "emulator-5600",
+   "platform": "android",
+   "avd": "relay-api36",
+   "model": "Android emulator API 36",
+   "size": "large",
+   "note": "Mojo, ANDROID_AVD_HOME=~/Android/avd; one emulator per agent"
   },
-  "env": {
-    "server": "mmdev (OrbStack) 127.0.0.1:8065",
-    "fixtures": "8895 browser-v2, 8893 agent-browser test page"
+  "qa-chat": {
+   "udid": "64BB3B0E-D8C3-4647-BC17-C4BF01EC11E2",
+   "platform": "ios",
+   "model": "iPhone 18 Pro Max",
+   "size": "large",
+   "note": "chat-with-bots QA lane; Relay, bob logged in to mmdev"
   }
+ },
+ "matrix": {
+  "default": [
+   {
+    "device": "qa-1",
+    "appearance": "light",
+    "lang": "ru"
+   }
+  ],
+  "ux": [
+   {
+    "device": "qa-small",
+    "appearance": "light",
+    "lang": "en"
+   },
+   {
+    "device": "qa-1",
+    "appearance": "dark",
+    "lang": "ru"
+   },
+   {
+    "device": "qa-1",
+    "appearance": "light",
+    "lang": "ru",
+    "size": "AX-XL"
+   }
+  ]
+ },
+ "env": {
+  "server": "mmdev (OrbStack) 127.0.0.1:8065",
+  "fixtures": "8895 browser-v2, 8893 agent-browser test page"
+ }
 }

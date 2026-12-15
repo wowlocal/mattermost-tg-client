@@ -239,11 +239,11 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
             interaction.openSettings(.mattermostSavedPosts)
         }))
         // MATTERMOST: Cloud browser (docs/relay-cloud-handoff.md): agent pages keep running in the cloud while Relay is closed.
-        items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 103, text: "Cloud browser", icon: MattermostSettingsIcons.cloudBrowser, action: {
+        items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 103, text: "Cloud Browser", icon: MattermostSettingsIcons.cloudBrowser, action: {
             interaction.openSettings(.relayCloudBrowser)
         }))
         // MATTERMOST: Agent progress (docs/relay-agent-progress.md): how agents' steps show in the chat.
-        items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 104, text: presentationData.strings.primaryComponent.languageCode.hasPrefix("ru") ? "Ход работы агентов (эксперимент)" : "Agent progress (experimental)", icon: MattermostSettingsIcons.agentProgress, action: {
+        items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 104, text: presentationData.strings.primaryComponent.languageCode.hasPrefix("ru") ? "Ход работы агентов (эксперимент)" : "Agent Progress (Experimental)", icon: MattermostSettingsIcons.agentProgress, action: {
             interaction.openSettings(.relayAgentProgress)
         }))
     }

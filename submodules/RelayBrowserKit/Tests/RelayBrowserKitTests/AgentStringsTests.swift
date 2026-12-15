@@ -38,4 +38,18 @@ struct AskBotNameTests {
         #expect(ru.askBot("Маша") == "Попросить Машу")
         #expect(ru.askBot("Agent Browser") == "Попросить Agent Browser")
     }
+
+    /// QA 2026-12-14: the local notifications (needs you, paused, cloud) speak the conversation's language too.
+    @Test func notifications() {
+        let ru = AgentStrings(.ru)
+        #expect(ru.notifyNeedsYouTitle("Запись на приём") == "Запись на приём: нужны вы")
+        #expect(ru.notifyPausedTitle("Запись на приём") == "Запись на приём: на паузе")
+        #expect(ru.notifyPausedBody(site: "zapis.mfa.gov.by") == "Relay в фоне, поэтому задача на zapis.mfa.gov.by на паузе. Откройте Relay, чтобы она продолжилась.")
+        #expect(ru.list(["a", "b", "c"]) == "a, b и c")
+        #expect(ru.notifyPausedManyTitle(2) == "Задачи агентов на паузе: 2")
+        let en = AgentStrings(.en)
+        #expect(en.notifyNeedsYouTitle("MFA") == "MFA needs you")
+        #expect(en.notifyPausedBody(site: nil) == "Relay is in the background, so the task on the page is paused. Open Relay to let it continue.")
+        #expect(en.notifyCloudFailedBody(["A", "B"]) == "Relay is in the background and the cloud browser could not take over, so A and B are paused. Open Relay to let them continue.")
+    }
 }

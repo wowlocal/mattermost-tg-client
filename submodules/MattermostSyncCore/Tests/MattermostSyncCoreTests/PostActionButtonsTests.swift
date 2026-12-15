@@ -303,7 +303,70 @@ final class PostActionButtonsTests: XCTestCase {
     }
 
     func testChoiceRawValuesMatchHermes() {
-        XCTAssertEqual(AgentApprovalChoice.allCases.map(\.rawValue), ["once", "session", "always", "deny"])
+        XCTAssertEqual(AgentApprovalChoice.allCases.map(\.rawValue), ["once", "session", "always", "deny", "cancel"])
         XCTAssertEqual(AgentApprovalChoice(rawValue: "deny"), .deny)
+    }
+
+    // MARK: - Slash-command confirmations (QA 2026-12-14)
+
+    /// Hermes's `gateway.confirm.destructive_prompt` (en / ru), as `/new` posts it on Mattermost without buttons.
+    static let confirmNew = "⚠️ **Confirm /new**\n\nThis starts a fresh session and discards the current conversation history.\n\nChoose:\n• **Approve Once** — proceed this time only\n• **Always Approve** — proceed and silence this prompt permanently\n• **Cancel** — keep current conversation\n\n_Text fallback: reply `/approve`, `/always`, or `/cancel`._"
+    static let confirmNewRu = "⚠️ **Подтвердите /new**\n\nЭто начнёт новый сеанс.\n\nВыберите:\n• **Одобрить один раз** — выполнить только сейчас\n• **Одобрять всегда** — выполнить и больше не спрашивать\n• **Отмена** — оставить текущий разговор\n\n_Текстовый вариант: ответьте `/approve`, `/always` или `/cancel`._"
+
+    func testSlashConfirmGetsApproveAlwaysCancel() throws {
+        let prompt = try XCTUnwrap(AgentApprovalPrompt.parse(message: Self.confirmNew, attachments: nil))
+        XCTAssertEqual(prompt.kind, .slashConfirm)
+        XCTAssertEqual(prompt.choices, [.once, .always, .cancel])
+        XCTAssertFalse(prompt.russian)
+        let rows = prompt.rows(state: .open)
+        XCTAssertEqual(rows.map { $0.map(\.title) }, [["Approve Once", "Always Approve"], ["Cancel"]])
+        XCTAssertEqual(rows.flatMap { $0 }.map(\.kind), [.reply(command: "/approve", choice: .once), .reply(command: "/always", choice: .always), .reply(command: "/cancel", choice: .cancel)])
+        XCTAssertEqual(prompt.command(.cancel, mention: "agent"), "@agent /cancel")
+    }
+
+    func testSlashConfirmInRussianHasRussianButtons() throws {
+        let prompt = try XCTUnwrap(AgentApprovalPrompt.parse(Self.confirmNewRu))
+        XCTAssertTrue(prompt.russian)
+        XCTAssertEqual(prompt.rows(state: .open).map { $0.map(\.title) }, [["Одобрить один раз", "Одобрять всегда"], ["Отмена"]])
+        XCTAssertEqual(prompt.rows(state: .sent(.cancel)).map { $0.map(\.title) }, [["✓ Отправлено: Отмена"]])
+        XCTAssertEqual(prompt.rows(state: .closed).map { $0.map(\.title) }, [["Уже не актуально"]])
+        // A Russian command approval: Hermes's Russian labels.
+        let exec = try XCTUnwrap(AgentApprovalPrompt.parse("⚠️ **Hermes хочет выполнить команду**\n```\nsudo reboot\n```\nОтветьте `/approve`, `/approve session` или `/deny`."))
+        XCTAssertEqual(exec.rows(state: .open).map { $0.map(\.title) }, [["Разрешить один раз", "Разрешить на сеанс"], ["Отклонить"]])
+    }
+
+    func testModelSwitchGuardConfirmHasNoAlways() throws {
+        let text = "⚠️ **Switch model?**\n\nThis drops the prompt cache.\n\n_Text fallback: reply `/approve` to switch or `/cancel` to keep the current model._"
+        XCTAssertEqual(try XCTUnwrap(AgentApprovalPrompt.parse(text)).choices, [.once, .cancel])
+    }
+
+    func testNotASlashConfirm() {
+        // Commands named mid-message, an unknown command beside them, approve without cancel, mixed prefixes.
+        XCTAssertNil(AgentApprovalPrompt.parse("Reply `/approve` or `/cancel`.\n\nThanks!"))
+        XCTAssertNil(AgentApprovalPrompt.parse("Reply `/approve`, `/cancel` or `/help`."))
+        XCTAssertNil(AgentApprovalPrompt.parse("Reply `/approve` to go on."))
+        XCTAssertNil(AgentApprovalPrompt.parse("Reply `/approve` or `!cancel`."))
+        XCTAssertNil(AgentApprovalPrompt.parse("Reply `/approve now` or `/cancel`."))
+        // The card's own buttons win.
+        XCTAssertNil(AgentApprovalPrompt.parse(message: Self.confirmNew, attachments: [["text": "Approved once"]]))
+    }
+
+    func testSlashConfirmPendingUntilThePersonsNextMessage() {
+        let p = AgentApprovalPending.Item(id: "p", userId: bot, rootId: "", createAt: 1_000_000, message: Self.confirmNew)
+        XCTAssertEqual(AgentApprovalPending.verdict(prompt: p, posts: [p], now: 1_010_000), .pending)
+        // Bot chatter after it doesn't matter; any message of the person discards it (Hermes clears it).
+        let chatter = AgentApprovalPending.Item(id: "c", userId: bot, rootId: "", createAt: 1_001_000, message: "ok")
+        XCTAssertEqual(AgentApprovalPending.verdict(prompt: p, posts: [p, chatter], now: 1_010_000), .pending)
+        XCTAssertEqual(AgentApprovalPending.verdict(prompt: p, posts: [p, answer("a", at: 1_002_000, text: "hello")], now: 1_010_000), .answered)
+        XCTAssertEqual(AgentApprovalPending.verdict(prompt: p, posts: [p, AgentApprovalPending.Item(id: "q", userId: bot, rootId: "", createAt: 1_002_000, message: Self.confirmNew)], now: 1_010_000), .superseded)
+        XCTAssertEqual(AgentApprovalPending.verdict(prompt: p, posts: [p], now: 1_000_000 + 300_001), .expired)
+        // An older command approval still open comes first: Hermes routes `/approve` to it (`has_blocking_approval`).
+        let exec = prompt("e", at: 990_000)
+        XCTAssertEqual(AgentApprovalPending.verdict(prompt: p, posts: [exec, p], now: 1_010_000), .earlierOpen)
+        // Answered or expired before the confirm: no longer in the way.
+        XCTAssertEqual(AgentApprovalPending.verdict(prompt: p, posts: [exec, answer("d", at: 995_000, text: "/deny"), p], now: 1_010_000), .pending)
+        XCTAssertEqual(AgentApprovalPending.verdict(prompt: p, posts: [prompt("old", at: 600_000), p], now: 1_010_000), .pending)
+        // A confirm does not block a command approval's own buttons.
+        XCTAssertEqual(AgentApprovalPending.verdict(prompt: exec, posts: [exec, p], now: 1_010_000), .pending)
     }
 }

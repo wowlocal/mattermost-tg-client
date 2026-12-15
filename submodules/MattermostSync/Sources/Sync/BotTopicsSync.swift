@@ -16,7 +16,7 @@ import MattermostSyncCore
 /// The rules themselves are `BotTopics` (MattermostSyncCore).
 extension MattermostAccountSync {
     static let botTopicsOverrideCursor = "bot_topics_override"
-    /// Channel ids of the DMs that became forums (sticky: a later flat turn does not take the tabs away).
+    /// Channel ids of the DMs that became forums (sticky until the bot is seen answering flat or an override says off).
     static let botTopicsForumsCursor = "bot_topics_forums"
     static let topicTitleEvent = "custom_org.relaychat.browser_topic_title"
     /// The forum DMs as last decided (channel id → chat peer id), restored at start before the bootstrap writes peers.
@@ -102,25 +102,32 @@ extension MattermostAccountSync {
             for dm in botDMs {
                 let perBot = overrides.bots[dm.botUserId]
                 let effective = perBot ?? overrides.global
-                if effective == .off {
-                    sticky.remove(dm.channelId)
+                var style = self.agentStyle(botUserId: dm.botUserId)
+                if style == nil, effective == .auto, let learned = await self.serverReplyStyle(channelId: dm.channelId, botUserId: dm.botUserId) {
+                    // Not known on this device yet (a fresh install): the DM's newest answered turn on the server.
+                    self.noteInferredStyle(learned, botUserId: dm.botUserId)
+                    style = learned
+                }
+                if let decided = BotTopics.stickyDecision(effective: effective, style: style, isSticky: sticky.contains(dm.channelId)) {
+                    if decided {
+                        forums.insert(dm.channelId)
+                    } else {
+                        sticky.remove(dm.channelId)
+                    }
                     continue
                 }
-                if effective == .on || sticky.contains(dm.channelId) {
-                    forums.insert(dm.channelId)
-                    continue
-                }
-                let style = self.agentStyle(botUserId: dm.botUserId)
                 var evidence = false
                 if style == nil {
+                    // The stored history's newest answered turn (a flat answer leaves the DM plain).
                     evidence = await self.inferAgentStyle(peerId: dm.peerId) == .thread
                 }
                 if BotTopics.isForum(override: overrides.global, perBot: perBot, style: style, storedThreadEvidence: evidence) {
                     forums.insert(dm.channelId)
                 }
             }
-            // Sticky: a DM that became a forum by what the bot does stays one (a later flat turn does not take the tabs
-            // away) until an override turns it off. Forced ones are not remembered.
+            // Sticky: a DM that became a forum by what the bot does stays one (an unknown style, a reinstall, a quiet bot do
+            // not take the tabs away) until the bot is seen answering flat or an override turns it off. Forced ones are not
+            // remembered.
             for dm in botDMs where forums.contains(dm.channelId) && (overrides.bots[dm.botUserId] ?? overrides.global) == .auto {
                 sticky.insert(dm.channelId)
             }
@@ -163,6 +170,28 @@ extension MattermostAccountSync {
             // The "N replies" buttons of the DMs that left forum mode come back from the threads list.
             await self.reloadAllThreads()
         }
+    }
+
+    /// The bot's reply style from the DM's newest page on the server (`BotTopics.replyStyle`), nil when it says nothing
+    /// or the request fails.
+    func serverReplyStyle(channelId: String, botUserId: String) async -> AgentReplyStyle? {
+        // One request per DM per 10 minutes while it says nothing (a bot that never answers: Playbooks, Calls).
+        let key = "\(self.account.id.int64):\(channelId)"
+        let now = Date()
+        let recentlyAsked = serverReplyStyleAsked.with { asked -> Bool in
+            if let at = asked[key], now.timeIntervalSince(at) < 600 {
+                return true
+            }
+            asked[key] = now
+            return false
+        }
+        guard !recentlyAsked, let list = try? await self.client.posts(channelId: channelId, page: 0, perPage: 60) else {
+            return nil
+        }
+        let posts = list.orderedPosts.map { post in
+            BotTopics.StylePost(id: post.id, userId: post.userId, rootId: post.rootId, message: post.message, fromPlugin: post.props["from_plugin"]?.boolValue == true || post.props["from_plugin"]?.stringValue == "true", isSystem: !post.type.isEmpty)
+        }
+        return BotTopics.replyStyle(newestFirst: posts, botUserId: botUserId, ownUserId: self.ownUserId)
     }
 
     /// The forum DMs as last decided, before any chat opens: the main history, the chat list rows and the bots'
@@ -405,13 +434,23 @@ extension MattermostAccountSync {
             }
             let readState = BotTopics.readState(messages: messages, lastViewedAt: followed?.lastViewedAt, serverUnread: followed.map { $0.unreadReplies })
             var fileName: String?
+            var mediaLabel: String?
+            let russian = BotTopics.interfaceIsRussian
             for media in rootMessage.media {
                 if let file = media as? TelegramMediaFile {
                     fileName = file.fileName
+                    if file.isVoice {
+                        mediaLabel = russian ? "Голосовое сообщение" : "Voice Message"
+                    } else if file.isInstantVideo {
+                        mediaLabel = russian ? "Видеосообщение" : "Video Message"
+                    }
+                    break
+                } else if media is TelegramMediaImage {
+                    mediaLabel = russian ? "Фото" : "Photo"
                     break
                 }
             }
-            var title = BotTopics.title(stored: titles[rootPostId], rootText: rootMessage.text, fileName: fileName)
+            var title = BotTopics.title(stored: titles[rootPostId], rootText: rootMessage.text, fileName: fileName, mediaLabel: mediaLabel)
             // Until the channel's titles have loaded (start, plugin unreachable) a record keeps the title it has, unless
             // a live event named this topic.
             if !titlesLoaded, titles[rootPostId] == nil, let existing, !existing.info.title.isEmpty {
@@ -676,3 +715,6 @@ public extension MattermostSync {
         return ["override": overrides.global.rawValue, "bots": overrides.bots.mapValues(\.rawValue), "forums": chats]
     }
 }
+
+/// When each DM's style was last asked of the server (`serverReplyStyle`), by account and channel.
+private let serverReplyStyleAsked = MMLocked<[String: Date]>([:])

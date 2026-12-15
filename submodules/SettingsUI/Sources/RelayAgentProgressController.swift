@@ -47,7 +47,7 @@ private struct RelayAgentProgressTexts {
 
     init(russian: Bool) {
         if russian {
-            self.title = "Ход работы (эксперимент)"
+            self.title = "Ход работы агентов (эксперимент)"
             self.summaryHeader = "КРАТКАЯ СВОДКА НА ХОДУ"
             self.summaryOff = "Выключена"
             self.summaryRules = "Только правила"

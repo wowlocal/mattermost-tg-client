@@ -571,7 +571,7 @@ func TestV2ConfirmEndNotice(t *testing.T) {
 		{"ru", "declined", "uppp отклоняет"},
 		{"", "done", "uppp allowed it once"},
 		{"en", "declined", "uppp declined"},
-		{"ru", "stopped", "uppp stopped the agent"},
+		{"ru", "stopped", "uppp останавливает агента"},
 	}
 	for i, c := range cases {
 		api := onlineAPI()
@@ -599,5 +599,42 @@ func TestV2ConfirmEndNotice(t *testing.T) {
 	}
 	if ok, _ := confirmArgs("click", json.RawMessage(`{"confirm":{"title":"x"}}`)); ok {
 		t.Fatal("only a hand_over confirms")
+	}
+}
+
+// QA 2026-12-14: a plain hand-over's end note follows the conversation's language too; English without one.
+func TestHandOverEndNoticeLanguage(t *testing.T) {
+	cases := []struct{ lang, state, want string }{
+		{"ru", "done", "%s возвращает страницу"},
+		{"ru", "declined", "%s: не получилось, страница возвращена"},
+		{"ru", "app_lost", "%s: Relay закрылся до того, как страница вернулась"},
+		{"", "done", "%s gave the page back"},
+		{"en", "stopped", "%s stopped the agent"},
+	}
+	for _, c := range cases {
+		if got := endNotice(&handOverRecord{State: c.state, Lang: c.lang}); got != c.want {
+			t.Fatalf("%s/%s: %q, want %q", c.lang, c.state, got, c.want)
+		}
+	}
+	for state := range handOverEnds {
+		if _, ok := handOverEndsRu[state]; !ok {
+			t.Fatalf("no Russian note for %q", state)
+		}
+	}
+}
+
+// A Hermes plugin before 0.26.0 sends no args.lang: a Russian hand-over message makes the notes Russian.
+func TestHandOverLanguageFromMessage(t *testing.T) {
+	if _, lang := confirmArgs("hand_over", json.RawMessage(`{"reason":"code","message":"Введи код с картинки"}`)); lang != "ru" {
+		t.Fatalf("russian message: %q", lang)
+	}
+	if _, lang := confirmArgs("hand_over", json.RawMessage(`{"reason":"code","message":"Enter the code","lang":"en"}`)); lang != "en" {
+		t.Fatalf("explicit en: %q", lang)
+	}
+	if _, lang := confirmArgs("hand_over", json.RawMessage(`{"message":"Введи код","lang":"en"}`)); lang != "en" {
+		t.Fatalf("lang wins: %q", lang)
+	}
+	if _, lang := confirmArgs("click", json.RawMessage(`{"message":"Нажми"}`)); lang != "" {
+		t.Fatalf("not a hand-over: %q", lang)
 	}
 }

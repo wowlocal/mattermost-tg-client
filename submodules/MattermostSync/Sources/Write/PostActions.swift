@@ -247,7 +247,7 @@ extension MattermostAccountSync {
             MMLog.log("approval: \(choice.rawValue) for \(prompt.id) refused: \(reason)")
             self.setApprovalState(postId: prompt.id, .closed)
             await self.applyEdited(prompt)
-            return .failed(AgentApprovalState.closedMessage)
+            return .failed(AgentApprovalState.closedMessage(russian: AgentApprovalPrompt.isRussian(prompt.message)))
         }
         // The author's account, never the post's props (`from_bot` is the poster's to set).
         guard author.isBot else {

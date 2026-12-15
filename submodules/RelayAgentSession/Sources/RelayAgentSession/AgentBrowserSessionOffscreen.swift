@@ -1001,9 +1001,11 @@ extension AgentBrowserSession {
             AgentBrowserSession.islandActiveChanged?(self)
         }
         guard let host = self.presenceHost else {
+            _ = AgentBrowserSession.islandStatusBar?(self, RelayIslandModel(tasks: []), self.islandStrings())
             return
         }
         guard self.offscreenActive else {
+            _ = AgentBrowserSession.islandStatusBar?(self, RelayIslandModel(tasks: []), self.islandStrings())
             if let presence = self.presence {
                 host.hidePresence(presence)
             }
@@ -1024,7 +1026,16 @@ extension AgentBrowserSession {
         let pillCount = watched != nil && !usesIsland ? others.count : 0
         let cards = !self.consentPrompts.isEmpty || !self.evalPrompts.isEmpty
         let anyAttention = self.orderedTasks.contains { $0.attentionPending }
-        let island = usesIsland ? self.islandModel() : RelayIslandModel(tasks: [])
+        var island = usesIsland ? self.islandModel() : RelayIslandModel(tasks: [])
+        // QA 2026-12-14: the app shows it as Telegram's in-call status bar (the navigation bars move down, nothing is
+        // covered) where it can; the floating island stays only where it can't (a call holds that bar).
+        var shownAsStatusBar = false
+        if usesIsland, AgentBrowserSession.islandStatusBar?(self, island, self.islandStrings()) == true {
+            island = RelayIslandModel(tasks: [])
+            shownAsStatusBar = true
+        } else if !usesIsland {
+            _ = AgentBrowserSession.islandStatusBar?(self, RelayIslandModel(tasks: []), self.islandStrings())
+        }
         if !chipShown, !cards, pillCount == 0, island.mode == .hidden, !waitingQuestion, !(self.presence?.attentionShown ?? false), !anyAttention, !(self.presence?.toastShown ?? false) {
             self.listShown = false
             if let presence = self.presence {
@@ -1033,6 +1044,10 @@ extension AgentBrowserSession {
                 presence.setMorePill(count: 0, accent: false)
                 presence.updateIsland(island, strings: self.islandStrings())
                 host.hidePresence(presence)
+            }
+            if shownAsStatusBar {
+                // The strip still follows the tasks (working → waiting) as the island does.
+                self.scheduleIslandRefresh()
             }
             return
         }
@@ -1152,7 +1167,8 @@ extension AgentBrowserSession {
             return
         }
         task.attentionNotified = true
-        host.notifyPerson(id: "relay-agent-\(handOver.id)", title: "\(task.label) needs you", body: task.handOverMessage ?? "Open Relay to finish something on the page.", userInfo: ["relayAgentAccount": self.account.rawValue, "relayAgentTask": task.key.id])
+        let strings = self.strings(task)
+        host.notifyPerson(id: "relay-agent-\(handOver.id)", title: strings.notifyNeedsYouTitle(task.label), body: task.handOverMessage ?? strings.notifyNeedsYouBody, userInfo: ["relayAgentAccount": self.account.rawValue, "relayAgentTask": task.key.id])
         self.debugEvents.append("attention: notification posted for task \(task.key.id)")
     }
 
@@ -1613,10 +1629,17 @@ extension AgentBrowserSession {
                     // iOS suspends Relay and the pages within seconds: say so once, rather than let the tasks die
                     // quietly.
                     if working.count == 1, let task = working.first {
-                        host.notifyPerson(id: "relay-agent-paused", title: "\(task.label) paused", body: "Relay is in the background, so the task on \(task.browser?.agentPageWebView?.url?.host ?? "the page") is paused. Open Relay to let it continue.", userInfo: ["relayAgentAccount": self.account.rawValue, "relayAgentTask": task.key.id])
+                        let strings = self.strings(task)
+                        host.notifyPerson(id: "relay-agent-paused", title: strings.notifyPausedTitle(task.label), body: strings.notifyPausedBody(site: task.browser?.agentPageWebView?.url?.host), userInfo: ["relayAgentAccount": self.account.rawValue, "relayAgentTask": task.key.id])
                     } else {
-                        let names = working.map { "\($0.label) (\($0.browser?.agentPageWebView?.url?.host ?? "a page"))" }
-                        host.notifyPerson(id: "relay-agent-paused", title: "\(working.count) agent tasks paused", body: "Relay is in the background, so these tasks are paused: \(AgentBrowserSession.listText(names)). Open Relay to let them continue.", userInfo: ["relayAgentAccount": self.account.rawValue])
+                        let strings = working.first.map { self.strings($0) } ?? AgentStrings(AgentBrowserSession.chromeLanguage)
+                        let names = working.map { task -> String in
+                            guard let host = task.browser?.agentPageWebView?.url?.host else {
+                                return task.label
+                            }
+                            return "\(task.label) (\(host))"
+                        }
+                        host.notifyPerson(id: "relay-agent-paused", title: strings.notifyPausedManyTitle(working.count), body: strings.notifyPausedManyBody(names), userInfo: ["relayAgentAccount": self.account.rawValue])
                     }
                     self.debugEvents.append("background: paused notification posted (\(working.count) task\(working.count == 1 ? "" : "s"))")
                 }
@@ -1902,7 +1925,10 @@ extension AgentBrowserSession {
         }
         task.doneShown = key
         bar.showDone(summary: feed.summary, answer: feed.answer, failed: feed.failed)
+        // QA 2026-12-14: the island must not keep the last step's icon (👆, ⌨️) once the agent is done with the page.
+        task.stepIcon = feed.failed ? "⚠️" : "✓"
         self.updateGlow(task)
+        self.updatePresence()
     }
 
     /// «В чат» on the done panel opens the task's conversation (set by the app).
@@ -1965,9 +1991,14 @@ extension AgentBrowserSession {
             let state: StartPageModel.LiveTask.State = remote.attention != nil ? .needsYou : (remote.working ? .working : .waiting)
             tasks.append(RelayIslandModel.Task(id: remote.key, bot: remote.botName, title: remote.title ?? "", site: remote.site, state: state, icon: "☁️", message: remote.attention ?? ""))
         }
+        tasks += AgentBrowserSession.debugIslandTasks
         let background: (count: Int, icon: String) = AgentBrowserSession.islandBackground?(self) ?? (count: 0, icon: "")
         return RelayIslandModel(tasks: tasks, backgroundCount: background.count, backgroundIcon: background.icon, pendingQuestion: self.presence?.hasPutAwayCards ?? false)
     }
+
+    /// Debug remote only (`agent-browser do=island-demo`): tasks the island draws as if they were live, so its looks
+    /// can be shown over any screen without a bot. Empty in the app.
+    public static var debugIslandTasks: [RelayIslandModel.Task] = []
 
     func islandStrings() -> AgentStrings {
         let watched = self.watchedTask()
@@ -1985,12 +2016,33 @@ extension AgentBrowserSession {
             let end = ended.addingTimeInterval(AgentBrowserSession.islandWorkingWindow)
             return end > now ? end : nil
         }
-        guard let next = ends.min(), let presence = self.presence else {
+        guard let next = ends.min() else {
+            return
+        }
+        guard let presence = self.presence else {
+            // No overlay (the island is drawn as the status bar strip): a plain timer.
+            let delay = next.timeIntervalSince(now) + 0.1
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                self?.updatePresence()
+            }
             return
         }
         presence.scheduleIslandRefresh(after: next.timeIntervalSince(now) + 0.1) { [weak self] in
             self?.updatePresence()
         }
+    }
+
+    /// Set by the app: shows the island's model as the status bar strip Telegram uses for a call, instead of the
+    /// floating island (which covered navigation titles); true when it does. Called with a hidden model to remove it.
+    public static var islandStatusBar: ((AgentBrowserSession, RelayIslandModel, AgentStrings) -> Bool)?
+
+    /// The status bar strip was tapped: as the island's tap.
+    public func islandStatusBarTapped() {
+        if self.presence == nil, self.presenceHost != nil {
+            _ = self.presenceOverlay()
+        }
+        self.islandTapped()
     }
 
     /// Tap: a question put away first; the request waiting on the person; the only task; else the tab overview (the

@@ -509,4 +509,43 @@ public struct AgentStrings: Hashable, Sendable {
         }
         return "фоновых вкладок"
     }
+
+    // MARK: Local notifications (QA 2026-12-14: they were English in every conversation)
+
+    /// "a", "a и b", "a, b и c".
+    public func list(_ items: [String]) -> String {
+        guard items.count > 1 else {
+            return items.first ?? ""
+        }
+        return items.dropLast().joined(separator: ", ") + t(" и ", " and ") + items.last!
+    }
+
+    public func notifyNeedsYouTitle(_ label: String) -> String { t("\(label): нужны вы", "\(label) needs you") }
+    public var notifyNeedsYouBody: String { t("Откройте Relay, чтобы закончить на странице.", "Open Relay to finish something on the page.") }
+    public func notifyPausedTitle(_ label: String) -> String { t("\(label): на паузе", "\(label) paused") }
+    public func notifyPausedBody(site: String?) -> String {
+        t("Relay в фоне, поэтому задача на \(site ?? "странице") на паузе. Откройте Relay, чтобы она продолжилась.",
+          "Relay is in the background, so the task on \(site ?? "the page") is paused. Open Relay to let it continue.")
+    }
+    public func notifyPausedManyTitle(_ count: Int) -> String { t("Задачи агентов на паузе: \(count)", "\(count) agent tasks paused") }
+    public func notifyPausedManyBody(_ names: [String]) -> String {
+        t("Relay в фоне, поэтому эти задачи на паузе: \(self.list(names)). Откройте Relay, чтобы они продолжились.",
+          "Relay is in the background, so these tasks are paused: \(self.list(names)). Open Relay to let them continue.")
+    }
+    public func notifyCloudFailedBody(_ names: [String]) -> String {
+        if names.count == 1 {
+            return t("Relay в фоне, а облачный браузер не смог подхватить задачу, поэтому «\(names[0])» на паузе. Откройте Relay, чтобы она продолжилась.",
+                     "Relay is in the background and the cloud browser could not take over, so \(names[0]) is paused. Open Relay to let it continue.")
+        }
+        return t("Relay в фоне, а облачный браузер не смог их подхватить, поэтому на паузе: \(self.list(names)). Откройте Relay, чтобы они продолжились.",
+                 "Relay is in the background and the cloud browser could not take over, so \(self.list(names)) are paused. Open Relay to let them continue.")
+    }
+    public func notifyCloudTitle(_ label: String) -> String { t("\(label): продолжается в облаке", "\(label) continues in the cloud") }
+    public func notifyCloudBody(bot: String, site: String) -> String {
+        t("\(bot) продолжает в облаке: \(site). Остановить можно в Relay или командой /stop.", "\(bot) continues in the cloud: \(site). Stop it in Relay, or send /stop.")
+    }
+    public func notifyCloudManyTitle(_ count: Int) -> String { t("Задачи агентов в облаке: \(count)", "\(count) agent tasks continue in the cloud") }
+    public func notifyCloudManyBody(_ names: [String]) -> String {
+        t("Продолжаются в облаке: \(self.list(names)). Остановить можно в Relay или командой /stop.", "They continue in the cloud: \(self.list(names)). Stop them in Relay, or send /stop.")
+    }
 }

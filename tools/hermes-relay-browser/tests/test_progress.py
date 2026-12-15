@@ -15,6 +15,7 @@ import os
 import re
 import sys
 import types
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -448,6 +449,28 @@ class WrapperTests(unittest.TestCase):
         self.assertEqual(value["reasoning"][0]["text"], "Need the cart")
         self.assertEqual(value["steps"][0]["detail"], "client_browser_open: dns-shop.ru")
         self.assertTrue(final["props"]["disable_mentions"])
+
+    def test_widget_waits_for_the_progress_post(self):
+        # QA 2026-12-14: a widget posted at once landed above the turn's progress post.
+        import threading
+        turn = progress.Turn(lang="ru")
+        turn.session_key = "s1"
+        turn.steps.append({"text": "Собираю таблицу"})
+        with self.entry._lock:
+            self.entry._running["s1"] = turn
+        self.assertTrue(progress.wait_for_progress_post(""))
+        self.assertTrue(progress.wait_for_progress_post("other"))
+        started = time.monotonic()
+        self.assertFalse(progress.wait_for_progress_post("s1", timeout=0.2, poll=0.02))
+        self.assertGreaterEqual(time.monotonic() - started, 0.2)
+        threading.Timer(0.1, lambda: turn.posts.append({"id": "p1", "end": None})).start()
+        self.assertTrue(progress.wait_for_progress_post("s1", timeout=2.0, poll=0.02))
+        turn.posts.clear()
+        turn.can_post = False  # Hermes posts no progress for this turn: nothing to wait for
+        self.assertTrue(progress.wait_for_progress_post("s1", timeout=0.2, poll=0.02))
+        turn.can_post = True
+        turn.finished = time.time()
+        self.assertTrue(progress.wait_for_progress_post("s1", timeout=2.0))
 
     def test_reset_closes_the_segment(self):
         adapter = FakeMattermostAdapter("dev")
