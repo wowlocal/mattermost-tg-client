@@ -74,6 +74,22 @@ struct StartSuggestionsTests {
         #expect(rows.first?.display == "github.com" && rows.count == StartSuggestions.maxEmptySites)
     }
 
+    /// BROW-043: no sites (no history, no favourites), the empty field keeps the chats' links, newest first.
+    @Test func emptyQueryWithoutSitesListsChatLinks() {
+        let links: [StartPageModel.ChatLink] = (0 ..< 5).map {
+            .init(url: "https://example.com/\($0)", title: "Link \($0)", sender: "Аня", chat: "Семья", date: now - Double($0) * 3600)
+        }
+        let suggestions = StartSuggestions(query: " ", favorites: [], visits: [], chatLinks: links.reversed(), askBot: "Виталик", now: now)
+        #expect(suggestions.sections.count == 1)
+        guard case let .chatLinks(rows) = suggestions.sections.first else {
+            Issue.record("\(suggestions.sections)")
+            return
+        }
+        #expect(rows.map(\.url) == ["https://example.com/0", "https://example.com/1", "https://example.com/2"])
+        let nothing = StartSuggestions(query: "", favorites: [], visits: [], chatLinks: [], askBot: nil, now: now)
+        #expect(nothing.sections.isEmpty)
+    }
+
     @Test func siteKinds() {
         #expect(StartAsk.kind(host: "dns-shop.ru") == .shop)
         #expect(StartAsk.kind(host: "ozon.ru") == .shop)

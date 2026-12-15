@@ -305,6 +305,8 @@ public struct AgentStrings: Hashable, Sendable {
     public var background: String { t("Фон", "Background") }
     public var remove: String { t("Убрать", "Remove") }
     public var favorite: String { t("Избранное", "Favorite") }
+    /// The typing sheet with nothing to suggest yet (no sites, no links; BROW-043).
+    public var typingHint: String { t("Введите адрес сайта или то, что нужно найти.", "Type a site's address or what to search for.") }
     public var noChatLinks: String { t("В ваших чатах пока нет ссылок.", "No links in your chats yet.") }
 
     /// «Попросить Виталика» (the bot's name in the accusative in Russian).
