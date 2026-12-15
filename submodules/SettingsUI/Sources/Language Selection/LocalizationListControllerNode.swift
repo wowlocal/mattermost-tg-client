@@ -483,6 +483,9 @@ final class LocalizationListControllerNode: ViewControllerTracingNode {
             var activeLanguageCode: String?
             if let localizationSettings = sharedData.entries[SharedDataKeys.localizationSettings]?.get(LocalizationSettings.self) {
                 activeLanguageCode = localizationSettings.primaryComponent.languageCode
+            } else if MattermostBackend.isEnabled {
+                // MATTERMOST: no language picked yet: the bundled one the system chose is the active one.
+                activeLanguageCode = presentationData.strings.primaryComponent.languageCode
             }
             var existingIds = Set<String>()
             
@@ -526,7 +529,7 @@ final class LocalizationListControllerNode: ViewControllerTracingNode {
             if !localizationListState.availableOfficialLocalizations.isEmpty {
                 strongSelf.currentListState = localizationListState
                 
-                if translateButtonAvailable || chatTranslationAvailable {
+                if (translateButtonAvailable || chatTranslationAvailable) && MattermostFeatures.translation { // MATTERMOST: no Telegram translation
                     entries.append(.translateTitle(text: presentationData.strings.Localization_TranslateMessages.uppercased()))
                     
                     if translateButtonAvailable {

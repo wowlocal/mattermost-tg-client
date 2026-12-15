@@ -1,6 +1,7 @@
 import Foundation
 import AppBundle
 import TelegramCore
+import SwiftSignalKit
 import PresentationStrings
 
 // MATTERMOST: bundled translations (docs/design/localization.md). Telegram's languages other than English were
@@ -41,10 +42,41 @@ func relayBundledPresentationStrings() -> PresentationStrings? {
     guard MattermostBackend.isEnabled else {
         return nil
     }
-    let code = RelayBundledLocalization.current
-    guard code != "en", let path = getAppBundle().path(forResource: "Localizable", ofType: "strings", inDirectory: nil, forLocalization: code), let dict = NSDictionary(contentsOf: URL(fileURLWithPath: path)) as? [String: String], !dict.isEmpty else {
+    return relayBundledStrings(languageCode: RelayBundledLocalization.current, groupingSeparator: "")
+}
+
+/// The strings for a language picked in Settings ▸ Language (`LocalizationSettings`), when it is one of Relay's
+/// bundled translations: read from the bundle, because Relay stores the choice without the pack
+/// (RelayBundledLanguagePacks.swift, TelegramCore). Nil for English and anything else, which the stored entries
+/// describe as before (English: none, so every key falls back to the bundle's English).
+func relayPresentationStrings(localizationSettings: LocalizationSettings, groupingSeparator: String) -> PresentationStrings? {
+    guard MattermostBackend.isEnabled, localizationSettings.secondaryComponent == nil, localizationSettings.primaryComponent.localization.entries.isEmpty else {
         return nil
     }
-    let localizedName = Locale(identifier: code).localizedString(forIdentifier: code) ?? code
-    return PresentationStrings(primaryComponent: PresentationStrings.Component(languageCode: code, localizedName: localizedName, pluralizationRulesCode: nil, dict: dict), secondaryComponent: nil, groupingSeparator: "")
+    return relayBundledStrings(languageCode: localizationSettings.primaryComponent.languageCode, groupingSeparator: groupingSeparator)
+}
+
+private let relayBundledDictionaries = Atomic<[String: [String: String]]>(value: [:])
+
+private func relayBundledStrings(languageCode code: String, groupingSeparator: String) -> PresentationStrings? {
+    guard code != "en", RelayBundledLocalization.available.contains(code) else {
+        return nil
+    }
+    var dict = relayBundledDictionaries.with { $0[code] }
+    if dict == nil {
+        guard let path = getAppBundle().path(forResource: "Localizable", ofType: "strings", inDirectory: nil, forLocalization: code), let value = NSDictionary(contentsOf: URL(fileURLWithPath: path)) as? [String: String], !value.isEmpty else {
+            return nil
+        }
+        let _ = relayBundledDictionaries.modify { current in
+            var current = current
+            current[code] = value
+            return current
+        }
+        dict = value
+    }
+    guard let dict else {
+        return nil
+    }
+    let localizedName = RelayBundledLanguagePacks.localizedTitle(languageCode: code)
+    return PresentationStrings(primaryComponent: PresentationStrings.Component(languageCode: code, localizedName: localizedName, pluralizationRulesCode: nil, dict: dict), secondaryComponent: nil, groupingSeparator: groupingSeparator)
 }
