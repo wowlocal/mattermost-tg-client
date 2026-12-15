@@ -108,8 +108,8 @@
       "platform": "ios",
       "model": "iPhone Air",
       "size": "large",
-      "person": "qa-rc",
-      "note": "rc-1 coordinator lane (relay_qa_smoke.py --agent, final runs); qa-rc on mmdev 8065"
+      "person": "qa-rc-smoke",
+      "note": "rc-1 coordinator lane (relay_qa_smoke.py --agent, final runs); qa-rc-smoke on mmdev 8065, its own person so the dev bot's commands reach only this device"
     }
   },
   "matrix": {
