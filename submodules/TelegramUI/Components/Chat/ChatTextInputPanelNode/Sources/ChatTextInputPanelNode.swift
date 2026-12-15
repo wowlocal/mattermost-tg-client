@@ -5752,7 +5752,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                 self.menuButtonTextNode.attributedText = NSAttributedString(string: title, font: Font.with(size: 15.0, design: .round, weight: .semibold, traits: []), textColor: theme.chat.inputPanel.actionControlForegroundColor)
             }
             menuTextSize = self.menuButtonTextNode.updateLayout(CGSize(width: width / 2.0 - 60.0, height: 40.0))
-            self.menuButton.accessibilityLabel = dot ? "\(title), new" : title
+            self.menuButton.accessibilityLabel = dot ? "\(title), \(RelayComposerApps.newLabel())" : title
         }
         let dotView: UIView
         if let current = self.relayAppsDotView {

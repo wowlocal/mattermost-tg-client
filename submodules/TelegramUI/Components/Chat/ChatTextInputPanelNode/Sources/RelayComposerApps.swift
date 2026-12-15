@@ -27,6 +27,8 @@ public enum RelayComposerApps {
     /// The slot was tapped: `sourceView` is the button, `chatController` the chat it is in.
     public static var tapped: (_ context: AccountContext, _ peer: EnginePeer?, _ sourceView: UIView, _ chatController: ViewController?) -> Void = { _, _, _, _ in }
     /// The slot's button of the chat on screen, for the debug remote (`nav do=composer-apps`).
+    /// VoiceOver's word for the pill's dot, in the interface's language (pipeline CHAT-027: it was English «new»).
+    public static var newLabel: () -> String = { "new" }
     public static weak var visibleButton: UIView?
     public static var visibleMode: RelayComposerAppsMode = .none
 }

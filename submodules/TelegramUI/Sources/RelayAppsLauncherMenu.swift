@@ -48,6 +48,7 @@ enum RelayAppsLauncher {
     /// Wires the Apps tab's long press and the composer's slot for `root`'s account.
     static func install(root: TelegramRootController, context: AccountContext, appsController: RelayAppsTabController) {
         appsController.tabBarItemContextActionType = .always
+        RelayComposerApps.newLabel = { RelayAppsStrings.current.badge("New").lowercased() }
         // The recents hook onto the manager now, so every app used from here on counts.
         let manager = RelayAppsManager.manager(accountId: context.account.id)
         let _ = RelayAppsRecents.recents(for: manager)
@@ -163,6 +164,16 @@ enum RelayAppsLauncher {
         return presenter != nil
     }
 
+    /// A row badge's width with its gap, as Telegram's context menu draws it (ContextControllerActionsStackNode: NEW
+    /// in bold 11 pt capitals, 5 pt each side; others regular 13 pt).
+    static func badgeWidth(_ value: String, strings: RelayAppsStrings) -> CGFloat {
+        let isNew = value == "New"
+        let text = strings.badge(value)
+        let font = isNew ? Font.bold(11.0) : Font.regular(13.0)
+        let width = ceil(((isNew ? text.uppercased() : text) as NSString).size(withAttributes: [.font: font]).width)
+        return width + 10.0 + 8.0
+    }
+
     /// `text` cut with "…" to fit `width` points at the menu's text size.
     static func truncated(_ text: String, width: CGFloat, fontSize: CGFloat) -> String {
         let font = Font.regular(fontSize)
@@ -210,17 +221,22 @@ enum RelayAppsLauncher {
             guard let app = manager.app(appId) else { continue }
             let icon = RelayAppIcon.image(app, size: 30.0)
             let strings = RelayAppsStrings.current
+            // The row's text width: what the title had beside the English NEW (pipeline CHAT-025: Russian cut both lines).
+            let textWidth = 120.0 + self.badgeWidth("New", strings: RelayAppsStrings(.en))
             let subtitle: String
             if showsBot {
                 subtitle = "\(app.botName) · " + strings.ago(sinceMs: app.updatedAt)
             } else {
-                subtitle = strings.updatedAgo(sinceMs: app.updatedAt)
+                // «обновлено 24 мин назад» when it fits the row, else Telegram's short form «24 мин назад».
+                let full = strings.updatedAgo(sinceMs: app.updatedAt)
+                let subtitleFont = Font.regular(floor(presentationData.listsFontSize.baseDisplaySize * 14.0 / 17.0))
+                subtitle = (full as NSString).size(withAttributes: [.font: subtitleFont]).width <= textWidth ? full : strings.ago(sinceMs: app.updatedAt)
             }
             titles.append("app:\(appId)")
-            // With a badge the name is cut, never the badge (the row would push the badge past the menu's edge); 120 pt
-            // next to the narrower NEW.
+            // With a badge the name is cut, never the badge (the row would push the badge past the menu's edge): the
+            // badge's own width in this language comes off the row (Russian «НОВОЕ» is wider than NEW; CHAT-025).
             let badgeValue = manager.badge(appId)
-            let title = badgeValue == nil ? app.name : self.truncated(app.name, width: 120.0, fontSize: presentationData.listsFontSize.baseDisplaySize)
+            let title = badgeValue.map { self.truncated(app.name, width: max(60.0, textWidth - self.badgeWidth($0, strings: strings)), fontSize: presentationData.listsFontSize.baseDisplaySize) } ?? app.name
             items.append(.action(ContextMenuActionItem(text: title, textLayout: .secondLineWithValue(subtitle), badge: badgeValue.map { ContextMenuActionBadge(value: strings.badge($0), color: $0 == "New" ? .new : .accent) }, icon: { _ in nil }, iconSource: ContextMenuActionItemIconSource(size: CGSize(width: 30.0, height: 30.0), cornerRadius: 8.0, signal: .single(icon)), iconPosition: .left, action: { [weak root] _, f in
                 f(.dismissWithoutContent)
                 MainActor.assumeIsolated {
