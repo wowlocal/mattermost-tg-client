@@ -153,6 +153,10 @@ description. This is how to work with them.
 
 ## Widgets in an app
 
+An Apps widget lives in Relay's Apps tab. For the phone's own Home Screen («виджет на домашний экран») make a Home
+Screen widget (`relay_home_widget_post`, `references/home-widgets.md`); an Apps widget of yours can keep it current
+as its `live` source (it calls `relay.widget.card(...)` with the card's fields).
+
 - `relay_app_list(app)` shows the head's widgets: keep existing ids, add to `relay.json`.
 - An action on the tile (`"interactive": true`, a real `<button>`, at least 44 px): re-read storage at tap time, write
   the app's own record format, and update the tile only after the write succeeded, or a stale tile overwrites newer
