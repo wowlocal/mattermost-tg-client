@@ -124,7 +124,8 @@
       "model": "iPhone (Relay Speed iPhone)",
       "size": "large",
       "person": "qa-rc-fix",
-      "note": "rc-1 fixer lane; qa-rc-fix on mmdev 8065"
+      "note": "rc-1 fixer lane, then the coordinator's evidence lane; qa-rc-fix through the conditioner 127.0.0.1:18068 (q.net)",
+      "net_port": 18068
     },
     "rc-fix-ipad": {
       "udid": "D2986AD2-94EF-430D-B7AB-4AF6CB9A33CD",

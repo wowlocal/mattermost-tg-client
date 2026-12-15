@@ -1033,10 +1033,12 @@ public final class AgentPromptCard: UIView {
         self.titleLabel.numberOfLines = 2
         self.titleLabel.textColor = .label
         self.addSubview(self.titleLabel)
-        self.detailLabel.text = AgentText.clean(detail, max: 300)
+        self.detailLabel.text = AgentText.clean(detail, max: 450)
         self.detailLabel.font = RelayTextSize.font(14.0)
         self.detailLabel.textColor = .secondaryLabel
-        self.detailLabel.numberOfLines = 4
+        // The whole explanation, in any language: Russian ran past 4 lines and cut the sentence about password fields
+        // (rc-1 QA BROW-056) before the person chose.
+        self.detailLabel.numberOfLines = 8
         self.addSubview(self.detailLabel)
         if let code, !code.isEmpty {
             let lines = code.split(separator: "\n", omittingEmptySubsequences: false)
@@ -1142,7 +1144,7 @@ public final class AgentPromptCard: UIView {
 
     /// The question's detail changed (another command of the same bot waits on it: the sites it names).
     public func update(detail: String) {
-        self.detailLabel.text = AgentText.clean(detail, max: 300)
+        self.detailLabel.text = AgentText.clean(detail, max: 450)
         self.setNeedsLayout()
         self.superview?.setNeedsLayout()
     }

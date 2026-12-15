@@ -382,15 +382,16 @@ class Smoke:
         d = self.d
         print("setup: relaunch Relay (no browsers, no minimized strip)")
         d.relaunch()
-        if not d.wait("Apps", exact=True, type="Button", timeout=40):
+        if not d.wait_id("relay-tabbar-accessory", timeout=40):
             self.check("S1", "Relay is up on the chats", False, "no Apps button")
             return
         time.sleep(2.0)
 
         # S1: the start page from the Apps tab.
-        d.tap("Apps", exact=True, type="Button")
-        browser = d.wait("Browser", exact=True, type="Button", timeout=8)
-        d.tap("Browser", exact=True, type="Button")
+        d.tap_id("relay-tabbar-accessory")
+        # The drawer's Browser tile in Telegram's language (the build bundles Russian since relay/ru-locale).
+        browser = d.wait("Browser", exact=True, type="Button", timeout=8) or d.wait("Браузер", exact=True, type="Button", timeout=4)
+        d.tap(browser[0]["label"] if browser else "Browser", exact=True, type="Button")
         hub = self.start_page(8)
         self.detect_language()
         print(f"  Telegram's language: {self.lang}")
@@ -483,12 +484,12 @@ class Smoke:
         time.sleep(1.0)
         strip = self.strip()
         self.check("T4", "back on the chats with no browser and no minimized strip",
-                   bool(d.find("Apps", exact=True, type="Button")) and not d.by_id("relay-browser-tabs") and not any(self.L("new tab", "вкладка") in t.lower() or "127.0.0.1" in t for t in strip), f"strip: {strip}")
+                   bool(d.by_id("relay-tabbar-accessory")) and not d.by_id("relay-browser-tabs") and not any(self.L("new tab", "вкладка") in t.lower() or "127.0.0.1" in t for t in strip), f"strip: {strip}")
 
         # T10: a minimized start page in Telegram's strip.
-        d.tap("Apps", exact=True, type="Button")
-        d.wait("Browser", exact=True, type="Button", timeout=8)
-        d.tap("Browser", exact=True, type="Button")
+        d.tap_id("relay-tabbar-accessory")
+        browser = d.wait("Browser", exact=True, type="Button", timeout=8) or d.wait("Браузер", exact=True, type="Button", timeout=4)
+        d.tap(browser[0]["label"] if browser else "Browser", exact=True, type="Button")
         self.start_page(8)
         self.bar_button("Меню")
         time.sleep(1.2)

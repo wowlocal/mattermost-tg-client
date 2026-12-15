@@ -449,7 +449,23 @@ final class RelayHubChatListInline: RelayHubInlineScroller, RelayHubInlineContro
             return false
         }
         self.glue?.installInlineOnMain()
-        list.scrollToPosition(.topRevealing(height: height), animated: true)
+        // From a scrolled list the reveal came to rest at the list's top with the band folded (rc-1 QA HUB-021: the
+        // first tap only scrolled up, the second opened the band). Scroll to the top first, then reveal from there,
+        // as the second tap did.
+        var scrolled = false
+        if case let .known(value) = list.visibleContentOffset(), value > 4.0 {
+            scrolled = true
+        } else if case .unknown = list.visibleContentOffset() {
+            scrolled = true
+        }
+        if scrolled {
+            list.scrollToPosition(.top(adjustForTempInset: false), animated: true)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak list] in
+                list?.scrollToPosition(.topRevealing(height: height), animated: true)
+            }
+        } else {
+            list.scrollToPosition(.topRevealing(height: height), animated: true)
+        }
         return true
     }
 
