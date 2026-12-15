@@ -1096,6 +1096,7 @@ private func mattermostChannelPreviewController(context: AccountContext, channel
                     entries.append(.recentInfo(strings.Relay_ChannelPreview_NoMessages))
                 }
                 let formatter = DateFormatter()
+                formatter.locale = mattermostLocale(strings)
                 formatter.dateStyle = .short
                 formatter.timeStyle = .short
                 for (index, post) in recent.enumerated() {

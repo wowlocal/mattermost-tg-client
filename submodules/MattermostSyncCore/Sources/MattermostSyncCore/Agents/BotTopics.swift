@@ -158,7 +158,7 @@ public enum BotTopics {
         if let fileName, !fileName.isEmpty {
             return String(fileName.prefix(placeholderLength))
         }
-        return "New Thread"
+        return BotTopics.interfaceIsRussian ? "Новый тред" : "New Thread"
     }
 
     /// A stable icon colour for a topic, from its root post id.

@@ -235,15 +235,18 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
     }))
     // MATTERMOST: Saved Posts (Phase 3C, `MattermostSettingsSections.swift`). Recent Mentions is a root tab.
     if MattermostBackend.isEnabled {
+        // Relay's own rows follow Telegram's language (Relay's rule: "ru", "ru-…", "ru_…" are Russian).
+        let relayLanguage = presentationData.strings.baseLanguageCode.lowercased()
+        let relayRussian = relayLanguage == "ru" || relayLanguage.hasPrefix("ru-") || relayLanguage.hasPrefix("ru_")
         items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 102, text: presentationData.strings.Relay_Saved_Title, icon: MattermostSettingsIcons.savedPosts, action: {
             interaction.openSettings(.mattermostSavedPosts)
         }))
         // MATTERMOST: Cloud browser (docs/relay-cloud-handoff.md): agent pages keep running in the cloud while Relay is closed.
-        items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 103, text: "Cloud Browser", icon: MattermostSettingsIcons.cloudBrowser, action: {
+        items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 103, text: relayRussian ? "Облачный браузер" : "Cloud Browser", icon: MattermostSettingsIcons.cloudBrowser, action: {
             interaction.openSettings(.relayCloudBrowser)
         }))
         // MATTERMOST: Agent progress (docs/relay-agent-progress.md): how agents' steps show in the chat.
-        items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 104, text: presentationData.strings.primaryComponent.languageCode.hasPrefix("ru") ? "Ход работы агентов (эксперимент)" : "Agent Progress (Experimental)", icon: MattermostSettingsIcons.agentProgress, action: {
+        items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 104, text: relayRussian ? "Ход работы агентов (бета)" : "Agent Progress (Experimental)", icon: MattermostSettingsIcons.agentProgress, action: {
             interaction.openSettings(.relayAgentProgress)
         }))
     }

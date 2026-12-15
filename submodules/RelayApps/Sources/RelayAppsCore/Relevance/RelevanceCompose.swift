@@ -309,7 +309,7 @@ public enum RelevanceCompose {
                     want = slot.size ?? want
                     tie = (sceneBase[item.bot] ?? index, slotIndex)
                 } else if v.priority < RelevanceVerdict.hintPriority {
-                    hidden.append(Hidden(key: item.id, reason: "Not part of \(scene.name)", until: scene.until, by: .scene))
+                    hidden.append(Hidden(key: item.id, reason: RelayAppsStrings.current.notPartOf(scene.name), until: scene.until, by: .scene))
                     continue
                 }
             }

@@ -27,6 +27,11 @@ enum RelevanceFixtures {
 
 /// Every conformance vector (design §7.4): a compiled spec, a context, and the verdict the reference gives.
 final class RelevanceVectorsTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        RelayAppsStrings.language = .en
+    }
+
     private let fields = ["show", "by", "priority", "size", "rule", "reason", "until", "reason_until"]
 
     private func field(_ name: String, _ v: RelevanceVerdict) -> RelexValue {

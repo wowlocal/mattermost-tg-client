@@ -90,7 +90,7 @@ public final class RelayActivityController: ViewController {
         super.init(navigationBarPresentationData: NavigationBarPresentationData(presentationData: self.presentationData))
 
         self.statusBar.statusBarStyle = self.presentationData.theme.rootController.statusBarStyle.style
-        self.title = "Activity"
+        self.title = self.presentationData.strings.Relay_Activity_Title
         self.navigationItem.backBarButtonItem = UIBarButtonItem(title: self.presentationData.strings.Common_Back, style: .plain, target: nil, action: nil)
         self.updateTabBarItem()
 
@@ -117,6 +117,7 @@ public final class RelayActivityController: ViewController {
                 return
             }
             self.presentationData = presentationData
+            self.title = presentationData.strings.Relay_Activity_Title
             self.statusBar.statusBarStyle = presentationData.theme.rootController.statusBarStyle.style
             self.navigationBar?.updatePresentationData(NavigationBarPresentationData(presentationData: presentationData), transition: .immediate)
             self.updateTabBarItem()
@@ -159,7 +160,7 @@ public final class RelayActivityController: ViewController {
 
     private func updateTabBarItem() {
         let icons = relayTabBarIcons(.activity, theme: self.presentationData.theme)
-        self.tabBarItem.title = "Activity"
+        self.tabBarItem.title = self.presentationData.strings.Relay_Activity_Title
         self.tabBarItem.image = icons.image
         self.tabBarItem.selectedImage = icons.selectedImage
         self.tabBarItem.badgeValue = self.totalBadge?.text
@@ -245,7 +246,7 @@ public final class RelayActivityController: ViewController {
             let teams = teamSwitch.teams()
             let name = teams.first(where: { $0.id == teamSwitch.selectedTeamId() })?.name ?? teams[0].name
             let item = UIBarButtonItem(title: name, style: .plain, target: self, action: #selector(self.teamButtonPressed))
-            item.accessibilityLabel = "Team: \(name)"
+            item.accessibilityLabel = self.presentationData.strings.Relay_Activity_TeamAccessibility(name).string
             self.navigationItem.setRightBarButton(item, animated: false)
         } else {
             self.navigationItem.setRightBarButton(nil, animated: false)

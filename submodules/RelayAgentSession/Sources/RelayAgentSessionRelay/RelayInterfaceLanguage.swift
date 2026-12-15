@@ -5,6 +5,7 @@ import MattermostSyncCore
 import RelayAgentSession
 import RelayAppsCore
 import RelayBrowserKit
+import RelayTGWidgetKit
 
 /// The one place Relay's own words learn the interface language: Telegram's in-app language (Settings ▸ Language,
 /// `strings.baseLanguageCode`, so a custom or bundled pack counts as its base language), never the device's.
@@ -39,6 +40,10 @@ public enum RelayInterfaceLanguage {
         AgentBrowserSession.telegramLanguage = agent
         RelayProgressProps.uiLanguage = agent.rawValue
         BotTopics.interfaceIsRussian = language == .ru
+        let words = RelayAppsStrings(language)
+        RelayTGWidgets.interfaceLanguage = code
+        RelayTGWidgets.stoppedLabel = words.widgetStopped
+        RelayTGWidgets.disabledAfterCrashLabel = words.widgetDisabledAfterCrash
         ServiceAction.interfaceIsRussian = language == .ru
     }
 }

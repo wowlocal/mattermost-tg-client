@@ -964,11 +964,11 @@ final class RelayHubCardView: UIView, UIGestureRecognizerDelegate {
         }
         var liveSpoken = ""
         if self.needsText != nil {
-            liveSpoken = ", needs you: \(RelayHubLive.needsLabel(blockers: tile.widget.liveCard?.blockers ?? []))"
+            liveSpoken = ", " + RelayAppsStrings.current.needsYouSpoken(RelayHubLive.needsLabel(blockers: tile.widget.liveCard?.blockers ?? []))
         } else if let checked = self.stampDate {
-            liveSpoken = ", checked at \(RelayHubLive.stampText(checked: checked, now: Date(), wide: false))"
+            liveSpoken = ", " + RelayAppsStrings.current.checkedAt(RelayHubLive.stampText(checked: checked, now: Date(), wide: false))
         }
-        self.accessibilityLabel = "\(content.title), \(content.value)\(liveSpoken), from \(tile.widget.botName)\(tile.stale ? ", not updated lately" : "")"
+        self.accessibilityLabel = "\(content.title), \(content.value)\(liveSpoken), \(RelayAppsStrings.current.from(tile.widget.botName))\(tile.stale ? ", " + RelayAppsStrings.current.notUpdatedLately : "")"
         self.backgroundColor = theme.isDark ? UIColor(white: 1.0, alpha: 0.09) : UIColor(white: 0.0, alpha: 0.05)
         self.visualView.update(visual: content.visual, tint: RelayHubCardVisualView.tint(tone: content.tone, theme: theme), dark: theme.isDark)
         self.visualView.isHidden = content.visual == nil

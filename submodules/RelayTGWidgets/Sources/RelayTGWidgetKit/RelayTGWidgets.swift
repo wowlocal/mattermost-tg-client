@@ -53,8 +53,16 @@ public enum RelayTGWidgets {
     /// The longest text the runtime lets a widget hand the host (Mattermost's post limit).
     public static var maxMessageLength = 16383
 
-    /// The UI language as BCP 47 (sdk-v1 §2.9); a code the runtime cannot read becomes en-US there.
+    /// Telegram's in-app language code (`strings.baseLanguageCode`), set by the app (RelayInterfaceLanguage) as chat
+    /// bubbles pass it; nil until then.
+    public static var interfaceLanguage: String?
+
+    /// The UI language as BCP 47 (sdk-v1 §2.9); a code the runtime cannot read becomes en-US there. Telegram's language,
+    /// as the chat's widgets get; the device's first language only before the app has set it.
     public static var locale: String {
+        if let language = RelayTGWidgets.interfaceLanguage, !language.isEmpty {
+            return language
+        }
         return Locale.preferredLanguages.first ?? "en-US"
     }
 }

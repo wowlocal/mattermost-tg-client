@@ -370,7 +370,7 @@ final class RelayAppCell: UICollectionViewCell {
         self.nameLabel.text = app.name
         self.nameLabel.textColor = theme.primaryText
         if let badge {
-            self.badgeLabel.text = badge.uppercased()
+            self.badgeLabel.text = RelayAppsStrings.current.badge(badge).uppercased()
             self.badgeLabel.backgroundColor = badge == "New" ? UIColor.systemGreen : UIColor.systemBlue
             self.badgeLabel.isHidden = false
         } else {
@@ -391,8 +391,8 @@ final class RelayAppCell: UICollectionViewCell {
         self.ageLabel.text = age
         self.accessibilityIdentifier = "relay-app-\(app.id)"
         // The bot moved off the tile (no room at 75 pt); it is in the label and the menu's title.
-        self.accessibilityLabel = [app.name, "by \(app.botName)", badge, age, widgetOnly ? "widgets hidden" : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
-        self.accessibilityHint = widgetOnly ? "Shows the app's widgets again" : nil
+        self.accessibilityLabel = [app.name, RelayAppsStrings.current.by(app.botName), badge.map { RelayAppsStrings.current.badge($0) }, age, widgetOnly ? RelayAppsStrings.current.widgetsHidden : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+        self.accessibilityHint = widgetOnly ? RelayAppsStrings.current.showsWidgetsAgainHint : nil
         self.setNeedsLayout()
     }
 
@@ -503,6 +503,7 @@ final class RelayWidgetCell: UICollectionViewCell {
         self.tile.cornerRadius = RelayAppsGridMetrics.cornerRadius(size)
         self.tile.setGlass(glass, isDark: theme.isDark)
         self.tile.setPlaceholder((app.icon?.isEmpty == false ? app.icon : nil) ?? String(app.name.prefix(1)).uppercased(), title: spec.name, color: theme.primaryText)
+        self.badgeLabel.text = RelayAppsStrings.current.newBadge
         self.badgeLabel.isHidden = !fresh
         self.setNeedsLayout()
         self.accessibilityIdentifier = "relay-widget-\(app.id)-\(spec.id)"
@@ -510,7 +511,7 @@ final class RelayWidgetCell: UICollectionViewCell {
         // leaves its page's controls reachable.
         self.isAccessibilityElement = !spec.interactive
         self.accessibilityTraits = opens ? .button : .staticText
-        self.accessibilityLabel = "\(spec.name), \(app.name) widget"
+        self.accessibilityLabel = RelayAppsStrings.current.widgetLabel(spec.name, app: app.name)
         self.setNeedsLayout()
     }
 

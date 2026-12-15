@@ -45,8 +45,9 @@ extension RelayAgentBrowserCoordinator: RelayAppTaskHost {
     }
 
     public func relayAppTaskAskAutoConfirm(appId: String, appName: String) async -> Bool? {
-        let title = "Let \(appName) buy without asking?"
-        let text = "\(appName)'s tasks will pay at the last step without stopping for you. You can turn this off in the app's menu (Automatic Purchases)."
+        let strings = RelayAppsStrings.current
+        let title = strings.autoBuyTitle(appName)
+        let text = strings.autoBuyText(appName)
         if let host = RelayHubPanelHostController.covering {
             // The Apps drawer (or the Hub) is up: a window presentation would land under it and nobody could answer.
             return await self.askOverCovering(host, title: title, text: text)
@@ -59,8 +60,8 @@ extension RelayAgentBrowserCoordinator: RelayAppTaskHost {
             var answered = false
             var finish: (Bool?) -> Void = { _ in }
             let alert = textAlertController(context: context, title: title, text: text, actions: [
-                TextAlertAction(type: .genericAction, title: "Ask Before Paying", action: { finish(false) }),
-                TextAlertAction(type: .defaultAction, title: "Allow Automatic Purchases", action: { finish(true) })
+                TextAlertAction(type: .genericAction, title: strings.askBeforePaying, action: { finish(false) }),
+                TextAlertAction(type: .defaultAction, title: strings.allowAutomaticPurchases, action: { finish(true) })
             ], actionLayout: .vertical, dismissOnOutsideTap: false)
             finish = { value in
                 guard !answered else {
@@ -101,8 +102,8 @@ extension RelayAgentBrowserCoordinator: RelayAppTaskHost {
                 continuation.resume(returning: value)
             }
             let alert = UIAlertController(title: title, message: text, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Ask Before Paying", style: .cancel, handler: { _ in finish(false) }))
-            alert.addAction(UIAlertAction(title: "Allow Automatic Purchases", style: .default, handler: { _ in finish(true) }))
+            alert.addAction(UIAlertAction(title: RelayAppsStrings.current.askBeforePaying, style: .cancel, handler: { _ in finish(false) }))
+            alert.addAction(UIAlertAction(title: RelayAppsStrings.current.allowAutomaticPurchases, style: .default, handler: { _ in finish(true) }))
             host.present(alert, animated: true)
             // UIKit refused it (the window's root was busy presenting or dismissing), or it went another way (an
             // account switch): nobody can answer, the task does not start.

@@ -20,6 +20,57 @@ public typealias RelayCloudBrowserRequest = (_ method: String, _ path: String, _
 
 private let relayCloudSettingsKey = applicationSpecificPreferencesKey(1002)
 
+/// The screen's words in Telegram's language (`strings.baseLanguageCode`, Relay's rule: "ru", "ru-…", "ru_…" are
+/// Russian, the rest English), never the device's.
+private struct RelayCloudBrowserTexts: Equatable {
+    let russian: Bool
+
+    init(strings: PresentationStrings) {
+        let code = strings.baseLanguageCode.lowercased()
+        self.russian = code == "ru" || code.hasPrefix("ru-") || code.hasPrefix("ru_")
+    }
+
+    private func t(_ ru: String, _ en: String) -> String {
+        return self.russian ? ru : en
+    }
+
+    var title: String { t("Облачный браузер", "Cloud Browser") }
+    var engineHeader: String { t("ДВИЖОК", "ENGINE") }
+    var automatic: String { t("Автоматически", "Automatic") }
+    var standard: String { t("Стандартный", "Standard") }
+    var reliable: String { t("Надёжный", "Reliable") }
+    var engineInfo: String { t("«Автоматически»: стандартный движок, а для сайта, где на стандартном не удавалось оставаться в аккаунте, — надёжный.", "Automatic uses Standard, and Reliable for a site that did not stay signed in on Standard before.") }
+    var status: String { t("Статус", "Status") }
+    var sitesHeader: String { t("САЙТЫ, КОТОРЫЕ ОСТАЮТСЯ НА ТЕЛЕФОНЕ", "SITES KEPT ON THE PHONE") }
+    var paragraph: String { t("Когда вы закрываете Relay, страницы, с которыми работает агент, продолжают открываться в облаке и возвращаются, когда вы вернётесь. Пока облачный браузер держит страницу, ваши входы в аккаунты на этих сайтах копируются в него.", "When you close Relay, pages an agent is working on keep running in the cloud, and come back when you return. Your sign-ins for those sites are copied to the cloud browser while it holds the page.") }
+    var checking: String { t("Проверяем сервер…", "Checking the server…") }
+    var notAvailable: String { t("Недоступно на этом сервере.", "Not available on this server.") }
+    var notEnabled: String { t("Не включено для вашего аккаунта.", "Not enabled for your account.") }
+    var turnedOnByAdmin: String { t("Включено администратором.", "Turned on by your administrator.") }
+    var unreachable: String { t("Не удалось связаться с сервером.", "The server could not be reached.") }
+    var notSaved: String { t("Не удалось сохранить настройку. Попробуйте ещё раз.", "The setting could not be saved. Try again.") }
+    var noSites: String { t("Нет. Выберите «Оставить на телефоне» у задачи в облаке, чтобы её сайт оставался здесь.", "None. Choose Keep on Phone on a task in the cloud to keep its site here.") }
+    var sitesInfo: String { t("Страницы этих сайтов никогда не переносятся в облако. Смахните, чтобы удалить сайт.", "Pages of these sites never move to the cloud. Swipe to remove one.") }
+
+    func error(_ error: RelayCloudBrowserError) -> String {
+        switch error {
+        case .unreachable:
+            return self.unreachable
+        case .notEnabled:
+            return self.notEnabled
+        case .notSaved:
+            return self.notSaved
+        }
+    }
+}
+
+/// What went wrong, worded when shown (the language can change while the screen is open).
+private enum RelayCloudBrowserError: Equatable {
+    case unreachable
+    case notEnabled
+    case notSaved
+}
+
 private final class RelayCloudBrowserArguments {
     let toggle: (Bool) -> Void
     let selectTier: (CloudTier) -> Void
@@ -40,13 +91,13 @@ private enum RelayCloudBrowserSection: Int32 {
 }
 
 private enum RelayCloudBrowserEntry: ItemListNodeEntry {
-    case toggle(value: Bool, enabled: Bool)
+    case toggle(title: String, value: Bool, enabled: Bool)
     case info(String)
-    case engineHeader
+    case engineHeader(String)
     case tier(CloudTier, title: String, checked: Bool, enabled: Bool)
-    case engineInfo
-    case status(String)
-    case sitesHeader
+    case engineInfo(String)
+    case status(title: String, line: String)
+    case sitesHeader(String)
     case site(index: Int, site: String)
     case sitesInfo(String)
 
@@ -92,16 +143,16 @@ private enum RelayCloudBrowserEntry: ItemListNodeEntry {
 
     static func ==(lhs: RelayCloudBrowserEntry, rhs: RelayCloudBrowserEntry) -> Bool {
         switch (lhs, rhs) {
-        case let (.toggle(a1, a2), .toggle(b1, b2)):
-            return a1 == b1 && a2 == b2
+        case let (.toggle(a1, a2, a3), .toggle(b1, b2, b3)):
+            return a1 == b1 && a2 == b2 && a3 == b3
         case let (.info(a), .info(b)):
             return a == b
-        case (.engineHeader, .engineHeader), (.engineInfo, .engineInfo), (.sitesHeader, .sitesHeader):
-            return true
+        case let (.engineHeader(a), .engineHeader(b)), let (.engineInfo(a), .engineInfo(b)), let (.sitesHeader(a), .sitesHeader(b)):
+            return a == b
         case let (.tier(a1, a2, a3, a4), .tier(b1, b2, b3, b4)):
             return a1 == b1 && a2 == b2 && a3 == b3 && a4 == b4
-        case let (.status(a), .status(b)):
-            return a == b
+        case let (.status(a1, a2), .status(b1, b2)):
+            return a1 == b1 && a2 == b2
         case let (.site(a1, a2), .site(b1, b2)):
             return a1 == b1 && a2 == b2
         case let (.sitesInfo(a), .sitesInfo(b)):
@@ -114,24 +165,24 @@ private enum RelayCloudBrowserEntry: ItemListNodeEntry {
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
         let arguments = arguments as! RelayCloudBrowserArguments
         switch self {
-        case let .toggle(value, enabled):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Cloud Browser", value: value, enabled: enabled, sectionId: self.section, style: .blocks, updated: { value in
+        case let .toggle(title, value, enabled):
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, enabled: enabled, sectionId: self.section, style: .blocks, updated: { value in
                 arguments.toggle(value)
             })
         case let .info(text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
-        case .engineHeader:
-            return ItemListSectionHeaderItem(presentationData: presentationData, text: "ENGINE", sectionId: self.section)
+        case let .engineHeader(text):
+            return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
         case let .tier(tier, title, checked, enabled):
             return ItemListCheckboxItem(presentationData: presentationData, systemStyle: .glass, title: title, style: .left, checked: checked, enabled: enabled, zeroSeparatorInsets: false, sectionId: self.section, action: {
                 arguments.selectTier(tier)
             })
-        case .engineInfo:
-            return ItemListTextItem(presentationData: presentationData, text: .plain("Automatic uses Standard, and Reliable for a site that did not stay signed in on Standard before."), sectionId: self.section)
-        case let .status(line):
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: "Status", label: line, sectionId: self.section, style: .blocks, disclosureStyle: .none, action: nil)
-        case .sitesHeader:
-            return ItemListSectionHeaderItem(presentationData: presentationData, text: "SITES KEPT ON THE PHONE", sectionId: self.section)
+        case let .engineInfo(text):
+            return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
+        case let .status(title, line):
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: line, sectionId: self.section, style: .blocks, disclosureStyle: .none, action: nil)
+        case let .sitesHeader(text):
+            return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
         case let .site(_, site):
             return ItemListCheckboxItem(presentationData: presentationData, systemStyle: .glass, title: site, style: .right, checked: false, zeroSeparatorInsets: false, sectionId: self.section, action: {}, deleteAction: {
                 arguments.removeSite(site)
@@ -146,48 +197,45 @@ private struct RelayCloudBrowserState: Equatable {
     var cache: CloudSettingsCache
     var status: CloudHandoffStatusBoard.Status?
     var loading: Bool
-    var error: String?
+    var error: RelayCloudBrowserError?
 }
 
-/// The paragraph of the design.
-private let relayCloudBrowserParagraph = "When you close Relay, pages an agent is working on keep running in the cloud, and come back when you return. Your sign-ins for those sites are copied to the cloud browser while it holds the page."
-
-private func relayCloudBrowserEntries(_ state: RelayCloudBrowserState) -> [RelayCloudBrowserEntry] {
+private func relayCloudBrowserEntries(_ state: RelayCloudBrowserState, texts: RelayCloudBrowserTexts) -> [RelayCloudBrowserEntry] {
     let config = state.cache.config
     let available = config?.available ?? false
     let allowed = config?.allowed ?? false
     let settings = state.cache.settings
     let usable = available && allowed
     var entries: [RelayCloudBrowserEntry] = []
-    entries.append(.toggle(value: usable && settings.enabled, enabled: usable))
-    var info = relayCloudBrowserParagraph
+    entries.append(.toggle(title: texts.title, value: usable && settings.enabled, enabled: usable))
+    var info = texts.paragraph
     if config == nil, state.loading {
-        info += "\n\nChecking the server…"
+        info += "\n\n" + texts.checking
     } else if !available {
-        info += "\n\nNot available on this server."
+        info += "\n\n" + texts.notAvailable
     } else if !allowed {
-        info += "\n\nNot enabled for your account."
+        info += "\n\n" + texts.notEnabled
     } else if settings.adminOn, !settings.setByPerson {
-        info += "\n\nTurned on by your administrator."
+        info += "\n\n" + texts.turnedOnByAdmin
     }
     if let error = state.error {
-        info += "\n\n" + error
+        info += "\n\n" + texts.error(error)
     }
     entries.append(.info(info))
-    entries.append(.engineHeader)
-    let titles: [CloudTier: String] = [.auto: "Automatic", .standard: "Standard", .reliable: "Reliable"]
+    entries.append(.engineHeader(texts.engineHeader))
+    let titles: [CloudTier: String] = [.auto: texts.automatic, .standard: texts.standard, .reliable: texts.reliable]
     for tier in CloudTier.allCases {
         entries.append(.tier(tier, title: titles[tier] ?? tier.rawValue, checked: settings.tier == tier, enabled: usable && settings.enabled))
     }
-    entries.append(.engineInfo)
+    entries.append(.engineInfo(texts.engineInfo))
     let on = usable && settings.enabled
     let status = state.status ?? CloudHandoffStatusBoard.Status(on: on)
-    entries.append(.status(CloudStatusLine.text(on: on, unreachable: status.unreachable, cloudSites: on ? status.cloudSites : [])))
-    entries.append(.sitesHeader)
+    entries.append(.status(title: texts.status, line: CloudStatusLine.text(on: on, unreachable: status.unreachable, cloudSites: on ? status.cloudSites : [], russian: texts.russian)))
+    entries.append(.sitesHeader(texts.sitesHeader))
     for (index, site) in settings.keptOnPhone.enumerated() {
         entries.append(.site(index: index, site: site))
     }
-    entries.append(.sitesInfo(settings.keptOnPhone.isEmpty ? "None. Choose Keep on Phone on a task in the cloud to keep its site here." : "Pages of these sites never move to the cloud. Swipe to remove one."))
+    entries.append(.sitesInfo(settings.keptOnPhone.isEmpty ? texts.noSites : texts.sitesInfo))
     return entries
 }
 
@@ -228,7 +276,7 @@ public func relayCloudBrowserController(context: AccountContext, request: @escap
                 updateState { state in
                     var state = state
                     state.loading = false
-                    state.error = "The server could not be reached."
+                    state.error = .unreachable
                     return state
                 }
                 return
@@ -265,7 +313,7 @@ public func relayCloudBrowserController(context: AccountContext, request: @escap
                 updateState { state in
                     var state = state
                     state.cache = before
-                    state.error = response?.status == 403 ? "Not enabled for your account." : "The setting could not be saved. Try again."
+                    state.error = response?.status == 403 ? .notEnabled : .notSaved
                     return state
                 }
                 return
@@ -316,8 +364,9 @@ public func relayCloudBrowserController(context: AccountContext, request: @escap
 
     let signal = combineLatest(context.sharedContext.presentationData, statePromise.get())
     |> map { presentationData, state -> (ItemListControllerState, (ItemListNodeState, Any)) in
-        let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text("Cloud Browser"), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
-        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: relayCloudBrowserEntries(state), style: .blocks)
+        let texts = RelayCloudBrowserTexts(strings: presentationData.strings)
+        let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(texts.title), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
+        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: relayCloudBrowserEntries(state, texts: texts), style: .blocks)
         return (controllerState, (listState, arguments))
     }
     |> afterDisposed {

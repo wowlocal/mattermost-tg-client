@@ -53,3 +53,23 @@ struct AskBotNameTests {
         #expect(en.notifyCloudFailedBody(["A", "B"]) == "Relay is in the background and the cloud browser could not take over, so A and B are paused. Open Relay to let them continue.")
     }
 }
+
+/// The Russian-locale pass: the chip, the task list, the request card and the cloud's words were English in a Russian
+/// Telegram. English stays as it was (the QA runner reads some of it).
+struct AgentChromeWordsTests {
+    @Test func russianPluralsAndEnglishAsBefore() {
+        let ru = AgentStrings(.ru)
+        #expect(ru.moreTasksSpoken(1, needsYou: false) == "ещё 1 задача агента")
+        #expect(ru.moreTasksSpoken(3, needsYou: true) == "ещё 3 задачи агентов, одной нужны вы")
+        #expect(ru.moreTasksSpoken(5, needsYou: false) == "ещё 5 задач агентов")
+        #expect(ru.moreCodeLines(2) == "… ещё 2 строки")
+        #expect(ru.moreCodeLines(11) == "… ещё 11 строк")
+        #expect(ru.cloudHolds("Виталик", site: "github.com") == "Виталик работает с github.com в облаке")
+        let en = AgentStrings(.en)
+        #expect(en.moreTasksSpoken(1, needsYou: false) == "1 more agent task")
+        #expect(en.moreTasksSpoken(2, needsYou: true) == "2 more agent tasks, one needs you")
+        #expect(en.moreCodeLines(1) == "… 1 more line")
+        #expect(en.evalCardTitle("Vitalik", site: "github.com") == "Vitalik wants to run code on github.com")
+        #expect(en.bringingBack("github.com") == "Bringing github.com back to the phone…")
+    }
+}

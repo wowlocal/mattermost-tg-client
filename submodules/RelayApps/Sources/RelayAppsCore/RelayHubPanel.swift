@@ -953,7 +953,7 @@ final class RelayHubTileView: UIView {
         self.tile = tile
         self.theme = theme
         self.accessibilityIdentifier = "relay-hub-tile-\(tile.id)"
-        self.accessibilityLabel = "\(tile.widget.title.isEmpty ? tile.widget.slug : tile.widget.title), \(tile.widget.botName)\(tile.stale ? ", not updated lately" : "")"
+        self.accessibilityLabel = "\(tile.widget.title.isEmpty ? tile.widget.slug : tile.widget.title), \(tile.widget.botName)\(tile.stale ? ", " + RelayAppsStrings.current.notUpdatedLately : "")"
         self.titleLabel.text = tile.widget.title.isEmpty ? tile.widget.slug : tile.widget.title
         self.titleLabel.textColor = theme.primaryText
         self.contentView.alpha = tile.stale ? 0.45 : 1.0
@@ -1073,7 +1073,7 @@ public final class RelayHubTitleHintView: UIControl {
         self.addSubview(self.dotView)
         self.isAccessibilityElement = true
         self.accessibilityIdentifier = "relay-hub-hint"
-        self.accessibilityLabel = "Hub"
+        self.accessibilityLabel = RelayAppsStrings.current.hub
         self.accessibilityTraits = .button
     }
 
@@ -1101,7 +1101,7 @@ public final class RelayHubTitleHintView: UIControl {
         self.dotView.backgroundColor = dotColor
         self.dotView.layer.borderColor = ringColor.cgColor
         self.dotView.isHidden = !unseen
-        self.accessibilityValue = unseen ? "updated" : nil
+        self.accessibilityValue = unseen ? RelayAppsStrings.current.hubUpdated : nil
         if bots != self.bots {
             self.bots = bots
             for view in self.avatarViews {

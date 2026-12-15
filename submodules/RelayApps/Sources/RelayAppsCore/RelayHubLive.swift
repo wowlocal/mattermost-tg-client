@@ -254,7 +254,7 @@ public enum RelayHubLive {
     // MARK: The card's texts
 
     /// The stamp: "14:05" today ("checked 14:05" on a full-width card), else the weekday within a week, else "8 Dec".
-    public static func stampText(checked: Date, now: Date, wide: Bool, calendar: Calendar = .current, locale: Locale = .current) -> String {
+    public static func stampText(checked: Date, now: Date, wide: Bool, calendar: Calendar = .current, locale: Locale = RelayAppsStrings.current.locale) -> String {
         let formatter = DateFormatter()
         formatter.locale = locale
         formatter.timeZone = calendar.timeZone

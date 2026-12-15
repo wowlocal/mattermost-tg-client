@@ -1088,7 +1088,7 @@ public final class RelevanceEngine {
                 guard var v = verdicts[loser.entry.target] else { continue }
                 v.show = false
                 v.by = .group
-                v.reason = "After: \(winnerName)"
+                v.reason = RelayAppsStrings.current.after(winnerName)
                 verdicts[loser.entry.target] = v
                 if let name = loser.entry.target.widgetKey {
                     hidden.insert(name)

@@ -174,7 +174,7 @@ final class RelayTGAppWidgetView: UIView, RelayNativeWidgetView, RelayTGWidgetHo
     func relayTGWidgetDidCopy(text: String) {
         self.toast?.removeFromSuperview()
         let label = UILabel()
-        label.text = "Copied: " + String(text.prefix(40))
+        label.text = RelayAppsStrings.current.copied(String(text.prefix(40)))
         label.font = .systemFont(ofSize: 12.0, weight: .semibold)
         label.textColor = .white
         label.textAlignment = .center

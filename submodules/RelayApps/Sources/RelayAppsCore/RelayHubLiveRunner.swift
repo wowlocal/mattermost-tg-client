@@ -332,7 +332,7 @@ public final class RelayHubLiveRunner {
             // The widget said it needs the person (`needsPerson({url})`, a fetch-based sign-in) and no hidden tab was
             // shown to them: the page opens in Relay's browser with its bar; after Done the widget runs once more.
             self.note("\(widget.id): showing \(url.host ?? "the page") to the person")
-            let answer = await environment.presentForPerson(url, live.app, "\(widget.title) needs you here")
+            let answer = await environment.presentForPerson(url, live.app, RelayAppsStrings.current.widgetNeedsYouHere(widget.title))
             if answer == "done" || answer == "closed", let again = self.store.widget(widget.id) {
                 return await self.perform(again, trigger: .tap, deadline: Date().addingTimeInterval(RelayHubLive.foregroundBudget))
             }

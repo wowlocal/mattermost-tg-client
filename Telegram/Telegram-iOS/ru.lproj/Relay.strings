@@ -559,3 +559,11 @@
 "Relay.ChannelMention.Timezones" = "%@ часовых поясах";
 "Relay.Forward.PrivateChannel" = "Это сообщение из частного канала, им можно поделиться только с ~%@.";
 "Relay.Forward.PrivateConversation" = "Это сообщение из личной переписки, им можно поделиться только с %@.";
+
+/* Relay's own words that were English only (the Russian-locale pass). */
+"Relay.Activity.Title" = "Активность";
+"Relay.Activity.TeamAccessibility" = "Команда: %@";
+"Relay.Apps.Title" = "Приложения";
+"Relay.MessageTooLong.Title" = "Слишком длинное сообщение";
+"Relay.MessageTooLong.Text" = "В разметке Mattermost это сообщение занимает %1$@ симв., а этот сервер принимает не больше %2$@. Сократите его или отправьте частями.";
+"Relay.Widget.OpenLinkTitle" = "Открыть эту ссылку?";
