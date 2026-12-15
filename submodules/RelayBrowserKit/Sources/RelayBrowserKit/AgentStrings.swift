@@ -113,9 +113,10 @@ public struct AgentStrings: Hashable, Sendable {
           "It will open pages, read them and tap and type on them in Relay's browser. Its page reads leave out what you type into password fields. You can take the page over or stop it at any time.")
     }
     public var consentCardDetail: String {
-        // The island replaced the chip (docs/relay-browser-v2.md, 3.2; QA B11).
-        t("Он работает в фоне на своей странице, пока она открыта; коснитесь островка вверху экрана, чтобы смотреть или взять управление. То, что вы вводите в поля паролей, он не видит.",
-          "It works in the background in its own page, while it has a page open; tap the island at the top of the screen to watch or take over. Its page reads leave out what you type into password fields.")
+        // The agent's state is the strip at the top (Telegram's call bar, docs/relay-agent-status-strip.md); the card said
+        // «коснитесь островка» after the island went (rc-1 QA BROW-060).
+        t("Он работает в фоне на своей странице, пока она открыта; коснитесь полоски вверху экрана, чтобы смотреть или взять управление. То, что вы вводите в поля паролей, он не видит.",
+          "It works in the background in its own page, while it has a page open; tap the bar at the top of the screen to watch or take over. Its page reads leave out what you type into password fields.")
     }
     public func wantsToOpen(_ sites: [String]) -> String {
         guard !sites.isEmpty else { return "" }
