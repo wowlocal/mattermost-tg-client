@@ -271,9 +271,10 @@ final class RelayWidgetTileView: UIView {
 }
 
 /// An app's icon (emoji on its colour), or the Browser: icon, name, and one status line (the data's age).
-final class RelayAppCell: UICollectionViewCell, UIContextMenuInteractionDelegate {
+final class RelayAppCell: UICollectionViewCell {
     var menuProvider: (() -> UIMenu?)?
     var onMenu: ((Bool) -> Void)?
+    private var menuTrigger: RelayMenuTrigger?
     let iconView = UIView()
     private let emojiLabel = UILabel()
     private let symbolView = UIImageView()
@@ -310,7 +311,15 @@ final class RelayAppCell: UICollectionViewCell, UIContextMenuInteractionDelegate
         self.contentView.addSubview(self.badgeLabel)
         self.contentView.addSubview(self.nameLabel)
         self.contentView.addSubview(self.ageLabel)
-        self.addInteraction(UIContextMenuInteraction(delegate: self))
+        // The long press: Telegram's context menu out of the lifted icon (RelayMenus).
+        self.menuTrigger = RelayMenuTrigger(view: self, preview: { [weak self] in
+            guard let self else { return nil }
+            return (self.iconView, self.iconView.layer.cornerRadius)
+        }, menu: { [weak self] in
+            return self?.menuProvider?()
+        }, shown: { [weak self] shown in
+            self?.onMenu?(shown)
+        })
         self.isAccessibilityElement = true
         self.accessibilityTraits = .button
     }
@@ -340,12 +349,12 @@ final class RelayAppCell: UICollectionViewCell, UIContextMenuInteractionDelegate
         self.emojiLabel.isHidden = true
         self.symbolView.isHidden = false
         self.symbolView.image = UIImage(systemName: "globe", withConfiguration: UIImage.SymbolConfiguration(pointSize: 30.0, weight: .regular))
-        self.nameLabel.text = "Browser"
+        self.nameLabel.text = RelayAppsStrings.current.browser
         self.nameLabel.textColor = theme.primaryText
         self.ageLabel.text = nil
         self.badgeLabel.isHidden = true
         self.accessibilityIdentifier = "relay-apps-browser"
-        self.accessibilityLabel = "Browser"
+        self.accessibilityLabel = RelayAppsStrings.current.browser
         self.setNeedsLayout()
     }
 
@@ -369,14 +378,14 @@ final class RelayAppCell: UICollectionViewCell, UIContextMenuInteractionDelegate
         }
         var age = ""
         if let updated = app.dataUpdatedAt, updated > 0 {
-            age = "● data \(relayAppAge(sinceMs: updated))"
+            age = RelayAppsStrings.current.dataAge(sinceMs: updated)
             let minutes = (Date().timeIntervalSince1970 * 1000.0 - Double(updated)) / 60000.0
             self.ageLabel.textColor = minutes < 15.0 ? UIColor.systemGreen : (minutes < 120.0 ? UIColor.systemOrange : UIColor.systemRed)
         } else if app.headVersion == nil {
-            age = "no version yet"
+            age = RelayAppsStrings.current.noVersionYet
             self.ageLabel.textColor = theme.secondaryText
         } else {
-            age = "updated \(relayAppAge(sinceMs: app.updatedAt))"
+            age = RelayAppsStrings.current.updatedShort(sinceMs: app.updatedAt)
             self.ageLabel.textColor = theme.secondaryText
         }
         self.ageLabel.text = age
@@ -400,27 +409,6 @@ final class RelayAppCell: UICollectionViewCell, UIContextMenuInteractionDelegate
         self.pinView.frame = RelayTilePin.frame(in: self.iconView.frame, inset: RelayTilePin.iconInset, badge: self.badgeLabel.isHidden ? nil : self.badgeLabel.frame)
         self.nameLabel.frame = CGRect(x: -6.0, y: self.iconView.frame.maxY + 6.0, width: width + 12.0, height: 15.0)
         self.ageLabel.frame = CGRect(x: -8.0, y: self.nameLabel.frame.maxY + 2.0, width: width + 16.0, height: 13.0)
-    }
-
-    func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
-        guard let menu = self.menuProvider?() else {
-            return nil
-        }
-        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in menu }
-    }
-
-    func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willDisplayMenuFor configuration: UIContextMenuConfiguration, animator: UIContextMenuInteractionAnimating?) {
-        self.onMenu?(true)
-    }
-
-    func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration, animator: UIContextMenuInteractionAnimating?) {
-        self.onMenu?(false)
-    }
-
-    func contextMenuInteraction(_ interaction: UIContextMenuInteraction, previewForHighlightingMenuWithConfiguration configuration: UIContextMenuConfiguration) -> UITargetedPreview? {
-        let parameters = UIPreviewParameters()
-        parameters.visiblePath = UIBezierPath(roundedRect: self.iconView.bounds, cornerRadius: self.iconView.layer.cornerRadius)
-        return UITargetedPreview(view: self.iconView, parameters: parameters)
     }
 
     /// The morph flies this icon's picture: the icon itself is hidden meanwhile (its name and status stay).
@@ -450,9 +438,10 @@ final class RelayAppCell: UICollectionViewCell, UIContextMenuInteractionDelegate
 
 /// A widget: its glass tile filling its 2- or 4-row slot, with no name under it (docs/relay-apps-layout.md: the
 /// space goes to the widget; VoiceOver still reads its name and its app's).
-final class RelayWidgetCell: UICollectionViewCell, UIContextMenuInteractionDelegate {
+final class RelayWidgetCell: UICollectionViewCell {
     var menuProvider: (() -> UIMenu?)?
     var onMenu: ((Bool) -> Void)?
+    private var menuTrigger: RelayMenuTrigger?
     let tile = RelayWidgetTileView()
     private let badgeLabel = PaddedLabel()
     /// "Always Show" (relevance, design §5.2): a small pin in the corner.
@@ -472,7 +461,15 @@ final class RelayWidgetCell: UICollectionViewCell, UIContextMenuInteractionDeleg
         self.contentView.addSubview(self.tile)
         self.contentView.addSubview(self.badgeLabel)
         self.contentView.addSubview(self.pinView)
-        self.addInteraction(UIContextMenuInteraction(delegate: self))
+        // The long press: Telegram's context menu out of the lifted tile (RelayMenus).
+        self.menuTrigger = RelayMenuTrigger(view: self, preview: { [weak self] in
+            guard let self else { return nil }
+            return (self.tile, self.tile.cornerRadius)
+        }, menu: { [weak self] in
+            return self?.menuProvider?()
+        }, shown: { [weak self] shown in
+            self?.onMenu?(shown)
+        })
         // A pointer (iPad trackpad, the app on a Mac) lifts the tile a little.
         self.addGestureRecognizer(UIHoverGestureRecognizer(target: self, action: #selector(self.hovered(_:))))
     }
@@ -538,28 +535,6 @@ final class RelayWidgetCell: UICollectionViewCell, UIContextMenuInteractionDeleg
     /// The morph or the card flies this tile's picture: the tile (glass and widget) is hidden meanwhile.
     func setMorphHidden(_ hidden: Bool) {
         self.tile.isHidden = hidden
-    }
-
-    func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
-        guard let menu = self.menuProvider?() else {
-            return nil
-        }
-        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in menu }
-    }
-
-    func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willDisplayMenuFor configuration: UIContextMenuConfiguration, animator: UIContextMenuInteractionAnimating?) {
-        self.onMenu?(true)
-    }
-
-    func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration, animator: UIContextMenuInteractionAnimating?) {
-        self.onMenu?(false)
-    }
-
-    func contextMenuInteraction(_ interaction: UIContextMenuInteraction, previewForHighlightingMenuWithConfiguration configuration: UIContextMenuConfiguration) -> UITargetedPreview? {
-        let parameters = UIPreviewParameters()
-        parameters.visiblePath = UIBezierPath(roundedRect: self.tile.bounds, cornerRadius: self.tile.cornerRadius)
-        parameters.backgroundColor = .clear
-        return UITargetedPreview(view: self.tile, parameters: parameters)
     }
 }
 

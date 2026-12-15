@@ -13,11 +13,19 @@ def open_browser(q):
     q.see(id="relay-browser-start-page", timeout=10)
 
 
+def bar(q, ident, en, ru):
+    """A bar button by its identifier (relay-browser-*), or by its label on builds before the identifiers."""
+    if q.find(id=ident):
+        q.tap(id=ident)
+    else:
+        q.tap(q.L(en, ru), exact=True)
+
+
 def go(q, path, expect, host=None):
     """Type an address in the bar and wait for text of the page. `host` swaps 127.0.0.1 for another name of the same
     fixture server (localhost), so two tabs can be told apart by the host their cards show."""
     q.step("Type %s in the address bar" % path)
-    q.tap(q.L("Address", "Адрес"), exact=True)
+    bar(q, "relay-browser-address", "Address", "Адрес")
     q.type("http://%s/%s" % (FIXTURES.replace("127.0.0.1", host) if host else FIXTURES, path))
     q.key("return")
     q.see(expect, timeout=15)
@@ -25,5 +33,5 @@ def go(q, path, expect, host=None):
 
 def open_tabs(q):
     q.step("Tap ⧉ (Tabs)")
-    q.tap(q.L("Tabs", "Вкладки"), exact=True)
+    bar(q, "relay-browser-tabs", "Tabs", "Вкладки")
     q.see(id="relay-tab-overview", timeout=6)

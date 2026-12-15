@@ -300,7 +300,30 @@ private final class BrowserScreenComponent: CombinedComponent {
                     ]
                     
                     if isTablet {
-                        if context.component.toolbarMode != .markdown {
+                        if context.component.toolbarMode != .markdown, BrowserScreen.relayShowTabs != nil {
+                            // Relay on iPad: ⧉ (the tab overview) where Telegram has its bookmarks: the overview and its
+                            // «+» were unreachable on iPad, and Relay's favourites replace the bookmarks (QA iPad).
+                            navigationRightItems.insert(
+                                AnyComponentWithIdentity(
+                                    id: "relay-tabs",
+                                    component: AnyComponent(
+                                        Button(
+                                            content: AnyComponent(
+                                                Image(
+                                                    image: UIImage(systemName: "square.on.square", withConfiguration: UIImage.SymbolConfiguration(pointSize: 19.0, weight: .medium))?.withRenderingMode(.alwaysTemplate),
+                                                    tintColor: environment.theme.chat.inputPanel.panelControlColor,
+                                                    contentMode: .center
+                                                )
+                                            ),
+                                            action: {
+                                                performAction.invoke(.relayShowTabs)
+                                            }
+                                        ).minSize(CGSize(width: 44.0, height: 44.0))
+                                    )
+                                ),
+                                at: 0
+                            )
+                        } else if context.component.toolbarMode != .markdown {
                             navigationRightItems.insert(
                                 AnyComponentWithIdentity(
                                     id: "bookmarks",
@@ -1310,7 +1333,9 @@ public class BrowserScreen: ViewController, MinimizableController {
                 
                 let previousState = self.contentState
                 let state = state.withUpdatedCanGoBack(canGoBack).withUpdatedBackList(backList)
-                self.controller?.title = state.title
+                // Relay: a blank start page reads «Новая вкладка» in the minimized strip, not "about:blank" (QA B9).
+                let relayBlank = state.url.isEmpty || state.url == "about:blank"
+                self.controller?.title = relayBlank && self.controller?.relayWantsStartPage == true ? BrowserScreen.relayStrings().newTab : state.title
                 self.contentState = state
                 // Relay: the browsing context follows the page (docs/relay-agent-browser.md, "Browsing context").
                 if previousState?.url != state.url || previousState?.title != state.title, let controller = self.controller {
@@ -1586,7 +1611,7 @@ public class BrowserScreen: ViewController, MinimizableController {
 
         /// Relay's ⋯ in the bottom bar (docs/relay-browser-v2.md, 2.1; the lab's rec-menu): Свернуть в чат · Закрыть ·
         /// A− 100% A+ · Найти на странице · Режим чтения · Обновить · Поделиться · Открыть в Safari · В избранное /
-        /// Убрать · Сохранить в Файлы · Очистить историю. Telegram's items keep Telegram's strings; close goes through
+        /// Убрать · Сохранить в Файлы · Очистить историю. Every item in the chrome's language (QA B16); close goes through
         /// `relayCloseOverride` and minimize through `relayMinimizeOverride` as the header's buttons did.
         private func relayMenuItems(contentState: BrowserContentState, fontItem: BrowserFontSizeContextMenuItem, canShare: Bool, canOpenIn: Bool, openInTitle: String, openInUrl: String) -> [ContextMenuItem] {
             let performAction = self.performAction
@@ -1602,7 +1627,7 @@ public class BrowserScreen: ViewController, MinimizableController {
                     performAction.invoke(.minimize)
                 }
             })))
-            items.append(.action(ContextMenuActionItem(text: strings.Common_Close, icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Clear"), color: theme.contextMenu.primaryColor) }, action: { (_, action) in
+            items.append(.action(ContextMenuActionItem(text: relayStrings.menuClose, icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Clear"), color: theme.contextMenu.primaryColor) }, action: { (_, action) in
                 action(.default)
                 Queue.mainQueue().after(0.2) {
                     performAction.invoke(.close)
@@ -1612,30 +1637,30 @@ public class BrowserScreen: ViewController, MinimizableController {
             items.append(.custom(fontItem, false))
             items.append(.separator)
 
-            items.append(.action(ContextMenuActionItem(text: strings.InstantPage_Search, icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Instant View/Settings/Search"), color: theme.contextMenu.primaryColor) }, action: { (_, action) in
+            items.append(.action(ContextMenuActionItem(text: relayStrings.findOnPage, icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Instant View/Settings/Search"), color: theme.contextMenu.primaryColor) }, action: { (_, action) in
                 performAction.invoke(.updateSearchActive(true))
                 action(.default)
             })))
             let isInstantViewAvailable = contentState.hasInstantView
-            items.append(.action(ContextMenuActionItem(text: strings.WebBrowser_ShowInstantView, textColor: isInstantViewAvailable ? .primary : .disabled, icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Boost"), color: isInstantViewAvailable ? theme.contextMenu.primaryColor : theme.contextMenu.primaryColor.withAlphaComponent(0.3)) }, action: isInstantViewAvailable ? { (_, action) in
+            items.append(.action(ContextMenuActionItem(text: relayStrings.showInstantView, textColor: isInstantViewAvailable ? .primary : .disabled, icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Boost"), color: isInstantViewAvailable ? theme.contextMenu.primaryColor : theme.contextMenu.primaryColor.withAlphaComponent(0.3)) }, action: isInstantViewAvailable ? { (_, action) in
                 performAction.invoke(.toggleInstantView(true))
                 action(.default)
             } : nil)))
             // Not in the lab's menu, but the bar has no other way to reload.
             if !relayBlank {
-                items.append(.action(ContextMenuActionItem(text: strings.WebBrowser_Reload, icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Instant View/Settings/Reload"), color: theme.contextMenu.primaryColor) }, action: { (_, action) in
+                items.append(.action(ContextMenuActionItem(text: relayStrings.reload, icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Instant View/Settings/Reload"), color: theme.contextMenu.primaryColor) }, action: { (_, action) in
                     performAction.invoke(.reload)
                     action(.default)
                 })))
             }
             if canShare && !relayBlank {
-                items.append(.action(ContextMenuActionItem(text: strings.WebBrowser_Share, icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Share"), color: theme.contextMenu.primaryColor) }, action: { (_, action) in
+                items.append(.action(ContextMenuActionItem(text: relayStrings.share, icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Share"), color: theme.contextMenu.primaryColor) }, action: { (_, action) in
                     performAction.invoke(.share)
                     action(.default)
                 })))
             }
             if canOpenIn {
-                items.append(.action(ContextMenuActionItem(text: strings.InstantPage_OpenInBrowser(openInTitle).string, icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Browser"), color: theme.contextMenu.primaryColor) }, action: { [weak self] (_, action) in
+                items.append(.action(ContextMenuActionItem(text: relayStrings.openIn(openInTitle), icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Browser"), color: theme.contextMenu.primaryColor) }, action: { [weak self] (_, action) in
                     self?.context.sharedContext.applicationBindings.openUrl(openInUrl)
                     action(.default)
                 })))
@@ -1657,7 +1682,7 @@ public class BrowserScreen: ViewController, MinimizableController {
                         action(.default)
                     })))
                 }
-                items.append(.action(ContextMenuActionItem(text: strings.Conversation_SaveToFiles, icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Save"), color: theme.contextMenu.primaryColor) }, action: { (_, action) in
+                items.append(.action(ContextMenuActionItem(text: relayStrings.saveToFiles, icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Save"), color: theme.contextMenu.primaryColor) }, action: { (_, action) in
                     performAction.invoke(.saveToFiles)
                     action(.default)
                 })))
@@ -2167,6 +2192,9 @@ public class BrowserScreen: ViewController, MinimizableController {
                     self.relayTypingMade = true
                     self.relayTyping = BrowserScreen.relayTypingFactory?(controller)
                     if let typing = self.relayTyping {
+                        // Shown below like every later time: with the current text and its frame (QA B6: made
+                        // visible, the first focus skipped both and showed an empty sheet until the first letter).
+                        typing.isHidden = true
                         self.view.insertSubview(typing, aboveSubview: self.contentContainerView)
                     }
                 }
@@ -2260,6 +2288,9 @@ public class BrowserScreen: ViewController, MinimizableController {
         self.openPreviousOnClose = openPreviousOnClose
         
         super.init(navigationBarPresentationData: nil)
+        // Relay: VoiceOver reads the browser alone, not the chats under it, as Telegram's chat does (pipeline BROW-014):
+        // Telegram's navigation hides what is below a controller that blocks the background.
+        self.blocksBackgroundWhenInOverlay = true
         
         self._hasGlassStyle = true
         
@@ -2389,8 +2420,8 @@ public class BrowserScreen: ViewController, MinimizableController {
     public static var relayShowTabs: ((BrowserScreen) -> Void)?
 
     /// Relay: the language of Relay's own words in the browser's chrome (the ⋯ menu's Relay items, the bar's labels),
-    /// set by the app to the agent chrome's language (docs/relay-browser-v2.md, D1). Telegram's own items keep
-    /// Telegram's strings.
+    /// set by the app to the agent chrome's language (docs/relay-browser-v2.md, D1). The bottom bar's ⋯ menu is all in
+    /// it (QA B16); Telegram's own screens (find in page, the address list) keep Telegram's strings.
     public static var relayStrings: () -> AgentStrings = {
         return AgentStrings(AgentLanguage.device(Locale.preferredLanguages))
     }
@@ -2508,6 +2539,8 @@ public class BrowserScreen: ViewController, MinimizableController {
     /// are ordinary pages again (no agent page script).
     public func relayReleaseAgentPage() {
         self.relayHeadless = false
+        // The person's page from now on: a tab in the overview's «Ваши» (QA review 8).
+        self.relayIsAgentPage = false
         guard self.isNodeLoaded else {
             return
         }

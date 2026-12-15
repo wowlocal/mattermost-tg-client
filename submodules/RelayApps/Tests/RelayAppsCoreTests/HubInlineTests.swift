@@ -5,6 +5,12 @@ import XCTest
 /// The inline Hub's compact cards (docs/relay-nav-activity-hub.md §5.2, "Inline cards"): the value line from the
 /// template fields (Android's `compactLine` has the same cases) and the two-column grid.
 final class HubInlineTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        // The English words the assertions read (the interface's language is the device's otherwise).
+        RelayAppsStrings.language = .en
+    }
+
     private func line(_ template: String?, _ fields: String?, title: String = "Widget") -> RelayHubCardContent {
         return RelayHubCardContent.make(title: title, slug: "slug", template: template, fields: fields)
     }
@@ -59,7 +65,9 @@ final class HubInlineTests: XCTestCase {
         // The metrics lay out what they are given (the band gives the first 8, or all once "N more" was tapped);
         // nothing to show: no band.
         XCTAssertEqual(metrics.frames(count: 11, footer: false).frames.count, 11)
-        XCTAssertEqual(metrics.frames(count: 0, footer: true).height, 0.0)
+        XCTAssertEqual(metrics.frames(count: 0, footer: false).height, 0.0)
+        // No card but a footer (a muted bot's Unmute, QA 2026-12-14): the footer alone.
+        XCTAssertEqual(metrics.frames(count: 0, footer: true).height, 4.0 + 30.0 + 10.0)
         XCTAssertEqual(metrics.frames(count: 2, footer: true).height, 4.0 + 56.0 + 10.0 + 30.0)
     }
 
@@ -244,6 +252,65 @@ final class HubInlineTests: XCTestCase {
         // The menu's header says whose card it is (no avatar on the card).
         let tile = try XCTUnwrap(band.tiles.first)
         XCTAssertTrue(band.menu(for: tile).title.contains("from Vitalik"), band.menu(for: tile).title)
+    }
+
+    /// QA 2026-12-14: a card a bot posts while the band shows joins it (at the end, nothing moves), or, with the
+    /// budget full, the footer counts it ("1 more"); before, it stayed out of the band and the footer until the band
+    /// was folded and pulled again.
+    @MainActor
+    func testBandShowsACardPostedWhileItShows() async throws {
+        let transport = HubTests.FakeTransport()
+        transport.set("GET", "v2/config", json: ["features": ["hub"]])
+        let ms: Int64 = 1_800_000_000_000
+        func meta(_ slug: String, size: String, offset: Int64) -> [String: Any] {
+            return ["bot": "bot1", "bot_display_name": "Bot", "channel_id": "dm", "slug": slug, "title": slug, "size": size, "sizes": [size], "template": "stat", "fields": ["title": slug, "value": 1], "data_rev": 1, "html_rev": 1, "created_at": ms + offset, "updated_at": ms + offset]
+        }
+        transport.set("GET", "v1/hub", json: ["rev": 1, "widgets": [meta("a", size: "m", offset: 2), meta("b", size: "s", offset: 1)]])
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hub-band-new-\(UUID().uuidString)", isDirectory: true)
+        self.addTeardownBlock {
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let store = RelayHubStore(account: RelayAppsAccountKey("band-new"), transport: transport, directory: directory, observeApp: false)
+        store.relevance = RelayDefaultWidgetRelevance()
+        store.capacity = 4
+        await store.pullNow(reason: "launch")
+        let band = RelayHubInlineView(store: store, theme: .system(dark: false))
+        band.frame = CGRect(x: 0.0, y: 0.0, width: 402.0, height: 400.0)
+        band.recomposeNow()
+        band.setReveal(band.contentHeight(width: 402.0))
+        XCTAssertEqual(band.tiles.map(\.widget.slug), ["a", "b"])
+        // Posted while the band shows: it fits (3 of 4 units), so it joins at the end.
+        transport.set("GET", "v1/hub", json: ["rev": 2, "widgets": [meta("c", size: "s", offset: 3), meta("a", size: "m", offset: 2), meta("b", size: "s", offset: 1)]])
+        await store.pullNow(reason: "event post")
+        XCTAssertEqual(band.tiles.map(\.widget.slug), ["a", "b", "c"], "the new card joins the band at the end")
+        // The static Hub (no relevance engine) has no budget: the next one joins too.
+        transport.set("GET", "v1/hub", json: ["rev": 3, "widgets": [meta("d", size: "s", offset: 4), meta("c", size: "s", offset: 3), meta("a", size: "m", offset: 2), meta("b", size: "s", offset: 1)]])
+        await store.pullNow(reason: "event post")
+        XCTAssertEqual(band.tiles.map(\.widget.slug), ["a", "b", "c", "d"])
+    }
+
+    /// QA 2026-12-14: muting the only bot left no way back: no card, so no band, no pull, no panel, and the footer's
+    /// Unmute (the only Unmute there is) unreachable. A muted bot keeps the Hub reachable with the footer alone.
+    @MainActor
+    func testMutedOnlyBotKeepsTheFooterReachable() async throws {
+        let transport = HubTests.FakeTransport()
+        transport.set("GET", "v2/config", json: ["features": ["hub"]])
+        transport.set("GET", "v1/hub", json: ["rev": 2, "widgets": [], "muted_bots": [["id": "bot1", "display_name": "Bot"]]])
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hub-muted-\(UUID().uuidString)", isDirectory: true)
+        self.addTeardownBlock {
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let store = RelayHubStore(account: RelayAppsAccountKey("muted-only"), transport: transport, directory: directory, observeApp: false)
+        store.relevance = RelayDefaultWidgetRelevance()
+        await store.pullNow(reason: "launch")
+        XCTAssertEqual(store.mutedBots.map(\.bot), ["bot1"])
+        XCTAssertTrue(store.isAvailable, "the pull and the menu row stay while a bot is muted")
+        XCTAssertTrue(store.hintBotIds.isEmpty, "no card: no hint")
+        let band = RelayHubInlineView(store: store, theme: .system(dark: false))
+        band.frame = CGRect(x: 0.0, y: 0.0, width: 402.0, height: 400.0)
+        band.recomposeNow()
+        XCTAssertTrue(band.hasContent)
+        XCTAssertGreaterThan(band.contentHeight(width: 402.0), 0.0, "the footer alone is a band")
     }
 
     /// The panel stays open through its own store's changes (a Show Less, a data update): only its last card going

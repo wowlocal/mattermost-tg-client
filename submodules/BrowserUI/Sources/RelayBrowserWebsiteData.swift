@@ -1,4 +1,5 @@
 import Foundation
+import RelayBrowserKit
 import UIKit
 import WebKit
 import AccountContext
@@ -54,6 +55,11 @@ func relayBrowserAddress(_ text: String, explicit: (String) -> String) -> String
         return trimmed
     }
     if !trimmed.isEmpty, !trimmed.contains(" "), trimmed.contains(".") || lower.hasPrefix("localhost") || lower.hasPrefix("[") {
+        // A local address (localhost, an IPv4 literal) opens over http, as Safari opens it: https on a dev server or a
+        // router failed without a word (QA B7).
+        if TypedAddress.opensOverHTTP(trimmed) {
+            return "http://" + trimmed
+        }
         return explicit(trimmed)
     }
     var allowed = CharacterSet.urlQueryAllowed

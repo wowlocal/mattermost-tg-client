@@ -24,6 +24,8 @@ public final class RelayHubRelayHost: RelayHubPanelHost {
     /// it the one the bridge and the presenter use.
     @discardableResult
     public static func install(context: AccountContext, rootController: NavigationController) -> RelayHubRelayHost {
+        // Telegram's menus and sheets for the Hub's and the Apps' long presses, and Telegram's language for Relay's words.
+        RelayTelegramMenus.install(context: context)
         let host: RelayHubRelayHost
         if let existing = self.hosts[context.account.id] {
             host = existing

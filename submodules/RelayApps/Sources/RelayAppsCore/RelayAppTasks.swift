@@ -176,7 +176,7 @@ func relayAppTaskMenu(agent: RelayAppAgent, appId: String) -> [UIMenuElement] {
     guard let auto = agent.taskPolicy(appId: appId) else {
         return []
     }
-    return [UIAction(title: "Automatic Purchases", subtitle: auto ? "Tasks pay without asking" : "Tasks stop before paying", image: UIImage(systemName: "cart"), state: auto ? .on : .off) { [weak agent] _ in
+    return [RelayMenus.action(title: RelayAppsStrings.current.automaticPurchases, subtitle: auto ? RelayAppsStrings.current.tasksPayWithoutAsking : RelayAppsStrings.current.tasksStopBeforePaying, image: UIImage(systemName: "cart"), state: auto ? .on : .off) { [weak agent] in
         guard let agent else {
             return
         }

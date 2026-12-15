@@ -112,8 +112,10 @@ class Q:
         self.log("FLOW %s %s" % (flow_id, text))
 
     def L(self, en, ru):
-        """The text in the run's language (labels are localized; prefer identifiers where the app has them)."""
-        return ru if self.variant.get("lang", "ru") == "ru" else en
+        """Relay's text in Telegram's in-app language, which Relay's words follow (pipeline CHAT-001), not iOS's.
+        Relay ships English-only today (docs/design/localization.md): Telegram's language is English whatever the
+        variant's iOS language, unless the variant names `telegram_lang`. Prefer identifiers where the app has them."""
+        return ru if self.variant.get("telegram_lang", "en") == "ru" else en
 
     # --- finding ----------------------------------------------------------------------------------------------
     def screen(self):
@@ -244,13 +246,20 @@ class Q:
         self.log("CLEAR")
 
     def swipe(self, direction, at=None, distance=0.45, settle=0.8):
-        """Swipe the screen (or from an element's centre) up/down/left/right; `back` is an edge swipe right."""
+        """Swipe the screen (or from an element's centre, or a point `(x, y)` as screen fractions) up/down/left/right;
+        `back` is an edge swipe right."""
         self.screen()
         w, h = self.screen_w, self.screen_h
         if direction == "back":
             x1, y1, x2, y2 = 2, h * 0.5, w * 0.7, h * 0.5
         else:
-            cx, cy = (at.cx, at.cy) if at is not None else (w / 2, h / 2)
+            if at is None:
+                cx, cy = w / 2, h / 2
+            elif isinstance(at, (tuple, list)):
+                # A point as fractions of the screen (the hub's scenarios), or in points when beyond 1.
+                cx, cy = (at[0] * w if at[0] <= 1 else at[0]), (at[1] * h if at[1] <= 1 else at[1])
+            else:
+                cx, cy = at.cx, at.cy
             dx = {"left": -1, "right": 1}.get(direction, 0) * w * distance
             dy = {"up": -1, "down": 1}.get(direction, 0) * h * distance
             x1, y1, x2, y2 = cx, cy, cx + dx, cy + dy

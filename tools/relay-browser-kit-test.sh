@@ -16,4 +16,4 @@ cd "$stage"
 git init -q
 git add -A
 git -c user.name=relay -c user.email=relay@localhost commit -qm "RelayBrowserKit $(git -C "$here" rev-parse --short HEAD)"
-exec ~/.local/bin/mojo-run -C "$stage" -- swift test --jobs 4 "$@"
+exec ~/.local/bin/mojo-run -C "$stage" -- env DEVELOPER_DIR="${RELAY_KIT_DEVELOPER_DIR:-/Library/Developer/CommandLineTools}" swift test --jobs 4 "$@"

@@ -5,6 +5,12 @@ import UIKit
 /// The Hub composed by relevance (relevance design §2.6, P4): `RelayHubComposer` over the engine's verdicts, and the
 /// store with a relevance source (pins, the person's choices, Smart Hub, stickiness).
 final class HubCompositionTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        // The English words the assertions read (the interface's language is the device's otherwise).
+        RelayAppsStrings.language = .en
+    }
+
     @MainActor
     final class FakeSource: RelayHubRelevanceSource {
         var verdicts: [String: RelevanceVerdict] = [:]

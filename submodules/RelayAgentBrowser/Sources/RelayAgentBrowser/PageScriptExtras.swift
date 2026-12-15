@@ -351,7 +351,7 @@ enum PageScriptExtras {
             var el = found[m];
             if (seen.has(el) || el === document.documentElement || el === document.body) continue;
             seen.add(el);
-            if (el.closest && el.closest('#__gep_overlay')) continue;
+            if (el.closest && el.closest('#__gep_overlay, #__gep_overlay_doc')) continue;
             var holds = false;
             for (var n = 0; n < listed.length && !holds; n++) holds = listed[n] && (listed[n] === el || flatContains(el, listed[n]) || flatContains(listed[n], el));
             if (holds || !shown(el)) continue;
@@ -807,7 +807,7 @@ enum PageScriptExtras {
           var all = root.querySelectorAll('*');
           for (var i = 0; i < all.length; i++) {
             var el = all[i];
-            if (el.scrollWidth > el.clientWidth + 2 && el.id !== '__gep_overlay' && canScroll(el, 'x', 0)) out.push(el);
+            if (el.scrollWidth > el.clientWidth + 2 && el.id !== '__gep_overlay' && el.id !== '__gep_overlay_doc' && canScroll(el, 'x', 0)) out.push(el);
             if (el.shadowRoot) visit(el.shadowRoot);
           }
         })(document);
@@ -969,6 +969,20 @@ enum PageScriptExtras {
         }
         return o;
       }
+      // The spotlight's layer in the document's own coordinates: it moves and zooms with the page natively. iOS keeps
+      // a fixed layer where the layout viewport was while the keyboard is up and the page zooms onto a small field, so
+      // a ring in #__gep_overlay framed the picture above the field (QA, chat #6). Ignored like #__gep_overlay.
+      function relayDocOverlay() {
+        var o = document.getElementById('__gep_overlay_doc');
+        if (!o) {
+          o = document.createElement('div');
+          o.id = '__gep_overlay_doc';
+          o.setAttribute('aria-hidden', 'true');
+          o.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;overflow:visible;pointer-events:none;z-index:2147483646;';
+          document.documentElement.appendChild(o);
+        }
+        return o;
+      }
       function relayRemove(cls) {
         var o = document.getElementById('__gep_overlay'); if (!o) return;
         var l = o.querySelectorAll('.' + cls); for (var i = 0; i < l.length; i++) l[i].remove();
@@ -1088,8 +1102,8 @@ enum PageScriptExtras {
         if (!spot) return;
         if (!spot.el.isConnected) { NS.relayClearSpotlight(); return; }
         var r = spot.el.getBoundingClientRect(), off = relayOffset(spot.el);
-        var s = spot.ring.style;
-        s.left = (r.left + off.x - 5) + 'px'; s.top = (r.top + off.y - 5) + 'px';
+        var s = spot.ring.style, sx = window.pageXOffset || 0, sy = window.pageYOffset || 0;
+        s.left = (r.left + off.x + sx - 5) + 'px'; s.top = (r.top + off.y + sy - 5) + 'px';
         s.width = (r.width + 10) + 'px'; s.height = (r.height + 10) + 'px';
         spot.raf = requestAnimationFrame(spotPlace);
       }
@@ -1112,7 +1126,7 @@ enum PageScriptExtras {
         ring.className = '__relay_spot';
         ring.style.cssText = 'position:absolute;border:2.5px solid ' + color + ';border-radius:10px;box-sizing:border-box;' +
           'box-shadow:0 0 0 4px ' + color + '59,0 0 0 200vmax rgba(0,0,0,.35);transition:box-shadow .3s ease;';
-        relayOverlay().appendChild(ring);
+        relayDocOverlay().appendChild(ring);
         spot = { el: el, ring: ring, raf: 0, dim: true, color: color };
         document.addEventListener('focusin', spotFocus, true);
         spotPlace();

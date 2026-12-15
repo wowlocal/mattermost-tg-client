@@ -116,8 +116,18 @@ extension StartAsk {
         return draft.hasSuffix("\n") ? "" : "\n"
     }
 
+    /// The draft ends with this request already (the chip tapped again): nothing is added (QA B31: four taps left
+    /// «Собери корзину на dns-shop.ru:» four times in the composer).
+    public static func draftEnds(_ draft: String, with request: String) -> Bool {
+        let request = request.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !request.isEmpty && draft.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix(request)
+    }
+
     /// The composer's text for a draft and a request (the plain-text form of the rule above).
     public static func composerText(draft: String, request: String) -> String {
+        if draftEnds(draft, with: request) {
+            return draft
+        }
         guard let separator = draftSeparator(draft) else {
             return request
         }

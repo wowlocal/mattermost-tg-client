@@ -20,6 +20,9 @@ public protocol MinimizedContainer: ASDisplayNode {
     func collapse()
     func dismissAll(completion: @escaping () -> Void)
     
+    /// Relay: no add, maximize or dismiss animation is running, so the next one will not be dropped.
+    var relayIsIdle: Bool { get }
+
     func updateLayout(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition)
     func collapsedHeight(layout: ContainerViewLayout) -> CGFloat
 }

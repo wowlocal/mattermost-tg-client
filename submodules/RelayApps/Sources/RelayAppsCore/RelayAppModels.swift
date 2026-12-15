@@ -126,9 +126,9 @@ public enum RelayWidgetSize: String, Codable, CaseIterable, Comparable {
 
     public var title: String {
         switch self {
-        case .s: return "Small"
-        case .m: return "Medium"
-        case .l: return "Large"
+        case .s: return RelayAppsStrings.current.small
+        case .m: return RelayAppsStrings.current.medium
+        case .l: return RelayAppsStrings.current.large
         }
     }
 

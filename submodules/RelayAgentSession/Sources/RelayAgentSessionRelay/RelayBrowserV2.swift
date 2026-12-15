@@ -2,6 +2,7 @@ import Foundation
 import UIKit
 import SwiftSignalKit
 import Display
+import TelegramPresentationData
 import TelegramCore
 import AccountContext
 import ChatInterfaceState
@@ -50,6 +51,30 @@ final class RelayStartPageEntry {
 extension RelayAgentBrowserCoordinator {
     func installBrowserV2() {
         self.loadFavorites()
+        // Relay's list-like views follow Telegram's text size, as Telegram's lists do (QA B17).
+        if let context = self.context {
+            self.textSizeDisposable?.dispose()
+            self.textSizeDisposable = (context.sharedContext.presentationData
+            |> map { $0.listsFontSize.baseDisplaySize }
+            |> distinctUntilChanged
+            |> deliverOnMainQueue).startStrict(next: { size in
+                MainActor.assumeIsolated {
+                    RelayTextSize.scale = size / 17.0
+                }
+            })
+            // Relay's words follow Telegram's language, as Telegram's own do (pipeline CHAT-001, the Hub's H7).
+            self.languageDisposable?.dispose()
+            self.languageDisposable = (context.sharedContext.presentationData
+            |> map { $0.strings.baseLanguageCode }
+            |> distinctUntilChanged
+            |> deliverOnMainQueue).startStrict(next: { code in
+                MainActor.assumeIsolated {
+                    let language: AgentLanguage = code.lowercased().hasPrefix("ru") ? .ru : .en
+                    AgentBrowserSession.telegramLanguage = language
+                    RelayProgressProps.uiLanguage = language.rawValue
+                }
+            })
+        }
         self.installProgressFeed()
         BrowserScreen.relayStartPageFactory = { screen in
             return MainActor.assumeIsolated {
@@ -146,7 +171,7 @@ extension RelayAgentBrowserCoordinator {
                     return UIMenu(title: tab.host.isEmpty ? name : "\(name) · \(tab.host)", options: .displayInline, children: coordinator.backgroundTabMenu(tab, strings: strings, beforeShow: { coordinator.closeOverview() }))
                 }
                 if pool.tabs.count > 1 {
-                    items.append(UIAction(title: strings.stopAllBackgroundTabs, image: UIImage(systemName: "stop.circle"), attributes: .destructive) { _ in
+                    items.append(RelayMenus.action(title: strings.stopAllBackgroundTabs, image: UIImage(systemName: "stop.circle"), attributes: .destructive) {
                         pool.stopAll()
                     })
                 }
@@ -289,6 +314,11 @@ extension RelayAgentBrowserCoordinator {
     // MARK: The start page (1.7)
 
     func makeStartPage(for screen: BrowserScreen) -> UIView? {
+        // Telegram's theme: the page's background, its cards and the accent (pipeline BROW-016).
+        if let context = self.context {
+            let theme = context.sharedContext.currentPresentationData.with { $0 }.theme
+            RelayHubPalette.apply(background: theme.list.plainBackgroundColor, card: theme.overallDarkAppearance ? theme.list.itemBlocksBackgroundColor : theme.list.blocksBackgroundColor, link: theme.list.itemAccentColor)
+        }
         // Never over an agent's page (a bot's `open` without an address, a watched blank page): review 11.
         guard !screen.relayHeadless, !screen.relayIsAgentPage, !self.session.isAgentPage(screen) else {
             return nil
@@ -300,9 +330,10 @@ extension RelayAgentBrowserCoordinator {
         view.onOpenTask = { [weak self] id in
             _ = self?.session.openTask(id: id)
         }
-        view.onOpenTab = { [weak self] tab in
-            guard let url = URL(string: tab.id) else { return }
-            _ = self?.openBrowser(url: url)
+        // A background tab's «Открыть»: its page in this tab, as a favourite opens (it is the person's page now, not an
+        // agent's: openBrowser(url:) marked it one, so it never showed in «Ваши»).
+        view.onOpenTab = { [weak screen] tab in
+            screen?.relayOpen(url: tab.id)
         }
         view.onAddFavorite = { [weak self] site in
             guard let self else { return }
@@ -417,7 +448,9 @@ extension RelayAgentBrowserCoordinator {
                 return
             }
             let input = NSMutableAttributedString(string: text)
-            if let separator = StartAsk.draftSeparator(draft.string) {
+            if StartAsk.draftEnds(draft.string, with: text) {
+                input.setAttributedString(draft)
+            } else if let separator = StartAsk.draftSeparator(draft.string) {
                 input.setAttributedString(draft)
                 input.append(NSAttributedString(string: separator + text))
             }

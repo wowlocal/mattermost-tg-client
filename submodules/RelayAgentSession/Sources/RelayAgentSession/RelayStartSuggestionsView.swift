@@ -86,8 +86,8 @@ public final class RelayStartSuggestionsView: UIView {
         }
         let strings = self.strings
         let query = suggestions.query
-        let titleFont = UIFont.systemFont(ofSize: 15.5, weight: .medium)
-        let detailFont = UIFont.systemFont(ofSize: 13.0)
+        let titleFont = RelayTextSize.font(15.5, weight: .medium)
+        let detailFont = RelayTextSize.font(13.0)
         for section in suggestions.sections {
             switch section {
             case let .sites(rows):
@@ -161,8 +161,8 @@ public final class RelayStartSuggestionsView: UIView {
         let x = floor((bounds.width - width) / 2.0)
         var y: CGFloat = 18.0
         for entry in self.views {
-            entry.header.frame = CGRect(x: x + 4.0, y: y, width: width - 8.0, height: 17.0)
-            y += 17.0 + 10.0
+            entry.header.frame = CGRect(x: x + 4.0, y: y, width: width - 8.0, height: RelayHubHeader.height)
+            y += RelayHubHeader.height + 10.0
             let height: CGFloat
             if let box = entry.content as? RelayHubRowsBox {
                 height = box.height

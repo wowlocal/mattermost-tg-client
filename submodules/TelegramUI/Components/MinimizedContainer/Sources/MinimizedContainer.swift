@@ -607,6 +607,10 @@ public class MinimizedContainerImpl: ASDisplayNode, MinimizedContainer, ASScroll
     private func canStartMutatingTransition() -> Bool {
         return self.currentTransition == nil && !self.isApplyingTransition
     }
+
+    public var relayIsIdle: Bool {
+        return self.canStartMutatingTransition()
+    }
     
     private func performMaximize(for item: Item) {
         guard let navigationController = self.navigationController else {

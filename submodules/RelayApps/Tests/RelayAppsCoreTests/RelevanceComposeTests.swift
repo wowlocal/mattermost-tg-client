@@ -4,6 +4,12 @@ import XCTest
 /// The pure composition (design §2.4–§2.6): the precedence table, the Apps grid's promoted tiles, the Hub's slots,
 /// stickiness and scenes, and the catalog's two composition scenarios (25, 26).
 final class RelevanceComposeTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        // The English words the assertions read (the interface's language is the device's otherwise).
+        RelayAppsStrings.language = .en
+    }
+
     private typealias V = RelevanceVerdict
     private typealias Tile = RelevanceCompose.AppsTile
 

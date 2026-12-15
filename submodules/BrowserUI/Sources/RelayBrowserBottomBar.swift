@@ -219,7 +219,7 @@ final class RelayBrowserBottomBarComponent: Component {
                 containerSize: CGSize(width: buttonSize, height: buttonSize)
             )
             let backFrame = CGRect(origin: CGPoint(x: bandMinX + sideInset, y: rowCenterY - backSize.height / 2.0), size: backSize)
-            self.place(self.back.view, frame: backFrame, alpha: buttonsAlpha, scale: buttonsScale, label: component.strings.Common_Back, transition: transition)
+            self.place(self.back.view, frame: backFrame, alpha: buttonsAlpha, scale: buttonsScale, label: component.strings.Common_Back, identifier: "relay-browser-back", enabled: canGoBack, transition: transition)
 
             // ⋯
             let moreSize = self.more.update(
@@ -248,7 +248,7 @@ final class RelayBrowserBottomBarComponent: Component {
                 containerSize: CGSize(width: buttonSize, height: buttonSize)
             )
             let moreFrame = CGRect(origin: CGPoint(x: bandMaxX - sideInset - moreSize.width, y: rowCenterY - moreSize.height / 2.0), size: moreSize)
-            self.place(self.more.view, frame: moreFrame, alpha: buttonsAlpha, scale: buttonsScale, label: component.relayStrings.menu, transition: transition)
+            self.place(self.more.view, frame: moreFrame, alpha: buttonsAlpha, scale: buttonsScale, label: component.relayStrings.menu, identifier: "relay-browser-menu", transition: transition)
 
             // ⧉ (`BrowserScreen.relayShowTabs`; none without the hook)
             var trailingMinX = moreFrame.minX
@@ -275,7 +275,7 @@ final class RelayBrowserBottomBarComponent: Component {
                     containerSize: CGSize(width: buttonSize, height: buttonSize)
                 )
                 let tabsFrame = CGRect(origin: CGPoint(x: moreFrame.minX - spacing - tabsSize.width, y: rowCenterY - tabsSize.height / 2.0), size: tabsSize)
-                self.place(self.tabs.view, frame: tabsFrame, alpha: buttonsAlpha, scale: buttonsScale, label: component.relayStrings.tabs, transition: transition)
+                self.place(self.tabs.view, frame: tabsFrame, alpha: buttonsAlpha, scale: buttonsScale, label: component.relayStrings.tabs, identifier: "relay-browser-tabs", transition: transition)
                 trailingMinX = tabsFrame.minX
             } else if let tabsView = self.tabs.view {
                 transition.setAlpha(view: tabsView, alpha: 0.0)
@@ -322,6 +322,13 @@ final class RelayBrowserBottomBarComponent: Component {
                 transition.setPosition(view: addressView, position: CGPoint(x: centerX, y: addressFrame.midY))
                 transition.setScale(view: addressView, scale: 1.0 - (1.0 - RelayBrowserBottomBarComponent.collapsedScale) * fraction)
                 addressView.accessibilityLabel = component.relayStrings.addressBar
+                // A button for VoiceOver until it is tapped; while editing, its text field is the element (pipeline
+                // BROW-011: the bar's controls were plain groups).
+                addressView.isAccessibilityElement = !component.isEditing
+                addressView.accessibilityTraits = .button
+                let blank = component.url.isEmpty || component.url == "about:blank"
+                addressView.accessibilityValue = component.isEditing || blank ? nil : component.url
+                addressView.accessibilityIdentifier = "relay-browser-address"
             }
 
             // Collapsed: a tap on the capsule (or around it) brings the bar back.
@@ -332,6 +339,7 @@ final class RelayBrowserBottomBarComponent: Component {
                 let top = collapsedCenterY - capsuleHeight / 2.0 - 8.0
                 self.activateButton.frame = CGRect(x: bandMinX, y: top, width: bandMaxX - bandMinX, height: size.height - top)
                 self.activateButton.accessibilityLabel = component.relayStrings.showBar
+                self.activateButton.accessibilityIdentifier = "relay-browser-show-bar"
             } else {
                 self.activateButton.removeFromSuperview()
             }
@@ -339,7 +347,7 @@ final class RelayBrowserBottomBarComponent: Component {
             return size
         }
 
-        private func place(_ view: UIView?, frame: CGRect, alpha: CGFloat, scale: CGFloat, label: String, transition: ComponentTransition) {
+        private func place(_ view: UIView?, frame: CGRect, alpha: CGFloat, scale: CGFloat, label: String, identifier: String, enabled: Bool = true, transition: ComponentTransition) {
             guard let view else {
                 return
             }
@@ -351,7 +359,11 @@ final class RelayBrowserBottomBarComponent: Component {
             transition.setScale(view: view, scale: scale)
             transition.setAlpha(view: view, alpha: alpha)
             view.isUserInteractionEnabled = alpha > 0.5
+            // A button for VoiceOver with its own identifier (pipeline BROW-011: they were plain groups).
+            view.isAccessibilityElement = alpha > 0.5
             view.accessibilityLabel = label
+            view.accessibilityTraits = enabled ? .button : [.button, .notEnabled]
+            view.accessibilityIdentifier = identifier
         }
     }
 

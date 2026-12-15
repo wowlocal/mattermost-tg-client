@@ -209,12 +209,12 @@ enum RelayAppsLauncher {
         for appId in model.apps {
             guard let app = manager.app(appId) else { continue }
             let icon = RelayAppIcon.image(app, size: 30.0)
-            let age = relayAppAge(sinceMs: app.updatedAt)
+            let strings = RelayAppsStrings.current
             let subtitle: String
             if showsBot {
-                subtitle = "\(app.botName) · " + (age == "now" ? "just now" : "\(age) ago")
+                subtitle = "\(app.botName) · " + strings.ago(sinceMs: app.updatedAt)
             } else {
-                subtitle = age == "now" ? "updated just now" : "updated \(age) ago"
+                subtitle = strings.updatedAgo(sinceMs: app.updatedAt)
             }
             titles.append("app:\(appId)")
             // With a badge the name is cut, never the badge (the row would push the badge past the menu's edge); 120 pt
@@ -245,7 +245,7 @@ enum RelayAppsLauncher {
             })))
         }
         titles.append("all-apps")
-        items.append(.action(ContextMenuActionItem(text: "All Apps", icon: { theme in
+        items.append(.action(ContextMenuActionItem(text: RelayAppsStrings.current.allApps, icon: { theme in
             return generateTintedImage(image: UIImage(systemName: "square.grid.2x2"), color: theme.contextMenu.primaryColor)
         }, action: { [weak root] _, f in
             f(.dismissWithoutContent)

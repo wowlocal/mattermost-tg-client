@@ -5,6 +5,9 @@ import Foundation
 /// reasoning?, dropped?}`, set by the Hermes plugin on the post Hermes edits during a turn. The post's `message` is a
 /// plain-text fallback for apps that don't read it.
 public struct RelayProgressProps: Hashable, Sendable {
+    /// Telegram's language ("ru" / "en"), set by the app: the block's words follow it (nil: the post's `lang`).
+    nonisolated(unsafe) public static var uiLanguage: String?
+
     public static let propsKey = "relay_progress"
     /// Bounds on what is drawn, whatever a post carries.
     public static let maxSteps = 200
@@ -163,7 +166,9 @@ public struct RelayProgressProps: Hashable, Sendable {
         self.id = (object["id"] as? String) ?? ""
         self.seg = max(1, number(object["seg"], small).map { Int($0) } ?? 1)
         self.state = (object["state"] as? String).flatMap(State.init(rawValue:)) ?? .running
-        self.lang = (object["lang"] as? String) == "ru" ? "ru" : "en"
+        // The block's own words (the summary, «Работаю…») follow Telegram's language when the app sets it, as
+        // Telegram's own strings do (pipeline CHAT-001); the bot's step texts stay as the bot wrote them.
+        self.lang = RelayProgressProps.uiLanguage ?? ((object["lang"] as? String) == "ru" ? "ru" : "en")
         self.removeAfterAnswer = (object["after"] as? String) == "remove"
         self.started = Int64(number(object["started"], time) ?? 0)
         self.finished = number(object["finished"], time).map { Int64($0) }

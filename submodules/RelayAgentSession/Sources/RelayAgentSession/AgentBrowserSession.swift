@@ -274,8 +274,11 @@ public final class AgentBrowserSession: AgentBrowserHost {
         if let task = self.tasks[key] {
             task.bot = command
             task.channelId = command.channelId
-            if let title = command.taskTitle {
+            if let title = command.taskTitle, title != task.title {
                 task.title = title
+                // A later job in the same task (the bot reuses its task for the next request): the dock names it, not
+                // the first one (QA chat #5: «Ноутбук в DNS» stayed while the island said «Запись на приём»).
+                task.bar?.update(subtitle: self.dockSubtitle(task))
             }
             return task
         }
@@ -1303,16 +1306,17 @@ public final class AgentBrowserSession: AgentBrowserHost {
         }
         var line: String?
         let bot = task.bot.botUserId
+        let strings = self.strings(task)
         if let url = task.browser?.agentPageWebView?.url, let origin = AgentEvalSites.origin(of: url) {
             let site = AgentEvalSites.displayOrigin(origin)
             if self.isTrusted(bot) {
                 if let sites = self.evalAllowedSites {
-                    line = AgentEvalSites.matches(url, patterns: sites) ? "</> Always allowed to run code on \(site)" : nil
+                    line = AgentEvalSites.matches(url, patterns: sites) ? "</> " + strings.codeGrant(site) : nil
                 } else {
-                    line = "</> Always allowed to run code on allowed sites"
+                    line = "</> " + strings.codeGrantAllowedSites
                 }
             } else if self.siteGrants[bot]?.contains(origin) == true {
-                line = "</> Can run its own code on \(site) without asking"
+                line = "</> " + strings.siteCodeGrant(site)
             }
         }
         bar.update(codeGrant: line)
@@ -1567,13 +1571,21 @@ public final class AgentBrowserSession: AgentBrowserHost {
     }
 
     /// The chrome language when no conversation says it.
+    /// Telegram's in-app language (Settings ▸ Language), set by the app: Relay's words follow it as Telegram's own do,
+    /// so a screen never mixes Telegram's English with Relay's Russian (pipeline CHAT-001). Nil (the Relay Lab, tests):
+    /// the conversation's language, as before.
+    public static var telegramLanguage: AgentLanguage?
+
     public static var chromeLanguage: AgentLanguage {
-        return AgentBrowserSession.languageOverride ?? AgentLanguage.resolve(progressLang: nil, texts: [], remembered: AgentBrowserSession.rememberedLanguage, preferredLanguages: Locale.preferredLanguages)
+        return AgentBrowserSession.languageOverride ?? AgentBrowserSession.telegramLanguage ?? AgentLanguage.resolve(progressLang: nil, texts: [], remembered: AgentBrowserSession.rememberedLanguage, preferredLanguages: Locale.preferredLanguages)
     }
 
     func language(_ task: AgentTask) -> AgentLanguage {
         if let override = AgentBrowserSession.languageOverride {
             return override
+        }
+        if let telegram = AgentBrowserSession.telegramLanguage {
+            return telegram
         }
         if let language = task.language {
             return language

@@ -1161,19 +1161,19 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
             title += " · \(version)"
         }
         if let updated = app?.dataUpdatedAt, updated > 0 {
-            title += " · data \(relayAppAge(sinceMs: updated))"
+            title += " · " + RelayAppsStrings.current.dataShort(sinceMs: updated)
         }
         return UIMenu(title: title, children: relayBackgroundTabsMenu(self.manager.native.backgroundTabs, appId: self.appId) + relayAppTaskMenu(agent: self.manager.agent, appId: self.appId) + [
-            UIAction(title: "Ask \(botName)", image: UIImage(systemName: "bubble.left")) { [weak self] _ in
+            RelayMenus.action(title: RelayAppsStrings.current.ask(botName), image: UIImage(systemName: "bubble.left")) { [weak self] in
                 self?.askBot()
             },
-            UIAction(title: "Reload", image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in
+            RelayMenus.action(title: RelayAppsStrings.current.reload, image: UIImage(systemName: "arrow.clockwise")) { [weak self] in
                 self?.page.reloadToHead()
             },
-            UIAction(title: "Reset Data", image: UIImage(systemName: "eraser")) { [weak self] _ in
+            RelayMenus.action(title: RelayAppsStrings.current.resetData, image: UIImage(systemName: "eraser")) { [weak self] in
                 self?.confirmReset()
             },
-            UIAction(title: "Delete App", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
+            RelayMenus.action(title: RelayAppsStrings.current.deleteApp, image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] in
                 self?.confirmDelete()
             }
         ])
@@ -1188,7 +1188,7 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
 
     private func confirmReset() {
         let name = self.app?.name ?? self.appId
-        self.host?.relayAppsConfirm(title: "Reset \(name)?", message: "Clears what the app saved on this device (its local storage and databases). The app itself stays.", action: "Reset Data") { [weak self] in
+        self.host?.relayAppsConfirm(title: RelayAppsStrings.current.resetTitle(name), message: RelayAppsStrings.current.resetMessage, action: RelayAppsStrings.current.resetData) { [weak self] in
             guard let self else { return }
             Task { @MainActor in
                 await self.manager.resetStorage(self.appId)
@@ -1198,7 +1198,7 @@ public final class RelayAppView: UIView, RelayAppOpenScreen, AgentPageHost {
 
     private func confirmDelete() {
         let name = self.app?.name ?? self.appId
-        self.host?.relayAppsConfirm(title: "Delete \(name)?", message: "Deletes the app and its versions for you, on every device, and what it saved here.", action: "Delete") { [weak self] in
+        self.host?.relayAppsConfirm(title: RelayAppsStrings.current.deleteTitle(name), message: RelayAppsStrings.current.deleteAppMessage, action: RelayAppsStrings.current.delete) { [weak self] in
             guard let self else { return }
             Task { @MainActor in
                 if await self.manager.delete(self.appId) {
@@ -1339,10 +1339,17 @@ final class RelayAppCapsule: UIView {
         let configuration = UIImage.SymbolConfiguration(pointSize: 15.0, weight: .semibold)
         self.moreButton.setImage(UIImage(systemName: "ellipsis", withConfiguration: configuration), for: .normal)
         self.moreButton.tintColor = .label
-        self.moreButton.showsMenuAsPrimaryAction = true
+        // Relay: Telegram's context menu from the button (RelayMenus); the Relay Lab: UIKit's button menu.
+        self.moreButton.showsMenuAsPrimaryAction = RelayMenus.present == nil
+        self.moreButton.addAction(UIAction { [weak self] _ in
+            guard let self, RelayMenus.present != nil else { return }
+            RelayMenus.showFromButton(self.moreButton) { [weak self] in
+                return self?.menuProvider?()
+            }
+        }, for: .touchUpInside)
         self.moreButton.accessibilityIdentifier = "relay-app-more"
         self.moreButton.accessibilityLabel = "More"
-        self.moreButton.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] completion in
+        self.moreButton.menu = RelayMenus.present != nil ? nil : UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] completion in
             completion(self?.menuProvider?()?.children ?? [])
         }])
         self.closeButton.setImage(UIImage(systemName: "xmark", withConfiguration: configuration), for: .normal)
@@ -1382,7 +1389,8 @@ final class RelayAppCapsule: UIView {
         if let version {
             title += " \(version)"
         }
-        self.moreButton.menu = UIMenu(title: title, children: [UIDeferredMenuElement.uncached { [weak self] completion in
+        // Relay shows Telegram's menu on the tap: no UIKit menu on a long press either.
+        self.moreButton.menu = RelayMenus.present != nil ? nil : UIMenu(title: title, children: [UIDeferredMenuElement.uncached { [weak self] completion in
             completion(self?.menuProvider?()?.children ?? [])
         }])
     }

@@ -107,6 +107,9 @@ struct AskDraftTests {
         #expect(StartAsk.composerText(draft: "", request: "Собери корзину на dns-shop.ru: ") == "Собери корзину на dns-shop.ru: ")
         #expect(StartAsk.composerText(draft: "  \n", request: "Найди дешевле") == "Найди дешевле")
         #expect(StartAsk.composerText(draft: "привет", request: "Найди дешевле") == "привет\nНайди дешевле")
+        // The same chip again: the draft stays as it is (QA B31).
+        #expect(StartAsk.composerText(draft: "Собери корзину на dns-shop.ru: ", request: "Собери корзину на dns-shop.ru: ") == "Собери корзину на dns-shop.ru: ")
+        #expect(StartAsk.composerText(draft: "привет\nНайди дешевле", request: "Найди дешевле") == "привет\nНайди дешевле")
         #expect(StartAsk.composerText(draft: "привет\n", request: "Найди дешевле") == "привет\nНайди дешевле")
     }
 }

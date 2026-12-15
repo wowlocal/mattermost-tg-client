@@ -65,8 +65,14 @@ struct TabOverviewModelTests {
         // Bots in the grid's order: Виталик's needing page first, then Зоя's working one, then Виталик's idle one.
         #expect(two.footer(AgentStrings(.ru)) == "Виталик · 2 · Зоя · 1 · фон · 2")
         let mine = TabOverviewModel(agent: [], background: [], yours: [TabOverviewModel.OwnTab(id: "1", title: "", url: "https://a.ru")])
-        #expect(mine.footer(AgentStrings(.ru)) == "Ваши · 1")
+        #expect(mine.footer(AgentStrings(.ru)) == "1 вкладка")
+        #expect(mine.footer(AgentStrings(.en)) == "1 tab")
+        #expect(AgentStrings(.ru).tabsCount(2) == "2 вкладки")
+        #expect(AgentStrings(.ru).tabsCount(5) == "5 вкладок")
+        #expect(AgentStrings(.ru).tabsCount(21) == "21 вкладка")
         #expect(TabOverviewModel(agent: [], background: [], yours: []).footer(AgentStrings(.ru)) == "Вкладок нет")
+        let backgroundOnly = TabOverviewModel(agent: [], background: [TabOverviewModel.BackgroundEntry(tab: StartPageModel.BackgroundTab(id: "rb", app: "Roveband", label: "", site: "roveband.app", state: .playing), since: now)], yours: [])
+        #expect(backgroundOnly.footer(AgentStrings(.ru)) == "Фон · 1")
         #expect(TabOverviewModel(agent: [], background: [], yours: []).sections(AgentStrings(.ru)).isEmpty)
     }
 

@@ -165,7 +165,7 @@ public enum RelayAppsDrawerModel {
     }
 
     public static func hint(apps: Int, widgets: Int) -> String {
-        return "Pull up for all \(apps) apps and \(widgets) widgets"
+        return RelayAppsStrings.current.pullUpHint(apps: apps, widgets: widgets)
     }
 
     /// The drawer's list for `manager`'s account, fresh: the tab's composition (computed once when the drawer opens,
@@ -202,7 +202,7 @@ public enum RelayAppsDrawerModel {
     static func item(_ item: RelayAppsGridItem, manager: RelayAppsManager, hiddenIcon: Bool, relevanceHidden: Bool) -> RelayAppsDrawerItem? {
         switch item {
         case .browser:
-            return RelayAppsDrawerItem(key: "browser", kind: .browser, name: "Browser", gridItem: item)
+            return RelayAppsDrawerItem(key: "browser", kind: .browser, name: RelayAppsStrings.current.browser, gridItem: item)
         case let .app(id):
             guard let app = manager.app(id) else { return nil }
             return RelayAppsDrawerItem(key: "app:\(id)", kind: .app, name: app.name, hiddenIcon: hiddenIcon, relevanceHidden: relevanceHidden, widgetOnly: !manager.hasPage(id), gridItem: item)

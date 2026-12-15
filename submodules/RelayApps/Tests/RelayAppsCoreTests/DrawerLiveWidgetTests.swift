@@ -25,6 +25,8 @@ final class DrawerLiveWidgetTests: XCTestCase {
         ]
         XCTAssertEqual(RelayAppsDrawerLiveWidgets.liveKeys(shown), [self.key("cart"), self.key("a"), self.key("b"), self.key("c")])
         XCTAssertEqual(RelayAppsDrawerLiveWidgets.liveKeys(shown, limit: 1), [self.key("cart")])
+        // QA 2026-12-14: the tiles on screen get the pages first (the person scrolled to the last one).
+        XCTAssertEqual(RelayAppsDrawerLiveWidgets.liveKeys(shown, onScreen: [self.key("c")], limit: 2), [self.key("c"), self.key("cart")])
         XCTAssertEqual(RelayAppsDrawerLiveWidgets.liveKeys(Array(shown.prefix(1))), [])
         XCTAssertEqual(RelayAppsDrawerLiveWidgets.maxLive, 4)
         // Touched while it showed its picture (past the cap): first, the last of the others goes.

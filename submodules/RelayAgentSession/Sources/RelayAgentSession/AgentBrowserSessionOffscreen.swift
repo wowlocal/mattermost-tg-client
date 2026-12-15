@@ -1,6 +1,7 @@
 import Foundation
 import RelayBrowserKit
 import UIKit
+import RelayAppsCore
 import WebKit
 import RelayAgentBrowser
 
@@ -2043,18 +2044,18 @@ extension AgentBrowserSession {
             let key = task.key.id
             let taskStrings = state.strings
             let actions: [UIMenuElement] = [
-                UIAction(title: taskStrings.watch, image: UIImage(systemName: "eye")) { [weak self] _ in
+                RelayMenus.action(title: taskStrings.watch, image: UIImage(systemName: "eye")) { [weak self] in
                     guard let self, let task = self.task(id: key) else { return }
                     // The page opens under the overview otherwise (the island stays over it).
                     AgentBrowserSession.islandWillOpenTask?(self)
                     self.perform(.watch, on: task)
                 },
-                UIAction(title: taskStrings.takeOver, image: UIImage(systemName: "hand.raised")) { [weak self] _ in
+                RelayMenus.action(title: taskStrings.takeOver, image: UIImage(systemName: "hand.raised")) { [weak self] in
                     guard let self, let task = self.task(id: key) else { return }
                     AgentBrowserSession.islandWillOpenTask?(self)
                     self.perform(.takeOver, on: task)
                 },
-                UIAction(title: taskStrings.stop, image: UIImage(systemName: "stop.circle"), attributes: .destructive) { [weak self] _ in
+                RelayMenus.action(title: taskStrings.stop, image: UIImage(systemName: "stop.circle"), attributes: .destructive) { [weak self] in
                     guard let self, let task = self.task(id: key) else { return }
                     self.perform(.stop, on: task)
                 }
@@ -2078,13 +2079,13 @@ extension AgentBrowserSession {
         }
         var footer: [UIMenuElement] = []
         if AgentBrowserSession.overviewAvailable?(self) ?? (AgentBrowserSession.showOverview != nil) {
-            footer.append(UIAction(title: strings.allTabs, image: UIImage(systemName: "square.on.square")) { [weak self] _ in
+            footer.append(RelayMenus.action(title: strings.allTabs, image: UIImage(systemName: "square.on.square")) { [weak self] in
                 guard let self else { return }
                 _ = AgentBrowserSession.showOverview?(self)
             })
         }
         if !self.presenceTasks().isEmpty {
-            footer.append(UIAction(title: strings.stopAll, image: UIImage(systemName: "xmark.octagon"), attributes: .destructive) { [weak self] _ in
+            footer.append(RelayMenus.action(title: strings.stopAll, image: UIImage(systemName: "xmark.octagon"), attributes: .destructive) { [weak self] in
                 self?.stopAllAgentTasks()
             })
         }

@@ -100,6 +100,10 @@ public final class RelayAgentBrowserCoordinator {
     /// The typing suggestions over a start page (they show the chat links too while the start page is covered).
     let typingViews = NSHashTable<UIView>.weakObjects()
     var chatLinksDisposable: Disposable?
+    /// Telegram's list text size for Relay's browser views (`RelayTextSize`, QA B17).
+    var textSizeDisposable: Disposable?
+    /// Telegram's language for Relay's words (`AgentBrowserSession.telegramLanguage`, pipeline CHAT-001).
+    var languageDisposable: Disposable?
 
     private init(accountId: AccountRecordId) {
         self.accountId = accountId

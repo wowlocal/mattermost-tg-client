@@ -226,7 +226,8 @@ public struct RelayHubInlineMetrics: Equatable {
         // `spans` are the tiles shown: the first 8, or all of them once "N more" was asked for.
         let grid = RelayHubInlineMetrics.gridFrames(spans: spans, grid: self.grid)
         guard !grid.frames.isEmpty else {
-            return ([], 0.0)
+            // No card: nothing, or the footer alone (a muted bot's "1 bot muted · Unmute", the way back).
+            return ([], footer ? RelayHubInlineMetrics.topInset + RelayHubInlineMetrics.footerHeight + RelayHubInlineMetrics.bottomInset : 0.0)
         }
         let frames = grid.frames.map { $0.offsetBy(dx: RelayHubInlineMetrics.sideInset, dy: RelayHubInlineMetrics.topInset) }
         var height = RelayHubInlineMetrics.topInset + grid.height + RelayHubInlineMetrics.bottomInset
@@ -375,24 +376,34 @@ public final class RelayHubInlineView: UIView {
         return self.composed.tiles.count + self.composed.more.count - self.tiles.count
     }
 
-    /// Anything to show: no cards and no footer means the pull behaves exactly as stock (no band).
+    /// Anything to show: no cards and no footer means the pull behaves exactly as stock (no band). A footer alone
+    /// ("1 bot muted · Unmute", "2 hidden for now") is a band too: it is the way back.
     public var hasContent: Bool {
-        return !self.tiles.isEmpty
+        return !self.tiles.isEmpty || !self.footerParts.isEmpty
     }
 
-    private var footerText: String? {
-        var parts: [String] = []
+    /// The footer's parts, joined with " · ": "N more" (accent), "N hidden for now", "N bots muted", "Unmute" (accent,
+    /// semibold).
+    private var footerParts: [(text: String, accent: Bool, bold: Bool)] {
+        let S = RelayAppsStrings.current
+        var parts: [(text: String, accent: Bool, bold: Bool)] = []
         if self.moreCount > 0 {
-            parts.append("\(self.moreCount) more")
+            parts.append((S.more(self.moreCount), true, false))
         }
         if !self.composed.hidden.isEmpty {
-            parts.append("\(self.composed.hidden.count) hidden for now")
+            parts.append((S.hiddenForNowCount(self.composed.hidden.count), false, false))
         }
         let muted = self.store.mutedBots.count
         if muted > 0 {
-            parts.append("\(muted) bot\(muted == 1 ? "" : "s") muted · Unmute")
+            parts.append((S.botsMuted(muted), false, false))
+            parts.append((S.unmute, true, true))
         }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        return parts
+    }
+
+    private var footerText: String? {
+        let parts = self.footerParts
+        return parts.isEmpty ? nil : parts.map(\.text).joined(separator: " · ")
     }
 
     /// The band's height at `width` (0: nothing to show).
@@ -494,9 +505,30 @@ public final class RelayHubInlineView: UIView {
             return tile
         }
         let before = self.contentHeight(width: self.layoutWidth)
-        self.composed.tiles = self.composed.tiles.compactMap(refresh)
-        self.composed.more = self.composed.more.compactMap(refresh)
-        self.composed.hidden = self.composed.hidden.filter { self.store.widget($0.widget.id).map { !$0.muted } ?? false }
+        // A card a bot posted while the band shows joins it at the end (nothing moves under the person's eyes), or,
+        // when the budget is full, behind "N more"; before, it stayed out of sight (and out of the footer's count)
+        // until the band was folded and pulled again, so a bot's "I put it in your Hub" found nothing there.
+        let fresh = self.store.compose()
+        // With "N more" open its cards show too: they keep their places.
+        let showing = self.expanded ? self.composed.tiles + self.composed.more : self.composed.tiles
+        let shown = Set(showing.map(\.id))
+        var tiles = showing.compactMap(refresh)
+        var more: [RelayHubTile] = []
+        let units: (RelayHubTile) -> Int = { $0.size == .m ? 2 : 1 }
+        var used = tiles.reduce(0) { $0 + units($1) }
+        for tile in fresh.tiles + fresh.more where !shown.contains(tile.id) {
+            // Smart Hub's budget (none with it off, or without the engine).
+            if !fresh.smart || fresh.capacity == 0 || self.expanded || used + units(tile) <= fresh.capacity {
+                tiles.append(tile)
+                used += units(tile)
+            } else {
+                more.append(tile)
+            }
+        }
+        let placed = Set(tiles.map(\.id))
+        self.composed.tiles = tiles
+        self.composed.more = more
+        self.composed.hidden = fresh.hidden.filter { !placed.contains($0.widget.id) }
         self.rebuild()
         if self.contentHeight(width: self.layoutWidth) != before {
             self.heightChanged?()
@@ -536,12 +568,12 @@ public final class RelayHubInlineView: UIView {
             view.update(tile: tile, theme: self.theme)
         }
         if let text = self.footerText {
-            let title = NSMutableAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: 13.0, weight: .regular), .foregroundColor: self.theme.secondaryText])
-            if let range = text.range(of: "Unmute") {
-                title.addAttributes([.foregroundColor: self.theme.accent, .font: UIFont.systemFont(ofSize: 13.0, weight: .semibold)], range: NSRange(range, in: text))
-            }
-            if let range = text.range(of: " more") {
-                title.addAttributes([.foregroundColor: self.theme.accent], range: NSRange(text.startIndex ..< range.upperBound, in: text))
+            let title = NSMutableAttributedString()
+            for (index, part) in self.footerParts.enumerated() {
+                if index > 0 {
+                    title.append(NSAttributedString(string: " · ", attributes: [.font: UIFont.systemFont(ofSize: 13.0, weight: .regular), .foregroundColor: self.theme.secondaryText]))
+                }
+                title.append(NSAttributedString(string: part.text, attributes: [.font: UIFont.systemFont(ofSize: 13.0, weight: part.bold ? .semibold : .regular), .foregroundColor: part.accent ? self.theme.accent : self.theme.secondaryText]))
             }
             self.footerButton.setAttributedTitle(title, for: .normal)
             self.footerButton.accessibilityLabel = text
@@ -649,19 +681,20 @@ public final class RelayHubInlineView: UIView {
         guard let presenter = self.presentingController else {
             return
         }
-        let sheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
+        let S = RelayAppsStrings.current
+        var actions: [RelayMenus.SheetAction] = []
         if self.moreCount > 0 {
-            sheet.addAction(UIAlertAction(title: "Show \(self.moreCount) More", style: .default) { [weak self] _ in
+            actions.append(RelayMenus.SheetAction(title: S.showMore(self.moreCount)) { [weak self] in
                 self?.showMore()
             })
         }
         if !hidden.isEmpty {
-            sheet.addAction(UIAlertAction(title: "Hidden for Now…", style: .default) { [weak self] _ in
+            actions.append(RelayMenus.SheetAction(title: S.hiddenForNow) { [weak self] in
                 self?.presentHidden()
             })
         }
         for bot in muted {
-            sheet.addAction(UIAlertAction(title: "Unmute \(bot.name)", style: .default) { [weak self] _ in
+            actions.append(RelayMenus.SheetAction(title: S.unmute(bot.name)) { [weak self] in
                 guard let self else {
                     return
                 }
@@ -670,12 +703,7 @@ public final class RelayHubInlineView: UIView {
                 }
             })
         }
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        if let popover = sheet.popoverPresentationController {
-            popover.sourceView = self.footerButton
-            popover.sourceRect = self.footerButton.bounds
-        }
-        presenter.present(sheet, animated: true)
+        RelayMenus.showSheet(title: nil, actions: actions, presenter: presenter, anchor: self.footerButton)
     }
 
     private func showMore() {
@@ -842,7 +870,7 @@ public final class RelayHubInlineView: UIView {
 /// too long for half the row makes the card span the row (`span`). No bot avatar: the bot's name is in the menu's
 /// header. Dimmed when stale. A tap opens the link, a long press is the menu, a vertical drag moves the list.
 @MainActor
-final class RelayHubCardView: UIView, UIContextMenuInteractionDelegate, UIGestureRecognizerDelegate {
+final class RelayHubCardView: UIView, UIGestureRecognizerDelegate {
     private weak var inline: RelayHubInlineView?
     private(set) var tile: RelayHubTile?
     private let visualView = RelayHubCardVisualView()
@@ -893,12 +921,31 @@ final class RelayHubCardView: UIView, UIContextMenuInteractionDelegate, UIGestur
         let pan = UIPanGestureRecognizer(target: self, action: #selector(self.panned(_:)))
         pan.delegate = self
         self.addGestureRecognizer(pan)
-        self.addInteraction(UIContextMenuInteraction(delegate: self))
+        // The long press: Telegram's context menu out of the lifted card (RelayMenus), while the band shows.
+        self.menuTrigger = RelayMenuTrigger(view: self, preview: { [weak self] in
+            guard let self else { return nil }
+            return (self, self.layer.cornerRadius)
+        }, menu: { [weak self] in
+            guard let self, let tile = self.tile, let inline = self.inline, inline.reveal > 0.5 else {
+                return nil
+            }
+            return inline.menu(for: tile)
+        }, shown: { [weak self] shown in
+            if shown {
+                // The lifted copy is taken next: without the touch's darkening.
+                self?.setHighlighted(false, animated: false)
+                self?.inline?.menuWillShow()
+            } else {
+                self?.inline?.menuDidHide()
+            }
+        })
     }
 
     required init?(coder: NSCoder) {
         preconditionFailure()
     }
+
+    private var menuTrigger: RelayMenuTrigger?
 
     func update(tile: RelayHubTile, theme: RelayAppsTheme) {
         self.tile = tile
@@ -1009,6 +1056,56 @@ final class RelayHubCardView: UIView, UIContextMenuInteractionDelegate, UIGestur
         self.inline?.cardTapped(tile)
     }
 
+    // MARK: Highlight (Telegram's list rows and tiles darken under the finger and fade back when it lifts)
+
+    private var highlightView: UIView?
+
+    private func setHighlighted(_ highlighted: Bool, animated: Bool = true) {
+        if highlighted {
+            let view: UIView
+            if let current = self.highlightView {
+                view = current
+            } else {
+                view = UIView()
+                view.isUserInteractionEnabled = false
+                view.layer.cornerCurve = .continuous
+                self.insertSubview(view, at: 0)
+                self.highlightView = view
+            }
+            view.frame = self.bounds
+            view.layer.cornerRadius = self.layer.cornerRadius
+            view.backgroundColor = self.theme.isDark ? UIColor(white: 1.0, alpha: 0.1) : UIColor(white: 0.0, alpha: 0.08)
+            view.layer.removeAllAnimations()
+            view.alpha = 1.0
+        } else if let view = self.highlightView, view.alpha > 0.0 {
+            if animated {
+                UIView.animate(withDuration: 0.2) {
+                    view.alpha = 0.0
+                }
+            } else {
+                view.layer.removeAllAnimations()
+                view.alpha = 0.0
+            }
+        }
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesBegan(touches, with: event)
+        if self.inline?.reveal ?? 0.0 > 0.5 {
+            self.setHighlighted(true)
+        }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesEnded(touches, with: event)
+        self.setHighlighted(false)
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesCancelled(touches, with: event)
+        self.setHighlighted(false)
+    }
+
     @objc private func panned(_ recognizer: UIPanGestureRecognizer) {
         self.inline?.cardPanned(recognizer)
     }
@@ -1024,31 +1121,6 @@ final class RelayHubCardView: UIView, UIContextMenuInteractionDelegate, UIGestur
             return abs(velocity.y) > abs(velocity.x)
         }
         return true
-    }
-
-    // MARK: UIContextMenuInteractionDelegate
-
-    func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
-        guard let tile = self.tile, let inline = self.inline, inline.reveal > 0.5 else {
-            return nil
-        }
-        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak inline] _ in
-            return inline?.menu(for: tile)
-        }
-    }
-
-    func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willDisplayMenuFor configuration: UIContextMenuConfiguration, animator: UIContextMenuInteractionAnimating?) {
-        self.inline?.menuWillShow()
-    }
-
-    func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration, animator: UIContextMenuInteractionAnimating?) {
-        if let animator {
-            animator.addCompletion { [weak self] in
-                self?.inline?.menuDidHide()
-            }
-        } else {
-            self.inline?.menuDidHide()
-        }
     }
 }
 
