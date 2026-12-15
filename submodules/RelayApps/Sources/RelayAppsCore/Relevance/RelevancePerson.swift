@@ -120,11 +120,11 @@ public struct RelevancePersonState: Codable, Equatable {
         } else if choice.hidden {
             v.show = false
             v.by = .person
-            v.reason = "You hid it"
+            v.reason = RelayAppsStrings.current.youHidIt
         } else if let until = choice.snoozedUntil, until > now {
             v.show = false
             v.by = .snooze
-            v.reason = "You asked to be reminded later"
+            v.reason = RelayAppsStrings.current.remindLater
             v.until = Relex.mn(v.until ?? .infinity, until.rounded(.up))
         }
         if v.until == .infinity {

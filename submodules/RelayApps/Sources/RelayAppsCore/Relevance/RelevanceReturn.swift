@@ -3,8 +3,8 @@ import Foundation
 /// "back …": when a hidden tile returns (SPEC §5, "When a hidden tile returns"; the same on Android, both tested against
 /// vectors/returns.json). A verdict's `until` is when it is next re-checked, not a promise: the re-checks are followed
 /// to the first instant the tile shows (`backAt`), and the text is left out when the reason already says when.
-/// Same day "back at 09:00", 1 to 6 days on "back Tue 09:00", later "back Dec 10"; English names (the UI is English),
-/// the device's 12/24-hour setting.
+/// Same day "back at 09:00", 1 to 6 days on "back Tue 09:00", later "back Dec 10"; in Telegram's language
+/// (`RelayAppsStrings`: "вернётся в 09:00", "вернётся вт, 09:00", "вернётся 10 дек."), the device's 12/24-hour setting.
 public enum RelevanceReturn {
     /// At most this many re-checks are followed, and only this far ahead.
     public static let maxSteps = 12
@@ -51,7 +51,7 @@ public enum RelevanceReturn {
 
     /// "back at 09:00" (same local day), "back Tue 09:00" (1 to 6 days on), "back Dec 10" (later); nil when `at` is not
     /// after `now`. Days are local calendar days in `timeZone`.
-    public static func text(at: Double, now: Double, timeZone: TimeZone, hour24: Bool) -> String? {
+    public static func text(at: Double, now: Double, timeZone: TimeZone, hour24: Bool, strings: RelayAppsStrings = .current) -> String? {
         guard at > now else { return nil }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
@@ -62,7 +62,7 @@ public enum RelevanceReturn {
         }
         func format(_ pattern: String) -> String {
             let formatter = DateFormatter()
-            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.locale = Locale(identifier: strings.language == .ru ? "ru_RU" : "en_US_POSIX")
             formatter.calendar = calendar
             formatter.timeZone = timeZone
             formatter.dateFormat = pattern
@@ -70,12 +70,12 @@ public enum RelevanceReturn {
         }
         let time = format(hour24 ? "HH:mm" : "h:mm a")
         if days <= 0 {
-            return "back at \(time)"
+            return strings.backAt(time)
         }
         if days <= 6 {
-            return "back \(format("EEE")) \(time)"
+            return strings.backOn(format("EEE"), time)
         }
-        return "back \(format("MMM d"))"
+        return strings.back(format(strings.language == .ru ? "d MMM" : "MMM d"))
     }
 
     /// The whole rule: the text, or nil (reason names a time, or no return found).

@@ -120,20 +120,21 @@ public final class RelayBackgroundIndicatorOverlay: UIView {
     /// One line per tab state: "Playing · Song — Artist", "Paused", "Keeping the session", "Needs you", "Open".
     static func stateLine(_ tab: RelayAppBackgroundTabs.Tab) -> String {
         let media = tab.mediaLine
+        let strings = RelayAppsStrings.current
         switch tab.state {
         case "playing":
-            return media.isEmpty ? "Playing" : "Playing · \(media)"
+            return media.isEmpty ? strings.playing : "\(strings.playing) · \(media)"
         case "paused":
-            return media.isEmpty ? "Paused" : "Paused · \(media)"
+            return media.isEmpty ? strings.paused : "\(strings.paused) · \(media)"
         case "needs_person":
-            return "Needs you · \(tab.host)"
+            return strings.needsYouOn(tab.host)
         case "loading":
-            return "Opening \(tab.host)…"
+            return strings.opening(tab.host)
         default:
             if tab.keepsAlive {
-                return "Keeping \(tab.host) open"
+                return strings.keepingOpen(tab.host)
             }
-            return tab.host.isEmpty ? "Open" : "\(tab.host) · open"
+            return tab.host.isEmpty ? strings.openState : strings.hostOpen(tab.host)
         }
     }
 
@@ -156,14 +157,14 @@ public final class RelayBackgroundIndicatorOverlay: UIView {
             self.titleLabel.text = front.label.isEmpty ? info.name : "\(info.name) · \(front.label)"
             self.lineLabel.text = RelayBackgroundIndicatorOverlay.stateLine(front)
         } else {
-            self.titleLabel.text = "\(tabs.count) background tabs"
+            self.titleLabel.text = RelayAppsStrings.current.backgroundTabs(tabs.count)
             self.lineLabel.text = "\(info.name): \(RelayBackgroundIndicatorOverlay.stateLine(front))"
         }
         let audio = front.isAudio
         self.playButton.isHidden = !audio
         self.playButton.setImage(UIImage(systemName: front.playing ? "pause.fill" : "play.fill"), for: .normal)
-        self.playButton.accessibilityLabel = front.playing ? "Pause" : "Play"
-        self.stopButton.accessibilityLabel = tabs.count == 1 ? "Stop background tab" : "Stop all background tabs"
+        self.playButton.accessibilityLabel = front.playing ? RelayAppsStrings.current.pause : RelayAppsStrings.current.play
+        self.stopButton.accessibilityLabel = tabs.count == 1 ? RelayAppsStrings.current.stopBackgroundTabSpoken : RelayAppsStrings.current.stopAllBackgroundTabsSpoken
         self.capsule.accessibilityLabel = "\(self.titleLabel.text ?? ""), \(self.lineLabel.text ?? "")"
         if self.listShown {
             self.rebuildList()
@@ -237,7 +238,7 @@ public final class RelayBackgroundIndicatorOverlay: UIView {
             self.stack.addArrangedSubview(self.row(tab))
         }
         let footer = UIButton(type: .system)
-        footer.setTitle("Stop All", for: .normal)
+        footer.setTitle(RelayAppsStrings.current.stopAll, for: .normal)
         footer.setTitleColor(.systemRed, for: .normal)
         footer.titleLabel?.font = .systemFont(ofSize: 15.0, weight: .semibold)
         footer.accessibilityIdentifier = "relay-background-stop-all"
@@ -301,7 +302,7 @@ public final class RelayBackgroundIndicatorOverlay: UIView {
             return b
         }
         if tab.isAudio {
-            buttons.addArrangedSubview(button(tab.playing ? "Pause" : "Play", tab.playing ? "pause.fill" : "play.fill", id: "relay-background-row-play") { [weak self, weak tab] in
+            buttons.addArrangedSubview(button(tab.playing ? RelayAppsStrings.current.pause : RelayAppsStrings.current.play, tab.playing ? "pause.fill" : "play.fill", id: "relay-background-row-play") { [weak self, weak tab] in
                 guard let self, let tab else { return }
                 Task { @MainActor in
                     await self.background.perform("toggle", on: tab)
@@ -310,17 +311,17 @@ public final class RelayBackgroundIndicatorOverlay: UIView {
                 }
             })
         }
-        buttons.addArrangedSubview(button("Show Page", "safari", id: "relay-background-row-show") { [weak self, weak tab] in
+        buttons.addArrangedSubview(button(RelayAppsStrings.current.showPage, "safari", id: "relay-background-row-show") { [weak self, weak tab] in
             guard let self, let tab, let url = URL(string: tab.url), url.scheme?.hasPrefix("http") == true else { return }
             self.setListShown(false)
             self.onShowPage?(url)
         })
-        buttons.addArrangedSubview(button("Open App", "app", id: "relay-background-row-open") { [weak self, weak tab] in
+        buttons.addArrangedSubview(button(RelayAppsStrings.current.openAppButton, "app", id: "relay-background-row-open") { [weak self, weak tab] in
             guard let self, let tab else { return }
             self.setListShown(false)
             self.onOpenApp?(tab.appId)
         })
-        buttons.addArrangedSubview(button("Stop", "stop.circle", destructive: true, id: "relay-background-row-stop") { [weak self, weak tab] in
+        buttons.addArrangedSubview(button(RelayAppsStrings.current.stop, "stop.circle", destructive: true, id: "relay-background-row-stop") { [weak self, weak tab] in
             guard let self, let tab else { return }
             self.background.stop(tab)
         })

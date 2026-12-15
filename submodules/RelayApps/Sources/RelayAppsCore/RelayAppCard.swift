@@ -132,7 +132,7 @@ final class RelayAppCardView: UIView, RelayAppViewHost {
         self.accessibilityViewIsModal = true
         self.dim.backgroundColor = UIColor.black
         self.dim.alpha = 0.0
-        self.dim.accessibilityLabel = "Close"
+        self.dim.accessibilityLabel = RelayAppsStrings.current.close
         self.dim.accessibilityTraits = .button
         self.dim.isAccessibilityElement = true
         self.dim.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.dimTapped)))

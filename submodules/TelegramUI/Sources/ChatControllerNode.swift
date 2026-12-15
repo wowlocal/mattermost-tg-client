@@ -5117,7 +5117,8 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             // MATTERMOST: a rich message goes as one post of markdown, which can't be split like text: one longer than the
             // server's MaxPostSize is refused here rather than failing on the server.
             if !sendWithoutFormatting, let (length, limit) = self.relayRichMessageOverLimit(composeContent, isNewMessage: isNewMessage) {
-                self.controller?.present(textAlertController(context: self.context, title: "Message Too Long", text: "This message is \(length) characters as Mattermost markdown, and this server takes up to \(limit). Shorten it or send it in parts.", actions: [TextAlertAction(type: .defaultAction, title: self.context.sharedContext.currentPresentationData.with { $0 }.strings.Common_OK, action: {})]), in: .window(.root))
+                let relayStrings = self.context.sharedContext.currentPresentationData.with { $0 }.strings
+                self.controller?.present(textAlertController(context: self.context, title: relayStrings.Relay_MessageTooLong_Title, text: relayStrings.Relay_MessageTooLong_Text("\(length)", "\(limit)").string, actions: [TextAlertAction(type: .defaultAction, title: relayStrings.Common_OK, action: {})]), in: .window(.root))
                 return
             }
 

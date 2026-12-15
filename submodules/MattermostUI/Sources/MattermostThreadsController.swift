@@ -545,7 +545,7 @@ private final class MattermostThreadItemNode: ListViewItemNode, ItemListItemNode
             let rightInset: CGFloat = params.rightInset + 16.0
             let width = params.width - leftInset - rightInset
 
-            let dateText = stringForThreadDate(thread.lastReplyAt)
+            let dateText = stringForThreadDate(thread.lastReplyAt, strings: strings)
             let (dateLayout, dateApply) = makeDate(TextNodeLayoutArguments(attributedString: NSAttributedString(string: dateText, font: Font.regular(fontSize(14.0)), textColor: isUnread ? theme.list.itemAccentColor : theme.list.itemSecondaryTextColor), maximumNumberOfLines: 1, truncationType: .end, constrainedSize: CGSize(width: width, height: 100.0)))
             let authorName = thread.author.map { EnginePeer($0).displayTitle(strings: strings, displayOrder: item.presentationData.nameDisplayOrder) } ?? ""
             let (authorLayout, authorApply) = makeAuthor(TextNodeLayoutArguments(attributedString: NSAttributedString(string: authorName, font: Font.semibold(fontSize(16.0)), textColor: theme.list.itemPrimaryTextColor), maximumNumberOfLines: 1, truncationType: .end, constrainedSize: CGSize(width: width - dateLayout.size.width - 8.0, height: 100.0)))
@@ -687,10 +687,11 @@ private final class MattermostThreadItemNode: ListViewItemNode, ItemListItemNode
 }
 
 /// "14:05" today, the weekday this week, else the date (as the chat list shows times).
-private func stringForThreadDate(_ milliseconds: Int64) -> String {
+private func stringForThreadDate(_ milliseconds: Int64, strings: PresentationStrings) -> String {
     let date = Date(timeIntervalSince1970: Double(milliseconds) / 1000.0)
     let calendar = Calendar.current
     let formatter = DateFormatter()
+    formatter.locale = mattermostLocale(strings)
     if calendar.isDateInToday(date) {
         formatter.timeStyle = .short
         formatter.dateStyle = .none

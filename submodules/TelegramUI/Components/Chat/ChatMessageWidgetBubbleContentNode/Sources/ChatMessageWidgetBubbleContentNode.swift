@@ -383,7 +383,7 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
         // reported while it is up (MessageWidgetLinkDialog: one at a time, held weakly, so a dismissed one stops
         // blocking), and nil when either button closes it.
         let presentationData = item.context.sharedContext.currentPresentationData.with { $0 }
-        let controller = textAlertController(context: item.context, title: "Open this link?", text: url, actions: [
+        let controller = textAlertController(context: item.context, title: presentationData.strings.Relay_Widget_OpenLinkTitle, text: url, actions: [
             TextAlertAction(type: .genericAction, title: presentationData.strings.Common_Cancel, action: {
                 displayUpdated(nil)
             }),

@@ -621,19 +621,20 @@ public final class RelayAppNative {
     }
 
     private static func reason(blockers: [String], host: String, appName: String) -> String {
+        let strings = RelayAppsStrings.current
         if blockers.contains("login") {
-            return "Sign in on \(host) so \(appName) can read the page."
+            return strings.signInFor(host, app: appName)
         }
         if blockers.contains("two_factor") {
-            return "Enter the code on \(host) so \(appName) can read the page."
+            return strings.enterCodeFor(host, app: appName)
         }
         if blockers.contains("captcha") || blockers.contains("challenge") {
-            return "Complete the check on \(host) so \(appName) can read the page."
+            return strings.completeCheckFor(host, app: appName)
         }
         if blockers.contains("payment") {
-            return "\(host) shows a payment step; finish or close it."
+            return strings.paymentStep(host)
         }
-        return "\(appName) asked to show you this page."
+        return strings.askedToShowPage(appName)
     }
 
     /// How long a check has been on the page: `observe` gives the blockers that count now (none until the check has

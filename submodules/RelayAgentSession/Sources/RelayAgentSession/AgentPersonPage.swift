@@ -1,6 +1,7 @@
 import Foundation
 import UIKit
 import RelayAgentBrowser
+import RelayBrowserKit
 
 /// A page a bot app's `relay.browse` shows the person (a sign-in it needs): the browser it opened, a bar with the
 /// reason, Done and Stop, and a check every half second that the browser is still there.
@@ -16,7 +17,7 @@ public final class AgentPersonPage {
     init(page: AgentPageHost, screens: AgentSessionScreens, appName: String, reason: String) {
         self.page = page
         self.screens = screens
-        self.bar = RelayAgentBrowserBar(name: appName)
+        self.bar = RelayAgentBrowserBar(name: appName, strings: AgentStrings(AgentBrowserSession.chromeLanguage))
         self.bar.showHandOver(reason: reason)
         self.bar.onDone = { [weak self] in
             self?.finish("done")

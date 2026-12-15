@@ -516,7 +516,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
                 self.updateSearchVisibility(animated: true)
                 self.refreshPictures()
                 self.updateLivePages()
-                self.header.accessibilityValue = target == .full ? "full height" : "half height"
+                self.header.accessibilityValue = target == .full ? RelayAppsStrings.current.fullHeight : RelayAppsStrings.current.halfHeight
             }
         }
         guard animated else {
@@ -995,7 +995,7 @@ public final class RelayAppsDrawerView: UIView, UICollectionViewDataSource, UICo
             placeholder = RelayAppIcon.image(summary, size: 44.0)
         }
         cell.widgetSize = item.widgetSize
-        cell.set(picture: picture, placeholder: placeholder, label: "\(item.name), \(item.app ?? "") widget", caption: item.name, captionColor: self.textColor, isDark: self.theme.isDark)
+        cell.set(picture: picture, placeholder: placeholder, label: RelayAppsStrings.current.widgetLabel(item.name, app: item.app ?? ""), caption: item.name, captionColor: self.textColor, isDark: self.theme.isDark)
         self.attachLive(cell)
         return cell
     }
@@ -1511,7 +1511,7 @@ final class RelayAppsDrawerHeaderView: UIView {
         self.accessibilityLabel = RelayAppsStrings.current.apps
         self.accessibilityHint = RelayAppsStrings.current.changeHeightHint
         self.accessibilityTraits = .adjustable
-        self.accessibilityValue = "half height"
+        self.accessibilityValue = RelayAppsStrings.current.halfHeight
         self.accessibilityCustomActions = [UIAccessibilityCustomAction(name: RelayAppsStrings.current.close, target: self, selector: #selector(self.closeAction))]
     }
 
@@ -1631,11 +1631,11 @@ final class RelayAppsDrawerIconCell: UICollectionViewCell {
         self.iconView.alpha = 1.0
         self.nameLabel.text = name
         self.nameLabel.textColor = color
-        self.badgeLabel.text = badge?.uppercased()
+        self.badgeLabel.text = badge.map { RelayAppsStrings.current.badge($0).uppercased() }
         self.badgeLabel.backgroundColor = badge == "New" ? UIColor.systemGreen : UIColor.systemBlue
         self.badgeLabel.isHidden = badge == nil
         self.accessibilityLabel = name
-        self.accessibilityValue = badge
+        self.accessibilityValue = badge.map { RelayAppsStrings.current.badge($0) }
         self.setNeedsLayout()
     }
 

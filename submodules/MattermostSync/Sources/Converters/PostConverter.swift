@@ -434,6 +434,8 @@ enum PostConverter {
         guard let action = ServiceAction.from(type: post.type, userId: post.userId, message: post.message, props: stringProps(post.props)) else {
             return TelegramMediaAction(action: .customText(text: post.message, entities: [], additionalAttributes: nil))
         }
+        // Worded in Telegram's interface language (docs/relay-ru-locale.md), like Telegram's own service messages.
+        let russian = ServiceAction.interfaceIsRussian
         let formatted = action.formattedText(name: { reference in
             if let userId = reference.userId, let name = context.userDisplayName(userId) {
                 return name
@@ -441,8 +443,8 @@ enum PostConverter {
             if let username = reference.username {
                 return "@\(username)"
             }
-            return "Someone"
-        })
+            return russian ? "Кто-то" : "Someone"
+        }, russian: russian)
         var entities: [MessageTextEntity] = []
         for mention in formatted.mentions {
             var peerId: PeerId?

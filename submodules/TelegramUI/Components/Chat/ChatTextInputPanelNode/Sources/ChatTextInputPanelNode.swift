@@ -5745,7 +5745,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         case .none:
             break
         case .icon:
-            self.menuButton.accessibilityLabel = "Apps"
+            self.menuButton.accessibilityLabel = (self.presentationInterfaceState?.strings ?? defaultPresentationStrings).Relay_Apps_Title
         case let .pill(title, dot):
             showsDot = dot
             if self.menuButtonTextNode.attributedText?.string != title {
