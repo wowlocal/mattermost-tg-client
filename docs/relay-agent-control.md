@@ -434,7 +434,15 @@ Same registry ids, tools and routes; Telegram-Android components:
 - Agent anywhere (A on Android): `BaseFragment.showAsSheet(ChatActivity(bot DM, topic))`; minimized as Telegram-Android
   minimizes mini apps (`BottomSheetTabs`) when a chat tab is supported there, else the `FragmentContextView` bar
   (Telegram-Android's call/music bar under the action bar) as the persistent entry. Decided after the Android spike;
-  recorded here.
+  recorded here. **As built (rc-2, Android `relay-rc-2`):** the sheet minimizes into Telegram-Android's own minimized
+  bar (`BottomSheetTabs`) as mini apps do: the collapse button (`arrow_more`, left of ⋯, as `BotWebViewSheet`), the
+  system Back at the sheet's root (after the chat closes its own panels) and a navigation from the sheet minimize it;
+  the chat's back arrow closes it. The tab is a Relay kind (`WebTabData.relayRestore`: the bot's name and icon, a
+  hardware-rendered picture for the tabs overview); a tap opens the sheet again on the same topic (the draft is the
+  chat's own) and the tab leaves the bar once it is up. Differences from iOS, by Telegram-Android's design: the chat is
+  closed while minimized (its tabs keep only web views and articles alive), and the bar is in memory (it does not come
+  back after the process dies). Scenarios: `scenarios/android/agent_control_*.py` (sheet minimize, settings + Undo,
+  navigate from the sheet, timed mute), green on the rc2-android emulator.
 - Command channel: a `CONTROL` lane in `AgentSession.queueClaimed` (no consent, no task page), `app_control` in the
   ack features, an `AgentHost.Control` interface implemented in `org.telegram.relay.agent`.
 - Android timed mute: today it also becomes indefinite on the server; the same `/v2/mute-until` call.

@@ -29,3 +29,14 @@ def run(q):
     time.sleep(5)
     q.shot("bar-after-relaunch")
     expect(q, screen(q).get("kind") is not None, "no screen after relaunch")
+    # ✕ closes it (AC-ANY-F3), and no minimized agent is left behind for the next scenario: Telegram's bar sits under
+    # every later screen (rc-2: its unlabelled close button failed browser/address-typing-controls-labelled).
+    q.step("The bar brings the agent back; ✕ closes it; no bar left")
+    q.tap_text("Agent Browser", below=q.screen_h - 130)
+    time.sleep(1.5)
+    q.see(id="relay-agent-sheet", timeout=5)
+    q.tap(("Close", "Закрыть"), exact=True)
+    time.sleep(1.5)
+    q.not_see(id="relay-agent-sheet", timeout=2)
+    q.not_see("Agent Browser", below=q.screen_h - 130, timeout=2)
+    q.shot("closed")
