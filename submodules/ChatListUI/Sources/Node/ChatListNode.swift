@@ -1408,6 +1408,10 @@ public final class ChatListNode: ListViewImpl {
     }
     
     public var startedScrollingAtUpperBound: Bool = false
+    /// Relay: a scroll to the Hub band (`.topRevealing`) is on its way up; the band's inset stays until it reaches the
+    /// top (pipeline HUB-021: from a scrolled list the animation's own offsets dropped it, and the first tap on the hint
+    /// ended at the plain top).
+    public var relayHubRevealInFlight: Bool = false
     
     private let autoSetReady: Bool
     
@@ -3770,6 +3774,7 @@ public final class ChatListNode: ListViewImpl {
         case let .topRevealing(height):
             additionalDelta = height
             self.tempTopInset = height
+            self.relayHubRevealInFlight = true
         }
         
         if let list = self.chatListView?.originalList {
