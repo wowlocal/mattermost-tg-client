@@ -30,3 +30,7 @@ def run(q):
             q.check(found[0].type == "Button", "%s is a Button (was %s)" % (ident, found[0].type))
             q.check(found[0].label == q.L(en, ru), "%s reads «%s» (was «%s»)" % (ident, q.L(en, ru), found[0].label))
     q.shot("bar-buttons")
+    q.step("‹ goes back a page")
+    go(q, "long.html", ("Длинная страница", "Длинная"))
+    q.tap(id="relay-browser-back")
+    q.see("RTX 5070", timeout=10)

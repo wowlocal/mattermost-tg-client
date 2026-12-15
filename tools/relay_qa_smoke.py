@@ -139,7 +139,7 @@ class Device:
                  "w": float(frame.get("width", 0)), "h": float(frame.get("height", 0))}
             if e["type"] == "Application":
                 self.width, self.height = e["w"] or self.width, e["h"] or self.height
-            if label or value:
+            if label or value or e["id"]:
                 cx, cy = e["x"] + e["w"] / 2, e["y"] + e["h"] / 2
                 if 0 <= cx <= self.width and 0 <= cy <= self.height and e["w"] > 0 and e["h"] > 0:
                     out.append(e)
@@ -411,7 +411,8 @@ class Smoke:
         # N1/N3: an address and Go; a local one without a scheme opens over http as in Safari (QA B7).
         self.go(FIXTURES.replace("http://", "") + "/dns.html")
         page = d.wait_text("В корзину", timeout=15)
-        field = [e for e in d.elements() if e["type"] == "TextField"]
+        # The bar's address button (relay-browser-address) carries the page's address as its value.
+        field = d.by_id("relay-browser-address") or [e for e in d.elements() if e["type"] == "TextField"]
         self.check("N1", "an address + Go opens the page", bool(page), "the fixture's «В корзину» never showed")
         self.check("N1", "the bar shows the page's address", any("127.0.0.1" in e["value"] for e in field), [e["value"] for e in field])
 

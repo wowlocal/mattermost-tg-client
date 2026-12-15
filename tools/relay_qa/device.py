@@ -112,8 +112,10 @@ class Q:
         self.log("FLOW %s %s" % (flow_id, text))
 
     def L(self, en, ru):
-        """The text in the run's language (labels are localized; prefer identifiers where the app has them)."""
-        return ru if self.variant.get("lang", "ru") == "ru" else en
+        """Relay's text in Telegram's in-app language, which Relay's words follow (pipeline CHAT-001), not iOS's.
+        Relay ships English-only today (docs/design/localization.md): Telegram's language is English whatever the
+        variant's iOS language, unless the variant names `telegram_lang`. Prefer identifiers where the app has them."""
+        return ru if self.variant.get("telegram_lang", "en") == "ru" else en
 
     # --- finding ----------------------------------------------------------------------------------------------
     def screen(self):

@@ -66,3 +66,8 @@ bottom bar's buttons (Back, Address, Tabs, Menu) have labels but no identifiers 
   task from the dev bot; covered by `tools/relay_qa_smoke.py --agent` (rows G*) in the real-model pass.
 - `relay-tab-card-background`, `relay-tab-card-close-background`, `relay-tab-overview-stop-background` — background
   tabs need an app's `relay.background.open`; covered by the background-tabs suite.
+- `relay-start-app-*` — open mini apps: the apps area's scenarios (`apps/…`) own them.
+- `relay-start-chat-*`, `relay-start-chats-all` — open a chat or the full «From your chats» list: the chat area.
+- `relay-start-recent-*` — a tap opens the site, the same load as a typed address (`browser/typed-local-address`);
+  the long press is `browser/card-menu-is-telegram`.
+- `relay-hub-card-*` — the Hub's cards (seen under the browser while it slides in): the hub area's scenarios.

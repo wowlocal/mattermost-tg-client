@@ -30,8 +30,9 @@ def run(q):
     q.long_press(None, id=tiles[0].id, hold=1.0)
     # Telegram's rows (its menu, not UIKit's): «Убрать из избранного» / «В избранное».
     q.see(("Remove from Favorites", "Убрать из избранного", "Add to Favorites", "В избранное"), ocr="only", timeout=4)
-    # UIKit's context menu puts its own «Dismiss Context Menu» element over the screen; Telegram's has none.
-    q.not_see("Dismiss Context Menu", ocr=False, timeout=1)
+    # Telegram's ContextController lays its VoiceOver dismiss area over the screen (VoiceOver.DismissContextMenu);
+    # UIKit's menu has none (it was absent on the bad build).
+    q.see(("Dismiss Context Menu", "Закрыть контекстное меню"), ocr=False, timeout=3)
     q.shot("tile-menu")
     q.tap_xy(q.screen_w * 0.5, q.screen_h * 0.06, "the dimmed area above the menu")
     q.not_see(("Remove from Favorites", "Убрать из избранного"), ocr="only", timeout=3)
