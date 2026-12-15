@@ -1,17 +1,17 @@
 {
  "apps-pill.rc-fix.light.ru": {
   "approved": {
-   "at": "2026-12-15T09:30:56",
+   "at": "2026-12-15T11:18:03",
    "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-rcfix"
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-fix"
   },
-  "png": "aa238405f5e3549e8b215722c4c898fe6dbd433e5ff9b50626ee25b49f087a3b",
+  "png": "4a52febc3868cb6b91cd81503e1f4dc535b49a6e9f826c698a84307e11cc612f",
   "tree": [
    {
     "frame": [
      9,
-     149,
+     316,
      351,
      42
     ],
@@ -22,7 +22,7 @@
    {
     "frame": [
      9,
-     149,
+     316,
      351,
      42
     ],
@@ -33,23 +33,12 @@
    {
     "frame": [
      9,
-     647,
-     351,
+     649,
+     338,
      42
     ],
-    "key": "relay-approval-answered",
-    "label": "✓ Отправлено: Отмена",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     647,
-     351,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
     "type": "Button"
    },
    {

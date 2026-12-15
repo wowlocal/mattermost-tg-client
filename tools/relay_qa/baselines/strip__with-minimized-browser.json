@@ -1,28 +1,28 @@
 {
- "strip-with-minimized-browser.rc-ux-small.light.en": {
+ "strip-with-minimized-browser.rc-qa.light.ru": {
   "approved": {
-   "at": "2026-12-15T09:20:48",
+   "at": "2026-12-15T11:18:04",
    "by": "ux-reviewer",
-   "commit": "3602e8f6b708e65df340d053f07b7bca3fdd234a",
-   "run": "20261215-090327-ux7-small"
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-qa"
   },
-  "png": "e0fa229ddd464e86155e7684d381b62f42f53d284851da25553a68b18c8f5c32",
+  "png": "5420348c413770783a9a1baa807c24148a6e07556dd88fe87f8577802a052194",
   "tree": [
    {
     "frame": [
      0,
      0,
-     390,
-     47
+     402,
+     74
     ],
     "key": "relay-agent-status-bar",
-    "label": "Agent working · DNS · корзина",
+    "label": "Агент работает · DNS · корзина",
     "type": "Button"
    },
    {
     "frame": [
-     130,
-     56,
+     138,
+     83,
      44,
      44
     ],
@@ -32,9 +32,9 @@
    },
    {
     "frame": [
-     59,
-     50,
-     267,
+     68,
+     77,
+     270,
      44
     ],
     "key": "Button:",
@@ -43,19 +43,19 @@
    },
    {
     "frame": [
-     306,
-     690,
+     318,
+     720,
      64,
      64
     ],
     "key": "relay-tabbar-accessory",
-    "label": "Apps",
+    "label": "Приложения",
     "type": "Button"
    },
    {
     "frame": [
      0,
-     766,
+     796,
      56,
      56
     ],
@@ -122,6 +122,72 @@
     "frame": [
      0,
      834,
+     56,
+     56
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   }
+  ]
+ },
+ "strip-with-minimized-browser.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-15T09:20:48",
+   "by": "ux-reviewer",
+   "commit": "3602e8f6b708e65df340d053f07b7bca3fdd234a",
+   "run": "20261215-090327-ux7-small"
+  },
+  "png": "e0fa229ddd464e86155e7684d381b62f42f53d284851da25553a68b18c8f5c32",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     390,
+     47
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Agent working · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     130,
+     56,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     59,
+     50,
+     267,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     306,
+     690,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     766,
      56,
      56
     ],

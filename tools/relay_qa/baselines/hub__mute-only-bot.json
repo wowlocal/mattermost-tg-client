@@ -1,4 +1,59 @@
 {
+ "band-muted-footer.rc-qa.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:04",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-qa"
+  },
+  "png": "5350a907c5aae76a0337a7ebb0fd59a9ed1848ea7700625052d40505c458f5d4",
+  "tree": [
+   {
+    "frame": [
+     68,
+     57,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     110,
+     402,
+     44
+    ],
+    "key": "relay-hub-inline",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     118,
+     378,
+     30
+    ],
+    "key": "relay-hub-inline-footer",
+    "label": "1 бот заглушён · Включить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
  "band-muted-footer.rc-smoke.light.ru": {
   "approved": {
    "at": "2026-12-15T09:43:04",

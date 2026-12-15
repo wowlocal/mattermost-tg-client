@@ -1,0 +1,57 @@
+{
+ "channel-profile.rc-qa.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:04",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-qa"
+  },
+  "png": "7544aaece915a56ddf6a0174dc2200ccd754d50d620fd3fd82f28790f66cd55f",
+  "tree": [
+   {
+    "frame": [
+     16,
+     364,
+     370,
+     52
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     274,
+     118,
+     58
+    ],
+    "key": "Button:Видеочат",
+    "label": "Видеочат",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     142,
+     274,
+     118,
+     58
+    ],
+    "key": "Button:Звук",
+    "label": "Звук",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     268,
+     274,
+     118,
+     58
+    ],
+    "key": "Button:Поиск",
+    "label": "Поиск",
+    "type": "Button"
+   }
+  ]
+ }
+}

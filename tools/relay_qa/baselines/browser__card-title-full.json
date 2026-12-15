@@ -1,12 +1,12 @@
 {
  "overview-start-page-card.rc-fix.light.ru": {
   "approved": {
-   "at": "2026-12-15T09:30:56",
+   "at": "2026-12-15T11:18:03",
    "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-rcfix"
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-fix"
   },
-  "png": "11f7f0df7eae9e01a9952510ac755a378f30e1010bb4032f1402fc62066bdf28",
+  "png": "0691b9f2fdf0313b8dc65e1dc98be209105a19bef7e4a3bb6e48c7b4c7053182",
   "tree": [
    {
     "frame": [

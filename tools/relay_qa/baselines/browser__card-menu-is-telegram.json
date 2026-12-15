@@ -32,6 +32,39 @@
    }
   ]
  },
+ "tile-menu.rc-qa.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:04",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-110938-final8b-qa"
+  },
+  "png": "97bc5990dc1df1b34c9f54d2d48b1a0e631aefdebf42a43c4319ed2cb9711bc5",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     235,
+     220,
+     42
+    ],
+    "key": "Button:В избранное",
+    "label": "В избранное",
+    "type": "Button"
+   }
+  ]
+ },
  "tile-menu.rc-ux-large.dark.ru": {
   "approved": {
    "at": "2026-12-15T03:53:05",

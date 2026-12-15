@@ -1,4 +1,114 @@
 {
+ "card-menu.rc-qa.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:04",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-qa"
+  },
+  "png": "5651133a2539760338a14ac5496761c34cfd9925d76791fe8b40d556394c56ff",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     14,
+     187,
+     241,
+     56
+    ],
+    "key": "Button:QA Alpha\nот Agent Browser",
+    "label": "QA Alpha\nот Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     14,
+     263,
+     241,
+     42
+    ],
+    "key": "Button:Всегда показывать",
+    "label": "Всегда показывать",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     14,
+     305,
+     241,
+     62
+    ],
+    "key": "Button:Открыть чат с Agent Browser",
+    "label": "Открыть чат с Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     14,
+     367,
+     241,
+     42
+    ],
+    "key": "Button:Скрыть на время",
+    "label": "Скрыть на время",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     14,
+     409,
+     241,
+     42
+    ],
+    "key": "Button:Показывать реже",
+    "label": "Показывать реже",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     14,
+     451,
+     241,
+     62
+    ],
+    "key": "Button:Заглушить Agent Browser",
+    "label": "Заглушить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     14,
+     513,
+     241,
+     42
+    ],
+    "key": "Button:Умный Hub",
+    "label": "Умный Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     14,
+     575,
+     241,
+     42
+    ],
+    "key": "Button:Удалить",
+    "label": "Удалить",
+    "type": "Button"
+   }
+  ]
+ },
  "card-menu.rc-smoke.light.ru": {
   "approved": {
    "at": "2026-12-15T09:43:04",
@@ -545,6 +655,160 @@
     ],
     "key": "Button:Remove",
     "label": "Remove",
+    "type": "Button"
+   }
+  ]
+ },
+ "hide-for-now-submenu.rc-qa.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:04",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-qa"
+  },
+  "png": "076793c082aec3e60fd28415fbe418aa5bfca1925157501753183be60b25c4a2",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     -96,
+     187,
+     231,
+     54
+    ],
+    "key": "Button:QA Alpha\nот Agent Browser",
+    "label": "QA Alpha\nот Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     -96,
+     259,
+     231,
+     40
+    ],
+    "key": "Button:Всегда показывать",
+    "label": "Всегда показывать",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     -96,
+     300,
+     231,
+     59
+    ],
+    "key": "Button:Открыть чат с Agent Browser",
+    "label": "Открыть чат с Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     -96,
+     359,
+     231,
+     40
+    ],
+    "key": "Button:Скрыть на время",
+    "label": "Скрыть на время",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     -96,
+     399,
+     231,
+     40
+    ],
+    "key": "Button:Показывать реже",
+    "label": "Показывать реже",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     -96,
+     440,
+     231,
+     59
+    ],
+    "key": "Button:Заглушить Agent Browser",
+    "label": "Заглушить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     -96,
+     499,
+     231,
+     40
+    ],
+    "key": "Button:Умный Hub",
+    "label": "Умный Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     -96,
+     558,
+     231,
+     40
+    ],
+    "key": "Button:Удалить",
+    "label": "Удалить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     14,
+     187,
+     220,
+     42
+    ],
+    "key": "Button:Назад",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     14,
+     249,
+     220,
+     42
+    ],
+    "key": "Button:На 1 час",
+    "label": "На 1 час",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     14,
+     291,
+     220,
+     42
+    ],
+    "key": "Button:До завтра",
+    "label": "До завтра",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     14,
+     333,
+     220,
+     42
+    ],
+    "key": "Button:На неделю",
+    "label": "На неделю",
     "type": "Button"
    }
   ]

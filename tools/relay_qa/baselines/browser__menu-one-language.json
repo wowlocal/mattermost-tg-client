@@ -131,6 +131,138 @@
    }
   ]
  },
+ "menu.rc-qa.light.ru": {
+  "approved": {
+   "at": "2026-12-15T11:18:04",
+   "by": "ux-reviewer",
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-qa"
+  },
+  "png": "47eadd11a27c4c70a4bb20815859bb435dfb56f1356142166dd2093bd0101c5e",
+  "tree": [
+   {
+    "frame": [
+     0,
+     -556,
+     402,
+     1430
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     309,
+     250,
+     42
+    ],
+    "key": "Button:Свернуть в чат",
+    "label": "Свернуть в чат",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     351,
+     250,
+     42
+    ],
+    "key": "Button:Закрыть",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     478,
+     250,
+     42
+    ],
+    "key": "Button:Найти на странице",
+    "label": "Найти на странице",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     520,
+     250,
+     42
+    ],
+    "key": "Button:Быстрый просмотр",
+    "label": "Быстрый просмотр",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     562,
+     250,
+     42
+    ],
+    "key": "Button:Обновить",
+    "label": "Обновить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     604,
+     250,
+     42
+    ],
+    "key": "Button:Поделиться",
+    "label": "Поделиться",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     646,
+     250,
+     42
+    ],
+    "key": "Button:Открыть в Safari",
+    "label": "Открыть в Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     688,
+     250,
+     42
+    ],
+    "key": "Button:В избранное",
+    "label": "В избранное",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     730,
+     250,
+     42
+    ],
+    "key": "Button:Сохранить в Файлы",
+    "label": "Сохранить в Файлы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     136,
+     792,
+     250,
+     42
+    ],
+    "key": "Button:Очистить историю",
+    "label": "Очистить историю",
+    "type": "Button"
+   }
+  ]
+ },
  "menu.rc-ux-large.dark.ru": {
   "approved": {
    "at": "2026-12-15T03:53:05",

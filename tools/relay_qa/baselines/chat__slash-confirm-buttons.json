@@ -1,33 +1,22 @@
 {
  "cancelled.rc-fix.light.ru": {
   "approved": {
-   "at": "2026-12-15T09:30:56",
+   "at": "2026-12-15T11:18:03",
    "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-rcfix"
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-fix"
   },
-  "png": "adbc68427bb2c1e1960dd14713fa5fbd8fca333f4042043dcbeadbdb232f136d",
+  "png": "355289aa4bd024a9889218f007ab0c8257ac920f3f3047c6374157d07acdafa7",
   "tree": [
    {
     "frame": [
      9,
-     149,
-     351,
+     150,
+     338,
      42
     ],
-    "key": "relay-approval-answered",
-    "label": "✓ Отправлено: Отмена",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     149,
-     351,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
     "type": "Button"
    },
    {
@@ -298,17 +287,17 @@
  },
  "command-list.rc-fix.light.ru": {
   "approved": {
-   "at": "2026-12-15T09:30:56",
+   "at": "2026-12-15T11:18:03",
    "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-rcfix"
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-fix"
   },
-  "png": "64a9c2378c8e6e24f70ac977d54befb71c9870dbcc79402b47160668ecb2fc24",
+  "png": "6c7e225147c22ae4d54357e9c13abf2320799fdab3935598a6a8bd1510cca356",
   "tree": [
    {
     "frame": [
      9,
-     149,
+     316,
      351,
      42
     ],
@@ -319,7 +308,7 @@
    {
     "frame": [
      9,
-     149,
+     316,
      351,
      42
     ],
@@ -330,23 +319,12 @@
    {
     "frame": [
      9,
-     647,
-     351,
+     649,
+     338,
      42
     ],
-    "key": "relay-approval-answered",
-    "label": "✓ Отправлено: Отмена",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     647,
-     351,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
     "type": "Button"
    },
    {
@@ -1662,33 +1640,22 @@
  },
  "confirm-buttons.rc-fix.light.ru": {
   "approved": {
-   "at": "2026-12-15T09:30:56",
+   "at": "2026-12-15T11:18:03",
    "by": "ux-reviewer",
-   "commit": "a82617da0def1e3ea48ce3d5e39941ecdb3d537b",
-   "run": "20261215-090240-final5-rcfix"
+   "commit": "102c3bd86fe3476bd3db4e5f12fb9932b98eca48",
+   "run": "20261215-103923-final8-fix"
   },
-  "png": "b076a777428ff88830e23f997abd162f099c9aa421b0ea001a5a856a26b03453",
+  "png": "3887565fd3a814318121c57eea143cb79942edb8359da4410ec51cd79822dac0",
   "tree": [
    {
     "frame": [
      9,
-     207,
-     351,
+     208,
+     338,
      42
     ],
-    "key": "relay-approval-answered",
-    "label": "✓ Отправлено: Отмена",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     207,
-     351,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
     "type": "Button"
    },
    {
