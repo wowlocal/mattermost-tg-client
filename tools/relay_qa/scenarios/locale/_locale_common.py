@@ -10,10 +10,10 @@ def to_settings(q):
 def open_language(q):
     """Settings → Язык / Language (scrolls down to the row Telegram puts under Power Saving)."""
     for _ in range(3):
-        if q.find(("Язык", "Language"), exact=True, ocr="only"):
+        if q.find(("Язык", "Language"), exact=True, ocr=True):
             break
         q.swipe("up", distance=0.4)
-    q.tap_text(("Язык", "Language"), exact=True)
+    q.tap(("Язык", "Language"), exact=True, ocr=True)
     q.see("Русский", ocr="only", timeout=6)
     q.see("English", ocr="only")
 

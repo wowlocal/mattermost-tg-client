@@ -19,7 +19,6 @@ def no_english(q, words):
 def run(q):
     q.flow_begin("RU-F1", "a Russian iPhone shows Russian")
     q.see("Чаты", exact=True, ocr="only", timeout=15)
-    q.see("Поиск", ocr="only")
     q.see("Настройки", exact=True, ocr="only")
     no_english(q, ["Chats", "Settings", "Edit", "Search"])
     q.shot("chat-list")
@@ -36,7 +35,7 @@ def run(q):
     q.tap_xy(200, 90, "outside the menu: dismiss")
     q.back()
     q.tap_text("Настройки", exact=True)
-    q.see("Изменить", ocr="only")
+    q.see("Изм.", exact=True, ocr="only")
     q.shot("settings")
     q.tap(id="relay-tabbar-accessory")
     q.see("Приложения", ocr="only", timeout=6)

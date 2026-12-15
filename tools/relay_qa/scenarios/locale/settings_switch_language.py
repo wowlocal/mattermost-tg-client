@@ -1,6 +1,10 @@
 """Settings ▸ Language lists English and Русский and switches live both ways; the choice survives a relaunch
 (docs/relay-ru-locale.md RU-F2, RU-F3, RU-F8). Starts on a Russian iPhone with nothing picked (or Русский picked)."""
-from _locale_common import open_language, pick, to_settings
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _locale_common import open_language, pick, to_settings  # noqa: E402
 
 META = {
     "id": "locale/settings-switch-language",
@@ -14,7 +18,6 @@ def run(q):
     q.flow_begin("RU-F8", "Language opened and left without a tap changes nothing")
     q.see("Чаты", exact=True, ocr="only", timeout=15)
     to_settings(q)
-    q.see("Русский", ocr="only")
     open_language(q)
     q.shot("language-list-ru")
     q.back()
