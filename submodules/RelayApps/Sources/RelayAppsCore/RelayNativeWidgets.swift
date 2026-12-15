@@ -273,7 +273,7 @@ public final class RelayNativeWidgetHost {
         }
         // The whole address, always (sdk-v1 §5.2): opening it tells that host the person's address. The alert keeps
         // this closure, and with it `keepAlive`, until it goes (either button).
-        host.relayAppsConfirm(title: "Open link?", message: url, action: "Open") {
+        host.relayAppsConfirm(title: RelayAppsStrings.current.openLinkTitle, message: url, action: RelayAppsStrings.current.open) {
             withExtendedLifetime(keepAlive) {}
             UIApplication.shared.open(target)
         }

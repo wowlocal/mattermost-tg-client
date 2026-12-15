@@ -548,4 +548,60 @@ public struct AgentStrings: Hashable, Sendable {
     public func notifyCloudManyBody(_ names: [String]) -> String {
         t("Продолжаются в облаке: \(self.list(names)). Остановить можно в Relay или командой /stop.", "They continue in the cloud: \(self.list(names)). Stop them in Relay, or send /stop.")
     }
+
+    // MARK: The chip, the task list and the more pill (VoiceOver)
+
+    /// After the task's label: " is browsing github.com".
+    public func spokenBrowsing(_ site: String) -> String { t(" · просматривает \(site)", " is browsing \(site)") }
+    public func spokenInCloud(_ site: String) -> String { t(" · работает с \(site) в облаке", " is using \(site) in the cloud") }
+    public func spokenYouHave(_ site: String) -> String { t(" · страница \(site) у вас", " · you have \(site)") }
+    public var spokenKeepingAwake: String { t(" · не даёт телефону уснуть", " · keeping awake") }
+    public var spokenQuestionWaiting: String { t(" · ждёт ответа на вопрос", " · question waiting") }
+    public var chipHint: String { t("Дважды коснитесь, чтобы смотреть страницу.", "Double-tap to watch the page.") }
+    public func agentTasksSpoken(_ n: Int) -> String { t("Задачи агентов (\(n)): ", "\(n) agent tasks: ") }
+    public var showThemHint: String { t("Дважды коснитесь, чтобы показать их.", "Double-tap to show them.") }
+    public var watchingSuffix: String { t(" (вы смотрите)", " (watching)") }
+    public func moreTasksSpoken(_ n: Int, needsYou: Bool) -> String {
+        let ru = "ещё \(n) " + AgentStrings.ruPlural(n, "задача агента", "задачи агентов", "задач агентов") + (needsYou ? ", одной нужны вы" : "")
+        return t(ru, "\(n) more agent task\(n == 1 ? "" : "s")\(needsYou ? ", one needs you" : "")")
+    }
+    public var morePillHint: String { t("Дважды коснитесь, чтобы показать остальные задачи агентов.", "Double-tap to show the other agent tasks.") }
+    /// Under a code preview: "… 2 more lines".
+    public func moreCodeLines(_ n: Int) -> String {
+        t("… ещё \(n) " + AgentStrings.ruPlural(n, "строка", "строки", "строк"), "… \(n) more line\(n == 1 ? "" : "s")")
+    }
+
+    // MARK: The offscreen prompt card and the chip's notes
+
+    public func evalCardTitle(_ bot: String, site: String) -> String { t("\(bot) хочет выполнить код на \(site)", "\(bot) wants to run code on \(site)") }
+    public var review: String { t("Посмотреть…", "Review…") }
+    public var waitingForAnswer: String { t("Ждёт вашего ответа: коснитесь, чтобы увидеть вопрос", "Waiting for your answer: tap to see the question") }
+    public func closedToMakeRoom(_ label: String) -> String { t("\(label): закрыто, чтобы освободить место", "Closed \(label) to make room") }
+
+    // MARK: The cloud browser (remote tasks, Watch, the person's browser held by the cloud)
+
+    public var agent: String { t("Агент", "Agent") }
+    public var anAgent: String { t("Агент", "An agent") }
+    public var movingToCloud: String { t("Переносится в облако…", "Moving to the cloud…") }
+    public var inTheCloud: String { t("В облаке", "In the cloud") }
+    public var cloudReadOnly: String { t("В облаке · только просмотр", "In the cloud · read-only") }
+    public var noCloudPicture: String { t("Из облака пока нет изображения", "No picture from the cloud yet") }
+    public var bringBackToPhone: String { t("Вернуть на телефон", "Bring Back to Phone") }
+    public var useHere: String { t("Открыть здесь", "Use here") }
+    public func cloudHolds(_ holder: String, site: String) -> String { t("\(holder) работает с \(site) в облаке", "\(holder) is using \(site) in the cloud") }
+    public func cloudStillHolds(_ holder: String, site: String) -> String { t("\(holder) всё ещё работает с \(site) в облаке", "\(holder) is still using \(site) in the cloud") }
+    public func bringingBack(_ site: String) -> String { t("Возвращаем \(site) на телефон…", "Bringing \(site) back to the phone…") }
+
+    /// Russian plural: 1 строка, 2 строки, 5 строк.
+    static func ruPlural(_ n: Int, _ one: String, _ few: String, _ many: String) -> String {
+        let mod10 = abs(n) % 10
+        let mod100 = abs(n) % 100
+        if mod10 == 1 && mod100 != 11 {
+            return one
+        }
+        if (2 ... 4).contains(mod10) && !(12 ... 14).contains(mod100) {
+            return few
+        }
+        return many
+    }
 }

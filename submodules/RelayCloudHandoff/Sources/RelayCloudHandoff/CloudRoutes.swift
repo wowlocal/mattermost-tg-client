@@ -154,18 +154,25 @@ public struct CloudRouteTable: Equatable {
 }
 
 /// The Settings status line (docs/relay-cloud-handoff.md, "What the person sees").
+/// `russian`: Telegram's interface language is Russian (Settings passes it from its strings).
 public enum CloudStatusLine {
-    public static func text(on: Bool, unreachable: Bool, cloudSites: [String]) -> String {
+    public static func text(on: Bool, unreachable: Bool, cloudSites: [String], russian: Bool = false) -> String {
         guard on else {
-            return "Off"
+            return russian ? "Выкл." : "Off"
         }
         if unreachable {
-            return "Cloud unreachable · pages stay on the phone"
+            return russian ? "Облако недоступно · страницы остаются на телефоне" : "Cloud unreachable · pages stay on the phone"
         }
         if cloudSites.isEmpty {
-            return "On · nothing in the cloud"
+            return russian ? "Вкл. · в облаке ничего нет" : "On · nothing in the cloud"
         }
         let count = cloudSites.count
+        if russian {
+            let n10 = count % 10
+            let n100 = count % 100
+            let pages = n10 == 1 && n100 != 11 ? "страница" : ((2 ... 4).contains(n10) && !(12 ... 14).contains(n100) ? "страницы" : "страниц")
+            return "Вкл. · в облаке \(count) \(pages) (\(cloudSites.joined(separator: ", ")))"
+        }
         return "On · \(count) page\(count == 1 ? "" : "s") in the cloud (\(cloudSites.joined(separator: ", ")))"
     }
 }

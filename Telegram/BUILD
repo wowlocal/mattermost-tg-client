@@ -377,9 +377,10 @@ filegroup(
 
 filegroup(
     name = "InfoPlistStringResources",
-    # MATTERMOST: English only (the other languages name the app "Telegram").
+    # MATTERMOST: English and Relay's Russian (upstream's other languages name the app "Telegram").
     srcs = [
         "Telegram-iOS/en.lproj/InfoPlist.strings",
+        "Telegram-iOS/ru.lproj/InfoPlist.strings",
     ],
 )
 

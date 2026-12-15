@@ -256,7 +256,7 @@ public enum RelayHubLive {
     /// The stamp: "14:05" today ("checked 14:05" on a full-width card), else the weekday within a week, else "8 Dec".
     /// On a half card (`wide` false) today's time drops the day period: "10:18", not "10:18 PM" (QA 2026-12-14: the
     /// stamp took the title's room, "Москва,…"; the title keeps priority).
-    public static func stampText(checked: Date, now: Date, wide: Bool, calendar: Calendar = .current, locale: Locale = .current) -> String {
+    public static func stampText(checked: Date, now: Date, wide: Bool, calendar: Calendar = .current, locale: Locale = RelayAppsStrings.current.locale) -> String {
         let formatter = DateFormatter()
         formatter.locale = locale
         formatter.timeZone = calendar.timeZone

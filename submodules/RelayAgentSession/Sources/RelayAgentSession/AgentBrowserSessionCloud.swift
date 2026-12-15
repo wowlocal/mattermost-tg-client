@@ -1518,12 +1518,14 @@ public final class AgentSessionCloud: CloudSyncDelegate {
     }
 
     func presenceState(_ remote: CloudRemoteTask) -> AgentPresenceState {
-        var state = AgentPresenceState(botName: remote.botName.isEmpty ? "Agent" : remote.botName, site: remote.site)
+        let strings = AgentStrings(AgentBrowserSession.chromeLanguage)
+        var state = AgentPresenceState(botName: remote.botName.isEmpty ? strings.agent : remote.botName, site: remote.site)
+        state.strings = strings
         state.key = remote.key
         state.title = remote.title
         state.inCloud = true
-        state.activity = remote.state == .moving ? "Moving to the cloud…" : "In the cloud"
-        state.attention = remote.handover.map { $0.message ?? "needs you" }
+        state.activity = remote.state == .moving ? strings.movingToCloud : strings.inTheCloud
+        state.attention = remote.handover.map { $0.message ?? strings.stateNeedsYou }
         state.forgettable = self.session?.permissions.alwaysAllowed.contains(remote.bot) ?? false
         return state
     }
@@ -1609,7 +1611,7 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         guard let session = self.session, let theme = session.presentation?.sheetTheme else {
             return
         }
-        let sheet = AgentCloudWatchSheet(theme: theme, title: "\(remote.label) · \(remote.site)")
+        let sheet = AgentCloudWatchSheet(theme: theme, title: "\(remote.label) · \(remote.site)", strings: AgentStrings(AgentBrowserSession.chromeLanguage))
         sheet.fetchFrame = { [weak self] in
             guard let self, let ticket = await self.sync.validTicket() else { return nil }
             return await CloudServiceClient(ticket: ticket).frame(site: remote.site, bot: remote.bot, task: remote.task)
@@ -1632,7 +1634,8 @@ public final class AgentSessionCloud: CloudSyncDelegate {
         guard self.isOn, let site = CloudSite.site(of: url), let route = self.routes.lease(site: site, deviceId: self.deviceId) else {
             return nil
         }
-        let holder = route.tasks.first.map { $0.botName.isEmpty ? "An agent" : $0.botName } ?? "An agent"
+        let anAgent = AgentStrings(AgentBrowserSession.chromeLanguage).anAgent
+        let holder = route.tasks.first.map { $0.botName.isEmpty ? anAgent : $0.botName } ?? anAgent
         return (holder, site, route)
     }
 
@@ -1851,13 +1854,15 @@ final class AgentCloudWatchSheet: AgentSheetView {
     var onBringBack: (() -> Void)?
     var onStop: (() -> Void)?
     private let titleText: String
+    private let strings: AgentStrings
     private let titleLabel = UILabel()
     private let imageView = UIImageView()
     private let statusLabel = UILabel()
     private var timer: Foundation.Timer?
 
-    init(theme: AgentSheetTheme, title: String) {
+    init(theme: AgentSheetTheme, title: String, strings: AgentStrings) {
         self.titleText = title
+        self.strings = strings
         super.init(theme: theme)
     }
 
@@ -1878,20 +1883,20 @@ final class AgentCloudWatchSheet: AgentSheetView {
         self.imageView.clipsToBounds = true
         self.imageView.accessibilityIdentifier = "relay-agent-cloud-watch-frame"
         self.cardView.addSubview(self.imageView)
-        self.statusLabel.text = "In the cloud · read-only"
+        self.statusLabel.text = self.strings.cloudReadOnly
         self.statusLabel.font = .systemFont(ofSize: 13.0)
         self.statusLabel.textColor = self.theme.secondaryText
         self.statusLabel.textAlignment = .center
         self.cardView.addSubview(self.statusLabel)
-        self.addButton("Bring Back to Phone", weight: .semibold, identifier: "relay-agent-cloud-watch-bringback") { [weak self] in
+        self.addButton(self.strings.bringBackToPhone, weight: .semibold, identifier: "relay-agent-cloud-watch-bringback") { [weak self] in
             guard let self else { return }
             _ = self.finish { self.onBringBack?() }
         }
-        self.addButton("Stop", weight: .regular, identifier: "relay-agent-cloud-watch-stop") { [weak self] in
+        self.addButton(self.strings.stop, weight: .regular, identifier: "relay-agent-cloud-watch-stop") { [weak self] in
             guard let self else { return }
             _ = self.finish { self.onStop?() }
         }
-        self.addButton("Close", weight: .regular, identifier: "relay-agent-cloud-watch-close") { [weak self] in
+        self.addButton(self.strings.menuClose, weight: .regular, identifier: "relay-agent-cloud-watch-close") { [weak self] in
             guard let self else { return }
             _ = self.finish {}
         }
@@ -1918,9 +1923,9 @@ final class AgentCloudWatchSheet: AgentSheetView {
             guard let self else { return }
             if let data, let image = UIImage(data: data) {
                 self.imageView.image = image
-                self.statusLabel.text = "In the cloud · read-only"
+                self.statusLabel.text = self.strings.cloudReadOnly
             } else if self.imageView.image == nil {
-                self.statusLabel.text = "No picture from the cloud yet"
+                self.statusLabel.text = self.strings.noCloudPicture
             }
         }
     }

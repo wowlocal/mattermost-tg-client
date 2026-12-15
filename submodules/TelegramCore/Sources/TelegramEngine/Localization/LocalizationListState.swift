@@ -50,6 +50,10 @@ func updateLocalizationListStateInteractively(transaction: Transaction, _ f: @es
 }
 
 func _internal_synchronizedLocalizationListState(postbox: Postbox, network: Network) -> Signal<Never, NoError> {
+    // MATTERMOST: Relay's languages are the bundled ones (RelayBundledLanguagePacks.swift).
+    if MattermostBackend.isEnabled {
+        return _internal_relaySynchronizedBundledLocalizationListState(postbox: postbox)
+    }
     return network.request(Api.functions.langpack.getLanguages(langPack: ""))
     |> retryRequest
     |> mapToSignal { languages -> Signal<Never, NoError> in

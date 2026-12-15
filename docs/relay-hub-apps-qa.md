@@ -94,10 +94,11 @@ drawer's live widget pages, the Hub panel from the launcher, bot DMs opened from
 
 - `relay-hub-inline` — the band's container, not a control.
 - `relay-apps-drawer-section-*` — section headers, not controls.
-- `relay-apps-drawer-app:*` and `relay-apps-drawer-widget:*` — the tiles of the account's apps, which other agents'
-  test bots publish and change (Tap Counter, Mac Status…): tapping each would run their widgets' actions. One tile of
-  each kind is tapped (`apps/drawer-accessible`: Browser; `apps/drawer-interactive-first-tap`: an interactive widget's
-  button), and every tile's identifier and label are checked there.
+- `relay-apps-drawer-app*` and `relay-apps-drawer-widget*` (`relay-apps-drawer-app:<id>`,
+  `relay-apps-drawer-widget:<app>/<widget>`) — the tiles of the account's apps, which other agents' test bots
+  publish and change (Tap Counter, Mac Status…): tapping each would run their widgets' actions. One tile of each kind
+  is tapped (`apps/drawer-accessible`: Browser; `apps/drawer-interactive-first-tap`: an interactive widget's button),
+  and every tile's identifier and label are checked there.
 - `relay-apps-drawer` — the drawer's container.
 
 ## Tests

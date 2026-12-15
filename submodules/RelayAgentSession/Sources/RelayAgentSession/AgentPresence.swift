@@ -91,25 +91,25 @@ public struct AgentPresenceState: Equatable {
 
     /// A row's VoiceOver label: "Smoke bot · shop, working on 127.0.0.1. Double-tap to watch."
     public var rowAccessibilityLabel: String {
-        return "\(self.label), \(self.stateWord)\(self.site.isEmpty ? "" : " on \(self.site)")."
+        return "\(self.label), \(self.stateWord)\(self.site.isEmpty ? "" : " " + self.strings.onSite(self.site))."
     }
 
     /// One line for the DEBUG state and VoiceOver.
     public var text: String {
         var line = "\(self.label)"
         if !self.site.isEmpty {
-            line += self.personHasPage ? " · you have \(self.site)" : (self.inCloud ? " is using \(self.site) in the cloud" : " is browsing \(self.site)")
+            line += self.personHasPage ? self.strings.spokenYouHave(self.site) : (self.inCloud ? self.strings.spokenInCloud(self.site) : self.strings.spokenBrowsing(self.site))
         }
         if let attention = self.attention {
-            line += " · Needs you: \(attention)"
+            line += " · " + self.strings.needsYou(attention)
         } else if !self.activity.isEmpty {
             line += " · \(self.activity)"
         }
         if self.awake {
-            line += " · keeping awake"
+            line += self.strings.spokenKeepingAwake
         }
         if self.pendingQuestion {
-            line += " · question waiting"
+            line += self.strings.spokenQuestionWaiting
         }
         return line
     }
@@ -517,9 +517,9 @@ public final class AgentPresenceOverlay: UIView {
     }
 
     /// The pill while the person watches a task and others are live ("2 more"; the accent dot when one needs them).
-    public func setMorePill(count: Int, accent: Bool) {
+    public func setMorePill(count: Int, accent: Bool, strings: AgentStrings? = nil) {
         self.morePill.isHidden = count <= 0
-        self.morePill.update(count: count, accent: accent)
+        self.morePill.update(count: count, accent: accent, strings: strings ?? AgentStrings(AgentBrowserSession.chromeLanguage))
         self.setNeedsLayout()
     }
 
@@ -734,7 +734,7 @@ public final class AgentPresenceChip: UIControl {
         self.accessibilityIdentifier = "relay-agent-chip"
         self.isAccessibilityElement = true
         self.accessibilityTraits = .button
-        self.accessibilityHint = "Double-tap to watch the page."
+        self.accessibilityHint = AgentStrings(AgentBrowserSession.chromeLanguage).chipHint
 
         self.thumbnail.contentMode = .scaleAspectFill
         self.thumbnail.clipsToBounds = true
@@ -831,8 +831,8 @@ public final class AgentPresenceChip: UIControl {
                 let what = state.stateWord
                 return [state.botName, state.title ?? (state.site.isEmpty ? nil : state.site), what].compactMap { $0 }.joined(separator: ", ")
             }
-            self.accessibilityLabel = "\(self.stack.count) agent tasks: " + parts.joined(separator: "; ") + "."
-            self.accessibilityHint = "Double-tap to show them."
+            self.accessibilityLabel = self.presence.strings.agentTasksSpoken(self.stack.count) + parts.joined(separator: "; ") + "."
+            self.accessibilityHint = self.presence.strings.showThemHint
         } else {
             self.accessibilityLabel = self.presence.text
             self.accessibilityHint = self.presence.strings.doubleTapToWatch
@@ -1014,7 +1014,7 @@ public final class AgentPromptCard: UIView {
     /// under it never takes that tap as an answer.
     private var armedAt = Date().addingTimeInterval(0.7)
 
-    public init(kind: String, title: String, detail: String, code: String? = nil, buttons: [Button]) {
+    public init(kind: String, title: String, detail: String, code: String? = nil, codeStrings: AgentStrings = AgentStrings(.en), buttons: [Button]) {
         self.kind = kind
         super.init(frame: .zero)
         self.backgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.14, alpha: 0.98) : UIColor(white: 1.0, alpha: 0.98) }
@@ -1042,7 +1042,7 @@ public final class AgentPromptCard: UIView {
             let lines = code.split(separator: "\n", omittingEmptySubsequences: false)
             var preview = lines.prefix(3).joined(separator: "\n")
             if lines.count > 3 {
-                preview += "\n… \(lines.count - 3) more line\(lines.count == 4 ? "" : "s")"
+                preview += "\n" + codeStrings.moreCodeLines(lines.count - 3)
             }
             self.codeLabel.text = preview
             self.codeLabel.font = .monospacedSystemFont(ofSize: RelayTextSize.size(12.0), weight: .regular)

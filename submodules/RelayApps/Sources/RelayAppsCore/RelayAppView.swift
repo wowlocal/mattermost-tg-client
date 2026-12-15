@@ -1348,14 +1348,14 @@ final class RelayAppCapsule: UIView {
             }
         }, for: .touchUpInside)
         self.moreButton.accessibilityIdentifier = "relay-app-more"
-        self.moreButton.accessibilityLabel = "More"
+        self.moreButton.accessibilityLabel = RelayAppsStrings.current.moreLabel
         self.moreButton.menu = RelayMenus.present != nil ? nil : UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] completion in
             completion(self?.menuProvider?()?.children ?? [])
         }])
         self.closeButton.setImage(UIImage(systemName: "xmark", withConfiguration: configuration), for: .normal)
         self.closeButton.tintColor = .label
         self.closeButton.accessibilityIdentifier = "relay-app-close"
-        self.closeButton.accessibilityLabel = "Close"
+        self.closeButton.accessibilityLabel = RelayAppsStrings.current.close
         self.closeButton.addAction(UIAction { [weak self] _ in
             guard let self else { return }
             if self.isCard {
@@ -1381,7 +1381,7 @@ final class RelayAppCapsule: UIView {
         let configuration = UIImage.SymbolConfiguration(pointSize: 15.0, weight: .semibold)
         self.closeButton.setImage(UIImage(systemName: card ? "arrow.up.left.and.arrow.down.right" : "xmark", withConfiguration: configuration), for: .normal)
         self.closeButton.accessibilityIdentifier = card ? "relay-app-fullscreen" : "relay-app-close"
-        self.closeButton.accessibilityLabel = card ? "Full Screen" : "Close"
+        self.closeButton.accessibilityLabel = card ? RelayAppsStrings.current.fullScreen : RelayAppsStrings.current.close
     }
 
     func update(app: RelayAppSummary?, version: String?) {
@@ -1436,11 +1436,11 @@ final class RelayAppLoadErrorView: UIView {
         self.titleLabel.font = .systemFont(ofSize: 17.0, weight: .semibold)
         self.titleLabel.textColor = theme.primaryText
         self.titleLabel.textAlignment = .center
-        self.messageLabel.text = "Couldn't load"
+        self.messageLabel.text = RelayAppsStrings.current.couldntLoad
         self.messageLabel.font = .systemFont(ofSize: 15.0)
         self.messageLabel.textColor = theme.secondaryText
         self.messageLabel.textAlignment = .center
-        self.button.setTitle("Retry", for: .normal)
+        self.button.setTitle(RelayAppsStrings.current.retry, for: .normal)
         self.button.titleLabel?.font = .systemFont(ofSize: 15.0, weight: .semibold)
         self.button.setTitleColor(.white, for: .normal)
         self.button.backgroundColor = theme.accent
@@ -1459,7 +1459,7 @@ final class RelayAppLoadErrorView: UIView {
 
     func setLoading(_ loading: Bool) {
         self.button.isHidden = loading
-        self.messageLabel.text = loading ? "Loading…" : "Couldn't load"
+        self.messageLabel.text = loading ? RelayAppsStrings.current.loading : RelayAppsStrings.current.couldntLoad
         if loading {
             self.spinner.startAnimating()
         } else {

@@ -4,6 +4,11 @@ import XCTest
 /// The person's choices (design §2.4, §4.7, §5): pins, hides and Show Now per device; snoozes and Show Less synced,
 /// last write wins, with an outbox.
 final class RelevancePersonTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        RelayAppsStrings.language = .en
+    }
+
     private let now = 1_796_450_400_000.0
     private let key = RelevanceTarget.widget(app: "coffee", widget: "buy").key
 

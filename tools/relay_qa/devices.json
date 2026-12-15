@@ -14,6 +14,13 @@
   ],
   "default_device": "qa-1",
   "devices": {
+  "ru-1": {
+   "udid": "A83CA88C-A289-4765-8078-940C5854FEFC",
+   "platform": "ios",
+   "model": "iPhone 18 Pro",
+   "size": "large",
+   "note": "ru-locale lane; Relay, ru-test logged in to mmdev"
+  },
     "qa-1": {
       "udid": "DB22EFF6-4A92-4FA7-A9B2-78D5639A4C72",
       "platform": "ios",
@@ -102,6 +109,14 @@
       "size": "ipad",
       "person": "qa-rc-ux",
       "note": "rc-1 UX lane (iPad); qa-rc-ux on mmdev 8065"
+    },
+    "rc-smoke": {
+      "udid": "91B48C46-9B54-420B-B994-9688DCEEED01",
+      "platform": "ios",
+      "model": "iPhone Air",
+      "size": "large",
+      "person": "qa-rc-smoke",
+      "note": "rc-1 coordinator lane (relay_qa_smoke.py --agent, final runs); qa-rc-smoke on mmdev 8065, its own person so the dev bot's commands reach only this device"
     }
   },
   "matrix": {

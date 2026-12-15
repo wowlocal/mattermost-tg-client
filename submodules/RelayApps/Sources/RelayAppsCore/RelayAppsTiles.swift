@@ -504,6 +504,7 @@ final class RelayWidgetCell: UICollectionViewCell {
         self.tile.cornerRadius = RelayAppsGridMetrics.cornerRadius(size)
         self.tile.setGlass(glass, isDark: theme.isDark)
         self.tile.setPlaceholder((app.icon?.isEmpty == false ? app.icon : nil) ?? String(app.name.prefix(1)).uppercased(), title: spec.name, color: theme.primaryText)
+        self.badgeLabel.text = RelayAppsStrings.current.newBadge
         self.badgeLabel.isHidden = !fresh
         self.setNeedsLayout()
         self.accessibilityIdentifier = "relay-widget-\(app.id)-\(spec.id)"
@@ -511,7 +512,7 @@ final class RelayWidgetCell: UICollectionViewCell {
         // leaves its page's controls reachable.
         self.isAccessibilityElement = !spec.interactive
         self.accessibilityTraits = opens ? .button : .staticText
-        self.accessibilityLabel = "\(spec.name), \(app.name) widget"
+        self.accessibilityLabel = RelayAppsStrings.current.widgetLabel(spec.name, app: app.name)
         self.setNeedsLayout()
     }
 

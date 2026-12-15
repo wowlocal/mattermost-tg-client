@@ -87,7 +87,7 @@ final class RelayAppsHiddenSheet: UIViewController, UITableViewDataSource, UITab
         self.handle.backgroundColor = self.theme.isDark ? UIColor(white: 1.0, alpha: 0.35) : UIColor(white: 0.0, alpha: 0.2)
         self.handle.layer.cornerRadius = 2.5
         self.view.addSubview(self.handle)
-        self.titleLabel.text = "Hidden for Now"
+        self.titleLabel.text = RelayAppsStrings.current.hiddenForNowTitle
         self.titleLabel.font = .systemFont(ofSize: 17.0, weight: .semibold)
         self.titleLabel.textAlignment = .center
         self.titleLabel.textColor = .label
@@ -126,7 +126,7 @@ final class RelayAppsHiddenSheet: UIViewController, UITableViewDataSource, UITab
         var content = cell.defaultContentConfiguration()
         content.text = row.title
         content.textProperties.font = .systemFont(ofSize: 16.0, weight: .semibold)
-        let reason = row.snoozed ? "You asked to be reminded later" : (row.reason ?? "Hidden by its rules")
+        let reason = row.snoozed ? RelayAppsStrings.current.remindLater : (row.reason ?? RelayAppsStrings.current.hiddenByRules)
         content.secondaryText = RelayAppsHiddenSheet.subtitle(reason: reason, returns: row.returns, bot: row.bot)
         content.secondaryTextProperties.numberOfLines = 3
         content.secondaryTextProperties.color = .secondaryLabel

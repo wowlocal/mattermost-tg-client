@@ -33,3 +33,6 @@ def run(q):
     q.shot("cart-first-tap-answered")
     q.tap_text("Отменить")
     q.see("Добавить в корзину", ocr="only", timeout=6)
+    # The queued task's English title latched the browser's conversation language (its start page then reads
+    # English for the next scenarios): put it back.
+    q.setup("agent-browser", do="language", remember="clear")

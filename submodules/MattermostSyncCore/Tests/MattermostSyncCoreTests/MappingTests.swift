@@ -230,6 +230,27 @@ final class ServiceActionTests: XCTestCase {
         XCTAssertEqual(generic.text, "Server text")
         XCTAssertEqual(generic.mentions, [])
     }
+
+    func testFormattedTextInRussian() {
+        let name: (ServiceUserRef) -> String = { $0.username.map { "@" + $0 } ?? "Кто-то" }
+        func substring(_ text: String, _ range: Range<Int>) -> String {
+            let utf16 = Array(text.utf16)
+            return String(decoding: utf16[range], as: UTF16.self)
+        }
+        // Telegram's word order: who did it first, then whom.
+        let added = map("system_add_to_channel", props: ["userId": "u1", "username": "bob", "addedUserId": "u2", "addedUsername": "carol"])!.formattedText(name: name, russian: true)
+        XCTAssertEqual(added.text, "@bob добавил(а) @carol в канал.")
+        XCTAssertEqual(added.mentions.map { substring(added.text, $0.range) }, ["@bob", "@carol"])
+        XCTAssertEqual(added.mentions.map { $0.user.userId }, ["u1", "u2"])
+        let joined = map("system_join_channel", props: ["username": "zoë"])!.formattedText(name: name, russian: true)
+        XCTAssertEqual(joined.text, "@zoë вступил(а) в канал.")
+        let header = map("system_header_change", props: ["username": "zoë", "old_header": "Old 🐈‍⬛", "new_header": "Новый 🌍"])!.formattedText(name: name, russian: true)
+        XCTAssertEqual(header.text, "@zoë изменил(а) заголовок канала с: Old 🐈‍⬛ на: Новый 🌍")
+        XCTAssertEqual(header.emphasized.map { substring(header.text, $0) }, ["Old 🐈‍⬛", "Новый 🌍"])
+        // English stays the default of `formattedText(name:)`.
+        XCTAssertEqual(map("system_leave_channel", props: ["username": "a"])!.formattedText(name: name).text, "@a left the channel.")
+        XCTAssertEqual(map("system_leave_channel", props: ["username": "a"])!.formattedText(name: name, russian: true).text, "@a покинул(а) канал.")
+    }
 }
 
 final class SlashCommandTests: XCTestCase {

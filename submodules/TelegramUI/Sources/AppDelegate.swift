@@ -1072,6 +1072,11 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         |> deliverOnMainQueue
         |> mapToSignal { [self] accountManager, initialPresentationDataAndSettings -> Signal<(SharedApplicationContext, LoggingSettings), NoError> in
             self.mainWindow?.hostView.containerView.backgroundColor =  initialPresentationDataAndSettings.presentationData.theme.chatList.backgroundColor
+            // MATTERMOST: Relay's words take Telegram's language before any account syncs (service messages are worded
+            // when they are stored; docs/relay-ru-locale.md); the root controller keeps them in step afterwards.
+            MainActor.assumeIsolated {
+                RelayInterfaceLanguage.apply(code: initialPresentationDataAndSettings.presentationData.strings.baseLanguageCode)
+            }
             
             let legacyBasePath = appGroupUrl.path
             

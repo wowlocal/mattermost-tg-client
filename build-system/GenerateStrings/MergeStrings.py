@@ -10,8 +10,9 @@
 # is checked against English, because a key the app reads from a translation and English disagree on can crash or
 # rebrand the app:
 # - every key must exist in English (a plural form only needs its key's plural family there);
-# - a value may only use the positional arguments (`%@`, `%1$@`, `%d`) English has for that key: the generated
-#   accessors fill arguments by index, and an extra index reads past the arguments;
+# - a value may only use the positional arguments (`%@`, `%1$@`, `%d`) English has for that key (for a plural form,
+#   that any form of its family has): the generated accessors fill arguments by index, and an extra index reads past
+#   the arguments;
 # - a translated base that has a key Relay overrides in English (e.g. "Telegram" → "Relay" texts) must have the
 #   override translated in the language's overlay too, or the translation's Telegram wording would win.
 import argparse
@@ -108,14 +109,16 @@ def check_translation(output_path, base_path, overlay_path, english_path, englis
     errors = []
     for entry in _parse(output_path):
         key, value = entry['key'], entry['value']
-        if key in english:
+        match = _plural.match(key)
+        if match is not None and match.group(1) in english_plural_families:
+            # A plural form takes its family's arguments: Russian "_1" also reads 21 and 31, so it shows the
+            # number English's "_1" ("1 message" spelled "a message") leaves out.
+            allowed = english_plural_families[match.group(1)]
+        elif key in english:
             allowed = _argument_indices(english[key])
         else:
-            match = _plural.match(key)
-            if match is None or match.group(1) not in english_plural_families:
-                errors.append('"%s": not an English key' % key)
-                continue
-            allowed = english_plural_families[match.group(1)]
+            errors.append('"%s": not an English key' % key)
+            continue
         extra = _argument_indices(value) - allowed
         if extra:
             errors.append('"%s": uses argument(s) %s that English does not have' % (

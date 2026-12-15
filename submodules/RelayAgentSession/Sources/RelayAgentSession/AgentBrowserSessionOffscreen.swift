@@ -240,7 +240,7 @@ extension AgentBrowserSession {
         let theme = prompt.theme
         let presentSheet: () -> Void = { [weak self, weak prompt] in
             guard let self, let prompt, prompt.sheet == nil else { return }
-            let strings = AgentLanguage.detect(request.purpose).map(AgentStrings.init) ?? AgentStrings(AgentBrowserSession.chromeLanguage)
+            let strings = (AgentBrowserSession.telegramLanguage ?? AgentLanguage.detect(request.purpose)).map(AgentStrings.init) ?? AgentStrings(AgentBrowserSession.chromeLanguage)
             let sheet = RelayAgentEvalSheet(theme: theme, botName: request.botName, origin: request.origin, purpose: request.purpose, code: request.code, world: request.world, strings: strings)
             sheet.onAnswer = { [weak self, weak prompt] answer in
                 guard let self, let prompt else { return }
@@ -256,12 +256,13 @@ extension AgentBrowserSession {
         }
         let overlay = self.presenceOverlay()
         let site = AgentEvalSites.displayOrigin(request.origin)
-        let card = AgentPromptCard(kind: "eval", title: "\(request.botName) wants to run code on \(site)", detail: "The bot says: \(request.purpose)", code: request.code, buttons: [
-            AgentPromptCard.Button(title: "Don't Allow", identifier: "relay-agent-card-eval-deny", action: { [weak self, weak prompt] in
+        let cardStrings = (AgentBrowserSession.telegramLanguage ?? AgentLanguage.detect(request.purpose)).map(AgentStrings.init) ?? AgentStrings(AgentBrowserSession.chromeLanguage)
+        let card = AgentPromptCard(kind: "eval", title: cardStrings.evalCardTitle(request.botName, site: site), detail: cardStrings.botSays + request.purpose, code: request.code, codeStrings: cardStrings, buttons: [
+            AgentPromptCard.Button(title: cardStrings.dontAllow, identifier: "relay-agent-card-eval-deny", action: { [weak self, weak prompt] in
                 guard let self, let prompt else { return }
                 self.resolveEval(prompt, .deny)
             }),
-            AgentPromptCard.Button(title: "Review…", identifier: "relay-agent-card-eval-review", primary: true, action: { [weak prompt] in
+            AgentPromptCard.Button(title: cardStrings.review, identifier: "relay-agent-card-eval-review", primary: true, action: { [weak prompt] in
                 guard let prompt else { return }
                 prompt.card?.finish()
                 prompt.card = nil
@@ -1056,7 +1057,7 @@ extension AgentBrowserSession {
             var state = self.presenceState(front)
             state.pendingQuestion = waitingQuestion
             if waitingQuestion, live.isEmpty || watched != nil {
-                state.activity = "Waiting for your answer: tap to see the question"
+                state.activity = state.strings.waitingForAnswer
             }
             overlay.chip.update(state)
             overlay.chip.forgettable = state.forgettable
@@ -1068,14 +1069,15 @@ extension AgentBrowserSession {
             overlay.chip.forgettable = first.forgettable
         } else if waitingQuestion, let prompt = self.consentPrompts.values.first {
             var state = AgentPresenceState(botName: prompt.botName)
+            state.strings = self.consentStrings(prompt)
             state.pendingQuestion = true
-            state.activity = "Waiting for your answer: tap to see the question"
+            state.activity = state.strings.waitingForAnswer
             overlay.chip.update(state)
         }
         let stackStates = ([self.frontTask()].compactMap { $0 } + live.filter { $0 !== self.frontTask() }).map { self.presenceState($0) } + remote
         overlay.chip.setStack(stackStates, accent: live.filter { $0.attentionPending || $0.handOver != nil }.count > 0 && live.count > 1)
         overlay.chipVisible = chipShown && !self.listShown
-        overlay.setMorePill(count: pillCount, accent: others.contains { $0.attentionPending || $0.handOver != nil })
+        overlay.setMorePill(count: pillCount, accent: others.contains { $0.attentionPending || $0.handOver != nil }, strings: self.islandStrings())
         overlay.updateIsland(island, strings: self.islandStrings())
         self.scheduleIslandRefresh()
         if let watched, let webView = watched.browser?.agentPageWebView, webView.window != nil {
@@ -1124,7 +1126,7 @@ extension AgentBrowserSession {
 
     /// The person is told a page was evicted: the chip says so for 4 s and VoiceOver announces it.
     func announceEviction(_ task: AgentTask) {
-        let text = "Closed \(task.label) to make room"
+        let text = self.strings(task).closedToMakeRoom(task.label)
         self.presenceOverlay().showToast(text, seconds: 4.0)
         UIAccessibility.post(notification: .announcement, argument: text)
         self.updatePresence()
@@ -1149,7 +1151,7 @@ extension AgentBrowserSession {
         overlay.attention(true)
         UINotificationFeedbackGenerator().notificationOccurred(.warning)
         self.debugEvents.append("attention: \(task.label) needs the person (haptic)")
-        UIAccessibility.post(notification: .announcement, argument: "\(task.label) needs you")
+        UIAccessibility.post(notification: .announcement, argument: self.strings(task).notifyNeedsYouTitle(task.label))
         // The glow is not forever: after this the chip still says "Needs you", quietly.
         let id = task.handOver?.id
         DispatchQueue.main.asyncAfter(deadline: .now() + self.attentionTimeout) { [weak self, weak task] in
@@ -1221,7 +1223,7 @@ extension AgentBrowserSession {
             return
         }
         let container = page.agentPageContainerView
-        let card = AgentRequestCard(botName: task.label, message: task.handOverMessage ?? "", site: webView.url?.host ?? "", canDecline: task.handOverCanDecline, avatar: nil)
+        let card = AgentRequestCard(botName: task.label, message: task.handOverMessage ?? "", site: webView.url?.host ?? "", canDecline: task.handOverCanDecline, avatar: nil, strings: self.strings(task))
         card.onDone = { [weak self, weak task] in
             guard let self, let task else { return }
             self.finishHandOver(task)
