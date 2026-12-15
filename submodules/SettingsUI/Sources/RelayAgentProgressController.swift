@@ -68,7 +68,7 @@ private struct RelayAgentProgressTexts {
             self.details = "Технические детали"
             self.detailsInfo = "Под каждым шагом в развёрнутом списке — инструмент и его параметры."
         } else {
-            self.title = "Agent Progress (Experimental)"
+            self.title = "Agent Progress"
             self.summaryHeader = "LIVE SUMMARY"
             self.summaryOff = "Off"
             self.summaryRules = "Rules Only"
