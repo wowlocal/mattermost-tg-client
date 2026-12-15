@@ -14,6 +14,8 @@ import TelegramCallsUI
 import AttachmentUI
 import WebUI
 import LegacyChatHeaderPanelComponent
+import ChatNavigationButton
+import ChatTitleView
 import ComponentFlow
 import ComponentDisplayAdapters
 
