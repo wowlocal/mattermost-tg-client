@@ -127,3 +127,19 @@ func TestAgentControlOnlyInTheDM(t *testing.T) {
 		t.Fatalf("open in a channel: %d %s", w.code, w.raw)
 	}
 }
+
+func TestAgentControlOriginDeviceGoesFirst(t *testing.T) {
+	p := newV2(onlineAPI())
+	// The iPad was used last for a page; the person asked from the phone.
+	p.updateRoutes(personID, func(d *deviceRoutes) bool { d.ensure(deviceA).Active = p.clock().UnixMilli(); return true })
+	id := "uuuuuuuu-aaaa-4bbb-8ccc-000000000401"
+	decode(do(p, botID, "POST", "/v2/commands?wait=0", uiCommand(id, "ui_screen", map[string]any{"origin_device": deviceB})))
+	rec, _, _ := p.readCommand(id)
+	if rec.Origin != deviceB {
+		t.Fatalf("origin not kept: %+v", rec)
+	}
+	routes, _ := p.readRoutes(personID)
+	if got := routes.preferred(rec, p.clock().UnixMilli()); got != deviceB {
+		t.Fatalf("preferred %q, want the origin %q", got, deviceB)
+	}
+}

@@ -96,6 +96,9 @@ type commandRecord struct {
 	Reoffer json.RawMessage `json:"reoffer,omitempty"`
 	// ReleasedFeatures: what each released device said it supports, for when it takes the command back.
 	ReleasedFeatures map[string][]string `json:"released_features,omitempty"`
+	// Origin (agent control, plugin 0.19.0): the device the person sent the triggering message from
+	// (args.origin_device); it runs the command first.
+	Origin string `json:"origin,omitempty"`
 	// cloudCommand: site, target, held time (cloud_commands.go).
 	cloudCommand
 }
@@ -184,6 +187,7 @@ func (p *Plugin) createCommand(cmd *newCommand, actor string) (*commandRecord, e
 		Task: cmd.in.Task, TaskTitle: cmd.in.TaskTitle, RootID: cmd.in.RootID, Needs: cmd.needs,
 	}
 	rec.Confirm, rec.Lang = confirmArgs(cmd.in.Action, cmd.in.Args)
+	rec.Origin = cmd.origin
 	event := commandEvent(cmd, rec)
 	p.cloudPrepare(cmd, rec, event) // the cloud browser: its site, and held when the site is not on the phone
 	if len(rec.Event) == 0 && releasable[rec.Action] {

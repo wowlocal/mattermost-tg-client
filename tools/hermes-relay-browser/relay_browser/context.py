@@ -30,6 +30,9 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 PROP = "relay_context"
+# Agent control (docs/relay-agent-control.md, decision 2): every post Relay sends to a bot names the device it came
+# from, so agent-control commands go to that device first.
+DEVICE_PROP = "relay_device"
 # How many posts the stash remembers (per profile: each profile loads its own copy of the plugin).
 _STASH_MAX = 200
 # A context older than this when its turn starts is dropped (the turn is about something else by then).
@@ -89,10 +92,12 @@ def on_dispatch(event=None, **_kw):
         post = getattr(event, "raw_message", None)
         if not isinstance(post, dict) or not post.get("id"):
             return None
-        ctx = _decode((post.get("props") or {}).get(PROP))
+        props = post.get("props") or {}
+        ctx = _decode(props.get(PROP))
+        device = props.get(DEVICE_PROP) if isinstance(props.get(DEVICE_PROP), str) else ""
         with _lock:
             _stash[post["id"]] = {"chat": source.chat_id, "at": time.time(), "ctx": ctx,
-                                  "create_at": post.get("create_at") or 0, "taken": False}
+                                  "create_at": post.get("create_at") or 0, "taken": False, "device": device[:64]}
             while len(_stash) > _STASH_MAX:
                 _stash.pop(next(iter(_stash)))
         _log({"hook": "pre_gateway_dispatch", "post": post["id"], "chat": source.chat_id,
@@ -100,6 +105,29 @@ def on_dispatch(event=None, **_kw):
     except Exception as e:  # a hook must never stop dispatch
         logger.warning("relay_browser: pre_gateway_dispatch failed: %s", e)
     return None
+
+
+def origin_of_turn() -> tuple[str, str]:
+    """(device id, post id) of the message this turn answers: the device the person wrote from (``relay_device`` on
+    the post), or "" when unknown (the dispatch hook never saw it and the post cannot be read)."""
+    post_id = _session("HERMES_SESSION_MESSAGE_ID")
+    if not post_id:
+        return "", ""
+    with _lock:
+        entry = _stash.get(post_id)
+        if entry is not None and entry.get("device") is not None:
+            return entry.get("device") or "", post_id
+    try:
+        from . import _credentials, _request
+        base, token = _credentials()
+        if base and token:
+            status, post = _request("GET", f"{base}/api/v4/posts/{post_id}", token, timeout_s=FETCH_TIMEOUT_S)
+            if status == 200:
+                device = (post.get("props") or {}).get(DEVICE_PROP)
+                return (device if isinstance(device, str) else "")[:64], post_id
+    except Exception as e:
+        logger.info("relay_browser: origin post unreadable: %s", e)
+    return "", post_id
 
 
 def _fetch_post_context(post_id: str) -> tuple[bool, dict | None]:

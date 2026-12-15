@@ -13,7 +13,7 @@ Five tools over the plugin's command channel (actions ``ui_*``, device feature `
                          never pixels.
 - ``relay_navigate``     take them to a screen: a chat, a thread, a message (highlighted), a profile, a settings page
                          (the row highlighted), the Hub, Apps or an app, the browser with a URL, search with a query, a
-                         folder, or back. While they type or are in a call the app shows a banner they can tap instead.
+                         folder. While they type elsewhere or are in a call the app shows a banner they can tap.
                          ``link_only`` returns the same route as a relay:// link (for a reply, or when Relay is closed).
 
 These commands carry no task and no thread: they act on the app, not on a browser page, and the plugin drops both.
@@ -34,13 +34,11 @@ TOOLSET = "relay_browser"
 FEATURE = "app_control"
 LIST_TIMEOUT_S = 15
 SET_TIMEOUT_S = 20
-# An irreversible action waits for the person's answer to Telegram's confirmation on the device.
-CONFIRM_TIMEOUT_S = 75
 NAVIGATE_TIMEOUT_S = 20
 
 # Where a route can go (the device's RelayRoute; relay://go?to=... deep links use the same names and fields).
 DESTINATIONS = ("chats", "chat", "thread", "message", "profile", "settings", "hub", "apps", "app", "browser", "search",
-                "folder", "agent", "back")
+                "folder", "agent")
 ROUTE_FIELDS = ("channel", "post", "user", "page", "setting", "app", "url", "query", "folder", "team")
 
 _OLD_APP = ("This person's Relay app is older and cannot be controlled by you (no agent control): nothing changed. "
@@ -68,8 +66,20 @@ def _send(action: str, args: dict, timeout_s: float) -> dict:
     base, token = _credentials()
     if not base or not token:
         return {"ok": False, "error": "not_configured", "detail": "MATTERMOST_URL / MATTERMOST_TOKEN are not set"}
+    args = {k: v for k, v in args.items() if v is not None}
+    # The device and post the person asked from (decision 2): that device runs it; the post tells it whether the
+    # person has left the screen they asked from (navigation then shows a banner instead of jumping).
+    try:
+        from .context import origin_of_turn
+        device, post = origin_of_turn()
+    except Exception:
+        device, post = "", ""
+    if device:
+        args.setdefault("origin_device", device)
+    if post:
+        args.setdefault("origin_post", post)
     body = {"id": str(uuid.uuid4()), "user_id": user, "channel_id": channel, "action": action,
-            "args": {k: v for k, v in args.items() if v is not None}, "timeout_ms": int(timeout_s * 1000)}
+            "args": args, "timeout_ms": int(timeout_s * 1000)}
     try:
         result = _run_v2(base, token, body, timeout_s, f"waiting for the Relay app ({action})")
     except Exception as e:  # a tool never raises into the turn
@@ -97,6 +107,18 @@ def _dumps(value) -> str:
 
 # --- relay_settings ----------------------------------------------------------------------------------------------
 
+def _chat(args: dict):
+    chat = args.get("chat")
+    if isinstance(chat, (str, int)) and str(chat).strip():
+        return str(chat).strip()
+    value = args.get("value")
+    if isinstance(value, dict) and value.get("chat"):
+        # {chat, value} as an older skill wrote it.
+        args["value"] = value.get("value")
+        return str(value["chat"]).strip()
+    return None
+
+
 def relay_settings(args: dict, op: str = "list") -> str:
     args = dict(args or {})
     if op == "list":
@@ -112,24 +134,35 @@ def relay_settings(args: dict, op: str = "list") -> str:
             ids = [ids]
         if not ids:
             return _dumps({"ok": False, "error": "bad_args", "detail": "ids are setting ids from relay_settings_list"})
-        return _dumps(_send("ui_settings_get", {"ids": [str(i) for i in ids][:100]}, LIST_TIMEOUT_S))
+        return _dumps(_send("ui_settings_get", {"ids": [str(i) for i in ids][:100], "chat": _chat(args)},
+                            LIST_TIMEOUT_S))
     if op == "set":
         setting = str(args.get("id") or "").strip()
         if not setting or "value" not in args:
             return _dumps({"ok": False, "error": "bad_args", "detail": "id (from relay_settings_list) and value are required"})
-        timeout = CONFIRM_TIMEOUT_S if args.get("value") == "run" or setting.startswith(("account.", "data.clear")) \
-            else SET_TIMEOUT_S
-        result = _send("ui_settings_set", {"id": setting, "value": args["value"], "reason": args.get("reason") or None},
-                       timeout)
-        if result.get("ok") and result.get("confirmation") == "declined":
-            result["guidance"] = "The person declined Telegram's confirmation: nothing changed. Do not ask again."
-        elif result.get("ok") and not result.get("unchanged"):
-            result["guidance"] = ("Changed on their device, live; they saw a toast with Undo. Say it in one short "
-                                  "sentence (their words for the setting). To revert, set previous.")
+        chat = _chat(args)
+        result = _send("ui_settings_set", {"id": setting, "value": args["value"], "chat": chat,
+                                           "reason": args.get("reason") or None}, SET_TIMEOUT_S)
+        if result.get("ok") and result.get("unchanged"):
+            result["guidance"] = "It already had that value: nothing changed, no toast. Say so briefly."
+        elif result.get("ok"):
+            seen = ("they saw a toast with Undo" if result.get("toast") else
+                    "they were looking at your conversation, so no toast: say it in your reply")
+            result["guidance"] = ("Changed on their device, live; " + seen + ". One short sentence in their words for "
+                                  "the setting. To revert, set `previous`.")
+        elif result.get("error") == "needs_person":
+            result["guidance"] = ("You may not do this one for them (irreversible, or it needs their passcode). Relay "
+                                  "opened the screen with the row highlighted: tell them to tap it themselves; Telegram "
+                                  "asks them to confirm.")
+        elif result.get("error") == "blocked_by":
+            result["guidance"] = (f"The row is disabled while {result.get('blocked_by')} holds it (as in Settings). "
+                                  "Change that setting first if that is what they want, then this one.")
         elif result.get("error") == "unknown_setting":
             result["guidance"] = "No such setting id: call relay_settings_list (with a query) first."
         elif result.get("error") == "bad_value":
             result["guidance"] = "That value is not allowed for this setting: use one of `values`."
+        elif result.get("error") in ("not_found", "ambiguous"):
+            result["guidance"] = ("The chat was not found or several match: ask which one, or pass its channel id.")
         return _dumps(result)
     return _dumps({"ok": False, "error": "bad_args", "detail": "op is list, get or set"})
 
@@ -184,18 +217,19 @@ def relay_navigate(args: dict, **_kw) -> str:
     if args.get("link_only"):
         return _dumps({"ok": True, "link": link, "guidance": "Put the link in your reply; tapping it opens that place "
                        "in Relay."})
-    mode = "suggest" if str(args.get("mode") or "").lower() == "suggest" else "go"
-    result = _send("ui_navigate", {"route": route, "mode": mode, "reason": args.get("reason") or None},
-                   NAVIGATE_TIMEOUT_S)
+    result = _send("ui_navigate", {"route": route, "reason": args.get("reason") or None}, NAVIGATE_TIMEOUT_S)
     outcome = result.get("outcome")
     if result.get("ok") and outcome == "banner":
         result["guidance"] = ("They were busy (" + str(result.get("busy") or "typing") + "), so Relay showed a banner "
-                              "they can tap instead of switching screens. Do not send it again.")
+                              "they can tap for a few seconds instead of switching screens. Do not send it again; put "
+                              "`link` in your reply so they can open it later.")
     elif result.get("ok") and outcome == "opened":
         result["guidance"] = "Opened on their screen. Keep your reply short; they can go back with ‹ Back."
     elif result.get("error") == "not_found":
         result["guidance"] = ("That place does not exist for them (deleted, or they are not a member). Tell them; do "
                               "not guess another one.")
+    elif result.get("error") == "bad_route":
+        result["guidance"] = "Not a place Relay knows: use one of the `to` values."
     elif result.get("error") == "ambiguous":
         result["guidance"] = ("Several places match: ask which one (list the candidates' titles), or navigate to one "
                               "by its id.")
@@ -208,33 +242,39 @@ def _schema(name: str, description: str, properties: dict, required: list | None
             "parameters": {"type": "object", "properties": properties, "required": required or []}}
 
 
-_SETTINGS_SCOPE = ("the settings of the person's Relay app (the app you talk to them in): theme and night mode, "
-                   "text size, language, notifications (global, per chat type, in-app; a chat muted for a time), data "
-                   "and storage, power saving, passcode, chat folders, stickers and emoji, Relay's own (cloud browser, "
-                   "agent progress, Hub, apps, the agent status strip, home widgets) and the account (status, servers)")
+_SETTINGS_SCOPE = ("the settings of the person's Relay app (the app you talk to them in): appearance (night mode, "
+                   "color theme, text size, message corners), notifications (push and mentions, in-app sounds), a "
+                   "chat's notifications (mute for a time, pin), data and storage, power saving, language, privacy "
+                   "(where links open), the account (status, Do Not Disturb, custom status) and Relay's own (cloud "
+                   "browser, agent progress, the agent status strip, Live Activity, which agent)")
+
+_CHAT = {"type": "string", "description": "for a per-chat setting (chat.*): the chat's channel id, ~name or @user"}
 
 SCHEMAS = {
     "relay_settings_list": _schema(
         "relay_settings_list",
         "Find " + _SETTINGS_SCOPE + ". Each has an id, its title in their app language, type, allowed values, the "
-        "current value and the screen it is on. Filter with query (words in Russian or English) or section. Use it "
-        "before relay_settings_set when you do not know the id, and for «какие у меня настройки уведомлений?».",
+        "current value, whether it is enabled, and the screen it is on. Filter with query (words in Russian or "
+        "English) or section. Use it before relay_settings_set when you do not know the id, and for «какие у меня "
+        "настройки уведомлений?». A setting the list does not have is not in Relay: say so.",
         {"query": {"type": "string", "description": "words to find settings by (title, section, id)"},
-         "section": {"type": "string", "description": "one section id (appearance, notifications, data, power, "
-                                                     "privacy, language, folders, stickers, relay, account)"}}),
+         "section": {"type": "string", "description": "one section id: appearance, notifications, chat, data, power, "
+                                                     "language, privacy, account, relay, pages"}}),
     "relay_settings_get": _schema(
         "relay_settings_get", "Read the current values of settings by id (from relay_settings_list).",
-        {"ids": {"type": "array", "items": {"type": "string"}, "description": "setting ids"}}, ["ids"]),
+        {"ids": {"type": "array", "items": {"type": "string"}, "description": "setting ids"}, "chat": _CHAT}, ["ids"]),
     "relay_settings_set": _schema(
         "relay_settings_set",
         "Change one of " + _SETTINGS_SCOPE + ", live on their device, exactly as if they had changed it in "
-        "Settings; they see a toast «<you> changed: <setting> → <value>» with Undo. Use it when they ask («включи "
-        "тёмную тему», «выключи уведомления в канале X на час», «сделай текст крупнее»). Irreversible actions "
-        "(log out, clear the cache, delete) show Telegram's own confirmation to them; you get their answer. The result "
+        "Settings; unless they are looking at your conversation they see a toast «<you> changed: <setting> → <value>» "
+        "with Undo. Use it when they ask («включи тёмную тему», «выключи уведомления в канале X на час», «сделай "
+        "текст крупнее»: value larger). Irreversible actions (log out, clear the cache, reset, terminate sessions) "
+        "and the passcode are theirs to do: the result is needs_person and Relay opens the row for them. The result "
         "has previous: set it back to undo.",
         {"id": {"type": "string", "description": "the setting id from relay_settings_list"},
-         "value": {"description": "the new value: a bool, a number, one of the setting's values; a per-chat setting "
-                                  "takes {chat: <channel id, ~name or @user>, value: ...}; an action takes \"run\""},
+         "value": {"description": "the new value: a bool, a number, one of the setting's values, or larger / smaller "
+                                  "for ordered ones (text size, corners)"},
+         "chat": _CHAT,
          "reason": {"type": "string", "description": "a few words shown with the toast, in their language (optional)"}},
         ["id", "value"]),
     "relay_screen_current": _schema(
@@ -246,14 +286,16 @@ SCHEMAS = {
         {}),
     "relay_navigate": _schema(
         "relay_navigate",
-        "Take the person to a place in their Relay app: to chats (list), chat (channel id/name, @user, or a query "
-        "matching its title), thread (post = its root post id, or query), message (post id: scrolled to and "
-        "highlighted), profile (user), settings (page: notifications, appearance, language, data, power, privacy, "
-        "passcode, folders, stickers, cloud_browser, agent_progress, ...; setting: a setting id to highlight), hub, "
-        "apps, app (app id), browser (url), search (query), folder (folder id or name), agent (their chat with you) or "
-        "back (where they were before your last navigation). mode go (default) when they asked to be taken there; "
-        "suggest when it is your idea: they get a banner to tap. While they type or are in a call Relay always shows "
-        "the banner instead of switching. link_only returns a relay:// link for your reply instead.",
+        "Take the person to a place in their Relay app WHEN THEY ASKED to go there («открой тред про релиз», «перейди "
+        "в настройки уведомлений»): chats (list), chat (channel id/~name/@user, or a query matching its title), "
+        "thread (post = its root post id, or query: several matches come back as candidates to ask about), message "
+        "(post id: scrolled to and highlighted), profile (user), settings (page: notifications, appearance, "
+        "text_size, data, storage, power, language, privacy, passcode, devices, folders, cloud_browser, "
+        "agent_progress, agent, status; setting: a setting id to highlight), hub, apps, app (app id), browser (url), "
+        "search (query), folder (id or name), agent (their chat with you). It opens on top of what they are on (back "
+        "returns). If they are typing elsewhere, in a call, or left the screen they asked from, Relay shows a banner "
+        "to tap instead. When going somewhere is YOUR idea, do not navigate: use link_only and put the link in your "
+        "reply («Открыть тред»).",
         {"to": {"type": "string", "enum": list(DESTINATIONS)},
          "channel": {"type": "string", "description": "chat: Mattermost channel id, ~name or @username"},
          "post": {"type": "string", "description": "thread / message: Mattermost post id"},
@@ -264,9 +306,8 @@ SCHEMAS = {
          "url": {"type": "string", "description": "browser: http(s) address"},
          "query": {"type": "string", "description": "search: text; chat/thread: words of its title or first message"},
          "folder": {"type": "string", "description": "folder: id or name"},
-         "mode": {"type": "string", "enum": ["go", "suggest"]},
          "reason": {"type": "string", "description": "a few words for the banner, in their language (optional)"},
-         "link_only": {"type": "boolean", "description": "return the relay:// link only"}},
+         "link_only": {"type": "boolean", "description": "return the relay:// link only (your own suggestion)"}},
         ["to"]),
 }
 

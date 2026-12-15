@@ -85,6 +85,16 @@ func validSettingID(id string) bool {
 	return true
 }
 
+// originDevice: the device id the bot names as where the person asked from (args.origin_device), "" when none or not
+// a device id the plugin would accept.
+func originDevice(probe map[string]any) string {
+	id, _ := probe["origin_device"].(string)
+	if id == "" || len(id) > 64 || !routedDevice(id) {
+		return ""
+	}
+	return id
+}
+
 // agentControlArgs drops what a page command carries and these do not (the task and its thread: there is no page).
 func agentControlArgs(in *commandInput) {
 	in.Task, in.TaskTitle, in.RootID = "", "", ""

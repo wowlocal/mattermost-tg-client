@@ -429,6 +429,8 @@ type newCommand struct {
 	timeout   time.Duration
 	// needs: a device feature this command's args need beyond its action's (widget_snapshot with face).
 	needs string
+	// origin: agent control's origin device (agentcontrol.go).
+	origin string
 }
 
 // apiError is a refusal of a command: HTTP status, error code, detail.
@@ -476,6 +478,9 @@ func (p *Plugin) checkCommand(w http.ResponseWriter, r *http.Request, actor stri
 	}
 	cfg := p.config()
 	cmd := &newCommand{in: in}
+	if isAgentControl(in.Action) {
+		cmd.origin = originDevice(probe)
+	}
 	if in.Action == "eval" {
 		// An eval on one of the bot's own apps for this person (args.app) runs whatever EvalAllowedSites says: the
 		// device runs it only while that app is the page shown.

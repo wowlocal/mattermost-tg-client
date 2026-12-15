@@ -49,51 +49,59 @@ reset, terminate sessions, delete).
 
 ## Decisions in one place
 
+(After Fable's plan review; the review and what changed: «Review and decisions» at the end.)
+
 1. **One channel.** The browser's command channel carries five new actions (`ui_settings_list`, `ui_settings_get`,
    `ui_settings_set`, `ui_navigate`, `ui_screen`) gated by one device feature `app_control`. It already has per-command
-   records, the preferred-device rule, the ack-time feature check (an older Relay → `unsupported`), offline →
-   `client_unavailable`, cancel on /stop. A sibling channel would copy all of it (rejected). What differs is in
-   `infra/relay-browser/server/agentcontrol.go`: no task/page/thread, no Live Activity, and an answer is not proof of
-   which device the person uses.
-2. **Only the device in use.** A Relay in the background never claims (iOS `claimAndQueue` drops; Android `handle`
-   gates), and among foreground devices the plugin's preferred-device rule picks the one used last. So a command never
-   lands on the iPad on the desk while the phone is in hand; with Relay closed everywhere the bot gets
-   `client_unavailable` and says so in chat.
-3. **Only from the person's DM with that bot.** `ui_*` commands are refused unless `channel_id` is the 1:1 DM between
-   the bot and the person (server check). No prompt, no allow-list: the person's own agent, in their own chat.
-4. **One registry, three tools.** `relay_settings_list / _get / _set` over a typed registry on the device; the
-   registry is the source of ids, titles (RU/EN), types, values and the screen. No tool per setting.
-5. **Same code path as the UI.** Every setter calls the exact function the Settings row calls (table below), so the
-   change is live and persisted the same way; nothing writes storage behind the UI's back.
-6. **A change card in the dialog, a toast elsewhere** [R3]: every successful agent change is logged as a **change
-   card** in the agent's conversation (posted by the plugin as the bot, so every device and the history see it:
-   «✓ Оформление › Ночной режим: ~~Выкл~~ → Вкл» with [Показать] [Отменить]; changes of one turn batch into one card,
-   «Отменить все»; after Undo the row is struck through, «Отменено»). When the person is **not** looking at that
-   dialog (sheet minimized or closed, another screen), the device also shows the `UndoOverlay` toast «Виталик изменил:
-   Ночной режим → Вкл · Отменить». «Показать» / a tap on the toast's text opens the setting with its row flashing.
-   When the person is on the setting's own screen, the row animates to the new value and flashes as well.
-7. **Irreversible = Telegram's confirm** [R3]: log out, clear cache, reset notifications, reset auto-download,
-   terminate sessions, turn passcode off, clear cookies, delete a folder — the agent's set shows that screen's own
-   alert; the tool waits for the answer (≤ 75 s). Where Telegram itself follows a confirmed action with its countdown
-   UndoOverlay (deleting a folder), so does this; a cache that was cleared or a session that was terminated cannot
-   come back, and Telegram shows no undo for them either. The passcode itself is never set by the agent (it needs the person's
-   code): such rows are `settable: false`, and a set opens the screen on the row instead (`needs_person`).
-8. **Navigation: action when asked, a link otherwise** [R4]: `mode: go` when the person asked («открой…») jumps at
-   once (the sheet minimizes, the target is pushed, a message gets Telegram's jump highlight, a settings row
-   flashes); when it is the agent's own idea the agent does not navigate: `relay_navigate link_only` gives it a
-   `relay://go` link for an «Открыть тред» button/link in its reply. **No yanking**: while the person types in a
-   composer, records, is in a call or the media viewer, touched or scrolled in the last 2 s, or when the result comes
-   late (> 10 s after the request), an explicit jump becomes Telegram's in-app banner «Виталик: нашёл тред «Релиз» —
-   Открыть» to tap. After a jump, the toast «Виталик открыл: Тред «Релиз» · Вернуться» (5 s) returns to the screen
-   the request started on; `to: back` does the same later.
-9. **Agent anywhere: option A, the minimized agent sheet** [R1, R2, R5] (see (c)); B (always-on strip) and C (menus
-   only) behind `relay.agent.anywhere` for the owner to try.
-10. **Timed mute that ends.** «выключи уведомления в канале X на час» must end after an hour on the server too: today a
-    timed mute becomes indefinite on Mattermost (`OperationConsumers.swift:389`, Android `RelayNotifications`). The
-    device registers the end with the plugin (`PUT /v2/mute-until`), which unmutes at that time (KV + a minute ticker);
-    any device's own unmute clears it.
-11. **Versioning.** Device feature `app_control` (v1) in the ack; plugin feature `app_control` in every command event;
-    plugin 0.19.0; Hermes 0.28.0 says «update Relay» on `unsupported` and «plugin too old» on a 0.18 server.
+   records, the ack-time feature check (an older Relay → `unsupported`), offline → `client_unavailable`, cancel on
+   /stop. A sibling channel would copy all of it (rejected). What differs lives in
+   `infra/relay-browser/server/agentcontrol.go`: no task/page, no Live Activity, and an answer is not proof of use.
+2. **The device the person asked from.** Every post Relay sends to a bot carries its device id
+   (`props.relay_context.device`); Hermes passes it as `origin_device`, and the plugin gives that device the command
+   first (the others wait `preferWait`), then today's preferred-device rule; the page-holder rule is skipped for
+   `ui_*`. A device claims `ui_*` only while Relay is **active** (not background, not inactive: an unfocused Mac
+   window or the app switcher never claims). Relay closed everywhere → `client_unavailable`.
+3. **Only in the person's DM with that bot** (server check). Any bot in its DM may control; no prompts. Asked in a
+   channel, the bot gets `forbidden` with guidance to answer in words or move to the DM.
+4. **One registry, three tools.** `relay_settings_list / _get / _set` over a typed registry on the device. Entries
+   carry `enabled` / `blocked_by` (a row Telegram disables, e.g. Night Mode under auto-night), `platforms`, and per-chat
+   settings take a top-level `chat`. Ordered settings accept `larger` / `smaller`.
+5. **Same code path as the UI**, including what the row does around the write (the theme crossfade is presented by the
+   executor exactly as the Appearance screen does).
+6. **Confirmation** [R3]: an `UndoOverlay` toast «Виталик изменил: Ночной режим → Вкл · Отменить» whenever the person
+   is not looking at the agent's conversation; **one toast per turn** (a second change within the toast's life updates
+   it: «Виталик изменил 2 настройки · Отменить»), and Undo wins over «Вернуться». **Change cards** in the dialog are
+   attached to the bot's own next reply (`props.relay_change` added by the plugin's `MessageWillBePosted` hook — never
+   a separate post: no extra unread, push or banner), drawn with Telegram's inline buttons [Показать] [Отменить];
+   phase 2b (after the toast path is solid).
+7. **Destructive = the person taps Telegram's own confirm** [R3]: log out, clear cache, reset notifications, reset
+   auto-download, terminate sessions, clear cookies, and the passcode: the agent's set answers `needs_person`, opens
+   the screen with the row flashing, and the person's tap brings Telegram's own alert. Nothing destructive runs
+   headless (a logout would end the session before the result is delivered).
+8. **Navigation** [R4]: when the person asked, jump at once — **push on the current stack** as Telegram's deep links
+   do (swipe back returns), a message with Telegram's jump highlight, a settings row flashing; the sheet minimizes
+   first. The agent's own idea is never a command: `relay_navigate link_only` gives a `relay://go` link for an
+   «Открыть» link in the reply. **Never yank**: typing in another composer (text changed in the last 8 s), recording,
+   a call (or the debug fake call), the media viewer, an alert/context menu/drawer/Hub panel, or the person left the
+   screen they asked from since asking (`origin_post`) → Telegram's in-app banner «Виталик: открыть тред «Релиз»» to
+   tap instead. The conversation the request came from is never «busy». «Вернуться» (a 5 s toast) only after a jump
+   that switched tabs; it reopens the conversation they asked from. No `to: back`.
+9. **Agent anywhere: option A only** [R1, R2]: the agent's sheet on Telegram's attachment sheet, minimized into
+   Telegram's **unmodified** minimized bar («Виталик»), which is restored at launch if it was minimized at exit. No
+   B/C switch in v1 (each would add untested states); B's strip is the fallback if the sheet spike fails.
+10. **One state indicator** [R5]: rc-1's strip keeps showing work and «Нужны вы» exactly as the owner chose; the
+    minimized bar is the conversation, not a status (Telegram's bar has no subtitle or colour state, and with a
+    minimized browser tab it becomes «X и ещё N»). So the top shows state, the bottom the conversation; never two
+    agent states at once.
+11. **Timed mute that ends** — a standalone fix (its own commit, cherry-pickable onto rc-1): the local mute keeps its
+    `until` at both sync sites, the device registers the end with the plugin (`PUT /v2/mute-until`), the plugin's sweep
+    unmutes at that time (compare-and-delete per node, re-armed if the unmute fails).
+12. **Versioning.** Device feature `app_control` (v1) in the ack; plugin 0.19.0; Hermes 0.28.0 maps `unsupported` to
+    «update Relay» and a 0.18 server to «plugin too old».
+13. **v1 scope.** In: registry + three tools, `ui_screen`, navigation + banner, toast, the sheet with the tab-bar agent
+    button and «Спросить Виталика» in the message menu, the context strip, voice messages, the agent picker
+    (`relay.agent.bot`). Deferred: change cards (2b), the attach-menu tab and the search row, long-press-to-record,
+    empty-state suggestions, live voice as a call.
 
 ---
 
@@ -120,11 +128,13 @@ One entry per setting, the same JSON on both platforms (`RelaySettingsRegistry` 
   RU and EN titles, synonyms and ids (so «тёмная тема» finds `appearance.night_mode` in an English app).
 - `screen.row` is the Settings search path (`SettingsSearchableItems` ids, `handleSettingsPathUrl`), so «show me»
   and `to: settings, setting: <id>` open the page and focus the row. Relay rows get new search ids.
-- `set` → `{ok, id, title, value, previous, previous_title, toast: true}`; `unchanged: true` when it already had the
-  value (no toast); `unknown_setting`, `bad_value` (with `values`), `not_settable` (opens the row: `needs_person`),
-  `confirmation: confirmed|declined` for destructive ones.
-- A per-chat setting takes `{chat: <channel id | ~name | @user>, value}`; the device resolves the chat among the
-  person's chats (`ambiguous` with candidates, `not_found`).
+- `set` → `{ok, id, title, value, previous, previous_title, toast: true|false}`; `unchanged: true` when it already
+  had the value (no toast); `unknown_setting`, `bad_value` (with `values`), `blocked_by: <id>` (the row is disabled
+  because of another setting), `needs_person` (destructive or the passcode: the row is opened and flashes).
+- Ordered settings (text size, message corners, keep media, power saving) also take `larger` / `smaller`.
+- A per-chat setting takes a top-level `chat` (`<channel id | ~name | @user>`) on get and set; the device resolves the
+  chat among the person's chats (`ambiguous` with candidates, `not_found`).
+- Each entry also says `enabled` (false when Telegram disables the row) and `platforms` (`ios`, `android`).
 
 ### Inventory (iOS rc-1; storage and the exact setter)
 
@@ -167,7 +177,7 @@ live unless marked. Full file:line evidence: the research notes under «Review a
 | `privacy.open_links_in` | Open Links in / Браузер | enum `in_app` + installed browsers | Конфиденциальность ▸ Браузер | AM `WebBrowserSettings` | `updateWebBrowserSettingsInteractively` (local only: the remote half is dead) | device |
 | `privacy.passcode` / `.auto_lock` / `.biometrics` | Passcode Lock | page, `settable: false` | ▸ Код-пароль | AM | — (needs the person's code) | device |
 | `privacy.clear_cookies` | Clear Cookies | action, **destructive** | ▸ Браузер | WKWebsiteDataStore | WBS 446–508 (its confirm) | device |
-| `account.status` | Status / Статус | enum `online` `away` `dnd` `offline` | Настройки ▸ Статус | MM status | `MattermostProfile.setStatus` | server |
+| `account.status` | Status / Статус | enum `online` `away` `dnd` (no `offline`: the plugin refuses commands to an offline person) | Настройки ▸ Статус | MM status | `MattermostProfile.setStatus` | server |
 | `account.dnd` | Do Not Disturb / Не беспокоить | enum `off` `30m` `1h` `2h` `tomorrow` | ▸ Статус | MM `dnd_end_time` | `setStatus(..., doNotDisturb:)` | server |
 | `account.custom_status` | Custom Status / Свой статус | string `"<emoji> <text>"` + `clear_after`, or `""` to clear | ▸ Свой статус | MM | `setCustomStatus` / `clearCustomStatus` | server |
 | `account.logout` | Log Out / Выйти | action, **destructive** | Изменить ▸ Выйти | — | `logoutFromAccount` through LogoutOptionsController's confirm | device+server |
@@ -179,7 +189,6 @@ live unless marked. Full file:line evidence: the research notes under «Review a
 | `relay.live_activity` / `.lock_details` | Live Activity / Live Activity на экране блокировки | bool | **new rows** (same page) | UserDefaults `relay.liveActivity.*` | `RelayLiveActivityController` setters | device |
 | `relay.hub.suggestions_on_top` | Hub suggestions on top | bool | **new row** | UserDefaults `relayRelevance.suggestionsOnTop.<acc>` | `RelayAppsRelevance` setter | device |
 | `relay.agent.bot` | Agent / Агент | enum: the person's bot DMs (default: Виталик — the bot of the latest agent work, else the latest bot DM) | **new page** «Агент» (Ход работы агентов section) | UserDefaults `relay.agent.anywhere.bot.<acc>` | new | device |
-| `relay.agent.anywhere` | Agent from any screen / Агент на любом экране | enum `sheet` (A) `strip` (B) `menus` (C) `off` | same page | UserDefaults | new | device |
 | `account.server` | Server | string, read-only | Настройки ▸ Сервер | session | — | — |
 
 Pages (type `page`, navigation only): `settings` (root), `notifications`, `appearance`, `text_size`, `auto_night`,
@@ -200,8 +209,8 @@ content, not settings: `folders` is a page in v1. Home widgets are not in rc-1's
 the same function as the row (the table) → reads the value back through the same signal the screen observes
 (proof it applied) → `UndoOverlay` toast (`relay-agent-toast`), whose Undo calls `apply(previous)` (no second toast)
 and whose text opens the row → result `{ok, value, previous}`. An open Settings screen updates by itself (they all
-observe their storage). A destructive entry instead presents that screen's own confirm on the current screen; the
-command's deadline covers the person's answer.
+observe their storage). A destructive entry (and the passcode) never runs: it opens its screen with the row flashing and
+answers `needs_person`; the person's tap brings Telegram's own confirm.
 
 ---
 
@@ -238,25 +247,38 @@ topics, newest first): one clear match → open it; several → `ambiguous` + up
 
 ### When it jumps, and when it asks [R4]
 
-`RelayInterruption.busy()` (TelegramUI, main actor): a composer outside the agent's sheet is focused or has a
-non-empty draft, a voice/video message is recording, a call is ongoing (`hasOngoingCall`), the media viewer, an
-alert, a context menu, the Apps drawer or the Hub panel is in front, or the person touched or scrolled in the last 2 s.
+`RelayInterruption.busy(origin:)` (TelegramUI, main actor), never counting the conversation the request came from
+(the bot DM or the agent's sheet, `origin_post`'s chat):
 
-- The person asked (`mode: go`), not busy, the command arrived within 10 s of their message → navigate; result
-  `outcome: opened`, `screen` = the new screen; the toast «Виталик открыл: … · Вернуться» for 5 s.
-- Busy, or late → Telegram's in-app banner «Виталик: нашёл тред «Релиз» — Открыть» (`relay-agent-nav-banner`), tap →
-  navigate; result `outcome: banner`, `busy: typing|recording|call|media|modal|touch|late`.
-- The agent's own idea → no command: `link_only` gives a `relay://go` link for an «Открыть» button/link in the reply
-  (`mode: suggest` sent anyway is shown as the banner).
-- The agent's sheet in front and `mode: go` → the sheet minimizes and the target is pushed under it.
-- Target gone (deleted thread, left channel, unknown post) → `not_found`, nothing moves.
+- typing: the text of another composer changed in the last 8 s (an old draft alone is not typing);
+- recording a voice or video message; a call (`hasOngoingCall`, or the debug fake call);
+- the media viewer, an alert, a context menu, the Apps drawer or the Hub panel in front;
+- the person left the screen they asked from since sending `origin_post` (another tab, chat or page), or Relay was
+  in the background since.
+
+Outcomes:
+
+- The person asked (the tool's default), not busy → navigate: the target is **pushed on the current stack** as
+  Telegram's deep links do (swipe back returns), the sheet minimizing first; a message gets the jump highlight, a
+  settings row flashes; result `outcome: opened` + `screen`. A jump that switched tabs also shows the 5 s toast
+  «Виталик открыл: Уведомления · Вернуться», which reopens the conversation they asked from.
+- Busy → Telegram's in-app banner «Виталик: открыть тред «Релиз»» (`relay-agent-nav-banner`), tap → navigate;
+  result `outcome: banner`, `busy: typing|recording|call|media|modal|left`, plus the `relay://go` link so the bot can
+  put it in its reply (the banner is gone after 5 s).
+- The agent's own idea → no command: `link_only` returns the `relay://go` link for an «Открыть» link in the reply.
+- Target gone (deleted thread, left channel, unknown post — checked with the server before answering) → `not_found`,
+  nothing moves. An unknown settings page → `not_found` (the settings router reports it instead of returning
+  silently).
+
+`query` routes: chats match through the chat list's own search matcher (titles, morphology as the search does); a
+thread query asks the server's post search and returns up to 5 candidates (title = root text, channel, post id) —
+it opens only when there is exactly one result and its text contains the query; otherwise `ambiguous` with the
+candidates (the bot asks or navigates by `post`).
 
 ### Back
 
-The executor records the origin (the selected tab and its navigation stack, or the Settings page) before an agent
-navigation. Pushes stay on the current tab's stack when the target belongs there (a thread from its channel, a
-settings page from Settings), so Telegram's own ‹ Back returns; a cross-tab jump switches tab and pushes there.
-`to: back` restores the recorded origin (tab + top controller still alive → pop to it).
+Pushes stay on the current stack, so Telegram's own ‹ Back / swipe back returns. There is no `to: back`; the
+«Вернуться» toast exists only for jumps that switched tabs.
 
 ### What the agent sees: `ui_screen`
 
@@ -304,26 +326,19 @@ rejects persistent pill bars (Notion) where Telegram already owns the space.
 Rejected outright (research): a floating orb on every screen (covers content and composers; WhatsApp keeps it on root
 tabs only), a dedicated tab (a context switch, Duolingo), a persistent «Ask AI» pill bar.
 
-**Pick: A.** B and C stay behind `relay.agent.anywhere` (Настройки ▸ Ход работы агентов ▸ Агент ▸ «Агент на любом
-экране»: Шторка / Строка / Только меню / Выкл) so the owner can try each; the agent can switch it too.
+**Pick: A** (decision 9). B and C are not shipped as switches in v1 (Fable: each is a second set of states to test);
+B's strip is the fallback if the sheet spike fails. The bar is restored at launch when it was minimized at exit, so
+a cold start keeps the entry on every screen.
 
-### One agent indicator at a time (with rc-1's status strip)
+### One state indicator (with rc-1's status strip)
 
-Telegram shows one live thing per slot. Top slot priority [R5]: **call > agent needs you > media player > agent
-working > live location** (rc-1 already stacks the agent row under a call's bar; the media panel keeps its place under
-the navigation bar). Rule:
-
-- **Sheet minimized** → the minimized bar **is** the agent's indicator: its subtitle carries the state («печатает…»,
-  «выполняет: 2/5», orange «Нужны вы»), `minimizedProgress` the ring. The top strip hides for that bot's work, so the
-  person never sees two agent handles.
-- **Sheet not minimized** (closed, or never opened) → rc-1's strip as the owner picked it (violet working, orange
-  needs you), unchanged; its tap opens the task as today, and the strip's chat line opens the sheet.
-- **Sheet open in front** → no strip for that bot (the dialog itself shows the progress block).
-
-Why not merge them into one surface: the strip is for work the person did not start from the sheet (a bot's own
-tasks, the offscreen browser, other bots) and for attention, where the top of the screen is the right place; the
-minimized bar is the conversation. Hiding the strip while the bar exists keeps «one handle» without changing the
-owner's choice for the case it was made for.
+Telegram shows one live thing per slot; the research's top-slot priority is call > agent needs you > media > agent
+working > live location [R5], which rc-1 already follows (the agent's row stacks under a call's bar). Decision: the
+**top strip stays exactly as the owner chose** (violet working, orange «Нужны вы», tap opens the task) and is never
+hidden; the **minimized bar is the conversation**, Telegram's unmodified bar titled «Виталик» (its own progress ring
+only when it is the sole minimized item, as Telegram draws it). Why not move the state into the bar: Telegram's bar
+has no subtitle or colour state, and with a minimized browser tab it turns into «Виталик и ещё 1» — the state would
+vanish exactly when the person has two things going. Top = state, bottom = conversation: never two agent states.
 
 ### The sheet [R2]
 
@@ -344,8 +359,8 @@ owner's choice for the case it was made for.
   voice as a Telegram call** (📞 in the header; «‹ Назад» minimizes to the call bar) needs a realtime voice agent on
   the Hermes side that does not exist yet: the button is not shown in v1 (owner decision listed in the report).
 - **Keyboard:** the sheet rides the keyboard like the attach sheet; the screen underneath never resizes.
-- While the sheet is in front, agent changes show the change card in the dialog (no toast); `mode: go` minimizes it
-  and opens the target.
+- While the sheet is in front, agent changes show no toast (the bot's reply says it; change cards come in 2b); a
+  navigation minimizes it and pushes the target.
 - `ui_screen` from inside the sheet reports `kind: agent_sheet` with `under` = the screen below.
 
 ## (d) Server and Hermes
@@ -357,6 +372,9 @@ owner's choice for the case it was made for.
   page); the thread is kept only to place change cards.
 - `ui_*` only in the 1:1 DM between the bot and the person (`forbidden: agent control works in your DM with the
   person`).
+- `args.origin_device` (from the triggering post's `relay_context.device`): that device's ack is taken at once and
+  every other device waits `preferWait` for it; then the usual preferred-device order. The page-holder rule is not
+  used for `ui_*`. `args.origin_post` rides along for the device's «left the screen» check.
 - No Live Activity change, no page holder, not counted as proof of device use; app-task topics never refuse them.
 - `PUT /v2/mute-until {channel_id, until}` (person's token; `until: 0` clears): KV `unmute:<user>:<channel>` + index;
   a one-minute ticker (cluster-safe with a KV lock) sets the member's `mark_unread` back to `all` at `until` and
@@ -375,8 +393,9 @@ owner's choice for the case it was made for.
 ### Hermes 0.28.0 (`tools/hermes-relay-browser/relay_browser/agent_control.py`)
 
 Tools (toolset `relay_browser`, so Vitalik's config needs no change): `relay_settings_list {query?, section?}`,
-`relay_settings_get {ids}`, `relay_settings_set {id, value, reason?}`, `relay_screen_current {}`,
-`relay_navigate {to, channel|post|user|page|setting|app|url|query|folder, mode: go|suggest, reason?, link_only?}`.
+`relay_settings_get {ids, chat?}`, `relay_settings_set {id, value, chat?, reason?}`, `relay_screen_current {}`,
+`relay_navigate {to, channel|post|user|page|setting|app|url|query|folder, reason?, link_only?}`. Every command carries
+`origin_device` and `origin_post` from the turn's message.
 Each result carries `guidance`; `unsupported` → «update Relay; tell them where the setting is»; `client_unavailable`
 → «Relay is closed: say it; offer a relay:// link» (no wake registered). `context.py` adds the sheet's screen line.
 
@@ -414,134 +433,133 @@ Same registry ids, tools and routes; Telegram-Android components:
 ## Acceptance flows
 
 Standard invariants apply (a change changes exactly that setting; Undo restores exactly it; back/cancel changes
-nothing; survives relaunch). Setup uses the dev bot `relaybrowser` (mmdev `agent-browser`) in the person's DM, or the
-runner's `seed` sending the same `ui_*` command the bot sends (SETUP); what the person does is real input.
+nothing; survives relaunch). **Setup** sends the same `ui_*` command the bot sends, through the runner's seed (as the
+dev bot `agent-browser`, in the person's DM; SETUP-logged), or uses the debug remote's `agent-control do=cmd` for
+offline cases; what the person does is real input. Toasts and banners are held for the test with
+`agent-control do=hold on=1` (they stay until tapped or swiped; the same component and actions, only the timer off),
+so a 5 s window never decides a run. The real-model pass (below) covers the bot's side.
 
-**AC-SET-F1 (theme).** The agent sets `appearance.night_mode` true while the person is on the chat list → the app
-turns night at once and the toast «Виталик изменил: Ночной режим → Вкл · Отменить» appears above the tab bar → still
-true: Settings ▸ Оформление shows Night Mode on; after killing and relaunching the app it is still night.
-(`agent-control/set-night-mode`)
+**AC-SET-F1 (night mode).** With auto-night off, the agent sets `appearance.night_mode` true while the person is on the
+chat list → the app crossfades to night as from Settings, and the toast «Виталик изменил: Ночной режим → Вкл ·
+Отменить» shows above the tab bar → still true: Settings ▸ Оформление shows Night Mode on; after a kill and relaunch
+it is still night. (`agent-control/set-night-mode`)
 
-**AC-SET-F2 (Undo).** Right after F1 the person taps «Отменить» → the theme returns to day → still true: the toast is
-gone, no second toast, Night Mode off in Settings, still off after relaunch; the bot's next `relay_settings_get`
-reads false. (`agent-control/set-undo`)
+**AC-SET-F2 (Undo).** Right after F1 the person taps «Отменить» → day again → still true: the toast is gone, no second
+toast, Night Mode off in Settings and after relaunch; `ui_settings_get` reads false. (`agent-control/set-undo`)
 
-**AC-SET-F3 (show).** The person taps the toast's text → Settings ▸ Оформление opens with the Night Mode row scrolled
-into view and flashing → back returns to where they were. (`agent-control/toast-opens-row`)
+**AC-SET-F3 (show).** The person taps the toast's text → Settings ▸ Оформление opens with the Night Mode row in view
+and flashing → back returns to the chat list. (`agent-control/toast-opens-row`)
 
-**AC-SET-F4 (mute for an hour).** The agent sets `chat.mute {chat: ~town-square, value: 1h}` → toast «Виталик изменил:
-Town Square → Без звука на 1 час» → still true: the chat list shows the muted icon on Town Square only; its profile
-says muted until <time>; the server's member `mark_unread` is `mention`; after the hour (test: `until` 2 min ahead)
-the server is back to `all` and the icon is gone without opening the app. (`agent-control/mute-for-hour`)
+**AC-SET-F4 (blocked by auto-night).** With auto-night «Как в системе» and the simulator in dark appearance, the agent
+sets `appearance.night_mode` false → nothing changes on screen; the result is `blocked_by: appearance.auto_night`
+(the row is disabled in Settings too). (`agent-control/set-blocked`)
 
-**AC-SET-F5 (irreversible).** The agent sets `storage.clear_cache` `run` → Telegram's own «Clear Cache?» confirm
-appears on the current screen → the person taps Cancel → nothing is cleared; the tool result says `declined`. Again →
-Clear → the cache is cleared; result `confirmed`. Same for `account.logout` (confirm only; QA cancels).
-(`agent-control/destructive-confirm`)
+**AC-SET-F5 (mute for an hour).** The agent sets `chat.mute` `1h` with `chat: ~town-square` → toast «Виталик изменил:
+Town Square → Без звука на 1 час» → still true: only Town Square shows the muted icon in the chat list; its profile
+says muted until <time>; the server's member `mark_unread` is `mention` and the plugin holds its end
+(`/v2/mute-until`). With `value: 2m` (debug duration), after 2 minutes the server says `all` again and the icon is gone
+in the open chat list. (`agent-control/mute-for-hour`)
 
-**AC-SET-F6 (unknown / bad).** The agent sets `appearance.nope` → `unknown_setting`, nothing on screen; sets
-`appearance.text_size` to `huge` → `bad_value` with the allowed values, nothing on screen.
+**AC-SET-F6 (destructive needs the person).** The agent sets `storage.clear_cache` `run` → nothing is cleared; Settings ▸
+Данные и память ▸ Память opens with the Clear Cache row flashing; the result is `needs_person` → the person taps the
+row → Telegram's own «Clear Cache?» alert → Cancel → nothing cleared. Same for `account.logout` (the row flashes;
+QA does not confirm). (`agent-control/destructive-needs-person`)
+
+**AC-SET-F7 (unknown / bad / chat missing).** `appearance.nope` → `unknown_setting`; `appearance.text_size` `huge` →
+`bad_value` with the allowed values; `chat.mute` with `chat: ~no-such` → `not_found`; nothing on screen each time.
 (`agent-control/set-unknown`)
 
-**AC-SET-F7 (list in RU and EN).** With the app in Russian `relay_settings_list query="тёмная"` returns
-`appearance.night_mode` titled «Ночной режим»; with the app in English the same query returns it titled «Night Mode».
-(`agent-control/list-ru-en`)
+**AC-SET-F8 (list in RU and EN).** App in Russian: `relay_settings_list query="тёмная"` returns `appearance.night_mode`
+titled «Ночной режим»; app in English: the same query returns it titled «Night Mode». (`agent-control/list-ru-en`)
 
-**AC-SET-F8 (server setting).** The agent sets `notifications.push` `mention` → toast → still true: Settings ▸
-Уведомления ▸ Push shows «Mentions…»; the server's `notify_props.push` is `mention`; on a second device logged in as
-the same person the screen shows the same after sync. (`agent-control/set-server-pref`)
+**AC-SET-F9 (server setting, Undo fails).** The agent sets `notifications.push` `mention` → toast → Settings ▸
+Уведомления ▸ Push shows «Mentions…», the server's `notify_props.push` is `mention`. Then, with the network off
+(`qa.py net offline`), the person taps «Отменить» → Telegram's error toast, the value stays `mention` everywhere (no
+silent divergence). (`agent-control/set-server-pref`)
 
-**AC-SET-F9 (open settings screen updates live).** The person has Settings ▸ Оформление open; the agent changes Text
-Size → the screen's row value changes in place, no reload, no jump. (`agent-control/live-screen`)
+**AC-SET-F10 (open screen updates live).** Settings ▸ Оформление ▸ Размер текста open; the agent sets
+`appearance.text_size` `larger` → the screen's selection moves one step in place, no reload, no jump.
+(`agent-control/live-screen`)
 
-**AC-NAV-F1 (open a thread).** The person asks in the DM «открой тред про релиз» → the thread «Релиз 2.4» opens with
-its messages → ‹ Back returns to the DM where they asked. (`agent-control/nav-thread`)
+**AC-SET-F11 (two changes, one toast).** Two sets within 2 s (night mode, text size) → one toast «Виталик изменил 2
+настройки · Отменить» → Undo reverts both. (`agent-control/one-toast`)
 
-**AC-NAV-F2 (message highlighted).** `to: message, post: <id>` → the post's chat opens scrolled to it, the bubble
-flashes. (`agent-control/nav-message`)
+**AC-NAV-F1 (asked in the DM).** In the bot DM, the person sends «открой тред про релиз» (composer still focused) →
+the bot's `ui_navigate {to: thread, post}` → the thread opens pushed on the DM → swipe back returns to the DM.
+(`agent-control/nav-thread`)
 
-**AC-NAV-F3 (settings row).** `to: settings, setting: notifications.push` → Settings ▸ Уведомления opens, the Push row
-visible and flashing; the Settings tab is selected; ‹ Back goes to the Settings root. (`agent-control/nav-settings-row`)
+**AC-NAV-F2 (message highlighted).** `to: message, post` → the post's chat opens at it, the bubble flashes.
+(`agent-control/nav-message`)
 
-**AC-NAV-F4 (typing → banner).** The person is typing in a chat (text in the composer) → the agent navigates
-(`mode: go`) → the screen does not change, the keyboard stays, the text stays; the banner «Виталик: открыть …?» shows
-at the top → tap → the target opens; the draft is kept in the first chat. Swiping the banner away changes nothing.
-(`agent-control/nav-typing-banner`)
+**AC-NAV-F3 (settings row).** From the DM, `to: settings, setting: notifications.push` → Settings ▸ Уведомления pushed
+on the DM's stack, the Push row visible and flashing → back returns to the DM. (`agent-control/nav-settings-row`)
 
-**AC-NAV-F5 (in a call → banner).** With a call running (debug `fake-call`) → banner, no jump.
-(`agent-control/nav-call-banner`)
+**AC-NAV-F4 (typing elsewhere → banner).** The person is typing in Town Square (text changed within 8 s) → the agent's
+navigate arrives → no screen change, keyboard and text stay; the banner «Виталик: открыть …» shows → tap → the target
+opens; Town Square's draft is kept. Swiping the banner away changes nothing. (`agent-control/nav-typing-banner`)
 
-**AC-NAV-F6 (deleted thread).** `to: thread, post: <deleted root>` → nothing moves; result `not_found`.
-(`agent-control/nav-deleted`)
+**AC-NAV-F5 (call → banner).** Debug fake call on → navigate → banner, no jump. (`agent-control/nav-call-banner`)
 
-**AC-NAV-F7 (back).** After F3, `to: back` → the screen they were on before F3 returns. (`agent-control/nav-back`)
+**AC-NAV-F6 (left the screen → banner).** The person sends the request from the DM, then opens the chat list before
+the command arrives → banner instead of a jump. (`agent-control/nav-left-banner`)
 
-**AC-NAV-F8 (deep link).** Tapping `relay://go?to=settings&page=appearance` in a message → Settings ▸ Оформление.
-(`agent-control/deeplink`)
+**AC-NAV-F7 (deleted thread, unknown route).** `to: thread, post: <deleted root>` → nothing moves, `not_found`;
+`to: moon` → `bad_route`; `to: settings, page: nope` → `not_found`. (`agent-control/nav-not-found`)
 
-**AC-NAV-F9 (the agent's idea).** The bot's reply carries an «Открыть тред» link (`relay://go?to=thread&post=…`) →
-nothing moves until the person taps it → the thread opens. (`agent-control/nav-suggest`)
+**AC-NAV-F8 (deep link).** Tapping `relay://go?to=settings&page=appearance` in a message → Settings ▸ Оформление
+pushed. (`agent-control/deeplink`)
 
-**AC-NAV-F10 (Вернуться).** After AC-NAV-F3 the toast «Виталик открыл: Уведомления · Вернуться» shows → tap
-«Вернуться» → the screen they asked from is back. (`agent-control/nav-return-toast`)
+**AC-NAV-F9 (ambiguous thread).** `to: thread, query: "план"` with two matching threads → nothing moves; `ambiguous`
+with both candidates. (`agent-control/nav-ambiguous`)
+
+**AC-NAV-F10 (Вернуться).** From the agent's sheet over Settings, `to: chat, channel: ~town-square` (a tab switch) →
+Town Square opens on the Chats tab, the toast «Виталик открыл: Town Square · Вернуться» → tap → Settings and the
+sheet's conversation are back. (`agent-control/nav-return-toast`)
 
 **AC-SCR-F1 (what screen).** On Settings ▸ Уведомления, `ui_screen` → `kind: settings, page: notifications`; in a
 thread → `kind: thread` with its root post id and title; on iPad split view → `split.master` = chat list,
 `split.detail` = the open chat. (`agent-control/screen`)
 
-**AC-ANY-F1 (open from the tab bar).** The person taps the round agent button left of the tab bar → a sheet at
-~55–60 % with the agent's last topic, its messages and the composer; the strip «Контекст · Чаты» above the composer;
-the chat list visible above the sheet → still true: the chat list unchanged after ✕. (`agent-control/sheet-open`)
+**AC-ANY-F1 (open from the tab bar).** The person taps the round agent button left of the tab bar → the sheet at ~55–60 %
+with the agent's last topic and the composer; the context strip «Контекст · Чаты»; the chat list visible above →
+✕ → the chat list unchanged. (`agent-control/sheet-open`)
 
-**AC-ANY-F7 (ask about a message).** Long-press a message in a channel → «Спросить Виталика» → the sheet opens with
-«Контекст · <the message's first words>» → send «что это значит?» → the bot's note has that post id.
-(`agent-control/sheet-from-message`)
+**AC-ANY-F2 (send with context).** On Settings ▸ Уведомления, open the sheet, type «что это за настройка?», send → the
+message appears in the sheet; the post's `props.relay_context.screen` says `settings / notifications` and `device`
+is this device's id (asserted on the server) → closing the sheet shows Settings ▸ Уведомления unchanged.
+(`agent-control/sheet-context`)
 
-**AC-ANY-F8 (attach menu and search).** In a chat, 📎 → the «Виталик» tab opens the sheet; in chat search, type «как
-выключить звук» → the first row «Спросить Виталика: "как выключить звук"» → tap → the sheet with the text in the
-composer. (`agent-control/sheet-entries`)
-
-**AC-SET-F10 (change card).** With the sheet in front, «включи ночной режим и сделай текст крупнее» → one card in the
-dialog with two rows (before → after), [Показать] [Отменить все]; no toast → «Отменить все» → both revert, the card
-rows struck through «Отменено» → still true: after relaunch the card still shows «Отменено» and the settings are the
-old ones. (`agent-control/change-card`)
-
-**AC-ANY-F9 (one indicator).** The agent works while the sheet is minimized → the bar shows «выполняет…» and its
-ring; no violet strip at the top → expand and close the sheet with ✕ → the strip appears as in rc-1.
-(`agent-control/one-indicator`)
-
-**AC-ANY-F2 (send from Settings).** On Settings ▸ Уведомления, open the sheet (minimized bar or entry), type «что это
-за настройка?», send → the message appears in the sheet; the bot's turn note has «wrote from: Settings ›
-Notifications» (Hermes `context.jsonl`) → the bot answers about notifications → still true: closing the sheet shows
-Settings ▸ Уведомления unchanged. (`agent-control/sheet-context`)
-
-**AC-ANY-F3 (minimize everywhere).** Swipe the sheet down → the bar «Виталик» at the bottom → open a chat, a thread,
-Settings ▸ Оформление, the browser: the bar is there on each, nothing covered (the input panel sits above it) → tap
-→ the sheet expands on the same topic, draft kept → ✕ on the bar → gone everywhere, and after relaunch.
+**AC-ANY-F3 (minimize everywhere, relaunch).** Swipe the sheet down → Telegram's bar «Виталик» at the bottom → a chat,
+a thread, Settings ▸ Оформление, a profile, the browser: the bar is on each, nothing covered → tap → the sheet on the
+same topic, draft kept → kill and relaunch → the bar is back → ✕ on the bar → gone, and after relaunch.
 (`agent-control/sheet-minimize`)
 
-**AC-ANY-F4 (voice).** In the sheet, hold the mic, record, release → the voice message is sent to the agent's topic.
+**AC-ANY-F4 (voice).** In the sheet, hold the mic, record, release → the voice message is in the topic.
 (`agent-control/sheet-voice`)
 
-**AC-ANY-F5 (navigate from the sheet).** In the sheet «открой настройки уведомлений» → the sheet minimizes, Settings ▸
-Уведомления opens. (`agent-control/sheet-navigate`)
+**AC-ANY-F5 (navigate from the sheet).** From the sheet «открой настройки уведомлений» → the sheet minimizes,
+Settings ▸ Уведомления is pushed. (`agent-control/sheet-navigate`)
 
-**AC-ANY-F6 (switchable).** Settings ▸ … ▸ «Агент на любом экране» → «Строка» → the idle strip appears on every screen
-and opens the sheet; «Выкл» → no bar, no strip, entries gone. (`agent-control/anywhere-switch`)
+**AC-ANY-F6 (sheet and the full DM).** With the sheet minimized, open the bot DM from the chat list → the sheet closes
+(one live controller per topic); the DM shows the same messages; the bar is gone. (`agent-control/sheet-vs-dm`)
+
+**AC-ANY-F7 (ask about a message).** Long-press a message in Town Square → «Спросить Виталика» → the sheet opens with
+«Контекст · <the message's first words>» → send → the post's context has the post id and a text excerpt.
+(`agent-control/sheet-from-message`)
 
 Edges, each in a flow above or its own scenario:
 
-- **Two devices** (iPhone + iPad, same person, both foreground): only the one used last runs the command; the other
-  shows nothing (`agent-control/two-devices`). One in the background: the foreground one runs it.
-- **Offline**: Relay closed / in background on every device → the bot gets `client_unavailable` within the ack window
-  and says so; nothing happens on reopening (`agent-control/offline`). Network down on the device mid-set: the setting
-  either applied (toast) or not; the bot's result says which or `unknown`.
-- **Old app**: a Relay without `app_control` → `unsupported`, the bot answers with where the setting is.
-- **RU and EN**: toast, banner, chip, the registry titles follow Telegram's language setting.
-- **iPad split view**: navigation opens chats in the detail column, settings in the master; the sheet is a form sheet;
-  `ui_screen` reports both columns (`agent-control/ipad`).
-- Light/dark (the toast and banner follow the theme — including right after the agent changed it), Dynamic Type AX,
-  iPhone 17e small screen, keyboard (the composer in the sheet never covered).
+- **Two devices** (`agent-control/two-devices`): iPhone and iPad as the same person, both in the foreground; the
+  request is sent from the iPhone → only the iPhone changes (the iPad's Settings value unchanged after 10 s, no toast
+  there); sent from the iPad → only the iPad.
+- **Offline** (`agent-control/offline`): Relay in the background on the only device → `client_unavailable`; reopening
+  shows nothing from the old command.
+- **Old app**: a Relay without `app_control` → `unsupported` (plugin test + the Hermes guidance).
+- **RU and EN**: toast, banner, context strip, registry titles follow Telegram's language setting.
+- **iPad split view**: navigation pushes into the column that holds the current stack; `ui_screen` reports both
+  columns; the sheet's iPad layout follows the spike's decision.
+- Light/dark (the toast re-themes right after a theme change), Dynamic Type AX, iPhone 17e, keyboard (the sheet's
+  composer never covered).
 
 ## Things this could break
 
@@ -557,24 +575,24 @@ Identifiers (`accessibilityIdentifier`, localized label, button trait):
 
 - `relay-agent-toast` (the toast), `relay-agent-toast-undo` (its Undo), `relay-agent-nav-banner` (banner, tap opens)
 - `relay-agent-entry-tabbar` (the round agent button left of the tab bar), `relay-agent-entry-message` (message
-  context-menu item), `relay-agent-entry-attach` (the attach-menu tab), `relay-agent-entry-search` (search row)
-- `relay-agent-change-card` (the card bubble), `relay-agent-change-show`, `relay-agent-change-undo` (its buttons),
-  `relay-agent-back-toast` + `relay-agent-back-toast-action` («Вернуться»)
+  context-menu item); deferred: `relay-agent-entry-attach`, `relay-agent-entry-search`
+- `relay-agent-back-toast` + `relay-agent-back-toast-action` («Вернуться»)
+- phase 2b: `relay-agent-change-card`, `relay-agent-change-show`, `relay-agent-change-undo`
 - `relay-agent-sheet-close`, `relay-agent-sheet-more` (⋯) and its items `relay-agent-sheet-open-chat`,
   `relay-agent-sheet-new-topic`, `relay-agent-sheet-clear-context`
 - `relay-agent-sheet` (the sheet container), `relay-agent-sheet-chip` + `relay-agent-sheet-chip-remove`,
   `relay-agent-minimized` (the bar), `relay-agent-minimized-close`
-- Settings: `relay-settings-agent` (the «Агент» page row), `relay-settings-agent-bot`, `relay-settings-agent-anywhere`,
+- Settings: `relay-settings-agent` (the «Агент» page row), `relay-settings-agent-bot`,
   `relay-settings-status-strip`, `relay-settings-live-activity`, `relay-settings-live-activity-lock`,
   `relay-settings-hub-suggestions`
+- Debug remote (setup only) also: `agent-control do=hold on=1|0` (toasts and banners wait for a tap),
+  `do=mute-duration seconds=120` (the `2m` test duration for `chat.mute`)
 - Debug remote (setup only): `agent-control do=cmd action=ui_settings_set args={...}` runs a `ui_*` command locally as
   if the plugin sent it (for scenarios without the dev bot); `do=state` dumps the last command, the registry count,
   the screen descriptor and `busy()`.
 
 ### Not tapped, because
 
-- The tab-bar button's long-press (opens with the mic recording): the simulator has no microphone input; the
-  long-press is asserted to start recording UI, and the recording itself is covered by AC-ANY-F4's mic button.
 - `account.logout` confirm's destructive button: logging the QA account out loses the lane; Cancel is tapped, the
   confirm's presence is asserted, and `storage.clear_cache` covers the confirmed path.
 
@@ -624,4 +642,31 @@ Identifiers (`accessibilityIdentifier`, localized label, button trait):
 
 ## Review and decisions
 
-(Fable's review and what changed: below.)
+**Fable 5.2 (high), 2026-12-15**, on this plan, the research and the plumbing already written. Verdict: «not ready to
+build as written»; four blockers, eleven majors. What changed:
+
+| # | Finding | Decision |
+|---|---|---|
+| 1 | Blocker: «device in use» not achieved — no client sends `active` presence, `ui_*` answers never mark activity, the page-holder rule picks `(bot, "")`, iOS claims while `.inactive` | **Adopted.** Posts to bots carry `relay_context.device`; Hermes sends `origin_device`; the plugin prefers it for `ui_*`, skips the holder rule; devices claim `ui_*` only while `.active` (decision 2) |
+| 2 | Blocker: busy policy defeats AC-NAV-F1 (composer focused after sending), old drafts = busy forever, no asked-at time for the 10 s rule | **Adopted.** The asking conversation is never busy; typing = text changed in 8 s elsewhere; «late» = left the asking screen (`origin_post`) (decision 8) |
+| 3 | Blocker: change cards can't be placed (root_id dropped) and a separate post means unread + push + banner + toast | **Adopted.** v1 = toast (one per turn); cards attached to the bot's next reply by `MessageWillBePosted`, phase 2b (decision 6). The coordinator's baseline asks for cards with the sheet open: kept, in that form |
+| 4 | Blocker: the minimized bar is flat-layout only, ignores the keyboard, and is in-memory (cold start: no entry) | **Adopted in part.** Bar restored at launch; iPad and keyboard settled by the day-one spike (risk listed); fallback B's strip |
+| 5 | Major: Telegram's minimized bar can't show subtitle/ring/orange; with two minimized items it says «X и ещё N» | **Adopted.** Unmodified bar; rc-1 strip unchanged and never hidden; AC-ANY-F9 removed (decision 10) |
+| 6 | Major: the sheet spike decides the architecture but sat in phase 2; two live controllers per topic unspecified | **Adopted.** Spike first (exit: keyboard, topic strip, minimize/restore, iPad, read state); opening the full DM closes the sheet (AC-ANY-F6) |
+| 7 | Major: timed mute fixed on the server only; local `until` overwritten at two sync sites; failed unmute = permanent | **Adopted.** Local `until` kept at both sites, sweep re-arms on failure, standalone commit for rc-1 (decision 11) |
+| 8 | Major: registry lacks availability/dependencies (Night Mode disabled under auto-night), loses the crossfade, per-chat values unreadable, hand-written titles | **Adopted:** `enabled`/`blocked_by`, crossfade from the executor, `larger`/`smaller`, top-level `chat` on get/set, a completeness check (every visible settings search id is in the registry or the exclusion list). **Titles:** the catalog's RU/EN titles are copied from the screens' own strings and checked by the UX review; reading `PresentationStrings` at runtime is used where a key exists (registry override) |
+| 9 | Major: `account.status offline` locks the agent out (offline → refused) | **Adopted.** `offline` dropped from the values |
+| 10 | Major: headless destructive actions unrealistic (Clear Cache's confirm is screen state; logout kills the session first) | **Adopted.** Destructive → `needs_person`: open the row, flash it; the person's tap brings Telegram's confirm (decision 7) |
+| 11 | Major: no Android inventory; types differ | **Adopted.** Catalog gets `platforms`; core ids identical on both (night mode, text size `larger`/`smaller`, notifications push, chat mute, language, status); platform-only values listed by `relay_settings_list`; skill examples use ids, not values |
+| 12 | Major: Hermes texts contradict the plan (scope, `mode: suggest`, the `data.clear` timeout key, «they saw a toast» always, banner without the link) | **Adopted.** `mode` removed; scope text matches the registry; guidance keyed on result flags (`toast`, `needs_person`, `blocked_by`, `outcome`); banner results carry the link |
+| 13 | Major: settings router silent on unknown paths and tab-switching inconsistent; «Вернуться» shares the toast slot with Undo | **Adopted.** Always push on the current stack; the router reports `not_found`; «Вернуться» only after a tab switch; Undo wins the slot |
+| 14 | Major: `query` matching unspecified | **Adopted.** Chats via the chat-list search matcher; threads return candidates, auto-open only when single and containing the query; `post` ids checked with the server before `not_found` |
+| 15 | Major: flows untestable (5 s toasts, fake call vs `hasOngoingCall`, «without opening the app», Hermes logs) and missing flows | **Adopted.** Debug hold for toasts/banners; `busy()` reads the fake call; flows rewritten to assert screen/server state; added auto-night, two devices, Undo failing, sheet vs DM, relaunch with the bar, two changes in one toast, unknown route |
+| 16 | Minor: channel guidance, any bot qualifies, «Спросить» needs an excerpt, `relay://go` nav-only, unknown `to` error, mockup names, no Android mockups | **Adopted** (Android mockups come with the Android port) |
+
+Not adopted: dropping the agent picker (`relay.agent.bot`) — the owner asked for «a setting picks which bot»; it stays,
+defaulting to the bot of the latest agent work.
+
+**Coordinator's baseline UX (2026-12-15)** — adopted as written except: live voice as a call (no realtime voice agent
+in Hermes yet: owner decision), the attach-menu tab and the search row (deferred to after v1, Fable 9), and change
+cards with the sheet open (phase 2b, attached to the bot's reply, Fable 3).

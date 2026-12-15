@@ -38,6 +38,7 @@ class AgentControlTests(unittest.TestCase):
             mock.patch.object(relay_browser, "_target", return_value=(USER, CHAT, "")),
             mock.patch.object(relay_browser, "_credentials", return_value=("https://mm.example", "tok")),
             mock.patch.object(relay_browser, "_run_v2", side_effect=self._run),
+            mock.patch.object(context, "origin_of_turn", return_value=("", "")),
         ]
         for p in patches:
             p.start()
@@ -68,6 +69,7 @@ class AgentControlTests(unittest.TestCase):
     def test_commands_carry_no_task_or_thread(self):
         self.answer = {"state": "done", "result": {"ok": True, "id": "appearance.night_mode", "value": True,
                                                    "previous": False}}
+        self.answer["result"]["toast"] = True
         out = self.call("relay_settings_set", {"id": "appearance.night_mode", "value": True})
         body, timeout = self.sent[0]
         self.assertEqual(body["action"], "ui_settings_set")
@@ -79,11 +81,22 @@ class AgentControlTests(unittest.TestCase):
         self.assertTrue(out["ok"])
         self.assertIn("Undo", out["guidance"])
 
-    def test_destructive_waits_for_the_person(self):
-        self.answer = {"state": "done", "result": {"ok": True, "confirmation": "declined"}}
+    def test_destructive_is_the_persons(self):
+        self.answer = {"state": "done", "result": {"ok": False, "error": "needs_person"}}
         out = self.call("relay_settings_set", {"id": "storage.clear_cache", "value": "run"})
-        self.assertEqual(self.sent[0][1], agent_control.CONFIRM_TIMEOUT_S)
-        self.assertIn("declined", out["guidance"])
+        self.assertEqual(self.sent[0][1], agent_control.SET_TIMEOUT_S)
+        self.assertIn("tap it themselves", out["guidance"])
+
+    def test_chat_is_top_level_and_old_form_still_works(self):
+        self.call("relay_settings_set", {"id": "chat.mute", "value": "1h", "chat": "~town-square"})
+        self.assertEqual(self.sent[-1][0]["args"]["chat"], "~town-square")
+        self.call("relay_settings_set", {"id": "chat.mute", "value": {"chat": "~x", "value": "8h"}})
+        self.assertEqual((self.sent[-1][0]["args"]["chat"], self.sent[-1][0]["args"]["value"]), ("~x", "8h"))
+
+    def test_origin_device_and_post_ride_along(self):
+        with mock.patch.object(context, "origin_of_turn", return_value=("ios-dev-1", "p" * 26)):
+            self.call("relay_screen_current", {})
+        self.assertEqual(self.sent[-1][0]["args"], {"origin_device": "ios-dev-1", "origin_post": "p" * 26})
 
     def test_list_and_get(self):
         self.call("relay_settings_list", {"query": "тёмная"})
@@ -113,12 +126,13 @@ class AgentControlTests(unittest.TestCase):
 
     def test_navigate_routes_and_modes(self):
         self.answer = {"state": "done", "result": {"ok": True, "outcome": "banner", "busy": "typing"}}
-        out = self.call("relay_navigate", {"to": "thread", "query": "релиз", "mode": "suggest"})
+        out = self.call("relay_navigate", {"to": "thread", "query": "релиз"})
         body = self.sent[-1][0]
         self.assertEqual(body["action"], "ui_navigate")
         self.assertEqual(body["args"]["route"], {"to": "thread", "query": "релиз"})
-        self.assertEqual(body["args"]["mode"], "suggest")
+        self.assertNotIn("mode", body["args"])
         self.assertIn("banner", out["guidance"])
+        self.assertTrue(out["link"].startswith("relay://go?to=thread"))
         bad = self.call("relay_navigate", {"to": "thread"})
         self.assertEqual(bad["error"], "bad_args")
         bad = self.call("relay_navigate", {"to": "moon"})

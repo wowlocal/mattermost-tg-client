@@ -172,7 +172,12 @@ func (d *deviceRoutes) preferred(rec *commandRecord, now int64) string {
 	excluded := func(id string) bool {
 		return containsString(rec.Released, id) || containsString(rec.RefusedDevices, id)
 	}
-	if h := d.holder(rec.Bot, rec.Task, now); h != "" && !excluded(h) {
+	if isAgentControl(rec.Action) {
+		// Agent control (agentcontrol.go): the device the person asked from first; no page holder (there is no page).
+		if rec.Origin != "" && !excluded(rec.Origin) {
+			return rec.Origin
+		}
+	} else if h := d.holder(rec.Bot, rec.Task, now); h != "" && !excluded(h) {
 		if dev := d.device(h); dev == nil || !dev.stalled(now) {
 			return h
 		}
