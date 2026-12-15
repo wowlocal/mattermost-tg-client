@@ -1990,9 +1990,14 @@ extension AgentBrowserSession {
             let state: StartPageModel.LiveTask.State = remote.attention != nil ? .needsYou : (remote.working ? .working : .waiting)
             tasks.append(RelayIslandModel.Task(id: remote.key, bot: remote.botName, title: remote.title ?? "", site: remote.site, state: state, icon: "☁️", message: remote.attention ?? ""))
         }
+        tasks += AgentBrowserSession.debugIslandTasks
         let background: (count: Int, icon: String) = AgentBrowserSession.islandBackground?(self) ?? (count: 0, icon: "")
         return RelayIslandModel(tasks: tasks, backgroundCount: background.count, backgroundIcon: background.icon, pendingQuestion: self.presence?.hasPutAwayCards ?? false)
     }
+
+    /// Debug remote only (`agent-browser do=island-demo`): tasks the island draws as if they were live, so its looks
+    /// can be shown over any screen without a bot. Empty in the app.
+    public static var debugIslandTasks: [RelayIslandModel.Task] = []
 
     func islandStrings() -> AgentStrings {
         let watched = self.watchedTask()
