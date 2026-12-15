@@ -14,6 +14,7 @@ import RelayAgentSessionRelay
 import RelayBrowserKit
 import AvatarNode
 import TabBarUI
+import MinimizedContainer
 
 // The agent from any screen (docs/relay-agent-control.md, "(c)"): the person's agent conversation (its last topic)
 // over the current screen, with the screen under it as context for what they send.
@@ -81,22 +82,87 @@ final class RelayAgentSheetHost {
     }
 
     func minimizeIfInFront() {
-        guard self.isInFront, let sheet = self.sheet else {
+        guard self.isInFront, let sheet = self.sheet as? ChatControllerImpl else {
             return
         }
-        // v1 (modal card): the sheet goes away; its conversation stays reachable from the entries.
-        sheet.dismiss()
-        self.sheet = nil
+        self.minimize(sheet, topEdgeOffset: nil, velocity: nil, animated: true)
+    }
+
+    static let minimizedKey = "relay.agent.anywhere.minimized"
+
+    /// Into Telegram's minimized bar at the bottom of every screen (as a mini app or the browser goes).
+    func minimize(_ sheet: ChatControllerImpl, topEdgeOffset: CGFloat?, velocity: CGFloat?, animated: Bool) {
+        guard let root = RelayAgentControl.shared.app?.rootController else {
+            return
+        }
+        let context = sheet.context
+        root.minimizeViewController(sheet, topEdgeOffset: topEdgeOffset, damping: 180.0, velocity: velocity, beforeMaximize: { _, completion in
+            completion()
+        }, setupContainer: { current in
+            if let current = current as? MinimizedContainerImpl {
+                return current
+            }
+            return MinimizedContainerImpl(sharedContext: context.sharedContext)
+        }, animated: animated)
         let _ = RelayAgentSheetHost.screenBox.swap(nil)
+        UserDefaults.standard.set(true, forKey: RelayAgentSheetHost.minimizedKey)
+    }
+
+    /// The sheet is in the minimized bar now.
+    var isMinimized: Bool {
+        guard let sheet = self.sheet as? ChatControllerImpl, let container = RelayAgentControl.shared.app?.rootController.minimizedContainer else {
+            return false
+        }
+        return container.controllers.contains(where: { $0 === sheet })
+    }
+
+    /// At launch: the bar comes back when the sheet was minimized at exit (decision 9).
+    func restoreIfMinimized(context: AccountContext, app: AuthorizedApplicationContext) {
+        guard UserDefaults.standard.bool(forKey: RelayAgentSheetHost.minimizedKey), self.sheet == nil else {
+            return
+        }
+        self.open(context: context, app: app, quoted: nil, minimized: true)
+    }
+
+    /// Remembers whether the bar is up (a ✕ on it closed it) when Relay goes to the background, and closes the
+    /// minimized sheet when the person opens the agent's full DM (one live conversation per topic).
+    func noteState() {
+        guard let app = RelayAgentControl.shared.app else {
+            return
+        }
+        if let sheet = self.sheet as? ChatControllerImpl {
+            let minimized = self.isMinimized
+            if !minimized && !app.rootController.viewControllers.contains(where: { $0 === sheet }) {
+                // Closed (✕ on the bar, or swiped away): forgotten.
+                self.sheet = nil
+                UserDefaults.standard.set(false, forKey: RelayAgentSheetHost.minimizedKey)
+                return
+            }
+            if minimized, let top = RelayScreenDescriptor.topChat(app: app), top !== sheet, top.chatLocation.peerId == self.sheetPeer {
+                app.rootController.minimizedContainer?.removeController(sheet)
+                self.sheet = nil
+                UserDefaults.standard.set(false, forKey: RelayAgentSheetHost.minimizedKey)
+            }
+        }
     }
 
     /// Opens the agent's conversation over the current screen. `quoted`: a message the person asks about.
-    func open(context: AccountContext, app: AuthorizedApplicationContext?, quoted: [String: Any]?) {
+    func open(context: AccountContext, app: AuthorizedApplicationContext?, quoted: [String: Any]?, minimized: Bool = false) {
         guard let root = app?.rootController, let bot = RelayAgentSheetHost.agentBot(context: context) else {
             return
         }
-        if let sheet = self.sheet, root.viewControllers.contains(where: { $0 === sheet }) {
-            return
+        if let sheet = self.sheet as? ChatControllerImpl {
+            if self.isMinimized {
+                // The bar: bring it back up (same topic, draft kept), with the new context.
+                self.underScreen = RelayScreenDescriptor.describe(context: context, app: app)["screen"] as? [String: Any]
+                self.quoted = quoted
+                self.publishScreen()
+                root.maximizeViewController(sheet, animated: true)
+                return
+            }
+            if root.viewControllers.contains(where: { $0 === sheet }) {
+                return
+            }
         }
         let under = RelayScreenDescriptor.describe(context: context, app: app)["screen"] as? [String: Any]
         self.underScreen = under
@@ -125,14 +191,41 @@ final class RelayAgentSheetHost {
             let chat = context.sharedContext.makeChatController(context: context, chatLocation: location, subject: nil, botStart: nil, mode: .standard(.default), params: nil)
             chat.navigationPresentation = .modal
             chat.view.accessibilityIdentifier = "relay-agent-sheet"
+            (chat as? ChatControllerImpl)?.relayAgentSheet = true
             self.sheet = chat
-            root.pushViewController(chat)
+            if minimized, let chat = chat as? ChatControllerImpl {
+                self.minimize(chat, topEdgeOffset: nil, velocity: nil, animated: false)
+            } else {
+                root.pushViewController(chat)
+            }
         })
     }
 
     /// The round agent button left of the tab bar (option A's root entry): the agent's avatar; refreshed when the agent
     /// or its picture changes.
     private var buttonDisposable: Disposable?
+
+    private var installAttempts = 0
+
+    func installTabBarButtonWhenReady(context: AccountContext, app: AuthorizedApplicationContext) {
+        if RelayAgentSheetHost.agentBot(context: context) != nil {
+            self.installTabBarButton(context: context, app: app)
+            self.restoreIfMinimized(context: context, app: app)
+            return
+        }
+        self.installAttempts += 1
+        guard self.installAttempts < 120 else {
+            return
+        }
+        Queue.mainQueue().after(2.0) { [weak app] in
+            guard let app else {
+                return
+            }
+            MainActor.assumeIsolated {
+                RelayAgentSheetHost.shared.installTabBarButtonWhenReady(context: context, app: app)
+            }
+        }
+    }
 
     func installTabBarButton(context: AccountContext, app: AuthorizedApplicationContext) {
         guard let tabs = app.rootController.rootTabController as? TabBarControllerImpl, let bot = RelayAgentSheetHost.agentBot(context: context) else {
@@ -321,4 +414,34 @@ func relayAskAgentContextMenuItem(context: AccountContext, message: Message, str
             }
         }
     }))
+}
+
+// MARK: - The sheet minimizes like a mini app
+
+extension ChatControllerImpl: MinimizableController {
+    public var isMinimizable: Bool {
+        return self.relayAgentSheet
+    }
+
+    public var isMinimized: Bool {
+        get {
+            return self.relayAgentSheetMinimized
+        }
+        set {
+            self.relayAgentSheetMinimized = newValue
+        }
+    }
+
+    public func requestMinimize(topEdgeOffset: CGFloat?, initialVelocity: CGFloat?) {
+        guard self.relayAgentSheet else {
+            return
+        }
+        MainActor.assumeIsolated {
+            RelayAgentSheetHost.shared.minimize(self, topEdgeOffset: topEdgeOffset, velocity: initialVelocity, animated: true)
+        }
+    }
+
+    public func shouldDismissImmediately() -> Bool {
+        return true
+    }
 }

@@ -242,6 +242,11 @@ struct ScrolledToMessageId: Equatable {
 }
 
 public final class ChatControllerImpl: TelegramBaseController, ChatController, GalleryHiddenMediaTarget, UIDropInteractionDelegate {    
+    // MATTERMOST: agent control (docs/relay-agent-control.md): this chat is the agent's sheet, which minimizes into
+    // Telegram's minimized bar like a mini app (RelayAgentSheet.swift).
+    var relayAgentSheet = false
+    var relayAgentSheetMinimized = false
+
     /// iPhone Duo: this screen lays out its own side column, back button included.
     override public var placesNavigationButtonInSideColumn: Bool {
         return false

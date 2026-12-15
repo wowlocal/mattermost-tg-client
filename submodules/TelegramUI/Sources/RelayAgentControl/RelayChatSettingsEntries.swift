@@ -37,6 +37,7 @@ enum RelayChatSettingsEntries {
                     return "off"
                 }
                 let formatter = ISO8601DateFormatter()
+                formatter.timeZone = .current
                 return "until " + formatter.string(from: Date(timeIntervalSince1970: TimeInterval(until)))
             default:
                 return "off"

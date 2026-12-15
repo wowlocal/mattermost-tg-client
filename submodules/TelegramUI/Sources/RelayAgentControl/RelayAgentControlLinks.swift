@@ -24,7 +24,7 @@ func relayOpenRouteLink(context: AccountContext, url: String) -> Bool {
 
 #if DEBUG
 /// Debug remote (`tools/relay-remote.py <udid> agent-control do=…`), setup only: `cmd` runs a `ui_*` command as if the
-/// plugin sent it (`action=ui_settings_set args={"id":…}`, from the default agent); `hold on=1|0` keeps toasts and
+/// plugin sent it (`ui=ui_settings_set args={"id":…}`, from the default agent); `hold on=1|0` keeps toasts and
 /// banners up until tapped; `mute-duration seconds=N` is what `chat.mute 2m` means; `state` the last commands, the
 /// registry's size, the screen and busy().
 @MainActor
@@ -38,7 +38,8 @@ func relayAgentControlDebug(context: AccountContext, command: [String: Any], com
         control.debugMuteSeconds = Int32(command["seconds"] as? String ?? "120") ?? 120
         completion(true, nil, ["seconds": Int(control.debugMuteSeconds)])
     case "cmd":
-        let action = command["action"] as? String ?? ""
+        // `ui`: the ui_* action (`action` is the debug remote's own field).
+        let action = command["ui"] as? String ?? ""
         var args: [String: Any] = [:]
         if let text = command["args"] as? String, let data = text.data(using: .utf8), let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             args = object

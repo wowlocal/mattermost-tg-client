@@ -197,7 +197,11 @@ final class RelayInterruption {
     }
 
     private func sample() {
-        guard UIApplication.shared.applicationState == .active, let chat = RelayScreenDescriptor.topChat(app: self.app) else {
+        guard UIApplication.shared.applicationState == .active else {
+            return
+        }
+        RelayAgentSheetHost.shared.noteState()
+        guard let chat = RelayScreenDescriptor.topChat(app: self.app) else {
             return
         }
         let peer = chat.chatLocation.peerId
@@ -290,6 +294,11 @@ final class RelayAgentNavigateNotificationItem: NotificationItem {
     func tapped(_ take: @escaping () -> (ASDisplayNode?, () -> Void)) {
         let (_, dismiss) = take()
         dismiss()
+        MainActor.assumeIsolated {
+            if RelayAgentControl.shared.holdOverlays {
+                RelayAgentControl.shared.app?.notificationController.setBlocking(nil)
+            }
+        }
         self.action()
     }
 
@@ -438,7 +447,12 @@ final class RelayRouteExecutor {
             let item = RelayAgentNavigateNotificationItem(context: context, peer: peer, title: request.botDisplayName, text: text, action: {
                 let _ = open()
             })
-            app?.notificationController.enqueue(item)
+            if RelayAgentControl.shared.holdOverlays {
+                // Debug remote's hold: the banner stays until tapped.
+                app?.notificationController.setBlocking(item)
+            } else {
+                app?.notificationController.enqueue(item)
+            }
             return ["ok": true, "outcome": "banner", "busy": reason, "target": target, "link": link]
         }
         let switchedTab = open()
@@ -533,7 +547,7 @@ final class RelayRouteExecutor {
             let reference = route["channel"] ?? route["user"].map { $0.hasPrefix("@") ? $0 : "@" + $0 } ?? route["query"] ?? ""
             let found = MattermostSync.agentChats(accountId: accountId, reference: reference)
             if found.count > 1 {
-                return .failed("ambiguous", ["candidates": found.prefix(5).map { ["title": $0.title, "channel": $0.channelId, "handle": $0.handle] }])
+                return .failed("ambiguous", ["candidates": found.prefix(5).map { ["title": $0.title, "channel": $0.channelId, "handle": $0.handle, "team": $0.teamName ?? ""] }])
             }
             if let chat = found.first {
                 return .ready(chat.title, { [weak self] in

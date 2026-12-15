@@ -15,6 +15,7 @@ Ops (each returns the plugin's JSON answer):
   hub_mute muted=bool            the person mutes or unmutes the bot (as the person, as Relay's menu does)
   app_push slug name files icon color
                                  create the app if needed and publish a version ({path: text})
+  ui action args timeout         agent control: the bot's `ui_*` command to the person's device, and its answer
   wait seconds                   let the server's event reach the device
 
 The network conditioner (`q.net("offline" | "slow" | "pass")`): devices.json `net_port` names a port on the mini that
@@ -241,6 +242,26 @@ class Seeder:
                 if s // 100 == 2:
                     deleted += 1
         return {"ok": True, "deleted": deleted}
+
+    def op_ui(self, action, args=None, timeout=20.0, origin_device=None):
+        """Agent control (docs/relay-agent-control.md): the dev bot sends a `ui_*` command to this device's person in
+        their DM, through the plugin, as Hermes's relay_settings_* / relay_navigate / relay_screen_current do, and
+        waits for the device's answer. Returns the command's view: {"state", "result" | "error"}."""
+        import uuid
+        self._use_bot()
+        token = self._bot_token()
+        user, channel = self._target
+        body = {"id": str(uuid.uuid4()), "user_id": user, "channel_id": channel, "action": action,
+                "args": dict(args or {}), "timeout_ms": int(float(timeout) * 1000)}
+        if origin_device:
+            body["args"]["origin_device"] = origin_device
+        status, view = self._request("POST", PLUGIN + "/v2/commands?wait=20", token, body, timeout=30)
+        deadline = time.time() + float(timeout) + 10
+        while status == 202 and time.time() < deadline:
+            status, view = self._request("GET", PLUGIN + "/v2/commands/%s?wait=20" % body["id"], token, timeout=30)
+        if status not in (200, 202):
+            raise SeedError("ui %s: HTTP %s %s" % (action, status, view))
+        return view
 
     def op_wait(self, seconds=2.0):
         time.sleep(float(seconds))

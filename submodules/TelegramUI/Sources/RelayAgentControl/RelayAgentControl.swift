@@ -36,10 +36,9 @@ final class RelayAgentControl {
         RelayAgentControl.shared.app = app
         RelayInterruption.shared.start(app: app)
         RelayAgentSheetHost.installProviders()
-        // The bot list fills in with the first sync: the button comes once the agent's DM is known.
-        Queue.mainQueue().after(2.0) {
-            RelayAgentSheetHost.shared.installTabBarButton(context: app.context, app: app)
-        }
+        // The bot list fills in with the sync: the button comes once the agent's DM is known (retried until it is),
+        // and the sheet's bar comes back if it was minimized at exit.
+        RelayAgentSheetHost.shared.installTabBarButtonWhenReady(context: app.context, app: app)
         MattermostUIHooks.agentControl = { context, request in
             return await RelayAgentControl.shared.run(context: context, request: request)
         }
@@ -89,6 +88,14 @@ final class RelayAgentControl {
         }
         self.debugLog.append("→ \(result["error"] as? String ?? (result["outcome"] as? String ?? "ok"))")
         return result
+    }
+
+    /// A tab's root is on screen (its floating tab bar too): toasts sit above the bar, as Telegram's chat-list toasts do.
+    static func tabBarVisible(_ app: AuthorizedApplicationContext?) -> Bool {
+        guard let root = app?.rootController else {
+            return false
+        }
+        return root.viewControllers.count <= 1
     }
 
     // MARK: Language
@@ -165,7 +172,7 @@ final class RelayAgentControl {
             return (nil, ["ok": false, "error": "not_found", "outcome": "no chat «\(reference)» here"])
         }
         if found.count > 1 {
-            let candidates = found.prefix(5).map { ["title": $0.title, "channel": $0.channelId, "handle": $0.handle] }
+            let candidates = found.prefix(5).map { ["title": $0.title, "channel": $0.channelId, "handle": $0.handle, "team": $0.teamName ?? ""] }
             return (nil, ["ok": false, "error": "ambiguous", "outcome": "several chats match «\(reference)»", "candidates": Array(candidates)])
         }
         let chat = found[0]
@@ -333,8 +340,10 @@ final class RelayAgentControl {
                 let _ = await entry.apply(context, back, chat)
             }
             let subject = chat.map { "\($0.title) → " } ?? "\(d.title(lang)) → "
+            // What was asked for, in the row's words («Без звука на 1 час»), not a raw read-back.
+            let asked = d.option((input.json as? String) ?? "").map { $0.title(lang) } ?? d.valueTitle(result["value"], lang: lang)
             self.showChangeToast(context: context, botUserId: request.botUserId, botName: request.botDisplayName,
-                                 text: subject + d.valueTitle(result["value"], lang: lang), lang: lang, undo: undo,
+                                 text: subject + asked, lang: lang, undo: undo,
                                  show: { [weak self] in
                                      guard let self else { return }
                                      Task { @MainActor in
@@ -392,7 +401,7 @@ final class RelayAgentControl {
             } else {
                 content = .info(title: title, text: text, timeout: nil, customUndoText: undoTitle)
             }
-            let toast = UndoOverlayController(presentationData: presentationData, content: content, elevatedLayout: false, action: { action in
+            let toast = UndoOverlayController(presentationData: presentationData, content: content, elevatedLayout: RelayAgentControl.tabBarVisible(self.app), action: { action in
                 switch action {
                 case .undo:
                     let undos = self.changeToastUndo
@@ -430,7 +439,7 @@ final class RelayAgentControl {
             let action = lang == "ru" ? "Вернуться" : "Go Back"
             let content: UndoOverlayContent = peer.map { .peers(context: context, peers: [$0], title: title, text: target, customUndoText: action) }
                 ?? .info(title: title, text: target, timeout: nil, customUndoText: action)
-            let toast = UndoOverlayController(presentationData: presentationData, content: content, elevatedLayout: false, action: { action in
+            let toast = UndoOverlayController(presentationData: presentationData, content: content, elevatedLayout: RelayAgentControl.tabBarVisible(self.app), action: { action in
                 if case .undo = action {
                     back()
                     return true
