@@ -1,12 +1,12 @@
 {
  "chat010-done.rc-ux-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-15T09:01:46",
+   "at": "2026-12-15T09:23:30",
    "by": "ux-reviewer",
    "commit": "3602e8f6b708e65df340d053f07b7bca3fdd234a",
-   "run": "20261215-083055-ux6-ipad"
+   "run": "20261215-090328-ux7-ipad"
   },
-  "png": "af2e4d16248972dfed1bdd9461e38227d47fb93567e1cb64416ad12c34b5dadd",
+  "png": "312f4b7ac522cf1e013dd0f7aae99720db29fadb0a74d0a2c8fe9679c0028c36",
   "tree": [
    {
     "frame": [
@@ -325,6 +325,193 @@
     ],
     "key": "Button:Голосовое сообщение",
     "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat010-done.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-15T09:20:48",
+   "by": "ux-reviewer",
+   "commit": "3602e8f6b708e65df340d053f07b7bca3fdd234a",
+   "run": "20261215-090327-ux7-small"
+  },
+  "png": "e7cb76e3d56381b9a18db3f6d77ac65bf9f4abd981c420fa05133e9c8b48081c",
+  "tree": [
+   {
+    "frame": [
+     9,
+     279,
+     339,
+     42
+    ],
+    "key": "relay-approval-answered",
+    "label": "No longer pending",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     279,
+     339,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     676,
+     168,
+     42
+    ],
+    "key": "relay-approval-once",
+    "label": "Approve Once",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     676,
+     168,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     179,
+     676,
+     168,
+     42
+    ],
+    "key": "relay-approval-always",
+    "label": "Always Approve",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     179,
+     676,
+     168,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     720,
+     339,
+     42
+    ],
+    "key": "relay-approval-cancel",
+    "label": "Cancel",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     720,
+     339,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     272,
+     776,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     282,
+     776,
+     32,
+     40
+    ],
+    "key": "Button:Stickers",
+    "label": "Stickers",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     776,
+     84,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     783,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     116,
+     776,
+     40,
+     40
+    ],
+    "key": "Button:Send media",
+    "label": "Send media",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     782,
+     354,
+     50
+    ],
+    "key": "Button:Start ",
+    "label": "Start ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     796,
+     0,
+     0
+    ],
+    "key": "Button:Send",
+    "label": "Send",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     776,
+     46,
+     40
+    ],
+    "key": "Button:Voice message",
+    "label": "Voice message",
     "type": "Button"
    }
   ]

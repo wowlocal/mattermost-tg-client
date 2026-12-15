@@ -1,0 +1,2070 @@
+{
+ "nav-browser-needs.rc-ux-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:23:30",
+   "by": "ux-reviewer",
+   "commit": "3602e8f6b708e65df340d053f07b7bca3fdd234a",
+   "run": "20261215-090328-ux7-ipad"
+  },
+  "png": "93ba39de3d6849460df33a745a9738e2d9e047834b3031f6a59b97be47408c9f",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     40
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Нужны вы · Запись МИД · Минск",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-close",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     64,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     108,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-forward",
+    "label": "Вперёд",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     770,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     726,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     222,
+     30,
+     390,
+     76
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     100,
+     834,
+     1110
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     117,
+     198,
+     600,
+     56
+    ],
+    "key": "relay-start-recent-news.ycombinator.com",
+    "label": "An alternative to VC: &#34;Selling In&#34; | Hacker News, news.ycombinator.com",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     681,
+     268,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     117,
+     304,
+     600,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Read later, news.ycombinator.com · Agent Browser · 6 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     117,
+     360,
+     600,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "Order status, dhl.com · Agent Browser · 6 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     117,
+     416,
+     600,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "Build software better, together, github.com · Agent Browser · 6 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     117,
+     522,
+     66,
+     74
+    ],
+    "key": "relay-start-app-ux-tracker-2",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     191,
+     522,
+     66,
+     74
+    ],
+    "key": "relay-start-app-ux-budget",
+    "label": "Monthly Budget Planner",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     265,
+     522,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-3",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     339,
+     522,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker-2",
+    "label": "Order Tracker",
+    "type": "Button"
+   }
+  ]
+ },
+ "nav-browser-needs.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-15T09:20:48",
+   "by": "ux-reviewer",
+   "commit": "3602e8f6b708e65df340d053f07b7bca3fdd234a",
+   "run": "20261215-090327-ux7-small"
+  },
+  "png": "478a6da889ff7a4ecef4fab37cb25ff738fcc7c9a6024b3c5510ce234f4f783a",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     390,
+     47
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Needs you · Запись МИД · Минск",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     57,
+     390,
+     711
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     155,
+     358,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Длинная страница, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     211,
+     358,
+     56
+    ],
+    "key": "relay-start-recent-localhost",
+    "label": "DHL Tracking, localhost",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     338,
+     281,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "All",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     317,
+     358,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Read later, news.ycombinator.com · Agent Browser · 6 h",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     373,
+     358,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "Order status, dhl.com · Agent Browser · 6 h",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     429,
+     358,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "Build software better, together, github.com · Agent Browser · 6 h",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     535,
+     66,
+     74
+    ],
+    "key": "relay-start-app-ux-tracker-2",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     535,
+     66,
+     74
+    ],
+    "key": "relay-start-app-ux-budget",
+    "label": "Monthly Budget Planner",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     535,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-3",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     535,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker-2",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     774,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Back",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     774,
+     230,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Address",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     278,
+     774,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Tabs",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     330,
+     774,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Menu",
+    "type": "Button"
+   }
+  ]
+ },
+ "nav-browser-working.rc-ux-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:23:30",
+   "by": "ux-reviewer",
+   "commit": "3602e8f6b708e65df340d053f07b7bca3fdd234a",
+   "run": "20261215-090328-ux7-ipad"
+  },
+  "png": "bed290df25dd4bce88ee41aef15824c9ca3a8e65860feecd1f96e44fa6b5979e",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     40
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Агент работает · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-close",
+    "label": "Закрыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     64,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     108,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-forward",
+    "label": "Вперёд",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     770,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     726,
+     46,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     222,
+     30,
+     390,
+     76
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     100,
+     834,
+     1110
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     117,
+     198,
+     600,
+     56
+    ],
+    "key": "relay-start-recent-news.ycombinator.com",
+    "label": "An alternative to VC: &#34;Selling In&#34; | Hacker News, news.ycombinator.com",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     681,
+     268,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     117,
+     304,
+     600,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Read later, news.ycombinator.com · Agent Browser · 6 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     117,
+     360,
+     600,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "Order status, dhl.com · Agent Browser · 6 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     117,
+     416,
+     600,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "Build software better, together, github.com · Agent Browser · 6 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     117,
+     522,
+     66,
+     74
+    ],
+    "key": "relay-start-app-ux-tracker-2",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     191,
+     522,
+     66,
+     74
+    ],
+    "key": "relay-start-app-ux-budget",
+    "label": "Monthly Budget Planner",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     265,
+     522,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-3",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     339,
+     522,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker-2",
+    "label": "Order Tracker",
+    "type": "Button"
+   }
+  ]
+ },
+ "nav-browser-working.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-15T09:20:48",
+   "by": "ux-reviewer",
+   "commit": "3602e8f6b708e65df340d053f07b7bca3fdd234a",
+   "run": "20261215-090327-ux7-small"
+  },
+  "png": "15e326c91e736e802ff7c7c7d04b0bc6bff54b556ba5dd6a85f8dc08c215e5bd",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     390,
+     47
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Agent working · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     57,
+     390,
+     711
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     155,
+     358,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Длинная страница, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     211,
+     358,
+     56
+    ],
+    "key": "relay-start-recent-localhost",
+    "label": "DHL Tracking, localhost",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     338,
+     281,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "All",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     317,
+     358,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Read later, news.ycombinator.com · Agent Browser · 6 h",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     373,
+     358,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "Order status, dhl.com · Agent Browser · 6 h",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     429,
+     358,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "Build software better, together, github.com · Agent Browser · 6 h",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     535,
+     66,
+     74
+    ],
+    "key": "relay-start-app-ux-tracker-2",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     535,
+     66,
+     74
+    ],
+    "key": "relay-start-app-ux-budget",
+    "label": "Monthly Budget Planner",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     535,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-3",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     535,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker-2",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     774,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Back",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     774,
+     230,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Address",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     278,
+     774,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Tabs",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     330,
+     774,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Menu",
+    "type": "Button"
+   }
+  ]
+ },
+ "nav-chat-needs.rc-ux-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:23:30",
+   "by": "ux-reviewer",
+   "commit": "3602e8f6b708e65df340d053f07b7bca3fdd234a",
+   "run": "20261215-090328-ux7-ipad"
+  },
+  "png": "ce412a527e9db388cfa3dface219bd8e1f0a96421b1b9cb06b0cf572e36b9591",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     40
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Нужны вы · Запись МИД · Минск",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     97,
+     49,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     43,
+     188,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     252,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     172,
+     204,
+     42
+    ],
+    "key": "relay-approval-once",
+    "label": "Одобрить один раз",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     172,
+     204,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     541,
+     172,
+     204,
+     42
+    ],
+    "key": "relay-approval-always",
+    "label": "Одобрять всегда",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     541,
+     172,
+     204,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     216,
+     411,
+     42
+    ],
+    "key": "relay-approval-cancel",
+    "label": "Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     216,
+     411,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     604,
+     204,
+     42
+    ],
+    "key": "relay-approval-once",
+    "label": "Одобрить один раз",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     604,
+     204,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     541,
+     604,
+     204,
+     42
+    ],
+    "key": "relay-approval-always",
+    "label": "Одобрять всегда",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     541,
+     604,
+     204,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     648,
+     411,
+     42
+    ],
+    "key": "relay-approval-cancel",
+    "label": "Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     648,
+     411,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     1036,
+     204,
+     42
+    ],
+    "key": "relay-approval-once",
+    "label": "Одобрить один раз",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     1036,
+     204,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     541,
+     1036,
+     204,
+     42
+    ],
+    "key": "relay-approval-always",
+    "label": "Одобрять всегда",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     541,
+     1036,
+     204,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     1080,
+     411,
+     42
+    ],
+    "key": "relay-approval-cancel",
+    "label": "Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     1080,
+     411,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     734,
+     1142,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     744,
+     1142,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     328,
+     1142,
+     141,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     335,
+     1149,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     475,
+     1142,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     378,
+     1148,
+     398,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     774,
+     1162,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     786,
+     1142,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ },
+ "nav-chat-needs.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-15T09:20:48",
+   "by": "ux-reviewer",
+   "commit": "3602e8f6b708e65df340d053f07b7bca3fdd234a",
+   "run": "20261215-090327-ux7-small"
+  },
+  "png": "f3cd57c4c1e9fce539d8272881ca830bc142c0e90eca20a40cf5f51051ca99cf",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     390,
+     47
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Needs you · Запись МИД · Минск",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     279,
+     339,
+     42
+    ],
+    "key": "relay-approval-answered",
+    "label": "No longer pending",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     279,
+     339,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     676,
+     168,
+     42
+    ],
+    "key": "relay-approval-once",
+    "label": "Approve Once",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     676,
+     168,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     179,
+     676,
+     168,
+     42
+    ],
+    "key": "relay-approval-always",
+    "label": "Always Approve",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     179,
+     676,
+     168,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     720,
+     339,
+     42
+    ],
+    "key": "relay-approval-cancel",
+    "label": "Cancel",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     720,
+     339,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     272,
+     776,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     282,
+     776,
+     32,
+     40
+    ],
+    "key": "Button:Stickers",
+    "label": "Stickers",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     776,
+     84,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     783,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     116,
+     776,
+     40,
+     40
+    ],
+    "key": "Button:Send media",
+    "label": "Send media",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     782,
+     354,
+     50
+    ],
+    "key": "Button:Start ",
+    "label": "Start ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     796,
+     0,
+     0
+    ],
+    "key": "Button:Send",
+    "label": "Send",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     776,
+     46,
+     40
+    ],
+    "key": "Button:Voice message",
+    "label": "Voice message",
+    "type": "Button"
+   }
+  ]
+ },
+ "nav-chat-working.rc-ux-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:23:30",
+   "by": "ux-reviewer",
+   "commit": "3602e8f6b708e65df340d053f07b7bca3fdd234a",
+   "run": "20261215-090328-ux7-ipad"
+  },
+  "png": "304c60131b8bf0913b8cb816b4230d61c48061032edbdb44393502a72a93b88b",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     40
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Агент работает · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     97,
+     49,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     43,
+     188,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     252,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     172,
+     204,
+     42
+    ],
+    "key": "relay-approval-once",
+    "label": "Одобрить один раз",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     172,
+     204,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     541,
+     172,
+     204,
+     42
+    ],
+    "key": "relay-approval-always",
+    "label": "Одобрять всегда",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     541,
+     172,
+     204,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     216,
+     411,
+     42
+    ],
+    "key": "relay-approval-cancel",
+    "label": "Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     216,
+     411,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     604,
+     204,
+     42
+    ],
+    "key": "relay-approval-once",
+    "label": "Одобрить один раз",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     604,
+     204,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     541,
+     604,
+     204,
+     42
+    ],
+    "key": "relay-approval-always",
+    "label": "Одобрять всегда",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     541,
+     604,
+     204,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     648,
+     411,
+     42
+    ],
+    "key": "relay-approval-cancel",
+    "label": "Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     648,
+     411,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     1036,
+     204,
+     42
+    ],
+    "key": "relay-approval-once",
+    "label": "Одобрить один раз",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     1036,
+     204,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     541,
+     1036,
+     204,
+     42
+    ],
+    "key": "relay-approval-always",
+    "label": "Одобрять всегда",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     541,
+     1036,
+     204,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     1080,
+     411,
+     42
+    ],
+    "key": "relay-approval-cancel",
+    "label": "Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     1080,
+     411,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     734,
+     1142,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     744,
+     1142,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     328,
+     1142,
+     141,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     335,
+     1149,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     475,
+     1142,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     378,
+     1148,
+     398,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     774,
+     1162,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     786,
+     1142,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ },
+ "nav-chat-working.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-15T09:20:48",
+   "by": "ux-reviewer",
+   "commit": "3602e8f6b708e65df340d053f07b7bca3fdd234a",
+   "run": "20261215-090327-ux7-small"
+  },
+  "png": "5572541ce60819ebdc98b01381a3de809c61834dbab25b4c8407c4a5df3b7c21",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     390,
+     47
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Agent working · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     279,
+     339,
+     42
+    ],
+    "key": "relay-approval-answered",
+    "label": "No longer pending",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     279,
+     339,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     676,
+     168,
+     42
+    ],
+    "key": "relay-approval-once",
+    "label": "Approve Once",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     676,
+     168,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     179,
+     676,
+     168,
+     42
+    ],
+    "key": "relay-approval-always",
+    "label": "Always Approve",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     179,
+     676,
+     168,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     720,
+     339,
+     42
+    ],
+    "key": "relay-approval-cancel",
+    "label": "Cancel",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     720,
+     339,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     272,
+     776,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     282,
+     776,
+     32,
+     40
+    ],
+    "key": "Button:Stickers",
+    "label": "Stickers",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     776,
+     84,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     783,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     116,
+     776,
+     40,
+     40
+    ],
+    "key": "Button:Send media",
+    "label": "Send media",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     782,
+     354,
+     50
+    ],
+    "key": "Button:Start ",
+    "label": "Start ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     796,
+     0,
+     0
+    ],
+    "key": "Button:Send",
+    "label": "Send",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     776,
+     46,
+     40
+    ],
+    "key": "Button:Voice message",
+    "label": "Voice message",
+    "type": "Button"
+   }
+  ]
+ },
+ "nav-chatlist-needs.rc-ux-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:23:30",
+   "by": "ux-reviewer",
+   "commit": "3602e8f6b708e65df340d053f07b7bca3fdd234a",
+   "run": "20261215-090328-ux7-ipad"
+  },
+  "png": "5d22ebb6ea67899d98d33e1918c7eecfa09b648f86552420ff771cdb66cb6b72",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     40
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Нужны вы · Запись МИД · Минск",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     97,
+     49,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     43,
+     188,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     252,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "nav-chatlist-needs.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-15T09:20:48",
+   "by": "ux-reviewer",
+   "commit": "3602e8f6b708e65df340d053f07b7bca3fdd234a",
+   "run": "20261215-090327-ux7-small"
+  },
+  "png": "01f119ee862b6e0b8c7d59493af1798df28bbf5c807af7c12c131af56c3d40b6",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     390,
+     47
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Needs you · Запись МИД · Минск",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     130,
+     56,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     59,
+     50,
+     267,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     306,
+     760,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   }
+  ]
+ },
+ "nav-chatlist-working.rc-ux-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:23:30",
+   "by": "ux-reviewer",
+   "commit": "3602e8f6b708e65df340d053f07b7bca3fdd234a",
+   "run": "20261215-090328-ux7-ipad"
+  },
+  "png": "1651cbebf09a93b24a71850aac63beed1d490285c0aacfcf7ed8ea2958f6fa71",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     40
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Агент работает · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     97,
+     49,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     43,
+     188,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     252,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "nav-chatlist-working.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-15T09:20:48",
+   "by": "ux-reviewer",
+   "commit": "3602e8f6b708e65df340d053f07b7bca3fdd234a",
+   "run": "20261215-090327-ux7-small"
+  },
+  "png": "076df5fb24bf2eaa0f74c41601ca6cdc792309917fdc8731032f889f2b7f643b",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     390,
+     47
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Agent working · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     130,
+     56,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     59,
+     50,
+     267,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     306,
+     760,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
+    "type": "Button"
+   }
+  ]
+ }
+}

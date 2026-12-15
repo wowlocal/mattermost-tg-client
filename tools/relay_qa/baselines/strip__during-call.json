@@ -1,12 +1,353 @@
 {
- "strip-after-call-chat.rc-ux-small.light.en": {
+ "strip-after-call-chat.rc-ux-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-15T09:01:46",
+   "at": "2026-12-15T09:23:30",
    "by": "ux-reviewer",
    "commit": "3602e8f6b708e65df340d053f07b7bca3fdd234a",
-   "run": "20261215-083052-ux6-small"
+   "run": "20261215-090328-ux7-ipad"
   },
-  "png": "2316d2b335c9599d18e6382bac92ca1f7f77070ffc167659dc5caa44de3b5483",
+  "png": "358bbff7a7f329a25ebed76286746f585c6707ff89443d01e9665a04ef1ce620",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     40
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Агент работает · DNS · корзина +1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     97,
+     49,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     43,
+     188,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     252,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     172,
+     204,
+     42
+    ],
+    "key": "relay-approval-once",
+    "label": "Одобрить один раз",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     172,
+     204,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     541,
+     172,
+     204,
+     42
+    ],
+    "key": "relay-approval-always",
+    "label": "Одобрять всегда",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     541,
+     172,
+     204,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     216,
+     411,
+     42
+    ],
+    "key": "relay-approval-cancel",
+    "label": "Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     216,
+     411,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     604,
+     204,
+     42
+    ],
+    "key": "relay-approval-once",
+    "label": "Одобрить один раз",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     604,
+     204,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     541,
+     604,
+     204,
+     42
+    ],
+    "key": "relay-approval-always",
+    "label": "Одобрять всегда",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     541,
+     604,
+     204,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     648,
+     411,
+     42
+    ],
+    "key": "relay-approval-cancel",
+    "label": "Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     648,
+     411,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     1036,
+     204,
+     42
+    ],
+    "key": "relay-approval-once",
+    "label": "Одобрить один раз",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     1036,
+     204,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     541,
+     1036,
+     204,
+     42
+    ],
+    "key": "relay-approval-always",
+    "label": "Одобрять всегда",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     541,
+     1036,
+     204,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     1080,
+     411,
+     42
+    ],
+    "key": "relay-approval-cancel",
+    "label": "Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     1080,
+     411,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     734,
+     1142,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     744,
+     1142,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     328,
+     1142,
+     141,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     335,
+     1149,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     475,
+     1142,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     378,
+     1148,
+     398,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     774,
+     1162,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     786,
+     1142,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ },
+ "strip-after-call-chat.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-15T09:20:48",
+   "by": "ux-reviewer",
+   "commit": "3602e8f6b708e65df340d053f07b7bca3fdd234a",
+   "run": "20261215-090327-ux7-small"
+  },
+  "png": "864e977f370dcdebad9bca110bdff80bd817c9ddbe0f563ce2e8016dc6b16ee1",
   "tree": [
    {
     "frame": [
@@ -197,14 +538,366 @@
    }
   ]
  },
- "strip-call-chat.rc-ux-small.light.en": {
+ "strip-call-chat.rc-ux-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-15T09:01:46",
+   "at": "2026-12-15T09:23:30",
    "by": "ux-reviewer",
    "commit": "3602e8f6b708e65df340d053f07b7bca3fdd234a",
-   "run": "20261215-083052-ux6-small"
+   "run": "20261215-090328-ux7-ipad"
   },
-  "png": "40749b93c9cc8e31f21564c4400119f5d7a4512f2b7b704740bf0dac3bb3aff9",
+  "png": "9821b7ee06611b8d450fad35694ef18fb431aad068df06adab097219a8898df4",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     40
+    ],
+    "key": "relay-debug-fake-call-bar",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     0,
+     40,
+     834,
+     37
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Агент работает · DNS · корзина +1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     97,
+     86,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     80,
+     188,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     252,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     172,
+     204,
+     42
+    ],
+    "key": "relay-approval-once",
+    "label": "Одобрить один раз",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     172,
+     204,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     541,
+     172,
+     204,
+     42
+    ],
+    "key": "relay-approval-always",
+    "label": "Одобрять всегда",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     541,
+     172,
+     204,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     216,
+     411,
+     42
+    ],
+    "key": "relay-approval-cancel",
+    "label": "Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     216,
+     411,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     604,
+     204,
+     42
+    ],
+    "key": "relay-approval-once",
+    "label": "Одобрить один раз",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     604,
+     204,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     541,
+     604,
+     204,
+     42
+    ],
+    "key": "relay-approval-always",
+    "label": "Одобрять всегда",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     541,
+     604,
+     204,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     648,
+     411,
+     42
+    ],
+    "key": "relay-approval-cancel",
+    "label": "Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     648,
+     411,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     1036,
+     204,
+     42
+    ],
+    "key": "relay-approval-once",
+    "label": "Одобрить один раз",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     1036,
+     204,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     541,
+     1036,
+     204,
+     42
+    ],
+    "key": "relay-approval-always",
+    "label": "Одобрять всегда",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     541,
+     1036,
+     204,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     1080,
+     411,
+     42
+    ],
+    "key": "relay-approval-cancel",
+    "label": "Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     335,
+     1080,
+     411,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     734,
+     1142,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     744,
+     1142,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     328,
+     1142,
+     141,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     335,
+     1149,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     475,
+     1142,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     378,
+     1148,
+     398,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     774,
+     1162,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     786,
+     1142,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ },
+ "strip-call-chat.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-15T09:20:48",
+   "by": "ux-reviewer",
+   "commit": "3602e8f6b708e65df340d053f07b7bca3fdd234a",
+   "run": "20261215-090327-ux7-small"
+  },
+  "png": "f9aa14cac6a9016cc03b57ed0cea24da7c2ffe0f4be09ef74fbed65dc4bbe6c0",
   "tree": [
    {
     "frame": [
@@ -406,14 +1099,80 @@
    }
   ]
  },
- "strip-call-chatlist.rc-ux-small.light.en": {
+ "strip-call-chatlist.rc-ux-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-15T09:01:46",
+   "at": "2026-12-15T09:23:30",
    "by": "ux-reviewer",
    "commit": "3602e8f6b708e65df340d053f07b7bca3fdd234a",
-   "run": "20261215-083052-ux6-small"
+   "run": "20261215-090328-ux7-ipad"
   },
-  "png": "79f13ded56a70feff1979b675a21b282d3afac36a2f5a24671e051d1a6e8b18a",
+  "png": "86f7475b54d0626549ea210d17542e96005895832821f2f45aa1afdb745063fe",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     834,
+     40
+    ],
+    "key": "relay-debug-fake-call-bar",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     0,
+     40,
+     834,
+     37
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Агент работает · DNS · корзина +1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     97,
+     86,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     80,
+     188,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     252,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "strip-call-chatlist.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-15T09:20:48",
+   "by": "ux-reviewer",
+   "commit": "3602e8f6b708e65df340d053f07b7bca3fdd234a",
+   "run": "20261215-090327-ux7-small"
+  },
+  "png": "a7df4f37c2a218c63d34a0f5ab34d2e393df1b8eee616bfbb66cfe5c96f45b3a",
   "tree": [
    {
     "frame": [

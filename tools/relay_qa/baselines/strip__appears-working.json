@@ -1,12 +1,12 @@
 {
  "strip-working-chat.rc-ux-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-15T09:01:46",
+   "at": "2026-12-15T09:23:30",
    "by": "ux-reviewer",
    "commit": "3602e8f6b708e65df340d053f07b7bca3fdd234a",
-   "run": "20261215-083055-ux6-ipad"
+   "run": "20261215-090328-ux7-ipad"
   },
-  "png": "e70bfa7cd03bcd6ffbc746802db667eb288777862a56c78601ba5fdf493bad72",
+  "png": "0a610724e7354515d6e3e5f84ba1182459e42b1a6f3b4192d205e34c29c95a94",
   "tree": [
    {
     "frame": [
@@ -342,12 +342,12 @@
  },
  "strip-working-chat.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-15T09:01:46",
+   "at": "2026-12-15T09:20:48",
    "by": "ux-reviewer",
    "commit": "3602e8f6b708e65df340d053f07b7bca3fdd234a",
-   "run": "20261215-083052-ux6-small"
+   "run": "20261215-090327-ux7-small"
   },
-  "png": "44dcc9daeb968e3803875c885b273abbb1f593e829fbf8867381ae71207eee4f",
+  "png": "daec6e6b1a9575596b8493229c0e481212f57106434bf8f98abde6cf784a26eb",
   "tree": [
    {
     "frame": [
@@ -540,12 +540,12 @@
  },
  "strip-working-chatlist.rc-ux-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-15T09:01:46",
+   "at": "2026-12-15T09:23:30",
    "by": "ux-reviewer",
    "commit": "3602e8f6b708e65df340d053f07b7bca3fdd234a",
-   "run": "20261215-083055-ux6-ipad"
+   "run": "20261215-090328-ux7-ipad"
   },
-  "png": "ba865e8e5c8b28f3c9e2fa005d7299a5cbe54ccbd8f2cef1900bc9b7b090f1ef",
+  "png": "13e754e10669e8186ee44b39dcbaf14d517aa8a139fa6645383134ffa1eeed20",
   "tree": [
    {
     "frame": [
@@ -595,12 +595,12 @@
  },
  "strip-working-chatlist.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-15T09:01:46",
+   "at": "2026-12-15T09:20:48",
    "by": "ux-reviewer",
    "commit": "3602e8f6b708e65df340d053f07b7bca3fdd234a",
-   "run": "20261215-083052-ux6-small"
+   "run": "20261215-090327-ux7-small"
   },
-  "png": "70364c73576ecd217afbad5fe2b377ea7e4c57447824548611c9121954d2dc69",
+  "png": "df5fb79c8628d824911dd130e708f485545faa9e07b2fd9c39817b6ca715b9ef",
   "tree": [
    {
     "frame": [

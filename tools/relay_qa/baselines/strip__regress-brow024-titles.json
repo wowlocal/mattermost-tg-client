@@ -1,12 +1,12 @@
 {
  "brow024-chat.rc-ux-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-15T09:01:46",
+   "at": "2026-12-15T09:23:30",
    "by": "ux-reviewer",
    "commit": "3602e8f6b708e65df340d053f07b7bca3fdd234a",
-   "run": "20261215-083055-ux6-ipad"
+   "run": "20261215-090328-ux7-ipad"
   },
-  "png": "be7d2a8c933b4a685d4d83d52b69ceefb5f12756113dad3df9458a74e19134b4",
+  "png": "d2519c1b0b506627949ad23f74127d8efb0bf439b7220c00d15e695a2838b6a7",
   "tree": [
    {
     "frame": [
@@ -340,14 +340,212 @@
    }
   ]
  },
- "brow024-chatlist.rc-ux-ipad.light.ru": {
+ "brow024-chat.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-15T09:01:46",
+   "at": "2026-12-15T09:20:48",
    "by": "ux-reviewer",
    "commit": "3602e8f6b708e65df340d053f07b7bca3fdd234a",
-   "run": "20261215-083055-ux6-ipad"
+   "run": "20261215-090327-ux7-small"
   },
-  "png": "e8d10adb964a301ec1d4e56c64321de149998a2face26e8609fbc55344ddbdb9",
+  "png": "78cf1600077a15f1bc37e65d4db46f70a887a1cb0b0ae3d47fe380a3445f8ccd",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     390,
+     47
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Agent working · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     279,
+     339,
+     42
+    ],
+    "key": "relay-approval-answered",
+    "label": "No longer pending",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     279,
+     339,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     676,
+     168,
+     42
+    ],
+    "key": "relay-approval-once",
+    "label": "Approve Once",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     676,
+     168,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     179,
+     676,
+     168,
+     42
+    ],
+    "key": "relay-approval-always",
+    "label": "Always Approve",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     179,
+     676,
+     168,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     720,
+     339,
+     42
+    ],
+    "key": "relay-approval-cancel",
+    "label": "Cancel",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     720,
+     339,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     272,
+     776,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     282,
+     776,
+     32,
+     40
+    ],
+    "key": "Button:Stickers",
+    "label": "Stickers",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     776,
+     84,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     783,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     116,
+     776,
+     40,
+     40
+    ],
+    "key": "Button:Send media",
+    "label": "Send media",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     782,
+     354,
+     50
+    ],
+    "key": "Button:Start ",
+    "label": "Start ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     796,
+     0,
+     0
+    ],
+    "key": "Button:Send",
+    "label": "Send",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     776,
+     46,
+     40
+    ],
+    "key": "Button:Voice message",
+    "label": "Voice message",
+    "type": "Button"
+   }
+  ]
+ },
+ "brow024-chatlist.rc-ux-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-15T09:23:30",
+   "by": "ux-reviewer",
+   "commit": "3602e8f6b708e65df340d053f07b7bca3fdd234a",
+   "run": "20261215-090328-ux7-ipad"
+  },
+  "png": "36bfc6bca52db9be7eedfaa9cf17b68d1bc8308db62e639e7374a17ebd6935e7",
   "tree": [
    {
     "frame": [
@@ -677,6 +875,61 @@
     ],
     "key": "Button:Голосовое сообщение",
     "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ },
+ "brow024-chatlist.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-15T09:20:48",
+   "by": "ux-reviewer",
+   "commit": "3602e8f6b708e65df340d053f07b7bca3fdd234a",
+   "run": "20261215-090327-ux7-small"
+  },
+  "png": "5f34355eac19c894dd1302fecb41e28b436878a1c9637985af69071e73a2d0d0",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     390,
+     47
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Agent working · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     130,
+     56,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     59,
+     50,
+     267,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     306,
+     760,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Apps",
     "type": "Button"
    }
   ]
