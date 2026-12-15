@@ -24,10 +24,20 @@ def run(q):
     q.shot("chat-list")
 
     q.flow_begin("RU-F5", "chat, message menu, Settings, Apps, browser")
-    q.tap_text("bob", exact=True)
-    q.see("Сообщение", ocr="only", timeout=8)
-    q.shot("chat")
-    q.long_press("Привет! Посмотри", ocr="only")
+    if q.find("bob", exact=True, ocr="only"):
+        q.tap_text("bob", exact=True)
+        q.see("Сообщение", ocr="only", timeout=8)
+        q.shot("chat")
+        q.long_press("Привет! Посмотри", ocr="only")
+    else:
+        # A lane without the ru-test chat (rc-1's qa-rc): the person's own Saved Messages and their newest message
+        q.tap_text("Избранное", exact=True)
+        q.see("Сообщение", ocr="only", timeout=8)
+        q.shot("chat")
+        mine = q.find("Ваше сообщение")
+        q.check(bool(mine), "a message of the person's is on screen")
+        q.d.op("tap", x=mine[-1].cx, y=mine[-1].cy, hold=1.0)
+        q.real_inputs += 1
     q.see("Ответить", ocr="only")
     q.see("Копировать", ocr="only")
     no_english(q, ["Reply", "Copy", "Forward", "Delete", "Select"])

@@ -184,6 +184,14 @@
    "scenario": "browser/menu-swipe-dismiss",
    "bad": "a2f961a130",
    "stage_should_have_caught": "3 (black-box QA of rc-1)"
+  },
+  "BROW-056": {
+   "title": "Russian: the agent consent card cuts its text (the password sentence ends in «о…»)",
+   "found_by": "qa-rc1",
+   "platform": "ios",
+   "scenario": "browser/agent-consent-fits",
+   "bad": "a2f961a130",
+   "stage_should_have_caught": "3 (black-box QA of rc-1, Russian)"
   }
  },
  "quarantine": {
