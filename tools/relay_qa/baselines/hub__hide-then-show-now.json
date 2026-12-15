@@ -43,6 +43,50 @@
    }
   ]
  },
+ "hidden-for-now-menu.rc-ux-large.dark.ru": {
+  "approved": {
+   "at": "2026-12-15T04:09:36",
+   "by": "ux-reviewer",
+   "commit": "a2f961a130d8109b11be0b8f957af28b49bb72d5",
+   "run": "20261215-035244-ux2-hub-large"
+  },
+  "png": "f47db68386d4d10bf18438bb74f41d1beb7da9345122015353cabe5f0c32bda1",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     440,
+     956
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     95,
+     221,
+     255,
+     39
+    ],
+    "key": "Button:Скрытые на время",
+    "label": "Скрытые на время",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     95,
+     280,
+     255,
+     59
+    ],
+    "key": "Button:QA Beta",
+    "label": "QA Beta",
+    "type": "Button"
+   }
+  ]
+ },
  "hidden-for-now-menu.rc-ux-small.light.en": {
   "approved": {
    "at": "2026-12-15T03:53:05",
