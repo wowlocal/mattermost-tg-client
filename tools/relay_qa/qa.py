@@ -220,7 +220,14 @@ def archive_ipa(ipa, commit):
 
 def cmd_install(args):
     # --commit untracked: a build of unknown provenance (runner development); its runs never satisfy the gate
-    commit = ("untracked-" + sha256_file(args.ipa)[:12]) if args.commit == "untracked" else git("rev-parse", args.commit)
+    if args.commit == "untracked":
+        commit = "untracked-" + sha256_file(args.ipa)[:12]
+    elif args.ipa.endswith(".apk"):
+        # An Android build: its commit is in the Android repo (ANDROID_REPO, default ~/Developer/relay-android).
+        repo = os.path.expanduser(os.environ.get("ANDROID_REPO", "~/Developer/relay-android"))
+        commit = git("rev-parse", args.commit, cwd=repo)
+    else:
+        commit = git("rev-parse", args.commit)
     ipa = archive_ipa(args.ipa, commit)
     m = load_config()["mojo"]
     remote = "%s/ipa/%s" % (m["root"], os.path.basename(ipa))
