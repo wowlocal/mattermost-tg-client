@@ -4312,6 +4312,9 @@ func settingsSearchableItems(
             var activeLanguageCode: String?
             if let localizationSettings = sharedData.entries[SharedDataKeys.localizationSettings]?.get(LocalizationSettings.self) {
                 activeLanguageCode = localizationSettings.primaryComponent.languageCode
+            } else if MattermostBackend.isEnabled {
+                // MATTERMOST: no language picked yet: the bundled one the system chose is the active one.
+                activeLanguageCode = context.sharedContext.currentPresentationData.with({ $0 }).strings.primaryComponent.languageCode
             }
             
             var localizationItems: [LocalizationInfo] = []

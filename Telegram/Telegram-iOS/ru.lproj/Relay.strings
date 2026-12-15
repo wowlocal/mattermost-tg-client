@@ -56,6 +56,15 @@
 "InfoPlist.NSLocationAlwaysAndWhenInUseUsageDescription" = "Фоновый доступ к геопозиции требуется, чтобы обновлять Вашу геопозицию, когда Вы транслируете её в чат с друзьями. ";
 "InfoPlist.NSLocationAlwaysUsageDescription" = "Фоновый доступ к геопозиции требуется, чтобы обновлять Вашу геопозицию, когда Вы транслируете её в чат с друзьями. Он также необходим для отправки геопозиции с Apple Watch.";
 
+/* Telegram's Russian names Telegram where Relay's English does not (ImportTelegramLangPack.py reports them): the ones on
+   screens Relay keeps. */
+"StorageManagement.ClearConfirmationText" = "Медиафайлы и документы останутся на сервере, при необходимости вы сможете скачать их снова.";
+"WebBrowser.Exceptions.Create.Text" = "Укажите домен, ссылки на который не будут открываться во встроенном браузере.";
+"Invitation.GroupCall.Text" = "Вас приглашают присоединиться к звонку.";
+"Chat.ContextMenu.OpenInApp" = "Открыть в приложении";
+"WebBrowser.Exception.OpenInApp" = "Всегда открывать сайт в приложении";
+"WebBrowser.ExceptionAdded.Text" = "Этот сайт будет всегда открываться в приложении.";
+
 /* Telegram texts Relay rewords in English (not only the name), in Russian. */
 "AppUpgrade.Running" = "Оптимизация Relay...\nЭто может занять некоторое время в зависимости от размера базы данных. Пожалуйста, не закрывайте приложение до окончания процесса.\n\nПриносим извинения за неудобства.";
 "Conversation.UnsupportedMedia" = "Это сообщение не поддерживается вашей версией Relay. Обновите приложение, чтобы его увидеть.";
@@ -156,7 +165,7 @@
 "Relay.Devices.ThisDevice" = "Это устройство";
 "Relay.Devices.CurrentSession" = "Это устройство, в сети";
 "Relay.Devices.ActiveSessions" = "Активные сеансы";
-"Relay.Devices.LastActive" = "был активен %@";
+"Relay.Devices.LastActive" = "активность: %@";
 "Relay.Devices.TerminateSession" = "Завершить сеанс";
 "Relay.Devices.TerminateOthers" = "Завершить другие сеансы";
 "Relay.Devices.TerminateOthersInfo" = "Выход на всех других устройствах и в браузерах, где вы вошли на этот сервер.";
@@ -217,7 +226,7 @@
 "Relay.Threads.Mentions_3_10" = "%@ упоминания";
 "Relay.Threads.Mentions_many" = "%@ упоминаний";
 "Relay.Threads.Mentions_any" = "%@ упоминания";
-"Relay.Threads.Unread" = "%@ непрочитанных";
+"Relay.Threads.Unread" = "Непрочитанных: %@";
 "Relay.Threads.AllRead" = "Все треды прочитаны";
 
 /* Directory and membership. */
@@ -382,7 +391,7 @@
 "Relay.CustomStatus.Emoji" = "Эмодзи";
 "Relay.CustomStatus.Header" = "СТАТУС";
 "Relay.CustomStatus.Footer" = "Статус показывается рядом с вашим именем в чатах и в профиле.";
-"Relay.CustomStatus.ClearAfter" = "СБРОСИТЬ ЧЕРЕЗ";
+"Relay.CustomStatus.ClearAfter" = "СБРОСИТЬ";
 "Relay.CustomStatus.Duration.DontClear" = "Не сбрасывать";
 "Relay.CustomStatus.Duration.ThirtyMinutes" = "30 минут";
 "Relay.CustomStatus.Duration.OneHour" = "1 час";
@@ -422,10 +431,10 @@
 "Relay.NotificationPrefs.Entry" = "Push-уведомления и упоминания";
 "Relay.NotificationPrefs.EntryHeader" = "MATTERMOST";
 "Relay.NotificationPrefs.Title" = "Push и упоминания";
-"Relay.NotificationPrefs.PushHeader" = "PUSH-УВЕДОМЛЕНИЯ О";
-"Relay.NotificationPrefs.Push.All" = "Всей активности";
-"Relay.NotificationPrefs.Push.Mention" = "Упоминаниях, личных и групповых сообщениях";
-"Relay.NotificationPrefs.Push.None" = "Ничего";
+"Relay.NotificationPrefs.PushHeader" = "PUSH-УВЕДОМЛЕНИЯ";
+"Relay.NotificationPrefs.Push.All" = "Вся активность";
+"Relay.NotificationPrefs.Push.Mention" = "Упоминания, личные и групповые сообщения";
+"Relay.NotificationPrefs.Push.None" = "Не присылать";
 "Relay.NotificationPrefs.PushStatusHeader" = "ОТПРАВЛЯТЬ, КОГДА Я";
 "Relay.NotificationPrefs.PushStatus.Online" = "В сети, отошёл или не в сети";
 "Relay.NotificationPrefs.PushStatus.Away" = "Отошёл или не в сети";
@@ -433,9 +442,9 @@
 "Relay.NotificationPrefs.ThreadsHeader" = "ТРЕДЫ";
 "Relay.NotificationPrefs.Threads" = "Все ответы в отслеживаемых тредах";
 "Relay.NotificationPrefs.ThreadsFooter" = "Выкл.: только ответы с упоминанием вас.";
-"Relay.NotificationPrefs.MentionsHeader" = "ТАКЖЕ УВЕДОМЛЯТЬ О";
-"Relay.NotificationPrefs.FirstName" = "Моём имени (%@)";
-"Relay.NotificationPrefs.ChannelWide" = "@channel, @all и @here";
+"Relay.NotificationPrefs.MentionsHeader" = "ТАКЖЕ УВЕДОМЛЯТЬ";
+"Relay.NotificationPrefs.FirstName" = "О моём имени (%@)";
+"Relay.NotificationPrefs.ChannelWide" = "Об @channel, @all и @here";
 "Relay.NotificationPrefs.KeywordsHeader" = "КЛЮЧЕВЫЕ СЛОВА";
 "Relay.NotificationPrefs.KeywordsPlaceholder" = "Ключевые слова через запятую";
 "Relay.NotificationPrefs.KeywordsFooter" = "@%@ всегда упоминает вас. Регистр ключевых слов не учитывается.";
@@ -551,12 +560,12 @@
 "Relay.Profile.FullName" = "полное имя";
 "Relay.ChannelMention.Title" = "Отправить уведомления всему каналу?";
 "Relay.ChannelMention.Confirm" = "Отправить";
-"Relay.ChannelMention.All" = "Используя @all или @channel, вы отправите уведомления %@ участникам. Продолжить?";
-"Relay.ChannelMention.AllTimezones" = "Используя @all или @channel, вы отправите уведомления %1$@ участникам в %2$@. Продолжить?";
-"Relay.ChannelMention.Here" = "Используя @here, вы отправите уведомления как минимум %@ участникам. Продолжить?";
-"Relay.ChannelMention.HereTimezones" = "Используя @here, вы отправите уведомления как минимум %1$@ участникам в %2$@. Продолжить?";
-"Relay.ChannelMention.Timezone" = "1 часовом поясе";
-"Relay.ChannelMention.Timezones" = "%@ часовых поясах";
+"Relay.ChannelMention.All" = "С @all или @channel уведомление получат участники канала: %@. Продолжить?";
+"Relay.ChannelMention.AllTimezones" = "С @all или @channel уведомление получат участники канала: %1$@ (%2$@). Продолжить?";
+"Relay.ChannelMention.Here" = "С @here уведомление получат участники в сети, не меньше чем: %@. Продолжить?";
+"Relay.ChannelMention.HereTimezones" = "С @here уведомление получат участники в сети, не меньше чем: %1$@ (%2$@). Продолжить?";
+"Relay.ChannelMention.Timezone" = "1 часовой пояс";
+"Relay.ChannelMention.Timezones" = "часовых поясов: %@";
 "Relay.Forward.PrivateChannel" = "Это сообщение из частного канала, им можно поделиться только с ~%@.";
 "Relay.Forward.PrivateConversation" = "Это сообщение из личной переписки, им можно поделиться только с %@.";
 
