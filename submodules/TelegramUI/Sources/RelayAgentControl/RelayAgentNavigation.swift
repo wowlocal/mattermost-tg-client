@@ -18,6 +18,7 @@ import MattermostSyncCore
 import RelayApps
 import RelayAppsCore
 import ChatListUI
+import ItemListUI
 import RelayAgentSessionRelay
 import RelayBrowserKit
 import PeerInfoScreen
@@ -71,7 +72,7 @@ enum RelayScreenDescriptor {
         // Screens whose title is not the catalog's name for them (Telegram titles Notifications and Sounds
         // «Уведомления» / "Notifications"; Relay's push page is «Push и упоминания»): matched by the app's own title
         // strings, so a page opened by hand reads as the page (rc-2 QA AGEN-011).
-        if let strings {
+        if let strings, controller is ItemListController {
             if title == strings.Notifications_Title {
                 return "notifications"
             }
@@ -486,7 +487,10 @@ final class RelayRouteExecutor {
                 if fromSheet, let root = self?.root(app), let tabs = root.rootTabController, let originTab, originTab < tabs.controllers.count {
                     root.popToRoot(animated: false)
                     tabs.selectedIndex = originTab
-                    RelayAgentSheetHost.shared.open(context: context, app: app, quoted: nil)
+                    // The sheet comes back from the bar; one the person closed meanwhile stays closed.
+                    if RelayAgentSheetHost.shared.sheetPeerId != nil {
+                        RelayAgentSheetHost.shared.open(context: context, app: app, quoted: nil)
+                    }
                     return
                 }
                 self?.reopen(context: context, app: app, peerId: origin)

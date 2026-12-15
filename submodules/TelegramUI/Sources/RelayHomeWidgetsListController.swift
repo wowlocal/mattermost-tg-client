@@ -138,6 +138,9 @@ func relayHomeWidgetsListController(context: AccountContext) -> ViewController {
 
     var presentSheet: ((ViewController) -> Void)?
     var presentToast: ((ViewController) -> Void)?
+    // Toasts whose delete is still pending: leaving the screen commits them (review fix: a popped screen freed its
+    // toast before the timer's commit, so the row was gone but the widget never deleted).
+    var pendingToasts: [UndoOverlayController] = []
     // A delete waits for Telegram's Undo toast (5 s) before it reaches the server; the row leaves the list at once
     // (rc-2 UX HOME-004: it was deleted with no way back).
     let pendingPromise = ValuePromise<Set<String>>(Set(), ignoreRepeated: true)
@@ -173,6 +176,7 @@ func relayHomeWidgetsListController(context: AccountContext) -> ViewController {
                 return false
             }
         })
+        pendingToasts.append(toast)
         presentToast?(toast)
     }
     let arguments = RelayHomeWidgetsListArguments(open: { item in
@@ -237,6 +241,12 @@ func relayHomeWidgetsListController(context: AccountContext) -> ViewController {
     controller.didDisappear = { [weak controller] _ in
         if controller?.navigationController == nil {
             store.removeObserver(observer)
+            // An Undo window still open: the delete goes through (`settled` keeps a commit from running twice).
+            let toasts = pendingToasts
+            pendingToasts = []
+            for toast in toasts {
+                toast.dismissWithCommitAction()
+            }
         }
     }
     return controller

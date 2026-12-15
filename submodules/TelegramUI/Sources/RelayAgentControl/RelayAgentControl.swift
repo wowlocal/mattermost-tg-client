@@ -10,6 +10,7 @@ import MattermostSync
 import MattermostSyncCore
 import RelayBrowserKit
 import MattermostUI
+import SettingsUI
 
 // Agent control (docs/relay-agent-control.md): the person's agent reads and changes Relay's settings, asks which screen
 // they are on, and takes them to a screen. The plugin's `ui_*` commands arrive through the agent session
@@ -104,12 +105,88 @@ final class RelayAgentControl {
     /// context (`.current`, not elevated), whose layout already ends above the chat's input panel, the tab bar and
     /// Telegram's minimized bar — as ChatController's «Copied» and ChatListController's toasts. A screen that is not
     /// on screen (none yet) falls back to the global overlay, elevated over the tab bar when it shows.
+    /// Screens whose bottom controls are not part of their layout's insets.
+    static func hasOwnBottomControls(_ controller: ViewController) -> Bool {
+        return controller is TextSizeSelectionController
+    }
+
+    /// A toast on the agent's sheet would be minimized with it (and the change toast's slot then held by an Undo
+    /// nobody sees): such toasts move to the screen in front when the sheet goes into the bar (review fix).
+    private final class SheetToast {
+        weak var toast: UndoOverlayController?
+        let make: (RelayToastPlacement) -> UndoOverlayController
+        init(toast: UndoOverlayController, make: @escaping (RelayToastPlacement) -> UndoOverlayController) {
+            self.toast = toast
+            self.make = make
+        }
+    }
+    private var sheetToasts: [SheetToast] = []
+
     @MainActor
-    func presentToast(context: AccountContext, _ make: (_ elevated: Bool) -> UndoOverlayController) {
+    func presentToast(context: AccountContext, followSheet: Bool = true, _ make: @escaping (_ placement: RelayToastPlacement) -> UndoOverlayController) {
         if let host = RelayScreenDescriptor.visibleControllers(app: self.app).first, host.isViewLoaded, host.view.window != nil {
-            host.present(make(false), in: .current)
+            // A screen with its own bottom controls outside its layout (Text Size's switch, slider and Cancel/Apply):
+            // the toast goes to the top, as Telegram's over its editors, so it covers none of them (an Apply tap hit
+            // the toast's Undo, rc-2 QA AGEN-009 run).
+            let toast = make(RelayToastPlacement(elevated: false, position: RelayAgentControl.hasOwnBottomControls(host) ? .top : .bottom))
+            host.present(toast, in: .current)
+            if followSheet, (host as? ChatControllerImpl)?.relayAgentSheet == true {
+                self.sheetToasts.removeAll(where: { $0.toast == nil })
+                self.sheetToasts.append(SheetToast(toast: toast, make: make))
+            }
         } else {
-            context.sharedContext.presentGlobalController(make(RelayAgentControl.tabBarVisible(self.app)), nil)
+            context.sharedContext.presentGlobalController(make(RelayToastPlacement(elevated: RelayAgentControl.tabBarVisible(self.app), position: .bottom)), nil)
+        }
+    }
+
+    /// The sheet is going into the bar: its live toasts come up again (same content, same actions) on the screen
+    /// that is in front once it has gone.
+    @MainActor
+    func sheetWillMinimize(context: AccountContext) {
+        let moving = self.sheetToasts.compactMap { item -> (UndoOverlayController, (RelayToastPlacement) -> UndoOverlayController)? in
+            guard let toast = item.toast else {
+                return nil
+            }
+            return (toast, item.make)
+        }
+        self.sheetToasts = []
+        guard !moving.isEmpty else {
+            return
+        }
+        Queue.mainQueue().after(0.5) {
+            MainActor.assumeIsolated {
+                for (old, make) in moving {
+                    let content = old.content
+                    old.dismiss()
+                    var made: UndoOverlayController?
+                    self.presentToast(context: context, followSheet: false) { placement in
+                        let toast = make(placement)
+                        made = toast
+                        return toast
+                    }
+                    // The batch title as it was («· изменено настроек: 2»), once the new toast is up.
+                    made?.content = content
+                }
+            }
+        }
+    }
+
+    /// After a jump: the screen in front once it has settled (a chat is pushed after its peer is looked up), so a
+    /// toast is not presented on a screen about to be covered (review fix: «Вернуться» landed under the chat).
+    @MainActor
+    func settledFront() async {
+        var last: ViewController?
+        var stableSince = Date()
+        let deadline = Date().addingTimeInterval(1.5)
+        while Date() < deadline {
+            let front = RelayScreenDescriptor.visibleControllers(app: self.app).first
+            if front !== last {
+                last = front
+                stableSince = Date()
+            } else if let front, front.isViewLoaded, front.view.window != nil, Date().timeIntervalSince(stableSince) >= 0.35 {
+                return
+            }
+            try? await Task.sleep(nanoseconds: 100_000_000)
         }
     }
 
@@ -386,8 +463,8 @@ final class RelayAgentControl {
     private func showUndoFailed(context: AccountContext, title: String, lang: String) {
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
         let text = lang == "ru" ? "Не удалось отменить: \(title)" : "Couldn't undo: \(title)"
-        self.presentToast(context: context) { elevated in
-            UndoOverlayController(presentationData: presentationData, content: .info(title: nil, text: text, timeout: nil, customUndoText: nil), elevatedLayout: elevated, action: { _ in return false })
+        self.presentToast(context: context) { placement in
+            UndoOverlayController(presentationData: presentationData, content: .info(title: nil, text: text, timeout: nil, customUndoText: nil), elevatedLayout: placement.elevated, position: placement.position, action: { _ in return false })
         }
     }
 
@@ -465,8 +542,8 @@ final class RelayAgentControl {
             } else {
                 content = .info(title: title, text: text, timeout: nil, customUndoText: undoTitle)
             }
-            self.presentToast(context: context) { elevated in
-            let toast = UndoOverlayController(presentationData: presentationData, content: content, elevatedLayout: elevated, action: { action in
+            self.presentToast(context: context) { placement in
+            let toast = UndoOverlayController(presentationData: presentationData, content: content, elevatedLayout: placement.elevated, position: placement.position, action: { action in
                 switch action {
                 case .undo:
                     let undos = self.changeToastUndo
@@ -501,12 +578,16 @@ final class RelayAgentControl {
                 return
             }
             let peer = await self.botPeer(context, botUserId: botUserId)
+            await self.settledFront()
+            if self.changeToast != nil {
+                return
+            }
             let title = lang == "ru" ? botName : "\(botName) opened"
             let action = lang == "ru" ? "Вернуться" : "Go Back"
             let content: UndoOverlayContent = peer.map { .peers(context: context, peers: [$0], title: title, text: target, customUndoText: action) }
                 ?? .info(title: title, text: target, timeout: nil, customUndoText: action)
-            self.presentToast(context: context) { elevated in
-            let toast = UndoOverlayController(presentationData: presentationData, content: content, elevatedLayout: elevated, action: { action in
+            self.presentToast(context: context) { placement in
+            let toast = UndoOverlayController(presentationData: presentationData, content: content, elevatedLayout: placement.elevated, position: placement.position, action: { action in
                 if case .undo = action {
                     back()
                     return true
@@ -530,4 +611,10 @@ final class RelayHoldView: UIView, UndoOverlayControllerAdditionalView {
 
     func update(size: CGSize, transition: ContainedViewLayoutTransition) {
     }
+}
+
+/// Where an agent toast goes on its screen.
+struct RelayToastPlacement {
+    let elevated: Bool
+    let position: UndoOverlayController.Position
 }

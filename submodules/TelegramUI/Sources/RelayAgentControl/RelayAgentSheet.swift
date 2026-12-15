@@ -101,6 +101,7 @@ final class RelayAgentSheetHost {
             return
         }
         let context = sheet.context
+        RelayAgentControl.shared.sheetWillMinimize(context: context)
         // The bar shows the controller's title; the chat draws its own title view, so the title is set only while it
         // is in the bar (it would overlap the topic's title on the sheet).
         sheet.title = self.sheetTitle
@@ -115,7 +116,12 @@ final class RelayAgentSheetHost {
         }, animated: animated)
         let _ = RelayAgentSheetHost.screenBox.swap(nil)
         UserDefaults.standard.set(true, forKey: RelayAgentSheetHost.minimizedKey)
+        // The chat that was under the sheet (it may be the agent's DM itself): only a DM opened after this closes the
+        // minimized sheet (review fix).
+        self.frontAtMinimize = RelayScreenDescriptor.visibleControllers(app: RelayAgentControl.shared.app).first(where: { $0 !== sheet }) as? ChatControllerImpl
     }
+
+    private weak var frontAtMinimize: ChatControllerImpl?
 
     /// The sheet is in the minimized bar now.
     var isMinimized: Bool {
@@ -156,7 +162,7 @@ final class RelayAgentSheetHost {
                 return
             }
             self.missingSamples = 0
-            if minimized, let top = RelayScreenDescriptor.topChat(app: app), top !== sheet, top.chatLocation.peerId == self.sheetPeer {
+            if minimized, let top = RelayScreenDescriptor.topChat(app: app), top !== sheet, top !== self.frontAtMinimize, top.chatLocation.peerId == self.sheetPeer {
                 // One live conversation (AC-ANY-F6, rc-2 QA AGEN-013): the bar goes as a whole when the sheet was its
                 // only item (`removeController` alone left an empty bar up), and the DM shows the sheet's topic, where
                 // what was written in the sheet is.
@@ -167,7 +173,7 @@ final class RelayAgentSheetHost {
                     app.rootController.dismissMinimizedControllers(animated: true)
                 }
                 self.forget()
-                if let sheetThread, top.chatLocation.threadId == nil {
+                if let sheetThread, sheetThread != EngineMessage.newTopicThreadId, top.chatLocation.threadId == nil {
                     top.updateChatLocationThread(threadId: sheetThread)
                 }
             }
@@ -327,7 +333,7 @@ final class RelayAgentSheetHost {
             return
         }
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
-        let toast = UndoOverlayController(presentationData: presentationData, content: .info(title: ru ? "Контекст" : "Context", text: text, timeout: nil, customUndoText: ru ? "Убрать" : "Remove"), elevatedLayout: true, action: { action in
+        let toast = UndoOverlayController(presentationData: presentationData, content: .info(title: ru ? "Контекст" : "Context", text: text, timeout: nil, customUndoText: ru ? "Убрать" : "Remove"), elevatedLayout: false, action: { action in
             if case .undo = action {
                 MainActor.assumeIsolated {
                     RelayAgentSheetHost.shared.clearContext()
@@ -337,8 +343,11 @@ final class RelayAgentSheetHost {
             return false
         }, additionalView: RelayAgentControl.shared.holdOverlays ? { RelayHoldView() } : nil)
         toast.tag = "relay-agent-sheet-context"
+        // On the sheet itself, above its composer like the other agent toasts (review fix); it stays with the sheet.
         Queue.mainQueue().after(0.45) {
-            context.sharedContext.presentGlobalController(toast, nil)
+            MainActor.assumeIsolated {
+                RelayAgentControl.shared.presentToast(context: context, followSheet: false) { _ in toast }
+            }
         }
     }
 

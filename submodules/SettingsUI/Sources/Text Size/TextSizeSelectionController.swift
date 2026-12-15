@@ -626,7 +626,7 @@ private final class TextSizeSelectionControllerNode: ASDisplayNode, ASScrollView
     }
 }
 
-final class TextSizeSelectionController: ViewController {
+public final class TextSizeSelectionController: ViewController {
     private let context: AccountContext
     private let focusOnItemTag: TextSizeSelectionEntryTag?
     
