@@ -32,7 +32,7 @@ def run(q):
     q.long_press(None, id="relay-start-chat-0", hold=1.0)
     q.shot("chat-link-menu")
     q.see(("Copy Link", "Копировать ссылку"), ocr="only", timeout=4)
-    q.see(id="relay-browser-start-page", timeout=2)
+    # (The menu's overlay hides the page from the accessibility tree: the start page is checked once it is closed.)
     q.step("Copy Link: the menu goes, nothing opened")
     q.tap_text(("Copy Link", "Копировать ссылку"))
     q.not_see(("Copy Link", "Копировать ссылку"), ocr="only", timeout=4)

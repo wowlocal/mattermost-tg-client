@@ -21,6 +21,9 @@ META = {
     # An app of the dev bot for the person (the pill shows only with apps, §4.2); a fresh version makes them «new»
     "seed": [{"op": "app_push", "slug": "qa-composer-app", "name": "QA Notes",
               "files": {"index.html": "<!doctype html><title>QA Notes</title><h1>QA Notes</h1>"}},
+             # A second app: with one the pill opens it at once and its menu never shows (rc-fix's person had one).
+             {"op": "app_push", "slug": "qa-order-tracker", "name": "Order Tracker",
+              "files": {"index.html": "<!doctype html><title>Order Tracker</title><h1>Order Tracker</h1>"}},
              {"op": "wait", "seconds": 2.0}],
 }
 
