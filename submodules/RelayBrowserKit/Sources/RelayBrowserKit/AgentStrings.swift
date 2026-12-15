@@ -168,6 +168,8 @@ public struct AgentStrings: Hashable, Sendable {
     public var minimizeToChat: String { t("Свернуть в чат", "Minimize to Chat") }
     public var tabs: String { t("Вкладки", "Tabs") }
     public var menu: String { t("Меню", "Menu") }
+    /// The iPad top bar's › (pipeline BROW-046); Telegram's «Forward» is a message's («Переслать»).
+    public var goForward: String { t("Вперёд", "Forward") }
     public var addressBar: String { t("Адрес", "Address") }
     public var showBar: String { t("Показать панель", "Show the toolbar") }
     /// The rest of the ⋯ menu in the same language as Relay's items (QA B16: «Свернуть в чат» sat over "Close",

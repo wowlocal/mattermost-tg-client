@@ -293,6 +293,12 @@ final class AddressBarContentComponent: Component {
             }
         }
         
+        /// Relay's browser: its bottom bar (phone), or Telegram's top bar in Relay (iPad, where the tab overview hook is
+        /// set).
+        private var isRelayBar: Bool {
+            return self.component?.showsLock == true || BrowserScreen.relayShowTabs != nil
+        }
+
         func update(
             component: AddressBarContentComponent,
             availableSize: CGSize,
@@ -314,6 +320,15 @@ final class AddressBarContentComponent: Component {
             
             // RELAY: the blank start page shows no address (docs/relay-browser-v2.md, 1.7).
             let title = component.url == "about:blank" ? "" : getDisplayUrl(component.url, hostOnly: true)
+            if self.isRelayBar {
+                // Relay (BROW-046): the resting capsule is a button for VoiceOver (the iPad's top bar; the phone's
+                // bottom bar sets the same); while editing, its text field is the element.
+                self.isAccessibilityElement = !component.isExpanded
+                self.accessibilityLabel = BrowserScreen.relayStrings().addressBar
+                self.accessibilityTraits = .button
+                self.accessibilityValue = title.isEmpty ? nil : title
+                self.accessibilityIdentifier = "relay-browser-address"
+            }
             self.update(
                 theme: component.theme,
                 strings: component.strings,
@@ -381,7 +396,8 @@ final class AddressBarContentComponent: Component {
             let topInset: CGFloat = (size.height - inputHeight) / 2.0
             
             // Relay's bottom bar: an empty page (the start page) shows the placeholder in the capsule, not an empty one.
-            let relayPlaceholderTitle = self.component?.showsLock == true && title.isEmpty
+            // The iPad's top bar too (pipeline BROW-046: an empty pill there).
+            let relayPlaceholderTitle = self.isRelayBar && title.isEmpty
             let titleSize = self.titleContent.update(
                 transition: transition,
                 component: AnyComponent(
@@ -447,7 +463,7 @@ final class AddressBarContentComponent: Component {
             let placeholderSize = self.placeholderContent.update(
                 transition: transition,
                 component: AnyComponent(
-                    Text(text: self.component?.showsLock == true ? BrowserScreen.relayStrings().searchOrAddress : strings.WebBrowser_AddressPlaceholder, font: Font.regular(17.0), color: theme.rootController.navigationSearchBar.inputPlaceholderTextColor)
+                    Text(text: self.isRelayBar ? BrowserScreen.relayStrings().searchOrAddress : strings.WebBrowser_AddressPlaceholder, font: Font.regular(17.0), color: theme.rootController.navigationSearchBar.inputPlaceholderTextColor)
                 ),
                 environment: {},
                 containerSize: size
@@ -522,6 +538,23 @@ final class AddressBarContentComponent: Component {
                 self.placeholderContent.view?.isHidden = !address.isEmpty
             }
             
+            // Relay (BROW-042): the typing bar's field, its clear button and the ✕ named for VoiceOver in Telegram's
+            // language, with identifiers like the resting bar's (BROW-011); controls not shown are not read.
+            let relayPlaceholder = self.isRelayBar ? BrowserScreen.relayStrings().searchOrAddress : strings.WebBrowser_AddressPlaceholder
+            textField.accessibilityLabel = relayPlaceholder
+            textField.accessibilityIdentifier = "relay-browser-address-field"
+            textField.accessibilityElementsHidden = !isActiveWithText
+            self.clearIconButton.accessibilityLabel = strings.WebSearch_RecentSectionClear
+            self.clearIconButton.accessibilityIdentifier = "relay-browser-address-clear"
+            self.clearIconButton.accessibilityElementsHidden = !isActiveWithText
+            if let cancelButtonView = self.cancelButton.view {
+                cancelButtonView.isAccessibilityElement = true
+                cancelButtonView.accessibilityLabel = strings.Common_Close
+                cancelButtonView.accessibilityTraits = .button
+                cancelButtonView.accessibilityIdentifier = "relay-browser-address-cancel"
+                cancelButtonView.accessibilityElementsHidden = !(isActiveWithText && !isTablet)
+            }
+
             textField.textColor = theme.rootController.navigationSearchBar.inputTextColor
             transition.setFrame(view: textField, frame: CGRect(origin: CGPoint(x: sideInset, y: -UIScreenPixel), size: CGSize(width: backgroundFrame.width - sideInset - 32.0, height: backgroundFrame.height)))
             transition.setAlpha(view: textField, alpha: isActiveWithText ? 1.0 : 0.0)
