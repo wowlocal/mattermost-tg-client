@@ -34,7 +34,12 @@ struct RelayHomeItemEntity: AppEntity {
         if case let .icon(emoji)? = RelayHomeContent.make(item).visual {
             title = emoji + " " + title
         }
+        // The bot and the value: two cards may share a title (two parcels), the value tells them apart.
         var subtitle = item.botName
+        let line = RelayHomeContent.make(item).line
+        if !line.isEmpty {
+            subtitle += " · " + line
+        }
         if catalog.accounts.count > 1, let account = catalog.account(item.account) {
             subtitle += " · " + account.name
         }
