@@ -108,11 +108,30 @@ def widgets(q):
     return sorted(out, key=lambda e: (round(e.y / 40), e.x))
 
 
+def empty_spot(q):
+    """A point of the visible Home Screen page that no icon or widget covers (a long press there enters edit mode; on
+    an icon it opens the icon's menu or app)."""
+    els = [e for e in q.screen() if e.w > 0 and e.h > 0 and e.id and e.type in ("Button", "GenericElement", "Group")
+           and e.id not in ("Home screen icons",) and e.w < q.screen_w * 0.95]
+    dock = [e for e in q.screen() if e.label == "Dock"]
+    pill = q.find(id="Page control") + q.find(id="spotlight-pill")
+    bottom = min([dock[0].y if dock else q.screen_h * 0.86] + [p.y for p in pill]) - 40   # not the page dots
+    y = bottom
+    while y > 120:
+        for fx in (0.5, 0.25, 0.75):
+            x = q.screen_w * fx
+            if not any(e.x - 6 <= x <= e.x + e.w + 6 and e.y - 6 <= y <= e.y + e.h + 6 for e in els):
+                return x, y
+        y -= 24
+    return q.screen_w * 0.5, bottom
+
+
 def jiggle(q):
     """Long-press an empty spot of the Home Screen: edit mode."""
     if q.find(SB["done"], exact=True, type="Button"):
         return
-    press(q, q.screen_w * 0.5, q.screen_h * 0.72, "an empty spot of the Home Screen")
+    x, y = empty_spot(q)
+    press(q, x, y, "an empty spot of the Home Screen")
     time.sleep(1.2)
     if not q.find(SB["done"], exact=True, type="Button"):
         q.fail("the Home Screen did not enter edit mode")
@@ -169,8 +188,15 @@ def add_widget(q, size="m"):
     """Edit → Add Widget → search «Relay» → the size → Add Widget (the gallery flow a person does).
     Returns the new widget's element."""
     before = widgets(q)
-    jiggle(q)
-    q.tap(SB["edit"], exact=True, type="Button")
+    for attempt in range(3):
+        jiggle(q)
+        time.sleep(0.6)
+        q.tap(SB["edit"], exact=True, type="Button")
+        if q.wait_for(SB["add_widget"], exact=True, type="Button", timeout=4):
+            break
+        q.step("Edit's menu did not open: once more")
+        q.home()
+        time.sleep(1.0)
     q.tap(SB["add_widget"], exact=True, type="Button")
     q.tap(type="TextField", timeout=8)
     q.paste("Relay")                         # SpringBoard's keyboard is not the US layout on these lanes
@@ -289,7 +315,7 @@ def widget_sees(q, text, index=0, timeout=10.0, w=None, exact=False, probe=False
     while True:
         cur = w or widget_at(q, index)
         seen = [t.label for t in widget_text(q, w=cur)]
-        hit = match(seen)
+        hit = match(seen + [" ".join(seen)])             # a text OCR read as two lines
         if not hit and probe:
             labels = widget_labels(q, w=cur)
             hit = match(labels)
@@ -316,6 +342,20 @@ def tap_in_widget(q, fx, fy, why, index=0, w=None):
     """A point inside the widget, as fractions of its frame (its inner buttons have no accessibility element)."""
     w = w or widget_at(q, index)
     q.tap_xy(w.x + w.w * fx, w.y + w.h * fy, why)
+
+
+def find_widget(q, text):
+    """(page, index) of the first Relay widget, on any Home Screen page, whose OCR shows `text` (SpringBoard reflows
+    a page when a widget is added, so a new widget can end up on another page)."""
+    to_page(q, 1)
+    total = page(q)[1] or 1
+    for n in range(1, total + 1):
+        to_page(q, n)
+        for i, w in enumerate(widgets(q)):
+            if any(text.lower() in t.label.lower() for t in widget_text(q, w=w)) or \
+                    text.lower() in " ".join(t.label for t in widget_text(q, w=w)).lower():
+                return n, i
+    return None, None
 
 
 def open_widget(q, index=0):
@@ -376,6 +416,29 @@ def open_bot_chat(q):
     if not q.wait_for(("Отправить медиа", "Attach Media", "Send Media"), type="Button", timeout=6):
         q.tap_text(bot_name(q), timeout=5, below=140)
     q.see(("Отправить медиа", "Attach Media", "Send Media"), type="Button", timeout=8)
+
+
+def tap_newest_add_button(q, title=None):
+    """The «На экран «Домой»» button under the bot's newest announcement (of `title`, when given): the chat opens at
+    the first unread message, so scroll to the newest one first, then take the button right under that message
+    (older announcements of removed cards keep their buttons)."""
+    for _ in range(4):
+        q.swipe("up", at=(0.5, 0.55), distance=0.4, settle=0.5)
+    time.sleep(1.0)
+    label = q.L("Add to Home Screen", "На экран «Домой»")
+    buttons = [b for b in q.wait_for(label, type="Button", timeout=10) if b.cy < q.screen_h - 110]
+    if title:
+        msgs = [m for m in q.find(title) if m.type != "Button" and "виджет" in (m.value + m.label).lower()
+                and m.cy < q.screen_h - 110]
+        if msgs:
+            m = max(msgs, key=lambda e: e.cy)
+            under = [b for b in buttons if b.cy > m.cy]
+            buttons = [min(under, key=lambda e: e.cy)] if under else buttons
+    if not buttons:
+        q.fail("no «На экран «Домой»» button under the bot's message")
+    b = buttons[0] if title else max(buttons, key=lambda e: e.cy)
+    q.tap_xy(b.cx, b.cy, "the «На экран «Домой»» button under the newest announcement")
+    return b
 
 
 def png_rows(png, upto):

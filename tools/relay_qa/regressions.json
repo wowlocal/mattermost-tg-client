@@ -288,6 +288,14 @@
    "scenario": "home-widgets/score-offline-open-relay",
    "bad": "8c72977c07",
    "stage_should_have_caught": "1 (F6 never opens Relay offline) and 2 (the queue's unit tests)"
+  },
+  "HOME-009": {
+   "title": "Note widget's «when» is a seconds countdown cut off with «…» and no «через»",
+   "found_by": "qa-home-widgets",
+   "platform": "ios",
+   "scenario": "home-widgets/note-when-small",
+   "bad": "8c72977c07",
+   "stage_should_have_caught": "2 (review 17 said per-minute entries) and 3"
   }
  },
  "quarantine": {

@@ -6,7 +6,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _hw_common import PARCEL, open_bot_chat, relay_state, server_card, start, to_page, widgets  # noqa: E402
+from _hw_common import PARCEL, tap_newest_add_button, open_bot_chat, relay_state, server_card, start, to_page, widgets  # noqa: E402
 
 META = {
     "id": "home-widgets/sheet-dismiss",
@@ -46,8 +46,7 @@ def run(q):
     q.back()
     q.tap_text(q.L("Chats", "Чаты"), exact=True)
     open_bot_chat(q)
-    buttons = q.wait_for(q.L("Add to Home Screen", "На экран «Домой»"), type="Button", timeout=10)
-    q.tap(q.L("Add to Home Screen", "На экран «Домой»"), type="Button", index=len(buttons) - 1)
+    tap_newest_add_button(q, "Посылка DHL")
     q.see(id="relay-home-sheet", timeout=8)
     q.tap(q.L("Close", "Закрыть"), exact=True, type="Button")
     q.not_see(id="relay-home-sheet", timeout=4)

@@ -24,6 +24,39 @@ def home(q, find_widgets=True):
     time.sleep(1.5)
 
 
+def pages(q):
+    """[(page, [titles])] over the launcher's pages, left to right (Home, then swipes until a page repeats)."""
+    home(q, find_widgets=False)
+    out, last = [], None
+    for n in range(6):
+        time.sleep(0.8)
+        titles = [(round(t.y), t.label) for t in q.find(id="relay_home_title")]
+        sig = (tuple(titles), tuple(round(e.x) for e in q.find(type="Button") if e.y > 700)[:4])
+        if last is not None and sig == last:
+            break
+        out.append((n, [t for _, t in titles]))
+        last = sig
+        q.swipe("left", at=(0.85, 0.45), distance=0.7)
+        time.sleep(1.5)
+    return out
+
+
+def count_all(q, text=None):
+    """Relay widgets (showing `text`, when given) on every launcher page."""
+    return sum(len([t for t in ts if text is None or text in t]) for _, ts in pages(q))
+
+
+def goto_widget(q, text):
+    """The launcher page with a Relay widget titled `text` (False when none)."""
+    home(q, find_widgets=False)
+    for _ in range(6):
+        if q.find(text, id="relay_home_title"):
+            return True
+        q.swipe("left", at=(0.85, 0.45), distance=0.7)
+        time.sleep(1.5)
+    return False
+
+
 def widgets(q):
     """Placed Relay widgets on the launcher page (their title views)."""
     return q.find(id="relay_home_title")

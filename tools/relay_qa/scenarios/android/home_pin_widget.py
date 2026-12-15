@@ -7,7 +7,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _home_android import PARCEL, home, open_chat, pin_from_chat, reset, widgets  # noqa: E402
+from _home_android import PARCEL, count_all, goto_widget, home, open_chat, pin_from_chat, reset  # noqa: E402
 
 META = {
     "id": "android/home-pin-widget",
@@ -21,17 +21,16 @@ META = {
 
 def run(q):
     reset(q)
-    home(q)
-    before = len(widgets(q))
+    before = count_all(q, "Посылка DHL")
     q.flow_begin("HOME-A1", "the bot posts the card")
     t0 = time.strftime("%H:%M")
     q.seed("home_post", slug="parcel", title="Посылка DHL", template="progress", fields=PARCEL, visual="📦")
     stamps = {t0, time.strftime("%H:%M")}
     open_chat(q)
     pin_from_chat(q)
-    home(q)
-    after = widgets(q)
-    q.check(len(after) == before + 1, "one widget more on the launcher (%d -> %d)" % (before, len(after)))
+    after = count_all(q, "Посылка DHL")
+    q.check(after == before + 1, "one «Посылка DHL» widget more on the launcher (%d -> %d)" % (before, after))
+    goto_widget(q, "Посылка DHL")
     q.see("Посылка DHL", id="relay_home_title", timeout=10)
     q.see("В пути", timeout=5)
     stamp = q.see(id="relay_home_stamp")

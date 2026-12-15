@@ -6,7 +6,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _home_android import PARCEL, home, open_chat, pin_from_chat, reset, widgets  # noqa: E402
+from _home_android import PARCEL, goto_widget, home, open_chat, pin_from_chat, reset, widgets  # noqa: E402
 
 META = {
     "id": "android/home-widget-updates",
@@ -32,7 +32,7 @@ def run(q):
     q.flow_begin("HOME-A2", "long-press → ✎ → the configuration activity → «Погода»")
     q.long_press(id="relay_home_title")
     time.sleep(1.0)
-    q.tap_xy(title.x + title.w - 14, title.y + 178, "the launcher's ✎ (reconfigure) badge")
+    q.tap(id="widget_reconfigure_button")
     q.see(q.L("Choose a widget", "Выберите виджет"), timeout=10)
     q.see("Посылка DHL")
     q.see("Погода")
@@ -40,7 +40,7 @@ def run(q):
     q.shot("configure-activity")
     q.tap("Погода")
     time.sleep(2)
-    home(q)
+    q.check(goto_widget(q, "Погода"), "a launcher page shows the «Погода» widget")
     q.see("Погода", id="relay_home_title", timeout=10)
     q.see("−3", timeout=5)
 
@@ -48,7 +48,7 @@ def run(q):
     q.launch()
     q.seed("home_update", slug="weather", fields={"value": "−5"})
     time.sleep(3)
-    home(q)
+    goto_widget(q, "Погода")
     q.see("−5", timeout=10)
     q.seed("home_update", slug="weather", fields={"value": "−7"})
     t0 = time.time()
@@ -57,7 +57,7 @@ def run(q):
     q.shot("updated")
 
     q.flow_begin("HOME-A8", "a tap opens the bot's chat; back is the chat list")
-    q.tap(id="relay_home_title")
+    q.tap("Погода", id="relay_home_title")
     time.sleep(3)
     q.see("Agent Browser", timeout=10)
     q.see(("Сообщение", "Message"), type="TextField", timeout=10)
@@ -69,6 +69,6 @@ def run(q):
     q.seed("home_remove", slug="weather")
     q.launch()
     time.sleep(3)
-    home(q)
+    goto_widget(q, "Погода")
     q.see(("Виджет удалён", "Widget deleted"), timeout=60)
     q.shot("deleted")

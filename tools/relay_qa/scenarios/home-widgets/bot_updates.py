@@ -8,8 +8,8 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _hw_common import PARCEL, add_widget, configure, pick, place, start, to_page, widget_at, widget_sees, \
-    widgets  # noqa: E402
+from _hw_common import PARCEL, add_widget, configure, find_widget, pick, place, start, to_page, widget_at, \
+    widget_sees, widgets  # noqa: E402
 
 META = {
     "id": "home-widgets/bot-updates",
@@ -20,6 +20,7 @@ META = {
     "run_on": {"size": ["large", "small"]},
 }
 
+SMALL = []
 TERMINATED_WAIT = float(os.environ.get("HW_TERMINATED_WAIT", "300"))
 
 
@@ -44,12 +45,16 @@ def run(q):
     place(q, "Посылка DHL", "m")
     to_page(q, 2)
     add_widget(q, "s")
-    configure(q, 1, "Посылка DHL")
+    pg, idx = find_widget(q, "Удерживайте")
+    q.check(pg is not None, "the new small widget is on page %s" % pg)
+    to_page(q, pg)
+    configure(q, idx, "Посылка DHL")
     pick(q, "Посылка DHL")
+    SMALL[:] = [pg, idx]
+    to_page(q, pg)
+    widget_sees(q, "Отправлена", index=idx)
     to_page(q, 2)
-    q.check(len(widgets(q)) == 2, "two widgets placed")
     widget_sees(q, "0%", index=0, exact=True, probe=False)
-    widget_sees(q, "Отправлена", index=1)
 
     q.flow_begin("HOME-F4", "the bot updates while Relay is in the foreground")
     q.launch()
@@ -57,7 +62,8 @@ def run(q):
     st = stamps()
     time.sleep(2.0)
     wait_widget(q, "33%", 0, 5, "foreground → Home")
-    widget_sees(q, "Сортировка", index=1, timeout=3)
+    to_page(q, SMALL[0])
+    widget_sees(q, "Сортировка", index=SMALL[1], timeout=5)
     widget_sees(q, st, index=0)
     q.shot("after-foreground-update")
 
@@ -79,9 +85,10 @@ def run(q):
 
     q.flow_begin("HOME-F19", "removing one widget leaves the other")
     from _hw_common import jiggle, remove_widget, unjiggle  # noqa: E402
+    to_page(q, SMALL[0])
     jiggle(q)
-    remove_widget(q, widgets(q)[1])
+    remove_widget(q, widgets(q)[SMALL[1]])
     unjiggle(q)
     to_page(q, 2)
-    q.check(len(widgets(q)) == 1, "one widget left")
     widget_sees(q, "100%", index=0)
+    q.check(find_widget(q, "Посылка DHL")[0] is not None, "the medium widget is still there")

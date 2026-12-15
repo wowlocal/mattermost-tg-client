@@ -7,7 +7,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _hw_common import PARCEL, add_widget, configure, open_bot_chat, pick, post_card, relay_state, remove_all, \
+from _hw_common import PARCEL, tap_newest_add_button, add_widget, configure, open_bot_chat, pick, post_card, relay_state, remove_all, \
     reset_cards, to_page, wait_catalog, widget_sees, widgets  # noqa: E402
 
 META = {
@@ -33,12 +33,14 @@ def run(q):
     q.check(wait_catalog(q, "parcel"), "Relay has the card for the widgets")
     open_bot_chat(q)
     q.step("Tap «На экран «Домой»» under the bot's message")
-    buttons = q.wait_for(q.L("Add to Home Screen", "На экран «Домой»"), type="Button", timeout=10)
-    if not buttons:
-        q.fail("no «На экран «Домой»» button under the bot's message")
-    q.tap(q.L("Add to Home Screen", "На экран «Домой»"), type="Button", index=len(buttons) - 1)
+    tap_newest_add_button(q, "Посылка DHL")
     q.see(id="relay-home-sheet", timeout=8)
     prev = q.see(id="relay-home-sheet-preview-m")
+    for _ in range(10):                     # the preview's label arrives with its content
+        if prev.label:
+            break
+        time.sleep(0.5)
+        prev = q.see(id="relay-home-sheet-preview-m")
     q.check("Посылка DHL" in prev.label and "В пути" in prev.label and "67%" in prev.label,
             "the sheet previews the medium widget: %r" % prev.label)
     for n in ("1.", "2.", "3.", "4."):

@@ -34,7 +34,7 @@ def run(q):
         t = widgets(q)[0]
         q.long_press(id="relay_home_title")
         time.sleep(1.0)
-        q.tap_xy(t.x + t.w - 14, t.y + 178, "the launcher's ✎ (reconfigure) badge")
+        q.tap(id="widget_reconfigure_button")
         q.tap("Пиклбол", timeout=10)
         time.sleep(2)
         home(q)
