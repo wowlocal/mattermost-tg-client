@@ -1,0 +1,157 @@
+"""Black-box QA steps for agent control (relay/qa-agent-control), on top of _ac_common. Files starting with _ are not
+scenarios.
+
+Everything the person does is real input (taps, typing, swipes). The bot's side is `q.seed("ui", ...)` (the dev bot's
+`ui_*` command through the plugin) and server reads are `q.seed(...)` too; both are SEED-logged.
+"""
+import time
+
+from _ac_common import BOT, expect, hold, screen, setting, ui  # noqa: F401
+
+
+def H(q):
+    if not hasattr(q, "screen_h"):
+        q.screen()
+    return q.screen_h
+
+
+def tab(q, en, ru):
+    """A tab of Telegram's floating tab bar, by its visible title (the bar is not in the accessibility tree)."""
+    H(q)
+    q.tap_text(q.L(en, ru), below=q.screen_h - 160)
+    time.sleep(1.2)
+
+
+def to_root(q, which="chats"):
+    """Back to a tab's root by real input: the sheet minimized or closed first, then Back until a root, then the tab."""
+    for _ in range(6):
+        kind = screen(q)
+        k = kind.get("kind")
+        if k == "agent_sheet":
+            minimize_sheet(q)
+            continue
+        if k == "chats" or (k == "settings" and kind.get("page") == "settings"):
+            break
+        q.back()
+        time.sleep(0.9)
+    if which == "chats":
+        if screen(q).get("kind") != "chats":
+            tab(q, "Chats", "Чаты")
+    else:
+        if screen(q).get("page") != "settings":
+            tab(q, "Settings", "Настройки")
+    want = "chats" if which == "chats" else "settings"
+    expect(q, screen(q).get("kind") == want, "could not get to the %s tab's root" % which)
+
+
+def bar_title(q):
+    """Telegram's minimized bar «<bot>» at the bottom (OCR: the bar is not in the accessibility tree)."""
+    return q.find(BOT, ocr="only", below=H(q) - 75)
+
+
+def close_bar_if_any(q):
+    """Telegram's minimized bar's ✕ (left, unlabelled in the tree): nothing minimized for the next step."""
+    if bar_title(q):
+        q.tap_xy(28, q.screen_h - 50, "the minimized bar's ✕ (Telegram's bar, unlabelled in the tree)")
+        time.sleep(1.2)
+
+
+def open_sheet(q):
+    """The round agent button left of the tab bar (a root tab must be on top)."""
+    q.tap(id="relay-agent-entry-tabbar")
+    time.sleep(1.8)
+    return q.see(id="relay-agent-sheet", timeout=6)
+
+
+def minimize_sheet(q):
+    """A swipe down from the card's top minimizes it into Telegram's bar."""
+    q.swipe("down", at=(210, 110), distance=0.65)
+    time.sleep(1.6)
+
+
+def close_sheet(q):
+    sheet = q.see(id="relay-agent-sheet", timeout=5)
+    # Telegram's modal ✕ (top-left of the card) has no label in the tree: its place in the card.
+    q.tap_xy(sheet.x + 37, sheet.y + 39, "the agent sheet's ✕ (Telegram's modal close, unlabelled in the tree)")
+    time.sleep(1.5)
+
+
+def restore_from_bar(q):
+    H(q)
+    q.tap_text(BOT, below=q.screen_h - 75)
+    time.sleep(1.8)
+    return q.see(id="relay-agent-sheet", timeout=6)
+
+
+def composer(q):
+    """The chat composer (Telegram's TextArea has no label; the lowest one on screen)."""
+    areas = q.find(type="TextArea", below=H(q) * 0.45)
+    if not areas:
+        q.fail("no composer on screen")
+    return sorted(areas, key=lambda e: e.cy)[-1]
+
+
+def send_text(q, text):
+    """Type into the composer and press Send (Cyrillic through the pasteboard). A composer in a sheet that has just
+    come up can miss the first focus tap: the text is checked and put in once more if it is not there."""
+    for attempt in range(2):
+        c = composer(q)
+        q.tap_xy(c.cx, c.cy, "the composer (Telegram's TextArea, no label)")
+        time.sleep(1.5)
+        if any(ord(ch) > 127 for ch in text):
+            q.paste(text)
+        else:
+            q.type(text)
+        time.sleep(0.8)
+        if any(text[:12] in (e.value or "") for e in q.find(type="TextArea", below=H(q) * 0.45)):
+            break
+        q.log("(the composer did not take the text, attempt %d)" % (attempt + 1))
+    deadline = time.time() + 6
+    while True:
+        sends = [e for e in q.find(("Send", "Отправить"), exact=True, type="Button") if e.w > 20 and e.h > 20]
+        if sends or time.time() > deadline:
+            break
+        time.sleep(0.4)
+    if not sends:
+        q.fail("no Send button after typing")
+    q.tap_xy(sends[0].cx, sends[0].cy, "Send (%s)" % sends[0].label)
+    q.tapped_ids.discard(None)
+    time.sleep(1.5)
+
+
+def mine_since(q, since_ms, n=15):
+    """The person's posts in the bot DM (topics included) since a moment, newest first (server, SEED)."""
+    posts = q.seed("dm_posts", n=n, since_ms=since_ms).get("posts", [])
+    return [p for p in posts if p.get("mine") and (p.get("create_at") or 0) >= since_ms]
+
+
+def now_ms():
+    return int(time.time() * 1000)
+
+
+def settings_page(q, row_en, row_ru):
+    """A Settings row on the Settings tab's root, by real taps (scrolled into the middle when it is low)."""
+    to_root(q, "settings")
+    H(q)
+    label = q.L(row_en, row_ru)
+    for _ in range(3):
+        found = [e for e in q.find(label, exact=True) if 120 < e.cy < q.screen_h - 160]
+        if found:
+            q.tap(label, exact=True, below=120, above=q.screen_h - 160)
+            time.sleep(1.5)
+            return
+        q.swipe("up", distance=0.3)
+        time.sleep(0.8)
+    q.fail("no Settings row %r" % label)
+
+
+def scroll_to_text(q, text, tries=8):
+    """Swipe the chat up until `text` is on screen above the composer (a chat opens at its first unread)."""
+    H(q)
+    for _ in range(tries):
+        found = [e for e in q.find(text) if 100 < e.cy < q.screen_h - 85]
+        if found:
+            return found[0]
+        q.swipe("up", at=(0.5, 0.55), distance=0.35)
+        time.sleep(0.8)
+    q.fail("could not scroll to %r" % text)

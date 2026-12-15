@@ -149,7 +149,8 @@
       "model": "iPhone Air",
       "size": "large",
       "person": "agentctl",
-      "note": "agent-control lane (relay/agent-control); agentctl on mmdev 8065"
+      "net_port": 18070,
+      "note": "agent-control lane (QA relay/qa-agent-control); agentctl on mmdev through the conditioner 127.0.0.1:18070 (q.net)"
     },
     "ac-ipad": {
       "udid": "3F7BEE63-47E5-41A2-AA78-D25673B6B077",
@@ -200,6 +201,15 @@
       "size": "large",
       "person": "qa-rc2-android",
       "note": "rc-2 integration lane, port 5640, reusing home widgets' finished AVD relay-hw-api36; qa-rc2-android on mmdev"
+    },
+    "ac-android": {
+      "udid": "emulator-5650",
+      "platform": "android",
+      "avd": "relay-ru-api35",
+      "model": "Android emulator API 35",
+      "size": "large",
+      "person": "qa-ac-android",
+      "note": "agent-control QA lane (relay/qa-agent-control), port 5650, reusing the finished RU lane's AVD relay-ru-api35; qa-ac-android on mmdev"
     }
   },
   "matrix": {
@@ -395,6 +405,13 @@
     "rc2-android": [
       {
         "device": "rc2-android",
+        "appearance": "light",
+        "lang": "en"
+      }
+    ],
+    "ac-android": [
+      {
+        "device": "ac-android",
         "appearance": "light",
         "lang": "en"
       }

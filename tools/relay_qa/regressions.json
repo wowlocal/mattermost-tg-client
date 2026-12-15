@@ -272,6 +272,62 @@
    "scenario": "browser/agent-consent-telegram-alert",
    "bad": "45a8f9d8ca",
    "stage_should_have_caught": "1 (the spec named no Telegram component) and 4 (paritylint: system-button)"
+  },
+  "AGEN-002": {
+   "title": "With the agent minimized, the change toast covers the tab bar",
+   "found_by": "ux-reviewer",
+   "platform": "ios",
+   "scenario": "agent-control/toast-above-bar",
+   "bad": "8c72977c07",
+   "stage_should_have_caught": "3 (the lead's scenarios drove these states through the agent, not by hand)"
+  },
+  "AGEN-009": {
+   "title": "Open Text Size screen does not follow the agent's change; its Apply puts the old size back",
+   "found_by": "qa-agent-control",
+   "platform": "ios",
+   "scenario": "agent-control/live-screen",
+   "bad": "8c72977c07",
+   "stage_should_have_caught": "3 (the lead's scenarios drove these states through the agent, not by hand)"
+  },
+  "AGEN-010": {
+   "title": "Night mode off under system auto-night answers ok/unchanged instead of blocked_by",
+   "found_by": "qa-agent-control",
+   "platform": "ios",
+   "scenario": "agent-control/set-blocked",
+   "bad": "8c72977c07",
+   "stage_should_have_caught": "3 (the lead's scenarios drove these states through the agent, not by hand)"
+  },
+  "AGEN-011": {
+   "title": "Settings ▸ Уведомления opened by hand is «other» for the agent (sheet context lost)",
+   "found_by": "qa-agent-control",
+   "platform": "ios",
+   "scenario": "agent-control/sheet-context",
+   "bad": "8c72977c07",
+   "stage_should_have_caught": "3 (the lead's scenarios drove these states through the agent, not by hand)"
+  },
+  "AGEN-012": {
+   "title": "A tab-switching jump from the sheet closes the sheet; «Вернуться» never shows",
+   "found_by": "qa-agent-control",
+   "platform": "ios",
+   "scenario": "agent-control/nav-tab-switch-sheet",
+   "bad": "8c72977c07",
+   "stage_should_have_caught": "3 (the lead's scenarios drove these states through the agent, not by hand)"
+  },
+  "AGEN-013": {
+   "title": "Opening the agent's full DM keeps the minimized sheet alive; the DM lacks the sheet's messages",
+   "found_by": "qa-agent-control",
+   "platform": "ios",
+   "scenario": "agent-control/sheet-vs-dm",
+   "bad": "8c72977c07",
+   "stage_should_have_caught": "3 (the lead's scenarios drove these states through the agent, not by hand)"
+  },
+  "AGEN-014": {
+   "title": "✕ on the agent's minimized bar does not stick: the bar is back after every relaunch",
+   "found_by": "qa-agent-control",
+   "platform": "ios",
+   "scenario": "agent-control/bar-close-relaunch",
+   "bad": "8c72977c07",
+   "stage_should_have_caught": "3 (sheet-minimize closed with the sheet's ✕ and never relaunched after the bar's ✕)"
   }
  },
  "quarantine": {
