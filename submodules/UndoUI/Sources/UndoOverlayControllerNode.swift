@@ -1432,6 +1432,8 @@ final class UndoOverlayControllerNode: ViewControllerTracingNode {
                 if let customUndoText = customUndoText {
                     undoText = customUndoText
                     displayUndo = true
+                    // MATTERMOST: a toast with an action stays as long as Telegram's undo toasts (5 s, not 3).
+                    self.originalRemainingSeconds = 5
                 } else {
                     displayUndo = false
                 }

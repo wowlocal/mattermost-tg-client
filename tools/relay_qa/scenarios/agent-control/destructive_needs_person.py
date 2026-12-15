@@ -5,7 +5,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _ac_common import chat_list, expect, screen, ui  # noqa: E402
+from _ac_common import BOT, chat_list, expect, open_chat, screen, ui  # noqa: E402
 
 META = {
     "id": "agent-control/destructive-needs-person",
@@ -18,8 +18,7 @@ META = {
 
 def run(q):
     chat_list(q)
-    q.tap(q.L("Search", "Поиск"))
-    q.back()
+    open_chat(q, BOT)  # asked in the agent's DM: the row opens at once
     out = ui(q, "ui_settings_set", id="storage.clear_cache", value="run")
     expect(q, out.get("error") == "needs_person", "clear cache ran or failed differently: %s" % out)
     time.sleep(2.0)

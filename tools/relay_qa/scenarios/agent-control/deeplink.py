@@ -1,4 +1,5 @@
-"""AC-NAV-F8: a relay://go link in a message opens its place (pushed on the chat)."""
+"""AC-NAV-F8: a relay://go link in a message (a Markdown link, as the agent writes it) opens its place (pushed on the
+chat)."""
 import os
 import sys
 import time
@@ -11,10 +12,10 @@ META = {"id": "agent-control/deeplink", "title": "relay://go?to=settings&page=ap
 
 
 def run(q):
-    q.seed("person_post", message="Ссылка: relay://go?to=settings&page=appearance")
+    q.seed("person_post", message="Ссылка: [Открыть оформление](relay://go?to=settings&page=appearance)")
     chat_list(q)
     open_chat(q, "Town Square")
-    q.tap_text("relay://go?to=settings&page=appearance")
+    q.tap_text("Открыть оформление")
     time.sleep(1.5)
     now = screen(q)
     expect(q, now.get("kind") == "settings" and now.get("page") == "appearance", "the link did not open Appearance: %s" % now)

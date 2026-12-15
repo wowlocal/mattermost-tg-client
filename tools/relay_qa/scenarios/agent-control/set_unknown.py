@@ -21,7 +21,7 @@ def run(q):
     q.back()
     before = screen(q)
     expect(q, ui(q, "ui_settings_set", id="appearance.nope", value=True).get("error") == "unknown_setting", "unknown id accepted")
-    bad = ui(q, "ui_settings_set", id="appearance.text_size", value="huge")
+    bad = ui(q, "ui_settings_set", id="appearance.text_size", value="gigantic")
     expect(q, bad.get("error") == "bad_value" and "regular" in (bad.get("values") or []), "bad value accepted: %s" % bad)
     expect(q, ui(q, "ui_settings_set", id="chat.mute", chat="~no-such-chat", value="1h").get("error") == "not_found", "unknown chat accepted")
     expect(q, screen(q) == before, "the screen changed")

@@ -22,7 +22,7 @@ def run(q):
     chat_list(q)
     open_chat(q, "Off-Topic")
     q.tap(q.L("Message", "Сообщение"))
-    q.type("черновик")
+    q.paste("черновик")
     before = screen(q)
     out = ui(q, "ui_navigate", route={"to": "settings", "page": "appearance"})
     expect(q, out.get("outcome") == "banner" and out.get("busy") == "typing", "not a banner while typing: %s" % out)

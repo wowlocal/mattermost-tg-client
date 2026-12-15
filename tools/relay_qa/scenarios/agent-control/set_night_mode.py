@@ -22,7 +22,6 @@ def run(q):
     chat_list(q)
     ui(q, "ui_settings_set", id="appearance.auto_night", value="off")
     ui(q, "ui_settings_set", id="appearance.night_mode", value=False)
-    q.tap(q.L("Undo", "Отменить")) if q.wait_for(q.L("Undo", "Отменить"), timeout=1.5) else None
     time.sleep(1.0)
     out = ui(q, "ui_settings_set", id="appearance.night_mode", value=True)
     expect(q, out.get("ok") and out.get("toast") is True, "set failed or no toast: %s" % out)
@@ -32,11 +31,12 @@ def run(q):
     expect(q, setting(q, "appearance.night_mode") is True, "night mode not on after the set")
     q.launch()
     time.sleep(3)
+    hold(q)  # the hold lives in the process
     expect(q, setting(q, "appearance.night_mode") is True, "night mode lost after relaunch")
     # Undo (a new change, then its Undo): the theme goes back.
     out = ui(q, "ui_settings_set", id="appearance.night_mode", value=False)
     expect(q, out.get("ok"), "second set failed: %s" % out)
-    q.tap(q.L("Undo", "Отменить"))
+    q.tap_text(q.L("Undo", "Отменить"))
     time.sleep(1.5)
     expect(q, setting(q, "appearance.night_mode") is True, "Undo did not restore night mode")
     q.not_see(q.L("Undo", "Отменить"), timeout=2)

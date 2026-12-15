@@ -220,14 +220,14 @@ def relay_navigate(args: dict, **_kw) -> str:
         return _dumps({"ok": False, "error": "bad_args", "detail": problem})
     link = route_link(route)
     if args.get("link_only"):
-        return _dumps({"ok": True, "link": link, "guidance": "Put the link in your reply; tapping it opens that place "
-                       "in Relay."})
+        return _dumps({"ok": True, "link": link, "guidance": "Put the link in your reply as a Markdown link with a "
+                       "short label, e.g. [Открыть тред](relay://go?...): a bare relay:// address is not tappable."})
     result = _send("ui_navigate", {"route": route, "reason": args.get("reason") or None}, NAVIGATE_TIMEOUT_S)
     outcome = result.get("outcome")
     if result.get("ok") and outcome == "banner":
         result["guidance"] = ("They were busy (" + str(result.get("busy") or "typing") + "), so Relay showed a banner "
                               "they can tap for a few seconds instead of switching screens. Do not send it again; put "
-                              "`link` in your reply so they can open it later.")
+                              "`link` in your reply as a Markdown link ([Открыть](link)) so they can open it later.")
     elif result.get("ok") and outcome == "opened":
         result["guidance"] = "Opened on their screen. Keep your reply short; they can go back with ‹ Back."
     elif result.get("error") == "not_found":

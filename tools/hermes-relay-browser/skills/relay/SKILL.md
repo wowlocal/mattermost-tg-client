@@ -269,7 +269,7 @@ wrote from), not on a web page: `relay_settings_list`, `relay_settings_get`, `re
   `relay_navigate(to="thread", query="релиз")` — several threads match → `ambiguous`: list the candidates' first
   words and ask; then navigate by `post`. Settings: `to="settings", setting=<id>` opens the page with the row
   highlighted. If going somewhere is your own idea, do not navigate: `relay_navigate(..., link_only=true)` and end your
-  reply with that link («Открыть тред»). `outcome: banner` means they were busy and got a banner instead: put the
+  reply with that link as Markdown, `[Открыть тред](relay://go?…)` (a bare relay:// address is not tappable). `outcome: banner` means they were busy and got a banner instead: put the
   `link` in your reply, do not send it again.
 - **«Что это за экран / настройка?»** A `<relay_context>` line says which screen they wrote from (when they used the
   agent sheet over it); `relay_screen_current` reads it again. Answer from that, then offer the change.

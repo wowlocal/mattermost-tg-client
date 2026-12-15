@@ -19,7 +19,7 @@ def run(q):
     q.see(id="relay-agent-sheet", timeout=5)
     q.see(q.L("Context", "Контекст"), timeout=4)
     q.shot("sheet-open")
-    q.swipe("down", at=(210, 200), distance=0.6)
+    q.swipe("down", at=(210, 110), distance=0.65)
     time.sleep(1.5)
     q.not_see(id="relay-agent-sheet", timeout=2)
     q.shot("sheet-minimized")

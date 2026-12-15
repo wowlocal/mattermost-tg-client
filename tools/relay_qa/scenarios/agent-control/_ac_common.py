@@ -47,8 +47,14 @@ def expect(q, cond, message):
 def chat_list(q):
     """The chat list, by real taps (Back until the Chats tab's list is on top)."""
     for _ in range(4):
-        if screen(q).get("kind") == "chats":
+        kind = screen(q).get("kind")
+        if kind == "chats":
             return
+        if kind == "agent_sheet":
+            # The agent's sheet: a swipe down from its top minimizes it into the bar.
+            q.swipe("down", at=(210, 110), distance=0.65)
+            time.sleep(1.5)
+            continue
         q.back()
         time.sleep(0.8)
     expect(q, screen(q).get("kind") == "chats", "could not get back to the chat list")
