@@ -16,6 +16,7 @@ META = {
     "spec": "docs/relay-home-widgets.md",
     "flows": ["HOME-F6"],
     "tags": ["home-widgets", "smoke"],
+    "bugs": ["HOME-008"],
     "surfaces": ["relay-home-score-", "relay-home-refresh"],
     "run_on": {"size": ["large", "small"]},
 }
@@ -43,6 +44,23 @@ def run(q):
     wait_scores(q, (3, 0), timeout=4, w=w)
     q.shot("scoreboard-3-0")
 
+    q.step("«−» under «Мы»: 3 → 2, then «+» back to 3")
+    q.widget_tap(w, id="relay-home-score-minus-0", settle=1.0, els=els)
+    wait_scores(q, (2, 0), timeout=5, w=w)
+    wait_server_scores(q, "pickleball", (2, 0), timeout=8)
+    q.widget_tap(w, id="relay-home-score-plus-0", settle=1.0, els=els)
+    wait_server_scores(q, "pickleball", (3, 0), timeout=8)
+
+    q.step("«−» under «Они» at 0: stays 0")
+    q.widget_tap(w, id="relay-home-score-minus-1", settle=1.0, els=els)
+    wait_scores(q, (3, 0), timeout=5, w=w)
+    wait_server_scores(q, "pickleball", (3, 0), timeout=8)
+    q.step("↻ fetches the server copy: still 3 : 0")
+    q.widget_tap(w, id="relay-home-refresh", settle=2.0, els=els)
+    q.check(not frontmost_is_relay(q), "↻ on a bot-fed card runs in the widget (no Relay launch)")
+    wait_scores(q, (3, 0), timeout=5, w=w)
+    q.shot("scoreboard-minus-at-zero")
+
     q.step("Offline (the network conditioner: Relay and its widget lose the server), then «+» under «Они»")
     q.net("offline")
     w = widget_at(q, 0)
@@ -58,14 +76,4 @@ def run(q):
     to_page(q, 2)
     w = widget_at(q, 0)
     wait_scores(q, (3, 1), w=w)
-
-    q.step("«−» under «Они» twice: 1 → 0 → stays 0")
-    q.widget_tap(w, id="relay-home-score-minus-1", settle=1.0, els=els)
-    q.widget_tap(w, id="relay-home-score-minus-1", settle=1.0, els=els)
-    wait_scores(q, (3, 0), timeout=5, w=w)
-    wait_server_scores(q, "pickleball", (3, 0), timeout=8)
-    q.step("↻ fetches the server copy: still 3 : 0")
-    q.widget_tap(w, id="relay-home-refresh", settle=2.0, els=els)
-    q.check(not frontmost_is_relay(q), "↻ on a bot-fed card runs in the widget (no Relay launch)")
-    wait_scores(q, (3, 0), timeout=5, w=w)
     q.shot("scoreboard-end")

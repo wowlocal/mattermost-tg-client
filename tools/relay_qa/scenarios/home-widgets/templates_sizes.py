@@ -18,7 +18,6 @@ META = {
     "spec": "docs/relay-home-widgets.md",
     "flows": ["HOME-F3"],
     "tags": ["home-widgets"],
-    "run_on": {"size": ["large", "small"]},
 }
 
 

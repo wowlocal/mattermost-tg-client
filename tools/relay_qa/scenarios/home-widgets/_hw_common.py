@@ -366,9 +366,15 @@ def place(q, title, size="m", index=None):
 def open_bot_chat(q):
     q.step("Open the bot's chat")
     time.sleep(1.5)                             # the chat list settles after launch (a tap mid-scroll misses)
-    q.tap(bot_name(q), timeout=10, below=140)
+    # visible pixels only: on the iPad the tree also lists another chat list hidden behind the detail pane
+    if not q.find(bot_name(q), ocr="only", below=140):
+        q.step("The bot's chat is further down: search for it")
+        q.tap(("Поиск", "Search"), timeout=8)
+        q.paste(bot_name(q))
+        time.sleep(2.0)
+    q.tap_text(bot_name(q), timeout=10, below=140)
     if not q.wait_for(("Отправить медиа", "Attach Media", "Send Media"), type="Button", timeout=6):
-        q.tap(bot_name(q), timeout=5, below=140)
+        q.tap_text(bot_name(q), timeout=5, below=140)
     q.see(("Отправить медиа", "Attach Media", "Send Media"), type="Button", timeout=8)
 
 
