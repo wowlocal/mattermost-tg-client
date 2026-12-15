@@ -42,5 +42,5 @@ def run(q):
         q.see(("Remove", "Удалить"), ocr="only")
     q.step("A tap outside closes the menu and the card is back in place")
     q.tap_xy(q.screen_w * 0.5, q.screen_h * 0.06, "the dimmed area above the menu")
-    q.not_see(("Remove", "Удалить"), ocr="only", timeout=3)
+    q.not_see(("Remove", "Удалить"), ocr="only", exact=True, timeout=3)  # exact: a chat preview behind may read «• Удалить»
     q.see(id=card.id)
