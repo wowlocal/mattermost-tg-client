@@ -85,6 +85,10 @@ public struct AgentStrings: Hashable, Sendable {
     public var needsYou: String { t("Нужны вы", "Needs you") }
     public func needsYou(_ what: String) -> String { t("Нужны вы: \(what)", "Needs you: \(what)") }
     public var stateWorking: String { t("работает", "working") }
+    /// The status bar strip while an agent works (docs/relay-agent-status-strip.md): «Агент работает · DNS · корзина».
+    public var agentWorking: String { t("Агент работает", "Agent working") }
+    /// VoiceOver's hint on the strip.
+    public var stripHint: String { t("Открывает задачу агента", "Opens the agent's task") }
     public var stateWaiting: String { t("ждёт", "waiting") }
     public var stateIdle: String { t("ждёт", "idle") }
     public var stateNeedsYou: String { t("нужны вы", "needs you") }

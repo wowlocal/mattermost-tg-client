@@ -251,29 +251,44 @@ extension RelayAgentBrowserCoordinator {
                     error = "no island"
                 }
             case "island-demo":
-                // `state=working|needs|off`: a made-up task on the island (or the strip), for renders of its looks.
+                // `state=working|needs|done|off`: a made-up task on the strip (or the island), for renders of its
+                // looks. `done`: the bot's turn ended now («✓ Готово» for a few seconds, then the strip leaves).
                 let state = command["state"] as? String ?? "working"
                 if state == "off" {
                     AgentBrowserSession.debugIslandTasks = []
                 } else {
                     let needs = state == "needs"
-                    AgentBrowserSession.debugIslandTasks = [RelayIslandModel.Task(
-                        id: "debug/island-demo",
+                    let done = state == "done"
+                    // `count=N`: N such tasks (a tap then opens the task list, as with several real ones).
+                    let count = max(1, min(5, Int(command["count"] as? String ?? "1") ?? 1))
+                    AgentBrowserSession.debugIslandTasks = (0 ..< count).map { index in RelayIslandModel.Task(
+                        id: index == 0 ? "debug/island-demo" : "debug/island-demo-\(index)",
                         bot: command["bot"] as? String ?? "Agent Browser",
                         title: command["title"] as? String ?? (needs ? "Запись МИД · Минск" : "DNS · корзина"),
                         site: command["site"] as? String ?? (needs ? "zapis.mfa.gov.by" : "dns-shop.ru"),
-                        state: needs ? .needsYou : .working,
-                        icon: command["icon"] as? String ?? (needs ? "👆" : "⌨️"),
-                        message: needs ? (command["message"] as? String ?? "Введи код с картинки и нажми Confirm.") : ""
-                    )]
+                        state: needs ? .needsYou : (done ? .waiting : .working),
+                        icon: command["icon"] as? String ?? (needs ? "👆" : (done ? "✓" : "⌨️")),
+                        message: needs ? (command["message"] as? String ?? "Введи код с картинки и нажми Confirm.") : "",
+                        finishedAt: done ? Date() : nil
+                    ) }
                 }
                 self.session.refreshIsland()
                 extra["island"] = AgentBrowserSession.debugIslandTasks.map { "\($0.state)" }
+                extra["strip"] = RelayAgentStatusBar.debugState
             case "island-strip":
-                // The island's state as Telegram's call bar (RelayAgentStatusBar.swift), an option for the owner.
+                // The strip (RelayAgentStatusBar.swift) is the default; `on=0` brings the floating island back.
                 RelayAgentStatusBar.enabled = (command["on"] as? String ?? "1") != "0"
                 self.session.refreshIsland()
                 extra["islandStatusBar"] = RelayAgentStatusBar.enabled
+                extra["strip"] = RelayAgentStatusBar.debugState
+            case "fake-call":
+                // `on=1|0`: a call's bar without a call (Telegram's call bar look), so the strip's row under a call
+                // can be checked on a simulator (docs/relay-agent-status-strip.md, STRIP-F6).
+                if !RelayAgentStatusBar.debugFakeCall((command["on"] as? String ?? "1") != "0", rootController: self.rootController) {
+                    error = "no root controller"
+                }
+                self.session.refreshIsland()
+                extra["strip"] = RelayAgentStatusBar.debugState
             case "island":
                 AgentBrowserSession.usesIsland = (command["on"] as? String ?? "1") != "0"
                 self.session.refreshIsland()
@@ -845,6 +860,7 @@ extension RelayAgentBrowserCoordinator {
         // Phase 3: the tab overview (shown, its groups and cards, the footer) and the island (mode, words, frame).
         state["overview"] = self.overviewController?.debugState ?? ["shown": false]
         state["usesIsland"] = AgentBrowserSession.usesIsland
+        state["strip"] = RelayAgentStatusBar.debugState
         if let startPage = self.startPages.compactMap({ $0.view }).first(where: { $0.window != nil && !$0.isHidden }) {
             state["startPage"] = startPage.debugText
             state["startPageSections"] = startPage.debugSections

@@ -171,6 +171,8 @@ open class NavigationController: UINavigationController, ContainableController, 
     var inCallNavigate: (() -> Void)?
     private var inCallStatusBar: StatusBar?
     private var updateInCallStatusBarState: CallStatusBarNode?
+    // MATTERMOST: a second row under the in-call bar (Relay's agent strip during a call, docs/relay-agent-status-strip.md).
+    private var inCallStatusBarAccessory: (node: CallStatusBarNode, height: CGFloat)?
     private var globalScrollToTopNode: ScrollToTopNode?
     private var windowScrollToTopProxyViews: WindowScrollToTopProxyViews?
     private var rootContainer: RootContainer?
@@ -593,13 +595,45 @@ open class NavigationController: UINavigationController, ContainableController, 
             }
             inCallStatusBar.callStatusBarNode?.update(size: inCallStatusBarFrame.size)
             inCallStatusBar.callStatusBarNode?.frame = inCallStatusBarFrame
-            layout.statusBarHeight = inCallStatusBarFrame.height
-            inCallStatusBar.frame = inCallStatusBarFrame
             
             if let forceInCallStatusBar = self.updateInCallStatusBarState {
                 self.updateInCallStatusBarState = nil
                 inCallStatusBar.updateState(statusBar: nil, withSafeInsets: !layout.safeInsets.top.isZero, inCallNode: forceInCallStatusBar, animated: false)
             }
+            
+            // MATTERMOST: the accessory row hangs under the bar's node, above it (its waves stay behind the row), and
+            // the bars move down by its height too.
+            if let accessory = self.inCallStatusBarAccessory {
+                let accessoryNode = accessory.node
+                let accessoryHeight = accessory.height
+                let accessoryFrame = CGRect(origin: CGPoint(x: 0.0, y: inCallStatusBarFrame.maxY), size: CGSize(width: inCallStatusBarFrame.width, height: accessoryHeight))
+                inCallStatusBar.accessoryNode = accessoryNode
+                if accessoryNode.supernode !== inCallStatusBar || inCallStatusBar.subnodes?.last !== accessoryNode {
+                    let isNew = accessoryNode.supernode !== inCallStatusBar
+                    accessoryNode.removeFromSupernode()
+                    inCallStatusBar.addSubnode(accessoryNode)
+                    accessoryNode.frame = isNew ? CGRect(origin: CGPoint(x: 0.0, y: inCallStatusBarFrame.maxY - accessoryHeight), size: accessoryFrame.size) : accessoryFrame
+                    if isNew, transition.isAnimated {
+                        accessoryNode.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.2)
+                    }
+                }
+                accessoryNode.update(size: accessoryFrame.size)
+                transition.updateFrame(node: accessoryNode, frame: accessoryFrame)
+                inCallStatusBarFrame.size.height += accessoryHeight
+            } else if let accessoryNode = inCallStatusBar.accessoryNode {
+                inCallStatusBar.accessoryNode = nil
+                if transition.isAnimated {
+                    transition.updateFrame(node: accessoryNode, frame: accessoryNode.frame.offsetBy(dx: 0.0, dy: -accessoryNode.frame.height))
+                    accessoryNode.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.2, removeOnCompletion: false, completion: { [weak accessoryNode] _ in
+                        accessoryNode?.removeFromSupernode()
+                        accessoryNode?.layer.removeAllAnimations()
+                    })
+                } else {
+                    accessoryNode.removeFromSupernode()
+                }
+            }
+            layout.statusBarHeight = inCallStatusBarFrame.height
+            inCallStatusBar.frame = inCallStatusBarFrame
         }
         
         if let globalOverlayBelowKeyboardContainerParent = self.globalOverlayBelowKeyboardContainerParent {
@@ -1975,6 +2009,34 @@ open class NavigationController: UINavigationController, ContainableController, 
     public func requestLayout(transition: ContainedViewLayoutTransition) {
         if self.isViewLoaded, let validLayout = self.validLayout {
             self.containerLayoutUpdated(validLayout, transition: transition)
+        }
+    }
+    
+    /// MATTERMOST: the node the in-call bar shows now (a call's, or Relay's agent strip), nil when none is up.
+    public var forceInCallStatusBarNode: CallStatusBarNode? {
+        return self.inCallStatusBar?.callStatusBarNode ?? self.updateInCallStatusBarState
+    }
+    
+    /// MATTERMOST: a row `height` tall under the in-call bar's node while one is up (Relay's agent strip during a call,
+    /// as Telegram stacks its media and live-location panels under a call): the bar grows by it and the navigation
+    /// bars move down. Nil takes it away. Not shown while no bar is up.
+    public func setInCallStatusBarAccessory(_ node: CallStatusBarNode?, height: CGFloat, transition: ContainedViewLayoutTransition = .animated(duration: 0.3, curve: .easeInOut)) {
+        if let node {
+            if let current = self.inCallStatusBarAccessory, current.node === node, current.height == height {
+                return
+            }
+            if let current = self.inCallStatusBarAccessory, current.node !== node {
+                current.node.removeFromSupernode()
+            }
+            self.inCallStatusBarAccessory = (node, height)
+        } else {
+            guard self.inCallStatusBarAccessory != nil else {
+                return
+            }
+            self.inCallStatusBarAccessory = nil
+        }
+        if self.validLayout != nil {
+            self.scheduleLayoutTransitionRequest(transition)
         }
     }
     
