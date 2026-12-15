@@ -109,6 +109,10 @@ public enum DownloadAndApplyLocalizationError {
 }
 
 func _internal_downloadAndApplyLocalization(accountManager: AccountManager<TelegramAccountManagerTypes>, postbox: Postbox, network: Network, languageCode: String) -> Signal<Void, DownloadAndApplyLocalizationError> {
+    // MATTERMOST: Relay's languages are bundled, not downloaded (RelayBundledLanguagePacks.swift).
+    if MattermostBackend.isEnabled {
+        return _internal_relayApplyBundledLocalization(accountManager: accountManager, languageCode: languageCode)
+    }
     return _internal_requestLocalizationPreview(network: network, identifier: languageCode)
     |> mapError { _ -> DownloadAndApplyLocalizationError in
         return .generic
