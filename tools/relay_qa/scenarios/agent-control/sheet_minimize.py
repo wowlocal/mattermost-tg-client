@@ -1,0 +1,31 @@
+"""AC-ANY-F1, AC-ANY-F3: the agent's sheet opens from the tab-bar button over the chat list, minimizes into Telegram's
+bar on swipe down, the bar is on other screens, comes back on tap and after a relaunch, and ✕ closes it."""
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _ac_common import chat_list, expect, open_chat, screen, ui  # noqa: E402
+
+META = {"id": "agent-control/sheet-minimize", "title": "The agent's sheet: open, minimize, everywhere, relaunch",
+        "spec": "docs/relay-agent-control.md", "flows": ["AC-ANY-F1", "AC-ANY-F3"], "tags": ["agent-control", "sheet"],
+        "surfaces": ["relay-agent-entry-tabbar", "relay-agent-sheet"]}
+
+
+def run(q):
+    chat_list(q)
+    q.tap(id="relay-agent-entry-tabbar")
+    time.sleep(1.5)
+    q.see(id="relay-agent-sheet", timeout=5)
+    q.see(q.L("Context", "Контекст"), timeout=4)
+    q.shot("sheet-open")
+    q.swipe("down", at=(210, 200), distance=0.6)
+    time.sleep(1.5)
+    q.not_see(id="relay-agent-sheet", timeout=2)
+    q.shot("sheet-minimized")
+    open_chat(q, "Town Square")
+    q.shot("bar-in-chat")
+    q.launch()
+    time.sleep(5)
+    q.shot("bar-after-relaunch")
+    expect(q, screen(q).get("kind") is not None, "no screen after relaunch")

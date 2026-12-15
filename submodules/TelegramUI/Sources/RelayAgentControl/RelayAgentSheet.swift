@@ -193,6 +193,8 @@ final class RelayAgentSheetHost {
             chat.navigationPresentation = .modal
             chat.view.accessibilityIdentifier = "relay-agent-sheet"
             (chat as? ChatControllerImpl)?.relayAgentSheet = true
+            // The minimized bar's title (Telegram's bar shows the controller's title).
+            chat.title = bot.title
             self.sheet = chat
             if minimized, let chat = chat as? ChatControllerImpl {
                 self.minimize(chat, topEdgeOffset: nil, velocity: nil, animated: false)
@@ -248,13 +250,14 @@ final class RelayAgentSheetHost {
             return peerAvatarCompleteImage(account: context.account, peer: peer, size: CGSize(width: 64.0, height: 64.0))
         }
         |> deliverOnMainQueue).startStrict(next: { [weak tabs] image in
+            RelayAgentSheetHost.shared.avatar = image
             tabs?.relayLeadingAccessory = RelayTabBarLeadingAccessory(image: image, label: label, tap: tap, longPress: tap)
         })
     }
 
     /// «Контекст: Настройки › Уведомления · Убрать»: what the person's next message carries (Telegram's info toast
     /// over the sheet; its action drops the context).
-    private func showContextHint(context: AccountContext) {
+    func showContextHint(context: AccountContext) {
         let ru = RelayAgentControl.lang(context) == "ru"
         var text: String?
         if let quoted = self.quoted, let excerpt = quoted["text"] as? String, !excerpt.isEmpty {
@@ -304,6 +307,21 @@ final class RelayAgentSheetHost {
         default:
             return title.isEmpty ? nil : title
         }
+    }
+
+    /// The agent's avatar (the tab-bar button's and the minimized bar's icon).
+    var avatar: UIImage?
+
+    /// Maximized from the bar: the context is the screen the bar was over.
+    func didMaximize(context: AccountContext) {
+        guard let app = RelayAgentControl.shared.app else {
+            return
+        }
+        let under = RelayScreenDescriptor.visibleControllers(app: app).first(where: { $0 !== self.sheet })
+        self.underScreen = under.map { RelayScreenDescriptor.describe(controller: $0, context: context, lang: RelayAgentControl.lang(context)) }
+        self.quoted = nil
+        self.publishScreen()
+        self.showContextHint(context: context)
     }
 
     /// The person removed the context strip: what they send next goes without it.
@@ -484,8 +502,19 @@ extension ChatControllerImpl: MinimizableController {
             return self.relayAgentSheetMinimized
         }
         set {
+            let wasMinimized = self.relayAgentSheetMinimized
             self.relayAgentSheetMinimized = newValue
+            if self.relayAgentSheet, wasMinimized, !newValue {
+                // Back up from the bar: what the person writes now is about the screen under it.
+                MainActor.assumeIsolated {
+                    RelayAgentSheetHost.shared.didMaximize(context: self.context)
+                }
+            }
         }
+    }
+
+    public var minimizedIcon: UIImage? {
+        return self.relayAgentSheet ? MainActor.assumeIsolated({ RelayAgentSheetHost.shared.avatar }) : nil
     }
 
     public func requestMinimize(topEdgeOffset: CGFloat?, initialVelocity: CGFloat?) {

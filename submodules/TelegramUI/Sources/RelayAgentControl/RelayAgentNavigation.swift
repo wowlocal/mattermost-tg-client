@@ -154,7 +154,12 @@ enum RelayScreenDescriptor {
         let visible = self.visibleControllers(app: app)
         var out: [String: Any] = [:]
         if let top = visible.first {
-            out["screen"] = self.describe(controller: top, context: context, lang: lang)
+            if RelayAgentSheetHost.shared.isInFront, visible.count >= 2 {
+                // The agent's own sheet: what the person means is the screen under it.
+                out["screen"] = ["kind": "agent_sheet", "under": self.describe(controller: visible[1], context: context, lang: lang)]
+            } else {
+                out["screen"] = self.describe(controller: top, context: context, lang: lang)
+            }
         }
         if let tabs = app?.rootController.rootTabController, let current = tabs.currentController {
             out["tab"] = self.describe(controller: current, context: context, lang: lang)["kind"] ?? "other"
