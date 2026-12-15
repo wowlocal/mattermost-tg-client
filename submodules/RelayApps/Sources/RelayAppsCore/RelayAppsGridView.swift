@@ -129,7 +129,7 @@ public final class RelayAppsGridView: UIView {
 
         self.emptyLabel.numberOfLines = 0
         self.emptyLabel.textAlignment = .center
-        self.emptyLabel.text = "No apps yet\n\nAsk a bot in a chat to build you one: a tracker, a dashboard, a small tool. It appears here, with its widgets, and updates as the bot works on it."
+        self.emptyLabel.text = RelayAppsStrings.current.appsEmpty
         self.addSubview(self.emptyLabel)
         self.statusLabel.font = .systemFont(ofSize: 13.0, weight: .medium)
         self.statusLabel.textAlignment = .center
@@ -300,7 +300,7 @@ public final class RelayAppsGridView: UIView {
             self.hiddenRowHeight = 0.0
             return
         }
-        self.hiddenRow.setTitle("\(count) hidden for now ›", for: .normal)
+        self.hiddenRow.setTitle(RelayAppsStrings.current.hiddenForNowRow(count), for: .normal)
         self.hiddenRow.setTitleColor(self.theme.secondaryText, for: .normal)
         self.hiddenRowHeight = 44.0
         let height = self.gridLayout.collectionViewContentSize.height
@@ -349,7 +349,7 @@ public final class RelayAppsGridView: UIView {
             case let .widget(app, widget)?:
                 let spec = self.manager.layout.widget(app, widget)
                 title = "\(spec?.name ?? widget) · \(self.manager.app(app)?.name ?? app)"
-                subtitle = self.manager.app(app).map { "by \($0.botName)" } ?? ""
+                subtitle = self.manager.app(app).map { RelayAppsStrings.current.by($0.botName) } ?? ""
                 if let size = self.manager.layout.items.first(where: { $0.widgetKey == "\(app)/\(widget)" }).flatMap({ item -> RelayWidgetSize? in
                     if case let .widget(_, _, size) = item { return size }
                     return nil
@@ -373,7 +373,7 @@ public final class RelayAppsGridView: UIView {
                 }
             case let .icon(app)?:
                 title = self.manager.app(app)?.name ?? app
-                subtitle = self.manager.app(app).map { "by \($0.botName)" } ?? ""
+                subtitle = self.manager.app(app).map { RelayAppsStrings.current.by($0.botName) } ?? ""
             default:
                 break
             }
@@ -403,9 +403,10 @@ public final class RelayAppsGridView: UIView {
         } else {
             self.refreshVisible()
         }
+        self.emptyLabel.text = RelayAppsStrings.current.appsEmpty // the interface language may have changed
         self.emptyLabel.isHidden = !self.manager.apps.isEmpty || self.benchItems != nil
         if self.manager.lastSyncFailed {
-            self.statusLabel.text = "Offline · apps open from this device"
+            self.statusLabel.text = RelayAppsStrings.current.offlineStatus
         } else {
             self.statusLabel.text = nil
         }

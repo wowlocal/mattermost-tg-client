@@ -49,6 +49,28 @@ final class RelayAppsStringsTests: XCTestCase {
         XCTAssertEqual(RelayHubLive.needsLabel(blockers: ["login"]), "войдите")
     }
 
+    /// The Russian-locale pass: the hidden tiles' reasons and "back …", the badges, the background tabs and the app
+    /// screen were English in a Russian Telegram. English stays byte-identical.
+    func testHiddenTilesAndBadgesFollowTheLanguage() {
+        let ru = RelayAppsStrings(.ru)
+        let en = RelayAppsStrings(.en)
+        XCTAssertEqual(ru.remindLater, "Вы попросили напомнить позже")
+        XCTAssertEqual(ru.notPartOf("Утро"), "Не входит в «Утро»")
+        XCTAssertEqual(en.notPartOf("Morning"), "Not part of Morning")
+        XCTAssertEqual(ru.hiddenForNowRow(2), "2 скрыты на время ›")
+        XCTAssertEqual(en.hiddenForNowRow(2), "2 hidden for now ›")
+        XCTAssertEqual(ru.badge("New"), "Новое")
+        XCTAssertEqual(en.badge("Updated"), "Updated")
+        XCTAssertEqual(ru.backgroundTabs(2), "2 фоновые вкладки")
+        XCTAssertEqual(ru.backgroundTabs(5), "5 фоновых вкладок")
+        XCTAssertEqual(en.stopBackgroundTabs(3), "Stop Background Tabs (3)")
+        let tz = TimeZone(identifier: "Europe/Moscow")!
+        let now = 1_796_450_400_000.0
+        XCTAssertEqual(RelevanceReturn.text(at: now + 2 * 3_600_000, now: now, timeZone: tz, hour24: true, strings: ru), "вернётся в 11:00")
+        XCTAssertEqual(RelevanceReturn.text(at: now + 2 * 3_600_000, now: now, timeZone: tz, hour24: true, strings: en), "back at 11:00")
+        XCTAssertEqual(ru.opening("music.example"), "Открывается music.example…")
+    }
+
     /// Telegram's menu (Relay's adapter) runs an action through `perform`, since UIKit offers no way to call a
     /// UIAction's handler.
     @MainActor

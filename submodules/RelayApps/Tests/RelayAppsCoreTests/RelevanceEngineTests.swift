@@ -20,6 +20,11 @@ private final class ManualScheduler: RelevanceScheduler {
 
 /// The engine (design §4): inputs, cache, the single timer, dependency order, groups, scenes, fail open.
 final class RelevanceEngineTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        RelayAppsStrings.language = .en
+    }
+
     /// Sat 2026-12-05 09:00 at UTC+3 (the vectors' zone).
     private let start = 1_796_450_400_000.0
     private var clock = 1_796_450_400_000.0

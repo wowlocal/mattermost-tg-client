@@ -126,6 +126,7 @@ private func sessionTitle(_ session: MattermostDeviceSession, strings: Presentat
 
 private func activityText(_ session: MattermostDeviceSession, strings: PresentationStrings) -> String {
     let formatter = DateFormatter()
+    formatter.locale = mattermostLocale(strings)
     formatter.dateStyle = .medium
     formatter.timeStyle = .short
     formatter.doesRelativeDateFormatting = true

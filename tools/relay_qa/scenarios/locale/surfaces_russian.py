@@ -1,0 +1,47 @@
+"""On a Russian iPhone every surface reads Russian: the chat list, a chat and its message menu, Settings, Apps and the
+browser (docs/relay-ru-locale.md RU-F1 after login, RU-F5). Needs a chat with bob (the ru-test account)."""
+META = {
+    "id": "locale/surfaces-russian",
+    "title": "Chat list, chat, message menu, Settings, Apps and browser in Russian",
+    "flows": ["RU-F1", "RU-F5"],
+    "tags": ["locale"],
+}
+
+ENGLISH_CHROME = ["Chats", "Settings", "Edit", "Search", "Message", "Reply", "Copy", "Forward", "Delete", "Select",
+                  "Apps", "Browser", "Search or address"]
+
+
+def no_english(q, words):
+    for word in words:
+        q.not_see(word, exact=True, ocr="only", timeout=0.5)
+
+
+def run(q):
+    q.flow_begin("RU-F1", "a Russian iPhone shows Russian")
+    q.see("Чаты", exact=True, ocr="only", timeout=15)
+    q.see("Настройки", exact=True, ocr="only")
+    no_english(q, ["Chats", "Settings", "Edit", "Search"])
+    q.shot("chat-list")
+
+    q.flow_begin("RU-F5", "chat, message menu, Settings, Apps, browser")
+    q.tap_text("bob", exact=True)
+    q.see("Сообщение", ocr="only", timeout=8)
+    q.shot("chat")
+    q.long_press("Привет! Посмотри", ocr="only")
+    q.see("Ответить", ocr="only")
+    q.see("Копировать", ocr="only")
+    no_english(q, ["Reply", "Copy", "Forward", "Delete", "Select"])
+    q.shot("message-menu")
+    q.tap_xy(200, 90, "outside the menu: dismiss")
+    q.back()
+    q.tap_text("Настройки", exact=True)
+    q.see("Изм.", exact=True, ocr="only")
+    q.shot("settings")
+    q.tap(id="relay-tabbar-accessory")
+    q.see("Приложения", ocr="only", timeout=6)
+    q.shot("apps")
+    q.tap_text(("Браузер",), exact=True)
+    q.see(id="relay-browser-start-page", timeout=10)
+    q.see("Поиск или адрес", ocr="only")
+    no_english(q, ["Search or address", "Browser"])
+    q.shot("browser-start-page")

@@ -117,9 +117,10 @@ class Q:
 
     def L(self, en, ru):
         """Relay's text in Telegram's in-app language, which Relay's words follow (pipeline CHAT-001), not iOS's.
-        Relay ships English-only today (docs/design/localization.md): Telegram's language is English whatever the
-        variant's iOS language, unless the variant names `telegram_lang`. Prefer identifiers where the app has them."""
-        return ru if self.variant.get("telegram_lang", "en") == "ru" else en
+        Relay bundles Russian since relay/ru-locale (docs/relay-ru-locale.md): with nothing picked in Settings ▸
+        Language, Telegram's language is the iPhone's (the variant's `lang`), unless the variant names
+        `telegram_lang`. Prefer identifiers where the app has them."""
+        return ru if self.variant.get("telegram_lang", self.variant.get("lang", "ru")) == "ru" else en
 
     # --- finding ----------------------------------------------------------------------------------------------
     def screen(self):

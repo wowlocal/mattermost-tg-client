@@ -47,7 +47,7 @@ private struct RelayAgentProgressTexts {
 
     init(russian: Bool) {
         if russian {
-            self.title = "Ход работы агентов (эксперимент)"
+            self.title = "Ход работы агентов"
             self.summaryHeader = "КРАТКАЯ СВОДКА НА ХОДУ"
             self.summaryOff = "Выключена"
             self.summaryRules = "Только правила"
@@ -184,7 +184,8 @@ public func relayAgentProgressController(context: AccountContext) -> ViewControl
 
     let signal = combineLatest(context.sharedContext.presentationData, preferences)
     |> map { presentationData, preferences -> (ItemListControllerState, (ItemListNodeState, Any)) in
-        let texts = RelayAgentProgressTexts(russian: presentationData.strings.primaryComponent.languageCode.hasPrefix("ru"))
+        let relayLanguage = presentationData.strings.baseLanguageCode.lowercased()
+        let texts = RelayAgentProgressTexts(russian: relayLanguage == "ru" || relayLanguage.hasPrefix("ru-") || relayLanguage.hasPrefix("ru_"))
         let summary = preferences.effectiveLiveSummary
         let cadence = preferences.effectiveCadence
         let reasoning = preferences.effectiveReasoningMode

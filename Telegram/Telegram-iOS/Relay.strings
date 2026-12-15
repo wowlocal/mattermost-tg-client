@@ -573,3 +573,13 @@
 "Relay.ChannelMention.Timezones" = "%@ timezones";
 "Relay.Forward.PrivateChannel" = "This message is from a private channel and can only be shared with ~%@.";
 "Relay.Forward.PrivateConversation" = "This message is from a private conversation and can only be shared with %@.";
+
+/* Relay's own words that were English only (the Russian-locale pass): the Activity tab (title, tab bar, the team
+   button's VoiceOver label), the composer's Apps button (VoiceOver), a rich message over the server's post limit, and
+   the confirmation before a chat widget opens a link (always with the whole address). */
+"Relay.Activity.Title" = "Activity";
+"Relay.Activity.TeamAccessibility" = "Team: %@";
+"Relay.Apps.Title" = "Apps";
+"Relay.MessageTooLong.Title" = "Message Too Long";
+"Relay.MessageTooLong.Text" = "This message is %1$@ characters as Mattermost markdown, and this server takes up to %2$@. Shorten it or send it in parts.";
+"Relay.Widget.OpenLinkTitle" = "Open this link?";

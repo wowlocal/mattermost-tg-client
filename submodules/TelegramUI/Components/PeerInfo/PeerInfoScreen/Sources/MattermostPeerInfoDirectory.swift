@@ -122,6 +122,7 @@ func mattermostProfileItems(context: AccountContext, user: TelegramUser, present
         var text = [profile.customStatusEmoji, profile.customStatusText].filter { !$0.isEmpty }.joined(separator: " ")
         if let expiresAt = profile.customStatusExpiresAt {
             let formatter = DateFormatter()
+            formatter.locale = mattermostLocale(strings)
             formatter.dateStyle = Calendar.current.isDateInToday(expiresAt) ? .none : .medium
             formatter.timeStyle = .short
             text = strings.Relay_Profile_StatusUntil(text, formatter.string(from: expiresAt)).string

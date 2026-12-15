@@ -125,6 +125,8 @@ final class CloudRoutesTests: XCTestCase {
         XCTAssertEqual(CloudStatusLine.text(on: true, unreachable: false, cloudSites: []), "On · nothing in the cloud")
         XCTAssertEqual(CloudStatusLine.text(on: true, unreachable: false, cloudSites: ["github.com", "flights.example"]), "On · 2 pages in the cloud (github.com, flights.example)")
         XCTAssertEqual(CloudStatusLine.text(on: true, unreachable: true, cloudSites: []), "Cloud unreachable · pages stay on the phone")
+        XCTAssertEqual(CloudStatusLine.text(on: true, unreachable: false, cloudSites: ["github.com", "flights.example"], russian: true), "Вкл. · в облаке 2 страницы (github.com, flights.example)")
+        XCTAssertEqual(CloudStatusLine.text(on: false, unreachable: false, cloudSites: [], russian: true), "Выкл.")
         let board = CloudHandoffStatusBoard()
         var seen: [String] = []
         let observation = board.observe { _, status in seen.append(status.line) }

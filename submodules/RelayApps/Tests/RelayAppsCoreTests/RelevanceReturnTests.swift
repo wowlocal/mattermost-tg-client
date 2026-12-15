@@ -3,6 +3,11 @@ import XCTest
 
 /// "back …" (SPEC §5): vectors/returns.json, shared with Android, and the engine's walk over its own re-checks.
 final class RelevanceReturnTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        RelayAppsStrings.language = .en
+    }
+
     func testFormatVectors() throws {
         let root = try RelevanceFixtures.load("vectors/returns.json")
         guard case let .list(cases) = root["format"], let tz = root["tz"].string.flatMap(TimeZone.init(identifier:)) else {

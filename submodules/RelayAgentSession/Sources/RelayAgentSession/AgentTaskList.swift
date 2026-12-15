@@ -52,7 +52,7 @@ final class AgentTaskListView: UIView {
         self.separator.backgroundColor = .separator
         self.addSubview(self.separator)
         var configuration = UIButton.Configuration.plain()
-        configuration.title = "Stop all"
+        configuration.title = AgentStrings(AgentBrowserSession.chromeLanguage).stopAll
         configuration.baseForegroundColor = .systemRed
         configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var attributes = attributes
@@ -75,6 +75,9 @@ final class AgentTaskListView: UIView {
     }
 
     func update(_ rows: [AgentPresenceRow]) {
+        if let strings = rows.first?.state.strings, self.footer.configuration?.title != strings.stopAll {
+            self.footer.configuration?.title = strings.stopAll
+        }
         // Rows are kept by key, so a row's thumbnail and its menu survive an update.
         var kept: [AgentTaskRowView] = []
         for row in rows {
@@ -164,7 +167,7 @@ final class AgentTaskRowView: UIControl {
                 return self?.makeMenu?()
             }
         }, for: .touchUpInside)
-        self.menuButton.accessibilityLabel = "More"
+        self.menuButton.accessibilityLabel = AgentStrings(AgentBrowserSession.chromeLanguage).more
         self.addSubview(self.menuButton)
         self.addAction(UIAction { [weak self] _ in
             guard let self else { return }
@@ -172,7 +175,7 @@ final class AgentTaskRowView: UIControl {
         }, for: .touchUpInside)
         self.isAccessibilityElement = true
         self.accessibilityTraits = .button
-        self.accessibilityHint = "Double-tap to watch."
+        self.accessibilityHint = AgentStrings(AgentBrowserSession.chromeLanguage).doubleTapToWatch
     }
 
     required init?(coder: NSCoder) {
@@ -184,7 +187,9 @@ final class AgentTaskRowView: UIControl {
         self.key = row.state.key
         self.accessibilityIdentifier = "relay-agent-task-row-\(row.state.key)"
         self.menuButton.accessibilityIdentifier = "relay-agent-task-row-menu-\(row.state.key)"
-        self.titleLabel.text = row.state.label + (row.watched ? " (watching)" : "")
+        self.menuButton.accessibilityLabel = row.state.strings.more
+        self.accessibilityHint = row.state.strings.doubleTapToWatch
+        self.titleLabel.text = row.state.label + (row.watched ? row.state.strings.watchingSuffix : "")
         if row.state.inCloud {
             self.titleLabel.attributedText = row.state.attributedLabel(row.state.label, font: self.titleLabel.font, color: self.titleLabel.textColor)
         }
@@ -275,7 +280,7 @@ final class AgentMorePill: UIControl {
         self.accessibilityIdentifier = "relay-agent-more-pill"
         self.isAccessibilityElement = true
         self.accessibilityTraits = .button
-        self.accessibilityHint = "Double-tap to show the other agent tasks."
+        self.accessibilityHint = AgentStrings(AgentBrowserSession.chromeLanguage).morePillHint
         self.label.font = .systemFont(ofSize: 13.0, weight: .semibold)
         self.label.textColor = .label
         self.label.isUserInteractionEnabled = false
@@ -289,11 +294,12 @@ final class AgentMorePill: UIControl {
         preconditionFailure()
     }
 
-    func update(count: Int, accent: Bool) {
+    func update(count: Int, accent: Bool, strings: AgentStrings) {
         self.accent = accent
-        self.label.text = "\(count) more"
+        self.label.text = strings.moreTasks(count)
         self.dot.backgroundColor = accent ? self.tintColor : .systemBlue
-        self.accessibilityLabel = "\(count) more agent task\(count == 1 ? "" : "s")\(accent ? ", one needs you" : "")"
+        self.accessibilityLabel = strings.moreTasksSpoken(count, needsYou: accent)
+        self.accessibilityHint = strings.morePillHint
         self.setNeedsLayout()
     }
 

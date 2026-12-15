@@ -34,7 +34,7 @@ func mattermostSettingsStatusItems(context: AccountContext, presentationData: Pr
     // The row names the status ("Do Not Disturb"), the label its end ("Until 4:35 PM").
     var label = ""
     if status == .dnd, let end = own?.dndEnd, end > Date() {
-        label = strings.Relay_Status_Until(MattermostStatusAppearance.shortDate(end)).string
+        label = strings.Relay_Status_Until(MattermostStatusAppearance.shortDate(end, strings: strings)).string
     }
     items.append(PeerInfoScreenDisclosureItem(id: "mattermost-status", label: .text(label), text: own.map { MattermostStatusAppearance.title($0.status, strings: strings) } ?? strings.Relay_Status_Title, icon: MattermostStatusAppearance.settingsIcon(status), action: {
         interaction.openSettings(.mattermostStatus)
@@ -271,7 +271,7 @@ extension PeerInfoScreenNode {
         }
         var text = [profile.customStatusEmoji, profile.customStatusText].filter { !$0.isEmpty }.joined(separator: " ")
         if let expiresAt = profile.customStatusExpiresAt {
-            text = self.presentationData.strings.Relay_Profile_StatusUntil(text, MattermostStatusAppearance.shortDate(expiresAt)).string
+            text = self.presentationData.strings.Relay_Profile_StatusUntil(text, MattermostStatusAppearance.shortDate(expiresAt, strings: self.presentationData.strings)).string
         }
         self.controller?.present(UndoOverlayController(presentationData: self.presentationData, content: .info(title: nil, text: text, timeout: 4.0, customUndoText: nil), elevatedLayout: false, animateInAsReplacement: true, action: { _ in return false }), in: .current)
         return true
@@ -338,7 +338,7 @@ extension PeerInfoScreenImpl {
             let isCurrent = own?.status == status
             var textLayout: ContextMenuActionItemTextLayout = .singleLine
             if status == .dnd, isCurrent, let end = own?.dndEnd, end > Date() {
-                textLayout = .secondLineWithValue(strings.Relay_Status_Until(MattermostStatusAppearance.shortDate(end)).string)
+                textLayout = .secondLineWithValue(strings.Relay_Status_Until(MattermostStatusAppearance.shortDate(end, strings: strings)).string)
             }
             items.append(.action(ContextMenuActionItem(text: MattermostStatusAppearance.title(status, strings: strings), textLayout: textLayout, icon: { _ in
                 return MattermostStatusAppearance.dot(status, diameter: 14.0)

@@ -1,6 +1,7 @@
 import Foundation
 import UIKit
 import WebKit
+import RelayBrowserKit
 
 /// Relay, the cloud browser's lease (docs/relay-cloud-handoff.md, "One holder per site"): while an agent's page of a
 /// site runs in the person's cloud browser, the person's own browser does not load that site here. The page waits under
@@ -41,7 +42,7 @@ final class RelayCloudLeaseStrip: UIView {
         self.label.textColor = .label
         self.label.numberOfLines = 2
         self.addSubview(self.label)
-        self.button.setTitle("Use here", for: .normal)
+        self.button.setTitle(BrowserScreen.relayStrings().useHere, for: .normal)
         self.button.titleLabel?.font = .systemFont(ofSize: 15.0, weight: .semibold)
         self.button.accessibilityIdentifier = "relay-cloud-lease-use-here"
         self.button.addAction(UIAction { [weak self] _ in
@@ -86,12 +87,14 @@ extension BrowserWebContent {
         }
         strip.site = lease.site
         strip.pendingURL = url
-        strip.label.text = "\(lease.holder) is using \(lease.site) in the cloud"
+        let strings = BrowserScreen.relayStrings()
+        strip.label.text = strings.cloudHolds(lease.holder, site: lease.site)
+        strip.button.setTitle(strings.useHere, for: .normal)
         strip.button.isEnabled = true
         strip.onUseHere = { [weak self, weak strip] in
             guard let strip else { return }
             strip.button.isEnabled = false
-            strip.label.text = "Bringing \(lease.site) back to the phone…"
+            strip.label.text = strings.bringingBack(lease.site)
             RelayBrowserCloud.useHere?(lease.site) { done in
                 DispatchQueue.main.async {
                     guard let self else { return }
@@ -102,7 +105,7 @@ extension BrowserWebContent {
                         }
                     } else {
                         strip.button.isEnabled = true
-                        strip.label.text = "\(lease.holder) is still using \(lease.site) in the cloud"
+                        strip.label.text = strings.cloudStillHolds(lease.holder, site: lease.site)
                     }
                 }
             }

@@ -240,4 +240,120 @@ public struct RelayAppsStrings: Hashable, Sendable {
 
     public var hub: String { "Hub" }
     public var allApps: String { t("Все приложения", "All Apps") }
+
+    // MARK: Dates
+
+    /// Telegram's locale for dates (`localeWithStrings`): the interface language with the system's region.
+    public var locale: Locale {
+        return Locale(identifier: self.language.rawValue + RelayAppsStrings.regionSuffix)
+    }
+
+    private static let regionSuffix: String = {
+        let identifier = Locale.current.identifier
+        if let range = identifier.range(of: "_") {
+            return String(identifier[range.lowerBound...])
+        }
+        return ""
+    }()
+
+    // MARK: Hidden tiles (the sheet, the tab's row, "back …")
+
+    public var youHidIt: String { t("Вы скрыли", "You hid it") }
+    public var remindLater: String { t("Вы попросили напомнить позже", "You asked to be reminded later") }
+    public var hiddenByRules: String { t("Скрыто правилами виджета", "Hidden by its rules") }
+    /// A group shows only its first: "After: Weather".
+    public func after(_ winner: String) -> String { t("После «\(winner)»", "After: \(winner)") }
+    public func notPartOf(_ scene: String) -> String { t("Не входит в «\(scene)»", "Not part of \(scene)") }
+    /// "back at 09:00" / "вернётся в 09:00".
+    public func backAt(_ time: String) -> String { t("вернётся в \(time)", "back at \(time)") }
+    /// "back Tue 09:00" / "вернётся вт, 09:00".
+    public func backOn(_ day: String, _ time: String) -> String { t("вернётся \(day), \(time)", "back \(day) \(time)") }
+    /// "back Dec 10" / "вернётся 10 дек.".
+    public func back(_ date: String) -> String { t("вернётся \(date)", "back \(date)") }
+    public func hiddenForNowRow(_ n: Int) -> String { self.hiddenForNowCount(n) + " ›" }
+
+    // MARK: VoiceOver (the Hub, the drawer, the tiles)
+
+    public var notUpdatedLately: String { t("давно не обновлялось", "not updated lately") }
+    public var hubUpdated: String { t("обновлено", "updated") }
+    public func needsYouSpoken(_ what: String) -> String { t("нужны вы: \(what)", "needs you: \(what)") }
+    public func checkedAt(_ time: String) -> String { t("проверено в \(time)", "checked at \(time)") }
+
+    // MARK: Badges ("New"/"Updated" are the manager's keys, worded by `badge(_:)` above; shown upper-cased)
+
+    public var newBadge: String { t("НОВОЕ", "NEW") }
+
+    // MARK: The app screen
+
+    public var moreLabel: String { t("Ещё", "More") }
+    public var couldntLoad: String { t("Не удалось загрузить", "Couldn't load") }
+    public var retry: String { t("Повторить", "Retry") }
+    public var loading: String { t("Загрузка…", "Loading…") }
+
+    // MARK: The Apps tab
+
+    public var appsEmpty: String {
+        t("Приложений пока нет\n\nПопросите бота в чате сделать вам приложение: трекер, дашборд, небольшой инструмент. Оно появится здесь вместе с виджетами и будет обновляться, пока бот над ним работает.",
+          "No apps yet\n\nAsk a bot in a chat to build you one: a tracker, a dashboard, a small tool. It appears here, with its widgets, and updates as the bot works on it.")
+    }
+    public var offlineStatus: String { t("Нет связи · приложения открываются с этого устройства", "Offline · apps open from this device") }
+    public var openLinkTitle: String { t("Открыть ссылку?", "Open link?") }
+
+    // MARK: Background tabs (the indicator, its list, the app's menu)
+
+    public var playing: String { t("Играет", "Playing") }
+    public var paused: String { t("На паузе", "Paused") }
+    public func needsYouOn(_ host: String) -> String { t("Нужны вы · \(host)", "Needs you · \(host)") }
+    public func opening(_ host: String) -> String { t("Открывается \(host)…", "Opening \(host)…") }
+    public func keepingOpen(_ host: String) -> String { t("\(host) остаётся открытым", "Keeping \(host) open") }
+    public var openState: String { t("Открыта", "Open") }
+    public func hostOpen(_ host: String) -> String { t("\(host) · открыта", "\(host) · open") }
+    public func backgroundTabs(_ n: Int) -> String {
+        t("\(n) \(RelayAppsStrings.ruPlural(n, "фоновая вкладка", "фоновые вкладки", "фоновых вкладок"))", "\(n) background tabs")
+    }
+    public var play: String { t("Воспроизвести", "Play") }
+    public var pause: String { t("Пауза", "Pause") }
+    public var stopBackgroundTabSpoken: String { t("Остановить фоновую вкладку", "Stop background tab") }
+    public var stopAllBackgroundTabsSpoken: String { t("Остановить все фоновые вкладки", "Stop all background tabs") }
+    public var stopAll: String { t("Остановить все", "Stop All") }
+    public var showPage: String { t("Показать страницу", "Show Page") }
+    public var openAppButton: String { t("Открыть приложение", "Open App") }
+    public var stop: String { t("Остановить", "Stop") }
+    public func stopBackgroundTabs(_ n: Int) -> String {
+        n == 1 ? t("Остановить фоновую вкладку", "Stop Background Tab") : t("Остановить фоновые вкладки (\(n))", "Stop Background Tabs (\(n))")
+    }
+
+    // MARK: A page shown to the person for an app (the browser's bar)
+
+    public func signInFor(_ host: String, app: String) -> String {
+        t("Войдите на \(host), чтобы приложение «\(app)» могло прочитать страницу.", "Sign in on \(host) so \(app) can read the page.")
+    }
+    public func enterCodeFor(_ host: String, app: String) -> String {
+        t("Введите код на \(host), чтобы приложение «\(app)» могло прочитать страницу.", "Enter the code on \(host) so \(app) can read the page.")
+    }
+    public func completeCheckFor(_ host: String, app: String) -> String {
+        t("Пройдите проверку на \(host), чтобы приложение «\(app)» могло прочитать страницу.", "Complete the check on \(host) so \(app) can read the page.")
+    }
+    public func paymentStep(_ host: String) -> String { t("\(host) показывает шаг оплаты: завершите или закройте его.", "\(host) shows a payment step; finish or close it.") }
+    public func askedToShowPage(_ app: String) -> String { t("Приложение «\(app)» просит показать вам эту страницу.", "\(app) asked to show you this page.") }
+    public func widgetNeedsYouHere(_ widget: String) -> String { t("\(widget): нужны вы здесь", "\(widget) needs you here") }
+
+    // MARK: Telegram-rendered widgets
+
+    public var widgetDisabledAfterCrash: String {
+        t("Этот виджет отключён: из-за него Relay завершился с ошибкой. Коснитесь, чтобы попробовать снова.", "This widget was turned off after it crashed Relay. Tap to try again.")
+    }
+    public var widgetStopped: String { t("Виджет остановлен", "Widget stopped") }
+    /// The toast after a widget copied text.
+    public func copied(_ text: String) -> String { t("Скопировано: ", "Copied: ") + text }
+
+    // MARK: Automatic purchases (an app's task asks once)
+
+    public func autoBuyTitle(_ app: String) -> String { t("Разрешить «\(app)» покупать без вопросов?", "Let \(app) buy without asking?") }
+    public func autoBuyText(_ app: String) -> String {
+        t("Задачи приложения «\(app)» будут платить на последнем шаге, не дожидаясь вас. Это можно выключить в меню приложения («Автоматические покупки»).",
+          "\(app)'s tasks will pay at the last step without stopping for you. You can turn this off in the app's menu (Automatic Purchases).")
+    }
+    public var askBeforePaying: String { t("Спрашивать перед оплатой", "Ask Before Paying") }
+    public var allowAutomaticPurchases: String { t("Разрешить автоматические покупки", "Allow Automatic Purchases") }
 }

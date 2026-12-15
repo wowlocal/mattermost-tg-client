@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import RelayBrowserKit
 
 /// Over the web view while the person watches a page the bot handed over (docs/relay-agent-offscreen.md, "The request
 /// card on the page"): the bot's avatar and name, its message in its own words, Done / I can't / Stop. At the top of
@@ -29,14 +30,16 @@ public final class AgentRequestCard: UIView {
 
     private let siteLabel = UILabel()
     private let canDecline: Bool
+    private let strings: AgentStrings
 
     /// `message` and `botName` are the bot's text in native chrome: cleaned (no bidi controls) and capped; `site`, the
     /// page's real host, stands beside them so the bot cannot pass for another site. `canDecline`: "I can't" shows
     /// only when the plugin knows its end state.
-    public init(botName: String, message: String, site: String, canDecline: Bool, avatar: UIImage?) {
+    public init(botName: String, message: String, site: String, canDecline: Bool, avatar: UIImage?, strings: AgentStrings = AgentStrings(.en)) {
         self.botName = AgentText.clean(botName, max: 60)
         self.message = AgentText.clean(message, max: 400)
         self.canDecline = canDecline
+        self.strings = strings
         func button(_ title: String, _ style: UIButton.Configuration, _ identifier: String) -> UIButton {
             var configuration = style
             configuration.title = title
@@ -50,11 +53,11 @@ public final class AgentRequestCard: UIView {
             button.accessibilityIdentifier = identifier
             return button
         }
-        self.doneButton = button("Done", .filled(), "relay-agent-request-done")
-        self.cantButton = button("I can't", .gray(), "relay-agent-request-cant")
+        self.doneButton = button(strings.done, .filled(), "relay-agent-request-done")
+        self.cantButton = button(strings.cant, .gray(), "relay-agent-request-cant")
         var stopStyle = UIButton.Configuration.gray()
         stopStyle.baseForegroundColor = .systemRed
-        self.stopButton = button("Stop", stopStyle, "relay-agent-request-stop")
+        self.stopButton = button(strings.stop, stopStyle, "relay-agent-request-stop")
         super.init(frame: .zero)
         self.backgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.13, alpha: 0.97) : UIColor(white: 1.0, alpha: 0.97) }
         self.layer.cornerRadius = 20.0
@@ -79,7 +82,7 @@ public final class AgentRequestCard: UIView {
         self.initials.isHidden = avatar != nil
         self.avatar.addSubview(self.initials)
         self.nameLabel.text = self.botName
-        self.siteLabel.text = site.isEmpty ? "" : "on \(site)"
+        self.siteLabel.text = site.isEmpty ? "" : strings.onSite(site)
         self.siteLabel.font = .systemFont(ofSize: 12.0)
         self.siteLabel.textColor = .tertiaryLabel
         self.siteLabel.accessibilityIdentifier = "relay-agent-request-site"
@@ -95,7 +98,7 @@ public final class AgentRequestCard: UIView {
         self.addSubview(self.messageLabel)
         self.chevron.setImage(UIImage(systemName: "chevron.up"), for: .normal)
         self.chevron.accessibilityIdentifier = "relay-agent-request-collapse"
-        self.chevron.accessibilityLabel = "Collapse"
+        self.chevron.accessibilityLabel = strings.collapse
         self.chevron.addAction(UIAction { [weak self] _ in self?.toggleCollapsed() }, for: .touchUpInside)
         self.addSubview(self.chevron)
         for button in [self.doneButton, self.cantButton, self.stopButton] {
@@ -148,7 +151,7 @@ public final class AgentRequestCard: UIView {
     private func toggleCollapsed() {
         self.collapsed.toggle()
         self.chevron.setImage(UIImage(systemName: self.collapsed ? "chevron.down" : "chevron.up"), for: .normal)
-        self.chevron.accessibilityLabel = self.collapsed ? "Expand" : "Collapse"
+        self.chevron.accessibilityLabel = self.collapsed ? self.strings.expand : self.strings.collapse
         self.onPlacementChanged?()
     }
 

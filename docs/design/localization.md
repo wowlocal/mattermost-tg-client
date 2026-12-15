@@ -1,7 +1,9 @@
 # Localization
 
 Status of Relay's languages, the options for more, and the build mechanism that a translation plugs into
-(Phase 4C). Relay ships in English only; this is the groundwork, not a translation.
+(Phase 4C). **Since 2026-12-15 Relay also ships Russian**: Telegram's official ru pack plus Relay's own strings,
+default on a Russian iPhone and switchable in Settings ▸ Language ([relay-ru-locale.md](../relay-ru-locale.md)).
+The "Current state" below describes 4C.
 
 ## Current state
 

@@ -100,7 +100,7 @@ enum RelayAppsLauncher {
         if let botId = self.botUserId(context: context, peer: peer) {
             let apps = manager.apps.filter { $0.botUserId == botId }
             if !apps.isEmpty {
-                return .pill(title: "Apps", dot: apps.contains(where: { manager.badge($0.id) != nil }))
+                return .pill(title: RelayAppsStrings.current.apps, dot: apps.contains(where: { manager.badge($0.id) != nil }))
             }
         }
         return .icon
@@ -221,7 +221,7 @@ enum RelayAppsLauncher {
             // next to the narrower NEW.
             let badgeValue = manager.badge(appId)
             let title = badgeValue == nil ? app.name : self.truncated(app.name, width: 120.0, fontSize: presentationData.listsFontSize.baseDisplaySize)
-            items.append(.action(ContextMenuActionItem(text: title, textLayout: .secondLineWithValue(subtitle), badge: badgeValue.map { ContextMenuActionBadge(value: $0, color: $0 == "New" ? .new : .accent) }, icon: { _ in nil }, iconSource: ContextMenuActionItemIconSource(size: CGSize(width: 30.0, height: 30.0), cornerRadius: 8.0, signal: .single(icon)), iconPosition: .left, action: { [weak root] _, f in
+            items.append(.action(ContextMenuActionItem(text: title, textLayout: .secondLineWithValue(subtitle), badge: badgeValue.map { ContextMenuActionBadge(value: strings.badge($0), color: $0 == "New" ? .new : .accent) }, icon: { _ in nil }, iconSource: ContextMenuActionItemIconSource(size: CGSize(width: 30.0, height: 30.0), cornerRadius: 8.0, signal: .single(icon)), iconPosition: .left, action: { [weak root] _, f in
                 f(.dismissWithoutContent)
                 MainActor.assumeIsolated {
                     RelayAppsOpening.open(context: context, appId: appId, over: openOrigin.chatController, sourceView: openOrigin.sourceView, navigationController: root)
@@ -235,7 +235,7 @@ enum RelayAppsLauncher {
         if bot == nil && hubAvailable {
             titles.append("hub")
             // A glyph: the Hub's top tile at row size was a picture nobody could read.
-            items.append(.action(ContextMenuActionItem(text: "Hub", icon: { theme in
+            items.append(.action(ContextMenuActionItem(text: RelayAppsStrings.current.hub, icon: { theme in
                 return generateTintedImage(image: UIImage(systemName: "rectangle.stack"), color: theme.contextMenu.primaryColor)
             }, action: { _, f in
                 f(.dismissWithoutContent)
