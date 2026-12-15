@@ -28,7 +28,9 @@ def run(q):
     q.paste(q.L("Open http://127.0.0.1:8895/long.html and tell me its title. Do not click anything.",
                 "Открой http://127.0.0.1:8895/long.html и скажи его заголовок. Ничего не нажимай."))
     q.tap(("Send", "Отправить"), exact=True)
-    q.see(("wants to use your browser", "хочет пользоваться"), ocr="only", timeout=60)
+    # The real model answers in 20–70 s before its open reaches the device; the card then waits up to the command's
+    # 90 s deadline. Wait for it until just before that (60 s was too short on a slow turn: the card came at +65 s).
+    q.see(("wants to use your browser", "хочет пользоваться"), ocr="only", timeout=85)
     time.sleep(1)
     q.shot("consent")
     cut = [t.label for t in q.d.texts() if t.y < 300 and (t.label.endswith("…") or t.label.endswith("..."))]
