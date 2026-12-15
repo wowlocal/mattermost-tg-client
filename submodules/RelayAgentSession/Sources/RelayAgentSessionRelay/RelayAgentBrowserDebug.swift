@@ -259,8 +259,10 @@ extension RelayAgentBrowserCoordinator {
                 } else {
                     let needs = state == "needs"
                     let done = state == "done"
-                    AgentBrowserSession.debugIslandTasks = [RelayIslandModel.Task(
-                        id: "debug/island-demo",
+                    // `count=N`: N such tasks (a tap then opens the task list, as with several real ones).
+                    let count = max(1, min(5, Int(command["count"] as? String ?? "1") ?? 1))
+                    AgentBrowserSession.debugIslandTasks = (0 ..< count).map { index in RelayIslandModel.Task(
+                        id: index == 0 ? "debug/island-demo" : "debug/island-demo-\(index)",
                         bot: command["bot"] as? String ?? "Agent Browser",
                         title: command["title"] as? String ?? (needs ? "Запись МИД · Минск" : "DNS · корзина"),
                         site: command["site"] as? String ?? (needs ? "zapis.mfa.gov.by" : "dns-shop.ru"),
@@ -268,7 +270,7 @@ extension RelayAgentBrowserCoordinator {
                         icon: command["icon"] as? String ?? (needs ? "👆" : (done ? "✓" : "⌨️")),
                         message: needs ? (command["message"] as? String ?? "Введи код с картинки и нажми Confirm.") : "",
                         finishedAt: done ? Date() : nil
-                    )]
+                    ) }
                 }
                 self.session.refreshIsland()
                 extra["island"] = AgentBrowserSession.debugIslandTasks.map { "\($0.state)" }

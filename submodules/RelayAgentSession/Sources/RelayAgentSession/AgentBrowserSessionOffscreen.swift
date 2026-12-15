@@ -2060,8 +2060,10 @@ extension AgentBrowserSession {
         }
         let model = self.islandModel()
         if let front = model.front, front.state == .needsYou || (model.tasks.count == 1 && model.backgroundCount == 0) {
-            self.openIslandTask(front.id)
-            return
+            if self.openIslandTask(front.id) {
+                return
+            }
+            // The task's page is gone (or never was here): the task list, as with several.
         }
         if AgentBrowserSession.showOverview?(self) == true {
             return
@@ -2073,13 +2075,18 @@ extension AgentBrowserSession {
         }
     }
 
-    private func openIslandTask(_ id: String) {
-        AgentBrowserSession.islandWillOpenTask?(self)
+    @discardableResult
+    private func openIslandTask(_ id: String) -> Bool {
         if let task = self.task(id: id) {
+            AgentBrowserSession.islandWillOpenTask?(self)
             self.watch(task)
-        } else {
-            _ = self.cloudPerform(.watch, key: id)
+            return true
         }
+        if self.cloudRemoteStates().contains(where: { $0.key == id }) {
+            AgentBrowserSession.islandWillOpenTask?(self)
+            return self.cloudPerform(.watch, key: id)
+        }
+        return false
     }
 
     /// Swiped up: the request's island goes compact (✋ stays) until the next request.
