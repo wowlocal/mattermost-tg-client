@@ -488,8 +488,8 @@ public final class AgentBrowserSession: AgentBrowserHost {
         if self.resolvedIds.contains(command.id) {
             return
         }
-        if let cloud = self.cloud, cloud.isRestoring(self.taskKey(for: command).id) {
-            // The task's page is being restored from the cloud's state: the command runs after the restore (at most
+        if let cloud = self.cloud, !AgentBrowserSession.controlActions.contains(command.action), cloud.isRestoring(self.taskKey(for: command).id) {
+            // (Agent control has no page to wait for.) The task's page is being restored from the cloud's state: the command runs after the restore (at most
             // 30 s), not on a half-applied page. The default task (`<bot>/`) too.
             await cloud.waitForRestore(self.taskKey(for: command).id)
             if self.resolvedIds.contains(command.id) {
@@ -521,6 +521,11 @@ public final class AgentBrowserSession: AgentBrowserHost {
         if AgentBrowserSession.controlActions.contains(command.action) {
             // Agent control (docs/relay-agent-control.md): the app's settings, screen and navigation. No prompt, no
             // queue, no task page; the host decides what reaches the screen (a banner while the person types).
+            if self.cancelledIds.contains(command.id) {
+                // /stop before it ran: nothing moves.
+                self.deliver(.failure("cancelled", "the bot cancelled this command before it ran"), for: command)
+                return
+            }
             self.store.setPhase(.executing, for: command)
             let result = await self.screens?.agentControl(command) ?? .failure("unsupported", "no screens")
             self.deliver(result, for: command)

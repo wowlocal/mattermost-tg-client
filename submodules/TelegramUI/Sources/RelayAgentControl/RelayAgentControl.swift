@@ -31,6 +31,8 @@ final class RelayAgentControl {
     private weak var changeToast: UndoOverlayController?
     private var changeToastUndo: [() async -> Void] = []
     private var changeToastCount = 0
+    private var changeToastPending = false
+    private var changeToastText = ""
 
     static func install(app: AuthorizedApplicationContext) {
         RelayAgentControl.shared.app = app
@@ -260,9 +262,7 @@ final class RelayAgentControl {
         }
         if d.destructive || !d.settable {
             // Irreversible, or the person's own (the passcode): open the row; their tap brings Telegram's confirm.
-            let _ = await RelayRouteExecutor.shared.openSetting(context: context, app: self.app, descriptor: d)
-            return ["ok": false, "error": "needs_person", "outcome": "opened \(RelaySettingsCatalog.path(d, lang: lang)) for the person",
-                    "path": RelaySettingsCatalog.path(d, lang: lang)]
+            return await self.handToPerson(context, request, d, lang: lang)
         }
         if let blocked = await entry.blockedBy?(context) {
             return ["ok": false, "error": "blocked_by", "blocked_by": blocked, "outcome": "the row is disabled while \(blocked) holds it"]
@@ -275,6 +275,10 @@ final class RelayAgentControl {
             return await self.finishSet(context, request, entry, chat: chat, input: .option("2m"), previous: previous, lang: lang)
         }
         #endif
+        if let text = raw as? String, (d.id == "chat.mute" || d.id == "account.dnd"), relayUntilDate(text) != nil || (d.id == "account.dnd" && text == "on") {
+            // The read-back of a timed value, set again as it was.
+            return await self.finishSet(context, request, entry, chat: chat, input: .option(text), previous: previous, lang: lang)
+        }
         let input: RelaySettingInput
         switch d.coerce(raw) {
         case let .success(value):
@@ -318,11 +322,15 @@ final class RelayAgentControl {
         case .declined:
             return ["ok": false, "error": "declined", "outcome": "the person declined"]
         case .needsPerson:
-            let _ = await RelayRouteExecutor.shared.openSetting(context: context, app: self.app, descriptor: d)
-            return ["ok": false, "error": "needs_person", "outcome": "opened the row for the person"]
+            return await self.handToPerson(context, request, d, lang: lang)
         case let .failed(reason):
             if reason.hasPrefix("row_disabled") {
-                return ["ok": false, "error": "blocked_by", "blocked_by": reason, "outcome": reason]
+                // «row_disabled:<setting id>: why»: the setting that holds the row, which the agent can change.
+                let parts = reason.split(separator: ":", maxSplits: 2).map { $0.trimmingCharacters(in: .whitespaces) }
+                if parts.count == 3, RelaySettingsCatalog.descriptor(parts[1]) != nil {
+                    return ["ok": false, "error": "blocked_by", "blocked_by": parts[1], "outcome": parts[2]]
+                }
+                return ["ok": false, "error": "failed", "outcome": parts.last ?? reason]
             }
             return ["ok": false, "error": "failed", "outcome": reason]
         }
@@ -337,7 +345,13 @@ final class RelayAgentControl {
                 guard let self, let previous, let back = self.input(from: previous, d) else {
                     return
                 }
-                let _ = await entry.apply(context, back, chat)
+                switch await entry.apply(context, back, chat) {
+                case .applied, .confirmed:
+                    break
+                default:
+                    // Telegram's error toast: the change stays.
+                    self.showUndoFailed(context: context, title: d.title(lang), lang: lang)
+                }
             }
             let subject = chat.map { "\($0.title) → " } ?? "\(d.title(lang)) → "
             // What was asked for, in the row's words («Без звука на 1 час»), not a raw read-back.
@@ -354,6 +368,27 @@ final class RelayAgentControl {
         result["ok"] = true
         result["outcome"] = "changed"
         return result
+    }
+
+    private func showUndoFailed(context: AccountContext, title: String, lang: String) {
+        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+        let text = lang == "ru" ? "Не удалось отменить: \(title)" : "Couldn't undo: \(title)"
+        let toast = UndoOverlayController(presentationData: presentationData, content: .info(title: nil, text: text, timeout: nil, customUndoText: nil), elevatedLayout: RelayAgentControl.tabBarVisible(self.app), action: { _ in return false })
+        context.sharedContext.presentGlobalController(toast, nil)
+    }
+
+    /// The person's to do: their row opens, as a navigation does (a banner while they type, record or call).
+    private func handToPerson(_ context: AccountContext, _ request: RelayAgentControlRequest, _ d: RelaySettingDescriptor, lang: String) async -> [String: Any] {
+        let path = RelaySettingsCatalog.path(d, lang: lang)
+        let went = await RelayRouteExecutor.shared.go(context: context, app: self.app, request: request,
+                                                      route: RelayRoute(to: .settings, fields: ["setting": d.id]))
+        var out: [String: Any] = ["ok": false, "error": "needs_person", "path": path,
+                                  "outcome": (went["outcome"] as? String) == "banner" ? "offered \(path) to the person (banner)" : "opened \(path) for the person"]
+        out["opened"] = went["outcome"]
+        if let busy = went["busy"] {
+            out["busy"] = busy
+        }
+        return out
     }
 
     private func same(_ a: Any, _ b: Any) -> Bool {
@@ -381,20 +416,36 @@ final class RelayAgentControl {
                                  undo: @escaping () async -> Void, show: @escaping () -> Void) {
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
         let undoTitle = lang == "ru" ? "Отменить" : "Undo"
-        if let toast = self.changeToast {
+        func batchTitle(_ count: Int) -> String {
+            if count <= 1 {
+                return lang == "ru" ? "\(botName) изменил" : "\(botName) changed"
+            }
+            if lang == "ru" {
+                let tens = count % 100, ones = count % 10
+                let word = (11...14).contains(tens) ? "настроек" : ones == 1 ? "настройку" : (2...4).contains(ones) ? "настройки" : "настроек"
+                return "\(botName) изменил \(count) \(word)"
+            }
+            return "\(botName) changed \(count) settings"
+        }
+        if self.changeToast != nil || self.changeToastPending {
+            // The same turn's toast (one per turn): its Undo undoes them all.
             self.changeToastUndo.append(undo)
             self.changeToastCount += 1
-            let title = lang == "ru" ? "\(botName) изменил \(self.changeToastCount) \(self.changeToastCount < 5 ? "настройки" : "настроек")" : "\(botName) changed \(self.changeToastCount) settings"
-            if case let .peers(context, peers, _, _, _) = toast.content {
-                toast.content = .peers(context: context, peers: peers, title: title, text: text, customUndoText: undoTitle)
+            self.changeToastText = text
+            if let toast = self.changeToast, case let .peers(context, peers, _, _, _) = toast.content {
+                toast.content = .peers(context: context, peers: peers, title: batchTitle(self.changeToastCount), text: text, customUndoText: undoTitle)
             }
             return
         }
         self.changeToastUndo = [undo]
         self.changeToastCount = 1
+        self.changeToastText = text
+        self.changeToastPending = true
         Task { @MainActor in
             let peer = await self.botPeer(context, botUserId: botUserId)
-            let title = lang == "ru" ? "\(botName) изменил" : "\(botName) changed"
+            self.changeToastPending = false
+            let title = batchTitle(self.changeToastCount)
+            let text = self.changeToastText
             let content: UndoOverlayContent
             if let peer {
                 content = .peers(context: context, peers: [peer], title: title, text: text, customUndoText: undoTitle)

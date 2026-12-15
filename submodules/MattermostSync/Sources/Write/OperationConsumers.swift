@@ -403,7 +403,16 @@ extension MattermostAccountSync {
             MMLog.log("mute: \(channelId) \(muted ? (timed ? "muted until \(mutedUntil)" : "muted") : "unmuted")")
             // The plugin ends a timed mute on the server (a server without the plugin answers 404: nothing to do).
             let body = try? JSONSerialization.data(withJSONObject: ["channel_id": channelId, "until": timed ? Int64(mutedUntil) * 1000 : 0])
-            let _ = await MattermostSync.agentBrowserRequest(accountId: self.account.id, method: "PUT", path: "v2/mute-until", body: body, timeout: 10.0)
+            // Retried through a short outage: a lost PUT would leave the server's mute on for good.
+            for delay: UInt64 in [0, 2, 5, 15] {
+                if delay > 0 {
+                    try? await Task.sleep(nanoseconds: delay * 1_000_000_000)
+                }
+                let response = await MattermostSync.agentBrowserRequest(accountId: self.account.id, method: "PUT", path: "v2/mute-until", body: body, timeout: 10.0)
+                if let response, response.status < 500 {
+                    break
+                }
+            }
         } catch {
             await self.postbox.mmTransaction { transaction in
                 transaction.updatePendingPeerNotificationSettings(peerId: peerId, settings: nil)

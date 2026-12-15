@@ -134,17 +134,38 @@ final class RelayAgentSheetHost {
         if let sheet = self.sheet as? ChatControllerImpl {
             let minimized = self.isMinimized
             if !minimized && !app.rootController.viewControllers.contains(where: { $0 === sheet }) {
-                // Closed (✕ on the bar, or swiped away): forgotten.
-                self.sheet = nil
-                UserDefaults.standard.set(false, forKey: RelayAgentSheetHost.minimizedKey)
+                // Neither in the bar nor on the stack. While it comes back up from the bar it is in neither for the
+                // 0.4 s of the transition (the container lets it go at once, the stack takes it at the end), with its
+                // minimized flag still set: only a sheet seen out of both for three samples in a row is closed.
+                if sheet.relayAgentSheetMinimized {
+                    self.missingSamples += 1
+                    if self.missingSamples < 3 {
+                        return
+                    }
+                }
+                // Closed (✕ on the bar, or swiped away): forgotten, with its context.
+                self.forget()
                 return
             }
+            self.missingSamples = 0
             if minimized, let top = RelayScreenDescriptor.topChat(app: app), top !== sheet, top.chatLocation.peerId == self.sheetPeer {
                 app.rootController.minimizedContainer?.removeController(sheet)
-                self.sheet = nil
-                UserDefaults.standard.set(false, forKey: RelayAgentSheetHost.minimizedKey)
+                self.forget()
             }
         }
+    }
+
+    private var missingSamples = 0
+    /// `open(quoted:)` brings the bar up with a context of its own, which the restore must keep.
+    private var keepContextOnMaximize = false
+
+    private func forget() {
+        self.sheet = nil
+        self.missingSamples = 0
+        self.underScreen = nil
+        self.quoted = nil
+        let _ = RelayAgentSheetHost.screenBox.swap(nil)
+        UserDefaults.standard.set(false, forKey: RelayAgentSheetHost.minimizedKey)
     }
 
     /// Opens the agent's conversation over the current screen. `quoted`: a message the person asks about.
@@ -157,6 +178,7 @@ final class RelayAgentSheetHost {
                 // The bar: bring it back up (same topic, draft kept), with the new context.
                 self.underScreen = RelayScreenDescriptor.describe(context: context, app: app)["screen"] as? [String: Any]
                 self.quoted = quoted
+                self.keepContextOnMaximize = true
                 self.publishScreen()
                 root.maximizeViewController(sheet, animated: true)
                 return
@@ -228,6 +250,13 @@ final class RelayAgentSheetHost {
             MainActor.assumeIsolated {
                 RelayAgentSheetHost.shared.installTabBarButtonWhenReady(context: context, app: app)
             }
+        }
+    }
+
+    /// The chosen agent changed: the button shows the new one.
+    func refreshTabBarButton(context: AccountContext) {
+        if let app = RelayAgentControl.shared.app {
+            self.installTabBarButton(context: context, app: app)
         }
     }
 
@@ -317,9 +346,16 @@ final class RelayAgentSheetHost {
         guard let app = RelayAgentControl.shared.app else {
             return
         }
-        let under = RelayScreenDescriptor.visibleControllers(app: app).first(where: { $0 !== self.sheet })
-        self.underScreen = under.map { RelayScreenDescriptor.describe(controller: $0, context: context, lang: RelayAgentControl.lang(context)) }
-        self.quoted = nil
+        self.missingSamples = 0
+        // Up again: a relaunch brings back a full sheet as it was left, not the bar.
+        UserDefaults.standard.set(false, forKey: RelayAgentSheetHost.minimizedKey)
+        if self.keepContextOnMaximize {
+            self.keepContextOnMaximize = false
+        } else {
+            let under = RelayScreenDescriptor.visibleControllers(app: app).first(where: { $0 !== self.sheet })
+            self.underScreen = under.map { RelayScreenDescriptor.describe(controller: $0, context: context, lang: RelayAgentControl.lang(context)) }
+            self.quoted = nil
+        }
         self.publishScreen()
         self.showContextHint(context: context)
     }
@@ -422,6 +458,7 @@ func relayAgentSettingsController(context: AccountContext) -> ViewController {
     var generation = 0
     let arguments = RelayAgentSettingsArguments(selectBot: { userId in
         UserDefaults.standard.set(userId, forKey: RelayAgentSheetHost.botKey(context))
+        RelayAgentSheetHost.shared.refreshTabBarButton(context: context)
         generation += 1
         refresh.set(generation)
     }, toggle: { id, value in

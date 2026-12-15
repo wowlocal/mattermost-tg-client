@@ -7,8 +7,8 @@ Five tools over the plugin's command channel (actions ``ui_*``, device feature `
                          of the app, Telegram's and Relay's, with its id, title in the person's language, type, allowed
                          values, current value and the screen it lives on). A change goes through the same code the
                          Settings screen runs, applies live, and the person sees a toast «<bot> changed: Theme → Night ·
-                         Undo». Irreversible actions (sign out, clear cache, ...) show Telegram's own confirmation to
-                         the person; the tool waits for their answer.
+                         Undo». Irreversible actions (sign out, clear cache, ...) are the person's: the result is
+                         needs_person and Relay opens the row (or a banner to it) for them to tap.
 - ``relay_screen_current``: what the person is looking at (screen kind, chat/thread/settings page, whether they type),
                          never pixels.
 - ``relay_navigate``     take them to a screen: a chat, a thread, a message (highlighted), a profile, a settings page
@@ -151,9 +151,14 @@ def relay_settings(args: dict, op: str = "list") -> str:
             result["guidance"] = ("Changed on their device, live; " + seen + ". One short sentence in their words for "
                                   "the setting. To revert, set `previous`.")
         elif result.get("error") == "needs_person":
-            result["guidance"] = ("You may not do this one for them (irreversible, or it needs their passcode). Relay "
-                                  "opened the screen with the row highlighted: tell them to tap it themselves; Telegram "
-                                  "asks them to confirm.")
+            if result.get("opened") == "banner":
+                result["guidance"] = ("You may not do this one for them (irreversible, or it needs their passcode). They "
+                                      "were busy, so Relay showed a banner to that row instead of moving them: tell them "
+                                      "to tap the banner, then the row; Telegram asks them to confirm.")
+            else:
+                result["guidance"] = ("You may not do this one for them (irreversible, or it needs their passcode). Relay "
+                                      "opened the screen with the row highlighted: tell them to tap it themselves; "
+                                      "Telegram asks them to confirm.")
         elif result.get("error") == "blocked_by":
             result["guidance"] = (f"The row is disabled while {result.get('blocked_by')} holds it (as in Settings). "
                                   "Change that setting first if that is what they want, then this one.")

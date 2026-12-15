@@ -219,7 +219,8 @@ var cloudPhoneOnly = map[string]bool{"app_open": true, "widget_snapshot": true, 
 // cloudCommandSite: the site a command runs on ("" for the phone only) and whether it opens a page (open/navigate
 // with a url), which sets its task's site.
 func cloudCommandSite(action string, args map[string]any, taskSite string) (string, bool) {
-	if cloudPhoneOnly[action] || strings.HasPrefix(action, "relay_app_") {
+	if cloudPhoneOnly[action] || strings.HasPrefix(action, "relay_app_") || isAgentControl(action) {
+		// Agent control is the person's app itself: never the cloud browser's.
 		return "", false
 	}
 	if _, app := args["app"]; app {

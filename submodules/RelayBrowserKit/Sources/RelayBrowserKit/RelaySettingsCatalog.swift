@@ -146,6 +146,13 @@ public extension RelaySettingDescriptor {
         case let s as String:
             if let o = self.option(s) { return o.title(lang) }
             if s.isEmpty { return ru ? "—" : "—" }
+            if s.hasPrefix("until "), let date = ISO8601DateFormatter().date(from: String(s.dropFirst(6))) {
+                // A timed value's read-back: «до 13:18» (a later day: «до 16 дек. 13:18»).
+                let formatter = DateFormatter()
+                formatter.locale = Locale(identifier: ru ? "ru_RU" : "en_US")
+                formatter.setLocalizedDateFormatFromTemplate(Calendar.current.isDateInToday(date) ? "Hm" : "dMMMHm")
+                return (ru ? "до " : "until ") + formatter.string(from: date)
+            }
             return s
         case let n as NSNumber: return n.stringValue
         case let i as Int: return String(i)

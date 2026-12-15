@@ -431,6 +431,11 @@ final class RelayRouteExecutor {
                 return ["ok": false, "error": "bad_route", "outcome": "bad route"]
             }
         }
+        return await self.go(context: context, app: app, request: request, route: route)
+    }
+
+    /// Resolves a route and goes there, or offers it as a banner while the person is busy.
+    func go(context: AccountContext, app: AuthorizedApplicationContext?, request: RelayAgentControlRequest, route: RelayRoute) async -> [String: Any] {
         let link = route.url.absoluteString
         // Resolve first (nothing moves for a route that leads nowhere).
         let resolved = await self.resolve(context: context, route: route)
@@ -639,9 +644,9 @@ final class RelayRouteExecutor {
             guard let page = RelaySettingsCatalog.page(pageId) else {
                 return .failed("not_found", ["detail": "no settings page \(pageId)"])
             }
-            let row = route["setting"].flatMap { RelaySettingsCatalog.descriptor($0)?.row }
+            let path = route["setting"].flatMap { RelaySettingsCatalog.descriptor($0) }.map { RelayRouteExecutor.settingPath($0, page: page) } ?? page.path
             return .ready(lang == "ru" ? page.ru : page.en, { [weak self] in
-                self?.openPage(context: context, app: app, page: page.id, path: (row?.isEmpty == false ? row : nil) ?? page.path)
+                self?.openPage(context: context, app: app, page: page.id, path: path)
                 return false
             })
         case .hub:
@@ -655,6 +660,7 @@ final class RelayRouteExecutor {
                       let index = tabs.controllers.firstIndex(where: { $0 is RelayAppsTabController }) else {
                     return false
                 }
+                RelayAgentSheetHost.shared.minimizeIfInFront()
                 root.popToRoot(animated: false)
                 tabs.selectedIndex = index
                 return true
@@ -768,6 +774,9 @@ final class RelayRouteExecutor {
             handleSettingsPathUrl(context: context, path: path, navigationController: root, completion: { [weak self, weak root] found in
                 if found, let top = root?.topViewController as? ViewController {
                     self?.remember(top, page: page, row: path)
+                } else if !found, let self, let pagePath = RelaySettingsCatalog.page(page)?.path, pagePath != path {
+                    // A row the router does not know: its page, without the row.
+                    self.openPage(context: context, app: app, page: page, path: pagePath)
                 }
             })
             return
@@ -783,8 +792,14 @@ final class RelayRouteExecutor {
         guard let page = RelaySettingsCatalog.page(descriptor.page) else {
             return false
         }
-        let path = descriptor.row.isEmpty || descriptor.row.hasPrefix("relay/") || descriptor.row.hasPrefix("mattermost") ? page.path : descriptor.row
-        self.openPage(context: context, app: app, page: page.id, path: path)
+        self.openPage(context: context, app: app, page: page.id, path: RelayRouteExecutor.settingPath(descriptor, page: page))
         return true
+    }
+
+    /// The router path for a setting's row: its Settings-search id, or its page's path for Relay's own rows (which
+    /// the router does not know).
+    static func settingPath(_ descriptor: RelaySettingDescriptor, page: (id: String, ru: String, en: String, path: String)) -> String {
+        let row = descriptor.row
+        return row.isEmpty || row.hasPrefix("relay/") || row.hasPrefix("mattermost") ? page.path : row
     }
 }

@@ -143,3 +143,11 @@ func TestAgentControlOriginDeviceGoesFirst(t *testing.T) {
 		t.Fatalf("preferred %q, want the origin %q", got, deviceB)
 	}
 }
+
+func TestAgentControlNeverRoutesToTheCloud(t *testing.T) {
+	for _, action := range []string{"ui_settings_set", "ui_navigate", "ui_screen"} {
+		if site, _ := cloudCommandSite(action, map[string]any{}, "example.com"); site != "" {
+			t.Fatalf("%s routed to the cloud site %q", action, site)
+		}
+	}
+}

@@ -89,8 +89,13 @@ func (p *Plugin) sweepMutes() int {
 			if won, err := p.kvSet(key, raw, nil, 0); err != nil || !won {
 				continue
 			}
-			if m, err := p.API.GetChannelMember(channel, user); err == nil && m != nil &&
-				m.NotifyProps[model.MarkUnreadNotifyProp] == model.ChannelMarkUnreadMention {
+			m, memberErr := p.API.GetChannelMember(channel, user)
+			if memberErr != nil && memberErr.StatusCode != http.StatusNotFound {
+				// Could not read the member (not "left the channel"): put the record back for the next sweep.
+				_, _ = p.API.KVSetWithOptions(key, raw, model.PluginKVSetOptions{})
+				continue
+			}
+			if memberErr == nil && m != nil && m.NotifyProps[model.MarkUnreadNotifyProp] == model.ChannelMarkUnreadMention {
 				if _, appErr := p.API.UpdateChannelMemberNotifications(channel, user,
 					map[string]string{model.MarkUnreadNotifyProp: model.ChannelMarkUnreadAll}); appErr == nil {
 					done++

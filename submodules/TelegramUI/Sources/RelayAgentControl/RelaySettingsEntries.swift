@@ -217,7 +217,7 @@ enum RelaySettingsEntries {
             }
             let theme: PresentationThemeReference = .builtin(builtin)
             if context.sharedContext.currentPresentationData.with({ $0 }).autoNightModeTriggered, [.day, .dayClassic].contains(builtin) {
-                return .failed("row_disabled: only night themes are offered while the night theme is on")
+                return .failed("row_disabled:appearance.night_mode: only night themes are offered while the night theme is on")
             }
             guard let presentationTheme = makePresentationTheme(mediaBox: context.sharedContext.accountManager.mediaBox, themeReference: theme) else {
                 return .failed("theme_unavailable")
@@ -257,7 +257,7 @@ enum RelaySettingsEntries {
             }
             let settings = await self.sharedTheme(context)
             if context.sharedContext.currentPresentationData.with({ $0 }).autoNightModeTriggered && !settings.automaticThemeSwitchSetting.force {
-                return .failed("row_disabled: the automatic night theme is on now")
+                return .failed("row_disabled:appearance.auto_night: the automatic night theme is on now")
             }
             await relayRun(updatePresentationThemeSettingsInteractively(accountManager: context.sharedContext.accountManager, { current in
                 var current = current
@@ -779,7 +779,7 @@ enum RelaySettingsEntries {
             }
             let settings = await self.sharedAutoDownload(context)
             if !self.powerItemsEnabled(settings) {
-                return .failed("row_disabled: power saving is on")
+                return .failed("row_disabled:power.mode: power saving is on")
             }
             await relayRun(updateMediaDownloadSettingsInteractively(accountManager: context.sharedContext.accountManager, { settings in
                 var settings = settings
@@ -900,7 +900,7 @@ enum RelaySettingsEntries {
             }
             // A running DND reads as its end (the preset it was set with is not kept).
             if let end = status.dndEnd {
-                return "until " + DateFormatter.localizedString(from: end, dateStyle: .short, timeStyle: .short)
+                return relayUntilValue(end)
             }
             return "on"
         }, apply: { context, input in
@@ -922,8 +922,14 @@ enum RelaySettingsEntries {
                 duration = .twoHours
             case "tomorrow":
                 duration = .tomorrow
+            case "on":
+                duration = .indefinitely
             default:
-                return .failed("bad_value")
+                // A read-back (`until <ISO>`): the same end again (Undo, and the skill's «set previous»).
+                guard let until = relayUntilDate(value), until > Date() else {
+                    return .failed("bad_value")
+                }
+                duration = .until(until)
             }
             return await self.setStatus(context, .dnd, duration)
         })
@@ -1018,6 +1024,11 @@ enum RelaySettingsEntries {
     /// saved. The cache alone when the server cannot be reached.
     private static func cloudFetch(_ context: AccountContext) async -> CloudSettingsCache {
         var cache = await self.accountPreference(context, self.cloudSettingsKey, CloudSettingsCache.self) ?? CloudSettingsCache()
+        // One fetch serves a whole command (list asks `available` and `read` of two rows; each fetch is up to two
+        // requests of 10 s, past Hermes's 15 s list timeout on a slow server).
+        if cache.config != nil, cache.savedAt > 0, Int64(Date().timeIntervalSince1970 * 1000.0) - cache.savedAt < 20_000 {
+            return cache
+        }
         guard let configResponse = await self.cloudRequest(context, "GET", CloudPaths.config, nil), configResponse.status == 200 else {
             return cache
         }
@@ -1086,7 +1097,7 @@ enum RelaySettingsEntries {
             }
             let cache = await self.cloudFetch(context)
             guard self.cloudUsable(cache) && cache.settings.enabled else {
-                return .failed("row_disabled: the cloud browser is off")
+                return .failed("row_disabled:relay.cloud_browser: the cloud browser is off")
             }
             return await self.cloudPut(context, cache, CloudSettingsUpdate(tier: tier)) { settings in
                 settings.tier = tier

@@ -520,6 +520,10 @@ func (p *Plugin) checkCommand(w http.ResponseWriter, r *http.Request, actor stri
 			return nil, &apiError{http.StatusForbidden, "forbidden", "caller and target must both be members of channel_id"}
 		}
 	}
+	if isAgentControl(in.Action) && !caller.IsBot {
+		// Agent control is a bot's (the person's agent), even where human callers may drive the browser.
+		return nil, &apiError{http.StatusForbidden, "forbidden", "agent control is for bots"}
+	}
 	if isAgentControl(in.Action) && channel.Type != model.ChannelTypeDirect {
 		// Agent control (agentcontrol.go): the person's own agent, in their 1:1 DM with it.
 		return nil, &apiError{http.StatusForbidden, "forbidden", "agent control works only in your direct message with the person"}

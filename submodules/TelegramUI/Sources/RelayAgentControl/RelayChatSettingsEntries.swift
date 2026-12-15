@@ -47,6 +47,16 @@ enum RelayChatSettingsEntries {
                 return .failed("bad_value")
             }
             let interval: Int32
+            if let until = relayUntilDate(value) {
+                // A read-back (`until <ISO>`): the same end again (Undo, and the skill's «set previous»).
+                let left = Int32(until.timeIntervalSinceNow.rounded())
+                guard left > 0 else {
+                    await relayRun(context.engine.peers.updatePeerMuteSetting(peerId: chat.peerId, threadId: nil, muteInterval: 0))
+                    return .applied
+                }
+                await relayRun(context.engine.peers.updatePeerMuteSetting(peerId: chat.peerId, threadId: nil, muteInterval: left))
+                return .applied
+            }
             switch value {
             case "1h": interval = 60 * 60
             case "8h": interval = 8 * 60 * 60
@@ -138,6 +148,7 @@ enum RelayChatSettingsEntries {
                 return .failed("bad_value")
             }
             UserDefaults.standard.set(bot.botUserId, forKey: RelayAgentSheetHost.botKey(context))
+            RelayAgentSheetHost.shared.refreshTabBarButton(context: context)
             return .applied
         })
         entry.options = { context in
@@ -181,4 +192,19 @@ func relayAwaitCompletion<E>(_ signal: Signal<Never, E>) async -> E? {
             }
         })
     }
+}
+
+/// «until 2026-12-15T13:18:44+01:00» → the date (the timed values' read-back form).
+func relayUntilDate(_ value: String) -> Date? {
+    guard value.hasPrefix("until ") else {
+        return nil
+    }
+    return ISO8601DateFormatter().date(from: String(value.dropFirst("until ".count)))
+}
+
+/// The read-back form of an end: «until <ISO 8601, the device's zone>».
+func relayUntilValue(_ date: Date) -> String {
+    let formatter = ISO8601DateFormatter()
+    formatter.timeZone = .current
+    return "until " + formatter.string(from: date)
 }

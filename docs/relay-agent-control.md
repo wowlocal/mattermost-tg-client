@@ -693,3 +693,25 @@ defaulting to the bot of the latest agent work.
 **Coordinator's baseline UX (2026-12-15)** — adopted as written except: live voice as a call (no realtime voice agent
 in Hermes yet: owner decision), the attach-menu tab and the search row (deferred to after v1, Fable 9), and change
 cards with the sheet open (phase 2b, attached to the bot's reply, Fable 3).
+
+### Independent review (Opus, after the first device pass) — fixed
+
+- needs_person opens the row through the same busy rule as a navigation (a banner while the person types, records
+  or calls); the result says `opened: banner|opened`.
+- Timed values read back as `until <ISO>` and set again as that end (chat mute, Do Not Disturb), so Undo and «set
+  `previous`» restore a timed mute; a failed Undo shows Telegram's info toast.
+- The sheet stays tracked while it comes up from the bar (three missing samples before it counts as closed); a
+  closed sheet drops its screen context; «Спросить …» keeps its quoted message when the bar is up; a sheet restored
+  to full height does not come back minimized after a relaunch.
+- A navigation to a setting whose row the Settings router does not know opens its page; `blocked_by` is the id of
+  the setting that holds the row (`appearance.auto_night`, `appearance.night_mode`, `power.mode`,
+  `relay.cloud_browser`).
+- Plugin 0.19.1: agent control never routes to the cloud browser, is for bots only (even with human callers), and the
+  mute sweep puts a record back when it cannot read the member. The app retries `PUT /v2/mute-until` through a short
+  outage. /stop cancels a `ui_*` command that has not run; agent control does not wait for a cloud restore.
+- One change toast per turn even while the first is being built; Russian plurals for «изменил N настроек»; the
+  cloud-browser rows fetch once per command; the tab-bar button follows the chosen agent.
+
+Not changed: recording in the asking chat still counts as busy (moving the person mid-recording loses it); the
+«left the asking screen» rule ignores `origin_post` and time in the background (kept simple; revisit with QA).
+
