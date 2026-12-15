@@ -10,6 +10,11 @@ META = {
     "tags": ["hub", "apps", "drawer", "regression", "a11y"],
     "bugs": ["HUB-001", "HUB-002"],
     "surfaces": ["relay-apps-drawer-"],
+    # App tiles need an app of the account's bots; the scenario was written on an account that had other agents' test
+    # apps. Seed one of the dev bot's own (the same app chat/composer-apps-collapses seeds).
+    "seed": [{"op": "app_push", "slug": "qa-composer-app", "name": "QA Notes",
+              "files": {"index.html": "<!doctype html><title>QA Notes</title><h1>QA Notes</h1>"}},
+             {"op": "wait", "seconds": 2.0}],
 }
 
 

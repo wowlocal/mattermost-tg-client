@@ -3,7 +3,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import bar, open_browser  # noqa: E402
+from _common import bar, go, open_browser, open_tabs  # noqa: E402
 
 META = {
     "id": "browser/address-first-focus-lists-sites",
@@ -18,6 +18,12 @@ META = {
 
 def run(q):
     open_browser(q)
+    # The person has sites: visit one first (the scenario was written on an account with history; on a fresh one,
+    # or after another scenario cleared it, there is nothing to list — that case is browser/address-focus-empty-history)
+    go(q, "dns.html", "RTX 5070")
+    open_tabs(q)
+    q.tap(id="relay-tab-overview-new")
+    q.see(id="relay-browser-start-page", timeout=10)
     bar(q, "relay-browser-address", "Address", "Адрес")
     q.see(q.L("Sites", "Сайты"), ocr="only", timeout=4)
     q.shot("first-focus")

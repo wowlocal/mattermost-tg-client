@@ -13,6 +13,11 @@ META = {
     "flows": ["CHAT-COMPOSER-1"],
     "tags": ["chat", "regression"],
     "bugs": ["CHAT-018"],
+    # The pill shows only in a DM with a bot that has apps for this person (docs/relay-nav-activity-hub.md §4.2).
+    # The scenario was written on an account that had the dev bot's apps; qa-rc has none until the bot publishes one.
+    "seed": [{"op": "app_push", "slug": "qa-composer-app", "name": "QA Notes",
+              "files": {"index.html": "<!doctype html><title>QA Notes</title><h1>QA Notes</h1>"}},
+             {"op": "wait", "seconds": 2.0}],
 }
 
 
