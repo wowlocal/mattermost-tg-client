@@ -1,27 +1,55 @@
-"""Saved Messages' info screen is not blank (rc-1 QA, old Telegram feature).
+"""Saved Messages' title never opens a blank info screen (rc-1 QA, old Telegram feature).
 
 Found on 45a8f9d8ca: in Saved Messages, a tap on the title (or a tap on the title of the chat-list long-press preview)
 opens a white screen with only ‹ and «Saved Messages», and a button cut off at the right edge: no shared media tabs
-(Media, Links, Files, Voice…), nothing. Telegram opens the saved messages' info with those tabs.
+(Media, Links, Files, Voice…), nothing. Saved Messages' info is Telegram's media-only screen: its shared media tabs and
+nothing else. Telegram makes the title inert while there is no shared media to show (`hasPeerInfo`), but the glass
+title (ChatTitleComponent) took the tap anyway, so an empty Saved Messages opened an empty screen (CHAT-021).
+
+Post-conditions: with no shared media the tap leaves the chat as it was (Telegram's inert title); with a link sent,
+the tap opens the info with its «Links» tab.
 """
+import time
+
 META = {
     "id": "chat/saved-messages-info",
-    "title": "Saved Messages' info shows its content",
+    "title": "Saved Messages' title opens its shared media, never a blank screen",
     "flows": ["CHAT-OLD-INFO"],
     "tags": ["chat", "regression"],
     "bugs": ["CHAT-021"],
 }
 
 
-def run(q):
-    q.flow_begin("CHAT-OLD-INFO", "Saved Messages → tap the title")
+def _open_saved(q):
     q.swipe("down", distance=0.25)
     q.tap_text(("Search", "Поиск"))
     q.type("Saved")
     q.tap_text(("Saved Messages", "Избранное"))
     q.see(("Send media", "Отправить медиа"), timeout=8)
-    q.step("Tap the chat's title")
+
+
+def run(q):
+    q.flow_begin("CHAT-OLD-INFO", "Saved Messages → tap the title")
+    q.step("SETUP: an empty Saved Messages (no shared media)")
+    q.seed("saved_clear")
+    time.sleep(3)
+    _open_saved(q)
+    time.sleep(3)   # the title's «has shared media» answer settles
+    q.step("Tap the title of an empty Saved Messages: nothing to show, the chat stays")
+    q.tap(("Saved Messages", "Избранное"), type="Group")
+    time.sleep(2)
+    q.shot("saved-empty-title-tapped")
+    q.see(("Send media", "Отправить медиа"), timeout=4)
+    q.not_see(("Links", "Ссылки", "Media", "Медиа"), ocr="only", timeout=1)
+
+    q.step("Send a link, then tap the title: the info shows its Links tab")
+    q.tap_text(("Message", "Сообщение"), exact=True)
+    token = "saved%d" % (time.time() % 100000)
+    q.type("%s https://example.com/%s" % (token, token))
+    q.tap(("Send", "Отправить"), exact=True)
+    q.see(token, timeout=10)
+    time.sleep(3)
     q.tap(("Saved Messages", "Избранное"), type="Group")
     q.shot("saved-messages-info")
-    q.see(("Media", "Медиа", "Links", "Ссылки", "Files", "Файлы", "Voice", "Голосовые", "No messages", "Нет сообщений"),
-          ocr="only", timeout=6)
+    q.see(("Links", "Ссылки"), ocr="only", timeout=8)
+    q.see("example.com", ocr="only", timeout=4)
