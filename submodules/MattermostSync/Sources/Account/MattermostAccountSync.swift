@@ -754,7 +754,14 @@ public final class MattermostAccountSync: @unchecked Sendable {
         transaction.updatePeerChatListInclusion(peerId, inclusion: .ifHasMessagesOrOneOf(groupId: groupId, pinningIndex: nil, minTimestamp: self.chatListMinTimestamp(channel)))
 
         let muted = member.notifyProps["mark_unread"] == "mention"
-        let notificationSettings = TelegramPeerNotificationSettings.defaultSettings.withUpdatedMuteState(muted ? .muted(until: Int32.max) : .unmuted)
+        // A mute for a time made on this device keeps its end (the plugin unmutes the server then): the sync must not
+        // turn it into a mute for good.
+        var muteUntil = Int32.max
+        if muted, let current = transaction.getPeerNotificationSettings(id: peerId) as? TelegramPeerNotificationSettings,
+           case let .muted(until) = current.muteState, until > Int32(Date().timeIntervalSince1970) {
+            muteUntil = until
+        }
+        let notificationSettings = TelegramPeerNotificationSettings.defaultSettings.withUpdatedMuteState(muted ? .muted(until: muteUntil) : .unmuted)
         transaction.updateCurrentPeerNotificationSettings([peerId: notificationSettings])
 
         let channelState = ChannelState(channel: channel, member: member, kind: kind, peerId: peerId, teamId: teamId, mentionCount: self.memberMentionCount(member))
