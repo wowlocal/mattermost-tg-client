@@ -321,19 +321,26 @@ public final class RelayStartPageView: UIView {
         return false
     }
 
+    /// «Все» under «Из ваших чатов» as the app's own screen: Relay's adapter presents Telegram's list
+    /// (ItemListController, Telegram's modal presentation and «Done»; pipeline BROW-049) and returns how to close it and
+    /// whether it is still shown. Unset (the Relay Lab, which has no Telegram), a plain UIKit list stands in.
+    public var presentAllChatLinks: ((_ links: [StartPageModel.ChatLink], _ open: @escaping (String) -> Void) -> (dismiss: () -> Void, isShown: () -> Bool))?
+    private var presentedChatLinks: (dismiss: () -> Void, isShown: () -> Bool)?
+
     /// «Все» under «Из ваших чатов».
     public func showAllChatLinks() {
         let links = self.allChatLinks?() ?? []
-        let list = RelayChatLinksController(links: links, strings: self.strings, now: Date().timeIntervalSince1970)
-        list.onOpen = { [weak self] url in
+        let open: (String) -> Void = { [weak self] url in
             self?.onOpenSite?(url)
         }
+        if let present = self.presentAllChatLinks {
+            self.presentedChatLinks = present(links, open)
+            return
+        }
+        let list = RelayChatLinksController(links: links, strings: self.strings, now: Date().timeIntervalSince1970)
+        list.onOpen = open
         let navigation = UINavigationController(rootViewController: list)
         navigation.overrideUserInterfaceStyle = self.overrideUserInterfaceStyle
-        if let sheet = navigation.sheetPresentationController {
-            sheet.detents = [.medium(), .large()]
-            sheet.prefersGrabberVisible = true
-        }
         var top = self.window?.rootViewController
         while let presented = top?.presentedViewController {
             top = presented
@@ -347,6 +354,11 @@ public final class RelayStartPageView: UIView {
     /// Closes «Все»'s list (the debug remote).
     @discardableResult
     public func dismissAllChatLinks() -> Bool {
+        if let presented = self.presentedChatLinks, presented.isShown() {
+            presented.dismiss()
+            self.presentedChatLinks = nil
+            return true
+        }
         guard let sheet = self.chatLinksSheet, sheet.presentingViewController != nil else {
             return false
         }
@@ -355,7 +367,22 @@ public final class RelayStartPageView: UIView {
     }
 
     public var chatLinksSheetShown: Bool {
+        if let presented = self.presentedChatLinks, presented.isShown() {
+            return true
+        }
         return self.chatLinksSheet?.presentingViewController != nil
+    }
+
+    /// A site's badge (its letter on its colour) as an image, for a list row's icon outside this view (BROW-049).
+    public static func siteBadgeImage(url: String, size: CGFloat) -> UIImage {
+        let radius = floor(size * 0.26)
+        let badge = RelayHubBadgeView(badge: SiteBadge.of(url: url), size: size, radius: radius, font: floor(size * 0.45))
+        badge.frame = CGRect(x: 0.0, y: 0.0, width: size, height: size)
+        badge.layoutIfNeeded()
+        return UIGraphicsImageRenderer(size: CGSize(width: size, height: size)).image { context in
+            UIBezierPath(roundedRect: CGRect(x: 0.0, y: 0.0, width: size, height: size), cornerRadius: radius).addClip()
+            badge.layer.render(in: context.cgContext)
+        }
     }
 
     private func avatar(_ name: String, state: StartPageModel.LiveTask.State?) -> UIView {

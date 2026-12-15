@@ -293,6 +293,8 @@ public struct AgentStrings: Hashable, Sendable {
     public var all: String { t("Все", "All") }
     public var edit: String { t("Изменить", "Edit") }
     public var fromYourChats: String { t("Из ваших чатов", "From your chats") }
+    /// The title of «Все»'s list (Telegram's screen titles are Title Case in English; BROW-049).
+    public var fromYourChatsTitle: String { t("Из ваших чатов", "From Your Chats") }
     public var apps: String { t("Приложения", "Apps") }
     public var sites: String { t("Сайты", "Sites") }
     public var search: String { t("Поиск", "Search") }
