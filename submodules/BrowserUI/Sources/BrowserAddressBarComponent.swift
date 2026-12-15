@@ -547,12 +547,15 @@ final class AddressBarContentComponent: Component {
             self.clearIconButton.accessibilityLabel = strings.WebSearch_RecentSectionClear
             self.clearIconButton.accessibilityIdentifier = "relay-browser-address-clear"
             self.clearIconButton.accessibilityElementsHidden = !isActiveWithText
+            self.clearIconButton.isAccessibilityElement = isActiveWithText
             if let cancelButtonView = self.cancelButton.view {
-                cancelButtonView.isAccessibilityElement = true
+                // Only while it shows (an element view ignores its own accessibilityElementsHidden; on iPad it never shows).
+                let cancelShown = isActiveWithText && !isTablet
+                cancelButtonView.isAccessibilityElement = cancelShown
+                cancelButtonView.accessibilityElementsHidden = !cancelShown
                 cancelButtonView.accessibilityLabel = strings.Common_Close
                 cancelButtonView.accessibilityTraits = .button
-                cancelButtonView.accessibilityIdentifier = "relay-browser-address-cancel"
-                cancelButtonView.accessibilityElementsHidden = !(isActiveWithText && !isTablet)
+                cancelButtonView.accessibilityIdentifier = cancelShown ? "relay-browser-address-cancel" : nil
             }
 
             textField.textColor = theme.rootController.navigationSearchBar.inputTextColor
