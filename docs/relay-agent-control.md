@@ -342,6 +342,17 @@ vanish exactly when the person has two things going. Top = state, bottom = conve
 
 ### The sheet [R2]
 
+**As built in v1 (iOS):** the sheet is Telegram's modal card (the Scheduled Messages / browser presentation: ✕ left,
+the topic's title, ⋯ right, the bot forum's topic strip, the real composer with voice) on the agent's last topic; a
+swipe down — or a navigation from it — minimizes it into Telegram's minimized bar exactly as the browser and mini apps
+minimize (the chat is a `MinimizableController` while it is the agent's sheet). The card opens at full height:
+Telegram's modal card has no medium detent, and the attachment sheet that has one is built around the attach menu's
+panel (a chat's own composer and keyboard fight it). The research's ~55–60 % detent is therefore an open owner
+decision (it needs the attachment-sheet rework). The context (the screen under the sheet, or the quoted message) is
+attached to what the person sends and shown at open as Telegram's info toast «Контекст: Настройки › Уведомления ·
+Убрать» (its action drops the context) instead of a strip above the composer, which would need a new chat input
+accessory.
+
 - **Header:** grabber; ✕ left; «Виталик» + status subtitle («ассистент», «печатает…», «выполняет: 2/5») centre; ⋯
   right: «Открыть чат» (pushes the full DM, same messages), «Новая тема», «Очистить контекст» (drops the context strip
   for this conversation).

@@ -263,6 +263,29 @@ class Seeder:
             raise SeedError("ui %s: HTTP %s %s" % (action, status, view))
         return view
 
+    def op_person_post(self, message, channel=None, root_id="", team="engineering", channel_name="town-square"):
+        """A post as the device's person (the story's starting state: a thread to navigate to). Returns {"id"}."""
+        token = self._person()
+        if not channel:
+            status, team_obj = self._request("GET", "/api/v4/teams/name/%s" % team, token)
+            status, ch = self._request("GET", "/api/v4/teams/%s/channels/name/%s" % (team_obj.get("id", ""), channel_name), token)
+            channel = ch.get("id", "")
+        status, post = self._request("POST", "/api/v4/posts", token, {"channel_id": channel, "message": message, "root_id": root_id or ""})
+        if status not in (200, 201):
+            raise SeedError("person_post: HTTP %s %s" % (status, post))
+        return {"id": post["id"], "channel_id": channel}
+
+    def op_person_delete(self, post_id):
+        """Deletes a post as the device's person (a thread that is gone)."""
+        status, out = self._request("DELETE", "/api/v4/posts/%s" % post_id, self._person())
+        return {"status": status}
+
+    def op_member_mark_unread(self, channel):
+        """The person's channel member `mark_unread` on the server (all | mention)."""
+        status, me = self._request("GET", "/api/v4/users/me", self._person())
+        status, member = self._request("GET", "/api/v4/channels/%s/members/%s" % (channel, me.get("id", "")), self._person())
+        return {"mark_unread": (member.get("notify_props") or {}).get("mark_unread")}
+
     def op_wait(self, seconds=2.0):
         time.sleep(float(seconds))
         return {"ok": True}
