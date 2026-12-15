@@ -108,6 +108,18 @@ final class PostActionButtonsTests: XCTestCase {
         XCTAssertEqual(rows[1][1].kind, .reply(command: "/deny", choice: .deny))
     }
 
+    func testButtonsFollowTelegramsLanguageWhenTheAppSetsIt() throws {
+        // rc-1 UX: a Russian interface showed «Allow Once» under an English prompt.
+        defer { RelayProgressProps.uiLanguage = nil }
+        RelayProgressProps.uiLanguage = "ru"
+        XCTAssertTrue(try XCTUnwrap(AgentApprovalPrompt.parse(Self.hermesTextPrompt())).russian)
+        RelayProgressProps.uiLanguage = "en"
+        let russianPrompt = "```\nx\n```\nОтветьте `/approve` или `/deny`."
+        XCTAssertFalse(try XCTUnwrap(AgentApprovalPrompt.parse(russianPrompt)).russian)
+        RelayProgressProps.uiLanguage = nil
+        XCTAssertTrue(try XCTUnwrap(AgentApprovalPrompt.parse(russianPrompt)).russian, "without the app's language, the prompt's")
+    }
+
     func testChoicesFollowThePrompt() throws {
         let noPermanent = try XCTUnwrap(AgentApprovalPrompt.parse(Self.hermesTextPrompt(always: false)))
         XCTAssertEqual(noPermanent.choices, [.once, .session, .deny])

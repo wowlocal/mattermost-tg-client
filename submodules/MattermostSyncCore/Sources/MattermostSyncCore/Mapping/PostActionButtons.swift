@@ -356,7 +356,7 @@ public struct AgentApprovalPrompt: Equatable {
         guard let prefix, found.contains(.deny), found.count >= 2 else {
             return self.parseSlashConfirm(message)
         }
-        return AgentApprovalPrompt(prefix: prefix, choices: AgentApprovalChoice.allCases.filter { found.contains($0) }, deadlineSeconds: self.deadlineSeconds(tail), kind: .exec, russian: self.isRussian(message))
+        return AgentApprovalPrompt(prefix: prefix, choices: AgentApprovalChoice.allCases.filter { found.contains($0) }, deadlineSeconds: self.deadlineSeconds(tail), kind: .exec, russian: self.buttonsRussian(message))
     }
 
     /// A slash-command confirmation: its last non-empty line names, as inline code of one prefix, `approve` and
@@ -392,10 +392,20 @@ public struct AgentApprovalPrompt: Equatable {
         guard let prefix, found.contains(.once), found.contains(.cancel) else {
             return nil
         }
-        return AgentApprovalPrompt(prefix: prefix, choices: AgentApprovalChoice.allCases.filter { found.contains($0) }, deadlineSeconds: self.defaultDeadlineSeconds, kind: .slashConfirm, russian: self.isRussian(message))
+        return AgentApprovalPrompt(prefix: prefix, choices: AgentApprovalChoice.allCases.filter { found.contains($0) }, deadlineSeconds: self.defaultDeadlineSeconds, kind: .slashConfirm, russian: self.buttonsRussian(message))
     }
 
     /// Whether a prompt is in Russian: Cyrillic letters outside its code.
+    /// The buttons' language: Telegram's when the app has set it (RelayProgressProps.uiLanguage, via
+    /// RelayInterfaceLanguage), so a Russian interface never shows «Approve Once» under an English prompt (rc-1 UX);
+    /// else the prompt's own language, as before (tests, tools).
+    public static func buttonsRussian(_ message: String) -> Bool {
+        if let ui = RelayProgressProps.uiLanguage {
+            return ui == "ru"
+        }
+        return self.isRussian(message)
+    }
+
     public static func isRussian(_ message: String) -> Bool {
         var inCode = false
         for scalar in message.unicodeScalars {
