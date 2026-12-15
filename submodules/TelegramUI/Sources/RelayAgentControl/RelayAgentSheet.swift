@@ -27,6 +27,10 @@ final class RelayAgentSheetHost {
     /// The sheet's chat while it is up.
     private weak var sheet: ViewController?
     private var sheetPeer: EnginePeer.Id?
+    /// The agent's DM the sheet shows (while it is up or in the bar).
+    var sheetPeerId: EnginePeer.Id? {
+        return self.sheet == nil ? nil : self.sheetPeer
+    }
     private var sheetChannel: String?
     /// The screen under the sheet when it opened (its descriptor), sent with what the person writes there; nil after
     /// the person removed the context.
@@ -153,8 +157,19 @@ final class RelayAgentSheetHost {
             }
             self.missingSamples = 0
             if minimized, let top = RelayScreenDescriptor.topChat(app: app), top !== sheet, top.chatLocation.peerId == self.sheetPeer {
-                app.rootController.minimizedContainer?.removeController(sheet)
+                // One live conversation (AC-ANY-F6, rc-2 QA AGEN-013): the bar goes as a whole when the sheet was its
+                // only item (`removeController` alone left an empty bar up), and the DM shows the sheet's topic, where
+                // what was written in the sheet is.
+                let sheetThread = sheet.chatLocation.threadId
+                if let container = app.rootController.minimizedContainer, container.controllers.count > 1 {
+                    container.removeController(sheet)
+                } else {
+                    app.rootController.dismissMinimizedControllers(animated: true)
+                }
                 self.forget()
+                if let sheetThread, top.chatLocation.threadId == nil {
+                    top.updateChatLocationThread(threadId: sheetThread)
+                }
             }
         }
     }
@@ -163,6 +178,12 @@ final class RelayAgentSheetHost {
     private var sheetTitle: String?
     /// `open(quoted:)` brings the bar up with a context of its own, which the restore must keep.
     private var keepContextOnMaximize = false
+
+    /// ✕ on the minimized bar.
+    func closedFromBar() {
+        UserDefaults.standard.set(false, forKey: RelayAgentSheetHost.minimizedKey)
+        UserDefaults.standard.synchronize()
+    }
 
     private func forget() {
         self.sheet = nil
@@ -579,6 +600,13 @@ extension ChatControllerImpl: MinimizableController {
     }
 
     public func shouldDismissImmediately() -> Bool {
+        if self.relayAgentSheet {
+            // Telegram's bar asks this only when the person closes it (✕ or a swipe away): forgotten now, so a
+            // relaunch right after does not bring it back (rc-2 QA AGEN-014; the 1 s sampling needed 3 s).
+            MainActor.assumeIsolated {
+                RelayAgentSheetHost.shared.closedFromBar()
+            }
+        }
         return true
     }
 }

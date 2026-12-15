@@ -490,7 +490,16 @@ extension ChatControllerImpl {
                 return
             }
             let context = self.context
+            // The full DM at the sheet's own topic (rc-2 QA AGEN-013: its top level does not show what was written here).
+            var thread: ChatReplyThreadMessage?
+            if case let .replyThread(message) = self.chatLocation {
+                thread = message
+            }
             self.dismiss(completion: {
+                if let thread {
+                    context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: context, chatLocation: .replyThread(thread)))
+                    return
+                }
                 let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
                 |> deliverOnMainQueue).startStandalone(next: { peer in
                     guard let peer else {

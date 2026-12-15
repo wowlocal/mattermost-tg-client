@@ -60,13 +60,24 @@ enum RelayScreenDescriptor {
         return chat.chatLocation.peerId == bot
     }
 
-    static func settingsPage(of controller: ViewController, lang: String) -> String? {
+    static func settingsPage(of controller: ViewController, lang: String, strings: PresentationStrings? = nil) -> String? {
         if let page = RelayRouteExecutor.shared.pageOf(controller) {
             return page
         }
         let title = (controller.navigationItem.title ?? controller.title ?? "").trimmingCharacters(in: .whitespaces)
         guard !title.isEmpty else {
             return nil
+        }
+        // Screens whose title is not the catalog's name for them (Telegram titles Notifications and Sounds
+        // «Уведомления» / "Notifications"; Relay's push page is «Push и упоминания»): matched by the app's own title
+        // strings, so a page opened by hand reads as the page (rc-2 QA AGEN-011).
+        if let strings {
+            if title == strings.Notifications_Title {
+                return "notifications"
+            }
+            if title == strings.Relay_NotificationPrefs_Title {
+                return "push"
+            }
         }
         return RelaySettingsCatalog.pages.first(where: { $0.ru == title || $0.en == title })?.id
     }
@@ -133,7 +144,7 @@ enum RelayScreenDescriptor {
             }
             return out
         }
-        if let page = self.settingsPage(of: controller, lang: lang) {
+        if let page = self.settingsPage(of: controller, lang: lang, strings: context.sharedContext.currentPresentationData.with({ $0 }).strings) {
             out["kind"] = "settings"
             out["page"] = page
             if let row = RelayRouteExecutor.shared.rowOf(controller) {
@@ -465,10 +476,19 @@ final class RelayRouteExecutor {
             }
             return ["ok": true, "outcome": "banner", "busy": reason, "target": target, "link": link]
         }
+        // Asked from the sheet: «Вернуться» brings back the tab it was over and the sheet itself (AC-NAV-F10).
+        let fromSheet = RelayAgentSheetHost.shared.isInFront && RelayAgentSheetHost.shared.sheetPeerId == origin
+        let originTab = self.root(app)?.rootTabController?.selectedIndex
         let switchedTab = open()
         if switchedTab, let origin {
             let botUserId = request.botUserId
             RelayAgentControl.shared.showReturnToast(context: context, botUserId: botUserId, botName: request.botDisplayName, target: target, back: { [weak self] in
+                if fromSheet, let root = self?.root(app), let tabs = root.rootTabController, let originTab, originTab < tabs.controllers.count {
+                    root.popToRoot(animated: false)
+                    tabs.selectedIndex = originTab
+                    RelayAgentSheetHost.shared.open(context: context, app: app, quoted: nil)
+                    return
+                }
                 self?.reopen(context: context, app: app, peerId: origin)
             })
         }
@@ -500,6 +520,22 @@ final class RelayRouteExecutor {
     private func linkDestination(_ context: AccountContext, _ route: MattermostLinkRoute) async -> MattermostLinkDestination? {
         let target = MattermostSync.agentLinkTarget(accountId: context.account.id, route: route)
         return await relayAwait(MattermostSync.linkDestination(target: target))
+    }
+
+    /// `to: chat`: the chat opens on the Chats tab (AC-NAV-F10), a tab switch when another tab was in front (then
+    /// «Вернуться» brings that tab back; rc-2 QA AGEN-012). True when it switched tabs.
+    private func openOnChatsTab(_ destination: MattermostLinkDestination, context: AccountContext, app: AuthorizedApplicationContext?) -> Bool {
+        guard let root = self.root(app) else {
+            return false
+        }
+        var switched = false
+        if let tabs = root.rootTabController, !(tabs.currentController is ChatListController) {
+            RelayAgentSheetHost.shared.minimizeIfInFront()
+            root.openChats()
+            switched = true
+        }
+        self.open(destination, context: context, app: app)
+        return switched
     }
 
     /// Opens a resolved link destination on the current stack.
@@ -550,6 +586,9 @@ final class RelayRouteExecutor {
         switch route.to {
         case .chats:
             return .ready(lang == "ru" ? "Чаты" : "Chats", { [weak self] in
+                // The sheet goes into the bar first: `openChats` pops the root stack, which dropped it with its draft
+                // (rc-2 QA AGEN-012).
+                RelayAgentSheetHost.shared.minimizeIfInFront()
                 self?.root(app)?.openChats()
                 return true
             })
@@ -561,8 +600,7 @@ final class RelayRouteExecutor {
             }
             if let chat = found.first {
                 return .ready(chat.title, { [weak self] in
-                    self?.open(.chat(peerId: chat.peerId), context: context, app: app)
-                    return false
+                    return self?.openOnChatsTab(.chat(peerId: chat.peerId), context: context, app: app) ?? false
                 })
             }
             if reference.hasPrefix("@"), let destination = await self.linkDestination(context, .directMessage(teamName: nil, username: String(reference.dropFirst()))) {
@@ -570,8 +608,7 @@ final class RelayRouteExecutor {
                     return .failed(self.failure(f), [:])
                 }
                 return .ready(reference, { [weak self] in
-                    self?.open(destination, context: context, app: app)
-                    return false
+                    return self?.openOnChatsTab(destination, context: context, app: app) ?? false
                 })
             }
             if reference.hasPrefix("~"), let destination = await self.linkDestination(context, .channel(teamName: nil, channelName: String(reference.dropFirst()))) {
@@ -579,8 +616,7 @@ final class RelayRouteExecutor {
                     return .failed(self.failure(f), [:])
                 }
                 return .ready(reference, { [weak self] in
-                    self?.open(destination, context: context, app: app)
-                    return false
+                    return self?.openOnChatsTab(destination, context: context, app: app) ?? false
                 })
             }
             return .failed("not_found", [:])

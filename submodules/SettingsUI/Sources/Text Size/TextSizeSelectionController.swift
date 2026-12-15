@@ -543,6 +543,15 @@ private final class TextSizeSelectionControllerNode: ASDisplayNode, ASScrollView
         dateHeaderNode.updateLayout(size: self.messagesContainerNode.frame.size, leftInset: layout.safeInsets.left, rightInset: layout.safeInsets.right, transition: .immediate)
     }
     
+    /// MATTERMOST: the stored text size changed from elsewhere (Relay's agent, another device): the open screen
+    /// shows it, and its Apply keeps it (rc-2 QA AGEN-009: Apply wrote the stale selection back, silently undoing it).
+    func storedTextSizeChanged(_ stored: PresentationThemeSettings) {
+        self.presentationThemeSettings.useSystemFont = stored.useSystemFont
+        self.presentationThemeSettings.fontSize = stored.fontSize
+        self.presentationThemeSettings.listsFontSize = stored.listsFontSize
+        self.updatePresentationThemeSettings(self.presentationThemeSettings)
+    }
+
     func updatePresentationThemeSettings(_ presentationThemeSettings: PresentationThemeSettings) {
         let fontSize: PresentationFontSize
         let listsFontSize: PresentationFontSize
@@ -660,6 +669,28 @@ final class TextSizeSelectionController: ViewController {
         |> deliverOnMainQueue).start(next: { [weak self] presentationData in
             if let strongSelf = self {
                 strongSelf.presentationData = presentationData
+            }
+        })
+        // MATTERMOST: a text size stored while the screen is open (Relay's agent, rc-2 QA AGEN-009) moves its selection.
+        var lastStored = (presentationThemeSettings.useSystemFont, presentationThemeSettings.fontSize, presentationThemeSettings.listsFontSize)
+        self.presentationThemeSettingsDisposable = (context.sharedContext.accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.presentationThemeSettings])
+        |> map { sharedData -> PresentationThemeSettings in
+            return sharedData.entries[ApplicationSpecificSharedDataKeys.presentationThemeSettings]?.get(PresentationThemeSettings.self) ?? PresentationThemeSettings.defaultSettings
+        }
+        |> deliverOnMainQueue).start(next: { [weak self] stored in
+            let current = (stored.useSystemFont, stored.fontSize, stored.listsFontSize)
+            if current.0 == lastStored.0 && current.1 == lastStored.1 && current.2 == lastStored.2 {
+                return
+            }
+            lastStored = current
+            guard let self else {
+                return
+            }
+            self.presentationThemeSettings.useSystemFont = stored.useSystemFont
+            self.presentationThemeSettings.fontSize = stored.fontSize
+            self.presentationThemeSettings.listsFontSize = stored.listsFontSize
+            if self.isNodeLoaded {
+                self.controllerNode.storedTextSizeChanged(stored)
             }
         })
     }

@@ -249,7 +249,7 @@ enum RelaySettingsEntries {
     // !presentationThemeSettings.automaticThemeSwitchSetting.force (the row's `enabled`, ThemeSettingsController 456:
     // `!presentationData.autoNightModeTriggered || presentationThemeSettings.automaticThemeSwitchSetting.force`).
     private static func nightMode() -> RelaySettingsEntry? {
-        return self.make("appearance.night_mode", read: { context in
+        var entry = self.make("appearance.night_mode", read: { context in
             return await self.sharedTheme(context).automaticThemeSwitchSetting.force
         }, apply: { context, input in
             guard let value = self.boolValue(input) else {
@@ -266,6 +266,16 @@ enum RelaySettingsEntries {
             }))
             return .applied
         })
+        // Refused either way while the automatic night theme holds the row (the row is disabled): «off» while the
+        // system made the app dark must not read as done (rc-2 QA AGEN-010), and a read says enabled: false.
+        entry?.blockedBy = { context in
+            let settings = await self.sharedTheme(context)
+            if context.sharedContext.currentPresentationData.with({ $0 }).autoNightModeTriggered && !settings.automaticThemeSwitchSetting.force {
+                return "appearance.auto_night"
+            }
+            return nil
+        }
+        return entry
     }
 
     /// ThemeAutoNightSettingsController `updateMode` 417–448 through `updateSettings` 370 (persisted only when
