@@ -43,6 +43,12 @@ browserkit() {
 catalyst() {  # package dir, scheme
   ~/.local/bin/mojo-run -C "$wt" -- /bin/bash -lc "set -o pipefail; export DEVELOPER_DIR=\$HOME/Applications/Xcode.app/Contents/Developer; cd submodules/$1 && xcodebuild test -scheme $2 -destination 'platform=macOS,variant=Mac Catalyst' -derivedDataPath /tmp/relay-unit-$2-\$\$ 2>&1 | grep -aE 'swift:[0-9]+:[0-9]+: error|Executed [0-9]+ tests|TEST SUCCEEDED|TEST FAILED|failed \\(|error:' | tail -40"
 }
+# RelayAgentSession needs UIKit's application (WKWebView pages): it tests on an iOS simulator on Mojo, the iPhone 17
+# 38AEBB2B kept for unit runs (booted by xcodebuild, shut down after).
+UNIT_SIM=${RELAY_UNIT_SIM:-38AEBB2B-95F2-477C-B58B-ABAA0866F9B0}
+agentsession() {
+  ~/.local/bin/mojo-run -C "$wt" -- /bin/bash -lc "set -o pipefail; export DEVELOPER_DIR=\$HOME/Applications/Xcode.app/Contents/Developer; cd submodules/RelayAgentSession && xcodebuild test -scheme RelayAgentSession -destination 'platform=iOS Simulator,id=$UNIT_SIM' -derivedDataPath /tmp/relay-unit-RelayAgentSession-\$\$ 2>&1 | grep -aE 'swift:[0-9]+:[0-9]+: error|Executed [0-9]+ tests|TEST SUCCEEDED|TEST FAILED|error:' | tail -40; rc=\$?; \$DEVELOPER_DIR/usr/bin/simctl shutdown $UNIT_SIM >/dev/null 2>&1; exit \$rc"
+}
 synccore() {
   ~/.local/bin/mojo-run -C "$wt" -- /bin/bash -lc 'set -o pipefail; export DEVELOPER_DIR=$HOME/Applications/Xcode.app/Contents/Developer; cd submodules/MattermostSyncCore && swift test --jobs 4 2>&1 | grep -av "Test run with 0 tests" | tail -40'
 }
@@ -51,7 +57,7 @@ case ",$suites," in *,hermes,*) run_suite hermes-relay-browser bash -c "cd tools
 case ",$suites," in *,plugin,*) run_suite relay-browser-plugin bash -c "cd infra/relay-browser && docker run --rm -v \"\$PWD\":/src -v $HOME/relay-builds/go-mod-cache:/go/pkg/mod -w /src golang:1.25 go test ./... 2>&1" ;; esac
 case ",$suites," in *,appscore,*) run_suite RelayAppsCore catalyst RelayApps RelayApps ;; esac
 case ",$suites," in *,synccore,*) run_suite MattermostSyncCore synccore ;; esac
-case ",$suites," in *,agentsession,*) run_suite RelayAgentSession catalyst RelayAgentSession RelayAgentSession ;; esac
+case ",$suites," in *,agentsession,*) run_suite RelayAgentSession agentsession ;; esac
 json="$json]"
 printf '{"commit":"%s","worktree":"%s","at":"%s","suites":%s}\n' "$commit" "$wt" "$(date +%Y-%m-%dT%H:%M:%S)" "$json" > "$out/unit.json"
 python3 -c "import json,sys; d=json.load(open('$out/unit.json')); sys.exit(0 if all(s['status']=='pass' for s in d['suites']) else 1)"
