@@ -4,6 +4,9 @@
 def to_settings(q):
     """The tab bar's Settings tab, in either language."""
     q.tap_text(("Настройки", "Settings"), exact=True)
+    # Settings keeps its scroll between visits: after the Language row (at the bottom) the first rows sit under the bar
+    # (rc-2: Home Screen Widgets made the list one row longer). Back to its top first.
+    q.swipe("down", distance=0.5)
     q.see(("Сохранённые", "Saved Posts", "Избранное", "Saved Messages"), ocr="only", timeout=6)
 
 

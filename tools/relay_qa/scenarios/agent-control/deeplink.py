@@ -15,7 +15,8 @@ def run(q):
     q.seed("person_post", message="Ссылка: [Открыть оформление](relay://go?to=settings&page=appearance)")
     chat_list(q)
     open_chat(q, "Town Square")
-    q.tap_text("Открыть оформление")
+    # The newest link (the bottom-most: the shared channel keeps earlier runs' links, one under the bar).
+    q.tap_text("Открыть оформление", index=-1)
     time.sleep(1.5)
     now = screen(q)
     expect(q, now.get("kind") == "settings" and now.get("page") == "appearance", "the link did not open Appearance: %s" % now)

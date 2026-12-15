@@ -176,6 +176,16 @@ class Q:
                 if label is None:
                     found.append(e)
                     continue
+            if label is None:
+                # By type (and position) alone: `q.tap(type="TextArea")` — an empty composer has no label or value
+                # (rc-2: it matched only while an earlier run's draft filled the value).
+                if type and e.type.lower() != type.lower():
+                    continue
+                if (below is not None and e.cy < below) or (above is not None and e.cy > above):
+                    continue
+                if type:
+                    found.append(e)
+                continue
             hay = [_norm(e.label), _norm(e.value)]
             if exact and want not in hay:
                 continue
