@@ -191,6 +191,8 @@ public final class RelayStartPageView: UIView {
         }
         self.blocks = []
         self.menuSites = [:]
+        self.menuChatLinks = [:]
+        self.menuApps = [:]
         self.menuTriggers = []
         self.emptyLabel.removeFromSuperview()
 
@@ -252,8 +254,12 @@ public final class RelayStartPageView: UIView {
             case let .chatLinks(links, _):
                 let header = RelayHubHeader(title: strings.fromYourChats, action: strings.all, identifier: "relay-start-chats-all")
                 header.onAction = { [weak self] in self?.showAllChatLinks() }
-                let rows = links.enumerated().map { index, link in
-                    return self.chatRow(link, index: index, query: "", now: self.now)
+                let rows = links.enumerated().map { index, link -> RelayHubRow in
+                    let row = self.chatRow(link, index: index, query: "", now: self.now)
+                    // Touch and hold: Telegram's menu, nothing opens until a choice (pipeline BROW-052).
+                    self.menuChatLinks[ObjectIdentifier(row)] = link
+                    self.addMenu(to: row)
+                    return row
                 }
                 self.blocks.append(Block(header: header, content: .rows(RelayHubRowsBox(rows: rows))))
             case let .ask(bot, chips):
@@ -272,6 +278,8 @@ public final class RelayStartPageView: UIView {
                     let tile = RelayHubTile(icon: RelayHubBadgeView(glyph: app.glyph, color: app.color, size: 52.0, radius: 14.0, font: 24.0), name: app.name, iconSize: 52.0, identifier: "relay-start-app-\(app.id)")
                     let id = app.id
                     tile.addAction(UIAction { [weak self] _ in self?.onOpenApp?(id) }, for: .touchUpInside)
+                    self.menuApps[ObjectIdentifier(tile)] = id
+                    self.addMenu(to: tile)
                     strip.addSubview(tile)
                     return tile
                 }
@@ -514,6 +522,8 @@ public final class RelayStartPageView: UIView {
     }
 
     private var menuSites: [ObjectIdentifier: (site: StartPageModel.Site, favorite: Bool)] = [:]
+    private var menuChatLinks: [ObjectIdentifier: StartPageModel.ChatLink] = [:]
+    private var menuApps: [ObjectIdentifier: String] = [:]
     private var menuTriggers: [RelayMenuTrigger] = []
 
     // MARK: Layout (the browser sets the frame)
@@ -590,10 +600,33 @@ extension RelayStartPageView {
 
     /// A tile: «Изменить», «Убрать из избранного»; a recent site: «В избранное». None while editing.
     func menu(for view: UIView) -> UIMenu? {
-        guard !self.isEditingFavorites, let entry = self.menuSites[ObjectIdentifier(view)] else {
+        guard !self.isEditingFavorites else {
             return nil
         }
         let strings = self.strings
+        if let link = self.menuChatLinks[ObjectIdentifier(view)] {
+            // A link from the chats: open it, or copy it (BROW-052; a hold opened it).
+            let url = link.url
+            return UIMenu(children: [
+                RelayMenus.action(title: strings.open, image: UIImage(systemName: "safari")) { [weak self] in
+                    self?.onOpenSite?(url)
+                },
+                RelayMenus.action(title: strings.copyLink, image: UIImage(systemName: "doc.on.doc")) {
+                    UIPasteboard.general.string = url
+                },
+            ])
+        }
+        if let appId = self.menuApps[ObjectIdentifier(view)] {
+            // An app: open it (BROW-052; a hold opened it).
+            return UIMenu(children: [
+                RelayMenus.action(title: strings.open, image: UIImage(systemName: "arrow.up.forward.app")) { [weak self] in
+                    self?.onOpenApp?(appId)
+                },
+            ])
+        }
+        guard let entry = self.menuSites[ObjectIdentifier(view)] else {
+            return nil
+        }
         if entry.favorite {
             return UIMenu(children: [
                 RelayMenus.action(title: strings.edit, image: UIImage(systemName: "arrow.up.arrow.down")) { [weak self] in

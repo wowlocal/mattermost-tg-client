@@ -192,6 +192,14 @@
    "scenario": "browser/chat-links-all-is-telegram",
    "bad": "a2f961a130",
    "stage_should_have_caught": "4 (UX parity)"
+  },
+  "BROW-052": {
+   "title": "Start page: a hold on a From your chats row or an Apps tile opened it instead of Telegram's menu",
+   "found_by": "qa-rc1",
+   "platform": "ios",
+   "scenario": "browser/start-hold-menu",
+   "bad": "a2f961a130",
+   "stage_should_have_caught": "3 (black-box QA)"
   }
  },
  "quarantine": {

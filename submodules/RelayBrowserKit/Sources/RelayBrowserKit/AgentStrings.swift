@@ -200,6 +200,8 @@ public struct AgentStrings: Hashable, Sendable {
     public var recent: String { t("Недавние", "Recent") }
     public var searchOrAddress: String { t("Поиск или адрес", "Search or address") }
     public var open: String { t("Открыть", "Open") }
+    /// A chat link's menu on the start page (pipeline BROW-052), as Telegram's link menus say it.
+    public var copyLink: String { t("Копировать ссылку", "Copy Link") }
     public var backgroundTab: String { t("Фоновая вкладка", "Background tab") }
     public var playing: String { t("Играет", "Playing") }
     public var paused: String { t("На паузе", "Paused") }
