@@ -18,12 +18,14 @@ def run(q):
     q.see(("All Chats", "Все чаты"), timeout=20)
     english = bool(q.find("All Chats"))
     q.step("Tap Apps, then the Browser tile")
-    q.tap("Apps", exact=True)
-    q.tap("Browser", exact=True)
-    q.see("Go back", exact=True, ocr=False, timeout=10)   # the browser sheet's ✕
+    q.tap(("Apps", "Приложения"), exact=True)
+    q.tap(("Browser", "Браузер"), exact=True)
+    q.see(("Go back", "Назад"), exact=True, ocr=False, timeout=10)   # the browser sheet's ✕
     q.shot("start-page")
+    # Relay's own start-page words (the section header, the empty-state line), not the page titles it lists
     if english:
-        # Relay's own start-page words (the section header, the empty-state line), not the page titles it lists
         q.not_see(("Недавние", "Откройте сайт", "Избранное"), timeout=3, ocr="only")
+    else:
+        q.not_see(("Recent", "Open a site", "Favorites"), timeout=3, ocr="only")
     q.step("Close the start page (✕) so the run leaves no tab behind")
-    q.tap("Go back", exact=True)
+    q.tap(("Go back", "Назад"), exact=True)

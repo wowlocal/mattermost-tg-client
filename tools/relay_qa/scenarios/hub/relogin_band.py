@@ -19,7 +19,16 @@ META = {
 }
 
 
+# Lanes whose simulator also holds another agent's account (devices.json notes): logging the person out there makes
+# Relay switch to that account (carol on rc-qa, bob on rc-qa-max), which no scenario may use. Run HUB-F8 on a
+# single-account lane.
+MULTI_ACCOUNT_LANES = ("rc-qa", "rc-qa-max")
+
+
 def run(q):
+    if q.variant.get("device") in MULTI_ACCOUNT_LANES:
+        q.fail("HUB-F8 needs a single-account device: %s also holds another agent's account, which a logout "
+               "would switch to" % q.variant.get("device"))
     start(q, "qa-a")
     server, username, password = q.person_login()
     q.flow_begin("HUB-F8", "log out, log in, the bot posts")
@@ -27,14 +36,14 @@ def run(q):
     q.see(id=card_id("qa-a"))
     q.setup("logout", username=username)
     q.step("Log in again through Relay's own screens")
-    q.tap("Server address", timeout=15)
+    q.tap(("Server address", "Адрес сервера"), type="TextField", timeout=15)
     q.type(server)
-    q.tap("Connect", exact=True)
-    q.tap("Email or username", timeout=15)
+    q.tap(("Connect", "Подключиться"), exact=True)
+    q.tap(("Email or username", "Эл. почта или имя пользователя"), type="TextField", timeout=15)
     q.type(username)
-    q.tap("Password", exact=True)
+    q.tap(("Password", "Пароль"), type="TextField")
     q.type(password, secret=True)
-    q.tap("Log In", exact=True)
+    q.tap(("Log In", "Войти"), exact=True)
     q.see(id="relay-hub-hint", timeout=30)
     for label in ("Не сейчас", "Not Now"):
         if q.find(label, ocr="only"):

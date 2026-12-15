@@ -13,24 +13,28 @@ META = {
     "title": "Android bot task: agent chrome in the app's language, idle after the answer",
     "flows": ["SEAM-A1"],
     "tags": ["android", "browser", "chat", "agent", "regression"],
-    "bugs": ["BROW-040", "BROW-041"],
+    "bugs": ["BROW-040", "BROW-041"],  # both fixed in Android 1c4cbfc29
     "platforms": ["android"],
 }
 
-RU_WORDS = ("Работаю", "Думаю", "Открываю", "хочет пользоваться", "Разрешить", "Не разрешать")
+# The consent card and the floating pill (the chat's progress block is android/agent-progress-language)
+RU_WORDS = ("Работаю", "Думаю", "хочет пользоваться", "Разрешить", "Не разрешать", "Ждёт")
+EN_WORDS = ("Working", "Thinking", "wants to use your browser", "Don't allow", "Awake", "Waiting")
+BUSY = ("Working", "Thinking", "Работаю", "Думаю")
 
 
 def run(q):
     q.flow_begin("SEAM-A1", "a bot task from the DM")
     q.see(("All Chats", "Все чаты"), timeout=20)
     english = bool(q.find("All Chats"))
+    other = RU_WORDS if english else EN_WORDS   # Relay's agent words in the other language than the app's
     q.step("Open the bot's DM")
     q.tap_text("Agent Browser", index=0)   # chat rows are drawn, not in the uiautomator tree
-    q.see("Message", exact=True, ocr=False, timeout=10)
+    q.see(("Message", "Сообщение"), exact=True, ocr=False, timeout=10)
     q.step("Ask for a small browser task and send it")
-    q.tap("Message", exact=True)
+    q.tap(("Message", "Сообщение"), exact=True)
     q.type("Open http://127.0.0.1:8895/long.html and tell me the page title in one line. Do not click anything.")
-    send = q.wait_for("Send", exact=True, timeout=5)
+    send = q.wait_for(("Send", "Отправить"), exact=True, timeout=5)
     q.check(bool(send), "the composer shows Send")
     e = send[0]
     q.tap_xy(e.x + e.w * 0.8, e.cy, "Send: its uiautomator bounds start left of the drawn arrow")
@@ -38,8 +42,7 @@ def run(q):
     found = q.wait_for(("Allow", "Разрешить"), timeout=45, ocr="only")
     if found:
         q.shot("consent")
-        if english:
-            q.not_see(("хочет пользоваться", "Разрешить", "Не разрешать"), timeout=1, ocr="only")
+        q.not_see(other, timeout=1, ocr="only")
         q.tap_text(("Allow", "Разрешить"), exact=True)
     q.step("Wait for the bot's answer: the page's title «Длинная страница»")
     q.see(("Длинная страница", "Long page"), timeout=120, ocr="only")
@@ -47,7 +50,6 @@ def run(q):
     q.step("The bot is done: the agent chrome must not say it is still working, and must not speak Russian")
     import time
     time.sleep(8)
-    if english:
-        q.not_see(RU_WORDS, timeout=2, ocr="only")
-    q.not_see(("Thinking", "Opening"), timeout=1, ocr="only")
+    q.not_see(other, timeout=2, ocr="only")
+    q.not_see(BUSY, timeout=1, ocr="only")
     q.shot("after-answer")
