@@ -1,0 +1,255 @@
+{
+ "after-deadline.qa-consent.light.ru": {
+  "approved": {
+   "at": "2026-12-15T18:33:14",
+   "by": "ux-consent-reviewer",
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-172930-full2"
+  },
+  "png": "15b1942f0302f200e70b832d2fdd9536c44347d328f60919f9345196051bd25d",
+  "tree": [
+   {
+    "frame": [
+     9,
+     481,
+     338,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     751,
+     338,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     284,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     294,
+     806,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     806,
+     141,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     813,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     173,
+     806,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     812,
+     366,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     826,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ },
+ "alert-before-deadline.qa-consent.light.ru": {
+  "approved": {
+   "at": "2026-12-15T18:33:14",
+   "by": "ux-consent-reviewer",
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-172930-full2"
+  },
+  "png": "8e911f3f12ad11d981ce2ecc4c21b06c3d7daab948c9f911ecfbd21cc01d29b3",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     74
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Нужны вы",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     481,
+     338,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     751,
+     338,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     284,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     294,
+     806,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     806,
+     141,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     813,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     173,
+     806,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     812,
+     366,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     826,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ }
+}

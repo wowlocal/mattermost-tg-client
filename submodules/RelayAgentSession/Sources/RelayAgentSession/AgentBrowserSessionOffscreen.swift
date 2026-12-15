@@ -4,13 +4,15 @@ import UIKit
 import RelayAppsCore
 import WebKit
 import RelayAgentBrowser
+import RelayCloudHandoff
 
 // The offscreen half of the session (docs/relay-agent-offscreen.md, docs/relay-agent-tasks.md): the tasks' pages on the
 // stage, watching one of them, the chip with its stack and the task list, the question cards, attention, the cap and
 // eviction, keep-awake and the background.
 
 /// The permission question for one bot, with every command (of any of its tasks) waiting on it: one answer answers
-/// them all; a waiter's cancel, Stop or deadline removes only that waiter.
+/// them all; a waiter's cancel, Stop or deadline removes only that waiter. It is Telegram's alert
+/// (docs/relay-consent-alert.md); one is up at a time, the oldest question first.
 @MainActor
 final class ConsentPrompt {
     struct Waiter {
@@ -23,8 +25,10 @@ final class ConsentPrompt {
     let bot: String
     let botName: String
     let since = Date()
-    var card: AgentPromptCard?
-    var sheet: RelayAgentConsentSheet?
+    /// The alert while it is up (nil: it waits behind another bot's).
+    var alert: AgentConsentAlert?
+    /// The alert's language, fixed when it comes up: its text follows the waiters, never a second language.
+    var strings: AgentStrings?
     var waiters: [Waiter] = []
 
     init(bot: String, botName: String) {
@@ -65,15 +69,6 @@ final class EvalPrompt {
 }
 
 extension AgentBrowserSession {
-    /// The card's version of the permission prompt's detail: short, and it says where the agent works and how long the
-    /// permission lasts.
-    public static let consentCardDetail = "It works in the background in its own page, while it has a page open; tap its chip to watch or take over. Its page reads leave out what you type into password fields."
-
-    /// The prompt's text. Page reads (observations) never carry what is typed into password fields; code the bot runs
-    /// (eval) can read the page, which the code sheet says, or runs without one for a bot the person always allows, so
-    /// the prompt promises only what holds for every bot.
-    public static let consentDetail = "It will open pages, read them and tap and type on them in Relay's browser. Its page reads leave out what you type into password fields. You can take the page over or stop it at any time."
-
     /// Offscreen is on and the host supports it.
     var offscreenActive: Bool {
         return self.offscreenEnabled && self.offscreenScreens != nil && self.presenceHost != nil
@@ -81,8 +76,8 @@ extension AgentBrowserSession {
 
     // MARK: Prompts (docs/relay-agent-tasks.md, "Prompts")
 
-    /// Asks the person whether the command's bot may use the browser: the bot's card (or sheet), shared by every
-    /// command of the bot waiting for the same answer.
+    /// Asks the person whether the command's bot may use the browser: the bot's alert, shared by every command of the
+    /// bot waiting for the same answer.
     func askConsent(_ task: AgentTask, _ command: AgentBrowserCommand) async -> RelayAgentConsentAnswer {
         guard let presentation = self.presentation, presentation.sheetTheme != nil else {
             return .deny
@@ -102,11 +97,13 @@ extension AgentBrowserSession {
         let answer: RelayAgentConsentAnswer = await withCheckedContinuation { continuation in
             prompt.waiters.append(ConsentPrompt.Waiter(id: command.id, task: task.key, site: site, resume: { continuation.resume(returning: $0) }))
             if isNew {
-                self.presentConsent(prompt)
+                self.showNextConsent()
             } else {
-                prompt.card?.update(detail: self.consentCardText(prompt))
-                self.presence?.setNeedsLayout()
+                // The alert names every site its waiters open: the person sees them all before allowing.
+                prompt.alert?.update(text: self.consentAlertText(prompt))
             }
+            // The strip says «Нужны вы» while a question waits.
+            self.updatePresence()
             // The bot stops waiting at its deadline: only this waiter goes.
             let wait = max(1.0, command.deadline.timeIntervalSinceNow)
             let id = command.id
@@ -117,10 +114,16 @@ extension AgentBrowserSession {
         return answer
     }
 
-    private func consentCardText(_ prompt: ConsentPrompt) -> String {
-        let strings = self.consentStrings(prompt)
-        let wants = strings.wantsToOpen(prompt.sites)
-        return (wants.isEmpty ? "" : wants + " ") + strings.consentCardDetail
+    /// The alert's text: the bot, the sites its waiters open, this device, and the cloud when it may continue.
+    func consentAlertText(_ prompt: ConsentPrompt) -> String {
+        let sites = prompt.sites
+        var cloud = false
+        if let handoff = self.cloud, handoff.isOn {
+            // Kept on the phone is per site (dns-shop.ru), the waiters name hosts (www.dns-shop.ru).
+            let kept = handoff.cache.settings.keptOnPhone
+            cloud = !sites.contains { kept.contains($0) || kept.contains(CloudSite.site(ofHost: $0)) }
+        }
+        return (prompt.strings ?? self.consentStrings(prompt)).consentAlertText(bot: prompt.botName, sites: sites, isPad: UIDevice.current.userInterfaceIdiom == .pad, cloud: cloud)
     }
 
     /// The permission question in the language of the conversation that asked it (its first task's).
@@ -131,63 +134,51 @@ extension AgentBrowserSession {
         return AgentStrings(AgentBrowserSession.chromeLanguage)
     }
 
-    /// "a", "a and b", "a, b and c".
-    static func listText(_ items: [String]) -> String {
-        guard items.count > 1 else {
-            return items.first ?? ""
+    /// The oldest question waiting comes up as the alert, unless one is up already.
+    func showNextConsent() {
+        guard !self.consentPrompts.values.contains(where: { $0.alert != nil }), let prompt = self.consentPrompts.values.min(by: { $0.since < $1.since }) else {
+            return
         }
-        return items.dropLast().joined(separator: ", ") + " and " + items.last!
-    }
-
-    private func presentConsent(_ prompt: ConsentPrompt) {
-        guard let presentation = self.presentation, let theme = presentation.sheetTheme else {
+        guard let presentation = self.presentation else {
             self.answerConsentPrompt(bot: prompt.bot, .deny)
             return
         }
-        let bot = prompt.bot
-        if self.offscreenActive {
-            let overlay = self.presenceOverlay()
-            let strings = self.consentStrings(prompt)
-            let card = AgentPromptCard(kind: "consent", title: strings.wantsBrowser(prompt.botName), detail: self.consentCardText(prompt), buttons: [
-                AgentPromptCard.Button(title: strings.dontAllow, identifier: "relay-agent-card-deny", action: { [weak self] in self?.answerConsentPrompt(bot: bot, .deny) }),
-                AgentPromptCard.Button(title: strings.allow, identifier: "relay-agent-card-allow", primary: true, menu: [
-                    (title: strings.alwaysAllow(prompt.botName), identifier: "relay-agent-card-allow-always", action: { [weak self] in self?.answerConsentPrompt(bot: bot, .always) })
-                ], action: { [weak self] in self?.answerConsentPrompt(bot: bot, .allow) })
-            ])
-            prompt.card = card
-            overlay.show(card)
-            self.updatePresence()
-            return
-        }
         let strings = self.consentStrings(prompt)
-        var detail = strings.consentDetail
-        if !prompt.sites.isEmpty {
-            detail = strings.wantsToOpen(prompt.sites) + "\n\n" + detail
-        }
-        let sheet = RelayAgentConsentSheet(theme: theme, botName: prompt.botName, detail: detail, strings: strings)
-        sheet.onAnswer = { [weak self] answer in
+        prompt.strings = strings
+        let alert = AgentConsentAlert(title: strings.consentAlertTitle, text: self.consentAlertText(prompt), allowTitle: strings.allow, alwaysAllowTitle: strings.alwaysAllow, cancelTitle: strings.cancel)
+        let bot = prompt.bot
+        alert.onAnswer = { [weak self] answer in
             self?.answerConsentPrompt(bot: bot, answer)
         }
-        prompt.sheet = sheet
-        presentation.presentSheet(sheet)
+        prompt.alert = alert
+        self.note("consent alert for \(prompt.botName)")
+        if !presentation.presentConsentAlert(alert) {
+            // Nothing can be shown now: as without a presentation, the question is answered no.
+            self.answerConsentPrompt(bot: bot, .deny)
+        }
     }
 
-    /// The person answered the bot's question: every waiter gets the answer.
+    /// The person answered the bot's question: every waiter gets the answer, and the next bot's question comes up.
     func answerConsentPrompt(bot: String, _ answer: RelayAgentConsentAnswer) {
         guard let prompt = self.consentPrompts.removeValue(forKey: bot) else {
             return
         }
         let waiters = prompt.waiters
         prompt.waiters.removeAll()
-        prompt.card?.finish()
-        if let sheet = prompt.sheet {
-            prompt.sheet = nil
-            sheet.onAnswer = nil
-            sheet.answer(answer)
-        }
+        prompt.alert?.close()
+        prompt.alert = nil
         self.updatePresence()
         for waiter in waiters {
             waiter.resume(answer)
+        }
+        self.showNextConsentSoon()
+    }
+
+    /// The next question once the last one has faded (Telegram's alert leaves in 0.2 s; two dims never overlap), and
+    /// never between the answers of a Stop all.
+    private func showNextConsentSoon() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            self?.showNextConsent()
         }
     }
 
@@ -199,15 +190,12 @@ extension AgentBrowserSession {
         let waiter = prompt.waiters.remove(at: index)
         if prompt.waiters.isEmpty {
             self.consentPrompts[bot] = nil
-            prompt.card?.finish()
-            if let sheet = prompt.sheet {
-                prompt.sheet = nil
-                sheet.onAnswer = nil
-                sheet.answer(.deny)
-            }
+            prompt.alert?.close()
+            prompt.alert = nil
             self.updatePresence()
+            self.showNextConsentSoon()
         } else {
-            prompt.card?.update(detail: self.consentCardText(prompt))
+            prompt.alert?.update(text: self.consentAlertText(prompt))
         }
         waiter.resume(answer)
     }
@@ -325,6 +313,12 @@ extension AgentBrowserSession {
         for prompt in self.evalPrompts {
             self.resolveEval(prompt, .deny)
         }
+    }
+
+    /// A question waits on the person: a permission alert up or queued, or a code card put away. The strip says
+    /// «Нужны вы» meanwhile.
+    var hasPendingQuestion: Bool {
+        return !self.consentPrompts.isEmpty || (self.presence?.hasPutAwayCards ?? false)
     }
 
     func hasPrompt(of task: AgentTask) -> Bool {
@@ -1025,7 +1019,8 @@ extension AgentBrowserSession {
         let chipShown = !usesIsland && (((!live.isEmpty || !remote.isEmpty) && watched == nil) || waitingQuestion)
         let others = live.filter { $0 !== watched }
         let pillCount = watched != nil && !usesIsland ? others.count : 0
-        let cards = !self.consentPrompts.isEmpty || !self.evalPrompts.isEmpty
+        // The code questions' cards (the permission question is an alert of its own, docs/relay-consent-alert.md).
+        let cards = !self.evalPrompts.isEmpty
         let anyAttention = self.orderedTasks.contains { $0.attentionPending }
         var island = usesIsland ? self.islandModel() : RelayIslandModel(tasks: [])
         // QA 2026-12-14: the app shows it as Telegram's in-call status bar (the navigation bars move down, nothing is
@@ -1067,12 +1062,6 @@ extension AgentBrowserSession {
         } else if let first = remote.first, !waitingQuestion {
             overlay.chip.update(first)
             overlay.chip.forgettable = first.forgettable
-        } else if waitingQuestion, let prompt = self.consentPrompts.values.first {
-            var state = AgentPresenceState(botName: prompt.botName)
-            state.strings = self.consentStrings(prompt)
-            state.pendingQuestion = true
-            state.activity = state.strings.waitingForAnswer
-            overlay.chip.update(state)
         }
         let stackStates = ([self.frontTask()].compactMap { $0 } + live.filter { $0 !== self.frontTask() }).map { self.presenceState($0) } + remote
         overlay.chip.setStack(stackStates, accent: live.filter { $0.attentionPending || $0.handOver != nil }.count > 0 && live.count > 1)
@@ -1997,7 +1986,7 @@ extension AgentBrowserSession {
         }
         tasks += AgentBrowserSession.debugIslandTasks
         let background: (count: Int, icon: String) = AgentBrowserSession.islandBackground?(self) ?? (count: 0, icon: "")
-        return RelayIslandModel(tasks: tasks, backgroundCount: background.count, backgroundIcon: background.icon, pendingQuestion: self.presence?.hasPutAwayCards ?? false)
+        return RelayIslandModel(tasks: tasks, backgroundCount: background.count, backgroundIcon: background.icon, pendingQuestion: self.hasPendingQuestion)
     }
 
     /// Debug remote only (`agent-browser do=island-demo`): tasks the island draws as if they were live, so its looks

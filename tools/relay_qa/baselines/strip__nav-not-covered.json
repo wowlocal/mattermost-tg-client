@@ -1,4 +1,180 @@
 {
+ "nav-browser-needs.qa-consent.light.ru": {
+  "approved": {
+   "at": "2026-12-15T18:33:14",
+   "by": "ux-consent-reviewer",
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-172930-full2"
+  },
+  "png": "c833404a0b1d2a21e3b7fa4553f253dc7eee2fcb4f9530f15620ed4925570400",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     74
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Нужны вы · Запись МИД · Минск",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     84,
+     402,
+     714
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     350,
+     146,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     182,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "saved54000, example.com · QA · 16 мин",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     238,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "▶️ Drawer tap check (from my app Drawer Cart 🛒) Start at Steps Open the page and reply with, example.com · QA · 45 мин",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     294,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "Local models are good enough now, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     400,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-5",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     400,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1-5",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     400,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-mac-status-2-5",
+    "label": "Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     400,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-reading-list-3-5",
+    "label": "Reading 3",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     400,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-6-5",
+    "label": "Tap Counter 6",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     804,
+     242,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   }
+  ]
+ },
  "nav-browser-needs.rc-fix-ipad.light.ru": {
   "approved": {
    "at": "2026-12-15T11:18:03",
@@ -736,6 +912,182 @@
    }
   ]
  },
+ "nav-browser-working.qa-consent.light.ru": {
+  "approved": {
+   "at": "2026-12-15T18:33:14",
+   "by": "ux-consent-reviewer",
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-172930-full2"
+  },
+  "png": "8aa292bc49862b7e1ac32e4c46200ac84e06363b3a5cceef1872de1a7e3c3f12",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     74
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Агент работает · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     84,
+     402,
+     714
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     350,
+     146,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     182,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "saved54000, example.com · QA · 16 мин",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     238,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "▶️ Drawer tap check (from my app Drawer Cart 🛒) Start at Steps Open the page and reply with, example.com · QA · 45 мин",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     294,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "Local models are good enough now, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     400,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-5",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     400,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1-5",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     400,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-mac-status-2-5",
+    "label": "Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     400,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-reading-list-3-5",
+    "label": "Reading 3",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     400,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-6-5",
+    "label": "Tap Counter 6",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     804,
+     242,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     290,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   }
+  ]
+ },
  "nav-browser-working.rc-fix-ipad.light.ru": {
   "approved": {
    "at": "2026-12-15T11:18:03",
@@ -1469,6 +1821,138 @@
     ],
     "key": "relay-browser-menu",
     "label": "Menu",
+    "type": "Button"
+   }
+  ]
+ },
+ "nav-chat-needs.qa-consent.light.ru": {
+  "approved": {
+   "at": "2026-12-15T18:33:14",
+   "by": "ux-consent-reviewer",
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-172930-full2"
+  },
+  "png": "891e52c7322c8facf41903adf1423bc77312f860b7a9010a8a5d02d83a154264",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     74
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Нужны вы · Запись МИД · Минск",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     442,
+     338,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     711,
+     338,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     284,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     294,
+     806,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     806,
+     141,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     813,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     173,
+     806,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     812,
+     366,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     826,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
     "type": "Button"
    }
   ]
@@ -2408,6 +2892,138 @@
    }
   ]
  },
+ "nav-chat-working.qa-consent.light.ru": {
+  "approved": {
+   "at": "2026-12-15T18:33:14",
+   "by": "ux-consent-reviewer",
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-172930-full2"
+  },
+  "png": "4452ebbcdc4beba8fc8353ca76cf13c7f4e0e15473e504c0787456a79e2e2b3e",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     74
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Агент работает · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     442,
+     338,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     711,
+     338,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     284,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     294,
+     806,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     806,
+     141,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     813,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     173,
+     806,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     812,
+     366,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     826,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ },
  "nav-chat-working.rc-fix-ipad.light.ru": {
   "approved": {
    "at": "2026-12-15T11:18:03",
@@ -3343,6 +3959,61 @@
    }
   ]
  },
+ "nav-chatlist-needs.qa-consent.light.ru": {
+  "approved": {
+   "at": "2026-12-15T17:25:52",
+   "by": "ux-consent-reviewer",
+   "commit": "d5d2dabdebd2e9da4c6934659838bf0d5837bf56",
+   "run": "20261215-160840-full1"
+  },
+  "png": "3e4335ef4a882c80a2264dd67e4103dab447cbe4d5dfd636deb83e41aa9fdcb2",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     74
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Нужны вы · Запись МИД · Минск",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     138,
+     83,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     77,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
  "nav-chatlist-needs.rc-fix-ipad.light.ru": {
   "approved": {
    "at": "2026-12-15T11:18:03",
@@ -3559,6 +4230,61 @@
     ],
     "key": "relay-tabbar-accessory",
     "label": "Apps",
+    "type": "Button"
+   }
+  ]
+ },
+ "nav-chatlist-working.qa-consent.light.ru": {
+  "approved": {
+   "at": "2026-12-15T17:25:52",
+   "by": "ux-consent-reviewer",
+   "commit": "d5d2dabdebd2e9da4c6934659838bf0d5837bf56",
+   "run": "20261215-160840-full1"
+  },
+  "png": "27ada7e028c0523256e35d172792200f3801bbbdc0a69a2ce0beaa224ba68175",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     74
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Агент работает · DNS · корзина",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     138,
+     83,
+     44,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     77,
+     270,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
     "type": "Button"
    }
   ]

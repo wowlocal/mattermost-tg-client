@@ -63,10 +63,12 @@ def lab_state():
     for n in els:
         if n.get("AXUniqueId"):
             ids.setdefault(n["AXUniqueId"], n)
-    st = {"consentVisible": "relay-agent-consent-allow" in ids, "evalPromptVisible": "relay-agent-eval-once" in ids,
+    labels = [n.get("AXLabel") or "" for n in els]
+    # The permission question is an alert (the Lab: UIKit's, docs/relay-consent-alert.md).
+    st = {"consentVisible": "Allow Browser Access?" in labels, "evalPromptVisible": "relay-agent-eval-once" in ids,
           "coverVisible": "relay-agent-browser-cover" in ids, "browsersOnStack": 1 if "lab-browser-address" in ids else 0}
     if st["consentVisible"]:
-        st["consentPrompt"] = " | ".join(t for t in (n.get("AXLabel") or "" for n in els) if "browser" in t or "Touch and hold" in t)
+        st["consentPrompt"] = " | ".join(t for t in labels if "Browser Access" in t or "browser" in t)
     if st["evalPromptVisible"]:
         st["evalPrompt"] = " | ".join(t for t in (n.get("AXLabel") or "" for n in els) if "run code" in t or "The bot says" in t or "JAVASCRIPT" in t)
     bar = ""

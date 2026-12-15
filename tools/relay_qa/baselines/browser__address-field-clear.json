@@ -1,4 +1,103 @@
 {
+ "address-cleared.qa-consent.light.ru": {
+  "approved": {
+   "at": "2026-12-15T18:33:14",
+   "by": "ux-consent-reviewer",
+   "commit": "510b16c8d8b8139928daee2dc77785a7fc3b9f15",
+   "run": "20261215-172930-full2"
+  },
+  "png": "749e825fc8a605a944becb862945d10d27c4eba4cbc1ceebd460444022ef1a9a",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     734
+    ],
+    "key": "relay-browser-start-typing",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     109,
+     378,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "▶️ Drawer tap check (from my app Drawer Cart 🛒) Start at Steps Open the page and reply with, example.com · QA",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     165,
+     378,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "saved49125, example.com · QA",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     221,
+     378,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "Local models are good enough now, news.ycombinator.com · Agent Browser · «Town Square»",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     0,
+     804,
+     402,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     804,
+     276,
+     44
+    ],
+    "key": "relay-browser-address-field",
+    "label": "Поиск или адрес",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     298,
+     804,
+     40,
+     44
+    ],
+    "key": "relay-browser-address-clear",
+    "label": "Очистить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-address-cancel",
+    "label": "Закрыть",
+    "type": "Button"
+   }
+  ]
+ },
  "address-cleared.rc-fix.light.ru": {
   "approved": {
    "at": "2026-12-15T11:18:03",

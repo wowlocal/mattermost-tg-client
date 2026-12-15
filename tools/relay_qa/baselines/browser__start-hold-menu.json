@@ -1,4 +1,48 @@
 {
+ "chat-link-menu.qa-consent.light.ru": {
+  "approved": {
+   "at": "2026-12-15T17:25:52",
+   "by": "ux-consent-reviewer",
+   "commit": "d5d2dabdebd2e9da4c6934659838bf0d5837bf56",
+   "run": "20261215-160840-full1"
+  },
+  "png": "34bc1e6bcc311b73909550c1f2b27d512c285801175abbc46e66577e6bcf4a1d",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     341,
+     234,
+     42
+    ],
+    "key": "Button:Открыть",
+    "label": "Открыть",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     383,
+     234,
+     42
+    ],
+    "key": "Button:Копировать ссылку",
+    "label": "Копировать ссылку",
+    "type": "Button"
+   }
+  ]
+ },
  "chat-link-menu.rc-fix.light.ru": {
   "approved": {
    "at": "2026-12-15T09:30:56",

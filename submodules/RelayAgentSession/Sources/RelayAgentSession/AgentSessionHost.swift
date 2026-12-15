@@ -219,6 +219,67 @@ public protocol AgentSessionPresenting: AnyObject {
     /// Presents a sheet over the whole window. The sheet answers once and then calls `onFinished`, after which the
     /// host removes what it presented; the host calls `dismissUnanswered()` if it takes the sheet away itself.
     func presentSheet(_ sheet: AgentSheetView)
+    /// Shows the bot's permission question as the platform's alert (Relay: Telegram's, docs/relay-consent-alert.md).
+    /// The host sets the alert's `onTextChanged` and `onClose`, calls `answer(_:)` for its buttons and `.deny` when it
+    /// goes without one (a tap outside, Esc). False: nothing can be shown now (the question is answered no).
+    func presentConsentAlert(_ alert: AgentConsentAlert) -> Bool
+}
+
+/// The bot's permission question as an alert: a title, a text (Telegram's markdown: the bot's name in `**`), and the
+/// three answers, «Разрешить» (the default), «Разрешить всегда» and «Отмена», stacked. It answers once.
+@MainActor
+public final class AgentConsentAlert {
+    public let title: String
+    public private(set) var text: String
+    public let allowTitle: String
+    public let alwaysAllowTitle: String
+    public let cancelTitle: String
+    /// Set by the session: the person's answer.
+    var onAnswer: ((RelayAgentConsentAnswer) -> Void)?
+    /// Set by the host: the text changed (another command of the same bot waits on the question).
+    public var onTextChanged: ((String) -> Void)?
+    /// Set by the host: the session takes the question away (answered elsewhere, its deadline, Stop).
+    public var onClose: (() -> Void)?
+    public private(set) var isClosed = false
+
+    public init(title: String, text: String, allowTitle: String, alwaysAllowTitle: String, cancelTitle: String) {
+        self.title = title
+        self.text = text
+        self.allowTitle = allowTitle
+        self.alwaysAllowTitle = alwaysAllowTitle
+        self.cancelTitle = cancelTitle
+    }
+
+    /// The person's answer through the host's alert (a button; `.deny` when it went without one). Once.
+    public func answer(_ answer: RelayAgentConsentAnswer) {
+        guard !self.isClosed else {
+            return
+        }
+        self.isClosed = true
+        self.onAnswer?(answer)
+    }
+
+    func update(text: String) {
+        guard text != self.text, !self.isClosed else {
+            return
+        }
+        self.text = text
+        self.onTextChanged?(text)
+    }
+
+    /// The session takes it away: the host's alert goes, and nothing is answered through it any more.
+    func close() {
+        guard !self.isClosed else {
+            return
+        }
+        self.isClosed = true
+        self.onClose?()
+    }
+
+    /// The DEBUG state's line: what the person reads and the buttons.
+    public var debugText: String {
+        return "\(self.title) — \(self.text) [\(self.allowTitle)] [\(self.alwaysAllowTitle)] [\(self.cancelTitle)]"
+    }
 }
 
 /// The agent's presence while its page is offscreen (docs/relay-agent-offscreen.md, "The chip, the cards and the

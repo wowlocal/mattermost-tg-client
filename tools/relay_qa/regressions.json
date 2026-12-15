@@ -264,6 +264,14 @@
    "scenario": "browser/agent-consent-mentions-strip",
    "bad": "1bcf0ed232",
    "stage_should_have_caught": "3 (black-box QA of rc-1 final)"
+  },
+  "BROW-050": {
+   "title": "The bot's permission prompt is a custom card with UIKit buttons, not Telegram's alert",
+   "found_by": "ux-rc1",
+   "platform": "ios",
+   "scenario": "browser/agent-consent-telegram-alert",
+   "bad": "45a8f9d8ca",
+   "stage_should_have_caught": "1 (the spec named no Telegram component) and 4 (paritylint: system-button)"
   }
  },
  "quarantine": {
@@ -273,6 +281,18 @@
   },
   "browser/menu-swipe-dismiss": {
    "reason": "reproduces BROW-055 (minor, open in rc-1: a swipe down on Telegram's ⋯ context menu leaves its dismiss layer); back in the suite when it is fixed",
+   "until": "2026-12-22"
+  },
+  "chat/slash-confirm-buttons": {
+   "reason": "lane limit on relay/consent-alert (d5d2dabdeb): needs a test user on the dev bot's allow-list, which the qa-consent lane lacks; chat code untouched by this change; passed on rc-1 (a96234d8b1) in the integration run",
+   "until": "2026-12-22"
+  },
+  "hub/remove-offline": {
+   "reason": "lane limit on relay/consent-alert (d5d2dabdeb): needs a network-conditioner lane; hub code untouched; passed on rc-1 (a96234d8b1)",
+   "until": "2026-12-22"
+  },
+  "browser/back-forward-close": {
+   "reason": "relay/consent-alert (d5d2dabdeb): iPad-only scenario, run on the iPhone by mistake; passes on qa-consent-ipad (run 20261215-170312-ipad1)",
    "until": "2026-12-22"
   }
  }

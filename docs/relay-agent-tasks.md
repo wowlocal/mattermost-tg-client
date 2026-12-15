@@ -192,8 +192,9 @@ never drive one DOM, even where they share a page:
 
 ### Prompts
 
-- **Consent** belongs to the bot: one card, with a list of waiters (commands of any of its tasks). The card names the
-  sites waiting ("It wants to open github.com and en.wikipedia.org"). It lives until the last waiter's deadline; a
+- **Consent** belongs to the bot: one question, with a list of waiters (commands of any of its tasks). Since BROW-050
+  it is Telegram's alert, one at a time, the oldest bot's first (docs/relay-consent-alert.md); before, a card. It names
+  the sites waiting ("… wants to open github.com and en.wikipedia.org …"). It lives until the last waiter's deadline; a
   waiter's cancel, Stop or deadline removes only that waiter. One answer answers all waiters.
 - **Code (eval)**: one code card or sheet at a time; the others queue, each with its own deadline. A deadline or cancel
   ends only its own prompt.

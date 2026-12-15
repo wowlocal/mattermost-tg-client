@@ -17,6 +17,11 @@ Ops (each returns the plugin's JSON answer):
                                  create the app if needed and publish a version ({path: text})
   ui action args timeout         agent control: the bot's `ui_*` command to the person's device, and its answer
   wait seconds                   let the server's event reach the device
+  agent_command action url args timeout_ms task title
+                                 the dev bot sends a browser command to the person (the plugin's /v2/commands) and
+                                 returns at once with its {"id"}: the bot's turn, e.g. asking to open a page
+  agent_result id wait           the command's view once it ends (or `wait` seconds pass): {"state", "result"|"error"}
+  agent_cancel id                the bot cancels its command
 
 The network conditioner (`q.net("offline" | "slow" | "pass")`): devices.json `net_port` names a port on the mini that
 forwards to mmdev and is shared to Mojo; the device's account is logged in through it (`qa.py net login`). The mode
@@ -29,6 +34,7 @@ import os
 import time
 import urllib.error
 import urllib.request
+import uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -285,6 +291,38 @@ class Seeder:
         status, me = self._request("GET", "/api/v4/users/me", self._person())
         status, member = self._request("GET", "/api/v4/channels/%s/members/%s" % (channel, me.get("id", "")), self._person())
         return {"mark_unread": (member.get("notify_props") or {}).get("mark_unread")}
+
+    # --- the bot's browser commands (docs/relay-consent-alert.md) ------------------------------------------------
+    def op_agent_command(self, action="open", url=None, args=None, timeout_ms=90000, task=None, title=None, id=None):
+        self._use_bot()
+        user, channel = self._target
+        body = {"id": id or str(uuid.uuid4()), "user_id": user, "channel_id": channel, "action": action,
+                "args": dict(args or {}, **({"url": url} if url else {})), "timeout_ms": int(timeout_ms)}
+        if task:
+            body["task"] = task
+        if title:
+            body["task_title"] = title
+        status, view = self._request("POST", PLUGIN + "/v2/commands?wait=0", self._bot_token(), body)
+        if status not in (200, 202):
+            raise SeedError("agent_command %s: HTTP %s %s" % (action, status, json.dumps(view)[:300]))
+        return dict(view, id=body["id"], http=status)
+
+    def op_agent_result(self, id, wait=30.0):
+        deadline = time.time() + float(wait)
+        while True:
+            left = max(0, min(20, int(deadline - time.time())))
+            status, view = self._request("GET", PLUGIN + "/v2/commands/%s?wait=%d" % (id, left), self._bot_token(),
+                                         timeout=left + 10)
+            if status == 200 and view.get("state") in ("done", "expired"):
+                return dict(view, http=status)
+            if time.time() >= deadline:
+                return dict(view, http=status, pending=True)
+            if status not in (200, 202) or left == 0:
+                time.sleep(1.0)
+
+    def op_agent_cancel(self, id):
+        status, view = self._request("POST", PLUGIN + "/v2/commands/%s/cancel" % id, self._bot_token())
+        return dict(view, http=status)
 
     def op_wait(self, seconds=2.0):
         time.sleep(float(seconds))

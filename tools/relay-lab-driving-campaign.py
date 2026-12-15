@@ -29,12 +29,13 @@ L = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(L)
 C = L.C
 
-# The offscreen permission prompt is a card (relay-agent-card-allow); the Lab campaign's lab_state predates it.
+# The permission prompt is an alert (the Lab: UIKit's, docs/relay-consent-alert.md); the Lab campaign's lab_state
+# predates it, so a shown «Allow Browser Access?» counts as the prompt.
 def _state_with_cards():
     st = L.lab_state()
     if st and not st.get("consentVisible"):
-        ids = {n.get("AXUniqueId") for n in C.ui_elements()}
-        if "relay-agent-card-allow" in ids:
+        labels = {n.get("AXLabel") for n in C.ui_elements()}
+        if "Allow Browser Access?" in labels:
             st["consentVisible"] = True
     return st
 

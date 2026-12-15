@@ -485,15 +485,17 @@ final class TaskTests: XCTestCase {
         self.plugin.send("open", id: "oy", bot: "bot2", args: ["url": "https://y.example.com/"], task: "y")
         await self.until { (self.session.consentPrompts["bot2"]?.waiters.count ?? 0) == 2 }
         let prompt = try XCTUnwrap(self.session.consentPrompts["bot2"])
-        XCTAssertEqual(self.host.overlay?.visibleCards.count, 1, "one card for the bot")
-        let cardText = prompt.card?.debugText ?? ""
-        XCTAssertTrue(cardText.contains("x.example.com and y.example.com") || cardText.contains("y.example.com and x.example.com"), cardText)
+        XCTAssertEqual(self.host.openAlerts.count, 1, "one alert for the bot")
+        let alertText = prompt.alert?.text ?? ""
+        XCTAssertTrue(alertText.contains("x.example.com and y.example.com") || alertText.contains("y.example.com and x.example.com"), alertText)
 
         self.plugin.cancelEvent("ox")
         let r2 = try await self.must("ox")
         XCTAssertEqual(r2["error"] as? String, "cancelled")
         XCTAssertEqual(self.session.consentPrompts["bot2"]?.waiters.map { $0.id }, ["oy"], "the other waiter stays")
-        XCTAssertFalse(prompt.card?.isFinished ?? true, "the card stays up")
+        XCTAssertFalse(prompt.alert?.isClosed ?? true, "the alert stays up")
+        XCTAssertFalse(prompt.alert?.text.contains("x.example.com") ?? true, "it names only the sites still asked for")
+        XCTAssertEqual(self.host.alerts.count, 1, "the same alert")
 
         XCTAssertTrue(self.session.answerConsent(.allow))
         let r3 = try await self.must("oy")

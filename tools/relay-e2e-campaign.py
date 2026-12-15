@@ -311,22 +311,17 @@ class Device:
         if st.get("consentVisible") and "consent" not in self.handled:
             self.handled.add("consent")
             time.sleep(0.8)
-            shot(self.scn, "consent", "The permission sheet: " + short(st.get("consentPrompt") or "", 120))
-            if self.consent == "always":
-                f = element("relay-agent-card-allow") or element("relay-agent-consent-allow") or element(label="Allow")
-                ok = False
-                if f:
-                    tap_frame(f, hold="1.2")
-                    time.sleep(1.0)
-                    shot(self.scn, "consent-menu", "Touch and hold Allow: the Always Allow menu")
-                    ok = tap(label="Always Allow ", prefix=True)
-                self.note("consent: Always Allow (AXe hold + menu)" if ok else "consent: Always Allow menu NOT found")
-            elif self.consent == "deny":
-                tap("relay-agent-card-deny") or tap("relay-agent-consent-deny", text="Don't Allow")
-                self.note("consent: Don't Allow (AXe)")
+            shot(self.scn, "consent", "The permission alert: " + short(st.get("consentPrompt") or "", 120))
+            # The question is an alert (docs/relay-consent-alert.md, BROW-050). The Lab's UIKit alert has labelled
+            # buttons: a real tap. Relay's is Telegram's, whose buttons are not in the accessibility tree: the debug
+            # remote answers as they do.
+            what = {"always": "allow-always", "deny": "deny"}.get(self.consent, "allow")
+            label = {"allow-always": "Always Allow", "deny": "Cancel", "allow": "Allow"}[what]
+            if tap(label=label):
+                self.note("consent: %s (AXe)" % label)
             else:
-                ok = tap("relay-agent-card-allow") or tap("relay-agent-consent-allow", label="Allow", text="Allow")
-                self.note("consent: Allow (AXe)" + ("" if ok else " — NOT found"))
+                remote("agent-browser", "do=" + what)
+                self.note("consent: %s (the alert, debug remote)" % label)
             time.sleep(1.0)
             self.handled.discard("consent")
         if st.get("evalPromptVisible") and "eval" not in self.handled:

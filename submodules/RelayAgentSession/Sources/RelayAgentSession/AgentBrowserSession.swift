@@ -2469,11 +2469,8 @@ public final class AgentBrowserSession: AgentBrowserHost {
         guard let prompt = self.consentPrompts.values.min(by: { $0.since < $1.since }) else {
             return false
         }
-        if let sheet = prompt.sheet {
-            sheet.answer(answer)
-        } else {
-            self.answerConsentPrompt(bot: prompt.bot, answer)
-        }
+        // As the alert's button: the oldest question is the one up; its alert goes.
+        self.answerConsentPrompt(bot: prompt.bot, answer)
         return true
     }
 
@@ -2532,7 +2529,8 @@ public final class AgentBrowserSession: AgentBrowserHost {
             state["title"] = webView.title ?? ""
         }
         if let prompt = self.consentPrompts.values.min(by: { $0.since < $1.since }) {
-            state["consentPrompt"] = prompt.sheet?.debugText ?? prompt.card?.debugText ?? ""
+            state["consentPrompt"] = prompt.alert?.debugText ?? ""
+            state["consentAlertShown"] = prompt.alert != nil
             state["consentWaiters"] = prompt.waiters.map { $0.id }
         }
         if let prompt = self.evalPrompts.first {
