@@ -6,7 +6,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _otter_common import OTTER, expect, otter, reset, to_root, wait_mood  # noqa: E402
+from _otter_common import tab, OTTER, expect, otter, reset, to_root, wait_mood  # noqa: E402
 
 META = {"id": "otter/moods-reply", "title": "The otter thinks while the agent types and speaks while its answer streams",
         "spec": "docs/relay-otter.md", "flows": ["OTTER-F11"], "tags": ["otter"], "surfaces": [OTTER]}
@@ -15,6 +15,8 @@ META = {"id": "otter/moods-reply", "title": "The otter thinks while the agent ty
 def run(q):
     reset(q)
     to_root(q, "chats")
+    # The person looks at the chat list (a real tap on its tab: they are there, nothing else is touched).
+    tab(q, "Chats", "Чаты")
     otter(q)
     q.flow_begin("OTTER-F11", "typing → streaming answer → done → idle")
     q.seed("bot_typing")

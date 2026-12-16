@@ -29,7 +29,7 @@ def run(q):
     time.sleep(1.6)
     q.see(q.L("Floating Otter", "Плавающая выдра"), timeout=5)
     switch = q.find(q.L("Floating Otter", "Плавающая выдра"), type="Switch") or q.find(q.L("Floating Otter", "Плавающая выдра"))
-    expect(q, bool(switch) and (switch[0].value or "") in ("1", "on", "On", "true"), "«Плавающая выдра» is not on (%r)" % (switch[0].value if switch else None))
+    expect(q, bool(switch) and (switch[0].value or "") in ("1", "on", "On", "true", "Включено", "Вкл"), "«Плавающая выдра» is not on (%r)" % (switch[0].value if switch else None))
     q.shot("agent-settings")
     q.back()
     time.sleep(1.0)

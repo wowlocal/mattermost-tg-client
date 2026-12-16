@@ -12,9 +12,59 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "agent-control"))
 from _ac_common import BOT, expect, open_chat, screen, setting, ui  # noqa: E402,F401
-from _qa_common import (H, close_sheet, composer, settings_page, tab, to_root)  # noqa: E402,F401
+import _qa_common  # noqa: E402
+from _qa_common import (H, close_sheet, composer, tab)  # noqa: E402,F401
+import json  # noqa: E402
 
 OTTER = "relay-otter"
+
+
+def screen(q):
+    """This device's own screen (the debug remote's agent-control state, SETUP-logged read). The person `agentctl` is
+    signed in on several lanes (iPhone, iPad, the Android emulator): the bot's `ui_screen` goes to whichever of them is
+    active, so it cannot say where this device is."""
+    raw = (q.setup("agent-control", do="state").get("extra") or {}).get("screen") or "{}"
+    try:
+        out = json.loads(raw) if isinstance(raw, str) else raw
+    except ValueError:
+        out = {}
+    return out.get("screen") or {}
+
+
+def to_root(q, which="chats"):
+    """Back to a tab's root by real input (as agent control's helper, reading this device's own screen)."""
+    for _ in range(6):
+        s = screen(q)
+        k = s.get("kind")
+        if k == "agent_sheet":
+            close_sheet(q)
+            continue
+        if k == "chats" or (k == "settings" and s.get("page") == "settings"):
+            break
+        q.back()
+        time.sleep(0.9)
+    want = "chats" if which == "chats" else "settings"
+    s = screen(q)
+    if not (s.get("kind") == want and (want == "chats" or s.get("page") == "settings")):
+        tab(q, "Chats", "Чаты") if want == "chats" else tab(q, "Settings", "Настройки")
+    s = screen(q)
+    expect(q, s.get("kind") == want, "could not get to the %s tab's root (%r)" % (which, s.get("kind")))
+
+
+def settings_page(q, row_en, row_ru):
+    """A Settings row on the Settings tab's root, by real taps."""
+    to_root(q, "settings")
+    H(q)
+    label = q.L(row_en, row_ru)
+    for _ in range(3):
+        found = [e for e in q.find(label, exact=True) if 120 < e.cy < q.screen_h - 160]
+        if found:
+            q.tap(label, exact=True, below=120, above=q.screen_h - 160)
+            time.sleep(1.5)
+            return
+        q.swipe("up", distance=0.3)
+        time.sleep(0.8)
+    q.fail("no Settings row %r" % label)
 
 
 def otter(q, timeout=6.0):

@@ -40,7 +40,14 @@ def run(q):
     to_root(q, "settings")
     q.tap(q.L("Agent Progress", "Ход работы агентов"))
     time.sleep(1.4)
-    q.tap(q.L("Agent", "Агент"), exact=True)
+    # The «Агент» row is at the end of the page: scrolled into view first.
+    for _ in range(5):
+        rows = [e for e in q.find(q.L("Agent", "Агент"), exact=True) if 120 < e.cy < q.screen_h - 120]
+        if rows:
+            break
+        q.swipe("up", distance=0.35)
+        time.sleep(0.8)
+    q.tap(q.L("Agent", "Агент"), exact=True, below=120, above=q.screen_h - 120)
     time.sleep(1.4)
     q.tap(q.L("Floating Otter", "Плавающая выдра"))
     time.sleep(1.2)
