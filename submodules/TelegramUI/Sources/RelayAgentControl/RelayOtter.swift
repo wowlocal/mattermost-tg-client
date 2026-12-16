@@ -74,6 +74,8 @@ final class RelayOtterControllerNode: ASDisplayNode, ASGestureRecognizerDelegate
     private var pinchStartScale: CGFloat = 1.0
     /// While it flies off for «Скрыть выдру».
     private var isLeaving = false
+    /// Its own long-press menu is up.
+    var isInteractionSuspended = false
 
     var tapped: (() -> Void)?
     var longPressed: (() -> Void)?
@@ -91,7 +93,9 @@ final class RelayOtterControllerNode: ASDisplayNode, ASGestureRecognizerDelegate
     override func didLoad() {
         super.didLoad()
         (self.view as? RelayOtterControllerView)?.hitTestImpl = { [weak self] point, event in
-            guard let self, self.isShown, !self.isLeaving else {
+            // While its own menu is up the window takes nothing: a tap on it falls to the menu's dim and closes the
+            // menu, as a tap on a context menu's source does in Telegram (review fix).
+            guard let self, self.isShown, !self.isLeaving, !self.isInteractionSuspended else {
                 return nil
             }
             let frame = self.windowNode.frame
@@ -117,7 +121,9 @@ final class RelayOtterControllerNode: ASDisplayNode, ASGestureRecognizerDelegate
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-        return gestureRecognizer is UIPinchGestureRecognizer || otherGestureRecognizer is UIPinchGestureRecognizer ? false : true
+        // A held press that then moves is either the menu or a drag, never both (review fix).
+        let exclusive: (UIGestureRecognizer) -> Bool = { $0 is UIPinchGestureRecognizer || $0 is UILongPressGestureRecognizer }
+        return !(exclusive(gestureRecognizer) || exclusive(otherGestureRecognizer))
     }
 
     func restore(place: RelayOtterGeometry.Place, scale: CGFloat) {
@@ -150,7 +156,9 @@ final class RelayOtterControllerNode: ASDisplayNode, ASGestureRecognizerDelegate
         }
         let leftSpan = RelayOtterGeometry.span(left: true, width: size.width, size: layout.size, leftInset: layout.safeInsets.left, rightInset: layout.safeInsets.right)
         let rightSpan = RelayOtterGeometry.span(left: false, width: size.width, size: layout.size, leftInset: layout.safeInsets.left, rightInset: layout.safeInsets.right)
-        let top = max(self.topLimit, (layout.statusBarHeight ?? layout.safeInsets.top) + 44.0)
+        // Below the navigation bar: Telegram's PiP uses status bar + 44; the glass bar's round buttons reach 52 pt
+        // under the status bar (measured on the chat list's compose button), so the window starts under them.
+        let top = max(self.topLimit, (layout.statusBarHeight ?? layout.safeInsets.top) + 52.0)
         return RelayOtterGeometry.Bounds(size: layout.size, top: top, leftInset: layout.safeInsets.left, rightInset: layout.safeInsets.right,
                                          bottomLeft: RelayOtterGeometry.bottomLimit(span: leftSpan, obstructions: obstructions, screenBottom: screenBottom),
                                          bottomRight: RelayOtterGeometry.bottomLimit(span: rightSpan, obstructions: obstructions, screenBottom: screenBottom))
@@ -240,7 +248,8 @@ final class RelayOtterControllerNode: ASDisplayNode, ASGestureRecognizerDelegate
         }
         self.isLeaving = true
         let from = self.windowNode.frame
-        let to = RelayOtterGeometry.frame(self.place, size: self.windowSize, bounds: bounds, hidden: true)
+        // Off its side from where it shows (a tucked window flies off from its edge too; review fix).
+        let to = RelayOtterGeometry.frame(RelayOtterGeometry.Place(corner: self.place.corner, tucked: false), size: self.windowSize, bounds: bounds, hidden: true)
         self.windowNode.frame = to
         self.windowNode.layer.animateFrame(from: from, to: to, duration: 0.3, timingFunction: kCAMediaTimingFunctionSpring, completion: { [weak self] _ in
             guard let self else {
@@ -297,6 +306,7 @@ final class RelayOtterControllerNode: ASDisplayNode, ASGestureRecognizerDelegate
         switch recognizer.state {
         case .began:
             self.pinchStartScale = self.scale
+            self.windowNode.isResizing = true
         case .changed:
             let updated = RelayOtterGeometry.clampScale(self.pinchStartScale * recognizer.scale)
             if updated != self.scale {
@@ -304,6 +314,7 @@ final class RelayOtterControllerNode: ASDisplayNode, ASGestureRecognizerDelegate
                 self.relayout(transition: .immediate)
             }
         case .ended, .cancelled:
+            self.windowNode.isResizing = false
             self.placeChanged?(self.place, self.scale)
         default:
             break
@@ -397,6 +408,21 @@ final class RelayOtter {
     /// Why it is not shown (the debug state): "", "off", "no-agent", "sheet", "menu", "alert", "media", "call",
     /// "camera", "attach", "no-room".
     private(set) var hiddenReason = "off"
+    private var lastAnimationsEnabled = true
+    weak var hiddenToast: UndoOverlayController?
+
+    /// Logged out: subscriptions and the timer stop, the window goes away.
+    private func stop() {
+        self.typingDisposable?.dispose()
+        self.typingDisposable = nil
+        self.postsDisposable?.dispose()
+        self.postsDisposable = nil
+        self.timer?.invalidate()
+        self.timer = nil
+        self.accountId = nil
+        self.bot = nil
+        RelayAgentSheetHost.shared.resetForAccountChange()
+    }
 
     /// Installs the window on the app's main window (once per window) and follows this account's agent.
     func install(app: AuthorizedApplicationContext) {
@@ -426,22 +452,35 @@ final class RelayOtter {
         }
         let window = app.mainWindow
         if !window.topLevelOverlayControllers.contains(where: { $0 === controller }) {
-            // Above every screen, under Telegram's in-app notifications (the last overlay), next to its PiP.
+            // Above every screen, under Telegram's video PiP (its controller comes first; a playing video wins its
+            // corner) and its in-app notifications.
             var overlays = window.topLevelOverlayControllers
-            let notificationIndex = overlays.firstIndex(where: { $0 === app.notificationController }) ?? overlays.count
-            overlays.insert(controller, at: notificationIndex)
+            let index = overlays.firstIndex(where: { $0 === app.notificationController }) ?? overlays.count
+            if let mediaIndex = overlays.firstIndex(where: { $0 is OverlayMediaControllerImpl }), mediaIndex < index {
+                overlays.insert(controller, at: mediaIndex)
+            } else {
+                overlays.insert(controller, at: index)
+            }
             window.topLevelOverlayControllers = overlays
         }
         self.window = window
         if self.accountId != app.context.account.id {
+            // Another account: its agent, its sheet (a sheet of the previous account must never come back here; review
+            // fix).
+            if self.accountId != nil {
+                RelayAgentSheetHost.shared.resetForAccountChange()
+            }
             self.accountId = app.context.account.id
             self.bot = nil
             self.botCheckAt = .distantPast
             self.moodState = RelayOtterMoodState()
             self.subscribe(context: app.context)
         }
-        RelayAgentStatusBar.otterObserver = { kind in
+        RelayAgentStatusBar.otterObserver = { root, kind in
             MainActor.assumeIsolated {
+                guard root === RelayOtter.shared.app?.rootController else {
+                    return
+                }
                 RelayOtter.shared.noteStrip(kind)
             }
         }
@@ -501,10 +540,16 @@ final class RelayOtter {
         self.updateMood()
     }
 
+    /// Looping motion only with Telegram's full translucency (energy saving off) and without Reduce Motion.
+    private var animationsEnabled: Bool {
+        let energy = self.app?.context.sharedContext.energyUsageSettings.fullTranslucency ?? true
+        return energy && !UIAccessibility.isReduceMotionEnabled
+    }
+
     private func updateMood() {
         let now = Date()
         let mood = self.moodState.mood(now: now)
-        let animationsEnabled = self.app?.context.sharedContext.energyUsageSettings.fullTranslucency ?? true
+        let animationsEnabled = self.animationsEnabled
         self.mood = mood
         self.controller?.otterNode.windowNode.setMood(mood, animationsEnabled: animationsEnabled)
         self.moodGeneration += 1
@@ -526,9 +571,29 @@ final class RelayOtter {
     /// Four times a second (and on demand): whether it may show, and what it must keep clear of.
     func tick() {
         guard let app = self.app, let controller = self.controller, controller.isNodeLoaded else {
+            // Logged out (the authorized app is gone): nothing to follow until the next install.
+            self.stop()
+            return
+        }
+        guard UIApplication.shared.applicationState == .active, controller.view.window != nil else {
             return
         }
         let context = app.context
+        if self.controller?.otterNode.windowNode.mood == self.mood, self.lastAnimationsEnabled != self.animationsEnabled {
+            // Energy saving or Reduce Motion changed: the same mood, still or moving.
+            self.lastAnimationsEnabled = self.animationsEnabled
+            self.updateMood()
+        }
+        if let menu = self.menu, menu.isViewLoaded, menu.view.window != nil {
+            controller.otterNode.isInteractionSuspended = true
+        } else {
+            controller.otterNode.isInteractionSuspended = false
+        }
+        if !RelayOtter.enabled && !controller.otterNode.isShown {
+            self.hiddenReason = "off"
+            controller.otterNode.update(obstructions: [], top: 0.0, wanted: false, transition: .immediate)
+            return
+        }
         if self.bot == nil || Date().timeIntervalSince(self.botCheckAt) > 5.0 {
             self.botCheckAt = Date()
             let bot = RelayAgentSheetHost.agentBot(context: context)
@@ -538,7 +603,25 @@ final class RelayOtter {
             }
             let node = controller.otterNode.windowNode
             node.agentName = bot?.title ?? ""
-            node.ru = RelayAgentControl.lang(context) == "ru"
+            let ru = RelayAgentControl.lang(context) == "ru"
+            node.ru = ru
+            if node.isNodeLoaded {
+                // VoiceOver: the long-press menu's rows as the window's actions.
+                node.view.accessibilityCustomActions = [
+                    UIAccessibilityCustomAction(name: ru ? "Спросить про этот экран" : "Ask About This Screen", actionHandler: { _ in
+                        MainActor.assumeIsolated { RelayOtter.shared.askAboutScreen() }
+                        return true
+                    }),
+                    UIAccessibilityCustomAction(name: ru ? "Скрыть выдру" : "Hide Otter", actionHandler: { _ in
+                        MainActor.assumeIsolated { RelayOtter.shared.hideFromMenu() }
+                        return true
+                    }),
+                    UIAccessibilityCustomAction(name: ru ? "Настройки" : "Settings", actionHandler: { _ in
+                        MainActor.assumeIsolated { RelayOtter.shared.openSettings() }
+                        return true
+                    }),
+                ]
+            }
         }
         let reason = self.hideReason(context: context, app: app)
         let (top, obstructions) = self.readObstructions(app: app)
@@ -557,12 +640,12 @@ final class RelayOtter {
         if self.bot == nil {
             return "no-agent"
         }
-        if RelayAgentSheetHost.shared.isInFront || Date() < self.awayUntil {
+        if RelayAgentSheetHost.shared.isOnStack || Date() < self.awayUntil {
             return "sheet"
         }
         var reason: String?
         let ownMenu = self.menu
-        context.sharedContext.mainWindow?.forEachViewController({ controller in
+        let classify: (ContainableController) -> Bool = { controller in
             if controller === ownMenu || controller is UndoOverlayController || controller === self.controller {
                 return true
             }
@@ -581,7 +664,24 @@ final class RelayOtter {
                 reason = "attach"
             }
             return reason == nil
-        }, excludeNavigationSubControllers: true)
+        }
+        context.sharedContext.mainWindow?.forEachViewController(classify, excludeNavigationSubControllers: true)
+        // Full-screen screens pushed on the root (stories, the camera, the media editor).
+        if reason == nil, let top = app.rootController.viewControllers.last as? ContainableController {
+            let _ = classify(top)
+            if reason == "menu" || reason == "alert" {
+                reason = nil
+            }
+        }
+        // Menus presented in the global overlay (a chat row's or a message's long press) live in the root navigation
+        // controller's overlay containers, which the window's walk does not visit.
+        if reason == nil {
+            for controller in app.rootController.globalOverlayControllers + app.rootController.overlayControllers {
+                if !classify(controller) {
+                    break
+                }
+            }
+        }
         return reason
     }
 
@@ -634,6 +734,14 @@ final class RelayOtter {
                 }
             }
         }
+        // A toast of agent control (or the otter's own) sits right above the bottom chrome with its Undo on the right:
+        // the window keeps above it too (review fix).
+        if RelayAgentControl.shared.hasVisibleToast || (self.hiddenToast?.view.window != nil) {
+            rects += rects.map { CGRect(x: $0.minX, y: $0.minY - 76.0, width: $0.width, height: 76.0) }
+            if rects.isEmpty {
+                rects.append(CGRect(x: 0.0, y: height - 76.0 - (root.validLayout?.safeInsets.bottom ?? 0.0), width: window.bounds.width, height: 76.0))
+            }
+        }
         if let container = root.minimizedContainer, let layout = root.validLayout {
             let barHeight = container.collapsedHeight(layout: layout)
             if barHeight > 0.0 {
@@ -644,7 +752,7 @@ final class RelayOtter {
         var top: CGFloat = 0.0
         if let node = root.forceInCallStatusBarNode, node.isNodeLoaded, node.view.window != nil {
             let barView = node.supernode?.view ?? node.view
-            top = RelayOtter.frameInWindow(barView).maxY + 44.0
+            top = RelayOtter.frameInWindow(barView).maxY + 52.0
         }
         return (top, rects)
     }
@@ -667,6 +775,15 @@ final class RelayOtter {
             if backgroundFrame.minY < height - 1.0 {
                 minY = min(minY ?? backgroundFrame.minY, backgroundFrame.minY)
                 frame = frame.isEmpty ? backgroundFrame : frame.union(backgroundFrame)
+            }
+        }
+        // The chat's scroll-to-bottom and mention buttons sit just above the composer on the right (review fix).
+        let navigate = node.navigateButtons
+        if let current = minY, navigate.isNodeLoaded, navigate.view.window != nil, navigate.alpha > 0.01, !navigate.isHidden {
+            let navigateFrame = RelayOtter.frameInWindow(navigate.view)
+            if navigateFrame.height > 1.0, navigateFrame.minY < current, navigateFrame.maxY > current - 120.0 {
+                frame = frame.union(CGRect(x: navigateFrame.minX, y: current, width: navigateFrame.width, height: 1.0))
+                minY = navigateFrame.minY
             }
         }
         guard let minY, minY < height else {
@@ -701,18 +818,28 @@ final class RelayOtter {
         guard let snapshot, !from.isEmpty, RelayOtter.enabled, node.hasRoom else {
             return
         }
-        // The card shrinks into the window, as Telegram's player into its PiP.
-        snapshot.frame = from
-        snapshot.layer.cornerRadius = 16.0
-        snapshot.clipsToBounds = true
+        // The card shrinks into the window, as Telegram's player into its PiP: a clipping frame goes from the card to
+        // the window while the card's picture inside it scales to the window's width from its top (review fix: a
+        // uniform scale of the whole card spilled above and below the window).
+        let clip = UIView(frame: target)
+        clip.clipsToBounds = true
+        clip.layer.cornerRadius = RelayOtterWindowNode.cornerRadius
+        clip.layer.cornerCurve = .continuous
+        clip.isUserInteractionEnabled = false
         snapshot.isUserInteractionEnabled = false
-        controller.view.insertSubview(snapshot, belowSubview: node.windowNode.view)
+        snapshot.layer.anchorPoint = CGPoint()
+        snapshot.bounds = CGRect(origin: CGPoint(), size: from.size)
+        snapshot.layer.position = CGPoint()
         let scale = target.width / max(1.0, from.width)
+        snapshot.layer.transform = CATransform3DMakeScale(scale, scale, 1.0)
+        clip.addSubview(snapshot)
+        controller.view.insertSubview(clip, belowSubview: node.windowNode.view)
         let duration = 0.4
-        snapshot.layer.animatePosition(from: CGPoint(x: from.midX, y: from.midY), to: CGPoint(x: target.midX, y: target.midY), duration: duration, timingFunction: kCAMediaTimingFunctionSpring, removeOnCompletion: false)
-        snapshot.layer.animateScale(from: 1.0, to: scale, duration: duration, timingFunction: kCAMediaTimingFunctionSpring, removeOnCompletion: false)
-        snapshot.layer.animateAlpha(from: 1.0, to: 0.0, duration: duration * 0.7, delay: duration * 0.3, removeOnCompletion: false, completion: { [weak snapshot] _ in
-            snapshot?.removeFromSuperview()
+        clip.layer.animateFrame(from: from, to: target, duration: duration, timingFunction: kCAMediaTimingFunctionSpring)
+        clip.layer.animate(from: 16.0 as NSNumber, to: RelayOtterWindowNode.cornerRadius as NSNumber, keyPath: "cornerRadius", timingFunction: CAMediaTimingFunctionName.easeInEaseOut.rawValue, duration: duration)
+        snapshot.layer.animateScale(from: 1.0, to: scale, duration: duration, timingFunction: kCAMediaTimingFunctionSpring)
+        clip.layer.animateAlpha(from: 1.0, to: 0.0, duration: duration * 0.6, delay: duration * 0.4, removeOnCompletion: false, completion: { [weak clip] _ in
+            clip?.removeFromSuperview()
         })
     }
 
@@ -818,6 +945,7 @@ final class RelayOtter {
                 return false
             }, additionalView: RelayAgentControl.shared.holdOverlays ? { RelayHoldView() } : nil)
             toast.tag = "relay-otter-hidden-toast"
+            RelayOtter.shared.hiddenToast = toast
             return toast
         }
     }
@@ -830,12 +958,14 @@ final class RelayOtter {
     }
 
     /// The setting's one writer (the Settings switch, the menu, the toast, the agent through the registry, the
-    /// tab-bar button): saved, and the window comes or goes at once. A sheet parked in the window goes into Telegram's
-    /// minimized bar when the window goes away.
+    /// tab-bar button): saved, and the window comes or goes at once. One handle for the conversation at a time: a
+    /// sheet in the otter is closed (its draft stays, as Telegram keeps a closed chat's draft) when the otter goes, and
+    /// a sheet in Telegram's minimized bar leaves the bar when the otter comes (review fix).
     func setEnabled(_ value: Bool) {
         UserDefaults.standard.set(value, forKey: RelayOtter.enabledKey)
         if value {
             self.haptic.impact(.light)
+            RelayAgentSheetHost.shared.otterCame()
         } else {
             RelayAgentSheetHost.shared.otterWentAway()
         }
@@ -856,6 +986,9 @@ final class RelayOtter {
             let value = command["mood"] as? String ?? "auto"
             self.moodState.forced = RelayOtterMood(rawValue: value)
             self.updateMood()
+        case "enable":
+            // Setup for other areas' scenarios that need Telegram's minimized bar (the otter off).
+            self.setEnabled((command["on"] as? String ?? "1") != "0")
         case "reset":
             UserDefaults.standard.set(true, forKey: RelayOtter.enabledKey)
             self.moodState.forced = nil

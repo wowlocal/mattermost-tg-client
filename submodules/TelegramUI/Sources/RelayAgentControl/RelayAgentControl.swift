@@ -130,6 +130,11 @@ final class RelayAgentControl {
     }
     private var liveToasts: [LiveToast] = []
 
+    /// A toast of agent control is on screen (the floating otter keeps above it; docs/relay-otter.md).
+    var hasVisibleToast: Bool {
+        return self.liveToasts.contains(where: { $0.toast?.view.window != nil }) || self.changeToast?.view.window != nil
+    }
+
     /// Agent control's toasts sit where Telegram's own do (rc-2 UX, AGEN-001/002): presented in the visible screen's own
     /// context (`.current`, not elevated), whose layout already ends above the chat's input panel, the tab bar and
     /// Telegram's minimized bar — as ChatController's «Copied» and ChatListController's toasts. A screen that is not

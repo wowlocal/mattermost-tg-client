@@ -156,13 +156,40 @@ final class RelayAgentSheetHost {
         RelayOtter.shared.receiveCollapse(snapshot: snapshot, from: from)
     }
 
-    /// The otter was turned off with the sheet in it: the sheet goes into Telegram's minimized bar instead.
+    /// The otter was turned off with the sheet in it: the conversation closes (its draft stays in the topic), so the
+    /// otter turned on again never finds a second handle in Telegram's bar (review fix).
     func otterWentAway() {
-        guard let parked = self.parkedSheet else {
+        guard self.parkedSheet != nil else {
             return
         }
-        self.parkedSheet = nil
-        self.minimize(parked, topEdgeOffset: nil, velocity: nil, animated: false)
+        self.forget()
+    }
+
+    /// The otter was turned on with the sheet in Telegram's minimized bar: the bar goes (the otter is the handle now).
+    func otterCame() {
+        guard let sheet = self.sheet as? ChatControllerImpl, self.isMinimized, let root = RelayAgentControl.shared.app?.rootController else {
+            return
+        }
+        if let container = root.minimizedContainer, container.controllers.count > 1 {
+            container.removeController(sheet)
+        } else {
+            root.dismissMinimizedControllers(animated: true)
+        }
+        self.forget()
+    }
+
+    /// Another account (or none) is on screen: nothing of the previous account's agent sheet may come back.
+    func resetForAccountChange() {
+        self.forget()
+        self.frontAtMinimize = nil
+    }
+
+    /// The sheet is on the root stack (in front, or under a screen pushed from it).
+    var isOnStack: Bool {
+        guard let sheet = self.sheet, let root = RelayAgentControl.shared.app?.rootController else {
+            return false
+        }
+        return root.viewControllers.contains(where: { $0 === sheet })
     }
 
     /// «Спросить про этот экран»: the question typed in the sheet's composer (not over a draft the person has there).
@@ -282,6 +309,10 @@ final class RelayAgentSheetHost {
         guard let root = app?.rootController, let bot = RelayAgentSheetHost.agentBot(context: context) else {
             return
         }
+        if let sheet = self.sheet as? ChatControllerImpl, sheet.context.account.id != context.account.id {
+            // A sheet of another account (review fix): never brought back here.
+            self.forget()
+        }
         if let sheet = self.sheet as? ChatControllerImpl {
             if self.isMinimized {
                 // The bar: bring it back up (same topic, draft kept), with the new context.
@@ -291,9 +322,15 @@ final class RelayAgentSheetHost {
                 self.publishScreen()
                 sheet.title = nil
                 root.maximizeViewController(sheet, animated: true)
+                self.prefill(sheet, text: prefill)
                 return
             }
-            if root.viewControllers.contains(where: { $0 === sheet }) {
+            if let index = root.viewControllers.firstIndex(where: { $0 === sheet }) {
+                // On the stack under a screen pushed from it (a profile, a thread): back to the sheet (review fix).
+                if index < root.viewControllers.count - 1 {
+                    root.setViewControllers(Array(root.viewControllers[...index]), animated: true)
+                }
+                self.prefill(sheet, text: prefill)
                 return
             }
             if self.parkedSheet === sheet {

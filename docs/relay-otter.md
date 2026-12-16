@@ -210,11 +210,13 @@ Identifiers (`accessibilityIdentifier`, localized label, button trait):
   `needsYou`, `done`) plus `tucked` when tucked, hint «Нажмите, чтобы поговорить; удерживайте для меню» / "Tap to
   talk; hold for the menu". Button trait. VoiceOver: activate opens the sheet; the custom actions are the menu's
   items.
-- `relay-otter-badge` — the «!» / ✓ badge while shown.
+- The «!» / ✓ badge is part of the window's element: its value gains ` badge` while it shows (a child of an
+  accessibility element is not in the tree). VoiceOver's custom actions are the menu's three rows.
 - Menu items (ContextController rows have no identifiers; scenarios tap them by text through OCR): «Спросить про этот
   экран» / "Ask About This Screen", «Скрыть выдру» / "Hide Otter", «Настройки» / "Settings", and in the sheet's ⋯
   menu «Показать выдру» / "Show Otter".
-- `relay-settings-otter` — the switch row in Settings › … › Агент.
+- The switch row «Плавающая выдра» in Settings › … › Агент, by its label (Telegram's `ItemListSwitchItem` carries no
+  identifier, as the page's other rows).
 - `relay-otter-hidden-toast` (the toast's tag) and its action «Вернуть» / "Undo".
 - Debug remote (setup only): `otter do=state` (enabled, visible, why hidden, mood, frame, corner, tucked, scale,
   bottom limit per side, the sheet parked or not); `otter do=place corner=tl|tr|bl|br [tucked=1]`; `otter
@@ -223,7 +225,8 @@ Identifiers (`accessibilityIdentifier`, localized label, button trait):
 
 ### Not tapped, because
 
-- `relay-otter-badge` — a badge, not a control (it takes no touches of its own; a tap on it is a tap on the window).
+Nothing: the window is the only identified control (`relay-otter`); the menu rows and the settings switch are tapped by
+their text.
 
 ## Design (implementation plan)
 
@@ -270,7 +273,34 @@ decor, above the fragments' layout and below dialogs), drag/snap/fling ported fr
 
 ## Review and decisions
 
-(Independent Opus code review, stage 2b: findings and fixes go here.)
+**Independent Opus review (stage 2b, 2026-12-16)** on 442e9149a1: 2 blockers, 4 majors, 10 minors. All fixed:
+
+| # | Finding | Fix |
+|---|---|---|
+| 1 | Blocker: chat-list and message long-press menus live in the root's global overlay containers, which the window's walk never visits: the otter stayed over them and took their taps (also seen by `otter/hidden-under-modals`) | `hideReason` also walks `root.globalOverlayControllers` and `overlayControllers`; pushed full-screen screens (stories, camera, editor) checked by class |
+| 2 | Blocker: the parked sheet (strong) survived an account switch or logout and came back in the other account | account change and logout reset the sheet host; `open` drops a sheet of another account; logout stops the otter's subscriptions and timer |
+| 3 | Major: a screen pushed from the sheet left the otter over the sheet's stack and a tap did nothing | hidden while the sheet is anywhere on the stack; `open` pops back to the sheet |
+| 4 | Major: in a bottom corner the otter covered the Undo of agent toasts | while an agent toast (or the otter's own) shows, the bottom limit rises 76 pt above the chrome |
+| 5 | Major: the otter's own menu is drawn under it and the otter still took taps | the window takes no touches while its menu is up (a tap closes the menu) |
+| 6 | Minor: the 4 Hz timer ran while off, in the background and after logout | early out when off, inactive or logged out (timer stopped) |
+| 7 | Minor: the bar and the otter could both be up | hiding the otter closes the parked sheet (draft kept); turning it on takes the sheet out of the bar; `prefill` also on the bar path |
+| 8 | Minor: z-order with Telegram's video PiP | inserted under the PiP controller |
+| 9 | Minor: the collapse animation spilled out of the window | a clipping frame animates from the card to the window, the picture scales to its width |
+| 10 | Minor: hold-then-drag opened the menu and dragged | long press and pan are exclusive |
+| 11 | Minor: «Скрыть выдру» on a tucked window vanished | it flies off from its edge |
+| 12 | Minor: energy saving / Reduce Motion not followed live | re-read every tick; Reduce Motion stops the looping motion |
+| 13 | Minor: no VoiceOver actions; badge unreachable | custom actions; the badge is in the window's value |
+| 14 | Minor: bottom-right covered the chat's scroll-to-bottom button | the composer obstruction starts at the navigate buttons |
+| 15 | Minor: pinching restarted the animations every frame | restart once at the end |
+| 16 | Minor: another session's empty model could wipe the mood | only the session of the account on screen feeds the otter |
+
+Found by the first scenario run (442e9149a1, ac-1): the state rim's glow used a filled shadow path and tinted the whole
+window in speaking/needs-you/done (now a stroke); `done` after an agent task now lasts as long as the strip's own «✓
+Готово» (4 s); a tucked window is in the accessibility tree by its visible edge; the top limit is status bar + 52 (the
+glass bar's round buttons reach lower than Telegram's PiP assumes).
+
+Also found, outside this feature (agent control, rc-2): `RelayInterruption.busy` walks the window the same way, so a
+chat-list or message context menu does not count as «modal» for the never-yank rule.
 
 ## For the owner to decide
 

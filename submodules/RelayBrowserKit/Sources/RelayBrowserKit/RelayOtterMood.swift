@@ -29,8 +29,10 @@ public struct RelayOtterMoodState: Equatable, Sendable {
     public static let speakingWindow: TimeInterval = 2.5
     /// A progress post keeps the otter thinking this long (Hermes edits it every few seconds while it works).
     public static let progressWindow: TimeInterval = 6.0
-    /// The happy bounce and its ✓.
+    /// The happy bounce and its ✓ after a streamed answer.
     public static let doneDuration: TimeInterval = 2.4
+    /// After an agent task: as long as the strip's own «✓ Готово» (the two say the same thing at the same time).
+    public static let stripDoneDuration: TimeInterval = RelayAgentStrip.doneLinger
 
     public init() {
     }
@@ -80,7 +82,7 @@ public struct RelayOtterMoodState: Equatable, Sendable {
         if self.thinking(now: now) {
             return .thinking
         }
-        if self.within(self.stripDoneAt, RelayOtterMoodState.doneDuration, now: now) {
+        if self.within(self.stripDoneAt, RelayOtterMoodState.stripDoneDuration, now: now) {
             return .done
         }
         // The answer stopped streaming: done, once.
@@ -104,7 +106,7 @@ public struct RelayOtterMoodState: Equatable, Sendable {
             candidates.append(progress.addingTimeInterval(RelayOtterMoodState.progressWindow))
         }
         if let done = self.stripDoneAt {
-            candidates.append(done.addingTimeInterval(RelayOtterMoodState.doneDuration))
+            candidates.append(done.addingTimeInterval(RelayOtterMoodState.stripDoneDuration))
         }
         return candidates.filter { $0 > now }.min()
     }

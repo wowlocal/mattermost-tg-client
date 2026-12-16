@@ -20,6 +20,23 @@ private enum OtterImageGeometry {
     static let strawMouth = CGPoint(x: 0.6128, y: 0.3784)
 }
 
+/// The window's view: VoiceOver and the accessibility tree get the part that is on screen (a tucked window shows
+/// only its 40 pt edge; a frame mostly off screen is dropped from the tree).
+private final class RelayOtterWindowView: UIView {
+    override var accessibilityFrame: CGRect {
+        get {
+            let frame = UIAccessibility.convertToScreenCoordinates(self.bounds, in: self)
+            guard let screen = self.window?.screen.bounds else {
+                return frame
+            }
+            let visible = frame.intersection(screen)
+            return visible.isNull ? frame : visible
+        }
+        set {
+        }
+    }
+}
+
 final class RelayOtterWindowNode: ASDisplayNode {
     static let cornerRadius: CGFloat = 18.0
 
@@ -57,6 +74,9 @@ final class RelayOtterWindowNode: ASDisplayNode {
 
     override init() {
         super.init()
+        self.setViewBlock({
+            return RelayOtterWindowView()
+        })
     }
 
     override func didLoad() {
@@ -188,7 +208,8 @@ final class RelayOtterWindowNode: ASDisplayNode {
         let rimPath = UIBezierPath(roundedRect: bounds.insetBy(dx: 0.75, dy: 0.75), cornerRadius: RelayOtterWindowNode.cornerRadius - 0.75).cgPath
         self.rimLayer.frame = bounds
         self.rimLayer.path = rimPath
-        self.rimLayer.shadowPath = rimPath
+        // The glow follows the rim only: a filled shadow path would tint the whole window.
+        self.rimLayer.shadowPath = rimPath.copy(strokingWithWidth: 3.0, lineCap: .round, lineJoin: .round, miterLimit: 0.0)
 
         transition.updateFrame(view: self.badgeView, frame: CGRect(x: size.width - 22.0 - 6.0, y: 6.0, width: 22.0, height: 22.0))
         self.badgeLabel.frame = CGRect(x: 0.0, y: 0.0, width: 22.0, height: 22.0)
@@ -201,9 +222,18 @@ final class RelayOtterWindowNode: ASDisplayNode {
             self.placeArrow(arrow, left: left)
         }
         CATransaction.commit()
-        if previous != size, !previous.width.isZero {
+        if previous != size, !previous.width.isZero, !self.isResizing {
             // Bounces and bars are laid out for the old size: restart the mood's motion at the new one.
             self.restartMotion()
+        }
+    }
+
+    /// While pinched: the motion restarts once at the end, not on every step (review fix).
+    var isResizing = false {
+        didSet {
+            if oldValue && !self.isResizing {
+                self.restartMotion()
+            }
         }
     }
 
@@ -292,6 +322,10 @@ final class RelayOtterWindowNode: ASDisplayNode {
         }
         self.view.accessibilityLabel = self.agentName.isEmpty ? (self.ru ? "Агент" : "Agent") : self.agentName
         var value = self.mood.rawValue
+        if self.mood == .needsYou || self.mood == .done {
+            // The badge («!» or ✓) is part of the window's element (a child of an accessibility element is not read).
+            value += " badge"
+        }
         if self.tuckEdgeIsLeft != nil {
             value += " tucked"
         }

@@ -142,11 +142,13 @@ struct RelayOtterMoodTests {
         s.noteStrip(.working, now: t0)
         s.noteStrip(.done, now: t0.addingTimeInterval(10))
         #expect(s.mood(now: t0.addingTimeInterval(10.1)) == .done)
-        #expect(s.nextChange(now: t0.addingTimeInterval(10.1)) == t0.addingTimeInterval(10 + RelayOtterMoodState.doneDuration))
-        #expect(s.mood(now: t0.addingTimeInterval(13)) == .idle)
+        #expect(s.nextChange(now: t0.addingTimeInterval(10.1)) == t0.addingTimeInterval(10 + RelayOtterMoodState.stripDoneDuration))
+        // As long as the strip's own «✓ Готово».
+        #expect(s.mood(now: t0.addingTimeInterval(13)) == .done)
+        #expect(s.mood(now: t0.addingTimeInterval(14.5)) == .idle)
         // Still done: no second bounce.
-        s.noteStrip(.done, now: t0.addingTimeInterval(13))
-        #expect(s.mood(now: t0.addingTimeInterval(13)) == .idle)
+        s.noteStrip(.done, now: t0.addingTimeInterval(14.5))
+        #expect(s.mood(now: t0.addingTimeInterval(14.5)) == .idle)
     }
 
     @Test func typingThinksAndTheAnswerSpeaks() {
