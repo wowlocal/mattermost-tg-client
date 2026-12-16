@@ -87,4 +87,7 @@ def swipe_bar(q, direction):
     """A swipe on the bottom address capsule (a real finger drag from its centre)."""
     address = q.wait_for(id="relay-browser-address", timeout=6)
     q.check(bool(address), "the address capsule is on screen")
-    q.swipe(direction, at=address[0], distance=0.45, settle=2.5)
+    e = address[0]
+    q.screen()
+    room = (e.cx if direction == "left" else q.screen_w - e.cx) - 8
+    q.swipe(direction, at=e, distance=min(0.45, room / q.screen_w), settle=2.5)

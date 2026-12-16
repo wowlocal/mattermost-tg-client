@@ -1,6 +1,6 @@
 """In the tab overview a card swiped sideways closes that tab (Safari, Chrome; Telegram's minimized browsers).
 
-Spec flow UI4-F8 (docs/relay-browser-ui-v4.md): two tabs → ⧉ → swipe the DNS card to the left → the overview lists one
+Spec flow UI4-F8 (docs/relay-browser-ui-v4.md): two tabs → ⧉ → swipe the DNS card sideways → the overview lists one
 tab fewer → still true: the DHL card is the one left, and it opens.
 """
 import os
@@ -29,8 +29,13 @@ def run(q):
     dns = q.find(("Видеокарты", "RTX 5070", "127.0.0.1"), type="Button")
     q.check(bool(dns), "the DNS card is on screen")
     q.shot("overview-before-card-swipe")
-    q.step("Swipe the DNS card to the left")
-    q.swipe("left", at=dns[0], distance=0.4, settle=1.8)
+    card = dns[0]
+    q.screen()
+    # Toward the nearer edge, as far as the screen allows (a card in the left column goes left by its own width).
+    left = card.cx < q.screen_w / 2
+    q.step("Swipe the DNS card to the %s" % ("left" if left else "right"))
+    room = (card.cx if left else q.screen_w - card.cx) - 4
+    q.swipe("left" if left else "right", at=card, distance=room / q.screen_w, settle=1.8)
     after = q.inventory("relay-tab-card")
     q.expect_delta(before, after, "relay-tab-card-yours", -1, "the swipe closes exactly that tab")
     q.not_see(("Видеокарты", "127.0.0.1"), type="Button", ocr=False, timeout=2)

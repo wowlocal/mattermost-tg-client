@@ -13,9 +13,11 @@ public struct TabStrip: Equatable, Sendable {
         self.order = order
     }
 
-    /// Forgets the tabs that are gone and appends the new ones at the end, in the order given.
-    public mutating func sync(live: [String]) {
-        let alive = Set(live)
+    /// Forgets the tabs that are gone and appends the new ones at the end, in the order given. `keep`: tabs that are not
+    /// listed now but still exist (a browser between Telegram's strip and the navigation while it minimizes or comes
+    /// back): they keep their place, or the order would change under the person's finger.
+    public mutating func sync(live: [String], keep: Set<String> = []) {
+        let alive = Set(live).union(keep)
         var order = self.order.filter { alive.contains($0) }
         var known = Set(order)
         for id in live where !known.contains(id) {
@@ -53,16 +55,18 @@ public struct TabStrip: Equatable, Sendable {
     /// The tab a swipe from `current` reaches. A current tab that is not in the strip (an agent's page) has none:
     /// the swipe is the person's own tabs only. The start page past the last tab only when that tab is not a start page
     /// itself (`currentIsBlank`): swiping left from an empty new tab does not stack more empty tabs.
-    public func neighbor(of current: String, _ direction: Direction, currentIsBlank: Bool = false) -> Neighbor {
-        guard let index = self.order.firstIndex(of: current) else {
+    /// `among`: the tabs that can be shown now (nil: all); the others are skipped.
+    public func neighbor(of current: String, _ direction: Direction, currentIsBlank: Bool = false, among: Set<String>? = nil) -> Neighbor {
+        let order = self.order.filter { $0 == current || among?.contains($0) ?? true }
+        guard let index = order.firstIndex(of: current) else {
             return .none
         }
         switch direction {
         case .previous:
-            return index > 0 ? .tab(self.order[index - 1]) : .none
+            return index > 0 ? .tab(order[index - 1]) : .none
         case .next:
-            if index + 1 < self.order.count {
-                return .tab(self.order[index + 1])
+            if index + 1 < order.count {
+                return .tab(order[index + 1])
             }
             return currentIsBlank ? .none : .newTab
         }

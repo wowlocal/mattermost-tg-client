@@ -77,4 +77,21 @@ struct TabStripTests {
         #expect(!TabStrip.opensOverview(translation: -30, velocity: -100))
         #expect(!TabStrip.opensOverview(translation: 40, velocity: 900))
     }
+
+    @Test func aTabBetweenTheStripAndTheNavigationKeepsItsPlace() {
+        // Simulator QA, 2026-12-16: while DNS came back from Telegram's strip it was listed nowhere for a moment; a sync
+        // then put it last, and the next swipe right from DNS went to DHL.
+        var strip = TabStrip(order: ["dns", "dhl"])
+        strip.sync(live: ["dhl"], keep: ["dns"])
+        #expect(strip.order == ["dns", "dhl"])
+        strip.sync(live: ["dhl", "dns"])
+        #expect(strip.order == ["dns", "dhl"])
+        #expect(strip.neighbor(of: "dns", .previous) == TabStrip.Neighbor.none)
+    }
+
+    @Test func neighborsSkipTabsThatCannotBeShown() {
+        let strip = TabStrip(order: ["a", "b", "c"])
+        #expect(strip.neighbor(of: "c", .previous, among: ["a", "c"]) == .tab("a"))
+        #expect(strip.neighbor(of: "a", .next, among: ["a"]) == .newTab)
+    }
 }

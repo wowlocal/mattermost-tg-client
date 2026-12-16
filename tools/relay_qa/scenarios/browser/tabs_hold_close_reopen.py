@@ -36,9 +36,9 @@ def run(q):
     # The browser tile's start page is one tab more; DHL is one less.
     q.expect_delta(before, middle, "relay-tab-card-yours", 0, "DHL closed (−1), the Browser tile's start page opened (+1)")
     q.long_press(id="relay-browser-tabs", hold=1.0)
-    q.see(("Открыть закрытую вкладку", "Reopen Closed Tab"), ocr="only", timeout=6)
+    q.see(("Открыть закрытую", "Reopen Closed"), ocr="only", timeout=6)
     q.shot("tabs-menu-reopen")
-    q.tap_text(("Открыть закрытую вкладку", "Reopen Closed Tab"))
+    q.tap_text(("Открыть закрытую", "Reopen Closed"))
     q.see("DHL", ocr="only", timeout=12)
     q.shot("tab-reopened")
     open_tabs(q)

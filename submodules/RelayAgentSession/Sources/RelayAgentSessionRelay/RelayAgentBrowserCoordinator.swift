@@ -97,6 +97,8 @@ public final class RelayAgentBrowserCoordinator {
     var overviewController: RelayTabOverviewController?
     /// Browser UI v4 (RelayBrowserUIv4.swift, UI4-1): the person's tabs in one stable order (the bar's swipe, «Ваши»).
     var tabStrip = TabStrip()
+    /// The browsers of the strip's tabs, weakly: one between Telegram's strip and the navigation keeps its place.
+    var tabStripScreens: [String: RelayWeakBrowser] = [:]
     /// UI4-4: the address of the person's tab closed last («Открыть закрытую вкладку» in ⧉'s menu).
     var lastClosedTab: String?
     /// Phase 3 (3.3): links people sent in the person's chats, newest first, while a start page is shown.
@@ -237,6 +239,7 @@ public final class RelayAgentBrowserCoordinator {
     }
 
     private func browserEvent(_ screen: BrowserScreen, _ event: BrowserScreen.RelayEvent) {
+        self.tabsChanged(screen, event)
         switch event {
         case .updated:
             guard let page = screen.relayPage, !page.url.isEmpty, page.url != "about:blank" else {
