@@ -400,6 +400,14 @@
    "scenario": "browser/address-bar-dark-theme",
    "bad": "3c097a6290",
    "stage_should_have_caught": "3"
+  },
+  "AGEN-001": {
+   "title": "Agent's change toast covers the chat's composer",
+   "found_by": "ux-reviewer",
+   "platform": "ios",
+   "scenario": "agent-control/toast-above-composer",
+   "bad": "8c72977c07",
+   "stage_should_have_caught": "3 (the lead's scenarios drove these states through the agent, not by hand)"
   }
  },
  "quarantine": {
