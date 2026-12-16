@@ -33,6 +33,30 @@ def open_passcode_settings(q):
 
 
 def run(q):
+    try:
+        _run(q)
+    except BaseException:
+        # Never leave Relay behind a passcode for the scenarios after this one (a failed run locked the lane).
+        try:
+            q.launch()
+            time.sleep(1.5)
+            q.type(CODE, focus_wait=0.5)
+            time.sleep(1.5)
+            open_passcode_settings(q)
+            if not q.find(q.L("Turn Passcode Off", "Отключить код-пароль"), ocr="only"):
+                q.type(CODE, focus_wait=0.5)
+                time.sleep(1.5)
+            q.tap_text(q.L("Turn Passcode Off", "Отключить код-пароль"))
+            time.sleep(1.2)
+            confirm = q.find(q.L("Turn Passcode Off", "Отключить код-пароль"), ocr="only")
+            if len(confirm) > 1:
+                q.tap_xy(confirm[-1].cx, confirm[-1].cy, "the action sheet's «Отключить код-пароль» (cleanup)")
+        except Exception:  # noqa: BLE001 - the original failure is what matters
+            pass
+        raise
+
+
+def _run(q):
     start(q, [("weather", "Погода", "stat", {"value": "−3", "unit": "°C", "caption": "Москва"}, "⛅")])
     place(q, "Погода", "m")
     widget_sees(q, "3°", probe=False)
