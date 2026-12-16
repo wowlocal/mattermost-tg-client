@@ -102,6 +102,56 @@ struct StartSuggestionsTests {
         #expect(StartAsk.kind(host: "zapis.mfa.gov.by") == .generic)
     }
 
+    /// rc-2 (owner): one row per page. A pull request seen as …/pull/1, its tabs …/pull/1/files and …/pull/1/commits
+    /// (the same title) and with a query or a slash is one row with the page's address, the newest time, and its tabs
+    /// still found by typing. Tabs seen without the page are one row too. Pages that only share a title keep their rows:
+    /// numbered siblings, and pages under the site's root (an app's one title).
+    @Test func onePagePerRow() {
+        let title = "Cache unchanged WebView snapshots by everlasting · Pull Request #1 · wowlocal/relay-android"
+        let pr2 = "Second · Pull Request #2 · wowlocal/relay-android"
+        let visits: [StartSuggestions.Visit] = [
+            .init(url: "https://github.com/wowlocal/relay-android/pull/1/commits", title: title, at: now - 30),
+            .init(url: "https://github.com/wowlocal/relay-android/pull/1/files", title: title, at: now - 60),
+            .init(url: "https://github.com/wowlocal/relay-android/pull/1", title: title, at: now - 600),
+            .init(url: "https://github.com/wowlocal/relay-android/pull/1/?tab=checks#top", title: title, at: now - 900),
+            .init(url: "https://github.com/wowlocal/relay-android/pull/2/files", title: pr2, at: now - 1000),
+            .init(url: "https://github.com/wowlocal/relay-android/pull/2/checks", title: pr2, at: now - 1100),
+            .init(url: "https://app.example.com/doc/1", title: "App", at: now - 1200),
+            .init(url: "https://app.example.com/doc/2", title: "App", at: now - 1300),
+            .init(url: "https://app.example.com/inbox", title: "App", at: now - 1400),
+            .init(url: "https://app.example.com/", title: "App", at: now - 1500),
+        ]
+        let empty = StartSuggestions(query: "", favorites: [], visits: visits, chatLinks: [], askBot: nil, now: now)
+        let rows = StartSuggestions.candidates(favorites: [], visits: visits, now: now)
+        #expect(rows.map(\.display) == [
+            "github.com/wowlocal/relay-android/pull/1",
+            "github.com/wowlocal/relay-android/pull/2/files",
+            "app.example.com/doc/1",
+            "app.example.com/doc/2",
+            "app.example.com/inbox",
+            "app.example.com",
+        ])
+        #expect(rows[0].url == "https://github.com/wowlocal/relay-android/pull/1")
+        #expect(rows[0].lastAt == now - 30)
+        #expect(Set(rows[0].otherDisplays) == ["github.com/wowlocal/relay-android/pull/1/commits", "github.com/wowlocal/relay-android/pull/1/files"])
+        #expect(rows[1].otherDisplays == ["github.com/wowlocal/relay-android/pull/2/checks"])
+        guard case let .sites(emptyRows) = empty.sections.first else {
+            Issue.record("\(empty.sections)")
+            return
+        }
+        #expect(emptyRows.filter { $0.title == title }.count == 1)
+        // Typing a tab's address finds the page's row.
+        let typed = StartSuggestions(query: "github.com/wowlocal/relay-android/pull/1/fi", favorites: [], visits: visits, chatLinks: [], askBot: nil, now: now)
+        guard case let .sites(typedRows) = typed.sections.first else {
+            Issue.record("\(typed.sections)")
+            return
+        }
+        #expect(typedRows.map(\.display) == ["github.com/wowlocal/relay-android/pull/1"])
+        #expect(StartSuggestions.pageAddress("127.0.0.1/github.html/files") == "127.0.0.1/github.html")
+        #expect(StartSuggestions.pageAddress("app.example.com/inbox") == "app.example.com/inbox")
+        #expect(StartSuggestions.pageAddress("example.com/item/x7") == "example.com/item/x7")
+    }
+
     @Test func requestsAndNames() {
         let ru = AgentStrings(.ru)
         let en = AgentStrings(.en)
