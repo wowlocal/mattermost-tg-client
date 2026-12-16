@@ -203,16 +203,18 @@ def add_widget(q, size="m"):
         jiggle(q)
         time.sleep(0.6)
         q.tap(SB["edit"], exact=True, type="Button")
-        if q.wait_for(SB["add_widget"], exact=True, type="Button", timeout=4):
+        if not q.wait_for(SB["add_widget"], exact=True, type="Button", timeout=4):
+            q.step("Edit's menu did not open: once more")
+            q.home()
+            time.sleep(1.0)
+            continue
+        time.sleep(0.5)
+        q.tap(SB["add_widget"], exact=True, type="Button")
+        if q.wait_for(type="TextField", timeout=15):
             break
-        q.step("Edit's menu did not open: once more")
+        q.step("The gallery did not open (the tap left edit mode on a loaded host): once more")
         q.home()
         time.sleep(1.0)
-    q.tap(SB["add_widget"], exact=True, type="Button")
-    if not q.wait_for(type="TextField", timeout=15):     # the gallery is slow to come up under load
-        q.step("The gallery did not open: Add Widget once more")
-        if q.find(SB["add_widget"], exact=True, type="Button"):
-            q.tap(SB["add_widget"], exact=True, type="Button")
     q.tap(type="TextField", timeout=15)
     q.paste("Relay")                         # SpringBoard's keyboard is not the US layout on these lanes
     time.sleep(1.5)
