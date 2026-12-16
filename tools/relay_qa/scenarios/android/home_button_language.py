@@ -49,4 +49,5 @@ def run(q):
         q.shot("button-russian")
     finally:
         q.seed("home_remove", slug=SLUG)
-        ui(q, "ui_settings_set", id="language.app", value="en")
+        # Back to the lane's language (its runs are Russian; the next scenarios match the app's words).
+        ui(q, "ui_settings_set", id="language.app", value=q.variant.get("lang", "ru"))
