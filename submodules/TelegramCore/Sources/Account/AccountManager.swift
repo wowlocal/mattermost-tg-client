@@ -279,7 +279,11 @@ public func performAppGroupUpgrades(appGroupPath: String, rootPath: String) {
         if let items = FileManager.default.enumerator(at: URL(fileURLWithPath: appGroupPath), includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants], errorHandler: nil) {
             let allowedDirectories: [String] = [
                 "telegram-data",
-                "Library"
+                "Library",
+                // MATTERMOST: the Home Screen widgets' shared files (RelayHomeStore: the catalog, the extension's
+                // fetched copies, the queued scoreboard taps, placements, sizes, pictures). Deleted at every launch
+                // before, which dropped a tap queued offline (rc-2 QA HOME-008) and every cached copy.
+                "relay-home"
             ]
 
             for url in items {
