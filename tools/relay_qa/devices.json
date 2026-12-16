@@ -474,6 +474,14 @@
         "appearance": "light",
         "lang": "en"
       }
+    ],
+    "hw-ux-en": [
+      {
+        "device": "hw",
+        "appearance": "light",
+        "lang": "en",
+        "telegram_lang": "en"
+      }
     ]
   },
   "env": {
