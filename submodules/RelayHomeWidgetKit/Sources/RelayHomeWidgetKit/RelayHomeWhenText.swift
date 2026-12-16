@@ -42,17 +42,18 @@ public enum RelayHomeWhenText {
     /// midnights that turn «завтра» into «в …» (timeline entries).
     public static func moments(when: Date, now: Date, timeZone: TimeZone = .current) -> [Date] {
         var out: [Date] = []
-        let start = max(now, when.addingTimeInterval(-3600))
+        // Ticks at whole minutes from `when` (when − k·60 s), where the text's minute count changes, so it never lags.
         let end = when.addingTimeInterval(3600)
-        if start < end {
-            var minute = start.addingTimeInterval(60 - start.timeIntervalSince1970.truncatingRemainder(dividingBy: 60))
-            while minute <= end {
-                out.append(minute)
-                minute = minute.addingTimeInterval(60)
+        var tick = when.addingTimeInterval(-3600)
+        while tick <= end {
+            if tick > now {
+                out.append(tick)
             }
+            tick = tick.addingTimeInterval(60)
         }
-        out.append(when.addingTimeInterval(-3600))
-        out.append(end)
+        // «сейчас» ends a minute after `when` on either side.
+        out.append(when.addingTimeInterval(-60))
+        out.append(when.addingTimeInterval(60))
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         if let midnight = calendar.nextDate(after: now, matching: DateComponents(hour: 0, minute: 0, second: 0), matchingPolicy: .nextTime) {

@@ -38,5 +38,9 @@ import Testing
         #expect(moments.allSatisfy { $0 > self.now })
         #expect(moments.contains(when.addingTimeInterval(3600)))
         #expect(moments.filter { $0 <= when }.count >= 10)
+        // Every minute tick is a whole number of minutes from `when` (the text changes exactly there).
+        let aligned = moments.filter { abs(when.timeIntervalSince($0).truncatingRemainder(dividingBy: 60)) < 0.001 }
+        #expect(aligned.count >= 70, "minute ticks counted from when: \(aligned.count)")
+        #expect(moments.contains(when.addingTimeInterval(-60)))
     }
 }

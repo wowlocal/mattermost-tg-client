@@ -174,6 +174,27 @@ public extension RelayHomeStore {
         return self.write(data, to: Self.overlayFile)
     }
 
+    /// The queue changed in place under an exclusive `flock` on `overlay.lock`: the app and the extension both add and
+    /// remove ops, and a tap appended between another process's read and write would be lost (review fix, HOME-008).
+    @discardableResult
+    func mutateOverlay(_ change: (inout RelayHomeOverlay) -> Void) -> RelayHomeOverlay {
+        let lockPath = self.directory.appendingPathComponent("overlay.lock").path
+        let fd = open(lockPath, O_CREAT | O_RDWR, 0o600)
+        if fd >= 0 {
+            flock(fd, LOCK_EX)
+        }
+        defer {
+            if fd >= 0 {
+                flock(fd, LOCK_UN)
+                close(fd)
+            }
+        }
+        var overlay = self.readOverlay()
+        change(&overlay)
+        self.writeOverlay(overlay)
+        return overlay
+    }
+
     func readPlaced() -> RelayHomePlaced {
         guard let data = self.read(Self.placedFile), let placed = try? JSONDecoder().decode(RelayHomePlaced.self, from: data) else {
             return RelayHomePlaced()

@@ -109,9 +109,8 @@ actor RelayHomeExtensionSync {
         guard let store = self.store() else {
             return
         }
-        var overlay = store.readOverlay()
-        overlay.ops.append(RelayHomeOverlay.Op(opId: UUID().uuidString.lowercased(), key: key, side: side, delta: delta, at: Int64(Date().timeIntervalSince1970 * 1000.0)))
-        store.writeOverlay(overlay)
+        let op = RelayHomeOverlay.Op(opId: UUID().uuidString.lowercased(), key: key, side: side, delta: delta, at: Int64(Date().timeIntervalSince1970 * 1000.0))
+        store.mutateOverlay { $0.ops.append(op) }
         await self.drain()
     }
 
@@ -145,10 +144,9 @@ actor RelayHomeExtensionSync {
         }
         var overlay = store.readOverlay()
         let now = Int64(Date().timeIntervalSince1970 * 1000.0)
-        let expired = overlay.ops.filter { now - $0.at > RelayHomeOverlay.maxAgeMs }.map(\.opId)
+        let expired = Set(overlay.ops.filter { now - $0.at > RelayHomeOverlay.maxAgeMs }.map(\.opId))
         if !expired.isEmpty {
-            overlay.ops.removeAll(where: { expired.contains($0.opId) })
-            store.writeOverlay(overlay)
+            overlay = store.mutateOverlay { $0.ops.removeAll(where: { expired.contains($0.opId) }) }
         }
         let keys = Array(Set(overlay.ops.map(\.key)))
         guard !keys.isEmpty else {
@@ -164,15 +162,14 @@ actor RelayHomeExtensionSync {
             var current = store.readOverlay()
             switch result {
             case let .done(answer):
-                current.ops.removeAll(where: { answer.done.contains($0.opId) })
-                store.writeOverlay(current)
+                current = store.mutateOverlay { $0.ops.removeAll(where: { answer.done.contains($0.opId) }) }
                 self.storeAnswer(key: key, account: account, answer: answer, catalog: catalog, store: store)
                 if !current.ops(for: key).isEmpty {
                     self.drainAgain = true
                 }
             case .rejected:
-                current.ops.removeAll(where: { $0.key == key })
-                store.writeOverlay(current)
+                let sentIds = Set(ops.map(\.opId))
+                current = store.mutateOverlay { $0.ops.removeAll(where: { sentIds.contains($0.opId) }) }
             case .retry:
                 break
             }
@@ -239,11 +236,9 @@ actor RelayHomeExtensionSync {
                 }
             }
         }
-        var overlay = store.readOverlay()
-        let before = overlay.ops.count
-        overlay.ops.removeAll(where: { RelayHomeKey.account(of: $0.key).map { !accounts.contains($0) } ?? true })
-        if overlay.ops.count != before {
-            store.writeOverlay(overlay)
+        let overlay = store.readOverlay()
+        if overlay.ops.contains(where: { RelayHomeKey.account(of: $0.key).map { !accounts.contains($0) } ?? true }) {
+            store.mutateOverlay { $0.ops.removeAll(where: { RelayHomeKey.account(of: $0.key).map { !accounts.contains($0) } ?? true }) }
         }
     }
 
