@@ -1,4 +1,169 @@
 {
+ "back-in-dm.rc-ux-small.light.ru": {
+  "approved": {
+   "at": "2026-12-16T22:18:31",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
+   "run": "20261216-212119-b338-a1b"
+  },
+  "png": "1639b4ecf1ace9973c3232b98fb5c8487e9dbd2719685620bf44b6882f001ec5",
+  "tree": [
+   {
+    "frame": [
+     9,
+     -17,
+     270,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     -17,
+     270,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     90,
+     300,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     90,
+     300,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     196,
+     296,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     196,
+     296,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     303,
+     330,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     303,
+     330,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     272,
+     776,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     282,
+     776,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     776,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     782,
+     354,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     796,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     776,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ },
  "back-in-dm.rc2.light.ru": {
   "approved": {
    "at": "2026-12-16T18:24:19",
@@ -230,6 +395,28 @@
    }
   ]
  },
+ "row-flash.rc-ux-small.light.ru": {
+  "approved": {
+   "at": "2026-12-16T22:18:31",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
+   "run": "20261216-212119-b338-a1b"
+  },
+  "png": "579b0b9487a5f69ba901960fa63c5f720edc96d09cd56c2067a0c581340970ca",
+  "tree": [
+   {
+    "frame": [
+     16,
+     160,
+     358,
+     52
+    ],
+    "key": "Button:Push-уведомления и упоминания",
+    "label": "Push-уведомления и упоминания",
+    "type": "Button"
+   }
+  ]
+ },
  "row-flash.rc2.light.ru": {
   "approved": {
    "at": "2026-12-16T18:24:19",
@@ -259,6 +446,28 @@
     ],
     "key": "Button:Включить в настройках",
     "label": "Включить в настройках",
+    "type": "Button"
+   }
+  ]
+ },
+ "settings-row.rc-ux-small.light.ru": {
+  "approved": {
+   "at": "2026-12-16T22:18:31",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
+   "run": "20261216-212119-b338-a1b"
+  },
+  "png": "579b0b9487a5f69ba901960fa63c5f720edc96d09cd56c2067a0c581340970ca",
+  "tree": [
+   {
+    "frame": [
+     16,
+     160,
+     358,
+     52
+    ],
+    "key": "Button:Push-уведомления и упоминания",
+    "label": "Push-уведомления и упоминания",
     "type": "Button"
    }
   ]

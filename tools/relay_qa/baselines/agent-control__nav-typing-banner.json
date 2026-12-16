@@ -351,6 +351,83 @@
    }
   ]
  },
+ "typing-banner.rc-ux-small.light.ru": {
+  "approved": {
+   "at": "2026-12-16T22:18:31",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
+   "run": "20261216-212119-b338-a1b"
+  },
+  "png": "56c95c18e507c1a13faa6451cb3087f460d90d3d03e56ad46229fab1d3bc07af",
+  "tree": [
+   {
+    "frame": [
+     318,
+     776,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     282,
+     776,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     776,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     782,
+     354,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     318,
+     776,
+     46,
+     40
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     8,
+     42,
+     374,
+     64
+    ],
+    "key": "relay-agent-nav-banner",
+    "label": "Agent Browser: Открыть: Оформление",
+    "type": "Button"
+   }
+  ]
+ },
  "typing-banner.rc2.light.ru": {
   "approved": {
    "at": "2026-12-16T18:24:19",

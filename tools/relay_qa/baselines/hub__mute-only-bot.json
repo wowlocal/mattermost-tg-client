@@ -164,6 +164,72 @@
    }
   ]
  },
+ "band-muted-footer.rc-ux-large.light.ru": {
+  "approved": {
+   "at": "2026-12-16T22:18:31",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
+   "run": "20261216-210851-b338-a2"
+  },
+  "png": "5f69edb02f15d638630b3954a547734aec629ea7e3b972b508ef61a82b7f5dfa",
+  "tree": [
+   {
+    "frame": [
+     68,
+     57,
+     308,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     110,
+     440,
+     44
+    ],
+    "key": "relay-hub-inline",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     118,
+     416,
+     30
+    ],
+    "key": "relay-hub-inline-footer",
+    "label": "1 бот заглушён · Включить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     872,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     356,
+     872,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
  "band-muted-footer.rc-ux-small.light.en": {
   "approved": {
    "at": "2026-12-15T03:53:05",

@@ -1748,6 +1748,105 @@
    }
   ]
  },
+ "new-tab-start-page.rc-ux-large.light.ru": {
+  "approved": {
+   "at": "2026-12-16T22:18:31",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
+   "run": "20261216-210851-b338-a2"
+  },
+  "png": "f9146c559aa7351a6bcc9a9cd1b8f710289f843f7c793bf38a8b5ba5cdb8b581",
+  "tree": [
+   {
+    "frame": [
+     0,
+     878,
+     56,
+     56
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     64,
+     440,
+     816
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     162,
+     408,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     218,
+     408,
+     56
+    ],
+    "key": "relay-start-recent-localhost",
+    "label": "DHL Tracking, localhost",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     886,
+     280,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     328,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     380,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   }
+  ]
+ },
  "new-tab-start-page.rc-ux-large.light.ru.AX-XL": {
   "approved": {
    "at": "2026-12-15T03:53:05",
@@ -3208,6 +3307,83 @@
    "run": "20261215-031733-ux2-large"
   },
   "png": "f3948d1ff2387e91054d249a92e27ab6cc6dfa07f5bb199d76ad74a0fb4afdca",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     440,
+     956
+    ],
+    "key": "relay-tab-overview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     198,
+     208
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     198,
+     164
+    ],
+    "key": "relay-tab-card-yours-open",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1, текущая",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     180,
+     336,
+     32,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Закрыть вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     872,
+     52,
+     52
+    ],
+    "key": "relay-tab-overview-new",
+    "label": "Открыть новую вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     356,
+     876,
+     64,
+     44
+    ],
+    "key": "relay-tab-overview-done",
+    "label": "Готово",
+    "type": "Button"
+   }
+  ]
+ },
+ "overview-one-tab.rc-ux-large.light.ru": {
+  "approved": {
+   "at": "2026-12-16T22:18:31",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
+   "run": "20261216-210851-b338-a2"
+  },
+  "png": "08eb4ad1963a9625637f2968adb7585344f919e0b492c136c428d3664e245452",
   "tree": [
    {
     "frame": [
@@ -5309,6 +5485,127 @@
    "run": "20261215-031733-ux2-large"
   },
   "png": "a2f6c3f6c06d4e283ab3e89df5599317f1280cb576bcb0431faf87f9d1f1e501",
+  "tree": [
+   {
+    "frame": [
+     0,
+     878,
+     56,
+     56
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     440,
+     956
+    ],
+    "key": "relay-tab-overview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     198,
+     208
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     172,
+     198,
+     164
+    ],
+    "key": "relay-tab-card-yours-open",
+    "label": "Новая вкладка, текущая",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     180,
+     336,
+     32,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Закрыть вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     226,
+     172,
+     198,
+     208
+    ],
+    "key": "relay-tab-card-yours",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     226,
+     172,
+     198,
+     164
+    ],
+    "key": "relay-tab-card-yours-open",
+    "label": "Видеокарты RTX 5070 — DNS, 127.0.0.1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     390,
+     336,
+     32,
+     44
+    ],
+    "key": "relay-tab-card-close-yours",
+    "label": "Закрыть вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     872,
+     52,
+     52
+    ],
+    "key": "relay-tab-overview-new",
+    "label": "Открыть новую вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     356,
+     876,
+     64,
+     44
+    ],
+    "key": "relay-tab-overview-done",
+    "label": "Готово",
+    "type": "Button"
+   }
+  ]
+ },
+ "overview-two-tabs.rc-ux-large.light.ru": {
+  "approved": {
+   "at": "2026-12-16T22:18:31",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
+   "run": "20261216-210851-b338-a2"
+  },
+  "png": "80bedb937a3a1c96f862096d3720e7963962fc8abb07f6ef6dd15e127b0f4015",
   "tree": [
    {
     "frame": [

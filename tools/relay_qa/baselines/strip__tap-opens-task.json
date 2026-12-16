@@ -219,6 +219,61 @@
    }
   ]
  },
+ "strip-tap-overview.rc-ux-large.light.ru": {
+  "approved": {
+   "at": "2026-12-16T22:18:31",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
+   "run": "20261216-210851-b338-a2"
+  },
+  "png": "7a813806218b2e17ab056cfc8b26222b5d5190eb134947f07319a034ec896043",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     440,
+     74
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Агент работает · DNS · корзина +1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     0,
+     440,
+     956
+    ],
+    "key": "relay-tab-overview",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     20,
+     872,
+     52,
+     52
+    ],
+    "key": "relay-tab-overview-new",
+    "label": "Открыть новую вкладку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     356,
+     876,
+     64,
+     44
+    ],
+    "key": "relay-tab-overview-done",
+    "label": "Готово",
+    "type": "Button"
+   }
+  ]
+ },
  "strip-tap-overview.rc-ux-small.light.en": {
   "approved": {
    "at": "2026-12-15T09:20:48",

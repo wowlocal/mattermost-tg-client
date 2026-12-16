@@ -131,6 +131,39 @@
    }
   ]
  },
+ "tile-menu.rc-ux-large.light.ru": {
+  "approved": {
+   "at": "2026-12-16T22:18:31",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
+   "run": "20261216-210851-b338-a2"
+  },
+  "png": "abee978a06504a9d573523208bd8c9e22009664144ce3158a882931bc8bd5d36",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     440,
+     956
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     235,
+     220,
+     42
+    ],
+    "key": "Button:В избранное",
+    "label": "В избранное",
+    "type": "Button"
+   }
+  ]
+ },
  "tile-menu.rc-ux-large.light.ru.AX-XL": {
   "approved": {
    "at": "2026-12-15T03:53:05",

@@ -571,6 +571,149 @@
    }
   ]
  },
+ "context-menu.rc-ux-small.light.ru": {
+  "approved": {
+   "at": "2026-12-16T22:18:31",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
+   "run": "20261216-212119-b338-a1b"
+  },
+  "png": "f7d35f54ecccaca74a51a8e587fc3fcb52a10f90eac7ab52e885dcd2322d6c64",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     390,
+     844
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     133,
+     302,
+     245,
+     42
+    ],
+    "key": "Button:Ответить",
+    "label": "Ответить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     133,
+     344,
+     245,
+     42
+    ],
+    "key": "Button:Скопировать",
+    "label": "Скопировать",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     133,
+     386,
+     245,
+     42
+    ],
+    "key": "Button:Сохранить",
+    "label": "Сохранить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     133,
+     428,
+     245,
+     62
+    ],
+    "key": "Button:Спросить Agent Browser",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     133,
+     490,
+     245,
+     42
+    ],
+    "key": "Button:Копировать ссылку",
+    "label": "Копировать ссылку",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     133,
+     532,
+     245,
+     42
+    ],
+    "key": "Button:Поделиться ссылкой",
+    "label": "Поделиться ссылкой",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     133,
+     574,
+     245,
+     42
+    ],
+    "key": "Button:Изменить",
+    "label": "Изменить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     133,
+     616,
+     245,
+     42
+    ],
+    "key": "Button:Закрепить",
+    "label": "Закрепить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     133,
+     658,
+     245,
+     42
+    ],
+    "key": "Button:Переслать",
+    "label": "Переслать",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     133,
+     700,
+     245,
+     42
+    ],
+    "key": "Button:Удалить",
+    "label": "Удалить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     133,
+     762,
+     245,
+     42
+    ],
+    "key": "Button:Выбрать",
+    "label": "Выбрать",
+    "type": "Button"
+   }
+  ]
+ },
  "context-menu.rc2.light.ru": {
   "approved": {
    "at": "2026-12-16T18:24:19",
@@ -1172,6 +1315,160 @@
     ],
     "key": "Button:Voice message",
     "label": "Voice message",
+    "type": "Button"
+   }
+  ]
+ },
+ "sheet-with-message.rc-ux-small.light.ru": {
+  "approved": {
+   "at": "2026-12-16T22:18:31",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
+   "run": "20261216-212119-b338-a1b"
+  },
+  "png": "622da6ed9cd8328b549986d8d5204d93e7491d881c7b3bc3f00f2cd8581ebbc5",
+  "tree": [
+   {
+    "frame": [
+     0,
+     57,
+     390,
+     787
+    ],
+    "key": "relay-agent-sheet",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     9,
+     50,
+     300,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     50,
+     300,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     157,
+     296,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     157,
+     296,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     263,
+     330,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     263,
+     330,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     272,
+     776,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     282,
+     776,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     776,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     782,
+     354,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     796,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     776,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
     "type": "Button"
    }
   ]

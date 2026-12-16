@@ -54,6 +54,72 @@
    }
   ]
  },
+ "always-no-question.rc-ux-small.light.ru": {
+  "approved": {
+   "at": "2026-12-16T22:18:32",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
+   "run": "20261216-212119-b338-a1b"
+  },
+  "png": "0e57cb03c58449111b3d8c8895efdbc687276a3078a9ba1aadc79490c00aae04",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     390,
+     47
+    ],
+    "key": "relay-agent-status-bar",
+    "label": "Агент работает · 127.0.0.1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     173,
+     56,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     50,
+     258,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     760,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     306,
+     760,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
  "always-no-question.rc2.light.ru": {
   "approved": {
    "at": "2026-12-16T18:24:19",

@@ -450,6 +450,116 @@
    }
   ]
  },
+ "deeplink-appearance.rc-ux-small.light.ru": {
+  "approved": {
+   "at": "2026-12-16T22:18:32",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
+   "run": "20261216-220805-b338-a1r"
+  },
+  "png": "9d66d978397be79bef3e93eb6040e9760ce6cec5a449cca5f4ee551581d4bfba",
+  "tree": [
+   {
+    "frame": [
+     28,
+     309,
+     90,
+     120
+    ],
+    "key": "Button:Тема 🏠",
+    "label": "Тема 🏠",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     118,
+     309,
+     90,
+     120
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     208,
+     309,
+     90,
+     120
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     298,
+     309,
+     90,
+     120
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     431,
+     358,
+     52
+    ],
+    "key": "Button:Обои для чатов",
+    "label": "Обои для чатов",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     571,
+     358,
+     52
+    ],
+    "key": "Button:Ночная тема",
+    "label": "Ночная тема",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     658,
+     358,
+     52
+    ],
+    "key": "Button:Размер текста",
+    "label": "Размер текста",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     710,
+     358,
+     52
+    ],
+    "key": "Button:Углы блоков с сообщениями",
+    "label": "Углы блоков с сообщениями",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     762,
+     358,
+     52
+    ],
+    "key": "Button:Анимации",
+    "label": "Анимации",
+    "type": "Button"
+   }
+  ]
+ },
  "deeplink-appearance.rc2.light.ru": {
   "approved": {
    "at": "2026-12-16T18:24:19",

@@ -1,4 +1,59 @@
 {
+ "dark-by-system.rc-ux-small.light.ru": {
+  "approved": {
+   "at": "2026-12-16T22:18:31",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
+   "run": "20261216-212119-b338-a1b"
+  },
+  "png": "a460d82d83c2be7900ca5c9ec9f7db30c36d26718cbbd3606e09c3ca0d2ba431",
+  "tree": [
+   {
+    "frame": [
+     173,
+     56,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     50,
+     258,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     760,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     306,
+     760,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
  "dark-by-system.rc2.light.ru": {
   "approved": {
    "at": "2026-12-16T18:24:19",
@@ -45,6 +100,61 @@
     "frame": [
      317,
      790,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "nothing-changed.rc-ux-small.light.ru": {
+  "approved": {
+   "at": "2026-12-16T22:18:31",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
+   "run": "20261216-212119-b338-a1b"
+  },
+  "png": "a460d82d83c2be7900ca5c9ec9f7db30c36d26718cbbd3606e09c3ca0d2ba431",
+  "tree": [
+   {
+    "frame": [
+     173,
+     56,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     50,
+     258,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     760,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     306,
+     760,
      64,
      64
     ],
@@ -105,6 +215,105 @@
     ],
     "key": "relay-tabbar-accessory",
     "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
+ "row-disabled.rc-ux-small.light.ru": {
+  "approved": {
+   "at": "2026-12-16T22:18:31",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
+   "run": "20261216-212119-b338-a1b"
+  },
+  "png": "3062b65d645eb8b8a7666edb399ce0f13bcb2d0a3375b284728c792c5539fab1",
+  "tree": [
+   {
+    "frame": [
+     28,
+     309,
+     90,
+     120
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     118,
+     309,
+     90,
+     120
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     208,
+     309,
+     90,
+     120
+    ],
+    "key": "Button:Тема 🏠",
+    "label": "Тема 🏠",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     431,
+     358,
+     52
+    ],
+    "key": "Button:Обои для чатов",
+    "label": "Обои для чатов",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     571,
+     358,
+     52
+    ],
+    "key": "Button:Ночная тема",
+    "label": "Ночная тема",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     658,
+     358,
+     52
+    ],
+    "key": "Button:Размер текста",
+    "label": "Размер текста",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     710,
+     358,
+     52
+    ],
+    "key": "Button:Углы блоков с сообщениями",
+    "label": "Углы блоков с сообщениями",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     762,
+     358,
+     52
+    ],
+    "key": "Button:Анимации",
+    "label": "Анимации",
     "type": "Button"
    }
   ]

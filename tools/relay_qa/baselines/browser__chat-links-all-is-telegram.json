@@ -461,6 +461,171 @@
    }
   ]
  },
+ "chat-links-all-closed.rc-ux-large.light.ru": {
+  "approved": {
+   "at": "2026-12-16T22:18:32",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
+   "run": "20261216-220102-b338-a2r"
+  },
+  "png": "fef006acca3ee55d76e277802ec56894b5c7f447d0e1dbed3fb5860e4f3809b9",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     440,
+     816
+    ],
+    "key": "relay-browser-start-page",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     388,
+     126,
+     34,
+     37
+    ],
+    "key": "relay-start-chats-all",
+    "label": "Все",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     162,
+     408,
+     56
+    ],
+    "key": "relay-start-chat-0",
+    "label": "Страница для проверки, 127.0.0.1 · qa-rc2-ux · «Town Square» · 4 мин",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     218,
+     408,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA UX L Start: Payment: I stop before, example.com · Agent Browser · 24 мин",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     274,
+     408,
+     56
+    ],
+    "key": "relay-start-chat-2",
+    "label": "saved53003, example.com · QA · 31 мин",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     380,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-composer-app-8",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     90,
+     380,
+     66,
+     74
+    ],
+    "key": "relay-start-app-qa-order-tracker-7",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     164,
+     380,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-tap-counter-1-7",
+    "label": "Tap Counter 1",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     238,
+     380,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-mac-status-2-7",
+    "label": "Mac Status 2",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     380,
+     66,
+     74
+    ],
+    "key": "relay-start-app-drawer-reading-list-3-7",
+    "label": "Reading 3",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     886,
+     280,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     328,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     380,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   }
+  ]
+ },
  "chat-links-all-closed.rc-ux-small.light.en": {
   "approved": {
    "at": "2026-12-15T05:13:38",
@@ -1073,6 +1238,61 @@
     ],
     "key": "Button:Gaia’s new map",
     "label": "Gaia’s new map",
+    "type": "Button"
+   }
+  ]
+ },
+ "chat-links-all.rc-ux-large.light.ru": {
+  "approved": {
+   "at": "2026-12-16T22:18:32",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
+   "run": "20261216-220102-b338-a2r"
+  },
+  "png": "2af633a2cbd1be67c614a8294cff59a16434b88507f5f728ee2eb38b709b28fb",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     440,
+     892
+    ],
+    "key": "relay-start-chats-list",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     156,
+     408,
+     87
+    ],
+    "key": "Button:Страница для проверки",
+    "label": "Страница для проверки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     243,
+     408,
+     68
+    ],
+    "key": "Button:Drawer tap check Task from Drawer Cart 🛒",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA UX L Start: Payment: I stop before",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     311,
+     408,
+     68
+    ],
+    "key": "Button:saved53003",
+    "label": "saved53003",
     "type": "Button"
    }
   ]
