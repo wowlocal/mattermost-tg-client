@@ -201,9 +201,9 @@ def add_widget(q, size="m"):
     before = widgets(q)
     for attempt in range(3):
         jiggle(q)
-        time.sleep(0.6)
+        time.sleep(1.2)
         q.tap(SB["edit"], exact=True, type="Button")
-        if not q.wait_for(SB["add_widget"], exact=True, type="Button", timeout=4):
+        if not q.wait_for(SB["add_widget"], exact=True, type="Button", timeout=8):
             q.step("Edit's menu did not open: once more")
             q.home()
             time.sleep(1.0)
@@ -215,6 +215,8 @@ def add_widget(q, size="m"):
         q.step("The gallery did not open (the tap left edit mode on a loaded host): once more")
         q.home()
         time.sleep(1.0)
+    else:
+        q.fail("Edit → Add Widget did not open the widget gallery in 3 tries")
     q.tap(type="TextField", timeout=15)
     q.paste("Relay")                         # SpringBoard's keyboard is not the US layout on these lanes
     time.sleep(1.5)
