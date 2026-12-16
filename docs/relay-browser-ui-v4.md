@@ -176,3 +176,8 @@ not the page: unaffected).
   once per swipe on Android. Not taken: driving the holds through Telegram's `ContextGesture` (the hold menus are
   `ContextController` already; the press feedback differs slightly), caching the count (a few controllers per layout),
   RTL mirroring (Relay ships RU/EN).
+
+**Simulator QA by the lead:** a card in the iPad's left column swiped to the left by 107 pt (to the screen's edge)
+sometimes sprang back: the threshold went from 40 % to 30 % of the card, and the drag that reaches the iPad's edge can be
+cancelled by the system's edge gesture (a person rarely drags to the last 4 pt). `card_swipe_close` swipes toward the
+side with room.

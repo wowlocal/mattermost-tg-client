@@ -31,8 +31,8 @@ def run(q):
     q.shot("overview-before-card-swipe")
     card = dns[0]
     q.screen()
-    # Toward the nearer edge, as far as the screen allows (a card in the left column goes left by its own width).
-    left = card.cx < q.screen_w / 2
+    # Toward the side with room (a card in the left column goes right): the swipe must travel past a third of the card.
+    left = card.cx > q.screen_w / 2
     q.step("Swipe the DNS card to the %s" % ("left" if left else "right"))
     room = (card.cx if left else q.screen_w - card.cx) - 4
     q.swipe("left" if left else "right", at=card, distance=room / q.screen_w, settle=1.8)
