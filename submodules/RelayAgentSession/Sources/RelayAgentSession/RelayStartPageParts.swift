@@ -6,11 +6,21 @@ import RelayBrowserKit
 /// from Telegram's theme.
 public enum RelayHubPalette {
     /// Telegram's theme for the hub's background, cards and links (the person's theme and accent colour; pipeline
-    /// BROW-016: fixed iOS colours). The app sets it from `presentationData.theme`; the defaults are the lab's.
-    public static func apply(background: UIColor, card: UIColor, link: UIColor) {
-        self.background = background
-        self.card = card
-        self.link = link
+    /// BROW-016: fixed iOS colours). The app sets it from `presentationData.theme` on every theme change; the defaults
+    /// are the lab's. Kept per style behind dynamic colours (rc-2): the views set them once, and a switch to night
+    /// mode with the start page or its typing list open flips their style; fixed colours left them in the old theme
+    /// (a white list with white text).
+    public static func apply(background: UIColor, card: UIColor, link: UIColor, isDark: Bool) {
+        self.themeColors[isDark] = (background, card, link)
+    }
+
+    private static var themeColors: [Bool: (background: UIColor, card: UIColor, link: UIColor)] = [:]
+
+    private static func fromTheme(_ pick: @escaping ((background: UIColor, card: UIColor, link: UIColor)) -> UIColor, _ fallback: UIColor) -> UIColor {
+        return UIColor { traits in
+            let colors = RelayHubPalette.themeColors[traits.userInterfaceStyle == .dark]
+            return (colors.map(pick) ?? fallback).resolvedColor(with: traits)
+        }
     }
 
     static func dynamic(_ dark: UInt32, _ light: UInt32, darkAlpha: CGFloat = 1.0, lightAlpha: CGFloat = 1.0) -> UIColor {
@@ -19,16 +29,16 @@ public enum RelayHubPalette {
         }
     }
 
-    static var background = dynamic(0x000000, 0xFFFFFF)
+    static let background = fromTheme({ $0.background }, dynamic(0x000000, 0xFFFFFF))
     /// Cards, rows, tiles' backdrop (`--solid2`).
-    static var card = dynamic(0x2C2C2E, 0xF2F2F7)
+    static let card = fromTheme({ $0.card }, dynamic(0x2C2C2E, 0xF2F2F7))
     /// A card's quiet button (`--solid`).
     static let button = dynamic(0x1C1C1E, 0xFFFFFF)
     static let text = dynamic(0xFFFFFF, 0x000000)
     static let muted = dynamic(0xEBEBF5, 0x3C3C43, darkAlpha: 0.62, lightAlpha: 0.62)
     static let muted2 = dynamic(0xEBEBF5, 0x3C3C43, darkAlpha: 0.38, lightAlpha: 0.35)
     static let separator = dynamic(0xFFFFFF, 0x3C3C43, darkAlpha: 0.12, lightAlpha: 0.16)
-    static var link = dynamic(0x0A84FF, 0x007AFF)
+    static let link = fromTheme({ $0.link }, dynamic(0x0A84FF, 0x007AFF))
     /// The agent (`--ag`) and its tint (`--ag2`).
     static let agent = dynamic(0x8B74FF, 0x6E56CF)
     static let agentTint = dynamic(0x8B74FF, 0x6E56CF, darkAlpha: 0.18, lightAlpha: 0.12)

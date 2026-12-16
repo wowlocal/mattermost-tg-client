@@ -54,12 +54,13 @@ extension RelayAgentBrowserCoordinator {
         // Relay's list-like views follow Telegram's text size, as Telegram's lists do (QA B17).
         if let context = self.context {
             self.textSizeDisposable?.dispose()
+            // The start page's colours follow the theme too, on every change (rc-2: a switch to night mode with the
+            // start page or its typing list open).
             self.textSizeDisposable = (context.sharedContext.presentationData
-            |> map { $0.listsFontSize.baseDisplaySize }
-            |> distinctUntilChanged
-            |> deliverOnMainQueue).startStrict(next: { size in
+            |> deliverOnMainQueue).startStrict(next: { presentationData in
                 MainActor.assumeIsolated {
-                    RelayTextSize.scale = size / 17.0
+                    RelayTextSize.scale = presentationData.listsFontSize.baseDisplaySize / 17.0
+                    RelayAgentBrowserCoordinator.applyHubPalette(presentationData.theme)
                 }
             })
             // Relay's words follow Telegram's language: `RelayInterfaceLanguage` (watched by the root controller).
@@ -310,11 +311,15 @@ extension RelayAgentBrowserCoordinator {
 
     // MARK: The start page (1.7)
 
+    /// Telegram's theme for the start page (pipeline BROW-016), kept for the theme's style (`RelayHubPalette.apply`).
+    static func applyHubPalette(_ theme: PresentationTheme) {
+        RelayHubPalette.apply(background: theme.list.plainBackgroundColor, card: theme.overallDarkAppearance ? theme.list.itemBlocksBackgroundColor : theme.list.blocksBackgroundColor, link: theme.list.itemAccentColor, isDark: theme.overallDarkAppearance)
+    }
+
     func makeStartPage(for screen: BrowserScreen) -> UIView? {
         // Telegram's theme: the page's background, its cards and the accent (pipeline BROW-016).
         if let context = self.context {
-            let theme = context.sharedContext.currentPresentationData.with { $0 }.theme
-            RelayHubPalette.apply(background: theme.list.plainBackgroundColor, card: theme.overallDarkAppearance ? theme.list.itemBlocksBackgroundColor : theme.list.blocksBackgroundColor, link: theme.list.itemAccentColor)
+            RelayAgentBrowserCoordinator.applyHubPalette(context.sharedContext.currentPresentationData.with { $0 }.theme)
         }
         // Never over an agent's page (a bot's `open` without an address, a watched blank page): review 11.
         guard !screen.relayHeadless, !screen.relayIsAgentPage, !self.session.isAgentPage(screen) else {

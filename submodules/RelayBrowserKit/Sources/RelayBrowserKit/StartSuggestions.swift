@@ -29,8 +29,10 @@ public struct StartSuggestions: Hashable, Sendable {
         public var visitsThisWeek: Int
         /// The last visit of this page (seconds since 1970), nil when never seen.
         public var lastAt: Double?
+        /// The other addresses this page was seen at (its tabs: "…/pull/1/files"), which typing still finds it by.
+        public var otherDisplays: [String]
 
-        public init(url: String, display: String, host: String, title: String, isFavorite: Bool, visitsThisWeek: Int, lastAt: Double?) {
+        public init(url: String, display: String, host: String, title: String, isFavorite: Bool, visitsThisWeek: Int, lastAt: Double?, otherDisplays: [String] = []) {
             self.url = url
             self.display = display
             self.host = host
@@ -38,6 +40,7 @@ public struct StartSuggestions: Hashable, Sendable {
             self.isFavorite = isFavorite
             self.visitsThisWeek = visitsThisWeek
             self.lastAt = lastAt
+            self.otherDisplays = otherDisplays
         }
     }
 
@@ -147,36 +150,48 @@ public struct StartSuggestions: Hashable, Sendable {
             guard seen.insert(favorite.host).inserted else { continue }
             rows.append(SiteRow(url: favorite.url, display: favorite.host, host: favorite.host, title: favorite.title, isFavorite: true, visitsThisWeek: weekly[favorite.host] ?? 0, lastAt: lastByHost[favorite.host]))
         }
+        // One row per page (rc-2, owner): a page's tabs («github.com/…/pull/1/files», «…/commits») keep the page's
+        // title, and the browser records each address. Visits of the same site and title with the same page address
+        // (`pageAddress`) are one row: the page's own address when it was seen, else the newest; the newest visit's
+        // time; the tabs' addresses stay searchable.
+        var pageRows: [String: Int] = [:]
         for visit in visits.sorted(by: { $0.at > $1.at }) where StartPageModel.isWebSite(visit.url) {
             let host = AgentStepPhrase.siteOf(visit.url)
             guard !host.isEmpty else { continue }
             let display = StartSuggestions.display(visit.url, host: host)
             guard seen.insert(display).inserted else { continue }
             let title = visit.title.trimmingCharacters(in: .whitespacesAndNewlines)
-            // One row per page (rc-2, owner): a tab of the same page («github.com/…/pull/1/files», «…/commits») has
-            // the page's title and its address under the page's. It joins the page's row, which shows the page's own
-            // (shorter) address and the newest visit; the list keeps the place of the newer one.
-            if let index = rows.firstIndex(where: { !$0.isFavorite && StartSuggestions.samePage($0, display: display, host: host, title: title) }) {
-                if display.count < rows[index].display.count {
+            let page = title.isEmpty ? nil : "\(StartSuggestions.pageAddress(display))\n\(title)"
+            if let page, let index = pageRows[page] {
+                if display == StartSuggestions.pageAddress(display) {
+                    rows[index].otherDisplays.append(rows[index].display)
                     rows[index].url = visit.url
                     rows[index].display = display
+                } else {
+                    rows[index].otherDisplays.append(display)
                 }
                 continue
+            }
+            if let page {
+                pageRows[page] = rows.count
             }
             rows.append(SiteRow(url: visit.url, display: display, host: host, title: title, isFavorite: false, visitsThisWeek: weekly[host] ?? 0, lastAt: visit.at))
         }
         return rows
     }
 
-    /// The same page to the person: the same site and title, and one address is the other's or under it at a «/»
-    /// ("github.com/a/pull/1" and "github.com/a/pull/1/files"; not "…/pull/1" and "…/pull/12"). Different pages of
-    /// a site that share a title ("Вход", an app's one title) keep their rows unless one is under the other.
-    static func samePage(_ row: SiteRow, display: String, host: String, title: String) -> Bool {
-        guard row.host == host, !title.isEmpty, row.title == title else {
-            return false
+    /// The page an address shows: a last segment that is a word (a tab's name, "files", "commits", "checks") under a
+    /// page is that page's tab ("github.com/a/b/pull/1/files" is "github.com/a/b/pull/1"). Not a number or an id
+    /// ("…/doc/12", "…/item/x7"), and never the site's root ("app.example.com/inbox" stays itself): different pages of
+    /// a site that share a title (an app's one title, «Вход») keep their rows.
+    static func pageAddress(_ display: String) -> String {
+        let parts = display.split(separator: "/", omittingEmptySubsequences: false)
+        // the host, the page (one segment or more), then the tab
+        guard parts.count >= 3, let last = parts.last, !last.isEmpty else {
+            return display
         }
-        let (short, long) = row.display.count <= display.count ? (row.display, display) : (display, row.display)
-        return long == short || long.hasPrefix(short + "/")
+        let isWord = last.allSatisfy { $0.isLetter || $0 == "-" || $0 == "_" }
+        return isWord ? parts.dropLast().joined(separator: "/") : display
     }
 
     /// "dns-shop.ru/cart" for https://www.dns-shop.ru/cart/?x=1: the host and the path, no query, no trailing slash.
@@ -191,15 +206,16 @@ public struct StartSuggestions: Hashable, Sendable {
     /// Lower is better, nil is no match: the address starts with it, a word of the host starts with it, the address
     /// contains it, the title contains it.
     static func rank(_ row: SiteRow, _ needle: String) -> Int? {
-        let display = row.display.lowercased()
-        if display.hasPrefix(needle) {
+        // The row's address, then the page's other addresses (its tabs).
+        let displays = ([row.display] + row.otherDisplays).map { $0.lowercased() }
+        if displays.contains(where: { $0.hasPrefix(needle) }) {
             return 0
         }
         let words = row.host.split(whereSeparator: { $0 == "." || $0 == "-" }).map { $0.lowercased() }
         if words.contains(where: { $0.hasPrefix(needle) }) {
             return 1
         }
-        if display.contains(needle) {
+        if displays.contains(where: { $0.contains(needle) }) {
             return 2
         }
         if row.title.lowercased().contains(needle) {
