@@ -389,14 +389,23 @@ def open_widget(q, index=0):
     """Tap the widget. SpringBoard ignores the first tap on a widget right after an edit-mode session or the Edit
     Widget sheet (seen on iPhone and iPad: a second tap opens the link), so a tap that opens nothing is repeated once
     and logged."""
+    def opened(seconds):
+        # A cold launch of a terminated Relay on a busy simulator can take longer than 3 s (rc-2: tap-targets).
+        deadline = time.time() + seconds
+        while True:
+            time.sleep(1.5)
+            if frontmost_is_relay(q):
+                return True
+            if time.time() > deadline:
+                return False
+
     w = widget_at(q, index)
     q.tap_xy(w.cx, w.y + w.h * 0.45, "the widget (tap anywhere)")
-    time.sleep(3.0)
-    if not frontmost_is_relay(q):
+    if not opened(8.0):
         q.log("the first tap opened nothing: once more")
         w = widget_at(q, index)
         q.tap_xy(w.cx, w.y + w.h * 0.45, "the widget, again")
-        time.sleep(3.0)
+        opened(8.0)
 
 
 def hub_card_ids(q):
