@@ -1,0 +1,662 @@
+{
+ "banner-opened.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
+  },
+  "png": "fdc56fe59d4e813e58c3cb076c2ba28db7d5dbf5b3e27a1bb6919aeb318f87f9",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     74
+    ],
+    "key": "relay-debug-fake-call-bar",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     28,
+     336,
+     90,
+     120
+    ],
+    "key": "Button:Тема 🏠",
+    "label": "Тема 🏠",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     118,
+     336,
+     90,
+     120
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     208,
+     336,
+     90,
+     120
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     298,
+     336,
+     90,
+     120
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     458,
+     370,
+     52
+    ],
+    "key": "Button:Обои для чатов",
+    "label": "Обои для чатов",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     598,
+     370,
+     52
+    ],
+    "key": "Button:Ночная тема",
+    "label": "Ночная тема",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     685,
+     370,
+     52
+    ],
+    "key": "Button:Размер текста",
+    "label": "Размер текста",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     737,
+     370,
+     52
+    ],
+    "key": "Button:Углы блоков с сообщениями",
+    "label": "Углы блоков с сообщениями",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     789,
+     370,
+     52
+    ],
+    "key": "Button:Анимации",
+    "label": "Анимации",
+    "type": "Button"
+   }
+  ]
+ },
+ "call-banner.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
+  },
+  "png": "1a971a9c2cae375570e7c7bc9ffc94adad3025d806cd3b367fd98bf0453dfede",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     74
+    ],
+    "key": "relay-debug-fake-call-bar",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     9,
+     18,
+     296,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     18,
+     296,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     124,
+     294,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     124,
+     294,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     231,
+     297,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     231,
+     297,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     338,
+     300,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     338,
+     300,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     435,
+     346,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     435,
+     346,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     533,
+     346,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     533,
+     346,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     631,
+     346,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     631,
+     346,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     284,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     294,
+     806,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     806,
+     141,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     813,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     173,
+     806,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     812,
+     366,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     826,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     8,
+     60,
+     386,
+     64
+    ],
+    "key": "relay-agent-nav-banner",
+    "label": "Agent Browser: Открыть: Оформление",
+    "type": "Button"
+   }
+  ]
+ },
+ "in-call.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
+  },
+  "png": "c181e1e35e20b3f97976121bfbb11950a904ec003dcbefb481451c828dafd8f7",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     74
+    ],
+    "key": "relay-debug-fake-call-bar",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     9,
+     18,
+     296,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     18,
+     296,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     124,
+     294,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     124,
+     294,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     231,
+     297,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     231,
+     297,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     338,
+     300,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     338,
+     300,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     435,
+     346,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     435,
+     346,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     533,
+     346,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     533,
+     346,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     631,
+     346,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     631,
+     346,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     284,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     294,
+     806,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     806,
+     141,
+     40
+    ],
+    "key": "relay-composer-apps",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     33,
+     813,
+     26,
+     26
+    ],
+    "key": "square.grid.2x2",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     173,
+     806,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     812,
+     366,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     826,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     336,
+     806,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ }
+}

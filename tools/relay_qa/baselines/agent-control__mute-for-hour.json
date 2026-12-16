@@ -1,12 +1,12 @@
 {
  "mute-toast.rc-ux-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:56",
+   "at": "2026-12-16T19:37:11",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-221133-ux-ac2-ipad"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-182419-ux142-ac-ipad"
   },
-  "png": "868913f152ca62c34683501cac4c0af790b7ce383f1ce9cc7eb5333a8f4b3c2e",
+  "png": "d65b0e2b181020b684a30e7aa4ed52280f745c4a6bd252f09b5665cd51b45283",
   "tree": [
    {
     "frame": [
@@ -21,7 +21,18 @@
    },
    {
     "frame": [
-     252,
+     20,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     251,
      1142,
      48,
      48
@@ -34,13 +45,24 @@
  },
  "mute-toast.rc-ux-large.dark.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:56",
+   "at": "2026-12-16T19:37:11",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-221133-ux-ac2-large"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-182416-ux142-ac-large"
   },
-  "png": "2dc2889f77ca96bc5c726be53c4589ddfe049f36088e8357b954ac76eec819b9",
+  "png": "24ebf9fbfed6760c494487347d1cffd9330d81dc50adb7d794c9194823e68a72",
   "tree": [
+   {
+    "frame": [
+     198,
+     63,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
    {
     "frame": [
      68,
@@ -60,7 +82,7 @@
      64
     ],
     "key": "relay-agent-entry-tabbar",
-    "label": "Спросить: Agent Browser",
+    "label": "Спросить Agent Browser",
     "type": "Button"
    },
    {
@@ -78,13 +100,24 @@
  },
  "mute-toast.rc-ux-large.light.ru.AX-XL": {
   "approved": {
-   "at": "2026-12-15T22:40:56",
+   "at": "2026-12-16T19:37:11",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-221133-ux-ac2-large"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-182416-ux142-ac-large"
   },
-  "png": "527f54c3b5af3c04c52bc68d1d2d13d7946241a3ae8cdaee3ca9a68ea1adb333",
+  "png": "bb9a9bd3a8f845192e71c25e753531f144b8b438538e58193d12ba6167f07ad2",
   "tree": [
+   {
+    "frame": [
+     198,
+     63,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
    {
     "frame": [
      68,
@@ -104,7 +137,7 @@
      64
     ],
     "key": "relay-agent-entry-tabbar",
-    "label": "Спросить: Agent Browser",
+    "label": "Спросить Agent Browser",
     "type": "Button"
    },
    {
@@ -122,13 +155,24 @@
  },
  "mute-toast.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-15T22:40:56",
+   "at": "2026-12-16T19:37:11",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-221133-ux-ac2-small"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-182413-ux142-ac-small"
   },
-  "png": "3c3fb226f6033dca245d388bbbd449861750b78862c0c120e33ba9db34c94f33",
+  "png": "c0ea6464a2fbf4505759116e93af0afc6b8ae359341321f32c287a2755d08304",
   "tree": [
+   {
+    "frame": [
+     171,
+     56,
+     61,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
    {
     "frame": [
      59,

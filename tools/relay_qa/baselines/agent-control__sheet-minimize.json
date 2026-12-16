@@ -1,13 +1,24 @@
 {
  "bar-after-relaunch.rc-ux-large.dark.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:56",
+   "at": "2026-12-16T19:37:11",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-221133-ux-ac2-large"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-182416-ux142-ac-large"
   },
-  "png": "c137cba592696be793d5555cb74e5a05390153c1114a27e8638d41f4a4e14777",
+  "png": "6b5c0978feb77f6254e825d15b7bb692c925dfe72383cd7b8b9348417335183a",
   "tree": [
+   {
+    "frame": [
+     198,
+     63,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
    {
     "frame": [
      68,
@@ -27,7 +38,7 @@
      64
     ],
     "key": "relay-agent-entry-tabbar",
-    "label": "Спросить: Agent Browser",
+    "label": "Спросить Agent Browser",
     "type": "Button"
    },
    {
@@ -56,13 +67,24 @@
  },
  "bar-after-relaunch.rc-ux-large.light.ru.AX-XL": {
   "approved": {
-   "at": "2026-12-15T22:40:56",
+   "at": "2026-12-16T19:37:11",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-221133-ux-ac2-large"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-182416-ux142-ac-large"
   },
-  "png": "f39570d46e7f5582f6c9fd2ed8556fc3de1e66025fd1595e3b677a9cbe2b3c03",
+  "png": "07820e6ac6d0045f23fe65cac848d082f486c4e9805be6bbf6641a663e25333c",
   "tree": [
+   {
+    "frame": [
+     198,
+     63,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
    {
     "frame": [
      68,
@@ -82,7 +104,7 @@
      64
     ],
     "key": "relay-agent-entry-tabbar",
-    "label": "Спросить: Agent Browser",
+    "label": "Спросить Agent Browser",
     "type": "Button"
    },
    {
@@ -111,13 +133,24 @@
  },
  "bar-after-relaunch.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-15T22:40:56",
+   "at": "2026-12-16T19:37:11",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-221133-ux-ac2-small"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-182413-ux142-ac-small"
   },
-  "png": "6a4005e5fb8c6eb2591b729c09315ed16e91d67c28c91e71398f867707d5561c",
+  "png": "dd42296b41c2880d27ccc2ece3b2ea00bbfd59e08822ec1440ac8f21852482c4",
   "tree": [
+   {
+    "frame": [
+     171,
+     56,
+     61,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
    {
     "frame": [
      59,
@@ -232,12 +265,12 @@
  },
  "bar-in-chat.rc-ux-large.dark.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:56",
+   "at": "2026-12-16T19:37:11",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-221133-ux-ac2-large"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-182416-ux142-ac-large"
   },
-  "png": "f9f308abcdc3428c5499e62a86b2d9e2e99a3b0048e5e5a81894de629e336f4e",
+  "png": "8536229574f078d345395ba4c93dc8044318395028f7428dd97a70b57079db7a",
   "tree": [
    {
     "frame": [
@@ -320,12 +353,12 @@
  },
  "bar-in-chat.rc-ux-large.light.ru.AX-XL": {
   "approved": {
-   "at": "2026-12-15T22:40:56",
+   "at": "2026-12-16T19:37:11",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-221133-ux-ac2-large"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-182416-ux142-ac-large"
   },
-  "png": "7ecb65c83390cc6ed7f9c053a58ea3221b7ff6b15b269f1bf659f5cc2915a19d",
+  "png": "b827bb6e66f6714980b6a34d2be869b427ced9c4a6e9defd9292ad1fb4fd07ba",
   "tree": [
    {
     "frame": [
@@ -408,12 +441,12 @@
  },
  "bar-in-chat.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-15T22:40:56",
+   "at": "2026-12-16T19:37:11",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-221133-ux-ac2-small"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-182413-ux142-ac-small"
   },
-  "png": "4cbceaa7af9f949c84657b43f2663e9b196c18ad3e5985b8f46a9cf6f80fb7d3",
+  "png": "2de24cf52086548745342648264153000b0d4fb0655a268b1edc8fce82676fb6",
   "tree": [
    {
     "frame": [
@@ -606,13 +639,24 @@
  },
  "closed.rc-ux-large.dark.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:56",
+   "at": "2026-12-16T19:37:11",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-221133-ux-ac2-large"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-182416-ux142-ac-large"
   },
-  "png": "b79b6cb0ef45ef3b51a83c02e33afd8a996f958782928f1c869d50e9573385b8",
+  "png": "61a2caaaca137c6511cf47ab36778608c3a1a5c6fc47cd5fec2069d3af7f3dc8",
   "tree": [
+   {
+    "frame": [
+     198,
+     63,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
    {
     "frame": [
      68,
@@ -632,7 +676,7 @@
      64
     ],
     "key": "relay-agent-entry-tabbar",
-    "label": "Спросить: Agent Browser",
+    "label": "Спросить Agent Browser",
     "type": "Button"
    },
    {
@@ -650,13 +694,24 @@
  },
  "closed.rc-ux-large.light.ru.AX-XL": {
   "approved": {
-   "at": "2026-12-15T22:40:56",
+   "at": "2026-12-16T19:37:11",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-221133-ux-ac2-large"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-182416-ux142-ac-large"
   },
-  "png": "04b5b7c5d2232ed609ff1e70760eca5cdb824c15f3ce88fe59c4c52ad68490e2",
+  "png": "dce37e6735b04585ce540648f6a2e86edcbb1d1f32756f3a11a0e134b2a2a84a",
   "tree": [
+   {
+    "frame": [
+     198,
+     63,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
    {
     "frame": [
      68,
@@ -676,7 +731,7 @@
      64
     ],
     "key": "relay-agent-entry-tabbar",
-    "label": "Спросить: Agent Browser",
+    "label": "Спросить Agent Browser",
     "type": "Button"
    },
    {
@@ -694,13 +749,24 @@
  },
  "closed.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-15T22:40:56",
+   "at": "2026-12-16T19:37:11",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-221133-ux-ac2-small"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-182413-ux142-ac-small"
   },
-  "png": "29b0ff4b73bd06e7e297209f601fa7b0c81df3bfd32add7a7b4355283b1640fc",
+  "png": "5b3742e44ab9c31340cd0f684b334e3b96880631719b80640ddbbcac330eec89",
   "tree": [
+   {
+    "frame": [
+     171,
+     56,
+     61,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
    {
     "frame": [
      59,
@@ -793,13 +859,24 @@
  },
  "sheet-minimized.rc-ux-large.dark.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:56",
+   "at": "2026-12-16T19:37:11",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-221133-ux-ac2-large"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-182416-ux142-ac-large"
   },
-  "png": "5b8ad846267c10b9c65be9092b0549ebf6cd2849264ccce042816fbcb42b50a2",
+  "png": "df97197273cd3f3bdbdbd8d6249ebc63e319f22f0e577a3b0005f19f2b7aeaa8",
   "tree": [
+   {
+    "frame": [
+     198,
+     63,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
    {
     "frame": [
      68,
@@ -819,7 +896,7 @@
      64
     ],
     "key": "relay-agent-entry-tabbar",
-    "label": "Спросить: Agent Browser",
+    "label": "Спросить Agent Browser",
     "type": "Button"
    },
    {
@@ -848,13 +925,24 @@
  },
  "sheet-minimized.rc-ux-large.light.ru.AX-XL": {
   "approved": {
-   "at": "2026-12-15T22:40:56",
+   "at": "2026-12-16T19:37:11",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-221133-ux-ac2-large"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-182416-ux142-ac-large"
   },
-  "png": "7ffed4a1d96803a0244197a2a7e2cfa7a6cd88db0c6bd581742c5620cfa99ef6",
+  "png": "1a751b58490e9dc894c8f2d513056ae828256096051dfaf4985d1f1a8b0c6c62",
   "tree": [
+   {
+    "frame": [
+     198,
+     63,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
    {
     "frame": [
      68,
@@ -874,7 +962,7 @@
      64
     ],
     "key": "relay-agent-entry-tabbar",
-    "label": "Спросить: Agent Browser",
+    "label": "Спросить Agent Browser",
     "type": "Button"
    },
    {
@@ -903,13 +991,24 @@
  },
  "sheet-minimized.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-15T22:40:56",
+   "at": "2026-12-16T19:37:11",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-221133-ux-ac2-small"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-182413-ux142-ac-small"
   },
-  "png": "babb4665c691cc2938cb48bcef87b1d72c0262816b8aeac0ae0f49a1746719f1",
+  "png": "b3c94695ca0761728990625512d5286e47bc47971d0f6155874bacfda0284de3",
   "tree": [
+   {
+    "frame": [
+     171,
+     56,
+     61,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
    {
     "frame": [
      59,
@@ -1024,12 +1123,12 @@
  },
  "sheet-open.rc-ux-large.dark.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:56",
+   "at": "2026-12-16T19:37:11",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-221133-ux-ac2-large"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-182416-ux142-ac-large"
   },
-  "png": "d443d4d25a742c5a2349db1ac48452c4f26e57b485bf615685de782324374025",
+  "png": "724917053ca8d51d337acf87628db3398bb04b47460602e2e2baceac264caf4f",
   "tree": [
    {
     "frame": [
@@ -1112,12 +1211,12 @@
  },
  "sheet-open.rc-ux-large.light.ru.AX-XL": {
   "approved": {
-   "at": "2026-12-15T22:40:56",
+   "at": "2026-12-16T19:37:11",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-221133-ux-ac2-large"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-182416-ux142-ac-large"
   },
-  "png": "cf5268c41106d58b122eb7dc6c8e53f1c14116b288d603dd65be85a62f61b9d5",
+  "png": "3014c92e99b5a9da122b18b7c5bd5f3ae7ec4ee7a2c56fbee3c2c1327ae440ed",
   "tree": [
    {
     "frame": [
@@ -1200,12 +1299,12 @@
  },
  "sheet-open.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-15T22:40:56",
+   "at": "2026-12-16T19:37:11",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-221133-ux-ac2-small"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-182413-ux142-ac-small"
   },
-  "png": "682ef9431cf782f7009e2c8b33f8129117732ac1f358551e3cc26a39b152b566",
+  "png": "b5a2be647ac27bc830d936436cf19365f2ded1153313c67fc33c82e5f6e9a72b",
   "tree": [
    {
     "frame": [
@@ -1225,8 +1324,8 @@
      336,
      42
     ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
+    "key": "Button:Add to Home Screen",
+    "label": "Add to Home Screen",
     "type": "Button"
    },
    {
@@ -1247,8 +1346,8 @@
      270,
      42
     ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
+    "key": "Button:Add to Home Screen",
+    "label": "Add to Home Screen",
     "type": "Button"
    },
    {
@@ -1269,8 +1368,8 @@
      306,
      42
     ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
+    "key": "Button:Add to Home Screen",
+    "label": "Add to Home Screen",
     "type": "Button"
    },
    {
@@ -1291,8 +1390,8 @@
      296,
      42
     ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
+    "key": "Button:Add to Home Screen",
+    "label": "Add to Home Screen",
     "type": "Button"
    },
    {
@@ -1313,8 +1412,8 @@
      330,
      42
     ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
+    "key": "Button:Add to Home Screen",
+    "label": "Add to Home Screen",
     "type": "Button"
    },
    {

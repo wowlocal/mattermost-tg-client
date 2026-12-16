@@ -1,0 +1,233 @@
+{
+ "bar-dark-switched.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-122914-rerun2-142b"
+  },
+  "png": "fc0a6b7d76fd1f3b8ce1eeab903d31db161e0b78aea00af93d8ec0375ca80113",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     734
+    ],
+    "key": "relay-browser-start-typing",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     109,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-0",
+    "label": "127.0.0.1/github.html, wowlocal · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     0,
+     804,
+     402,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     804,
+     276,
+     44
+    ],
+    "key": "relay-browser-address-field",
+    "label": "Поиск или адрес",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     298,
+     804,
+     40,
+     44
+    ],
+    "key": "relay-browser-address-clear",
+    "label": "Очистить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-address-cancel",
+    "label": "Закрыть",
+    "type": "Button"
+   }
+  ]
+ },
+ "bar-dark.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-122914-rerun2-142b"
+  },
+  "png": "fc0a6b7d76fd1f3b8ce1eeab903d31db161e0b78aea00af93d8ec0375ca80113",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     734
+    ],
+    "key": "relay-browser-start-typing",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     109,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-0",
+    "label": "127.0.0.1/github.html, wowlocal · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     0,
+     804,
+     402,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     804,
+     276,
+     44
+    ],
+    "key": "relay-browser-address-field",
+    "label": "Поиск или адрес",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     298,
+     804,
+     40,
+     44
+    ],
+    "key": "relay-browser-address-clear",
+    "label": "Очистить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-address-cancel",
+    "label": "Закрыть",
+    "type": "Button"
+   }
+  ]
+ },
+ "bar-light.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-122914-rerun2-142b"
+  },
+  "png": "a3b2f6ee098d00188b325494b4f1635cc0b2805a9872fb46eabe09e03a97c93d",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     734
+    ],
+    "key": "relay-browser-start-typing",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     109,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-0",
+    "label": "127.0.0.1/github.html, wowlocal · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     0,
+     804,
+     402,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     804,
+     276,
+     44
+    ],
+    "key": "relay-browser-address-field",
+    "label": "Поиск или адрес",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     298,
+     804,
+     40,
+     44
+    ],
+    "key": "relay-browser-address-clear",
+    "label": "Очистить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     342,
+     804,
+     44,
+     44
+    ],
+    "key": "relay-browser-address-cancel",
+    "label": "Закрыть",
+    "type": "Button"
+   }
+  ]
+ }
+}

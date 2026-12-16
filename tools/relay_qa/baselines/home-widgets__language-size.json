@@ -1,0 +1,1355 @@
+{
+ "configured.hw.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-131709-hw-final"
+  },
+  "png": "c25dd6ca3788a76b6fad2c450a1e114a2cd25d334365e2138b483c33509676d9",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Home screen icons",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     24,
+     88,
+     354,
+     191
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     177,
+     257,
+     47,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     28,
+     289,
+     68,
+     91
+    ],
+    "key": "Fitness",
+    "label": "Fitness",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     33,
+     358,
+     58,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     121,
+     289,
+     68,
+     91
+    ],
+    "key": "Watch",
+    "label": "Watch",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     128,
+     358,
+     52,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     214,
+     289,
+     68,
+     91
+    ],
+    "key": "Files",
+    "label": "Files",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     226,
+     358,
+     43,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     306,
+     289,
+     68,
+     91
+    ],
+    "key": "Utilities",
+    "label": "Utilities folder",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     21,
+     389,
+     81,
+     91
+    ],
+    "key": "Reminders",
+    "label": "Reminders",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     23,
+     458,
+     77,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     121,
+     389,
+     68,
+     91
+    ],
+    "key": "Preview",
+    "label": "Preview",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     124,
+     458,
+     61,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     211,
+     389,
+     72,
+     91
+    ],
+    "key": "Contacts",
+    "label": "Contacts",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     213,
+     458,
+     68,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     306,
+     378,
+     79,
+     102
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     316,
+     458,
+     47,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     162,
+     704,
+     78,
+     30
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     162,
+     704,
+     78,
+     35
+    ],
+    "key": "Page control",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     162,
+     704,
+     78,
+     30
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     174,
+     713,
+     11,
+     11
+    ],
+    "key": "magnifyingglass",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     123,
+     771,
+     68,
+     68
+    ],
+    "key": "Safari",
+    "label": "Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     211,
+     771,
+     68,
+     68
+    ],
+    "key": "Messages",
+    "label": "Messages",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     138,
+     14,
+     125,
+     37
+    ],
+    "key": "jindo-container-view:1",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     314,
+     26,
+     18,
+     13
+    ],
+    "key": "3 of 3 Wi-Fi bars",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     311,
+     24,
+     23,
+     18
+    ],
+    "key": "wifi",
+    "label": "",
+    "type": "Image"
+   }
+  ]
+ },
+ "deleted.hw.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-131709-hw-final"
+  },
+  "png": "06dd0d85ea07cfbd33cc8cc22b5c15d296cadb7eaacae8bb4ef89dc970b6b6ca",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Home screen icons",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     24,
+     88,
+     354,
+     191
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     177,
+     257,
+     47,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     28,
+     289,
+     68,
+     91
+    ],
+    "key": "Fitness",
+    "label": "Fitness",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     33,
+     358,
+     58,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     121,
+     289,
+     68,
+     91
+    ],
+    "key": "Watch",
+    "label": "Watch",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     128,
+     358,
+     52,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     214,
+     289,
+     68,
+     91
+    ],
+    "key": "Files",
+    "label": "Files",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     226,
+     358,
+     43,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     306,
+     289,
+     68,
+     91
+    ],
+    "key": "Utilities",
+    "label": "Utilities folder",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     21,
+     389,
+     81,
+     91
+    ],
+    "key": "Reminders",
+    "label": "Reminders",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     23,
+     458,
+     77,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     121,
+     389,
+     68,
+     91
+    ],
+    "key": "Preview",
+    "label": "Preview",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     124,
+     458,
+     61,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     211,
+     389,
+     72,
+     91
+    ],
+    "key": "Contacts",
+    "label": "Contacts",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     213,
+     458,
+     68,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     306,
+     378,
+     79,
+     102
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     316,
+     458,
+     47,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     162,
+     704,
+     78,
+     30
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     162,
+     704,
+     78,
+     35
+    ],
+    "key": "Page control",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     162,
+     704,
+     78,
+     30
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     174,
+     713,
+     11,
+     11
+    ],
+    "key": "magnifyingglass",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     123,
+     771,
+     68,
+     68
+    ],
+    "key": "Safari",
+    "label": "Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     211,
+     771,
+     68,
+     68
+    ],
+    "key": "Messages",
+    "label": "Messages",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     138,
+     14,
+     125,
+     37
+    ],
+    "key": "jindo-container-view:1",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     314,
+     26,
+     18,
+     13
+    ],
+    "key": "3 of 3 Wi-Fi bars",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     311,
+     24,
+     23,
+     18
+    ],
+    "key": "wifi",
+    "label": "",
+    "type": "Image"
+   }
+  ]
+ },
+ "gallery-m.hw.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-131709-hw-final"
+  },
+  "png": "8adf2eade2f6df7a5f0c45370492bc2399a65cf9400ea95a87ee155449505405",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Home screen icons",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     36,
+     19,
+     66,
+     28
+    ],
+    "key": "Button:Edit",
+    "label": "Edit",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     300,
+     19,
+     66,
+     28
+    ],
+    "key": "Button:Done",
+    "label": "Done",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     28,
+     88,
+     68,
+     91
+    ],
+    "key": "Fitness",
+    "label": "Fitness",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     33,
+     157,
+     58,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     121,
+     88,
+     68,
+     91
+    ],
+    "key": "Watch",
+    "label": "Watch",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     128,
+     157,
+     52,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     214,
+     88,
+     68,
+     91
+    ],
+    "key": "Files",
+    "label": "Files",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     226,
+     157,
+     43,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     306,
+     88,
+     68,
+     91
+    ],
+    "key": "Utilities",
+    "label": "Utilities folder",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     21,
+     188,
+     81,
+     91
+    ],
+    "key": "Reminders",
+    "label": "Reminders",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     23,
+     257,
+     77,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     121,
+     188,
+     68,
+     91
+    ],
+    "key": "Preview",
+    "label": "Preview",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     124,
+     257,
+     61,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     211,
+     188,
+     72,
+     91
+    ],
+    "key": "Contacts",
+    "label": "Contacts",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     213,
+     257,
+     68,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     306,
+     177,
+     79,
+     102
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     316,
+     257,
+     47,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     163,
+     704,
+     76,
+     29
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     162,
+     704,
+     78,
+     35
+    ],
+    "key": "Page control",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     163,
+     704,
+     76,
+     29
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     174,
+     713,
+     11,
+     10
+    ],
+    "key": "magnifyingglass",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     123,
+     771,
+     68,
+     68
+    ],
+    "key": "Safari",
+    "label": "Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     211,
+     771,
+     68,
+     68
+    ],
+    "key": "Messages",
+    "label": "Messages",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     -402,
+     -874,
+     1206,
+     2622
+    ],
+    "key": "PopoverDismissRegion",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     -354,
+     -570,
+     1110,
+     2076
+    ],
+    "key": "PopoverDismissRegion",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     122,
+     370,
+     692
+    ],
+    "key": "add-sheet-collection-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     16,
+     211,
+     370,
+     66
+    ],
+    "key": "Button:Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     40,
+     151,
+     271,
+     40
+    ],
+    "key": "TextField:",
+    "label": "",
+    "type": "TextField"
+   },
+   {
+    "frame": [
+     60,
+     161,
+     22,
+     21
+    ],
+    "key": "magnifyingglass",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     267,
+     160,
+     21,
+     21
+    ],
+    "key": "Button:Clear text",
+    "label": "Clear text",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     321,
+     151,
+     40,
+     40
+    ],
+    "key": "Button:Close",
+    "label": "Close",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     -402,
+     -874,
+     1206,
+     2622
+    ],
+    "key": "PopoverDismissRegion",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     151,
+     133,
+     100,
+     24
+    ],
+    "key": "Button:Sheet Grabber",
+    "label": "Sheet Grabber",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     45,
+     444,
+     312,
+     147
+    ],
+    "key": "Button:Relay, Виджет бота",
+    "label": "Relay, Виджет бота",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     24,
+     766,
+     354,
+     50
+    ],
+    "key": "Button: Add Widget",
+    "label": " Add Widget",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     359,
+     153,
+     22,
+     21
+    ],
+    "key": "Button:close",
+    "label": "close",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     138,
+     14,
+     125,
+     37
+    ],
+    "key": "jindo-container-view:1",
+    "label": "",
+    "type": "Group"
+   }
+  ]
+ },
+ "unconfigured.hw.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-131709-hw-final"
+  },
+  "png": "595c299e59fb3e52f9775b0af03dffab64635a87597a7787b65f467b72404ec1",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     402,
+     874
+    ],
+    "key": "Home screen icons",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     24,
+     88,
+     354,
+     191
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     177,
+     257,
+     47,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     28,
+     289,
+     68,
+     91
+    ],
+    "key": "Fitness",
+    "label": "Fitness",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     33,
+     358,
+     58,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     121,
+     289,
+     68,
+     91
+    ],
+    "key": "Watch",
+    "label": "Watch",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     128,
+     358,
+     52,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     214,
+     289,
+     68,
+     91
+    ],
+    "key": "Files",
+    "label": "Files",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     226,
+     358,
+     43,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     306,
+     289,
+     68,
+     91
+    ],
+    "key": "Utilities",
+    "label": "Utilities folder",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     21,
+     389,
+     81,
+     91
+    ],
+    "key": "Reminders",
+    "label": "Reminders",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     23,
+     458,
+     77,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     121,
+     389,
+     68,
+     91
+    ],
+    "key": "Preview",
+    "label": "Preview",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     124,
+     458,
+     61,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     211,
+     389,
+     72,
+     91
+    ],
+    "key": "Contacts",
+    "label": "Contacts",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     213,
+     458,
+     68,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     306,
+     378,
+     79,
+     102
+    ],
+    "key": "Relay",
+    "label": "Relay",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     316,
+     458,
+     47,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     162,
+     704,
+     78,
+     30
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     162,
+     704,
+     78,
+     35
+    ],
+    "key": "Page control",
+    "label": "",
+    "type": "Slider"
+   },
+   {
+    "frame": [
+     162,
+     704,
+     78,
+     30
+    ],
+    "key": "spotlight-pill",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     174,
+     713,
+     11,
+     11
+    ],
+    "key": "magnifyingglass",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     123,
+     771,
+     68,
+     68
+    ],
+    "key": "Safari",
+    "label": "Safari",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     211,
+     771,
+     68,
+     68
+    ],
+    "key": "Messages",
+    "label": "Messages",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     138,
+     14,
+     125,
+     37
+    ],
+    "key": "jindo-container-view:1",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     314,
+     26,
+     18,
+     13
+    ],
+    "key": "3 of 3 Wi-Fi bars",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     311,
+     24,
+     23,
+     18
+    ],
+    "key": "wifi",
+    "label": "",
+    "type": "Image"
+   }
+  ]
+ }
+}

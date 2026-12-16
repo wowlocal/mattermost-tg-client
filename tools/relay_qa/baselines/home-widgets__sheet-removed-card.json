@@ -1,0 +1,90 @@
+{
+ "sheet-removed.hw.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-131709-hw-final"
+  },
+  "png": "eabd2db8c9f6ef4c68b0ca008dd6f32f0fb846a30a77dd16a4f8e4b3151554e1",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     810
+    ],
+    "key": "relay-home-sheet",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     14,
+     152,
+     374,
+     188
+    ],
+    "key": "relay-home-sheet-preview-m",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     16,
+     802,
+     370,
+     52
+    ],
+    "key": "relay-home-sheet-done",
+    "label": "Закрыть ",
+    "type": "Button"
+   }
+  ]
+ },
+ "sheet-removed.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
+  },
+  "png": "7766f86aa50ae75ba30c86e546c4509599968119e1a8622bf00576fef83abe39",
+  "tree": [
+   {
+    "frame": [
+     0,
+     64,
+     402,
+     810
+    ],
+    "key": "relay-home-sheet",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     14,
+     152,
+     374,
+     188
+    ],
+    "key": "relay-home-sheet-preview-m",
+    "label": "",
+    "type": "GenericElement"
+   },
+   {
+    "frame": [
+     16,
+     802,
+     370,
+     52
+    ],
+    "key": "relay-home-sheet-done",
+    "label": "Закрыть ",
+    "type": "Button"
+   }
+  ]
+ }
+}

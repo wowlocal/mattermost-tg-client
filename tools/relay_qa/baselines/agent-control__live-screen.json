@@ -1,0 +1,101 @@
+{
+ "after-apply.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
+  },
+  "png": "85cd9028e2a77ae0928bc466312d2c02b6bc728a32a60e58b5b65bf443cc03c5",
+  "tree": [
+   {
+    "frame": [
+     0,
+     805,
+     201,
+     49
+    ],
+    "key": "Button:Отмена",
+    "label": "Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     201,
+     805,
+     201,
+     49
+    ],
+    "key": "Button:Применить",
+    "label": "Применить",
+    "type": "Button"
+   }
+  ]
+ },
+ "text-size-after-agent.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
+  },
+  "png": "1c12d04f24f935437586eb38329973eabd8214a1a80fdfb75bcbba7885d22aef",
+  "tree": [
+   {
+    "frame": [
+     0,
+     805,
+     201,
+     49
+    ],
+    "key": "Button:Отмена",
+    "label": "Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     201,
+     805,
+     201,
+     49
+    ],
+    "key": "Button:Применить",
+    "label": "Применить",
+    "type": "Button"
+   }
+  ]
+ },
+ "text-size-open.rc2.light.ru": {
+  "approved": {
+   "at": "2026-12-16T18:24:19",
+   "by": "ux-reviewer (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
+  },
+  "png": "45962b34a0d1745610eee0488f856bd9a5ea603f2a7a8a05722218ff3af2dc4f",
+  "tree": [
+   {
+    "frame": [
+     0,
+     805,
+     201,
+     49
+    ],
+    "key": "Button:Отмена",
+    "label": "Отмена",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     201,
+     805,
+     201,
+     49
+    ],
+    "key": "Button:Применить",
+    "label": "Применить",
+    "type": "Button"
+   }
+  ]
+ }
+}
