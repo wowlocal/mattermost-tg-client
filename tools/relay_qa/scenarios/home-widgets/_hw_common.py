@@ -460,8 +460,10 @@ def tap_newest_add_button(q, title=None):
                 b = max(buttons, key=lambda e: e.cy)
                 break
             continue
+        allb = q.find(label, type="Button")
         msgs = [m for m in q.find(title) if m.type != "Button" and "виджет" in (m.value + m.label).lower()
-                and top < m.cy < bottom]
+                and top < m.cy < bottom
+                and any(abs(m.x - b.x) < 60 for b in allb)]   # the chat's bubbles, not the iPad's chat list
         if msgs:
             m = max(msgs, key=lambda e: e.cy)
             under = [x for x in buttons if x.cy > m.cy]

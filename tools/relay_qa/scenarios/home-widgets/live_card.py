@@ -18,7 +18,6 @@ META = {
     "flows": ["HOME-F5"],
     "tags": ["home-widgets", "regression"],
     "bugs": ["HOME-010"],
-    "run_on": {"size": ["large", "small"]},
 }
 
 RELAY_JSON = '{"page": false, "widgets": [{"id": "clock", "name": "Clock", "entry": "clock.html", "sizes": ["s", "m"], ' \

@@ -17,7 +17,6 @@ META = {
     "tags": ["home-widgets", "regression"],
     "bugs": ["HOME-SHEET-REMOVED"],
     "surfaces": ["relay-home-sheet"],
-    "run_on": {"device": ["hw"]},
 }
 
 
