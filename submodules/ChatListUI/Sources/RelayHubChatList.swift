@@ -5,6 +5,9 @@ import TelegramPresentationData
 import RelayAppsCore
 import ChatListHeaderComponent
 import ChatListTitleView
+import SwiftSignalKit
+import AccountContext
+import TelegramCore
 
 /// The Hub on the chat list (docs/relay-nav-activity-hub.md, §5.1): the inline band and the title hint.
 ///
@@ -28,6 +31,10 @@ final class RelayHubChatListGlue {
     /// The snap point was passed in this drag (its haptic played).
     private var pastSnap = false
     var theme: PresentationTheme?
+    /// HUB-024: a Relay passcode is set (Telegram's title is then its lock button), from the same signal the chat
+    /// list's title reads (`accessChallengeData().data.isLockable`).
+    private var passcodeSet = false
+    private var passcodeDisposable: Disposable?
 
     init(node: ChatListControllerNode, isEligible: @escaping () -> Bool) {
         self.node = node
@@ -42,6 +49,7 @@ final class RelayHubChatListGlue {
     }
 
     deinit {
+        self.passcodeDisposable?.dispose()
         if let observer = self.observer {
             NotificationCenter.default.removeObserver(observer)
         }
@@ -315,7 +323,16 @@ final class RelayHubChatListGlue {
         // in Settings while the list is off screen, and a hint placed before that kept taking the title's tap.
         // The title view on screen, wherever the header keeps it (its primary or secondary content): the one under
         // the hint's container that is visible and in a window.
-        hint.yieldsToTitle = { [weak hint] in
+        if self.passcodeDisposable == nil, let context = node.controller?.context {
+            self.passcodeDisposable = (context.sharedContext.accountManager.accessChallengeData()
+            |> deliverOnMainQueue).start(next: { [weak self] view in
+                self?.passcodeSet = view.data.isLockable
+            })
+        }
+        hint.yieldsToTitle = { [weak self, weak hint] in
+            if self?.passcodeSet == true {
+                return true
+            }
             guard let container = hint?.superview else {
                 return false
             }
