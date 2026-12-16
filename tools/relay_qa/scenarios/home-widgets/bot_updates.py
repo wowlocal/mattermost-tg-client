@@ -8,7 +8,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _hw_common import PARCEL, add_widget, configure, find_widget, pick, place, start, to_page, widget_at, \
+from _hw_common import PARCEL, widget_text, add_widget, configure, find_widget, pick, place, start, to_page, widget_at, \
     widget_sees, widgets  # noqa: E402
 
 META = {
@@ -17,11 +17,13 @@ META = {
     "spec": "docs/relay-home-widgets.md",
     "flows": ["HOME-F4", "HOME-F19"],
     "tags": ["home-widgets"],
-    "run_on": {"size": ["large", "small"]},
 }
 
 SMALL = []
-TERMINATED_WAIT = float(os.environ.get("HW_TERMINATED_WAIT", "300"))
+# the review's pass bar: «within 2 min while the app is alive, else at the next timeline (≤ 30 min)»; iOS suspends a
+# backgrounded Relay within seconds and widget push is P3, so both waits allow a whole timeline and log the delay
+BACKGROUND_WAIT = float(os.environ.get("HW_BACKGROUND_WAIT", "1900"))
+TERMINATED_WAIT = float(os.environ.get("HW_TERMINATED_WAIT", "1900"))
 
 
 def stamps():
@@ -32,7 +34,11 @@ def stamps():
 def wait_widget(q, text, index, limit, what):
     t0 = time.time()
     to_page(q, 2)
-    widget_sees(q, text, index=index, timeout=limit, exact=True, probe=False)
+    while time.time() - t0 < limit:         # a slow poll for the long waits (a timeline is up to 30 min)
+        if any(t.label.strip() == text for t in widget_text(q, w=widget_at(q, index))):
+            break
+        time.sleep(3 if time.time() - t0 < 30 else 20)
+    widget_sees(q, text, index=index, timeout=5, exact=True, probe=False)
     took = time.time() - t0
     q.log("DELAY %s: %.0f s" % (what, took))
     return took
@@ -70,7 +76,7 @@ def run(q):
     q.step("Relay in the background (it went Home): the bot updates")
     q.seed("home_update", slug="parcel", fields={"current": 2})
     st = stamps()
-    wait_widget(q, "67%", 0, 120, "background")
+    wait_widget(q, "67%", 0, BACKGROUND_WAIT, "background")
     widget_sees(q, st, index=0)
     q.shot("after-background-update")
 

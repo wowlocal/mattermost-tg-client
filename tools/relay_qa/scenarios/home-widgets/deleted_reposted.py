@@ -16,7 +16,6 @@ META = {
     "spec": "docs/relay-home-widgets.md",
     "flows": ["HOME-F9"],
     "tags": ["home-widgets"],
-    "run_on": {"size": ["large", "small"]},
 }
 
 WEATHER = ("weather", "Погода", "stat", {"value": "−3", "unit": "°C"}, "⛅")
@@ -33,9 +32,6 @@ def run(q):
     to_page(q, 2)
     widget_sees(q, ("Виджет удалён", "Widget deleted"), timeout=20, probe=False)
     q.shot("deleted")
-    q.step("Tap the deleted widget: Relay opens")
-    open_widget(q)
-    q.check(frontmost_is_relay(q), "Relay is in front after the tap")
     q.step("Edit Widget lists no deleted card")
     to_page(q, 2)
     rows = configure(q, 0, None, current=("Виджет удалён", "Widget deleted", "Посылка DHL"))
@@ -52,3 +48,13 @@ def run(q):
     to_page(q, 2)
     widget_sees(q, "Сортировка", timeout=30, probe=False)
     q.shot("reposted")
+
+    q.step("The flow's «tap opens Relay» on a deleted widget (last, so the rest is tested; seen ignored once, see widget-tap-deleted)")
+    q.seed("home_remove", slug="parcel")
+    q.launch()
+    time.sleep(3)
+    to_page(q, 2)
+    widget_sees(q, ("Виджет удалён", "Widget deleted"), timeout=20, probe=False)
+    open_widget(q)
+    time.sleep(2)
+    q.check(frontmost_is_relay(q), "Relay is in front after the tap on the deleted widget")

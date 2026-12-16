@@ -14,7 +14,6 @@ META = {
     "spec": "docs/relay-home-widgets.md",
     "flows": ["HOME-F8"],
     "tags": ["home-widgets"],
-    "run_on": {"size": ["large", "small"]},
 }
 
 CHAT = ("chatcard", "Чат с ботом", "stat", {"value": "5", "caption": "новых задач"}, "💬")

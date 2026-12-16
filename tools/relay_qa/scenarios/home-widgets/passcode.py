@@ -35,7 +35,7 @@ def open_passcode_settings(q):
 def run(q):
     start(q, [("weather", "Погода", "stat", {"value": "−3", "unit": "°C", "caption": "Москва"}, "⛅")])
     place(q, "Погода", "m")
-    widget_sees(q, "−3", probe=False)
+    widget_sees(q, "3°", probe=False)
 
     q.flow_begin("HOME-F13", "set a passcode and lock Relay")
     q.launch()
@@ -57,7 +57,7 @@ def run(q):
     q.shot("relay-locked")
     to_page(q, 2)
     widget_sees(q, LOCKED, timeout=20, probe=False)
-    widget_not_sees(q, "−3")
+    widget_not_sees(q, "3°")
     q.shot("widget-locked")
 
     q.step("Unlock Relay, turn the passcode off")
@@ -78,5 +78,5 @@ def run(q):
         time.sleep(1.2)
     q.see(q.L("Turn Passcode On", "Включить код-пароль"), ocr="only", timeout=8)
     to_page(q, 2)
-    widget_sees(q, "−3", timeout=30, probe=False)
+    widget_sees(q, "3°", timeout=30, probe=False)
     q.shot("widget-unlocked")

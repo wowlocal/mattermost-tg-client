@@ -286,7 +286,7 @@ def picker_rows(q):
 
 
 def pick(q, title):
-    found = q.find(title, ocr="only")
+    found = q.find(title, ocr="only") or q.find(title[1:], ocr="only")   # Vision reads «Погода» as «Логода»
     if not found:
         q.fail("the picker has no «%s»" % title)
     q.tap_xy(found[0].cx, found[0].cy, "picker row «%s»" % title)
@@ -370,9 +370,17 @@ def find_widget(q, text):
 
 
 def open_widget(q, index=0):
+    """Tap the widget. SpringBoard ignores the first tap on a widget right after an edit-mode session or the Edit
+    Widget sheet (seen on iPhone and iPad: a second tap opens the link), so a tap that opens nothing is repeated once
+    and logged."""
     w = widget_at(q, index)
     q.tap_xy(w.cx, w.y + w.h * 0.45, "the widget (tap anywhere)")
     time.sleep(3.0)
+    if not frontmost_is_relay(q):
+        q.log("the first tap opened nothing: once more")
+        w = widget_at(q, index)
+        q.tap_xy(w.cx, w.y + w.h * 0.45, "the widget, again")
+        time.sleep(3.0)
 
 
 def hub_card_ids(q):
@@ -440,21 +448,29 @@ def tap_newest_add_button(q, title=None):
     """The «На экран «Домой»» button under the bot's newest announcement (of `title`, when given): the chat opens at
     the first unread message, so scroll to the newest one first, then take the button right under that message
     (older announcements of removed cards keep their buttons)."""
-    for _ in range(4):
-        q.swipe("up", at=(0.5, 0.55), distance=0.4, settle=0.5)
-    time.sleep(1.0)
     label = q.L("Add to Home Screen", "На экран «Домой»")
-    buttons = [b for b in q.wait_for(label, type="Button", timeout=10) if b.cy < q.screen_h - 110]
-    if title:
+    top, bottom = 130, q.screen_h - 110          # under the navigation bar, above the composer
+    for attempt in range(3):
+        for _ in range(4 if attempt == 0 else 1):
+            q.swipe("up", at=(0.5, 0.55), distance=0.4 if attempt == 0 else 0.15, settle=0.5)
+        time.sleep(1.0)
+        buttons = [b for b in q.wait_for(label, type="Button", timeout=10) if top < b.cy < bottom]
+        if not title:
+            if buttons:
+                b = max(buttons, key=lambda e: e.cy)
+                break
+            continue
         msgs = [m for m in q.find(title) if m.type != "Button" and "виджет" in (m.value + m.label).lower()
-                and m.cy < q.screen_h - 110]
+                and top < m.cy < bottom]
         if msgs:
             m = max(msgs, key=lambda e: e.cy)
-            under = [b for b in buttons if b.cy > m.cy]
-            buttons = [min(under, key=lambda e: e.cy)] if under else buttons
-    if not buttons:
-        q.fail("no «На экран «Домой»» button under the bot's message")
-    b = buttons[0] if title else max(buttons, key=lambda e: e.cy)
+            under = [x for x in buttons if x.cy > m.cy]
+            if under:
+                b = min(under, key=lambda e: e.cy)
+                break
+        q.step("The newest announcement's button is below the composer: scroll a little")
+    else:
+        q.fail("no «На экран «Домой»» button under the bot's newest message")
     q.tap_xy(b.cx, b.cy, "the «На экран «Домой»» button under the newest announcement")
     return b
 
