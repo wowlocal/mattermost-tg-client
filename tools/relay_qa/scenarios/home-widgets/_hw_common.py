@@ -453,7 +453,7 @@ def tap_newest_add_button(q, title=None):
     the first unread message, so scroll to the newest one first, then take the button right under that message
     (older announcements of removed cards keep their buttons)."""
     label = q.L("Add to Home Screen", "На экран «Домой»")
-    top, bottom = 130, q.screen_h - 110          # under the navigation bar, above the composer
+    top, bottom = 110, q.screen_h - 85           # under the navigation bar, above the composer
     for attempt in range(3):
         for _ in range(4 if attempt == 0 else 1):
             q.swipe("up", at=(0.5, 0.55), distance=0.4 if attempt == 0 else 0.15, settle=0.5)
