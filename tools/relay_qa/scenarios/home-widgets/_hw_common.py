@@ -319,7 +319,8 @@ def close_edit(q):
 def widget_text(q, index=0, w=None):
     """The OCR text inside a placed widget's frame (for screenshots' sake; prefer `widget_labels`)."""
     w = w or widget_at(q, index)
-    return [t for t in q.d.texts() if w.x - 4 <= t.cx <= w.x + w.w + 4 and w.y - 4 <= t.cy <= w.y + w.h - 18]
+    # The widget's own crop (Vision on the whole screen garbles the right one of a row of widgets, rc-2).
+    return [t for t in q.d.texts_in(w.x, w.y, w.w, w.h - 18)]
 
 
 def widget_labels(q, index=0, w=None):

@@ -75,6 +75,33 @@ class Device:
         return [El({"type": "Text", "label": t["text"], "value": "", "x": t["x"], "y": t["y"], "w": t["w"], "h": t["h"]})
                 for t in json.loads(out)]
 
+    def texts_in(self, x, y, w, h):
+        """OCR of one region (points), read on this Mac from a crop of the screenshot. Vision on the whole screen joins
+        a row of two widgets into one line and garbles the right one (rc-2: «Чат с ботом» → «worog eh», «67%» →
+        «%L9»); cropped, it reads them. The binary is tools/relay-ocr.swift, compiled here once."""
+        binary = os.environ.get("RELAY_QA_LOCAL_OCR") or os.path.expanduser("~/relay-builds/qa/bin/relay-ocr")
+        source = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "relay-ocr.swift")
+        if not os.path.exists(binary) or os.path.getmtime(binary) < os.path.getmtime(source):
+            os.makedirs(os.path.dirname(binary), exist_ok=True)
+            subprocess.check_call(["xcrun", "swiftc", "-O", "-o", binary, source], timeout=300)
+        png = self.png()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "s.png")
+            with open(path, "wb") as f:
+                f.write(png)
+            width_px = int(subprocess.check_output(["sips", "-g", "pixelWidth", path], text=True).split()[-1])
+            height_px = int(subprocess.check_output(["sips", "-g", "pixelHeight", path], text=True).split()[-1])
+            app = next((e for e in self.elements() if e.type == "Application"), None)
+            scale = width_px / (app.w if app and app.w else width_px / 3.0)
+            px, py = max(0, int(x * scale)), max(0, int(y * scale))
+            pw, ph = min(width_px - px, int(w * scale)), min(height_px - py, int(h * scale))
+            crop = os.path.join(tmp, "c.png")
+            subprocess.check_output(["sips", "-c", str(ph), str(pw), "--cropOffset", str(py), str(px), path,
+                                     "--out", crop])
+            out = subprocess.check_output([binary, crop, str(scale)], text=True, timeout=60)
+        return [El({"type": "Text", "label": t["text"], "value": "", "x": x + t["x"], "y": y + t["y"], "w": t["w"],
+                    "h": t["h"]}) for t in json.loads(out)]
+
     def png(self):
         return base64.b64decode(self.op("shot")["png"])
 
