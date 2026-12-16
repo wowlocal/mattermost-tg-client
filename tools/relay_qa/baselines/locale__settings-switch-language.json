@@ -89,12 +89,12 @@
  },
  "chat-list-en-after-relaunch.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:40",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
   },
-  "png": "5d290812be47c12ced522f647498f446d6deb329ce3bdc8b20ab9d4cd2451e7d",
+  "png": "6346f96f11e1592b925cb298258cb8439741e8748548b162f663cc3de76e3d3d",
   "tree": [
    {
     "frame": [
@@ -232,12 +232,12 @@
  },
  "chat-list-ru-after-relaunch.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:40",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
   },
-  "png": "2a8498636d6b04c43d037a264c507a0a6f14abc7af64f2ac4dd5344a9c6cbaab",
+  "png": "e9875edaf3f5110420000fd90c10e86a80192d0071fc42edbc1a98ed910d11fa",
   "tree": [
    {
     "frame": [
@@ -269,7 +269,7 @@
      64
     ],
     "key": "relay-agent-entry-tabbar",
-    "label": "Спросить: Agent Browser",
+    "label": "Спросить Agent Browser",
     "type": "Button"
    },
    {
@@ -307,12 +307,12 @@
  },
  "language-list-en.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:40",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
   },
-  "png": "8ca137d7a2bf31d328da6802d776cad298df8e44713f91371d7ca997df147b9e",
+  "png": "1c0d49c4e734d5674a44cec560ee3bab6eb76bcd43a88f94e6bfff340f7dc072",
   "tree": []
  },
  "language-list-ru.rc-fix.light.ru": {
@@ -337,12 +337,12 @@
  },
  "language-list-ru.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:40",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
   },
-  "png": "db6de66b30ce56267951df0e382b35e28e2eeb16b556172ed5cf9dd58302136d",
+  "png": "c835057b000cc03d691800387624ee751dfe2423e4bf5a5522d8c64ed00e0aba",
   "tree": []
  }
 }

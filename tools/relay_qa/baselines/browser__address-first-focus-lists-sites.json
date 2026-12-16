@@ -595,12 +595,12 @@
  },
  "first-focus.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:39",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
   },
-  "png": "e8537cd25e45f4222d09f0a5abef4c251434b448faa7b36d1cb01f6fbcf8ff99",
+  "png": "52872d5c321617f6c4c6ed1eff006987dd65d4fb57531c16f2e9b5c4d32c41a3",
   "tree": [
    {
     "frame": [
@@ -633,6 +633,17 @@
     ],
     "key": "relay-typing-site-0",
     "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     165,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-1",
+    "label": "127.0.0.1/long.html, Длинная страница · сегодня",
     "type": "Link"
    },
    {

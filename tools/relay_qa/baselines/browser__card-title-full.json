@@ -309,12 +309,12 @@
  },
  "overview-start-page-card.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:39",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
   },
-  "png": "2bf3841f721dccd4fb41ba0cafbe5e9bb0d9a3766ec6c05b0c70f90d58cfc7d1",
+  "png": "5ec9981ff00a8d19a7b759a10eabe478ab042c236f5813d9385ffaab4bab145f",
   "tree": [
    {
     "frame": [

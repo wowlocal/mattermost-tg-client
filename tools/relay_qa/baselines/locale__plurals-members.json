@@ -56,12 +56,12 @@
  },
  "channel-profile.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:40",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
   },
-  "png": "d0e1c2705b4524d198296b48781fe1b48976a0064c6363c1848a8dbf08330122",
+  "png": "d1d7d052ce35abf10615a31457c4aeb76de8c870d0057b908f38e5b59a5b8e44",
   "tree": [
    {
     "frame": [

@@ -804,29 +804,29 @@
  },
  "apps-pill.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:39",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
   },
-  "png": "74143981601a0ab504a2b6f03d48537cc0925acead18b4546ae91926a9d2aa24",
+  "png": "516199e3ce7239065b501b0b0c90a8a16771275b804353c7b9b71c9567264278",
   "tree": [
    {
     "frame": [
      9,
-     480,
-     338,
+     85,
+     294,
      42
     ],
-    "key": "Button:Add to Home Screen",
-    "label": "Add to Home Screen",
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
     "type": "Button"
    },
    {
     "frame": [
      9,
-     480,
-     338,
+     85,
+     294,
      42
     ],
     "key": "Button:",
@@ -836,12 +836,111 @@
    {
     "frame": [
      9,
-     751,
-     338,
+     191,
+     297,
      42
     ],
-    "key": "Button:2  ответа",
-    "label": "2  ответа",
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     191,
+     297,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     298,
+     300,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     298,
+     300,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     396,
+     346,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     396,
+     346,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     493,
+     346,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     493,
+     346,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     591,
+     346,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     591,
+     346,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
     "type": "Button"
    },
    {

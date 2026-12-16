@@ -1552,12 +1552,12 @@
  },
  "band-all-cards.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:40",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
   },
-  "png": "2e3602e22ff4be7b1a88d171b42048f5335d4e1aa194f4392181e1a73afe069e",
+  "png": "37224106cf716058370d1b807ed417919a05fc40ced64591774452fe3227526f",
   "tree": [
    {
     "frame": [
@@ -1732,7 +1732,7 @@
      64
     ],
     "key": "relay-agent-entry-tabbar",
-    "label": "Спросить: Agent Browser",
+    "label": "Спросить Agent Browser",
     "type": "Button"
    },
    {

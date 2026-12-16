@@ -2102,12 +2102,12 @@
  },
  "new-tab-start-page.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:39",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
   },
-  "png": "1466a407765a4b6aed8e35af0eac1af67ca04fe42160077ab4fe41dee012bb4a",
+  "png": "a4d9aad17f92756d1d1e0b018a826e71b2027d53a8e1b0b8b9c51111b80c3a0b",
   "tree": [
    {
     "frame": [
@@ -2172,7 +2172,7 @@
      56
     ],
     "key": "relay-start-chat-0",
-    "label": "▶️ Drawer tap check (from my app Drawer Cart 🛒) Start at Steps Open the page and reply with, example.com · QA · 58 мин",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA RC2 Start: Payment: I stop before, example.com · Agent Browser · 3 ч",
     "type": "Link"
    },
    {
@@ -2183,24 +2183,13 @@
      56
     ],
     "key": "relay-start-chat-1",
-    "label": "saved60111, example.com · QA · 1 ч",
+    "label": "saved91603, example.com · QA · 3 ч",
     "type": "Link"
    },
    {
     "frame": [
      16,
-     436,
-     370,
-     56
-    ],
-    "key": "relay-start-chat-2",
-    "label": "Local models are good enough now, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     16,
-     542,
+     486,
      162,
      36
     ],
@@ -2211,7 +2200,7 @@
    {
     "frame": [
      16,
-     586,
+     530,
      226,
      36
     ],
@@ -2222,7 +2211,7 @@
    {
     "frame": [
      16,
-     672,
+     616,
      66,
      74
     ],
@@ -2233,7 +2222,7 @@
    {
     "frame": [
      90,
-     672,
+     616,
      66,
      74
     ],
@@ -2244,7 +2233,7 @@
    {
     "frame": [
      164,
-     672,
+     616,
      66,
      74
     ],
@@ -2255,7 +2244,7 @@
    {
     "frame": [
      238,
-     672,
+     616,
      66,
      74
     ],
@@ -2266,7 +2255,7 @@
    {
     "frame": [
      312,
-     672,
+     616,
      66,
      74
     ],
@@ -3444,12 +3433,12 @@
  },
  "overview-one-tab.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:39",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
   },
-  "png": "aece0be12fa3a230c6f0c23b68aa9724226eabf98787dd5b7036449a928412ee",
+  "png": "a331e4f5d575a96a11a9cc84dc3c3d52433a4b52b41040f6d52720495d5e6e0a",
   "tree": [
    {
     "frame": [
@@ -5677,12 +5666,12 @@
  },
  "overview-two-tabs.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:39",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
   },
-  "png": "09a59b33be0020a15d2bd0216e900482b617486db4c239418148b9d32b691b3c",
+  "png": "ec5b14bb3775e38f972bb8e6ddb9f8edc2036b49092c58e8d012671f914c3863",
   "tree": [
    {
     "frame": [

@@ -452,12 +452,12 @@
  },
  "deeplink-appearance.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:40",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-213639-final3"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-120955-rerun-142b"
   },
-  "png": "32ed631dd8f240cd2890340159b7b5448988b441632d949da9fb3d2b319bbca9",
+  "png": "c933f20fd75c04103222f4eb4e0efb3096f1162b16e14542e4e2af3e6e7cf83c",
   "tree": [
    {
     "frame": [

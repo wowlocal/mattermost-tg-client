@@ -461,11 +461,12 @@ def cmd_run(args):
         for mod, meta in chosen:
             if dc.get("platform", "ios") not in meta["platforms"]:
                 continue
-            # META "run_on": a lane-limited scenario ({"size": ["ipad"]}, {"device": ["rc-fresh"]}) is not run, nor
+            # META "run_on": a lane-limited scenario ({"size": ["ipad"]}, {"device": ["rc-fresh"]}, {"lang": ["en"]}) is not run, nor
             # recorded, elsewhere (rc-2: an iPhone run of an iPad-only scenario failed the gate's every-variant rule).
             run_on = meta.get("run_on") or {}
             if ("size" in run_on and dc.get("size") not in run_on["size"]) or \
-                    ("device" in run_on and variant["device"] not in run_on["device"]):
+                    ("device" in run_on and variant["device"] not in run_on["device"]) or \
+                    ("lang" in run_on and variant.get("lang") not in run_on["lang"]):
                 print("  %s: skipped on %s (run_on %s)" % (meta["id"], variant["device"], json.dumps(run_on)))
                 continue
             attempts = 2 if args.retry else 1

@@ -782,12 +782,12 @@
  },
  "brow024-chat.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:40",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-120955-rerun-142b"
   },
-  "png": "ffe2a8535d49a461c7ddca947ff4c295aa9cd22b2643afd3004d4ffe9956e426",
+  "png": "4d503e606fb83e7e10c9dd7af0190a2c193d32c42df7998eecedc0cae6618817",
   "tree": [
    {
     "frame": [
@@ -803,19 +803,19 @@
    {
     "frame": [
      9,
-     175,
-     338,
+     -9,
+     336,
      42
     ],
-    "key": "Button:Add to Home Screen",
-    "label": "Add to Home Screen",
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
     "type": "Button"
    },
    {
     "frame": [
      9,
-     175,
-     338,
+     -9,
+     336,
      42
     ],
     "key": "Button:",
@@ -825,7 +825,95 @@
    {
     "frame": [
      9,
-     445,
+     98,
+     296,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     98,
+     296,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     205,
+     294,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     205,
+     294,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     311,
+     297,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     311,
+     297,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     418,
+     336,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     418,
+     336,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     649,
      338,
      42
     ],
@@ -836,12 +924,23 @@
    {
     "frame": [
      9,
-     751,
-     338,
+     750,
+     351,
      42
     ],
-    "key": "Button:2  ответа",
-    "label": "2  ответа",
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     750,
+     351,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
     "type": "Button"
    },
    {
@@ -1442,12 +1541,12 @@
  },
  "brow024-chatlist.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:40",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-120955-rerun-142b"
   },
-  "png": "a1060c80f9a5b1fed4c9652eb63b235acead70b7f54824b04630d27f38c6ab75",
+  "png": "3dafc873842e547674167b823694ee93cdc9e2b5ed33755619d01b9a7b271553",
   "tree": [
    {
     "frame": [
@@ -1490,7 +1589,7 @@
      64
     ],
     "key": "relay-agent-entry-tabbar",
-    "label": "Спросить: Agent Browser",
+    "label": "Спросить Agent Browser",
     "type": "Button"
    },
    {

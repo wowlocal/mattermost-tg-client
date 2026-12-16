@@ -199,12 +199,12 @@
  },
  "address-cleared.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:39",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
   },
-  "png": "4c2744a8814ecb338099d14064cf0d3087d5fd91e43443913968169cb441b654",
+  "png": "e0b9cd5ab4fbd7dea47cf85889c43a42f5cea625bb9f3c16852e1937ab8a3b6e",
   "tree": [
    {
     "frame": [
@@ -224,8 +224,8 @@
      378,
      56
     ],
-    "key": "relay-start-chat-0",
-    "label": "▶️ Drawer tap check (from my app Drawer Cart 🛒) Start at Steps Open the page and reply with, example.com · QA",
+    "key": "relay-typing-site-0",
+    "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · сегодня",
     "type": "Link"
    },
    {
@@ -235,19 +235,8 @@
      378,
      56
     ],
-    "key": "relay-start-chat-1",
-    "label": "saved60111, example.com · QA",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     12,
-     221,
-     378,
-     56
-    ],
-    "key": "relay-start-chat-2",
-    "label": "Local models are good enough now, news.ycombinator.com · Agent Browser · «Town Square»",
+    "key": "relay-typing-site-1",
+    "label": "127.0.0.1/long.html, Длинная страница · сегодня",
     "type": "Link"
    },
    {

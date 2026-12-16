@@ -397,18 +397,18 @@
  },
  "one-reply.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:39",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
   },
-  "png": "35687790aef9f66cbb92849557ad9d6e5b7e89a06596306665b227d0d40ad300",
+  "png": "142adb15ab94d35dfc923c66a47433e97798a345fabe3569f4263c3e5bf68838",
   "tree": [
    {
     "frame": [
-     223,
+     232,
      665,
-     170,
+     161,
      42
     ],
     "key": "Button:1  ответ",
@@ -892,12 +892,12 @@
  },
  "reply-deleted-reopened.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:39",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
   },
-  "png": "50c089d75eb7ac4b0a489555aa32a867c6eb6f69554aebdc1cfb781712814175",
+  "png": "ec536dfa7a2e125bbba70bd06df711280131a10f52fbb489878269ec97567a23",
   "tree": [
    {
     "frame": [
@@ -1343,12 +1343,12 @@
  },
  "reply-deleted.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:39",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
   },
-  "png": "5c8fb17f26277c325879ca42e1499696db1455871dd4d4850e8fe4610240c78d",
+  "png": "a3db62c1843942e8dffb696c3982f32a6bda2654569a2dc8a0fa07f8dd0cee81",
   "tree": [
    {
     "frame": [

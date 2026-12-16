@@ -265,12 +265,12 @@
  },
  "hidden-for-now-menu.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:40",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
   },
-  "png": "3169929241d8fbd586ed7ef51a311d0c53223bb1ee41c2782f7f95e9c784b0eb",
+  "png": "05c36527bd8708af47851efca8d928565f7472c097390362666e8a8510d667f8",
   "tree": [
    {
     "frame": [
@@ -285,9 +285,9 @@
    },
    {
     "frame": [
-     76,
+     79,
      221,
-     254,
+     249,
      39
     ],
     "key": "Button:Скрытые на время",
@@ -296,9 +296,9 @@
    },
    {
     "frame": [
-     76,
+     79,
      280,
-     254,
+     249,
      59
     ],
     "key": "Button:QA Beta",

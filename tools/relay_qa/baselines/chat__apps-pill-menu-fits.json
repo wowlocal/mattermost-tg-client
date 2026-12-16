@@ -386,12 +386,12 @@
  },
  "apps-pill-menu.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:39",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
   },
-  "png": "66491eb10f42ef65d2f760d8bef92f91d710636e73f051253b73bb64e75e7930",
+  "png": "64baa5329381c583567436409fcfb5761a5c887e2d1153e882f7d9f20c2cb241",
   "tree": [
    {
     "frame": [
@@ -411,8 +411,8 @@
      250,
      137
     ],
-    "key": "Button:Drawer Cart · Drawer Cart",
-    "label": "Drawer Cart · Drawer Cart",
+    "key": "Button:Clock · HW Live",
+    "label": "Clock · HW Live",
     "type": "Button"
    },
    {
@@ -422,8 +422,8 @@
      250,
      137
     ],
-    "key": "Button:Today · Quiet Notes 10",
-    "label": "Today · Quiet Notes 10",
+    "key": "Button:Drawer Cart · Drawer Cart",
+    "label": "Drawer Cart · Drawer Cart",
     "type": "Button"
    },
    {

@@ -353,24 +353,13 @@
  },
  "typing-banner.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:39",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-120955-rerun-142b"
   },
-  "png": "88257eea2ff68636de68570a60bc23d27d2ccb999f96c9276275bcd66a069d24",
+  "png": "f21ec6e5d613782f369ad132b7df57d390988ee3333cba3fbc1796c00128127d",
   "tree": [
-   {
-    "frame": [
-     47,
-     479,
-     313,
-     42
-    ],
-    "key": "Button:1  ответ",
-    "label": "1  ответ",
-    "type": "Button"
-   },
    {
     "frame": [
      330,

@@ -56,12 +56,12 @@
  },
  "always-no-question.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:39",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
   },
-  "png": "bce2f1888727e490ae077c3b8f8aa8034682a01acb751d76a97c13f2e603bbe2",
+  "png": "1934e20dbcc01c9439256b1218258f703fab8f6aa9858ef781874e1b615ed72c",
   "tree": [
    {
     "frame": [
@@ -104,7 +104,7 @@
      64
     ],
     "key": "relay-agent-entry-tabbar",
-    "label": "Спросить: Agent Browser",
+    "label": "Спросить Agent Browser",
     "type": "Button"
    },
    {

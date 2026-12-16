@@ -177,12 +177,12 @@
  },
  "chat-link-menu.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:39",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
   },
-  "png": "405cd8fd65aa94e3f6e6799562676750d0105ac5a1508680317ccba6b0043a03",
+  "png": "455c02bd85c8f4de0deab3f194b4027a845da3628a1a9d0e2216a97405b67c6b",
   "tree": [
    {
     "frame": [

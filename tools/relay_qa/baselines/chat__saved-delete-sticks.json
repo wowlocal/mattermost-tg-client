@@ -166,12 +166,12 @@
  },
  "chat-list-after-delete.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:39",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
   },
-  "png": "f856879eaee642cfa16e70d33ba643f2770c1d2381acab646fb6004618a7d21f",
+  "png": "0e6fb377d8bedefda57db2c2be215116c5eda517b42b2334fe332e66e71bb66f",
   "tree": [
    {
     "frame": [
@@ -203,7 +203,7 @@
      64
     ],
     "key": "relay-agent-entry-tabbar",
-    "label": "Спросить: Agent Browser",
+    "label": "Спросить Agent Browser",
     "type": "Button"
    },
    {
@@ -617,12 +617,12 @@
  },
  "saved-after-reopen.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:39",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
   },
-  "png": "d64d0018ab5dd565bf64df29ecc612b3e1ad84a0f08731d37b5d5f43cacec5b1",
+  "png": "586c80f4fbe1612eb4044114aa5637045f173017c72560783cd4dcc60d077766",
   "tree": [
    {
     "frame": [

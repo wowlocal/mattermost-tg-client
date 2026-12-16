@@ -397,12 +397,12 @@
  },
  "first-focus-no-history.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:39",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
   },
-  "png": "5cdb493fca7a39ea8d98d955e0ae839261baf63401c4adcc92d7c99b4c9d61d9",
+  "png": "f96ce635ba72c8343fe955e3a3e6f17ae0e7fa1f42686b477454135828a0a155",
   "tree": [
    {
     "frame": [
@@ -423,7 +423,7 @@
      56
     ],
     "key": "relay-start-chat-0",
-    "label": "▶️ Drawer tap check (from my app Drawer Cart 🛒) Start at Steps Open the page and reply with, example.com · QA",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA RC2 Start: Payment: I stop before, example.com · Agent Browser",
     "type": "Link"
    },
    {
@@ -434,18 +434,7 @@
      56
     ],
     "key": "relay-start-chat-1",
-    "label": "saved60111, example.com · QA",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     12,
-     221,
-     378,
-     56
-    ],
-    "key": "relay-start-chat-2",
-    "label": "Local models are good enough now, news.ycombinator.com · Agent Browser · «Town Square»",
+    "label": "saved91603, example.com · QA",
     "type": "Link"
    },
    {
@@ -1068,12 +1057,12 @@
  },
  "start-page-no-history.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:39",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
   },
-  "png": "6c06cdc53678263dc549bdedfc5350c32a5814ffb55414985fde22cf79573419",
+  "png": "a12b6f12de726bf456ded62337e344f6003428cd02a2158f03da1f3a180878ec",
   "tree": [
    {
     "frame": [
@@ -1105,7 +1094,7 @@
      56
     ],
     "key": "relay-start-chat-0",
-    "label": "▶️ Drawer tap check (from my app Drawer Cart 🛒) Start at Steps Open the page and reply with, example.com · QA · 40 мин",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA RC2 Start: Payment: I stop before, example.com · Agent Browser · 2 ч",
     "type": "Link"
    },
    {
@@ -1116,24 +1105,13 @@
      56
     ],
     "key": "relay-start-chat-1",
-    "label": "saved60111, example.com · QA · 47 мин",
+    "label": "saved91603, example.com · QA · 3 ч",
     "type": "Link"
    },
    {
     "frame": [
      16,
-     274,
-     370,
-     56
-    ],
-    "key": "relay-start-chat-2",
-    "label": "Local models are good enough now, news.ycombinator.com · Agent Browser · «Town Square» · 1 нед",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     16,
-     380,
+     324,
      66,
      74
     ],
@@ -1144,7 +1122,7 @@
    {
     "frame": [
      90,
-     380,
+     324,
      66,
      74
     ],
@@ -1155,7 +1133,7 @@
    {
     "frame": [
      164,
-     380,
+     324,
      66,
      74
     ],
@@ -1166,7 +1144,7 @@
    {
     "frame": [
      238,
-     380,
+     324,
      66,
      74
     ],
@@ -1177,7 +1155,7 @@
    {
     "frame": [
      312,
-     380,
+     324,
      66,
      74
     ],

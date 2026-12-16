@@ -914,12 +914,12 @@
  },
  "nav-browser-needs.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:40",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-120955-rerun-142b"
   },
-  "png": "e995af7327f4d2a29d1aca62b7b6244260607247b8cb1708c69a662f6cf9984c",
+  "png": "726fe8bd64428913964beec0a79707bd6890951f400245f3535fbdc18921e450",
   "tree": [
    {
     "frame": [
@@ -945,8 +945,19 @@
    },
    {
     "frame": [
+     16,
+     182,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "wowlocal, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
      350,
-     146,
+     252,
      34,
      37
     ],
@@ -957,29 +968,40 @@
    {
     "frame": [
      16,
-     182,
+     288,
      370,
      56
     ],
     "key": "relay-start-chat-0",
-    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA RC2 Start: Payment: I stop before, example.com · Agent Browser · 24 мин",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     16,
-     238,
-     370,
-     56
-    ],
-    "key": "relay-start-chat-1",
-    "label": "saved64586, example.com · QA · 31 мин",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA RC2 Start: Payment: I stop before, example.com · Agent Browser · 1 ч",
     "type": "Link"
    },
    {
     "frame": [
      16,
      344,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "saved4966, example.com · QA · 4 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     450,
+     198,
+     36
+    ],
+    "key": "relay-start-ask-127.0.0.1-whatsNew",
+    "label": "Что нового · wowlocal",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     536,
      66,
      74
     ],
@@ -990,7 +1012,7 @@
    {
     "frame": [
      90,
-     344,
+     536,
      66,
      74
     ],
@@ -1001,7 +1023,7 @@
    {
     "frame": [
      164,
-     344,
+     536,
      66,
      74
     ],
@@ -1012,7 +1034,7 @@
    {
     "frame": [
      238,
-     344,
+     536,
      66,
      74
     ],
@@ -1023,7 +1045,7 @@
    {
     "frame": [
      312,
-     344,
+     536,
      66,
      74
     ],
@@ -1992,12 +2014,12 @@
  },
  "nav-browser-working.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:40",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-120955-rerun-142b"
   },
-  "png": "8688dd76a020dc4824812081b7148c903102287ef9dd3fc0611da9b9451eb401",
+  "png": "4b2647af013eebb6295efda8e02813359c32f93d6df6d6c35f2b733b55117d2e",
   "tree": [
    {
     "frame": [
@@ -2023,8 +2045,19 @@
    },
    {
     "frame": [
+     16,
+     182,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "wowlocal, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
      350,
-     146,
+     252,
      34,
      37
     ],
@@ -2035,29 +2068,40 @@
    {
     "frame": [
      16,
-     182,
+     288,
      370,
      56
     ],
     "key": "relay-start-chat-0",
-    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA RC2 Start: Payment: I stop before, example.com · Agent Browser · 24 мин",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     16,
-     238,
-     370,
-     56
-    ],
-    "key": "relay-start-chat-1",
-    "label": "saved64586, example.com · QA · 31 мин",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA RC2 Start: Payment: I stop before, example.com · Agent Browser · 1 ч",
     "type": "Link"
    },
    {
     "frame": [
      16,
      344,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "saved4966, example.com · QA · 4 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     450,
+     198,
+     36
+    ],
+    "key": "relay-start-ask-127.0.0.1-whatsNew",
+    "label": "Что нового · wowlocal",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     536,
      66,
      74
     ],
@@ -2068,7 +2112,7 @@
    {
     "frame": [
      90,
-     344,
+     536,
      66,
      74
     ],
@@ -2079,7 +2123,7 @@
    {
     "frame": [
      164,
-     344,
+     536,
      66,
      74
     ],
@@ -2090,7 +2134,7 @@
    {
     "frame": [
      238,
-     344,
+     536,
      66,
      74
     ],
@@ -2101,7 +2145,7 @@
    {
     "frame": [
      312,
-     344,
+     536,
      66,
      74
     ],
@@ -3224,12 +3268,12 @@
  },
  "nav-chat-needs.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:40",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-120955-rerun-142b"
   },
-  "png": "0e7dafb62dbaae42711f75066446cd5b27c78753847ffbbc81e11f002dd2d2d2",
+  "png": "7cfcf90600ba9de9c069b132ba00df887453a3f34513dbd985b8d755017d3c48",
   "tree": [
    {
     "frame": [
@@ -3245,19 +3289,19 @@
    {
     "frame": [
      9,
-     211,
-     338,
+     -9,
+     336,
      42
     ],
-    "key": "Button:Add to Home Screen",
-    "label": "Add to Home Screen",
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
     "type": "Button"
    },
    {
     "frame": [
      9,
-     211,
-     338,
+     -9,
+     336,
      42
     ],
     "key": "Button:",
@@ -3267,7 +3311,95 @@
    {
     "frame": [
      9,
-     481,
+     98,
+     296,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     98,
+     296,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     205,
+     294,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     205,
+     294,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     311,
+     297,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     311,
+     297,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     418,
+     336,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     418,
+     336,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     649,
      338,
      42
     ],
@@ -3278,12 +3410,23 @@
    {
     "frame": [
      9,
-     751,
-     338,
+     750,
+     351,
      42
     ],
-    "key": "Button:2  ответа",
-    "label": "2  ответа",
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     750,
+     351,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
     "type": "Button"
    },
    {
@@ -4445,12 +4588,12 @@
  },
  "nav-chat-working.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:40",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-120955-rerun-142b"
   },
-  "png": "ac751db5613a55984b7d355afcc0621a5f50a993a153bdcb57d8cc2f88da1749",
+  "png": "10ef73136dd677cebb2bfd977a121a832faacad5294db9cea69afa306d937e0b",
   "tree": [
    {
     "frame": [
@@ -4466,19 +4609,19 @@
    {
     "frame": [
      9,
-     211,
-     338,
+     -9,
+     336,
      42
     ],
-    "key": "Button:Add to Home Screen",
-    "label": "Add to Home Screen",
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
     "type": "Button"
    },
    {
     "frame": [
      9,
-     211,
-     338,
+     -9,
+     336,
      42
     ],
     "key": "Button:",
@@ -4488,7 +4631,95 @@
    {
     "frame": [
      9,
-     481,
+     98,
+     296,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     98,
+     296,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     205,
+     294,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     205,
+     294,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     311,
+     297,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     311,
+     297,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     418,
+     336,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     418,
+     336,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     649,
      338,
      42
     ],
@@ -4499,12 +4730,23 @@
    {
     "frame": [
      9,
-     751,
-     338,
+     750,
+     351,
      42
     ],
-    "key": "Button:2  ответа",
-    "label": "2  ответа",
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     750,
+     351,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
     "type": "Button"
    },
    {
@@ -4874,12 +5116,12 @@
  },
  "nav-chatlist-needs.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:40",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-120955-rerun-142b"
   },
-  "png": "4f9e1b10d38c96ea7e706c1786d6badec37a43e828976f8e1b80767422526ab0",
+  "png": "f4a7f3c1d6f2c8a32aaa865c3f8911033f02cb258c83c1498d5524f8050e54ef",
   "tree": [
    {
     "frame": [
@@ -4922,7 +5164,7 @@
      64
     ],
     "key": "relay-agent-entry-tabbar",
-    "label": "Спросить: Agent Browser",
+    "label": "Спросить Agent Browser",
     "type": "Button"
    },
    {
@@ -5215,12 +5457,12 @@
  },
  "nav-chatlist-working.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:40",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-120955-rerun-142b"
   },
-  "png": "b08914c8bfd60b4278736b55ea6a32fcd71cb0ed23c21e8b7f4d74edb8da794d",
+  "png": "1aa12ed3579db9070070f9f2d0ac55ee21a81a7da395d2bfb5fe6e63311beac5",
   "tree": [
    {
     "frame": [
@@ -5263,7 +5505,7 @@
      64
     ],
     "key": "relay-agent-entry-tabbar",
-    "label": "Спросить: Agent Browser",
+    "label": "Спросить Agent Browser",
     "type": "Button"
    },
    {

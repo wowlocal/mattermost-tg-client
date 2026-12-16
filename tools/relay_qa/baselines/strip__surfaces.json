@@ -1046,12 +1046,12 @@
  },
  "surface-apps-drawer.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:40",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-120955-rerun-142b"
   },
-  "png": "6a5ebe465ab56715cdb0b4adbc7e0103d5358e79777ef5578b799ca62f4b8f84",
+  "png": "1f147a4e8eadc8386669faf67850dc35e4c8a4a9d6c5ca91b8e7acc1886001c4",
   "tree": [
    {
     "frame": [
@@ -1094,7 +1094,7 @@
      64
     ],
     "key": "relay-agent-entry-tabbar",
-    "label": "Спросить: Agent Browser",
+    "label": "Спросить Agent Browser",
     "type": "Button"
    },
    {
@@ -2377,12 +2377,12 @@
  },
  "surface-browser-needs.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:40",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-120955-rerun-142b"
   },
-  "png": "f6af39ce2f5437ffc3b9e769eaee691584037f50abd52cec34d9c400c02cd91b",
+  "png": "5205ae91f13d3e2f2950f3085205bd833319a128ae3e8a441d8b0dacbed70b13",
   "tree": [
    {
     "frame": [
@@ -2408,8 +2408,19 @@
    },
    {
     "frame": [
+     16,
+     182,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "wowlocal, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
      350,
-     146,
+     252,
      34,
      37
     ],
@@ -2420,29 +2431,40 @@
    {
     "frame": [
      16,
-     182,
+     288,
      370,
      56
     ],
     "key": "relay-start-chat-0",
-    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA RC2 Start: Payment: I stop before, example.com · Agent Browser · 27 мин",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     16,
-     238,
-     370,
-     56
-    ],
-    "key": "relay-start-chat-1",
-    "label": "saved64586, example.com · QA · 34 мин",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA RC2 Start: Payment: I stop before, example.com · Agent Browser · 1 ч",
     "type": "Link"
    },
    {
     "frame": [
      16,
      344,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "saved4966, example.com · QA · 4 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     450,
+     198,
+     36
+    ],
+    "key": "relay-start-ask-127.0.0.1-whatsNew",
+    "label": "Что нового · wowlocal",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     536,
      66,
      74
     ],
@@ -2453,7 +2475,7 @@
    {
     "frame": [
      90,
-     344,
+     536,
      66,
      74
     ],
@@ -2464,7 +2486,7 @@
    {
     "frame": [
      164,
-     344,
+     536,
      66,
      74
     ],
@@ -2475,7 +2497,7 @@
    {
     "frame": [
      238,
-     344,
+     536,
      66,
      74
     ],
@@ -2486,7 +2508,7 @@
    {
     "frame": [
      312,
-     344,
+     536,
      66,
      74
     ],
@@ -3664,12 +3686,12 @@
  },
  "surface-browser.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:40",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-120955-rerun-142b"
   },
-  "png": "2bcac6dbabc4434a06c47aa5a1bf8e61cd7f0ff12c51ccf21d0467d6ca244618",
+  "png": "ea552d7e800c709294ba554458b08c5bd9c24c5a341c3dbae0445a63759f2ba3",
   "tree": [
    {
     "frame": [
@@ -3695,8 +3717,19 @@
    },
    {
     "frame": [
+     16,
+     182,
+     370,
+     56
+    ],
+    "key": "relay-start-recent-127.0.0.1",
+    "label": "wowlocal, 127.0.0.1",
+    "type": "Link"
+   },
+   {
+    "frame": [
      350,
-     146,
+     252,
      34,
      37
     ],
@@ -3707,29 +3740,40 @@
    {
     "frame": [
      16,
-     182,
+     288,
      370,
      56
     ],
     "key": "relay-start-chat-0",
-    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA RC2 Start: Payment: I stop before, example.com · Agent Browser · 27 мин",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     16,
-     238,
-     370,
-     56
-    ],
-    "key": "relay-start-chat-1",
-    "label": "saved64586, example.com · QA · 34 мин",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA RC2 Start: Payment: I stop before, example.com · Agent Browser · 1 ч",
     "type": "Link"
    },
    {
     "frame": [
      16,
      344,
+     370,
+     56
+    ],
+    "key": "relay-start-chat-1",
+    "label": "saved4966, example.com · QA · 4 ч",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     16,
+     450,
+     198,
+     36
+    ],
+    "key": "relay-start-ask-127.0.0.1-whatsNew",
+    "label": "Что нового · wowlocal",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     536,
      66,
      74
     ],
@@ -3740,7 +3784,7 @@
    {
     "frame": [
      90,
-     344,
+     536,
      66,
      74
     ],
@@ -3751,7 +3795,7 @@
    {
     "frame": [
      164,
-     344,
+     536,
      66,
      74
     ],
@@ -3762,7 +3806,7 @@
    {
     "frame": [
      238,
-     344,
+     536,
      66,
      74
     ],
@@ -3773,7 +3817,7 @@
    {
     "frame": [
      312,
-     344,
+     536,
      66,
      74
     ],
@@ -5039,12 +5083,12 @@
  },
  "surface-chat.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:40",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-120955-rerun-142b"
   },
-  "png": "a8c8aae7f6319affdf3d864569dfbde6b428a191f58d2d653cf9f4a01ad271e2",
+  "png": "814d3329adce9ad73b67b69b3c068f40d3eac6b451f384261a515a739f56bc7d",
   "tree": [
    {
     "frame": [
@@ -5060,19 +5104,19 @@
    {
     "frame": [
      9,
-     211,
-     338,
+     -9,
+     336,
      42
     ],
-    "key": "Button:Add to Home Screen",
-    "label": "Add to Home Screen",
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
     "type": "Button"
    },
    {
     "frame": [
      9,
-     211,
-     338,
+     -9,
+     336,
      42
     ],
     "key": "Button:",
@@ -5082,7 +5126,95 @@
    {
     "frame": [
      9,
-     481,
+     98,
+     296,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     98,
+     296,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     205,
+     294,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     205,
+     294,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     311,
+     297,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     311,
+     297,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     418,
+     336,
+     42
+    ],
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     418,
+     336,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     649,
      338,
      42
     ],
@@ -5093,12 +5225,23 @@
    {
     "frame": [
      9,
-     751,
-     338,
+     750,
+     351,
      42
     ],
-    "key": "Button:2  ответа",
-    "label": "2  ответа",
+    "key": "Button:На экран «Домой»",
+    "label": "На экран «Домой»",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     750,
+     351,
+     42
+    ],
+    "key": "Button:",
+    "label": "",
     "type": "Button"
    },
    {
@@ -5523,12 +5666,12 @@
  },
  "surface-chatlist.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:40",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-120955-rerun-142b"
   },
-  "png": "150c32edd4601e35a3903804a0ff6b99a5d2736a72fafbf2f131d2eda5a286a1",
+  "png": "d72a0802278c9f10cd942ebd9f112f6543643d9332c25b334eb92856e234f05b",
   "tree": [
    {
     "frame": [
@@ -5571,7 +5714,7 @@
      64
     ],
     "key": "relay-agent-entry-tabbar",
-    "label": "Спросить: Agent Browser",
+    "label": "Спросить Agent Browser",
     "type": "Button"
    },
    {
@@ -6491,12 +6634,12 @@
  },
  "surface-hub-band.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:40",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-120955-rerun-142b"
   },
-  "png": "06fb40a96b52b2f189c5945b15ae11808c14c3c2a453bdf46a5b5660a150af35",
+  "png": "62042540ec97fbee3aae7416af68537c52fcd4f56b33dafa552ab41be932dd19",
   "tree": [
    {
     "frame": [
@@ -6572,7 +6715,7 @@
      64
     ],
     "key": "relay-agent-entry-tabbar",
-    "label": "Спросить: Agent Browser",
+    "label": "Спросить Agent Browser",
     "type": "Button"
    },
    {
@@ -7118,12 +7261,12 @@
  },
  "surface-settings.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:40",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-120955-rerun-142b"
   },
-  "png": "91a72725a04132df0c4422906ece14cd66c64c3f1a072896373a6bf26923b803",
+  "png": "f397b0e9cecc9bc98a5c65c959b1944a3ee0574b77b61ba42b78d6878195fa79",
   "tree": [
    {
     "frame": [
@@ -7254,7 +7397,7 @@
      64
     ],
     "key": "relay-agent-entry-tabbar",
-    "label": "Спросить: Agent Browser",
+    "label": "Спросить Agent Browser",
     "type": "Button"
    },
    {

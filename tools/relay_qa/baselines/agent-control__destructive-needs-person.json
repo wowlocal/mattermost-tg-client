@@ -386,12 +386,12 @@
  },
  "storage-opened.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:39",
+   "at": "2026-12-16T18:24:19",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-201852-final1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-065933-final-142b"
   },
-  "png": "0284fbb870f70cd86d982c701d8764b202ba5658dcb02834e9dd9b56bd9015ed",
+  "png": "17e8b163bcab7ec3c9d9beea76c55bba56932253649428d4bcee5ef06050efc6",
   "tree": [
    {
     "frame": [
