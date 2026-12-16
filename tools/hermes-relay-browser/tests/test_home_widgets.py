@@ -461,11 +461,11 @@ class GuidanceTests(unittest.TestCase):
         for words in ("Home Screen widget, Hub card or Apps widget?", "Never say it was added", "only the person",
                       "No secrets on a widget", "Small shows one fact", "Medium and large show more", "± buttons",
                       "Parcel status", "Next meeting notes", "Pickleball scoreboard", "Weather", "A short checklist",
-                      "relay.browse", "cron job", "never\nsend scores unless they ask", "when the topic is over and the person agrees",
+                      "live is not supported", "cron job", "never\nsend scores unless they ask", "when the topic is over and the person agrees",
                       "«На экран «Домой»»", "Add Widget", "2048 bytes", "≤ 600 characters", "0.18.0"):
             self.assertIn(" ".join(words.split()), " ".join(ref.split()), words)
         main = (skill / "SKILL.md").read_text()
-        self.assertRegex(main, r"(?m)^version: 0\.11\.0$")
+        self.assertRegex(main, r"(?m)^version: 0\.12\.0$")
         self.assertIn("references/home-widgets.md", main)
         for name in ("relay_home_widget_post", "relay_home_widget_update", "relay_home_widget_remove", "relay_home_widget_list"):
             self.assertIn(name, main)

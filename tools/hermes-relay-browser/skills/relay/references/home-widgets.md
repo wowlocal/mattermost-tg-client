@@ -2,7 +2,7 @@
 
 A Home Screen widget is a card you make for the person that they put on their **phone's Home Screen** (iPhone and
 Android; on the iPhone also the Lock Screen). Relay draws it natively in small, medium and large from a template and
-its fields, and keeps it current from your updates or from the phone. Tools: `relay_home_widget_post`,
+its fields, and keeps it current from your updates (the phone does not refresh it itself yet). Tools: `relay_home_widget_post`,
 `relay_home_widget_update`, `relay_home_widget_remove`, `relay_home_widget_list`. Server plugin 0.18.0 or newer
 (`not_supported`, "update the server plugin", otherwise).
 
