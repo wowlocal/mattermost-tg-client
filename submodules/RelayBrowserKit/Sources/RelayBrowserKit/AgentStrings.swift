@@ -230,6 +230,8 @@ public struct AgentStrings: Hashable, Sendable {
     public var overviewBackgroundShort: String { t("фон", "background") }
     public var newTab: String { t("Новая вкладка", "New Tab") }
     public var closeTab: String { t("Закрыть вкладку", "Close Tab") }
+    /// ⧉ held (browser UI v4, UI4-4): the tab closed last comes back (Samsung Internet, Chrome).
+    public var reopenClosedTab: String { t("Открыть закрытую вкладку", "Reopen Closed Tab") }
     /// «+» for VoiceOver, distinct from a blank tab's card (pipeline BROW-021).
     public var openNewTab: String { t("Открыть новую вкладку", "Open a New Tab") }
     /// The card of the page the overview was opened from, for VoiceOver.

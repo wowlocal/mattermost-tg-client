@@ -16,6 +16,9 @@ public final class RelayTabOverviewView: UIView {
     public var onDone: (() -> Void)?
     /// A card's long-press menu (nil: none).
     public var menuForCard: ((TabOverviewModel.Card) -> UIMenu?)?
+    /// Browser UI v4 (UI4-5): a card swiped sideways crossed the point where letting go closes it (the app plays
+    /// Telegram's tick; this view is Telegram-free).
+    public var onSwipeTick: (() -> Void)?
 
     public private(set) var sections: [TabOverviewModel.Section] = []
     public private(set) var footer = ""
@@ -180,6 +183,9 @@ public final class RelayTabOverviewView: UIView {
                         guard let self, let card = view?.card else { return nil }
                         return self.menuForCard?(card)
                     }
+                    view.onSwipeTick = { [weak self] in
+                        self?.onSwipeTick?()
+                    }
                     self.cards[key] = view
                     self.scrollView.addSubview(view)
                 }
@@ -189,11 +195,19 @@ public final class RelayTabOverviewView: UIView {
                 }
             }
         }
+        var removed = false
         for (key, view) in self.cards where !live.contains(key) {
             view.removeFromSuperview()
             self.cards[key] = nil
+            removed = true
         }
         self.setNeedsLayout()
+        // UI4-5: the cards after a closed one move up into its place (Safari's grid; Telegram's spring), not jump.
+        if removed, self.window != nil, self.bounds.width > 0.0 {
+            UIView.animate(withDuration: 0.4, delay: 0.0, usingSpringWithDamping: 0.88, initialSpringVelocity: 0.0, options: [.allowUserInteraction, .beginFromCurrentState], animations: {
+                self.layoutIfNeeded()
+            })
+        }
     }
 
     /// The page's picture for the card with `id` (kept for the next update too).
@@ -249,7 +263,10 @@ public final class RelayTabOverviewView: UIView {
                 guard let view = self.cards["\(section.group.rawValue)|\(card.id)"] else { continue }
                 let column = cardIndex % grid.columns
                 let row = cardIndex / grid.columns
-                view.frame = CGRect(x: left + CGFloat(column) * (grid.card.width + 12.0), y: y + CGFloat(row) * (grid.card.height + 12.0), width: grid.card.width, height: grid.card.height)
+                // Bounds and centre, not the frame: a card being swiped away has a transform (UI4-5).
+                let frame = CGRect(x: left + CGFloat(column) * (grid.card.width + 12.0), y: y + CGFloat(row) * (grid.card.height + 12.0), width: grid.card.width, height: grid.card.height)
+                view.bounds = CGRect(origin: .zero, size: frame.size)
+                view.center = CGPoint(x: frame.midX, y: frame.midY)
             }
             let rows = (section.cards.count + grid.columns - 1) / grid.columns
             y += CGFloat(rows) * (grid.card.height + 12.0) + 14.0
@@ -300,8 +317,13 @@ final class RelayTabCardView: UIControl {
     var onClose: (() -> Void)?
     var onPlayPause: (() -> Void)?
     var menuProvider: (() -> UIMenu?)?
+    var onSwipeTick: (() -> Void)?
     private var menuTrigger: RelayMenuTrigger?
     private(set) var card: TabOverviewModel.Card?
+    /// UI4-5: swipe sideways to close (Safari, Chrome; Telegram's minimized browsers list).
+    private var swipePan: UIPanGestureRecognizer?
+    private var swipePast = false
+    private var swipeClosing = false
 
     private let picture = UIImageView()
     private let placeholder = UILabel()
@@ -371,6 +393,10 @@ final class RelayTabCardView: UIControl {
         self.addSubview(self.playButton)
 
         self.addAction(UIAction { [weak self] _ in self?.onOpen?() }, for: .touchUpInside)
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(self.handleSwipe(_:)))
+        pan.maximumNumberOfTouches = 1
+        self.addGestureRecognizer(pan)
+        self.swipePan = pan
         // Touch and hold: Telegram's context menu with the card lifted (RelayMenus; QA B21), UIKit's in the Relay Lab.
         self.menuTrigger = RelayMenuTrigger(view: self, preview: { [weak self] in
             guard let self else { return nil }
@@ -447,6 +473,86 @@ final class RelayTabCardView: UIControl {
         self.picture.accessibilityLabel = [title, title == card.site ? "" : card.site, card.badgeLine, card.accent == .current ? strings.currentTab : ""].filter { !$0.isEmpty }.joined(separator: ", ")
         self.picture.accessibilityIdentifier = "relay-tab-card-\(card.group.rawValue)-open"
         self.setNeedsLayout()
+    }
+
+    // MARK: Swipe to close (UI4-5)
+
+    /// Only a sideways swipe: up and down scroll the overview.
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard let pan = self.swipePan, gestureRecognizer === pan else {
+            return super.gestureRecognizerShouldBegin(gestureRecognizer)
+        }
+        let velocity = pan.velocity(in: self)
+        return !self.swipeClosing && self.card != nil && abs(velocity.x) > abs(velocity.y) * 1.2
+    }
+
+    /// Letting go past 40 % of the card's width, or a flick, closes it.
+    static func swipeCloses(translation: CGFloat, velocity: CGFloat, width: CGFloat) -> Bool {
+        if abs(velocity) > 800.0 && abs(translation) > 12.0 && (velocity < 0.0) == (translation < 0.0) {
+            return true
+        }
+        return abs(translation) > width * 0.4 && !(abs(velocity) > 800.0 && (velocity < 0.0) != (translation < 0.0))
+    }
+
+    @objc private func handleSwipe(_ recognizer: UIPanGestureRecognizer) {
+        let translation = recognizer.translation(in: self.superview).x
+        let velocity = recognizer.velocity(in: self.superview).x
+        let width = max(1.0, self.bounds.width)
+        switch recognizer.state {
+        case .began:
+            self.swipePast = false
+            self.isHighlighted = false
+        case .changed:
+            self.transform = CGAffineTransform(translationX: translation, y: 0.0)
+            self.alpha = 1.0 - min(0.6, abs(translation) / (width * 1.5))
+            let past = abs(translation) > width * 0.4
+            if past != self.swipePast {
+                self.swipePast = past
+                if past {
+                    self.onSwipeTick?()
+                }
+            }
+        case .ended, .cancelled, .failed:
+            let closes = recognizer.state == .ended && RelayTabCardView.swipeCloses(translation: translation, velocity: velocity, width: width)
+            guard closes, let card = self.card else {
+                self.springBack()
+                return
+            }
+            if !self.swipePast {
+                self.onSwipeTick?()
+            }
+            if card.group == .agent {
+                // Stopping an agent's task asks first (QA B10): the card comes back and the question shows.
+                self.springBack()
+                self.onClose?()
+                return
+            }
+            self.swipeClosing = true
+            let direction: CGFloat = translation < 0.0 ? -1.0 : 1.0
+            let distance = (self.superview?.bounds.width ?? width * 2.0) + width
+            UIView.animate(withDuration: 0.3, delay: 0.0, usingSpringWithDamping: 1.0, initialSpringVelocity: abs(velocity) / distance, options: [.beginFromCurrentState], animations: {
+                self.transform = CGAffineTransform(translationX: direction * distance, y: 0.0)
+                self.alpha = 0.0
+            }, completion: { [weak self] _ in
+                guard let self else { return }
+                self.onClose?()
+                // A tab that does not go (a page that refuses to close) comes back.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+                    guard let self, self.superview != nil, self.swipeClosing else { return }
+                    self.swipeClosing = false
+                    self.springBack()
+                }
+            })
+        default:
+            break
+        }
+    }
+
+    private func springBack() {
+        UIView.animate(withDuration: 0.4, delay: 0.0, usingSpringWithDamping: 0.82, initialSpringVelocity: 0.0, options: [.allowUserInteraction, .beginFromCurrentState], animations: {
+            self.transform = .identity
+            self.alpha = 1.0
+        })
     }
 
     func setImage(_ image: UIImage) {

@@ -95,6 +95,10 @@ public final class RelayAgentBrowserCoordinator {
     var channelAnswer: [String: (text: String, at: Int64)] = [:]
     /// Phase 3 (RelayTabOverviewController.swift): the tab overview while it is shown.
     var overviewController: RelayTabOverviewController?
+    /// Browser UI v4 (RelayBrowserUIv4.swift, UI4-1): the person's tabs in one stable order (the bar's swipe, «Ваши»).
+    var tabStrip = TabStrip()
+    /// UI4-4: the address of the person's tab closed last («Открыть закрытую вкладку» in ⧉'s menu).
+    var lastClosedTab: String?
     /// Phase 3 (3.3): links people sent in the person's chats, newest first, while a start page is shown.
     var chatLinks: [StartPageModel.ChatLink] = []
     /// The typing suggestions over a start page (they show the chat links too while the start page is covered).
@@ -278,6 +282,7 @@ public final class RelayAgentBrowserCoordinator {
                 }
             }
         case .closing:
+            self.noteTabClosing(screen)
             self.agentScreenClosing(screen)
             self.takeSnapshot(of: screen, reason: "close")
             Queue.mainQueue().after(0.7) { [weak self, weak screen] in

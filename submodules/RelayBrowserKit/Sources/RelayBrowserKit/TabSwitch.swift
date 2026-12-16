@@ -33,6 +33,8 @@ public enum TabSwitch {
         case agent(String)
         /// A card in «Фоновые»: its page in a browser of the person's.
         case background(String)
+        /// ⧉'s «Открыть закрытую вкладку» (browser UI v4, UI4-4): the page closed last, in a new tab of the person's.
+        case reopen(String)
     }
 
     public enum Step: Hashable, Sendable {
@@ -44,6 +46,8 @@ public enum TabSwitch {
         case maximize(String)
         case watch(String)
         case showBackground(String)
+        /// A page in a new browser of the person's (`reopen`).
+        case openPage(String)
     }
 
     /// The steps in order: put-aways (top first), then the target. Empty: the target is the only page on screen
@@ -53,7 +57,7 @@ public enum TabSwitch {
         switch target {
         case let .own(id), let .agent(id):
             keep = id
-        case .newTab, .background:
+        case .newTab, .background, .reopen:
             keep = nil
         }
         // Only what covers the target goes away: a target already shown keeps the pages under it (review 3).
@@ -77,6 +81,8 @@ public enum TabSwitch {
             }
         case let .background(id):
             steps.append(.showBackground(id))
+        case let .reopen(url):
+            steps.append(.openPage(url))
         }
         return steps
     }

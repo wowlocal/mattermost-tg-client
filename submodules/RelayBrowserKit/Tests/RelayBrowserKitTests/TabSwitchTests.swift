@@ -56,4 +56,10 @@ struct TabSwitchTests {
         // A page in the middle: only the one over it goes.
         #expect(TabSwitch.plan(shown: [github, second, dns], target: .own("screen-2")) == [.unwatch("vit/dns")])
     }
+
+    @Test func reopeningAClosedTabKeepsThePageOnScreenAsATab() {
+        // Browser UI v4 (UI4-4): like «+», the page on screen minimizes first, then the closed page opens beside it.
+        #expect(TabSwitch.plan(shown: [github], target: .reopen("https://dns-shop.ru/")) == [.minimize("screen-1"), .openPage("https://dns-shop.ru/")])
+        #expect(TabSwitch.plan(shown: [], target: .reopen("https://dns-shop.ru/")) == [.openPage("https://dns-shop.ru/")])
+    }
 }
