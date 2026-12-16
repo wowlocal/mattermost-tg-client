@@ -51,7 +51,13 @@ def run(q):
     open_bot_chat(q)
     tap_newest_add_button(q, "Посылка DHL")
     q.see(id="relay-home-sheet", timeout=8)
-    q.tap(q.L("Close", "Закрыть"), exact=True, type="Button")
+    # rc-2 HOME-002: Telegram's glass ✕ (a modal's first screen), which has no label in the tree, as Telegram's own.
+    closes = q.find(q.L("Close", "Закрыть"), exact=True, type="Button")
+    if closes and closes[0].y < q.screen_h * 0.3:
+        q.tap(q.L("Close", "Закрыть"), exact=True, type="Button")
+    else:
+        sheet = q.find(id="relay-home-sheet")[0]
+        q.tap_xy(sheet.x + 37, sheet.y + 39, "the sheet's ✕ (Telegram's glass close)")
     q.not_see(id="relay-home-sheet", timeout=4)
 
     q.step("Still true: nothing placed, nothing changed")
