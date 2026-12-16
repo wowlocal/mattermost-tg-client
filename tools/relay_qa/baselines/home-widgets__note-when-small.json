@@ -430,12 +430,12 @@
  },
  "gallery-s.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-065933-final-142b"
+   "at": "2026-12-16T22:35:26",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
+   "run": "20261216-213415-b338-rc2"
   },
-  "png": "10e698c2cf92bdade0cbe0e3bbbc21b805aa7b69a7f00ddba3c53962e278f5f8",
+  "png": "cae6bd0b2bfc1da55ff81a31079285653562fced06adf9cae540fc10d76d9155",
   "tree": [
    {
     "frame": [
@@ -543,15 +543,15 @@
      68,
      91
     ],
-    "key": "Карты",
-    "label": "Карты",
+    "key": "News",
+    "label": "News",
     "type": "Button"
    },
    {
     "frame": [
-     35,
+     38,
      257,
-     53,
+     48,
      20
     ],
     "key": "label-view",
@@ -565,15 +565,15 @@
      68,
      91
     ],
-    "key": "News",
-    "label": "News",
+    "key": "Карты",
+    "label": "Карты",
     "type": "Button"
    },
    {
     "frame": [
-     131,
+     128,
      257,
-     48,
+     53,
      20
     ],
     "key": "label-view",
@@ -582,95 +582,7 @@
    },
    {
     "frame": [
-     24,
-     289,
-     168,
-     191
-    ],
-    "key": "Календарь",
-    "label": "Календарь",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     26,
-     291,
-     164,
-     164
-    ],
-    "key": "widget-stack:<Календарь,News,Фото>",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     194,
-     358,
-     6,
-     6
-    ],
-    "key": "circlebadge.fill",
-    "label": "",
-    "type": "Image"
-   },
-   {
-    "frame": [
-     194,
-     370,
-     6,
-     6
-    ],
-    "key": "circlebadge.fill",
-    "label": "",
-    "type": "Image"
-   },
-   {
-    "frame": [
-     194,
-     381,
-     6,
-     6
-    ],
-    "key": "circlebadge.fill",
-    "label": "",
-    "type": "Image"
-   },
-   {
-    "frame": [
-     68,
-     458,
-     81,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     209,
-     289,
-     78,
-     91
-    ],
-    "key": "Здоровье",
-    "label": "Здоровье",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     211,
-     358,
-     74,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     306,
+     28,
      289,
      68,
      91
@@ -681,7 +593,7 @@
    },
    {
     "frame": [
-     314,
+     36,
      358,
      52,
      20
@@ -692,7 +604,95 @@
    },
    {
     "frame": [
-     214,
+     116,
+     289,
+     78,
+     91
+    ],
+    "key": "Здоровье",
+    "label": "Здоровье",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     118,
+     358,
+     74,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     210,
+     289,
+     168,
+     191
+    ],
+    "key": "Календарь",
+    "label": "Календарь",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     212,
+     291,
+     164,
+     164
+    ],
+    "key": "widget-stack:<Календарь,News,Фото>",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     379,
+     358,
+     6,
+     6
+    ],
+    "key": "circlebadge.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     379,
+     370,
+     6,
+     6
+    ],
+    "key": "circlebadge.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     379,
+     381,
+     6,
+     6
+    ],
+    "key": "circlebadge.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     253,
+     458,
+     81,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     28,
      389,
      68,
      91
@@ -703,7 +703,7 @@
    },
    {
     "frame": [
-     230,
+     45,
      458,
      35,
      20
@@ -714,7 +714,7 @@
    },
    {
     "frame": [
-     297,
+     112,
      389,
      85,
      91
@@ -725,7 +725,7 @@
    },
    {
     "frame": [
-     299,
+     114,
      458,
      81,
      20
@@ -1266,12 +1266,12 @@
  },
  "note-small.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-065933-final-142b"
+   "at": "2026-12-16T22:35:26",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
+   "run": "20261216-213415-b338-rc2"
   },
-  "png": "e73c8e82591fe988976228223eb29b51aead35a391be1c08433e87e5850a60eb",
+  "png": "06d239ab06f27c94fd75670366316acedf08737b2397a70d375ab0be029d0bf7",
   "tree": [
    {
     "frame": [
@@ -1357,15 +1357,15 @@
      68,
      91
     ],
-    "key": "Карты",
-    "label": "Карты",
+    "key": "News",
+    "label": "News",
     "type": "Button"
    },
    {
     "frame": [
-     221,
+     224,
      257,
-     53,
+     48,
      20
     ],
     "key": "label-view",
@@ -1379,15 +1379,15 @@
      68,
      91
     ],
-    "key": "News",
-    "label": "News",
+    "key": "Карты",
+    "label": "Карты",
     "type": "Button"
    },
    {
     "frame": [
-     316,
+     313,
      257,
-     48,
+     53,
      20
     ],
     "key": "label-view",
@@ -1418,96 +1418,8 @@
    },
    {
     "frame": [
-     210,
+     214,
      289,
-     168,
-     191
-    ],
-    "key": "Календарь",
-    "label": "Календарь",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     212,
-     291,
-     164,
-     164
-    ],
-    "key": "widget-stack:<Календарь,News,Фото>",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     379,
-     358,
-     6,
-     6
-    ],
-    "key": "circlebadge.fill",
-    "label": "",
-    "type": "Image"
-   },
-   {
-    "frame": [
-     379,
-     370,
-     6,
-     6
-    ],
-    "key": "circlebadge.fill",
-    "label": "",
-    "type": "Image"
-   },
-   {
-    "frame": [
-     379,
-     381,
-     6,
-     6
-    ],
-    "key": "circlebadge.fill",
-    "label": "",
-    "type": "Image"
-   },
-   {
-    "frame": [
-     253,
-     458,
-     81,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     23,
-     489,
-     78,
-     91
-    ],
-    "key": "Здоровье",
-    "label": "Здоровье",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     25,
-     558,
-     74,
-     20
-    ],
-    "key": "label-view",
-    "label": "",
-    "type": "Group"
-   },
-   {
-    "frame": [
-     121,
-     489,
      68,
      91
     ],
@@ -1517,8 +1429,8 @@
    },
    {
     "frame": [
-     129,
-     558,
+     222,
+     358,
      52,
      20
     ],
@@ -1528,8 +1440,30 @@
    },
    {
     "frame": [
+     301,
+     289,
+     78,
+     91
+    ],
+    "key": "Здоровье",
+    "label": "Здоровье",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     303,
+     358,
+     74,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
      214,
-     489,
+     389,
      68,
      91
     ],
@@ -1540,7 +1474,7 @@
    {
     "frame": [
      230,
-     558,
+     458,
      35,
      20
     ],
@@ -1551,7 +1485,7 @@
    {
     "frame": [
      297,
-     489,
+     389,
      85,
      91
     ],
@@ -1562,7 +1496,73 @@
    {
     "frame": [
      299,
-     558,
+     458,
+     81,
+     20
+    ],
+    "key": "label-view",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     24,
+     489,
+     168,
+     191
+    ],
+    "key": "Календарь",
+    "label": "Календарь",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     491,
+     164,
+     164
+    ],
+    "key": "widget-stack:<Календарь,News,Фото>",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     194,
+     559,
+     6,
+     6
+    ],
+    "key": "circlebadge.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     194,
+     570,
+     6,
+     6
+    ],
+    "key": "circlebadge.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     194,
+     582,
+     6,
+     6
+    ],
+    "key": "circlebadge.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     68,
+     659,
      81,
      20
     ],

@@ -1,12 +1,12 @@
 {
  "bar-dark-switched.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-122914-rerun2-142b"
+   "at": "2026-12-16T22:35:26",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
+   "run": "20261216-213415-b338-rc2"
   },
-  "png": "fc0a6b7d76fd1f3b8ce1eeab903d31db161e0b78aea00af93d8ec0375ca80113",
+  "png": "c85e0eb5bf9929a9103a92ab5b2a9d5ed1966bf6e0ede2fc551c451d4d1458cb",
   "tree": [
    {
     "frame": [
@@ -27,6 +27,28 @@
      56
     ],
     "key": "relay-typing-site-0",
+    "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     165,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-1",
+    "label": "127.0.0.1/long.html, Длинная страница · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     221,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-2",
     "label": "127.0.0.1/github.html, wowlocal · сегодня",
     "type": "Link"
    },
@@ -78,12 +100,12 @@
  },
  "bar-dark.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-122914-rerun2-142b"
+   "at": "2026-12-16T22:35:26",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
+   "run": "20261216-213415-b338-rc2"
   },
-  "png": "fc0a6b7d76fd1f3b8ce1eeab903d31db161e0b78aea00af93d8ec0375ca80113",
+  "png": "5515ff12bc0a5bf39717efc5d81281bef49c1798de2f05281dd5762484ec3c5a",
   "tree": [
    {
     "frame": [
@@ -104,6 +126,28 @@
      56
     ],
     "key": "relay-typing-site-0",
+    "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     165,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-1",
+    "label": "127.0.0.1/long.html, Длинная страница · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     221,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-2",
     "label": "127.0.0.1/github.html, wowlocal · сегодня",
     "type": "Link"
    },
@@ -155,12 +199,12 @@
  },
  "bar-light.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-122914-rerun2-142b"
+   "at": "2026-12-16T22:35:26",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
+   "run": "20261216-213415-b338-rc2"
   },
-  "png": "a3b2f6ee098d00188b325494b4f1635cc0b2805a9872fb46eabe09e03a97c93d",
+  "png": "830cfa106e6d30634f6d326024ba31cfe3c93f891cfdbe85bdfa44f64ea27312",
   "tree": [
    {
     "frame": [
@@ -181,6 +225,28 @@
      56
     ],
     "key": "relay-typing-site-0",
+    "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     165,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-1",
+    "label": "127.0.0.1/long.html, Длинная страница · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     221,
+     378,
+     56
+    ],
+    "key": "relay-typing-site-2",
     "label": "127.0.0.1/github.html, wowlocal · сегодня",
     "type": "Link"
    },
