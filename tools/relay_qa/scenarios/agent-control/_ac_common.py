@@ -61,5 +61,11 @@ def chat_list(q):
 
 
 def open_chat(q, title):
-    q.tap(title)
-    time.sleep(1.5)
+    """A real tap on the chat's row; once more if the list was still moving (a just-seeded post reorders it, and the
+    first tap then lands on no row: rc-2 deeplink runs)."""
+    for attempt in range(2):
+        q.tap(title)
+        if q.wait_for(("Voice Message", "Голосовое сообщение"), type="Button", timeout=5):
+            break
+        q.log("the chat did not open (attempt %d)" % (attempt + 1))
+    time.sleep(0.8)
