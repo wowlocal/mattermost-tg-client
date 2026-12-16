@@ -30,9 +30,13 @@ def log_out(q):
         q.swipe("up", distance=0.4)
     q.tap_text(q.L("Log Out", "Выйти"), exact=True)
     time.sleep(1.5)
-    again = q.find(q.L("Log Out", "Выйти"), exact=True, ocr="only")
-    if again:                                  # Telegram's confirmation
-        q.tap_xy(again[-1].cx, again[-1].cy, "the confirmation's «Выйти»")
+    # Telegram's «Выход» sheet (add account, passcode, clear cache…), its red «Выйти» at the bottom, then «Выйти?»
+    q.see(q.L("Log out", "Выход"), ocr="only", timeout=8)
+    red = [t for t in q.find(q.L("Log Out", "Выйти"), ocr="only") if t.cy > q.screen_h * 0.5]
+    q.check(bool(red), "the sheet's «Выйти»")
+    q.tap_xy(red[-1].cx, red[-1].cy, "the sheet's «Выйти»")
+    time.sleep(1.5)
+    q.tap_text("OK", exact=True, timeout=8)
     time.sleep(3)
 
 

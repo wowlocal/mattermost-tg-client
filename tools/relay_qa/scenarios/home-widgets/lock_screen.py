@@ -31,6 +31,7 @@ def lock_screen(q):
 def run(q):
     start(q, [("parcel", "Посылка DHL", "progress", PARCEL, "📦")], clear_widgets=False)
     q.flow_begin("HOME-F3", "the Lock Screen's accessory families")
+    q.screen()
     lock_screen(q)
     press(q, q.screen_w * 0.5, q.screen_h * 0.6, "the Lock Screen", hold=1.8)
     time.sleep(2.0)
