@@ -15,7 +15,7 @@ META = {
     "spec": "docs/relay-home-widgets.md",
     "flows": ["HOME-F3", "HOME-F14"],
     "tags": ["home-widgets"],
-    "run_on": {"device": ["hw"]},
+    "run_on": {"device": ["hw", "rc2"]},
 }
 
 
@@ -52,16 +52,17 @@ def run(q):
     q.check(bool(rows), "the Lock Screen gallery lists Relay")
     q.tap_xy(rows[0].cx, rows[0].cy, "the gallery's Relay row")
     time.sleep(2.0)
-    fams = {f: [e for e in q.find("Relay, ", type="Button") if f in (e.value or "")] for f in ("Rectangular", "Circular")}
+    names = {"Rectangular": ("Rectangular", "Прямоугольн"), "Circular": ("Circular", "Кругл")}  # iOS 27 in Russian
+    fams = {f: [e for e in q.find("Relay, ", type="Button") if any(n in (e.value or "") for n in names[f])] for f in names}
     q.check(all(fams.values()), "Relay offers rectangular and circular: %s" % {k: len(v) for k, v in fams.items()})
     q.shot("lock-gallery")
-    for f in ("Rectangular", "Circular"):
+    for f in names:
         e = fams[f][0]
         q.tap_xy(e.cx, e.cy, "Relay %s" % f)
         time.sleep(1.5)
     q.tap(("Close", "Закрыть"), exact=True, type="Button", timeout=5)
     time.sleep(1.5)
-    placed = sorted([e for e in q.find("Relay", exact=True) if "idget" in (e.value or "")], key=lambda e: -e.w)
+    placed = sorted([e for e in q.find("Relay", exact=True) if "idget" in (e.value or "") or "иджет" in (e.value or "")], key=lambda e: -e.w)
     q.check(len(placed) >= 2, "two Relay widgets on the Lock Screen being edited (%d)" % len(placed))
     q.shot("lock-unconfigured")
     q.step("Configure the rectangular one: «Посылка DHL»")

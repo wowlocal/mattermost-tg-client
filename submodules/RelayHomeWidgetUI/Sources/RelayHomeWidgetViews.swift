@@ -485,7 +485,7 @@ public struct RelayHomeAccessoryView: View {
         case .unconfigured:
             return self.strings.askBot
         case .choose:
-            return self.strings.choose
+            return self.strings.chooseLock
         case .openRelay:
             return self.strings.openRelay
         case .locked:
@@ -523,6 +523,7 @@ public struct RelayHomeAccessoryView: View {
                         Text(self.message ?? "")
                             .font(.caption)
                             .lineLimit(2)
+                            .minimumScaleFactor(0.8)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }

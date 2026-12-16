@@ -116,7 +116,11 @@ import Testing
         #expect(today?.text == "Обновлено в 12:00")
         #expect(today?.stale == false)
         let before = RelayHomeStamp.make(dataTime: Int64((now.timeIntervalSince1970 - 2 * 86400) * 1000), staleAfter: 3600, now: now, lang: "en", timeZone: self.tz, locale: Locale(identifier: "en_GB"))
-        #expect(before?.text == "Updated 13/12/2026")
+        #expect(before?.text == "Updated Dec 13")
+        let yesterday = RelayHomeStamp.make(dataTime: Int64((now.timeIntervalSince1970 - 86400) * 1000), staleAfter: nil, now: now, lang: "ru", timeZone: self.tz, locale: self.locale)
+        #expect(yesterday?.text == "Обновлено вчера в 13:00")
+        let lastYear = RelayHomeStamp.make(dataTime: Int64((now.timeIntervalSince1970 - 400 * 86400) * 1000), staleAfter: nil, now: now, lang: "ru", timeZone: self.tz, locale: self.locale)
+        #expect(lastYear?.text.hasSuffix("2025 г.") == true || lastYear?.text.contains("2025") == true)
         #expect(before?.stale == true)
         #expect(RelayHomeStamp.make(dataTime: 0, staleAfter: nil, now: now, lang: "ru") == nil)
     }

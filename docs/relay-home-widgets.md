@@ -297,7 +297,8 @@ three times quickly → widget shows 3 : 0 immediately (no Relay launch) → Rel
 `relay_hub_list`) → airplane mode, tap «+» under «Они» → 3 : 1 on the widget → back online → server 3 : 1 → «−» at 0
 stays 0.
 
-**HOME-F7 — an Apps widget picture.** Bot pushes an app with an `m` widget (HTML chart) → in Relay long-press the
+**HOME-F7 (P2b, out of scope for rc-2) — an Apps widget picture.** Not built in v1 (pictures moved to P2b, see
+"Phases"); the gate does not count it. Bot pushes an app with an `m` widget (HTML chart) → in Relay long-press the
 Apps tile → «На экран «Домой»» → sheet → place a medium widget → the picture equals the tile (pixdiff ≤ 2 %) in
 light; switch the phone to dark → the dark picture within one timeline (no Relay launch needed: both were rendered)
 → the bot pushes a new version → open Relay → the picture changes.

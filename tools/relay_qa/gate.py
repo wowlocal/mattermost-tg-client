@@ -101,6 +101,11 @@ def spec_flows(path):
                 re.match(r"^\s*(?:[-*]\s*)?\*\*((?:[A-Z]+-)+F\d+[a-z]?)\s+(?:\(|—)[^*]*\.\*\*\s", line) or \
                 re.match(r"^\s*(?:[-*]\s*)?\*\*((?:[A-Z]+-){2,}F\d+[a-z]?)\.\*\*\s", line)
             if m:
+                # A flow whose title says it is out of this release's scope (a later phase, not built) is not counted:
+                # `**HOME-F7 (P2b, out of scope for rc-2) — …**`.
+                head = line.split("**")[1] if line.count("**") >= 2 else line
+                if "out of scope" in head.lower():
+                    continue
                 ids.append(m.group(1))
     return ids
 

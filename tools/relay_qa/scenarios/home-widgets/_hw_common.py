@@ -230,7 +230,9 @@ def add_widget(q, size="m"):
         q.swipe("left", at=(0.5, 0.6), distance=0.5)
         time.sleep(0.8)
     want = {"s": "small", "m": "medium", "l": "large"}[size]
-    preview = [e for e in q.find("Relay, ", type="Button") if want in (e.value or "").lower()]
+    # A Russian SpringBoard (iOS 27, the rc2 lane) says «Виджет, Малый / Средний / Большой».
+    want_ru = {"s": "малый", "m": "средний", "l": "большой"}[size]
+    preview = [e for e in q.find("Relay, ", type="Button") if want in (e.value or "").lower() or want_ru in (e.value or "").lower()]
     if not preview:
         q.fail("the gallery is not on the %s size" % want)
     q.shot("gallery-%s" % size)
