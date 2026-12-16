@@ -46,5 +46,12 @@
     "infra/relay-browser/server/home*.go",
     "infra/relay-browser/hub/home*",
     "tools/hermes-relay-browser/relay_browser/home_widgets.py"
+  ],
+  "otter": [
+    "submodules/TelegramUI/Sources/RelayAgentControl/RelayOtter*.swift",
+    "submodules/RelayBrowserKit/Sources/RelayBrowserKit/RelayOtter*.swift",
+    "submodules/TelegramUI/Images.xcassets/Relay/Otter*",
+    "submodules/TelegramUI/Sources/RelayAgentControl/RelayAgentSheet.swift",
+    "submodules/TabBarUI/*"
   ]
 }

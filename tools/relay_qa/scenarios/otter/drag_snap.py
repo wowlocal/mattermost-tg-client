@@ -1,0 +1,36 @@
+"""OTTER-F2: the person drags the otter to the lower left and lets go → it springs into the bottom-left corner above the
+tab bar → in a chat it sits above the composer → after a relaunch it is still bottom left."""
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _otter_common import (H, OTTER, agent_button, composer, drag_to, expect, expect_above, open_chat, otter, reset,  # noqa: E402
+                           to_root)
+
+META = {"id": "otter/drag-snap", "title": "Drag the otter to a corner: it snaps there, above the tab bar and the composer, and stays",
+        "spec": "docs/relay-otter.md", "flows": ["OTTER-F2"], "tags": ["otter", "smoke"], "surfaces": [OTTER]}
+
+
+def run(q):
+    reset(q)
+    to_root(q, "chats")
+    H(q)
+    q.flow_begin("OTTER-F2", "drag to the lower left")
+    o = drag_to(q, 90, q.screen_h * 0.72, "the otter to the lower left, slowly")
+    expect(q, o.x < 20, "the otter did not snap to the left edge (x %.0f)" % o.x)
+    expect(q, o.y > q.screen_h / 2, "the otter did not snap to the bottom (y %.0f)" % o.y)
+    expect_above(q, o, agent_button(q), "tab bar")
+    q.shot("bottom-left-chat-list")
+    open_chat(q, "Town Square")
+    o = otter(q)
+    expect(q, o.x < 20 and o.y > q.screen_h / 3, "in the chat the otter left the bottom-left corner (%.0f, %.0f)" % (o.x, o.y))
+    expect_above(q, o, composer(q), "composer")
+    q.shot("bottom-left-chat")
+    q.launch()
+    time.sleep(4.0)
+    o = otter(q, timeout=10)
+    expect(q, o.x < 20 and o.y > q.screen_h / 3, "after a relaunch the otter is not bottom left (%.0f, %.0f)" % (o.x, o.y))
+    q.shot("bottom-left-relaunch")
+    to_root(q, "chats")
+    reset(q)
