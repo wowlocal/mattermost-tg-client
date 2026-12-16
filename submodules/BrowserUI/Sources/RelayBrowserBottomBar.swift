@@ -8,6 +8,7 @@ import GlassBarButtonComponent
 import LottieComponent
 import LottieSettings
 import EdgeEffect
+import UIKitRuntimeUtils
 import RelayBrowserKit
 
 /// Relay's bottom chrome (docs/relay-browser-v2.md, 2.1): one bar `‹ · [🔒 host] · ⧉ · ⋯` at the bottom of a web page
@@ -179,6 +180,14 @@ final class RelayBrowserBottomBarComponent: Component {
             pan.maximumNumberOfTouches = 1
             self.addGestureRecognizer(pan)
             self.panRecognizer = pan
+            // The bar's sideways swipe is the tabs' (UI4-1): Telegram's swipe back keeps only the screen's edge here, as
+            // over any control with horizontal gestures (it closed the browser from the bar before).
+            self.interactiveTransitionGestureRecognizerTest = { [weak self] _ in
+                guard let self, let component = self.component else {
+                    return false
+                }
+                return component.tabNeighbor != nil && !component.isEditing && self.lastFraction <= 0.01
+            }
         }
 
         required init?(coder: NSCoder) {

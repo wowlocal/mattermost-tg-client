@@ -38,3 +38,53 @@ def open_tabs(q):
     q.step("Tap ⧉ (Tabs)")
     bar(q, "relay-browser-tabs", "Tabs", "Вкладки")
     q.see(id="relay-tab-overview", timeout=6)
+
+
+# Browser UI v4 (docs/relay-browser-ui-v4.md) -------------------------------------------------------------------------
+
+def only_this_tab(q):
+    """Opens the browser and closes every other tab of the person's in the overview (✕ on each card but the current
+    one), so the tab order starts with this start page. Earlier scenarios leave tabs behind."""
+    open_browser(q)
+    open_tabs(q)
+    for _ in range(12):
+        cards = q.find(id="relay-tab-card-yours-open")
+        others = [c for c in cards if not any(w in (c.label or "") for w in ("текущая", "current"))]
+        if not others:
+            break
+        closes = q.find(id="relay-tab-card-close-yours")
+        if not closes:
+            break
+        pic = others[0]
+        # ✕ sits in the card's footer, under the right end of its picture.
+        target = min(closes, key=lambda c: abs(c.cx - (pic.x + pic.w - 18)) + abs(c.cy - (pic.y + pic.h + 22)))
+        q.tap_xy(target.cx, target.cy, "✕ of a tab left by an earlier scenario (the cards share its identifier)")
+        q.tapped_ids.add("relay-tab-card-close-yours")
+    q.tap(id="relay-tab-overview-done")
+    q.see(id="relay-browser-start-page", timeout=6)
+
+
+def two_tabs(q):
+    """The DNS page, then «+» and DHL on localhost: the person's only two tabs, DHL on screen and last in the order."""
+    only_this_tab(q)
+    go(q, "dns.html", "RTX 5070")
+    open_tabs(q)
+    q.tap(id="relay-tab-overview-new")
+    q.see(id="relay-browser-start-page", timeout=10)
+    go(q, "dhl.html", "DHL", host="localhost")
+
+
+def own_tabs(q):
+    """The overview's «Ваши» cards (opens ⧉ and closes it again with «Готово»)."""
+    open_tabs(q)
+    inventory = q.inventory("relay-tab-card")
+    q.tap(id="relay-tab-overview-done")
+    q.not_see(id="relay-tab-overview", timeout=4)
+    return inventory
+
+
+def swipe_bar(q, direction):
+    """A swipe on the bottom address capsule (a real finger drag from its centre)."""
+    address = q.wait_for(id="relay-browser-address", timeout=6)
+    q.check(bool(address), "the address capsule is on screen")
+    q.swipe(direction, at=address[0], distance=0.45, settle=2.5)

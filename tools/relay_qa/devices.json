@@ -244,6 +244,31 @@
       "size": "ipad",
       "person": "carol",
       "note": "home-widgets HOME-F17 only: the iPad lane logged in as carol (lent exclusively for the real-model flow; the dev bot answers only carol, bob and dave); logged out again after the run"
+    },
+    "bui-iphone": {
+      "udid": "50C89706-9F27-4A37-9142-71231DAF2529",
+      "platform": "ios",
+      "model": "iPhone 17 Pro (Relay Agent Browser iPhone)",
+      "size": "large",
+      "person": "qa-browserui",
+      "note": "browser UI v4 lane (relay/browser-ui), the rc-qa simulator; qa-browserui on mmdev 8065"
+    },
+    "bui-ipad": {
+      "udid": "C538B0DA-A37F-4402-8257-D4F5B7DAE4CC",
+      "platform": "ios",
+      "model": "iPad Pro 11-inch (M5)",
+      "size": "ipad",
+      "person": "qa-browserui",
+      "note": "browser UI v4 lane (relay/browser-ui), iPad; qa-browserui on mmdev 8065"
+    },
+    "bui-android": {
+      "udid": "emulator-5690",
+      "platform": "android",
+      "avd": "relay-api36",
+      "model": "Android emulator API 36",
+      "size": "large",
+      "person": "qa-browserui",
+      "note": "browser UI v4 lane (relay-browser-ui), port 5690; qa-browserui on mmdev"
     }
   },
   "matrix": {
