@@ -68,6 +68,9 @@ bottom bar's buttons (Back, Address, Tabs, Menu) have labels but no identifiers 
   tabs need an app's `relay.background.open`; covered by the background-tabs suite.
 - `relay-start-app-*` — open mini apps: the apps area's scenarios (`apps/…`) own them.
 - `relay-start-chat-*`, `relay-start-chats-all` — open a chat or the full «From your chats» list: the chat area.
+- `relay-typing-site-2`, `relay-typing-site-3`, `relay-typing-site-4` — further rows of the typing list: the same
+  control as rows 0 and 1, which `browser/address-suggestions-one-per-page` taps (each opens its site); how many rows
+  show depends on the lane's history (rc-2: rc2's longer history showed a third row in `address-bar-dark-theme`).
 - `relay-browser-share`, `relay-browser-open-in` — iPad's top bar: they hand the page to the system (the share sheet,
   Safari), outside Relay; Telegram's own buttons, unchanged by Relay.
 - `relay-start-ask-*` — «ask the agent about this site» chips: they appear only for a site the agent itself visited
