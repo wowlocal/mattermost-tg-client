@@ -143,16 +143,8 @@ final class RelayAgentControl {
     /// that is in front once it has gone.
     @MainActor
     func sheetWillMinimize(context: AccountContext) {
-        let moving = self.sheetToasts.compactMap { item -> (UndoOverlayController, (RelayToastPlacement) -> UndoOverlayController)? in
-            guard let toast = item.toast else {
-                return nil
-            }
-            // A change toast whose Undo was just tapped is going away: not brought back with nothing to undo.
-            if toast === self.changeToast && self.changeToastUndo.isEmpty {
-                return nil
-            }
-            return (toast, item.make)
-        }
+        // Held weakly while waiting: a toast that finishes meanwhile (its timer, or Undo) is not brought back.
+        let moving = self.sheetToasts.filter { $0.toast != nil }
         self.sheetToasts = []
         guard !moving.isEmpty else {
             return
@@ -161,7 +153,15 @@ final class RelayAgentControl {
             // Once the sheet is in the bar and the screen in front has settled (a jump may be pushing a chat).
             try? await Task.sleep(nanoseconds: 300_000_000)
             await self.settledFront()
-            for (old, make) in moving {
+            for item in moving {
+                guard let old = item.toast, old.view.window != nil else {
+                    continue
+                }
+                // A change toast whose Undo was used is going away: not brought back with nothing to undo.
+                if old === self.changeToast && self.changeToastUndo.isEmpty {
+                    continue
+                }
+                let make = item.make
                 let content = old.content
                 old.dismiss()
                 var made: UndoOverlayController?
