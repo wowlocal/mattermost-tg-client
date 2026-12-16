@@ -502,12 +502,15 @@ final class RelayTabCardView: UIControl {
         return !self.swipeClosing && self.card != nil && abs(velocity.x) > abs(velocity.y) * 1.2
     }
 
-    /// Letting go past 40 % of the card's width, or a flick, closes it.
+    /// Letting go past 30 % of the card's width, or a flick, closes it (40 % kept a card in the iPad's left column:
+    /// the screen's edge left too little room, simulator QA).
+    static let swipeCloseFraction: CGFloat = 0.3
+
     static func swipeCloses(translation: CGFloat, velocity: CGFloat, width: CGFloat) -> Bool {
-        if abs(velocity) > 800.0 && abs(translation) > 12.0 && (velocity < 0.0) == (translation < 0.0) {
+        if abs(velocity) > 600.0 && abs(translation) > 12.0 && (velocity < 0.0) == (translation < 0.0) {
             return true
         }
-        return abs(translation) > width * 0.4 && !(abs(velocity) > 800.0 && (velocity < 0.0) != (translation < 0.0))
+        return abs(translation) > width * RelayTabCardView.swipeCloseFraction && !(abs(velocity) > 600.0 && (velocity < 0.0) != (translation < 0.0))
     }
 
     @objc private func handleSwipe(_ recognizer: UIPanGestureRecognizer) {
@@ -521,7 +524,7 @@ final class RelayTabCardView: UIControl {
         case .changed:
             self.transform = CGAffineTransform(translationX: translation, y: 0.0)
             self.alpha = 1.0 - min(0.6, abs(translation) / (width * 1.5))
-            let past = abs(translation) > width * 0.4
+            let past = abs(translation) > width * RelayTabCardView.swipeCloseFraction
             if past != self.swipePast {
                 self.swipePast = past
                 if past {
