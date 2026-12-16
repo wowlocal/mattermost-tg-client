@@ -328,6 +328,46 @@
    "scenario": "agent-control/bar-close-relaunch",
    "bad": "8c72977c07",
    "stage_should_have_caught": "3 (sheet-minimize closed with the sheet's ✕ and never relaunched after the bar's ✕)"
+  },
+  "HOME-007": {
+   "title": "Android widget: ↻ (refresh) has no TalkBack label",
+   "found_by": "qa-home-widgets",
+   "platform": "android",
+   "scenario": "android/home-refresh-labelled",
+   "bad": "e27175e95 (APK relay-rc-2)",
+   "stage_should_have_caught": "2 (a11y review of RemoteViews) and 3"
+  },
+  "HOME-008": {
+   "title": "Opening Relay while offline drops the widget's queued scoreboard taps",
+   "found_by": "qa-home-widgets",
+   "platform": "ios",
+   "scenario": "home-widgets/score-offline-open-relay",
+   "bad": "8c72977c07",
+   "stage_should_have_caught": "1 (F6 never opens Relay offline) and 2 (the queue's unit tests)"
+  },
+  "HOME-009": {
+   "title": "Note widget's «when» is a seconds countdown cut off with «…» and no «через»",
+   "found_by": "qa-home-widgets",
+   "platform": "ios",
+   "scenario": "home-widgets/note-when-small",
+   "bad": "8c72977c07",
+   "stage_should_have_caught": "2 (review 17 said per-minute entries) and 3"
+  },
+  "HOME-010": {
+   "title": "Live home cards are never checked by the phone: the widget keeps the bot's placeholder",
+   "found_by": "qa-home-widgets",
+   "platform": "ios",
+   "scenario": "home-widgets/live-card",
+   "bad": "8c72977c07",
+   "stage_should_have_caught": "1 (as-built deferred it while the server and skill offer it)"
+  },
+  "HOME-011": {
+   "title": "Add sheet of a removed card still lists the four add steps and «Понятно»",
+   "found_by": "qa-home-widgets",
+   "platform": "ios",
+   "scenario": "home-widgets/sheet-removed-card",
+   "bad": "8c72977c07",
+   "stage_should_have_caught": "1"
   }
  },
  "quarantine": {

@@ -24,7 +24,7 @@ import re
 import time
 import urllib.request
 
-AGENT = os.environ.get("RELAY_QA_AGENT", "http://127.0.0.1:8871")
+AGENT = os.environ.get("RELAY_QA_AGENT") or "http://127.0.0.1:%s" % os.environ.get("RELAY_QA_AGENT_PORT", "8871")
 BUNDLE = "org.relaychat.Relay"
 
 
@@ -420,6 +420,78 @@ class Q:
             self.fail(message)
         self.assertions += 1
         self.log("CHECK " + message)
+
+    # --- inside a Home Screen widget ----------------------------------------------------------------------------
+    def widget_elements(self, w, step=(26, 18)):
+        """The accessibility elements inside a placed widget `w` (a SpringBoard element). SpringBoard's tree shows a
+        widget as one element; AXe's hit test at a point (`describe-ui --point`) reaches the widget's own elements
+        (texts, buttons with their identifiers). Probes a grid over the frame; an answer counts only when the point is
+        inside the element's frame (the hit test answers something for empty space too). Frames come back in screen
+        points."""
+        pts = []
+        y = w.y + step[1] / 2.0
+        while y < w.y + w.h - 18:               # the bottom ~18 pt is the icon's label under the widget
+            x = w.x + step[0] / 2.0
+            while x < w.x + w.w:
+                pts.append((round(x, 1), round(y, 1)))
+                x += step[0]
+            y += step[1]
+        found = {}
+        for (px, py), node in zip(pts, self.d.op("points", points=pts, timeout=300)["elements"]):
+            if not node:
+                continue
+            fx, fy, fw, fh = node["x"] + w.x, node["y"] + w.y, node["w"], node["h"]
+            if not (fx - 0.5 <= px <= fx + fw + 0.5 and fy - 0.5 <= py <= fy + fh + 0.5):
+                continue
+            key = (node["type"], node["label"], round(fx), round(fy))
+            found[key] = El(dict(node, x=fx, y=fy))
+        out = sorted(found.values(), key=lambda e: (round(e.y), e.x))
+        for e in out:
+            if e.id:
+                self.seen_ids.add(e.id)
+        return out
+
+    def widget_probe(self, w, points):
+        """The widget's elements at given screen points only (a targeted `widget_elements`: ~0.7 s a point)."""
+        out = []
+        for (px, py), node in zip(points, self.d.op("points", points=[(round(x, 1), round(y, 1)) for x, y in points],
+                                                     timeout=120)["elements"]):
+            if not node:
+                continue
+            fx, fy = node["x"] + w.x, node["y"] + w.y
+            if fx - 0.5 <= px <= fx + node["w"] + 0.5 and fy - 0.5 <= py <= fy + node["h"] + 0.5:
+                e = El(dict(node, x=fx, y=fy))
+                if e.id:
+                    self.seen_ids.add(e.id)
+                out.append(e)
+        return out
+
+    def widget_find(self, w, id=None, label=None, exact=False):
+        out = []
+        for e in self.widget_elements(w):
+            if id is not None and not (e.id == id or (id.endswith("*") and e.id.startswith(id[:-1]))):
+                continue
+            if label is not None:
+                hay = _norm(e.label)
+                if (hay != _norm(label)) if exact else (_norm(label) not in hay):
+                    continue
+            out.append(e)
+        return out
+
+    def widget_tap(self, w, id=None, label=None, settle=0.6, els=None):
+        """Touch an element inside a widget by its identifier (or label), found by `widget_elements`."""
+        cands = [e for e in (els if els is not None else self.widget_elements(w))
+                 if (id is None or e.id == id) and (label is None or _norm(label) in _norm(e.label))]
+        if not cands:
+            self.fail("no element %s inside the widget" % (id or label))
+        e = cands[0]
+        self.d.op("tap", x=e.cx, y=e.cy, hold=0.12)
+        self.real_inputs += 1
+        if e.id:
+            self.tapped_ids.add(e.id)
+        self.log("TAP (widget) %r%s" % (e, (" #" + e.id) if e.id else ""))
+        time.sleep(settle)
+        return e
 
     # --- inventory: assert deltas, not just screens ---------------------------------------------------------
     def inventory(self, id_prefix):

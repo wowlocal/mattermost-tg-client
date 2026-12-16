@@ -51,7 +51,16 @@ FORBIDDEN = [r"\bimport\s+subprocess", r"\bos\.system", r"relay-remote", r"\burl
 
 def load_config():
     with open(CONFIG) as f:
-        return json.load(f)
+        cfg = json.load(f)
+    # RELAY_QA_AGENT_PORT: this checkout's own agent on Mojo (another port), when its mojo_agent.py has ops the shared
+    # agent lacks. `qa.py up` with the same variable starts it; the shared agent on 8871 stays as it is (restarting
+    # it to another version would break other agents' runs, and theirs would restart it back).
+    port = os.environ.get("RELAY_QA_AGENT_PORT")
+    if port:
+        cfg["mojo"]["port"] = int(port)
+    if os.environ.get("RELAY_QA_LOCAL_SESSION"):  # the Rex session on the mini that holds this checkout's forwards
+        cfg["mojo"]["local_session"] = os.environ["RELAY_QA_LOCAL_SESSION"]
+    return cfg
 
 
 def sha256_file(path):
@@ -108,7 +117,8 @@ def cmd_up(args):
     local_version = hashlib.sha256(open(os.path.join(HERE, "mojo_agent.py"), "rb").read()).hexdigest()[:12]
     # 1. The local end of the agent's forward (a Rex pane on the mini, survives this process).
     if not port_open(m["port"]):
-        subprocess.run(["rex", "run", "-s", m["local_session"], "--focus=false", "--label", "relay-qa-forward", "--",
+        subprocess.run(["rex", "run", "-s", m["local_session"], "--focus=false", "--label",
+                        "relay-qa-forward" + ("" if m["port"] == 8871 else "-%d" % m["port"]), "--",
                         "rex", "-S", m["host"], "forward", "new", "-s", session,
                         "-L", "%d:127.0.0.1:%d" % (m["port"], m["port"])], check=True, stdout=subprocess.DEVNULL)
         for _ in range(30):
@@ -139,9 +149,16 @@ def cmd_up(args):
             if r.returncode:
                 sys.exit("rex cp axe failed: %s" % r.stderr)
         # 3. Start it in a pane of the Mojo session.
-        subprocess.run(["rex", "-S", m["host"], "run", "-s", session, "--focus=false", "--label", "relay-qa-agent",
+        agent_file = "mojo_agent.py" if m["port"] == 8871 else "mojo_agent_%d.py" % m["port"]
+        if agent_file != "mojo_agent.py":
+            r = rex("cp", "-s", session, os.path.join(HERE, "mojo_agent.py"), ":%s/%s" % (root, agent_file))
+            if r.returncode:
+                sys.exit("rex cp mojo_agent.py failed: %s" % r.stderr)
+        subprocess.run(["rex", "-S", m["host"], "run", "-s", session, "--focus=false", "--label",
+                        "relay-qa-agent" + ("" if m["port"] == 8871 else "-%d" % m["port"]),
                         "--shell=none", "--", "/bin/bash", "-lc",
-                        "cd %s && exec /usr/bin/python3 mojo_agent.py" % root], check=True, stdout=subprocess.DEVNULL)
+                        "cd %s && RELAY_QA_PORT=%d exec /usr/bin/python3 %s" % (root, m["port"], agent_file)],
+                       check=True, stdout=subprocess.DEVNULL)
         for _ in range(40):
             health = agent_health()
             if health:

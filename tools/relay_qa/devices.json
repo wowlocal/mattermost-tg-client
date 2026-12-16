@@ -210,6 +210,40 @@
       "size": "large",
       "person": "qa-ac-android",
       "note": "agent-control QA lane (relay/qa-agent-control), port 5650, reusing the finished RU lane's AVD relay-ru-api35; qa-ac-android on mmdev"
+    },
+    "hw": {
+      "udid": "84081F02-3BAA-4E11-A669-EC48FC91FC94",
+      "platform": "ios",
+      "model": "iPhone 17 Pro (Relay QA Consent iPhone)",
+      "size": "large",
+      "person": "qa-widgets",
+      "note": "home-widgets QA lane (relay/qa-home-widgets), reusing the finished consent lane's iPhone; qa-widgets through the conditioner 127.0.0.1:18077 (18070 is ac-1's) (q.net: the app and the widget extension go offline together); qa-widgets-2 as a second account for HOME-F12",
+      "net_port": 18077
+    },
+    "hw-ipad": {
+      "udid": "33E6BD2A-F047-4728-A58C-A25CFC57490F",
+      "platform": "ios",
+      "model": "iPad Pro 11-inch (M5) (Relay QA Consent iPad)",
+      "size": "ipad",
+      "person": "qa-widgets-2",
+      "note": "home-widgets QA lane (iPad), reusing the finished consent lane's iPad; qa-widgets-2 on mmdev 8065 (its own person, so the iPhone lane's card resets never reach it)"
+    },
+    "hw-android": {
+      "udid": "emulator-5660",
+      "platform": "android",
+      "avd": "relay-api36",
+      "model": "Android emulator API 36 (Pixel launcher)",
+      "size": "large",
+      "person": "qa-hw-android",
+      "note": "home-widgets QA lane (Android), port 5660, AVD relay-api36 started -read-only (so the AVD stays free for others); qa-hw-android on mmdev"
+    },
+    "hw-carol": {
+      "udid": "33E6BD2A-F047-4728-A58C-A25CFC57490F",
+      "platform": "ios",
+      "model": "iPad Pro 11-inch (M5) (Relay QA Consent iPad)",
+      "size": "ipad",
+      "person": "carol",
+      "note": "home-widgets HOME-F17 only: the iPad lane logged in as carol (lent exclusively for the real-model flow; the dev bot answers only carol, bob and dave); logged out again after the run"
     }
   },
   "matrix": {
@@ -414,6 +448,69 @@
         "device": "ac-android",
         "appearance": "light",
         "lang": "en"
+      }
+    ],
+    "hw": [
+      {
+        "device": "hw",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "hw-ux": [
+      {
+        "device": "hw",
+        "appearance": "light",
+        "lang": "en",
+        "telegram_lang": "en"
+      },
+      {
+        "device": "hw",
+        "appearance": "dark",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      },
+      {
+        "device": "hw",
+        "appearance": "light",
+        "lang": "ru",
+        "size": "AX-XL",
+        "telegram_lang": "ru"
+      },
+      {
+        "device": "hw-ipad",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "hw-android": [
+      {
+        "device": "hw-android",
+        "appearance": "light",
+        "lang": "en"
+      }
+    ],
+    "hw-ux-en": [
+      {
+        "device": "hw",
+        "appearance": "light",
+        "lang": "en",
+        "telegram_lang": "en"
+      },
+      {
+        "device": "hw",
+        "appearance": "dark",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      },
+      {
+        "device": "hw",
+        "appearance": "light",
+        "lang": "ru",
+        "size": "AX-XL",
+        "telegram_lang": "ru"
       }
     ]
   },
