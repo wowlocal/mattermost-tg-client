@@ -450,6 +450,10 @@
   "home-widgets/bot-conversation": {
    "reason": "HOME-F17 needs an mmdev user on the dev bot's allow-list (carol, bob, dave only — QA may not use them; changing the list needs a gateway restart, not allowed); server and plugin sides covered by the Hermes plugin tests and home_test.go",
    "until": "2027-01-15"
+  },
+  "home-widgets/score-offline-open-relay": {
+   "reason": "needs the network conditioner, which only the hw lane has, and the hw simulator stalls on it (axe button home TimeoutExpired; 20261216-194755-hw4-142b: timed out). HOME-008's fix is proven by the offline repro (~/relay-builds/rc2/hw008: a queued tap survives an offline relaunch, the server reads it once) and is in the coordinator's device smoke before the wide release",
+   "until": "2027-01-15"
   }
  }
 }
