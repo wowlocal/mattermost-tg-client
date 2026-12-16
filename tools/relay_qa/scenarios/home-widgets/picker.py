@@ -7,7 +7,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _hw_common import PARCEL, configure, pick, place, server_card, start, to_page, widget_sees  # noqa: E402
+from _hw_common import PARCEL, relay_state, configure, pick, place, server_card, start, to_page, widget_sees  # noqa: E402
 
 META = {
     "id": "home-widgets/picker",
@@ -56,11 +56,15 @@ def run(q):
     q.check(after is not None and after.get("data_rev") == before.get("data_rev") and after.get("fields") ==
             before.get("fields"), "the server's «Посылка DHL» is unchanged")
     q.launch()
-    q.tap_text(q.L("Settings", "Настройки"), exact=True)
-    q.tap(q.L("Home Screen Widgets", "Виджеты на экране «Домой»"), timeout=10)
-    q.see("Посылка DHL", timeout=8)
-    q.see("Погода")
-    q.shot("settings-list")
+    if q.find(q.L("Settings", "Настройки"), exact=True, ocr="only"):
+        q.tap_text(q.L("Settings", "Настройки"), exact=True)
+        q.tap(q.L("Home Screen Widgets", "Виджеты на экране «Домой»"), timeout=10)
+        q.see("Посылка DHL", timeout=8)
+        q.see("Погода")
+        q.shot("settings-list")
+    else:                                   # the iPad's tab bar has icons only: Relay's own record instead
+        items = relay_state(q).get("catalog_items", [])
+        q.check(any(k.endswith(".parcel") for k in items), "Relay still has «Посылка DHL»: %s" % items)
 
     q.flow_begin("HOME-F18", "a second widget for «Дела»: the first keeps «Погода»")
     place(q, "Дела", "s")

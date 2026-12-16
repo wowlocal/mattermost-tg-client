@@ -16,7 +16,8 @@ META = {
     "title": "A live home card is checked by the phone at foreground and by ↻",
     "spec": "docs/relay-home-widgets.md",
     "flows": ["HOME-F5"],
-    "tags": ["home-widgets"],
+    "tags": ["home-widgets", "regression"],
+    "bugs": ["HOME-010"],
     "run_on": {"size": ["large", "small"]},
 }
 

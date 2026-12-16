@@ -6,7 +6,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _hw_common import frontmost_is_relay, open_widget, place, start, to_page  # noqa: E402
+from _hw_common import find_widget, frontmost_is_relay, open_widget, place, start, to_page  # noqa: E402
 
 META = {
     "id": "home-widgets/tap-targets",
@@ -35,8 +35,10 @@ def run(q):
     q.flow_begin("HOME-F8", "tap the chat card with Relay terminated")
     q.d.op("terminate")
     q.log("TERMINATE Relay")
-    to_page(q, 2)
-    open_widget(q, 0)
+    pg, i = find_widget(q, "Чат с")
+    q.check(pg is not None, "the chat card's widget is on page %s" % pg)
+    to_page(q, pg, exact=True)
+    open_widget(q, i)
     time.sleep(3)
     q.check(frontmost_is_relay(q), "Relay opened")
     q.see(("Отправить медиа", "Attach Media", "Send Media"), type="Button", timeout=12)
@@ -48,8 +50,10 @@ def run(q):
     q.shot("back-chat-list")
 
     q.step("Tap the URL card (Relay in the background)")
-    to_page(q, 2)
-    open_widget(q, 1)
+    pg, i = find_widget(q, "Страница")
+    q.check(pg is not None, "the URL card's widget is on page %s" % pg)
+    to_page(q, pg, exact=True)
+    open_widget(q, i)
     time.sleep(3)
     q.check(frontmost_is_relay(q), "Relay opened")
     q.see("RTX 5070", timeout=15)
