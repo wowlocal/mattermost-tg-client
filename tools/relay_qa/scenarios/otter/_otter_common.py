@@ -19,6 +19,14 @@ import json  # noqa: E402
 OTTER = "relay-otter"
 
 
+def screen_state(q):
+    raw = (q.setup("agent-control", do="state").get("extra") or {}).get("screen") or "{}"
+    try:
+        return json.loads(raw) if isinstance(raw, str) else raw
+    except ValueError:
+        return {}
+
+
 def screen(q):
     """This device's own screen (the debug remote's agent-control state, SETUP-logged read). The person `agentctl` is
     signed in on several lanes (iPhone, iPad, the Android emulator): the bot's `ui_screen` goes to whichever of them is
@@ -33,6 +41,10 @@ def screen(q):
 
 def to_root(q, which="chats"):
     """Back to a tab's root by real input (as agent control's helper, reading this device's own screen)."""
+    H(q)
+    if q.screen_w > 700 and which == "chats" and (screen_state(q).get("tab") == "chats"):
+        # iPad split view: the chat list is the left column whatever the right one shows.
+        return
     for _ in range(6):
         s = screen(q)
         k = s.get("kind")

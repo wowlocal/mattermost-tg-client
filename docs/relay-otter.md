@@ -302,6 +302,20 @@ glass bar's round buttons reach lower than Telegram's PiP assumes).
 Also found, outside this feature (agent control, rc-2): `RelayInterruption.busy` walks the window the same way, so a
 chat-list or message context menu does not count as «modal» for the never-yank rule.
 
+## Status (2026-12-16)
+
+- iOS `relay/otter`: build c1e562b684 (`~/relay-builds/qa/ipa/c1e562b68457aa247b966ed404f3a185411cb8e9.ipa`).
+  RelayBrowserKit 129/129 on Mojo (the otter's geometry and mood suites included). All 14 otter scenarios pass on
+  ac-1 (iPhone Air, light, RU: runs `…-otter-final-phone`, `-b`, `-c`), and moods, menu, tuck, sheet collapse, drag in
+  dark (`…-otter-dark`, night mode set by the debug remote: the `ac` matrix's dark/EN variant does not switch
+  Telegram's theme or language on this lane). iPad (ac-ipad, dark): `otter/ipad-split`, `otter/hidden-under-modals`, moods and tuck pass (`…-otter-ipad`, `-b`).
+- The keyboard's rise (OTTER-F3) is not exercised on the lanes: their simulators type through a hardware keyboard, so
+  no on-screen keyboard comes up; the scenario checks the focused composer and the geometry tests pin the rule.
+- agentctl is signed in on ac-1, ac-ipad and the Android lane: the dev bot's `ui_*` commands go to whichever device is
+  active, so the lanes run one at a time (the otter's scenarios read their own device's screen).
+- Android `relay-otter` 0e6746c1e (`~/relay-builds/qa/apk/relay-otter-0e6746c1e.apk`): JVM 857 tests (otter 32); 11
+  Android otter scenarios pass on emulator-5680; F10 written, not run (page commands ignore `origin_device`).
+
 ## For the owner to decide
 
 1. **Sheet ↔ otter:** the swipe-down now goes into the otter (not Telegram's minimized bar) while the otter is on. Keep,
