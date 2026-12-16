@@ -438,6 +438,18 @@
   "home-widgets/passcode": {
    "reason": "HOME-F13 on 142bee642f: the scenario locks Relay by tapping the chat list's title, which HUB-024 broke (the tap opened the Hub), so Relay never locked; fixed in b338052cc5 where it is re-run. On hw the simulator stalls (simctl io OCR TimeoutExpired).",
    "until": "2027-01-15"
+  },
+  "hub/title-locks-with-passcode": {
+   "reason": "reproduces HUB-024 on 142bee642f (open there, waived for that gate only; fixed in b338052cc5, where this entry is removed before its gate)",
+   "until": "2027-01-15"
+  },
+  "browser/address-suggestions-one-per-page": {
+   "reason": "its iPad variant reproduces BROW-066 on 142bee642f (iPad: Telegram's «Последние посещения» lists the page twice; fixed in b338052cc5, where this entry is removed before its gate); the phone variant passes",
+   "until": "2027-01-15"
+  },
+  "home-widgets/bot-conversation": {
+   "reason": "HOME-F17 needs an mmdev user on the dev bot's allow-list (carol, bob, dave only — QA may not use them; changing the list needs a gateway restart, not allowed); server and plugin sides covered by the Hermes plugin tests and home_test.go",
+   "until": "2027-01-15"
   }
  }
 }
