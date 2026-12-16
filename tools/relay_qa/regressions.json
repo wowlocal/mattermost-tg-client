@@ -408,6 +408,14 @@
    "scenario": "agent-control/toast-above-composer",
    "bad": "8c72977c07",
    "stage_should_have_caught": "3 (the lead's scenarios drove these states through the agent, not by hand)"
+  },
+  "HUB-024": {
+   "title": "Passcode set: the chat list's title opens the Hub instead of locking Relay",
+   "found_by": "integration-lead",
+   "platform": "ios",
+   "scenario": "hub/title-locks-with-passcode",
+   "bad": "142bee642f",
+   "stage_should_have_caught": "3 (rc-2 moved the Hub hint over the title; no scenario tapped the title with a passcode set)"
   }
  },
  "quarantine": {
