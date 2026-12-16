@@ -37,6 +37,13 @@ def run(q):
     q.see(q.L("Back", "Вернуться"), ocr="only", timeout=5)
     q.see("Town Square", ocr="only", timeout=3)
     q.shot("return-toast")
+    # DEBUG builds only: Telegram's chat-list leak check alerts «ChatControllerCount 2» a second after the list appears
+    # with two chats alive (iPad: the detail column's chat and the agent's sheet), and a tap outside the alert only
+    # closes it. Close it first, as a person on this build would.
+    alert = q.find("ChatControllerCount", ocr="only")
+    if alert:
+        q.tap_text("OK", exact=True)
+        time.sleep(0.8)
     q.tap_text(q.L("Back", "Вернуться"))
     time.sleep(2.0)
     back = ui(q, "ui_screen")
