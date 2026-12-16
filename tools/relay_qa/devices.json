@@ -520,6 +520,20 @@
         "lang": "en",
         "telegram_lang": "en"
       }
+    ],
+    "b338": [
+      {
+        "device": "rc-ux-small",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      },
+      {
+        "device": "rc-ux-large",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
     ]
   },
   "env": {
