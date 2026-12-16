@@ -624,6 +624,11 @@ question. All accepted unless marked. **Where this section and the draft differ,
   catalog writer; `TelegramUI/Sources/RelayHomeWidgets.swift`, `RelayHomeAddSheet.swift`,
   `RelayHomeWidgetsListController.swift`; the chat button in `PostConverter`; Settings › Home Screen Widgets;
   `nav do=home` debug ops); Telegram's `WidgetDataContext` is off under Relay.
-- **Live cards on home cards** (phone-run sources) are accepted by the server but not run by the app in v1: the Hub's
-  live runner is bound to Hub cards. The widget shows the bot's values with their honest time. Next step: a runner
-  entry for placed live home cards (foreground + the background participant).
+- **Live cards on home cards: not yet supported (rc-2, HOME-010).** The app does not run phone-side sources for home
+  cards (the Hub's live runner is bound to Hub cards), so a card bound `live` kept the bot's placeholder for good. To
+  keep the bot honest, v1 refuses the binding: the server plugin (0.21.0) answers `bad_widget` «live is not supported
+  for Home Screen widgets yet …» (the code stays behind `homeLiveSupported`), the Hermes plugin (0.29.0) refuses it
+  before sending and no longer offers it, and the skill (0.12.0) says the bot keeps a card current with its updates.
+  Unbinding (`live: null`) still works for a card bound earlier. Flow HOME-F5 tests the refusal
+  (`home-widgets/live-card`). Backlog: a runner entry for placed live home cards (foreground + the background
+  participant), then `homeLiveSupported = true` and the tool's `live` again.
