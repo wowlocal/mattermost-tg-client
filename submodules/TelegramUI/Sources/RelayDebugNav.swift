@@ -457,6 +457,16 @@ extension TelegramRootController {
                     }
                 }
                 reply()
+            case "queue-score":
+                // A scoreboard tap queued as the widget queues it (`overlay.json`), without the widget: QA of the
+                // app's flush (HOME-008). `key`, `side` 0|1, `delta`.
+                if let store = RelayHomeStore.shared(), let key = command["key"] as? String {
+                    let side = Int(command["side"] as? String ?? "") ?? (command["side"] as? Int ?? 1)
+                    let delta = Int(command["delta"] as? String ?? "") ?? (command["delta"] as? Int ?? 1)
+                    let op = RelayHomeOverlay.Op(opId: UUID().uuidString.lowercased(), key: key, side: side, delta: delta, at: Int64(Date().timeIntervalSince1970 * 1000.0))
+                    store.mutateOverlay { $0.ops.append(op) }
+                }
+                reply()
             case "add":
                 RelayHomeAddSheet.present(context: context, bot: command["bot"] as? String ?? "", slug: command["slug"] as? String ?? "")
                 Queue.mainQueue().after(1.0) { reply() }
