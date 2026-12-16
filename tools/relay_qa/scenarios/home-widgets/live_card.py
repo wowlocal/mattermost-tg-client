@@ -12,6 +12,12 @@ META = {
     "bugs": ["HOME-010"],
 }
 
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _hw_common import open_bot_chat  # noqa: E402
+
 RELAY_JSON = '{"page": false, "widgets": [{"id": "clock", "name": "Clock", "entry": "clock.html", "sizes": ["s", "m"], ' \
              '"default": "s"}]}'
 CLOCK_HTML = "<!doctype html><html><body><div id=\"v\">…</div></body></html>"
@@ -37,3 +43,8 @@ def run(q):
     q.check(raw["status"] == 400 and "live is not supported" in str(raw["body"]),
             "the server refuses live: %r" % raw)
     q.check("live" not in q.seed("home_list")["slugs"], "no live card was made")
+    # What the person sees: no announcement with «На экран «Домой»» for a card that would never update.
+    q.launch()
+    open_bot_chat(q)
+    q.not_see("Проверка", ocr="only", timeout=3)
+    q.shot("chat-no-live-card")

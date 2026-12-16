@@ -15,7 +15,7 @@ labels are matched in both languages; Relay's words inside the widget follow Rel
 import time
 
 SB = {
-    "edit": ("Edit", "Править"),
+    "edit": ("Edit", "Править", "Изменить"),  # «Изменить» on iOS 27 SpringBoard (the rc2 lane)
     "done": ("Done", "Готово"),
     "add_widget": ("Add Widget", "Добавить виджет"),
     "remove": ("Remove", "Удалить"),
