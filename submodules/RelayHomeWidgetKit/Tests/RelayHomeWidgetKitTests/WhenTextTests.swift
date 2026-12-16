@@ -42,5 +42,13 @@ import Testing
         let aligned = moments.filter { abs(when.timeIntervalSince($0).truncatingRemainder(dividingBy: 60)) < 0.001 }
         #expect(aligned.count >= 70, "minute ticks counted from when: \(aligned.count)")
         #expect(moments.contains(when.addingTimeInterval(-60)))
+        // Drawn at each tick, the minutes count down by one: no number skipped or repeated.
+        var last = Int.max
+        for tick in moments.filter({ $0 < when.addingTimeInterval(-60) }).sorted() {
+            let text = RelayHomeWhenText.text(when: when, now: tick, lang: "en", timeZone: self.tz, locale: self.us12)
+            let n = Int(text.split(separator: " ")[1])!
+            #expect(last == Int.max || n == last - 1, "\(text) after \(last)")
+            last = n
+        }
     }
 }

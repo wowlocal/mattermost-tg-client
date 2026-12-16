@@ -101,27 +101,30 @@ final class RelayAgentControl {
         return root.viewControllers.count <= 1
     }
 
-    /// Agent control's toasts sit where Telegram's own do (rc-2 UX, AGEN-001/002): presented in the visible screen's own
-    /// context (`.current`, not elevated), whose layout already ends above the chat's input panel, the tab bar and
-    /// Telegram's minimized bar — as ChatController's «Copied» and ChatListController's toasts. A screen that is not
-    /// on screen (none yet) falls back to the global overlay, elevated over the tab bar when it shows.
     /// Screens whose bottom controls are not part of their layout's insets.
     static func hasOwnBottomControls(_ controller: ViewController) -> Bool {
         return controller is TextSizeSelectionController
     }
 
-    /// A toast on the agent's sheet would be minimized with it (and the change toast's slot then held by an Undo
-    /// nobody sees): such toasts move to the screen in front when the sheet goes into the bar (review fix).
-    private final class SheetToast {
+    /// A live agent toast and the screen it is on. A toast stays on its screen, so after a jump (a tab switch, a pushed
+    /// chat) or the sheet going into the bar it would sit hidden, holding the change toast's slot with an Undo nobody
+    /// sees: such toasts move to the screen in front (review fixes).
+    private final class LiveToast {
         weak var toast: UndoOverlayController?
+        weak var host: ViewController?
         let make: (RelayToastPlacement) -> UndoOverlayController
-        init(toast: UndoOverlayController, make: @escaping (RelayToastPlacement) -> UndoOverlayController) {
+        init(toast: UndoOverlayController, host: ViewController?, make: @escaping (RelayToastPlacement) -> UndoOverlayController) {
             self.toast = toast
+            self.host = host
             self.make = make
         }
     }
-    private var sheetToasts: [SheetToast] = []
+    private var liveToasts: [LiveToast] = []
 
+    /// Agent control's toasts sit where Telegram's own do (rc-2 UX, AGEN-001/002): presented in the visible screen's own
+    /// context (`.current`, not elevated), whose layout already ends above the chat's input panel, the tab bar and
+    /// Telegram's minimized bar — as ChatController's «Copied» and ChatListController's toasts. A screen that is not
+    /// on screen (none yet) falls back to the global overlay, elevated over the tab bar when it shows.
     @MainActor
     func presentToast(context: AccountContext, followSheet: Bool = true, _ make: @escaping (_ placement: RelayToastPlacement) -> UndoOverlayController) {
         if let host = RelayScreenDescriptor.visibleControllers(app: self.app).first, host.isViewLoaded, host.view.window != nil {
@@ -130,49 +133,54 @@ final class RelayAgentControl {
             // the toast's Undo, rc-2 QA AGEN-009 run).
             let toast = make(RelayToastPlacement(elevated: false, position: RelayAgentControl.hasOwnBottomControls(host) ? .top : .bottom))
             host.present(toast, in: .current)
-            if followSheet, (host as? ChatControllerImpl)?.relayAgentSheet == true {
-                self.sheetToasts.removeAll(where: { $0.toast == nil })
-                self.sheetToasts.append(SheetToast(toast: toast, make: make))
+            if followSheet {
+                self.liveToasts.removeAll(where: { $0.toast == nil })
+                self.liveToasts.append(LiveToast(toast: toast, host: host, make: make))
             }
         } else {
             context.sharedContext.presentGlobalController(make(RelayToastPlacement(elevated: RelayAgentControl.tabBarVisible(self.app), position: .bottom)), nil)
         }
     }
 
-    /// The sheet is going into the bar: its live toasts come up again (same content, same actions) on the screen
-    /// that is in front once it has gone.
+    /// The sheet is going into the bar: its live toasts come up again on the screen in front once it has gone.
     @MainActor
     func sheetWillMinimize(context: AccountContext) {
-        // Held weakly while waiting: a toast that finishes meanwhile (its timer, or Undo) is not brought back.
-        let moving = self.sheetToasts.filter { $0.toast != nil }
-        self.sheetToasts = []
-        guard !moving.isEmpty else {
-            return
-        }
         Task { @MainActor in
             // Once the sheet is in the bar and the screen in front has settled (a jump may be pushing a chat).
             try? await Task.sleep(nanoseconds: 300_000_000)
             await self.settledFront()
-            for item in moving {
-                guard let old = item.toast, old.view.window != nil else {
-                    continue
-                }
-                // A change toast whose Undo was used is going away: not brought back with nothing to undo.
-                if old === self.changeToast && self.changeToastUndo.isEmpty {
-                    continue
-                }
-                let make = item.make
-                let content = old.content
-                old.dismiss()
-                var made: UndoOverlayController?
-                self.presentToast(context: context, followSheet: false) { placement in
-                    let toast = make(placement)
-                    made = toast
-                    return toast
-                }
-                // The batch title as it was («· изменено настроек: 2»), once the new toast is up.
-                made?.content = content
+            self.moveHiddenToasts(context: context)
+        }
+    }
+
+    /// Live toasts whose screen is no longer in front come up again (same content, same actions) on the one that is.
+    @MainActor
+    func moveHiddenToasts(context: AccountContext) {
+        self.liveToasts.removeAll(where: { $0.toast == nil })
+        guard let front = RelayScreenDescriptor.visibleControllers(app: self.app).first else {
+            return
+        }
+        let moving = self.liveToasts.filter { $0.host !== front }
+        self.liveToasts.removeAll(where: { item in moving.contains(where: { $0 === item }) })
+        for item in moving {
+            guard let old = item.toast, old.view.window != nil || item.host?.view.window == nil else {
+                continue
             }
+            // A change toast whose Undo was used is going away: not brought back with nothing to undo.
+            if old === self.changeToast && self.changeToastUndo.isEmpty {
+                continue
+            }
+            let make = item.make
+            let content = old.content
+            old.dismiss()
+            var made: UndoOverlayController?
+            self.presentToast(context: context) { placement in
+                let toast = make(placement)
+                made = toast
+                return toast
+            }
+            // The batch title as it was («· изменено настроек: 2»), once the new toast is up.
+            made?.content = content
         }
     }
 
@@ -584,6 +592,9 @@ final class RelayAgentControl {
             }
             let peer = await self.botPeer(context, botUserId: botUserId)
             await self.settledFront()
+            // The same turn's change toast, left on the screen the jump hid, comes along (Undo wins the slot, decision
+            // 6: so it must be the one the person sees, review fix).
+            self.moveHiddenToasts(context: context)
             if self.changeToast != nil {
                 return
             }

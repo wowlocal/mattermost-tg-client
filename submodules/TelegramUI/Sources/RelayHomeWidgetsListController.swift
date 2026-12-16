@@ -43,7 +43,7 @@ private struct RelayHomeWidgetsListTexts {
             self.footer = "Tap a widget to add it to your Home Screen or delete it."
             self.remove = "Delete Widget"
             self.add = "Add to Home Screen"
-            self.deleted = "Widget deleted"
+            self.deleted = "Widget removed"
             self.undo = "Undo"
         }
     }

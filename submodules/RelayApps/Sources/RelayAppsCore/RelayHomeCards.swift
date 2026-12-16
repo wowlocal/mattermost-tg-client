@@ -107,8 +107,9 @@ public final class RelayHomeCardsStore {
         } while self.pullAgain
         self.pulling = false
         if tapsSent {
-            // After the pull: the widget redraws from the list that has the taps.
-            RelayHomeCatalogWriter.shared.reload(reason: "taps-sent")
+            // After the pull: the catalog with the taps is written now (not after the writer's 1 s delay), and the
+            // widget reloads only when it draws differently (review fix).
+            RelayHomeCatalogWriter.shared.writeNow(reason: "taps-sent")
         }
     }
 

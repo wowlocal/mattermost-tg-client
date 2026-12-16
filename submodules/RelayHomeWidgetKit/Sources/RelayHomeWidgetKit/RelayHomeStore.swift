@@ -26,6 +26,8 @@ public final class RelayHomeStore {
 
     /// The store in this process's App Group container; nil when the target lacks the group entitlement (a device
     /// build whose profile has no App Groups: the widgets then show "open Relay").
+    nonisolated(unsafe) private static var excludedFromBackup = false
+
     public static func shared() -> RelayHomeStore? {
         guard let bundleIdentifier = Bundle.main.bundleIdentifier else {
             return nil
@@ -37,9 +39,13 @@ public final class RelayHomeStore {
         var directory = container.appendingPathComponent("relay-home", isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         // Not in backups (as Telegram's telegram-data): cached cards, queued taps and pictures are the device's own.
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        try? directory.setResourceValues(values)
+        // Once per process (the extension builds a store for each timeline entry).
+        if !self.excludedFromBackup {
+            self.excludedFromBackup = true
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try? directory.setResourceValues(values)
+        }
         return RelayHomeStore(directory: directory)
     }
 

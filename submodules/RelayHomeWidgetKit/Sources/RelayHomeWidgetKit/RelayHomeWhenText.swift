@@ -11,12 +11,14 @@ public enum RelayHomeWhenText {
         if abs(delta) < 60 {
             return ru ? "сейчас" : "now"
         }
+        // Whole minutes with half a second of slack: a timeline entry drawn exactly at `when − k·60` reads k, never k−1
+        // from floating point (review fix).
         if delta > 0 && delta < 3600 {
-            let minutes = Int(delta / 60.0)
+            let minutes = Int((delta + 0.5) / 60.0)
             return ru ? "через \(minutes) мин" : "in \(minutes) min"
         }
         if delta < 0 && delta > -3600 {
-            let minutes = Int(-delta / 60.0)
+            let minutes = Int((-delta + 0.5) / 60.0)
             return ru ? "\(minutes) мин назад" : "\(minutes) min ago"
         }
         var calendar = Calendar(identifier: .gregorian)
@@ -43,13 +45,12 @@ public enum RelayHomeWhenText {
     public static func moments(when: Date, now: Date, timeZone: TimeZone = .current) -> [Date] {
         var out: [Date] = []
         // Ticks at whole minutes from `when` (when − k·60 s), where the text's minute count changes, so it never lags.
-        let end = when.addingTimeInterval(3600)
-        var tick = when.addingTimeInterval(-3600)
-        while tick <= end {
+        for k in -60 ... 60 {
+            // Each tick from `when` directly (no running sum of 60 s steps).
+            let tick = when.addingTimeInterval(Double(k * 60))
             if tick > now {
                 out.append(tick)
             }
-            tick = tick.addingTimeInterval(60)
         }
         // «сейчас» ends a minute after `when` on either side.
         out.append(when.addingTimeInterval(-60))
