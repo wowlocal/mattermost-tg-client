@@ -435,10 +435,6 @@
    "reason": "HOME-F14: Lock Screen redaction is device-only (the spec: «device only»; the simulator does not redact a locked Lock Screen's widgets); on rc2 the iOS 27 widget gallery's Edit Widget sheet stays half-open, on hw the simulator stalls (axe tap TimeoutExpired). Covered by the coordinator's device smoke on a real iPhone before the wide release.",
    "until": "2027-01-15"
   },
-  "home-widgets/passcode": {
-   "reason": "HOME-F13 on 142bee642f: the scenario locks Relay by tapping the chat list's title, which HUB-024 broke (the tap opened the Hub), so Relay never locked; fixed in b338052cc5 where it is re-run. On hw the simulator stalls (simctl io OCR TimeoutExpired).",
-   "until": "2027-01-15"
-  },
   "home-widgets/bot-conversation": {
    "reason": "HOME-F17 needs an mmdev user on the dev bot's allow-list (carol, bob, dave only — QA may not use them; changing the list needs a gateway restart, not allowed); server and plugin sides covered by the Hermes plugin tests and home_test.go",
    "until": "2027-01-15"
