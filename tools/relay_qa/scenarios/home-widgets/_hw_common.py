@@ -294,7 +294,12 @@ def picker_rows(q):
 
 
 def pick(q, title):
-    found = q.find(title, ocr="only") or q.find(title[1:], ocr="only")   # Vision reads «Погода» as «Логода»
+    # a row's title line is the title alone; a loose match also hits the sheet's description («…сделал ваш бот…»
+    # contains «дела»), so exact first, then a line that starts with it, then Vision's misreads («Логода»)
+    lines = [t for t in q.d.texts() if len(t.label.strip()) <= len(title) + 3]
+    found = (q.find(title, exact=True, ocr="only")
+             or [t for t in lines if t.label.strip().lower().startswith(title.lower())]
+             or [t for t in lines if title[1:].lower() in t.label.lower()])
     if not found:
         q.fail("the picker has no «%s»" % title)
     q.tap_xy(found[0].cx, found[0].cy, "picker row «%s»" % title)
