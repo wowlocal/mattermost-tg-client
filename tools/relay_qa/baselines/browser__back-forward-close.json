@@ -199,12 +199,12 @@
  },
  "forward-again.rc2-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:40",
+   "at": "2026-12-16T18:27:36",
    "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-202053-ipad1"
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-182359-bfc-142b"
   },
-  "png": "cd0bfa5aca1907365f43868e51c13e9521428cee15db9260de494ad0349d3ad8",
+  "png": "b104d7cbdeea6339230484ae78f56c0e4b722a7913a5eed4701353f8d25a0e68",
   "tree": [
    {
     "frame": [

@@ -41,6 +41,12 @@ def run(q):
     q.type(password, secret=True)
     q.tap("Log In", exact=True)
     q.see("Chats", exact=True, ocr="only", timeout=40)
+    # The system's notifications alert can come after the login instead of before it (142bee642f), sometimes twice.
+    for _ in range(3):
+        time.sleep(1.5)
+        if not q.find("Would Like to Send You", ocr="only"):
+            break
+        q.tap_text("Allow", exact=True)
     for label in ("Not Now", "Не сейчас"):
         if q.find(label, ocr="only"):
             q.tap_text(label)
