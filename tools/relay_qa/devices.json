@@ -481,6 +481,12 @@
         "appearance": "light",
         "lang": "en",
         "telegram_lang": "en"
+      },
+      {
+        "device": "hw",
+        "appearance": "dark",
+        "lang": "ru",
+        "telegram_lang": "ru"
       }
     ]
   },
