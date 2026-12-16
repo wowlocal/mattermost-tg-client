@@ -329,8 +329,10 @@ final class RelayTabOverviewController: ViewController {
         }
     }
 
+    /// A tab's id for the browser's lifetime. Not its address (review 3: a new browser at a closed one's address took
+    /// its place in the tab order): a UUID made with the browser (`BrowserScreen.relayTabId`).
     static func ownId(_ screen: BrowserScreen) -> String {
-        return "screen-\(UInt(bitPattern: ObjectIdentifier(screen)))"
+        return "screen-" + screen.relayTabId
     }
 
     private func closeCard(_ card: TabOverviewModel.Card) {

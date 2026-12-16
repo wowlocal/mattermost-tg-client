@@ -280,6 +280,9 @@ public final class RelayAgentBrowserCoordinator {
                     } else if let stack = self.rootController?.viewControllers, stack.contains(where: { $0 === screen }) {
                         self.setLiveState(stack.last === screen ? "foreground" : "background", screen: screen)
                     } else {
+                        // Closed without `.closing` (Telegram's swipe back): «Открыть закрытую вкладку» brings it back
+                        // (browser UI v4, review 4).
+                        self.noteTabClosing(screen)
                         self.setLiveState("closed", screen: screen)
                     }
                 }

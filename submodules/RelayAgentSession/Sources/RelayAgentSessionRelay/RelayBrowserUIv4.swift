@@ -23,8 +23,8 @@ extension RelayAgentBrowserCoordinator {
             }
         }
         BrowserScreen.relaySwitchTab = { screen, next in
-            MainActor.assumeIsolated {
-                RelayAgentBrowserCoordinator.coordinators[screen.relayAccountId]?.swipeTab(from: screen, next: next)
+            return MainActor.assumeIsolated {
+                return RelayAgentBrowserCoordinator.coordinators[screen.relayAccountId]?.swipeTab(from: screen, next: next) ?? false
             }
         }
         BrowserScreen.relayReopenClosedTab = { screen in
@@ -134,21 +134,24 @@ extension RelayAgentBrowserCoordinator {
 
     /// UI4-1: the swipe let go past the point of no return: Safari's tab switch (`TabSwitch`), the same path as a card
     /// in the overview, or «+» past the last tab.
-    func swipeTab(from screen: BrowserScreen, next: Bool) {
+    @discardableResult
+    func swipeTab(from screen: BrowserScreen, next: Bool) -> Bool {
         let screens = self.syncTabStrip()
         let id = RelayTabOverviewController.ownId(screen)
         guard screens[id] != nil else {
-            return
+            return false
         }
         let url = screen.relayPage?.url ?? ""
         let blank = url.isEmpty || url == "about:blank"
         switch self.tabStrip.neighbor(of: id, next ? .next : .previous, currentIsBlank: blank, among: Set(screens.keys)) {
         case let .tab(other):
             self.switchTab(to: .own(other))
+            return true
         case .newTab:
             self.switchTab(to: .newTab)
+            return true
         case .none:
-            break
+            return false
         }
     }
 
@@ -156,7 +159,9 @@ extension RelayAgentBrowserCoordinator {
     /// «Открыть закрытую вкладку» brings back. A blank start page or an agent's page is not.
     func noteTabClosing(_ screen: BrowserScreen) {
         // A closed browser may live on for a moment (its snapshot): it leaves the tab order now.
-        self.tabStripScreens[RelayTabOverviewController.ownId(screen)] = nil
+        let id = RelayTabOverviewController.ownId(screen)
+        self.tabStripScreens[id] = nil
+        self.tabStrip.remove(id)
         guard self.isOwnTab(screen), let url = screen.relayPage?.url, !url.isEmpty, url != "about:blank" else {
             return
         }
@@ -176,7 +181,16 @@ extension RelayAgentBrowserCoordinator {
     /// count of that time), and the one on top must redraw after a tab opens, minimizes or closes behind it.
     func tabsChanged(_ screen: BrowserScreen, _ event: BrowserScreen.RelayEvent) {
         switch event {
-        case .minimized, .maximized, .closing:
+        case .maximized:
+            // The browser coming back was laid out while minimized: its count now (review nit), and again once the
+            // one it replaced is in the strip.
+            screen.relayRefreshChrome()
+            Queue.mainQueue().after(0.5) { [weak self] in
+                MainActor.assumeIsolated {
+                    self?.refreshTopBrowserChrome()
+                }
+            }
+        case .minimized, .closing:
             Queue.mainQueue().after(0.5) { [weak self] in
                 MainActor.assumeIsolated {
                     self?.refreshTopBrowserChrome()

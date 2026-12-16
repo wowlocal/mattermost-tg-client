@@ -202,11 +202,27 @@ public final class RelayTabOverviewView: UIView {
             removed = true
         }
         self.setNeedsLayout()
-        // UI4-5: the cards after a closed one move up into its place (Safari's grid; Telegram's spring), not jump.
+        // UI4-5: the cards after a closed one move up into its place (Safari's grid; Telegram's spring), not jump. Only
+        // the cards that were there move: the rebuilt headers and any new card are placed at once (review 2: they flew
+        // in from the corner).
         if removed, self.window != nil, self.bounds.width > 0.0 {
-            UIView.animate(withDuration: 0.4, delay: 0.0, usingSpringWithDamping: 0.88, initialSpringVelocity: 0.0, options: [.allowUserInteraction, .beginFromCurrentState], animations: {
+            var from: [String: CGPoint] = [:]
+            for (key, view) in self.cards where view.bounds.width > 0.0 {
+                from[key] = view.center
+            }
+            UIView.performWithoutAnimation {
                 self.layoutIfNeeded()
-            })
+            }
+            for (key, view) in self.cards {
+                guard let old = from[key], old != view.center else {
+                    continue
+                }
+                let to = view.center
+                view.center = old
+                UIView.animate(withDuration: 0.4, delay: 0.0, usingSpringWithDamping: 0.88, initialSpringVelocity: 0.0, options: [.allowUserInteraction, .beginFromCurrentState], animations: {
+                    view.center = to
+                })
+            }
         }
     }
 

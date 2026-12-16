@@ -27,6 +27,11 @@ public struct TabStrip: Equatable, Sendable {
         self.order = order
     }
 
+    /// A closed tab leaves the order at once (not at the next sync).
+    public mutating func remove(_ id: String) {
+        self.order.removeAll { $0 == id }
+    }
+
     /// `ids` in the strip's order (unknown ones at the end, in the order given).
     public func ordered(_ ids: [String]) -> [String] {
         let rank = Dictionary(self.order.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })

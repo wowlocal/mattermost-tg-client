@@ -40,6 +40,8 @@ def run(q):
     q.expect_delta(before, after, "relay-tab-card-yours", -1, "the swipe closes exactly that tab")
     q.not_see(("Видеокарты", "127.0.0.1"), type="Button", ocr=False, timeout=2)
     q.see(("DHL", "localhost"), type="Button", ocr=False)
+    # The section header stays where it was (review: rebuilt headers flew in from the corner during the reflow).
+    q.see(("ВАШИ", "YOURS"), ocr="only", timeout=3)
     q.shot("overview-after-card-swipe")
     q.step("The card left opens")
     q.tap(("DHL", "localhost"), type="Button")

@@ -51,6 +51,8 @@ final class RelayBrowserBottomBarComponent: Component {
     /// UI4-3/UI4-4: touch and hold on ‹ (`.navigateBack`: the back list) and ⧉ (`.relayShowTabs`: the tab menu), in
     /// Telegram's context menu (not part of `==`).
     let performHoldAction: ((UIView, BrowserScreen.Action) -> Void)?
+    /// Changes when a committed swipe did not switch (the screen's `relaySwipeResetToken`).
+    let swipeResetToken: Int
 
     init(
         theme: PresentationTheme,
@@ -74,7 +76,8 @@ final class RelayBrowserBottomBarComponent: Component {
         moreTag: AnyObject,
         performAction: ActionSlot<BrowserScreen.Action>,
         tabNeighbor: ((Bool) -> RelayTabNeighbor?)? = nil,
-        performHoldAction: ((UIView, BrowserScreen.Action) -> Void)? = nil
+        performHoldAction: ((UIView, BrowserScreen.Action) -> Void)? = nil,
+        swipeResetToken: Int = 0
     ) {
         self.theme = theme
         self.strings = strings
@@ -98,6 +101,7 @@ final class RelayBrowserBottomBarComponent: Component {
         self.performAction = performAction
         self.tabNeighbor = tabNeighbor
         self.performHoldAction = performHoldAction
+        self.swipeResetToken = swipeResetToken
     }
 
     static func ==(lhs: RelayBrowserBottomBarComponent, rhs: RelayBrowserBottomBarComponent) -> Bool {
@@ -116,7 +120,7 @@ final class RelayBrowserBottomBarComponent: Component {
         if lhs.collapseFraction != rhs.collapseFraction || lhs.bottomInset != rhs.bottomInset || lhs.leftInset != rhs.leftInset || lhs.rightInset != rhs.rightInset {
             return false
         }
-        if lhs.moreTag !== rhs.moreTag {
+        if lhs.moreTag !== rhs.moreTag || lhs.swipeResetToken != rhs.swipeResetToken {
             return false
         }
         return true
@@ -236,6 +240,20 @@ final class RelayBrowserBottomBarComponent: Component {
             switch recognizer.state {
             case .began:
                 self.swipeResetWork?.cancel()
+                // A spring from the last release may still run: the finger takes over from where it is (review 1: the
+                // spring's end, already identity, kept a later reset from writing the layer, and the bar stuck).
+                for layer in [self.strip.layer, self.row.layer] {
+                    if let presentation = layer.presentation() {
+                        layer.transform = presentation.transform
+                    }
+                    layer.removeAllAnimations()
+                }
+                for view in [self.back.view, self.tabs.view, self.more.view] {
+                    if let layer = view?.layer, layer.animation(forKey: "opacity") != nil {
+                        layer.opacity = layer.presentation()?.opacity ?? layer.opacity
+                        layer.removeAnimation(forKey: "opacity")
+                    }
+                }
                 if abs(velocity.x) > abs(velocity.y) {
                     self.swipe = .tabs(previous: component.tabNeighbor?(false), next: component.tabNeighbor?(true))
                 } else {
@@ -370,7 +388,9 @@ final class RelayBrowserBottomBarComponent: Component {
         /// The peek slides to the capsule's place, then the browser switches (Telegram's minimize and maximize); the
         /// strip stays there while this browser goes away, and comes back once it is out of sight.
         private func commitTabSwipe(next: Bool) {
-            guard let component = self.component else {
+            // The tabs may have changed since the finger went down (review 5): no tab that way now, no switch.
+            guard let component = self.component, component.tabNeighbor?(next) != nil else {
+                self.resetSwipe(animated: true)
                 return
             }
             self.swipeCommitted = true
@@ -431,6 +451,11 @@ final class RelayBrowserBottomBarComponent: Component {
         }
 
         func update(component: RelayBrowserBottomBarComponent, availableSize: CGSize, transition: ComponentTransition) -> CGSize {
+            // The browser did not switch after a committed swipe (review 5): the strip comes back at once.
+            if let previous = self.component, previous.swipeResetToken != component.swipeResetToken, self.swipeCommitted {
+                self.component = component
+                self.resetSwipe(animated: true)
+            }
             self.component = component
 
             let size = CGSize(width: availableSize.width, height: BrowserChromeInsets.relayBarHeight + component.bottomInset)
