@@ -152,7 +152,8 @@ def main():
     ap.add_argument("--area", action="append", default=[])
     ap.add_argument("--base", help="the last released commit (areas changed since then must re-run); default: none")
     ap.add_argument("--carry-from", help="an ancestor commit that passed the gate; its QA/UX reports carry over")
-    ap.add_argument("--waive", action="append", default=[], help="BUG-ID=reason (printed in the release note)")
+    ap.add_argument("--waive", action="append", default=[],
+                    help="BUG-ID=reason or FLOW-ID=reason (a flow the simulator cannot drive); printed in the release note")
     ap.add_argument("--allow-pending", action="append", default=[])
     ap.add_argument("--all-areas", action="store_true",
                     help="open blockers/majors of every area block (a full release); default: the release's areas")
@@ -297,7 +298,13 @@ def main():
                 reasons.append("spec: %s declares no flows (`**AREA-F1.** person does X → sees Y → still true Z`)" % spec)
             missing = [f for f in flows if f not in flow_runs]
             for f in missing:
-                reasons.append("flow: %s (%s) has no passing scenario with real input on this build" % (f, spec))
+                # A flow the simulator cannot drive (device-only, a lane without the needed user, a DEBUG op not
+                # built) is waived like a bug, by `--waive HOME-F14=reason`; the reason goes in the release note.
+                if f in waivers:
+                    notes.append("исключение: поток %s (%s) без прохода на симуляторе — %s" % (f, os.path.basename(spec),
+                                                                                         waivers[f]))
+                else:
+                    reasons.append("flow: %s (%s) has no passing scenario with real input on this build" % (f, spec))
             if flows:
                 tested.append("Сценарии спецификации %s: пройдено %d из %d" % (os.path.basename(spec), len(flows) - len(missing),
                                                                       len(flows)))
