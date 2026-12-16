@@ -52,7 +52,9 @@ def run(q):
     expect(q, bool(rows), "no «%s» row on Ход работы агентов" % agent)
     q.tap_xy(rows[0].cx, rows[0].cy, "the «%s» row (%s)" % (agent, rows[0].label))
     time.sleep(1.4)
-    q.tap(q.L("Floating Otter", "Плавающая выдра"))
+    row = q.see(q.L("Floating Otter", "Плавающая выдра"), timeout=4)
+    # Telegram's switch row toggles on its switch, at the row's right end.
+    q.tap_xy(row.x + row.w - 36, row.cy, "the «Плавающая выдра» switch")
     time.sleep(1.2)
     back = otter(q)
     expect(q, abs(back.x - before.x) <= 4 and abs(back.y - before.y) <= 60, "the otter came back elsewhere (%.0f, %.0f vs %.0f, %.0f)" % (back.x, back.y, before.x, before.y))
