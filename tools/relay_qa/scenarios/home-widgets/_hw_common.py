@@ -12,6 +12,7 @@ The widgets live outside Relay, on SpringBoard. What the runner can do there (me
 SpringBoard's language is the simulator's at boot (English on these lanes even with Relay in Russian), so its own
 labels are matched in both languages; Relay's words inside the widget follow Relay's language.
 """
+import re
 import time
 
 SB = {
@@ -335,7 +336,12 @@ def widget_sees(q, text, index=0, timeout=10.0, w=None, exact=False, probe=False
     deadline = time.time() + timeout
     wants = text if isinstance(text, (list, tuple)) else [text]
 
+    def digits(l):
+        # Vision in a Russian widget reads a zero by a digit or «%» as the Cyrillic «О» (rc-2: «0%» → «О%»).
+        return re.sub(r"(?<=\d)[Оо]|[Оо](?=[\d%])", "0", l)
+
     def match(labels):
+        labels = labels + [digits(l) for l in labels]
         return [x for x in wants if any((x.lower() == l.strip().lower()) if exact else (x.lower() in l.lower())
                                         for l in labels)]
     seen = []
