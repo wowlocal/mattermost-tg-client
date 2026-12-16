@@ -5,9 +5,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "strip"))
 from _locale_common import open_language, pick, to_settings  # noqa: E402
-from _strip_common import open_bot_dm  # noqa: E402
 
 META = {
     "id": "locale/home-button-language",
@@ -19,6 +17,16 @@ META = {
 }
 
 SLUG = "qa-lang-button"
+BOT = "Agent Browser"
+
+
+def open_bot_dm(q):
+    """The bot's DM from the chat list (a real tap on its row), in either language."""
+    for _ in range(2):
+        q.tap(BOT)
+        if q.wait_for(("Voice Message", "Voice message", "Голосовое сообщение"), type="Button", timeout=6):
+            return
+    q.see(("Voice Message", "Voice message", "Голосовое сообщение"), type="Button", timeout=4)
 
 
 def back_to_chats(q):
