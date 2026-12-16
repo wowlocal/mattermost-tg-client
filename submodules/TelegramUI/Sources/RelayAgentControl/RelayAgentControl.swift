@@ -44,6 +44,12 @@ final class RelayAgentControl {
         RelayAgentSheetHost.shared.installTabBarButtonWhenReady(context: app.context, app: app)
         // The floating otter on every screen (docs/relay-otter.md).
         RelayOtter.shared.install(app: app)
+        // Settings › Ход работы агентов › Агент: the page with the otter's switch is reachable by hand too.
+        relayAgentSettingsPageFactory = { context in
+            return MainActor.assumeIsolated {
+                return relayAgentSettingsController(context: context)
+            }
+        }
         MattermostUIHooks.agentControl = { context, request in
             return await RelayAgentControl.shared.run(context: context, request: request)
         }
