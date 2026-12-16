@@ -244,6 +244,16 @@
       "size": "ipad",
       "person": "carol",
       "note": "home-widgets HOME-F17 only: the iPad lane logged in as carol (lent exclusively for the real-model flow; the dev bot answers only carol, bob and dave); logged out again after the run"
+    },
+    "android-otter": {
+      "udid": "emulator-5680",
+      "platform": "android",
+      "avd": "relay-api36",
+      "model": "Android emulator API 36",
+      "size": "large",
+      "person": "agentctl",
+      "note": "floating otter lane (Android, relay-otter), port 5680, AVD relay-api36 started -read-only (the AVD stays free for others); agentctl on mmdev, who is also on ac-1/ac-ipad: the otter scenarios route the bot's commands to agent_device (args.origin_device)",
+      "agent_device": "android-282400e6-250b-497d-9142-97aff12042f0"
     }
   },
   "matrix": {
