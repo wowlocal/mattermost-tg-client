@@ -310,10 +310,11 @@ final class RelayHubChatListGlue {
         (node.navigationBarView.view as? ChatListNavigationBar.View)?.relayHubHintView = hint
         hint.isHidden = false
         // Telegram's title tap wins while it does something (the passcode lock, the re-login): the hint stays a
-        // picture there (its dot), and the Hub is the tab bar's button.
-        let titleOwnsTap = node.controller?.findTitleView()?.relayTitleOwnsTap ?? false
-        hint.isUserInteractionEnabled = !titleOwnsTap
-        hint.isAccessibilityElement = !titleOwnsTap
+        // picture there (its dot), and the Hub is the tab bar's button. Asked at each touch: the passcode is turned on
+        // in Settings while the list is off screen, and a hint placed before that kept taking the title's tap.
+        hint.yieldsToTitle = { [weak node] in
+            return node?.controller?.findTitleView()?.relayTitleOwnsTap ?? false
+        }
         let theme = self.theme
         hint.update(bots: bots, unseen: RelayHubBridge.hasUnseenChanges(), ringColor: theme?.rootController.navigationBar.opaqueBackgroundColor ?? .white, dotColor: theme?.list.itemAccentColor ?? .systemBlue)
         let titleFrame = anchor.text

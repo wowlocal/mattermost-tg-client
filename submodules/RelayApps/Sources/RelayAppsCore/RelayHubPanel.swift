@@ -1079,8 +1079,23 @@ public final class RelayHubTitleHintView: UIControl {
         preconditionFailure()
     }
 
+    /// HUB-024: asked at each touch. True while the title's own tap does something (Telegram's passcode lock, the
+    /// re-login): the hint then takes no touch and no VoiceOver focus, so the title is Telegram's again.
+    public var yieldsToTitle: (() -> Bool)?
+
+    public override var isAccessibilityElement: Bool {
+        get {
+            return self.yieldsToTitle?() != true
+        }
+        set {
+        }
+    }
+
     /// A finger-sized target (44 pt, Apple's and Telegram's minimum) around the title.
     public override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        if self.yieldsToTitle?() == true {
+            return false
+        }
         let dx = max(0.0, (44.0 - self.bounds.width) / 2.0)
         let dy = max(0.0, (44.0 - self.bounds.height) / 2.0)
         return self.bounds.insetBy(dx: -dx, dy: -dy).contains(point)
