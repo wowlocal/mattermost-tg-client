@@ -143,6 +143,27 @@ class Seeder:
             raise SeedError("unknown seed op %r" % _op)
         return fn(**kw)
 
+    def _home(self):
+        """The Hermes plugin's Home Screen widget tools, pointed at this device's person (as the Hub's)."""
+        self._use_bot()
+        from relay_browser import home_widgets  # the plugin dir is on sys.path once the Hub helper is loaded
+        return home_widgets
+
+    def op_home_post(self, slug, title, template="title", fields=None, visual=None):
+        """A Home Screen card from the bot; its announcement post (props relay_home) carries «На экран «Домой»»."""
+        args = {"slug": slug, "title": title, "template": template, "after_removal": True}
+        if fields is not None:
+            args["fields"] = fields
+        if visual is not None:
+            args["visual"] = visual
+        out = json.loads(self._home().relay_home_widget_post(args))
+        if not out.get("ok"):
+            raise SeedError("home_post %s: %s" % (slug, json.dumps(out, ensure_ascii=False)[:300]))
+        return out
+
+    def op_home_remove(self, slug):
+        return json.loads(self._home().relay_home_widget_remove({"slug": slug}))
+
     def op_hub_list(self):
         out = self._tool("list", {})
         return {"ok": out.get("ok", True), "widgets": out.get("widgets", []), "muted": out.get("muted", False),

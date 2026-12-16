@@ -12,7 +12,7 @@ def to_settings(q):
 
 def open_language(q):
     """Settings → Язык / Language (scrolls down to the row Telegram puts under Power Saving)."""
-    for _ in range(3):
+    for _ in range(5):  # rc-2's Settings is longer (Home Screen Widgets, Agent): 3 swipes fell short on a phone
         if q.find(("Язык", "Language"), exact=True, ocr=True):
             break
         q.swipe("up", distance=0.4)

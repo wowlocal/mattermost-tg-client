@@ -346,7 +346,8 @@ enum PostConverter {
     }
 
     /// «На экран «Домой»» for a bot post carrying `relay_home: {bot, slug}` (the browser plugin's announcement of a home
-    /// card): a URL button to `relay://home/add`, in the app's language.
+    /// card): a URL button to `relay://home/add`. Its title here is a fallback: the chat draws it in the app's current
+    /// language (ChatMessageActionButtonsNode, HOME-001).
     static func homeWidgetButton(post: Post, message: String) -> ReplyMarkupButton? {
         guard let props = post.props["relay_home"]?.foundationObject as? [String: Any], let slug = props["slug"] as? String, !slug.isEmpty else {
             return nil
