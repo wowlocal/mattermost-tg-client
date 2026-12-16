@@ -481,7 +481,12 @@ def tap_newest_add_button(q, title=None):
                 break
         q.step("The newest announcement's button is below the composer: scroll a little")
     else:
-        q.fail("no «На экран «Домой»» button under the bot's newest message")
+        # the chat is scrolled to its end by now: the lowest button belongs to the newest announcement
+        buttons = [x for x in q.find(label, type="Button") if top < x.cy < bottom]
+        if not buttons:
+            q.fail("no «На экран «Домой»» button under the bot's newest message")
+        q.log("the newest announcement's text is not readable here: the lowest button")
+        b = max(buttons, key=lambda e: e.cy)
     q.tap_xy(b.cx, b.cy, "the «На экран «Домой»» button under the newest announcement")
     return b
 
