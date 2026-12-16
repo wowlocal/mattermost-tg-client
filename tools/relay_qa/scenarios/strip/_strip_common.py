@@ -73,6 +73,11 @@ def nav_not_covered(q, texts=(), ids=(), what=""):
             continue
         if (e.id or "").startswith(("relay-approval-", "relay-progress-", "relay-hub-card-")):
             continue  # a message's or card's own buttons scrolled under the bars (UX rc-1 final, rc-ux-large): content
+        if (e.label or "").startswith(("Ваше сообщение", "Your message", "Сообщение от", "Message from",
+                                       "Входящее сообщение", "Incoming message", "Исходящее сообщение",
+                                       "Outgoing message")):
+            continue  # a message bubble scrolled under the bars (rc-2, rc-ux-large: «Ваше сообщение, что тут
+            # решили?»): content, not a bar's control
         if e.y < 0:
             continue  # scrolled off the top (a message's button above the screen, UX rc-1 final): not a bar's control
         if e.w > q.screen_w * 0.6:
