@@ -368,6 +368,38 @@
    "scenario": "home-widgets/sheet-removed-card",
    "bad": "8c72977c07",
    "stage_should_have_caught": "1"
+  },
+  "BROW-062": {
+   "title": "Dark theme: the address bar on the keyboard has a white panel and a light-grey field over the start page",
+   "found_by": "owner",
+   "platform": "ios",
+   "scenario": "browser/address-bar-dark-theme",
+   "bad": "3c097a6290",
+   "stage_should_have_caught": "3"
+  },
+  "BROW-063": {
+   "title": "The empty address field over the start page shows no placeholder («Поиск или адрес»)",
+   "found_by": "owner",
+   "platform": "ios",
+   "scenario": "browser/address-field-placeholder",
+   "bad": "3c097a6290",
+   "stage_should_have_caught": "3"
+  },
+  "BROW-064": {
+   "title": "Typing suggestions list the same page twice (a pull request and its /files tab, same title)",
+   "found_by": "owner",
+   "platform": "ios",
+   "scenario": "browser/address-suggestions-one-per-page",
+   "bad": "3c097a6290",
+   "stage_should_have_caught": "3"
+  },
+  "BROW-065": {
+   "title": "Switching to night mode with the browser's start page or typing list open leaves a white list with white text",
+   "found_by": "barfix-agent",
+   "platform": "ios",
+   "scenario": "browser/address-bar-dark-theme",
+   "bad": "3c097a6290",
+   "stage_should_have_caught": "3"
   }
  },
  "quarantine": {
