@@ -1,12 +1,12 @@
 {
  "night-toast.rc-ux-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-15T22:40:56",
-   "by": "ux-reviewer (Opus 5.5)",
-   "commit": "8c72977c070d57afc7de678d5ba1af5499d1ec2d",
-   "run": "20261215-221133-ux-ac2-ipad"
+   "at": "2026-12-16T20:52:54",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-194527-fk-ipad2"
   },
-  "png": "eaf8adc9d3324f8381f1993b3b7204e75a40f0fc1ebc878fd07bf0ad0c608134",
+  "png": "d9337156b48be7b50c41411a1d9a308b231cff4c6864e84a87c97ca50a66c424",
   "tree": [
    {
     "frame": [
@@ -21,7 +21,18 @@
    },
    {
     "frame": [
-     252,
+     20,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     251,
      1142,
      48,
      48
@@ -34,12 +45,12 @@
  },
  "night-toast.rc-ux-large.dark.ru": {
   "approved": {
-   "at": "2026-12-16T19:37:11",
-   "by": "ux-reviewer (Opus 5.5)",
+   "at": "2026-12-16T20:52:55",
+   "by": "ux-reviewer-2 (Opus 5.5)",
    "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-182416-ux142-ac-large"
+   "run": "20261216-201629-fk-ph-large"
   },
-  "png": "0ef7fc99a584bdefb38260906f853cf0456398381d0741c17f74b131d01d37ed",
+  "png": "81eff9f32ca36ad8cc4f0281f604a86ab888b33b51a4cc15fad2b14420d629ec",
   "tree": [
    {
     "frame": [
@@ -66,7 +77,7 @@
    {
     "frame": [
      20,
-     872,
+     802,
      64,
      64
     ],
@@ -77,24 +88,35 @@
    {
     "frame": [
      356,
-     872,
+     802,
      64,
      64
     ],
     "key": "relay-tabbar-accessory",
     "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     878,
+     56,
+     56
+    ],
+    "key": "Button:",
+    "label": "",
     "type": "Button"
    }
   ]
  },
  "night-toast.rc-ux-large.light.ru.AX-XL": {
   "approved": {
-   "at": "2026-12-16T19:37:11",
-   "by": "ux-reviewer (Opus 5.5)",
+   "at": "2026-12-16T20:52:55",
+   "by": "ux-reviewer-2 (Opus 5.5)",
    "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-182416-ux142-ac-large"
+   "run": "20261216-201629-fk-ph-large"
   },
-  "png": "443854b8f89d3a13c45fa8b4f12bc7e08e8210df728f3879660dfc99ab021ddb",
+  "png": "608b35c3a06e20263836fffe2b883beaabf7ec3b34457080546cfe20bf568a28",
   "tree": [
    {
     "frame": [
@@ -121,7 +143,7 @@
    {
     "frame": [
      20,
-     872,
+     802,
      64,
      64
     ],
@@ -132,24 +154,35 @@
    {
     "frame": [
      356,
-     872,
+     802,
      64,
      64
     ],
     "key": "relay-tabbar-accessory",
     "label": "Приложения",
     "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     878,
+     56,
+     56
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
    }
   ]
  },
  "night-toast.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-16T19:37:11",
-   "by": "ux-reviewer (Opus 5.5)",
+   "at": "2026-12-16T20:52:55",
+   "by": "ux-reviewer-2 (Opus 5.5)",
    "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-182413-ux142-ac-small"
+   "run": "20261216-201626-fk-ph-small"
   },
-  "png": "ed112e9d0bc60cf180b77e7a9b3587b98e1192ad71d35bce4e774a14d4f49b83",
+  "png": "d300c78e03479a874a271163641d9a979a564f9b841270e4780e603df583ba03",
   "tree": [
    {
     "frame": [
@@ -176,7 +209,7 @@
    {
     "frame": [
      20,
-     760,
+     690,
      64,
      64
     ],
@@ -187,12 +220,23 @@
    {
     "frame": [
      306,
-     760,
+     690,
      64,
      64
     ],
     "key": "relay-tabbar-accessory",
     "label": "Apps",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     766,
+     56,
+     56
+    ],
+    "key": "Button:",
+    "label": "",
     "type": "Button"
    }
   ]

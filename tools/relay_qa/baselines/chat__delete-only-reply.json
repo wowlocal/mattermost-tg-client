@@ -397,18 +397,18 @@
  },
  "one-reply.rc2.light.ru": {
   "approved": {
-   "at": "2026-12-16T18:24:19",
-   "by": "ux-reviewer (Opus 5.5)",
+   "at": "2026-12-16T21:32:59",
+   "by": "ux-reviewer-2 (Opus 5.5)",
    "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-065933-final-142b"
+   "run": "20261216-201357-rc2fix-142b"
   },
-  "png": "142adb15ab94d35dfc923c66a47433e97798a345fabe3569f4263c3e5bf68838",
+  "png": "82916c532caec2829df187acb1e5454bcf63880627c1adaa1adea3318de0c994",
   "tree": [
    {
     "frame": [
-     232,
+     226,
      665,
-     161,
+     167,
      42
     ],
     "key": "Button:1  ответ",

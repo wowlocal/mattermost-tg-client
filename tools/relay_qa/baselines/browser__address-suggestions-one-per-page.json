@@ -1,12 +1,210 @@
 {
+ "opened-from-list.rc-ux-large.dark.ru": {
+  "approved": {
+   "at": "2026-12-16T20:52:55",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-201206-fk-sug-large"
+  },
+  "png": "c5fdecb55aeedeb67680d3e66b3451ea0ab5d5ad9d46f824439461264edc6268",
+  "tree": [
+   {
+    "frame": [
+     0,
+     878,
+     56,
+     56
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     886,
+     280,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     328,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     380,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   }
+  ]
+ },
+ "opened-from-list.rc-ux-large.light.ru.AX-XL": {
+  "approved": {
+   "at": "2026-12-16T20:52:55",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-201206-fk-sug-large"
+  },
+  "png": "c969089eb81a366a4712e4443fbde2e6ed108db73f64a434785f09ccf5403829",
+  "tree": [
+   {
+    "frame": [
+     0,
+     878,
+     56,
+     56
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Назад",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     886,
+     280,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Адрес",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     328,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Вкладки",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     380,
+     886,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Меню",
+    "type": "Button"
+   }
+  ]
+ },
+ "opened-from-list.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-16T20:52:55",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-201203-fk-sug-small"
+  },
+  "png": "e38370b9d0d945c19b513b3b4332ed8f95199b12860b415e3197911171e1a138",
+  "tree": [
+   {
+    "frame": [
+     0,
+     766,
+     56,
+     56
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     16,
+     774,
+     44,
+     44
+    ],
+    "key": "relay-browser-back",
+    "label": "Back",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     54,
+     774,
+     230,
+     44
+    ],
+    "key": "relay-browser-address",
+    "label": "Address",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     278,
+     774,
+     44,
+     44
+    ],
+    "key": "relay-browser-tabs",
+    "label": "Tabs",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     330,
+     774,
+     44,
+     44
+    ],
+    "key": "relay-browser-menu",
+    "label": "Menu",
+    "type": "Button"
+   }
+  ]
+ },
  "typing-sites.rc-ux-large.dark.ru": {
   "approved": {
-   "at": "2026-12-16T19:37:11",
-   "by": "ux-reviewer (Opus 5.5)",
+   "at": "2026-12-16T20:52:55",
+   "by": "ux-reviewer-2 (Opus 5.5)",
    "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-182416-ux142-ac-large"
+   "run": "20261216-201206-fk-sug-large"
   },
-  "png": "8dfc000870f3e7f7c30979db79afd9aed6cae70297a2afb050a44e17da5357e4",
+  "png": "d053cb9f17953578483e76daa149437d7950aff3af01efc296047e9be3628de1",
   "tree": [
    {
     "frame": [
@@ -38,6 +236,17 @@
      56
     ],
     "key": "relay-typing-site-0",
+    "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     165,
+     416,
+     56
+    ],
+    "key": "relay-typing-site-1",
     "label": "127.0.0.1/github.html, wowlocal · сегодня",
     "type": "Link"
    },
@@ -89,12 +298,12 @@
  },
  "typing-sites.rc-ux-large.light.ru.AX-XL": {
   "approved": {
-   "at": "2026-12-16T19:37:11",
-   "by": "ux-reviewer (Opus 5.5)",
+   "at": "2026-12-16T20:52:55",
+   "by": "ux-reviewer-2 (Opus 5.5)",
    "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-182416-ux142-ac-large"
+   "run": "20261216-201206-fk-sug-large"
   },
-  "png": "3de4908d5c46ec3409c317876fe2f6a813a70fc5f745130315fe74033a4c827b",
+  "png": "b7cb93cbaf7ed528949019bdfbbb3ff5ac34666aaf2628e40750d046c137a419",
   "tree": [
    {
     "frame": [
@@ -126,6 +335,17 @@
      70
     ],
     "key": "relay-typing-site-0",
+    "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · сегодня",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     186,
+     416,
+     70
+    ],
+    "key": "relay-typing-site-1",
     "label": "127.0.0.1/github.html, wowlocal · сегодня",
     "type": "Link"
    },
@@ -177,12 +397,12 @@
  },
  "typing-sites.rc-ux-small.light.en": {
   "approved": {
-   "at": "2026-12-16T19:37:11",
-   "by": "ux-reviewer (Opus 5.5)",
+   "at": "2026-12-16T20:52:55",
+   "by": "ux-reviewer-2 (Opus 5.5)",
    "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-182413-ux142-ac-small"
+   "run": "20261216-201203-fk-sug-small"
   },
-  "png": "e40433219b9c2b7a6c97da333bf91996380b3a10e9ea142b8abb14f7fa4c49f6",
+  "png": "1b0b982a00fe63ba399da088c7db5104f576e2f2059b832d6bd21c5e4f41e7cd",
   "tree": [
    {
     "frame": [
@@ -214,6 +434,17 @@
      56
     ],
     "key": "relay-typing-site-0",
+    "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · today",
+    "type": "Link"
+   },
+   {
+    "frame": [
+     12,
+     158,
+     366,
+     56
+    ],
+    "key": "relay-typing-site-1",
     "label": "127.0.0.1/github.html, wowlocal · today",
     "type": "Link"
    },

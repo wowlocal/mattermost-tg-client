@@ -122,12 +122,12 @@
  },
  "toast-in-chat.rc-ux-large.dark.ru": {
   "approved": {
-   "at": "2026-12-16T19:37:11",
-   "by": "ux-reviewer (Opus 5.5)",
+   "at": "2026-12-16T20:53:14",
+   "by": "ux-reviewer-2 (Opus 5.5)",
    "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-182416-ux142-ac-large"
+   "run": "20261216-200145-fk-large3"
   },
-  "png": "3add305799e238f0f7535700e4a457601625ddd2e7c82a6c6db6c48a701e938c",
+  "png": "0dd46c021733d996d2b7f5106b67c446be7a04a0fe684ec99f80c9aeabdbeba0",
   "tree": [
    {
     "frame": [
@@ -204,6 +204,171 @@
     ],
     "key": "Button:Голосовое сообщение",
     "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ },
+ "toast-in-chat.rc-ux-large.light.ru.AX-XL": {
+  "approved": {
+   "at": "2026-12-16T20:52:55",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-200145-fk-large3"
+  },
+  "png": "8cdb18728eba1020d48de31e70dfe2021a093bb673bbb6fc38507ea33b3868e2",
+  "tree": [
+   {
+    "frame": [
+     47,
+     378,
+     331,
+     42
+    ],
+    "key": "Button:1  ответ",
+    "label": "1  ответ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     322,
+     888,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     332,
+     877,
+     32,
+     51
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     888,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     23,
+     883,
+     394,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     362,
+     902,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     374,
+     888,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ },
+ "toast-in-chat.rc-ux-small.light.en": {
+  "approved": {
+   "at": "2026-12-16T20:52:54",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-194530-fk-small1"
+  },
+  "png": "8e61aeebf6abf34143422ea4241dc04ce00d47ee04e852c53c3395357af4ebab",
+  "tree": [
+   {
+    "frame": [
+     272,
+     776,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     282,
+     776,
+     32,
+     40
+    ],
+    "key": "Button:Stickers",
+    "label": "Stickers",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     776,
+     40,
+     40
+    ],
+    "key": "Button:Send media",
+    "label": "Send media",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     782,
+     354,
+     50
+    ],
+    "key": "Button:Start ",
+    "label": "Start ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     312,
+     796,
+     0,
+     0
+    ],
+    "key": "Button:Send",
+    "label": "Send",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     324,
+     776,
+     46,
+     40
+    ],
+    "key": "Button:Voice message",
+    "label": "Voice message",
     "type": "Button"
    }
   ]
