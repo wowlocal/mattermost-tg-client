@@ -38,7 +38,7 @@ def run(q):
     q.see("Settings", exact=True, ocr="only", timeout=8)
     try:
         q.seed("home_remove", slug=SLUG)
-        q.seed("home_post", slug=SLUG, title="Language check", template="title")
+        q.seed("home_post", slug=SLUG, title="Language check", template="note", fields={"text": "QA language check"})
         q.tap_text(("Chats", "Чаты"), exact=True)
         open_bot_dm(q)
         q.see("Add to Home Screen", ocr="only", timeout=12)
