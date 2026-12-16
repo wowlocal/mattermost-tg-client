@@ -330,6 +330,16 @@ public final class RelayHomeCatalogWriter {
         if !changed.isEmpty || accountsChanged || previous == nil {
             store.writeCatalog(catalog)
             self.lastWrite = Date()
+            // Pictures of cards no longer in the catalog (removed, or a signed-out account's: D10) leave the device;
+            // `relay-home` survives launches now (it was swept at every launch before, review fix).
+            var shots = store.readShotIndex()
+            let gone = shots.prune(keep: Set(catalog.items.map(\.key)))
+            if !gone.isEmpty {
+                store.writeShotIndex(shots)
+                for file in gone {
+                    try? FileManager.default.removeItem(at: store.shotsDirectory.appendingPathComponent(file))
+                }
+            }
         }
         // Reload only when a placed widget draws differently (the budget, review decision 7): placed keys come from
         // the extension (`placed.json`, also widgets that took the default).

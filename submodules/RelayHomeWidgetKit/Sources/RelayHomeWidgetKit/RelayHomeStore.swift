@@ -34,8 +34,12 @@ public final class RelayHomeStore {
         guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) else {
             return nil
         }
-        let directory = container.appendingPathComponent("relay-home", isDirectory: true)
+        var directory = container.appendingPathComponent("relay-home", isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        // Not in backups (as Telegram's telegram-data): cached cards, queued taps and pictures are the device's own.
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? directory.setResourceValues(values)
         return RelayHomeStore(directory: directory)
     }
 
