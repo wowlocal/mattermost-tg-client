@@ -61,6 +61,12 @@ public final class ChatListTitleView: UIView, NavigationBarTitleView, Navigation
     public var relayLayoutChanged: (() -> Void)?
     private var relayLastContentFrame: CGRect?
 
+    /// Relay: the title's own tap is live (Telegram's passcode lock, or "Session expired" → re-login): the Hub's
+    /// hint over the title must not take it (rc-2: with a passcode set, a tap on «Чаты» opened the Hub, not the lock).
+    public var relayTitleOwnsTap: Bool {
+        return !self.buttonView.isHidden
+    }
+
     public var relayContentFrame: CGRect {
         var frame = self.titleNode.frame
         if !self.activityIndicator.isHidden, self.activityIndicator.frame.width > 0.0 {
@@ -125,7 +131,12 @@ public final class ChatListTitleView: UIView, NavigationBarTitleView, Navigation
             }
             self.proxyNode.isHidden = !self.title.hasProxy
             
+            let relayOwnedTap = !self.buttonView.isHidden
             self.buttonView.isHidden = !self.title.isPasscodeSet && !self.title.mattermostOpensRelogin // MATTERMOST
+            if relayOwnedTap != !self.buttonView.isHidden, let relayLayoutChanged = self.relayLayoutChanged {
+                // Relay: the Hub's hint over the title gives the tap back to Telegram's lock / re-login.
+                DispatchQueue.main.async(execute: relayLayoutChanged)
+            }
             if self.title.isPasscodeSet && !self.title.activity {
                 if self.lockView.isHidden && animated {
                     self.lockView.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.15)
