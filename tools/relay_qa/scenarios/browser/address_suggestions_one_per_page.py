@@ -79,9 +79,15 @@ def run(q):
             q.see(id="relay-browser-start-page", timeout=8)
             bar(q, "relay-browser-address", "Address", "Адрес")
             q.see(id="relay-browser-start-typing", timeout=6)
-            q.tap(id=others[0].id)
+            # The list re-sorts by recency once github opened (its row is first now): pick the other site by what the
+            # row says, not by the index it had before (2nd UX review: the old index opened github again).
+            fresh = [e for e in q.find(id="relay-typing-site-*") if "github.html" not in e.label]
+            q.check(bool(fresh), "another site is listed besides github: %s" % [e.label for e in q.find(id="relay-typing-site-*")])
+            q.log("other site: %s" % fresh[0].label)
+            q.tap(id=fresh[0].id)
             q.not_see(id="relay-browser-start-page", timeout=10)
             q.not_see(id="relay-browser-start-typing", timeout=3)
+            q.not_see("wowlocal", timeout=3)          # github's page: the other site opened, not github again
             q.shot("opened-other-site")
         return
     cancel_typing(q)
