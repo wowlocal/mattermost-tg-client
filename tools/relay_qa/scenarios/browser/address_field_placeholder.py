@@ -9,7 +9,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import bar, open_browser  # noqa: E402
+from _common import bar, cancel_typing, open_browser, typing_ready  # noqa: E402
 
 META = {
     "id": "browser/address-field-placeholder",
@@ -35,7 +35,7 @@ def run(q):
     q.flow_begin("N9", "focus the empty bar over the start page")
     open_browser(q)
     bar(q, "relay-browser-address", "Address", "Адрес")
-    q.see(id="relay-browser-start-typing", timeout=6)
+    typing_ready(q)
     q.shot("empty-field")
     q.check(placeholder_in_field(q, 4), "the empty address field shows no «Поиск или адрес»")
 
@@ -47,5 +47,5 @@ def run(q):
     q.tap(id="relay-browser-address-clear")
     q.check(placeholder_in_field(q, 4), "the cleared field shows no «Поиск или адрес»")
     q.shot("cleared-field")
-    q.tap(id="relay-browser-address-cancel")
+    cancel_typing(q)
     q.see(id="relay-browser-start-page", timeout=6)

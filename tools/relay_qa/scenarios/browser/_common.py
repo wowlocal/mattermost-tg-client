@@ -38,3 +38,34 @@ def open_tabs(q):
     q.step("Tap ⧉ (Tabs)")
     bar(q, "relay-browser-tabs", "Tabs", "Вкладки")
     q.see(id="relay-tab-overview", timeout=6)
+
+
+def is_ipad(q):
+    """The regular-width layout (iPad): the browser shows Telegram's own address list there, not Relay's typing list."""
+    app = next((e for e in q.screen() if e.type == "Application"), None)
+    return bool(app and app.w >= 700)
+
+
+def typing_ready(q):
+    """The bar is in its typing state. iPhone: Relay's typing list (relay-browser-start-typing). iPad: Telegram's own
+    address list (BrowserAddressListComponent), which is not in the accessibility tree and appears only with history,
+    so the focused field is the sign there."""
+    if is_ipad(q):
+        q.see(id="relay-browser-address-field", timeout=6)
+    else:
+        q.see(id="relay-browser-start-typing", timeout=6)
+
+
+def ipad_address_rows(q, needle):
+    """iPad: the address list's rows whose URL line contains `needle`, read by OCR (Telegram's list has no
+    accessibility elements)."""
+    return [t for t in q.d.texts() if needle in t.label.replace(" ", "")]
+
+
+def cancel_typing(q):
+    """Leave the bar's typing state as a person does: «Отмена» (relay-browser-address-cancel) on iPhone; on iPad the
+    bar has no cancel button, a tap on the page below the address list ends editing."""
+    if q.find(id="relay-browser-address-cancel") or not is_ipad(q):
+        q.tap(id="relay-browser-address-cancel")
+    else:
+        q.tap_xy(q.screen_w / 2, q.screen_h * 0.75, "the page below the address list (iPad: the bar has no cancel)")

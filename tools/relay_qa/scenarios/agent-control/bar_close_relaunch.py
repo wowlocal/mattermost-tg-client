@@ -16,6 +16,7 @@ META = {
     "tags": ["agent-control", "sheet", "regression"],
     "bugs": ["AGEN-014"],
     "surfaces": ["relay-agent-sheet"],
+    "run_on": {"size": ["default", "small", "large"]},   # phones only while AGEN-017 is open: the iPad's sheet cannot minimize
 }
 
 

@@ -26,14 +26,23 @@ def run(q):
     ui(q, "ui_settings_set", id="notifications.in_app_sounds", value=True)
     time.sleep(6.5)
     open_chat(q, "Off-Topic")
-    field = q.see(q.L("Message", "Сообщение"), ocr="only", timeout=8)
+    # The composer's text field (its placeholder «Сообщение», or a draft a shared lane left in it): what it shows must
+    # stay readable while the toast is up.
+    field = q.see(type="TextArea", timeout=8)
+
+    def field_text():
+        return [t for t in q.d.texts() if field.x - 6 <= t.cx <= field.x + field.w + 6
+                and field.y - 8 <= t.cy <= field.y + field.h + 8]
+    before = field_text()
+    expect(q, bool(before), "the composer's field shows no text (placeholder or draft) before the toast")
     q.flow_begin("AC-SET-F1", "the agent changes a setting while the person is in a chat")
     hold(q)
     out = ui(q, "ui_settings_set", id="notifications.in_app_sounds", value=False)
     expect(q, out.get("toast") is True, "no toast: %s" % out)
-    toast = q.see(q.L("Sounds in App", "Звук в приложении"), ocr="only", timeout=6)
+    # The setting's own title, as the app names it («In-App Sounds» / «Звук в приложении»).
+    toast = q.see(out.get("title") or q.L("In-App Sounds", "Звук в приложении"), ocr="only", timeout=6)
     q.shot("toast-in-chat")
-    still = q.find(q.L("Message", "Сообщение"), ocr="only")
+    still = field_text()
     hold(q, False)
     q.tap_text(q.L("Undo", "Отменить"))
     time.sleep(1.0)

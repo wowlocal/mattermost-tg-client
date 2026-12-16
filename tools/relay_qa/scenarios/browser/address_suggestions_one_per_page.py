@@ -12,7 +12,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import FIXTURES, bar, go, open_browser, open_tabs  # noqa: E402
+from _common import FIXTURES, bar, cancel_typing, go, ipad_address_rows, is_ipad, open_browser, open_tabs  # noqa: E402
 
 META = {
     "id": "browser/address-suggestions-one-per-page",
@@ -42,16 +42,47 @@ def run(q):
     q.key("return")
     q.see("wowlocal", timeout=15)
 
+    q.step("Visit a second site, so the list holds two (each row is then tapped)")
+    go(q, "dns.html", "RTX")
+
     q.flow_begin("N9", "a new tab: the typing list shows the page once")
     open_tabs(q)
     q.tap(id="relay-tab-overview-new")
     q.see(id="relay-browser-start-page", timeout=8)
     bar(q, "relay-browser-address", "Address", "Адрес")
-    q.see(id="relay-browser-start-typing", timeout=6)
-    q.see(id="relay-typing-site-0", timeout=6)
-    q.shot("typing-sites")
-    rows = [e for e in q.find(id="relay-typing-site-*") if "127.0.0.1/github.html" in e.label]
-    q.log("github rows: %s" % [e.label for e in rows])
-    q.check(len(rows) == 1, "the page is listed %d times: %s" % (len(rows), [e.label.split(",")[0] for e in rows]))
-    q.tap(id="relay-browser-address-cancel")
+    if is_ipad(q):
+        # iPad: Telegram's «Последние посещения» list (no accessibility elements): its URL lines by OCR.
+        q.see(("Последние посещения", "ПОСЛЕДНИЕ ПОСЕЩЕНИЯ", "Recently Visited", "RECENTLY VISITED"), ocr="only",
+              timeout=8)
+        q.shot("typing-sites")
+        rows = ipad_address_rows(q, "127.0.0.1:8895/github.html")
+        q.log("github rows (OCR): %s" % [t.label for t in rows])
+        q.check(len(rows) == 1, "the page is listed %d times: %s" % (len(rows), [t.label for t in rows]))
+    else:
+        q.see(id="relay-browser-start-typing", timeout=6)
+        q.see(id="relay-typing-site-0", timeout=6)
+        q.shot("typing-sites")
+        rows = [e for e in q.find(id="relay-typing-site-*") if "127.0.0.1/github.html" in e.label]
+        q.log("github rows: %s" % [e.label for e in rows])
+        q.check(len(rows) == 1, "the page is listed %d times: %s" % (len(rows), [e.label.split(",")[0] for e in rows]))
+        sites = q.find(id="relay-typing-site-*")
+        q.flow_begin("N9", "tap the page's row: the browser opens it")
+        q.tap(id=rows[0].id)
+        q.see("wowlocal", timeout=15)
+        q.not_see(id="relay-browser-start-page", timeout=3)
+        q.shot("opened-from-list")
+        others = [e for e in sites if e.id != rows[0].id]
+        if others:
+            q.flow_begin("N9", "a new tab: tap another listed site, it opens")
+            open_tabs(q)
+            q.tap(id="relay-tab-overview-new")
+            q.see(id="relay-browser-start-page", timeout=8)
+            bar(q, "relay-browser-address", "Address", "Адрес")
+            q.see(id="relay-browser-start-typing", timeout=6)
+            q.tap(id=others[0].id)
+            q.not_see(id="relay-browser-start-page", timeout=10)
+            q.not_see(id="relay-browser-start-typing", timeout=3)
+            q.shot("opened-other-site")
+        return
+    cancel_typing(q)
     q.see(id="relay-browser-start-page", timeout=6)

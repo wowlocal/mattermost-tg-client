@@ -5,7 +5,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _ac_common import chat_list, expect, hold, setting, ui  # noqa: E402
+from _ac_common import chat_list, expect, hold, setting, toast_sees, ui  # noqa: E402
 
 META = {
     "id": "agent-control/set-night-mode",
@@ -25,7 +25,7 @@ def run(q):
     time.sleep(1.0)
     out = ui(q, "ui_settings_set", id="appearance.night_mode", value=True)
     expect(q, out.get("ok") and out.get("toast") is True, "set failed or no toast: %s" % out)
-    q.see(q.L("Night Mode → On", "Ночной режим → Вкл"), timeout=6)
+    toast_sees(q, q.L("Night Mode → On", "Ночной режим → Вкл"), timeout=6)
     q.shot("night-toast")
     # The person checks Settings ▸ Appearance: the row says on.
     expect(q, setting(q, "appearance.night_mode") is True, "night mode not on after the set")

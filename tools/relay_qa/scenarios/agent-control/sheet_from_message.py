@@ -27,10 +27,39 @@ def run(q):
     to_root(q, "chats")
     close_bar_if_any(q)
     town = q.seed("channel_id", team="engineering", channel_name="town-square")["id"]
-    rows = [e for e in q.find("Town Square") if e.cy > 120]
-    # The engineering team's Town Square has the newest post (the one just written): the first row.
-    q.tap_xy(rows[0].cx, rows[0].cy, "the Town Square row with the newest post")
-    time.sleep(2.0)
+    # The engineering team's Town Square row: the one whose preview is the post just written (rows only, not the
+    # folder filters; at AX-XL the list may have scrolled the row half under the header: tap its lower part). Each
+    # tap is checked by the channel it opens.
+    def town_rows():
+        cells = [e for e in q.find("Town Square") if e.type == "GenericElement" and e.h >= 50
+                 and not (q.screen_w >= 700 and e.x >= 300)]   # iPad: the list's column (a hidden folder page lies right)
+        return sorted([e for e in cells if text in (e.value or "")], key=lambda e: e.cy) + \
+            sorted([e for e in cells if text not in (e.value or "") and e.cy > 110], key=lambda e: e.cy)
+
+    def settled_row():
+        # The list may still be moving after the launch (AX-XL: the header grew and the rows slid down 116 pt between
+        # two reads): the row once its place holds for a moment.
+        last = None
+        for _ in range(8):
+            rows = town_rows()
+            row = rows[0] if rows else None
+            if row is not None and last is not None and abs(row.y - last.y) < 2:
+                return row
+            last = row
+            time.sleep(0.7)
+        return last
+
+    for attempt in range(2):
+        row = settled_row()
+        expect(q, row is not None, "no Town Square row on the chat list")
+        q.tap_xy(row.cx, max(row.cy, row.y + row.h * 0.75), "the Town Square row with the newest post")
+        time.sleep(2.0)
+        if screen(q).get("channel") == town:
+            break
+        q.log("not engineering's Town Square (attempt %d): %s" % (attempt + 1, screen(q)))
+        if screen(q).get("kind") != "chats":
+            q.back()
+            time.sleep(1.0)
     expect(q, screen(q).get("channel") == town, "not in engineering's Town Square")
     q.flow_begin("AC-ANY-F7", "long-press the message, «Спросить …»")
     msg = scroll_to_text(q, text)

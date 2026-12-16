@@ -9,7 +9,9 @@ from _ac_common import chat_list, expect, open_chat, screen, ui  # noqa: E402
 
 META = {"id": "agent-control/sheet-minimize", "title": "The agent's sheet: open, minimize, everywhere, relaunch",
         "spec": "docs/relay-agent-control.md", "flows": ["AC-ANY-F1", "AC-ANY-F3"], "tags": ["agent-control", "sheet"],
-        "surfaces": ["relay-agent-entry-tabbar", "relay-agent-sheet"]}
+        "surfaces": ["relay-agent-entry-tabbar", "relay-agent-sheet"],
+        "run_on": {"size": ["default", "small", "large"]},   # phones only while AGEN-017 is open: the iPad's sheet cannot minimize
+        }
 
 
 def run(q):

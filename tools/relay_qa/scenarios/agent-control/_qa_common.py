@@ -6,7 +6,7 @@ Everything the person does is real input (taps, typing, swipes). The bot's side 
 """
 import time
 
-from _ac_common import BOT, expect, hold, screen, setting, ui  # noqa: F401
+from _ac_common import BOT, expect, hold, is_ipad, screen, setting, toast_sees, ui  # noqa: F401
 
 
 def H(q):
@@ -18,7 +18,23 @@ def H(q):
 def tab(q, en, ru):
     """A tab of Telegram's floating tab bar, by its visible title (the bar is not in the accessibility tree)."""
     H(q)
-    q.tap_text(q.L(en, ru), below=q.screen_h - 160)
+    if q.find(q.L(en, ru), ocr="only", below=q.screen_h - 160):
+        q.tap_text(q.L(en, ru), below=q.screen_h - 160)
+    else:
+        # iPad: Telegram's bar shows icons only (no titles, no labels in the tree): its items are the 53×40 groups in
+        # the bar, left to right Chats, Activity, Settings.
+        items, seen = [], set()
+        for e in q.screen():
+            if e.y > q.screen_h - 120 and 44 <= e.w <= 62 and 34 <= e.h <= 46 and e.type == "Group" \
+                    and round(e.x) not in seen:
+                seen.add(round(e.x))
+                items.append(e)
+        items.sort(key=lambda e: e.x)
+        order = {"Chats": 0, "Activity": 1, "Settings": len(items) - 1}
+        if not items or en not in order:
+            q.fail("tab «%s»: no titled tab and no icon items in the bar" % en)
+        it = items[order[en]]
+        q.tap_xy(it.cx, it.cy, "the «%s» tab (iPad: an icon without a title or label)" % q.L(en, ru))
     time.sleep(1.2)
 
 
@@ -28,7 +44,10 @@ def to_root(q, which="chats"):
         kind = screen(q)
         k = kind.get("kind")
         if k == "agent_sheet":
-            minimize_sheet(q)
+            if is_ipad(q):
+                close_sheet(q)            # iPad: the form sheet cannot minimize (AGEN-017)
+            else:
+                minimize_sheet(q)
             continue
         if k == "chats" or (k == "settings" and kind.get("page") == "settings"):
             break
@@ -145,13 +164,24 @@ def settings_page(q, row_en, row_ru):
     q.fail("no Settings row %r" % label)
 
 
-def scroll_to_text(q, text, tries=8):
-    """Swipe the chat up until `text` is on screen above the composer (a chat opens at its first unread)."""
+def scroll_to_text(q, text, tries=16):
+    """Swipe the chat up until `text` is on screen above the composer (a chat opens at its first unread: on the shared
+    UX lanes 170+ unread posts). iPad: only the chat's own column (the chat list's row quotes the last message too)."""
     H(q)
+    left = q.screen_w * 0.4 if q.screen_w >= 700 else -1
+
+    def visible():
+        # The bubble itself: its value starts with the text (a chat-list row quotes it after «Исходящее сообщение», and
+        # on iPad a hidden folder page of the list lies under the chat's column).
+        return [e for e in q.find(text) if 100 < e.cy < q.screen_h - 85 and e.cx > left
+                and ((e.value or "").lstrip().startswith(text) or text in (e.label or ""))]
     for _ in range(tries):
-        found = [e for e in q.find(text) if 100 < e.cy < q.screen_h - 85]
+        found = visible()
         if found:
             return found[0]
-        q.swipe("up", at=(0.5, 0.55), distance=0.35)
+        q.swipe("up", at=(0.5 if left < 0 else 0.7, 0.55), distance=0.35)
         time.sleep(0.8)
+    found = visible()
+    if found:
+        return found[0]
     q.fail("could not scroll to %r" % text)
