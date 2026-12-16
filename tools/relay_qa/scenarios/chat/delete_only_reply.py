@@ -4,7 +4,12 @@ Found on 45a8f9d8ca: Saved Messages → reply to a message → delete the reply 
 original keeps «1 Reply ›», also after leaving and opening the chat again; tapping it opens a thread whose title is an
 empty pill and which says «No replies yet».
 """
+import sys
+import os
 import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _chat_common import tap_search  # noqa: E402
 
 META = {
     "id": "chat/delete-only-reply",
@@ -26,7 +31,7 @@ def run(q):
     time.sleep(3)
     q.step("Open Saved Messages through search")
     q.swipe("down", distance=0.25)
-    q.tap_text(("Search", "Поиск"))
+    tap_search(q)
     q.type("Saved")
     q.tap_text(("Saved Messages", "Избранное"))
     token = "thread%d" % (time.time() % 100000)
@@ -65,7 +70,7 @@ def run(q):
     q.back()
     time.sleep(1)
     q.swipe("down", distance=0.25)
-    q.tap_text(("Search", "Поиск"))
+    tap_search(q)
     q.type("Saved")
     q.tap_text(("Saved Messages", "Избранное"))
     q.see(token, timeout=10)

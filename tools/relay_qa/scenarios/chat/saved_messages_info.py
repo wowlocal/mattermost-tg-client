@@ -9,7 +9,12 @@ title (ChatTitleComponent) took the tap anyway, so an empty Saved Messages opene
 Post-conditions: with no shared media the tap leaves the chat as it was (Telegram's inert title); with a link sent,
 the tap opens the info with its «Links» tab.
 """
+import sys
+import os
 import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _chat_common import tap_search  # noqa: E402
 
 META = {
     "id": "chat/saved-messages-info",
@@ -22,7 +27,7 @@ META = {
 
 def _open_saved(q):
     q.swipe("down", distance=0.25)
-    q.tap_text(("Search", "Поиск"))
+    tap_search(q)
     q.type("Saved")
     q.tap_text(("Saved Messages", "Избранное"))
     q.see(("Send media", "Отправить медиа"), timeout=8)

@@ -4,7 +4,12 @@ Found on 45a8f9d8ca: long-press your message in Saved Messages → Delete → «
 but the server never deletes the post (Mattermost search still finds it, delete_at 0), and it is back after a relaunch
 (and on the person's other devices); the chat list's preview shows it too. The same «Delete for everyone» in Town Square works.
 """
+import sys
+import os
 import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _chat_common import tap_search  # noqa: E402
 
 META = {
     "id": "chat/saved-delete-sticks",
@@ -17,7 +22,7 @@ META = {
 
 def _open_saved(q):
     q.swipe("down", distance=0.25)
-    q.tap_text(("Search", "Поиск"))
+    tap_search(q)
     q.type("Saved")
     q.tap_text(("Saved Messages", "Избранное"))
     q.see(("Send media", "Отправить медиа"), timeout=8)
