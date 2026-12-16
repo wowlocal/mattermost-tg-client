@@ -545,6 +545,30 @@
         "lang": "en",
         "telegram_lang": "en"
       }
+    ],
+    "bui": [
+      {
+        "device": "bui-iphone",
+        "appearance": "light",
+        "lang": "ru"
+      },
+      {
+        "device": "bui-iphone",
+        "appearance": "dark",
+        "lang": "en"
+      }
+    ],
+    "bui-ipad": [
+      {
+        "device": "bui-ipad",
+        "appearance": "light",
+        "lang": "ru"
+      },
+      {
+        "device": "bui-ipad",
+        "appearance": "dark",
+        "lang": "ru"
+      }
     ]
   },
   "env": {

@@ -36,7 +36,11 @@ def run(q):
     q.see(("All Chats", "Все чаты"), timeout=20)
     open_browser(q)
     go(q, "http://127.0.0.1:8895/dns.html", "RTX 5070")
+    q.wait_for("В корзину", ocr="only", timeout=4)
+    import time
+    time.sleep(1.5)   # the address field's close animation swallows a tap right after the page loads
     q.tap_xy(MINIMIZE[0], MINIMIZE[1], "⌄ minimizes into the tab bar")
+    q.not_see("В корзину", ocr="only", timeout=8)   # the page left; its title waits in the tab bar
     q.see("Видеокарты", ocr="only", timeout=8)
     open_browser(q)
     go(q, "http://localhost:8895/dhl.html", "In transit")

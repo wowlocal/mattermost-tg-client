@@ -76,8 +76,8 @@ the same two tabs; DHL is still listed.
 **UI4-F2.** DHL is the last tab → swipe the capsule left → sees a start page → still true: ⧉ lists exactly one tab
 more, DHL still listed. A second swipe left on the empty new tab adds nothing (springs back).
 
-**UI4-F3.** DNS is the first tab → swipe the capsule right → still DNS → still true: the same tabs. (Telegram's swipe
-back from the screen's left edge still works.)
+**UI4-F3.** DNS is the first tab → swipe the capsule right → still DNS → still true: the same tabs; Telegram's swipe
+back from the screen's left edge along the bar still closes the browser.
 
 **UI4-F4.** A page → swipe up from the capsule → the overview → «Готово» → the same page → still true: the overview
 listed the same tabs.
@@ -122,7 +122,8 @@ not the page: unaffected).
   `relay-browser-address-peek` (not an element: the neighbor's capsule during a swipe).
 - Scenarios: `tools/relay_qa/scenarios/browser/{bar_swipe_previous_tab, bar_swipe_last_new_tab,
   bar_swipe_first_springs_back, bar_swipe_up_overview, back_hold_history, tabs_hold_new_tab, tabs_hold_close_reopen,
-  card_swipe_close, tabs_button_count}.py`; lanes `bui-iphone`, `bui-ipad`, `bui-android` (devices.json).
+  card_swipe_close, tabs_button_count, android_title_swipe_tabs}.py`; lanes `bui-iphone`, `bui-ipad`, `bui-android`,
+  matrices `bui` (iPhone light RU, dark EN) and `bui-ipad` (devices.json).
 
 ### Not tapped, because
 
@@ -148,4 +149,30 @@ not the page: unaffected).
 
 ## Review and decisions
 
-(Independent code review, below, once done.)
+**Found by the lead on the simulator (before the review):**
+- On the before build a sideways swipe on the bar was Telegram's swipe back and **closed the browser** (before shots).
+  The bar now tells Telegram's recognizer it has horizontal gestures (`interactiveTransitionGestureRecognizerTest`):
+  the swipe back keeps the screen's edge only.
+- A browser on its way into the strip or back from it is listed nowhere for a moment; a sync then put it last and the
+  next swipe went the wrong way (UI4-F3 red). The strip keeps such a browser's place (`TabStrip.sync(live:keep:)`,
+  weak references; tested).
+- ⧉'s count was stale on a browser that came back (laid out while minimized): refreshed on tab events.
+
+**Independent code review (Opus, 2026-12-16):** 5 should-fix on iOS, 2 on Android, nits. Fixed:
+1. A second swipe within the 0.4 s spring of the first left the capsule or the row stuck (the reset's spring had the
+   same end value and never wrote the layer). The pan now takes over from the presentation value and removes the spring.
+2. Closing a card made the rebuilt section headers fly in from the corner. Only cards that were there spring to their
+   new place.
+3. Tab ids were object addresses: a new browser could take a closed one's place. Ids are UUIDs
+   (`BrowserScreen.relayTabId`), and a closed tab leaves the order at once (`TabStrip.remove`).
+4. «Открыть закрытую вкладку» missed a tab closed by Telegram's swipe back: the «closed» path records it too. Not
+   covered: ✕ in Telegram's own minimized strip (it removes the controller without an event) — listed for QA.
+5. A committed swipe that could not switch kept the neighbor's capsule for 1.5 s: the neighbor is re-checked on release
+   and `relaySwitchTab` reports failure, which resets the bar at once.
+6. Android: the other tab opened on a fixed 380 ms timer and cut Telegram's minimize short: it now waits until the tab
+   overlay is idle (`BottomSheetTabsOverlay.relayIsAnimating`).
+7. Android: a swipe toward no tab still took the touch from Telegram's sheet: the title claims it only toward a tab.
+- Nits taken: no tab swipe at regular width (unfolded Duo), ⧉'s count refreshed at once on maximize, neighbor lookups
+  once per swipe on Android. Not taken: driving the holds through Telegram's `ContextGesture` (the hold menus are
+  `ContextController` already; the press feedback differs slightly), caching the count (a few controllers per layout),
+  RTL mirroring (Relay ships RU/EN).
