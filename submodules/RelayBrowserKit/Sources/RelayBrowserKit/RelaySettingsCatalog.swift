@@ -345,6 +345,9 @@ public enum RelaySettingsCatalog {
               scope: .account, page: "agent_progress", row: "relay/agent-progress"),
         .init("relay.status_strip", section: "relay", ru: "Строка агента", en: "Agent Status Strip", kind: .bool,
               page: "agent", row: "relay/agent/status-strip", synonyms: ["строка", "strip", "полоса"]),
+        // The floating otter (docs/relay-otter.md, decision 10): the agent's face in a PiP-style window on every screen.
+        .init("relay.otter", section: "relay", ru: "Плавающая выдра", en: "Floating Otter", kind: .bool,
+              page: "agent", row: "relay/agent/otter", synonyms: ["выдра", "выдру", "otter", "маскот", "mascot", "виталик в окне", "плавающ"]),
         .init("relay.live_activity", section: "relay", ru: "Live Activity", en: "Live Activity", kind: .bool,
               page: "agent", row: "relay/agent/live-activity", synonyms: ["dynamic island", "экран блокировки"]),
         .init("relay.live_activity.lock_details", section: "relay", ru: "Подробности на экране блокировки", en: "Details on Lock Screen", kind: .bool,

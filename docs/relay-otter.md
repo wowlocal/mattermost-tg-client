@@ -1,0 +1,279 @@
+# Floating otter: the agent's face in a Telegram-style floating window on every screen (spec, 2026-12-16)
+
+Tier: **T2 new surface** (docs/relay-pipeline.md). Area(s): `otter` (new in tools/relay_qa/areas.json), and
+`agent-control` for the sheet it opens and the setting it adds. Branch: `relay/otter` (iOS, from `relay/rc-2`
+8d878ce360, whose last four commits after 1caf83439e are QA-runner fixes only) and `relay-otter` (Android, from
+`relay-rc-2` afec9b2f6). Lead: otter lead (Opus). Plan reviewer: none run before the build (the coordinator asked
+for the build in one pass); the independent Opus code review is stage 2b.
+
+## The ask
+
+The owner, verbatim: «we want floating выдра as vitalik assistant on any screen. implement!»
+
+His reference (`~/relay-builds/mascot/owner-reference.png`): a phone screenshot of a fluffy rodent in black
+sunglasses sipping a pink brain smoothie through a striped straw, held in a robot glove against a neon background.
+In the top-right corner Telegram's picture-in-picture video window floats over the screen; a red arrow points from
+that window to the rodent. So: **the mascot lives in a floating window like Telegram's PiP, on any screen.** The owner
+calls it «выдра» (otter); strings and code use his word (`otter`, «выдра»).
+
+What it is for the person: Виталик (the agent, a Hermes bot) has a face that is always there. One tap and they talk
+to him (the agent's sheet from agent control); his window shows what he is doing (thinking, speaking, done, needs
+you) without opening anything.
+
+Owner decision over the earlier research: agent control's research had rejected «a floating orb on every screen»
+(covers content and composers). The owner asked for exactly that; the window is therefore built to stay out of the
+composer's, the tab bar's and the keyboard's way and can be tucked to the edge or hidden.
+
+## Design source
+
+- The asset: cut out of the owner's reference with BiRefNet (`birefnet-general` through `rembg`, run locally on the
+  mini), framed for the window: `~/relay-builds/mascot/out/` (`otter.png` full resolution, the iOS @2x/@3x and the
+  Android densities, the brain-glow and sunglasses-glint overlays, a contact sheet `otter-sheet.png`).
+- The window and its states: no mockup; follows Telegram's in-app video PiP (`OverlayMediaControllerNode` +
+  `OverlayUniversalVideoNode`/`OverlayVideoDecoration`) for size class, shadow, drag, corner snapping, the fling to
+  the edge (tucked, with the blur and Telegram's pull arrow `TGEmbedPIPPullArrowView`) and the springs.
+- The long-press menu: Telegram's `ContextController` (as the sheet's ⋯ menu).
+
+## Telegram reference
+
+| Surface | Telegram screen it mirrors | Component used | Must match |
+|---|---|---|---|
+| The otter window | the in-app video PiP of any screen | `RelayOtterController` (a top-level overlay `ViewController`, as `OverlayMediaControllerImpl`) with `RelayOtterWindowNode`; geometry from `RelayOtterGeometry` (RelayBrowserKit), a line-for-line port of `OverlayMediaControllerNode.nodePosition` / `nodeLocationForPosition` | four corners, 4 pt from the edges and safe area, top below the navigation bar (status bar + 44, as the PiP); release snaps to the corner the velocity points at (≥ 500 pt/s, the PiP's 30° sectors), 0.3 s spring (`kCAMediaTimingFunctionSpring`); Telegram's PiP shadow image (`Chat/Message/OverlayPlainVideoShadow`) |
+| Tucked to the edge | the PiP flung off the side | same geometry (`isMinimized`: 40 pt left on screen), the blur + `TGEmbedPIPPullArrowView` (LegacyComponents) as `OverlayVideoDecoration.updateMinimizedEdge` | the arrow straightens while dragged and bends when tucked; a tap brings it back |
+| Pinch | the PiP's pinch | the overlay's pinch recognizer | the window scales between 0.8× and 1.3×, kept |
+| Long-press menu | the sheet's ⋯ menu / any ContextController over a reference | `makeContextController(… source: .reference(…))` presented in the window | Telegram's menu, items with Telegram's context-menu icons, haptic on open (`HapticFeedback().impact(.medium)`) |
+| «Выдра спряталась · Вернуть» | «Chat archived · Undo» | `UndoOverlayController(.info(title:text:timeout:customUndoText:))` on the visible screen (agent control's `presentToast`) | 5 s, Undo «Вернуть» brings it back where it was |
+| Settings row «Плавающая выдра» | any Telegram settings switch | `ItemListSwitchItem` on Settings › Ход работы агентов › Агент, own section with a footer (`ItemListTextItem`) | blocks style, Telegram's switch and haptic |
+| Sheet ↔ otter | Telegram's PiP expanding back to the player / the player shrinking into the PiP | the agent's sheet (`ChatControllerImpl` modal card) is parked by the otter while it is collapsed (the same controller, as Telegram's `MinimizedContainer` keeps it) | swipe the sheet down → it shrinks into the otter (spring 0.4 s); tap the otter → the same sheet, same topic, same draft |
+
+## Decisions
+
+1. **One window, every screen.** `RelayOtterController` is a top-level overlay of the main window
+   (`Window1.topLevelOverlayControllers`, next to Telegram's PiP controller and in-app notifications), so it is above
+   every pushed screen, sheet and modal of the app; the keyboard window is always above it (an app cannot cover the
+   keyboard, CLAUDE.md), so the window moves up out of the keyboard's way instead.
+2. **Size and look.** 124×136 pt on a phone, 148×162 on an iPad (a little smaller than a 16:9 video PiP, the same
+   area class), corner radius 18, the PiP's shadow. Inside: a dark neon glass background (navy → violet gradient, a
+   soft cyan/magenta rim light echoing the reference) that is the same in light and dark themes (it is a «video»), the
+   cut-out mascot filling the lower 92 %, and a state rim/glow in the agent's colours (violet working, orange needs
+   you, the call strip's colours: `RelayAgentStatusBarNode.agentColors` / `attentionColors`).
+3. **Never over the composer, the tab bar, the keyboard or Telegram's minimized bar.** The bottom limit of the window
+   is computed from what is actually on screen under its column: the floating tab bar (when the tab's root is the
+   visible screen of that column), the chat's input panel (every visible chat, the agent's sheet excluded), the
+   minimized bar, and the keyboard (layout input height). On an iPad split view each column counts only under itself.
+   It is re-read on every layout change of the window and four times a second while the otter is up (a push, a pop,
+   the composer growing); a change moves the window with the PiP's spring. If the space left is shorter than the
+   window (landscape with the keyboard), the otter fades out until there is room.
+4. **Default place: top right**, as Telegram's PiP and the reference. The corner, tucked state and scale are kept
+   (UserDefaults `relay.otter.*`) and survive relaunch.
+5. **Hidden while something is in front of everything:** the agent's sheet (the otter *is* the sheet then), Telegram
+   alerts, action sheets and other context menus, the media viewer, stories, the call screen, the camera. It fades
+   (0.2 s) and comes back when they go. Not shown before login, or while the account has no agent bot (nothing to
+   talk to).
+6. **States, procedural** (`RelayOtterMood`, pure, RelayBrowserKit):
+
+   | Mood | Comes from | What the window does |
+   |---|---|---|
+   | `idle` | nothing below | breathing (scale 1 → 1.015, 3.2 s, anchored at the bottom), a sip every 7–11 s (a pink bead runs up the straw, the cheeks squash), a sunglasses glint now and then; cyan rim |
+   | `thinking` | the agent status strip is `working` (an agent task), or the agent bot is typing in its DM (`typingText` input activity), or a progress post of the agent arrived within 6 s | sips back to back (1.1 s), the brain in the cup glows and pulses, the rim turns violet and breathes |
+   | `speaking` | the agent's answer post in its DM was posted or edited within the last 2.5 s (Hermes streams by editing; `MattermostSync.agentPostEvents`) | a head bob in time with three sound bars in the bottom-left corner; cyan rim pulse |
+   | `needsYou` | the strip is `needsYou` («Нужны вы»: a task needs the person, or a pending question) | a bounce every 2 s, an orange rim and an orange «!» badge top-right; the label says «Нужны вы» |
+   | `done` | the strip went `done` («✓ Готово»), or a `speaking`/`thinking` run ended with an answer | one happy jump (squash and stretch, spring) and a green ✓ badge for 2.4 s, then idle |
+
+   Priority: needsYou > speaking > thinking > done > idle. The status strip at the top is unchanged (owner's choice
+   in rc-1); the otter mirrors the same state, it does not replace it. Energy saving (`fullTranslucency` off) keeps the
+   states as still images with the rim colour and badges, no looping motion.
+7. **Tap → the agent's sheet** (agent control's `RelayAgentSheetHost.open`): the otter shrinks and fades into it; the
+   sheet's context is the screen under it, as from the tab-bar button. The sheet's swipe-down (and a navigation from
+   the sheet) **collapses it back into the otter** instead of Telegram's minimized bar: the sheet shrinks into the
+   otter's frame and the otter takes it with a small bounce; the chat controller is kept (parked, like
+   `MinimizedContainer` keeps it), so a tap brings back the same topic and draft. With the otter off, the minimized bar
+   works exactly as in rc-2. **Why the otter and not the bar too:** two handles for one conversation at the same time
+   (a bar at the bottom and a face in the corner) is not something Telegram ever shows; the PiP pattern is «the
+   player became the floating window», so the sheet becoming the otter is the Telegram-like reading of the reference.
+8. **Long press → Telegram's context menu:** «Спросить про этот экран» (opens the sheet with the screen as context
+   and «Что на этом экране?» typed in its composer, ready to send), «Скрыть выдру» (the otter flies off its edge,
+   the setting goes off, and the toast «Выдра спряталась · Вернуть»), «Настройки» (Settings › Ход работы агентов ›
+   Агент, the otter's row in view).
+9. **Bringing it back:** Settings › Ход работы агентов › Агент › «Плавающая выдра»; a long press on the round agent
+   button left of the tab bar (while the otter is hidden; it opens the sheet otherwise, as before); «Показать выдру»
+   in the sheet's ⋯ menu while hidden; the toast's «Вернуть»; and the agent itself (`relay_settings_set relay.otter
+   true`).
+10. **Setting `relay.otter`** («Плавающая выдра» / "Floating Otter"), bool, on by default, device scope, in the
+    registry and the catalog (page `agent`, row `relay/agent/otter`, synonyms выдра, otter, маскот, mascot, виталик в
+    окне), so the agent lists, reads and sets it as any other setting (toast and Undo included).
+11. **iPad:** the window is a little larger; split view keeps one window for the whole screen, the corner geometry is
+    the window's, the bottom limit per column (decision 3). Slide Over and Stage Manager windows use their own size.
+12. **Android:** the same states, menu, setting and flows; Telegram-Android's own PiP overlay patterns (the
+    `PipRoundVideoView` / `PhotoViewer` PiP drag-and-snap code) as the base, drawn in the activity's window (not a
+    system overlay: no permission prompt). Details in «Android».
+
+## Acceptance flows
+
+Standard invariants apply (one otter at a time; hide removes exactly it; cancel/back changes nothing; the corner,
+tucked state and the setting survive a relaunch). Setup uses the debug remote's `otter do=…` (SETUP-logged) only to
+put the window in a known place or force a mood for screenshots; moods in flows are driven by the agent's real state
+seeds (`agent-browser do=island-demo state=…`, the same model the strip reads) or the dev bot.
+
+**OTTER-F1 (always there).** After login, on the chat list → the otter window is in the top-right corner below the
+navigation bar → opens a chat, a thread, Settings › Оформление, a profile, the browser → still true: the otter is on
+each, its frame never intersects the composer, the tab bar or Telegram's minimized bar; exactly one otter.
+(`otter/always-there`)
+
+**OTTER-F2 (drag and snap).** The person drags the otter to the lower left and lets go → it springs into the
+bottom-left corner above the tab bar → opens a chat → still true: it sits above the chat's composer (not over it) →
+kill and relaunch → it comes back bottom-left. (`otter/drag-snap`)
+
+**OTTER-F3 (keyboard).** In a chat with the otter bottom-right, the person taps the composer → the keyboard rises and
+the otter moves up with it, staying above the composer → dismisses the keyboard → the otter returns to its corner.
+(`otter/keyboard`)
+
+**OTTER-F4 (tuck to the edge).** The person flings the otter off the right edge → it tucks: 40 pt left showing, blurred,
+with Telegram's arrow → tap → it comes back to its corner → still true: one otter, nothing else changed.
+(`otter/tuck`)
+
+**OTTER-F5 (tap opens the sheet, collapse back).** Tap the otter on Settings › Уведомления → the agent's sheet opens
+on the agent's topic with «Контекст · Настройки › Уведомления»; the otter is gone while the sheet is up → the person
+types «привет» without sending and swipes the sheet down → it shrinks into the otter; no minimized bar appears; Settings ›
+Уведомления is unchanged → taps the otter → the same sheet with «привет» still in the composer → ✕ → the otter is back,
+no bar. (`otter/sheet-collapse`)
+
+**OTTER-F6 (long-press menu).** Long-press the otter → Telegram's context menu «Спросить про этот экран», «Скрыть
+выдру», «Настройки» → tap outside → the menu closes, nothing changed → long-press → «Настройки» → Settings › Ход
+работы агентов › Агент with «Плавающая выдра» on. (`otter/menu-settings`)
+
+**OTTER-F7 (ask about this screen).** On a chat, long-press the otter → «Спросить про этот экран» → the sheet opens
+with «Контекст · Чат: Town Square» and «Что на этом экране?» in the composer → send → the post carries the screen
+context (`props.relay_context.screen.kind = chat`). (`otter/ask-screen`)
+
+**OTTER-F8 (hide and bring back).** Long-press → «Скрыть выдру» → the otter leaves; the toast «Выдра спряталась ·
+Вернуть» → still true after the toast: no otter on the chat list, a chat or Settings; the setting reads off; after a
+relaunch still none → Settings › … › Агент › «Плавающая выдра» on → it comes back where it was. Also: hide again,
+long-press the round agent button → the otter is back. (`otter/hide-restore`)
+
+**OTTER-F9 (the agent turns it off and on).** The agent sets `relay.otter` false → the otter leaves and the change
+toast «Агент: Плавающая выдра → Выкл · Отменить» shows → Отменить → it is back. (`otter/agent-setting`)
+
+**OTTER-F10 (thinking).** An agent task starts working (strip violet «Агент работает») → the otter's mood is
+`thinking` (violet rim, faster sips, the brain glows) → the task needs the person (strip orange «Нужны вы») → `needsYou`
+(orange rim, «!» badge, bounce) → the task finishes («✓ Готово») → `done` (jump, ✓) → `idle`.
+(`otter/moods-task`)
+
+**OTTER-F11 (speaking).** The person writes to the agent in its DM; while the bot types → `thinking`; while its answer
+streams (edits) → `speaking`; after it → `done`, then `idle`. (`otter/moods-reply`, real dev bot)
+
+**OTTER-F12 (not over everything).** With the otter up: a message's long-press menu, an alert («Удалить чат?»), the
+media viewer → the otter fades out while each is up and comes back after. (`otter/hidden-under-modals`)
+
+**OTTER-F13 (iPad split).** On the iPad, the chat list left and a chat right: drag the otter bottom-left → it sits
+above the tab bar of the left column; drag bottom-right → above the chat's composer in the right column; the
+keyboard in the right column lifts only a right-side otter. (`otter/ipad-split`)
+
+**OTTER-F14 (sheet minimize with the otter off).** With «Плавающая выдра» off, the sheet's swipe-down goes into
+Telegram's minimized bar exactly as in rc-2 (agent-control/sheet-minimize passes with the otter off).
+(`agent-control/sheet-minimize`, `agent-control/bar-close-relaunch`)
+
+Edges, each in a flow or its own scenario:
+
+- Light / dark (the window is the same neon in both; the shadow and the context menu follow the theme); RU / EN
+  (menu, toast, settings row, VoiceOver label follow Telegram's language); Dynamic Type does not scale the window (as
+  the PiP).
+- iPhone small (17e): the window is the same size; with the keyboard up in landscape it fades out (no room).
+- Rotation: the window keeps its corner.
+- Call: the call's bar at the top moves the top limit down; the call screen hides the otter.
+- Two accounts: the otter follows the account on screen (its agent bot).
+- Agent bot missing (fresh account without a bot DM): no otter, nothing to tap.
+
+## Things this could break
+
+- **Agent control's sheet minimize** (`agent-control/sheet-minimize`, `agent-control/bar-close-relaunch`,
+  `agent-control/sheet-navigate`, `agent-control/sheet-vs-dm`, `agent-control/nav-return-toast`): with the otter on (the
+  default) the sheet collapses into the otter instead of the bar. Those scenarios turn the otter off first and
+  re-run; new ones cover the otter path.
+- **Taps near the corners**: the otter takes touches only on itself, but a scenario or a person tapping the top-right
+  of the chat list (search field's right end, the compose button below the bar) can hit it. Every scenario that taps
+  there must still pass (`smoke`, `agent-control`, `browser`, `hub`, `chat`): the runner parks the otter tucked on
+  the left edge for scenarios outside the otter area? **No:** the runner leaves the app as a person has it; scenarios
+  that fail because the otter covers their target are bugs of the otter's placement and get filed.
+- The status strip and the call bar (the top limit reads the layout's status bar height), Telegram's video PiP (both
+  can sit in the top-right; the PiP is above the otter in z-order), in-app notification banners (above the otter),
+  the agent's toasts (they sit above the composer, the otter above them may overlap at the bottom corners: checked in
+  `otter/drag-snap`), the browser (its bottom bar counts as a composer? see Design), the Hub panel and the Apps drawer.
+- Performance: the 4 Hz layout read and the looping animations (CALayer animations only, no timers per frame) on the
+  chat list scroll.
+
+## Testability
+
+Identifiers (`accessibilityIdentifier`, localized label, button trait):
+
+- `relay-otter` — the window. Label «Виталик» (the agent's name), value = the mood (`idle`, `thinking`, `speaking`,
+  `needsYou`, `done`) plus `tucked` when tucked, hint «Нажмите, чтобы поговорить; удерживайте для меню» / "Tap to
+  talk; hold for the menu". Button trait. VoiceOver: activate opens the sheet; the custom actions are the menu's
+  items.
+- `relay-otter-badge` — the «!» / ✓ badge while shown.
+- Menu items (ContextController rows have no identifiers; scenarios tap them by text through OCR): «Спросить про этот
+  экран» / "Ask About This Screen", «Скрыть выдру» / "Hide Otter", «Настройки» / "Settings", and in the sheet's ⋯
+  menu «Показать выдру» / "Show Otter".
+- `relay-settings-otter` — the switch row in Settings › … › Агент.
+- `relay-otter-hidden-toast` (the toast's tag) and its action «Вернуть» / "Undo".
+- Debug remote (setup only): `otter do=state` (enabled, visible, why hidden, mood, frame, corner, tucked, scale,
+  bottom limit per side, the sheet parked or not); `otter do=place corner=tl|tr|bl|br [tucked=1]`; `otter
+  do=mood mood=idle|thinking|speaking|needsYou|done|auto` (forces the drawn mood, for the per-state screenshots
+  only); `otter do=reset` (top right, untucked, 1×, on).
+
+### Not tapped, because
+
+- `relay-otter-badge` — a badge, not a control (it takes no touches of its own; a tap on it is a tap on the window).
+
+## Design (implementation plan)
+
+### iOS code map
+
+| Piece | Where |
+|---|---|
+| `RelayOtterGeometry` (corners, the PiP's fling sectors, tuck, the position for a corner given the insets and the bottom limits per side), `RelayOtterMood` + `RelayOtterMoodState` (inputs → mood, next change) | `RelayBrowserKit` (pure; `RelayOtterGeometryTests`, `RelayOtterMoodTests`) |
+| `RelayOtterController` (top-level overlay, hit-testing only the window, pan/pinch/tap/long-press, visibility, the 4 Hz obstruction read) | `TelegramUI/Sources/RelayAgentControl/RelayOtter.swift` |
+| `RelayOtterWindowNode` (background, mascot layers, rim, badges, the tucked blur + arrow, the mood animations) | `TelegramUI/Sources/RelayAgentControl/RelayOtterWindowNode.swift` |
+| Obstructions: the tab bar's view (`TabBarController.relayTabBarView`, new), each visible chat's input panel (`ChatControllerImpl.relayInputPanelFrameInWindow`, new), the minimized container, the keyboard | `RelayOtter.swift` + two small accessors |
+| Mood inputs: the agent strip model (a new observer next to `AgentBrowserSession.islandStatusBar`: `RelayAgentStatusBar.otterObserver`), the agent DM's typing (`account.allPeerInputActivities()`), the agent's posts and edits (`MattermostSync.agentPostEvents`) | `RelayOtter.swift`, `RelayAgentStatusBar.swift` |
+| Sheet ↔ otter: `RelayAgentSheetHost.minimize` → `collapseIntoOtter` when the otter is on (snapshot fly, `filterController`, the controller parked); `open` re-pushes the parked controller | `RelayAgentSheet.swift` |
+| Menu, hide toast, «Показать выдру» in the sheet's ⋯, the tab-bar button's long press | `RelayOtter.swift`, `ChatControllerOpenPeer.swift`, `RelayAgentSheet.swift` |
+| Setting: catalog entry, registry entry, the switch on the Агент page | `RelaySettingsCatalog.swift`, `RelaySettingsEntries.swift`, `RelayAgentSheet.swift` |
+| Assets: `Relay/Otter.imageset`, `Relay/OtterBrain.imageset`, `Relay/OtterGlasses.imageset` (@2x, @3x) | `TelegramUI/Images.xcassets/Relay/` |
+| Install: `RelayAgentControl.install(app:)` adds the controller to the main window's top-level overlays (idempotent per window) | `RelayAgentControl.swift` |
+
+### Android
+
+Same ids, flows and states. `org.telegram.relay.agent.RelayOtter` (a `FrameLayout` in the `LaunchActivity`'s
+decor, above the fragments' layout and below dialogs), drag/snap/fling ported from Telegram-Android's PiP
+(`PipRoundVideoView`'s corner snapping and `PhotoViewer`'s PiP animator), the same `RelayOtterGeometry` /
+`RelayOtterMood` logic in Java (unit-tested on the JVM), the bottom limit from the visible fragment's
+`ChatActivityEnterView` and the bottom tabs, the keyboard from the window insets; long press → Telegram-Android's
+`ItemOptions` menu; toast → `BulletinFactory.createUndoBulletin`; setting row in the Agent page; drawables in
+`drawable-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}`. The sheet's minimize goes into the otter as on iOS when it is on.
+
+### Risks
+
+- The parked sheet: the same `ChatControllerImpl` re-pushed after `filterController` (what `maximizeViewController`
+  does) — covered by `otter/sheet-collapse` (draft kept).
+- A top-level overlay is above Telegram's in-app presentations (alerts, menus): handled by fading out (decision 5).
+- Scenarios of other areas tapping under the top-right corner (see «Things this could break»).
+
+## Tests
+
+- Unit (`tools/relay_qa/unit.sh`, RelayBrowserKit on Mojo): `RelayOtterGeometryTests` (corner from position, each fling
+  sector from each corner, tuck decision, positions with insets, bottom limit per side, no-room), `RelayOtterMoodTests`
+  (priority, speaking window, done after speaking, done from the strip, next change times), catalog test for
+  `relay.otter`.
+- Scenarios: `tools/relay_qa/scenarios/otter/` (one per flow above), matrix `ac` (iPhone light RU, iPhone dark EN,
+  iPad RU); Android `scenarios/android/otter_*.py`.
+
+## Review and decisions
+
+(Independent Opus code review, stage 2b: findings and fixes go here.)
+
+## For the owner to decide
+
+1. **Sheet ↔ otter:** the swipe-down now goes into the otter (not Telegram's minimized bar) while the otter is on. Keep,
+   or keep the bar too?
+2. **Size:** 124×136 pt on a phone (pinch 0.8–1.3×). Smaller by default?
