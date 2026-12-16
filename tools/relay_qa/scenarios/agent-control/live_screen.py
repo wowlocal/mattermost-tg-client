@@ -20,7 +20,8 @@ META = {
 
 
 def system_switch(q):
-    rows = q.wait_for(q.L("Use System Text Size", "Системный размер текста"), timeout=5)
+    # Telegram's English string is «User System Text Size» (Appearance.TextSize.UseSystem, upstream's spelling).
+    rows = q.wait_for(q.L(("User System Text Size", "Use System Text Size"), "Системный размер текста"), timeout=5)
     expect(q, bool(rows), "no «system text size» row on the Text Size screen")
     boxes = [e for e in q.find(type="CheckBox") if abs(e.cy - rows[0].cy) < 20]
     return (boxes[0].value if boxes else rows[0].value) or ""
