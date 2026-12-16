@@ -44,7 +44,7 @@ def run(q):
     agent = q.L("Agent", "Агент")
     rows = []
     for _ in range(5):
-        rows = [e for e in q.find(agent) if (e.label or "").split(",")[0].strip() == agent and 120 < e.cy < q.screen_h - 120]
+        rows = [e for e in q.find(agent) if (e.label or "").split(",")[0].strip() == agent and 120 < e.cy < q.screen_h - 30]
         if rows:
             break
         q.swipe("up", distance=0.35)
