@@ -367,11 +367,18 @@ class UpdateTests(Base):
         self.assertEqual(out["line"], "A 0 : 0 B")
 
     def test_meta_and_live(self):
+        # HOME-010 (rc-2): binding a home card live is refused before anything is sent; unbinding still works.
+        refused = self.call(home.relay_home_widget_post, {"slug": "weather", "title": "Погода", "template": "stat",
+                                                         "fields": {"value": 1}, "live": "weather/today"})
+        self.assertEqual((refused["ok"], refused["error"]), (False, "bad_args"))
+        self.assertIn("live is not supported", refused["detail"])
+        self.assertFalse(self.sent("POST"))
         self.call(home.relay_home_widget_post, {"slug": "weather", "title": "Погода", "template": "stat", "fields": {"value": 1}})
-        out = self.call(home.relay_home_widget_update, {"slug": "weather", "title": "Москва", "live": "weather/today"})
-        body = self.sent("PATCH")[0][2]
-        self.assertEqual((body["title"], body["live"]), ("Москва", {"app": "weather", "widget": "today"}))
-        self.assertIn("relay_home_widget_list", out["live_hint"])
+        refused = self.call(home.relay_home_widget_update, {"slug": "weather", "title": "Москва", "live": "weather/today"})
+        self.assertIn("live is not supported", refused["detail"])
+        self.assertFalse(self.sent("PATCH"))
+        out = self.call(home.relay_home_widget_update, {"slug": "weather", "title": "Москва"})
+        self.assertEqual(self.sent("PATCH")[0][2]["title"], "Москва")
         out = self.call(home.relay_home_widget_update, {"slug": "weather", "live": "none"})
         self.assertIsNone(self.sent("PATCH")[1][2]["live"])
         self.assertIn("unbound", out["live"])
@@ -427,7 +434,7 @@ class GuidanceTests(unittest.TestCase):
         self.assertEqual({t["toolset"] for t in ctx.tools}, {"relay_apps"})
         self.assertIn("home_widgets.register(ctx)", Path(relay_browser.__file__).read_text())
         manifest = (Path(home.__file__).parent / "plugin.yaml").read_text()
-        self.assertIn("version: 0.28.0", manifest)
+        self.assertIn("version: 0.29.0", manifest)
         for name in names:
             self.assertIn(f"  - {name}\n", manifest)
             for lang in ("ru", "en"):

@@ -205,7 +205,11 @@ final class RelayHomeAddSheetNode: ASDisplayNode {
         for node in self.stepNodes {
             node.removeFromSupernode()
         }
-        self.stepNodes = strings.steps.enumerated().map { index, step in
+        // A removed card: only its removed state (as Telegram shows a deleted item), no steps to add a widget that
+        // cannot show anything, and the button just closes (rc-2 QA HOME-011).
+        self.buttonNode.title = self.item == nil ? strings.close : strings.done
+        let steps = self.item == nil ? [] : strings.steps
+        self.stepNodes = steps.enumerated().map { index, step in
             let node = ImmediateTextNode()
             node.maximumNumberOfLines = 0
             let text = NSMutableAttributedString(string: "\(index + 1). ", attributes: [.font: Font.semibold(16.0), .foregroundColor: theme.list.itemAccentColor])

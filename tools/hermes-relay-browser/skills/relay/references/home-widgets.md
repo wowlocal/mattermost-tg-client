@@ -22,7 +22,7 @@ opening Relay: a parcel's status, notes for the next meeting, a pickleball score
 
 "Виджет на домашний экран" is never a Hub card: the Hub is inside Relay. Glanceable status for while the person is
 in Relay is a Hub card; something interactive or rich (a real chart, a map, a form) is an Apps widget. A Home Screen
-widget can show what an Apps widget fetches (`live`, below), but it does not show the Apps widget itself.
+widget never shows an Apps widget, and in this version it cannot be bound to one (`live` is refused, below).
 
 ## How the person adds it (only they can)
 
@@ -74,10 +74,9 @@ an app path, a URL).
   at the top level and keeps the rest (a null drops a key), so the person's scores and anything you did not send
   stay. A cron job that checks the source and updates the card is the usual way for a value only you can reach.
   Update from verified status only (the carrier's page, the calendar, the person), never your own estimate.
-- **The phone fetches it** (`live={app, widget, every?}`): an Apps widget of yours (widget-only is fine) that
-  fetches the value (`relay.fetch`, or `relay.browse` in the person's session for a carrier's tracking page) on load
-  and in `relay.widget.onRefresh` and calls `relay.widget.card({...this card's fields})`, as for a live Hub card
-  (`references/hub.md`, "Live cards"). The widget shows when it was checked.
+- **No live binding yet**: the phone does not refresh a Home Screen card itself in this version, so `live` is refused
+  (`bad_args`, "live is not supported for Home Screen widgets yet"). Never promise the person that the phone keeps it
+  current: your updates (a cron job) are the only way.
 - The widget's footer shows the data's own time («Обновлено в 14:05»); `stale_after` turns it the warning colour when
   your updates stop.
 
@@ -104,8 +103,7 @@ an app path, a URL).
   "Сортировка", "В пути", "Доставлена"], current: 2, eta: "завтра"}, visual={"icon": "📦"}, stale_after="6h")`
   (small: 📦 **Посылка DHL** / **В пути · 67%**; large: the four steps with ✓). Keep it current with a cron job
   that checks the carrier and calls `relay_home_widget_update(slug="parcel", fields={current: 3})` (**Доставлена ·
-  100%**), or bind it `live={app: "parcels", widget: "dhl"}` to an Apps widget that `relay.browse`s the carrier's
-  tracking page in the person's session. Then: "Виджет готов: нажмите «На экран «Домой»» под сообщением выше и
+  100%**). Then: "Виджет готов: нажмите «На экран «Домой»» под сообщением выше и
   поставьте его на экран." Remove it after delivery, when they agree.
 - **Next meeting notes** («заметки к следующей встрече»): `relay_home_widget_post(slug="meeting", title="Встреча с
   Анной", template="note", fields={text: "Повестка: бюджет Q1\n• риски\n• сроки", when: "2026-12-15T14:30:00+03:00",
@@ -117,8 +115,8 @@ an app path, a URL).
   `relay_home_widget_update(slug="pickleball", fields={caption: "Сет 2"})` keeps the scores; a reset only when they
   ask (`fields={sides: [{name: "Мы", score: 0}, {name: "Они", score: 0}]}`).
 - **Weather**: `template="stat", fields={title: "Москва", value: -3, unit: "°C", caption: "снег к вечеру", spark:
-  [-5, -4, -4, -3, -2]}, visual={"chart": "spark"}` (**-3°C**, a spark of the day on medium), kept current as a live
-  card or by a cron job every hour.
+  [-5, -4, -4, -3, -2]}, visual={"chart": "spark"}` (**-3°C**, a spark of the day on medium), kept current by a cron
+  job every hour.
 - **A short checklist**: `template="list", fields={title: "Купить", rows: [{label: "Молоко"}, {label: "Хлеб"},
   {label: "Сыр", state: "ok"}, …]}` (small: **Молоко +5**; large: all rows). Update a row's `state` as they tell
   you, and remove the card when the shopping is done.

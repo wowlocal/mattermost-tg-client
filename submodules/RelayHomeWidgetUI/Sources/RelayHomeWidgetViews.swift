@@ -126,6 +126,7 @@ public struct RelayHomeWidgetView: View {
                 }
             }
         }
+        .environment(\.relayHomeLang, self.lang)
         .containerBackground(for: .widget) {
             if self.accented {
                 Color.clear
@@ -410,6 +411,11 @@ private struct RelayHomeFamilyKey: EnvironmentKey {
 }
 
 @available(iOS 17.0, *)
+private struct RelayHomeLangKey: EnvironmentKey {
+    static let defaultValue = "en"
+}
+
+@available(iOS 17.0, *)
 private struct RelayHomeMarginsKey: EnvironmentKey {
     static let defaultValue = EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16)
 }
@@ -424,6 +430,12 @@ public extension EnvironmentValues {
     var relayHomeMargins: EdgeInsets {
         get { self[RelayHomeMarginsKey.self] }
         set { self[RelayHomeMarginsKey.self] = newValue }
+    }
+
+    /// The widget's language («ru» / «en»), for words drawn inside the cards.
+    var relayHomeLang: String {
+        get { self[RelayHomeLangKey.self] }
+        set { self[RelayHomeLangKey.self] = newValue }
     }
 }
 

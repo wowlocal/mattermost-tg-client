@@ -215,17 +215,9 @@ enum RelayHomeTimeline {
                 moments.append(Date(timeIntervalSince1970: Double(expiresAt) / 1000.0))
             }
             if case let .note(_, when?, _) = RelayHomeContent.make(item).body {
-                let lead = when.timeIntervalSince(now)
-                if lead > 0 && lead <= 3600 {
-                    var minute = now.addingTimeInterval(60 - now.timeIntervalSince1970.truncatingRemainder(dividingBy: 60))
-                    while minute <= when {
-                        moments.append(minute)
-                        minute = minute.addingTimeInterval(60)
-                    }
-                    moments.append(when)
-                } else if lead > 3600 {
-                    moments.append(when.addingTimeInterval(-3600))
-                }
+                // «через 21 мин» → «сейчас» → «5 мин назад» → «в 14:30»: each minute in the hour around it, and the
+                // midnight that turns «завтра в» into «в» (HOME-009).
+                moments.append(contentsOf: RelayHomeWhenText.moments(when: when, now: now))
             }
         }
         var entries = [first]

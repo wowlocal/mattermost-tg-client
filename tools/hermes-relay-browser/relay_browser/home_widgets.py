@@ -9,11 +9,11 @@ html, no relevance, no mute, no default end.
 
 Tools (toolset ``relay_apps``):
 
-- ``relay_home_widget_post(slug, title, template, fields, visual?, link?, live?, stale_after?, expires_in?,
+- ``relay_home_widget_post(slug, title, template, fields, visual?, link?, stale_after?, expires_in?,
   announce?, after_removal?)``: ``POST /v1/home/widgets`` (create, or replace the same slug). For a new card (or
   one the person asked back) the server posts, as you, a short message in the chat with Relay's «На экран «Домой»»
   button (``announce``: true also on a replace, false never).
-- ``relay_home_widget_update(slug, fields?, title?, template?, visual?, link?, live?, stale_after?, expires_in?)``:
+- ``relay_home_widget_update(slug, fields?, title?, template?, visual?, link?, stale_after?, expires_in?)``:
   ``PATCH /v1/home/widgets/{slug}``; the server merges ``fields`` at the top level (a null drops a key), so the
   person's scoreboard taps between your read and your write are kept.
 - ``relay_home_widget_remove(slug)``: ``DELETE /v1/home/widgets/{slug}``.
@@ -52,6 +52,12 @@ HOW_TO_ADD = ("Tell the person how to add it, in one sentence: tap «На экр
               "the message about the widget for the steps; on the Home Screen long-press an empty spot → Edit → Add "
               "Widget → Relay → add it, then long-press the new widget → Edit Widget → Widget and pick this card. "
               "Only the person can add it: never say it was added or that it is on their screen.")
+# HOME-010 (rc-2): Relay does not run an app's widget for a home card yet, so a card is never bound live: a bot that
+# asks is told so (the server refuses it too) instead of promising a card the phone keeps current.
+LIVE_UNSUPPORTED = ("live is not supported for Home Screen widgets yet (Relay does not run an app's widget for a home "
+                    "card in this version): put the value in fields and keep it current with relay_home_widget_update "
+                    "(a cron job for a value that changes on its own)")
+
 HOW_TO_ADD_NO_POST = ("Tell the person how to add it, in one sentence: on the Home Screen long-press an empty spot → "
                       "Edit → Add Widget → Relay → add it, then long-press the new widget → Edit Widget → Widget and "
                       "pick this card (in Relay, Settings → Home Screen Widgets shows the same steps). Only the person "
@@ -60,8 +66,8 @@ HOW_TO_ADD_NO_POST = ("Tell the person how to add it, in one sentence: on the Ho
 HOME_GUIDANCE = (
     "Home Screen widgets are cards for the person's phone Home Screen (iPhone and Android; on the iPhone also the "
     "Lock Screen), drawn natively by Relay in small, medium and large from a template and its fields, kept current by "
-    "your updates (relay_home_widget_update, e.g. from a cron job) or by the phone (live: an Apps widget of yours "
-    "that fetches the value). Use them when the person asks for a widget on the Home Screen (\"виджет на домашний "
+    "your updates (relay_home_widget_update, e.g. from a cron job; the phone does not refresh them itself yet, so "
+    "there is no live binding). Use them when the person asks for a widget on the Home Screen (\"виджет на домашний "
     "экран\", \"на экран «Домой»\", \"виджет на рабочий стол телефона\", \"home screen widget\") or for something "
     "they want to see without opening Relay. For glanceable status inside Relay use the Hub (relay_hub_post); for "
     "something interactive or rich, an Apps widget (relay_app_push). Templates: stat {title?, value, unit?, caption?, "
@@ -372,11 +378,8 @@ def build_post(args: dict) -> tuple[dict | None, str | None]:
         return None, problem
     if payload.get("visual") is None:
         payload.pop("visual", None)
-    live, problem = hub.parse_live(args.get("live"))
-    if problem:
-        return None, problem
-    if isinstance(live, dict):
-        payload["live"] = live
+    if args.get("live") not in (None, "", "none"):
+        return None, LIVE_UNSUPPORTED
     if args.get("after_removal"):
         payload["after_removal"] = True
     announce = args.get("announce")
@@ -437,15 +440,13 @@ def build_update(args: dict, current: dict | None) -> tuple[dict | None, str | N
     if problem:
         return None, problem
     if "live" in args:
-        live, problem = hub.parse_live(args["live"])
-        if problem:
-            return None, problem
-        if live is hub.CLEAR or args["live"] is None:
+        # Unbinding (a card bound before rc-2) is still allowed; binding is not (HOME-010).
+        if args["live"] in (None, "", "none"):
             payload["live"] = None
-        elif isinstance(live, dict):
-            payload["live"] = live
+        else:
+            return None, LIVE_UNSUPPORTED
     if not payload:
-        return None, "nothing to change: give fields (only the keys that change), or title, template, link, visual, live, expires_in, stale_after"
+        return None, "nothing to change: give fields (only the keys that change), or title, template, link, visual, expires_in, stale_after"
     return payload, None
 
 
@@ -562,8 +563,8 @@ def relay_home_widget_post(args: dict, **_kw):
     if body.get("warning"):
         out["warning"] = body["warning"]
     out["keep_current"] = (f"Update it with relay_home_widget_update(slug=\"{payload['slug']}\", fields={{...only the "
-                           "keys that change}}) (a cron job for a value that changes on its own), or bind it to an Apps "
-                           "widget with live. Remove it when its topic is over and the person agrees.")
+                           "keys that change}}) (a cron job for a value that changes on its own). Remove it when its topic "
+                           "is over and the person agrees.")
     if payload["template"] == "scoreboard":
         out["scores"] = ("The person scores with ± on the medium and large widget; the server keeps their taps. Change "
                          "the caption or names with relay_home_widget_update; never send scores unless they ask for a reset.")
@@ -691,7 +692,6 @@ _COMMON = {
     "title": {"type": "string", "description": "What the widget is about, short (<= 60 characters; about 18 show whole on a small widget). The person picks it by this name in the widget gallery."},
     "link": {"type": ["object", "string"], "description": "What a tap on the widget opens: \"chat\" (your chat with them, default), an https URL, \"post:<post id>\", \"app:<app id>[/path]\""},
     "visual": {"type": ["object", "string", "null"], "description": "Optional picture beside the title: {\"icon\": \"📦\"} (one emoji), or {\"chart\": \"spark\" | \"ring\" | \"bars\"} drawn from a stat's spark, a progress percent or a list's numbers; null or \"none\" drops it."},
-    "live": {"type": ["object", "string", "null"], "description": "The phone keeps it current: {\"app\": \"<your app id>\", \"widget\": \"<its widget id>\", \"every\": \"15m\"}: an Apps widget of yours that fetches the value (relay.fetch, or relay.browse in the person's session) and calls relay.widget.card({...this card's fields}). null or \"none\" unbinds it (update)."},
     "stale_after": {"type": ["integer", "string"], "description": "Seconds (or 30m, 2h) without an update after which the widget shows its time in the warning colour"},
     "expires_in": {"type": ["integer", "string"], "description": "Seconds (or 6h, 2d) until it ends by itself (default: none; a Home Screen widget stays until removed)"},
 }
@@ -716,7 +716,7 @@ SCHEMAS = {
     "relay_home_widget_update": _schema(
         "relay_home_widget_update",
         "Update one of your Home Screen widgets in place: fields (only the keys that change; the server merges them "
-        "and keeps the rest, e.g. the person's scores; null drops a key), and/or its title, link, visual, live, "
+        "and keeps the rest, e.g. the person's scores; null drops a key), and/or its title, link, visual, "
         "expiry or staleness. Use it to keep the card current (a cron job for a parcel or tomorrow's meeting) and for a "
         "scoreboard's caption or names (sides given without scores keep the scores). At most one fields write per 2 s "
         "per card. Only from verified status, never your own estimate.",

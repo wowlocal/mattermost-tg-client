@@ -362,19 +362,17 @@ struct RelayHomeBody: View {
 
 // MARK: - Small drawing pieces
 
-/// «через 25 мин» / «25 мин назад» with the time, kept current by the system (`.relative` text).
+/// «через 21 мин», «в 14:30», «завтра в 14:30» (Telegram's way, minutes only; the timeline moves it each minute).
 @available(iOS 17.0, *)
 struct RelayHomeWhen: View {
     let when: Date
     let now: Date
     let tone: Color
+    @Environment(\.relayHomeLang) private var lang
 
     var body: some View {
-        HStack(spacing: 4) {
-            Text(self.when, style: .time)
-            Text("·")
-            Text(self.when, style: .relative)
-        }
+        Text(RelayHomeWhenText.text(when: self.when, now: self.now, lang: self.lang))
+        .minimumScaleFactor(0.85)
         .font(.system(size: 13, weight: .semibold))
         .foregroundStyle(self.when > self.now ? AnyShapeStyle(self.tone) : AnyShapeStyle(.secondary))
         .lineLimit(1)

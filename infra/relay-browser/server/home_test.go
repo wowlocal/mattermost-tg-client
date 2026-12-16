@@ -265,7 +265,7 @@ func TestHomeRefusesBadInput(t *testing.T) {
 		"chart on note": {map[string]any{"template": "note", "fields": map[string]any{"text": "x"}, "visual": map[string]any{"chart": "spark"}}, "bad_widget", "visual.chart"},
 		"bad link":      {map[string]any{"link": map[string]any{"url": "ftp://x"}}, "bad_widget", "link.url"},
 		"bad expiry":    {map[string]any{"expires_in": -1}, "bad_widget", "expires_in"},
-		"unknown app":   {map[string]any{"live": map[string]any{"app": "nope", "widget": "w"}}, "unknown_app", "nope"},
+		"live (v1)":     {map[string]any{"live": map[string]any{"app": "nope", "widget": "w"}}, "bad_widget", "live is not supported"},
 	} {
 		v := homePost(p, c.in)
 		if v.code/100 != 4 || v.str("error") != c.code || !strings.Contains(v.raw, c.has) {
@@ -542,6 +542,8 @@ func TestHomeIsApartFromTheHubMute(t *testing.T) {
 }
 
 func TestHomeLiveWrite(t *testing.T) {
+	homeLiveSupported = true
+	t.Cleanup(func() { homeLiveSupported = false })
 	p, api, clock := livePlugin(t)
 	v := homePost(p, map[string]any{"slug": "pulse", "title": "Pulse", "template": "stat", "visual": nil,
 		"fields": map[string]any{"title": "Pulse", "value": 1}, "live": liveSource(nil)})

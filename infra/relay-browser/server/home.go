@@ -654,6 +654,9 @@ func (p *Plugin) homeMetaChange(in *homeInput, m *homeMeta) string {
 		}
 	}
 	if present(in.Live) {
+		if !homeLiveSupported && strings.TrimSpace(string(in.Live)) != "null" {
+			return homeLiveUnsupported
+		}
 		l, problem := parseHubLive(in.Live)
 		if problem != "" {
 			return problem
@@ -662,6 +665,15 @@ func (p *Plugin) homeMetaChange(in *homeInput, m *homeMeta) string {
 	}
 	return ""
 }
+
+// homeLiveSupported: Relay runs no phone-side sources for home cards in v1 (rc-2 QA HOME-010: a stat card bound live
+// kept the bot's placeholder for good), so a bot is told so instead of promising a live card. The binding's code
+// stays for the release that runs them (tests turn it on).
+var homeLiveSupported = false
+
+const homeLiveUnsupported = "live is not supported for Home Screen widgets yet (Relay does not run an app's widget " +
+	"for a home card in this version): put the value in fields and keep it current with relay_home_widget_update " +
+	"(a cron job for a value that changes on its own)"
 
 // homeFields: a template's fields compacted (the bot's key order kept) and checked, or the problem.
 func homeFields(template string, raw json.RawMessage) (json.RawMessage, string) {

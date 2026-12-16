@@ -145,6 +145,12 @@ public enum RelayHomeServer {
     /// The server takes at most this many ops in one request (`homeMaxOpsPerCall`).
     public static let maxOpsPerCall = 50
 
+    /// `{ops: [{op_id, side, delta}]}`.
+    public static func opsBody(_ ops: [RelayHomeOverlay.Op]) -> Data? {
+        let body: [String: Any] = ["ops": ops.map { ["op_id": $0.opId, "side": $0.side, "delta": $0.delta] }]
+        return try? JSONSerialization.data(withJSONObject: body)
+    }
+
     public static func postOps(session: URLSession, server: String, token: String, bot: String, slug: String, ops: [RelayHomeOverlay.Op], timeout: TimeInterval = 1.5) async -> ActionResult {
         let path = self.pluginPath + "/v1/home/widgets/\(bot)/\(slug)/action"
         guard let url = URL(string: server.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + path) else {
@@ -155,15 +161,14 @@ public enum RelayHomeServer {
         request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
         request.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        let body: [String: Any] = ["ops": ops.map { ["op_id": $0.opId, "side": $0.side, "delta": $0.delta] }]
-        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        request.httpBody = self.opsBody(ops)
         guard let (data, response) = try? await session.data(for: request), let http = response as? HTTPURLResponse else {
             return .retry
         }
         return self.actionResult(status: http.statusCode, body: data)
     }
 
-    static func actionResult(status: Int, body: Data) -> ActionResult {
+    public static func actionResult(status: Int, body: Data) -> ActionResult {
         switch status {
         case 200:
             let object = ((try? JSONSerialization.jsonObject(with: body)) as? [String: Any]) ?? [:]

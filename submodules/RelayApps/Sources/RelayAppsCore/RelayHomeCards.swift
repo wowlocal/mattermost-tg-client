@@ -95,11 +95,70 @@ public final class RelayHomeCardsStore {
             return
         }
         self.pulling = true
+        // Taps the widget queued go first, so the list pulled after them already has them (HOME-008).
+        await self.flushTaps()
         repeat {
             self.pullAgain = false
             await self.pullOnce()
         } while self.pullAgain
         self.pulling = false
+    }
+
+    // MARK: Scoreboard taps (HOME-008)
+
+    /// Score taps the widget queued (`overlay.json`: made offline, or whose request the extension could not finish in its
+    /// 1.5 s) are sent by the app too, at open and on reconnect (every pull: launch, foreground, `connected`). Before,
+    /// only ↻ pressed online sent them. Each op keeps its `op_id` and the server takes an op once (it remembers the last
+    /// 64 per card), so a tap the extension also sends never counts twice.
+    func flushTaps() async {
+        guard let store = RelayHomeStore.shared(), let accountId = RelayHomeCatalogWriter.shared.account(recordId: self.account.rawValue)?.id else {
+            return
+        }
+        var sent = false
+        for _ in 0 ..< 4 {
+            let now = Int64(Date().timeIntervalSince1970 * 1000.0)
+            let overlay = store.readOverlay()
+            let keys = Set(overlay.ops.filter { now - $0.at <= RelayHomeOverlay.maxAgeMs && RelayHomeLink.card(of: $0.key)?.account == accountId }.map(\.key))
+            guard !keys.isEmpty else {
+                break
+            }
+            var more = false
+            for key in keys.sorted() {
+                guard let card = RelayHomeLink.card(of: key) else {
+                    continue
+                }
+                let ops = Array(overlay.ops(for: key).prefix(RelayHomeServer.maxOpsPerCall))
+                guard let answer = await self.transport.request(method: "POST", path: "v1/home/widgets/\(card.bot)/\(card.slug)/action", body: RelayHomeServer.opsBody(ops), timeout: 10) else {
+                    continue
+                }
+                switch RelayHomeServer.actionResult(status: answer.status, body: answer.body) {
+                case let .done(result):
+                    // Read again: the extension may have queued or sent ops meanwhile.
+                    var current = store.readOverlay()
+                    current.ops.removeAll(where: { result.done.contains($0.opId) })
+                    store.writeOverlay(current)
+                    sent = true
+                    if !result.done.isEmpty && !current.ops(for: key).isEmpty {
+                        more = true
+                    }
+                case .rejected:
+                    let sentIds = Set(ops.map(\.opId))
+                    var current = store.readOverlay()
+                    current.ops.removeAll(where: { sentIds.contains($0.opId) })
+                    store.writeOverlay(current)
+                    sent = true
+                case .retry:
+                    break
+                }
+            }
+            if !more {
+                break
+            }
+        }
+        if sent {
+            // The widget redraws from the server's score (the extension fetches it again).
+            RelayHomeCatalogWriter.shared.reload(reason: "taps-sent")
+        }
     }
 
     private func pullOnce() async {
