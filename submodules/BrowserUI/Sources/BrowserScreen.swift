@@ -2184,6 +2184,15 @@ public class BrowserScreen: ViewController, MinimizableController {
                     transition.setAlpha(view: accessory, alpha: 0.0)
                 }
             }
+            // The blank page under the start page and its typing list is never shown (rc-2, owner): WebKit draws
+            // about:blank white whatever the theme. The list ends at the bar, and the bar riding on the keyboard sat
+            // over that white page: a white panel, and the field's glass turned light over it in the dark theme.
+            if let webView = (self.content.last as? BrowserWebContent)?.webView {
+                let hidden = self.relayOnStartPage
+                if webView.isHidden != hidden {
+                    webView.isHidden = hidden
+                }
+            }
             if self.relayShowsStartPage, let pageFrame {
                 if !self.relayStartPageMade, let controller = self.controller {
                     self.relayStartPageMade = true

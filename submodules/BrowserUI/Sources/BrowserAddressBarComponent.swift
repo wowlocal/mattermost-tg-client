@@ -535,7 +535,17 @@ final class AddressBarContentComponent: Component {
                 textField.text = address
                 self.clearIconView.isHidden = address.isEmpty
                 self.clearIconButton.isHidden = address.isEmpty
-                self.placeholderContent.view?.isHidden = !address.isEmpty
+            }
+            // The placeholder follows the field as it is now (rc-2, owner): it was shown only after an edit or a new
+            // address, so the empty field over the start page (the text was never set) had none.
+            self.placeholderContent.view?.isHidden = !(textField.text ?? "").isEmpty
+            // The keyboard in the theme's colours, as Telegram's search fields have it.
+            let keyboardAppearance = theme.rootController.keyboardColor.keyboardAppearance
+            if textField.keyboardAppearance != keyboardAppearance {
+                textField.keyboardAppearance = keyboardAppearance
+                if textField.isFirstResponder {
+                    textField.reloadInputViews()
+                }
             }
             
             // Relay (BROW-042): the typing bar's field, its clear button and the ✕ named for VoiceOver in Telegram's

@@ -152,9 +152,31 @@ public struct StartSuggestions: Hashable, Sendable {
             guard !host.isEmpty else { continue }
             let display = StartSuggestions.display(visit.url, host: host)
             guard seen.insert(display).inserted else { continue }
-            rows.append(SiteRow(url: visit.url, display: display, host: host, title: visit.title.trimmingCharacters(in: .whitespacesAndNewlines), isFavorite: false, visitsThisWeek: weekly[host] ?? 0, lastAt: visit.at))
+            let title = visit.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            // One row per page (rc-2, owner): a tab of the same page («github.com/…/pull/1/files», «…/commits») has
+            // the page's title and its address under the page's. It joins the page's row, which shows the page's own
+            // (shorter) address and the newest visit; the list keeps the place of the newer one.
+            if let index = rows.firstIndex(where: { !$0.isFavorite && StartSuggestions.samePage($0, display: display, host: host, title: title) }) {
+                if display.count < rows[index].display.count {
+                    rows[index].url = visit.url
+                    rows[index].display = display
+                }
+                continue
+            }
+            rows.append(SiteRow(url: visit.url, display: display, host: host, title: title, isFavorite: false, visitsThisWeek: weekly[host] ?? 0, lastAt: visit.at))
         }
         return rows
+    }
+
+    /// The same page to the person: the same site and title, and one address is the other's or under it at a «/»
+    /// ("github.com/a/pull/1" and "github.com/a/pull/1/files"; not "…/pull/1" and "…/pull/12"). Different pages of
+    /// a site that share a title ("Вход", an app's one title) keep their rows unless one is under the other.
+    static func samePage(_ row: SiteRow, display: String, host: String, title: String) -> Bool {
+        guard row.host == host, !title.isEmpty, row.title == title else {
+            return false
+        }
+        let (short, long) = row.display.count <= display.count ? (row.display, display) : (display, row.display)
+        return long == short || long.hasPrefix(short + "/")
     }
 
     /// "dns-shop.ru/cart" for https://www.dns-shop.ru/cart/?x=1: the host and the path, no query, no trailing slash.
