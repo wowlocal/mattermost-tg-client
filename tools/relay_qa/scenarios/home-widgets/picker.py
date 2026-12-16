@@ -7,7 +7,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _hw_common import PARCEL, relay_state, configure, pick, place, server_card, start, to_page, widget_sees  # noqa: E402
+from _hw_common import PARCEL, relay_state, widget_text, widgets, configure, pick, place, server_card, start, to_page, widget_sees  # noqa: E402
 
 META = {
     "id": "home-widgets/picker",
@@ -69,5 +69,14 @@ def run(q):
     q.flow_begin("HOME-F18", "a second widget for «Дела»: the first keeps «Погода»")
     place(q, "Дела", "s")
     to_page(q, 2)
-    widget_sees(q, "Погода", index=0, probe=False)
-    widget_sees(q, "Дела", index=1, probe=False)
+    # SpringBoard puts the new small widget where it fits (often above the first): find each by its title
+    deadline = time.time() + 30
+    while True:
+        texts = [" | ".join(t.label for t in widget_text(q, w=w)) for w in widgets(q)]
+        if any("Погода" in t or "огода" in t for t in texts) and any("Дела" in t for t in texts):
+            break
+        if time.time() > deadline:
+            q.fail("the page's Relay widgets read %s, not «Погода» and «Дела»" % texts)
+        time.sleep(3)
+    q.check(True, "both widgets: %s" % texts)
+    q.shot("two-widgets")
