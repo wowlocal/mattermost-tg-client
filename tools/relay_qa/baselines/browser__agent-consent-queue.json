@@ -650,12 +650,12 @@
  },
  "one-alert-two-sites.rc-ux-small.light.ru": {
   "approved": {
-   "at": "2026-12-16T22:18:32",
+   "at": "2026-12-17T00:07:11",
    "by": "ux-reviewer-2 (Opus 5.5)",
-   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
-   "run": "20261216-212119-b338-a1b"
+   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
+   "run": "20261216-231955-fdc-a1"
   },
-  "png": "82949c6d0d11927e4c8a0d32e6d4ebb6e174f7426a6f2737b4114016618d8b31",
+  "png": "657c38c2ca5fb4b1a2b4c3d74ec7c04c2661c788edd0112a72d963b492d5da8e",
   "tree": [
    {
     "frame": [
@@ -666,50 +666,6 @@
     ],
     "key": "relay-agent-status-bar",
     "label": "Нужны вы",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     -20,
-     296,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     -20,
-     296,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     86,
-     330,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     86,
-     330,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
     "type": "Button"
    },
    {

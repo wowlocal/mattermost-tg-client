@@ -199,12 +199,12 @@
  },
  "address-cleared.rc-ux-small.light.ru": {
   "approved": {
-   "at": "2026-12-16T22:18:32",
+   "at": "2026-12-17T00:07:11",
    "by": "ux-reviewer-2 (Opus 5.5)",
-   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
-   "run": "20261216-212119-b338-a1b"
+   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
+   "run": "20261216-231955-fdc-a1"
   },
-  "png": "4305af91c1ef3dbdf7bf8676bee0b064a569b74560f086f3b9827decbd91244c",
+  "png": "66705eb591d5260edd9d6f1d035dde275a6aeccae11902df53e5836910fd38b0",
   "tree": [
    {
     "frame": [
@@ -224,19 +224,8 @@
      366,
      56
     ],
-    "key": "relay-typing-site-0",
-    "label": "127.0.0.1/github.html, wowlocal · сегодня",
-    "type": "Link"
-   },
-   {
-    "frame": [
-     12,
-     158,
-     366,
-     56
-    ],
-    "key": "relay-typing-site-1",
-    "label": "127.0.0.1/dns.html, Видеокарты RTX 5070 — DNS · сегодня",
+    "key": "relay-start-chat-0",
+    "label": "Страница для проверки, 127.0.0.1 · QA · «Town Square»",
     "type": "Link"
    },
    {

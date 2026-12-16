@@ -1134,12 +1134,12 @@
  },
  "start-page-no-history.rc-ux-small.light.ru": {
   "approved": {
-   "at": "2026-12-16T22:18:32",
+   "at": "2026-12-17T00:07:11",
    "by": "ux-reviewer-2 (Opus 5.5)",
-   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
-   "run": "20261216-220805-b338-a1r"
+   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
+   "run": "20261216-231955-fdc-a1"
   },
-  "png": "144e463393cc791d09b1b753c4e0bd9e7cf276ca8824435170cf9e529ee29205",
+  "png": "43ca382d56a47f49ccadbb617647919b62af0b1a7bb52e4b6bbf0c257722650c",
   "tree": [
    {
     "frame": [
@@ -1171,7 +1171,7 @@
      56
     ],
     "key": "relay-start-chat-0",
-    "label": "Страница для проверки, 127.0.0.1 · QA · «Town Square» · 12 мин",
+    "label": "Страница для проверки, 127.0.0.1 · QA · «Town Square» · 1 ч",
     "type": "Link"
    },
    {

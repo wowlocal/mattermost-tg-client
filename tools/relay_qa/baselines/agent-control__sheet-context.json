@@ -914,12 +914,12 @@
  },
  "question-sent.rc-ux-small.light.ru": {
   "approved": {
-   "at": "2026-12-16T22:18:31",
+   "at": "2026-12-17T00:07:11",
    "by": "ux-reviewer-2 (Opus 5.5)",
-   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
-   "run": "20261216-212119-b338-a1b"
+   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
+   "run": "20261216-231955-fdc-a1"
   },
-  "png": "495e08a9c984be4424d95e19c321677898ac38428972810a21c65069b4f86823",
+  "png": "87a8434d5e9cb2ec9dd51bea9a2fc7dfb1b779f27f67f969f2856c6a0eb9fb94",
   "tree": [
    {
     "frame": [
@@ -935,51 +935,7 @@
    {
     "frame": [
      9,
-     50,
-     300,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     50,
-     300,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     157,
-     296,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     157,
-     296,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     263,
+     7,
      330,
      42
     ],
@@ -990,7 +946,7 @@
    {
     "frame": [
      9,
-     263,
+     7,
      330,
      42
     ],
@@ -2036,12 +1992,12 @@
  },
  "sheet-context.rc-ux-small.light.ru": {
   "approved": {
-   "at": "2026-12-16T22:18:31",
+   "at": "2026-12-17T00:07:11",
    "by": "ux-reviewer-2 (Opus 5.5)",
-   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
-   "run": "20261216-212119-b338-a1b"
+   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
+   "run": "20261216-231955-fdc-a1"
   },
-  "png": "15017b8935c5437ad6fbe01feea846ffafc89c3f471ee38a13071445e429c9f7",
+  "png": "40dd20e4f47b10782bcb4a5d96d453487011e5a64fd33a4380e3b5c7c948c4cf",
   "tree": [
    {
     "frame": [
@@ -2057,73 +2013,7 @@
    {
     "frame": [
      9,
-     -17,
-     270,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     -17,
-     270,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     90,
-     300,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     90,
-     300,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     196,
-     296,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     196,
-     296,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     303,
+     47,
      330,
      42
     ],
@@ -2134,7 +2024,7 @@
    {
     "frame": [
      9,
-     303,
+     47,
      330,
      42
     ],
