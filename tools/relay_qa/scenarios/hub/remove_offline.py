@@ -16,6 +16,8 @@ META = {
     "tags": ["hub", "regression"],
     "bugs": ["HUB-017"],
     "surfaces": ["relay-hub-card-"],
+    # the network conditioner (q.net) exists only on lanes with a net_port in devices.json
+    "run_on": {"device": ["qa-hub", "rc-qa", "rc-qa-max", "rc-fix", "ac-1", "rc2", "hw"]},
 }
 
 
