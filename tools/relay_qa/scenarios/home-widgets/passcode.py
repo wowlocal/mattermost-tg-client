@@ -52,8 +52,13 @@ def run(q):
     time.sleep(1.0)
     title = [t for t in q.find(q.L("Chats", "Чаты"), ocr="only") if t.cy < 140]
     q.check(bool(title), "the chat list's title")
-    q.tap_xy(title[0].x - 14, title[0].cy, "the lock beside «Чаты» (no accessibility element in Telegram's title)")
-    time.sleep(1.5)
+    # The lock glyph sits just left of the title's text (OCR sometimes takes it into the title): try a few offsets
+    # until Telegram's passcode screen shows.
+    for dx in (-14, -6, 4):
+        q.tap_xy(title[0].x + dx, title[0].cy, "the lock beside «Чаты» (no accessibility element in Telegram's title)")
+        time.sleep(1.5)
+        if q.find(q.L("Enter Passcode", "Введите код-пароль"), ocr="only") or not q.find(q.L("Chats", "Чаты"), exact=True, ocr="only"):
+            break
     q.shot("relay-locked")
     to_page(q, 2)
     widget_sees(q, LOCKED, timeout=20, probe=False)

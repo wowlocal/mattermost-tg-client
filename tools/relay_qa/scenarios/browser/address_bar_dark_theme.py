@@ -28,7 +28,7 @@ META = {
     "tags": ["browser", "regression"],
     "bugs": ["BROW-062", "BROW-065"],
     "surfaces": ["relay-browser-address"],
-    "run_on": {"device": ["ac-1"]},
+    "run_on": {"device": ["ac-1", "rc2"]},
 }
 
 
