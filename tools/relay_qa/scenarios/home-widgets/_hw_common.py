@@ -223,7 +223,7 @@ def add_widget(q, size="m"):
         q.fail("the widget gallery does not list Relay")
     q.tap_xy(rows[0].cx, rows[0].cy, "the gallery's Relay row")
     time.sleep(2.0)
-    q.see("Виджет бота", ocr="only", timeout=20)
+    q.see(("Виджет бота", "Bot widget"), ocr="only", timeout=20)
     for _ in range(SIZES[size]):
         q.swipe("left", at=(0.5, 0.6), distance=0.5)
         time.sleep(0.8)
@@ -272,7 +272,7 @@ def configure(q, index, title, current=None):
         w = widget_at(q, index)
         q.tap_xy(w.cx, w.cy, "the widget in edit mode")
     time.sleep(2.0)
-    q.see("Виджет бота", ocr="only", timeout=20)
+    q.see(("Виджет бота", "Bot widget"), ocr="only", timeout=20)
     choose = q.find(current or ("Выберите виджет", "Choose a widget", "Choose widget"), ocr="only")
     if not choose:
         # the value is whatever card is chosen now: the row is the one under the «Виджет» label
