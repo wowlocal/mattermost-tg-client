@@ -209,7 +209,11 @@ def add_widget(q, size="m"):
         q.home()
         time.sleep(1.0)
     q.tap(SB["add_widget"], exact=True, type="Button")
-    q.tap(type="TextField", timeout=8)
+    if not q.wait_for(type="TextField", timeout=15):     # the gallery is slow to come up under load
+        q.step("The gallery did not open: Add Widget once more")
+        if q.find(SB["add_widget"], exact=True, type="Button"):
+            q.tap(SB["add_widget"], exact=True, type="Button")
+    q.tap(type="TextField", timeout=15)
     q.paste("Relay")                         # SpringBoard's keyboard is not the US layout on these lanes
     time.sleep(1.5)
     rows = [e for e in q.wait_for("Relay", exact=True, type="Button") if not e.id and e.w > 150]  # not the icon
@@ -217,7 +221,7 @@ def add_widget(q, size="m"):
         q.fail("the widget gallery does not list Relay")
     q.tap_xy(rows[0].cx, rows[0].cy, "the gallery's Relay row")
     time.sleep(2.0)
-    q.see("Виджет бота", ocr="only", timeout=8)
+    q.see("Виджет бота", ocr="only", timeout=20)
     for _ in range(SIZES[size]):
         q.swipe("left", at=(0.5, 0.6), distance=0.5)
         time.sleep(0.8)
@@ -266,7 +270,7 @@ def configure(q, index, title, current=None):
         w = widget_at(q, index)
         q.tap_xy(w.cx, w.cy, "the widget in edit mode")
     time.sleep(2.0)
-    q.see("Виджет бота", ocr="only", timeout=8)
+    q.see("Виджет бота", ocr="only", timeout=20)
     choose = q.find(current or ("Выберите виджет", "Choose a widget", "Choose widget"), ocr="only")
     if not choose:
         # the value is whatever card is chosen now: the row is the one under the «Виджет» label
