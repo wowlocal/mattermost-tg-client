@@ -1,4 +1,114 @@
 {
+ "return-toast.rc-ux-ipad.light.ru": {
+  "approved": {
+   "at": "2026-12-16T21:38:47",
+   "by": "ux-reviewer",
+   "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
+   "run": "20261216-213512-nrt2-ipad"
+  },
+  "png": "8f0cb7157f6daa07965984c092555b9c8dd6342571a16029d8d2d382be391366",
+  "tree": [
+   {
+    "frame": [
+     68,
+     35,
+     188,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     20,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     251,
+     1142,
+     48,
+     48
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     734,
+     1142,
+     46,
+     40
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     744,
+     1142,
+     32,
+     40
+    ],
+    "key": "Button:Стикеры",
+    "label": "Стикеры",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     328,
+     1142,
+     40,
+     40
+    ],
+    "key": "Button:Отправить медиа",
+    "label": "Отправить медиа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     378,
+     1148,
+     398,
+     50
+    ],
+    "key": "Button:Старт ",
+    "label": "Старт ",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     774,
+     1162,
+     0,
+     0
+    ],
+    "key": "Button:Отправить",
+    "label": "Отправить",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     786,
+     1142,
+     46,
+     40
+    ],
+    "key": "Button:Голосовое сообщение",
+    "label": "Голосовое сообщение",
+    "type": "Button"
+   }
+  ]
+ },
  "return-toast.rc-ux-large.dark.ru": {
   "approved": {
    "at": "2026-12-16T19:37:11",
@@ -375,10 +485,10 @@
  },
  "returned.rc-ux-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-16T20:52:55",
-   "by": "ux-reviewer-2 (Opus 5.5)",
+   "at": "2026-12-16T21:38:47",
+   "by": "ux-reviewer",
    "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-203251-nrt-rc-ux-ipad"
+   "run": "20261216-213512-nrt2-ipad"
   },
   "png": "1e9d7e0ed6934e29757b2588174c17a7fe2600d87f3c4aed49cbd104445f1da0",
   "tree": [
@@ -947,12 +1057,12 @@
  },
  "sheet-over-settings.rc-ux-ipad.light.ru": {
   "approved": {
-   "at": "2026-12-16T20:52:55",
-   "by": "ux-reviewer-2 (Opus 5.5)",
+   "at": "2026-12-16T21:38:47",
+   "by": "ux-reviewer",
    "commit": "142bee642f88f5fed0181d2dbb0570299a6e9a9f",
-   "run": "20261216-203251-nrt-rc-ux-ipad"
+   "run": "20261216-213512-nrt2-ipad"
   },
-  "png": "d454ff0f5ed37d0e43db31d6a5aaf3704c3183edfea1b70495d0d66d613fd116",
+  "png": "2f8f230b10ca0ab29d6d9ae5b5270dfa84d85fcdc19d17d2b7d917a24168f22c",
   "tree": [
    {
     "frame": [
