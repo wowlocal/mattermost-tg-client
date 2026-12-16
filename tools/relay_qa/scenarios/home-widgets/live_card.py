@@ -2,7 +2,9 @@
 which writes a value that changes on every run (the time of the check) with relay.widget.card → open Relay → the
 widget changes within 30 s of the foreground with «Обновлено в» = the check → ↻ (a Link for a phone-run card, review
 15) opens Relay, runs it, the widget updates. (As built: «Live cards on home cards … are not run by the app in v1»;
-this scenario tests what the flow promises a person.)"""
+this scenario tests what the flow promises a person.) HOME-010: on 8c72977c07 the card was accepted and never checked; since
+2026-12-16 05:49 the bot's `relay_home_widget_post` refuses `live` for home cards («live is not supported for Home
+Screen widgets yet … keep it current with relay_home_widget_update»), which this scenario accepts as the fix."""
 import os
 import sys
 import time
@@ -37,13 +39,20 @@ def run(q):
     q.seed("home_reset")
     app = q.seed("app_push", slug="hw-live", name="HW Live", files={"relay.json": RELAY_JSON, "clock.html": CLOCK_HTML},
                  icon="⏱")["app"]
-    q.seed("home_post", slug="live", title="Проверка", template="stat", fields={"value": "T--:--", "caption": "бот"},
-           visual="⏱", live={"app": app, "widget": "clock", "every": "15m"})
+    q.flow_begin("HOME-F5", "the bot binds a home card to its app's widget")
+    try:
+        q.seed("home_post", slug="live", title="Проверка", template="stat", fields={"value": "T--:--", "caption": "бот"},
+               visual="⏱", live={"app": app, "widget": "clock", "every": "15m"})
+    except Exception as e:  # noqa: BLE001 - the HOME-010 fix: the bot's tool refuses what the phone will not run
+        msg = str(e)
+        q.check("live is not supported" in msg and "relay_home_widget_update" in msg,
+                "the bot's tool refuses a live home card and says what to do instead: %s" % msg[:200])
+        return
     remove_all(q)
     q.launch()
     q.check(wait_catalog(q, "live"), "Relay has the live card")
     place(q, "Проверка", "m")
-    q.flow_begin("HOME-F5", "open Relay: the phone checks the card")
+    q.step("Open Relay: the phone checks the card")
     q.launch()
     time.sleep(30)
     to_page(q, 2)
