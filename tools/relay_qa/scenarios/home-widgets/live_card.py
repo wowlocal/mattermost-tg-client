@@ -47,6 +47,13 @@ def run(q):
         msg = str(e)
         q.check("live is not supported" in msg and "relay_home_widget_update" in msg,
                 "the bot's tool refuses a live home card and says what to do instead: %s" % msg[:200])
+        q.step("The person is not offered a card that would never change")
+        q.launch()
+        q.tap_text(q.L("Settings", "Настройки"), exact=True)
+        q.tap(q.L("Home Screen Widgets", "Виджеты на экране «Домой»"), timeout=10)
+        time.sleep(2)
+        q.shot("settings-no-live-card")
+        q.not_see("Проверка")
         return
     remove_all(q)
     q.launch()
