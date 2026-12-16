@@ -512,6 +512,14 @@
         "size": "AX-XL",
         "telegram_lang": "ru"
       }
+    ],
+    "hw-ux-en-only": [
+      {
+        "device": "hw",
+        "appearance": "light",
+        "lang": "en",
+        "telegram_lang": "en"
+      }
     ]
   },
   "env": {

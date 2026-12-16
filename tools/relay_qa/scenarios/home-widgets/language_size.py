@@ -17,7 +17,7 @@ META = {
     "tags": ["home-widgets"],
 }
 
-ENGLISH_ONLY = ("Updated", "Choose", "Unlock", "deleted")
+ENGLISH_ONLY = ("Updated", "Choose", "Unlock", "deleted", "removed")
 RUSSIAN_ONLY = ("Обновлено", "Удерживайте", "Выберите", "удалён")
 
 
@@ -47,5 +47,5 @@ def run(q):
     q.launch()
     time.sleep(3)
     to_page(q, 2)
-    widget_sees(q, q.L(["deleted", "Deleted"], ["удалён"]), timeout=20, probe=False)
+    widget_sees(q, q.L(["deleted", "Deleted", "removed", "Removed"], ["удалён"]), timeout=20, probe=False)
     q.shot("deleted")

@@ -294,7 +294,12 @@ def picker_rows(q):
 
 
 def pick(q, title):
-    found = q.find(title, ocr="only") or q.find(title[1:], ocr="only")   # Vision reads «Погода» as «Логода»
+    # a row's title line is the title alone; a loose match also hits the sheet's description («…сделал ваш бот…»
+    # contains «дела»), so exact first, then a line that starts with it, then Vision's misreads («Логода»)
+    lines = [t for t in q.d.texts() if len(t.label.strip()) <= len(title) + 3]
+    found = (q.find(title, exact=True, ocr="only")
+             or [t for t in lines if t.label.strip().lower().startswith(title.lower())]
+             or [t for t in lines if title[1:].lower() in t.label.lower()])
     if not found:
         q.fail("the picker has no «%s»" % title)
     q.tap_xy(found[0].cx, found[0].cy, "picker row «%s»" % title)
@@ -424,6 +429,13 @@ def place(q, title, size="m", index=None):
     w = add_widget(q, size)
     idx = [i for i, e in enumerate(widgets(q)) if abs(e.x - w.x) < 5 and abs(e.y - w.y) < 5]
     idx = idx[0] if idx else len(widgets(q)) - 1
+    # the new widget is the unconfigured one (SpringBoard may move the others when it inserts it)
+    blank = [i for i, e in enumerate(widgets(q))
+             if any(k in " ".join(t.label for t in widget_text(q, w=e)).lower()
+                    for k in ("удерживайте", "изменить виджет", "hold", "edit widget"))]
+    if blank and idx not in blank:
+        q.log("the new widget is #%d, not #%d" % (blank[0], idx))
+        idx = blank[0]
     configure(q, idx, title)
     pick(q, title)
     to_page(q, 2)
