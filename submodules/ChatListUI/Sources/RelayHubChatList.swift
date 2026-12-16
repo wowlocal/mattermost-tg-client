@@ -4,6 +4,7 @@ import Display
 import TelegramPresentationData
 import RelayAppsCore
 import ChatListHeaderComponent
+import ChatListTitleView
 
 /// The Hub on the chat list (docs/relay-nav-activity-hub.md, §5.1): the inline band and the title hint.
 ///
@@ -312,8 +313,26 @@ final class RelayHubChatListGlue {
         // Telegram's title tap wins while it does something (the passcode lock, the re-login): the hint stays a
         // picture there (its dot), and the Hub is the tab bar's button. Asked at each touch: the passcode is turned on
         // in Settings while the list is off screen, and a hint placed before that kept taking the title's tap.
-        hint.yieldsToTitle = { [weak node] in
-            return node?.controller?.findTitleView()?.relayTitleOwnsTap ?? false
+        // The title view on screen, wherever the header keeps it (its primary or secondary content): the one under
+        // the hint's container that is visible and in a window.
+        hint.yieldsToTitle = { [weak hint] in
+            guard let container = hint?.superview else {
+                return false
+            }
+            var stack: [UIView] = [container]
+            while let view = stack.popLast() {
+                if let title = view as? ChatListTitleView {
+                    if !title.isHidden, title.alpha > 0.01, title.window != nil, title.relayTitleOwnsTap {
+                        return true
+                    }
+                    continue
+                }
+                if view.isHidden || view.alpha < 0.01 {
+                    continue
+                }
+                stack.append(contentsOf: view.subviews)
+            }
+            return false
         }
         let theme = self.theme
         hint.update(bots: bots, unseen: RelayHubBridge.hasUnseenChanges(), ringColor: theme?.rootController.navigationBar.opaqueBackgroundColor ?? .white, dotColor: theme?.list.itemAccentColor ?? .systemBlue)

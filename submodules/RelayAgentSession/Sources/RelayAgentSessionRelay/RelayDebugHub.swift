@@ -307,7 +307,13 @@ extension RelayAgentBrowserCoordinator {
             var state = host.debugState()
             if let hint = self.findHubView("relay-hub-hint"), !hint.isHidden, hint.window != nil {
                 let frame = hint.convert(hint.bounds, to: nil)
-                state["hint"] = ["frame": ["x": frame.minX, "y": frame.minY, "width": frame.width, "height": frame.height], "center": ["x": frame.midX, "y": frame.midY]]
+                var info: [String: Any] = ["frame": ["x": frame.minX, "y": frame.minY, "width": frame.width, "height": frame.height], "center": ["x": frame.midX, "y": frame.midY]]
+                if let titleHint = hint as? RelayHubTitleHintView {
+                    // HUB-024: whether the title's own tap (the passcode lock, the re-login) has the hint yield.
+                    info["yields"] = titleHint.yieldsToTitle?() ?? false
+                    info["accessible"] = titleHint.isAccessibilityElement
+                }
+                state["hint"] = info
             } else {
                 state["hint"] = NSNull()
             }
