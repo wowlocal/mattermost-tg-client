@@ -424,6 +424,13 @@ def place(q, title, size="m", index=None):
     w = add_widget(q, size)
     idx = [i for i, e in enumerate(widgets(q)) if abs(e.x - w.x) < 5 and abs(e.y - w.y) < 5]
     idx = idx[0] if idx else len(widgets(q)) - 1
+    # the new widget is the unconfigured one (SpringBoard may move the others when it inserts it)
+    blank = [i for i, e in enumerate(widgets(q))
+             if any(k in " ".join(t.label for t in widget_text(q, w=e)).lower()
+                    for k in ("удерживайте", "изменить виджет", "hold", "edit widget"))]
+    if blank and idx not in blank:
+        q.log("the new widget is #%d, not #%d" % (blank[0], idx))
+        idx = blank[0]
     configure(q, idx, title)
     pick(q, title)
     to_page(q, 2)
