@@ -1,6 +1,6 @@
 """The add sheet for a card the bot has removed does not walk the person through adding it.
 
-Found 2026-12-15 on rc-2 8c72977c07: the «На экран «Домой»» button under an older announcement (the card since
+Found 2026-12-15 on rc-2 8c72977c07 (HOME-011): the «На экран «Домой»» button under an older announcement (the card since
 removed) opens the sheet with «Виджет удалён», «Виджет не найден: возможно, бот его удалил», and still the four steps
 to add it and «Понятно» — the person is told how to add a widget that cannot show anything."""
 import os
@@ -15,7 +15,7 @@ META = {
     "spec": "docs/relay-home-widgets.md",
     "flows": ["HOME-F9"],
     "tags": ["home-widgets", "regression"],
-    "bugs": ["HOME-SHEET-REMOVED"],
+    "bugs": ["HOME-011"],
     "surfaces": ["relay-home-sheet"],
 }
 

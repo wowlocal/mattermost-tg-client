@@ -304,6 +304,14 @@
    "scenario": "home-widgets/live-card",
    "bad": "8c72977c07",
    "stage_should_have_caught": "1 (as-built deferred it while the server and skill offer it)"
+  },
+  "HOME-011": {
+   "title": "Add sheet of a removed card still lists the four add steps and «Понятно»",
+   "found_by": "qa-home-widgets",
+   "platform": "ios",
+   "scenario": "home-widgets/sheet-removed-card",
+   "bad": "8c72977c07",
+   "stage_should_have_caught": "1"
   }
  },
  "quarantine": {
