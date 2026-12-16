@@ -521,6 +521,17 @@ extension ChatControllerImpl {
                 RelayAgentSheetHost.shared.clearContext()
             }
         })))
+        // The floating otter while it is hidden (docs/relay-otter.md, decision 9): one way back from the sheet.
+        if !MainActor.assumeIsolated({ RelayOtter.enabled }) {
+            items.append(.action(ContextMenuActionItem(text: ru ? "Показать выдру" : "Show Otter", icon: { theme in
+                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Fave"), color: theme.contextMenu.primaryColor)
+            }, action: { _, f in
+                f(.default)
+                MainActor.assumeIsolated {
+                    RelayOtter.shared.setEnabled(true)
+                }
+            })))
+        }
         let contextController = makeContextController(presentationData: self.presentationData, source: .reference(HeaderContextReferenceContentSource(controller: self, sourceView: sourceView)), items: .single(ContextController.Items(content: .list(items))), gesture: gesture)
         self.presentInGlobalOverlay(contextController)
     }

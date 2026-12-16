@@ -42,6 +42,8 @@ final class RelayAgentControl {
         // The bot list fills in with the sync: the button comes once the agent's DM is known (retried until it is),
         // and the sheet's bar comes back if it was minimized at exit.
         RelayAgentSheetHost.shared.installTabBarButtonWhenReady(context: app.context, app: app)
+        // The floating otter on every screen (docs/relay-otter.md).
+        RelayOtter.shared.install(app: app)
         MattermostUIHooks.agentControl = { context, request in
             return await RelayAgentControl.shared.run(context: context, request: request)
         }
@@ -53,6 +55,13 @@ final class RelayAgentControl {
                 if action == "agent-control", let context = RelayAgentControl.shared.app?.context {
                     MainActor.assumeIsolated {
                         relayAgentControlDebug(context: context, command: command, completion: completion)
+                    }
+                    return true
+                }
+                if action == "otter" {
+                    // `otter do=state|place|mood|reset` (setup only; docs/relay-otter.md, Testability).
+                    MainActor.assumeIsolated {
+                        RelayOtter.shared.debug(command: command, completion: completion)
                     }
                     return true
                 }

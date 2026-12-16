@@ -16,6 +16,8 @@ import AvatarNode
 import TabBarUI
 import MinimizedContainer
 import UndoUI
+import ChatInterfaceState
+import ChatPresentationInterfaceState
 
 // The agent from any screen (docs/relay-agent-control.md, "(c)"): the person's agent conversation (its last topic)
 // over the current screen, with the screen under it as context for what they send.
@@ -100,6 +102,12 @@ final class RelayAgentSheetHost {
         guard let root = RelayAgentControl.shared.app?.rootController else {
             return
         }
+        // The floating otter (docs/relay-otter.md, decision 7): the sheet goes back into the agent's face instead
+        // of Telegram's minimized bar, as Telegram's player goes into its PiP.
+        if RelayOtter.enabled, RelayOtter.shared.controller != nil {
+            self.collapseIntoOtter(sheet, root: root, animated: animated)
+            return
+        }
         let context = sheet.context
         RelayAgentControl.shared.sheetWillMinimize(context: context)
         // The bar shows the controller's title; the chat draws its own title view, so the title is set only while it
@@ -123,6 +131,57 @@ final class RelayAgentSheetHost {
 
     private weak var frontAtMinimize: ChatControllerImpl?
 
+    /// The sheet while it is collapsed into the otter: kept alive (as Telegram's `MinimizedContainer` keeps a
+    /// minimized controller), so the otter's tap brings back the same topic, scroll position and draft.
+    private var parkedSheet: ChatControllerImpl?
+
+    var isParked: Bool {
+        return self.parkedSheet != nil
+    }
+
+    private func collapseIntoOtter(_ sheet: ChatControllerImpl, root: NavigationController, animated: Bool) {
+        let context = sheet.context
+        RelayAgentControl.shared.sheetWillMinimize(context: context)
+        var snapshot: UIView?
+        var from = CGRect()
+        if animated, sheet.isViewLoaded, sheet.view.window != nil {
+            from = sheet.view.convert(sheet.view.bounds, to: nil)
+            snapshot = sheet.view.snapshotView(afterScreenUpdates: false)
+        }
+        self.frontAtMinimize = RelayScreenDescriptor.visibleControllers(app: RelayAgentControl.shared.app).first(where: { $0 !== sheet }) as? ChatControllerImpl
+        self.parkedSheet = sheet
+        root.filterController(sheet, animated: animated && snapshot == nil)
+        let _ = RelayAgentSheetHost.screenBox.swap(nil)
+        UserDefaults.standard.set(false, forKey: RelayAgentSheetHost.minimizedKey)
+        RelayOtter.shared.receiveCollapse(snapshot: snapshot, from: from)
+    }
+
+    /// The otter was turned off with the sheet in it: the sheet goes into Telegram's minimized bar instead.
+    func otterWentAway() {
+        guard let parked = self.parkedSheet else {
+            return
+        }
+        self.parkedSheet = nil
+        self.minimize(parked, topEdgeOffset: nil, velocity: nil, animated: false)
+    }
+
+    /// «Спросить про этот экран»: the question typed in the sheet's composer (not over a draft the person has there).
+    private func prefill(_ chat: ChatControllerImpl, text: String?) {
+        guard let text, !text.isEmpty else {
+            return
+        }
+        Queue.mainQueue().after(0.7) { [weak chat] in
+            MainActor.assumeIsolated {
+                guard let chat, chat.presentationInterfaceState.interfaceState.composeInputState.inputText.length == 0 else {
+                    return
+                }
+                chat.updateChatPresentationInterfaceState(animated: true, interactive: true, {
+                    $0.updatedInterfaceState { $0.withUpdatedComposeInputState(ChatTextInputState(inputText: NSAttributedString(string: text))) }
+                })
+            }
+        }
+    }
+
     /// The sheet is in the minimized bar now.
     var isMinimized: Bool {
         guard let sheet = self.sheet as? ChatControllerImpl, let container = RelayAgentControl.shared.app?.rootController.minimizedContainer else {
@@ -136,6 +195,11 @@ final class RelayAgentSheetHost {
         guard UserDefaults.standard.bool(forKey: RelayAgentSheetHost.minimizedKey), self.sheet == nil else {
             return
         }
+        if RelayOtter.enabled {
+            // The otter is the entry on every screen: no bar to bring back.
+            UserDefaults.standard.set(false, forKey: RelayAgentSheetHost.minimizedKey)
+            return
+        }
         self.open(context: context, app: app, quoted: nil, minimized: true)
     }
 
@@ -143,6 +207,18 @@ final class RelayAgentSheetHost {
     /// minimized sheet when the person opens the agent's full DM (one live conversation per topic).
     func noteState() {
         guard let app = RelayAgentControl.shared.app else {
+            return
+        }
+        if let sheet = self.sheet as? ChatControllerImpl, self.parkedSheet === sheet {
+            // In the otter. One live conversation (AC-ANY-F6): opening the agent's full DM lets it go, and the DM
+            // shows the sheet's topic.
+            if let top = RelayScreenDescriptor.topChat(app: app), top !== sheet, top !== self.frontAtMinimize, top.chatLocation.peerId == self.sheetPeer {
+                let sheetThread = sheet.chatLocation.threadId
+                self.forget()
+                if let sheetThread, sheetThread != EngineMessage.newTopicThreadId, top.chatLocation.threadId == nil {
+                    top.updateChatLocationThread(threadId: sheetThread)
+                }
+            }
             return
         }
         if let sheet = self.sheet as? ChatControllerImpl {
@@ -192,6 +268,7 @@ final class RelayAgentSheetHost {
     }
 
     private func forget() {
+        self.parkedSheet = nil
         self.sheet = nil
         self.missingSamples = 0
         self.underScreen = nil
@@ -201,7 +278,7 @@ final class RelayAgentSheetHost {
     }
 
     /// Opens the agent's conversation over the current screen. `quoted`: a message the person asks about.
-    func open(context: AccountContext, app: AuthorizedApplicationContext?, quoted: [String: Any]?, minimized: Bool = false) {
+    func open(context: AccountContext, app: AuthorizedApplicationContext?, quoted: [String: Any]?, minimized: Bool = false, prefill: String? = nil) {
         guard let root = app?.rootController, let bot = RelayAgentSheetHost.agentBot(context: context) else {
             return
         }
@@ -217,6 +294,17 @@ final class RelayAgentSheetHost {
                 return
             }
             if root.viewControllers.contains(where: { $0 === sheet }) {
+                return
+            }
+            if self.parkedSheet === sheet {
+                // Out of the otter: the same chat again, about the screen it is over now.
+                self.parkedSheet = nil
+                self.underScreen = RelayScreenDescriptor.describe(context: context, app: app)["screen"] as? [String: Any]
+                self.quoted = quoted
+                self.publishScreen()
+                root.pushViewController(sheet)
+                self.showContextHint(context: context)
+                self.prefill(sheet, text: prefill)
                 return
             }
         }
@@ -256,6 +344,9 @@ final class RelayAgentSheetHost {
             } else {
                 root.pushViewController(chat)
                 self.showContextHint(context: context)
+                if let chat = chat as? ChatControllerImpl {
+                    self.prefill(chat, text: prefill)
+                }
             }
         })
     }
@@ -302,7 +393,15 @@ final class RelayAgentSheetHost {
         let tap: () -> Void = { [weak app] in
             RelayAgentSheetHost.shared.open(context: context, app: app, quoted: nil)
         }
-        tabs.relayLeadingAccessory = RelayTabBarLeadingAccessory(image: nil, label: label, tap: tap, longPress: tap)
+        // While the otter is hidden, a long press brings it back (docs/relay-otter.md, decision 9).
+        let longPress: () -> Void = { [weak app] in
+            if !RelayOtter.enabled {
+                RelayOtter.shared.setEnabled(true)
+                return
+            }
+            RelayAgentSheetHost.shared.open(context: context, app: app, quoted: nil)
+        }
+        tabs.relayLeadingAccessory = RelayTabBarLeadingAccessory(image: nil, label: label, tap: tap, longPress: longPress)
         self.buttonDisposable?.dispose()
         self.buttonDisposable = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: bot.peerId))
         |> mapToSignal { peer -> Signal<UIImage?, NoError> in
@@ -315,7 +414,7 @@ final class RelayAgentSheetHost {
         }
         |> deliverOnMainQueue).startStrict(next: { [weak tabs] image in
             RelayAgentSheetHost.shared.avatar = image
-            tabs?.relayLeadingAccessory = RelayTabBarLeadingAccessory(image: image, label: label, tap: tap, longPress: tap)
+            tabs?.relayLeadingAccessory = RelayTabBarLeadingAccessory(image: image, label: label, tap: tap, longPress: longPress)
         })
     }
 
@@ -416,13 +515,17 @@ private enum RelayAgentSettingsEntry: ItemListNodeEntry {
     case liveActivity(String, Bool)
     case lockDetails(String, Bool)
     case hubTop(String, Bool)
+    case otter(String, Bool)
+    case otterInfo(String)
 
     var section: ItemListSectionId {
         switch self {
         case .botHeader, .bot, .botInfo:
             return 0
-        default:
+        case .otter, .otterInfo:
             return 1
+        default:
+            return 2
         }
     }
 
@@ -435,6 +538,8 @@ private enum RelayAgentSettingsEntry: ItemListNodeEntry {
         case .liveActivity: return 1001
         case .lockDetails: return 1002
         case .hubTop: return 1003
+        case .otter: return 950
+        case .otterInfo: return 951
         }
     }
 
@@ -444,11 +549,11 @@ private enum RelayAgentSettingsEntry: ItemListNodeEntry {
 
     static func == (lhs: RelayAgentSettingsEntry, rhs: RelayAgentSettingsEntry) -> Bool {
         switch (lhs, rhs) {
-        case let (.botHeader(a), .botHeader(b)), let (.botInfo(a), .botInfo(b)):
+        case let (.botHeader(a), .botHeader(b)), let (.botInfo(a), .botInfo(b)), let (.otterInfo(a), .otterInfo(b)):
             return a == b
         case let (.bot(a1, a2, a3, a4), .bot(b1, b2, b3, b4)):
             return a1 == b1 && a2 == b2 && a3 == b3 && a4 == b4
-        case let (.strip(a, x), .strip(b, y)), let (.liveActivity(a, x), .liveActivity(b, y)), let (.lockDetails(a, x), .lockDetails(b, y)), let (.hubTop(a, x), .hubTop(b, y)):
+        case let (.strip(a, x), .strip(b, y)), let (.liveActivity(a, x), .liveActivity(b, y)), let (.lockDetails(a, x), .lockDetails(b, y)), let (.hubTop(a, x), .hubTop(b, y)), let (.otter(a, x), .otter(b, y)):
             return a == b && x == y
         default:
             return false
@@ -474,6 +579,10 @@ private enum RelayAgentSettingsEntry: ItemListNodeEntry {
             return ItemListSwitchItem(presentationData: presentationData, title: title, value: value, sectionId: self.section, style: .blocks, updated: { arguments.toggle("relay.live_activity.lock_details", $0) })
         case let .hubTop(title, value):
             return ItemListSwitchItem(presentationData: presentationData, title: title, value: value, sectionId: self.section, style: .blocks, updated: { arguments.toggle("relay.hub.suggestions_on_top", $0) })
+        case let .otter(title, value):
+            return ItemListSwitchItem(presentationData: presentationData, title: title, value: value, sectionId: self.section, style: .blocks, updated: { arguments.toggle("relay.otter", $0) })
+        case let .otterInfo(text):
+            return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
         }
     }
 }
@@ -522,6 +631,10 @@ func relayAgentSettingsController(context: AccountContext) -> ViewController {
                 func value(_ id: String) async -> Bool {
                     return await RelaySettingsRegistry.entry(id)?.read(context, nil) as? Bool ?? false
                 }
+                // The floating otter (docs/relay-otter.md, decision 10): its own section, as Telegram's settings group
+                // a switch with its footer.
+                entries.append(.otter(ru ? "Плавающая выдра" : "Floating Otter", await value("relay.otter")))
+                entries.append(.otterInfo(ru ? "\(current?.title ?? "Агент") в маленьком окне поверх всех экранов: нажмите, чтобы поговорить, удерживайте для меню." : "\(current?.title ?? "The agent") in a small window over every screen: tap to talk, hold for the menu."))
                 entries.append(.strip(ru ? "Строка агента" : "Agent Status Strip", await value("relay.status_strip")))
                 entries.append(.liveActivity("Live Activity", await value("relay.live_activity")))
                 entries.append(.lockDetails(ru ? "Подробности на экране блокировки" : "Details on Lock Screen", await value("relay.live_activity.lock_details")))

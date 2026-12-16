@@ -185,6 +185,19 @@ final class TabBarControllerNode: ASDisplayNode {
     }
     private var relayLeadingView: RelayTabBarLeadingButtonView?
 
+    /// MATTERMOST (docs/relay-otter.md): the top of the horizontal bar and its round buttons, in this node's
+    /// coordinates, while the bar shows; nil for a hidden bar or the vertical side bar (nothing at the bottom).
+    var relayBottomChromeMinY: CGFloat? {
+        guard !self.tabBarHidden, let layout = self.layoutResult?.params.layout, self.sidePlacement(for: layout) == nil, let barView = self.tabBarView.view, !barView.isHidden, barView.alpha > 0.01 else {
+            return nil
+        }
+        var minY = barView.frame.minY
+        if let leading = self.relayLeadingView, leading.superview != nil, !leading.isHidden {
+            minY = min(minY, leading.frame.minY)
+        }
+        return minY
+    }
+
     var tabBarHidden = false {
         didSet {
             if self.tabBarHidden != oldValue {
