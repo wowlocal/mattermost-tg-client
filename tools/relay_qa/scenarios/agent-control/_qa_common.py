@@ -30,6 +30,20 @@ def tab(q, en, ru):
                 seen.add(round(e.x))
                 items.append(e)
         items.sort(key=lambda e: e.x)
+        if not items:
+            # iOS 27 iPad (rc-3 lanes): the icons are not in the tree at all. They sit evenly between the round agent
+            # button and the Apps button (Chats, Activity, Settings; measured on the 13" iPad: 108, 170, 230 pt).
+            agent = q.find(id="relay-agent-entry-tabbar")
+            apps = q.find(id="relay-tabbar-accessory")
+            if agent and apps:
+                a, b = agent[0], apps[0]
+                xs = {"Chats": a.cx + 0.25 * (b.cx - a.cx), "Activity": a.cx + 0.4875 * (b.cx - a.cx),
+                      "Settings": a.cx + 0.7125 * (b.cx - a.cx)}
+                if en in xs:
+                    q.tap_xy(xs[en], a.cy, "the «%s» tab (iPad: an icon, not in the tree; between the agent and Apps buttons)"
+                             % q.L(en, ru))
+                    time.sleep(1.2)
+                    return
         order = {"Chats": 0, "Activity": 1, "Settings": len(items) - 1}
         if not items or en not in order:
             q.fail("tab «%s»: no titled tab and no icon items in the bar" % en)

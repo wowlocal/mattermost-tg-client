@@ -28,9 +28,10 @@ def run(q):
     q.flow_begin("AC-SET-F3", "the agent turns night mode on; the person taps the toast's text")
     out = ui(q, "ui_settings_set", id="appearance.night_mode", value=True)
     expect(q, out.get("ok") and out.get("toast") is True, "set failed or no toast: %s" % out)
-    toast = q.see(q.L("Night Mode → On", "Ночной режим → Вкл"), timeout=6)
+    # «Ночной режим → Вкл» wraps after the arrow in the iPad's narrow left column: its first line is enough.
+    toast = q.see(q.L("Night Mode", "Ночной режим"), timeout=6)
     q.shot("toast")
-    q.tap_text(q.L("Night Mode → On", "Ночной режим → Вкл"))
+    q.tap_text(q.L("Night Mode", "Ночной режим"))
     time.sleep(1.5)
     # Settings ▸ Оформление, the Night Mode row on screen (between the header and the bottom).
     q.see(q.L("Appearance", "Оформление"), timeout=5)
@@ -38,7 +39,7 @@ def run(q):
     expect(q, bool(row) and 90 < row[0].cy < q.screen_h - 40, "the Night Mode row is not in view: %r" % row)
     now = screen(q)
     expect(q, now.get("kind") == "settings" and now.get("page") == "appearance", "not on Appearance: %s" % now)
-    q.not_see(q.L("Night Mode → On", "Ночной режим → Вкл"), timeout=2)  # the toast went with the tap
+    q.not_see(q.L("Night Mode →", "Ночной режим →"), timeout=2)  # the toast went with the tap (the row has no arrow)
     q.shot("row-opened")
     q.back()
     time.sleep(1.2)

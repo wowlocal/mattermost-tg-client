@@ -26,7 +26,11 @@ def run(q):
     if search:
         expect(q, o.y > search[0].y + search[0].h + 120, "the otter is near the search field and the first rows (y %.0f)" % o.y)
     q.expect_count(id=OTTER, n=1)
-    expect_above(q, o, agent_button(q), "tab bar")
+    if q.screen_w > 700 and o.x > q.screen_w / 2:
+        # iPad split view: the tab bar is the left column's only; a right-column otter sits above the home indicator.
+        expect(q, o.y + o.h <= q.screen_h - 20, "the otter (bottom %.0f) is on the home indicator" % (o.y + o.h))
+    else:
+        expect_above(q, o, agent_button(q), "tab bar")
     q.shot("chat-list")
     open_chat(q, "Town Square")
     o = otter(q)

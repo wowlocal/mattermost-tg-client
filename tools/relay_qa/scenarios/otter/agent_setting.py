@@ -24,7 +24,7 @@ def run(q):
     out = ui(q, "ui_settings_set", id="relay.otter", value=False)
     expect(q, out.get("ok") is True, "ui_settings_set relay.otter failed: %r" % out)
     q.not_see(id=OTTER, timeout=3)
-    q.see(q.L("Floating Otter → Off", "Плавающая выдра → Выкл"), timeout=6)
+    q.see(q.L("Floating Otter", "Плавающая выдра"), timeout=6)
     q.shot("agent-turned-off")
     q.tap_text(q.L("Undo", "Отменить"))
     time.sleep(1.5)
