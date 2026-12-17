@@ -900,7 +900,7 @@ final class RelayOtter {
         let ru = RelayAgentControl.lang(context) == "ru"
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
         RelayAgentControl.shared.presentToast(context: context, followSheet: false) { placement in
-            let toast = UndoOverlayController(presentationData: presentationData, content: .info(title: ru ? "Выдра спряталась" : "Otter hidden", text: ru ? "Вернуть: Настройки › Агент или долгое нажатие на кнопку агента" : "Bring it back in Settings › Agent or by holding the agent button", timeout: nil, customUndoText: ru ? "Вернуть" : "Undo"), elevatedLayout: placement.elevated, position: placement.position, action: { action in
+            let toast = UndoOverlayController(presentationData: presentationData, content: .info(title: ru ? "Выдра спряталась" : "Otter hidden", text: ru ? "Вернуть: Настройки › Агент или долгое нажатие на кнопку агента" : "Bring it back in Settings › Agent or by holding the agent button", timeout: nil, customUndoText: ru ? "Вернуть" : "Undo"), elevatedLayout: placement.elevated, position: placement.position, appearance: placement.appearance, action: { action in
                 if case .undo = action {
                     MainActor.assumeIsolated {
                         RelayOtter.shared.setEnabled(true)
