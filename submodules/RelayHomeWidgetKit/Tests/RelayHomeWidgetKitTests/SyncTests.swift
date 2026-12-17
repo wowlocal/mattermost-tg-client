@@ -135,4 +135,84 @@ import Testing
         #expect(RelayHomeServer.actionResult(status: 429, body: Data()) == .retry)
         #expect(RelayHomeServer.actionResult(status: 502, body: Data()) == .retry)
     }
+
+    // MARK: HOME-014: a shown newer score never comes back older
+
+    @Test func aListTakenBeforeTheAnswerDoesNotGoBack() {
+        // The score answer wrote 3 : 0 (data_rev 7) while a list request taken at 2 : 0 (data_rev 6) was on its way.
+        var mine = RelayHomeFetched(account: self.accountId, rev: 3, fetchedAt: 100, items: [self.score(3, 0, updatedAt: 70, rev: 7)])
+        mine.noteAcked(["a", "b", "c"], dataRev: 7)
+        let merged = mine.merging(list: [self.score(2, 0, updatedAt: 60, rev: 6)], rev: 4, fetchedAt: 200)
+        #expect(merged.rev == 4)
+        #expect(merged.fetchedAt == 200)
+        #expect(merged.items.map { RelayHomeContent.make($0).line } == ["Мы 3 : 0 Они"])
+        #expect(merged.acked == mine.acked)
+        // A later list (a bot's write) replaces it; a list without the card removes it.
+        let later = mine.merging(list: [self.score(0, 0, updatedAt: 90, rev: 9)], rev: 5, fetchedAt: 300)
+        #expect(later.items.map { RelayHomeContent.make($0).line } == ["Мы 0 : 0 Они"])
+        #expect(mine.merging(list: [], rev: 6, fetchedAt: 300).items.isEmpty)
+        // A card whose ops are on their way keeps its copy until their answer.
+        let kept = mine.merging(list: [self.score(4, 0, updatedAt: 80, rev: 8)], rev: 5, fetchedAt: 300, keep: [self.key])
+        #expect(kept.items.map { RelayHomeContent.make($0).line } == ["Мы 3 : 0 Они"])
+    }
+
+    @Test func ackedOpsAreNotCountedTwice() {
+        // The answer (3 : 0 at data_rev 7) is in the copy; ops b and c are still queued for a moment.
+        var fetched = RelayHomeFetched(account: self.accountId, rev: 3, fetchedAt: 200, items: [self.score(3, 0, updatedAt: 70, rev: 7)])
+        fetched.noteAcked(["b", "c"], dataRev: 7)
+        let overlay = RelayHomeOverlay(ops: [
+            .init(opId: "b", key: self.key, side: 0, delta: 1, at: 1),
+            .init(opId: "c", key: self.key, side: 0, delta: 1, at: 2),
+            .init(opId: "d", key: self.key, side: 0, delta: 1, at: 3),
+        ])
+        let catalog = self.catalog(items: [self.score(1, 0, updatedAt: 50, rev: 5)])
+        guard case let .item(item) = RelayHomeResolve.resolve(key: self.key, catalog: catalog, fetched: fetched, overlay: overlay) else {
+            Issue.record("no item")
+            return
+        }
+        // b and c are in 3 : 0; d (not answered yet) is added.
+        #expect(RelayHomeContent.make(item).line == "Мы 4 : 0 Они")
+        // A copy older than the answer (the catalog's, if it were newer by time) still gets the ops.
+        let olderCopy = RelayHomeFetched(account: self.accountId, rev: 3, fetchedAt: 200, items: [self.score(1, 0, updatedAt: 50, rev: 5)], acked: fetched.acked)
+        guard case let .item(item2) = RelayHomeResolve.resolve(key: self.key, catalog: catalog, fetched: olderCopy, overlay: overlay) else {
+            Issue.record("no item")
+            return
+        }
+        #expect(RelayHomeContent.make(item2).line == "Мы 4 : 0 Они")
+    }
+
+    @Test func ackedIsBounded() {
+        var fetched = RelayHomeFetched(account: self.accountId, rev: 1, fetchedAt: 1, items: [])
+        for n in 0..<(RelayHomeFetched.ackedKept + 10) {
+            fetched.noteAcked(["op\(n)"], dataRev: Int64(n))
+        }
+        #expect(fetched.acked?.count == RelayHomeFetched.ackedKept)
+        #expect(fetched.acked?.last == .init(opId: "op\(RelayHomeFetched.ackedKept + 9)", dataRev: Int64(RelayHomeFetched.ackedKept + 9)))
+        // An old copy without the key decodes.
+        let old = Data("{\"account\":\"a\",\"rev\":1,\"fetched_at\":2,\"items\":[],\"unauthorized\":false}".utf8)
+        let decoded = try? JSONDecoder().decode(RelayHomeFetched.self, from: old)
+        #expect(decoded?.acked == nil)
+        #expect(decoded?.rev == 1)
+    }
+
+    @Test func mutateFetchedChangesInPlace() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("relay-home-fetched-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let store = RelayHomeStore(directory: directory)
+        // Nothing to change: nothing written.
+        store.mutateFetched(account: self.accountId) { _ in }
+        #expect(store.readFetched(account: self.accountId) == nil)
+        store.mutateFetched(account: self.accountId) { copy in
+            copy = RelayHomeFetched(account: self.accountId, rev: 1, fetchedAt: 5, items: [self.score(3, 0, updatedAt: 70, rev: 7)])
+        }
+        store.mutateFetched(account: self.accountId) { copy in
+            copy = copy?.merging(list: [self.score(2, 0, updatedAt: 60, rev: 6)], rev: 2, fetchedAt: 9)
+        }
+        let read = try #require(store.readFetched(account: self.accountId))
+        #expect(read.rev == 2)
+        #expect(read.items.map { RelayHomeContent.make($0).line } == ["Мы 3 : 0 Они"])
+    }
 }

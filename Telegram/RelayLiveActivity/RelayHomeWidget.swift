@@ -183,8 +183,11 @@ enum RelayHomeTimeline {
             return entry(key == nil ? (catalog.items.isEmpty ? .unconfigured : .choose) : .removed)
         }
         let account = RelayHomeKey.account(of: key)
+        // The queue before the copy (HOME-014): the extension writes a score answer into the copy and only then takes
+        // its ops out of the queue, so read in the other order a drawing never misses both.
+        let overlay = store.readOverlay()
         let fetched = account.flatMap { store.readFetched(account: $0) }
-        switch RelayHomeResolve.resolve(key: key, catalog: catalog, fetched: fetched, overlay: store.readOverlay()) {
+        switch RelayHomeResolve.resolve(key: key, catalog: catalog, fetched: fetched, overlay: overlay) {
         case .signedOut:
             return entry(.signedOut)
         case .removed:

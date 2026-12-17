@@ -12,13 +12,35 @@ public struct RelayHomeFetched: Codable, Equatable {
     public var items: [RelayHomeItem]
     /// The server said 401/403: the account's session is gone.
     public var unauthorized: Bool
+    /// Score ops the server answered for, with the `data_rev` of that answer (newest last, at most `ackedKept`): a copy
+    /// at that `data_rev` or later already holds the op, so the overlay's copy of it is not applied again while it is
+    /// still queued (HOME-014: the answer is written here before the op leaves the overlay).
+    public var acked: [Ack]?
 
-    public init(account: String, rev: Int64, fetchedAt: Int64, items: [RelayHomeItem], unauthorized: Bool = false) {
+    public struct Ack: Codable, Equatable {
+        public var opId: String
+        public var dataRev: Int64
+
+        public init(opId: String, dataRev: Int64) {
+            self.opId = opId
+            self.dataRev = dataRev
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case opId = "op_id"
+            case dataRev = "data_rev"
+        }
+    }
+
+    public static let ackedKept = 128
+
+    public init(account: String, rev: Int64, fetchedAt: Int64, items: [RelayHomeItem], unauthorized: Bool = false, acked: [Ack]? = nil) {
         self.account = account
         self.rev = rev
         self.fetchedAt = fetchedAt
         self.items = items
         self.unauthorized = unauthorized
+        self.acked = acked
     }
 
     enum CodingKeys: String, CodingKey {
@@ -27,6 +49,52 @@ public struct RelayHomeFetched: Codable, Equatable {
         case fetchedAt = "fetched_at"
         case items
         case unauthorized
+        case acked
+    }
+
+    /// `a` is a later state of the card than `b` by the server's order: `updated_at`, then `data_rev`.
+    public static func isNewer(_ a: RelayHomeItem, than b: RelayHomeItem) -> Bool {
+        if a.updatedAt != b.updatedAt {
+            return a.updatedAt > b.updatedAt
+        }
+        return (a.dataRev ?? 0) > (b.dataRev ?? 0)
+    }
+
+    /// This copy with a list the server answered (HOME-014): the list's cards, except where this copy already holds a
+    /// later state of a card (a score answer written while the list was on its way) or a card in `keep` (score ops for
+    /// it are on their way now, and their answer speaks for it). A card missing from the list is gone.
+    public func merging(list: [RelayHomeItem], rev: Int64, fetchedAt: Int64, keep: Set<String> = []) -> RelayHomeFetched {
+        var previous: [String: RelayHomeItem] = [:]
+        if !self.unauthorized {
+            for item in self.items {
+                previous[item.key] = item
+            }
+        }
+        let items = list.map { item -> RelayHomeItem in
+            guard let mine = previous[item.key] else {
+                return item
+            }
+            if keep.contains(item.key) || RelayHomeFetched.isNewer(mine, than: item) {
+                return mine
+            }
+            return item
+        }
+        return RelayHomeFetched(account: self.account, rev: rev, fetchedAt: fetchedAt, items: items, unauthorized: false, acked: self.unauthorized ? nil : self.acked)
+    }
+
+    /// Notes ops the server answered for at `dataRev`.
+    public mutating func noteAcked(_ opIds: [String], dataRev: Int64) {
+        guard !opIds.isEmpty else {
+            return
+        }
+        var acked = self.acked ?? []
+        let ids = Set(opIds)
+        acked.removeAll(where: { ids.contains($0.opId) })
+        acked.append(contentsOf: opIds.sorted().map { Ack(opId: $0, dataRev: dataRev) })
+        if acked.count > RelayHomeFetched.ackedKept {
+            acked.removeFirst(acked.count - RelayHomeFetched.ackedKept)
+        }
+        self.acked = acked
     }
 }
 
@@ -159,6 +227,31 @@ public extension RelayHomeStore {
         return self.write(data, to: Self.fetchedFile(account: fetched.account))
     }
 
+    /// The account's copy changed in place under an exclusive `flock` on `fetched.lock` (HOME-014): a list fetch and a
+    /// score answer both read, change and write it, and the one that read first must not write the other's newer
+    /// score back over with an older one. `nil` after `change`: nothing is written.
+    @discardableResult
+    func mutateFetched(account: String, _ change: (inout RelayHomeFetched?) -> Void) -> RelayHomeFetched? {
+        let lockPath = self.directory.appendingPathComponent("fetched.lock").path
+        let fd = open(lockPath, O_CREAT | O_RDWR, 0o600)
+        if fd >= 0 {
+            flock(fd, LOCK_EX)
+        }
+        defer {
+            if fd >= 0 {
+                flock(fd, LOCK_UN)
+                close(fd)
+            }
+        }
+        var fetched = self.readFetched(account: account)
+        let before = fetched
+        change(&fetched)
+        if let fetched, fetched != before {
+            self.writeFetched(fetched)
+        }
+        return fetched
+    }
+
     func readOverlay() -> RelayHomeOverlay {
         guard let data = self.read(Self.overlayFile), let overlay = try? JSONDecoder().decode(RelayHomeOverlay.self, from: data) else {
             return RelayHomeOverlay()
@@ -263,7 +356,21 @@ public enum RelayHomeResolve {
         if let expiresAt = item.expiresAt, expiresAt <= now {
             return .removed
         }
-        let ops = overlay.ops(for: key)
+        // An op the server answered for is in every copy from that answer on (HOME-014): it stays in the overlay only
+        // until the extension removes it, just after writing the answer.
+        var ackedAt: [String: Int64] = [:]
+        if let fetched, fetched.account == account {
+            for ack in fetched.acked ?? [] {
+                ackedAt[ack.opId] = ack.dataRev
+            }
+        }
+        let itemRev = item.dataRev ?? 0
+        let ops = overlay.ops(for: key).filter { op in
+            guard let rev = ackedAt[op.opId] else {
+                return true
+            }
+            return itemRev < rev
+        }
         if !ops.isEmpty, item.template == "scoreboard" {
             item.fields = RelayHomeOverlay.apply(ops, to: item.fields)
         }
