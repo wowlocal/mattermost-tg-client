@@ -254,6 +254,31 @@
       "person": "agentctl",
       "note": "floating otter lane (Android, relay-otter), port 5680, AVD relay-api36 started -read-only (the AVD stays free for others); agentctl on mmdev, who is also on ac-1/ac-ipad: the otter scenarios route the bot's commands to agent_device (args.origin_device)",
       "agent_device": "android-282400e6-250b-497d-9142-97aff12042f0"
+    },
+    "bui-iphone": {
+      "udid": "50C89706-9F27-4A37-9142-71231DAF2529",
+      "platform": "ios",
+      "model": "iPhone 17 Pro (Relay Agent Browser iPhone)",
+      "size": "large",
+      "person": "qa-browserui",
+      "note": "browser UI v4 lane (relay/browser-ui), the rc-qa simulator; qa-browserui on mmdev 8065"
+    },
+    "bui-ipad": {
+      "udid": "C538B0DA-A37F-4402-8257-D4F5B7DAE4CC",
+      "platform": "ios",
+      "model": "iPad Pro 11-inch (M5)",
+      "size": "ipad",
+      "person": "qa-browserui",
+      "note": "browser UI v4 lane (relay/browser-ui), iPad; qa-browserui on mmdev 8065"
+    },
+    "bui-android": {
+      "udid": "emulator-5690",
+      "platform": "android",
+      "avd": "relay-api36",
+      "model": "Android emulator API 36",
+      "size": "large",
+      "person": "qa-browserui",
+      "note": "browser UI v4 lane (relay-browser-ui), port 5690; qa-browserui on mmdev"
     }
   },
   "matrix": {
@@ -543,6 +568,30 @@
         "appearance": "light",
         "lang": "ru",
         "telegram_lang": "ru"
+      }
+    ],
+    "bui": [
+      {
+        "device": "bui-iphone",
+        "appearance": "light",
+        "lang": "ru"
+      },
+      {
+        "device": "bui-iphone",
+        "appearance": "dark",
+        "lang": "en"
+      }
+    ],
+    "bui-ipad": [
+      {
+        "device": "bui-ipad",
+        "appearance": "light",
+        "lang": "ru"
+      },
+      {
+        "device": "bui-ipad",
+        "appearance": "dark",
+        "lang": "ru"
       }
     ]
   },

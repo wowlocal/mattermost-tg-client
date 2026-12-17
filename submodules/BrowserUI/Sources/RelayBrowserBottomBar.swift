@@ -8,6 +8,7 @@ import GlassBarButtonComponent
 import LottieComponent
 import LottieSettings
 import EdgeEffect
+import UIKitRuntimeUtils
 import RelayBrowserKit
 
 /// Relay's bottom chrome (docs/relay-browser-v2.md, 2.1): one bar `‹ · [🔒 host] · ⧉ · ⋯` at the bottom of a web page
@@ -32,6 +33,8 @@ final class RelayBrowserBottomBarComponent: Component {
     let isEditing: Bool
     let canGoBack: Bool
     let showsTabs: Bool
+    /// UI4-6: the person's open tabs, drawn in ⧉ (0: the plain icon).
+    let tabCount: Int
     let agentDot: Bool
     let collapseFraction: CGFloat
     /// The safe area under the bar, or the keyboard while the address is edited.
@@ -42,6 +45,14 @@ final class RelayBrowserBottomBarComponent: Component {
     /// The ⋯ button's tag: the menu is anchored on it (`BrowserScreen.Node.openSettings`).
     let moreTag: AnyObject
     let performAction: ActionSlot<BrowserScreen.Action>
+    /// Relay browser UI v4 (docs/relay-browser-ui-v4.md, UI4-1): the person's tab before (`false`) or after (`true`) this
+    /// one, for the swipe on the address capsule; nil: no swipe (not part of `==`, a lookup).
+    let tabNeighbor: ((Bool) -> RelayTabNeighbor?)?
+    /// UI4-3/UI4-4: touch and hold on ‹ (`.navigateBack`: the back list) and ⧉ (`.relayShowTabs`: the tab menu), in
+    /// Telegram's context menu (not part of `==`).
+    let performHoldAction: ((UIView, BrowserScreen.Action) -> Void)?
+    /// Changes when a committed swipe did not switch (the screen's `relaySwipeResetToken`).
+    let swipeResetToken: Int
 
     init(
         theme: PresentationTheme,
@@ -56,13 +67,17 @@ final class RelayBrowserBottomBarComponent: Component {
         isEditing: Bool,
         canGoBack: Bool,
         showsTabs: Bool,
+        tabCount: Int = 0,
         agentDot: Bool,
         collapseFraction: CGFloat,
         bottomInset: CGFloat,
         leftInset: CGFloat,
         rightInset: CGFloat,
         moreTag: AnyObject,
-        performAction: ActionSlot<BrowserScreen.Action>
+        performAction: ActionSlot<BrowserScreen.Action>,
+        tabNeighbor: ((Bool) -> RelayTabNeighbor?)? = nil,
+        performHoldAction: ((UIView, BrowserScreen.Action) -> Void)? = nil,
+        swipeResetToken: Int = 0
     ) {
         self.theme = theme
         self.strings = strings
@@ -76,6 +91,7 @@ final class RelayBrowserBottomBarComponent: Component {
         self.isEditing = isEditing
         self.canGoBack = canGoBack
         self.showsTabs = showsTabs
+        self.tabCount = tabCount
         self.agentDot = agentDot
         self.collapseFraction = collapseFraction
         self.bottomInset = bottomInset
@@ -83,6 +99,9 @@ final class RelayBrowserBottomBarComponent: Component {
         self.rightInset = rightInset
         self.moreTag = moreTag
         self.performAction = performAction
+        self.tabNeighbor = tabNeighbor
+        self.performHoldAction = performHoldAction
+        self.swipeResetToken = swipeResetToken
     }
 
     static func ==(lhs: RelayBrowserBottomBarComponent, rhs: RelayBrowserBottomBarComponent) -> Bool {
@@ -95,13 +114,13 @@ final class RelayBrowserBottomBarComponent: Component {
         if lhs.url != rhs.url || lhs.isSecure != rhs.isSecure || lhs.readingProgress != rhs.readingProgress || lhs.loadingProgress != rhs.loadingProgress {
             return false
         }
-        if lhs.isEditing != rhs.isEditing || lhs.canGoBack != rhs.canGoBack || lhs.showsTabs != rhs.showsTabs || lhs.agentDot != rhs.agentDot {
+        if lhs.isEditing != rhs.isEditing || lhs.canGoBack != rhs.canGoBack || lhs.showsTabs != rhs.showsTabs || lhs.tabCount != rhs.tabCount || lhs.agentDot != rhs.agentDot {
             return false
         }
         if lhs.collapseFraction != rhs.collapseFraction || lhs.bottomInset != rhs.bottomInset || lhs.leftInset != rhs.leftInset || lhs.rightInset != rhs.rightInset {
             return false
         }
-        if lhs.moreTag !== rhs.moreTag {
+        if lhs.moreTag !== rhs.moreTag || lhs.swipeResetToken != rhs.swipeResetToken {
             return false
         }
         return true
@@ -123,13 +142,56 @@ final class RelayBrowserBottomBarComponent: Component {
         private let address = ComponentView<BrowserNavigationBarEnvironment>()
         private let activateButton = HighlightTrackingButton()
         private let morePlayOnce = ActionSlot<Void>()
+        /// UI4-1/UI4-2: the row (buttons and the address) follows a swipe up; the strip (the address and the next tab's
+        /// address beside it) follows a swipe sideways. Both fill the bar's bounds and take no touches themselves.
+        private let row = UIView()
+        private let strip = UIView()
+        /// The neighbor tab's address capsule, slid in from the side while the person swipes (Safari's bar).
+        private let peek = ComponentView<BrowserNavigationBarEnvironment>()
+        private let peekActions = ActionSlot<BrowserScreen.Action>()
+        private var peekShown: (neighbor: RelayTabNeighbor, side: CGFloat)?
 
         private var component: RelayBrowserBottomBarComponent?
 
+        private enum Swipe {
+            case tabs(previous: RelayTabNeighbor?, next: RelayTabNeighbor?)
+            case overview
+        }
+        private var panRecognizer: UIPanGestureRecognizer?
+        private var backHold: UILongPressGestureRecognizer?
+        private var tabsHold: UILongPressGestureRecognizer?
+        private var swipe: Swipe?
+        private var swipePastThreshold = false
+        /// A committed tab swipe: the strip stays where it landed while the browser is put away.
+        private var swipeCommitted = false
+        private var swipeResetWork: DispatchWorkItem?
+        /// The address capsule's frame in the row with the bar expanded, the base for the peek and the commit.
+        private var restAddressFrame = CGRect.zero
+        private var lastFraction: CGFloat = 0.0
+        private var buttonsAlpha: CGFloat = 1.0
+        private var hapticFeedback: HapticFeedback?
+
         override init(frame: CGRect) {
             super.init(frame: frame)
+            self.row.isAccessibilityElement = false
+            self.addSubview(self.row)
+            self.strip.isAccessibilityElement = false
+            self.row.addSubview(self.strip)
             self.activateButton.addTarget(self, action: #selector(self.activatePressed), for: .touchUpInside)
             self.activateButton.isAccessibilityElement = true
+
+            let pan = UIPanGestureRecognizer(target: self, action: #selector(self.handlePan(_:)))
+            pan.maximumNumberOfTouches = 1
+            self.addGestureRecognizer(pan)
+            self.panRecognizer = pan
+            // The bar's sideways swipe is the tabs' (UI4-1): Telegram's swipe back keeps only the screen's edge here, as
+            // over any control with horizontal gestures (it closed the browser from the bar before).
+            self.interactiveTransitionGestureRecognizerTest = { [weak self] _ in
+                guard let self, let component = self.component else {
+                    return false
+                }
+                return component.tabNeighbor != nil && !component.isEditing && self.lastFraction <= 0.01
+            }
         }
 
         required init?(coder: NSCoder) {
@@ -144,17 +206,276 @@ final class RelayBrowserBottomBarComponent: Component {
         /// the page.
         override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
             let result = super.hitTest(point, with: event)
-            if result === self {
+            if result === self || result === self.row || result === self.strip {
                 return nil
             }
             return result
         }
 
+        // MARK: Gestures (docs/relay-browser-ui-v4.md, UI4-1 to UI4-4)
+
+        /// The bar's pan: sideways walks the person's tabs (UI4-1), upward opens the tab overview (UI4-2); downward is
+        /// left to the page. Not while the address is edited, the bar is collapsed or a switch is under way.
+        override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = self.panRecognizer, gestureRecognizer === pan else {
+                return super.gestureRecognizerShouldBegin(gestureRecognizer)
+            }
+            guard let component = self.component, !component.isEditing, self.lastFraction <= 0.01, !self.swipeCommitted else {
+                return false
+            }
+            let velocity = pan.velocity(in: self)
+            if abs(velocity.x) > abs(velocity.y) {
+                return component.tabNeighbor != nil
+            }
+            return velocity.y < 0.0 && component.showsTabs
+        }
+
+        @objc private func handlePan(_ recognizer: UIPanGestureRecognizer) {
+            guard let component = self.component else {
+                return
+            }
+            let translation = recognizer.translation(in: self)
+            let velocity = recognizer.velocity(in: self)
+            let width = Double(max(1.0, self.bounds.width))
+            switch recognizer.state {
+            case .began:
+                self.swipeResetWork?.cancel()
+                // A spring from the last release may still run: the finger takes over from where it is (review 1: the
+                // spring's end, already identity, kept a later reset from writing the layer, and the bar stuck).
+                for layer in [self.strip.layer, self.row.layer] {
+                    if let presentation = layer.presentation() {
+                        layer.transform = presentation.transform
+                    }
+                    layer.removeAllAnimations()
+                }
+                for view in [self.back.view, self.tabs.view, self.more.view] {
+                    if let layer = view?.layer, layer.animation(forKey: "opacity") != nil {
+                        layer.opacity = layer.presentation()?.opacity ?? layer.opacity
+                        layer.removeAnimation(forKey: "opacity")
+                    }
+                }
+                if abs(velocity.x) > abs(velocity.y) {
+                    self.swipe = .tabs(previous: component.tabNeighbor?(false), next: component.tabNeighbor?(true))
+                } else {
+                    self.swipe = .overview
+                }
+                self.swipePastThreshold = false
+                if self.hapticFeedback == nil {
+                    self.hapticFeedback = HapticFeedback()
+                }
+                self.hapticFeedback?.prepareTap()
+            case .changed:
+                switch self.swipe {
+                case let .tabs(previous, next):
+                    let neighbor = translation.x < 0.0 ? next : previous
+                    let side: CGFloat = translation.x < 0.0 ? 1.0 : -1.0
+                    let offset = CGFloat(TabStrip.offset(translation: Double(translation.x), hasNeighbor: neighbor != nil, width: width))
+                    self.showPeek(neighbor, side: side)
+                    self.strip.layer.transform = CATransform3DMakeTranslation(offset, 0.0, 0.0)
+                    // The side buttons make room for the capsules sliding past them.
+                    self.setButtonsAlpha(1.0 - min(1.0, abs(offset) / max(1.0, self.restAddressFrame.width * 0.5)))
+                    self.crossed(neighbor != nil && TabStrip.commits(translation: Double(translation.x), velocity: 0.0, width: width) != nil)
+                case .overview:
+                    let offset = CGFloat(TabStrip.offset(translation: Double(min(0.0, translation.y)), hasNeighbor: false, width: 160.0))
+                    self.row.layer.transform = CATransform3DMakeTranslation(0.0, offset, 0.0)
+                    self.crossed(TabStrip.opensOverview(translation: Double(translation.y), velocity: 0.0))
+                case nil:
+                    break
+                }
+            case .ended, .cancelled, .failed:
+                let ended = recognizer.state == .ended
+                let swipe = self.swipe
+                self.swipe = nil
+                switch swipe {
+                case let .tabs(previous, next):
+                    var direction = ended ? TabStrip.commits(translation: Double(translation.x), velocity: Double(velocity.x), width: width) : nil
+                    if (direction == .next && next == nil) || (direction == .previous && previous == nil) {
+                        direction = nil
+                    }
+                    if let direction {
+                        self.commitTabSwipe(next: direction == .next)
+                    } else {
+                        self.resetSwipe(animated: true)
+                    }
+                case .overview:
+                    let opens = ended && TabStrip.opensOverview(translation: Double(translation.y), velocity: Double(velocity.y))
+                    if opens && !self.swipePastThreshold {
+                        self.hapticFeedback?.tap()
+                    }
+                    ComponentTransition.spring(duration: 0.4).setTransform(layer: self.row.layer, transform: CATransform3DIdentity)
+                    if opens {
+                        component.performAction.invoke(.relayShowTabs)
+                    }
+                case nil:
+                    break
+                }
+                self.swipePastThreshold = false
+            default:
+                break
+            }
+        }
+
+        /// Telegram's tick as the finger crosses the point where letting go acts (swipe to reply has the same).
+        private func crossed(_ past: Bool) {
+            if past != self.swipePastThreshold {
+                self.swipePastThreshold = past
+                if past {
+                    self.hapticFeedback?.tap()
+                }
+            }
+        }
+
+        /// The distance between two capsules' frames: the capsule is drawn 14 pt inside its frame, 16 pt apart.
+        private var peekDistance: CGFloat {
+            return self.restAddressFrame.width - 28.0 + 16.0
+        }
+
+        private func showPeek(_ neighbor: RelayTabNeighbor?, side: CGFloat) {
+            guard let component = self.component, let neighbor, self.restAddressFrame.width > 1.0 else {
+                self.peek.view?.isHidden = true
+                self.peekShown = nil
+                return
+            }
+            if let shown = self.peekShown, shown.neighbor == neighbor, shown.side == side {
+                self.peek.view?.isHidden = false
+                return
+            }
+            self.peekShown = (neighbor, side)
+            let environment = BrowserNavigationBarEnvironment(fraction: 0.0)
+            let _ = self.peek.update(
+                transition: .immediate,
+                component: AnyComponent(AddressBarContentComponent(
+                    theme: component.theme,
+                    strings: component.strings,
+                    metrics: component.metrics,
+                    url: neighbor.url,
+                    isSecure: neighbor.isSecure,
+                    isExpanded: false,
+                    readingProgress: 0.0,
+                    loadingProgress: nil,
+                    performAction: self.peekActions,
+                    showsLock: true,
+                    agentDot: false
+                )),
+                environment: { environment },
+                containerSize: self.restAddressFrame.size
+            )
+            if let peekView = self.peek.view {
+                if peekView.superview == nil {
+                    peekView.isUserInteractionEnabled = false
+                    self.strip.addSubview(peekView)
+                }
+                peekView.isHidden = false
+                peekView.layer.transform = CATransform3DIdentity
+                peekView.bounds = CGRect(origin: .zero, size: self.restAddressFrame.size)
+                peekView.center = CGPoint(x: self.restAddressFrame.midX + side * self.peekDistance, y: self.restAddressFrame.midY)
+                // Only a picture of the other tab: not an element (the address component names itself on update).
+                peekView.isAccessibilityElement = false
+                peekView.accessibilityElementsHidden = true
+                peekView.accessibilityIdentifier = "relay-browser-address-peek"
+            }
+        }
+
+        private func setButtonsAlpha(_ alpha: CGFloat) {
+            self.buttonsAlpha = alpha
+            for view in [self.back.view, self.tabs.view, self.more.view] {
+                if let view, view.isUserInteractionEnabled {
+                    view.alpha = alpha
+                }
+            }
+        }
+
+        /// The peek slides to the capsule's place, then the browser switches (Telegram's minimize and maximize); the
+        /// strip stays there while this browser goes away, and comes back once it is out of sight.
+        private func commitTabSwipe(next: Bool) {
+            // The tabs may have changed since the finger went down (review 5): no tab that way now, no switch.
+            guard let component = self.component, component.tabNeighbor?(next) != nil else {
+                self.resetSwipe(animated: true)
+                return
+            }
+            self.swipeCommitted = true
+            if !self.swipePastThreshold {
+                self.hapticFeedback?.tap()
+            }
+            let target = (next ? -1.0 : 1.0) * self.peekDistance
+            ComponentTransition.spring(duration: 0.35).setTransform(layer: self.strip.layer, transform: CATransform3DMakeTranslation(target, 0.0, 0.0))
+            component.performAction.invoke(.relaySwitchTab(next))
+            let work = DispatchWorkItem { [weak self] in
+                self?.resetSwipe(animated: true)
+            }
+            self.swipeResetWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
+        }
+
+        private func resetSwipe(animated: Bool) {
+            self.swipeCommitted = false
+            self.swipeResetWork?.cancel()
+            self.swipeResetWork = nil
+            let transition: ComponentTransition = animated ? .spring(duration: 0.4) : .immediate
+            transition.setTransform(layer: self.strip.layer, transform: CATransform3DIdentity, completion: { [weak self] _ in
+                guard let self, self.swipe == nil, !self.swipeCommitted else {
+                    return
+                }
+                self.peek.view?.isHidden = true
+                self.peekShown = nil
+            })
+            self.buttonsAlpha = 1.0
+            for view in [self.back.view, self.tabs.view, self.more.view] {
+                if let view, view.isUserInteractionEnabled {
+                    transition.setAlpha(view: view, alpha: 1.0)
+                }
+            }
+        }
+
+        @objc private func handleHold(_ recognizer: UILongPressGestureRecognizer) {
+            guard recognizer.state == .began, let component = self.component, let view = recognizer.view else {
+                return
+            }
+            if recognizer === self.backHold {
+                if component.canGoBack {
+                    component.performHoldAction?(view, .navigateBack)
+                }
+            } else if recognizer === self.tabsHold {
+                component.performHoldAction?(view, .relayShowTabs)
+            }
+        }
+
+        private func installHold(on view: UIView?, _ existing: inout UILongPressGestureRecognizer?) {
+            guard let view, existing == nil || existing?.view !== view else {
+                return
+            }
+            let recognizer = UILongPressGestureRecognizer(target: self, action: #selector(self.handleHold(_:)))
+            recognizer.minimumPressDuration = 0.4
+            view.addGestureRecognizer(recognizer)
+            existing = recognizer
+        }
+
         func update(component: RelayBrowserBottomBarComponent, availableSize: CGSize, transition: ComponentTransition) -> CGSize {
+            // The browser did not switch after a committed swipe (review 5): the strip comes back at once.
+            if let previous = self.component, previous.swipeResetToken != component.swipeResetToken, self.swipeCommitted {
+                self.component = component
+                self.resetSwipe(animated: true)
+            }
             self.component = component
 
             let size = CGSize(width: availableSize.width, height: BrowserChromeInsets.relayBarHeight + component.bottomInset)
             let fraction = component.isEditing ? 0.0 : max(0.0, min(1.0, component.collapseFraction))
+            self.lastFraction = fraction
+            // The row and the strip fill the bar; their transforms are the gestures' (UI4-1, UI4-2).
+            for container in [self.row, self.strip] {
+                container.bounds = CGRect(origin: .zero, size: size)
+                container.center = CGPoint(x: size.width / 2.0, y: size.height / 2.0)
+            }
+            if component.isEditing || fraction > 0.01 {
+                // Editing or collapsing ends a swipe in progress.
+                self.panRecognizer?.isEnabled = false
+                self.panRecognizer?.isEnabled = true
+                if self.swipe != nil || self.swipeCommitted {
+                    self.swipe = nil
+                    self.resetSwipe(animated: false)
+                }
+                self.row.layer.transform = CATransform3DIdentity
+            }
             let buttonSize = RelayBrowserBottomBarComponent.buttonSize
             let sideInset = RelayBrowserBottomBarComponent.sideInset
             let spacing = RelayBrowserBottomBarComponent.spacing
@@ -220,6 +541,10 @@ final class RelayBrowserBottomBarComponent: Component {
             )
             let backFrame = CGRect(origin: CGPoint(x: bandMinX + sideInset, y: rowCenterY - backSize.height / 2.0), size: backSize)
             self.place(self.back.view, frame: backFrame, alpha: buttonsAlpha, scale: buttonsScale, label: component.strings.Common_Back, identifier: "relay-browser-back", enabled: canGoBack, transition: transition)
+            // UI4-3: touch and hold ‹ lists the pages back, as Telegram's own browser toolbar does.
+            if component.performHoldAction != nil {
+                self.installHold(on: self.back.view, &self.backHold)
+            }
 
             // ⋯
             let moreSize = self.more.update(
@@ -262,7 +587,7 @@ final class RelayBrowserBottomBarComponent: Component {
                         state: .glass,
                         component: AnyComponentWithIdentity(id: "tabs", component: AnyComponent(
                             Image(
-                                image: UIImage(systemName: "square.on.square", withConfiguration: UIImage.SymbolConfiguration(pointSize: 19.0, weight: .medium))?.withRenderingMode(.alwaysTemplate),
+                                image: component.tabCount > 0 ? relayTabCountIcon(component.tabCount) : UIImage(systemName: "square.on.square", withConfiguration: UIImage.SymbolConfiguration(pointSize: 19.0, weight: .medium))?.withRenderingMode(.alwaysTemplate),
                                 tintColor: textColor,
                                 contentMode: .center
                             )
@@ -276,6 +601,11 @@ final class RelayBrowserBottomBarComponent: Component {
                 )
                 let tabsFrame = CGRect(origin: CGPoint(x: moreFrame.minX - spacing - tabsSize.width, y: rowCenterY - tabsSize.height / 2.0), size: tabsSize)
                 self.place(self.tabs.view, frame: tabsFrame, alpha: buttonsAlpha, scale: buttonsScale, label: component.relayStrings.tabs, identifier: "relay-browser-tabs", transition: transition)
+                self.tabs.view?.accessibilityValue = component.tabCount > 0 ? component.relayStrings.tabsCount(component.tabCount) : nil
+                // UI4-4: touch and hold ⧉: New Tab / Close Tab (Safari's tab button).
+                if component.performHoldAction != nil {
+                    self.installHold(on: self.tabs.view, &self.tabsHold)
+                }
                 trailingMinX = tabsFrame.minX
             } else if let tabsView = self.tabs.view {
                 transition.setAlpha(view: tabsView, alpha: 0.0)
@@ -291,6 +621,9 @@ final class RelayBrowserBottomBarComponent: Component {
                 let minX = backFrame.maxX + spacing - addressInset
                 let maxX = trailingMinX - spacing + addressInset
                 addressFrame = CGRect(x: minX, y: rowCenterY - buttonSize / 2.0, width: max(1.0, maxX - minX), height: buttonSize)
+            }
+            if !component.isEditing && fraction <= 0.01 {
+                self.restAddressFrame = addressFrame
             }
             let addressEnvironment = BrowserNavigationBarEnvironment(fraction: fraction)
             let _ = self.address.update(
@@ -313,7 +646,7 @@ final class RelayBrowserBottomBarComponent: Component {
             )
             if let addressView = self.address.view {
                 if addressView.superview == nil {
-                    self.addSubview(addressView)
+                    self.strip.addSubview(addressView)
                 }
                 // Collapsed, the capsule is centred on the band (iPhone Duo: clear of the side strip).
                 let bandCenterX = bandMinX + (bandMaxX - bandMinX) / 2.0
@@ -352,12 +685,12 @@ final class RelayBrowserBottomBarComponent: Component {
                 return
             }
             if view.superview == nil {
-                self.addSubview(view)
+                self.row.addSubview(view)
             }
             transition.setBounds(view: view, bounds: CGRect(origin: .zero, size: frame.size))
             transition.setPosition(view: view, position: frame.center)
             transition.setScale(view: view, scale: scale)
-            transition.setAlpha(view: view, alpha: alpha)
+            transition.setAlpha(view: view, alpha: alpha * (self.swipe != nil ? self.buttonsAlpha : 1.0))
             view.isUserInteractionEnabled = alpha > 0.5
             // A button for VoiceOver with its own identifier (pipeline BROW-011: they were plain groups).
             view.isAccessibilityElement = alpha > 0.5
@@ -380,4 +713,48 @@ final class RelayBrowserBottomBarComponent: Component {
 /// (`BrowserScreen.relayTypingFactory`). The browser owns the frame and tells it the typed text.
 public protocol RelayBrowserTypingView: AnyObject {
     func relayUpdate(query: String)
+}
+
+/// Relay browser UI v4 (docs/relay-browser-ui-v4.md, UI4-1): the tab a swipe on the bottom address bar reaches, drawn as
+/// its address capsule sliding in. A new tab past the last one has no address (the capsule reads «Поиск или адрес»).
+public struct RelayTabNeighbor: Equatable {
+    public var url: String
+    public var isSecure: Bool
+    public var isNewTab: Bool
+
+    public init(url: String, isSecure: Bool, isNewTab: Bool) {
+        self.url = url
+        self.isSecure = isSecure
+        self.isNewTab = isNewTab
+    }
+}
+
+@MainActor private var relayTabCountIcons: [Int: UIImage] = [:]
+
+/// UI4-6: ⧉ with the number of the person's tabs in it (Chrome's tab button, the Frankenbrowser's «2»), a template image
+/// tinted like the bar's other icons. 100 and more read «∞».
+@MainActor func relayTabCountIcon(_ count: Int) -> UIImage? {
+    if let image = relayTabCountIcons[count] {
+        return image
+    }
+    let text = count > 99 ? "∞" : "\(count)"
+    let image = generateImage(CGSize(width: 24.0, height: 24.0), rotatedContext: { size, context in
+        context.clear(CGRect(origin: .zero, size: size))
+        let lineWidth: CGFloat = 1.8
+        let rect = CGRect(origin: .zero, size: size).insetBy(dx: 2.0 + lineWidth / 2.0, dy: 2.0 + lineWidth / 2.0)
+        context.setStrokeColor(UIColor.black.cgColor)
+        context.setLineWidth(lineWidth)
+        context.addPath(UIBezierPath(roundedRect: rect, cornerRadius: 5.5).cgPath)
+        context.strokePath()
+        let font = Font.with(size: text.count > 1 ? 11.0 : 13.0, design: .round, weight: .bold)
+        let string = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: UIColor.black])
+        let bounds = string.boundingRect(with: size, options: .usesLineFragmentOrigin, context: nil)
+        UIGraphicsPushContext(context)
+        string.draw(at: CGPoint(x: (size.width - bounds.width) / 2.0, y: (size.height - bounds.height) / 2.0))
+        UIGraphicsPopContext()
+    })?.withRenderingMode(.alwaysTemplate)
+    if let image {
+        relayTabCountIcons[count] = image
+    }
+    return image
 }

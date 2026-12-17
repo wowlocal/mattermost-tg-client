@@ -87,6 +87,11 @@ final class RelayTabOverviewController: ViewController {
         self.contentView.onPlayPause = { [weak self] card in
             self?.playPause(card)
         }
+        // UI4-5: Telegram's tick as a card swiped sideways passes the point where letting go closes it.
+        let haptic = HapticFeedback()
+        self.contentView.onSwipeTick = {
+            haptic.tap()
+        }
         self.contentView.menuForCard = { [weak self] card in
             return self?.menu(for: card)
         }
@@ -172,6 +177,10 @@ final class RelayTabOverviewController: ViewController {
             }
         }
         self.ownScreens = screens
+        // Browser UI v4 (UI4-1): «Ваши» in the tab order the bar's swipe walks (Safari's grid is in tab order too).
+        coordinator.syncTabStrip()
+        let byId = Dictionary(yours.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        yours = coordinator.tabStrip.ordered(yours.map { $0.id }).compactMap { byId[$0] }
         let model = TabOverviewModel(agent: session.overviewTasks(), currentAgent: current, background: background, yours: yours)
         self.model = model
         let strings = AgentStrings(AgentBrowserSession.chromeLanguage)
@@ -284,8 +293,11 @@ final class RelayTabOverviewController: ViewController {
         }
         let transition = ContainedViewLayoutTransition.animated(duration: 0.3, curve: .spring)
         transition.updateTransformScale(layer: self.contentView.layer, scale: 1.03)
+        let coordinator = self.coordinator
         transition.updateAlpha(layer: self.contentView.layer, alpha: 0.0, completion: { [weak self] _ in
             self?.dismiss()
+            // UI4-6: ⧉'s count on the page under the overview follows what was closed or opened there.
+            coordinator?.refreshTopBrowserChrome()
         })
         then?()
     }
@@ -317,8 +329,10 @@ final class RelayTabOverviewController: ViewController {
         }
     }
 
+    /// A tab's id for the browser's lifetime. Not its address (review 3: a new browser at a closed one's address took
+    /// its place in the tab order): a UUID made with the browser (`BrowserScreen.relayTabId`).
     static func ownId(_ screen: BrowserScreen) -> String {
-        return "screen-\(UInt(bitPattern: ObjectIdentifier(screen)))"
+        return "screen-" + screen.relayTabId
     }
 
     private func closeCard(_ card: TabOverviewModel.Card) {
@@ -511,6 +525,8 @@ extension RelayAgentBrowserCoordinator {
         switch target {
         case .newTab:
             break
+        case let .reopen(url):
+            guard URL(string: url) != nil else { return }
         case let .own(id):
             let known = minimized.contains { RelayTabOverviewController.ownId($0) == id } || root.viewControllers.contains { ($0 as? BrowserScreen).map { RelayTabOverviewController.ownId($0) == id } ?? false }
             guard known else { return }
@@ -553,7 +569,7 @@ extension RelayAgentBrowserCoordinator {
                 if let screen = screens[id] {
                     putAway.append(screen)
                 }
-            case .openStartPage, .maximize, .watch, .showBackground:
+            case .openStartPage, .maximize, .watch, .showBackground, .openPage:
                 finish.append(step)
             }
         }
@@ -582,6 +598,10 @@ extension RelayAgentBrowserCoordinator {
                     _ = self.session.openOverviewTask(id: id)
                 case .showBackground:
                     if let tab = background, let url = URL(string: tab.url) {
+                        self.openPersonBrowser(url: url)
+                    }
+                case let .openPage(address):
+                    if let url = URL(string: address) {
                         self.openPersonBrowser(url: url)
                     }
                 case .minimize, .unwatch:

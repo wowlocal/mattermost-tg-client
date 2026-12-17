@@ -43,6 +43,9 @@ private final class BrowserScreenComponent: CombinedComponent {
     let relayAgentDot: Bool
     /// ⧉ in the bar (`BrowserScreen.relayShowTabs` is set).
     let relayShowsTabs: Bool
+    /// UI4-6: the person's open tabs, for ⧉.
+    let relayTabCount: Int
+    let relaySwipeResetToken: Int
     let relayStrings: AgentStrings
     /// The address is edited over the start page: the app's suggestions show instead of Telegram's address list
     /// (`BrowserScreen.relayTypingFactory`, docs/relay-browser-v2.md, 3.3).
@@ -60,6 +63,8 @@ private final class BrowserScreenComponent: CombinedComponent {
         relayBottomChrome: Bool = false,
         relayAgentDot: Bool = false,
         relayShowsTabs: Bool = false,
+        relayTabCount: Int = 0,
+        relaySwipeResetToken: Int = 0,
         relayStrings: AgentStrings = AgentStrings(.en),
         relayStartTyping: Bool = false
     ) {
@@ -74,6 +79,8 @@ private final class BrowserScreenComponent: CombinedComponent {
         self.relayBottomChrome = relayBottomChrome
         self.relayAgentDot = relayAgentDot
         self.relayShowsTabs = relayShowsTabs
+        self.relayTabCount = relayTabCount
+        self.relaySwipeResetToken = relaySwipeResetToken
         self.relayStrings = relayStrings
         self.relayStartTyping = relayStartTyping
     }
@@ -97,7 +104,7 @@ private final class BrowserScreenComponent: CombinedComponent {
         if lhs.panelCollapseFraction != rhs.panelCollapseFraction {
             return false
         }
-        if lhs.relayBottomChrome != rhs.relayBottomChrome || lhs.relayAgentDot != rhs.relayAgentDot || lhs.relayShowsTabs != rhs.relayShowsTabs || lhs.relayStrings != rhs.relayStrings || lhs.relayStartTyping != rhs.relayStartTyping {
+        if lhs.relayBottomChrome != rhs.relayBottomChrome || lhs.relayAgentDot != rhs.relayAgentDot || lhs.relayShowsTabs != rhs.relayShowsTabs || lhs.relayTabCount != rhs.relayTabCount || lhs.relaySwipeResetToken != rhs.relaySwipeResetToken || lhs.relayStrings != rhs.relayStrings || lhs.relayStartTyping != rhs.relayStartTyping {
             return false
         }
         return true
@@ -568,13 +575,25 @@ private final class BrowserScreenComponent: CombinedComponent {
                         isEditing: context.component.presentationState.addressFocused,
                         canGoBack: context.component.contentState?.canGoBack ?? false,
                         showsTabs: context.component.relayShowsTabs,
+                        tabCount: context.component.relayTabCount,
                         agentDot: context.component.relayAgentDot,
                         collapseFraction: collapseFraction,
                         bottomInset: relayBarBottomInset,
                         leftInset: relayBarSideInsets.left,
                         rightInset: relayBarSideInsets.right,
                         moreTag: settingsTag,
-                        performAction: performAction
+                        performAction: performAction,
+                        // Not at regular width (an unfolded iPhone Duo): no tab strip there (review nit).
+                        tabNeighbor: BrowserScreen.relayTabNeighbor == nil || environment.metrics.widthClass == .regular ? nil : { next in
+                            guard let screen = environment.controller() as? BrowserScreen else {
+                                return nil
+                            }
+                            return BrowserScreen.relayTabNeighbor?(screen, next)
+                        },
+                        performHoldAction: { view, action in
+                            performHoldAction(view, nil, action)
+                        },
+                        swipeResetToken: context.component.relaySwipeResetToken
                     ),
                     availableSize: context.availableSize,
                     transition: context.transition
@@ -670,6 +689,8 @@ public class BrowserScreen: ViewController, MinimizableController {
         case relayShowTabs
         /// Relay: the address field's text changed while it is edited (the start page's suggestions follow it).
         case relayAddressQuery(String)
+        /// Relay browser UI v4 (UI4-1): a swipe on the bottom address bar to the tab after (`true`) or before this one.
+        case relaySwitchTab(Bool)
     }
 
     final class Node: ViewControllerTracingNode {
@@ -685,6 +706,8 @@ public class BrowserScreen: ViewController, MinimizableController {
         private var presentationState: BrowserPresentationState
         
         private let performAction = ActionSlot<BrowserScreen.Action>()
+        /// Relay browser UI v4: bumped when a committed bar swipe did not switch tabs.
+        fileprivate var relaySwipeResetToken = 0
 
         /// Relay: focuses the address field (`BrowserScreen.relayFocusAddressOnAppear`).
         func relayOpenAddressBar() {
@@ -1075,6 +1098,15 @@ public class BrowserScreen: ViewController, MinimizableController {
                     self.relayAddressQuery = query
                     if let typing = self.relayTyping, !typing.isHidden {
                         typing.relayUpdate(query: query)
+                    }
+                case let .relaySwitchTab(next):
+                    if let controller = self.controller {
+                        self.view.endEditing(true)
+                        if BrowserScreen.relaySwitchTab?(controller, next) != true {
+                            // Nothing to switch to after all: the bar's strip comes back (review 5).
+                            self.relaySwipeResetToken += 1
+                            self.requestLayout(transition: .immediate)
+                        }
                     }
                 }
             }
@@ -1820,7 +1852,39 @@ public class BrowserScreen: ViewController, MinimizableController {
                         action(.default)
                     })))
                 }
+            case .relayShowTabs:
+                // Relay browser UI v4 (UI4-4): ⧉ held, Safari's tab button menu in Telegram's context menu: a new tab
+                // beside this one (the overview's «+») and closing this one (⋯'s «Закрыть», with its agent question).
+                let relayStrings = BrowserScreen.relayStrings()
+                let performAction = self.performAction
+                if BrowserScreen.relayNewTab != nil {
+                    items.append(.action(ContextMenuActionItem(text: relayStrings.newTab, icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Add"), color: theme.contextMenu.primaryColor) }, action: { [weak controller] (_, action) in
+                        action(.default)
+                        Queue.mainQueue().after(0.2) {
+                            if let controller {
+                                BrowserScreen.relayNewTab?(controller)
+                            }
+                        }
+                    })))
+                }
+                if let reopen = BrowserScreen.relayReopenClosedTab?(controller) {
+                    items.append(.action(ContextMenuActionItem(text: relayStrings.reopenClosedTab, icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Unarchive"), color: theme.contextMenu.primaryColor) }, action: { (_, action) in
+                        action(.default)
+                        Queue.mainQueue().after(0.2) {
+                            reopen()
+                        }
+                    })))
+                }
+                items.append(.action(ContextMenuActionItem(text: relayStrings.closeTab, icon: { theme in return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Clear"), color: theme.contextMenu.primaryColor) }, action: { (_, action) in
+                    action(.default)
+                    Queue.mainQueue().after(0.2) {
+                        performAction.invoke(.close)
+                    }
+                })))
             default:
+                return
+            }
+            if items.isEmpty {
                 return
             }
             
@@ -1907,6 +1971,8 @@ public class BrowserScreen: ViewController, MinimizableController {
                         relayBottomChrome: relayBottomChrome,
                         relayAgentDot: self.relayAccessoryShown,
                         relayShowsTabs: BrowserScreen.relayShowTabs != nil,
+                        relayTabCount: relayBottomChrome ? (self.controller.flatMap { BrowserScreen.relayTabCount?($0) } ?? 0) : 0,
+                        relaySwipeResetToken: self.relaySwipeResetToken,
                         relayStrings: BrowserScreen.relayStrings(),
                         relayStartTyping: self.relayStartTyping
                     )
@@ -2388,6 +2454,9 @@ public class BrowserScreen: ViewController, MinimizableController {
     /// Relay: the screen shows an agent's page (set by the app): no start page over it.
     public var relayIsAgentPage = false
 
+    /// Relay browser UI v4: this browser's tab id for its lifetime (the tab order, the overview's cards).
+    public let relayTabId = UUID().uuidString
+
     /// Relay: a browser opened to start browsing (the Apps tab's Browser tile, the drawer): its blank page shows the
     /// start page.
     public var relayWantsStartPage = false
@@ -2442,6 +2511,25 @@ public class BrowserScreen: ViewController, MinimizableController {
     /// Relay: ⧉ in the bottom bar opens the agent's tabs (Phase 2: the session's task list; Phase 3: the tab overview).
     /// Nil hides the button.
     public static var relayShowTabs: ((BrowserScreen) -> Void)?
+
+    /// Relay browser UI v4 (docs/relay-browser-ui-v4.md, UI4-1): the person's tab before (`false`) or after (`true`) this
+    /// browser in the tab order, for the swipe on the bottom address bar; nil: none that way (the bar springs back).
+    public static var relayTabNeighbor: ((BrowserScreen, Bool) -> RelayTabNeighbor?)?
+    /// UI4-1: switches to that tab (Telegram's minimize, then the tab comes forward; past the last one a new tab).
+    public static var relaySwitchTab: ((BrowserScreen, Bool) -> Bool)?
+    /// UI4-4: «New Tab» in ⧉'s menu: a start page beside this one (the tab overview's «+»).
+    public static var relayNewTab: ((BrowserScreen) -> Void)?
+    /// UI4-4: «Reopen Closed Tab» in ⧉'s menu: the action, or nil when no tab of the person's was closed.
+    public static var relayReopenClosedTab: ((BrowserScreen) -> (() -> Void)?)?
+    /// UI4-6: the person's open tabs, drawn in ⧉ (Chrome, Safari's tab view); nil or 0: the plain icon.
+    public static var relayTabCount: ((BrowserScreen) -> Int)?
+
+    /// UI4-6: lays the chrome out again (the tab count after the tabs changed behind this browser).
+    public func relayRefreshChrome() {
+        if self.isNodeLoaded {
+            self.node.requestLayout(transition: .immediate)
+        }
+    }
 
     /// Relay: the language of Relay's own words in the browser's chrome (the ⋯ menu's Relay items, the bar's labels),
     /// set by the app to the agent chrome's language (docs/relay-browser-v2.md, D1). The bottom bar's ⋯ menu is all in

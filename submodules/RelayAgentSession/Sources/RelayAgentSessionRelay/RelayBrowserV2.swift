@@ -113,6 +113,7 @@ extension RelayAgentBrowserCoordinator {
                 return RelayAgentBrowserCoordinator.coordinators[screen.relayAccountId]?.makeTypingSuggestions(for: screen)
             }
         }
+        self.installBrowserUIv4()
         self.installIsland()
     }
 

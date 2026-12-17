@@ -95,6 +95,12 @@ public final class RelayAgentBrowserCoordinator {
     var channelAnswer: [String: (text: String, at: Int64)] = [:]
     /// Phase 3 (RelayTabOverviewController.swift): the tab overview while it is shown.
     var overviewController: RelayTabOverviewController?
+    /// Browser UI v4 (RelayBrowserUIv4.swift, UI4-1): the person's tabs in one stable order (the bar's swipe, «Ваши»).
+    var tabStrip = TabStrip()
+    /// The browsers of the strip's tabs, weakly: one between Telegram's strip and the navigation keeps its place.
+    var tabStripScreens: [String: RelayWeakBrowser] = [:]
+    /// UI4-4: the address of the person's tab closed last («Открыть закрытую вкладку» in ⧉'s menu).
+    var lastClosedTab: String?
     /// Phase 3 (3.3): links people sent in the person's chats, newest first, while a start page is shown.
     var chatLinks: [StartPageModel.ChatLink] = []
     /// The typing suggestions over a start page (they show the chat links too while the start page is covered).
@@ -233,6 +239,7 @@ public final class RelayAgentBrowserCoordinator {
     }
 
     private func browserEvent(_ screen: BrowserScreen, _ event: BrowserScreen.RelayEvent) {
+        self.tabsChanged(screen, event)
         switch event {
         case .updated:
             guard let page = screen.relayPage, !page.url.isEmpty, page.url != "about:blank" else {
@@ -273,11 +280,15 @@ public final class RelayAgentBrowserCoordinator {
                     } else if let stack = self.rootController?.viewControllers, stack.contains(where: { $0 === screen }) {
                         self.setLiveState(stack.last === screen ? "foreground" : "background", screen: screen)
                     } else {
+                        // Closed without `.closing` (Telegram's swipe back): «Открыть закрытую вкладку» brings it back
+                        // (browser UI v4, review 4).
+                        self.noteTabClosing(screen)
                         self.setLiveState("closed", screen: screen)
                     }
                 }
             }
         case .closing:
+            self.noteTabClosing(screen)
             self.agentScreenClosing(screen)
             self.takeSnapshot(of: screen, reason: "close")
             Queue.mainQueue().after(0.7) { [weak self, weak screen] in
