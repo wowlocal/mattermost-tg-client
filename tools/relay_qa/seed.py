@@ -386,6 +386,76 @@ class Seeder:
         status, out = self._request("DELETE", "/api/v4/posts/%s" % post_id, self._person())
         return {"status": status}
 
+    def op_person_channel(self, name, display_name, team="engineering"):
+        """A public channel the person creates (the story's own room, e.g. for service messages): {"id", "display_name"}."""
+        token = self._person()
+        status, team_obj = self._request("GET", "/api/v4/teams/name/%s" % team, token)
+        status, ch = self._request("POST", "/api/v4/channels", token, {"team_id": team_obj.get("id", ""), "name": name,
+                                                                       "display_name": display_name, "type": "O"})
+        if status not in (200, 201):
+            raise SeedError("person_channel: HTTP %s %s" % (status, ch))
+        return {"id": ch["id"], "display_name": ch.get("display_name")}
+
+    def op_person_archive_channel(self, channel):
+        """The person archives a channel they made (the story's room goes when the story ends)."""
+        status, out = self._request("DELETE", "/api/v4/channels/%s" % channel, self._person())
+        return {"status": status}
+
+    JOINER = "qa-rc3-misc-joiner"
+
+    def _joiner(self, team="engineering"):
+        """A member of the dev server's own for join/leave stories (never one of the seed users): made once through the
+        server's open sign-up, with the seed users' password; added to `team` once. Returns (token, user id)."""
+        password = _env_value(PERSON_ENV, "SEED_USER_PASSWORD")
+        if not password:
+            raise SeedError("no SEED_USER_PASSWORD in %s" % PERSON_ENV)
+
+        def login():
+            body = json.dumps({"login_id": self.JOINER, "password": password}).encode()
+            req = urllib.request.Request(SERVER + "/api/v4/users/login", data=body, method="POST",
+                                         headers={"Content-Type": "application/json"})
+            try:
+                with urllib.request.urlopen(req, timeout=20) as r:
+                    return r.headers.get("Token"), json.loads(r.read())
+            except urllib.error.HTTPError:
+                return None, None
+
+        token, me = login()
+        if token is None:
+            req = urllib.request.Request(SERVER + "/api/v4/users", method="POST", headers={"Content-Type": "application/json"},
+                                         data=json.dumps({"username": self.JOINER, "password": password, "first_name": "Joiner",
+                                                          "last_name": "QA", "email": self.JOINER + "@example.com"}).encode())
+            try:
+                urllib.request.urlopen(req, timeout=20).read()
+            except urllib.error.HTTPError as e:
+                raise SeedError("joiner sign-up: HTTP %s %s" % (e.code, e.read()[:200]))
+            token, me = login()
+            if token is None:
+                raise SeedError("joiner: cannot log in after sign-up")
+        status, team_obj = self._request("GET", "/api/v4/teams/name/%s" % team, token)
+        if status != 200:
+            # The team does not take members on their own (allow_open_invite off): the person adds them, as a member may.
+            status, team_obj = self._request("GET", "/api/v4/teams/name/%s" % team, self._person())
+            status, out = self._request("POST", "/api/v4/teams/%s/members" % team_obj.get("id", ""), self._person(),
+                                        {"team_id": team_obj.get("id", ""), "user_id": me["id"]})
+            if status not in (200, 201):
+                raise SeedError("joiner: join team %s: HTTP %s %s" % (team, status, out))
+        return token, me["id"]
+
+    def op_joiner_join_leave(self, channel, pause=1.5):
+        """Another member joins the channel and leaves it again: Mattermost's system_join_channel and
+        system_leave_channel posts, as the person's app syncs them."""
+        token, user_id = self._joiner()
+        self._request("DELETE", "/api/v4/channels/%s/members/%s" % (channel, user_id), token)
+        status, out = self._request("POST", "/api/v4/channels/%s/members" % channel, token, {"user_id": user_id})
+        if status not in (200, 201):
+            raise SeedError("joiner: join channel: HTTP %s %s" % (status, out))
+        time.sleep(float(pause))
+        status, out = self._request("DELETE", "/api/v4/channels/%s/members/%s" % (channel, user_id), token)
+        if status not in (200, 201):
+            raise SeedError("joiner: leave channel: HTTP %s %s" % (status, out))
+        return {"ok": True, "user": self.JOINER}
+
     def op_member_mark_unread(self, channel):
         """The person's channel member `mark_unread` on the server (all | mention)."""
         status, me = self._request("GET", "/api/v4/users/me", self._person())
