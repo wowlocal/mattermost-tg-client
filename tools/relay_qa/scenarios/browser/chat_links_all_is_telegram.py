@@ -12,7 +12,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import open_browser  # noqa: E402
+from _common import open_browser, seed_chat_links  # noqa: E402
 
 META = {
     "id": "browser/chat-links-all-is-telegram",
@@ -26,6 +26,17 @@ META = {
 
 
 def run(q):
+    posted = seed_chat_links(q, 'chat-links-all')
+    try:
+        _run(q)
+    finally:
+        try:
+            q.seed("person_delete", post_id=posted["id"])
+        except Exception:  # noqa: BLE001 - the original failure is what matters
+            pass
+
+
+def _run(q):
     q.flow_begin("START-ALL", "start page → «Все» under From your chats → Done")
     open_browser(q)
     q.see(id="relay-start-chats-all", timeout=8)
