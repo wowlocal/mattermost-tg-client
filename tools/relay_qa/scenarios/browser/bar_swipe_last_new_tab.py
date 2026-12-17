@@ -15,6 +15,7 @@ META = {
     "title": "Swipe left on the last tab: a new tab",
     "spec": "docs/relay-browser-ui-v4.md",
     "flows": ["UI4-F2"],
+    "run_on": {"size": ["default", "small", "large"]},   # phones: the iPad has no bottom bar (docs/relay-browser-ui-v4.md)
     "tags": ["browser"],
     "bugs": [],
     "surfaces": ["relay-browser-", "relay-tab-"],

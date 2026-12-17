@@ -14,6 +14,7 @@ META = {
     "title": "Swipe up on the bar opens the tab overview",
     "spec": "docs/relay-browser-ui-v4.md",
     "flows": ["UI4-F4"],
+    "run_on": {"size": ["default", "small", "large"]},   # phones: the iPad has no bottom bar (docs/relay-browser-ui-v4.md)
     "tags": ["browser", "smoke"],
     "bugs": [],
     "surfaces": ["relay-browser-", "relay-tab-"],

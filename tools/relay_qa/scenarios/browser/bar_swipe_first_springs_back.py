@@ -14,6 +14,7 @@ META = {
     "title": "Swipe right on the first tab springs back",
     "spec": "docs/relay-browser-ui-v4.md",
     "flows": ["UI4-F3"],
+    "run_on": {"size": ["default", "small", "large"]},   # phones: the iPad has no bottom bar (docs/relay-browser-ui-v4.md)
     "tags": ["browser"],
     "bugs": [],
     "surfaces": ["relay-browser-", "relay-tab-"],

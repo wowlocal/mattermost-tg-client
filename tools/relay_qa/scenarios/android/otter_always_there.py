@@ -5,15 +5,17 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _android_otter import (CHATS_TAB, OTTER, SETTINGS_TAB, chat_list, composer, corner_of, ensure_on, expect,  # noqa: E402
-                            frame_hits, open_town_square, otter, place_top_right, screen, tab, tab_bar)
+from _android_otter import (CHATS_TAB, OTTER, SETTINGS_TAB, chat_list, composer, corner_of, drag_to, ensure_on,  # noqa: E402
+                            expect, frame_hits, open_town_square, otter, place_top_right, screen, screen_size, tab,
+                            tab_bar)
 
 META = {
     "id": "android/otter-always-there",
     "title": "Android: the floating otter is on every screen, top right, never over the composer or the tabs",
     "spec": "docs/relay-otter.md",
-    "flows": ["OTTER-F1"],
-    "tags": ["android", "otter", "smoke-android"],
+    "flows": ["OTTER-F1", "OTTER-F2"],
+    "tags": ["android", "otter", "smoke-android", "regression"],
+    "bugs": ["OTTE-001"],
     "platforms": ["android"],
 }
 
@@ -60,3 +62,13 @@ def run(q):
     time.sleep(1.0)
     chat_list(q)
     check_here(q, "the chat list again")
+    q.step("Bottom right (rc-3's default corner): above Telegram's «New Message» pencil, never on it")
+    w, h = screen_size(q)
+    drag_to(q, otter(q), w - 60, h - 220)
+    o = otter(q, timeout=4)
+    expect(q, o is not None and corner_of(q, o) == "br", "the otter did not go bottom right: %r" % o)
+    fab = q.find(("New Message", "Новое сообщение"))
+    expect(q, bool(fab), "no «New Message» button on the chat list")
+    expect(q, not frame_hits(o, fab[0]), "the otter covers «New Message»: %r vs %r" % (o, fab[0]))
+    q.shot("bottom-right-above-pencil")
+    place_top_right(q)

@@ -14,6 +14,7 @@ META = {
     "title": "⧉ shows the tab count",
     "spec": "docs/relay-browser-ui-v4.md",
     "flows": ["UI4-F9"],
+    "run_on": {"size": ["default", "small", "large"]},   # phones: the iPad has no bottom bar (docs/relay-browser-ui-v4.md)
     "tags": ["browser"],
     "bugs": [],
     "surfaces": ["relay-browser-", "relay-tab-"],

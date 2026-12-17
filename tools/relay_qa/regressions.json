@@ -520,6 +520,14 @@
    "scenario": "home-widgets/score-quick-taps",
    "bad": "142bee642f",
    "stage_should_have_caught": "2 (the fetch and the answer writing one file concurrently) and 3 (F6 read the score once)"
+  },
+  "OTTE-001": {
+   "title": "Android: at rc-3's bottom-right default the otter sits on the chat list's «New Message» pencil",
+   "found_by": "rc-3 integration",
+   "platform": "android",
+   "scenario": "android/otter-always-there",
+   "bad": "9e72ada0e2",
+   "stage_should_have_caught": "2 (the default corner changed without checking Telegram-Android's floating button)"
   }
  },
  "quarantine": {

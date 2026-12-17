@@ -15,6 +15,7 @@ META = {
     "title": "Hold ⧉ → Close Tab, then Reopen Closed Tab",
     "spec": "docs/relay-browser-ui-v4.md",
     "flows": ["UI4-F7"],
+    "run_on": {"size": ["default", "small", "large"]},   # phones: the iPad has no bottom bar (docs/relay-browser-ui-v4.md)
     "tags": ["browser"],
     "bugs": [],
     "surfaces": ["relay-browser-", "relay-tab-"],
