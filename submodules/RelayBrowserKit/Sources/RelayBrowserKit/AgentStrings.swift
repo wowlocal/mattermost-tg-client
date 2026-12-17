@@ -435,7 +435,8 @@ public struct AgentStrings: Hashable, Sendable {
             parts.append(t("«\(link.chat)»", "“\(link.chat)”"))
         }
         if let now {
-            parts.append(self.ago(now - link.date))
+            // A number and its unit never part at a line break (BROW-067: «4» ending one line, «мин» alone on the next).
+            parts.append(self.ago(now - link.date).replacingOccurrences(of: " ", with: "\u{00A0}"))
         }
         return parts.joined(separator: " · ")
     }
