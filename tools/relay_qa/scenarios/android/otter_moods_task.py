@@ -40,6 +40,17 @@ def run(q):
 
 
 def flow(q, cmd):
+    # rc-2's consent alert («Allow Browser Access?», relay-consent-alert) is a modal dialog in front of everything: the
+    # otter steps aside under it (OTTER-F12), so its mood is read once the person has answered.
+    deadline = time.time() + 20
+    while time.time() < deadline:
+        if q.find(("Allow Browser Access?", "Разрешить доступ к браузеру?", "Разрешить доступ браузеру?"), ocr="only"):
+            q.shot("consent-alert")
+            q.not_see(id="relay-otter", timeout=2)
+            q.tap(ALLOW, exact=True, timeout=6)
+            break
+        if wait_mood(q, ("needsYou", "thinking"), timeout=2):
+            break
     first = wait_mood(q, ("needsYou", "thinking"), timeout=25)
     expect(q, first is not None, "the otter did not react to the agent's task")
     if first == "needsYou":

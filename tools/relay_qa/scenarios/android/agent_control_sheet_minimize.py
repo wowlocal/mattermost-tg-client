@@ -7,13 +7,13 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _android_ac import BOT, chat_list, expect, screen  # noqa: E402
+from _android_ac import BOT, chat_list, expect, screen, ui  # noqa: E402
 
 META = {
     "id": "android/agent-control-sheet-minimize",
     "title": "Android: the agent's sheet minimizes into Telegram's bar, comes back, closes",
     "spec": "docs/relay-agent-control.md",
-    "flows": ["AC-ANY-F1", "AC-ANY-F3"],
+    "flows": ["AC-ANY-F1", "AC-ANY-F3", "OTTER-F14"],
     "tags": ["android", "agent-control"],
     "platforms": ["android"],
 }
@@ -33,6 +33,16 @@ def opened(q):
 
 
 def run(q):
+    # Telegram's bar is the otter-off path (OTTER-F14); with the floating otter on (rc-3's default) the sheet goes into
+    # the otter instead (android/otter-sheet-collapse). As iOS's agent-control/sheet-minimize.
+    ui(q, "ui_settings_set", id="relay.otter", value=False)
+    try:
+        _run(q)
+    finally:
+        ui(q, "ui_settings_set", id="relay.otter", value=True)
+
+
+def _run(q):
     chat_list(q)
     q.flow_begin("AC-ANY-F1", "the round button opens the agent over the chat list")
     q.tap(ASK)

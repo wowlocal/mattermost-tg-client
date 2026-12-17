@@ -416,6 +416,14 @@
    "scenario": "hub/title-locks-with-passcode",
    "bad": "142bee642f",
    "stage_should_have_caught": "3 (rc-2 moved the Hub hint over the title; no scenario tapped the title with a passcode set)"
+  },
+  "AGEN-020": {
+   "title": "Android: with the floating otter on, the agent's navigation from the open sheet does not open the page",
+   "found_by": "rc-3 integration",
+   "platform": "android",
+   "scenario": "android/agent-control-navigate",
+   "bad": "ec78423b5a",
+   "stage_should_have_caught": "3 (the otter's Android scenarios never ran agent navigation with the otter on)"
   }
  },
  "quarantine": {

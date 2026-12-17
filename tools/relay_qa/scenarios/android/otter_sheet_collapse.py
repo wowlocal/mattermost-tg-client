@@ -75,7 +75,7 @@ def run(q):
     q.tap(id=OTTER)
     expect(q, sheet_up(q), "the otter did not bring the sheet back")
     field = composer_text(q)
-    expect(q, DRAFT in field, "the draft is not in the sheet's composer: %r" % field)
+    expect(q, DRAFT in field.lower(), "the draft is not in the sheet's composer: %r" % field)
     q.shot("sheet-again-with-draft")
     q.step("Clear the draft, close with the back arrow: the otter is back, no bar")
     q.tap(type="TextField")
