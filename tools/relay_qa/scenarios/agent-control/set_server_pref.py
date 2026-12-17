@@ -16,7 +16,7 @@ META = {
     "tags": ["agent-control", "settings"],
     "surfaces": ["relay-agent-toast"],
     # the network conditioner (q.net) exists only on lanes with a net_port in devices.json
-    "run_on": {"device": ["qa-hub", "rc-qa", "rc-qa-max", "rc-fix", "ac-1", "rc2", "hw"]},
+    "run_on": {"device": ["qa-hub", "rc-qa", "rc-qa-max", "rc-fix", "ac-1", "rc2", "hw", "rc3-full"]},
 }
 
 ERROR_WORDS = ("Не удалось", "Ошибка", "ошибка", "Нет соединения", "Failed", "failed", "Error", "error", "offline",

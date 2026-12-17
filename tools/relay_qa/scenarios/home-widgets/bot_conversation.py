@@ -16,7 +16,7 @@ META = {
     "spec": "docs/relay-home-widgets.md",
     "flows": ["HOME-F17"],
     "tags": ["home-widgets", "real-model"],
-    "run_on": {"device": ["hw-carol"]},
+    "run_on": {"device": ["hw-carol", "rc3-full-carol"]},
 }
 
 CLAIMS = ("добавил на экран", "добавлен на экран", "уже на экране", "виджет добавлен", "я добавил виджет",

@@ -15,7 +15,7 @@ META = {
     "spec": "docs/relay-home-widgets.md",
     "flows": ["HOME-F12"],
     "tags": ["home-widgets"],
-    "run_on": {"device": ["hw"]},
+    "run_on": {"device": ["hw", "rc3-full"]},
 }
 
 NO_ACCESS = ("Нет доступа", "No access", "Войдите в Relay", "Sign in to Relay")
