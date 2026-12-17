@@ -1,5 +1,23 @@
 import Foundation
 
+/// The floating otter's product defaults, in one place (rc-3; the owner had not answered yet, so these are the
+/// integration's defaults: change them here, and in Android's `RelayOtterGeometry.Defaults`, nowhere else).
+public enum RelayOtterDefaults {
+    /// The window at 1×: about 25 % smaller than relay/otter's first 124×136 (phone) and 148×162 (iPad).
+    public static let phoneSize = CGSize(width: 96.0, height: 104.0)
+    public static let padSize = CGSize(width: 112.0, height: 122.0)
+    /// The pinch's range around that size.
+    public static let minScale: CGFloat = 0.8
+    public static let maxScale: CGFloat = 1.3
+    /// Where a new otter sits: bottom right, above the tab bar and the composer (the bottom limit keeps it off them),
+    /// clear of the search field and the first rows.
+    public static let corner: RelayOtterGeometry.Corner = .bottomRight
+    /// The setting «Плавающая выдра» before the person or the agent touches it.
+    public static let enabled = true
+    /// With the otter on, the agent sheet's swipe-down goes into the otter (not Telegram's minimized bar).
+    public static let sheetCollapsesIntoOtter = true
+}
+
 /// Where the floating otter window goes (docs/relay-otter.md, decisions 3 and 4): Telegram's in-app video PiP
 /// (`OverlayMediaControllerNode.nodePosition` / `nodeLocationForPosition`), ported line for line so the otter snaps,
 /// flings and tucks exactly as the PiP does, plus what the PiP does not know: the bottom of the screen is not the
@@ -40,8 +58,8 @@ public enum RelayOtterGeometry {
             self.tucked = tucked
         }
 
-        /// Top right, as Telegram's PiP and the owner's reference.
-        public static let initial = Place(corner: .topRight, tucked: false)
+        /// The default corner (`RelayOtterDefaults.corner`), untucked.
+        public static let initial = Place(corner: RelayOtterDefaults.corner, tucked: false)
     }
 
     /// The room the window has, in the overlay's coordinates.
@@ -80,16 +98,16 @@ public enum RelayOtterGeometry {
     /// The PiP's sectors around each direction, in degrees.
     public static let angleEpsilon: CGFloat = 30.0
 
-    /// The window's size: a little smaller than a 16:9 video PiP of the same area class, portrait for a face.
+    /// The window's size (`RelayOtterDefaults`): smaller than a 16:9 video PiP, portrait for a face.
     public static func windowSize(regular: Bool, scale: CGFloat) -> CGSize {
-        let base = regular ? CGSize(width: 148.0, height: 162.0) : CGSize(width: 124.0, height: 136.0)
+        let base = regular ? RelayOtterDefaults.padSize : RelayOtterDefaults.phoneSize
         let s = self.clampScale(scale)
         return CGSize(width: (base.width * s).rounded(), height: (base.height * s).rounded())
     }
 
     /// The pinch's range (Telegram's PiP pinches too).
     public static func clampScale(_ scale: CGFloat) -> CGFloat {
-        return min(1.3, max(0.8, scale))
+        return min(RelayOtterDefaults.maxScale, max(RelayOtterDefaults.minScale, scale))
     }
 
     /// The window's frame at a place (`hidden`: just off its side edge, where it slides in from and out to).

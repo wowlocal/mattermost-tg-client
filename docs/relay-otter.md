@@ -52,8 +52,10 @@ composer's, the tab bar's and the keyboard's way and can be tucked to the edge o
    (`Window1.topLevelOverlayControllers`, next to Telegram's PiP controller and in-app notifications), so it is above
    every pushed screen, sheet and modal of the app; the keyboard window is always above it (an app cannot cover the
    keyboard, CLAUDE.md), so the window moves up out of the keyboard's way instead.
-2. **Size and look.** 124×136 pt on a phone, 148×162 on an iPad (a little smaller than a 16:9 video PiP, the same
-   area class), corner radius 18, the PiP's shadow. Inside: a dark neon glass background (navy → violet gradient, a
+2. **Size and look.** rc-3 default (owner not answered yet; `RelayOtterDefaults` in RelayOtterGeometry.swift and
+   Android's `RelayOtterGeometry.Defaults` are the one place to change it): 96×104 pt on a phone, 112×122 on an iPad,
+   pinch 0.8–1.3×, corner radius 14. relay/otter shipped 124×136 pt on a phone and 148×162 on an iPad
+   with corner radius 18. The PiP's shadow. Inside: a dark neon glass background (navy → violet gradient, a
    soft cyan/magenta rim light echoing the reference) that is the same in light and dark themes (it is a «video»), the
    cut-out mascot filling the lower 92 %, and a state rim/glow in the agent's colours (violet working, orange needs
    you, the call strip's colours: `RelayAgentStatusBarNode.agentColors` / `attentionColors`).
@@ -64,7 +66,8 @@ composer's, the tab bar's and the keyboard's way and can be tucked to the edge o
    It is re-read on every layout change of the window and four times a second while the otter is up (a push, a pop,
    the composer growing); a change moves the window with the PiP's spring. If the space left is shorter than the
    window (landscape with the keyboard), the otter fades out until there is room.
-4. **Default place: top right**, as Telegram's PiP and the reference. The corner, tucked state and scale are kept
+4. **Default place: bottom right** (rc-3 default; relay/otter had top right, as Telegram's PiP), above the tab bar
+   and the composer, clear of the search field and the first rows. The corner, tucked state and scale are kept
    (UserDefaults `relay.otter.*`) and survive relaunch.
 5. **Hidden while something is in front of everything:** the agent's sheet (the otter *is* the sheet then), Telegram
    alerts, action sheets and other context menus, the media viewer, stories, the call screen, the camera. It fades

@@ -38,7 +38,7 @@ private final class RelayOtterWindowView: UIView {
 }
 
 final class RelayOtterWindowNode: ASDisplayNode {
-    static let cornerRadius: CGFloat = 18.0
+    static let cornerRadius: CGFloat = 14.0  // 18 at relay/otter's first, larger size (RelayOtterDefaults)
 
     static let cyan = UIColor(rgb: 0x4fe3ff)
     static let violet = UIColor(rgb: 0x7d63ff)

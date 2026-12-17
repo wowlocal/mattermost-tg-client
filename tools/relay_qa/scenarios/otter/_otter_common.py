@@ -95,7 +95,7 @@ def otter_state(q):
 
 
 def reset(q):
-    """Top right, untucked, 1×, on, mood from the agent (SETUP)."""
+    """The default corner (rc-3: bottom right), untucked, 1×, on, mood from the agent (SETUP)."""
     q.setup("otter", do="reset")
     time.sleep(0.8)
 
