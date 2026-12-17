@@ -74,7 +74,9 @@ def settings_page(q, row_en, row_ru):
             q.tap(label, exact=True, below=120, above=q.screen_h - 160)
             time.sleep(1.5)
             return
-        q.swipe("up", distance=0.3)
+        # iPad: Settings is the left column; a swipe at the screen's centre lands on the empty detail column and
+        # scrolls nothing (the 11-inch iPad has Оформление below the fold, the 13-inch one did not).
+        q.swipe("up", at=(0.18, 0.6) if q.screen_w >= 700 else None, distance=0.3)
         time.sleep(0.8)
     q.fail("no Settings row %r" % label)
 
