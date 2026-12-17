@@ -29,7 +29,9 @@ def run(q):
     if not hub.get("slugs") or hub.get("muted"):
         if hub.get("muted"):
             q.seed("hub_mute", muted=False)
-        q.seed("hub_post", slug="qa-strip-hint", title="Strip check", size="s", sizes=["s"])
+        # A stat card needs its fields since the server validates templates (rc-3: «the stat template needs fields»).
+        q.seed("hub_post", slug="qa-strip-hint", title="Strip check", size="s", sizes=["s"], template="stat",
+               fields={"value": "1", "caption": "QA"}, visual={"icon": "🧪"})
         seeded = True
     try:
         _run(q)
