@@ -252,7 +252,9 @@ topics, newest first): one clear match → open it; several → `ambiguous` + up
 
 - typing: the text of another composer changed in the last 8 s (an old draft alone is not typing);
 - recording a voice or video message; a call (`hasOngoingCall`, or the debug fake call);
-- the media viewer, an alert, a context menu, the Apps drawer or the Hub panel in front;
+- the media viewer, an alert, a context menu, the Apps drawer or the Hub panel in front (one walk with the floating
+  otter's, `RelayScreenDescriptor.attentionHolder`: a chat row's or a message's long-press menu lives in the root's
+  overlay containers, which the window's walk alone missed, rc-3 AGEN-019);
 - the person left the screen they asked from since sending `origin_post` (another tab, chat or page), or Relay was
   in the background since.
 
@@ -370,6 +372,15 @@ accessory.
   voice as a Telegram call** (📞 in the header; «‹ Назад» minimizes to the call bar) needs a realtime voice agent on
   the Hermes side that does not exist yet: the button is not shown in v1 (owner decision listed in the report).
 - **Keyboard:** the sheet rides the keyboard like the attach sheet; the screen underneath never resizes.
+- **Minimize motion (rc-3 AGEN-016):** the bar's opaque header replaces the chat's glass header at once on the way down
+  and leaves at once on the way up (`MinimizedContainerImpl.relaySwapsHeaderAtOnce`, the agent sheet only): the two
+  sit at different heights, so a cross-fade showed two titles and two ✕; the card rises with its header.
+- **iPad (rc-3 AGEN-017):** the form sheet follows a drag down from its header (`RelayAgentSheetDrag`; Telegram's
+  modal drag never moves a form sheet) and, let go far or fast enough, minimizes: into the otter when it is on;
+  otherwise into the round agent button left of the tab bar, because Telegram's navigation controller has no
+  minimized bar in the split layout. A tap on the dim closes the sheet, as Telegram's minimizable mini apps do on a
+  tablet.
+- **Toasts over the browser (rc-3 AGEN-018)** sit above its bottom bar (`BrowserScreen.relayOverlayBottomInset`).
 - While the sheet is in front, agent changes show no toast (the bot's reply says it; change cards come in 2b); a
   navigation minimizes it and pushes the target.
 - `ui_screen` from inside the sheet reports `kind: agent_sheet` with `under` = the screen below.

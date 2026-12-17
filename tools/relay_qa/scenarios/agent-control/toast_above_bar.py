@@ -16,7 +16,7 @@ META = {
     "tags": ["agent-control", "settings", "regression"],
     "bugs": ["AGEN-002"],
     "surfaces": ["relay-agent-toast"],
-    "run_on": {"size": ["default", "small", "large"]},   # phones only while AGEN-017 is open: the iPad's sheet cannot minimize
+    "run_on": {"size": ["default", "small", "large"]},   # Telegram's minimized bar is the phone's: in the iPad's split layout the sheet goes into the agent button (AGEN-017)
 }
 
 

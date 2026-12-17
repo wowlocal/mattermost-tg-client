@@ -8,8 +8,8 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _qa_common import (close_bar_if_any, close_sheet, expect, is_ipad, minimize_sheet, mine_since, now_ms, open_sheet,  # noqa: E402
-                        restore_from_bar, screen, send_text, settings_page, to_root)
+from _qa_common import (close_bar_if_any, close_sheet, expect, minimize_sheet, mine_since, now_ms, open_sheet,  # noqa: E402
+                        restore_minimized, screen, send_text, settings_page, to_root)
 
 META = {
     "id": "agent-control/sheet-context",
@@ -27,20 +27,13 @@ QUESTION = "что это за настройка?"
 def run(q):
     to_root(q, "chats")
     close_bar_if_any(q)
-    ipad = is_ipad(q)
-    if not ipad:
-        open_sheet(q)
-        minimize_sheet(q)
+    open_sheet(q)
+    minimize_sheet(q)
     settings_page(q, "Notifications and Sounds", "Уведомления и звуки")
     q.see(q.L("Notifications", "Уведомления"), timeout=4)
     q.shot("notifications-page")
     q.flow_begin("AC-ANY-F2", "the sheet over Settings ▸ Уведомления, a question with its context")
-    if ipad:
-        # iPad: the sheet cannot minimize into the bar (AGEN-017): it opens from the tab bar's agent button, the
-        # page in the detail column under it.
-        open_sheet(q)
-    else:
-        restore_from_bar(q)
+    restore_minimized(q)
     q.see(q.L("Context", "Контекст"), ocr="only", timeout=5)
     ctx = [t.label for t in q.d.texts() if "онтекст" in t.label or "ontext" in t.label]
     q.log("context toast: %s" % ctx)
