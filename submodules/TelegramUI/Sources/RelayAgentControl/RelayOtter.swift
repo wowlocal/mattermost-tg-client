@@ -643,46 +643,11 @@ final class RelayOtter {
         if RelayAgentSheetHost.shared.isOnStack || Date() < self.awayUntil {
             return "sheet"
         }
-        var reason: String?
+        // The walk agent control's never-yank rule shares (RelayScreenDescriptor.attentionHolder): menus in the root's
+        // overlay containers included (review 1).
         let ownMenu = self.menu
-        let classify: (ContainableController) -> Bool = { controller in
-            if controller === ownMenu || controller is UndoOverlayController || controller === self.controller {
-                return true
-            }
-            let name = String(describing: type(of: controller))
-            if name.contains("ContextController") || name.contains("PeekController") {
-                reason = "menu"
-            } else if controller is AlertController || controller is ActionSheetController {
-                reason = "alert"
-            } else if name.contains("GalleryController") || name.contains("StoryContainer") || name.contains("SecretMediaPreview") {
-                reason = "media"
-            } else if name.contains("CallController") || name.contains("CallScreen") {
-                reason = "call"
-            } else if name.contains("CameraScreen") || name.contains("MediaEditorScreen") || name.contains("LegacyController") {
-                reason = "camera"
-            } else if name.contains("AttachmentController") {
-                reason = "attach"
-            }
-            return reason == nil
-        }
-        context.sharedContext.mainWindow?.forEachViewController(classify, excludeNavigationSubControllers: true)
-        // Full-screen screens pushed on the root (stories, the camera, the media editor).
-        if reason == nil, let top = app.rootController.viewControllers.last as? ContainableController {
-            let _ = classify(top)
-            if reason == "menu" || reason == "alert" {
-                reason = nil
-            }
-        }
-        // Menus presented in the global overlay (a chat row's or a message's long press) live in the root navigation
-        // controller's overlay containers, which the window's walk does not visit.
-        if reason == nil {
-            for controller in app.rootController.globalOverlayControllers + app.rootController.overlayControllers {
-                if !classify(controller) {
-                    break
-                }
-            }
-        }
-        return reason
+        let own = self.controller
+        return RelayScreenDescriptor.attentionHolder(context: context, app: app, ignoring: { $0 === ownMenu || $0 === own })
     }
 
     private static func frameInWindow(_ view: UIView) -> CGRect {

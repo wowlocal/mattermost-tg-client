@@ -22,6 +22,7 @@ import ItemListUI
 import RelayAgentSessionRelay
 import RelayBrowserKit
 import PeerInfoScreen
+import UndoUI
 
 // Agent control's navigation and screen (docs/relay-agent-control.md, "(b) Navigation"): one executor for the agent's
 // `ui_navigate` and `relay://go` links, the «never yank» policy, the banner, and what `ui_screen` reports.
@@ -184,6 +185,54 @@ enum RelayScreenDescriptor {
         out["lang"] = lang
         return out
     }
+
+    /// What is in front of the screen and holds the person's attention, or nil: `menu` (a context menu or a peek),
+    /// `alert`, `media` (the viewer, stories), `call`, `camera` (the camera or the media editor), `attach` (the
+    /// attach menu). One walk for the floating otter (it hides) and the never-yank rule (the agent asks instead):
+    /// the window's controllers, a full-screen screen pushed on the root, and the root's overlay containers, where a
+    /// chat row's or a message's long-press menu lives and the window's walk does not go (otter review 1).
+    /// `ignoring`: controllers of the caller's own (the otter's window, its menu).
+    static func attentionHolder(context: AccountContext, app: AuthorizedApplicationContext, ignoring: @escaping (ContainableController) -> Bool = { _ in false }) -> String? {
+        var reason: String?
+        let classify: (ContainableController) -> Bool = { controller in
+            if ignoring(controller) || controller is UndoOverlayController {
+                return true
+            }
+            let name = String(describing: type(of: controller))
+            if name.contains("ContextController") || name.contains("PeekController") {
+                reason = "menu"
+            } else if controller is AlertController || controller is ActionSheetController {
+                reason = "alert"
+            } else if name.contains("GalleryController") || name.contains("StoryContainer") || name.contains("SecretMediaPreview") {
+                reason = "media"
+            } else if name.contains("CallController") || name.contains("CallScreen") {
+                reason = "call"
+            } else if name.contains("CameraScreen") || name.contains("MediaEditorScreen") || name.contains("LegacyController") {
+                reason = "camera"
+            } else if name.contains("AttachmentController") {
+                reason = "attach"
+            }
+            return reason == nil
+        }
+        context.sharedContext.mainWindow?.forEachViewController(classify, excludeNavigationSubControllers: true)
+        // Full-screen screens pushed on the root (stories, the camera, the media editor).
+        if reason == nil, let top = app.rootController.viewControllers.last as? ContainableController {
+            let _ = classify(top)
+            if reason == "menu" || reason == "alert" {
+                reason = nil
+            }
+        }
+        // Menus presented in the global overlay (a chat row's or a message's long press) live in the root navigation
+        // controller's overlay containers, which the window's walk does not visit.
+        if reason == nil {
+            for controller in app.rootController.globalOverlayControllers + app.rootController.overlayControllers {
+                if !classify(controller) {
+                    break
+                }
+            }
+        }
+        return reason
+    }
 }
 
 // MARK: - Never yank
@@ -249,18 +298,16 @@ final class RelayInterruption {
         if self.typingRecently(excluding: origin) {
             return "typing"
         }
-        var modal: String?
-        context.sharedContext.mainWindow?.forEachViewController({ controller in
-            let name = String(describing: type(of: controller))
-            if controller is AlertController || controller is ActionSheetController || name.contains("ContextController") {
-                modal = "modal"
-            } else if name.contains("GalleryController") || name.contains("StoryContainer") {
-                modal = "media"
+        // The same walk as the floating otter's (a chat row's or a message's long-press menu lives in the root's
+        // overlay containers, which the window's walk alone missed: AGEN-019), but not the otter itself.
+        let otter = RelayOtter.shared.controller
+        if let app = self.app ?? RelayAgentControl.shared.app, let holder = RelayScreenDescriptor.attentionHolder(context: context, app: app, ignoring: { $0 === otter }) {
+            switch holder {
+            case "media", "call":
+                return holder
+            default:
+                return "modal"
             }
-            return modal == nil
-        }, excludeNavigationSubControllers: true)
-        if let modal {
-            return modal
         }
         if RelayHubPresenter.isOpen() {
             return "modal"
