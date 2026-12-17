@@ -376,9 +376,9 @@ accessory.
   and leaves at once on the way up (`MinimizedContainerImpl.relaySwapsHeaderAtOnce`, the agent sheet only): the two
   sit at different heights, so a cross-fade showed two titles and two ✕; the card rises with its header.
 - **iPad (rc-3 AGEN-017):** the form sheet follows a drag down from its header (`RelayAgentSheetDrag`; Telegram's
-  modal drag never moves a form sheet) and, let go far or fast enough, minimizes: into the otter when it is on;
+  modal drag did not always move it) and, let go far or fast enough, minimizes: into the otter when it is on;
   otherwise into the round agent button left of the tab bar, because Telegram's navigation controller has no
-  minimized bar in the split layout. A tap on the dim closes the sheet, as Telegram's minimizable mini apps do on a
+  minimized bar in the split layout (rc-2's sheet went into that missing bar and was gone). A tap on the dim closes the sheet, as Telegram's minimizable mini apps do on a
   tablet.
 - **Toasts over the browser (rc-3 AGEN-018)** sit above its bottom bar (`BrowserScreen.relayOverlayBottomInset`).
 - While the sheet is in front, agent changes show no toast (the bot's reply says it; change cards come in 2b); a

@@ -783,12 +783,13 @@ func relayAskAgentContextMenuItem(context: AccountContext, message: Message, str
 
 // MARK: - The sheet minimizes like a mini app
 
-/// iPad (rc-3 AGEN-017): at regular width the sheet is Telegram's centred form sheet, whose modal container offers no
-/// drag (its scroll-to-dismiss never moves the card there), so it could not be minimized at all. A drag down from the
-/// sheet's header moves the card with the finger and, let go far or fast enough, minimizes it as the phone's swipe does:
-/// into the otter when it is on, else into Telegram's minimized bar; a short drag springs back. A tap on the dim keeps
-/// closing it, as Telegram's minimizable mini apps do at regular width (AttachmentController minimizes on a dim tap
-/// only when not on a tablet). The phone keeps Telegram's own modal drag.
+/// iPad (rc-3 AGEN-017): at regular width the sheet is Telegram's centred form sheet. Its modal container's drag did not
+/// always move the card (on rc2-ipad not at all with the otter on), and where it did, the minimize went into Telegram's
+/// bar, which the split layout does not have (the sheet was gone). A drag down from the sheet's header moves the card
+/// with the finger and, let go far or fast enough, minimizes it: into the otter when it is on, else into the agent
+/// button (`RelayAgentSheetHost.minimize`); a short drag springs back. A tap on the dim keeps closing it, as Telegram's
+/// minimizable mini apps do at regular width (AttachmentController minimizes on a dim tap only when not on a tablet).
+/// The phone keeps Telegram's own modal drag.
 @MainActor
 final class RelayAgentSheetDrag: NSObject, UIGestureRecognizerDelegate {
     private weak var chat: ChatControllerImpl?
