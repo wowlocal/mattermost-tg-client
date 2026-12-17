@@ -42,8 +42,9 @@ def run(q):
     q.key("return")
     q.see("wowlocal", timeout=15)
 
-    q.step("Visit a second site, so the list holds two (each row is then tapped)")
+    q.step("Visit two more pages, so the list holds three (each row is then tapped)")
     go(q, "dns.html", "RTX")
+    go(q, "long.html", ("Длинная страница", "Длинная"))
 
     q.flow_begin("N9", "a new tab: the typing list shows the page once")
     open_tabs(q)
