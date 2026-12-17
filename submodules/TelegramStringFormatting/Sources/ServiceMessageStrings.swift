@@ -734,15 +734,20 @@ public func universalServiceMessageString(presentationData: (PresentationTheme, 
                 for attribute in message.attributes {
                     if let words = attribute as? RelayServiceTextMessageAttribute {
                         let variant = words.variant(languageCode: strings.baseLanguageCode)
-                        text = variant.text
-                        entities = variant.entities
+                        if !variant.text.isEmpty {   // never a blank line for a variant that decoded empty
+                            text = variant.text
+                            entities = variant.entities
+                        }
                         break
                     }
                 }
                 let mutableAttributedString = NSMutableAttributedString(attributedString: stringWithAppliedEntities(text, entities: entities, baseColor: primaryTextColor, linkColor: primaryTextColor, baseFont: titleFont, linkFont: titleBoldFont, boldFont: titleBoldFont, italicFont: titleFont, boldItalicFont: titleBoldFont, fixedFont: titleFont, blockQuoteFont: titleFont, underlineLinks: false, message: message._asMessage()))
                 if let additionalAttributes {
                     for (range, key, value) in additionalAttributes.attributes {
-                        mutableAttributedString.addAttribute(key, value: value, range: range)
+                        // The ranges were made for the stored wording; another language's can be shorter (CHAT-028).
+                        if range.location != NSNotFound, range.location + range.length <= mutableAttributedString.length {
+                            mutableAttributedString.addAttribute(key, value: value, range: range)
+                        }
                     }
                 }
                 attributedString = mutableAttributedString

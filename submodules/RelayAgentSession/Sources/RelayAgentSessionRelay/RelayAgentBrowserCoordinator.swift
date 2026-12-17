@@ -242,6 +242,18 @@ public final class RelayAgentBrowserCoordinator {
                     return
                 }
                 BrowserScreen.relayEventHandler?(screen, .closing)
+                // The strip keeps `isMinimized` set on a page it dropped, so `.closing`'s delayed check never calls it
+                // closed: the agent's browsing context would still describe it as minimized (rc-3 review).
+                Queue.mainQueue().after(0.7) { [weak self, weak screen] in
+                    MainActor.assumeIsolated {
+                        guard let self, let screen else { return }
+                        let inStrip = self.rootController?.minimizedContainer?.controllers.contains(where: { $0 === screen }) ?? false
+                        let onStack = self.rootController?.viewControllers.contains(where: { $0 === screen }) ?? false
+                        if !inStrip && !onStack {
+                            self.setLiveState("closed", screen: screen)
+                        }
+                    }
+                }
             }
         }
         self.resignObserver = NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in

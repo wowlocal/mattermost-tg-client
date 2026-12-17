@@ -798,12 +798,13 @@ final class RelayAgentSheetDrag: NSObject, UIGestureRecognizerDelegate {
     private var cardTransform = CATransform3DIdentity
     private var touchInHeader = false
 
-    /// The drag of the sheet that is open (one at a time; the gesture recognizer does not keep its target).
-    private static var current: RelayAgentSheetDrag?
+    /// The gesture recognizer does not keep its target: each sheet's chat keeps its own drag (rc-3 review: one static
+    /// slot let a second sheet release the first sheet's drag).
+    private static var associationKey: UInt8 = 0
 
     static func attach(to chat: ChatControllerImpl) {
         let drag = RelayAgentSheetDrag()
-        RelayAgentSheetDrag.current = drag
+        objc_setAssociatedObject(chat, &RelayAgentSheetDrag.associationKey, drag, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         drag.chat = chat
         let pan = UIPanGestureRecognizer(target: drag, action: #selector(RelayAgentSheetDrag.panned(_:)))
         pan.delegate = drag

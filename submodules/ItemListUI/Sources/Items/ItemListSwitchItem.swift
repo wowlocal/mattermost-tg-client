@@ -45,13 +45,18 @@ private enum ItemListSwitchRoom {
             return
         }
         lock.lock()
-        measuredWidth = width
+        // The widest switch seen (the regular and the icon switch can differ; the narrower must not win).
+        measuredWidth = max(measuredWidth ?? 0.0, width)
         lock.unlock()
     }
 
-    /// What the title (or the text under it) leaves free on the right: at least `telegram`.
+    /// What the title (or the text under it) leaves free on the right: Telegram's reserve, which assumes the 51 pt
+    /// switch, grown by however much wider the real switch is (the iOS 26 glass switch is 63 pt). With the 51 pt
+    /// switch it is exactly Telegram's (rc-3 review: the first fix left 74 pt there).
     static func reserve(telegram: CGFloat, gap: CGFloat) -> CGFloat {
-        return max(telegram, ceil(switchWidth) + 15.0 + gap)
+        let width = ceil(switchWidth)
+        // A wider (glass) switch fills its frame edge to edge, so it also gets a visible gap Telegram's never needed.
+        return width > 51.0 ? telegram + width - 51.0 + gap - 2.0 : telegram
     }
 }
 
