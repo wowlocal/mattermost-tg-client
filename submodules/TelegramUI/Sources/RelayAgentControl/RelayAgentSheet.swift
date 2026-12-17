@@ -104,7 +104,7 @@ final class RelayAgentSheetHost {
         }
         // The floating otter (docs/relay-otter.md, decision 7): the sheet goes back into the agent's face instead
         // of Telegram's minimized bar, as Telegram's player goes into its PiP.
-        if RelayOtter.enabled, RelayOtter.shared.controller != nil {
+        if RelayOtterDefaults.sheetCollapsesIntoOtter, RelayOtter.enabled, RelayOtter.shared.controller != nil {
             self.collapseIntoOtter(sheet, root: root, animated: animated)
             return
         }

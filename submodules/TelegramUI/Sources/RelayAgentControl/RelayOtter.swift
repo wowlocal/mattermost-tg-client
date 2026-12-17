@@ -385,7 +385,7 @@ final class RelayOtter {
 
     /// «Плавающая выдра» (`relay.otter`), on by default.
     static var enabled: Bool {
-        return (UserDefaults.standard.object(forKey: RelayOtter.enabledKey) as? Bool) ?? true
+        return (UserDefaults.standard.object(forKey: RelayOtter.enabledKey) as? Bool) ?? RelayOtterDefaults.enabled
     }
 
     weak var app: AuthorizedApplicationContext?
@@ -445,7 +445,7 @@ final class RelayOtter {
                 UserDefaults.standard.set(place.tucked, forKey: RelayOtter.tuckedKey)
                 UserDefaults.standard.set(Double(scale), forKey: RelayOtter.scaleKey)
             }
-            let corner = UserDefaults.standard.string(forKey: RelayOtter.cornerKey).flatMap(RelayOtterGeometry.Corner.init(rawValue:)) ?? .topRight
+            let corner = UserDefaults.standard.string(forKey: RelayOtter.cornerKey).flatMap(RelayOtterGeometry.Corner.init(rawValue:)) ?? RelayOtterGeometry.Place.initial.corner
             let tucked = UserDefaults.standard.bool(forKey: RelayOtter.tuckedKey)
             let scale = (UserDefaults.standard.object(forKey: RelayOtter.scaleKey) as? Double).map { CGFloat($0) } ?? 1.0
             node.restore(place: RelayOtterGeometry.Place(corner: corner, tucked: tucked), scale: scale)
@@ -979,7 +979,7 @@ final class RelayOtter {
         let node = self.controller?.otterNode
         switch command["do"] as? String ?? "state" {
         case "place":
-            let corner = (command["corner"] as? String).flatMap(RelayOtterGeometry.Corner.init(rawValue:)) ?? .topRight
+            let corner = (command["corner"] as? String).flatMap(RelayOtterGeometry.Corner.init(rawValue:)) ?? RelayOtterGeometry.Place.initial.corner
             let tucked = (command["tucked"] as? String ?? "0") == "1"
             node?.setPlace(RelayOtterGeometry.Place(corner: corner, tucked: tucked), animated: false)
         case "mood":
@@ -990,7 +990,7 @@ final class RelayOtter {
             // Setup for other areas' scenarios that need Telegram's minimized bar (the otter off).
             self.setEnabled((command["on"] as? String ?? "1") != "0")
         case "reset":
-            UserDefaults.standard.set(true, forKey: RelayOtter.enabledKey)
+            UserDefaults.standard.set(RelayOtterDefaults.enabled, forKey: RelayOtter.enabledKey)
             self.moodState.forced = nil
             node?.setPlace(.initial, scale: 1.0, animated: false)
             self.updateMood()

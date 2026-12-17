@@ -10,15 +10,18 @@ struct RelayOtterGeometryTests {
     let size = CGSize(width: 124, height: 136)
 
     @Test func windowSizes() {
-        #expect(RelayOtterGeometry.windowSize(regular: false, scale: 1.0) == CGSize(width: 124, height: 136))
-        #expect(RelayOtterGeometry.windowSize(regular: true, scale: 1.0) == CGSize(width: 148, height: 162))
+        // rc-3 defaults (RelayOtterDefaults): about 25 % smaller than the first 124×136 / 148×162.
+        #expect(RelayOtterGeometry.windowSize(regular: false, scale: 1.0) == CGSize(width: 96, height: 104))
+        #expect(RelayOtterGeometry.windowSize(regular: true, scale: 1.0) == CGSize(width: 112, height: 122))
+        #expect(RelayOtterGeometry.windowSize(regular: false, scale: 1.3) == CGSize(width: 125, height: 135))
+        #expect(RelayOtterGeometry.windowSize(regular: false, scale: 0.8) == CGSize(width: 77, height: 83))
         // The pinch is clamped.
         #expect(RelayOtterGeometry.windowSize(regular: false, scale: 3.0) == RelayOtterGeometry.windowSize(regular: false, scale: 1.3))
         #expect(RelayOtterGeometry.windowSize(regular: false, scale: 0.1) == RelayOtterGeometry.windowSize(regular: false, scale: 0.8))
     }
 
     @Test func cornerFrames() {
-        let tr = RelayOtterGeometry.frame(.initial, size: size, bounds: bounds)
+        let tr = RelayOtterGeometry.frame(.init(corner: .topRight, tucked: false), size: size, bounds: bounds)
         #expect(tr == CGRect(x: 402 - 4 - 124, y: 110, width: 124, height: 136))
         let bl = RelayOtterGeometry.frame(.init(corner: .bottomLeft, tucked: false), size: size, bounds: bounds)
         #expect(bl == CGRect(x: 4, y: 780 - 4 - 136, width: 124, height: 136))
@@ -40,6 +43,17 @@ struct RelayOtterGeometryTests {
         let right = RelayOtterGeometry.frame(.init(corner: .bottomRight, tucked: true), size: size, bounds: bounds)
         #expect(right.minX == 358)
         #expect(right.maxY == 776)
+    }
+
+    /// rc-3 default: a new otter sits bottom right, above whatever the bottom limit says (the tab bar here), never
+    /// over the search field or the first rows under the navigation bar.
+    @Test func defaultPlaceIsBottomRightAboveTheTabBar() {
+        #expect(RelayOtterGeometry.Place.initial == .init(corner: .bottomRight, tucked: false))
+        let small = RelayOtterGeometry.windowSize(regular: false, scale: 1.0)
+        let f = RelayOtterGeometry.frame(.initial, size: small, bounds: bounds)
+        #expect(f.maxX == CGFloat(398))
+        #expect(f.maxY == CGFloat(776))
+        #expect(f.minY > bounds.top + 300)
     }
 
     @Test func hiddenIsOffTheSide() {
