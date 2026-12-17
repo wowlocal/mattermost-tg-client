@@ -15,7 +15,7 @@ META = {
     "flows": ["HOME-F15"],
     "tags": ["home-widgets"],
     "surfaces": ["relay-home-sheet"],
-    "run_on": {"size": ["large", "small"]},
+    "run_on": {"size": ["large", "small", "default"]},
 }
 
 

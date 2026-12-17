@@ -416,6 +416,30 @@
    "scenario": "hub/title-locks-with-passcode",
    "bad": "142bee642f",
    "stage_should_have_caught": "3 (rc-2 moved the Hub hint over the title; no scenario tapped the title with a passcode set)"
+  },
+  "HOME-012": {
+   "title": "Widget gallery sample: the progress card's eta is a bare «Чт» / «Thu» line",
+   "found_by": "ux-reviewer (Opus 5.5)",
+   "platform": "ios",
+   "scenario": "home-widgets/gallery-sample",
+   "bad": "142bee642f",
+   "stage_should_have_caught": "3 (UX review of the gallery)"
+  },
+  "HOME-013": {
+   "title": "Large widgets centre their content vertically: an 80–130 pt band under the title",
+   "found_by": "ux-reviewer (Opus 5.5)",
+   "platform": "ios",
+   "scenario": "home-widgets/large-top-aligned",
+   "bad": "142bee642f",
+   "stage_should_have_caught": "3 (templates-sizes screenshots had no layout assertion)"
+  },
+  "HOME-014": {
+   "title": "Scoreboard widget: after quick «+» taps an older score comes back for a moment",
+   "found_by": "ux-reviewer-2",
+   "platform": "ios",
+   "scenario": "home-widgets/score-quick-taps",
+   "bad": "142bee642f",
+   "stage_should_have_caught": "2 (the fetch and the answer writing one file concurrently) and 3 (F6 read the score once)"
   }
  },
  "quarantine": {

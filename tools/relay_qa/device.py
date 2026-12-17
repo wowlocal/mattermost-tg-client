@@ -528,6 +528,20 @@ class Q:
         time.sleep(settle)
         return e
 
+    def widget_taps(self, w, id, count=3, gap=0.15, els=None, settle=0.6):
+        """`count` quick taps on one element inside a widget, `gap` s apart (one HID session on the agent: a `tap` op
+        each takes ~2 s). For a person's quick repeated taps (rc-3 HOME-014: three «+» 0.15 s apart)."""
+        cands = [e for e in (els if els is not None else self.widget_elements(w)) if e.id == id]
+        if not cands:
+            self.fail("no element %s inside the widget" % id)
+        e = cands[0]
+        self.d.op("taps", points=[(e.cx, e.cy)] * count, gap=gap)
+        self.real_inputs += count
+        self.tapped_ids.add(e.id)
+        self.log("TAP×%d (widget, %.2f s apart) %r #%s" % (count, gap, e, e.id))
+        time.sleep(settle)
+        return e
+
     # --- inventory: assert deltas, not just screens ---------------------------------------------------------
     def inventory(self, id_prefix):
         """What is on screen under an identifier prefix: {identifier: [labels]} (e.g. the tab overview's cards)."""
