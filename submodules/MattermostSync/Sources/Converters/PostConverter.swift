@@ -173,10 +173,18 @@ enum PostConverter {
             if let record = RelayCallRecord(postType: post.type, propsValue: post.props[RelayCallRecord.propsKey]?.foundationObject) {
                 media[0].append(PostConverter.callAction(record, channelId: post.channelId))
             } else {
-                media[0].append(self.serviceAction(post: post, context: context))
+                let service = self.serviceMessage(post: post, context: context)
+                media[0].append(service.action)
+                if let words = service.words {
+                    primaryAttributes.append(words)
+                }
             }
         } else if post.type.hasPrefix("system_") {
-            media[0].append(self.serviceAction(post: post, context: context))
+            let service = self.serviceMessage(post: post, context: context)
+            media[0].append(service.action)
+            if let words = service.words {
+                primaryAttributes.append(words)
+            }
         } else {
             var builder = FormattedTextBuilder()
             builder.markdownOptions = context.richContent.markdownOptions
@@ -463,11 +471,25 @@ enum PostConverter {
     /// A system post as a service message (centered bubble): Telegram's custom-text action, with the users
     /// as mention entities (tapping one opens the profile) and quoted values (a new header) in bold.
     static func serviceAction(post: Post, context: PostConversionContext) -> TelegramMediaAction {
+        return self.serviceMessage(post: post, context: context).action
+    }
+
+    /// The service message of a system post: the action worded in Telegram's interface language at sync (for readers
+    /// that know only the action: previews outside the app, search), and the wording in both languages Relay speaks
+    /// (`RelayServiceTextMessageAttribute`), which the chat and the chat list draw in Telegram's language of the
+    /// moment, as Telegram words its own service messages when drawn (CHAT-028: messages synced while Telegram was
+    /// English stayed English after a switch to Russian).
+    static func serviceMessage(post: Post, context: PostConversionContext) -> (action: TelegramMediaAction, words: RelayServiceTextMessageAttribute?) {
         guard let action = ServiceAction.from(type: post.type, userId: post.userId, message: post.message, props: stringProps(post.props)) else {
-            return TelegramMediaAction(action: .customText(text: post.message, entities: [], additionalAttributes: nil))
+            return (TelegramMediaAction(action: .customText(text: post.message, entities: [], additionalAttributes: nil)), nil)
         }
-        // Worded in Telegram's interface language (docs/relay-ru-locale.md), like Telegram's own service messages.
-        let russian = ServiceAction.interfaceIsRussian
+        let english = self.serviceWords(action, russian: false, context: context)
+        let russian = self.serviceWords(action, russian: true, context: context)
+        let current = ServiceAction.interfaceIsRussian ? russian : english
+        return (TelegramMediaAction(action: .customText(text: current.text, entities: current.entities, additionalAttributes: nil)), RelayServiceTextMessageAttribute(english: english, russian: russian))
+    }
+
+    private static func serviceWords(_ action: ServiceAction, russian: Bool, context: PostConversionContext) -> RelayServiceTextMessageAttribute.Variant {
         let formatted = action.formattedText(name: { reference in
             if let userId = reference.userId, let name = context.userDisplayName(userId) {
                 return name
@@ -501,7 +523,7 @@ enum PostConverter {
                 entities.append(converted)
             }
         }
-        return TelegramMediaAction(action: .customText(text: formatted.text, entities: entities, additionalAttributes: nil))
+        return RelayServiceTextMessageAttribute.Variant(text: formatted.text, entities: entities)
     }
 
     /// Reactions grouped by emoji, in order of their first use. Every reacting user is listed in

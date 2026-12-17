@@ -526,6 +526,9 @@ public class MinimizedContainerImpl: ASDisplayNode, MinimizedContainer, ASScroll
                         let proceed = {
                             self.currentTransition = .dismiss(itemId: itemId)
                             
+                            if let closed = self.items.first(where: { $0.id == itemId }) {
+                                self.relayNoteClosed(closed.controller)
+                            }
                             self.items.removeAll(where: { $0.id == itemId })
                             if self.items.count == 1, maximizeLastStandingController {
                                 self.isExpanded = false
@@ -595,6 +598,15 @@ public class MinimizedContainerImpl: ASDisplayNode, MinimizedContainer, ASScroll
         
         self.items.removeAll(where: { $0.id == item.id })
         self.requestUpdate(transition: .animated(duration: 0.25, curve: .easeInOut))
+    }
+    
+    /// Relay: the person closed `controller` in the strip (its ✕, a swipe, «Закрыть все»): the strip only drops its item,
+    /// the controller hears nothing. Relay's browser listens (`RelayAgentBrowserCoordinator`, browser UI v4 review 4:
+    /// «Открыть закрытую вкладку» missed a tab closed here). A notification, so the strip needs no Relay module.
+    public static let relayControllerClosedNotification = Notification.Name("RelayMinimizedControllerClosed")
+    
+    private func relayNoteClosed(_ controller: MinimizableController) {
+        NotificationCenter.default.post(name: MinimizedContainerImpl.relayControllerClosedNotification, object: controller)
     }
     
     private enum Transition: Equatable {
@@ -704,6 +716,9 @@ public class MinimizedContainerImpl: ASDisplayNode, MinimizedContainer, ASScroll
     }
     
     public func dismissAll(completion: @escaping () -> Void) {
+        for item in self.items {
+            self.relayNoteClosed(item.controller)
+        }
         self.currentTransition = .dismissAll
         self.requestUpdate(transition: .animated(duration: 0.4, curve: .spring), completion: { _ in
             completion()
@@ -889,6 +904,7 @@ public class MinimizedContainerImpl: ASDisplayNode, MinimizedContainer, ASScroll
                         var needsLayout = true
                         self.currentTransition = .dismiss(itemId: item.id)
                         
+                        self.relayNoteClosed(item.controller)
                         self.items.removeAll(where: { $0.id == item.id })
                         if self.items.count == 1, maximizeLastStandingController {
                             self.isExpanded = false

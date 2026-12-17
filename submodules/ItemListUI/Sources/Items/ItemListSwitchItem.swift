@@ -8,6 +8,53 @@ import SwitchNode
 import AppBundle
 import ComponentFlow
 
+/// Relay (SETT-001): the room a switch row keeps for its switch. Telegram reserved a fixed 64 pt beside the title (84 pt
+/// beside the text under it), sized for the 51 pt switch: the iOS 26 glass switch is 63 pt, and a long title ran under
+/// it uncut («Все ответы в отслеживаемых тред|ах»). The width is the switch's own, measured on the main thread (a
+/// layout can run off it: until a switch was measured, the system's known width), plus the 15 pt it sits from the
+/// row's edge and a gap; never less than Telegram's reserve, so rows that fitted are laid out as before.
+private enum ItemListSwitchRoom {
+    private static let lock = NSLock()
+    private static var measuredWidth: CGFloat?
+
+    static var switchWidth: CGFloat {
+        lock.lock()
+        let measured = measuredWidth
+        lock.unlock()
+        if let measured {
+            return measured
+        }
+        if Thread.isMainThread {
+            let width = MainActor.assumeIsolated { () -> CGFloat in
+                let view = UISwitch()
+                view.sizeToFit()
+                return view.bounds.width
+            }
+            note(width)
+            return width
+        }
+        if #available(iOS 26.0, *) {
+            return 63.0
+        } else {
+            return 51.0
+        }
+    }
+
+    static func note(_ width: CGFloat) {
+        guard width > 1.0 else {
+            return
+        }
+        lock.lock()
+        measuredWidth = width
+        lock.unlock()
+    }
+
+    /// What the title (or the text under it) leaves free on the right: at least `telegram`.
+    static func reserve(telegram: CGFloat, gap: CGFloat) -> CGFloat {
+        return max(telegram, ceil(switchWidth) + 15.0 + gap)
+    }
+}
+
 public enum ItemListSwitchItemNodeType {
     case regular
     case icon
@@ -340,7 +387,7 @@ public class ItemListSwitchItemNode: ListViewItemNode, ItemListItemNode {
                 insets.bottom = 0.0
             }
             
-            let (titleLayout, titleApply) = makeTitleLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: item.title, font: titleFont, textColor: item.presentationData.theme.list.itemPrimaryTextColor), backgroundColor: nil, maximumNumberOfLines: item.maximumNumberOfLines, truncationType: .end, constrainedSize: CGSize(width: params.width - leftInset - params.rightInset - 64.0, height: CGFloat.greatestFiniteMagnitude), alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
+            let (titleLayout, titleApply) = makeTitleLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: item.title, font: titleFont, textColor: item.presentationData.theme.list.itemPrimaryTextColor), backgroundColor: nil, maximumNumberOfLines: item.maximumNumberOfLines, truncationType: .end, constrainedSize: CGSize(width: params.width - leftInset - params.rightInset - ItemListSwitchRoom.reserve(telegram: 64.0, gap: 8.0), height: CGFloat.greatestFiniteMagnitude), alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
             
             contentSize.height = max(contentSize.height, titleLayout.size.height + topInset * 2.0)
             
@@ -354,7 +401,7 @@ public class ItemListSwitchItemNode: ListViewItemNode, ItemListItemNode {
                 case .accent:
                     textColor = item.presentationData.theme.list.itemAccentColor
                 }
-                let (textLayout, textApply) = makeTextLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: text, font: textFont, textColor: textColor), backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: CGSize(width: params.width - leftInset - params.rightInset - 84.0, height: CGFloat.greatestFiniteMagnitude), alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
+                let (textLayout, textApply) = makeTextLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: text, font: textFont, textColor: textColor), backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: CGSize(width: params.width - leftInset - params.rightInset - ItemListSwitchRoom.reserve(telegram: 84.0, gap: 6.0), height: CGFloat.greatestFiniteMagnitude), alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
                 contentSize.height += -1.0 + textLayout.size.height
                 textLayoutAndApply = (textLayout, textApply)
             }
@@ -545,6 +592,7 @@ public class ItemListSwitchItemNode: ListViewItemNode, ItemListItemNode {
                             switchView.sizeToFit()
                         }
                         let switchSize = switchView.bounds.size
+                        ItemListSwitchRoom.note(switchSize.width)
                         
                         transition.updateFrame(node: strongSelf.switchNode, frame: CGRect(origin: CGPoint(x: params.width - params.rightInset - switchSize.width - 15.0, y: floor((contentSize.height - switchSize.height) / 2.0)), size: switchSize))
                         strongSelf.switchGestureNode.frame = strongSelf.switchNode.frame

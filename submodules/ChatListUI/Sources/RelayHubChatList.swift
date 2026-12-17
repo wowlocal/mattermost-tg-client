@@ -5,6 +5,7 @@ import TelegramPresentationData
 import RelayAppsCore
 import ChatListHeaderComponent
 import ChatListTitleView
+import StoryPeerListComponent
 import SwiftSignalKit
 import AccountContext
 import TelegramCore
@@ -406,6 +407,21 @@ final class RelayHubChatListGlue {
         }
         if let content = header.titleContentView, content.window != nil, !content.isHidden, content.bounds.width > 1.0 {
             return (header, content.convert(content.bounds, to: header))
+        }
+        // The main list's title is drawn by the stories row (the header always has one there, empty in Relay): its
+        // text moves right of the centre to make room for the passcode padlock (HUB-025: the hint, laid out against
+        // a centred estimate, put its dot on the last letter of «Чаты»).
+        if let storyList = header.storyPeerListView(), storyList.window != nil, !storyList.isHidden, storyList.alpha > 0.01 {
+            if storyList.relayTitleSettled == nil {
+                // «Соединение…» ↔ «Чаты» animates the title on the row's own timer: the hint follows when it ends.
+                storyList.relayTitleSettled = { [weak self] in
+                    self?.updateHint()
+                }
+            }
+            let frame = storyList.relayTitleFrame()
+            if frame.width > 1.0, frame.height > 1.0 {
+                return (header, storyList.convert(frame, to: header))
+            }
         }
         // The plain title: the text that reads the tab's title ("Chats"), else the visible text nearest the centre
         // that is not in a button row.

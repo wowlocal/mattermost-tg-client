@@ -101,6 +101,10 @@ public final class RelayAgentBrowserCoordinator {
     var tabStripScreens: [String: RelayWeakBrowser] = [:]
     /// UI4-4: the address of the person's tab closed last («Открыть закрытую вкладку» in ⧉'s menu).
     var lastClosedTab: String?
+    /// Browsers whose close was reported (`.closing`): a close reported twice (the tab overview's ✕ reports it, then the
+    /// strip it empties reports it again) is handled once.
+    let closedBrowsers = NSHashTable<BrowserScreen>.weakObjects()
+    private var stripCloseObserver: NSObjectProtocol?
     /// Phase 3 (3.3): links people sent in the person's chats, newest first, while a start page is shown.
     var chatLinks: [StartPageModel.ChatLink] = []
     /// The typing suggestions over a start page (they show the chat links too while the start page is covered).
@@ -229,6 +233,17 @@ public final class RelayAgentBrowserCoordinator {
             guard let self, let app = self.apps.app(appId) else { return }
             self.browsing.recordApp(id: appId, name: app.name, bot: app.botName, open: false)
         }
+        // A browser closed in Telegram's minimized strip (its ✕, a swipe, «Закрыть все») hears nothing from the strip:
+        // the strip tells (`MinimizedContainerImpl.relayControllerClosedNotification`), and it is closed as by its own ✕
+        // (browser UI v4 review 4: «Открыть закрытую вкладку» missed it).
+        self.stripCloseObserver = NotificationCenter.default.addObserver(forName: Notification.Name("RelayMinimizedControllerClosed"), object: nil, queue: .main) { [weak self] notification in
+            MainActor.assumeIsolated {
+                guard let self, let screen = notification.object as? BrowserScreen, screen.relayAccountId == self.accountId else {
+                    return
+                }
+                BrowserScreen.relayEventHandler?(screen, .closing)
+            }
+        }
         self.resignObserver = NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 // The person's own browser, never a task's page they happen to watch (docs/relay-agent-tasks.md).
@@ -288,6 +303,10 @@ public final class RelayAgentBrowserCoordinator {
                 }
             }
         case .closing:
+            if self.closedBrowsers.contains(screen) {
+                return
+            }
+            self.closedBrowsers.add(screen)
             self.noteTabClosing(screen)
             self.agentScreenClosing(screen)
             self.takeSnapshot(of: screen, reason: "close")

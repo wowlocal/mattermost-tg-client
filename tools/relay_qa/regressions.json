@@ -456,6 +456,46 @@
    "scenario": "agent-control/nav-under-menu",
    "bad": "fdc456ae61",
    "stage_should_have_caught": "2b (independent review) and 3 (no scenario opened a menu before a navigation)"
+  },
+  "HUB-025": {
+   "title": "Passcode set and Hub cards: the hint's blue dot is drawn on the last letter of «Чаты»",
+   "found_by": "ux-reviewer-2",
+   "platform": "ios",
+   "scenario": "hub/hint-dot-clear-of-padlock",
+   "bad": "142bee642f",
+   "stage_should_have_caught": "4 (UX review with a passcode set)"
+  },
+  "SETT-001": {
+   "title": "Glass switch rows: a long title runs under the switch (ItemListSwitchItem reserved 64 pt)",
+   "found_by": "ux-reviewer (Opus 5.5)",
+   "platform": "ios",
+   "scenario": "settings/switch-title-clear",
+   "bad": "142bee642f",
+   "stage_should_have_caught": "4 (lint: truncation)"
+  },
+  "BROW-067": {
+   "title": "«Из ваших чатов» › «Все»: «мин» wraps alone onto its own line",
+   "found_by": "ux-reviewer-2",
+   "platform": "ios",
+   "scenario": "browser/chat-links-age-one-line",
+   "bad": "b338052cc5",
+   "stage_should_have_caught": "4"
+  },
+  "CHAT-028": {
+   "title": "Service messages synced in English stay English after switching Telegram to Russian",
+   "found_by": "ux-reviewer-2",
+   "platform": "ios",
+   "scenario": "chat/service-messages-follow-language",
+   "bad": "b338052cc5",
+   "stage_should_have_caught": "1 (ru-locale spec: service messages worded at sync)"
+  },
+  "BROW-068": {
+   "title": "Hold ⧉ «Открыть закрытую вкладку» misses a tab closed with ✕ in Telegram's minimized strip",
+   "found_by": "browser UI v4 review",
+   "platform": "ios",
+   "scenario": "browser/strip-close-reopen",
+   "bad": "7b30414360",
+   "stage_should_have_caught": "3 (the review listed it for QA)"
   }
  },
  "quarantine": {

@@ -729,7 +729,16 @@ public func universalServiceMessageString(presentationData: (PresentationTheme, 
                         attributedString = addAttributesToStringWithRanges(titleString._tuple, body: bodyAttributes, argumentAttributes: peerMentionsAttributes(primaryTextColor: primaryTextColor, peerIds: attributePeerIds))
                     }
                 }
-            case let .customText(text, entities, additionalAttributes):
+            case .customText(var text, var entities, let additionalAttributes):
+                // MATTERMOST: a system post's words in Telegram's language now, not the language of its sync (CHAT-028).
+                for attribute in message.attributes {
+                    if let words = attribute as? RelayServiceTextMessageAttribute {
+                        let variant = words.variant(languageCode: strings.baseLanguageCode)
+                        text = variant.text
+                        entities = variant.entities
+                        break
+                    }
+                }
                 let mutableAttributedString = NSMutableAttributedString(attributedString: stringWithAppliedEntities(text, entities: entities, baseColor: primaryTextColor, linkColor: primaryTextColor, baseFont: titleFont, linkFont: titleBoldFont, boldFont: titleBoldFont, italicFont: titleFont, boldItalicFont: titleBoldFont, fixedFont: titleFont, blockQuoteFont: titleFont, underlineLinks: false, message: message._asMessage()))
                 if let additionalAttributes {
                     for (range, key, value) in additionalAttributes.attributes {

@@ -69,7 +69,7 @@ struct StartPageModelTests {
         // One row per address (the newest send); not pages are left out.
         #expect(total == 4)
         let ru = AgentStrings(.ru)
-        #expect(ru.chatLinkDetail(links[0], now: now) == "music.apple.com · Аня · «Семья» · 2 ч")
+        #expect(ru.chatLinkDetail(links[0], now: now) == "music.apple.com · Аня · «Семья» · 2\u{00A0}ч")
         #expect(ru.chatLinkDetail(links[2], now: now) == "dns-shop.ru · Саша · «Железо» · вчера")
         #expect(bot == "Виталик" && ru.askBot(bot) == "Попросить Виталика")
         // Each site's first request, then the shop's second.

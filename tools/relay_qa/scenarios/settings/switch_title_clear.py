@@ -1,0 +1,71 @@
+"""Regression SETT-001: a switch row's long title stays clear of the switch, the Telegram way (cut with «…»). Telegram's
+ItemListSwitchItem reserved 64 pt for a 51 pt switch; the iOS 26 glass switch is 63 pt, so «Все ответы в
+отслеживаемых тредах» (Settings › Уведомления › Push-уведомления и упоминания › ТРЕДЫ) ran under it uncut. The other
+switch rows on the screen keep their whole titles."""
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "browser"))
+from _pixels import pixels  # noqa: E402
+
+META = {
+    "id": "settings/switch-title-clear",
+    "title": "Switch rows: a long title is cut before the switch, not under it",
+    "flows": [],
+    "tags": ["settings", "regression", "l10n"],
+    "bugs": ["SETT-001"],
+    # The title fits beside the switch in English; the Russian one is the long one.
+    "run_on": {"lang": ["ru"]},
+}
+
+
+def switch_left(q, row):
+    """The switch's left edge in a row, in points: along the row's middle, the first pixel from the text's end on
+    that is not the row's white (the switch's track, on or off)."""
+    p = pixels(q, upto_pt=row.cy + 4)
+    y = int(row.cy * p.scale)
+    start = int((row.x + row.w + 6) * p.scale)
+    r = p.rows[y]
+    for x in range(start, p.w - int(30 * p.scale)):
+        i = x * p.bpp
+        if min(r[i], r[i + 1], r[i + 2]) < 225:
+            return x / p.scale
+    return None
+
+
+def run(q):
+    q.step("Settings › Уведомления и звуки › Push-уведомления и упоминания")
+    q.screen()
+    q.tap_text(q.L("Settings", "Настройки"), exact=True, below=q.screen_h - 160)
+    time.sleep(1.2)
+    q.swipe("up", distance=0.3)
+    q.tap(q.L("Notifications and Sounds", "Уведомления и звуки"), exact=True, below=120)
+    time.sleep(1.2)
+    for _ in range(4):
+        if q.find(q.L("Push Notifications and Mentions", "Push-уведомления и упоминания")):
+            break
+        q.swipe("up", distance=0.3)
+    q.tap(q.L("Push Notifications and Mentions", "Push-уведомления и упоминания"))
+    time.sleep(1.5)
+    q.see(q.L("THREADS", "ТРЕДЫ"), ocr="only", timeout=8)
+    q.shot("push-and-mentions")
+
+    # A short switch row, for where the switches start (every switch on the screen is at the same place).
+    # (OCR reads «Об» as «06» now and then: the row by «@channel» alone.)
+    short = [t for t in q.find("@channel", ocr="only") if t.cy > 200]
+    q.check(bool(short), "the «@channel, @all и @here» switch row is on screen")
+    left = switch_left(q, short[0])
+    q.check(left is not None and left > q.screen_w * 0.6, "the switches start at x=%s" % left)
+
+    threads = [t for t in q.d.texts() if ("Все ответы" in t.label or "All replies" in t.label) and t.cy > 120]
+    q.check(bool(threads), "the threads switch row's title is on screen")
+    title = threads[0]
+    q.log("threads title «%s» ends at x=%.1f, the switch starts at x=%.1f" % (title.label, title.x + title.w, left))
+    q.check(title.x + title.w <= left - 3.0, "the threads title ends (x=%.1f) before the switch (x=%.1f)" % (
+        title.x + title.w, left))
+    q.check(title.label.rstrip().endswith(("…", "...", "тредах", "follow")),
+            "the title is whole or cut with «…» («%s»), not cut off by the switch" % title.label)
+    # The short rows keep their whole titles.
+    q.see("@channel, @all", ocr="only", timeout=2)
+    q.back()
