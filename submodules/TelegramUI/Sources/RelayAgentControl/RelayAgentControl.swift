@@ -131,6 +131,7 @@ final class RelayAgentControl {
         }
         if let browser = host as? BrowserScreen {
             let inset = browser.relayOverlayBottomInset
+            RelayAgentControl.shared.debugLog.append("toast over the browser: +\(Int(inset)) pt (layout \(Int(browser.currentlyAppliedLayout?.intrinsicInsets.bottom ?? -1)), safe \(Int(browser.currentlyAppliedLayout?.safeInsets.bottom ?? -1)), h \(Int(browser.currentlyAppliedLayout?.size.height ?? -1)))")
             return RelayToastPlacement(elevated: false, position: .bottom, bottomInset: inset > 0.0 ? inset : nil)
         }
         return RelayToastPlacement(elevated: false, position: .bottom)
