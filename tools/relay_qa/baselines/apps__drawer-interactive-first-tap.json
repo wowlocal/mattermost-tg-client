@@ -496,12 +496,12 @@
  },
  "cart-first-tap-answered.rc-ux-large.light.ru": {
   "approved": {
-   "at": "2026-12-16T22:18:31",
+   "at": "2026-12-17T01:12:43",
    "by": "ux-reviewer-2 (Opus 5.5)",
-   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
-   "run": "20261216-210851-b338-a2"
+   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
+   "run": "20261217-004317-fdc-a2l"
   },
-  "png": "b8ba4cede534d5754b3c05940e5cf8c32b479e3813dbf4fe81c522a8d650a1e4",
+  "png": "b0d0174d7050534c52fbe51bf920ebdec0e16f7766ca380222614e2024a4afa9",
   "tree": [
    {
     "frame": [
@@ -730,8 +730,8 @@
      105,
      92
     ],
-    "key": "relay-apps-drawer-app:qa-order-tracker-7",
-    "label": "Order Tracker",
+    "key": "relay-apps-drawer-app:qa-composer-app-8",
+    "label": "QA Notes",
     "type": "Button"
    },
    {
@@ -741,8 +741,8 @@
      105,
      92
     ],
-    "key": "relay-apps-drawer-app:qa-composer-app-8",
-    "label": "QA Notes",
+    "key": "relay-apps-drawer-app:qa-order-tracker-7",
+    "label": "Order Tracker",
     "type": "Button"
    },
    {
@@ -1519,12 +1519,12 @@
  },
  "cart-on-screen.rc-ux-large.light.ru": {
   "approved": {
-   "at": "2026-12-16T22:18:31",
+   "at": "2026-12-17T01:12:43",
    "by": "ux-reviewer-2 (Opus 5.5)",
-   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
-   "run": "20261216-210851-b338-a2"
+   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
+   "run": "20261217-004317-fdc-a2l"
   },
-  "png": "2787496250d5aa8a4a6e065c83ecea870d86a0f6b16cc80ab0426de97dd1c203",
+  "png": "d813b383f2af2fc9fbedc05549ef5846db5faa31def817f40fb7c6f6f05fd9b1",
   "tree": [
    {
     "frame": [
@@ -1753,8 +1753,8 @@
      105,
      92
     ],
-    "key": "relay-apps-drawer-app:qa-order-tracker-7",
-    "label": "Order Tracker",
+    "key": "relay-apps-drawer-app:qa-composer-app-8",
+    "label": "QA Notes",
     "type": "Button"
    },
    {
@@ -1764,8 +1764,8 @@
      105,
      92
     ],
-    "key": "relay-apps-drawer-app:qa-composer-app-8",
-    "label": "QA Notes",
+    "key": "relay-apps-drawer-app:qa-order-tracker-7",
+    "label": "Order Tracker",
     "type": "Button"
    },
    {

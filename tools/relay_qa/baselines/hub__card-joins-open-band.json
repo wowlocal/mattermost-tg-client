@@ -802,6 +802,116 @@
    }
   ]
  },
+ "band-joined.rc-ux-small.light.ru": {
+  "approved": {
+   "at": "2026-12-17T01:12:43",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
+   "run": "20261217-004317-fdc-a2s"
+  },
+  "png": "630065607e57edc43274eec21615aa2ba384c2da7f4ff3aee73bb0a8d4e94004",
+  "tree": [
+   {
+    "frame": [
+     173,
+     56,
+     57,
+     44
+    ],
+    "key": "relay-hub-hint",
+    "label": "Hub",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     68,
+     50,
+     258,
+     44
+    ],
+    "key": "Button:",
+    "label": "",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     0,
+     103,
+     390,
+     70
+    ],
+    "key": "relay-hub-inline",
+    "label": "",
+    "type": "Group"
+   },
+   {
+    "frame": [
+     12,
+     107,
+     179,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-a",
+    "label": "QA Alpha, QA-A, от Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     171,
+     115,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     199,
+     107,
+     179,
+     56
+    ],
+    "key": "relay-hub-card-wkknx6834ty1bbq367n5w99btr.qa-b",
+    "label": "QA Beta, QA-B, от Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     358,
+     115,
+     11,
+     11
+    ],
+    "key": "pin.fill",
+    "label": "",
+    "type": "Image"
+   },
+   {
+    "frame": [
+     20,
+     760,
+     64,
+     64
+    ],
+    "key": "relay-agent-entry-tabbar",
+    "label": "Спросить Agent Browser",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     306,
+     760,
+     64,
+     64
+    ],
+    "key": "relay-tabbar-accessory",
+    "label": "Приложения",
+    "type": "Button"
+   }
+  ]
+ },
  "band-joined.rc2.light.ru": {
   "approved": {
    "at": "2026-12-16T18:24:19",

@@ -870,12 +870,12 @@
  },
  "strip-working-chat.rc-ux-large.light.ru": {
   "approved": {
-   "at": "2026-12-16T22:18:32",
+   "at": "2026-12-17T01:12:43",
    "by": "ux-reviewer-2 (Opus 5.5)",
-   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
-   "run": "20261216-220102-b338-a2r"
+   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
+   "run": "20261217-004317-fdc-a2l"
   },
-  "png": "c1fdaeed2cfcc8c51c127ac6c7629ef8bfd710b2e45d1fe8950a3ce6179761e2",
+  "png": "e5cf2e5c16d253fcfc843300211289066165f792eaae796488409f125a4ddf18",
   "tree": [
    {
     "frame": [
@@ -891,8 +891,19 @@
    {
     "frame": [
      9,
-     342,
-     336,
+     107,
+     389,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     208,
+     353,
      42
     ],
     "key": "Button:На экран «Домой»",
@@ -902,8 +913,8 @@
    {
     "frame": [
      9,
-     342,
-     336,
+     208,
+     353,
      42
     ],
     "key": "Button:",
@@ -913,8 +924,19 @@
    {
     "frame": [
      9,
-     439,
-     373,
+     402,
+     389,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     503,
+     353,
      42
     ],
     "key": "Button:На экран «Домой»",
@@ -924,30 +946,8 @@
    {
     "frame": [
      9,
-     439,
-     373,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     537,
-     373,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     537,
-     373,
+     503,
+     353,
      42
     ],
     "key": "Button:",

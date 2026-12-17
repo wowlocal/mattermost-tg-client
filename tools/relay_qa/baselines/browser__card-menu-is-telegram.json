@@ -230,6 +230,39 @@
    }
   ]
  },
+ "tile-menu.rc-ux-small.light.ru": {
+  "approved": {
+   "at": "2026-12-17T01:12:43",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
+   "run": "20261217-004317-fdc-a2s"
+  },
+  "png": "008bb2ba2b7d8df5b33783e3f6964c1639d6cc9446f3d38f12adbc05fef773f6",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     390,
+     844
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     18,
+     228,
+     220,
+     42
+    ],
+    "key": "Button:В избранное",
+    "label": "В избранное",
+    "type": "Button"
+   }
+  ]
+ },
  "tile-menu.rc2.light.ru": {
   "approved": {
    "at": "2026-12-16T18:24:19",

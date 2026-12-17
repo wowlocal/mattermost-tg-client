@@ -584,12 +584,12 @@
  },
  "brow045-browser.rc-ux-large.light.ru": {
   "approved": {
-   "at": "2026-12-16T22:18:32",
+   "at": "2026-12-17T01:12:43",
    "by": "ux-reviewer-2 (Opus 5.5)",
-   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
-   "run": "20261216-220102-b338-a2r"
+   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
+   "run": "20261217-004317-fdc-a2l"
   },
-  "png": "32a1c587070be660817f3df4314bdf6570b94612f0e0144244aa217b36439adf",
+  "png": "bdef7c98b66420c442b1d7c185d31d2190993eeb2ef6f003914207bf137233fa",
   "tree": [
    {
     "frame": [
@@ -632,7 +632,7 @@
      56
     ],
     "key": "relay-start-chat-0",
-    "label": "Страница для проверки, 127.0.0.1 · qa-rc2-ux · «Town Square» · 9 мин",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA UX L Start: Payment: I stop before, example.com · Agent Browser · 13 мин",
     "type": "Link"
    },
    {
@@ -643,7 +643,7 @@
      56
     ],
     "key": "relay-start-chat-1",
-    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA UX L Start: Payment: I stop before, example.com · Agent Browser · 29 мин",
+    "label": "saved60855, example.com · QA · 1 ч",
     "type": "Link"
    },
    {
@@ -654,7 +654,7 @@
      56
     ],
     "key": "relay-start-chat-2",
-    "label": "saved53003, example.com · QA · 36 мин",
+    "label": "Страница для проверки, 127.0.0.1 · qa-rc2-ux · «Town Square» · 3 ч",
     "type": "Link"
    },
    {
@@ -1893,12 +1893,12 @@
  },
  "brow045-chat-needs.rc-ux-large.light.ru": {
   "approved": {
-   "at": "2026-12-16T22:18:32",
+   "at": "2026-12-17T01:12:43",
    "by": "ux-reviewer-2 (Opus 5.5)",
-   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
-   "run": "20261216-220102-b338-a2r"
+   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
+   "run": "20261217-004317-fdc-a2l"
   },
-  "png": "803bf50b5d488a482c8cb413ff4b3905efeb758e2e072f521fa4c09730d3193b",
+  "png": "a74b4c10d39b3adbb49d45f77d6a3473ec619ad86c21099ec241dfbe840046b2",
   "tree": [
    {
     "frame": [
@@ -1914,8 +1914,19 @@
    {
     "frame": [
      9,
-     342,
-     336,
+     107,
+     389,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     208,
+     353,
      42
     ],
     "key": "Button:На экран «Домой»",
@@ -1925,8 +1936,8 @@
    {
     "frame": [
      9,
-     342,
-     336,
+     208,
+     353,
      42
     ],
     "key": "Button:",
@@ -1936,8 +1947,19 @@
    {
     "frame": [
      9,
-     439,
-     373,
+     402,
+     389,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     503,
+     353,
      42
     ],
     "key": "Button:На экран «Домой»",
@@ -1947,30 +1969,8 @@
    {
     "frame": [
      9,
-     439,
-     373,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     537,
-     373,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     537,
-     373,
+     503,
+     353,
      42
     ],
     "key": "Button:",

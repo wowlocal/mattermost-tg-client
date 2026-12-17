@@ -727,12 +727,12 @@
  },
  "nav-browser-needs.rc-ux-large.light.ru": {
   "approved": {
-   "at": "2026-12-16T22:18:32",
+   "at": "2026-12-17T01:12:43",
    "by": "ux-reviewer-2 (Opus 5.5)",
-   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
-   "run": "20261216-220102-b338-a2r"
+   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
+   "run": "20261217-004317-fdc-a2l"
   },
-  "png": "2c83dc1473a71248b7f64f3953fce1c0f7f1dd9a2c7984c73911f0d27a9f4f2b",
+  "png": "b62d8c1008154784fc4725dde2cb39a3dbc121167ca6b143808ed76ee9837cfb",
   "tree": [
    {
     "frame": [
@@ -775,7 +775,7 @@
      56
     ],
     "key": "relay-start-chat-0",
-    "label": "Страница для проверки, 127.0.0.1 · qa-rc2-ux · «Town Square» · 13 мин",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA UX L Start: Payment: I stop before, example.com · Agent Browser · 17 мин",
     "type": "Link"
    },
    {
@@ -786,7 +786,7 @@
      56
     ],
     "key": "relay-start-chat-1",
-    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA UX L Start: Payment: I stop before, example.com · Agent Browser · 34 мин",
+    "label": "saved60855, example.com · QA · 1 ч",
     "type": "Link"
    },
    {
@@ -797,7 +797,7 @@
      56
     ],
     "key": "relay-start-chat-2",
-    "label": "saved53003, example.com · QA · 40 мин",
+    "label": "Страница для проверки, 127.0.0.1 · qa-rc2-ux · «Town Square» · 3 ч",
     "type": "Link"
    },
    {
@@ -2003,12 +2003,12 @@
  },
  "nav-browser-working.rc-ux-large.light.ru": {
   "approved": {
-   "at": "2026-12-16T22:18:32",
+   "at": "2026-12-17T01:12:43",
    "by": "ux-reviewer-2 (Opus 5.5)",
-   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
-   "run": "20261216-220102-b338-a2r"
+   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
+   "run": "20261217-004317-fdc-a2l"
   },
-  "png": "0eafd03052447bd66d39fec45938c0442de7e989c90c631f240964b405be517a",
+  "png": "dd192642bfb1c2875ec26ca28c8ddef31db0cd6a98abcefdd64b75dd2e72b764",
   "tree": [
    {
     "frame": [
@@ -2051,7 +2051,7 @@
      56
     ],
     "key": "relay-start-chat-0",
-    "label": "Страница для проверки, 127.0.0.1 · qa-rc2-ux · «Town Square» · 13 мин",
+    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA UX L Start: Payment: I stop before, example.com · Agent Browser · 17 мин",
     "type": "Link"
    },
    {
@@ -2062,7 +2062,7 @@
      56
     ],
     "key": "relay-start-chat-1",
-    "label": "Drawer tap check Task from Drawer Cart 🛒, started by QA UX L Start: Payment: I stop before, example.com · Agent Browser · 34 мин",
+    "label": "saved60855, example.com · QA · 1 ч",
     "type": "Link"
    },
    {
@@ -2073,7 +2073,7 @@
      56
     ],
     "key": "relay-start-chat-2",
-    "label": "saved53003, example.com · QA · 40 мин",
+    "label": "Страница для проверки, 127.0.0.1 · qa-rc2-ux · «Town Square» · 3 ч",
     "type": "Link"
    },
    {
@@ -3422,12 +3422,12 @@
  },
  "nav-chat-needs.rc-ux-large.light.ru": {
   "approved": {
-   "at": "2026-12-16T22:18:32",
+   "at": "2026-12-17T01:12:43",
    "by": "ux-reviewer-2 (Opus 5.5)",
-   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
-   "run": "20261216-220102-b338-a2r"
+   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
+   "run": "20261217-004317-fdc-a2l"
   },
-  "png": "45a0d5071dec048519741f57b918717a73dd9077d9bde5cd72ad5f663edd2df1",
+  "png": "3ba47a91747996b863583f7737338416eb7f68f70dac3b0738f0e024e8c21244",
   "tree": [
    {
     "frame": [
@@ -3443,8 +3443,19 @@
    {
     "frame": [
      9,
-     342,
-     336,
+     107,
+     389,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     208,
+     353,
      42
     ],
     "key": "Button:На экран «Домой»",
@@ -3454,8 +3465,8 @@
    {
     "frame": [
      9,
-     342,
-     336,
+     208,
+     353,
      42
     ],
     "key": "Button:",
@@ -3465,8 +3476,19 @@
    {
     "frame": [
      9,
-     439,
-     373,
+     402,
+     389,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     503,
+     353,
      42
     ],
     "key": "Button:На экран «Домой»",
@@ -3476,30 +3498,8 @@
    {
     "frame": [
      9,
-     439,
-     373,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     537,
-     373,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     537,
-     373,
+     503,
+     353,
      42
     ],
     "key": "Button:",
@@ -4951,12 +4951,12 @@
  },
  "nav-chat-working.rc-ux-large.light.ru": {
   "approved": {
-   "at": "2026-12-16T22:18:32",
+   "at": "2026-12-17T01:12:43",
    "by": "ux-reviewer-2 (Opus 5.5)",
-   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
-   "run": "20261216-220102-b338-a2r"
+   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
+   "run": "20261217-004317-fdc-a2l"
   },
-  "png": "15dcf85f28304173141e24d198ec5824b1d9837b32b63428bdf7617e4795d9ff",
+  "png": "a18e3a0336a5ee2b0f632cd58c81dea3f334657c6bc8d8b34c4d27237012ade9",
   "tree": [
    {
     "frame": [
@@ -4972,8 +4972,19 @@
    {
     "frame": [
      9,
-     342,
-     336,
+     107,
+     389,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     208,
+     353,
      42
     ],
     "key": "Button:На экран «Домой»",
@@ -4983,8 +4994,8 @@
    {
     "frame": [
      9,
-     342,
-     336,
+     208,
+     353,
      42
     ],
     "key": "Button:",
@@ -4994,8 +5005,19 @@
    {
     "frame": [
      9,
-     439,
-     373,
+     402,
+     389,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     503,
+     353,
      42
     ],
     "key": "Button:На экран «Домой»",
@@ -5005,30 +5027,8 @@
    {
     "frame": [
      9,
-     439,
-     373,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     537,
-     373,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     537,
-     373,
+     503,
+     353,
      42
     ],
     "key": "Button:",

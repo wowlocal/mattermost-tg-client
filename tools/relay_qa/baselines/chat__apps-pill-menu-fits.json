@@ -439,6 +439,61 @@
    }
   ]
  },
+ "apps-pill-menu.rc-ux-small.light.ru": {
+  "approved": {
+   "at": "2026-12-17T01:12:43",
+   "by": "ux-reviewer-2 (Opus 5.5)",
+   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
+   "run": "20261217-004317-fdc-a2s"
+  },
+  "png": "9e67947c002a1d1fd7430322feee0554289271726987c56bf0514990de532317",
+  "tree": [
+   {
+    "frame": [
+     0,
+     0,
+     390,
+     844
+    ],
+    "key": "Button:Закрыть контекстное меню",
+    "label": "Закрыть контекстное меню",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     579,
+     243,
+     59
+    ],
+    "key": "Button:Order Tracker",
+    "label": "Order Tracker",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     638,
+     243,
+     59
+    ],
+    "key": "Button:QA Notes",
+    "label": "QA Notes",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     26,
+     717,
+     243,
+     42
+    ],
+    "key": "Button:Все приложения",
+    "label": "Все приложения",
+    "type": "Button"
+   }
+  ]
+ },
  "apps-pill-menu.rc2.light.ru": {
   "approved": {
    "at": "2026-12-16T18:24:19",

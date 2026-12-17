@@ -254,18 +254,29 @@
  },
  "button-english.rc-ux-large.light.ru": {
   "approved": {
-   "at": "2026-12-16T22:18:31",
+   "at": "2026-12-17T01:12:43",
    "by": "ux-reviewer-2 (Opus 5.5)",
-   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
-   "run": "20261216-210851-b338-a2"
+   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
+   "run": "20261217-004317-fdc-a2l"
   },
-  "png": "cbaef3c1789988090b005055830512f4589d4262ef15abd1c27ff3d8d526602d",
+  "png": "11ba28288c41ae8b2eb519b2557649b7671e7115e0dc9f7b2fdfbc429ecbb6a1",
   "tree": [
    {
     "frame": [
      9,
-     306,
-     336,
+     71,
+     389,
+     42
+    ],
+    "key": "Button:2 Replies",
+    "label": "2 Replies",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     172,
+     353,
      42
     ],
     "key": "Button:Add to Home Screen",
@@ -275,8 +286,8 @@
    {
     "frame": [
      9,
-     306,
-     336,
+     172,
+     353,
      42
     ],
     "key": "Button:",
@@ -286,8 +297,19 @@
    {
     "frame": [
      9,
-     403,
-     373,
+     366,
+     389,
+     42
+    ],
+    "key": "Button:2 Replies",
+    "label": "2 Replies",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     467,
+     353,
      42
     ],
     "key": "Button:Add to Home Screen",
@@ -297,30 +319,8 @@
    {
     "frame": [
      9,
-     403,
-     373,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     501,
-     373,
-     42
-    ],
-    "key": "Button:Add to Home Screen",
-    "label": "Add to Home Screen",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     501,
-     373,
+     467,
+     353,
      42
     ],
     "key": "Button:",
@@ -947,18 +947,29 @@
  },
  "button-russian.rc-ux-large.light.ru": {
   "approved": {
-   "at": "2026-12-16T22:18:31",
+   "at": "2026-12-17T01:12:43",
    "by": "ux-reviewer-2 (Opus 5.5)",
-   "commit": "b338052cc5c4fbd5719a3e0e5684a0ba5b973df1",
-   "run": "20261216-210851-b338-a2"
+   "commit": "fdc456ae6198195424d33bbcc894125c57a2f137",
+   "run": "20261217-004317-fdc-a2l"
   },
-  "png": "becde85ea711d2d65d5c723871cd1a73f65b16e171ecdff49937419c5efd6e6b",
+  "png": "87242ac2c2a8c92e1d7d6cffa42bac48dee8f96807d1c2feb73f5aa62f12c917",
   "tree": [
    {
     "frame": [
      9,
-     342,
-     336,
+     107,
+     389,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     208,
+     353,
      42
     ],
     "key": "Button:На экран «Домой»",
@@ -968,8 +979,8 @@
    {
     "frame": [
      9,
-     342,
-     336,
+     208,
+     353,
      42
     ],
     "key": "Button:",
@@ -979,8 +990,19 @@
    {
     "frame": [
      9,
-     439,
-     373,
+     402,
+     389,
+     42
+    ],
+    "key": "Button:2  ответа",
+    "label": "2  ответа",
+    "type": "Button"
+   },
+   {
+    "frame": [
+     9,
+     503,
+     353,
      42
     ],
     "key": "Button:На экран «Домой»",
@@ -990,30 +1012,8 @@
    {
     "frame": [
      9,
-     439,
-     373,
-     42
-    ],
-    "key": "Button:",
-    "label": "",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     537,
-     373,
-     42
-    ],
-    "key": "Button:На экран «Домой»",
-    "label": "На экран «Домой»",
-    "type": "Button"
-   },
-   {
-    "frame": [
-     9,
-     537,
-     373,
+     503,
+     353,
      42
     ],
     "key": "Button:",
