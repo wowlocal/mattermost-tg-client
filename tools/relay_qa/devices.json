@@ -593,6 +593,28 @@
         "appearance": "dark",
         "lang": "ru"
       }
+    ],
+    "rc3-ipad": [
+      {
+        "device": "rc2-ipad",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
+    ],
+    "rc3": [
+      {
+        "device": "rc2",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      },
+      {
+        "device": "rc2-ipad",
+        "appearance": "light",
+        "lang": "ru",
+        "telegram_lang": "ru"
+      }
     ]
   },
   "env": {
