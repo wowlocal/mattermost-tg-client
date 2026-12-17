@@ -261,13 +261,24 @@ struct RelayHomeCardView: View {
         return self.family == .systemMedium || self.family == .systemLarge || self.family == .systemExtraLarge
     }
 
+    private var isLarge: Bool {
+        return self.family == .systemLarge || self.family == .systemExtraLarge
+    }
+
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 RelayHomeHeader(title: self.content.title, visual: self.content.visual, tone: self.toneColor, accented: self.accented)
-                Spacer(minLength: 4)
+                if self.isLarge {
+                    // A large card's body starts right under the title, as in Apple's and Telegram's widgets, and the
+                    // spare room goes to the bottom (HOME-013: centred, it floated ~80–130 pt below the title).
+                    Color.clear
+                        .frame(height: 8)
+                } else {
+                    Spacer(minLength: 4)
+                }
                 RelayHomeBody(content: self.content, key: self.item.key, tone: self.toneColor, accented: self.accented, buttons: self.buttons, now: self.now)
                     .privacySensitive(self.redact)
                 Spacer(minLength: 4)
