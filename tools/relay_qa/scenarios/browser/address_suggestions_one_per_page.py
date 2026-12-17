@@ -89,6 +89,23 @@ def run(q):
             q.not_see(id="relay-browser-start-typing", timeout=3)
             q.not_see("wowlocal", timeout=3)          # github's page: the other site opened, not github again
             q.shot("opened-other-site")
+            # Every row of the list opens its site (the rows are one control, one per site; how many depends on the
+            # lane's history): a new tab, the address field, the row at each index in turn.
+            n = len(sites)
+            for index in range(min(n, 5)):
+                open_tabs(q)
+                q.tap(id="relay-tab-overview-new")
+                q.see(id="relay-browser-start-page", timeout=8)
+                bar(q, "relay-browser-address", "Address", "Адрес")
+                q.see(id="relay-browser-start-typing", timeout=6)
+                row = q.find(id="relay-typing-site-%d" % index)
+                if not row:
+                    q.log("row %d is not listed now (the list is shorter in this tab)" % index)
+                    continue
+                q.log("row %d: %s" % (index, row[0].label))
+                q.tap(id="relay-typing-site-%d" % index)
+                q.not_see(id="relay-browser-start-page", timeout=10)
+                q.not_see(id="relay-browser-start-typing", timeout=3)
         return
     cancel_typing(q)
     q.see(id="relay-browser-start-page", timeout=6)
