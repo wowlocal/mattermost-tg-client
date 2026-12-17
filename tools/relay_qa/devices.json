@@ -140,8 +140,8 @@
       "platform": "ios",
       "model": "iPhone 17",
       "size": "default",
-      "note": "rc-1 RU-F4 lane: the unit-test iPhone (unit.sh boots and shuts it down); Relay freshly installed on an English simulator before locale/fresh-install-english (its precondition), its person logged in by the scenario and logged out after. rc-2: person qa-rc2-fresh.",
-      "person": "qa-rc2-fresh"
+      "note": "rc-1 RU-F4 lane: the unit-test iPhone (unit.sh boots and shuts it down); Relay freshly installed on an English simulator before locale/fresh-install-english (its precondition), its person logged in by the scenario and logged out after. rc-3: person qa-rc3-fresh.",
+      "person": "qa-rc3-fresh"
     },
     "ac-1": {
       "udid": "C0218854-5164-49A2-AD3C-AF03A2ACD91B",
@@ -181,17 +181,17 @@
       "platform": "ios",
       "model": "iPhone (Relay Speed iPhone)",
       "size": "large",
-      "person": "qa-rc2",
+      "person": "qa-rc3",
       "net_port": 18069,
-      "note": "rc-2 integration lane (relay/rc-2), reusing rc-1's finished rc-fix simulator; qa-rc2 through the conditioner 127.0.0.1:18069 (q.net), single account"
+      "note": "rc-3 integration lane (relay/rc-3; was rc-2's), Relay Speed iPhone; qa-rc3 through the conditioner 127.0.0.1:18069 (q.net), single account"
     },
     "rc2-ipad": {
       "udid": "D2986AD2-94EF-430D-B7AB-4AF6CB9A33CD",
       "platform": "ios",
       "model": "iPad Pro 13-inch (M5)",
       "size": "ipad",
-      "person": "qa-rc2-ipad",
-      "note": "rc-2 integration lane (iPad), reusing rc-1's finished rc-fix-ipad simulator; qa-rc2-ipad on mmdev 8065 (its own person, so the bot's commands for the iPhone lane never reach it)"
+      "person": "qa-rc3-ipad",
+      "note": "rc-3 integration lane (iPad; was rc-2's); qa-rc3-ipad on mmdev 8065 (its own person, so the bot's commands for the iPhone lane never reach it)"
     },
     "rc2-android": {
       "udid": "emulator-5640",
@@ -199,8 +199,8 @@
       "avd": "relay-hw-api36",
       "model": "Android emulator API 36 (Pixel launcher)",
       "size": "large",
-      "person": "qa-rc2-android",
-      "note": "rc-2 integration lane, port 5640, reusing home widgets' finished AVD relay-hw-api36; qa-rc2-android on mmdev"
+      "person": "qa-rc3-android",
+      "note": "rc-3 integration lane (was rc-2's), port 5640, AVD relay-hw-api36; qa-rc3-android on mmdev"
     },
     "ac-android": {
       "udid": "emulator-5650",
