@@ -105,6 +105,7 @@ enum RelaySettingsEntries {
             self.agentProgressAfterAnswer(),
             self.agentProgressDetails(),
             self.statusStrip(),
+            self.otter(),
             self.liveActivity(),
             self.liveActivityLockDetails(),
             self.hubSuggestionsOnTop(),
@@ -1219,6 +1220,20 @@ enum RelaySettingsEntries {
             }
             // The same key the debug remote's island-strip writes, and the island refreshed at once.
             RelayAgentBrowserCoordinator.agentStatusStripEnabled = value
+            return .applied
+        })
+    }
+
+    /// The floating otter (docs/relay-otter.md, decision 10; UserDefaults `relay.otter.enabled`, on by default): the
+    /// same writer as the Settings switch, the otter's menu and its toast, so the window comes or goes at once.
+    private static func otter() -> RelaySettingsEntry? {
+        return self.make("relay.otter", read: { _ in
+            return RelayOtter.enabled
+        }, apply: { _, input in
+            guard let value = self.boolValue(input) else {
+                return .failed("bad_value")
+            }
+            RelayOtter.shared.setEnabled(value)
             return .applied
         })
     }

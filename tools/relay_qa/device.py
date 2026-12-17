@@ -275,6 +275,14 @@ class Q:
     def long_press(self, label=None, hold=1.0, **kw):
         return self.tap(label, hold=hold, **kw)
 
+    def drag(self, x1, y1, x2, y2, why, duration=1.2, settle=1.0):
+        """A finger moved from one point to another over `duration` seconds and lifted (a floating window dragged:
+        slow is a drag, under ~0.2 s a fling). Points in screen points."""
+        self.d.op("swipe", x1=x1, y1=y1, x2=x2, y2=y2, duration=duration)
+        self.real_inputs += 1
+        self.log("DRAG %.0f,%.0f -> %.0f,%.0f in %.2fs (%s)" % (x1, y1, x2, y2, duration, why))
+        time.sleep(settle)
+
     def tap_xy(self, x, y, why, settle=0.8):
         """A raw point: only for things with no label and no text (say why; a missing label is itself a bug)."""
         self.d.op("tap", x=x, y=y)

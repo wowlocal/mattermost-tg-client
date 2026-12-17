@@ -201,6 +201,9 @@ public enum RelayAgentStatusBar {
     private static var wanted: (strip: RelayAgentStrip, hint: String)?
     private static var syncTimer: SwiftSignalKit.Timer?
     private static var refreshGeneration = 0
+    /// The floating otter (TelegramUI, docs/relay-otter.md): told the strip's kind on every change of the agent's
+    /// state (nil: no strip), the same model the strip draws.
+    public static var otterObserver: ((NavigationController, RelayAgentStrip.Kind?) -> Void)?
     /// DEBUG remote: the fake call's bar while it is up.
     private static var fakeCallNode: RelayDebugFakeCallStatusBarNode?
 
@@ -388,6 +391,13 @@ public enum RelayAgentStatusBar {
         }
         AgentBrowserSession.islandStatusBar = { session, model, strings in
             return MainActor.assumeIsolated {
+                // The floating otter mirrors the same state (docs/relay-otter.md), whether the strip shows or not.
+                // Only a session with a root (the account on screen) speaks for it: another session's empty model must
+                // not wipe the state (review fix).
+                if let root = rootController(session) {
+                    let otterKind = model.mode == .hidden ? nil : RelayAgentStrip.make(model, strings: strings, now: Date())?.kind
+                    self.otterObserver?(root, otterKind)
+                }
                 guard self.enabled else {
                     // The fallback: the floating island; the strip goes.
                     self.wanted = nil

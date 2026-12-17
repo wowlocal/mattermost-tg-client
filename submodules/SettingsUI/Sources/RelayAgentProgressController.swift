@@ -17,11 +17,17 @@ import AccountContext
 
 private final class RelayAgentProgressArguments {
     let update: (@escaping (inout RelayAgentProgressPreferences) -> Void) -> Void
+    let openAgent: () -> Void
 
-    init(update: @escaping (@escaping (inout RelayAgentProgressPreferences) -> Void) -> Void) {
+    init(update: @escaping (@escaping (inout RelayAgentProgressPreferences) -> Void) -> Void, openAgent: @escaping () -> Void) {
         self.update = update
+        self.openAgent = openAgent
     }
 }
+
+/// The «Агент» page (which bot is the agent, the floating otter, the strip, Live Activity; TelegramUI's
+/// `relayAgentSettingsController`), set by TelegramUI: SettingsUI cannot reach it directly (docs/relay-otter.md).
+public var relayAgentSettingsPageFactory: ((AccountContext) -> ViewController?)?
 
 private struct RelayAgentProgressTexts {
     let title: String
@@ -97,6 +103,7 @@ private enum RelayAgentProgressEntry: ItemListNodeEntry {
     case choice(Int32, Int32, String, Bool, String, String)  // section, id, title, checked, option, value
     case info(Int32, Int32, String)
     case details(String, Bool)
+    case agent(String, String)
 
     var section: ItemListSectionId {
         switch self {
@@ -104,6 +111,8 @@ private enum RelayAgentProgressEntry: ItemListNodeEntry {
             return section
         case .details:
             return 4
+        case .agent:
+            return 5
         }
     }
 
@@ -113,6 +122,8 @@ private enum RelayAgentProgressEntry: ItemListNodeEntry {
             return id
         case .details:
             return 400
+        case .agent:
+            return 500
         }
     }
 
@@ -126,6 +137,8 @@ private enum RelayAgentProgressEntry: ItemListNodeEntry {
             return a1 == b1 && a2 == b2 && a3 == b3
         case let (.choice(a1, a2, a3, a4, a5, a6), .choice(b1, b2, b3, b4, b5, b6)):
             return a1 == b1 && a2 == b2 && a3 == b3 && a4 == b4 && a5 == b5 && a6 == b6
+        case let (.agent(a1, a2), .agent(b1, b2)):
+            return a1 == b1 && a2 == b2
         case let (.details(a1, a2), .details(b1, b2)):
             return a1 == b1 && a2 == b2
         default:
@@ -158,6 +171,10 @@ private enum RelayAgentProgressEntry: ItemListNodeEntry {
             })
         case let .info(_, _, text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
+        case let .agent(title, label):
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: label, sectionId: self.section, style: .blocks, action: {
+                arguments.openAgent()
+            })
         case let .details(title, value):
             return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, sectionId: self.section, style: .blocks, updated: { value in
                 arguments.update { $0.showDetails = value }
@@ -168,6 +185,7 @@ private enum RelayAgentProgressEntry: ItemListNodeEntry {
 
 public func relayAgentProgressController(context: AccountContext) -> ViewController {
     let key = RelayAgentProgressPreferences.key
+    var pushImpl: ((ViewController) -> Void)?
     let arguments = RelayAgentProgressArguments(update: { f in
         let _ = context.engine.preferences.update(id: key, { entry in
             var preferences = entry?.get(RelayAgentProgressPreferences.self) ?? RelayAgentProgressPreferences()
@@ -176,6 +194,10 @@ public func relayAgentProgressController(context: AccountContext) -> ViewControl
             preferences.changedAt = Int64(Date().timeIntervalSince1970 * 1000)
             return EnginePreferencesEntry(preferences)
         }).start()
+    }, openAgent: {
+        if let page = relayAgentSettingsPageFactory?(context) {
+            pushImpl?(page)
+        }
     })
     let preferences = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: key))
     |> map { entry -> RelayAgentProgressPreferences in
@@ -217,9 +239,18 @@ public func relayAgentProgressController(context: AccountContext) -> ViewControl
             .details(texts.details, preferences.showDetails ?? true),
             .info(4, 401, texts.detailsInfo),
         ]
+        if relayAgentSettingsPageFactory != nil {
+            // The agent's own page: the bot, the floating otter, the strip, Live Activity.
+            let ru = texts.title == "Ход работы агентов"
+            entries.append(.agent(ru ? "Агент" : "Agent", ru ? "Выдра, строка, Live Activity" : "Otter, Strip, Live Activity"))
+        }
         let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(texts.title), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
         let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks)
         return (controllerState, (listState, arguments))
     }
-    return ItemListController(context: context, state: signal, tabBarItem: nil)
+    let controller = ItemListController(context: context, state: signal, tabBarItem: nil)
+    pushImpl = { [weak controller] page in
+        controller?.push(page)
+    }
+    return controller
 }

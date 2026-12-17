@@ -168,6 +168,15 @@ open class TabBarControllerImpl: ViewController, TabBarController {
         }
     }
     
+    /// MATTERMOST (docs/relay-otter.md): the top of the horizontal tab bar (with its round buttons) in this
+    /// controller's view, while it shows; the floating otter keeps above it.
+    public var relayBottomChromeMinY: CGFloat? {
+        guard self.isNodeLoaded else {
+            return nil
+        }
+        return self.tabBarControllerNode.relayBottomChromeMinY
+    }
+    
     public func isPointInsideContentArea(point: CGPoint) -> Bool {
         return self.tabBarControllerNode.isPointInsideContentArea(point: point)
     }

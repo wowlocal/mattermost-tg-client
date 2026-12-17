@@ -13,6 +13,8 @@ Ops (each returns the plugin's JSON answer):
   hub_remove slug                remove a card as the bot
   hub_list                       the bot's cards for the person: {"widgets": [...], "muted": bool}
   hub_mute muted=bool            the person mutes or unmutes the bot (as the person, as Relay's menu does)
+  bot_post message / bot_edit id message / bot_typing
+                                 the dev bot posts, edits (a streamed answer) or types in its DM with the person
   app_push slug name files icon color
                                  create the app if needed and publish a version ({path: text})
   ui action args timeout         agent control: the bot's `ui_*` command to the person's device, and its answer
@@ -251,6 +253,32 @@ class Seeder:
         return {"ok": True, "posts": [{"user": "person" if p.get("user_id") == user else "bot",
                                        "message": p.get("message", ""), "props": p.get("props") or {},
                                        "create_at": p.get("create_at")} for p in posts]}
+
+    def op_bot_post(self, message):
+        """The dev bot posts `message` in its DM with the person (the floating otter's «speaking»); {"id"}."""
+        self._use_bot()
+        _, channel = self._target
+        status, body = self._request("POST", "/api/v4/posts", self._bot_token(), {"channel_id": channel, "message": message})
+        if status // 100 != 2:
+            raise SeedError("bot_post: HTTP %s %s" % (status, body))
+        return {"ok": True, "id": body.get("id")}
+
+    def op_bot_edit(self, id, message):
+        """The dev bot edits its post (Hermes streams an answer by editing it)."""
+        self._use_bot()
+        status, body = self._request("PUT", "/api/v4/posts/%s/patch" % id, self._bot_token(), {"message": message})
+        if status // 100 != 2:
+            raise SeedError("bot_edit: HTTP %s %s" % (status, body))
+        return {"ok": True}
+
+    def op_bot_typing(self):
+        """The dev bot is typing in its DM with the person (as Hermes while it works)."""
+        self._use_bot()
+        _, channel = self._target
+        status, body = self._request("POST", "/api/v4/users/%s/typing" % self._bot_user_id(), self._bot_token(), {"channel_id": channel})
+        if status // 100 != 2:
+            raise SeedError("bot_typing: HTTP %s %s" % (status, body))
+        return {"ok": True}
 
     def op_hub_mute(self, muted):
         self._use_bot()

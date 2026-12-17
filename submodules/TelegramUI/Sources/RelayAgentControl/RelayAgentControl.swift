@@ -42,6 +42,14 @@ final class RelayAgentControl {
         // The bot list fills in with the sync: the button comes once the agent's DM is known (retried until it is),
         // and the sheet's bar comes back if it was minimized at exit.
         RelayAgentSheetHost.shared.installTabBarButtonWhenReady(context: app.context, app: app)
+        // The floating otter on every screen (docs/relay-otter.md).
+        RelayOtter.shared.install(app: app)
+        // Settings › Ход работы агентов › Агент: the page with the otter's switch is reachable by hand too.
+        relayAgentSettingsPageFactory = { context in
+            return MainActor.assumeIsolated {
+                return relayAgentSettingsController(context: context)
+            }
+        }
         MattermostUIHooks.agentControl = { context, request in
             return await RelayAgentControl.shared.run(context: context, request: request)
         }
@@ -53,6 +61,13 @@ final class RelayAgentControl {
                 if action == "agent-control", let context = RelayAgentControl.shared.app?.context {
                     MainActor.assumeIsolated {
                         relayAgentControlDebug(context: context, command: command, completion: completion)
+                    }
+                    return true
+                }
+                if action == "otter" {
+                    // `otter do=state|place|mood|reset` (setup only; docs/relay-otter.md, Testability).
+                    MainActor.assumeIsolated {
+                        RelayOtter.shared.debug(command: command, completion: completion)
                     }
                     return true
                 }
@@ -120,6 +135,11 @@ final class RelayAgentControl {
         }
     }
     private var liveToasts: [LiveToast] = []
+
+    /// A toast of agent control is on screen (the floating otter keeps above it; docs/relay-otter.md).
+    var hasVisibleToast: Bool {
+        return self.liveToasts.contains(where: { $0.toast?.view.window != nil }) || self.changeToast?.view.window != nil
+    }
 
     /// Agent control's toasts sit where Telegram's own do (rc-2 UX, AGEN-001/002): presented in the visible screen's own
     /// context (`.current`, not elevated), whose layout already ends above the chat's input panel, the tab bar and

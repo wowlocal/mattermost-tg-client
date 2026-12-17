@@ -83,7 +83,10 @@ def open_sheet(q):
 
 
 def minimize_sheet(q):
-    """A swipe down from the card's top minimizes it into Telegram's bar."""
+    """A swipe down from the card's top minimizes it into Telegram's bar. With the floating otter on (the default since
+    relay/otter) the sheet collapses into the otter instead (docs/relay-otter.md, OTTER-F14): agent control's flows
+    are about the bar, so the otter is turned off first (SETUP; the otter's own scenarios turn it back on)."""
+    q.setup("otter", do="enable", on="0")
     q.swipe("down", at=(210, 110), distance=0.65)
     time.sleep(1.6)
 

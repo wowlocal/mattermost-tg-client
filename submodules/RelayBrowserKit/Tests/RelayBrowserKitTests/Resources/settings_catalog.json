@@ -1019,6 +1019,18 @@
   },
   {
     "destructive" : false,
+    "en" : "Floating Otter",
+    "id" : "relay.otter",
+    "page" : "agent",
+    "per_chat" : false,
+    "ru" : "Плавающая выдра",
+    "scope" : "device",
+    "section" : "relay",
+    "settable" : true,
+    "type" : "bool"
+  },
+  {
+    "destructive" : false,
     "en" : "Live Activity",
     "id" : "relay.live_activity",
     "page" : "agent",
