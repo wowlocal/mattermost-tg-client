@@ -314,7 +314,7 @@ struct RelayHomeBody: View {
                             .lineLimit(1)
                         Spacer(minLength: 4)
                         Text("\(sides[index].score)")
-                            .contentTransition(.numericText(value: Double(sides[index].score)))
+                            .relayHomeScoreTransition()
                             .font(.system(size: 30, weight: .semibold, design: .rounded))
                             .monospacedDigit()
                             .widgetAccentable()
@@ -336,7 +336,7 @@ struct RelayHomeBody: View {
                                     .lineLimit(1)
                             }
                             Text("\(sides[index].score)")
-                            .contentTransition(.numericText(value: Double(sides[index].score)))
+                                .relayHomeScoreTransition()
                                 .font(.system(size: self.large ? 64 : 40, weight: .semibold, design: .rounded))
                                 .monospacedDigit()
                                 .lineLimit(1)
@@ -498,5 +498,20 @@ struct RelayHomeBars: View {
             .widgetAccentable()
         }
         .accessibilityHidden(true)
+    }
+}
+
+@available(iOS 17.0, *)
+extension View {
+    /// A score changes without an animation (HOME-014). SpringBoard keeps showing the widget's last render once the
+    /// live view goes, and after a burst of taps that render was a frame from inside the score's transition: the
+    /// previous digit half-rolled («2» with the «3» coming in) stayed on the Home Screen for minutes while the data
+    /// said 3. The default transition (a cross-fade) froze the same way (a ghosted digit, rc-2).
+    func relayHomeScoreTransition() -> some View {
+        return self
+            .contentTransition(.identity)
+            .transaction { transaction in
+                transaction.animation = nil
+            }
     }
 }
