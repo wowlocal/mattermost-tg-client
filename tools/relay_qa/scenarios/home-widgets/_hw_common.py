@@ -65,7 +65,9 @@ def wait_catalog(q, slug, timeout=20.0):
 # --- SpringBoard: pages and jiggle mode ------------------------------------------------------------------------------
 
 def page(q):
-    pc = q.find(id="Page control")
+    # The page dots, or (iOS 27 with the dots folded into it) the Home Screen's search pill, a slider whose value is
+    # the page («Page 2 of 2» on the rc-fresh lane).
+    pc = q.find(id="Page control") or [e for e in q.find(id="spotlight-pill") if any(ch.isdigit() for ch in (e.value or ""))]
     if not pc:
         return None, None
     v = pc[0].value  # "Page 2 of 3" / "Страница 2 из 3"
@@ -200,6 +202,21 @@ def add_widget(q, size="m"):
     """Edit → Add Widget → search «Relay» → the size → Add Widget (the gallery flow a person does).
     Returns the new widget's element."""
     before = widgets(q)
+    open_gallery(q, size)
+    adds = [e for e in q.find(SB["add_widget"], type="Button") if e.cy > q.screen_h * 0.75]
+    if not adds:
+        q.fail("no «Add Widget» button in the gallery")
+    q.tap_xy(adds[0].cx, adds[0].cy, "Add Widget")
+    time.sleep(2.5)
+    unjiggle(q)
+    after = widgets(q)
+    q.check(len(after) == len(before) + 1, "one Relay widget more on the page (%d -> %d)" % (len(before), len(after)))
+    new = [w for w in after if not any(abs(w.x - b.x) < 5 and abs(w.y - b.y) < 5 for b in before)]
+    return new[0] if new else after[-1]
+
+
+def open_gallery(q, size="m"):
+    """Edit → Add Widget → search «Relay» → Relay's page of the gallery on `size` (its sample is what it shows)."""
     for attempt in range(3):
         jiggle(q)
         time.sleep(1.2)
@@ -237,16 +254,7 @@ def add_widget(q, size="m"):
     if not preview:
         q.fail("the gallery is not on the %s size" % want)
     q.shot("gallery-%s" % size)
-    adds = [e for e in q.find(SB["add_widget"], type="Button") if e.cy > q.screen_h * 0.75]
-    if not adds:
-        q.fail("no «Add Widget» button in the gallery")
-    q.tap_xy(adds[0].cx, adds[0].cy, "Add Widget")
-    time.sleep(2.5)
-    unjiggle(q)
-    after = widgets(q)
-    q.check(len(after) == len(before) + 1, "one Relay widget more on the page (%d -> %d)" % (len(before), len(after)))
-    new = [w for w in after if not any(abs(w.x - b.x) < 5 and abs(w.y - b.y) < 5 for b in before)]
-    return new[0] if new else after[-1]
+    return preview[0]
 
 
 def widget_at(q, index=0):
@@ -620,6 +628,27 @@ def controls(q, w=None):
             out.append(e)
     q.log("CONTROLS %s" % ", ".join("%s @%d,%d" % (e.id or e.label, e.cx, e.cy) for e in out))
     return out
+
+
+def score_band(q, w):
+    """The strip of the widget with the side names and the scores under them (screen points: x, y, w, h)."""
+    names = [t for t in widget_text(q, w=w) if t.label.strip() in ("Мы", "Они", "Us", "Them")]
+    if len(names) < 2:
+        q.fail("the scoreboard's side names were not found in the widget")
+    top = min(n.y for n in names) - 4
+    return (w.x, top, w.w, 70)
+
+
+def drawn_scores(q, band):
+    """The two scores as the Home Screen draws them (OCR of `score_band`'s crop: what a person sees, which is not
+    always the widget's accessibility tree, HOME-014): a tuple, or None when unreadable."""
+    texts = q.d.texts_in(*band)
+    digits = [t for t in texts if t.label.strip().isdigit() and t.h >= 14]
+    if len(digits) < 2:
+        q.log("DRAWN-SCORES unreadable: %r" % [t.label for t in texts])
+        return None
+    digits.sort(key=lambda t: t.x)
+    return (int(digits[0].label.strip()), int(digits[-1].label.strip()))
 
 
 def wait_scores(q, want, timeout=8.0, w=None):

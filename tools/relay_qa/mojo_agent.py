@@ -529,6 +529,16 @@ def handle(a):
             axe("touch", "-x", "%.1f" % a["x"], "-y", "%.1f" % a["y"], "--down", "--up", "--delay", str(hold),
                 "--udid", udid)
         return {}
+    if op == "taps":
+        # Quick taps in one AXe HID session (`axe batch`): a person's double or triple tap, `gap` s apart (one `tap` op
+        # per touch takes ~2 s here, rc-3 HOME-014).
+        steps = []
+        for i, (x, y) in enumerate(a["points"]):
+            if i:
+                steps += ["--step", "sleep %.3f" % float(a.get("gap", 0.15))]
+            steps += ["--step", "touch -x %.1f -y %.1f --down --up --delay %.3f" % (x, y, float(a.get("hold", 0.06)))]
+        axe("batch", "--udid", udid, *steps)
+        return {}
     if op == "points":
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=2) as pool:

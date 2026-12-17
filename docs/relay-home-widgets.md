@@ -600,8 +600,22 @@ question. All accepted unless marked. **Where this section and the draft differ,
   run time) or the home widgets' floor raised to 26. Decided at P3; the server side (registration, sender) is built.
 - **The chat button** (Telegram inline URL button under the announcement) met Telegram's «Open link?» prompt: `relay://home`
   links are now in-app links (`mattermostIsInAppLink`), as server links are.
-- **The score's default text transition** left a ghosted digit in the archived widget after a tap; scores now use
-  `.contentTransition(.numericText(value:))`.
+- **The score's default text transition** left a ghosted digit in the archived widget after a tap; scores then used
+  `.contentTransition(.numericText(value:))`, which froze the same way (rc-3, HOME-014): after a burst of «+» taps the
+  Home Screen kept a frame from inside the roll («3 : 2», the «2» half-rolled) for minutes while the server, the App
+  Group copy and the widget's accessibility tree said 3 : 3. **Scores change without an animation**
+  (`.contentTransition(.identity)`, no transaction animation). Scenario `home-widgets/score-quick-taps` reads the
+  score as drawn (OCR), not by the accessibility tree, which never showed the stale frame.
+- **The fetched copy only moves forward (rc-3, HOME-014 hardening).** The extension's list fetch (a timeline's
+  `prepare`) and the taps' score answers both write `server-<account>.json` on a reentrant actor: a list taken before
+  the last op, or a 304 that wrote back the copy read when the request left, could land after the answer with an older
+  score. The copy now changes only under a `flock` (`mutateFetched`); a list is merged per card (the later state by
+  `updated_at`, then `data_rev`, stays; a card whose ops are being posted keeps its copy until their answer). An
+  answer is written first, with the answered op ids and their `data_rev` (`acked`), and only then do the ops leave
+  the overlay; resolution skips queued ops the chosen copy already holds, and a timeline reads the overlay before the
+  copy.
+- **Large cards start under the title (rc-3, HOME-013):** an 8 pt gap under the title row, the spare room at the
+  bottom (the body was centred). Scenario `home-widgets/large-top-aligned`.
 
 ## As built (iOS v1, branch `relay/home-widgets`)
 

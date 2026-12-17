@@ -19,6 +19,8 @@ actor RelayHomeExtensionSync {
     static let offlineFlag = "debug-offline"
 
     private var inFlight: [String: Task<Void, Never>] = [:]
+    /// Cards whose score ops are being sent now: a list fetched meanwhile does not replace them (HOME-014).
+    private var posting: Set<String> = []
     private var pinsApplied = false
 
     private func store() -> RelayHomeStore? {
@@ -86,16 +88,23 @@ actor RelayHomeExtensionSync {
         self.applyPins()
         let now = Int64(Date().timeIntervalSince1970 * 1000.0)
         let result = await RelayHomeServer.fetchList(session: MattermostURLSession.current, server: account.server, token: token, account: account.id, ifRev: previous.flatMap { $0.unauthorized ? nil : $0.rev })
+        // Written over the copy as it is now, not as it was when the request left (HOME-014): a score answer that
+        // landed meanwhile holds a later score than this list (taken before the op) or than `previous` (a 304), and the
+        // card whose ops are on their way keeps its copy until their answer.
+        let keep = self.posting
         switch result {
         case let .list(list):
-            store.writeFetched(RelayHomeFetched(account: account.id, rev: list.rev, fetchedAt: now, items: list.items))
+            store.mutateFetched(account: account.id) { copy in
+                copy = (copy ?? RelayHomeFetched(account: account.id, rev: 0, fetchedAt: 0, items: [])).merging(list: list.items, rev: list.rev, fetchedAt: now, keep: keep)
+            }
         case .unchanged:
-            if var copy = previous {
-                copy.fetchedAt = now
-                store.writeFetched(copy)
+            store.mutateFetched(account: account.id) { copy in
+                copy?.fetchedAt = now
             }
         case .unauthorized:
-            store.writeFetched(RelayHomeFetched(account: account.id, rev: 0, fetchedAt: now, items: [], unauthorized: true))
+            store.mutateFetched(account: account.id) { copy in
+                copy = RelayHomeFetched(account: account.id, rev: 0, fetchedAt: now, items: [], unauthorized: true)
+            }
         case .failed:
             break
         }
@@ -158,12 +167,18 @@ actor RelayHomeExtensionSync {
                 continue
             }
             let ops = Array(overlay.ops(for: key).prefix(RelayHomeServer.maxOpsPerCall))
+            self.posting.insert(key)
             let result = await RelayHomeServer.postOps(session: MattermostURLSession.current, server: account.server, token: token, bot: card.bot, slug: card.slug, ops: ops)
+            defer {
+                self.posting.remove(key)
+            }
             var current = store.readOverlay()
             switch result {
             case let .done(answer):
-                current = store.mutateOverlay { $0.ops.removeAll(where: { answer.done.contains($0.opId) }) }
+                // The answer first, then the ops leave the queue (HOME-014): a widget drawn between the two reads the
+                // queue first and then the copy, so it never sees the ops gone and the copy still without them.
                 self.storeAnswer(key: key, account: account, answer: answer, catalog: catalog, store: store)
+                current = store.mutateOverlay { $0.ops.removeAll(where: { answer.done.contains($0.opId) }) }
                 if !current.ops(for: key).isEmpty {
                     self.drainAgain = true
                 }
@@ -178,36 +193,44 @@ actor RelayHomeExtensionSync {
     }
 
     private func storeAnswer(key: String, account: RelayHomeAccount, answer: RelayHomeServer.ActionAnswer, catalog: RelayHomeCatalog, store: RelayHomeStore) {
-        guard let fields = answer.fields else {
-            return
-        }
         let now = Int64(Date().timeIntervalSince1970 * 1000.0)
-        var fetched = store.readFetched(account: account.id) ?? RelayHomeFetched(account: account.id, rev: 0, fetchedAt: 0, items: catalog.items.filter { $0.account == account.id })
-        if fetched.unauthorized {
-            return
-        }
-        if let index = fetched.items.firstIndex(where: { $0.key == key }) {
-            if let cached = fetched.items[index].dataRev, let answered = answer.dataRev, answered <= cached {
+        // Under the copy's lock (HOME-014): a list fetch of this account may be writing it from another task.
+        store.mutateFetched(account: account.id) { copy in
+            var fetched = copy ?? RelayHomeFetched(account: account.id, rev: 0, fetchedAt: 0, items: catalog.items.filter { $0.account == account.id })
+            if fetched.unauthorized {
                 return
             }
-            fetched.items[index].fields = fields
-            if let updatedAt = answer.updatedAt {
-                fetched.items[index].updatedAt = updatedAt
-            }
             if let dataRev = answer.dataRev {
-                fetched.items[index].dataRev = dataRev
+                fetched.noteAcked(Array(answer.done), dataRev: dataRev)
             }
-        } else if var item = catalog.item(key) {
-            item.fields = fields
-            item.updatedAt = answer.updatedAt ?? item.updatedAt
-            item.dataRev = answer.dataRev ?? item.dataRev
-            fetched.items.append(item)
+            if let fields = answer.fields {
+                var answered: RelayHomeItem?
+                if let index = fetched.items.firstIndex(where: { $0.key == key }) {
+                    answered = fetched.items[index]
+                } else {
+                    answered = catalog.item(key)
+                }
+                if var item = answered {
+                    let before = item
+                    item.fields = fields
+                    item.updatedAt = answer.updatedAt ?? item.updatedAt
+                    item.dataRev = answer.dataRev ?? item.dataRev
+                    // Only a later state replaces the copy's (an answer to an older request never goes back).
+                    if !RelayHomeFetched.isNewer(before, than: item) {
+                        if let index = fetched.items.firstIndex(where: { $0.key == key }) {
+                            fetched.items[index] = item
+                        } else {
+                            fetched.items.append(item)
+                        }
+                    }
+                }
+            }
+            // Keep the copy's age (its rev is unchanged, so the next `if_rev` still asks for the whole list).
+            if fetched.fetchedAt == 0 {
+                fetched.fetchedAt = now
+            }
+            copy = fetched
         }
-        // Keep the copy's age (its rev is unchanged, so the next `if_rev` still asks for the whole list).
-        if fetched.fetchedAt == 0 {
-            fetched.fetchedAt = now
-        }
-        store.writeFetched(fetched)
     }
 
     // MARK: Before a timeline (one at a time: the files are read-modify-write)

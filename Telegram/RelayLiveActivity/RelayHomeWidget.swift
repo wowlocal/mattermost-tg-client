@@ -135,7 +135,8 @@ enum RelayHomeTimeline {
     /// The gallery's sample (never real data): «📦 Посылка · В пути · 67%».
     static func sample(lang: String) -> RelayHomeEntry {
         let russian = RelayHomeStrings(lang: lang).russian
-        let fields = russian ? "{\"steps\":[\"Отправлена\",\"Сортировка\",\"В пути\",\"Доставлена\"],\"current\":2,\"eta\":\"Чт\"}" : "{\"steps\":[\"Shipped\",\"Sorting\",\"On the way\",\"Delivered\"],\"current\":2,\"eta\":\"Thu\"}"
+        // The eta says what it is (HOME-012: a bare «Чт» under the steps read as nothing).
+        let fields = russian ? "{\"steps\":[\"Отправлена\",\"Сортировка\",\"В пути\",\"Доставлена\"],\"current\":2,\"eta\":\"Доставка в чт\"}" : "{\"steps\":[\"Shipped\",\"Sorting\",\"On the way\",\"Delivered\"],\"current\":2,\"eta\":\"Arrives Thu\"}"
         let now = Date()
         let item = RelayHomeItem(key: "sample", account: "", kind: .card, bot: "", botName: "", title: russian ? "Посылка" : "Parcel", placement: "home", template: "progress", fields: fields, visual: "{\"icon\":\"📦\"}", updatedAt: Int64(now.timeIntervalSince1970 * 1000.0) - 5 * 60 * 1000)
         return RelayHomeEntry(date: now, state: .item(item, picture: RelayHomePicture(light: nil, dark: nil, takenAt: nil)), lang: lang, url: nil, isPreview: true)
@@ -183,8 +184,11 @@ enum RelayHomeTimeline {
             return entry(key == nil ? (catalog.items.isEmpty ? .unconfigured : .choose) : .removed)
         }
         let account = RelayHomeKey.account(of: key)
+        // The queue before the copy (HOME-014): the extension writes a score answer into the copy and only then takes
+        // its ops out of the queue, so read in the other order a drawing never misses both.
+        let overlay = store.readOverlay()
         let fetched = account.flatMap { store.readFetched(account: $0) }
-        switch RelayHomeResolve.resolve(key: key, catalog: catalog, fetched: fetched, overlay: store.readOverlay()) {
+        switch RelayHomeResolve.resolve(key: key, catalog: catalog, fetched: fetched, overlay: overlay) {
         case .signedOut:
             return entry(.signedOut)
         case .removed:
