@@ -378,6 +378,9 @@ final class RelayAgentSheetHost {
             let chat = context.sharedContext.makeChatController(context: context, chatLocation: location, subject: nil, botStart: nil, mode: .standard(.default), params: nil)
             chat.navigationPresentation = .modal
             chat.view.accessibilityIdentifier = "relay-agent-sheet"
+            if let chat = chat as? ChatControllerImpl {
+                RelayAgentSheetDrag.attach(to: chat)
+            }
             (chat as? ChatControllerImpl)?.relayAgentSheet = true
             (chat as? ChatControllerImpl)?.relayAgentSheetTitle = bot.title
             self.sheetTitle = bot.title
@@ -722,6 +725,126 @@ func relayAskAgentContextMenuItem(context: AccountContext, message: Message, str
 }
 
 // MARK: - The sheet minimizes like a mini app
+
+/// iPad (rc-3 AGEN-017): at regular width the sheet is Telegram's centred form sheet, whose modal container offers no
+/// drag (its scroll-to-dismiss never moves the card there), so it could not be minimized at all. A drag down from the
+/// sheet's header moves the card with the finger and, let go far or fast enough, minimizes it as the phone's swipe does:
+/// into the otter when it is on, else into Telegram's minimized bar; a short drag springs back. A tap on the dim keeps
+/// closing it, as Telegram's minimizable mini apps do at regular width (AttachmentController minimizes on a dim tap
+/// only when not on a tablet). The phone keeps Telegram's own modal drag.
+@MainActor
+final class RelayAgentSheetDrag: NSObject, UIGestureRecognizerDelegate {
+    private weak var chat: ChatControllerImpl?
+    private weak var card: UIView?
+    private weak var dim: UIView?
+    private var cardTransform = CATransform3DIdentity
+    private var touchInHeader = false
+
+    /// The drag of the sheet that is open (one at a time; the gesture recognizer does not keep its target).
+    private static var current: RelayAgentSheetDrag?
+
+    static func attach(to chat: ChatControllerImpl) {
+        let drag = RelayAgentSheetDrag()
+        RelayAgentSheetDrag.current = drag
+        drag.chat = chat
+        let pan = UIPanGestureRecognizer(target: drag, action: #selector(RelayAgentSheetDrag.panned(_:)))
+        pan.delegate = drag
+        pan.cancelsTouchesInView = true
+        chat.view.addGestureRecognizer(pan)
+    }
+
+    /// The sheet is a form sheet (narrower than its window: iPad regular width), up and not on its way into the bar.
+    private var isFormSheet: Bool {
+        guard let chat, chat.relayAgentSheet, !chat.relayAgentSheetMinimized, chat.isViewLoaded, let window = chat.view.window else {
+            return false
+        }
+        return window.bounds.width - chat.view.bounds.width > 100.0
+    }
+
+    private var headerHeight: CGFloat {
+        let bar = self.chat?.navigationBar?.frame.maxY ?? 0.0
+        return min(120.0, max(76.0, bar))
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard self.isFormSheet, let view = gestureRecognizer.view else {
+            self.touchInHeader = false
+            return false
+        }
+        self.touchInHeader = touch.location(in: view).y < self.headerHeight
+        return self.touchInHeader
+    }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard self.touchInHeader, self.isFormSheet, let pan = gestureRecognizer as? UIPanGestureRecognizer else {
+            return false
+        }
+        let velocity = pan.velocity(in: pan.view)
+        return velocity.y > 0.0 && velocity.y > abs(velocity.x)
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        // From the header the drag wins over the history list under the glass header (it would scroll instead).
+        return self.touchInHeader && otherGestureRecognizer is UIPanGestureRecognizer
+    }
+
+    /// The card is the modal container's clipping view around the chat; the dim is its container's first view.
+    private func findCard() -> UIView? {
+        var current = self.chat?.view.superview
+        while let view = current {
+            if view.clipsToBounds && view.layer.cornerRadius >= 20.0 {
+                return view
+            }
+            current = view.superview
+        }
+        return nil
+    }
+
+    @objc private func panned(_ pan: UIPanGestureRecognizer) {
+        guard let chat = self.chat else {
+            return
+        }
+        let translation = max(0.0, pan.translation(in: pan.view?.window).y)
+        switch pan.state {
+        case .began:
+            self.card = self.findCard()
+            self.cardTransform = self.card?.layer.transform ?? CATransform3DIdentity
+            if let card = self.card, let modal = card.superview?.superview {
+                self.dim = modal.subviews.first(where: { $0 !== card.superview && $0.frame.size == modal.bounds.size })
+            }
+            chat.view.endEditing(true)
+        case .changed:
+            self.card?.layer.transform = CATransform3DTranslate(self.cardTransform, 0.0, translation, 0.0)
+            if let card = self.card, card.bounds.height > 0.0 {
+                self.dim?.alpha = max(0.0, 1.0 - translation / card.bounds.height)
+            }
+        case .ended, .cancelled:
+            let velocity = pan.velocity(in: pan.view?.window).y
+            if pan.state == .ended, translation > 110.0 || (velocity > 700.0 && translation > 24.0) {
+                let top = self.card.flatMap { $0.superview?.convert($0.frame, to: nil).minY } ?? 0.0
+                self.dim?.alpha = 0.0
+                // Points per millisecond, as Telegram's modal drag hands its velocity to the minimize.
+                RelayAgentSheetHost.shared.minimize(chat, topEdgeOffset: top, velocity: velocity / 1000.0, animated: true)
+                if let card = self.card {
+                    card.layer.transform = self.cardTransform
+                }
+            } else {
+                let transition = ContainedViewLayoutTransition.animated(duration: 0.4, curve: .spring)
+                if let card = self.card {
+                    transition.updateTransform(layer: card.layer, transform: self.cardTransform)
+                }
+                if let dim = self.dim {
+                    transition.updateAlpha(layer: dim.layer, alpha: 1.0)
+                }
+            }
+            self.card = nil
+            self.dim = nil
+            self.touchInHeader = false
+        default:
+            break
+        }
+    }
+}
 
 extension ChatControllerImpl: MinimizableController {
     public var isMinimizable: Bool {
