@@ -149,7 +149,10 @@ final class RelayOtterControllerNode: ASDisplayNode, ASGestureRecognizerDelegate
             return nil
         }
         let size = self.windowSize
-        let screenBottom = layout.size.height - max(layout.safeInsets.bottom, 4.0)
+        // The overlay's layout can come without the bottom safe area (rc-3 iPad: the bottom-right default sat on the
+        // home indicator), so the window's own safe area counts too.
+        let bottomSafe = max(layout.safeInsets.bottom, layout.intrinsicInsets.bottom, self.isNodeLoaded ? (self.view.window?.safeAreaInsets.bottom ?? 0.0) : 0.0)
+        let screenBottom = layout.size.height - max(bottomSafe, 4.0)
         var obstructions = self.obstructions
         if let inputHeight = layout.inputHeight, inputHeight > 0.0 {
             obstructions.append(CGRect(x: 0.0, y: layout.size.height - inputHeight, width: layout.size.width, height: inputHeight))
@@ -364,13 +367,17 @@ final class RelayOtterControllerNode: ASDisplayNode, ASGestureRecognizerDelegate
 
 private final class RelayOtterMenuSource: ContextReferenceContentSource {
     private let view: UIView
+    private let actionsPosition: ContextControllerReferenceViewInfo.ActionsPosition
 
-    init(view: UIView) {
+    /// `above`: the menu opens above the window (a bottom corner), as the Apps button's menu over the tab bar; below
+    /// it otherwise. rc-3 (bottom-right default): the menu opened over the window and the window hid its rows.
+    init(view: UIView, above: Bool) {
         self.view = view
+        self.actionsPosition = above ? .top : .bottom
     }
 
     func transitionInfo() -> ContextControllerReferenceViewInfo? {
-        return ContextControllerReferenceViewInfo(referenceView: self.view, contentAreaInScreenSpace: mainWindowScreenBounds)
+        return ContextControllerReferenceViewInfo(referenceView: self.view, contentAreaInScreenSpace: mainWindowScreenBounds, actionsPosition: self.actionsPosition)
     }
 }
 
@@ -855,7 +862,7 @@ final class RelayOtter {
                 }
             }
         })))
-        let menu = makeContextController(presentationData: presentationData, source: .reference(RelayOtterMenuSource(view: controller.otterNode.windowNode.view)), items: .single(ContextController.Items(content: .list(items))), gesture: nil)
+        let menu = makeContextController(presentationData: presentationData, source: .reference(RelayOtterMenuSource(view: controller.otterNode.windowNode.view, above: !controller.otterNode.place.corner.isTop)), items: .single(ContextController.Items(content: .list(items))), gesture: nil)
         self.menu = menu
         if let front = RelayScreenDescriptor.visibleControllers(app: app).first {
             front.presentInGlobalOverlay(menu)
