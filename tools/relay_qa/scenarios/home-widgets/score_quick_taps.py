@@ -14,8 +14,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _hw_common import controls, drawn_scores, place, score_band, start, wait_scores, wait_server_scores, \
-    widget_at  # noqa: E402
+from _hw_common import controls, drawn_scores, place, score_band, start, wait_server_scores, widget_at  # noqa: E402
 
 META = {
     "id": "home-widgets/score-quick-taps",
@@ -58,14 +57,27 @@ def watch(q, band, want, label):
             % (want[0], want[1], WATCH_S, seen))
 
 
+def wait_drawn(q, band, want, timeout=20.0):
+    deadline = time.time() + timeout
+    while True:
+        got = drawn_scores(q, band)
+        if got == tuple(want):
+            q.assertions += 1
+            q.log("WIDGET-DRAWS %s" % (got,))
+            return
+        if time.time() > deadline:
+            q.fail("the widget draws %s, not %s" % (got, tuple(want)))
+        time.sleep(0.8)
+
+
 def run(q):
     start(q, [("pickleball", "Пиклбол", "scoreboard", SIDES, "🏓")])
     q.flow_begin("HOME-F6", "quick taps on the scoreboard widget")
     place(q, "Пиклбол", "m")
     w = widget_at(q, 0)
     els = controls(q, w)
-    wait_scores(q, (2, 2), w=w)
     band = score_band(q, w)
+    wait_drawn(q, band, (2, 2))
 
     q.step("«+» under «Мы» three times, 0.15 s apart")
     q.widget_taps(w, "relay-home-score-plus-0", count=3, gap=0.15, els=els, settle=0.1)
