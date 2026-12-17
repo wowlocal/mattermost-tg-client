@@ -70,5 +70,5 @@ def run(q):
     q.launch()
     time.sleep(3)
     goto_widget(q, "Погода")
-    q.see(("Виджет удалён", "Widget deleted"), timeout=60)
+    q.see(("Виджет удалён", "Widget removed", "Widget deleted"), timeout=60)
     q.shot("deleted")

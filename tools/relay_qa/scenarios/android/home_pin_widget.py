@@ -23,9 +23,11 @@ def run(q):
     reset(q)
     before = count_all(q, "Посылка DHL")
     q.flow_begin("HOME-A1", "the bot posts the card")
-    t0 = time.strftime("%H:%M")
+    t0 = time.localtime()
     q.seed("home_post", slug="parcel", title="Посылка DHL", template="progress", fields=PARCEL, visual="📦")
-    stamps = {t0, time.strftime("%H:%M")}
+    # The footer follows the app's language: «03:57» in Russian, «3:57 AM» in English (rc-3's lane runs English).
+    stamps = {f(t) for t in (t0, time.localtime()) for f in (lambda t: time.strftime("%H:%M", t),
+                                                              lambda t: time.strftime("%I:%M", t).lstrip("0"))}
     open_chat(q)
     pin_from_chat(q)
     after = count_all(q, "Посылка DHL")
