@@ -70,16 +70,22 @@ public struct RelayHomeFetched: Codable, Equatable {
                 previous[item.key] = item
             }
         }
+        var keptAny = false
         let items = list.map { item -> RelayHomeItem in
             guard let mine = previous[item.key] else {
                 return item
             }
             if keep.contains(item.key) || RelayHomeFetched.isNewer(mine, than: item) {
+                keptAny = true
                 return mine
             }
             return item
         }
-        return RelayHomeFetched(account: self.account, rev: rev, fetchedAt: fetchedAt, items: items, unauthorized: false, acked: self.unauthorized ? nil : self.acked)
+        // A kept card is an older copy of what the server listed: the revision stays where it was, so the next fetch
+        // asks for the whole list again instead of getting «unchanged» and never seeing that card's other changes
+        // (rc-3 review of HOME-014).
+        let nextRev = keptAny && !self.unauthorized ? min(self.rev, rev) : rev
+        return RelayHomeFetched(account: self.account, rev: nextRev, fetchedAt: fetchedAt, items: items, unauthorized: false, acked: self.unauthorized ? nil : self.acked)
     }
 
     /// Notes ops the server answered for at `dataRev`.
@@ -233,6 +239,8 @@ public extension RelayHomeStore {
     @discardableResult
     func mutateFetched(account: String, _ change: (inout RelayHomeFetched?) -> Void) -> RelayHomeFetched? {
         let lockPath = self.directory.appendingPathComponent("fetched.lock").path
+        // The folder first: on a first run only write() made it, and the lock silently did not lock (rc-3 review).
+        try? FileManager.default.createDirectory(at: self.directory, withIntermediateDirectories: true)
         let fd = open(lockPath, O_CREAT | O_RDWR, 0o600)
         if fd >= 0 {
             flock(fd, LOCK_EX)

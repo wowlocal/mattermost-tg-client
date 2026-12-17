@@ -143,17 +143,20 @@ import Testing
         var mine = RelayHomeFetched(account: self.accountId, rev: 3, fetchedAt: 100, items: [self.score(3, 0, updatedAt: 70, rev: 7)])
         mine.noteAcked(["a", "b", "c"], dataRev: 7)
         let merged = mine.merging(list: [self.score(2, 0, updatedAt: 60, rev: 6)], rev: 4, fetchedAt: 200)
-        #expect(merged.rev == 4)
+        // The kept card is older than the listed one's other fields may be: the revision stays, the next fetch asks again.
+        #expect(merged.rev == 3)
         #expect(merged.fetchedAt == 200)
         #expect(merged.items.map { RelayHomeContent.make($0).line } == ["Мы 3 : 0 Они"])
         #expect(merged.acked == mine.acked)
         // A later list (a bot's write) replaces it; a list without the card removes it.
         let later = mine.merging(list: [self.score(0, 0, updatedAt: 90, rev: 9)], rev: 5, fetchedAt: 300)
         #expect(later.items.map { RelayHomeContent.make($0).line } == ["Мы 0 : 0 Они"])
+        #expect(later.rev == 5)
         #expect(mine.merging(list: [], rev: 6, fetchedAt: 300).items.isEmpty)
         // A card whose ops are on their way keeps its copy until their answer.
         let kept = mine.merging(list: [self.score(4, 0, updatedAt: 80, rev: 8)], rev: 5, fetchedAt: 300, keep: [self.key])
         #expect(kept.items.map { RelayHomeContent.make($0).line } == ["Мы 3 : 0 Они"])
+        #expect(kept.rev == 3)
     }
 
     @Test func ackedOpsAreNotCountedTwice() {
@@ -212,7 +215,7 @@ import Testing
             copy = copy?.merging(list: [self.score(2, 0, updatedAt: 60, rev: 6)], rev: 2, fetchedAt: 9)
         }
         let read = try #require(store.readFetched(account: self.accountId))
-        #expect(read.rev == 2)
+        #expect(read.rev == 1)  // the newer copy was kept: the next fetch asks for the whole list again
         #expect(read.items.map { RelayHomeContent.make($0).line } == ["Мы 3 : 0 Они"])
     }
 }

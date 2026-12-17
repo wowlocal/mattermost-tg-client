@@ -261,8 +261,13 @@ struct RelayHomeCardView: View {
         return self.family == .systemMedium || self.family == .systemLarge || self.family == .systemExtraLarge
     }
 
+    /// A large card whose body reads top-down (progress, note, list) starts it under the title; the others (a big
+    /// scoreboard, a stat, a title only) stay centred, as before (rc-3 review of HOME-013).
     private var isLarge: Bool {
-        return self.family == .systemLarge || self.family == .systemExtraLarge
+        guard self.family == .systemLarge || self.family == .systemExtraLarge else {
+            return false
+        }
+        return ["progress", "note", "list"].contains(self.item.template ?? "")
     }
 
     @Environment(\.colorScheme) private var colorScheme
